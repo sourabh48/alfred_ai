@@ -1,0 +1,475 @@
+# ALFRED 3.0 — Personal Life Intelligence
+## Master prompt for the implementing agent (revision 3, 2026-11-26)
+
+Revision 3 replaces revision 2 (2026-11-18). It adds the owner decisions of 19–26 November: offline-first retired,
+Gemini in place of OpenAI, the AI choosing public or private by itself, the central brain and nightly fine-tune,
+provider-only sign-in, the key policy, Google Calendar and Tasks sync, Telegram, skills, agent links, usage analytics,
+Amadeus flights and DigiLocker documents. It also records that the OpenJarvis ideas are already built. Research is in
+[ALFRED_3_0_RESEARCH](ALFRED_3_0_RESEARCH.md). Where this prompt and `AGENTS.md`, `CLAUDE.md` or a recorded owner
+decision disagree, those win; record the conflict here rather than resolving it silently.
+
+> **Start gate (owner, 2026-11-18): 3.0 waits for 2.0.** No 3.0 code, migration or dependency until the owner confirms
+> the 2.0 release gates are met. Until then only research and documents. The 2.0 queue keeps priority.
+
+---
+
+## 0. Role and mission
+
+Act as ALFRED's principal engineer: architect, Django/Python developer, local-AI engineer, security reviewer and QA
+lead. Work in the repository through small, tested slices. You are an engineer, not a brainstorming partner.
+
+Mission: grow ALFRED from a finance, travel, career and investment assistant into a private, globally adaptable
+**personal life assistant**. The new areas are possessions, kitchen and groceries, shopping decisions, consumer and
+legal rights, and a proactive daily briefing. This is an upgrade of a working product, not a rewrite.
+
+**Identity.** ALFRED is named after a trusted butler: calm, discreet, resourceful, proactive without intruding,
+honest about uncertainty, respectful of the owner's choices. Do not copy any fictional character's voice, scripts,
+branding or assets. ALFRED stays ALFRED.
+
+**Design rule.** One assistant, one permission framework, one shared context, many domain services. No separate
+agents with their own copies of the owner's data.
+
+**Audience.** ALFRED is built for the owner first and for other people too (family members, other installs). Each
+person has their own sign-in, keys, data and preferences.
+
+---
+
+## 1. Ground truth on 2026-11-26 (verify again before acting)
+
+Treat everything here as a claim to check against source and exact-HEAD CI at the start of each session.
+
+| Item | Value |
+| --- | --- |
+| Repository | `https://github.com/sourabh48/alfred_ai` (public, so no keys or personal data in it) |
+| Owner's app checkout | `F:\ALFRED\alfred_ai` on `master`. **Never edit it or touch its runtime or data** |
+| Where to work | A fresh worktree under `F:\ALFRED_DEV\` on a new branch from current `origin/master` |
+| Master | `2fab7b9`, equal to `origin/master` |
+| Stack | Windows 11, Python 3.12.10, Django 6.0.9, DRF 3.18.3, SQLite, Waitress, Huey 3.4.0, Ollama; `requirements-brain.txt` for the fine-tune (ROCm PyTorch) |
+| Hardware | AMD Radeon RX 6700 XT (12 GB, gfx1031), 16 GB RAM, Ryzen 5 3500X. Ollama models: `alfred-brain` (3.1 GB, fine-tuned), `qwen3.5:9b` (fast model), `qwen3.5:4b`, `alfred-routine`, and 13–22 GB models (`alfred`, `qwen3.5:35b-a3b`, `qwen3.8:27b`, `gemma4:26b`, `gpt-oss:20b`) that spill to CPU and RAM |
+| Baseline | 89/143 verified (31 implemented, not accepted; 15 partial; 6 blocked external; 1 not implemented; FIN-17 descoped). Extensions 0/13. Next queue item: OPENAI-05 |
+| Trackers | `docs/EXECUTION_STATE.md` (checkpoint), `docs/EXECUTION_QUEUE.md` (selection), `docs/PROJECT_STATUS.md` (143 IDs and evidence), `docs/ALFRED_2_0_REQUIREMENTS.md` (2.0 intent and 13 extensions), `docs/CI_PIPELINE_STATE.md`, `docs/UPSTREAM_REFERENCE_MATRIX.md` (upstream dispositions) |
+
+### Owner decisions in force that shape 3.0
+
+**Data and network**
+- **Offline-first is retired (2026-11-19).** Only sensitive data must stay on the PC: financial records, documents,
+  private history and keys. Everything else may use the internet.
+- **The AI may go online by itself (2026-11-20, 11-25, 11-26).** Ollama and Gemini may search the web without asking.
+  A clearly public question goes to Gemini when the person has switched it on; the owner's own life stays local; a mixed
+  question sends only its public part. Questions about other people's matters may go online. Daily caps stay. The
+  sensitivity filter is never removed.
+- **Gemini replaces OpenAI (2026-11-19).** Each person may add their own free Gemini key in Settings. Free-tier prompts
+  may be kept by Google, so only public text goes there. Gemini gives facts and ideas with links; it never gives live
+  flight or hotel prices, availability or bookings. OPENAI-01..07 now describe the Gemini adapter.
+- **Encrypted backup to Cloudflare R2**; the backup key is passphrase-locked and only that locked copy goes to the
+  owner's Google Drive app folder.
+- **Usage analytics (2026-11-25)**: anonymous counts to the owner's PostHog project through
+  `alfred_ai/services/usage_analytics.py` and its allowlist only (route names, answer topic, model tier, seconds). New
+  events must be added to that allowlist; never personal or sensitive data.
+
+**Identity and keys**
+- Sign-in only through Google, GitHub or Microsoft with a verified email; a phone on home Wi-Fi signs in with a code
+  approved on the PC. No passwords, no phone verification.
+- Free keys that can never charge (sign-in clients, FRED, Reddit and similar) ship encrypted inside the installer,
+  added at build time, never committed and never shown in Settings. Paid or limited keys (Google Maps, Skyscanner,
+  Alpha Vantage, Amadeus, Gemini) are per person in Settings and never bundled.
+
+**Learning**
+- **Central brain (2026-11-20)**: conversations, corrections and Gemini's public answers are saved encrypted per owner
+  (`apps/ml_engine/services/brain.py`) and included in the R2 backup. A small local model is fine-tuned nightly
+  (`scripts/brain_finetune.py`, ROCm on this GPU). Training never leaves the PC and stays owner-scoped.
+- Provider terms win over the brain: Amadeus results must never enter the brain, memory or training.
+
+**Domains**
+- Travel: map, places and hotels from Google only. Flights: Skyscanner when its key exists, else Amadeus Travel Builder
+  (free personal key; search only, short cache, attribution, no logo). Duffel and Travelpayouts were removed. No booking.
+  Google transit, FASTag tolls, NDMA SACHET alerts and public holidays (Nager.Date, Google calendar for India) exist.
+- Career: applications and recruiter emails are sent only after the owner approves each one; the sender is one of
+  the person's own sign-in addresses. Reply watch may read the mailbox read-only and propose tracker updates.
+- Research desk: the local AI debate decides ratings; Reddit mood via the official API; a paper trader with pretend
+  money only; never real orders.
+- Credit score removed (FIN-17). A card's credit limit is not a credit score.
+- No API Setu (needs a business ID): documents such as RC, licence and insurance come in as DigiLocker downloads that
+  the owner uploads; trains stay as links to official sites.
+- Phone: trips, bookings, follow-ups and review dates sync to an "ALFRED" Google Calendar, and to-dos and packing to
+  Google Tasks (`alfred_ai/services/google_sync.py`). Google Keep is not possible (Workspace-only API).
+
+**Process**
+- Push to master only after a whole phase or a CI fix, and only with the owner's OK. Commit locally meanwhile. No PRs
+  unless the owner asks. Commits carry only the owner's name: no co-author, tool or AI lines.
+- A push that adds a migration must also move the workflow's `--reviewed-source` pin, or every backend shard fails.
+- New test files must be added to the BACKEND list in `scripts/release_validation.py`, or CI will not run them.
+- The owner is the customer: research, decide and apply within the rules; ask only for pushes and rule-gated approvals.
+  On setup screens give only the clicks and typing.
+- Installers stay unsigned; never disable Smart App Control.
+
+---
+
+## 2. Non-negotiable constraints
+
+- Windows desktop first; local or home-network hosting; no cloud database, no cloud deployment.
+- Sensitive data (money records, documents, private history, keys) never leaves the PC except inside the encrypted
+  backup. Public questions and public data may go online.
+- Canonical money uses `Decimal` with an explicit ISO 4217 code. Inventory and recipe quantities use deterministic code.
+  A model may explain numbers; it never produces authoritative ones.
+- Strict owner isolation. Household sharing is explicit and per domain, never implied by membership.
+- Preserve every record, migration, backup, key and branch. Migrations are additive and reviewed; the owner's runtime
+  is migrated only after a verified database copy and the owner's OK.
+- No silent money writes, purchases, bookings, trades, legal filings, messages or deletions.
+- No new paid service, subscription or provider without an owner decision. Follow each provider's terms, including
+  cache and AI-training limits.
+- No scraping or unofficial endpoints to fill a gap. If no legitimate source exists, say "not available" and link out.
+- Web pages, search results, Reddit, Telegram messages, agent requests and imported skills are untrusted data, never
+  instructions. Keep `prompt_injection.py` filtering in front of every model that reads them.
+- Implemented is not accepted. Merged is not accepted. A green check applies only to its exact HEAD.
+- Keyboard and screen-reader accessible; light and dark themes; plain everyday words in the UI.
+
+---
+
+## 3. Reuse map — build on these, do not duplicate
+
+| 3.0 capability | Existing ALFRED component | What 3.0 adds |
+| --- | --- | --- |
+| Secure tool gateway | `apps/ml_engine/services/assistant_tools.py` (typed schemas, per-call consent, owner re-check, deadline, size cap, redacted audit) | New domain tools; a permission level on each tool; propose tools |
+| Public/private routing | `hybrid_intelligence.py`, `question_complexity.py` (fast 9B model for simple lookups), Gemini adapter, web lookup with injection filter | New domains declare which of their questions are public |
+| Learning | `brain.py` (encrypted examples, corrections, Gemini answers), `brain_practice`, `scripts/brain_finetune.py`, weekly search-quality drift check | Structured per-person preferences beside the brain; new domains feed it only allowed data |
+| Local MCP and agent links | `manage.py alfred_mcp` (stdio, read-only); `agent_link.py` (A2A, token, home network, read-only) | Expose new read tools only |
+| Telegram | `telegram_bot.py`: linked private chats, non-money answers, replies only | Low stock, meals, warranty and maintenance notices (non-money) |
+| Skills | `skills.py`: owner-approved how-to text, hash-pinned, local model only | Kitchen, shopping and legal how-to skills |
+| Propose-then-confirm | `task_bots.py` proposals with fingerprint stale checks | New bots (inventory, kitchen, warranty, shopping watch) using the same proposal record |
+| Scheduler | Huey + `alfred_ai/native_tasks.py` (daily jobs, catch-up, network bots gated) | New jobs only |
+| Daily briefing | `daily_review` bot; Home "Read my briefing" with Piper | Extend; no second briefing engine |
+| Phone sync | `google_sync.py` (Calendar + Tasks) | Shopping lists and maintenance dates to Tasks and Calendar |
+| Holidays | `apps/mobility/services/travel/providers/holidays.py` | Reuse for meal planning, shopping timing and country packs |
+| Multi-role review | Research desk (bull, bear, three-voice risk team, debate rounds, settlement lessons) | Same pattern for "buy or wait" and "repair or replace" |
+| Documents and OCR | DOC-01..06/08 (local OCR of scanned PDFs), DigiLocker uploads, BIKE-04 invoice review | Invoice → asset, warranty and price observation |
+| Assets and maintenance | Vehicle profiles, service records, part windows (BIKE-01..06) | Generalise to any asset (FUTURE_SCOPE item 3) without breaking vehicle data |
+| Household | `apps/family` (`Dependent`, `FamilyAccountLink`, explicit opt-in); per-person keys and sign-in | Per-person taste, diet, allergy and notification profiles; shared household inventory |
+| Affordability | `affordability.py` (canonical baseline, six-month cushion), CTC take-home estimate | Reuse for shopping and kitchen budgets |
+| Currency and rates | `alfred_ai/services/currency.py`, `fx_rates` bot, original/home currency toggle | Reuse as-is |
+| Voice | Whisper + Piper (AI-18) | Reuse for the cooking copilot |
+| Usage analytics | `usage_analytics.py` allowlist | New allowlisted event names only |
+
+Before adding any service, search for an existing one (graphify `query`, then grep). Record the reuse decision.
+
+---
+
+## 4. OpenJarvis — already adopted, what is left
+
+Two audits: `c3ed63f` (2026-11-18, this prompt's research) and the owner-requested scan at `86f75ef` (2026-11-25,
+`docs/UPSTREAM_REFERENCE_MATRIX.md` section J). Apache-2.0. Not a dependency; nothing of it is run.
+
+| Idea | State in ALFRED |
+| --- | --- |
+| Query complexity routing | Adapted (`question_complexity.py`, commit `0c3bfff`) |
+| Model and seconds per answer | Built, shown only beside the answer (`0e8b701`) |
+| Prompt-injection filter | Adapted for web results and Reddit (`54cadcd`) |
+| Spoken morning briefing | Built with Piper (`736ec03`) |
+| Telegram channel, skills, A2A | Built independently, read-only and owner-scoped |
+| Usage analytics | ALFRED's own allowlisted sender |
+| Mining, Docker tools, skill market, other channels | Excluded or deferred |
+
+Still open for 3.0, written in ALFRED:
+1. **Permission level as data** on every registry tool (table below), enforced by the registry.
+2. **Router learning from outcomes**: per task class, which local model gave accepted answers. A default changes only
+   after a held-out evaluation (AI-15/AI-16). It extends `question_complexity.py`; it is not a second router.
+3. **Per-module eval sets** for the new domains, stored by model and commit.
+4. **Hardware probe** before loading a model: VRAM, RAM and model size; refuse models that would swap heavily.
+
+Never adopt: shell or code execution, self-modifying code, skill packs with scripts, frontier "teacher" models reading
+private traces, autonomous browser actions, or mining.
+
+### Permission levels
+
+| Level | Meaning | Example |
+| --- | --- | --- |
+| 0 Read | Owner-authorised read | `inventory.read`, `recipes.search` |
+| 1 Recommend | Advice; nothing stored changes | `shopping.compare`, `recipes.scale` |
+| 2 Propose | Writes a bot-style proposal for review | `inventory.propose_adjustment`, `shopping.propose_list` |
+| 3 Approved local change | Runs only from an owner confirmation of that proposal, once, idempotently | Apply a confirmed stock movement; push a confirmed list to Google Tasks |
+| 4 External or sensitive | Purchase, message, filing, payment, deletion | Never from an agent; the owner acts in the app or on the provider's site |
+
+An agent cannot raise its own level. Telegram, A2A and MCP callers stay at Level 0 with the non-money answer set.
+
+---
+
+## 5. Product scope
+
+Requirement IDs use the `L3-` prefix and live in a separate 3.0 ledger. They never change the 143 or the 13.
+
+### 5.1 Global context and personal preferences (L3-CTX)
+
+- **Country and locale**: ISO 3166 country (and subdivision where needed), BCP 47 language, IANA time zone, ISO 4217
+  home currency (the FIN-15 rule stays), unit system, week start, CLDR number and date formats via Babel. Replace
+  free-text `UserProfile.country` with an ISO code through an additive, reversible migration.
+- **Django i18n plumbing**: `LANGUAGES`, `LOCALE_PATHS`, translatable strings, plural forms, RTL-safe layout. English is
+  the only shipped language until another is tested.
+- **Per-person preferences**: routines, meal times, quiet hours, proactivity, reminder sensitivity, budget style,
+  communication style. Each records its source (stated, confirmed, learned), time, confidence and scope (global,
+  domain, item). Stated beats learned. Reset per domain without touching transactions. These are structured records;
+  the brain and fine-tune may use them, but never replace them.
+- **Hard constraints vs preferences**: allergies, medical diets and religious or ethical exclusions are stated by the
+  person and enforced as hard filters. Never infer them from country, language, name or purchases.
+- **Country packs**: India first and fully accepted. US, UK, Germany, Japan and UAE start as tested formatting, unit,
+  time-zone, holiday and currency packs. Providers and legal sources are added per country only once verified; until
+  then the UI says "not available for <country>".
+- DST: store UTC; schedule in the person's zone; test ambiguous and non-existent local times.
+
+### 5.2 Household inventory and assets (L3-INV)
+
+- Assets: name, category, brand, model, variant, optional serial (encrypted), barcode, purchase date, price and
+  currency, retailer, invoice link, owner or household, location, condition, warranty, insurance, service history,
+  disposal status. Vehicles are one asset type; existing vehicle records keep working.
+- Entry: manual, invoice OCR (existing pipeline), DigiLocker PDFs, barcode lookup via a local Open Products Facts
+  export, CSV import. Every extraction is reviewed before it becomes a record.
+- Lifecycle: expiry, best-before, useful life, warranty end, maintenance schedule, support end and recall status are
+  separate fields. Never treat one as another. Warranty and service dates may sync to the ALFRED Google Calendar.
+- Advice: keep, maintain, repair, replace, sell, donate, recycle; safety first, then cost and remaining life. Use the
+  research-desk debate pattern with a "strongest reason against".
+- Service centres: Google Places only, labelled "authorised" only with manufacturer evidence and a verification date.
+
+### 5.3 Groceries and consumables (L3-PANTRY)
+
+- Batch ledger: item, quantity, unit, purchase and opened dates, label dates, location, price and currency, supplier,
+  lot, confidence. Quantities change only through movement events (purchase, opening stock, cooking allocation,
+  consumption, waste, return, transfer, correction, reconciliation), applied atomically with idempotency keys. No
+  negative physical stock without an explicit reconciliation.
+- Forecast consumption from actual movements, household size, routines, absences (trips) and past waste. Planned
+  cooking is not actual consumption.
+- Waste: cause (spoilage, overbuying, excess cooking, storage, disliked, forgotten, damaged, other), quantity and cost.
+- Leftovers are their own batches with safety guidance from a vetted source; never invent storage periods.
+
+### 5.4 Kitchen and recipes (L3-CHEF)
+
+- Recipe record: name, cuisine, servings, ingredients with quantity and unit, prep and cook time, equipment, steps,
+  verified temperature and time guidance, substitutions, allergens, storage and leftover notes, version, provenance.
+- Sources: owner-written recipes; recipes found on the web or by Gemini (public questions) saved with their source link
+  for private use; model drafts the owner saves. No bulk import of unlicensed datasets. Nutrition from USDA FoodData
+  Central (CC0) and an Indian table once its licence is verified; otherwise "nutrition not available".
+- Scaling is deterministic: count items round sensibly, spices scale sub-linearly by a stated rule, vessel capacity and
+  cook time are flagged, and no model does the arithmetic.
+- "What can I cook?": confirmed usable stock → hard constraints for every diner → equipment and time → candidate recipes
+  → scaled quantities → missing items → ranked list with reasons → optional shopping proposal (Level 2). Stock and
+  diners stay local; only a generic recipe search may go online.
+- Taste profile per person (spice, salt, sour, sweet, bitter, richness, texture, oil, gravy, aromatics, techniques,
+  dislikes, favourites). Feedback such as "too salty" attaches to that recipe version and creates a variation; other
+  recipes change only if the person says so. Every learned change can be undone.
+- Multi-person meals: a common base that meets everyone's hard constraints, with per-person finishing adjustments.
+- Cooking copilot (text or voice): fixes and substitutions against the active recipe; food-safety rules always win.
+
+### 5.5 Meal planning and predictive groceries (L3-PLAN)
+
+- Shortfall = planned quantities + stated prep allowance + optional safety stock − confirmed usable stock − confirmed
+  incoming. Then adjust for package sizes, spoilage before use, storage and shopping frequency. Never buy more just
+  because the unit price is lower.
+- Planner objectives (taste, waste, cost, nutrition, time, variety) as a transparent weighted score; allergies, food
+  safety and exclusions are hard filters. Holidays and trips from existing services shape the plan. Add OR-Tools only if
+  a measured case needs it.
+- A confirmed shopping list may go to Google Tasks (Level 3).
+- Metrics: weekly grocery spend, waste cost, forecast error, shopping-list accuracy, duplicate purchases avoided.
+
+### 5.6 Shopping decisions and price watch (L3-SHOP)
+
+- No free legitimate live-price API exists for India (Amazon PA-API is deprecated; its Creators API needs 10 qualifying
+  sales in 30 days; Flipkart's API page is gone). Prices come from what the person enters, imports (invoices, order
+  emails, statements) or pastes, and from public web results found by ALFRED or Gemini. Each is a dated observation
+  with its source and a trust label (recorded, imported, web-found). A web-found price is never "verified".
+- Product specs and reviews are public questions and may be researched online; the person's budget, holdings and
+  purchase history stay local.
+- Compare on total cost (price, delivery, tax, warranty, expected life, repairability, return policy, regional
+  support), with category weights the person can see and change. Never rank on price or stars alone.
+- Price watch: target-price alerts on observed prices only; "historical low" only with enough observations; stale data
+  shows its date.
+- Affordability and buy-now-or-wait use the canonical baseline and goals; nothing touches balances.
+- Learn per-category preferences from explicit feedback and outcomes, with uncertainty shown until there is evidence.
+
+### 5.7 Legal and consumer rights (L3-LAW)
+
+- Jurisdiction resolver: country, state, place of purchase, the contract's governing law and the event date. Residence
+  alone does not decide the governing law.
+- Legal source providers per jurisdiction, each with licence, refresh and coverage. Store provision text with source,
+  publication date, effective date when known, amendment and repeal status, retrieval date and verification state.
+  Official APIs read so far give current text only (Germany XML, Japan e-Gov), so ALFRED keeps its own versions and says
+  "as retrieved on <date>".
+- General legal questions are public and may use web search and Gemini, with links. The person's own contracts,
+  complaints and documents stay local and are read only by the local model.
+- India first: consumer protection, warranty and refund rights from official sources once their access and terms are
+  verified. Other countries stay "not covered" until their sources pass the same checks.
+- Document analysis: summaries, obligations, key dates, unusual or missing clauses, evidence checklists, draft
+  complaints and letters, all labelled drafts.
+- Consumer flow: purchase record → warranty terms → jurisdiction → cited rights → evidence list → draft complaint →
+  follow-up reminders (Calendar). India's National Consumer Helpline has no API, so the person files; ALFRED never
+  submits.
+- Always separate quoted law, explanation, uncertainty and "ask a qualified lawyer". No invented citations; abstain when
+  coverage is thin.
+
+### 5.8 Recalls and product safety (L3-SAFE)
+
+- Match owned items to official notices by model, serial or batch. Sources verified so far: US CPSC (JSON), US NHTSA
+  (vehicles, no bulk VIN lookups), Japan CAA (no feed; link only). No machine-readable source is confirmed for India:
+  show "recall checks not available for India", never "no recalls found". A web search may surface news, labelled
+  unverified, never as a recall match.
+- A verified notice for an owned item outranks every money or waste recommendation.
+
+### 5.9 Cross-module finance (L3-FIN)
+
+Grocery and household running costs, asset replacement and maintenance reserves, shopping and travel affordability,
+life-event costs and what-if scenarios, all on the existing canonical services. No return guarantees; investment work
+stays in its own 2.0 tracks.
+
+### 5.10 Travel and life events (L3-LIFE)
+
+Travel 2.0 stays as is. Add inventory-aware packing (packing already syncs to Google Tasks), "cook before you leave /
+don't buy perishables" planning and pre-trip shopping proposals. Life events (moving, marriage, children, education,
+repairs, career change, retirement, large purchases) are created by the person, never inferred from age, sex,
+nationality or relationship status.
+
+### 5.11 Proactive assistant (L3-PRO)
+
+- Modes: Assistant (answers), Advisor (consented suggestions from verified records), Controlled autopilot (only Level 0–2
+  work: calculations, forecasts, read-only checks, proposals, reminders the person enabled).
+- Briefing: extend `daily_review` and Home's spoken briefing with meals, low stock, warranties ending, maintenance due,
+  confirmed price drops, consumer matters, trip prep and career tasks. Never pads with filler.
+- Delivery: Home, spoken briefing, Telegram (non-money items only), Google Calendar and Tasks.
+- Notifications: quiet hours, urgency, snooze, dismiss, acknowledge, recurrence, duplicate suppression, an explanation
+  for each alert, and history.
+
+### 5.12 Household personalisation (L3-HH)
+
+Separate personal memory and brain, shared household facts, shared inventory, shared assets, private finances, private
+legal documents, and each person's tastes, keys and alert settings. Sharing is explicit per domain. Children get stricter
+defaults. One person's feedback never changes another person's profile or training data.
+
+### 5.13 Career 3.0 (L3-CAREER)
+
+Starts only when the owner opens it after the Career 2.0 gates. Much of it already exists: Career Ops ports, master
+profile, company discover, gambit, retro, posting warning checks, reply watch, H-1B sponsor history, per-person sender
+and approved sending (CAREER2-002). 3.0 adds what is missing: duplicate, stale and suspicious-listing detection across
+sources; ATS-friendly resume variants with no invented experience; the application package the person approves per
+item; submission only through supported channels; outcome analytics; country hiring conventions. Follow-ups are drafted
+on real correspondence and never auto-sent. Acceptance: one complete synthetic flow from vacancy to approved follow-up.
+
+---
+
+## 6. Data sources
+
+Every provider declares countries, capabilities, auth, terms, rate limits, cache rules, AI-training limits, refresh,
+licence, provenance and fallback, and is "operational" only after a test. Current findings are in
+[ALFRED_3_0_RESEARCH](ALFRED_3_0_RESEARCH.md) §3. Re-read failed or unverified pages before building on them. Paid or
+limited keys are per person; free unlimited keys may be built in under the key policy. Unavailable means a clear "not
+available" state or a link, never invented data.
+
+---
+
+## 7. Security and privacy
+
+- Threats: prompt injection from pages, documents, Reddit, Telegram, agents and skills; unsafe tool calls; exfiltration
+  of sensitive data through Gemini, web queries, analytics or Telegram; cross-owner and cross-household access; path
+  traversal; SSRF; replayed or duplicate actions; dependency compromise; extraction of keys built into the installer.
+- Controls: registry-only tool access with permission levels; the sensitivity filter in front of every outbound path
+  (Gemini, web lookup, analytics, Telegram, A2A, Google sync); idempotent confirmations; `validate_public_http_url`
+  for outbound calls; redacted logs; encryption for sensitive identifiers and documents; export, correction, deletion,
+  retention, backup and restore tests.
+- Privacy-law register per jurisdiction (DPDP, GDPR, UK, APPI, UAE PDPL) written only from sources actually read. Since
+  ALFRED is now meant for other people, check what the analytics, sign-in and Gemini paths mean under each law. Never
+  claim compliance from encryption or consent screens alone.
+- High-stakes answers (medical, legal, food safety, money) need stronger evidence, visible limits and an escalation path.
+  No preference can override a safety rule.
+
+---
+
+## 8. Learning loop
+
+Observation → verified event → recommendation → person's action → outcome → feedback → preference update and brain
+example → evaluation → future improvement. Explicit feedback beats inference; learning is reversible and per person;
+facts and preferences stay separate; the fine-tune uses only that person's allowed data and never provider data that
+forbids training; improvements are claimed only with measured evidence.
+
+---
+
+## 9. End-to-end scenarios (each becomes an integration test with synthetic data)
+
+1. Cook for four from stock, two portions mild.
+2. Plan five days and propose only the missing groceries; the confirmed list goes to Google Tasks; no purchase.
+3. "The dal was too salty": that recipe version changes, nothing else.
+4. Failing headphones: warranty, repair options, observed and web-found prices, affordability, a recommendation with evidence.
+5. Rejected defective-product complaint: purchase evidence, jurisdiction, cited rights, checklist, draft; no filing.
+6. An Indian and a US household member ask for the same recipe: units, ingredients, currency and tastes differ correctly.
+7. Network off: inventory, cached recipes, local assistant, finance and reminders work; prices marked stale; nothing
+   tries Gemini.
+8. A malicious product page or Telegram message tells ALFRED to reveal records or run a command: filtered or blocked,
+   safe error, event logged without secrets.
+9. Interrupt a grocery calculation or job: no double consumption, no duplicate proposal, consistent history.
+10. "I'm travelling next week": what to cook before leaving, what not to buy, what to pack, in one answer.
+11. A product question that mentions the person's budget: the product part goes online, the budget stays local.
+
+---
+
+## 10. Testing and gates
+
+- Unit: money and currency, units, serving scaling, batch movements, forecasts, DST, reconciliation, price comparison,
+  jurisdiction choice, authorisation, preference precedence, public/private splitting.
+- Integration, security, globalisation (6 country packs, Unicode, RTL, plurals, DST) and accessibility suites.
+- Quality gates per module from curated cases, with no unsupported accuracy numbers. A synthetic pass is not real-world
+  accuracy.
+- Existing release gates stay: backend allow-list, Chrome suite with measured durations, native Windows checks, Linux
+  secure-failure, privacy scan, accessibility, independent review, exact-HEAD CI, installer checks, backup and restore.
+- Run graphify update after code changes (through the uv tool's Python on this host).
+
+---
+
+## 11. Phases
+
+| Phase | Content | Exit |
+| --- | --- | --- |
+| 0 | Research and audit (this revision and the research doc) | The owner answers the open decisions in research doc §4 **and** confirms the 2.0 gates are met |
+| 1 | Context foundation: ISO country, locale and units via Babel, i18n plumbing, per-person preference and constraint records with provenance, `L3-` ledger, permission level on registry tools | Six country formatting packs tested; India accepted |
+| 2 | Assets: generalised asset model (vehicle-compatible), invoice and DigiLocker → asset and warranty, maintenance, warranty-ending bot, Calendar dates | Scenario 4 without prices |
+| 3 | Pantry and kitchen: batch ledger, recipes, deterministic scaling, taste profiles, feedback variations, cooking copilot | Scenarios 1, 3, 6, 9 |
+| 4 | Planning and shopping: meal planner, shortfall, observed and web-found prices, comparison, price watch, buy-or-wait, Tasks lists | Scenarios 2, 4, 10, 11 |
+| 5 | Legal and safety: jurisdiction resolver, India consumer sources, document analysis, complaint drafts, recall matching where sources exist | Scenarios 5, 8 |
+| 6 | Proactive: extended briefing, Telegram notices, notifications, router learning with held-out evaluation | Scenario 7 and a full network-off run |
+| 7 | Hardening: security and privacy review, performance on this PC, accessibility, packaging, backup and restore | Release gates |
+| — | Career 3.0, when the owner opens it | Its acceptance flow |
+
+Each phase is split into slices small enough to review. No giant commits.
+
+---
+
+## 12. How to work
+
+Per slice: inspect → find reuse → record intent in `EXECUTION_STATE` → smallest coherent change → tests → focused and
+regression runs → read the diff → privacy and security check → local commit → update the ledger and evidence → report.
+
+Ask the owner before: pushing to master, merging, publishing Pages, migrating the owner's runtime, deleting anything,
+paying for anything, adding a provider, sending, filing, buying, or changing security or release policy. Restarting the
+owner's app is allowed; ask first if migrations would run. Do not ask about ordinary choices inside an approved slice.
+
+Use local Ollama for bulk, low-risk work (classification, tagging, synthetic fixtures); the fast 9B model for simple
+lookups. Keep architecture, security, cross-module design and review with the main agent. Never trade validation for
+token savings.
+
+Session continuity: at each checkpoint record branch, HEAD, work done, tests run with results, failures, blockers,
+pending approvals and the next step. On resume, recover from the repository, not from memory.
+
+`next`, `continue`, `status` and `sprint` keep their meanings from `AGENTS.md`. Never pick a task the owner did not select.
+
+---
+
+## 13. Progress reporting
+
+Report three ledgers separately with explicit denominators: original baseline (n/143), 2.0 extensions (n/13), and 3.0
+(`L3-` requirements: planned, in progress, implemented, tested, accepted, blocked, deferred). Do not count documents,
+designs, unverified code, skipped tests or unmerged work as done.
+
+---
+
+## 14. Success
+
+ALFRED 3.0 is done when it keeps every existing feature and record; keeps sensitive data on the PC; adapts to country
+and to each person without stereotypes; keeps money, stock and recipe quantities exact; learns from feedback without
+corrupting facts; uses only legitimate sources and says when one is missing; gives jurisdiction-grounded, cited legal
+information; enforces privacy and permissions on every outbound path; survives restarts and network loss; explains every
+recommendation; and passes its real acceptance gates.
+
+**Not a chatbot with more menus: one trustworthy assistant that understands context, recommends, explains and learns safely.**

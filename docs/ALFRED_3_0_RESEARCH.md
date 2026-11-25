@@ -1,0 +1,175 @@
+# ALFRED 3.0 — Phase 0 research
+
+Research checkpoint, 2026-11-18. Documentation only: no code, dependency, migration or runtime change.
+Branch `work/alfred3-research-2026-11-18`, worktree `F:/ALFRED_DEV/alfred3-research-1118`, based on local
+master `abef168` (31 commits ahead of `origin/master` `1377eff`, not pushed). Tags: **[read]** seen on the
+source page or in source code this session; **[unverified]** the page failed or was not read, so recheck it
+before building on it. Product intent lives in [ALFRED_3_0_PROMPT](ALFRED_3_0_PROMPT.md).
+
+### Update 2026-11-26 (prompt revision 3)
+
+Rebased onto `origin/master` `2fab7b9` (branch `work/alfred3-prompt-2026-11-26`); 151 commits landed since `abef168`.
+Rows in §1 below are as of 2026-11-18; these later facts supersede them:
+
+- Offline-first retired (2026-11-19): only financial records, documents, private history and keys must stay offline.
+- OpenAI dropped; Gemini with each person's own free key; Ask ALFRED decides public or private by itself; Ollama and
+  Gemini may search the web without asking (2026-11-20, 11-25, 11-26).
+- Flights: Duffel removed; Skyscanner when keyed, else Amadeus Travel Builder (personal key, search only, no training).
+- Central brain (encrypted, per owner, in the R2 backup) and nightly fine-tune of `alfred-brain` (3.1 GB) on ROCm.
+- Provider-only sign-in, per-person paid keys, encrypted built-in free keys, PostHog usage counts, Telegram bot,
+  skills, A2A agent links, Google Calendar and Tasks sync, DigiLocker uploads instead of API Setu.
+- Baseline 89/143 (OPENAI-* now describe Gemini), 0/13; next queue item OPENAI-05.
+
+## 1. Where ALFRED actually stands
+
+| Fact | Old prompt said | Actual on 2026-11-18 |
+| --- | --- | --- |
+| Main checkout | `F:\ALFRED_DEV\post-audit`, branch `development/alfred-integrated` | `F:\ALFRED\alfred_ai` runs `master`. `post-audit` is an old worktree on `feat/travel-world-dataset` |
+| Branch model | Feature branch, PRs | Fresh worktree per task from master. Commit locally; push to master only after a whole phase or a CI fix, with the owner's OK. No PRs unless asked |
+| Python / Django | 3.10 | Python 3.12.10, Django 6.0.9, DRF 3.18.3, Huey 3.4.0 |
+| Baseline | 75/143 verified, 0/13 extensions | 89/143 verified, 0/13 extensions. FIN-17 owner-descoped; the count stays 143 |
+| Hardware | RX 6700 XT 12 GB, 16 GB RAM | Same; confirmed. CPU Ryzen 5 3500X (6 cores). Free disk: F: 568 GB, C: 211 GB |
+| Ollama models | — | `alfred` (22 GB), `qwen3.5:35b-a3b` (22 GB), `gemma4:26b-a4b-it-qat` (15 GB), `gpt-oss:20b` (13 GB), `qwen3.8:27b` (17 GB), `qwen3.5:9b`, `qwen3.5:4b`, `alfred-routine` (3.3 GB), `all-minilm`. Several do not fit 12 GB VRAM and spill to CPU and RAM; benchmark before routing to them |
+| Cloud | "No cloud" | Encrypted cloud backup and sync were approved 2026-11-06 (free, encrypted; R2 adapter built). Own-key OpenAI is allowed, opt-in from Settings |
+| Travel | Google Maps "not assumed free" | Owner decision 2026-11-13: map, places and hotels from Google only, with no fallback chains. Flights stay on Duffel. Links go to verified websites; no live booking |
+| Currency | "Do not silently convert" | Owner decision 2026-11-18 (FIN-15): a record with no currency uses the home currency (profile country, else the PC's time zone). Daily ECB rates are stored by date for display only |
+
+### Existing pieces 3.0 must reuse, not rebuild
+
+| 3.0 need | Already in ALFRED | Gap |
+| --- | --- | --- |
+| Secure tool gateway | `apps/ml_engine/services/assistant_tools.py`: 7 read-only tools with typed DRF schemas, consent per call, owner re-check, a 5 s deadline, a 128 KiB cap and redacted audit ([LOCAL_TOOL_REGISTRY](LOCAL_TOOL_REGISTRY.md)) | Only finance, documents, travel and career reads. No write or propose tools, no permission levels as data |
+| MCP | `manage.py alfred_mcp` local stdio server over the same registry (on master since `456e841`) | Read-only, single owner; that is correct for now |
+| Propose-then-confirm (Level 2) | `task_bots.py`: 21 deterministic bots write reviewable proposals. Nothing changes until the owner confirms; fingerprinted stale checks (WEALTH2-002) | Bots are code-registered; no agent can create a proposal type |
+| Scheduler | Huey + `native_tasks.py`, daily jobs with catch-up, network bots gated | None for 3.0 |
+| Memory and evidence | Encrypted persistent memory, embeddings, corrections, delete/reset (AI-03..AI-08 verified) | No household-shared vs personal split beyond family opt-in |
+| Multi-role research | Research desk with TradingAgents roles as fixed rules; personal-fit check | Pattern to copy for shopping and legal "challenger" roles |
+| Daily briefing | `daily_review` bot: the three most pressing items | Becomes the 3.0 briefing; extend it, do not add a second |
+| Documents and OCR | DOC-01..06, 08 verified; invoices for vehicles (BIKE-04) | Generalise invoice → asset/warranty |
+| Assets and maintenance | Vehicle profiles, service records, part windows (BIKE-01..06) | Only vehicles. FUTURE_SCOPE already proposes generalising `VehicleProfile` |
+| Household | `apps/family`: `Dependent`, `FamilyAccountLink`, explicit financial opt-in (FAMILY-01..05 verified) | No per-person taste, diet or notification preferences; no shared household inventory |
+| Voice | Whisper + Piper offline (AI-18, implemented, not accepted) | — |
+| Locale | `UserProfile.country` (free text), `display_currency`, Windows time zone | **No Django i18n at all**: no `LANGUAGE_CODE`/`LANGUAGES`/`LOCALE_PATHS`, no translation files, no unit system, country not an ISO code |
+
+## 2. OpenJarvis audit
+
+Pinned for this audit: `open-jarvis/OpenJarvis` `main` @ `c3ed63f1d2a2c0c1f7dabbc69050e1968a11dc10`
+(2026-11-18). Python release v1.0.0 (2026-05-15, `e97088f`); desktop-v1.0.5 (2026-11-11).
+
+| Topic | Finding |
+| --- | --- |
+| Licence | Apache-2.0, "Copyright 2025 The OpenJarvis Authors"; no NOTICE file in the root listing [read]. Compatible; keep the licence and mark modified files if code is ever copied |
+| Maturity | pyproject says "Development Status :: 3 - Alpha"; v1.0 renamed learning modules and removed commands [read]. Stanford Hazy Research / SAIL; 16.7k stars |
+| Python | `>=3.11,<3.14` [read]. Overlaps ALFRED's 3.12 |
+| Core dependencies | aiohttp, click, croniter, **datasets** (pulls pandas/pyarrow), ddgs, httpx, lxml, **openai**, nvidia-ml-py, **posthog**, psutil, **python-telegram-bot**, rich, websockets, tzdata and more [read]. Heavy for a library import |
+| Native parts | Optional Rust extension (maturin); bundled Node bridges; Tauri desktop app [read] |
+| Install | `curl … | bash` and `irm … | iex` scripts that install uv, Ollama and a model [read]. Not allowed here (unaudited remote scripts) |
+| Engines | Ollama, vLLM, SGLang, llama.cpp, plus MLX, LM Studio, Lemonade and cloud engines. Consumer AMD GPUs are mapped to **Lemonade**, not Ollama; there is no Vulkan path [read via docs summary] |
+| Analytics | PostHog to the OpenJarvis team; `AnalyticsConfig.enabled = False`, opt-in, with tests `test_missing_analytics_section_defaults_off` [read in source]. Off by default, but the SDK is still a core dependency and the host is a raw IP address |
+| State | Its own SQLite stores under `~/.openjarvis/` (memory, traces, audit) [read via docs summary]. A second store would break "one source of truth" |
+| Security | Guardrails (warn/redact/block) are opt-in. No per-call approval gate is documented. Shell exec, code interpreter and apply_patch tools exist; Docker sandbox is opt-in [read via docs summary] |
+| Skills | Imports agentskills.io skills from GitHub (Hermes ~150, OpenClaw ~13,700) [read]. Supply-chain risk; never enable |
+| Learning | `TraceCollector` → local trace store. Router by query class (code, math, short, long, general) after 5 samples, scored 60% success / 40% feedback. "SFT router" is a mapping, not weight training; GRPO is a stub. Spec search uses a frontier "teacher" model, so traces would leave the PC [read via docs summary] |
+| Port | Serves on 8000 by default, the same as ALFRED [read] |
+
+**2026-11-25 follow-up:** at the owner's request a second scan at `86f75ef` adapted complexity routing, per-answer
+model and timing, the injection filter and the spoken briefing, and built Telegram, skills, A2A and analytics
+independently; mining, Docker tools and the skill market were excluded (`UPSTREAM_REFERENCE_MATRIX.md` section J).
+That confirms the disposition below; items 1, 3 and 5 of the list remain partly open for 3.0.
+
+**Disposition (recommended): PATTERN_ONLY.** Do not add OpenJarvis as a dependency or sidecar now. The reasons:
+it is alpha with a heavy core, it keeps second data stores, it has no approval gate, it routes this GPU away
+from Ollama, and ALFRED already has the registry, MCP, scheduler, bots and memory it would replace. Adopt these
+ideas in ALFRED code, written independently:
+
+1. **Trace record** per assistant turn: task class, tool names, outcome, latency, model, tokens, owner feedback.
+   No content, so it fits the existing redacted audit.
+2. **Query-class model router** that learns from those traces, with a fixed fallback and a minimum sample count.
+   Prove it on a held-out set before it changes any default (ties to AI-15/AI-16).
+3. **Agent → tool loop** with the registry as the only door and permission level as data on each tool.
+4. **Local eval harness**: curated cases per module, run on demand, results stored by model and commit.
+5. **Hardware probe**: VRAM, RAM and model size before choosing a model, and refuse models that would swap.
+
+Reconsider an isolated sidecar only if a measured gap appears that these five cannot close.
+
+## 3. External data sources
+
+### Shopping and prices
+
+| Source | Status [read unless noted] | Usable? |
+| --- | --- | --- |
+| Amazon PA-API 5.0 | Deprecated; calls return 403 "deprecated". Replaced by the Creators API | No |
+| Amazon Creators API | Needs Associates enrolment and **10 qualifying sales in 30 days**, approved per region; OAuth tokens | No (owner is not an affiliate) |
+| Flipkart Affiliate API | Docs page 404 [unverified] | No, until rechecked |
+| Best Buy API | Free key; caching "only on a temporary basis"; links expire after 7 days; likely US/Canada | Later, for a US pack only |
+| Walmart | Data re-use prohibited in the terms read; affiliate API not found | No |
+| Keepa | Page unreadable; believed paid [unverified] | No (paid) |
+| Open Products Facts | Free; ODbL; nightly exports; non-food only | Yes, for product identity by barcode |
+
+Conclusion: no free, legitimate live-price API exists for India. Shopping 3.0 should work on **prices the
+owner enters, imports (order emails, invoices, statements) or pastes from a page**, compare them deterministically,
+and link to verified retailer pages, just as Travel links to verified sites. Price history means observed history
+only. Any scraping needs a new owner decision; Scrapling is approved only for the Career pilot.
+
+### Food and nutrition
+
+| Source | Status | Usable? |
+| --- | --- | --- |
+| USDA FoodData Central | Free data.gov key, 1,000 req/hour, **CC0** [read] | Yes, as a nutrition reference (US foods) |
+| Open Food Facts | Free; ODbL, share-alike; 15 reads/min; asks for bulk exports for offline use [read] | Yes, via a local export; keep it private and do not redistribute derived data |
+| IFCT 2017 (India) | Page 404 [unverified] | Recheck; Indian nutrition values are needed for the owner |
+| Recipe datasets | Not researched; many public sets (for example RecipeNLG) are non-commercial | Start with owner-written recipes plus model drafts that the owner saves; scale them with deterministic code |
+
+### Recalls and product safety
+
+| Source | Status | Usable? |
+| --- | --- | --- |
+| US CPSC | Free JSON at `saferproducts.gov/RestWebServices/Recall?format=json`, no key stated [read] | US pack |
+| US NHTSA | Vehicle recalls; bulk VIN lookups prohibited [read] | US pack, per vehicle |
+| Japan CAA | Recall site, no API or feed; Public Data License 1.0 with source credit [read] | Manual or link only |
+| EU Safety Gate, UK OPSS, FSSAI (India) | Pages 404 or unreadable [unverified] | Recheck in a normal browser |
+
+For the owner (India) there is **no confirmed machine-readable recall source**. Show recall checks as
+"not available for India" rather than "no recalls found".
+
+### Legal sources
+
+| Source | Status | Notes |
+| --- | --- | --- |
+| Germany gesetze-im-internet.de | XML, daily XML table of contents, free use and re-use [read] | Current text only; not the official version (that is recht.bund.de) |
+| Japan e-Gov law API v1 | XML, no key seen; current in-force text; revision IDs `LawId_YYYYMMDD_…` [read] | Site marked alpha; v2 not read |
+| India Code, eGazette | India Code 403; eGazette web portal only [read] | No API found; gazettes carry publish dates |
+| UK legislation.gov.uk, EUR-Lex, US govinfo/eCFR, UAE | Fetches failed or were blocked [unverified] | Recheck in a normal browser |
+| India consumer complaints | National Consumer Helpline: portal, app, WhatsApp, SMS, phone 1915; integration only through a "Convergence Partner" scheme [read]. e-Daakhil host did not resolve [unverified] | Drafts only; the owner files them |
+
+No official source read here gives point-in-time law. ALFRED must store each provision with its own effective
+date, retrieval date and source, and must say "current as retrieved on <date>", not "in force".
+
+### Privacy-law register
+
+DPDP (India), GDPR, UK GDPR / Data (Use and Access) Act 2025, APPI (Japan) and UAE PDPL pages all failed or gave
+no household scope this session [unverified]. Do not write applicability claims until they are read. Known from
+general knowledge, to verify: GDPR Art. 2(2)(c) household exemption; Japan's APPI triennial review policy was
+decided on 2026-01-09 [read on ppc.go.jp].
+
+### Libraries (all pure-Python or with cp312 Windows wheels)
+
+| Library | Version [read] | Use | Add now? |
+| --- | --- | --- | --- |
+| Babel | 2.18.0 changelog, CLDR 47 (CLDR 49 is current) | Locale number, date and currency formatting | Yes, at Phase 1 (PyPI version unverified) |
+| tzdata | 2026.6, Apache-2.0 | IANA zones on Windows | Already pinned: 2025.3 (Windows), 2026.6 (Linux). Align the Windows pin in its own reviewed change |
+| pint | 0.26.2, BSD-3, Python ≥ 3.12 | Kitchen and unit conversion | Only if a hand-written unit table proves insufficient |
+| OR-Tools | 9.15.6755, cp312 win_amd64, 23.9 MB | Meal-plan optimisation | No; a scoring loop is enough until proven otherwise |
+
+## 4. Open owner decisions
+
+1. **Timing — DECIDED 2026-11-18**: the owner chose "Wait for 2.0 gates". No 3.0 code starts until the owner says
+   the 2.0 release gates are met. Research and documentation may continue.
+2. **OpenJarvis — SETTLED 2026-11-25**: ideas were adopted into ALFRED code and nothing of OpenJarvis is run
+   (`UPSTREAM_REFERENCE_MATRIX.md` section J).
+3. **Shopping prices**: entered, imported and web-found prices (labelled by trust) plus links (recommended, now that
+   web search is allowed), or a paid source (for example Keepa)?
+4. **Country packs**: India fully accepted first, with US/UK/DE/JP/AE as tested formatting and unit packs without
+   provider or legal claims (recommended)?
+5. **Languages**: English UI first with translation plumbing; which second language, if any (for example Hindi)?
+6. **Recipes**: owner-written plus saved model drafts (recommended), or a licensed dataset?

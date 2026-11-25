@@ -1,5 +1,13 @@
 # ALFRED execution state
 
+## ALFRED 3.0 prompt revision 3 — 2026-11-26
+- Documentation only; not pushed. Branch `work/alfred3-prompt-2026-11-26`, worktree `F:/ALFRED_DEV/alfred3-prompt-1126`,
+  on `origin/master` `2fab7b9`. Brings `ALFRED_3_0_PROMPT.md` and `ALFRED_3_0_RESEARCH.md` over from
+  `work/alfred3-research-2026-11-18` (`6ff9720`, kept) and updates them for the 2026-11-19..26 owner decisions:
+  offline-first retired, Gemini, the brain and fine-tune, sign-in and keys, Telegram, skills, A2A, analytics, Google
+  sync, Amadeus, DigiLocker, and OpenJarvis ideas already adopted at `86f75ef`.
+- 3.0 still waits for the 2.0 gates (owner 2026-11-18). No code, ledger or queue change; 89/143 and 0/13 unchanged.
+
 ## Travel government sources — 2026-11-25/26
 - Research and plan: `docs/TRAVEL_INTELLIGENCE_RESEARCH.md`, `TRAVEL_API_ACCESS_MATRIX.md`, `TRAVEL_DATA_LICENSING.md`, `TRAVEL_IMPLEMENTATION_ROADMAP.md` (P0–P7), `TRAVEL_ACCEPTANCE_CRITERIA.md`. Owner approved P0, P1, P3 and P4 (2026-11-25) and chose Google tolls for P3 (2026-11-26).
 - Built, implemented not accepted: P0 provider doc fixes; P1 NDMA SACHET official alerts in a trip's next steps (`tests.test_travel_sachet`); P3 Google FASTag toll estimates on car routes and in the car budget (`tests.test_travel_tolls`; Enterprise billing; plazas, road safety and monuments not built); P4 Aranya Vihaara treks and a Ladakh LAHDC reference.
