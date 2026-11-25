@@ -384,8 +384,9 @@ Findings 2026-11-26 (from official pages and search; recheck before applying):
 
 | Integration | Who can register | Realistic? |
 | --- | --- | --- |
-| Udyam (MSME) registration | An individual running a genuine enterprise; free, Aadhaar-based | Yes, if ALFRED is offered as a real software service. Only true details |
-| API Setu / DigiLocker requester | Organisations; use case approved; consent capture; server in India; testing and audit | Possible after Udyam plus a website and an official-domain email; unconfirmed |
+| Udyam (MSME) registration | An individual running a genuine enterprise; free, Aadhaar-based | **Done by the owner 2026-11-26.** The number is private: never in the repo, installer or chat logs |
+| GST | Mandatory only above INR 20 lakh a year of services (INR 10 lakh in special-category states); voluntary registration brings monthly or quarterly returns, nil returns included, and late fees | Not needed now (no turnover). Revisit only if ALFRED earns money or a provider insists on a GSTIN |
+| API Setu / DigiLocker requester | Organisations; use case approved; consent capture; server in India; testing and audit | Next to try with the Udyam number as the business ID; still needs a business website and an email on its own domain. Whether Udyam replaces a GSTIN there is unconfirmed |
 | UIDAI Aadhaar AUA/KUA | Legal entities via an ASA; board resolution; agreements; audits | No |
 | Income Tax ERI Type 2 | PAN-holding intermediaries; undertaking, bank guarantee, audit, sandbox tests | Unlikely for a household app |
 | Account Aggregator (FIU) | Only RBI, SEBI, IRDAI, PFRDA or Revenue-regulated entities | No; the person can use an AA app and upload statements |
