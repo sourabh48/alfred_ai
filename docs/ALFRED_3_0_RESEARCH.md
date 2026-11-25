@@ -161,6 +161,28 @@ decided on 2026-01-09 [read on ppc.go.jp].
 | pint | 0.26.2, BSD-3, Python ≥ 3.12 | Kitchen and unit conversion | Only if a hand-written unit table proves insufficient |
 | OR-Tools | 9.15.6755, cp312 win_amd64, 23.9 MB | Meal-plan optimisation | No; a scoring loop is enough until proven otherwise |
 
+## 3b. India API review — 2026-11-26
+
+Source list: `pawapawa007/awesome-india-apis` (MIT, 0 stars, last push 2026-08-12). Of its 81 doc links, 39 answered
+HTTP 200, 6 redirected, and the rest returned 403, 404 or no answer. Already covered in ALFRED: Google Weather and
+Air Quality, Open-Meteo, NDMA SACHET, CoinGecko, ECB rates, NSE's Nifty list, Finnhub, FRED, World Bank, AMFI, Nager.
+
+| Finding | Status |
+| --- | --- |
+| India PIN codes, `api.postalpincode.in` | Works without a key (tested with 110001); third-party operator. Prefer India Post's PIN directory on data.gov.in (GODL-India) kept on the PC |
+| data.gov.in API (Agmarknet mandi prices) | Needs an API key (400 without one); dataset licence GODL-India [read]; individual key terms unverified |
+| Indian news RSS | Times of India responds; The Hindu did not |
+| Zerodha Kite Connect | Personal API free for orders, GTT, alerts and portfolio; data plan INR 500 a month [search, Zerodha pages] |
+| UPI deep links | `upi://pay` with `pa`, `pn`, `am`, `cu`, `tn`; NPCI linking spec 1.6 (old draft) [search] |
+| Razorpay | Unregistered individuals can onboard with PAN plus two business proofs (Udyam accepted); for receiving money [search] |
+| SMS OTP | TRAI DLT needed; Firebase phone auth about USD 0.07 per Indian SMS, first 10 a day free [search, Google pricing page] |
+| Gov ID and data | See prompt §5.15: AA, AUA/KUA and GST closed to individuals; API Setu needs an approved organisation |
+| Flipkart Affiliate API | Still documented (product feed v1.1.0, search, 20 calls a second); the index URL 404s but inner pages exist [search] |
+| Swiggy MCP (Food, Instamart, Dineout) | Builders Club since 2026-04-17: individual-developer applications, staging first, production by invite [search, mcp.swiggy.com] |
+| Zomato MCP | Hosted MCP with OAuth for AI clients; scope reports conflict [search] |
+| Health | ABDM sandbox open on paper, individuals often rejected; NPPA ceiling-price lists are official PDFs; no current Jan Aushadhi list found |
+| SWAYAM / NPTEL | No API; official semester course lists as PDFs |
+
 ## 4. Open owner decisions
 
 1. **Timing — DECIDED 2026-11-18**: the owner chose "Wait for 2.0 gates". No 3.0 code starts until the owner says

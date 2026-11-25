@@ -87,12 +87,20 @@ Treat everything here as a claim to check against source and exact-HEAD CI at th
 - Career: applications and recruiter emails are sent only after the owner approves each one; the sender is one of
   the person's own sign-in addresses. Reply watch may read the mailbox read-only and propose tracker updates.
 - Research desk: the local AI debate decides ratings; Reddit mood via the official API; a paper trader with pretend
-  money only; never real orders.
+  money only. In 2.0 there are no real orders; 3.0 adds confirmed real orders behind a toggle (§5.14).
 - Credit score removed (FIN-17). A card's credit limit is not a credit score.
 - No API Setu (needs a business ID): documents such as RC, licence and insurance come in as DigiLocker downloads that
   the owner uploads; trains stay as links to official sites.
 - Phone: trips, bookings, follow-ups and review dates sync to an "ALFRED" Google Calendar, and to-dos and packing to
   Google Tasks (`alfred_ai/services/google_sync.py`). Google Keep is not possible (Workspace-only API).
+
+**3.0 scope added by the owner (2026-11-26)**
+- **Payments and trading** are allowed behind a per-person toggle that is off by default (§5.14). Every payment and order
+  is prepared by ALFRED and sent only after the person confirms that exact item. The paper trader stays.
+- **Phone number verification and sign-up by SMS code** (§5.16). This reverses the 2026-11-14 email-only rule for 3.0;
+  provider sign-in stays.
+- **Government ID and data integrations** (§5.15): the owner will register where an individual or a small registered
+  business can; ALFRED guides each registration and integrates only after approval.
 
 **Process**
 - Push to master only after a whole phase or a CI fix, and only with the owner's OK. Commit locally meanwhile. No PRs
@@ -187,7 +195,7 @@ private traces, autonomous browser actions, or mining.
 | 1 Recommend | Advice; nothing stored changes | `shopping.compare`, `recipes.scale` |
 | 2 Propose | Writes a bot-style proposal for review | `inventory.propose_adjustment`, `shopping.propose_list` |
 | 3 Approved local change | Runs only from an owner confirmation of that proposal, once, idempotently | Apply a confirmed stock movement; push a confirmed list to Google Tasks |
-| 4 External or sensitive | Purchase, message, filing, payment, deletion | Never from an agent; the owner acts in the app or on the provider's site |
+| 4 External or sensitive | Purchase, message, filing, payment, order, deletion | Never on an agent's own say-so. ALFRED prepares it; it runs only when the person's toggle for that domain is on and they confirm that exact item (amount, payee or symbol, quantity) in the app; idempotent, logged |
 
 An agent cannot raise its own level. Telegram, A2A and MCP callers stay at Level 0 with the non-money answer set.
 
@@ -274,6 +282,10 @@ Requirement IDs use the `L3-` prefix and live in a separate 3.0 ledger. They nev
   sales in 30 days; Flipkart's API page is gone). Prices come from what the person enters, imports (invoices, order
   emails, statements) or pastes, and from public web results found by ALFRED or Gemini. Each is a dated observation
   with its source and a trust label (recorded, imported, web-found). A web-found price is never "verified".
+- Candidate sources found 2026-11-26: the **Flipkart Affiliate API** is still documented (product feed v1.1.0, search,
+  20 calls a second, token from a free affiliate account; approval terms unverified) and **Swiggy Instamart MCP**
+  (Builders Club: individual-developer application, staging first, production by invite; no resale or sharing of
+  access) for grocery prices and availability. Ordering through either is Level 4.
 - Product specs and reviews are public questions and may be researched online; the person's budget, holdings and
   purchase history stay local.
 - Compare on total cost (price, delivery, tax, warranty, expected life, repairability, return policy, regional
@@ -347,7 +359,53 @@ profile, company discover, gambit, retro, posting warning checks, reply watch, H
 and approved sending (CAREER2-002). 3.0 adds what is missing: duplicate, stale and suspicious-listing detection across
 sources; ATS-friendly resume variants with no invented experience; the application package the person approves per
 item; submission only through supported channels; outcome analytics; country hiring conventions. Follow-ups are drafted
-on real correspondence and never auto-sent. Acceptance: one complete synthetic flow from vacancy to approved follow-up.
+on real correspondence and never auto-sent. Skill gaps may point to free SWAYAM/NPTEL courses from the official semester
+course lists (PDF; no API). Acceptance: one complete synthetic flow from vacancy to approved follow-up.
+
+### 5.14 Payments and trading (L3-PAY, L3-TRADE)
+
+- Per-person toggles in Settings, off by default, one for payments and one for trading. Turning one on shows what it
+  allows and needs the person's own sign-in again.
+- **Payments**: ALFRED builds a UPI payment link or QR (`upi://pay` with payee VPA, name, amount, note) that opens the
+  person's own UPI app; the person approves with their UPI PIN there. Free and needs no registration; ALFRED never sees
+  the PIN or moves money itself. It records the intended payment and asks the person to confirm it happened. Payment
+  gateways (Razorpay and similar) are only for receiving money and need merchant KYC; out of scope unless ALFRED sells.
+- **Trading**: Zerodha Kite Connect **Personal** API (free for orders, GTT, alerts, holdings and margins; live and
+  historical data cost INR 500 a month). The person creates their own Kite app and keeps its key and secret in their
+  Settings; Kite's daily login gives the session. Research-desk calls and the paper trader can prefill an order ticket;
+  nothing is sent until the person confirms that ticket. Check SEBI's retail algo rules for API orders (for example a
+  registered static IP) before building; not verified here.
+- Limits the person sets (per order, per day), duplicate-order guard, market-hours check, and a full order log. Holdings
+  imported from the broker are recorded facts with their source; canonical money stays Decimal.
+
+### 5.15 Government ID and data integrations (L3-ID)
+
+Findings 2026-11-26 (from official pages and search; recheck before applying):
+
+| Integration | Who can register | Realistic? |
+| --- | --- | --- |
+| Udyam (MSME) registration | An individual running a genuine enterprise; free, Aadhaar-based | Yes, if ALFRED is offered as a real software service. Only true details |
+| API Setu / DigiLocker requester | Organisations; use case approved; consent capture; server in India; testing and audit | Possible after Udyam plus a website and an official-domain email; unconfirmed |
+| UIDAI Aadhaar AUA/KUA | Legal entities via an ASA; board resolution; agreements; audits | No |
+| Income Tax ERI Type 2 | PAN-holding intermediaries; undertaking, bank guarantee, audit, sandbox tests | Unlikely for a household app |
+| Account Aggregator (FIU) | Only RBI, SEBI, IRDAI, PFRDA or Revenue-regulated entities | No; the person can use an AA app and upload statements |
+| GST APIs | GSTIN holders through a GSP | No GST today |
+| ABDM (health) sandbox | Open to individuals on paper; individual applications are often rejected; CERT-In audit before go-live | Later, if health enters scope |
+| ONDC buyer app | Businesses with a domain, testing and an agreement | No |
+
+ALFRED guides each registration step by step and stores the resulting credentials per person, encrypted, never in the
+repo or installer. Each integration is a separate approved slice with consent capture, as the provider requires.
+
+### 5.16 Phone verification and sign-up (L3-PHONE)
+
+- Adds a verified phone number and an SMS code sign-up beside Google, GitHub and Microsoft sign-in. Existing accounts
+  link by verified email or phone without losing data.
+- Commercial SMS in India needs TRAI DLT registration (entity, sender ID, templates; individuals can register on some
+  portals). Recommended route: **Firebase phone authentication** (Google Identity Platform), which handles delivery; about
+  USD 0.07 per Indian SMS and the first 10 a day are free (rate changes; check the live price). Alternative: an Indian SMS
+  provider (for example MSG91, about INR 0.18–0.25 per SMS) after DLT registration.
+- Rate limits per number and per PC, code expiry, no code in logs, and the sign-in still requires the home-network
+  rules that apply today.
 
 ---
 
@@ -429,6 +487,7 @@ forbids training; improvements are claimed only with measured evidence.
 | 4 | Planning and shopping: meal planner, shortfall, observed and web-found prices, comparison, price watch, buy-or-wait, Tasks lists | Scenarios 2, 4, 10, 11 |
 | 5 | Legal and safety: jurisdiction resolver, India consumer sources, document analysis, complaint drafts, recall matching where sources exist | Scenarios 5, 8 |
 | 6 | Proactive: extended briefing, Telegram notices, notifications, router learning with held-out evaluation | Scenario 7 and a full network-off run |
+| 6b | Payments, trading and phone: UPI links, Kite Personal orders behind toggles, phone verification and SMS sign-up; government integrations as registrations are approved | Each flow confirmed per item on synthetic data; no live order or payment in tests |
 | 7 | Hardening: security and privacy review, performance on this PC, accessibility, packaging, backup and restore | Release gates |
 | — | Career 3.0, when the owner opens it | Its acceptance flow |
 
