@@ -464,8 +464,42 @@ Whisper speech-to-text and the Piper voice (`apps/ml_engine/services/speech.py`,
 | Smart home (L3-HOME) | Lights and plugs only, through Home Assistant on the home network (REST service calls with a long-lived token kept encrypted per person). The host must be a private LAN address (the Ollama rule); no cloud hubs or vendor clouds. Reading state is level 0; switching a device on or off is level 3, run only from the person's own tap or a confirmed voice command, idempotent and logged. Locks, garage doors, alarms, cameras and heaters are excluded | ADOPT via Home Assistant; direct Matter and brand libraries not adopted | Owner choice of hub and allowed device kinds (decision 8); each person connects their own Home Assistant |
 | Photo frame (L3-FRAME) | Shows only albums the person ticked (trip photos and a chosen local folder by default). Photos stay on the PC and the LAN; nothing is uploaded. On a shared screen, only albums marked "frame-safe" appear in the ambient view, and hidden or deleted photos leave the rotation at once. Other family members' photos appear only under existing family-sharing rules | ADOPT | Owner choice of source (decision 9); per-album consent by each person |
 
+Look and feel: the display theme may use a translucent, acrylic-style look in CSS (`backdrop-filter`), inspired by the
+Windows "ricing" projects reviewed in research §3d. ALFRED never modifies Windows itself.
+
 Rules: everything here works with the network off except weather; the display and the frame never weaken sign-in,
 owner isolation or the sensitive-data rule; device control is never triggered by a page, document, message or agent.
+
+### 5.18 Better than Alexa, Gemini, ChatGPT and Google Home (L3-ASSIST)
+
+The owner's goal (2026-11-27): ALFRED should work better than these assistants. "Better" is claimed only from a
+measured benchmark on this PC, never from marketing.
+
+Where they are strong today (research §3d; reviews, not measurements): Alexa+ leads smart-home control and errands
+through partners; Gemini for Home replaced Google Assistant on Nest devices and remembers across sessions; ChatGPT
+voice is the strongest conversationalist and reaches mail and calendars through connectors, with no native home
+control. All three process in the cloud.
+
+Where ALFRED can win: it knows the person's real money, documents, trips, vehicles and career, on their own PC; it
+works with the network off; it cites sources; it acts only after confirmation; it keeps each person's data apart; it
+learns from that person's feedback locally.
+
+Gaps to close (each a slice, after the 2.0 gates):
+
+| Gap | Plan |
+| --- | --- |
+| Speed | Answer simple commands (time, timers, lights, reminders, briefing items) from local rules without the model; stream the model's answer into the voice sentence by sentence |
+| Conversation | Follow-up mode: a few seconds of listening after an answer without the wake word; the person can interrupt the voice |
+| Everyday voice tasks | Timers, alarms, reminders, shopping and to-do lists (Google Tasks), calendar questions, unit and currency conversions, "what's next today" |
+| Routines | Person-made routines ("good night": lights off, tomorrow's first event, alarm set) built from registry tools, each step at its own permission level |
+| Rooms | LAN tablets and phones as displays and speakers in other rooms, signed in by the approved-code flow; announcements to a chosen room |
+| Home control | Through Home Assistant (§5.17): lights and plugs first |
+| Languages | English first; a second language (for example Hindi) per research decision 5 |
+
+Benchmark before any "better" claim: a fixed set of at least 50 household tasks, run on synthetic data. Measure task
+success, time to the first spoken word (targets: under 1.5 s for local commands, under 3 s for model answers), false
+wakes per 24 hours, and bytes of S1 sent off the PC per task, with S2 always zero. Where a rival cannot be measured on
+the same task, say so instead of claiming a win.
 
 ---
 
@@ -479,15 +513,68 @@ available" state or a link, never invented data.
 
 ---
 
-## 7. Security and privacy
+## 7. Security, EU law and sensitive data
+
+The owner asked (2026-11-27) for stronger security, EU-law-compatible rules and sensitive-data rules. This section
+replaces the earlier short list. It adds to the non-negotiable constraints in §2 and `AGENTS.md`, which stay in force;
+where two rules differ, the stricter one wins. Sources and their status: research doc §3d.
+
+### 7.1 Data classes
+
+| Class | Examples | Where it may go |
+| --- | --- | --- |
+| S0 Public | Recipes, product pages, public prices, holidays, weather | Anywhere, with provenance |
+| S1 Personal | Preferences, trip ideas, to-dos, non-financial chat | Gemini and web lookup only after the sensitivity filter removes identifiers; Google sync only to the person's own account |
+| S2 Sensitive | Money and statements, documents and IDs (DigiLocker included), private history, health, exact home location and routines, children's data, photos, voice audio, smart-home state | This PC and the person's own LAN devices only. Encrypted backup to R2 with the person's key is the only off-PC copy. Never to Gemini, web lookup, analytics, Telegram, A2A or model training outside this PC |
+| S3 Secrets | API keys, OAuth and Home Assistant tokens, backup key, passphrases, sign-in codes | Encrypted store only; never in logs, prompts, analytics, exports, screenshots, error pages or the repo |
+
+A value with no class is treated as S2. Health data and anything that could identify a person by voice or face are
+special categories under GDPR Article 9: they need the person's explicit opt-in, and voice identification stays out of
+3.0.
+
+### 7.2 Security controls
 
 - Threats: prompt injection from pages, documents, Reddit, Telegram, agents and skills; unsafe tool calls; exfiltration
   of sensitive data through Gemini, web queries, analytics or Telegram; cross-owner and cross-household access; path
-  traversal; SSRF; replayed or duplicate actions; dependency compromise; extraction of keys built into the installer.
+  traversal; SSRF; replayed or duplicate actions; dependency compromise; extraction of keys built into the installer;
+  a stolen or shared screen (smart display); a spoofed device or command on the LAN (smart home); always-on
+  microphone misuse.
 - Controls: registry-only tool access with permission levels; the sensitivity filter in front of every outbound path
   (Gemini, web lookup, analytics, Telegram, A2A, Google sync); idempotent confirmations; `validate_public_http_url`
-  for outbound calls; redacted logs; encryption for sensitive identifiers and documents; export, correction, deletion,
-  retention, backup and restore tests.
+  for outbound calls and a private-LAN check for Home Assistant and Ollama; redacted logs; encryption for sensitive
+  identifiers and documents; export, correction, deletion, retention, backup and restore tests.
+- An append-only action log per person: what ran, when, from which device and on whose confirmation (no S2 values in
+  it). Device control, payments, orders, messages and deletions are always logged.
+- Supply chain: every new dependency is pinned, licence-checked and owner-approved; a software bill of materials is
+  generated per release; hashes are checked at install. Tools that patch Windows, disable Smart App Control, Secure
+  Boot or signature checks, or come from piracy or paywall-bypass sources are never used or recommended.
+- Microphone and camera: off by default, a visible indicator while on, audio and frames processed in memory and never
+  stored or sent. Instructions heard from a TV, page or message are treated as untrusted input, like any other.
+- Shared screens: the smart display, photo frame and lock screen show only S0 and frame-safe content until a signed-in
+  device unlocks more.
+- Incident runbook: contain, rotate affected keys, tell the affected people in plain words, record what happened. A
+  public `SECURITY.md` explains how to report a vulnerability.
+
+### 7.3 EU law map (written from sources read; recheck before any EU release)
+
+| Law | What it means for ALFRED | Rule |
+| --- | --- | --- |
+| GDPR | A person using ALFRED for their own household is covered by the household exemption (Art. 2(2)(c)). The maker becomes a controller for any personal data that reaches him: usage analytics, support email, crash reports | Analytics opt-in and S2-free; a privacy notice that names each outbound path; export (Art. 15, 20), correction (16), deletion (17) and objection (21) work from Settings; records of consent kept per person; data protection by design (25) and security (32) as in §7.1–7.2 |
+| GDPR Art. 9 | Health data, biometric identification | Explicit opt-in; local only; no voice or face identification in 3.0 |
+| GDPR Art. 22 | Fully automated decisions with legal or similar effect | ALFRED only recommends; ratings, prices and plans never act on their own |
+| GDPR Chapter V | Gemini calls send S1 text to a US provider. The EU–US Data Privacy Framework was upheld by the General Court (Latombe, 3 Sept 2025) and is under appeal at the Court of Justice | For EU users Gemini is off until they switch it on, with a plain notice; only filtered S1 text is sent; a fully local mode always works |
+| Breach notification (Art. 33–34) | Applies where the maker is a controller | Within 72 hours to the authority when required; affected people told without delay |
+| AI Act Art. 50 | Applies from 2 Aug 2026: people must know they are dealing with an AI; synthetic audio and generated content must be marked (grace to 2 Dec 2026 for systems already on the market). The Digital Omnibus (reported as Regulation (EU) 2026/1744) delayed the high-risk rules, not Article 50 | The assistant says it is an AI on first use and in the voice settings; generated documents, drafts and exported audio carry an "AI-generated" mark and metadata; the spoken voice is never presented as a human |
+| AI Act Art. 5 | Banned practices include manipulation, emotion recognition at work or school, and biometric categorisation by sensitive traits | ALFRED never infers emotions or sensitive traits from voice, face or text, and never uses pressure tactics in nudges |
+| Cyber Resilience Act | Reporting of actively exploited vulnerabilities and severe incidents since 11 Sept 2026 through ENISA's platform; full rules from Dec 2027. Free software that is not monetised is outside it | While ALFRED is free and unmonetised it is likely outside; if it is ever sold or monetised (for example through 3.0 payments), follow the CRA: vulnerability handling, SBOM, security updates, 24-hour early warnings |
+| ePrivacy Art. 5(3) | Storing or reading data on a user's device for non-essential purposes needs consent | Analytics and any tracking stay opt-in |
+
+India's DPDP Act 2023 and the other privacy laws keep their own rows in the per-jurisdiction register below.
+
+### 7.4 Other privacy rules
+
+- Retention: each S2 store has a stated retention and a delete path; raw audio and camera frames are never kept;
+  deleted items leave backups at the next backup cycle.
 - Privacy-law register per jurisdiction (DPDP, GDPR, UK, APPI, UAE PDPL) written only from sources actually read. Since
   ALFRED is now meant for other people, check what the analytics, sign-in and Gemini paths mean under each law. Never
   claim compliance from encryption or consent screens alone.
@@ -552,7 +639,7 @@ forbids training; improvements are claimed only with measured evidence.
 | 5 | Legal and safety: jurisdiction resolver, India consumer sources, document analysis, complaint drafts, recall matching where sources exist | Scenarios 5, 8 |
 | 6 | Proactive: extended briefing, Telegram notices, notifications, router learning with held-out evaluation | Scenario 7 and a full network-off run |
 | 6b | Payments, trading and phone: UPI links, Kite Personal orders behind toggles, phone verification and SMS sign-up; government integrations as registrations are approved | Each flow confirmed per item on synthetic data; no live order or payment in tests |
-| 6c | Smart display: theme toggle, widgets, ambient and video lock screen, photo frame; then the wake word and Home Assistant lights and plugs once decisions 7 and 8 are approved | Scenarios 12 and 13; measured false-wake and CPU figures |
+| 6c | Smart display: theme toggle, widgets, ambient and video lock screen, photo frame; then the wake word and Home Assistant lights and plugs once decisions 7 and 8 are approved; then the §5.18 assistant gaps (local fast commands, follow-up mode, timers, routines, rooms) | Scenarios 12 and 13; measured false-wake and CPU figures; the §5.18 benchmark run and reported as measured |
 | 7 | Hardening: security and privacy review, performance on this PC, accessibility, packaging, backup and restore | Release gates |
 | — | Career 3.0, when the owner opens it | Its acceptance flow |
 

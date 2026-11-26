@@ -205,6 +205,44 @@ False-wake and CPU targets to measure before acceptance (targets, not results): 
 ordinary household audio, at least 90% detection across the household's voices at 2 metres, under 5% of one CPU core
 while listening.
 
+## 3d. Slate Desktop review, EU law and rival assistants — 2026-11-27
+
+**Slate Desktop for Windows 11** (`QuiteAFancyEmerald/Slate-Desktop-for-Windows-11`, `main` read 2026-11-27, GPL-3.0):
+a Python CLI that downloads Windows "ricing" tools listed in `sources.json`; the user then runs each one. Its own
+Python libraries are `requests`, `colorama` and `py7zr` (unpinned).
+
+| Item | What it is | Disposition |
+| --- | --- | --- |
+| The project as a whole | OS-modification setup tool (GPL-3.0); patches theme files, changes registry and services; says it cannot be fully uninstalled | NOT ADOPTED: ALFRED is an app and never modifies Windows |
+| `requests` | HTTP client | Already in ALFRED (`requests==2.34.2`) |
+| `colorama`, `py7zr` | Coloured console text; 7-Zip archives | Not needed |
+| AME Wizard + ReviOS, Optimizer, winutil, Windows-On-Reins, WinMemoryCleaner, TCP Optimizer | System tweak and "debloat" playbooks | REJECTED: system-wide changes, against the security rules |
+| SecureUXTheme, UXThemePatcher, 7TSP, Windhawk, ExplorerPatcher, StartAllBack, Mica For Everyone, DWMBlurGlass, ExplorerBlurMica, TranslucentTB, MacType | Patch or inject into Windows shell and system files | REJECTED for the same reason |
+| Rainmeter (and Zephyr, Sonder skins) | Desktop widget engine and clock skins | IDEA ONLY: ALFRED's own widgets (§5.17); no code or skins copied (skin licences unknown) |
+| Wallpaper Engine | Paid video wallpaper (Steam) | IDEA ONLY: ALFRED's own video lock screen from the person's files |
+| Acrylic and Mica look | Visual style | IDEA ONLY: CSS `backdrop-filter` in the display theme |
+| FFmpeg, ImageGlass, K-Lite | Media tools | Not needed: the browser plays the person's MP4 and images; reconsider FFmpeg only if a common video will not play |
+| NextDNS, Startpage, Ungoogled Chromium, uBlock Origin | Privacy tools on the user's own PC | Out of scope; the person's own choice |
+| Massgrave activation, StartAllBack "seven seas", Bypass Paywalls Clean, Medium Parser | Piracy or paywall bypass recommended in the README | REJECTED; ALFRED never recommends or uses them |
+| PowerToys, winget, UniGetUI, PowerShell 7, Obsidian, ShareX, Peazip, Czkawka | General utilities | Not relevant to ALFRED |
+
+**EU law** (search results, mostly law-firm summaries; check EUR-Lex before an EU release):
+- AI Act Article 50 transparency applies from 2 Aug 2026. The Digital Omnibus (reported as Regulation (EU) 2026/1744,
+  in force 27 July 2026) moved high-risk deadlines to 2 Dec 2027 and 2 Aug 2028 but not Article 50; marking for
+  systems already on the market has a grace period to 2 Dec 2026 [Gibson Dunn; Jones Walker; legalithm].
+- Cyber Resilience Act: reporting of actively exploited vulnerabilities and severe incidents since 11 Sept 2026 through
+  ENISA's Single Reporting Platform; unmonetised free and open-source software is outside the Act [European Commission
+  CRA reporting page; ENISA SRP factsheet; Travers Smith].
+- EU–US Data Privacy Framework: upheld by the General Court in Latombe (3 Sept 2025); appeal pending at the Court of
+  Justice; still a valid transfer route for now [IAPP; Baker McKenzie; WilmerHale].
+- GDPR household exemption Art. 2(2)(c), Art. 9, 15–22, 25, 32–34 and Chapter V are from the regulation itself
+  (known text; re-read before release).
+
+**Rival assistants** (reviews of varying quality, no measured latency found): Alexa+ leads smart-home control (one
+review cites a 96% first-attempt rate; original benchmark not found) and is cloud-only; Gemini for Home replaced Google
+Assistant on supported Nest devices; ChatGPT voice uses chat memory and connectors (Gmail, Calendar) but has no native
+home control [krater.ai; aiomnifeed; digitaltatva]. These feed prompt §5.18 only as targets, not as facts about ALFRED.
+
 ## 4. Open owner decisions
 
 1. **Timing — DECIDED 2026-11-18**: the owner chose "Wait for 2.0 gates". No 3.0 code starts until the owner says
@@ -224,3 +262,5 @@ while listening.
    alarms, cameras or heaters)?
 9. **Photo frame source**: trip photos already in ALFRED plus a chosen local folder (recommended), or Google Photos
    (it would need a new Google permission and sends nothing back)?
+10. **EU users** (prompt §7.3): offer ALFRED in the EU with Gemini off until each person switches it on (recommended),
+    or keep 3.0 India-first and do the EU review before any EU release?
