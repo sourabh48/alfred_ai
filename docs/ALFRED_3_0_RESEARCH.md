@@ -305,6 +305,8 @@ home control [krater.ai; aiomnifeed; digitaltatva]. These feed prompt §5.18 onl
     dependency still need owner approval after the licence check and a measured test.
 12. **Professional review** (prompt §5.19): who reviews the companion's case set and answers before it leaves
     "preview" (a qualified mental-health professional is recommended), or keep it a labelled preview?
-13. **Digital legacy unlock** (prompt §5.20 L3-LEGACY): how the trusted person opens it — a sealed printed key the
-    owner hands over (recommended: works offline, nothing online can trigger it), or a time-delay request the owner can
-    cancel from any signed-in device?
+13. **Digital legacy — DECIDED 2026-11-27**: after comparing Google's Inactive Account Manager (inactivity timer,
+    3–18 months, warnings, SMS-verified download) and Apple's Legacy Contact (access key plus a death certificate checked
+    by Apple), the owner said it was not needed and asked for a suggestion. Chosen: no trusted-person or remote unlock
+    (a second door into S2 data for a rare need, and ALFRED has no server to verify a death); instead a printable family
+    information sheet with no balances, numbers or secrets. Data recovery stays with the passphrase-locked backup key.
