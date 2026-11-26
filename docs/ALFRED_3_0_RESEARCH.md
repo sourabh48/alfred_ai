@@ -254,6 +254,12 @@ home control [krater.ai; aiomnifeed; digitaltatva]. These feed prompt §5.18 onl
   (apa.org, psychiatry.org, ama-assn.org).
 - Evidence of risk: a 2026 study found mental-health chatbots struggle with suicidal behaviour (arXiv 2605.04321); the
   World Economic Forum (June 2026) warns that content filters do not address AI dependency.
+- Voice-tone model candidate: SpeechBrain `emotion-recognition-wav2vec2-IEMOCAP`, model card licence Apache-2.0,
+  trained on IEMOCAP (acted English speech; a third-party listing reports about 75–79% accuracy on that data). The
+  IEMOCAP corpus terms, emotion2vec and audeering licences are not yet checked (huggingface.co, promptlayer.com).
+- AI Act on emotion recognition: Art. 5(1)(f) bans it in workplaces and education (medical and safety exceptions);
+  elsewhere Art. 50(3) requires telling the people exposed. No source addresses home use directly; treating home use
+  as allowed with notice is an inference (stibbe.com, artificialintelligenceact.eu, ai-act-service-desk.ec.europa.eu).
 - Not found: WHO safe-messaging guidance written for chatbots, and any Indian rule specific to AI mental-health tools
   (ICMR or otherwise). Search again before acceptance. India's Mental Healthcare Act 2017 and RCI registration of
   clinical psychologists are known background; re-read before relying on them.
@@ -279,7 +285,8 @@ home control [krater.ai; aiomnifeed; digitaltatva]. These feed prompt §5.18 onl
    (it would need a new Google permission and sends nothing back)?
 10. **EU users — DECIDED 2026-11-27**: the owner chose "India first". 3.0 is built and accepted for India; prompt §7.3
     is kept as the checklist for a later EU review, which must happen before any EU release.
-11. **Emotion from voice tone or face** (prompt §5.19): keep the companion to the person's own words (recommended:
-    simpler, more private, and no biometric emotion recognition), or also analyse voice tone?
+11. **Voice tone — DECIDED 2026-11-27**: the owner chose "Add voice tone". The companion may read the tone of the
+    consenting person's own voice, under the rules in prompt §5.19; faces are never analysed. The model and its new
+    dependency still need owner approval after the licence check and a measured test.
 12. **Professional review** (prompt §5.19): who reviews the companion's case set and answers before it leaves
     "preview" (a qualified mental-health professional is recommended), or keep it a labelled preview?
