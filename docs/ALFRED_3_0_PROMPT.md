@@ -531,7 +531,7 @@ labelled "preview".
 
 ### 5.20 Everyday life pack (owner: "Add all of them", 2026-11-27)
 
-Thirteen additions the code and earlier sections did not cover. Tax, subscriptions (`RECURRING_CATEGORIES` in
+Fourteen additions (home staff and home maintenance are separate rows) that the code and earlier sections did not cover. Tax, subscriptions (`RECURRING_CATEGORIES` in
 `apps/expenses/services/financial_intelligence.py`) and warranties (§5.2) already exist or are planned and are not
 repeated. Every item follows §7: health, staff pay, location and legacy details are S2; reminders reuse the briefing,
 notifications, Google Calendar sync and Telegram (S2 values never in Telegram or on shared screens). Official sources
