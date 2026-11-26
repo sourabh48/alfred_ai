@@ -262,5 +262,5 @@ home control [krater.ai; aiomnifeed; digitaltatva]. These feed prompt §5.18 onl
    alarms, cameras or heaters)?
 9. **Photo frame source**: trip photos already in ALFRED plus a chosen local folder (recommended), or Google Photos
    (it would need a new Google permission and sends nothing back)?
-10. **EU users** (prompt §7.3): offer ALFRED in the EU with Gemini off until each person switches it on (recommended),
-    or keep 3.0 India-first and do the EU review before any EU release?
+10. **EU users — DECIDED 2026-11-27**: the owner chose "India first". 3.0 is built and accepted for India; prompt §7.3
+    is kept as the checklist for a later EU review, which must happen before any EU release.

@@ -557,6 +557,10 @@ special categories under GDPR Article 9: they need the person's explicit opt-in,
 
 ### 7.3 EU law map (written from sources read; recheck before any EU release)
 
+Owner decision 2026-11-27: **India first**. 3.0 is built and accepted for India; this map is the checklist for a later EU
+review, which must be done and re-read against EUR-Lex before ALFRED is offered in the EU. The data classes, security
+controls and privacy rules in §7.1, §7.2 and §7.4 apply everywhere from the start.
+
 | Law | What it means for ALFRED | Rule |
 | --- | --- | --- |
 | GDPR | A person using ALFRED for their own household is covered by the household exemption (Art. 2(2)(c)). The maker becomes a controller for any personal data that reaches him: usage analytics, support email, crash reports | Analytics opt-in and S2-free; a privacy notice that names each outbound path; export (Art. 15, 20), correction (16), deletion (17) and objection (21) work from Settings; records of consent kept per person; data protection by design (25) and security (32) as in §7.1–7.2 |
