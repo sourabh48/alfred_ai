@@ -89,8 +89,9 @@ Treat everything here as a claim to check against source and exact-HEAD CI at th
 - Research desk: the local AI debate decides ratings; Reddit mood via the official API; a paper trader with pretend
   money only. In 2.0 there are no real orders; 3.0 adds confirmed real orders behind a toggle (§5.14).
 - Credit score removed (FIN-17). A card's credit limit is not a credit score.
-- No API Setu (needs a business ID): documents such as RC, licence and insurance come in as DigiLocker downloads that
-  the owner uploads; trains stay as links to official sites.
+- 2.0 has no API Setu: documents such as RC, licence and insurance come in as DigiLocker downloads that the owner
+  uploads; trains stay as links to official sites. In 3.0 a DigiLocker Consumer connection may fetch them directly once
+  approved (§5.15; the owner's request is pending since 2026-11-26).
 - Phone: trips, bookings, follow-ups and review dates sync to an "ALFRED" Google Calendar, and to-dos and packing to
   Google Tasks (`alfred_ai/services/google_sync.py`). Google Keep is not possible (Workspace-only API).
 
@@ -396,6 +397,41 @@ Findings 2026-11-26 (from official pages and search; recheck before applying):
 
 ALFRED guides each registration step by step and stores the resulting credentials per person, encrypted, never in the
 repo or installer. Each integration is a separate approved slice with consent capture, as the provider requires.
+
+**API Setu status (2026-11-26).** The owner created the partner account (organisation verified from Udyam, contact
+email on `alfred.org.in`, platforms DigiLocker and API Setu) and requested consumer access for both categories.
+
+**Decision: DigiLocker Consumer (requester) only; no Data Verifier subscriptions.** Data Verifier keys are bound to
+whitelisted IPs, so they cannot ship in an installer that runs on home PCs with changing IPs, and a relay server would
+send private data off the PC. Once the real RC and licence come from the person's own DigiLocker, a second check
+against VAHAN or SARATHI adds nothing.
+
+Where each DigiLocker document lands (code checked at master `2fab7b9`):
+
+| Document | Existing receiver | Gap |
+| --- | --- | --- |
+| RC, driving licence, vehicle insurance | `BikeDocument` (`apps/mobility/models.py`: type, number, expiry, expiring-soon status) and its reader `apps/mobility/services/bike_document_ai.py` | None |
+| PUC | Same `BikeDocument` | Not in DigiLocker; stays an upload |
+| Bank statements | `StatementUpload` and `parse_bank_statement` (`apps/expenses/services/statement_import.py`) | None |
+| NSDL holdings statement (CAS) | `InvestmentImportDocument` (`apps/investments/models.py`) | A parser for the CAS layout |
+| EPFO (UAN card, pension order, scheme certificate) | None: `Investment` has no EPF or PF type | DigiLocker gives no PF balance; low value |
+| Health and life insurance | None (`apps/risk` holds only `RiskSignal`) | A policy model |
+| PAN, passport | None; `apps/ml_engine/services/web_lookup.py` already blocks PAN and Aadhaar numbers from web searches | Skip PAN; passport expiry optional for Travel |
+
+Work for this slice, after the 2.0 gates:
+
+1. Add DigiLocker as a connect-only provider (not a sign-in method) beside Google, GitHub and Microsoft in
+   `alfred_ai/services/social_login.py`, which already does the authorization-code flow with PKCE. Keep the token
+   encrypted, as `alfred_ai/services/google_sync.py` does.
+2. List the person's issued documents, download each PDF and hand it to the receiver above. Every result goes to
+   review first; nothing is saved silently.
+3. New pieces: an EPF/PF asset type, a health and life insurance policy model, and the NSDL CAS parser.
+
+To confirm with DigiLocker once approved (all UNVERIFIED today): whether a loopback callback
+(`http://127.0.0.1:8000/auth/digilocker/callback/`) is accepted, or an HTTPS callback on `alfred.org.in` that forwards
+to the PC is needed; whether the token and file calls are IP-restricted, which would block installs on other PCs;
+PKCE support; and the issued-document type codes. The client ID and secret are free keys that can never charge, so
+they are bundled encrypted at build time and never committed.
 
 ### 5.16 Phone verification and sign-up (L3-PHONE)
 
