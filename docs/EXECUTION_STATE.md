@@ -7,6 +7,9 @@
   offline-first retired, Gemini, the brain and fine-tune, sign-in and keys, Telegram, skills, A2A, analytics, Google
   sync, Amadeus, DigiLocker, and OpenJarvis ideas already adopted at `86f75ef`.
 - 3.0 still waits for the 2.0 gates (owner 2026-11-18). No code, ledger or queue change; 89/143 and 0/13 unchanged.
+- 2026-11-26/27 additions: DigiLocker Consumer only, with where each document lands (prompt §5.15); smart display,
+  widgets, wake word, Home Assistant lights and plugs, and photo frame (prompt §5.17, phase 6c, scenarios 12–13;
+  research §3c; open decisions 7–9 need the owner).
 
 ## Travel government sources — 2026-11-25/26
 - Research and plan: `docs/TRAVEL_INTELLIGENCE_RESEARCH.md`, `TRAVEL_API_ACCESS_MATRIX.md`, `TRAVEL_DATA_LICENSING.md`, `TRAVEL_IMPLEMENTATION_ROADMAP.md` (P0–P7), `TRAVEL_ACCEPTANCE_CRITERIA.md`. Owner approved P0, P1, P3 and P4 (2026-11-25) and chose Google tolls for P3 (2026-11-26).
