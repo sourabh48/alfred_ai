@@ -303,18 +303,23 @@ home control [krater.ai; aiomnifeed; digitaltatva]. These feed prompt §5.18 onl
    provider or legal claims (recommended)?
 5. **Languages**: English UI first with translation plumbing; which second language, if any (for example Hindi)?
 6. **Recipes**: owner-written plus saved model drafts (recommended), or a licensed dataset?
-7. **Wake word engine** (§3c): sherpa-onnx keyword spotting (recommended, after its model licence is read), or
-   openWakeWord with its non-commercial model terms? Adding either needs owner approval.
-8. **Smart-home hub** (§3c): Home Assistant on the home network as the only device bridge (recommended), or direct
-   device libraries? Which device kinds are allowed (lights and plugs only is recommended; never locks, garage doors,
-   alarms, cameras or heaters)?
+7. **Wake word engine — DECIDED 2026-11-27 (owner delegated: "do whats best u dont need my decision")**: sherpa-onnx
+   keyword spotting (Apache-2.0) with its English GigaSpeech zipformer KWS model (3.3M, published as Apache-2.0; the
+   licence inside the pinned release tarball is read when it is pinned). The keyword is plain text, so no training.
+   openWakeWord is not used (its models are CC BY-NC-SA). Accepted only after the measured false-wake and CPU test.
+8. **Smart-home hub — DECIDED 2026-11-27 (owner delegated)**: Home Assistant on the home network is the only bridge.
+   Allowed: lights, plugs and switches, fans and scenes made only of those; sensors are read-only. Never: locks, garage
+   doors and gates, alarms, cameras, heaters, geysers, gas and water valves, or a plug labelled as one of them.
 9. **Photo frame source**: trip photos already in ALFRED plus a chosen local folder (recommended), or Google Photos
    (it would need a new Google permission and sends nothing back)?
 10. **EU users — DECIDED 2026-11-27**: the owner chose "India first". 3.0 is built and accepted for India; prompt §7.3
     is kept as the checklist for a later EU review, which must happen before any EU release.
 11. **Voice tone — DECIDED 2026-11-27**: the owner chose "Add voice tone". The companion may read the tone of the
-    consenting person's own voice, under the rules in prompt §5.19; faces are never analysed. The model and its new
-    dependency still need owner approval after the licence check and a measured test.
+    consenting person's own voice, under the rules in prompt §5.19; faces are never analysed. Model DECIDED 2026-11-27
+    (owner delegated): `emotion2vec_plus_base`, FunASR Model License 1.1 (read 2026-11-27 at
+    github.com/modelscope/FunASR MODEL_LICENSE: free use, copying, modification and sharing with credit and the model
+    name kept). Not SpeechBrain's IEMOCAP model, because the corpus has its own research terms. Tone stays off until a
+    measured test on consenting voices passes.
 12. **Professional review** (prompt §5.19): who reviews the companion's case set and answers before it leaves
     "preview" (a qualified mental-health professional is recommended), or keep it a labelled preview?
 13. **Digital legacy — DECIDED 2026-11-27**: after comparing Google's Inactive Account Manager (inactivity timer,
@@ -322,3 +327,19 @@ home control [krater.ai; aiomnifeed; digitaltatva]. These feed prompt §5.18 onl
     by Apple), the owner said it was not needed and asked for a suggestion. Chosen: no trusted-person or remote unlock
     (a second door into S2 data for a rare need, and ALFRED has no server to verify a death); instead a printable family
     information sheet with no balances, numbers or secrets. Data recovery stays with the passphrase-locked backup key.
+14. **Translation — DECIDED 2026-11-27 (owner delegated)**: Argos Translate (MIT) on CTranslate2 (MIT). PyPI
+    `ctranslate2` 4.8.1 ships win_amd64 wheels for CPython 3.10–3.14, so the Windows check is met. Each language
+    model's licence is shown before download; English↔Hindi first, quality measured.
+15. **Payments and trading — DECIDED 2026-11-27 (owner delegated)**: payments are UPI links and QR only (no provider,
+    ALFRED never moves money), in 3.1. Trading uses each person's own free Kite Connect Personal key (orders, GTT,
+    holdings; no market data) behind its toggle and per-ticket confirmation, in 3.2, after SEBI's retail algo rules
+    for API orders are checked.
+16. **SMS sign-up — DECIDED 2026-11-27 (owner delegated)**: Firebase phone authentication. Google delivers the SMS, so
+    no DLT registration; SMS codes need the Blaze plan (since September 2024), so the key can charge and is never
+    bundled. Each household connects its own project with a budget alert; off by default; in 3.2.
+17. **Windows Hello step-up — DECIDED 2026-11-27 (owner delegated)**: `webauthn` (duo-labs py_webauthn,
+    BSD-3-Clause), built in the 3.0 security slices.
+18. **Career 3.0 — DECIDED 2026-11-27 (owner delegated)**: opened and placed in release 3.2 (prompt §11a).
+
+Still open: 3–6 (prices, country packs, languages, recipes), 9 (photo frame source) and 12 (professional review).
+The DigiLocker API waits only on NeGD's partner approval.
