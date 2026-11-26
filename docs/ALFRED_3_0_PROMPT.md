@@ -767,6 +767,25 @@ forbids training; improvements are claimed only with measured evidence.
 
 Each phase is split into slices small enough to review. No giant commits.
 
+### 11a. Release plan (owner: "Yes, rank them", 2026-11-27)
+
+All 62 features are ranked into four groups. The phases above say how each feature is built; this table says when it
+ships. A phase builds only the items of the release being worked on, and its other items wait for their release.
+
+Ranking rules, in order: the feature is used daily or weekly; it builds on 2.0 code that already exists; it needs no
+new dependency, provider or outside approval; and a mistake does little harm. A feature that waits on an approval or
+a dependency goes to "When unblocked", however useful it is.
+
+| Release | Features | Why here |
+| --- | --- | --- |
+| **3.0 (first release, 15)** | L3-CTX, L3-INV, L3-EXPIRY, L3-BILLS, L3-SCAM, L3-PANTRY, L3-CHEF (the person's own recipes, scaling and taste only), L3-PRO, L3-REVIEW, L3-IOU, L3-SOS, L3-VNOTE, L3-WHERE, L3-DISPLAY, L3-WIDGET | CTX is the base for everything. The rest reuse `BikeDocument` expiry, `RECURRING_CATEGORIES`, the briefing, Decimal ledgers, offline Whisper and the dashboard pieces. Scam shield runs on the local model and points to 1930 and cybercrime.gov.in. None needs a new dependency or approval |
+| **3.1 (23)** | L3-PLAN, L3-SHOP, L3-HEALTH, L3-ELDER, L3-MAINT, L3-STAFF, L3-BDAY, L3-RENT, L3-80G, L3-LPG, L3-DAILY, L3-CHORES, L3-FAMCAL, L3-LEAVE, L3-SCHOOL, L3-SCAN, L3-MAIL, L3-AIR, L3-FRAME, L3-HH, L3-FIN, L3-LIFE, L3-CARE (words only, "preview") | Each builds on a 3.0 piece: planning and shopping on the pantry (after decision 3 on prices), maintenance on assets, the family calendar on the display, the photo frame after decision 9. Health and elder care are S2 data, so they come after the 3.0 security slices are proven. The wellbeing companion reads words only and stays "preview" until decision 12 |
+| **3.2 (16)** | L3-LAW, L3-SAFE, L3-CLAIM, L3-SELL, L3-GSTWATCH, L3-SCHEME, L3-GOLD, L3-OUTAGE, L3-CHALLAN, L3-FEST, L3-HABIT, L3-PET, L3-POCKET, L3-PLANT, L3-LEGACY, L3-ASSIST | Used less often, or they need careful source work: legal and recall sources, scheme rules, a daily gold price, utility outage pages. ASSIST (timers, routines, follow-up mode and the benchmark) is measured against the rivals once the display and voice pieces exist |
+| **When unblocked (8, plus CARE voice tone)** | L3-WAKE (decision 7), L3-HOME (decision 8), L3-TRANSLATE (Argos approval and a Windows check), L3-PAY and L3-TRADE (toggles, Kite Personal key), L3-PHONE (SMS provider), L3-ID DigiLocker API (partner approval; until then download and upload), L3-CARE voice tone (model approval and a measured test), L3-CAREER (when the owner opens it) | Each waits on an owner decision, a new dependency or an outside approval. It joins the next release after it is unblocked. Windows Hello step-up (`py_webauthn`) also waits for approval; until then the §7.2 confirmation rules apply as written |
+
+Every release must pass its own features' scenarios and tests and the §10 gates. 3.0 still starts only after the
+owner confirms the 2.0 gates (phase 0).
+
 ---
 
 ## 12. How to work
