@@ -243,6 +243,21 @@ review cites a 96% first-attempt rate; original benchmark not found) and is clou
 Assistant on supported Nest devices; ChatGPT voice uses chat memory and connectors (Gmail, Calendar) but has no native
 home control [krater.ai; aiomnifeed; digitaltatva]. These feed prompt §5.18 only as targets, not as facts about ALFRED.
 
+## 3e. Wellbeing companion sources — 2026-11-27
+
+- Tele-MANAS, India's national tele-mental-health helpline: 14416 or 1-800-891-4416, free, 24×7, launched 10 Oct 2022,
+  about 20 languages, 53 cells (jipmer.edu.in, iitk.ac.in, PIB documents 2024–2025, Oct 2026 news reports). Emergency
+  number 112. Recheck before release.
+- Professional guidance: the American Psychological Association says AI is not regulated like licensed clinicians and
+  should not be relied on in a crisis; the American Psychiatric Association's 2026 position calls for oversight; the
+  AMA asks that chatbots make clear they are not human and never present themselves as licensed clinicians
+  (apa.org, psychiatry.org, ama-assn.org).
+- Evidence of risk: a 2026 study found mental-health chatbots struggle with suicidal behaviour (arXiv 2605.04321); the
+  World Economic Forum (June 2026) warns that content filters do not address AI dependency.
+- Not found: WHO safe-messaging guidance written for chatbots, and any Indian rule specific to AI mental-health tools
+  (ICMR or otherwise). Search again before acceptance. India's Mental Healthcare Act 2017 and RCI registration of
+  clinical psychologists are known background; re-read before relying on them.
+
 ## 4. Open owner decisions
 
 1. **Timing — DECIDED 2026-11-18**: the owner chose "Wait for 2.0 gates". No 3.0 code starts until the owner says
@@ -264,3 +279,7 @@ home control [krater.ai; aiomnifeed; digitaltatva]. These feed prompt §5.18 onl
    (it would need a new Google permission and sends nothing back)?
 10. **EU users — DECIDED 2026-11-27**: the owner chose "India first". 3.0 is built and accepted for India; prompt §7.3
     is kept as the checklist for a later EU review, which must happen before any EU release.
+11. **Emotion from voice tone or face** (prompt §5.19): keep the companion to the person's own words (recommended:
+    simpler, more private, and no biometric emotion recognition), or also analyse voice tone?
+12. **Professional review** (prompt §5.19): who reviews the companion's case set and answers before it leaves
+    "preview" (a qualified mental-health professional is recommended), or keep it a labelled preview?
