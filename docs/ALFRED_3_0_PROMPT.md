@@ -459,7 +459,7 @@ Whisper speech-to-text and the Piper voice (`apps/ml_engine/services/speech.py`,
 | Item | Design | Disposition | Approval needed |
 | --- | --- | --- | --- |
 | Smart-display theme (L3-DISPLAY) | A Settings toggle per person and per device that applies to the whole app (a theme on `base.html`, not a new page): full screen, large type, high contrast, glanceable. After an idle time it switches to an ambient view: clock, widgets, photo frame or a looping muted video the person chose from their own files. A night or clock-only dim look follows a schedule or the local sunset. Any touch or key wakes it; the ambient view never shows anything a signed-out viewer may not see | ADOPT, independent implementation | None beyond the 3.0 start |
-| Widgets (L3-WIDGET) | Reuse dashboard pieces as widgets: clock, weather, next trip, bills due, reminders, briefing, tasks, holidays. The person picks and orders them; the layout is saved per person and device. Amounts of money are hidden by default on the display and shown only after a tap on a signed-in device; each widget refreshes through the live-refresh helper | ADOPT | None |
+| Widgets (L3-WIDGET) | Reuse dashboard pieces as widgets: clock, weather, next trip, bills due, reminders, briefing, tasks, holidays. The person picks and orders them; the layout is saved per person and device. Amounts of money are hidden by default on the display and shown only after Windows Hello on the PC (§7.2) or a tap on a signed-in device; each widget refreshes through the live-refresh helper | ADOPT | None |
 | Wake word (L3-WAKE) | Offline "Hey ALFRED" on the PC microphone, off by default, switched on per PC. A visible listening indicator; audio stays in memory and is never stored or sent, as in AI-18; after the wake word, Whisper transcribes and the normal assistant answers. Measure false wakes, detection and CPU against the §3c targets before acceptance | Engine pending decision 7; sherpa-onnx recommended | **Owner approval for the new dependency and its model licence**; microphone opt-in by each person |
 | Smart home (L3-HOME) | Lights and plugs only, through Home Assistant on the home network (REST service calls with a long-lived token kept encrypted per person). The host must be a private LAN address (the Ollama rule); no cloud hubs or vendor clouds. Reading state is level 0; switching a device on or off is level 3, run only from the person's own tap or a confirmed voice command, idempotent and logged. Locks, garage doors, alarms, cameras and heaters are excluded | ADOPT via Home Assistant; direct Matter and brand libraries not adopted | Owner choice of hub and allowed device kinds (decision 8); each person connects their own Home Assistant |
 | Photo frame (L3-FRAME) | Shows only albums the person ticked (trip photos and a chosen local folder by default). Photos stay on the PC and the LAN; nothing is uploaded. On a shared screen, only albums marked "frame-safe" appear in the ambient view, and hidden or deleted photos leave the rotation at once. Other family members' photos appear only under existing family-sharing rules | ADOPT | Owner choice of source (decision 9); per-album consent by each person |
@@ -605,6 +605,14 @@ special categories under GDPR Article 9: they need the person's explicit opt-in 
   stored or sent. Instructions heard from a TV, page or message are treated as untrusted input, like any other.
 - Shared screens: the smart display, photo frame and lock screen show only S0 and frame-safe content until a signed-in
   device unlocks more.
+- Step-up unlock with Windows Hello (owner suggestion, 2026-11-27): on the PC, showing hidden money, opening wellbeing
+  history, showing the emergency card's private fields, printing the family information sheet and confirming level-4
+  actions (payments, orders, messages, deletions) ask for the Windows PIN, fingerprint or face through the browser's
+  passkey prompt (WebAuthn with the platform authenticator). The PIN and biometrics stay inside Windows; ALFRED only
+  receives a signed yes. Phones and tablets on the LAN use their own screen lock the same way, or the approved-code flow.
+  The unlock lasts a few minutes and ends when the screen locks. It adds to sign-in and never replaces it, and it is not
+  used for the family information sheet's recovery. A server-side WebAuthn verifier is a new dependency (candidate
+  `py_webauthn`; licence to check) and needs owner approval.
 - Incident runbook: contain, rotate affected keys, tell the affected people in plain words, record what happened. A
   public `SECURITY.md` explains how to report a vulnerability.
 
