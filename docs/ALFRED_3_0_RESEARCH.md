@@ -279,6 +279,18 @@ home control [krater.ai; aiomnifeed; digitaltatva]. These feed prompt §5.18 onl
 - Not yet checked: Bharat BillPay access rules for an individual developer (assumed closed), Parivahan e-challan and
   FASTag page terms (links only), the national immunisation schedule source for vaccination reminders.
 
+## 3g. Household pack two sources — 2026-11-27
+
+- myScheme (NeGD): a search and eligibility-check site for central and state schemes (counts differ by source:
+  about 1,360 to 4,000+); no public developer API or data.gov.in dataset found; support contact on the site
+  (myscheme.gov.in, negd.gov.in, PIB 2022 factsheet). ALFRED keeps its own dated scheme rules from official pages.
+- HUID: a six-digit alphanumeric code on each hallmarked item, verifiable with "Verify HUID" in the BIS Care app
+  (Android and iOS) or on the BIS site; HUID is now also compulsory for hallmarked silver (bis.gov.in FAQ, PIB, Business
+  Today Dec 2025 and Nov 2026).
+- Argos Translate: MIT or CC0 dual licence; Hindi and English models; an older PyPI page says its CTranslate2 engine had
+  no Windows binaries, which must be rechecked for current releases (pypi.org, GitHub README).
+- Not yet checked: BESCOM or other utilities' outage pages and terms; LPG providers' booking pages (links only).
+
 ## 4. Open owner decisions
 
 1. **Timing — DECIDED 2026-11-18**: the owner chose "Wait for 2.0 gates". No 3.0 code starts until the owner says

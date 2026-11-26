@@ -554,6 +554,33 @@ are in research §3f.
 | L3-LEGACY | Family information sheet | A printable sheet the owner generates on demand and keeps with their will: which banks, insurers, investment platforms, loans and pensions exist, the nominee on each, and where the documents are kept. No balances, account numbers, passwords or keys. It reminds the owner to reprint it when something changes. There is no remote or trusted-person unlock (owner decision 13, 2026-11-27); recovery of the data itself stays with the passphrase-locked backup key | Finance, insurance, Documents, backup key (2026-11-19 decision) | Printing is the owner's own action; nothing is sent anywhere |
 | L3-HABIT | Habits and learning | Reading list, habit streaks, language practice and small goals, linked to the wellbeing companion's suggestions | §5.19, reminders | No streak guilt; streaks can be paused |
 
+### 5.21 Household pack two (owner: "Add all of them", 2026-11-27)
+
+Fifteen more additions the code and earlier sections do not cover (checked 2026-11-27: no lent-money ledger, pets,
+HUID, scheme finder, translation or rent records exist; `tax_optimizer.py` knows Section 80G but keeps no receipts).
+Same rules as §5.20. Sources: research §3g.
+
+| ID | Feature | Design | Builds on | Limits and approvals |
+| --- | --- | --- | --- | --- |
+| L3-IOU | Money lent and borrowed | A Decimal ledger of money lent to and borrowed from friends and family, with dates, part payments and a gentle reminder the person approves before it goes; a UPI request or pay link | Decimal finance, §5.14 UPI links | Never sends a reminder or request by itself; other people's names are S2 |
+| L3-SCHEME | Government schemes finder | From the person's own profile (age, income band, state, occupation, family) ALFRED matches central and state schemes on this PC and shows each one's official page and document checklist. Scheme rules come from official pages, refreshed and dated; myScheme.gov.in's own eligibility check is linked for confirmation | §1 context, `Dependent`, Documents, web lookup for scheme pages only | myScheme has no public API found; never applies on the person's behalf; "may qualify", never "eligible" |
+| L3-MAIL | Email digest | A daily summary of important mail (bills, deliveries, bank alerts, school and office notices) and draft replies written on the PC; the person edits and sends | Gmail reply watch (Career), `google_sync.py`, local model | Mail content is S2: summarised locally, never sent to Gemini; nothing sent without the person's per-item OK |
+| L3-SCAN | Scan from phone | A page on the person's phone over home Wi-Fi takes photos of bills or documents, which land in Documents with OCR and a suggested type | Phone sign-in on the LAN, Documents OCR, `bike_document_ai.py` | LAN only; same upload limits and checks as Documents |
+| L3-REVIEW | Sunday review | One weekly page: money in and out, bills and renewals next week, health and medicine notes, habits, trips, and one suggestion; can be read aloud on the display | Briefing, all modules, §5.17 | Money and health parts hidden on shared screens until Windows Hello or a signed-in tap |
+| L3-LPG | LPG cylinder | Predicts the next refill from past booking dates and household size, reminds the person to book, and keeps the booking number and delivery history | Pantry consumption ideas (§5.3), reminders | No booking integration; links to the person's provider |
+| L3-RENT | Rent and property | Rent agreement dates and renewal, deposit, monthly rent receipts for HRA, property tax due dates, and the landlord or tenant contact | Expenses, tax optimizer, expiry centre | Receipts are generated for the person to sign; no e-stamping |
+| L3-GOLD | Gold and jewellery | Items with metal, purity, weight and HUID, valued at the day's gold or silver rate; a link to verify the HUID in BIS Care | Investments (`gold` asset type), currency rates | Valuation is an estimate; making charges and stones are not valued |
+| L3-PET | Pets | Vet visits, vaccinations, deworming, food stock through the pantry, medicine reminders | Pantry, reminders, Calendar | None beyond §7 |
+| L3-POCKET | Kids' pocket money | A child's allowance, spending and savings goals, as a small teaching ledger the parent controls | `Dependent`, Decimal finance | Child data is S2; the child sees only their own ledger, if given access |
+| L3-80G | Donation receipts | Donations with 80G receipts read from Documents, totals by financial year and the deduction category for the tax optimizer | `tax_optimizer.py`, Documents OCR | Shows what the receipt says; never claims a deduction for the person |
+| L3-OUTAGE | Power and water cuts | Planned outage notices for the person's area where the utility publishes them (for example BESCOM in Bengaluru), in the briefing | Web lookup for public pages, briefing | Public pages only; area, not the exact address, is used in searches |
+| L3-VNOTE | Voice notes | Speak a note; offline Whisper transcribes it; ALFRED files it and links it to a trip, bill, task or person | AI-18 Whisper, assistant tools | Audio is not kept after transcription unless the person chooses to keep it |
+| L3-TRANSLATE | Offline translation | Menus, signs and messages translated on the PC during trips. Candidate: Argos Translate (MIT or CC0, Hindi and English models; Windows support of its CTranslate2 engine to verify) | Travel, Documents OCR | New dependency: owner approval; quality on Indian languages measured first |
+| L3-WHERE | "Where did I keep it?" | Remembers where physical things are (passport, spare keys, warranty cards, chargers) by room and spot, answered by voice or text | §5.2 household inventory | Locations of valuables are S2 and never shown on shared screens |
+
+Not added, on purpose: WhatsApp (no official API for personal accounts) and phone location tracking (privacy risk;
+phone-specific expansion is out of scope).
+
 ---
 
 ## 6. Data sources
@@ -683,6 +710,8 @@ forbids training; improvements are claimed only with measured evidence.
     Chakshu and 1930 shown; the link is never opened.
 16. November: the briefing reminds that a parent's life certificate is due, their medicine refill is in three days and
     the cook's salary is due on the 1st; nothing is paid without the person's tap in their UPI app.
+17. A Sunday review on the kitchen display shows bills, trips and habits but no amounts; Windows Hello on the PC
+    reveals them; a ₹5,000 loan to a friend appears with a reminder draft that is not sent until approved.
 
 ---
 
@@ -714,6 +743,7 @@ forbids training; improvements are claimed only with measured evidence.
 | 6c | Smart display: theme toggle, widgets, ambient and video lock screen, photo frame; then the wake word and Home Assistant lights and plugs once decisions 7 and 8 are approved; then the §5.18 assistant gaps (local fast commands, follow-up mode, timers, routines, rooms) | Scenarios 12 and 13; measured false-wake and CPU figures; the §5.18 benchmark run and reported as measured |
 | 6d | Wellbeing companion (§5.19): opt-in, local only, crisis check first, then suggestions | Scenario 14; every crisis case shows the helpline; "preview" until decision 12 is met |
 | 6e | Everyday life pack (§5.20): scam shield, expiry centre and bills first; then health, elder care, staff, maintenance, emergency card; then birthdays, air and heat, challans, festivals, habits and the family information sheet | Scenarios 15 and 16; each item's own tests |
+| 6f | Household pack two (§5.21): IOU ledger, scan from phone, Sunday review, email digest first; then schemes, rent, gold, 80G, LPG, pets, pocket money, outages, voice notes, "where did I keep it"; translation after its approval | Scenario 17; each item's own tests |
 | 7 | Hardening: security and privacy review, performance on this PC, accessibility, packaging, backup and restore | Release gates |
 | — | Career 3.0, when the owner opens it | Its acceptance flow |
 
