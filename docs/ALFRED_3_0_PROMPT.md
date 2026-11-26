@@ -103,6 +103,11 @@ Treat everything here as a claim to check against source and exact-HEAD CI at th
 - **Government ID and data integrations** (§5.15): the owner will register where an individual or a small registered
   business can; ALFRED guides each registration and integrates only after approval.
 
+**3.0 scope added by the owner (2026-11-27)**
+- **Smart display** (§5.17): a full-screen theme "toggled from settings", built from the current dashboard as a theme and
+  widgets rather than a separate page, with a video lock screen; plus the "Hey ALFRED" wake word, smart-home control
+  and a photo frame ("need it ... its for alfred 3.0").
+
 **Process**
 - Push to master only after a whole phase or a CI fix, and only with the owner's OK. Commit locally meanwhile. No PRs
   unless the owner asks. Commits carry only the owner's name: no co-author, tool or AI lines.
@@ -444,6 +449,24 @@ they are bundled encrypted at build time and never committed.
 - Rate limits per number and per PC, code expiry, no code in logs, and the sign-in still requires the home-network
   rules that apply today.
 
+### 5.17 Smart display, wake word, smart home and photo frame (L3-DISPLAY, L3-WIDGET, L3-WAKE, L3-HOME, L3-FRAME)
+
+Evidence and sources: [ALFRED_3_0_RESEARCH](ALFRED_3_0_RESEARCH.md) §3c. Open choices: research doc §4 items 7–9.
+Builds on 2.0: light and dark themes, the dashboard cards, the live-refresh helper in `static/js/app.js`, offline
+Whisper speech-to-text and the Piper voice (`apps/ml_engine/services/speech.py`, AI-18), Home "Read my briefing",
+`TripPhoto`, and phone or tablet sign-in on the home network with a code approved on the PC.
+
+| Item | Design | Disposition | Approval needed |
+| --- | --- | --- | --- |
+| Smart-display theme (L3-DISPLAY) | A Settings toggle per person and per device that applies to the whole app (a theme on `base.html`, not a new page): full screen, large type, high contrast, glanceable. After an idle time it switches to an ambient view: clock, widgets, photo frame or a looping muted video the person chose from their own files. A night or clock-only dim look follows a schedule or the local sunset. Any touch or key wakes it; the ambient view never shows anything a signed-out viewer may not see | ADOPT, independent implementation | None beyond the 3.0 start |
+| Widgets (L3-WIDGET) | Reuse dashboard pieces as widgets: clock, weather, next trip, bills due, reminders, briefing, tasks, holidays. The person picks and orders them; the layout is saved per person and device. Amounts of money are hidden by default on the display and shown only after a tap on a signed-in device; each widget refreshes through the live-refresh helper | ADOPT | None |
+| Wake word (L3-WAKE) | Offline "Hey ALFRED" on the PC microphone, off by default, switched on per PC. A visible listening indicator; audio stays in memory and is never stored or sent, as in AI-18; after the wake word, Whisper transcribes and the normal assistant answers. Measure false wakes, detection and CPU against the §3c targets before acceptance | Engine pending decision 7; sherpa-onnx recommended | **Owner approval for the new dependency and its model licence**; microphone opt-in by each person |
+| Smart home (L3-HOME) | Lights and plugs only, through Home Assistant on the home network (REST service calls with a long-lived token kept encrypted per person). The host must be a private LAN address (the Ollama rule); no cloud hubs or vendor clouds. Reading state is level 0; switching a device on or off is level 3, run only from the person's own tap or a confirmed voice command, idempotent and logged. Locks, garage doors, alarms, cameras and heaters are excluded | ADOPT via Home Assistant; direct Matter and brand libraries not adopted | Owner choice of hub and allowed device kinds (decision 8); each person connects their own Home Assistant |
+| Photo frame (L3-FRAME) | Shows only albums the person ticked (trip photos and a chosen local folder by default). Photos stay on the PC and the LAN; nothing is uploaded. On a shared screen, only albums marked "frame-safe" appear in the ambient view, and hidden or deleted photos leave the rotation at once. Other family members' photos appear only under existing family-sharing rules | ADOPT | Owner choice of source (decision 9); per-album consent by each person |
+
+Rules: everything here works with the network off except weather; the display and the frame never weaken sign-in,
+owner isolation or the sensitive-data rule; device control is never triggered by a page, document, message or agent.
+
 ---
 
 ## 6. Data sources
@@ -497,6 +520,10 @@ forbids training; improvements are claimed only with measured evidence.
 9. Interrupt a grocery calculation or job: no double consumption, no duplicate proposal, consistent history.
 10. "I'm travelling next week": what to cook before leaving, what not to buy, what to pack, in one answer.
 11. A product question that mentions the person's budget: the product part goes online, the budget stays local.
+12. The display idles on a shared screen: clock, weather and frame-safe photos show, no money and no private album; a
+    tap on a signed-in device reveals amounts; "Hey ALFRED, read my briefing" works with the network off.
+13. "Hey ALFRED, turn off the hall light": exactly one Home Assistant call, logged; the same words inside a web page,
+    document or Telegram message switch nothing.
 
 ---
 
@@ -525,6 +552,7 @@ forbids training; improvements are claimed only with measured evidence.
 | 5 | Legal and safety: jurisdiction resolver, India consumer sources, document analysis, complaint drafts, recall matching where sources exist | Scenarios 5, 8 |
 | 6 | Proactive: extended briefing, Telegram notices, notifications, router learning with held-out evaluation | Scenario 7 and a full network-off run |
 | 6b | Payments, trading and phone: UPI links, Kite Personal orders behind toggles, phone verification and SMS sign-up; government integrations as registrations are approved | Each flow confirmed per item on synthetic data; no live order or payment in tests |
+| 6c | Smart display: theme toggle, widgets, ambient and video lock screen, photo frame; then the wake word and Home Assistant lights and plugs once decisions 7 and 8 are approved | Scenarios 12 and 13; measured false-wake and CPU figures |
 | 7 | Hardening: security and privacy review, performance on this PC, accessibility, packaging, backup and restore | Release gates |
 | — | Career 3.0, when the owner opens it | Its acceptance flow |
 

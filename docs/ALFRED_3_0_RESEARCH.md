@@ -183,6 +183,28 @@ Air Quality, Open-Meteo, NDMA SACHET, CoinGecko, ECB rates, NSE's Nifty list, Fi
 | Health | ABDM sandbox open on paper, individuals often rejected; NPPA ceiling-price lists are official PDFs; no current Jan Aushadhi list found |
 | SWAYAM / NPTEL | No API; official semester course lists as PDFs |
 
+## 3c. Smart display, wake word and smart home — 2026-11-27
+
+Scope from the owner (passed on from the 2.0 audit session): a smart-display theme toggled in Settings, widgets built
+from the dashboard, a "Hey ALFRED" wake word, smart-home control and a photo frame, with a video lock screen. Prompt
+§5.17 holds the design; this table holds the evidence. Sources are search results unless marked; recheck each before
+adding a dependency.
+
+| Option | Licence and cost | Fit | Disposition |
+| --- | --- | --- | --- |
+| sherpa-onnx keyword spotting | Code Apache-2.0 (PyPI, SourceForge listings); cp312 Windows x64 wheels; model licences not yet read | Open vocabulary: "hey alfred" as text, no training; CPU, ONNX | **Recommended**, pending the model licence and a measured false-wake test |
+| openWakeWord | Code Apache-2.0; official pretrained models CC BY-NC-SA 4.0 (Hugging Face model card); custom models may inherit NC from training features (third-party reading) | Needs a trained "hey alfred" model | Fallback only if the NC terms are acceptable for a free, non-commercial ALFRED; owner decision |
+| Picovoice Porcupine | Needs an AccessKey checked online at start; forum reports say free-tier keys stop after 2026-06-30 (secondhand, conflicts with the pricing page) | Good accuracy, but a key and a server check | **Rejected**: online key check and an uncertain free tier |
+| microWakeWord | Licence of the library not confirmed; built for microcontrollers (TensorFlow training) | ESP32 satellites, not the PC | Not adopted; UNVERIFIED |
+| Whisper always listening | Already installed (AI-18) | Too heavy to run all the time | Rejected for wake; Whisper still transcribes after the wake word |
+| Home Assistant REST API | HA is Apache-2.0; ALFRED calls `POST /api/services/<domain>/<service>` with a long-lived token over the LAN using the installed `requests` (developers.home-assistant.io) | One hub for Matter, Zigbee, Hue, Shelly, Tuya-local and the rest; no new Python dependency | **Recommended** |
+| Direct Matter (python-matter-server) | Licence not confirmed in results; needs IPv6, link-local multicast, Bluetooth for commissioning, a container with host networking | Heavy for a Windows desktop app; Home Assistant already ships it | Not adopted; UNVERIFIED |
+| Per-brand libraries (Kasa, Tuya, WiZ) | Licences vary (to check); Tuya local keys need a one-time cloud login | One library per brand | Not adopted; go through Home Assistant |
+
+False-wake and CPU targets to measure before acceptance (targets, not results): at most one false wake in 24 hours of
+ordinary household audio, at least 90% detection across the household's voices at 2 metres, under 5% of one CPU core
+while listening.
+
 ## 4. Open owner decisions
 
 1. **Timing — DECIDED 2026-11-18**: the owner chose "Wait for 2.0 gates". No 3.0 code starts until the owner says
@@ -195,3 +217,10 @@ Air Quality, Open-Meteo, NDMA SACHET, CoinGecko, ECB rates, NSE's Nifty list, Fi
    provider or legal claims (recommended)?
 5. **Languages**: English UI first with translation plumbing; which second language, if any (for example Hindi)?
 6. **Recipes**: owner-written plus saved model drafts (recommended), or a licensed dataset?
+7. **Wake word engine** (§3c): sherpa-onnx keyword spotting (recommended, after its model licence is read), or
+   openWakeWord with its non-commercial model terms? Adding either needs owner approval.
+8. **Smart-home hub** (§3c): Home Assistant on the home network as the only device bridge (recommended), or direct
+   device libraries? Which device kinds are allowed (lights and plugs only is recommended; never locks, garage doors,
+   alarms, cameras or heaters)?
+9. **Photo frame source**: trip photos already in ALFRED plus a chosen local folder (recommended), or Google Photos
+   (it would need a new Google permission and sends nothing back)?
