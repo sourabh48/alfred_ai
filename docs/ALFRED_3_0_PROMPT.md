@@ -581,6 +581,23 @@ Same rules as §5.20. Sources: research §3g.
 Not added, on purpose: WhatsApp (no official API for personal accounts) and phone location tracking (privacy risk;
 phone-specific expansion is out of scope).
 
+### 5.22 Household pack three (owner: "Add all of them", 2026-11-27)
+
+Nine more additions (none exists as a feature in the code, checked 2026-11-27). Same rules as §5.20. Before more scope
+is added, the owner was advised to rank §5.1–5.22 into a first release and later releases so 3.0 stays finishable.
+
+| ID | Feature | Design | Builds on | Limits and approvals |
+| --- | --- | --- | --- | --- |
+| L3-GSTWATCH | Freelance income and GST watch | Invoices and payments from side work or the person's enterprise, with a running financial-year turnover and warnings as it nears the GST threshold (INR 20 lakh for services, INR 10 lakh in special-category states; §5.15) | Decimal finance, expenses, Documents | Shows the figure and the rule's source; never registers or files; not tax advice |
+| L3-DAILY | Daily deliveries ledger | One-tap daily ticks for milk, newspaper, water cans and similar; holiday pauses; at month end the vendor's bill is checked against the ticks and differences shown | Decimal finance, display widgets, §5.21 scan from phone for the bill | None beyond §7 |
+| L3-CHORES | Chores rota | Household chores shared among family members, rotated fairly, with reminders and a done tick; shown on the kitchen display | `FamilyAccountLink`, `Dependent`, §5.17 widgets | Each person sees only their own reminders unless the family view is on; no scoring or shaming |
+| L3-LEAVE | "Leave now" and weather nudges | From calendar events with a place, live travel time and the forecast: "Leave in 10 minutes; take an umbrella." | Google Calendar sync, Google transit and routes, Travel weather provider (`providers/weather.py`) | Uses the event's place, never a tracked location; nudges can be turned off per event |
+| L3-SCHOOL | School and kids | Per child: school calendar, exam timetable, fee due dates, parent-teacher meetings and school notices from the email digest (§5.21) | `Dependent`, Calendar, L3-MAIL | Child data is S2 |
+| L3-CLAIM | Insurance claims helper | Per policy: a claim checklist (health, vehicle, phone, home), the documents to attach from Documents, deadlines, and a claim status log | The policy model from the DigiLocker gap (§5.15), Documents, expiry centre | Guidance only; never submits a claim; insurer rules are cited from their pages |
+| L3-FAMCAL | Family calendar on the display | Everyone's events on one shared screen; private events appear only as "busy" | Google Calendar sync, §5.17 | Each person chooses which calendars appear |
+| L3-SELL | Sell old things | Draft listings (title, description, condition, a fair price from web-found prices) for inventory items the person marks for sale | §5.2 inventory, §5.6 prices | The person posts it; no marketplace account access |
+| L3-PLANT | Plant care | Watering and feeding reminders per plant, adjusted for rain and heat in the forecast | Travel weather provider, reminders | None beyond §7 |
+
 ---
 
 ## 6. Data sources
@@ -744,6 +761,7 @@ forbids training; improvements are claimed only with measured evidence.
 | 6d | Wellbeing companion (§5.19): opt-in, local only, crisis check first, then suggestions | Scenario 14; every crisis case shows the helpline; "preview" until decision 12 is met |
 | 6e | Everyday life pack (§5.20): scam shield, expiry centre and bills first; then health, elder care, staff, maintenance, emergency card; then birthdays, air and heat, challans, festivals, habits and the family information sheet | Scenarios 15 and 16; each item's own tests |
 | 6f | Household pack two (§5.21): IOU ledger, scan from phone, Sunday review, email digest first; then schemes, rent, gold, 80G, LPG, pets, pocket money, outages, voice notes, "where did I keep it"; translation after its approval | Scenario 17; each item's own tests |
+| 6g | Household pack three (§5.22): family calendar, chores, daily deliveries, "leave now" first; then school, claims helper, GST watch, selling drafts, plant care | Each item's own tests |
 | 7 | Hardening: security and privacy review, performance on this PC, accessibility, packaging, backup and restore | Release gates |
 | — | Career 3.0, when the owner opens it | Its acceptance flow |
 
