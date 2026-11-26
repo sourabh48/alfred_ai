@@ -264,6 +264,21 @@ home control [krater.ai; aiomnifeed; digitaltatva]. These feed prompt §5.18 onl
   (ICMR or otherwise). Search again before acceptance. India's Mental Healthcare Act 2017 and RCI registration of
   clinical psychologists are known background; re-read before relying on them.
 
+## 3f. Everyday life pack sources — 2026-11-27
+
+- Scam reporting: Sanchar Saathi **Chakshu** (sancharsaathi.gov.in/sfc/) is for suspected fraud calls, SMS and
+  WhatsApp messages where no money was lost, received in the last 30 days, with OTP verification; once money is lost,
+  report at **cybercrime.gov.in** or call **1930** (services.india.gov.in, sancharsaathi.gov.in advisories, bank
+  notices). Sanchar Saathi's own scam leaflets (loan apps, investment, credit card) are useful for the explanations.
+- Jeevan Pramaan: pensioners aged 80 and over from 1 October, others 1–30 November; news reports for 2026 note that
+  this rests on a standing order rather than a fresh notice (Business Today, Kotak Neo, Outlook Money). Recheck with
+  the Jeevan Pramaan portal each year.
+- Air quality: data.gov.in lists CPCB real-time AQI and SAMEER AQI, but says "the API for this resource does not exist";
+  CPCB publishes a daily city AQI bulletin as a PDF (cpcb.nic.in); aggregators such as aqicn.org and IQAir copy CPCB
+  data, licences unchecked. Heatwaves: reuse NDMA SACHET alerts already in Travel.
+- Not yet checked: Bharat BillPay access rules for an individual developer (assumed closed), Parivahan e-challan and
+  FASTag page terms (links only), the national immunisation schedule source for vaccination reminders.
+
 ## 4. Open owner decisions
 
 1. **Timing — DECIDED 2026-11-18**: the owner chose "Wait for 2.0 gates". No 3.0 code starts until the owner says
@@ -290,3 +305,6 @@ home control [krater.ai; aiomnifeed; digitaltatva]. These feed prompt §5.18 onl
     dependency still need owner approval after the licence check and a measured test.
 12. **Professional review** (prompt §5.19): who reviews the companion's case set and answers before it leaves
     "preview" (a qualified mental-health professional is recommended), or keep it a labelled preview?
+13. **Digital legacy unlock** (prompt §5.20 L3-LEGACY): how the trusted person opens it — a sealed printed key the
+    owner hands over (recommended: works offline, nothing online can trigger it), or a time-delay request the owner can
+    cancel from any signed-in device?

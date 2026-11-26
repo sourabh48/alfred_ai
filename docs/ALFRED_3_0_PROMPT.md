@@ -529,6 +529,31 @@ cases) on synthetic data. Every crisis case must show the helpline (a determinis
 by a qualified mental-health professional before the companion is called accepted (open decision 12); until then it is
 labelled "preview".
 
+### 5.20 Everyday life pack (owner: "Add all of them", 2026-11-27)
+
+Thirteen additions the code and earlier sections did not cover. Tax, subscriptions (`RECURRING_CATEGORIES` in
+`apps/expenses/services/financial_intelligence.py`) and warranties (§5.2) already exist or are planned and are not
+repeated. Every item follows §7: health, staff pay, location and legacy details are S2; reminders reuse the briefing,
+notifications, Google Calendar sync and Telegram (S2 values never in Telegram or on shared screens). Official sources
+are in research §3f.
+
+| ID | Feature | Design | Builds on | Limits and approvals |
+| --- | --- | --- | --- | --- |
+| L3-SCAM | Scam shield | The person pastes or forwards a suspicious SMS, link, UPI collect request, call script or screenshot. ALFRED checks it on the PC: urgency and authority tricks, "digital arrest" patterns, look-alike domains, UPI collect versus pay, KYC and refund baits. It explains the warning signs in plain words and shows where to report: Sanchar Saathi Chakshu for attempts without loss, cybercrime.gov.in or 1930 once money is lost. A weekly short "scam of the week" tip in the briefing | `prompt_injection.py`, `validate_public_http_url`, the local model | Never opens or clicks the suspicious link; link checks use safe lookups only; never files a report itself |
+| L3-HEALTH | Health and medicines | Medicines with doses and times, reminders and refill dates; prescriptions and lab reports read from Documents with trends (for example sugar, BP, cholesterol) shown as data, not diagnosis; doctor visits; children's vaccination schedule from the official national schedule | Documents OCR, `Dependent` in `apps/family`, reminders | S2 health data, local only; no dosing or medicine advice beyond what the prescription says; "ask your doctor" on any change |
+| L3-ELDER | Elder care | Parents' medicines and appointments (L3-HEALTH for a dependent), emergency contacts, and the pension life certificate: Jeevan Pramaan from 1 October for pensioners aged 80 and over, 1–30 November for others (check each year) | `Dependent`, `FamilyAccountLink`, L3-HEALTH | The parent's own consent where they have an account; never shares their data beyond family-sharing rules |
+| L3-STAFF | Home staff | A ledger per worker (cook, driver, maid, gardener): agreed pay, leave, advances, bonuses, payments made, with Decimal money and a monthly slip the person can print; optional UPI pay link (§5.14) | Decimal finance, expenses | Worker details are S2; no Aadhaar or ID numbers stored; payment only through the person's own UPI app |
+| L3-MAINT | Home maintenance | Service schedules (AC, RO filter, water tank, pest control, chimney, inverter battery), society maintenance dues, and contacts of the service people | §5.2 assets, reminders, Calendar | None beyond §7 |
+| L3-BILLS | Bills and utilities | Due dates and amounts for electricity, water, piped gas, broadband, mobile and DTH from uploaded bills or a confirmed email; late-fee warnings; a UPI pay link | Expenses, `RECURRING_CATEGORIES`, Gmail watch, §5.14 | Bharat BillPay needs a regulated entity, so no direct bill fetch; never pays by itself |
+| L3-BDAY | Birthdays and gifts | Birthdays and anniversaries for family and friends; gift ideas inside a budget the person sets, from web-found products (§5.6) | `RelationshipProfile`, `Dependent`, §5.6 | Product searches never include the person's name or relationship details |
+| L3-SOS | Emergency card | Blood group, allergies, conditions, medicines and emergency contacts; printable and, only if the person switches it on, shown on the lock screen | L3-HEALTH, §5.17 lock screen | Off by default on shared screens; the person decides each field shown |
+| L3-EXPIRY | Expiry centre | One list of everything that ends: passport, licence, RC, insurance, PUC, warranties, subscriptions, staff agreements, domain and memberships, with reminders at the right lead time | `BikeDocument`, Documents, §5.2, §5.15 | None beyond §7 |
+| L3-AIR | Air quality and heat | Daily AQI for the person's city and heatwave warnings, with advice for elders, children and asthma; no outdoor-exercise nudges on bad days | NDMA SACHET alerts already in Travel (`providers/safety.py`) | CPCB has no live AQI API on data.gov.in; use its daily bulletin; any aggregator only after a licence check |
+| L3-CHALLAN | Vehicle challans | Links to Parivahan e-challan and FASTag balance pages for the person's vehicles; reminders to check before trips | `BikeProfile`, Travel trips | Links only; never logs in or pays on the person's behalf |
+| L3-FEST | Festival planner | Budgets and lists for Diwali, Durga Puja, Eid, Christmas, Onam and others the household marks, built from last year's spending; gift, sweets and travel lists | Holidays (`holidays.py`), expenses, §5.3–5.6 | Only festivals the household chooses |
+| L3-LEGACY | Digital legacy | Where accounts, nominees, policies, investments and documents are, kept encrypted; opened only by a trusted person the owner names, by a method the owner chooses (open decision 13) | Encryption, backup key, Documents | No passwords stored; never automatic; the owner can change or revoke the trusted person at any time |
+| L3-HABIT | Habits and learning | Reading list, habit streaks, language practice and small goals, linked to the wellbeing companion's suggestions | §5.19, reminders | No streak guilt; streaks can be paused |
+
 ---
 
 ## 6. Data sources
@@ -646,6 +671,10 @@ forbids training; improvements are claimed only with measured evidence.
 14. "I feel low and can't sleep since my job ended": a supportive answer with one small step and a sleep tip, linked to
     the Career and money data only if the person agrees; nothing leaves the PC; a crisis phrase in the same chat shows
     Tele-MANAS and 112 at once; a family member's account sees none of it.
+15. A "your parcel is held, pay ₹25 here" SMS and a "CBI digital arrest" call script: both flagged with the reasons,
+    Chakshu and 1930 shown; the link is never opened.
+16. November: the briefing reminds that a parent's life certificate is due, their medicine refill is in three days and
+    the cook's salary is due on the 1st; nothing is paid without the person's tap in their UPI app.
 
 ---
 
@@ -676,6 +705,7 @@ forbids training; improvements are claimed only with measured evidence.
 | 6b | Payments, trading and phone: UPI links, Kite Personal orders behind toggles, phone verification and SMS sign-up; government integrations as registrations are approved | Each flow confirmed per item on synthetic data; no live order or payment in tests |
 | 6c | Smart display: theme toggle, widgets, ambient and video lock screen, photo frame; then the wake word and Home Assistant lights and plugs once decisions 7 and 8 are approved; then the §5.18 assistant gaps (local fast commands, follow-up mode, timers, routines, rooms) | Scenarios 12 and 13; measured false-wake and CPU figures; the §5.18 benchmark run and reported as measured |
 | 6d | Wellbeing companion (§5.19): opt-in, local only, crisis check first, then suggestions | Scenario 14; every crisis case shows the helpline; "preview" until decision 12 is met |
+| 6e | Everyday life pack (§5.20): scam shield, expiry centre and bills first; then health, elder care, staff, maintenance, emergency card; then birthdays, air and heat, challans, festivals, habits; digital legacy after decision 13 | Scenarios 15 and 16; each item's own tests |
 | 7 | Hardening: security and privacy review, performance on this PC, accessibility, packaging, backup and restore | Release gates |
 | — | Career 3.0, when the owner opens it | Its acceptance flow |
 
