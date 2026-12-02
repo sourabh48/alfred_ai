@@ -804,9 +804,9 @@ owns deterministic selection. Work happens on `master` only; there is no open in
 - **PR/CI:** master `3dc51ff` CI_PASSED (run 43307042381: Linux, four Windows backend shards, native, three Selenium shards). PR #16/#18/#19 closed by the owner 2026-10-27; PR #20/#21/#22 merged; no open PR. Master ruleset blocks deletion and force push since 2026-11-12 (RUNTIME-12). Pages rebuilds from master:/docs on every push.
 - **Current task:** Phase B worked through; next queue task is AI-17 (phase D). See EXECUTION_STATE for the resume point. Preserve 143 original IDs and 13 extensions separately.
 <!-- BEGIN STATUS DASHBOARD -->
-**Baseline: 113/143 (79.0%) verified.**
+**Baseline: 114/143 (79.7%) verified.**
 
-IMPLEMENTED_NOT_ACCEPTED: 10 | PARTIALLY_IMPLEMENTED: 15 | BLOCKED_APPROVAL: 0 | BLOCKED_EXTERNAL: 3 | NOT_IMPLEMENTED: 1 | COMPLETE_VERIFIED: 113 | OWNER_DESCOPED: 1
+IMPLEMENTED_NOT_ACCEPTED: 9 | PARTIALLY_IMPLEMENTED: 15 | BLOCKED_APPROVAL: 0 | BLOCKED_EXTERNAL: 3 | NOT_IMPLEMENTED: 1 | COMPLETE_VERIFIED: 114 | OWNER_DESCOPED: 1
 
 PR/CI: master `3dc51ff` CI_PASSED (run 43307042381: Linux, four Windows backend shards, native, three Selenium shards). PR #16/#18/#19 closed by the owner 2026-10-27; PR #20/#21/#22 merged; no open PR. Master ruleset blocks deletion and force push since 2026-11-12 (RUNTIME-12). Pages rebuilds from master:/docs on every push.
 
@@ -820,7 +820,7 @@ Extensions: **0/13 accepted**; separate source-bound story ledger.
 | DOC | 8 | 9 | 88.9 | 0 | 1 | 0 | 0 | 0 |
 | AI | 14 | 18 | 77.8 | 2 | 2 | 0 | 0 | 0 |
 | CAREER | 7 | 8 | 87.5 | 0 | 1 | 0 | 0 | 0 |
-| TRAVEL | 15 | 23 | 65.2 | 1 | 3 | 1 | 0 | 3 |
+| TRAVEL | 16 | 23 | 69.6 | 0 | 3 | 1 | 0 | 3 |
 | FAMILY | 7 | 7 | 100.0 | 0 | 0 | 0 | 0 | 0 |
 | BIKE | 4 | 6 | 66.7 | 0 | 2 | 0 | 0 | 0 |
 | COUNCIL | 0 | 5 | 0.0 | 2 | 3 | 0 | 0 | 0 |
@@ -2747,7 +2747,7 @@ For unchanged rows the dated code/test scope is retained from the completed audi
 
 ### TRAVEL-09 — Route corridor stops and real detour distance
 
-**IMPLEMENTED_NOT_ACCEPTED** · Travel · P2.
+**COMPLETE_VERIFIED** · Travel · P2.
 
 - 2026-11-19 status review: the road-detour part is built (2026-11-14, Google Routes through each of the top three stops); other stops keep the labelled straight-line distance. What remains is the owner's live comparison.
 - Source: [apps/mobility/services/travel_conversation.py](../apps/mobility/services/travel_conversation.py), [apps/mobility/services/travel/research.py](../apps/mobility/services/travel/research.py), [apps/mobility/urls.py](../apps/mobility/urls.py), [static/js/travel_planner.js](../static/js/travel_planner.js), [apps/mobility/services/travel/discovery.py](../apps/mobility/services/travel/discovery.py).
@@ -2758,6 +2758,7 @@ For unchanged rows the dated code/test scope is retained from the completed audi
 - SCOPED_IMPLEMENTATION 2026-11-06: the places panel now shows each stop's straight-line distance to the route as "about X km straight-line from the route, not road detour distance" (it was computed but hidden). Road-network detours need the OpenRouteService routing key (`TRAVEL_ORS_API_KEY`), which is not configured; no key or provider was added. Places Chrome test PASS with the new label.
 - SCOPED_IMPLEMENTATION 2026-11-14: Google Routes (the approved router) gives each of the top three sights (attraction, camping, viewpoint) a road detour: one route from the origin through the stop to the destination, minus the chosen route, shown as "about X km and Y min extra by road to stop here" with traffic, closures and motorcycle legality unverified. A failed, stale or rate-limited call leaves that stop without a figure; nothing is estimated in its place. Google returns no route line, so the straight-line corridor figure no longer appears for Google routes. Synthetic backend tests (117 travel) and the places Chrome test PASS; no live Google call made.
 - Next: with the owner's Google key, run a real trip and compare two detours with Google Maps.
+- Owner acceptance 2026-12-02 (owner: "check all"; owner's app, TEST chat Bengaluru to Mysuru): after Recheck Trip (a cached route is stale by design and gets no detours) Google Routes gave the chosen route 149.4 km, and the top three sights showed "extra by road": Jaganmohana Palace Art Gallery 0 km / 2 min, Mysuru Palace 0.2 km / 5 min, Sri Ranganathaswamy Temple, Srirangapatna 3.3 km / 13 min. Google Maps for the same start and end gave 149 km; through the temple 153 km (about 4 km and 16 min extra) and through the palace 150 km (about 1 km and 8 min extra), equal within Google Maps' whole-km rounding; minute differences follow live traffic. Other stops keep their labelled straight-line distance.
 
 ### TRAVEL-10 — Camping and attraction discovery
 
@@ -2794,6 +2795,7 @@ For unchanged rows the dated code/test scope is retained from the completed audi
 - Acceptance: PENDING; no normal existing-account visual acceptance performed by this audit. REQUIRES_CREDENTIALS/CONTRACT; NOT_REAL_LIVE_TESTED.
 - Limitations/dependencies: Duffel was removed 2026-11-14. Skyscanner accepts only "an established business with a large audience (over 100k monthly traffic)" (checked 2026-11-25), so Amadeus Travel Builder is the practical live source; research links are not offers. Existing owner/session controls; canonical data availability; acceptance plan.
 - Next: owner checks one Amadeus flight list against the airline site; Skyscanner stays optional because a personal app is unlikely to meet its business criteria (docs/TRAVEL_API_ACCESS_MATRIX.md).
+- Live check 2026-12-02 (owner: "check all"; owner's app, TEST chats): with the owner's Amadeus Travel Builder key (Settings, saved), a TEST trip Bengaluru to Delhi, 16-18 Dec 2026, 1 person, listed 5 Air India fares for the 05:00 BLR to 07:50 DEL nonstop (170 min) from INR 20,244, with the coverage note that IndiGo, Akasa, SpiceJet and Air India Express are not included. Google Flights the same evening showed that flight (Air India 5:00 AM to 7:50 AM, nonstop, 2 hr 50 min) at INR 20,252 round trip: INR 8 (0.04%) apart. The Amadeus source works live; the blocker stays the missing low-cost Indian airlines, so the status is unchanged unless the owner accepts Air India-only coverage.
 
 ### TRAVEL-13 — Train live seat/fare/waitlist inventory
 
