@@ -397,3 +397,16 @@ class GeneralAnswerFigureLineTests(SimpleTestCase):
             self.assertIn('lives in India', home_line())
         with override_settings(TIME_ZONE='UTC'):
             self.assertEqual(home_line(), '')
+
+    def test_prompts_carry_today_and_only_the_local_one_names_the_time_zone(self):
+        from datetime import datetime, timezone as tz
+        from unittest import mock
+        from apps.ml_engine.services.hybrid_intelligence import now_line
+        from apps.ml_engine.services.memory_reasoning import GeminiReasoner
+        moment = datetime(2027, 1, 4, 3, 30, tzinfo=tz.utc)  # 09:00 Monday in India
+        with override_settings(TIME_ZONE='Asia/Kolkata'), mock.patch('django.utils.timezone.now', return_value=moment):
+            self.assertEqual(now_line(), 'Today is Monday 4 January 2027, 09:00 (Asia/Kolkata). '
+                                         'Use it for relative dates such as today, this week or how many days until. ')
+            system = GeminiReasoner('x' * 39).body({'query': 'What day is it?'}, 100)['systemInstruction']['parts'][0]['text']
+        self.assertTrue(system.startswith('Today is Monday 4 January 2027. '))
+        self.assertNotIn('Kolkata', system)

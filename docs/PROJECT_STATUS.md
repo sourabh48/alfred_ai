@@ -814,6 +814,8 @@ Extensions: **0/13 accepted**; separate source-bound story ledger.
 
 2.0 completion stories: **9/12 accepted**; all must be accepted before ALFRED 3.0 starts.
 
+Assistant stories (OpenJarvis comparison): **1/7 accepted**; separate ledger.
+
 | Module | Verified | Total | Verified % | Unaccepted | Partial | Missing | Approval | External |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | FIN | 14 | 17 | 82.4 | 0 | 2 | 0 | 0 | 0 |
@@ -877,6 +879,23 @@ source-bound backend, UI, privacy and money evidence.
 | FIN2-005 | ACCEPTED | 2026-12-02: `apps/loans/services/foreclosure_planner.py` and read-only `GET /api/loans/<id>/foreclosure-plan/` follow the 3.0 prompt §1a steps for "save every month and close my personal loan early": (1) the chosen loan; (2) its recorded balance, EMI and rate, never guessed, with the missing contract details listed (unconfirmed terms, no verified foreclosure statement, lock-in, prepayment restrictions); (3) the lender's verified foreclosure statement when one is on file; (4) the reducing-balance schedule from `prepayment.schedule`; (5) half, the entered and double monthly savings; (6) their closing months; (7) the charge labelled verified (lender statement) or estimated (entered rate, else an assumed 4% + 18% GST, never free); (8) keeping the EMI and part-prepaying compared; (9) emergency fund months from the canonical baseline against the 6-month target and savings capacity; (10) one recommendation: build the emergency fund first, clear a dearer loan first, do not foreclose, or save X and close in a month; (11) a month-by-month plan; (12) tracking through a savings goal named "Foreclose <lender>" and this year's recorded payments; (13) recalculated from current records on every request. The Loans page shows it. [Fixture tests](../tests/test_foreclosure_planner.py) PASS (zero-interest arithmetic, the 1,888 assumed-charge case that recommends not foreclosing, verified quote beats an entered estimate, net saving = interest avoided − charge, savings never paid to the lender early, dearer loan, thin emergency fund, affordability, unpayable EMI, owner isolation, read-only, bad input); [Chrome journey](../tests/test_user_data_browser.py) `test_fin2_foreclosure_plan_matches_the_service_labels_estimates_and_writes_nothing` PASS (page equals the service, estimate labelled, nothing written, axe and contrast in both themes). Limits: savings tracking needs the owner to create the goal; lock-in and prepayment restrictions are not recorded fields yet (FIN2-002); lenders' daily accrual is not modelled. |
 | FIN2-006 | ACCEPTED | 2026-12-02: `apps/loans/services/scenarios.py` and read-only `GET /api/loans/scenarios/` put two choices side by side for the six named scenarios: new loan or pay from savings, consolidate or keep, prepay or invest, higher EMI or save, prepay the home loan or keep the cash, and buy now with a loan or save and buy later. Both options carry the same fields on the same canonical baseline (`resolve_canonical_financial_baseline`): monthly cash flow, total interest, total repaid, months to finish, fees, cash left in the bank, emergency months of essential spending, loan payments as a share of income, value at the same horizon where it applies, and risk flags (balances do not cover it, under 6 months of reserve, over 40% of income). Interest reuses `prepayment.schedule`, `level_emi` and `simulate` (Decimal, half up to the paisa). Missing balances, spending or income stay "Not known", never zero. Only the owner's active, confirmed rupee loans can be chosen. The Loans page shows the comparison as a table and only the chosen scenario's fields. [Fixture tests](../tests/test_loan_scenarios.py) PASS (hand-checked zero-interest cases for all six, interest equal to the shared schedule, fees counted, same-horizon wealth, unknowns stay unknown, bad input, owner isolation, estimated loans refused, rows unchanged); [Chrome journey](../tests/test_user_data_browser.py) `test_fin2_scenarios_show_two_choices_side_by_side_from_the_service_and_write_nothing` PASS (cells equal the service, fields follow the scenario, nothing written, axe and contrast in both themes). Limits: returns and price rises are steady assumptions the person enters; tax effects, lenders' daily accrual and prepayment charges beyond the fee entered are not modelled. |
 <!-- END COMPLETION ACCEPTANCE -->
+
+## 2.0 assistant story ledger (OpenJarvis comparison, 2026-12-02)
+
+Assistant gaps from the OpenJarvis comparison; definitions are in the requirements. This ledger counts toward neither
+the 143, the 13 nor the 12 completion stories. Change a status to ACCEPTED only with source-bound evidence.
+
+<!-- BEGIN ASSISTANT ACCEPTANCE -->
+| Story | Status | Evidence |
+| --- | --- | --- |
+| ASSIST2-001 | ACCEPTED | 2026-12-02: `now_line()` in [hybrid_intelligence.py](../apps/ml_engine/services/hybrid_intelligence.py) puts "Today is <weekday> <date>, <time> (<zone>)" at the start of the local model's system prompt, from Django's local time in this PC's zone (`settings.TIME_ZONE`: the Windows zone, Asia/Kolkata only as the fallback). Telegram answers use the same local reasoner, so they get it too. Gemini's system instruction gets the date and weekday only, never the time or zone, because the zone names the country (the same rule as `home_line`). MCP returns records rather than model answers, so it needs no clock. [Prompt test](../tests/test_hybrid_intelligence.py) `test_prompts_carry_today_and_only_the_local_one_names_the_time_zone` PASS with a fixed instant; the hybrid, web-lookup, memory-reasoning and Telegram suites (76 tests) PASS. Limits: whether a live model then counts days correctly was not checked against a running model. |
+| ASSIST2-002 | UNACCEPTED | No full-story acceptance recorded. |
+| ASSIST2-003 | UNACCEPTED | No full-story acceptance recorded. |
+| ASSIST2-004 | UNACCEPTED | No full-story acceptance recorded. |
+| ASSIST2-005 | UNACCEPTED | No full-story acceptance recorded. |
+| ASSIST2-006 | UNACCEPTED | No full-story acceptance recorded. |
+| ASSIST2-007 | UNACCEPTED | No full-story acceptance recorded. |
+<!-- END ASSISTANT ACCEPTANCE -->
 
 ## Historical checkpoints (newest first)
 

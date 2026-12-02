@@ -181,3 +181,21 @@ PostHog analytics (ALFRED now has its own, allow-listed sender). Learning data i
 | Skills and GitHub skill sources; `skills/`, `skills/sources/github.py` (S/C) | `apps/ml_engine/services/skills.py`, Settings > Skills | Upstream skills are tool-step pipelines and imported packs may carry scripts; ALFRED keeps text only, imported from one GitHub .md/.txt file for review, saved on the person's approval (SHA-256 of the approved text), rejected when the injection patterns match. Owner 2026-11-25: may guide Money and Documents questions too, local model only, never cloud, Telegram or agents | IMPLEMENT_INDEPENDENTLY | `tests.test_skills` 5 PASS; Settings Chrome test with axe light/dark PASS |
 | A2A server; `a2a/server.py`, `a2a/protocol.py` (S) | `alfred_ai/services/agent_link.py`, `/.well-known/agent.json`, `/a2a/tasks` | Upstream runs without auth when no token is set; ALFRED always needs a Settings token (hash stored, shown once), serves only loopback and home ranges (10/8, 172.16/12, 192.168/16, fc00::/7), `tasks/send` and `message/send` only, answers are the Telegram read-only set | IMPLEMENT_INDEPENDENTLY | `tests.test_agent_link` 3 PASS; no real agent checked |
 | Other messaging channels (Slack, Discord, WhatsApp and others) (C) | none | Not asked for; Telegram covers the need | DEFERRED | Not built |
+
+## Assistant gaps — J (OpenJarvis) — 2026-12-02
+
+Re-read at main `9acb08edb8cf6bf20e24682e384f3fb2cfc5e065` (Apache-2.0) from the owner's local copy, read only; nothing
+was run, installed or copied. Each adopted idea is an independent implementation on existing ALFRED services, tracked
+as an ASSIST2 story in its own ledger (not the 143, the 13 or the 12).
+
+| Feature / upstream source at pin | ALFRED equivalent / target IDs | Gap / intended refinement | Disposition | Status, dependencies and validation |
+| --- | --- | --- | --- | --- |
+| User's local time and zone in the prompt; `prompt/time_context.py` | ASSIST2-001; `hybrid_intelligence.now_line` | Local prompt (and Telegram answers) get date, weekday, time and this PC's zone; Gemini gets the date only, as the zone names the country | IMPLEMENT_INDEPENDENTLY | Prompt tests in `tests.test_hybrid_intelligence`; MCP returns records, not model answers, so it needs no clock |
+| Session compression; `sessions/compression.py` | ASSIST2-002; chat history window | Upstream clips old messages; ALFRED's local model summarises dropped turns as unverified dialogue, never sent to Gemini | IMPLEMENT_INDEPENDENTLY | Planned |
+| Morning digest agent; `agents/morning_digest.py` | ASSIST2-003; daily review, Google sync, Home notices, speech | One cited Home briefing from existing parts | IMPLEMENT_INDEPENDENTLY | Planned |
+| Channel pushes | ASSIST2-004; `telegram_bot.py` | Off by default; full text after owner opt-in; own linked chats only | IMPLEMENT_INDEPENDENTLY | Planned |
+| Deep research and loop guard; `agents/deep_research.py`, `agents/loop_guard.py` | ASSIST2-005; `assistant_tools.execute_tool` | Read-only, cited, local, step limit and repeated-call stop | IMPLEMENT_INDEPENDENTLY | Planned |
+| Model catalog and picker | ASSIST2-006; local Ollama `/api/tags` | Installed names only; env stays the default | IMPLEMENT_INDEPENDENTLY | Planned |
+| Data-boundary audit; `security/data_boundary_audit.py` | ASSIST2-007; Diagnostics | Built from settings only, never private records | IMPLEMENT_INDEPENDENTLY | Planned |
+| Hash-chained audit log, hybrid keyword and vector search, Outlook calendar | none | Optional; owner's pick | DEFERRED | Not built |
+| Mining, code/shell agents, ~30 channels, cloud engines, community skill imports, energy telemetry, analytics, remembered auto-approval | none | Conflict with ALFRED's rules or add no value | EXCLUDE | Not copied |

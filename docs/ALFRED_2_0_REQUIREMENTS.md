@@ -255,6 +255,24 @@ first; LOAN-04 and LOAN-06 already cover foreclosure, prepayment and consolidati
 | FIN2-005 | Monthly foreclosure-fund planner with verified and estimated fees apart | LOAN-04, LOAN-05, FIN-06, FIN-07, FIN2-004 | The 3.0 prompt §1a steps, including a "do not foreclose" case |
 | FIN2-006 | Side-by-side financial scenarios with no canonical writes | LOAN-04, LOAN-06, FIN-05, FIN-07 | Identical-assumption comparisons; read-only proof |
 
+## 2.0 assistant stories from the OpenJarvis comparison (2026-12-02)
+
+The 2026-12-02 audit compared ALFRED with OpenJarvis (main `9acb08ed`, Apache-2.0, read only; see
+`docs/UPSTREAM_REFERENCE_MATRIX.md`). These stories close the assistant gaps it found. Each is an independent
+implementation on existing ALFRED services; no OpenJarvis code is copied. They are a fourth, separate ledger: they
+change neither the 143 original IDs, the 13 extensions nor the 12 completion stories, and they are not a 3.0 gate
+unless the owner makes them one. Sensitive data stays on this PC; nothing here sends, books, pays or trades.
+
+| Story | Scope | Builds on | Done evidence |
+| --- | --- | --- | --- |
+| ASSIST2-001 | The assistant knows today's date, weekday and time in this PC's zone | `hybrid_intelligence.py` prompt, Telegram answers | Relative-date prompt tests; Gemini gets the date only, never the zone |
+| ASSIST2-002 | Older chat turns that no longer fit are summarised by the local model, not dropped | Chat history window in `hybrid_intelligence.py` | Note appears when turns drop; byte limit holds; never sent to Gemini |
+| ASSIST2-003 | Morning briefing on Home from the daily review, events, tasks, bills, trips, alerts and follow-ups, with source links and read aloud | Daily review bot, Google sync, Home notices, speech | Synthetic briefing journey; every line links its source; scheduled time |
+| ASSIST2-004 | Telegram pushes of the briefing and due items, off by default, full text after the owner opts in, own linked chats only | `telegram_bot.py` | Off by default; only linked chats; the setting says Telegram sees the text |
+| ASSIST2-005 | Multi-step read-only research across ALFRED's own records with a loop guard and citations | `assistant_tools.execute_tool` | Owner isolation, step limit, repeated call stopped, citations kept, local only |
+| ASSIST2-006 | Model picker in Settings for the quick, main and memory local models | Local Ollama `/api/tags`, env defaults | Only installed names accepted; env stays the default |
+| ASSIST2-007 | Data-boundary card in Diagnostics: each outside service, whether it is on and what it receives | Settings and provider configuration | Built from settings only; Chrome check in both themes |
+
 ## Original baseline intent index
 
 Generated titles only; exact acceptance and evidence remain with each canonical ID.

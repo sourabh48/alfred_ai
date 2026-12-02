@@ -133,7 +133,8 @@ class GeminiReasoner:
         public_payload({key:value for key,value in payload.items() if key!='web_results'})
         from .law import INSTRUCTIONS as LAW  # statute sections arrive among the web results as refs law-1…
         law=any(str(item.get('ref','')).startswith('law-') for item in payload.get('web_results',[]))
-        return {'systemInstruction':{'parts':[{'text':INSTRUCTIONS+(LAW if law else '')}]},
+        from .hybrid_intelligence import now_line
+        return {'systemInstruction':{'parts':[{'text':now_line(with_zone=False)+INSTRUCTIONS+(LAW if law else '')}]},
             'contents':[{'role':'user','parts':[{'text':encoded(payload).decode()}]}],
             'generationConfig':{'maxOutputTokens':max_output_tokens,'candidateCount':1}}
 

@@ -16,6 +16,8 @@ OWNER_DEFERRED_MODULES = ('COUNCIL',)
 EXTENSION_PREFIXES = 'CAREER2|TRAVEL2|INVEST2|WEALTH2'
 # Owner decision 2026-12-02: UI and finance stories from the merged Codex programme, all accepted before ALFRED 3.0.
 COMPLETION_PREFIXES = 'UI2|FIN2'
+# 2026-12-02: assistant gaps from the OpenJarvis comparison; a separate ledger, not a 3.0 gate.
+ASSISTANT_PREFIXES = 'ASSIST2'
 LEDGER_STATES = ('UNACCEPTED', 'PARTIAL', 'ACCEPTED', 'BLOCKED_APPROVAL', 'BLOCKED_EXTERNAL')
 MODULE_ORDER = ('FIN', 'LOAN', 'INV', 'DOC', 'AI', 'CAREER', 'TRAVEL', 'FAMILY', 'BIKE', 'COUNCIL', 'OPENAI', 'SYNC', 'RUNTIME')
 GATES = {
@@ -172,6 +174,9 @@ def synchronize(root=ROOT, *, write=False, audit=None):
            for identity in re.findall(r'\b(?:' + COMPLETION_PREFIXES + r')-\d+\b', e[2])):
         raise ValueError('Unknown completion story dependency.')
     text, completion_status = story_ledger(text, completion, COMPLETION_PREFIXES, 'COMPLETION ACCEPTANCE', 'Story', write)
+    assistant = stories(requirements, ASSISTANT_PREFIXES, statuses, 'Assistant story')
+    text, assistant_status = story_ledger(text, assistant, ASSISTANT_PREFIXES, 'ASSISTANT ACCEPTANCE', 'Story', write)
+    accepted_assistant = sum(e[0] == 'ACCEPTED' for e in assistant_status.values())
     accepted_extensions = sum(e[0] == 'ACCEPTED' for e in extension_status.values())
     accepted_completion = sum(e[0] == 'ACCEPTED' for e in completion_status.values())
     verified = counts['COMPLETE_VERIFIED']
@@ -182,6 +187,7 @@ def synchronize(root=ROOT, *, write=False, audit=None):
     summary += ' | '.join(state + ': ' + str(counts[state]) for state in STATES) + '\n\nPR/CI: ' + pr[1]
     summary += '\n\nExtensions: **' + str(accepted_extensions) + '/' + str(len(extensions)) + ' accepted**; separate source-bound story ledger.'
     summary += '\n\n2.0 completion stories: **' + str(accepted_completion) + '/' + str(len(completion)) + ' accepted**; all must be accepted before ALFRED 3.0 starts.'
+    summary += '\n\nAssistant stories (OpenJarvis comparison): **' + str(accepted_assistant) + '/' + str(len(assistant)) + ' accepted**; separate ledger.'
     modules = ['| Module | Verified | Total | Verified % | Unaccepted | Partial | Missing | Approval | External |',
                '| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |']
     for prefix in MODULE_ORDER:
@@ -246,6 +252,10 @@ def synchronize(root=ROOT, *, write=False, audit=None):
               'baseline task is ready, or when the owner names one.', '',
               '| ID | Scope | Builds on | Acceptance | Status | Evidence | Readiness |', '| --- | --- | --- | --- | --- | --- | --- |']
     queue += completion_rows
+    queue += ['', '## 2.0 assistant stories — OpenJarvis comparison (2026-12-02)', '',
+              'Independent implementations; not a 3.0 gate. Selected only when the owner names one.', '',
+              '| ID | Scope | Builds on | Acceptance | Status | Evidence |', '| --- | --- | --- | --- | --- | --- |']
+    queue += ['| ' + ' | '.join([*e, *assistant_status[e[0]]]) + ' |' for e in assistant]
     queue += ['', '## Separate 2.0 extensions — after authorized baseline closure', '',
               'Inspect existing reuse/gaps before implementing each of the ' + str(len(extensions)) + ' defined stories.',
               'Dependencies refer to original IDs; shared look-through is counted once, not per consumer.', '',
@@ -280,7 +290,8 @@ def synchronize(root=ROOT, *, write=False, audit=None):
             counts=dict(counts), rows=receipts), indent=2), encoding='utf-8')
     return dict(baseline=verified, denominator=143, counts=dict(counts), extensions_accepted=accepted_extensions,
                 extensions_defined=len(extensions), completion_accepted=accepted_completion,
-                completion_defined=len(completion), next_task=next_task, changed=stale)
+                completion_defined=len(completion), assistant_accepted=accepted_assistant,
+                assistant_defined=len(assistant), next_task=next_task, changed=stale)
 
 
 if __name__ == '__main__':
