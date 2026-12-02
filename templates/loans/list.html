@@ -100,6 +100,46 @@
     <div id="loanStrategyResult" class="mt-3" aria-live="polite"></div>
 </section>
 
+<section class="surface-card mb-4" id="loanScenarioSection" aria-labelledby="loanScenarioTitle">
+    <h2 id="loanScenarioTitle" class="page-section-title mb-1">Compare two choices side by side</h2>
+    <p class="page-section-copy mb-3">Both choices use your recorded bank balances, spending, income and loans, and the same interest rule. Nothing is paid, saved or changed.</p>
+    <form id="loanScenarioForm" class="row g-3 align-items-end" data-live-refresh-hold="true">
+        <div class="col-md-4"><label class="form-label" for="loanScenarioKind">Choice</label>
+            <select class="form-select" id="loanScenarioKind" name="kind">
+                <option value="new_loan_or_pay">Take a new loan or pay from savings</option>
+                <option value="consolidate_or_keep">Consolidate your loans or keep them</option>
+                <option value="foreclose_or_invest">Prepay a loan or invest the money</option>
+                <option value="higher_emi_or_save">Pay a higher EMI or save the difference</option>
+                <option value="prepay_home_or_keep_cash">Prepay the home loan or keep the cash</option>
+                <option value="buy_now_or_later">Buy now with a loan or save and buy later</option>
+            </select></div>
+        <div class="col-md-3" data-scenario-for="foreclose_or_invest higher_emi_or_save prepay_home_or_keep_cash"><label class="form-label" for="loanScenarioLoan">Your loan</label>
+            <select class="form-select" id="loanScenarioLoan" name="loan"></select></div>
+        <div class="col-md-3" data-scenario-for="new_loan_or_pay foreclose_or_invest prepay_home_or_keep_cash"><label class="form-label" for="loanScenarioAmount">Amount</label>
+            <input class="form-control" id="loanScenarioAmount" name="amount" type="number" min="0" step="0.01"></div>
+        <div class="col-md-3" data-scenario-for="buy_now_or_later"><label class="form-label" for="loanScenarioPrice">Price today</label>
+            <input class="form-control" id="loanScenarioPrice" name="price" type="number" min="0" step="0.01"></div>
+        <div class="col-md-3" data-scenario-for="new_loan_or_pay consolidate_or_keep buy_now_or_later"><label class="form-label" for="loanScenarioRate">New loan's interest rate %</label>
+            <input class="form-control" id="loanScenarioRate" name="rate" type="number" min="0" max="60" step="0.01"></div>
+        <div class="col-md-3" data-scenario-for="new_loan_or_pay consolidate_or_keep buy_now_or_later"><label class="form-label" for="loanScenarioMonths">New loan's length in months</label>
+            <input class="form-control" id="loanScenarioMonths" name="months" type="number" min="1" max="600" step="1"></div>
+        <div class="col-md-3" data-scenario-for="new_loan_or_pay consolidate_or_keep"><label class="form-label" for="loanScenarioFee">Processing fee %</label>
+            <input class="form-control" id="loanScenarioFee" name="fee_percent" type="number" min="0" max="10" step="0.01" value="0"></div>
+        <div class="col-md-3" data-scenario-for="foreclose_or_invest"><label class="form-label" for="loanScenarioReturn">Expected return % a year</label>
+            <input class="form-control" id="loanScenarioReturn" name="expected_return" type="number" min="0" max="30" step="0.01"></div>
+        <div class="col-md-3" data-scenario-for="higher_emi_or_save"><label class="form-label" for="loanScenarioExtra">Extra each month</label>
+            <input class="form-control" id="loanScenarioExtra" name="extra" type="number" min="0" step="0.01"></div>
+        <div class="col-md-3" data-scenario-for="buy_now_or_later"><label class="form-label" for="loanScenarioSaving">You can save each month</label>
+            <input class="form-control" id="loanScenarioSaving" name="monthly_saving" type="number" min="0" step="0.01"></div>
+        <div class="col-md-3" data-scenario-for="buy_now_or_later"><label class="form-label" for="loanScenarioGrowth">Price rise % a year</label>
+            <input class="form-control" id="loanScenarioGrowth" name="price_growth" type="number" min="0" max="30" step="0.01" value="0"></div>
+        <div class="col-md-3" data-scenario-for="higher_emi_or_save buy_now_or_later"><label class="form-label" for="loanScenarioSavingsRate">Savings interest % a year</label>
+            <input class="form-control" id="loanScenarioSavingsRate" name="savings_rate" type="number" min="0" max="20" step="0.01" value="0"></div>
+        <div class="col-md-2"><button class="btn btn-primary w-100" type="submit">Compare</button></div>
+    </form>
+    <div id="loanScenarioResult" class="mt-3" aria-live="polite"></div>
+</section>
+
 <section class="row g-4 mb-4">
     <div class="col-xl-7">
         <div class="surface-card h-100">
@@ -345,5 +385,5 @@
 {% endblock %}
 
 {% block extra_js %}
-<script src="/static/js/loans.js?v=2.16.0"></script>
+<script src="/static/js/loans.js?v=2.17.0"></script>
 {% endblock %}

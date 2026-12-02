@@ -800,10 +800,37 @@ def loan_foreclosure_plan(request, pk):
         message = str(exc) if isinstance(exc, ValueError) and str(exc) else "Enter valid amounts."
         return Response({"detail": message}, status=status.HTTP_400_BAD_REQUEST)
     savings = [saving / 2, saving, saving * 2]  # the amount asked for, with half and double beside it
-    def text(value):  # exact money as text, through nested lists and dicts
-        if isinstance(value, dict):
-            return {key: text(item) for key, item in value.items()}
-        if isinstance(value, (list, tuple)):
-            return [text(item) for item in value]
-        return str(value) if isinstance(value, Decimal) else value
-    return Response(text(plan_for_loan(request.user, loan, savings=savings, entered_fee_percent=fee)))
+    return Response(_exact_text(plan_for_loan(request.user, loan, savings=savings, entered_fee_percent=fee)))
+
+
+def _exact_text(value):
+    """Exact money as text, through nested lists and dicts (DRF would turn Decimal into a float)."""
+    from decimal import Decimal
+    if isinstance(value, dict):
+        return {key: _exact_text(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_exact_text(item) for item in value]
+    return str(value) if isinstance(value, Decimal) else value
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def loan_scenarios(request):
+    """FIN2-006: two options side by side on the person's canonical figures and confirmed rupee loans; nothing is written."""
+    from decimal import InvalidOperation
+    from apps.expenses.services.financial_intelligence import resolve_canonical_financial_baseline
+    from apps.loans.services.scenarios import KINDS, compare
+
+    kind = request.query_params.get("kind") or ""
+    if not kind:
+        return Response({"kinds": KINDS})
+    loans = [dict(id=loan.pk, name=loan.lender or loan.get_loan_type_display(), balance=loan.remaining_balance, rate=loan.interest_rate, emi=loan.emi)
+             for loan in Loan.objects.filter(user=request.user, verification_status="confirmed").in_rupee_totals().order_by("id")
+             if loan.current_status == "active" and loan.remaining_balance and loan.emi and loan.interest_rate is not None]
+    try:
+        result = compare(kind, request.query_params, baseline=resolve_canonical_financial_baseline(request.user), loans=loans)
+    except (ValueError, InvalidOperation) as exc:
+        message = str(exc) if isinstance(exc, ValueError) and str(exc) else "Enter valid amounts and percentages."
+        return Response({"detail": message}, status=status.HTTP_400_BAD_REQUEST)
+    result.update(currency=RUPEE, loans=[{"id": loan["id"], "name": loan["name"]} for loan in loans])
+    return Response(_exact_text(result))

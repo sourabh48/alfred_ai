@@ -8490,6 +8490,42 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
             self.assertEqual(self.browser.execute_script(CONTRAST_AUDIT, ['loanForeclosurePlanSection'])['failures'], [], theme)
             self.capture(f'fin2-foreclosure-plan-{theme}')
 
+    def test_fin2_scenarios_show_two_choices_side_by_side_from_the_service_and_write_nothing(self):
+        """FIN2-006: the Loans page puts two choices side by side on the person's recorded figures; each cell equals the
+        service's; only the chosen scenario's fields are shown; nothing is written; both themes pass axe and contrast."""
+        from alfred_ai.services.currency import money_text
+        from apps.expenses.services.financial_intelligence import resolve_canonical_financial_baseline
+        from apps.loans.models import Loan
+        from apps.loans.services.scenarios import compare
+        owner = self.scenario['user']; loan = Loan.objects.get(user=owner)
+        before = list(Loan.objects.order_by('id').values())
+        self.login(); self.browser.get(self.live_server_url + '/loans/')
+        self.assertFalse(self.browser.find_element(self.By.ID, 'loanScenarioLoan').is_displayed())
+        self.browser.execute_script("const s=document.getElementById('loanScenarioKind');s.value='higher_emi_or_save';s.dispatchEvent(new Event('change'))")
+        self.assertFalse(self.browser.find_element(self.By.ID, 'loanScenarioAmount').is_displayed())
+        self.wait.until(lambda _: self.browser.execute_script("return document.getElementById('loanScenarioLoan').value") == str(loan.pk))
+        self.browser.find_element(self.By.ID, 'loanScenarioExtra').send_keys('2000')
+        self.memory_click('#loanScenarioForm button[type="submit"]')
+        self.wait.until(lambda _: self.browser.find_elements(self.By.CSS_SELECTOR, '#loanScenarioTable tbody tr'))
+        higher, save = compare('higher_emi_or_save', {'loan': loan.pk, 'extra': '2000', 'savings_rate': '0'}, baseline=resolve_canonical_financial_baseline(owner),
+                               loans=[dict(id=loan.pk, name=loan.lender, balance=loan.remaining_balance, rate=loan.interest_rate, emi=loan.emi)])['options']
+        rows = {row.find_element(self.By.TAG_NAME, 'th').text: [cell.text for cell in row.find_elements(self.By.TAG_NAME, 'td')]
+                for row in self.browser.find_elements(self.By.CSS_SELECTOR, '#loanScenarioTable tbody tr')}
+        self.assertEqual(rows['Total interest'], [money_text(higher['total_interest']), money_text(save['total_interest'])])
+        self.assertEqual(rows['Months to finish'], [str(higher['months']), str(save['months'])])
+        self.assertEqual(rows['Value at the end of the same period'], [money_text(higher['wealth_at_horizon']), money_text(save['wealth_at_horizon'])])
+        self.assertIn('Pay a higher EMI', self.text('loanScenarioResult'))
+        self.assertEqual(list(Loan.objects.order_by('id').values()), before)
+        self.browser.execute_script((Path(__file__).resolve().parents[1]/'artifacts/tools/package/axe.min.js').read_text(encoding='utf-8'))
+        for theme in ('light', 'dark'):
+            self.browser.execute_script('document.documentElement.dataset.theme=arguments[0]', theme)
+            self.wait.until(lambda _: self.browser.execute_script("return document.getAnimations().filter(a=>a.effect.getTiming().iterations!==Infinity).every(a=>['finished','idle'].includes(a.playState))"))
+            axe = self.browser.execute_async_script(
+                "const [ids,done]=arguments;axe.run({include:ids.map(id=>['#'+id])},{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa']}}).then(r=>done(r.violations));", ['loanScenarioSection'])
+            self.assertEqual(axe, [], theme)
+            self.assertEqual(self.browser.execute_script(CONTRAST_AUDIT, ['loanScenarioSection'])['failures'], [], theme)
+            self.capture(f'fin2-scenarios-{theme}')
+
     def test_ui2_navigation_works_from_the_keyboard_on_desktop_and_phone(self):
         """UI2-002: Tab reaches every sidebar entry in order, Enter opens the folded group and follows a link, and on a
         phone-width window the Menu button opens the sidebar from the keyboard."""

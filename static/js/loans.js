@@ -20,6 +20,9 @@ document.addEventListener("DOMContentLoaded", () => {
     document.getElementById("loanImportBtn").addEventListener("click", importLoanPdf);
     document.getElementById("loanStrategyForm")?.addEventListener("submit", submitLoanStrategies);
     document.getElementById("loanForeclosurePlanForm")?.addEventListener("submit", submitForeclosurePlan);
+    document.getElementById("loanScenarioForm")?.addEventListener("submit", submitLoanScenario);
+    document.getElementById("loanScenarioKind")?.addEventListener("change", showScenarioFields);
+    showScenarioFields();
     document.getElementById("loanDetectBtn").addEventListener("click", detectLoansFromExpenses);
     document.getElementById("loanPrepaymentForm").addEventListener("submit", submitLoanPrepayment);
     resetLoanForm();
@@ -762,7 +765,7 @@ window.toggleLoanSelection = toggleLoanSelection;
 window.prepareForeclosure = prepareForeclosure;
 
 function renderPrepaymentLoans(loans) {
-    ["loanPrepaymentLoan", "loanForeclosurePlanLoan"].forEach(id => fillOpenLoans(document.getElementById(id), loans));
+    ["loanPrepaymentLoan", "loanForeclosurePlanLoan", "loanScenarioLoan"].forEach(id => fillOpenLoans(document.getElementById(id), loans));
 }
 
 function fillOpenLoans(select, loans) {
@@ -836,6 +839,47 @@ function submitLoanStrategies(event) {
                 ${data.left_out.map(item => `<li>Left out: ${e(item.name)} (${e(item.reason)}).</li>`).join("")}
                 ${data.other_currency_loans ? `<li>${data.other_currency_loans} loan(s) in another currency are left out; nothing is converted.</li>` : ""}
             </ul>`);
+    }).catch(error => Alfred.setHTML(target, `<div class="alert alert-danger mb-0" role="alert">${Alfred.escapeHtml(error.message)}</div>`));
+}
+
+// FIN2-006: two choices side by side on the person's recorded figures; read only.
+function showScenarioFields() {
+    const kind = document.getElementById("loanScenarioKind")?.value;
+    document.querySelectorAll("[data-scenario-for]").forEach(box => {
+        const shown = box.dataset.scenarioFor.split(" ").includes(kind);
+        box.hidden = !shown;
+        box.querySelectorAll("input, select").forEach(input => { input.disabled = !shown; });
+    });
+}
+
+function submitLoanScenario(event) {
+    event.preventDefault();
+    const target = document.getElementById("loanScenarioResult");
+    const params = new URLSearchParams();
+    new FormData(event.target).forEach((value, key) => { if (value !== "") params.set(key, value); });
+    Alfred.fetchJSON(`/api/loans/scenarios/?${params}`).then(data => {
+        const e = Alfred.escapeHtml, money = amount => amount == null ? "Not known" : Alfred.formatCurrency(amount, data.currency || "INR");
+        const [a, b] = data.options;
+        const plain = value => value == null ? "Not known" : e(String(value));
+        const rows = [
+            ["Monthly cash flow", item => money(item.monthly_cash_flow)],
+            ["Total interest", item => money(item.total_interest)],
+            ["Total repaid or paid", item => money(item.total_repaid)],
+            ["Months to finish", item => plain(item.months)],
+            ["Fees", item => money(item.fees)],
+            ["Cash left in the bank", item => money(item.cash_after)],
+            ["Emergency reserve (months of essential spending)", item => plain(item.emergency_months)],
+            ["Loan payments as % of income", item => item.debt_to_income == null ? "Not known" : `${e(String(item.debt_to_income))}%`],
+            ...(a.wealth_at_horizon != null ? [["Value at the end of the same period", item => money(item.wealth_at_horizon)]] : []),
+            ["Risk", item => item.risk.map(e).join(" ")],
+        ].map(([label, cell]) => `<tr><th scope="row">${label}</th><td>${cell(a)}</td><td>${cell(b)}</td></tr>`).join("");
+        const notes = [...a.notes, ...b.notes, data.assumptions.interest].map(item => `<li>${e(item)}</li>`).join("");
+        Alfred.setHTML(target, `
+            <div class="table-responsive"><table class="table table-sm" id="loanScenarioTable">
+                <caption>${e(data.title)}. Money going out each month is shown with a minus sign.</caption>
+                <thead><tr><th scope="col">Measure</th><th scope="col">${e(a.title)}</th><th scope="col">${e(b.title)}</th></tr></thead>
+                <tbody>${rows}</tbody></table></div>
+            <ul class="small mb-0" id="loanScenarioNotes">${notes}</ul>`);
     }).catch(error => Alfred.setHTML(target, `<div class="alert alert-danger mb-0" role="alert">${Alfred.escapeHtml(error.message)}</div>`));
 }
 
