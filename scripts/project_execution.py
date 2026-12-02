@@ -13,6 +13,10 @@ STATES = ('IMPLEMENTED_NOT_ACCEPTED', 'PARTIALLY_IMPLEMENTED', 'BLOCKED_APPROVAL
 PHASE = {STATES[0]: 'A', STATES[1]: 'B', STATES[2]: 'C', STATES[3]: 'C', STATES[4]: 'D', STATES[5]: 'DONE', STATES[6]: 'DONE'}
 # Owner decision 2026-11-05: AI Council work goes after every other module, whatever its phase.
 OWNER_DEFERRED_MODULES = ('COUNCIL',)
+EXTENSION_PREFIXES = 'CAREER2|TRAVEL2|INVEST2|WEALTH2'
+# Owner decision 2026-12-02: UI and finance stories from the merged Codex programme, all accepted before ALFRED 3.0.
+COMPLETION_PREFIXES = 'UI2|FIN2'
+LEDGER_STATES = ('UNACCEPTED', 'PARTIAL', 'ACCEPTED', 'BLOCKED_APPROVAL', 'BLOCKED_EXTERNAL')
 MODULE_ORDER = ('FIN', 'LOAN', 'INV', 'DOC', 'AI', 'CAREER', 'TRAVEL', 'FAMILY', 'BIKE', 'COUNCIL', 'OPENAI', 'SYNC', 'RUNTIME')
 GATES = {
     'LOAN-08': 'BLOCKED_EVIDENCE: six dummy lender layouts read field by field after label fixes 2026-11-14 (synthetic); real lender documents remain',
@@ -100,6 +104,32 @@ def readiness(row, statuses, prerequisites):
     return 'READY_FOR_SCOPED_INSPECTION'
 
 
+def stories(requirements, prefixes, statuses, kind):
+    found = re.findall(r'^\| ((?:' + prefixes + r')-\d+) \| (.*?) \| (.*?) \| (.*?) \|$', requirements, re.M)
+    if not found or len({e[0] for e in found}) != len(found):
+        raise ValueError(kind + ' identities must be explicit and unique.')
+    if any(identity not in statuses for e in found for identity in re.findall(r'\b[A-Z]+-\d+\b', e[2])):
+        raise ValueError('Unknown ' + kind.lower() + ' dependency.')
+    return found
+
+
+def story_ledger(text, found, prefixes, block, label, write):
+    ledger = re.findall(r'^\| ((?:' + prefixes + r')-\d+) \| ([A-Z_]+) \| (.*?) \|$', text, re.M)
+    if not ledger and write:
+        body = '| ' + label + ' | Status | Evidence |\n| --- | --- | --- |\n'
+        body += '\n'.join('| ' + e[0] + ' | UNACCEPTED | No full-story acceptance recorded. |' for e in found)
+        text = replace_block(text, block, body)
+        ledger = [(e[0], 'UNACCEPTED', 'No full-story acceptance recorded.') for e in found]
+    if len(ledger) != len(found) or {e[0] for e in ledger} != {e[0] for e in found}:
+        raise ValueError(label + ' ledger must match the explicitly defined stories.')
+    for identity, status, evidence in ledger:
+        if status not in LEDGER_STATES:
+            raise ValueError('Unknown ' + label.lower() + ' status: ' + identity)
+        if status == 'ACCEPTED' and not re.search(r'\[[^]]+\]\([^)]+\)', evidence):
+            raise ValueError('Accepted ' + label.lower() + ' requires linked source-bound evidence.')
+    return text, {e[0]: e[1:] for e in ledger}
+
+
 def replace_block(text, name, body):
     start, end = '<!-- BEGIN ' + name + ' -->', '<!-- END ' + name + ' -->'
     if text.count(start) != 1 or text.count(end) != 1 or text.index(start) > text.index(end):
@@ -134,27 +164,16 @@ def synchronize(root=ROOT, *, write=False, audit=None):
             visited.add(identity)
     for identity in prerequisites:
         visit(identity, set())
-    extensions = re.findall(r'^\| ((?:CAREER2|TRAVEL2|INVEST2|WEALTH2)-\d+) \| (.*?) \| (.*?) \| (.*?) \|$', requirements, re.M)
-    if not extensions or len({e[0] for e in extensions}) != len(extensions):
-        raise ValueError('Extension identities must be explicit and unique.')
-    if any(identity not in statuses for e in extensions for identity in re.findall(r'\b[A-Z]+-\d+\b', e[2])):
-        raise ValueError('Unknown extension dependency.')
-    extension_ids = {e[0] for e in extensions}
-    ledger = re.findall(r'^\| ((?:CAREER2|TRAVEL2|INVEST2|WEALTH2)-\d+) \| ([A-Z_]+) \| (.*?) \|$', text, re.M)
-    if not ledger and write:
-        body = '| Extension | Status | Evidence |\n| --- | --- | --- |\n'
-        body += '\n'.join('| ' + e[0] + ' | UNACCEPTED | No full-story acceptance recorded. |' for e in extensions)
-        text = replace_block(text, 'EXTENSION ACCEPTANCE', body)
-        ledger = [(e[0], 'UNACCEPTED', 'No full-story acceptance recorded.') for e in extensions]
-    if len(ledger) != len(extensions) or {e[0] for e in ledger} != extension_ids:
-        raise ValueError('Extension ledger must match the explicitly defined stories.')
-    for identity, status, evidence in ledger:
-        if status not in ('UNACCEPTED', 'PARTIAL', 'ACCEPTED', 'BLOCKED_APPROVAL', 'BLOCKED_EXTERNAL'):
-            raise ValueError('Unknown extension status: ' + identity)
-        if status == 'ACCEPTED' and not re.search(r'\[[^]]+\]\([^)]+\)', evidence):
-            raise ValueError('Accepted extension requires linked source-bound evidence.')
-    extension_status = {e[0]: e[1:] for e in ledger}
-    accepted_extensions = sum(e[1] == 'ACCEPTED' for e in ledger)
+    extensions = stories(requirements, EXTENSION_PREFIXES, statuses, 'Extension')
+    text, extension_status = story_ledger(text, extensions, EXTENSION_PREFIXES, 'EXTENSION ACCEPTANCE', 'Extension', write)
+    completion = stories(requirements, COMPLETION_PREFIXES, statuses, 'Completion story')
+    completion_ids = {e[0] for e in completion}
+    if any(identity not in completion_ids for e in completion
+           for identity in re.findall(r'\b(?:' + COMPLETION_PREFIXES + r')-\d+\b', e[2])):
+        raise ValueError('Unknown completion story dependency.')
+    text, completion_status = story_ledger(text, completion, COMPLETION_PREFIXES, 'COMPLETION ACCEPTANCE', 'Story', write)
+    accepted_extensions = sum(e[0] == 'ACCEPTED' for e in extension_status.values())
+    accepted_completion = sum(e[0] == 'ACCEPTED' for e in completion_status.values())
     verified = counts['COMPLETE_VERIFIED']
     pr = re.search(r'^- \*\*PR/CI:\*\* (.+)$', text, re.M)
     if not pr:
@@ -162,6 +181,7 @@ def synchronize(root=ROOT, *, write=False, audit=None):
     summary = '**Baseline: ' + str(verified) + '/143 (' + format(verified / 143 * 100, '.1f') + '%) verified.**\n\n'
     summary += ' | '.join(state + ': ' + str(counts[state]) for state in STATES) + '\n\nPR/CI: ' + pr[1]
     summary += '\n\nExtensions: **' + str(accepted_extensions) + '/' + str(len(extensions)) + ' accepted**; separate source-bound story ledger.'
+    summary += '\n\n2.0 completion stories: **' + str(accepted_completion) + '/' + str(len(completion)) + ' accepted**; all must be accepted before ALFRED 3.0 starts.'
     modules = ['| Module | Verified | Total | Verified % | Unaccepted | Partial | Missing | Approval | External |',
                '| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |']
     for prefix in MODULE_ORDER:
@@ -205,11 +225,27 @@ def synchronize(root=ROOT, *, write=False, audit=None):
         queue.append('| ' + str(index) + ' | ' + PHASE[row['status']] + ' | ' + row['id'] + ' — ' + row['title'] + ' | ' + row['status'] +
                      ' | P' + str(row['priority']) + ' / ' + effort + ' | ' + (', '.join(prerequisites.get(row['id'], [])) or 'Scoped source/evidence inspection') +
                      ' | B/P; U if affected; MONEY if changed | ' + ready + ' |')
+    completion_rows = []
+    for e in completion:
+        waiting = [identity for identity in re.findall(r'\b(?:' + COMPLETION_PREFIXES + r')-\d+\b', e[2])
+                   if completion_status[identity][0] != 'ACCEPTED']
+        state = completion_status[e[0]][0]
+        ready = ('ACCEPTED' if state == 'ACCEPTED' else 'BLOCKED_DEPENDENCY: ' + ', '.join(waiting) if waiting
+                 else state + ': see ledger' if state.startswith('BLOCKED_') else 'READY_FOR_SCOPED_INSPECTION')
+        if next_task is None and ready == 'READY_FOR_SCOPED_INSPECTION':
+            next_task = e[0]
+        completion_rows.append('| ' + ' | '.join([*e, *completion_status[e[0]], ready]) + ' |')
     queue += ['', '**Next eligible for `next` or active `sprint`: ' + str(next_task) + '.**', '',
               '## Accepted baseline — excluded from execution', '', '| ID | Capability | Status |', '| --- | --- | --- |']
     queue += ['| ' + r['id'] + ' | ' + r['title'] + ' | ' + r['status'] + ' |' for r in ordered(rows) if r['status'] == STATES[5]]
     queue += ['', '## Owner-descoped — excluded from execution', '', '| ID | Capability | Status |', '| --- | --- | --- |']
     queue += ['| ' + r['id'] + ' | ' + r['title'] + ' | ' + r['status'] + ' |' for r in ordered(rows) if r['status'] == STATES[6]]
+    queue += ['', '## 2.0 completion stories — all accepted before ALFRED 3.0 (owner 2026-12-02)', '',
+              'UI and finance work from the merged Codex programme. "Builds on" names existing code to extend; it is',
+              'not an acceptance prerequisite. A story waits only for the stories it names. Selected by `next` when no',
+              'baseline task is ready, or when the owner names one.', '',
+              '| ID | Scope | Builds on | Acceptance | Status | Evidence | Readiness |', '| --- | --- | --- | --- | --- | --- | --- |']
+    queue += completion_rows
     queue += ['', '## Separate 2.0 extensions — after authorized baseline closure', '',
               'Inspect existing reuse/gaps before implementing each of the ' + str(len(extensions)) + ' defined stories.',
               'Dependencies refer to original IDs; shared look-through is counted once, not per consumer.', '',
@@ -243,7 +279,8 @@ def synchronize(root=ROOT, *, write=False, audit=None):
             head=subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=root, text=True).strip(),
             counts=dict(counts), rows=receipts), indent=2), encoding='utf-8')
     return dict(baseline=verified, denominator=143, counts=dict(counts), extensions_accepted=accepted_extensions,
-                extensions_defined=len(extensions), next_task=next_task, changed=stale)
+                extensions_defined=len(extensions), completion_accepted=accepted_completion,
+                completion_defined=len(completion), next_task=next_task, changed=stale)
 
 
 if __name__ == '__main__':

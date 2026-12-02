@@ -812,6 +812,8 @@ PR/CI: master `3dc51ff` CI_PASSED (run 43307042381: Linux, four Windows backend 
 
 Extensions: **0/13 accepted**; separate source-bound story ledger.
 
+2.0 completion stories: **0/12 accepted**; all must be accepted before ALFRED 3.0 starts.
+
 | Module | Verified | Total | Verified % | Unaccepted | Partial | Missing | Approval | External |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | FIN | 14 | 17 | 82.4 | 0 | 2 | 0 | 0 | 0 |
@@ -852,6 +854,29 @@ Change a status to ACCEPTED only with source-bound backend/UI/privacy evidence.
 | WEALTH2-003 | UNACCEPTED | No full-story acceptance recorded. |
 | WEALTH2-004 | UNACCEPTED | No full-story acceptance recorded. |
 <!-- END EXTENSION ACCEPTANCE -->
+
+## 2.0 completion story ledger (owner, 2026-12-02)
+
+UI and finance stories from the merged Codex programme; definitions are in the requirements. All must be accepted
+before ALFRED 3.0 starts. This ledger counts toward neither the 143 nor the 13. Change a status to ACCEPTED only with
+source-bound backend, UI, privacy and money evidence.
+
+<!-- BEGIN COMPLETION ACCEPTANCE -->
+| Story | Status | Evidence |
+| --- | --- | --- |
+| UI2-001 | UNACCEPTED | No full-story acceptance recorded. |
+| UI2-002 | UNACCEPTED | No full-story acceptance recorded. |
+| UI2-003 | UNACCEPTED | No full-story acceptance recorded. |
+| UI2-004 | UNACCEPTED | No full-story acceptance recorded. |
+| UI2-005 | UNACCEPTED | No full-story acceptance recorded. |
+| UI2-006 | UNACCEPTED | No full-story acceptance recorded. |
+| FIN2-001 | UNACCEPTED | No full-story acceptance recorded. |
+| FIN2-002 | UNACCEPTED | No full-story acceptance recorded. |
+| FIN2-003 | UNACCEPTED | No full-story acceptance recorded. |
+| FIN2-004 | UNACCEPTED | No full-story acceptance recorded. |
+| FIN2-005 | UNACCEPTED | No full-story acceptance recorded. |
+| FIN2-006 | UNACCEPTED | No full-story acceptance recorded. |
+<!-- END COMPLETION ACCEPTANCE -->
 
 ## Historical checkpoints (newest first)
 

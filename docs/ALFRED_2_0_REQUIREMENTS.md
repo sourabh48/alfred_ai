@@ -252,7 +252,7 @@ first; LOAN-04 and LOAN-06 already cover foreclosure, prepayment and consolidati
 | FIN2-002 | Loan record completeness: APR, rate type, fees, insurance, prepayment limits, lock-in | LOAN-01, LOAN-02, LOAN-05 | Evidence-reviewed fields; migration review |
 | FIN2-003 | Credit cards: dues, interest, fees, GST, interest-free period, payments, balance transfer | FIN-09, FIN-11, LOAN-01 | Minimum due never counted as full payment; fixture tests |
 | FIN2-004 | Debt strategies on identical assumptions and dates | LOAN-04, LOAN-06, FIN-02 | Avalanche, snowball and consolidation fixtures |
-| FIN2-005 | Monthly foreclosure-fund planner with verified and estimated fees apart | LOAN-04, LOAN-05, FIN-06, FIN-07 | The 3.0 prompt §1a steps, including a "do not foreclose" case |
+| FIN2-005 | Monthly foreclosure-fund planner with verified and estimated fees apart | LOAN-04, LOAN-05, FIN-06, FIN-07, FIN2-004 | The 3.0 prompt §1a steps, including a "do not foreclose" case |
 | FIN2-006 | Side-by-side financial scenarios with no canonical writes | LOAN-04, LOAN-06, FIN-05, FIN-07 | Identical-assumption comparisons; read-only proof |
 
 ## Original baseline intent index
