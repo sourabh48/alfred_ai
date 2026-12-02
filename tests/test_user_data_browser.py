@@ -8286,6 +8286,32 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
             return long(s.transitionDuration)||(s.animationName!=='none'&&long(s.animationDuration));}).map(e=>e.className).slice(0,10);''')
         self.assertEqual(moving, [])
 
+    def test_ui2_home_reads_attention_money_due_goals_reminders_in_order(self):
+        """UI2-003: on the synthetic account Home shows, top to bottom, what needs attention, the money summary, what is due,
+        goals and reminders, before ALFRED's checks and the details; both themes pass axe and the contrast audit."""
+        from datetime import timedelta
+        from django.utils import timezone
+        from apps.budgets.models import SavingsGoal
+        SavingsGoal.objects.create(user=self.scenario['user'], name='Synthetic Laptop', target_amount='60000.00', saved_amount='15000.00',
+                                   target_date=timezone.localdate() + timedelta(days=150), currency='INR')
+        self.login()
+        sections = ['homeAttention', 'homeComingUp', 'homeGoals', 'homeReminders']
+        tops = self.browser.execute_script("return arguments[0].map(id=>document.getElementById(id).getBoundingClientRect().top+scrollY)",
+                                           ['homeAttention', 'homeGlanceTitle', 'homeComingUp', 'homeGoals', 'homeReminders', 'taskBots', 'healthScoreRing'])
+        self.assertEqual(tops, sorted(tops))
+        self.assertIn('Synthetic Laptop', self.text('homeGoals'))
+        self.assertIn('25.0% saved', self.text('homeGoals'))
+        self.assertIn('₹', self.browser.find_element(self.By.CSS_SELECTOR, '.home-glance').text)
+        self.browser.execute_script((Path(__file__).resolve().parents[1]/'artifacts/tools/package/axe.min.js').read_text(encoding='utf-8'))
+        for theme in ('light', 'dark'):
+            self.browser.execute_script('document.documentElement.dataset.theme=arguments[0]', theme)
+            self.wait.until(lambda _: self.browser.execute_script("return document.getAnimations().filter(a=>a.effect.getTiming().iterations!==Infinity).every(a=>['finished','idle'].includes(a.playState))"))
+            axe = self.browser.execute_async_script(
+                "const [ids,done]=arguments;axe.run({include:ids.map(id=>['#'+id])},{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa']}}).then(r=>done(r.violations));", sections)
+            self.assertEqual(axe, [], theme)
+            self.assertEqual(self.browser.execute_script(CONTRAST_AUDIT, sections)['failures'], [], theme)
+            self.capture(f'ui2-home-{theme}')
+
     def test_ui2_navigation_works_from_the_keyboard_on_desktop_and_phone(self):
         """UI2-002: Tab reaches every sidebar entry in order, Enter opens the folded group and follows a link, and on a
         phone-width window the Menu button opens the sidebar from the keyboard."""

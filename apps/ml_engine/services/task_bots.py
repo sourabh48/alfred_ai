@@ -81,7 +81,7 @@ def _next_due(day, after):
     return due
 
 
-def bills_due(user, today):
+def bills_due(user, today, days=7):
     from apps.loans.models import Loan
     from apps.loans.services.loan_intelligence import full_lender_name
     items = []
@@ -90,7 +90,7 @@ def bills_due(user, today):
         # A payment recorded in the last 20 days covers this month's instalment.
         start = max(today, loan.last_payment_date + timedelta(days=20)) if loan.last_payment_date else today
         due = _next_due(anchor.day, start)
-        if due <= today + timedelta(days=7):
+        if due <= today + timedelta(days=days):
             name = full_lender_name(loan.lender) or loan.get_loan_type_display()
             items.append(_item(f"loan:{loan.pk}:{due.isoformat()}", f"EMI {_amount(loan.emi, loan.currency)} to {name} around {due:%d %b}",
                 f"Estimated from the day of your {'last recorded payment' if loan.last_payment_date else 'loan start date'}; "

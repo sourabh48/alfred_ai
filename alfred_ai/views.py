@@ -14,7 +14,7 @@ from django.shortcuts import redirect
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ObjectDoesNotExist, PermissionDenied
 from django.core.cache import cache
-from django.db import connection
+from django.db import connection, models
 from django.http import HttpResponse, JsonResponse
 from django.core.serializers.json import DjangoJSONEncoder
 from django.urls import reverse
@@ -169,7 +169,25 @@ def _home_context(user):
                   action=source.get("next_action")) for source in setup["sources"]]
     attention = _attention_items(user, setup["sources"])
     return {"glance": glance, "setup_steps": steps, "setup_done": sum(step["done"] for step in steps),
-            "attention": attention, "briefing": _briefing(user, glance, attention)}
+            "attention": attention, "briefing": _briefing(user, glance, attention), **_home_plan(user)}
+
+
+def _home_plan(user):
+    """UI2-003: what is due, the goals and the reminders, from the same read-only services ALFRED's checks use."""
+    from django.utils import timezone
+    from apps.budgets.models import SavingsGoal
+    from apps.budgets.money import goal_progress
+    from apps.ml_engine.services import task_bots
+
+    today = timezone.localdate()
+    goals = []
+    for goal in SavingsGoal.objects.filter(user=user).order_by(models.F("target_date").asc(nulls_last=True), "id")[:5]:
+        progress = goal_progress(goal.target_amount, goal.saved_amount, goal.target_date, today)
+        goals.append(dict(name=goal.name, percent=progress["percent"], status=progress["status"], target_date=goal.target_date,
+                          saved=task_bots._amount(goal.saved_amount, goal.currency), target=task_bots._amount(goal.target_amount, goal.currency),
+                          monthly=progress["monthly_needed"] and task_bots._amount(progress["monthly_needed"], goal.currency)))
+    reminders = task_bots.paperwork(user, today) + task_bots.travel_prep(user, today) + task_bots.career_follow_ups(user, today)
+    return {"coming_up": task_bots.bills_due(user, today, days=30), "goals": goals, "reminders": reminders[:6]}
 
 
 def _briefing(user, glance, attention):

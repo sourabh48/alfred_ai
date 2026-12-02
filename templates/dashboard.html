@@ -12,23 +12,23 @@
             <p class="small mt-2 mb-0" id="homeBriefingStatus" role="status" aria-live="polite"></p>
             {{ briefing|json_script:"homeBriefingText" }}
         </div>
-        <div class="surface-card text-center dashboard-health-card">
-            <p class="metric-kicker">Estimated Financial Health</p>
-            <div class="score-ring" id="healthScoreRing" style="--score: 0;">
-                <div class="score-ring-inner">
-                    <div>
-                        <div class="metric-value mb-0" id="healthScoreValue">—</div>
-                        <small class="muted">/100</small>
-                    </div>
-                </div>
-            </div>
-            <div class="mt-3">
-                <span id="healthRiskPill" class="status-pill status-stable">No data</span>
-            </div>
-            <p class="metric-caption mt-3 mb-0" id="dashboardPersonality">Awaiting behavior profile</p>
-            <p class="metric-caption mt-2 mb-0">Rule-based indicator from recorded history; not a credit score.</p>
-        </div>
     </div>
+</section>
+
+<section class="surface-card mb-4" id="homeAttention" aria-labelledby="homeAttentionTitle">
+    <h2 class="page-section-title" id="homeAttentionTitle">Needs your attention</h2>
+    {% if attention %}
+    <ul class="home-attention-list">
+        {% for item in attention %}
+        <li class="home-attention-{{ item.tone }}">
+            <span>{% if item.spent is not None %}You have spent <strong data-inr="{{ item.spent }}">₹{{ item.spent }}</strong> of <span data-inr="{{ item.limit }}">₹{{ item.limit }}</span>: {{ item.text }}.{% else %}{{ item.text }}{% endif %}</span>
+            <a class="btn btn-sm btn-outline-primary ms-auto" href="{{ item.url }}">{{ item.action }}</a>
+        </li>
+        {% endfor %}
+    </ul>
+    {% else %}
+    <p class="mb-0" id="homeAttentionClear">Nothing needs you right now.</p>
+    {% endif %}
 </section>
 
 <section class="home-glance mb-4" aria-labelledby="homeGlanceTitle">
@@ -50,19 +50,52 @@
     <p class="page-index mb-0"><a href="/expenses/#expenseOwnOwe">See everything you own and owe</a></p>
 </section>
 
-{% if attention %}
-<section class="surface-card mb-4" aria-labelledby="homeAttentionTitle">
-    <h2 class="page-section-title" id="homeAttentionTitle">Needs your attention</h2>
+<section class="surface-card mb-4" id="homeComingUp" aria-labelledby="homeComingUpTitle">
+    <h2 class="page-section-title" id="homeComingUpTitle">Coming up</h2>
+    <p class="page-section-copy">Loan instalments due in the next 30 days. ALFRED never pays for you.</p>
+    {% if coming_up %}
     <ul class="home-attention-list">
-        {% for item in attention %}
-        <li class="home-attention-{{ item.tone }}">
-            <span>{% if item.spent is not None %}You have spent <strong data-inr="{{ item.spent }}">₹{{ item.spent }}</strong> of <span data-inr="{{ item.limit }}">₹{{ item.limit }}</span>: {{ item.text }}.{% else %}{{ item.text }}{% endif %}</span>
-            <a class="btn btn-sm btn-outline-primary ms-auto" href="{{ item.url }}">{{ item.action }}</a>
+        {% for item in coming_up %}
+        <li><span>{{ item.title }}<br><small>{{ item.detail }}</small></span><a class="btn btn-sm btn-outline-primary ms-auto" href="{{ item.url }}">Open loans</a></li>
+        {% endfor %}
+    </ul>
+    {% else %}
+    <p class="mb-0">No loan instalments due in the next 30 days.</p>
+    {% endif %}
+</section>
+
+<section class="surface-card mb-4" id="homeGoals" aria-labelledby="homeGoalsTitle">
+    <h2 class="page-section-title" id="homeGoalsTitle">Goals</h2>
+    {% if goals %}
+    <ul class="list-unstyled">
+        {% for goal in goals %}
+        <li class="mb-3">
+            <div class="d-flex flex-wrap justify-content-between gap-2"><strong>{{ goal.name }}</strong><span>{{ goal.saved }} of {{ goal.target }}</span></div>
+            <div class="progress my-1" role="progressbar" aria-label="{{ goal.name }} saved" aria-valuenow="{{ goal.percent }}" aria-valuemin="0" aria-valuemax="100"><div class="progress-bar" style="width: {{ goal.percent }}%"></div></div>
+            <small class="text-secondary">{{ goal.percent }}% saved{% if goal.status == "reached" %}: reached{% elif goal.status == "overdue" %}: the target date {{ goal.target_date|date:"j M Y" }} has passed{% elif goal.monthly %}: {{ goal.monthly }} a month reaches it by {{ goal.target_date|date:"j M Y" }}{% endif %}</small>
         </li>
         {% endfor %}
     </ul>
+    <a class="btn btn-sm btn-outline-primary" href="/budgets/">Open goals</a>
+    {% else %}
+    <p class="mb-2">No savings goals yet.</p>
+    <a class="btn btn-sm btn-outline-primary" href="/budgets/">Add a goal</a>
+    {% endif %}
 </section>
-{% endif %}
+
+<section class="surface-card mb-4" id="homeReminders" aria-labelledby="homeRemindersTitle">
+    <h2 class="page-section-title" id="homeRemindersTitle">Reminders</h2>
+    {% if reminders %}
+    <ul class="home-attention-list">
+        {% for item in reminders %}
+        <li><span>{{ item.title }}<br><small>{{ item.detail }}</small></span><a class="btn btn-sm btn-outline-primary ms-auto" href="{{ item.url }}">Open</a></li>
+        {% endfor %}
+    </ul>
+    {% else %}
+    <p class="mb-0">No vehicle papers, trip steps or job follow-ups due soon.</p>
+    {% endif %}
+</section>
+
 
 <section class="surface-card mb-4" id="taskBots" aria-labelledby="taskBotsTitle">
     <h2 class="page-section-title" id="taskBotsTitle">ALFRED's checks</h2>
@@ -94,6 +127,25 @@
 <p class="small text-muted">Amounts are shown in rupees.</p>
 <div class="alert alert-warning" id="dashboardReviewNotice" role="status" hidden></div>
 <div class="alert alert-info" id="dashboardCareerFollowUps" role="status" hidden></div>
+
+<div class="d-flex justify-content-center mb-4">
+        <div class="surface-card text-center dashboard-health-card">
+            <p class="metric-kicker">Estimated Financial Health</p>
+            <div class="score-ring" id="healthScoreRing" style="--score: 0;">
+                <div class="score-ring-inner">
+                    <div>
+                        <div class="metric-value mb-0" id="healthScoreValue">—</div>
+                        <small class="muted">/100</small>
+                    </div>
+                </div>
+            </div>
+            <div class="mt-3">
+                <span id="healthRiskPill" class="status-pill status-stable">No data</span>
+            </div>
+            <p class="metric-caption mt-3 mb-0" id="dashboardPersonality">Awaiting behavior profile</p>
+            <p class="metric-caption mt-2 mb-0">Rule-based indicator from recorded history; not a credit score.</p>
+        </div>
+</div>
 
 <section class="soft-grid four-up mb-4" id="dashboardSummaryCards"></section>
 

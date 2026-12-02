@@ -227,6 +227,7 @@
                       "tests.test_user_data_browser.UserDataBrowserTests.test_travel_d2_accessibility_all_panels_contrast":  16.109,
                       "tests.test_user_data_browser.UserDataBrowserTests.test_ui2_design_system_page_accessible_in_both_themes_keyboard_and_reduced_motion":  13.441,
                       "tests.test_user_data_browser.UserDataBrowserTests.test_ui2_navigation_works_from_the_keyboard_on_desktop_and_phone":  11.231,
+                      "tests.test_user_data_browser.UserDataBrowserTests.test_ui2_home_reads_attention_money_due_goals_reminders_in_order":  17.088,
                       "tests.test_user_data_browser.UserDataBrowserTests.test_travel_d2_keyboard_focus_consent_and_error_states":  33.5,
                       "tests.test_user_data_browser.UserDataBrowserTests.test_hotel_cards_show_a_photo_and_price_buttons_like_google_hotels":  11.504,
                       "tests.test_user_data_browser.UserDataBrowserTests.test_capital_gains_card_works_out_tax_for_an_entered_sale":  13.417,

@@ -35,7 +35,9 @@ class HomePageTests(TestCase):
         # Once sign-in is set up, only provider-verified people get in (owner decision 2026-11-19).
         self.user.email_identities.create(provider="google", subject="g-home-1", email="home1@example.org")
         with patch.dict(os.environ, keys):
-            self.assertNotContains(self.home(), "Needs your attention")
+            calm = self.home()
+            self.assertEqual(calm.context["attention"], [])
+            self.assertContains(calm, "Nothing needs you right now.")  # UI2-003: the section stays first, saying so
         other = get_user_model().objects.create_user("synthetic-home-2", password="synthetic-pass-123")
         other.email_identities.create(provider="google", subject="g-home-2", email="home2@example.org")
         self.client.force_login(other)
@@ -88,3 +90,33 @@ class HomePageTests(TestCase):
         today = timezone.localdate()
         Budget.objects.create(user=self.user, month=today.strftime("%b %Y"), base_budget="1.00", inflation_adjusted="1.00", currency="USD")
         self.assertEqual([item for item in self.home().context["attention"] if "spent" in item], [])
+
+    def test_ui2_003_home_is_ordered_attention_money_due_goals_reminders_and_the_score_sits_in_details(self):
+        from datetime import timedelta
+        from apps.budgets.models import SavingsGoal
+        from apps.loans.models import Loan
+        from apps.mobility.models import BikeDocument
+        today = timezone.localdate()
+        start = today - timedelta(days=50)  # its next instalment falls on this day of the month: within 30 days
+        Loan.objects.create(user=self.user, loan_type="personal", lender="Synthetic Lender", principal="120000.00", interest_rate=10,
+                            emi="10000.00", tenure_months=12, start_date=start, currency="INR")
+        SavingsGoal.objects.create(user=self.user, name="Synthetic Bike Fund", target_amount="50000.00", saved_amount="12500.00",
+                                   target_date=today + timedelta(days=200), currency="INR")
+        BikeDocument.objects.create(user=self.user, bike_name="Synthetic Bike", document_type="puc", expiry_date=today + timedelta(days=10))
+        page = self.home()
+        html = page.content.decode()
+        order = ["homeAttentionTitle", "homeGlanceTitle", "homeComingUpTitle", "homeGoalsTitle", "homeRemindersTitle", "taskBotsTitle", "healthScoreRing"]
+        positions = [html.index(f'id="{name}"') for name in order]
+        self.assertEqual(positions, sorted(positions))
+        self.assertGreater(html.index('id="healthScoreRing"'), html.index(">Details</h2>"))  # the score is detail, not the headline
+        self.assertEqual(len(page.context["coming_up"]), 1)
+        self.assertIn("EMI ₹10,000.00 to", page.context["coming_up"][0]["title"])
+        goal = page.context["goals"][0]
+        self.assertEqual((goal["percent"], goal["saved"], goal["target"]), (25, "₹12,500.00", "₹50,000.00"))
+        self.assertContains(page, "25.0% saved")
+        self.assertEqual([item["title"] for item in page.context["reminders"]], [f"Synthetic Bike PUC expires {today + timedelta(days=10):%d %b %Y}"])
+
+    def test_ui2_003_empty_sections_say_so_instead_of_showing_zeros(self):
+        page = self.home()
+        for text in ("No loan instalments due in the next 30 days.", "No savings goals yet.", "No vehicle papers, trip steps or job follow-ups due soon."):
+            self.assertContains(page, text)
