@@ -39,7 +39,11 @@ def status(user) -> dict:
         names, error = installed(), ""
     except EmbeddingUnavailable:
         names, error = [], "The local AI on this PC is not answering, so its models cannot be listed. Start Ollama and reload."
-    return {"can_manage": online_services.can_manage(user), "installed": names, "error": error,
+    from apps.ml_engine.services.model_test_set import results
+
+    scores = {name: {key: row.get(key) for key in ("passed", "total", "tested_at")} for name, row in results().items()
+              if name in names and isinstance(row, dict)}  # ASSIST2-009: synthetic test-set scores, never owner data
+    return {"can_manage": online_services.can_manage(user), "installed": names, "error": error, "scores": scores,
             "choices": [{"name": name, "label": label, "current": getattr(settings, name)} for name, label in CHOICES.items()]}
 
 

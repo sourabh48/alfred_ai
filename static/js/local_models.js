@@ -5,6 +5,8 @@ document.addEventListener("DOMContentLoaded", () => {
     const status = document.getElementById("localModelsStatus"), feedback = document.getElementById("localModelsFeedback");
     const e = Alfred.escapeHtml, url = "/api/settings/local-models/";
 
+    const score = s => s && Number.isInteger(s.passed) && Number.isInteger(s.total) ? ` · test ${s.passed}/${s.total}` : "";
+
     function render(data) {
         status.textContent = data.error || (data.can_manage ? `${data.installed.length} models installed.`
             : `${data.installed.length} models installed. The person who manages ALFRED on this PC chooses them.`);
@@ -12,7 +14,7 @@ document.addEventListener("DOMContentLoaded", () => {
             const names = data.installed.includes(c.current) ? data.installed : [c.current, ...data.installed];
             return `<div><label class="form-label small mb-1" for="model-${e(c.name)}">${e(c.label)}</label>
                 <select class="form-select form-select-sm" id="model-${e(c.name)}" data-model="${e(c.name)}" ${data.can_manage && data.installed.length ? "" : "disabled"}>
-                ${names.map(n => `<option value="${e(n)}" ${n === c.current ? "selected" : ""}>${e(n)}${data.installed.includes(n) ? "" : " (not installed)"}</option>`).join("")}
+                ${names.map(n => `<option value="${e(n)}" ${n === c.current ? "selected" : ""}>${e(n)}${data.installed.includes(n) ? "" : " (not installed)"}${score(data.scores?.[n])}</option>`).join("")}
                 </select></div>`;
         }).join("");
         document.getElementById("localModelsSave").hidden = !data.can_manage || !data.installed.length;
