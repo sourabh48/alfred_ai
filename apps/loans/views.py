@@ -739,3 +739,38 @@ def loan_prepayment(request, pk):
                       "The investing comparison assumes a steady yearly return, compounded monthly; real returns vary and can be negative.",
                   ])
     return Response(_json_money(result))
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def loan_strategies(request):
+    """FIN2-004: read-only comparison of debt strategies on the person's active, confirmed rupee loans; nothing is written."""
+    from decimal import Decimal, InvalidOperation
+    from apps.loans.money import LOAN_MONEY_LIMIT
+    from apps.loans.services.debt_strategies import compare
+
+    rows = Loan.objects.filter(user=request.user, verification_status="confirmed")
+    loans = [dict(name=loan.lender or loan.get_loan_type_display(), balance=loan.remaining_balance, rate=loan.interest_rate, emi=loan.emi)
+             for loan in rows.in_rupee_totals().order_by("id") if loan.current_status == "active"]
+    other = sum(1 for loan in rows.exclude(pk__in=rows.in_rupee_totals()) if loan.current_status == "active")
+
+    def number(key, high, default="0"):
+        value = Decimal(request.query_params.get(key) or default)
+        if not (value.is_finite() and Decimal("0") <= value <= high):
+            raise ValueError(f"Enter {key.replace('_', ' ')} between 0 and {high}.")
+        return value
+
+    try:
+        rate = request.query_params.get("consolidation_rate") or None
+        options = dict(monthly_extra=number("monthly_extra", LOAN_MONEY_LIMIT), lump_sum=number("lump_sum", LOAN_MONEY_LIMIT),
+                       consolidation_rate=number("consolidation_rate", Decimal("60")) if rate else None,
+                       consolidation_fee_percent=number("consolidation_fee_percent", Decimal("10")),
+                       foreclosure_fee_percent=number("foreclosure_fee_percent", Decimal("10")), fund_rate=number("fund_rate", Decimal("20")))
+    except (ValueError, InvalidOperation) as exc:
+        message = str(exc) if isinstance(exc, ValueError) and str(exc) else "Enter valid amounts and percentages."
+        return Response({"detail": message}, status=status.HTTP_400_BAD_REQUEST)
+    today = timezone.localdate()
+    start = date(today.year + today.month // 12, today.month % 12 + 1, 1)
+    result = compare(loans, start=start, **options)
+    result.update(currency=RUPEE, other_currency_loans=other)
+    return Response(result)

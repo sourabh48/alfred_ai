@@ -10,6 +10,7 @@ from .views import (
     import_loan_pdf,
     payoff_loan,
     loan_prepayment,
+    loan_strategies,
     detect_loans_from_expenses,
     review_loan_payment,
     loan_metrics,
@@ -31,4 +32,5 @@ urlpatterns = [
     path("<int:pk>/", LoanDetailView.as_view(), name="loan_detail"),
     path("<int:pk>/payoff/", payoff_loan, name="payoff_loan"),
     path("<int:pk>/prepayment/", loan_prepayment, name="loan_prepayment"),
+    path("strategies/", loan_strategies, name="loan_strategies"),
 ]

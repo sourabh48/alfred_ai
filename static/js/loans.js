@@ -18,6 +18,7 @@ document.addEventListener("DOMContentLoaded", () => {
     document.getElementById("loanForeclosureForm").addEventListener("submit", submitLoanForeclosure);
     document.getElementById("loanCancelButton").addEventListener("click", resetLoanForm);
     document.getElementById("loanImportBtn").addEventListener("click", importLoanPdf);
+    document.getElementById("loanStrategyForm")?.addEventListener("submit", submitLoanStrategies);
     document.getElementById("loanDetectBtn").addEventListener("click", detectLoansFromExpenses);
     document.getElementById("loanPrepaymentForm").addEventListener("submit", submitLoanPrepayment);
     resetLoanForm();
@@ -795,5 +796,41 @@ function submitLoanPrepayment(event) {
                 <p class="mb-1 text-${tone}-emphasis" id="loanPrepaymentLiquidity">${Alfred.escapeHtml(data.liquidity.detail)}</p>
                 <ul class="small muted mb-0">${data.assumptions.map(item => `<li>${Alfred.escapeHtml(item)}</li>`).join("")}</ul>
             </div>`);
+    }).catch(error => Alfred.setHTML(target, `<div class="alert alert-danger mb-0" role="alert">${Alfred.escapeHtml(error.message)}</div>`));
+}
+
+// FIN2-004: the same loans, month, money and interest rule for every way; read only.
+function submitLoanStrategies(event) {
+    event.preventDefault();
+    const target = document.getElementById("loanStrategyResult");
+    const value = id => document.getElementById(id).value;
+    const params = new URLSearchParams({ monthly_extra: value("loanStrategyExtra") || "0", lump_sum: value("loanStrategyLump") || "0",
+        foreclosure_fee_percent: value("loanStrategyFee") || "0" });
+    if (value("loanStrategyRate") !== "") params.set("consolidation_rate", value("loanStrategyRate"));
+    Alfred.fetchJSON(`/api/loans/strategies/?${params}`).then(data => {
+        const e = Alfred.escapeHtml, money = amount => Alfred.formatCurrency(amount);
+        if (!data.loans.length) {
+            Alfred.setHTML(target, `<p class="mb-0" id="loanStrategyEmpty">No confirmed rupee loan with a recorded balance, rate and EMI to compare.</p>`);
+            return;
+        }
+        const rows = data.strategies.map(item => item.status === "ok"
+            ? `<tr data-strategy="${e(item.key)}"><th scope="row">${e(item.title)}</th><td>${e(item.debt_free)}</td><td class="text-end">${item.months}</td>
+                <td class="text-end">${money(item.total_interest)}</td><td class="text-end">${money(item.total_paid)}</td>
+                <td>${item.order.map(step => `${e(step.name)} (${e(step.month)})`).join(", ")}${Number(item.fees) ? `; fees ${money(item.fees)}` : ""}</td></tr>`
+            : `<tr data-strategy="${e(item.key)}"><th scope="row">${e(item.title)}</th><td colspan="5">${item.status === "never_repaid"
+                ? `Never repaid: ${e(item.loan)} does not cover its interest on this plan.` : e(item.reason)}</td></tr>`).join("");
+        const a = data.assumptions;
+        Alfred.setHTML(target, `
+            <div class="table-responsive"><table class="table table-sm" id="loanStrategyTable">
+                <caption>${data.loans.length} loan(s) from ${e(a.start)}; ${money(a.monthly_budget)} a month (EMIs ${money(a.monthly_emis)} + extra ${money(a.monthly_extra)})</caption>
+                <thead><tr><th scope="col">Way</th><th scope="col">Debt-free in</th><th scope="col" class="text-end">Months</th>
+                    <th scope="col" class="text-end">Interest</th><th scope="col" class="text-end">Total paid</th><th scope="col">Loans cleared</th></tr></thead>
+                <tbody>${rows}</tbody></table></div>
+            <ul class="small mb-0" id="loanStrategyNotes">
+                <li>${e(a.interest)} Your lender may accrue daily, so real figures differ slightly.</li>
+                <li>"Each loan on its own EMI" and "Lump-sum prepayment" spend only your EMIs; the others also spend the extra each month.</li>
+                ${data.left_out.map(item => `<li>Left out: ${e(item.name)} (${e(item.reason)}).</li>`).join("")}
+                ${data.other_currency_loans ? `<li>${data.other_currency_loans} loan(s) in another currency are left out; nothing is converted.</li>` : ""}
+            </ul>`);
     }).catch(error => Alfred.setHTML(target, `<div class="alert alert-danger mb-0" role="alert">${Alfred.escapeHtml(error.message)}</div>`));
 }

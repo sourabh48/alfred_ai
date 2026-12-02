@@ -8415,6 +8415,42 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.assertFalse(scale['overflow'], scale)
         self.assertLess(scale['ms'], 3000, scale)
 
+    def test_fin2_debt_strategies_compare_on_one_set_of_assumptions_and_write_nothing(self):
+        """FIN2-004: the Loans page compares every way to clear the synthetic loan with the same month, money and interest
+        rule; the figures equal the service's; nothing is written; both themes pass axe and the contrast audit."""
+        from datetime import date
+        from django.utils import timezone
+        from alfred_ai.services.currency import money_text
+        from apps.loans.models import Loan
+        from apps.loans.services.debt_strategies import compare
+        before = list(Loan.objects.order_by('id').values())
+        self.login(); self.browser.get(self.live_server_url + '/loans/')
+        self.browser.find_element(self.By.ID, 'loanStrategyExtra').clear(); self.browser.find_element(self.By.ID, 'loanStrategyExtra').send_keys('5000')
+        self.browser.find_element(self.By.ID, 'loanStrategyRate').send_keys('9')
+        self.memory_click('#loanStrategyForm button[type="submit"]')
+        self.wait.until(lambda _: self.browser.find_elements(self.By.CSS_SELECTOR, '#loanStrategyTable tbody tr'))
+        today = timezone.localdate()
+        loan = Loan.objects.get(user=self.scenario['user'])
+        expected = {item['key']: item for item in compare([dict(name=loan.lender, balance=loan.remaining_balance, rate=loan.interest_rate, emi=loan.emi)],
+                    start=date(today.year + today.month // 12, today.month % 12 + 1, 1), monthly_extra='5000', consolidation_rate='9')['strategies']}
+        rows = {row.get_attribute('data-strategy'): row.text for row in self.browser.find_elements(self.By.CSS_SELECTOR, '#loanStrategyTable tbody tr')}
+        self.assertEqual(list(rows), list(expected))
+        for key in ('as_scheduled', 'avalanche', 'consolidation', 'foreclosure_fund'):
+            self.assertIn(money_text(expected[key]['total_interest']), rows[key], key)
+            self.assertIn(expected[key]['debt_free'], rows[key], key)
+        self.assertIn('Add a lump sum', rows['lump_sum'])
+        self.assertIn('₹15,000.00 a month', self.text('loanStrategyResult'))
+        self.assertEqual(list(Loan.objects.order_by('id').values()), before)
+        self.browser.execute_script((Path(__file__).resolve().parents[1]/'artifacts/tools/package/axe.min.js').read_text(encoding='utf-8'))
+        for theme in ('light', 'dark'):
+            self.browser.execute_script('document.documentElement.dataset.theme=arguments[0]', theme)
+            self.wait.until(lambda _: self.browser.execute_script("return document.getAnimations().filter(a=>a.effect.getTiming().iterations!==Infinity).every(a=>['finished','idle'].includes(a.playState))"))
+            axe = self.browser.execute_async_script(
+                "const [ids,done]=arguments;axe.run({include:ids.map(id=>['#'+id])},{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa']}}).then(r=>done(r.violations));", ['loanStrategySection'])
+            self.assertEqual(axe, [], theme)
+            self.assertEqual(self.browser.execute_script(CONTRAST_AUDIT, ['loanStrategySection'])['failures'], [], theme)
+            self.capture(f'fin2-strategies-{theme}')
+
     def test_ui2_navigation_works_from_the_keyboard_on_desktop_and_phone(self):
         """UI2-002: Tab reaches every sidebar entry in order, Enter opens the folded group and follows a link, and on a
         phone-width window the Menu button opens the sidebar from the keyboard."""

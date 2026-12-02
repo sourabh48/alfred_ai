@@ -812,7 +812,7 @@ PR/CI: master `3dc51ff` CI_PASSED (run 43307042381: Linux, four Windows backend 
 
 Extensions: **0/13 accepted**; separate source-bound story ledger.
 
-2.0 completion stories: **6/12 accepted**; all must be accepted before ALFRED 3.0 starts.
+2.0 completion stories: **7/12 accepted**; all must be accepted before ALFRED 3.0 starts.
 
 | Module | Verified | Total | Verified % | Unaccepted | Partial | Missing | Approval | External |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -873,7 +873,7 @@ source-bound backend, UI, privacy and money evidence.
 | FIN2-001 | UNACCEPTED | No full-story acceptance recorded. |
 | FIN2-002 | UNACCEPTED | No full-story acceptance recorded. |
 | FIN2-003 | UNACCEPTED | No full-story acceptance recorded. |
-| FIN2-004 | UNACCEPTED | No full-story acceptance recorded. |
+| FIN2-004 | ACCEPTED | 2026-12-02: `apps/loans/services/debt_strategies.py` compares seven ways to clear debt on one set of assumptions: each loan on its own EMI, avalanche (highest rate first), snowball (smallest balance first), higher EMI on every loan, a lump-sum prepayment, consolidation at a new lender's rate and fee, and a monthly foreclosure fund (with an optional foreclosure fee). All use the same loans, first month and interest rule as the existing prepayment schedule (monthly interest on the opening balance, half up to the paisa, Decimal throughout); the budget-spending ways share one monthly budget. A loan missing its balance, rate or EMI is left out and named, never zero; a plan whose EMI does not cover interest says "never repaid"; consolidation without a rate says it needs one. Read-only `GET /api/loans/strategies/` uses only the owner's active, confirmed rupee loans (other currencies counted, not converted) and the Loans page shows the comparison as a table. [Fixture tests](../tests/test_debt_strategies.py) PASS (zero-interest arithmetic for every way, interest equal to `prepayment.schedule` per loan, avalanche never dearer than snowball and clearing the dearest loan first, foreclosure fee 12,100 case, unknowns, owner isolation, bad input, rows unchanged); [Chrome journey](../tests/test_user_data_browser.py) `test_fin2_debt_strategies_compare_on_one_set_of_assumptions_and_write_nothing` PASS (page equals the service, nothing written, axe and contrast in both themes). Limits: lenders' real daily accrual, prepayment penalties beyond the one fee entered, and tax effects are not modelled; the foreclosure-fund planner with verified and estimated fees apart is FIN2-005. |
 | FIN2-005 | UNACCEPTED | No full-story acceptance recorded. |
 | FIN2-006 | UNACCEPTED | No full-story acceptance recorded. |
 <!-- END COMPLETION ACCEPTANCE -->
