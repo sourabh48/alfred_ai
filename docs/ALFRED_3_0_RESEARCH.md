@@ -291,18 +291,20 @@ home control [krater.ai; aiomnifeed; digitaltatva]. These feed prompt §5.18 onl
   no Windows binaries, which must be rechecked for current releases (pypi.org, GitHub README).
 - Not yet checked: BESCOM or other utilities' outage pages and terms; LPG providers' booking pages (links only).
 
-## 4. Open owner decisions
+## 4. Owner decisions
 
 1. **Timing — DECIDED 2026-11-18**: the owner chose "Wait for 2.0 gates". No 3.0 code starts until the owner says
    the 2.0 release gates are met. Research and documentation may continue.
 2. **The assistant reference — SETTLED 2026-11-25**: ideas were adopted into ALFRED code and nothing of the assistant reference is run
    (the private reference notes section J).
-3. **Shopping prices**: entered, imported and web-found prices (labelled by trust) plus links (recommended, now that
-   web search is allowed), or a paid source (for example Keepa)?
-4. **Country packs**: India fully accepted first, with US/UK/DE/JP/AE as tested formatting and unit packs without
-   provider or legal claims (recommended)?
-5. **Languages**: English UI first with translation plumbing; which second language, if any (for example Hindi)?
-6. **Recipes**: owner-written plus saved model drafts (recommended), or a licensed dataset?
+3. **Shopping prices — DECIDED 2026-12-02 (owner: "Settle 3.0 decisions")**: prices the person enters or imports, plus web-found prices, each a dated
+   observation labelled by trust (recorded, imported, web-found) with a link. No paid price source.
+4. **Country packs — DECIDED 2026-12-02 (owner: "Settle 3.0 decisions")**: India in full first. US, UK, DE, JP and AE are tested formatting, unit, time-zone,
+   holiday and currency packs only, with no provider or legal claims until their sources pass the same checks.
+5. **Languages — DECIDED 2026-12-02 (owner: "Settle 3.0 decisions")**: English first, Hindi second. Hindi UI text is translated, then reviewed by a Hindi reader
+   before it ships; until then Hindi is labelled "preview". Babel already covers Hindi number and date formats.
+6. **Recipes — DECIDED 2026-12-02 (owner: "Settle 3.0 decisions")**: the person's own recipes plus model or web drafts they choose to save, each with its source.
+   No bulk recipe dataset.
 7. **Wake word engine — DECIDED 2026-11-27 (owner delegated: "do whats best u dont need my decision")**: sherpa-onnx
    keyword spotting (Apache-2.0) with its English GigaSpeech zipformer KWS model (3.3M, published as Apache-2.0; the
    licence inside the pinned release tarball is read when it is pinned). The keyword is plain text, so no training.
@@ -310,8 +312,8 @@ home control [krater.ai; aiomnifeed; digitaltatva]. These feed prompt §5.18 onl
 8. **Smart-home hub — DECIDED 2026-11-27 (owner delegated)**: Home Assistant on the home network is the only bridge.
    Allowed: lights, plugs and switches, fans and scenes made only of those; sensors are read-only. Never: locks, garage
    doors and gates, alarms, cameras, heaters, geysers, gas and water valves, or a plug labelled as one of them.
-9. **Photo frame source**: trip photos already in ALFRED plus a chosen local folder (recommended), or Google Photos
-   (it would need a new Google permission and sends nothing back)?
+9. **Photo frame source — DECIDED 2026-12-02 (owner: "Settle 3.0 decisions")**: trip photos already in ALFRED plus one local folder each person picks. Google
+   Photos is not used (it would need a new Google permission).
 10. **EU users — DECIDED 2026-11-27**: the owner chose "India first". 3.0 is built and accepted for India; prompt §7.3
     is kept as the checklist for a later EU review, which must happen before any EU release.
 11. **Voice tone — DECIDED 2026-11-27**: the owner chose "Add voice tone". The companion may read the tone of the
@@ -320,8 +322,8 @@ home control [krater.ai; aiomnifeed; digitaltatva]. These feed prompt §5.18 onl
     github.com/modelscope/FunASR MODEL_LICENSE: free use, copying, modification and sharing with credit and the model
     name kept). Not SpeechBrain's IEMOCAP model, because the corpus has its own research terms. Tone stays off until a
     measured test on consenting voices passes.
-12. **Professional review** (prompt §5.19): who reviews the companion's case set and answers before it leaves
-    "preview" (a qualified mental-health professional is recommended), or keep it a labelled preview?
+12. **Professional review — DECIDED 2026-12-02 (owner: "Settle 3.0 decisions")**: the companion stays labelled "preview" until a qualified mental-health
+    professional reviews its case set and answers. The crisis check and helplines work in preview from the start.
 13. **Digital legacy — DECIDED 2026-11-27**: after comparing Google's Inactive Account Manager (inactivity timer,
     3–18 months, warnings, SMS-verified download) and Apple's Legacy Contact (access key plus a death certificate checked
     by Apple), the owner said it was not needed and asked for a suggestion. Chosen: no trusted-person or remote unlock
@@ -341,5 +343,5 @@ home control [krater.ai; aiomnifeed; digitaltatva]. These feed prompt §5.18 onl
     BSD-3-Clause), built in the 3.0 security slices.
 18. **Career 3.0 — DECIDED 2026-11-27 (owner delegated)**: opened and placed in release 3.2 (prompt §11a).
 
-Still open: 3–6 (prices, country packs, languages, recipes), 9 (photo frame source) and 12 (professional review).
+No owner decision is open. The reviewer for decision 12 is still to be found.
 The DigiLocker API waits only on NeGD's partner approval.
