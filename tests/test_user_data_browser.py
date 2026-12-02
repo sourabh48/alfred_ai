@@ -34,7 +34,7 @@ CONTRAST_AUDIT = r'''const roots=arguments[0], failures=[], manual=[], checked=[
             if(Math.abs(ratio([0,0,0],[255,255,255])-21)>1e-9)throw Error('Contrast arithmetic');
             const seen=new Set();
             function inspect(e,text){
-                const s=getComputedStyle(e);if(!e.getClientRects().length||s.visibility!=='visible'||!text.trim())return;
+                const s=getComputedStyle(e);if(!e.getClientRects().length||s.visibility!=='visible'||!text.trim()||e.closest('details:not([open]) > :not(summary)'))return;  // closed details keep stale boxes
                 const key=e; if(seen.has(key))return;seen.add(key);
                 const placeholder=e.matches('input,textarea')&&!e.value&&e.placeholder;
                 const ink=placeholder?getComputedStyle(e,'::placeholder'):s;
@@ -8356,6 +8356,64 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
                     self.assertEqual(axe, [], (path, theme))
                     self.assertEqual(self.browser.execute_script(CONTRAST_AUDIT, [box])['failures'], [], (path, theme))
                     self.capture(f'ui2-finance{path.strip("/")}-{theme}')
+
+    def test_ui2_charts_give_a_table_of_their_values_respect_reduced_motion_and_scale(self):
+        """UI2-006: every chart on the finance pages has a table of the same values under it; the tables pass axe and the
+        contrast audit in both themes; reduced motion switches animation off; a 600-point chart with huge, tiny and missing
+        values stays readable. Synthetic account and made-up values only."""
+        tables = ("return Object.values(Chart.instances).filter(c=>c.canvas.isConnected&&(c.data.labels||[]).length).map(c=>{"
+                  "const box=document.querySelector(`details.chart-table[data-chart=\"${c.canvas.id}\"]`);"
+                  "const money=c.canvas.closest('body')&&box?box.querySelector('tbody td')?.textContent:null;"
+                  "const first=c.data.datasets[0].data[0];"
+                  "return {id:c.canvas.id,label:c.canvas.getAttribute('aria-label'),rows:box?box.querySelectorAll('tbody tr').length:-1,"
+                  "labels:c.data.labels.length,cols:box?box.querySelectorAll('thead th').length:-1,sets:c.data.datasets.length,first:money,"
+                  "expected:first==null?'Not recorded':(['expenseTrend','budgetForecastChart','loanTrendChart','allocationChart','growthChart'].includes(c.canvas.id)?Alfred.formatCurrency(first?.y??first):Alfred.formatNumber(first?.y??first,2)),"
+                  "animation:c.options.animation}})")
+        self.login()
+        seen = []
+        for path in ('/expenses/', '/loans/', '/budgets/', '/investments/'):
+            with self.subTest(page=path):
+                self.browser.get(self.live_server_url + path)
+                self.wait.until(lambda _: self.browser.execute_script(tables))
+                self.wait.until(lambda _: all(item['rows'] > 0 for item in self.browser.execute_script(tables)))
+                for item in self.browser.execute_script(tables):
+                    seen.append(item['id'])
+                    self.assertEqual((item['rows'], item['cols']), (item['labels'], item['sets'] + 1), item)
+                    self.assertEqual(item['first'], item['expected'], item)
+                    self.assertIn('its values are in the table below it', item['label'])
+                self.browser.execute_script("document.querySelectorAll('details.chart-table').forEach(d=>{d.open=true})")
+                self.browser.execute_script((Path(__file__).resolve().parents[1]/'artifacts/tools/package/axe.min.js').read_text(encoding='utf-8'))
+                ids = self.browser.execute_script("return [...document.querySelectorAll('details.chart-table')].map((d,i)=>d.id||(d.id='chartTable'+i))")
+                for theme in ('light', 'dark'):
+                    self.browser.execute_script('document.documentElement.dataset.theme=arguments[0]', theme)
+                    self.wait.until(lambda _: self.browser.execute_script("return document.getAnimations().filter(a=>a.effect.getTiming().iterations!==Infinity).every(a=>['finished','idle'].includes(a.playState))"))
+                    axe = self.browser.execute_async_script(
+                        "const [ids,done]=arguments;axe.run({include:ids.map(id=>['#'+id])},{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa']}}).then(r=>done(r.violations));", ids)
+                    self.assertEqual(axe, [], (path, theme))
+                    self.assertEqual(self.browser.execute_script(CONTRAST_AUDIT, ids)['failures'], [], (path, theme))
+                    self.capture(f'ui2-charts{path.strip("/")}-{theme}')
+        self.assertGreaterEqual(len(seen), 4, seen)
+        self.addCleanup(self.browser.execute_cdp_cmd, 'Emulation.setEmulatedMedia', {'features': []})
+        self.browser.execute_cdp_cmd('Emulation.setEmulatedMedia', {'features': [{'name': 'prefers-reduced-motion', 'value': 'reduce'}]})
+        self.browser.get(self.live_server_url + '/expenses/')
+        self.wait.until(lambda _: self.browser.execute_script(tables))
+        self.assertTrue(all(item['animation'] is False for item in self.browser.execute_script(tables)), self.browser.execute_script(tables))
+        scale = self.browser.execute_script("""
+            const holder=document.createElement('div'); holder.style.height='260px'; holder.innerHTML='<canvas id="ui2ScaleChart"></canvas>';
+            document.querySelector('main, .container-fluid, body').append(holder);
+            const labels=[...Array(600).keys()].map(i=>`Month ${i+1}`), values=labels.map((_,i)=>i%97===0?null:(i%2?1e9+i:0.004*i));
+            const started=performance.now();
+            const chart=new Chart(document.getElementById('ui2ScaleChart'),{type:'line',data:{labels,datasets:[{label:'Synthetic',data:values}]}});
+            const box=document.querySelector('details.chart-table[data-chart="ui2ScaleChart"]');
+            const ticks=chart.scales.y.ticks.map(t=>chart.scales.y.options.ticks.callback.call(chart.scales.y,t.value));
+            return {ms:performance.now()-started,rows:box.querySelectorAll('tbody tr').length,missing:[...box.querySelectorAll('tbody td')].filter(td=>td.textContent==='Not recorded').length,
+                    huge:box.querySelector('tbody tr:nth-child(2) td').textContent,tiny:box.querySelector('tbody tr:nth-child(3) td').textContent,
+                    longestTick:Math.max(...ticks.map(t=>String(t).length)),overflow:document.documentElement.scrollWidth>innerWidth};""")
+        self.assertEqual((scale['rows'], scale['missing']), (600, 7), scale)
+        self.assertEqual((scale['huge'], scale['tiny']), ('1,00,00,00,001', '0.01'), scale)
+        self.assertLessEqual(scale['longestTick'], 8, scale)  # compact axis labels, never a 13-digit number
+        self.assertFalse(scale['overflow'], scale)
+        self.assertLess(scale['ms'], 3000, scale)
 
     def test_ui2_navigation_works_from_the_keyboard_on_desktop_and_phone(self):
         """UI2-002: Tab reaches every sidebar entry in order, Enter opens the folded group and follows a link, and on a

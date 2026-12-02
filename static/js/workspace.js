@@ -4,6 +4,30 @@
 const MONEY_CHARTS = new Set(["dashboardMonthlyChart", "dashboardCategoryChart", "expenseTrend", "budgetForecastChart", "loanTrendChart",
     "allocationChart", "growthChart", "familyNetChart", "taxComparisonChart", "bikeServiceCostChart", "bikeServiceMixChart", "salaryChart"]);
 const chartTheme = {series: [], other: "", surface: ""};
+let chartTables = 0;
+// UI2-006: every chart also gives its numbers as a table under it, for screen readers, print and anyone who prefers figures.
+function chartTable(chart) {
+    const canvas = chart.canvas, labels = chart.data.labels || [], sets = chart.data.datasets || [];
+    if (!canvas.isConnected || !labels.length || !sets.length) return;
+    canvas.id ||= `alfredChart${++chartTables}`;
+    const anchor = canvas.parentElement.children.length === 1 && !canvas.parentElement.matches(".surface-card, .card, .card-body, section") ? canvas.parentElement : canvas;
+    let box = document.querySelector(`details.chart-table[data-chart="${canvas.id}"]`);
+    if (!box) {
+        box = document.createElement("details");
+        box.className = "chart-table"; box.dataset.chart = canvas.id;
+        box.innerHTML = '<summary>Show these values as a table</summary><div class="table-responsive" tabindex="0"><table class="table table-sm mb-0"><caption></caption><thead></thead><tbody></tbody></table></div>';
+        anchor.after(box);
+    }
+    const money = MONEY_CHARTS.has(canvas.id), e = Alfred.escapeHtml;
+    const cell = value => {
+        const number = value && typeof value === "object" ? value.y ?? value.r ?? null : value;
+        if (number === null || number === undefined || Number.isNaN(Number(number))) return "Not recorded";
+        return money ? Alfred.formatCurrency(number) : Alfred.formatNumber(number, 2);
+    };
+    box.querySelector("caption").textContent = (canvas.getAttribute("aria-label") || "Chart").replace(/ \(chart;.*\)$/, "");
+    Alfred.setHTMLIfChanged(box.querySelector("thead"), `<tr><th scope="col">Item</th>${sets.map((set, i) => `<th scope="col" class="text-end">${e(set.label || (sets.length === 1 ? "Value" : `Series ${i + 1}`))}</th>`).join("")}</tr>`);
+    Alfred.setHTMLIfChanged(box.querySelector("tbody"), labels.map((label, row) => `<tr><th scope="row">${e(Array.isArray(label) ? label.join(" ") : label)}</th>${sets.map(set => `<td class="text-end">${e(cell((set.data || [])[row]))}</td>`).join("")}</tr>`).join(""));
+}
 function styleCharts(dark) {
     if (!window.Chart) return;
     const ink = dark ? "#c9dfff" : "#53647c", grid = dark ? "#2b4462" : "#e8eef6";
@@ -40,9 +64,10 @@ function styleCharts(dark) {
             if (!canvas.getAttribute("aria-label")) {
                 const heading = canvas.closest(".surface-card, .card, section")?.querySelector("h2, h3, h5, .card-title");
                 canvas.setAttribute("role", "img");
-                canvas.setAttribute("aria-label", `${heading ? heading.textContent.trim() : "Chart"} (chart; figures are also listed on this page)`);
+                canvas.setAttribute("aria-label", `${heading ? heading.textContent.trim() : "Chart"} (chart; its values are in the table below it)`);
             }
         },
+        afterUpdate(chart) { chartTable(chart); },
         beforeUpdate(chart) {
             const surface=chartTheme.surface, color=i=>chartTheme.series[i] || chartTheme.other;
             if(matchMedia("(prefers-reduced-motion: reduce)").matches) chart.options.animation=false;

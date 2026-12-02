@@ -225,6 +225,7 @@
                       "tests.test_user_data_browser.UserDataBrowserTests.test_travel_committed_chat_survives_visibility_change_without_duplicate_retry":  6.437,
                       "tests.test_user_data_browser.UserDataBrowserTests.test_travel_d1_same_trip_complete_browser_journey":  94.485,
                       "tests.test_user_data_browser.UserDataBrowserTests.test_travel_d2_accessibility_all_panels_contrast":  16.109,
+                      "tests.test_user_data_browser.UserDataBrowserTests.test_ui2_charts_give_a_table_of_their_values_respect_reduced_motion_and_scale":  45.0,
                       "tests.test_user_data_browser.UserDataBrowserTests.test_ui2_finance_pages_share_one_money_format_show_their_working_and_pass_accessibility":  40.0,
                       "tests.test_user_data_browser.UserDataBrowserTests.test_ui2_design_system_page_accessible_in_both_themes_keyboard_and_reduced_motion":  13.441,
                       "tests.test_user_data_browser.UserDataBrowserTests.test_ui2_navigation_works_from_the_keyboard_on_desktop_and_phone":  11.231,
