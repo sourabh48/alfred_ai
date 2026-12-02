@@ -746,7 +746,7 @@ class SerpApiFlightTests(TestCase):
                          ("18450", "Akasa Air", "QP 1301, QP 1120", 1, 310, "DEL"))
         self.assertEqual((dear["fare"], dear["carrier"], dear["departure"], dear["arrival"]), ("20097", "IndiGo", f"{d}T06:00", f"{d}T08:50"))
         self.assertTrue(dear["booking_url"].startswith("https://www.google.com/travel/flights?"))
-        self.assertIn("round-trip", dear["fare_scope"])
+        self.assertIn("round-trip price for all 2 travellers together", dear["fare_scope"])
         self.assertIn("IndiGo", result.payload["coverage"])
         call = sent.call_args
         self.assertEqual((call.args[0], call.args[1]), ("GET", "https://serpapi.com/search"))

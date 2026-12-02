@@ -225,6 +225,8 @@ class SerpApiFlights(Provider):
         if (raw.get("search_parameters") or {}).get("currency", "INR") != "INR":
             return {"options": [], "coverage": coverage}  # a price in another currency is left out, never converted
         trip = "round-trip" if p.get("return_date") else "one-way"
+        people = int(number(p.get("adults", 1), low=1, high=9))  # Google's price covers all of them (checked live 2026-12-02)
+        who = "for 1 traveller" if people == 1 else f"for all {people} travellers together"
         link = "https://www.google.com/travel/flights?" + urlencode(
             {"q": f"Flights from {p['origin'].upper()} to {p['destination'].upper()} on {p['departure_date']}"
                   + (f" through {p['return_date']}" if p.get("return_date") else ""), "curr": "INR"})
@@ -246,7 +248,7 @@ class SerpApiFlights(Provider):
                 "departure": _local_time(legs[0].get("departure_airport")), "arrival": _local_time(legs[-1].get("arrival_airport")),
                 "duration": item.get("total_duration") if type(item.get("total_duration")) is int else None,
                 "transfers": len(legs) - 1, "fare": amount, "currency": "INR",
-                "fare_scope": f"Google Flights' {trip} price for this search; the airline's page shows the final price",
+                "fare_scope": f"Google Flights' {trip} price {who}; the airline's page shows the final price",
                 "availability": "price_returned_recheck_before_purchase", "booking_url": link})
         options.sort(key=lambda o: Decimal(o["fare"]))
         return {"options": options[:10], "coverage": coverage}
