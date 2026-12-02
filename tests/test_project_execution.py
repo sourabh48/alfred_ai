@@ -1,5 +1,6 @@
 """Read-only inventory checks and failure-safe generated documentation updates."""
 from pathlib import Path
+import re
 from tempfile import TemporaryDirectory
 from unittest import TestCase
 from unittest.mock import patch
@@ -14,6 +15,16 @@ class ProjectExecutionTests(TestCase):
             path = root / relative
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes((ROOT / relative).read_bytes())
+        return root
+
+    def unaccepted(self, root, *stories):
+        # The live ledger accepts stories over time; these tests need the given ones back at their starting state.
+        path = root / 'docs/PROJECT_STATUS.md'
+        text = path.read_text(encoding='utf-8')
+        for story in stories:
+            text = re.sub(r'^\| ' + story + r' \| [A-Z]+ \| .*\|$', f'| {story} | UNACCEPTED | No full-story acceptance recorded. |', text, count=1, flags=re.M)
+        path.write_text(text, encoding='utf-8')
+        synchronize(root, write=True)
         return root
 
     def test_canonical_original_ids_remain_unique_and_views_are_current(self):
@@ -117,7 +128,7 @@ class ProjectExecutionTests(TestCase):
             synchronize(root, write=True)
 
     def test_completion_stories_are_a_separate_ledger_and_need_evidence(self):
-        root = self.fixture()
+        root = self.unaccepted(self.fixture(), 'UI2-001')
         path = root / 'docs/PROJECT_STATUS.md'
         original = path.read_text(encoding='utf-8')
         old = '| UI2-001 | UNACCEPTED | No full-story acceptance recorded. |'
@@ -131,7 +142,7 @@ class ProjectExecutionTests(TestCase):
         self.assertIn('1/12 accepted', (root / 'README.md').read_text(encoding='utf-8'))
 
     def test_completion_story_waits_only_for_the_stories_it_names(self):
-        root = self.fixture()
+        root = self.unaccepted(self.fixture(), 'UI2-001')
         synchronize(root, write=True)
         queue = (root / 'docs/EXECUTION_QUEUE.md').read_text(encoding='utf-8')
         self.assertRegex(queue, r'\| UI2-002 \|.*\| BLOCKED_DEPENDENCY: UI2-001 \|')
