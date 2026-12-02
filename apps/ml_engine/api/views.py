@@ -91,7 +91,7 @@ class AlfredPersonalInsightsAPI(MemoryAPI):
                     or {'conversation_id','conversation_revision','request_id'} & set(data)):
                 raise ValueError('Page dialogue is restricted to unsaved local general chat.')
             validate_dialogue(conversation_context, 'general', False)
-        page_only_question=data.get('scope') in ('financial_document','career')
+        page_only_question=data.get('scope') in ('financial_document','career','research')
         if page_only_question:
             from .conversations import current_session
             current_session(request)
@@ -125,11 +125,18 @@ class AlfredPersonalInsightsAPI(MemoryAPI):
             from ..services import hybrid_intelligence
             local['local'] = hybrid_intelligence.OllamaReasoner(stream=stream)
         try:
-            result = hybrid_answer(store,request.user,data.get('query'),scope=data.get('scope','general'),
-                document_id=data.get('document_id'),transaction_id=data.get('transaction_id'),record_type=data.get('record_type'),record_id=data.get('record_id'),
-                selected_documents=data.get('selected_documents'),source_catalog=data.get('source_catalog'),selected_records=data.get('selected_records'),cloud_consent=data.get('cloud_consent',False),
-                query_sensitivity=data.get('query_sensitivity','sensitive'), conversation_context=conversation_context,
-                answer_style=data.get('answer_style','auto'), web_search=data.get('web_search',False), provider=data.get('provider','local'), **local)
+            if data.get('scope') == 'research':  # ASSIST2-005: reads several of the owner's records; local and page-only
+                from ..services.cross_research import research_answer
+                extra = set(data) - {'query', 'scope', 'answer_style', 'cloud_consent', 'query_sensitivity', 'provider'}
+                if extra or data.get('cloud_consent', False) is not False or data.get('provider', 'local') != 'local':
+                    raise ValueError('Research across your records is local and takes only a question.')
+                result = research_answer(request.user, data.get('query'), **local)
+            else:
+                result = hybrid_answer(store,request.user,data.get('query'),scope=data.get('scope','general'),
+                    document_id=data.get('document_id'),transaction_id=data.get('transaction_id'),record_type=data.get('record_type'),record_id=data.get('record_id'),
+                    selected_documents=data.get('selected_documents'),source_catalog=data.get('source_catalog'),selected_records=data.get('selected_records'),cloud_consent=data.get('cloud_consent',False),
+                    query_sensitivity=data.get('query_sensitivity','sensitive'), conversation_context=conversation_context,
+                    answer_style=data.get('answer_style','auto'), web_search=data.get('web_search',False), provider=data.get('provider','local'), **local)
         finally:
             if page_only_question: current_session(request)
         from alfred_ai.services import usage_analytics

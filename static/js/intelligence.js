@@ -357,6 +357,7 @@ document.addEventListener("DOMContentLoaded", () => {
         const tool = active ? registeredTools.find(item => item.scope === scope.value) : null;
         toolPolicy.textContent = !active ? 'Tool access is unavailable. Sign in or reload to check your session.' : scope.value === 'general'
             ? "Choose local records to include a module's evidence for this question."
+            : scope.value === 'research' ? 'ALFRED picks, step by step, which of your money, trip and Career records to read (at most three reads). Reads only; nothing is changed or sent off this PC.'
             : tool ? `Selected data tool: ${tool.title}. Reads only your records; does not change them or contact external providers.`
             : 'Tool permission details are unavailable. Source reads still require server checks; reload to recheck permissions.';
         toolPolicy.dataset.tool = tool?.name || '';
@@ -375,6 +376,7 @@ document.addEventListener("DOMContentLoaded", () => {
         document.getElementById("intelligenceFinancialDocumentField").classList.toggle("d-none", !documentQuestion);
         historyCurrent.textContent = documentQuestion ? "Document questions are page-only · never saved to conversation history"
             : scope.value === 'career' ? 'Career progress is page-only · never saved to conversation history'
+            : scope.value === 'research' ? 'Questions across your records are page-only · never saved to conversation history'
             : conversation ? `Saved locally: ${conversation.title} · expires ${new Date(conversation.expires_at).toLocaleString()}`
             : historyEnabled() ? "New local conversation · saved only after a successful local answer" : "Page-only conversation";
         ensureSources();
@@ -458,7 +460,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const requestedFinancial = `${new URLSearchParams(location.search).get("record_type")}:${new URLSearchParams(location.search).get("record_id")}`;
     const documentKind = new URLSearchParams(location.search).get("record_type"), documentId = new URLSearchParams(location.search).get("document_id");
     const requestedDocumentKey = /^(expense|loan|investment)$/.test(documentKind || "") && /^[1-9]\d*$/.test(documentId || "") && Number.isSafeInteger(Number(documentId)) ? `${documentKind}:${documentId}` : "";
-    if (["finance","travel","career","bank_statements","financial_records","financial_document","documents"].includes(requestedScope)) scope.value = requestedScope;
+    if (["finance","travel","career","bank_statements","financial_records","financial_document","documents","research"].includes(requestedScope)) scope.value = requestedScope;
     query.addEventListener("keydown", event => {
         if (event.key === "Enter" && (event.ctrlKey || event.metaKey) && !event.isComposing) { event.preventDefault(); form.requestSubmit(); }
     });
@@ -731,7 +733,7 @@ document.addEventListener("DOMContentLoaded", () => {
     form.addEventListener("submit", async event => {
         event.preventDefault();
         if (pending) return;
-        if (!["financial_document","career"].includes(scope.value) && (!historyPolicy || historyBlocked)) { feedback.textContent = "Reopen the saved conversation or reload local history status before sending. Your draft is preserved."; return; }
+        if (!["financial_document","career","research"].includes(scope.value) && (!historyPolicy || historyBlocked)) { feedback.textContent = "Reopen the saved conversation or reload local history status before sending. Your draft is preserved."; return; }
         if ((scope.value === "financial_document" && !picker) || (["financial_records","financial_document"].includes(scope.value) && picker && (picker.loading || picker.blocked || ((picker.explicit || picker.count > 5) && !picker.selected.size)))) {
             feedback.textContent = "Choose current reviewed source documents, or refresh the source list before sending. Your draft is preserved."; return;
         }
@@ -772,7 +774,7 @@ document.addEventListener("DOMContentLoaded", () => {
                 query.value = ""; requestToken = null;
                 return;
             }
-            if (historyEnabled() && !["financial_document","career"].includes(payload.scope)) {
+            if (historyEnabled() && !["financial_document","career","research"].includes(payload.scope)) {
                 if (!conversation) conversation = await Alfred.fetchJSON("/api/ai/conversations/", {method:"POST", body:JSON.stringify({title:historyTitle.value.trim() || chatTitle(query.value)})});
                 if (!active || ticket !== generation) return;
                 const fingerprint = JSON.stringify(payload);
@@ -819,7 +821,7 @@ document.addEventListener("DOMContentLoaded", () => {
                 pageDialogue = [...pageDialogue, {role:"user",content:dialogueSnippet(payload.query)},
                     {role:"assistant",content:dialogueSnippet(result.answer)}].slice(-6);
             }
-            if (historyEnabled() && !["financial_document","career"].includes(payload.scope)) await refreshHistory().catch(() => { historyPolicy = null; historyFeedback.textContent = `${result.conversation_saved === true ? 'Answer saved, but history' : 'History'} status could not refresh. Reload before another question.`; });
+            if (historyEnabled() && !["financial_document","career","research"].includes(payload.scope)) await refreshHistory().catch(() => { historyPolicy = null; historyFeedback.textContent = `${result.conversation_saved === true ? 'Answer saved, but history' : 'History'} status could not refresh. Reload before another question.`; });
         } catch (error) {
             if (active && ticket === generation) {
                 feedback.textContent = `${error.message}${error.reference ? ` Reference: ${error.reference}` : ""}`;

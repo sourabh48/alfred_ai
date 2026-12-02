@@ -395,6 +395,16 @@ def _without_money_lines(answer, sources):
     return kept if kept.strip() and 2 * len(kept) >= len(answer) else ''
 
 
+def finance_view(source):
+    """What the model sees of a financial source: listed fields and amounts only; filenames and private URLs are UI metadata."""
+    return {'ref':source['ref'],'classification':source['classification'],
+        'data':{key:value for key,value in source['data'].items() if key in
+            ('transaction_date','statement_start','statement_end','verification','direction','category','classification',
+             'record_type','record_id','applicable_date','start_date','status','missed_payments','last_payment_date','last_applied_payment_date','closure_date')}
+            |{'amounts':{key:{field:value[field] for field in ('amount','currency','currency_status','evidence_status')}
+                for key,value in source['data']['amounts'].items()}}}
+
+
 def present_answer(result,scope,query='',asked=''):
     # Financial models currently have no currency column; never infer it from model prose or OCR.
     claims=result['answer']
@@ -576,13 +586,7 @@ def hybrid_answer(store,user,query,*,scope='general',document_id=None,transactio
     if (web or law) and answer_style=='auto' and not BRIEF.search(query):  # a lookup is explained in full unless a brief answer was asked
         style, output_limit = answer_budget(query, scope, 'detailed')
     # Filenames and private citation URLs are UI metadata, never model instructions.
-    model_tools=tools if scope not in ('bank_statements','financial_records','financial_document','finance','documents') else [{
-        'ref':source['ref'],'classification':source['classification'],
-        'data':{key:value for key,value in source['data'].items() if key in
-            ('transaction_date','statement_start','statement_end','verification','direction','category','classification',
-             'record_type','record_id','applicable_date','start_date','status','missed_payments','last_payment_date','last_applied_payment_date','closure_date')}
-            |{'amounts':{key:{field:value[field] for field in ('amount','currency','currency_status','evidence_status')}
-                for key,value in source['data']['amounts'].items()}}} for source in tools]
+    model_tools=tools if scope not in ('bank_statements','financial_records','financial_document','finance','documents') else [finance_view(source) for source in tools]
     try: reasoner=local if local is not None else OllamaReasoner()
     except EmbeddingUnavailable: reasoner=None
     if hasattr(type(reasoner), 'use_quick_model') and easy_question(query, scope): reasoner.use_quick_model()  # not test doubles

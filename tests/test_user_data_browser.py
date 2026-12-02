@@ -8715,6 +8715,28 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.wait.until(lambda _: 'Paid in full' in self.text('creditCardList'))
         self.assertEqual(self.text('creditCardFlags'), '')
 
+    def test_assist2_research_across_records_reads_step_by_step_page_only_and_cites(self):
+        """ASSIST2-005: the research choice reads the owner's own records one step at a time, keeps the answer
+        page-only and shows the sources it read."""
+        from unittest.mock import Mock
+        from selenium.webdriver.support.ui import Select
+        from apps.mobility.models import TravelPlan
+        TravelPlan.objects.create(user=self.scenario['user'], title='Synthetic research trip', destination='Goa')
+        local = Mock(model='synthetic-model')
+        local.reason.side_effect = ['travel.preferences', 'done', 'Your Goa trip is saved [travel-trips].']
+        self.enterContext(patch('apps.ml_engine.services.hybrid_intelligence.OllamaReasoner', return_value=local))
+        self.login(); self.browser.get(self.live_server_url + '/ai/insights/')
+        self.wait.until(lambda _: self.browser.find_element(self.By.ID, 'intelligenceQuery').is_displayed())
+        self.open_answer_options()
+        Select(self.browser.find_element(self.By.ID, 'intelligenceScope')).select_by_value('research')
+        self.assertIn('step by step', self.text('intelligenceToolPolicy'))
+        self.assertIn('page-only', self.text('conversationHistoryCurrent'))
+        self.ask_history_question('What trips have I saved?')
+        self.wait.until(lambda _: 'travel-trips' in self.text('intelligenceAnswers'))
+        self.assertIn('Goa', self.text('intelligenceAnswers'))
+        self.assertEqual(local.reason.call_count, 3)
+        self.capture('assist2-research-across-records')
+
     def test_assist2_model_picker_and_data_boundary_card_work_and_pass_axe_in_both_themes(self):
         """ASSIST2-006/007: Settings lists only installed local chat models and saves a choice that applies at once;
         Diagnostics lists each outside service, whether it is on and what it may receive."""

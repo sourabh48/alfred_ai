@@ -210,6 +210,7 @@
  "tests.test_local_models": 9.0,
  "tests.test_data_boundary": 3.0,
  "tests.test_briefing": 5.0,
+ "tests.test_cross_research": 3.0,
  "tests.test_loan_dummy_lenders": 3.0,
  "tests.test_investment_dummy_brokers": 3.0,
  "tests.test_exchange_rates": 3.0,
