@@ -912,6 +912,24 @@ reference only; its releases repository is not an implementation to copy.
 Drafts are labelled AI-assisted. Making anything public (a post, an upload, a Pages change) is a separate action the
 owner approves each time. ALFRED never publishes by itself.
 
+### 5.24 Money and household pack four (owner: "Add all of them", 2026-12-02)
+
+Ten more features. Each follows §7: the data class, permission level and confirmation rules apply as written. Nothing
+files, cancels, buys or signs up for anything on the person's behalf.
+
+| ID | Feature | What it does | Builds on | Limits and approvals |
+| --- | --- | --- | --- | --- |
+| L3-ITR | Income tax filing helper | Before the filing deadline: reads the AIS and Form 26AS PDFs the person downloads, checks them against ALFRED's records, flags mismatches, compares the old and new regimes, and gives a filing checklist with reminders | `tax_optimizer.py`, FIN-16, Documents OCR | The person files on the income-tax portal; ALFRED never logs in there. Tax rules come from official sources with their year; S2 data |
+| L3-NOMINEE | Nominee and KYC check | From the person's own records: which bank accounts, mutual funds, demat accounts, insurance policies and EPF have no nominee or need re-KYC; PAN–Aadhaar link status from a document or a link to the official check | Investments, Loans, Documents, L3-LEGACY | Advice and links only; no account access. Rules are dated and sourced |
+| L3-COVER | Insurance check-up | Compares health, term, vehicle and home cover with household size, income, loans and dependants; shows gaps and renewal dates | `Dependent`, canonical baseline, L3-EXPIRY, L3-CLAIM | Gaps are explained with the maths; no insurer or product is recommended or sold |
+| L3-SUBS | Unused subscriptions | Finds repeat charges (streaming, apps, gym, cloud storage) in statements, asks which are still used, totals the yearly cost and links to each cancel page | `RECURRING_CATEGORIES`, statements, L3-BILLS | The person cancels; ALFRED never signs in to a service |
+| L3-ENERGY | Electricity saver | Units and cost per bill, the tariff slab, month-on-month change; with smart-plug power readings, the cost of each appliance; tips that save money in the person's slab | L3-BILLS, L3-HOME read-only sensors | Tariffs come from the person's own bill or the state regulator's published order, dated |
+| L3-REWARDS | Card rewards and points | Reward points, air miles and their expiry dates, and which of the person's cards gives the most back on a planned purchase | FIN2-003 credit cards, L3-SHOP | Reward rules come from the card's own terms, dated; never a reason to spend more |
+| L3-RETIRE | EPF, PPF and NPS | Retirement accounts from uploaded passbooks or statements: balance, contributions, interest, maturity dates and yearly limits, included in net worth and goals | Investments (which has no EPF or PF type today), FIN-03, FIN-06 | Additive, reviewed migration; balances are as of the statement date; Decimal |
+| L3-BREACH | Breach check | Pwned Passwords check for a password the person types: only the first 5 characters of its SHA-1 hash leave the PC (free, no key). For email addresses, a link to haveibeenpwned.com for the person to check | §7.2 security | Automatic email monitoring needs a paid HIBP key and sends the address itself, so it is not adopted. Breach data shown from HIBP is credited (CC BY 4.0) |
+| L3-GUESTS | Guests and parties | A dinner or festival party: each guest's diet and allergies (hard filters), menu, scaled quantities, shopping list, budget and a cooking timeline | L3-CHEF, L3-PLAN, L3-FEST | Guests' diets are kept only for that event unless the person saves them |
+| L3-COMMUTE | Commute costs | Monthly cost of the person's own bike or car (fuel, tolls, wear, parking) against cab, bus or metro for their regular trips, with time taken | Travel tolls, BIKE, Google transit | Fares and fuel prices are dated observations; no booking |
+
 ---
 
 ## 6. Data sources
@@ -1118,6 +1136,7 @@ forbids training; improvements are claimed only with measured evidence.
 | 6f | Household pack two (§5.21): IOU ledger, scan from phone, Sunday review, email digest first; then schemes, rent, gold, 80G, LPG, pets, pocket money, outages, voice notes, "where did I keep it"; then Argos translation | Scenario 17; each item's own tests |
 | 6g | Household pack three (§5.22): family calendar, chores, daily deliveries, "leave now" first; then school, claims helper, GST watch, selling drafts, plant care | Each item's own tests |
 | 6h | Knowledge and publishing (§5.23): vault inside encrypted memory first, then the publishing desk | Each item's own tests; nothing public without the owner's approval of that item |
+| 6i | Pack four (§5.24): tax filing helper, nominee and KYC check, unused subscriptions and retirement accounts first; then insurance check-up, electricity saver, card rewards, breach check, guests and commute costs | Each item's own tests; money items against independent Decimal fixtures |
 | 7 | Hardening: security and privacy review, performance on this PC, accessibility, packaging, backup and restore | Release gates |
 | — | Career 3.0, when the owner opens it | Its acceptance flow |
 
@@ -1125,8 +1144,8 @@ Each phase is split into slices small enough to review. No giant commits.
 
 ### 11a. Release plan (owner: "Yes, rank them", 2026-11-27)
 
-All 65 features are ranked into four groups (62 on 2026-11-27, plus L3-DECIDE, L3-KNOW and L3-PUBLISH from the Codex
-programme on 2026-12-02). The phases above say how each feature is built; this table says when it
+All 75 features are ranked into four groups: 62 on 2026-11-27, plus L3-DECIDE, L3-KNOW and L3-PUBLISH from the Codex
+programme and the ten of §5.24, both on 2026-12-02. The phases above say how each feature is built; this table says when it
 ships. A phase builds only the items of the release being worked on, and its other items wait for their release.
 
 Ranking rules, in order: the feature is used daily or weekly; it builds on 2.0 code that already exists; it needs no
@@ -1136,8 +1155,8 @@ a dependency goes to "When unblocked", however useful it is.
 | Release | Features | Why here |
 | --- | --- | --- |
 | **3.0 (first release, 16)** | L3-CTX, L3-DECIDE, L3-INV, L3-EXPIRY, L3-BILLS, L3-SCAM, L3-PANTRY, L3-CHEF (the person's own recipes, scaling and taste only), L3-PRO, L3-REVIEW, L3-IOU, L3-SOS, L3-VNOTE, L3-WHERE, L3-DISPLAY, L3-WIDGET | CTX and DECIDE are the base for everything: context, then reasoning, comparison and explanation on the 2.0 finance stories. The rest reuse `BikeDocument` expiry, `RECURRING_CATEGORIES`, the briefing, Decimal ledgers, offline Whisper and the dashboard pieces. Scam shield runs on the local model and points to 1930 and cybercrime.gov.in. None needs a new dependency or approval |
-| **3.1 (27)** | L3-KNOW, L3-PLAN, L3-SHOP, L3-HEALTH, L3-ELDER, L3-MAINT, L3-STAFF, L3-BDAY, L3-RENT, L3-80G, L3-LPG, L3-DAILY, L3-CHORES, L3-FAMCAL, L3-LEAVE, L3-SCHOOL, L3-SCAN, L3-MAIL, L3-AIR, L3-FRAME, L3-HH, L3-FIN, L3-LIFE, L3-CARE (words only, "preview"), L3-WAKE, L3-HOME, L3-PAY (UPI links and QR only) | Each builds on a 3.0 piece: the knowledge vault on the memory provenance in CTX, planning and shopping on the pantry (entered, imported and web-found prices, decision 3), maintenance on assets, the family calendar, wake word and smart home on the display, the photo frame on trip photos and a chosen folder (decision 9). UPI links need no provider and never move money. Health and elder care are S2 data, so they come after the 3.0 security slices are proven. The wellbeing companion reads words only and stays "preview" until a professional review (decision 12) |
-| **3.2 (21, plus CARE voice tone)** | L3-PUBLISH, L3-LAW, L3-SAFE, L3-CLAIM, L3-SELL, L3-GSTWATCH, L3-SCHEME, L3-GOLD, L3-OUTAGE, L3-CHALLAN, L3-FEST, L3-HABIT, L3-PET, L3-POCKET, L3-PLANT, L3-LEGACY, L3-ASSIST, L3-TRANSLATE, L3-TRADE, L3-PHONE, L3-CAREER; L3-CARE voice tone | Used less often, or they need careful source work: publishing needs the vault and a per-item approval to go public; legal, case-law and recall sources, scheme rules, a daily gold price, utility outage pages, SEBI's retail algo rules for API orders. ASSIST (timers, routines, follow-up mode and the benchmark) is measured against the rivals once the display and voice pieces exist. Voice tone comes after the words-only companion has been used, and only after its measured test passes |
+| **3.1 (31)** | L3-ITR, L3-NOMINEE, L3-SUBS, L3-RETIRE, L3-KNOW, L3-PLAN, L3-SHOP, L3-HEALTH, L3-ELDER, L3-MAINT, L3-STAFF, L3-BDAY, L3-RENT, L3-80G, L3-LPG, L3-DAILY, L3-CHORES, L3-FAMCAL, L3-LEAVE, L3-SCHOOL, L3-SCAN, L3-MAIL, L3-AIR, L3-FRAME, L3-HH, L3-FIN, L3-LIFE, L3-CARE (words only, "preview"), L3-WAKE, L3-HOME, L3-PAY (UPI links and QR only) | Each builds on a 3.0 piece or existing finance code: tax filing, nominees, subscriptions and retirement accounts save real money on records ALFRED already holds; the knowledge vault on the memory provenance in CTX, planning and shopping on the pantry (entered, imported and web-found prices, decision 3), maintenance on assets, the family calendar, wake word and smart home on the display, the photo frame on trip photos and a chosen folder (decision 9). UPI links need no provider and never move money. Health and elder care are S2 data, so they come after the 3.0 security slices are proven. The wellbeing companion reads words only and stays "preview" until a professional review (decision 12) |
+| **3.2 (27, plus CARE voice tone)** | L3-COVER, L3-ENERGY, L3-REWARDS, L3-BREACH, L3-GUESTS, L3-COMMUTE, L3-PUBLISH, L3-LAW, L3-SAFE, L3-CLAIM, L3-SELL, L3-GSTWATCH, L3-SCHEME, L3-GOLD, L3-OUTAGE, L3-CHALLAN, L3-FEST, L3-HABIT, L3-PET, L3-POCKET, L3-PLANT, L3-LEGACY, L3-ASSIST, L3-TRANSLATE, L3-TRADE, L3-PHONE, L3-CAREER; L3-CARE voice tone | Used less often, or they need careful source work: insurance check-up, tariffs, card reward rules, fares and fuel prices; rewards wait for the FIN2-003 cards and electricity per appliance for smart-home sensors; publishing needs the vault and a per-item approval to go public; legal, case-law and recall sources, scheme rules, a daily gold price, utility outage pages, SEBI's retail algo rules for API orders. ASSIST (timers, routines, follow-up mode and the benchmark) is measured against the rivals once the display and voice pieces exist. Voice tone comes after the words-only companion has been used, and only after its measured test passes |
 | **When unblocked (1)** | L3-ID DigiLocker API | Waits only on NeGD's partner approval. Until then documents come in by DigiLocker download and upload, which 3.0 already supports |
 
 The owner delegated the remaining choices on 2026-11-27 ("do whats best u dont need my decision"). Research doc §4

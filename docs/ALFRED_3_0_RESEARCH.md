@@ -291,6 +291,15 @@ home control [krater.ai; aiomnifeed; digitaltatva]. These feed prompt §5.18 onl
   no Windows binaries, which must be rechecked for current releases (pypi.org, GitHub README).
 - Not yet checked: BESCOM or other utilities' outage pages and terms; LPG providers' booking pages (links only).
 
+### 3h. Pack four sources (2026-12-02)
+
+- Have I Been Pwned ([API v3 documentation](https://haveibeenpwned.com/API/v3)): the Pwned Passwords range API is free
+  with no key and takes only the first 5 characters of a SHA-1 hash (k-anonymity). The email lookup
+  (`breachedaccount`) needs a paid API key and receives the address itself. Breach data that is displayed must credit
+  HIBP with a visible link (CC BY 4.0). Decision: the password check and a link only; email monitoring is not adopted.
+- Not checked yet, to verify when L3-ITR, L3-ENERGY and L3-NOMINEE are built: the AIS and Form 26AS download formats,
+  state electricity tariff orders, and the current SEBI and AMFI nomination rules.
+
 ## 4. Owner decisions
 
 1. **Timing — DECIDED 2026-11-18**: the owner chose "Wait for 2.0 gates". No 3.0 code starts until the owner says
