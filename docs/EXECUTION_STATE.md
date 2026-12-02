@@ -1,5 +1,22 @@
 # ALFRED execution state
 
+## 2.0 completion stories — 2026-12-02 (owner "continue and finish off whats left") — local, not pushed
+- Branch `work/completion-sprint-2026-11-19`, worktree `F:/ALFRED_DEV/completion-sprint-1119`, on `origin/master` `5cfb84d`;
+  HEAD `cab9b17` (17 commits ahead). Order taken: UI2-001..006, then FIN2-004, 005, 006, then FIN2-001, 002, 003, because
+  the last three need migrations.
+- ACCEPTED (9/12): UI2-001..006, FIN2-004 (debt strategies), FIN2-005 (foreclosure-fund planner), FIN2-006 (side-by-side
+  scenarios). BLOCKED_APPROVAL (3/12), implemented and tested, waiting only for the owner's migration review:
+  FIN2-001 (financial profile, `budgets 0005_declared_items`), FIN2-002 (loan contract terms, `loans 0018_loan_contract_terms`),
+  FIN2-003 (credit cards, `loans 0019_credit_card_statements`). All three are expand-only with reverse guards; a synthetic
+  rehearsal (`tests.test_loan_contract_terms.ContractTermsMigrationTests`) proves forward keeps every value and reverse refuses
+  to drop recorded data. On approval: move the workflow `--reviewed-source` pin, flip the three rows to ACCEPTED, push.
+- Fixed in passing: no recorded bank account now counts as unknown cash, not an empty emergency fund (planner, scenarios,
+  profile); the tracker test helper now resets BLOCKED_APPROVAL rows; the loans 0017 rehearsal targets 0017 itself.
+- 143 baseline unchanged at 115 COMPLETE_VERIFIED; 0/13 extensions. Still open outside these stories: 28 original IDs not
+  verified (most need real documents, outcomes, a real sign-in or owner approval), TRAVEL-11/13 BLOCKED_EXTERNAL, TRAVEL-14
+  deferred. Known failing tests also failing on master `5cfb84d`: the loan PDF upload test and two memory-evaluation
+  Chrome tests; the vault catalog Chrome test is intermittent.
+
 ## ALFRED 3.0 prompt revision 3 — 2026-11-26
 - Documentation only; not pushed. Branch `work/alfred3-prompt-2026-11-26`, worktree `F:/ALFRED_DEV/alfred3-prompt-1126`,
   on `origin/master` `2fab7b9`. Brings `ALFRED_3_0_PROMPT.md` and `ALFRED_3_0_RESEARCH.md` over from
