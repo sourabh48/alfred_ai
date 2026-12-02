@@ -1,0 +1,162 @@
+{% extends "base.html" %}
+{% block title %}Design system · Alfred{% endblock %}
+
+{% block content %}
+<section class="alfred-hero">
+    <div class="alfred-chip mb-3">UI2-001</div>
+    <h1 class="alfred-hero-title">Design system</h1>
+    <p class="alfred-hero-copy">The shared tokens and components every ALFRED page uses, in each state. Switch the theme to check both. Nothing here is your data.</p>
+    <nav aria-label="On this page" class="page-index">
+        <a href="#dsTokens">Colours</a>
+        <a href="#dsType">Type</a>
+        <a href="#dsButtons">Buttons</a>
+        <a href="#dsForms">Forms</a>
+        <a href="#dsStatus">Status</a>
+        <a href="#dsData">Cards and tables</a>
+        <a href="#dsStates">Empty, loading and error</a>
+    </nav>
+</section>
+
+<section class="surface-card mb-4" id="dsTokens" aria-labelledby="dsTokensTitle">
+    <h2 class="page-section-title" id="dsTokensTitle">Colours</h2>
+    <p class="page-section-copy">Each swatch reads its token, so it shows the current theme's value.</p>
+    <ul class="row g-2 list-unstyled mb-3">
+        {% for token in tokens %}
+        <li class="col-6 col-md-3 col-xl-2">
+            <div class="ds-swatch" style="background: var({{ token }});" aria-hidden="true"></div>
+            <code>{{ token }}</code>
+        </li>
+        {% endfor %}
+    </ul>
+    <h3 class="h6">Chart series (fixed order, never cycled)</h3>
+    <ul class="row g-2 list-unstyled mb-0">
+        {% for token in series %}
+        <li class="col-3 col-md-2 col-xl-1">
+            <div class="ds-swatch" style="background: var({{ token }});" aria-hidden="true"></div>
+            <code>{{ token }}</code>
+        </li>
+        {% endfor %}
+    </ul>
+</section>
+
+<section class="surface-card mb-4" id="dsType" aria-labelledby="dsTypeTitle">
+    <h2 class="page-section-title" id="dsTypeTitle">Type</h2>
+    <p class="h3">Heading three</p>
+    <p class="h5">Heading five</p>
+    <p>Body text in DM Sans. <a href="#dsType">A link</a> keeps its colour in both themes.</p>
+    <p class="text-secondary">Secondary text for supporting detail.</p>
+    <div class="mini-card">
+        <p class="metric-kicker">Metric label</p>
+        <div class="metric-value">INR 1,23,456.78</div>
+        <p class="metric-caption mb-0">Caption: where the number comes from.</p>
+    </div>
+</section>
+
+<section class="surface-card mb-4" id="dsButtons" aria-labelledby="dsButtonsTitle">
+    <h2 class="page-section-title" id="dsButtonsTitle">Buttons</h2>
+    <div class="d-flex flex-wrap gap-2">
+        <button type="button" class="btn btn-primary">Primary</button>
+        <button type="button" class="btn btn-outline-primary">Outline</button>
+        <button type="button" class="btn btn-soft-primary">Soft</button>
+        <button type="button" class="btn btn-outline-secondary">Secondary</button>
+        <button type="button" class="btn btn-outline-danger">Delete</button>
+        <button type="button" class="btn btn-primary" disabled>Disabled</button>
+        <button type="button" class="btn btn-outline-primary btn-sm"><i class="fa-solid fa-rotate me-1" aria-hidden="true"></i>Small with icon</button>
+    </div>
+</section>
+
+<section class="surface-card mb-4" id="dsForms" aria-labelledby="dsFormsTitle">
+    <h2 class="page-section-title" id="dsFormsTitle">Forms</h2>
+    <form class="row g-3" novalidate onsubmit="return false">
+        <div class="col-md-6">
+            <label class="form-label" for="dsAmount">Monthly amount</label>
+            <input class="form-control" id="dsAmount" inputmode="decimal" value="25,000" aria-describedby="dsAmountHelp">
+            <div class="form-text" id="dsAmountHelp">In your home currency.</div>
+        </div>
+        <div class="col-md-6">
+            <label class="form-label" for="dsDate">Due date</label>
+            <input class="form-control is-invalid" id="dsDate" value="31 Feb" aria-invalid="true" aria-describedby="dsDateError">
+            <div class="invalid-feedback" id="dsDateError">That date does not exist. Use a real day of the month.</div>
+        </div>
+        <div class="col-md-6">
+            <label class="form-label" for="dsKind">Account type</label>
+            <select class="form-select" id="dsKind"><option>Savings</option><option>Current</option></select>
+        </div>
+        <div class="col-md-6">
+            <label class="form-label" for="dsLocked">Locked field</label>
+            <input class="form-control" id="dsLocked" value="Set by the statement" disabled>
+        </div>
+        <div class="col-12">
+            <div class="form-check">
+                <input class="form-check-input" type="checkbox" id="dsConfirm">
+                <label class="form-check-label" for="dsConfirm">I checked these numbers</label>
+            </div>
+        </div>
+    </form>
+</section>
+
+<section class="surface-card mb-4" id="dsStatus" aria-labelledby="dsStatusTitle">
+    <h2 class="page-section-title" id="dsStatusTitle">Status</h2>
+    <p class="page-section-copy">Status always has words, never colour alone.</p>
+    <div class="d-flex flex-wrap gap-2 mb-3">
+        <span class="status-pill status-stable">Stable</span>
+        <span class="status-pill status-guarded">Guarded</span>
+        <span class="status-pill status-high">High</span>
+        <span class="status-pill status-buy">Good</span>
+        <span class="status-pill status-neutral">Neutral</span>
+        <span class="status-pill status-warn">Check soon</span>
+        <span class="status-pill status-bad">Overdue</span>
+        <span class="chip-neutral">Estimated</span>
+    </div>
+    <div class="alert alert-info" role="note">Information: research results are leads, not offers.</div>
+    <div class="alert alert-success" role="note">Saved. Your plan is up to date.</div>
+    <div class="alert alert-warning" role="note">Check before you book: prices change.</div>
+    <div class="alert alert-danger mb-0" role="note">Could not save. Nothing was changed.</div>
+    <div class="mt-3">
+        <div class="progress" role="progressbar" aria-label="Savings goal" aria-valuenow="40" aria-valuemin="0" aria-valuemax="100">
+            <div class="progress-bar" style="width: 40%">40%</div>
+        </div>
+    </div>
+</section>
+
+<section class="surface-card mb-4" id="dsData" aria-labelledby="dsDataTitle">
+    <h2 class="page-section-title" id="dsDataTitle">Cards and tables</h2>
+    <div class="row g-3">
+        <div class="col-lg-5">
+            <div class="data-stack">
+                <div class="data-row"><span class="data-label">Income</span><span class="data-value">INR 80,000.00</span></div>
+                <div class="data-row"><span class="data-label">Fixed costs</span><span class="data-value">INR 32,500.00</span></div>
+                <div class="data-row"><span class="data-label">Left each month</span><span class="data-value">INR 47,500.00</span></div>
+            </div>
+        </div>
+        <div class="col-lg-7 table-responsive">
+            <table class="table table-alfred">
+                <caption>Example payments (made-up values)</caption>
+                <thead><tr><th scope="col">Due</th><th scope="col">Payee</th><th scope="col" class="text-end">Amount</th></tr></thead>
+                <tbody>
+                    <tr><td>5 Jan</td><td>Home loan EMI</td><td class="text-end">INR 21,400.00</td></tr>
+                    <tr><td>12 Jan</td><td>Card bill</td><td class="text-end">INR 8,130.50</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</section>
+
+<section class="surface-card mb-4" id="dsStates" aria-labelledby="dsStatesTitle">
+    <h2 class="page-section-title" id="dsStatesTitle">Empty, loading and error</h2>
+    <div class="row g-3">
+        <div class="col-md-4"><div class="empty-state">No payments yet. Add one from Loans or a statement.</div></div>
+        <div class="col-md-4">
+            <div class="d-flex align-items-center gap-2" role="status">
+                <span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
+                <span>Loading your accounts…</span>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="alert alert-danger mb-2" role="note">The bank file could not be read.</div>
+            <button type="button" class="btn btn-outline-primary btn-sm">Try again</button>
+        </div>
+    </div>
+    <p class="metric-caption mt-3 mb-0">Motion: entrances and hovers stop when Windows asks for reduced motion.</p>
+</section>
+{% endblock %}

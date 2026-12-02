@@ -160,7 +160,7 @@ html[data-theme="dark"] :is(.hero-signal, .insight-item, .insight-stat, .window-
   .surface-inset-strong, .expense-filter-summary-card, .heatmap-board, .investment-watchlist-hero, .learning-track-card,
   .project-hero-signal, .family-link-code, .alfred-upload-progress, .travel-message.assistant, .travel-research, .auth-panel, .status-card) { background: #203751; color: var(--alfred-ink); border-color: var(--alfred-stroke); }
 html[data-theme="dark"] .table-light { --bs-table-bg: #203751; --bs-table-color: var(--alfred-ink); --bs-table-border-color: var(--alfred-stroke); }
-html[data-theme="dark"] :is(.form-control, .form-select) { border-color: #4a6688; }
+html[data-theme="dark"] :is(.form-control, .form-select):not(.is-invalid, .is-valid, :focus) { border-color: #6f8bb0; }
 .forecast-fine-print p { margin-bottom: .35rem; }
 html[data-theme="dark"] .progress { --bs-progress-bg: #2b4462; }
 @media (max-width: 575.98px) { .four-up { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; } .four-up .metric-value { font-size: 1.15rem; } }
@@ -272,3 +272,20 @@ html:not([data-theme="dark"]) .auth-alt-links a { color: #1858d6; }
 /* Capital gains sale rows: keep every field readable; the table scrolls sideways on narrow screens. */
 #capitalGainsTable td > .form-control, #capitalGainsTable td > .form-select { min-width: 9.5rem; }
 #capitalGainsTable td > [name="asset_type"] { min-width: 17rem; }
+/* UI2-001 component page swatches. */
+.ds-swatch { height: 2.5rem; border-radius: 8px; border: 1px solid var(--alfred-stroke); margin-bottom: .25rem; }
+/* UI2-001: a field's edge needs 3:1 against the page (WCAG 1.4.11); Bootstrap's and the card's pale borders were 1.3:1. */
+html:not([data-theme="dark"]) :is(.form-control, .form-select):not(.is-invalid, .is-valid, :focus) { border-color: #7d8a9c; }
+/* Invalid fields keep their red edge inside cards too (the card rule above used to hide it). */
+:is(.form-control, .form-select).is-invalid { border-color: var(--bs-form-invalid-border-color, #dc3545); }
+/* UI2-001 dark theme: text that kept light-theme colours fell to 1.8-3.2:1 on dark cards. */
+html[data-theme="dark"] :is(.status-low, .status-stable, .status-good) { background: #123d30; color: #8fe0bf; }
+html[data-theme="dark"] .status-guarded { background: #43300f; color: #ffcf8a; }
+html[data-theme="dark"] .status-high { background: #46201c; color: #ffb4aa; }
+html[data-theme="dark"] code { color: #f5a3c7; }
+html[data-theme="dark"] .text-secondary { color: var(--alfred-muted) !important; }
+html[data-theme="dark"] .invalid-feedback { color: #ff9aa2; }
+html[data-theme="dark"] :is(.form-control, .form-select).is-invalid { border-color: #ff9aa2; }
+/* Bootstrap drops the outline on .btn and has no focus shadow for this custom variant, so keyboard focus was invisible. */
+.btn-soft-primary:focus-visible { outline: 3px solid var(--alfred-primary); outline-offset: 2px; }
+html[data-theme="dark"] .btn-soft-primary:focus-visible { outline-color: #a8caff; }

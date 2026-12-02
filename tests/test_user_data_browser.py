@@ -25,6 +25,42 @@ from tests.user_acceptance_scenario import PASSWORD, month_start, seed_acceptanc
 
 # History switched off on this PC (renamed from 'Unavailable · operator ...' on 2026-11-14) or not loaded ('Unavailable · reload').
 HISTORY_OFF_OR_UNAVAILABLE = ('Switched off on this PC', 'Unavailable')
+# WCAG text and control-boundary contrast of every visible text node under the given root ids (blended backgrounds).
+CONTRAST_AUDIT = r'''const roots=arguments[0], failures=[], manual=[], checked=[];
+            const rgba=s=>s.match(/[\d.]+/g).map(Number);
+            const blend=(f,b)=>f.slice(0,3).map((v,i)=>v*(f[3]??1)+b[i]*(1-(f[3]??1)));
+            const lum=c=>c.map(v=>{v/=255;return v<=.04045?v/12.92:((v+.055)/1.055)**2.4}).reduce((s,v,i)=>s+v*[.2126,.7152,.0722][i],0);
+            const ratio=(a,b)=>(Math.max(lum(a),lum(b))+.05)/(Math.min(lum(a),lum(b))+.05);
+            if(Math.abs(ratio([0,0,0],[255,255,255])-21)>1e-9)throw Error('Contrast arithmetic');
+            const seen=new Set();
+            function inspect(e,text){
+                const s=getComputedStyle(e);if(!e.getClientRects().length||s.visibility!=='visible'||!text.trim())return;
+                const key=e; if(seen.has(key))return;seen.add(key);
+                const placeholder=e.matches('input,textarea')&&!e.value&&e.placeholder;
+                const ink=placeholder?getComputedStyle(e,'::placeholder'):s;
+                let bg=[255,255,255], chain=[], reason='';
+                for(let p=e;p;p=p.parentElement)chain.unshift(p);
+                for(const p of chain){const c=getComputedStyle(p);
+                    if(c.backgroundImage!=='none'||Number(c.opacity)!==1)reason='gradient/image/opacity';
+                    bg=blend(rgba(c.backgroundColor),bg);}
+                const record={panel:e.closest(roots.map(id=>'#'+id).join(','))?.id,
+                    tag:e.tagName,id:e.id,text:text.trim().slice(0,100),color:ink.color,background:bg,placeholder:!!placeholder};
+                if(reason){manual.push({...record,reason});return;}
+                const minimum=parseFloat(s.fontSize)>=24||(parseFloat(s.fontSize)>=18.666&&Number(s.fontWeight)>=700)?3:4.5;
+                const foreground=rgba(ink.color);if(placeholder)foreground[3]=(foreground[3]??1)*Number(ink.opacity);
+                const value=ratio(blend(foreground,bg),bg);
+                checked.push({...record,ratio:value,minimum});if(value+1e-6<minimum)failures.push(checked.at(-1));
+                if(e.matches('input:not([type="checkbox"]):not([type="radio"]),select,textarea')&&!e.disabled){
+                    const boundary=ratio(blend(rgba(s.borderTopColor),bg),bg);
+                    const row={...record,kind:'control boundary',ratio:boundary,minimum:3};
+                    checked.push(row);if(boundary+1e-6<3)failures.push(row);
+                }
+            }
+            for(const id of roots){const root=document.getElementById(id);if(!root)continue;
+                const walk=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);let n;
+                while(n=walk.nextNode())if(!['SCRIPT','STYLE','OPTION'].includes(n.parentElement.tagName))inspect(n.parentElement,n.textContent);
+                root.querySelectorAll('input,select,textarea').forEach(e=>inspect(e,e.value||e.placeholder||'[empty control]'));}
+            return {checked,failures,manual};'''
 
 
 @unittest.skipUnless(browser_support.RUN_BROWSER_TESTS, "Set ALFRED_RUN_BROWSER_TESTS=true to run browser acceptance.")
@@ -8177,41 +8213,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.browser.execute_script("document.querySelectorAll('#plannerItinerary details,#plannerCalendar details').forEach(e=>e.open=true)")
         self.browser.execute_script((Path(__file__).resolve().parents[1]/'artifacts/tools/package/axe.min.js').read_text(encoding='utf-8'))
         panels=['plannerItinerary','plannerDocuments','plannerPacking','plannerReminders','plannerExport','plannerCalendar','plannerAffordability']
-        contrast=r'''const roots=arguments[0], failures=[], manual=[], checked=[];
-            const rgba=s=>s.match(/[\d.]+/g).map(Number);
-            const blend=(f,b)=>f.slice(0,3).map((v,i)=>v*(f[3]??1)+b[i]*(1-(f[3]??1)));
-            const lum=c=>c.map(v=>{v/=255;return v<=.04045?v/12.92:((v+.055)/1.055)**2.4}).reduce((s,v,i)=>s+v*[.2126,.7152,.0722][i],0);
-            const ratio=(a,b)=>(Math.max(lum(a),lum(b))+.05)/(Math.min(lum(a),lum(b))+.05);
-            if(Math.abs(ratio([0,0,0],[255,255,255])-21)>1e-9)throw Error('Contrast arithmetic');
-            const seen=new Set();
-            function inspect(e,text){
-                const s=getComputedStyle(e);if(!e.getClientRects().length||s.visibility!=='visible'||!text.trim())return;
-                const key=e; if(seen.has(key))return;seen.add(key);
-                const placeholder=e.matches('input,textarea')&&!e.value&&e.placeholder;
-                const ink=placeholder?getComputedStyle(e,'::placeholder'):s;
-                let bg=[255,255,255], chain=[], reason='';
-                for(let p=e;p;p=p.parentElement)chain.unshift(p);
-                for(const p of chain){const c=getComputedStyle(p);
-                    if(c.backgroundImage!=='none'||Number(c.opacity)!==1)reason='gradient/image/opacity';
-                    bg=blend(rgba(c.backgroundColor),bg);}
-                const record={panel:e.closest(roots.map(id=>'#'+id).join(','))?.id,
-                    tag:e.tagName,id:e.id,text:text.trim().slice(0,100),color:ink.color,background:bg,placeholder:!!placeholder};
-                if(reason){manual.push({...record,reason});return;}
-                const minimum=parseFloat(s.fontSize)>=24||(parseFloat(s.fontSize)>=18.666&&Number(s.fontWeight)>=700)?3:4.5;
-                const foreground=rgba(ink.color);if(placeholder)foreground[3]=(foreground[3]??1)*Number(ink.opacity);
-                const value=ratio(blend(foreground,bg),bg);
-                checked.push({...record,ratio:value,minimum});if(value+1e-6<minimum)failures.push(checked.at(-1));
-                if(e.matches('input:not([type="checkbox"]):not([type="radio"]),select,textarea')&&!e.disabled){
-                    const boundary=ratio(blend(rgba(s.borderTopColor),bg),bg);
-                    const row={...record,kind:'control boundary',ratio:boundary,minimum:3};
-                    checked.push(row);if(boundary+1e-6<3)failures.push(row);
-                }
-            }
-            for(const id of roots){const root=document.getElementById(id);if(!root)continue;
-                const walk=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);let n;
-                while(n=walk.nextNode())if(!['SCRIPT','STYLE','OPTION'].includes(n.parentElement.tagName))inspect(n.parentElement,n.textContent);
-                root.querySelectorAll('input,select,textarea').forEach(e=>inspect(e,e.value||e.placeholder||'[empty control]'));}
-            return {checked,failures,manual};'''
+        contrast=CONTRAST_AUDIT
         audits=[]
         self.addCleanup(self.browser.execute_cdp_cmd,'Emulation.clearDeviceMetricsOverride',{})
         for width in (1440,390):
@@ -8239,6 +8241,50 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
             self.wait.until(lambda _: self.browser.execute_script("return document.getAnimations().filter(a=>a.effect.getTiming().iterations!==Infinity).every(a=>['finished','idle'].includes(a.playState))"))
             violations = self.browser.execute_async_script("const [target,done]=arguments;axe.run(target,{runOnly:{type:'rule',values:['color-contrast']}}).then(r=>done(r.violations));", button)
             self.assertEqual(violations, [], selector)
+
+    def test_ui2_design_system_page_accessible_in_both_themes_keyboard_and_reduced_motion(self):
+        """UI2-001: the component page passes axe (WCAG 2.1 AA) and the contrast audit at desktop and phone width in both
+        themes, every control shows a visible keyboard focus, and reduced motion stops transitions and animations."""
+        from selenium.webdriver.common.keys import Keys
+        self.login()
+        self.browser.get(self.live_server_url + '/design-system/')
+        self.wait.until(lambda _: self.browser.find_elements(self.By.ID, 'dsStates'))
+        self.browser.execute_script((Path(__file__).resolve().parents[1]/'artifacts/tools/package/axe.min.js').read_text(encoding='utf-8'))
+        sections = ['dsTokens', 'dsType', 'dsButtons', 'dsForms', 'dsStatus', 'dsData', 'dsStates']
+        settled = "return document.getAnimations().filter(a=>a.effect.getTiming().iterations!==Infinity).every(a=>['finished','idle'].includes(a.playState))"
+        audits = []
+        self.addCleanup(self.browser.execute_cdp_cmd, 'Emulation.clearDeviceMetricsOverride', {})
+        for width in (1440, 390):
+            self.browser.execute_cdp_cmd('Emulation.setDeviceMetricsOverride', dict(width=width, height=1100, deviceScaleFactor=1, mobile=False))
+            for theme in ('light', 'dark'):
+                self.browser.execute_script('document.documentElement.dataset.theme=arguments[0]', theme)
+                self.wait.until(lambda _: self.browser.execute_script(settled))
+                axe = self.browser.execute_async_script("const done=arguments[0];axe.run(document,{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa']}}).then(r=>done({violations:r.violations}));")
+                colours = self.browser.execute_script(CONTRAST_AUDIT, sections)
+                audits.append(dict(width=width, theme=theme, axe=axe, contrast=colours,
+                                   overflow=self.browser.execute_script('return document.documentElement.scrollWidth>innerWidth')))
+                self.capture(f'ui2-design-system-{width}-{theme}')
+        (self.artifacts / 'ui2-design-system-accessibility.json').write_text(json.dumps(audits, indent=2), encoding='utf-8')
+        for audit in audits:
+            where = (audit['width'], audit['theme'])
+            self.assertFalse(audit['overflow'], where)
+            self.assertEqual(audit['axe']['violations'], [], (where, audit['axe']['violations']))
+            self.assertEqual(audit['contrast']['failures'], [], (where, audit['contrast']['failures']))
+        self.assertGreater(sum(len(a['contrast']['checked']) for a in audits if a['theme'] == 'dark'), 50)
+        # Keyboard: after a Tab, focusing each control must draw a visible ring (outline or Bootstrap's focus shadow).
+        self.browser.find_element(self.By.TAG_NAME, 'body').send_keys(Keys.TAB)
+        unringed = self.browser.execute_script('''return [...document.querySelectorAll('#alfredMainScroll :is(a[href],button,input,select,textarea)')]
+            .filter(e=>!e.disabled&&e.getClientRects().length).filter(e=>{e.focus();const s=getComputedStyle(e);
+            return document.activeElement!==e||!((s.outlineStyle!=='none'&&parseFloat(s.outlineWidth)>=2)||s.boxShadow!=='none');})
+            .map(e=>e.outerHTML.slice(0,80));''')
+        self.assertEqual(unringed, [])
+        # Reduced motion: every transition and animation in the page collapses to (near) zero.
+        self.browser.execute_cdp_cmd('Emulation.setEmulatedMedia', {'features': [{'name': 'prefers-reduced-motion', 'value': 'reduce'}]})
+        self.addCleanup(self.browser.execute_cdp_cmd, 'Emulation.setEmulatedMedia', {'features': []})
+        moving = self.browser.execute_script('''const long=v=>v.split(',').some(t=>parseFloat(t)>0.0001);
+            return [...document.querySelectorAll('#alfredMainScroll, #alfredMainScroll *')].filter(e=>{const s=getComputedStyle(e);
+            return long(s.transitionDuration)||(s.animationName!=='none'&&long(s.animationDuration));}).map(e=>e.className).slice(0,10);''')
+        self.assertEqual(moving, [])
 
     def test_travel_d2_keyboard_focus_consent_and_error_states(self):
         from datetime import timedelta

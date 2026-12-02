@@ -732,6 +732,17 @@ def _sanitize_client_operational_text(value: str) -> str:
     return CLIENT_ROUTE_VALUE_PATTERN.sub("[redacted-url]", value)
 
 
+# UI2-001: the shared colour tokens (style.css and workspace.css), shown on the component page in both themes.
+DESIGN_TOKENS = ("ink", "muted", "surface", "surface-strong", "stroke", "primary", "primary-soft", "accent", "good", "warn", "danger")
+
+
+@login_required
+def design_system_view(request):
+    """UI2-001 component page: every shared token, component and state, with no personal data."""
+    return render(request, "design_system.html", {"tokens": [f"--alfred-{name}" for name in DESIGN_TOKENS],
+                                                  "series": [f"--series-{n}" for n in range(1, 9)]})
+
+
 @login_required
 def project_details_view(request):
     if not request.user.is_superuser:

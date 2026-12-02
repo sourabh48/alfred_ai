@@ -50,7 +50,7 @@ in [PROJECT_STATUS](PROJECT_STATUS.md); product intent is in [requirements](ALFR
 | 26 | B | COUNCIL-04 — Persistent tasks, conflicts and usage-limit recovery | PARTIALLY_IMPLEMENTED | P2 / L | COUNCIL-02 | B/P; U if affected; MONEY if changed | BLOCKED_DEPENDENCY: COUNCIL-02 |
 | 27 | B | COUNCIL-05 — AI development budget and human Git approval | PARTIALLY_IMPLEMENTED | P2 / L | COUNCIL-04 | B/P; U if affected; MONEY if changed | BLOCKED_DEPENDENCY: COUNCIL-04 |
 
-**Next eligible for `next` or active `sprint`: UI2-001.**
+**Next eligible for `next` or active `sprint`: UI2-002.**
 
 ## Accepted baseline — excluded from execution
 
@@ -186,12 +186,12 @@ baseline task is ready, or when the owner names one.
 
 | ID | Scope | Builds on | Acceptance | Status | Evidence | Readiness |
 | --- | --- | --- | --- | --- | --- | --- |
-| UI2-001 | Design system: tokens, components, states, light and dark, reduced motion, contrast | Existing templates and static files | Component page, keyboard, screen-reader and contrast checks, Chrome tests | UNACCEPTED | No full-story acceptance recorded. | READY_FOR_SCOPED_INSPECTION |
-| UI2-002 | Activity-based navigation; entries only for features that exist | UI2-001 | Every page reachable; no duplicates; keyboard tests | UNACCEPTED | No full-story acceptance recorded. | BLOCKED_DEPENDENCY: UI2-001 |
-| UI2-003 | Home ordered by relevance: attention items, money summary, obligations, goals, reminders | FIN-01, UI2-001 | Chrome journey on synthetic data; no decorative metrics | UNACCEPTED | No full-story acceptance recorded. | BLOCKED_DEPENDENCY: UI2-001 |
+| UI2-001 | Design system: tokens, components, states, light and dark, reduced motion, contrast | Existing templates and static files | Component page, keyboard, screen-reader and contrast checks, Chrome tests | ACCEPTED | 2026-12-02: component page [/design-system/](../templates/design_system.html) (linked from Settings) shows every token, button, field, status, alert, card, table and empty/loading/error state. [Chrome test](../tests/test_user_data_browser.py) `test_ui2_design_system_page_accessible_in_both_themes_keyboard_and_reduced_motion` PASS: axe WCAG 2.1 AA 0 violations and the text/field-edge contrast audit 0 failures at 1440 and 390 px in light and dark, no sideways scroll, a visible focus ring on every control, reduced motion stops all transitions; [token test](../tests/test_design_system.py) checks ink/muted >= 4.5:1 in both themes. The audit found and fixed app-wide: field edges 1.3:1 (now 3:1+), invalid fields losing their red edge inside cards, Stable/Guarded/High pills 2.8-4.1:1 light and ~1.9:1 dark, dark code/secondary/error text, and no focus ring on soft buttons. Screen-reader check is axe's name/role/label rules, not a live Narrator session. | ACCEPTED |
+| UI2-002 | Activity-based navigation; entries only for features that exist | UI2-001 | Every page reachable; no duplicates; keyboard tests | UNACCEPTED | No full-story acceptance recorded. | READY_FOR_SCOPED_INSPECTION |
+| UI2-003 | Home ordered by relevance: attention items, money summary, obligations, goals, reminders | FIN-01, UI2-001 | Chrome journey on synthetic data; no decorative metrics | UNACCEPTED | No full-story acceptance recorded. | READY_FOR_SCOPED_INSPECTION |
 | UI2-004 | Finance pages modernised with one currency format and expandable calculations | FIN-01..07, LOAN-01..07 | Values match canonical services; accessibility checks | UNACCEPTED | No full-story acceptance recorded. | READY_FOR_SCOPED_INSPECTION |
 | UI2-005 | Assistant page: streaming, tool activity, citations, calculations, confirmations, history, recovery | AI-18, assistant tools | Works with Ollama down; confirmation and recovery tests | UNACCEPTED | No full-story acceptance recorded. | READY_FOR_SCOPED_INSPECTION |
-| UI2-006 | One accessible chart system for both themes | UI2-001 | Table view of values, reduced motion, scale tests | UNACCEPTED | No full-story acceptance recorded. | BLOCKED_DEPENDENCY: UI2-001 |
+| UI2-006 | One accessible chart system for both themes | UI2-001 | Table view of values, reduced motion, scale tests | UNACCEPTED | No full-story acceptance recorded. | READY_FOR_SCOPED_INSPECTION |
 | FIN2-001 | Complete financial profile with actual, estimated and projected labels, debt-to-income, emergency months, runway | FIN-01..03, FIN-11, FIN-15, LOAN-01 | Independent fixtures; no double counting or currency mixing | UNACCEPTED | No full-story acceptance recorded. | READY_FOR_SCOPED_INSPECTION |
 | FIN2-002 | Loan record completeness: APR, rate type, fees, insurance, prepayment limits, lock-in | LOAN-01, LOAN-02, LOAN-05 | Evidence-reviewed fields; migration review | UNACCEPTED | No full-story acceptance recorded. | READY_FOR_SCOPED_INSPECTION |
 | FIN2-003 | Credit cards: dues, interest, fees, GST, interest-free period, payments, balance transfer | FIN-09, FIN-11, LOAN-01 | Minimum due never counted as full payment; fixture tests | UNACCEPTED | No full-story acceptance recorded. | READY_FOR_SCOPED_INSPECTION |

@@ -517,17 +517,17 @@ h1, h2, h3, h4, h5, h6,
 .status-low,
 .status-stable {
     background: rgba(20, 143, 99, 0.12);
-    color: var(--alfred-good);
+    color: #0b6b49; /* 4.5:1 on its tint (UI2-001); --alfred-good itself was 3.5:1 */
 }
 
 .status-guarded {
     background: rgba(217, 121, 4, 0.12);
-    color: var(--alfred-warn);
+    color: #8a4a00;
 }
 
 .status-good {
     background: rgba(20, 143, 99, 0.12);
-    color: #148f63;
+    color: #0b6b49;
 }
 
 /* Research desk calls: text colours chosen for at least 4.5:1 on their own tint, in both themes. */
@@ -548,7 +548,7 @@ html[data-theme="dark"] .btn-outline-dark { --bs-btn-color: #d3dff0; --bs-btn-bo
 
 .status-high {
     background: rgba(196, 74, 61, 0.12);
-    color: var(--alfred-danger);
+    color: #a3352a;
 }
 
 .table-alfred thead th {
