@@ -8859,6 +8859,61 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
             self.assertEqual(axe, [], theme)
         self.capture('assist2-update-check')
 
+    def test_assist2_answer_is_translated_on_this_pc_with_the_original_kept_and_passes_axe(self):
+        """ASSIST2-017: an answer's Translate button uses the local model only; the original answer stays above it."""
+        from unittest.mock import Mock
+        from selenium.webdriver.support.ui import Select
+        from tests.test_persistent_memory import SyntheticEmbeddings
+        root = Path(self.enterContext(TemporaryDirectory(prefix='alfred-ui-translate-synthetic-')))
+        self.enterContext(override_settings(ALFRED_MEMORY_DIR=str(root/'vault'), ALFRED_MEMORY_MOCK_REASONING=False))
+        self.enterContext(patch('apps.ml_engine.services.persistent_memory.OllamaEmbeddings', return_value=SyntheticEmbeddings()))
+        local = Mock(model='synthetic-model')
+        local.reason.side_effect = ['Synthetic: the museum opens at 9 in the morning.', 'Synthétique : le musée ouvre à 9 heures.']
+        self.enterContext(patch('apps.ml_engine.services.hybrid_intelligence.OllamaReasoner', return_value=local))
+        self.enterContext(patch('apps.ml_engine.api.views.OllamaReasoner', return_value=local))
+        self.login(); self.browser.get(self.live_server_url+'/ai/insights/')
+        self.wait.until(lambda _: 'Ollama available' in self.text('intelligenceLocalStatus')
+                        and self.browser.find_element(self.By.CSS_SELECTOR, '#intelligenceForm button[type=submit]').is_enabled())
+        field = self.browser.find_element(self.By.ID, 'intelligenceQuery'); field.clear()
+        field.send_keys('When does my saved museum open?')
+        self.memory_click('#intelligenceForm button[type="submit"]')
+        self.wait.until(lambda _: 'opens at 9' in self.text('intelligenceAnswers'))
+        Select(self.browser.find_element(self.By.CSS_SELECTOR, '#intelligenceAnswers select[id^=alfredTranslate]')).select_by_value('French')
+        self.memory_click('#intelligenceAnswers [id^=alfredTranslate] + button')
+        self.wait.until(lambda _: 'le musée ouvre à 9 heures' in self.text('intelligenceAnswers'))
+        self.assertIn('opens at 9', self.text('intelligenceAnswers'))  # the original stays
+        self.assertIn('Translated on this PC', self.text('intelligenceAnswers'))
+        self.assertTrue(local.reason.call_args.args[0]['query'].startswith('Translate into French.'))
+        self.browser.execute_script((Path(__file__).resolve().parents[1]/'artifacts/tools/package/axe.min.js').read_text(encoding='utf-8'))
+        for theme in ('light', 'dark'):
+            self.browser.execute_script('document.documentElement.dataset.theme=arguments[0]', theme)
+            axe = self.browser.execute_async_script(
+                "const done=arguments[0];axe.run({include:[['#intelligenceAnswers']]},{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa']}}).then(r=>done(r.violations));")
+            self.assertEqual(axe, [], theme)
+        self.capture('assist2-translate-answer')
+
+    def test_assist2_document_excerpt_is_translated_locally_beside_its_original_text(self):
+        """ASSIST2-017: a found document excerpt keeps its own text; its translation comes from the local model only."""
+        from selenium.webdriver.support.ui import Select
+        row, documents, service, local = self.financial_source_selection_fixture('investment')
+        document = documents[0]; document.extracted_text = 'Synthetic exit load applies for 30 days.'; document.save()
+        local.reason.return_value = 'सिंथेटिक निकास भार 30 दिनों तक लागू है।'
+        self.login(); self.browser.get(self.live_server_url+'/documents/')
+        self.wait.until(lambda _: 'Documents' in self.text('documentSourcesStatus'))
+        Select(self.browser.find_element(self.By.ID, 'documentSourcesKind')).select_by_value('investment')
+        self.wait.until(lambda _: self.browser.find_elements(self.By.CSS_SELECTOR, f'#documentSourcesItems button[data-document-id="{document.pk}"]'))
+        self.memory_click(f'#documentSourcesItems button[data-document-id="{document.pk}"]')
+        self.wait.until(lambda _: self.browser.find_element(self.By.ID, 'documentKnowledgeQuery').is_displayed())
+        self.browser.find_element(self.By.ID, 'documentKnowledgeQuery').send_keys('exit load')
+        self.memory_click('#documentKnowledgeForm button[type="submit"]')
+        self.wait.until(lambda _: document.extracted_text in self.text('documentKnowledgeResults'))
+        local.reason.assert_not_called()  # searching sends nothing to a model
+        self.memory_click('#documentKnowledgeResults [id^=alfredTranslate] + button')
+        self.wait.until(lambda _: 'निकास भार 30 दिनों' in self.text('documentKnowledgeResults'))
+        self.assertIn(document.extracted_text, self.text('documentKnowledgeResults'))  # the cited source text stays
+        self.assertTrue(local.reason.call_args.args[0]['query'].endswith(document.extracted_text))
+        self.capture('assist2-translate-document-excerpt')
+
     def test_assist2_chat_reminder_is_saved_on_confirm_listed_and_removed(self):
         """ASSIST2-010: a reminder asked for in chat is a reviewed card; Confirm saves it and the list removes it."""
         from unittest.mock import Mock

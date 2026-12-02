@@ -40,3 +40,21 @@ class ImageQuestionAPI(APIView):
         except EmbeddingUnavailable as error:
             return Response({"detail": str(error) if "image" in str(error) or "photo" in str(error)
                              else "The local AI on this PC is not answering. Nothing was sent anywhere else."}, status=503)
+
+
+@method_decorator(never_cache, name="dispatch")
+class TranslateAPI(APIView):
+    """ASSIST2-017: {text, language} -> a translation by this PC's model only; nothing saved, never sent to Gemini."""
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        from ..services import local_translation
+        data = request.data if isinstance(request.data, dict) else {}
+        if set(data) != {"text", "language"}:
+            return Response({"detail": "Give the text and a language only."}, status=400)
+        try:
+            return Response(local_translation.translate(data["text"], data["language"]))
+        except local_translation.TranslationError as error:
+            return Response({"detail": str(error)}, status=400)
+        except EmbeddingUnavailable:
+            return Response({"detail": "The local AI on this PC is not answering. Nothing was sent anywhere else."}, status=503)

@@ -1,6 +1,6 @@
 from django.urls import path
 from .assistant_actions import AssistantActionCancelAPI, AssistantActionConfirmAPI, AssistantActionProposeAPI, ChatRemindersAPI, TaskBotsAPI
-from .image_questions import ImageQuestionAPI
+from .image_questions import ImageQuestionAPI, TranslateAPI
 from .daily_digest import DailyDigestAPI, UpdateCheckAPI
 from .mcp_tools import MCPServersAPI
 from .assistant_tools import AssistantToolCatalogAPI
@@ -57,6 +57,7 @@ urlpatterns = [
     path("bots/", TaskBotsAPI.as_view()),
     path("reminders/", ChatRemindersAPI.as_view()),
     path("image-question/", ImageQuestionAPI.as_view()),
+    path("translate/", TranslateAPI.as_view()),
     path("digest/", DailyDigestAPI.as_view()),
     path("update-check/", UpdateCheckAPI.as_view()),
     path("mcp-servers/", MCPServersAPI.as_view()),

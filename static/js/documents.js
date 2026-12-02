@@ -134,7 +134,8 @@ function initDocumentKnowledge() {
                 const card=document.createElement('article'); card.className='surface-card';
                 const label=document.createElement('p'); label.textContent=`${answer.text_origin==='original_text_layer' ? 'Original PDF text layer' : 'Retained extraction'}, characters ${hit.start+1}–${hit.end}. Unverified source text.`;
                 const excerpt=document.createElement('p'); excerpt.className='text-break'; excerpt.style.whiteSpace='pre-wrap'; excerpt.textContent=hit.excerpt;
-                card.append(label,excerpt); results.append(card);
+                card.append(label,excerpt); if (window.AlfredTranslate) card.append(AlfredTranslate.controls(hit.excerpt));  // ASSIST2-017: original kept above
+                results.append(card);
             });
             if (answer.source_url) {
                 const url=new URL(answer.source_url,location.origin);

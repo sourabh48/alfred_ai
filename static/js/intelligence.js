@@ -553,6 +553,7 @@ document.addEventListener("DOMContentLoaded", () => {
             catch (error) { if (active && ticket===generation) feedback.textContent = error.message; reviewButton.disabled = false; }
         });
         assistantMessage.append(reviewButton, readAloudButton(result.answer));
+        if (!result.narrative_withheld && window.AlfredTranslate) assistantMessage.append(AlfredTranslate.controls(result.answer));  // ASSIST2-017
         reviewButton.hidden = historical || Boolean(result.narrative_withheld) || result.provider === "local_evidence";
         while (answers.children.length > 20) answers.firstElementChild.remove();  // sources stay collapsed (owner 2026-11-26)
     }
