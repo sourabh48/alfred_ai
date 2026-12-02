@@ -8715,6 +8715,34 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.wait.until(lambda _: 'Paid in full' in self.text('creditCardList'))
         self.assertEqual(self.text('creditCardFlags'), '')
 
+    def test_assist2_photo_question_is_read_by_the_local_vision_model_and_passes_axe(self):
+        """ASSIST2-011: a photo and a question go to this PC's ALFRED only; the reading shows with its check-the-photo note."""
+        from apps.ml_engine.services.local_embeddings import EmbeddingUnavailable, OllamaEmbeddings
+        from tests.test_image_questions import FakeOllama, photo
+        fake = FakeOllama()
+        def local(method, path, payload=None, *, deadline=None):
+            if path not in ('/api/tags', '/api/show', '/api/chat'):
+                raise EmbeddingUnavailable('synthetic: not part of this test')
+            return fake(method, path, payload, deadline=deadline)
+        self.enterContext(patch.object(OllamaEmbeddings, '_request', side_effect=local))
+        root = Path(self.enterContext(TemporaryDirectory(prefix='alfred-ui-photo-synthetic-')))
+        (root/'bill.png').write_bytes(photo())
+        self.login(); self.browser.get(self.live_server_url+'/ai/insights/')
+        self.memory_click('#imageQuestion summary')
+        self.browser.find_element(self.By.ID, 'imageQuestionFile').send_keys(str(root/'bill.png'))
+        self.browser.find_element(self.By.ID, 'imageQuestionText').send_keys('What is the total on this bill?')
+        self.memory_click('#imageQuestionForm button')
+        self.wait.until(lambda _: 'Total: ₹1,240.00' in self.text('imageQuestionAnswer'))
+        self.assertIn('Check the figures against the photo', self.text('imageQuestionAnswer'))
+        self.assertEqual([p for p, _ in fake.calls].count('/api/chat'), 1)
+        self.browser.execute_script((Path(__file__).resolve().parents[1]/'artifacts/tools/package/axe.min.js').read_text(encoding='utf-8'))
+        for theme in ('light', 'dark'):
+            self.browser.execute_script('document.documentElement.dataset.theme=arguments[0]', theme)
+            axe = self.browser.execute_async_script(
+                "const done=arguments[0];axe.run({include:[['#imageQuestion'],['#chatReminders']]},{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa']}}).then(r=>done(r.violations));")
+            self.assertEqual(axe, [], theme)
+        self.capture('assist2-photo-question')
+
     def test_assist2_chat_reminder_is_saved_on_confirm_listed_and_removed(self):
         """ASSIST2-010: a reminder asked for in chat is a reviewed card; Confirm saves it and the list removes it."""
         from unittest.mock import Mock

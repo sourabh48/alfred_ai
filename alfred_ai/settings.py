@@ -538,6 +538,7 @@ ALFRED_GEMINI_MODEL = env('ALFRED_GEMINI_MODEL', default='gemini-3.5-flash-lite'
 ALFRED_MEMORY_OLLAMA_MODEL = env('ALFRED_MEMORY_OLLAMA_MODEL', default='qwen3.5:4b')
 # Short everyday general questions go to this faster model (owner request 2026-11-20); empty sends every question to the one above.
 ALFRED_QUICK_OLLAMA_MODEL = env('ALFRED_QUICK_OLLAMA_MODEL', default='qwen3.5:9b')
+ALFRED_VISION_OLLAMA_MODEL = env('ALFRED_VISION_OLLAMA_MODEL', default='')  # ASSIST2-011; empty: the first installed model that can see
 # Local AI limits (owner decision 2026-11-12): configurable in config/local.env with generous defaults.
 # The host must be this PC or a private LAN address; a public or cloud host is refused.
 ALFRED_OLLAMA_HOST = env('ALFRED_OLLAMA_HOST', default='127.0.0.1')

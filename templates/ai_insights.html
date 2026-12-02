@@ -168,6 +168,20 @@
 <ul id="chatRemindersList" class="home-attention-list"></ul>
 </details>
 
+<details class="surface-card mb-4 home-more" id="imageQuestion">
+<summary class="page-section-title">Ask about a photo</summary>
+<p class="page-section-copy mt-2">Receipts, bills and tickets. The photo goes only to the local AI on this PC: never to Gemini or anywhere else, and it is not saved.</p>
+<form id="imageQuestionForm">
+    <label class="form-label" for="imageQuestionFile">Photo (JPEG, PNG or WebP, up to 8 MB)</label>
+    <input class="form-control mb-2" type="file" id="imageQuestionFile" accept="image/jpeg,image/png,image/webp" required>
+    <label class="form-label" for="imageQuestionText">Question</label>
+    <input class="form-control mb-2" id="imageQuestionText" maxlength="500" required placeholder="What is the total on this bill?">
+    <button class="btn btn-primary btn-sm" type="submit">Ask about this photo</button>
+</form>
+<p id="imageQuestionStatus" class="small mt-2" role="status" aria-live="polite"></p>
+<div id="imageQuestionAnswer"></div>
+</details>
+
 <details class="surface-card mb-4 home-more">
 <summary class="page-section-title">Spending insights from your records</summary>
 <p class="page-section-copy mt-2">Patterns ALFRED sees in your recorded activity. Review the evidence before acting.</p>
@@ -246,4 +260,5 @@
 <script src="/static/js/voice.js?v=2"></script>
 <script src="/static/js/intelligence.js?v=59"></script>
 <script src="/static/js/chat_reminders.js?v=1"></script>
+<script src="/static/js/image_question.js?v=1"></script>
 {% endblock %}
