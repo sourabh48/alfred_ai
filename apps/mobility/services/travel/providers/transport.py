@@ -3,6 +3,7 @@ from datetime import date, datetime, timedelta
 from decimal import Decimal
 import os
 import re
+from urllib.parse import urlencode
 
 from django.utils import timezone
 
@@ -170,6 +171,85 @@ class AmadeusFlights(Provider):
         # Checked live 2026-11-19 (BLR-DEL, BLR-GOI, DEL-BOM, BLR-CCU): Air India is the only Indian airline in the beta.
         return {"options": options[:10], "coverage": "Some airlines only. Of Indian airlines only Air India is included; IndiGo, Akasa, "
                                                       "SpiceJet and Air India Express are not, so cheaper domestic fares may exist."}
+
+
+SERPAPI = "https://serpapi.com/search"
+SERPAPI_CABINS = {"economy": 1, "premium_economy": 2, "business": 3, "first": 4}
+
+
+def _local_time(stop):
+    """Google Flights' "YYYY-MM-DD HH:MM", the airport's local time, kept as returned (never shifted to the viewer's zone)."""
+    text = str((stop or {}).get("time") or "")
+    return text.replace(" ", "T") if re.fullmatch(r"\d{4}-\d{2}-\d{2} \d{2}:\d{2}", text) else None
+
+
+class SerpApiFlights(Provider):
+    """Google Flights prices through SerpApi (each person's own key; owner request 2026-12-02 "also add indigo"): every
+    airline Google Flights shows, so IndiGo, Akasa, SpiceJet and Air India Express too. One search per trip returns the
+    outbound flights with Google's price for the whole trip; the return leg would cost a second search and is not fetched.
+    SerpApi's free plan is 250 searches a month, and its cached repeats within an hour are not counted."""
+    name = "google_flights"
+    category = "flights"
+    source_url = "https://www.google.com/travel/flights"
+    attribution = "Google Flights prices via SerpApi; check the airline's site before you book"
+    ttl = timedelta(hours=1)
+    limits = {"minute": 3, "hour": 10, "day": 20, "month": 200}  # under the free plan's 250, so it never needs paying
+    allowed_parameters = SkyscannerFlights.allowed_parameters
+
+    def unavailable_reason(self):
+        return "" if personal_keys.get("TRAVEL_SERPAPI_API_KEY") else "missing_TRAVEL_SERPAPI_API_KEY"
+
+    def fetch(self, p):
+        origin, destination = str(p["origin"]).upper(), str(p["destination"]).upper()
+        if not re.fullmatch(r"[A-Z]{3}", origin) or not re.fullmatch(r"[A-Z]{3}", destination) or origin == destination:
+            raise ProviderError("airport_codes_required")
+        departure = date.fromisoformat(p["departure_date"])
+        if departure < timezone.localdate():
+            raise ProviderError("invalid_departure_date")
+        params = {"engine": "google_flights", "departure_id": origin, "arrival_id": destination, "outbound_date": departure.isoformat(),
+                  "type": 2, "currency": "INR", "hl": "en", "gl": "in", "adults": int(number(p.get("adults", 1), low=1, high=9))}
+        if p.get("return_date"):
+            returning = date.fromisoformat(p["return_date"])
+            if returning < departure:
+                raise ProviderError("invalid_return_date")
+            params.update(type=1, return_date=returning.isoformat())
+        cabin = SERPAPI_CABINS.get(p.get("cabin_class", "economy"))
+        if not cabin:
+            raise ProviderError("invalid_cabin_class")
+        # SerpApi takes its key only in the query; the shared HTTPS boundary never logs URLs and fails with fixed codes.
+        return request_json("GET", SERPAPI, params={**params, "travel_class": cabin, "api_key": personal_keys.get("TRAVEL_SERPAPI_API_KEY")})
+
+    def normalize(self, raw, p):
+        coverage = ("Every airline Google Flights shows, IndiGo, Akasa, SpiceJet and Air India Express included; "
+                    "outbound flights only, at Google's price for the whole trip.")
+        if (raw.get("search_parameters") or {}).get("currency", "INR") != "INR":
+            return {"options": [], "coverage": coverage}  # a price in another currency is left out, never converted
+        trip = "round-trip" if p.get("return_date") else "one-way"
+        link = "https://www.google.com/travel/flights?" + urlencode(
+            {"q": f"Flights from {p['origin'].upper()} to {p['destination'].upper()} on {p['departure_date']}"
+                  + (f" through {p['return_date']}" if p.get("return_date") else ""), "curr": "INR"})
+        options = []
+        for item in (raw.get("best_flights") or []) + (raw.get("other_flights") or []):
+            legs = [leg for leg in (item.get("flights") or []) if isinstance(leg, dict)] if isinstance(item, dict) else []
+            price = item.get("price") if legs else None
+            if isinstance(price, bool) or not isinstance(price, (int, float)) or price <= 0:
+                continue  # no price, or not a positive number: left out
+            try:
+                amount = quoted_amount(Decimal(str(price)))
+            except (ArithmeticError, ValueError):
+                continue
+            options.append({"provider": "Google Flights",
+                "carrier": ", ".join(dict.fromkeys(str(leg.get("airline") or "") for leg in legs))[:120],
+                "flight_numbers": ", ".join(str(leg.get("flight_number") or "") for leg in legs)[:120],
+                "origin": str((legs[0].get("departure_airport") or {}).get("id") or p["origin"])[:3],
+                "destination": str((legs[-1].get("arrival_airport") or {}).get("id") or p["destination"])[:3],
+                "departure": _local_time(legs[0].get("departure_airport")), "arrival": _local_time(legs[-1].get("arrival_airport")),
+                "duration": item.get("total_duration") if type(item.get("total_duration")) is int else None,
+                "transfers": len(legs) - 1, "fare": amount, "currency": "INR",
+                "fare_scope": f"Google Flights' {trip} price for this search; the airline's page shows the final price",
+                "availability": "price_returned_recheck_before_purchase", "booking_url": link})
+        options.sort(key=lambda o: Decimal(o["fare"]))
+        return {"options": options[:10], "coverage": coverage}
 
 
 class AmadeusAirports(Provider):

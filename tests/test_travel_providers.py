@@ -9,6 +9,7 @@ from django.utils import timezone
 from apps.integrations.models import VerifiedExternalInsight
 from apps.mobility.models import TravelProviderRequest, TravelProviderState
 from apps.mobility.services.travel.cache import budget_status, query, query_with_fallback, usage_summary
+from alfred_ai.services.public_http import PublicHTTPError
 from apps.mobility.services.travel.providers.base import Provider, ProviderError
 from apps.mobility.services.travel.providers.geocoding import GooglePlaceSearch
 from apps.mobility.services.travel.providers.routing import GoogleRoutes
@@ -25,7 +26,7 @@ from apps.mobility.services.travel.money import quoted_amount
 from apps.mobility.services.travel.bike import bike_context
 from apps.mobility.services.travel_discovery import fact
 from apps.mobility.models import BikeProfile, BikeDocument, BikeIssueReport, BikeServiceRecord, FuelRefillLog
-from apps.mobility.services.travel.providers.transport import AmadeusFlights, IndianRailProvider, SkyscannerFlights
+from apps.mobility.services.travel.providers.transport import AmadeusFlights, IndianRailProvider, SerpApiFlights, SkyscannerFlights
 
 GOOGLE = {"TRAVEL_GOOGLE_MAPS_API_KEY": "synthetic-g-0000"}
 
@@ -699,12 +700,101 @@ class AmadeusFlightTests(TestCase):
                       {"origin": "BLR", "destination": "DEL", "departure_date": self.day.isoformat(), "cabin_class": "deluxe"}):
                 self.assertFalse(query(AmadeusFlights(), p).success)
 
-    def test_trip_research_uses_amadeus_only_when_skyscanner_has_no_key(self):
-        from apps.mobility.services.travel.research import flight_provider
-        for sky, amadeus, expected in (("", "", "skyscanner"), ("", "synthetic-amadeus-0000", "amadeus"),
-                                       ("synthetic-sky-0000", "synthetic-amadeus-0000", "skyscanner")):
-            with patch.dict("os.environ", {"TRAVEL_SKYSCANNER_API_KEY": sky, "TRAVEL_AMADEUS_API_KEY": amadeus}):
-                self.assertEqual(flight_provider().name, expected)
+    def test_trip_research_tries_each_saved_flight_source_best_coverage_first(self):
+        from apps.mobility.services.travel.research import flight_providers
+        for serp, sky, amadeus, expected in (("", "", "", ["skyscanner"]), ("", "", "synthetic-amadeus-0000", ["amadeus"]),
+                                             ("", "synthetic-sky-0000", "synthetic-amadeus-0000", ["skyscanner", "amadeus"]),
+                                             ("synthetic-serp-0000", "", "synthetic-amadeus-0000", ["google_flights", "amadeus"])):
+            with patch.dict("os.environ", {"TRAVEL_SERPAPI_API_KEY": serp, "TRAVEL_SKYSCANNER_API_KEY": sky, "TRAVEL_AMADEUS_API_KEY": amadeus}):
+                self.assertEqual([p.name for p in flight_providers()], expected)
+
+
+class SerpApiFlightTests(TestCase):
+    """Owner 2026-12-02 "also add indigo": Google Flights through SerpApi. Off without a key; only airports, dates,
+    travellers and cabin go out with the key; INR fares sorted by price with the airport's local times and flight numbers;
+    anything without a positive price, or priced in another currency, is left out and never converted."""
+    def setUp(self):
+        self.day = timezone.localdate() + timedelta(days=20)
+        self.back = timezone.localdate() + timedelta(days=24)
+
+    def test_off_without_a_key_and_nothing_is_sent(self):
+        with patch("apps.mobility.services.travel.providers.base.request") as sent, patch.dict("os.environ", {"TRAVEL_SERPAPI_API_KEY": ""}):
+            result = query(SerpApiFlights(), {"origin": "BLR", "destination": "DEL", "departure_date": self.day.isoformat()})
+        self.assertEqual(result.error, "missing_TRAVEL_SERPAPI_API_KEY")
+        sent.assert_not_called()
+
+    @patch.dict("os.environ", {"TRAVEL_SERPAPI_API_KEY": "synthetic-serp-0000"})
+    def test_fares_sorted_with_local_times_and_flight_numbers_and_odd_ones_left_out(self):
+        d = self.day.isoformat()
+        def leg(airline, number, start, end, at, to):
+            return {"airline": airline, "flight_number": number, "departure_airport": {"id": start, "time": f"{d} {at}"},
+                    "arrival_airport": {"id": end, "time": f"{d} {to}"}}
+        def offer(price, legs, minutes=170):
+            return {"flights": legs, "price": price, "total_duration": minutes, "type": "Round trip"}
+        indigo = [leg("IndiGo", "6E 2131", "BLR", "DEL", "06:00", "08:50")]
+        via = [leg("Akasa Air", "QP 1301", "BLR", "BOM", "05:00", "06:45"), leg("Akasa Air", "QP 1120", "BOM", "DEL", "08:00", "10:10")]
+        answer = {"search_parameters": {"currency": "INR"}, "best_flights": [offer(20097, indigo)],
+                  "other_flights": [offer(18450, via, 310), offer(None, indigo), offer(True, indigo), offer(-5, indigo), offer(21000, []),
+                                    "not-an-offer"]}
+        with patch("apps.mobility.services.travel.providers.base.request",
+                   return_value=Mock(response_hash="h", **{"json.return_value": answer})) as sent:
+            result = query(SerpApiFlights(), {"origin": "blr", "destination": "DEL", "departure_date": d,
+                                              "return_date": self.back.isoformat(), "adults": 2})
+        self.assertTrue(result.success, result.error)
+        cheap, dear = result.payload["options"]
+        self.assertEqual((cheap["fare"], cheap["carrier"], cheap["flight_numbers"], cheap["transfers"], cheap["duration"], cheap["destination"]),
+                         ("18450", "Akasa Air", "QP 1301, QP 1120", 1, 310, "DEL"))
+        self.assertEqual((dear["fare"], dear["carrier"], dear["departure"], dear["arrival"]), ("20097", "IndiGo", f"{d}T06:00", f"{d}T08:50"))
+        self.assertTrue(dear["booking_url"].startswith("https://www.google.com/travel/flights?"))
+        self.assertIn("round-trip", dear["fare_scope"])
+        self.assertIn("IndiGo", result.payload["coverage"])
+        call = sent.call_args
+        self.assertEqual((call.args[0], call.args[1]), ("GET", "https://serpapi.com/search"))
+        sent_params = call.kwargs["params"]
+        self.assertEqual(set(sent_params), {"engine", "departure_id", "arrival_id", "outbound_date", "return_date", "type", "currency",
+                                            "hl", "gl", "adults", "travel_class", "api_key"})
+        self.assertEqual((sent_params["departure_id"], sent_params["arrival_id"], sent_params["type"], sent_params["adults"],
+                          sent_params["currency"], sent_params["api_key"]), ("BLR", "DEL", 1, 2, "INR", "synthetic-serp-0000"))
+        self.assertNotIn("headers", call.kwargs)
+
+    @patch.dict("os.environ", {"TRAVEL_SERPAPI_API_KEY": "synthetic-serp-0000"})
+    def test_one_way_and_a_foreign_currency_answer(self):
+        foreign = {"search_parameters": {"currency": "USD"}, "best_flights": [{"flights": [{"airline": "IndiGo"}], "price": 240}]}
+        with patch("apps.mobility.services.travel.providers.base.request",
+                   return_value=Mock(response_hash="h", **{"json.return_value": foreign})) as sent:
+            result = query(SerpApiFlights(), {"origin": "BLR", "destination": "DEL", "departure_date": self.day.isoformat()})
+        self.assertEqual(result.payload["options"], [])
+        self.assertEqual(sent.call_args.kwargs["params"]["type"], 2)
+        self.assertNotIn("return_date", sent.call_args.kwargs["params"])
+
+    @patch.dict("os.environ", {"TRAVEL_SERPAPI_API_KEY": "synthetic-serp-0000"})
+    def test_bad_input_makes_no_call_and_the_monthly_cap_stays_under_the_free_plan(self):
+        with patch("apps.mobility.services.travel.providers.base.request", side_effect=AssertionError("no call")):
+            for p in ({"origin": "Bangalore", "destination": "DEL", "departure_date": self.day.isoformat()},
+                      {"origin": "BLR", "destination": "BLR", "departure_date": self.day.isoformat()},
+                      {"origin": "BLR", "destination": "DEL", "departure_date": "2020-01-01"},
+                      {"origin": "BLR", "destination": "DEL", "departure_date": self.day.isoformat(), "return_date": "2020-01-01"},
+                      {"origin": "BLR", "destination": "DEL", "departure_date": self.day.isoformat(), "cabin_class": "deluxe"}):
+                self.assertFalse(query(SerpApiFlights(), p).success)
+        self.assertLess(SerpApiFlights.limits["month"], 250)
+
+    def test_amadeus_answers_when_google_flights_fails(self):
+        from apps.mobility.services.travel.cache import query_with_fallback
+        from apps.mobility.services.travel.research import flight_providers
+        amadeus = {"results": [{"bounds": [{"flights": [{"marketing_airline": "AI", "origin": {"airport": "BLR"}, "destination": {"airport": "DEL"},
+                    "departs_at": f"{self.day}T05:00:00+05:30", "arrives_at": f"{self.day}T07:50:00+05:30"}]}],
+                    "fare": {"currency": "INR", "itinerary_price": {"total_fare": 20244}}}], "meta": {"carriers": {"AI": {"name": "Air India"}}}}
+        def answer(method, url, **kwargs):
+            if "serpapi" in url:
+                raise PublicHTTPError("quota_exhausted")
+            return Mock(response_hash="h", **{"json.return_value": amadeus})
+        with patch.dict("os.environ", {"TRAVEL_SERPAPI_API_KEY": "synthetic-serp-0000", "TRAVEL_SKYSCANNER_API_KEY": "",
+                                       "TRAVEL_AMADEUS_API_KEY": "synthetic-amadeus-0000"}), \
+                patch("apps.mobility.services.travel.providers.base.request", side_effect=answer):
+            result = query_with_fallback(flight_providers(), {"origin": "BLR", "destination": "DEL", "departure_date": self.day.isoformat()},
+                                         found=lambda r: bool(r.payload.get("options")))
+        self.assertEqual((result.provider, result.payload["options"][0]["carrier"]), ("amadeus", "Air India"))
+        self.assertEqual(result.fallback[0]["provider"], "google_flights")
 
 
 class AutomaticAirportsAndUndatedWeatherTests(TestCase):

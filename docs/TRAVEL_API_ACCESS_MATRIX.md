@@ -73,6 +73,7 @@ states. Where an official page states nothing, the cell says "not stated".
 | data.gov.in railway timetable | UNVERIFIED (listing stale) | Yes | Free | No | Postpone |
 | IRCTC rail e-ticketing (PSPs and agents) | RESTRICTED_PRODUCTION_API | No (business, KYC, PSP contract) | PSP-specific fees | Link | Unavailable; TRAVEL-13 stays BLOCKED_EXTERNAL |
 | Skyscanner Travel API | RESTRICTED_PRODUCTION_API ("established business", over 100k monthly traffic) | Unlikely | Free if approved (secondary) | Adapter waits for a key | Re-scope TRAVEL-12 next step to Amadeus |
+| SerpApi Google Flights | VERIFIED_PRODUCTION_API (third-party reader of Google Flights' public results; free plan 250 searches a month, no API attribution rule; SerpApi keeps search data 31 days) | Yes (sign up with Google or GitHub) | Free plan; ALFRED caps at 200 a month | Yes (owner 2026-12-02, for IndiGo and other low-cost Indian airlines) | Keep; first flight source when its key is saved |
 | Amadeus Travel Builder (beta) | VERIFIED_PRODUCTION_API (search only; no AI training; short cache) | Yes (owner holds a key) | Free beta | Yes | Keep; low-cost Indian airlines not covered |
 | AeroDataBox (RapidAPI) | PAID_PRODUCTION_API (freemium, per person; tiers not checked) | Yes | Per the RapidAPI plan | Yes (booked-flight status) | Keep |
 | AAI | WEBSITE_ONLY; AIKOSH flight-schedule dataset UNVERIFIED | Read only | Free | No | Postpone |

@@ -16,7 +16,7 @@ from .providers.routing import routing_chain
 from .providers.weather import FORECAST_DAYS, GoogleWeather, OpenMeteoClimate, replan_proposals
 from .providers.places import GoogleDestinations, GoogleLodging, GooglePlacesNearby
 from .providers.permits import PermitProvider
-from .providers.transport import AmadeusAirports, AmadeusFlights, IndianRailProvider, SkyscannerFlights
+from .providers.transport import AmadeusAirports, AmadeusFlights, IndianRailProvider, SerpApiFlights, SkyscannerFlights
 from .links import external_links, hotel_price_links
 
 
@@ -277,8 +277,9 @@ def enrich_candidate(user, state, destination):
         if airports[0] and airports[0] == airports[1]:
             flight = ProviderResult("skyscanner","flights",error="same_airport_at_both_ends")
     if all(airports) and airports[0] != airports[1] and start:
-        flight = fetch(flight_provider(),{"origin":airports[0],"destination":airports[1],
-                                            "departure_date":start,"return_date":end,"adults":people})
+        providers, wanted = flight_providers(), {"origin":airports[0],"destination":airports[1],"departure_date":start,"return_date":end,"adults":people}
+        # the next source answers when one fails, is over its monthly cap or finds no flight
+        flight = fetch(providers[0],wanted) if len(providers) == 1 else fetch_any(providers,wanted,found=lambda r: bool(r.payload.get("options")))
     attach("flights_result",flight)  # without a Skyscanner key, the Google Flights link carries the live prices
     attach("trains_result",fetch(IndianRailProvider(),{"origin":value(state,"origin"),"destination":d["name"],"date":start}))
     attach("buses_result",ProviderResult("operator_links","buses",error="live_bus_inventory_not_configured",payload={"options":[],"availability":"UNKNOWN"}))
@@ -296,10 +297,11 @@ NOT_NEEDED = {"short_trip_no_flight_searched", "same_airport_at_both_ends"}  # n
 SHORT_TRIP_KM = 350  # closer than this by road, flights are not searched (the airport run would eat the time saved)
 
 
-def flight_provider():
-    """Skyscanner when its key is set, otherwise Amadeus if that key is; with neither, Skyscanner reports the missing key."""
-    sky, amadeus = SkyscannerFlights(), AmadeusFlights()
-    return amadeus if sky.unavailable_reason() and not amadeus.unavailable_reason() else sky
+def flight_providers():
+    """Every flight source with a saved key, best coverage first: Google Flights via SerpApi (all Indian airlines, IndiGo
+    included; owner 2026-12-02), then Skyscanner, then Amadeus (Air India only). With none, Skyscanner reports the missing key."""
+    ready = [p for p in (SerpApiFlights(), SkyscannerFlights(), AmadeusFlights()) if not p.unavailable_reason()]
+    return ready or [SkyscannerFlights()]
 
 
 def quality_contract(results):

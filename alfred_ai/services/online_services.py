@@ -24,8 +24,13 @@ KEYS = {
                                    "https://console.cloud.google.com/google/maps-apis/credentials"),
     "TRAVEL_SKYSCANNER_API_KEY": ("Skyscanner", "Travel: live flight prices, once Skyscanner approves your partner account. Until then each trip has a Google Flights link.",
                                   "https://www.partners.skyscanner.net/product/travel-api"),
+    "TRAVEL_SERPAPI_API_KEY": ("SerpApi (Google Flights)", "Travel: live flight prices from Google Flights for every airline it shows, IndiGo, "
+                               "Akasa, SpiceJet and Air India Express included. Used first when saved. SerpApi's free plan allows 250 searches a "
+                               "month; ALFRED keeps to 200 and uses Amadeus after that. Sign up free, then copy your key from SerpApi's API key page.",
+                               "https://serpapi.com/manage-api-key"),
     "TRAVEL_AMADEUS_API_KEY": ("Amadeus Travel Builder", "Travel: live flight prices with a link to the airline's site, from the free Amadeus beta "
-                               "(some airlines only). Used when no Skyscanner key is set.",
+                               "(some airlines only: Air India is its only Indian airline). Used when no SerpApi or Skyscanner key is set, "
+                               "or when they find nothing.",
                                "https://eu1.ironcladapp.com/public-launch/6aaa463f6f95614fe0f6db9d"),
     "ALFRED_ALPHA_VANTAGE_API_KEY": ("Alpha Vantage", "Investments research desk: the latest earnings against forecasts and insider trading for US shares. "
                                      "The shared free key allows 25 requests a day for everyone; your own key gives you your own 25.",
