@@ -4,6 +4,10 @@ Telegram's servers see every message, so the bot never reads or sends finance, d
 (memories, chats). Only a private chat linked with a code shown in Settings on this PC gets answers, and each linked
 chat sees only its own person's records. Replies are plain text; nothing is booked, sent, paid or changed.
 The bot token lives in config/local.env as ALFRED_TELEGRAM_BOT_TOKEN and is never logged.
+
+One exception, chosen by each person (ASSIST2-004, owner decision 2026-12-02): the daily briefing push. It is off until
+that person switches it on in Settings, which says Telegram's servers see the full text, amounts included; it goes once a
+day at their hour, only to the chats they linked themselves.
 """
 from __future__ import annotations
 
@@ -43,9 +47,11 @@ def _path() -> Path:
 def _load() -> dict:
     try:
         state = json.loads(_path().read_text(encoding="utf-8"))
-        return {"links": {str(k): int(v) for k, v in state.get("links", {}).items()}, "offset": int(state.get("offset", 0))}
-    except (OSError, ValueError, TypeError, AttributeError):
-        return {"links": {}, "offset": 0}
+        push = {str(k): {"hour": int(v["hour"]), "last": str(v.get("last", ""))} for k, v in state.get("push", {}).items()
+                if 0 <= int(v["hour"]) <= 23}
+        return {"links": {str(k): int(v) for k, v in state.get("links", {}).items()}, "offset": int(state.get("offset", 0)), "push": push}
+    except (OSError, ValueError, TypeError, AttributeError, KeyError):
+        return {"links": {}, "offset": 0, "push": {}}
 
 
 def _save(state) -> None:
@@ -75,6 +81,53 @@ def unlink(user, chat=None) -> int:
             del state["links"][key]
         _save(state)
     return len(gone)
+
+
+def push_setting(user) -> dict:
+    found = _load()["push"].get(str(user.pk))
+    return {"on": bool(found), "hour": found["hour"] if found else 7}
+
+
+def set_push(user, on, hour=7) -> dict:
+    """Off by default; only the person themself switches their own daily briefing push on or off."""
+    if not isinstance(on, bool) or isinstance(hour, bool) or not isinstance(hour, int) or not 0 <= hour <= 23:
+        raise ValueError("Choose on or off and an hour from 0 to 23.")
+    with _lock:
+        state = _load()
+        if on:
+            state["push"][str(user.pk)] = {"hour": hour, "last": state["push"].get(str(user.pk), {}).get("last", "")}
+        else:
+            state["push"].pop(str(user.pk), None)
+        _save(state)
+    return push_setting(user)
+
+
+def push_due() -> int:
+    """Each person who switched it on gets today's briefing once, at their hour, in the chats they linked; returns messages sent."""
+    from django.utils import timezone
+    from alfred_ai.services.briefing import as_text, build
+    if not configured():
+        return 0
+    now, sent = timezone.localtime(), 0
+    today = now.date().isoformat()
+    for owner, setting in _load()["push"].items():
+        if setting["hour"] != now.hour or setting["last"] == today:
+            continue
+        with _lock:  # marked first, so a failed send is never repeated the same day
+            state = _load()
+            if owner not in state["push"]:
+                continue
+            state["push"][owner]["last"] = today
+            _save(state)
+        user, chats = _user(int(owner)), [chat for chat, linked in state["links"].items() if linked == int(owner)]
+        lines = build(user, now.date()) if user is not None and chats else []
+        for chat in chats if lines else []:
+            try:
+                send(chat, f"ALFRED briefing for {now:%A} {now.day} {now:%B}\n" + as_text(lines))
+                sent += 1
+            except Exception:
+                LOGGER.warning("A Telegram briefing was not sent.")
+    return sent
 
 
 def _call(method, body, *, deadline=None):

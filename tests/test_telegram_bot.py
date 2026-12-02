@@ -117,3 +117,71 @@ class TelegramBotTests(TestCase):
         self.client.post("/api/settings/telegram/", json.dumps({"action": "unlink"}), content_type="application/json")
         self.assertEqual(telegram_bot.links_for(self.owner), [])
         self.assertEqual(self.client.post("/api/settings/telegram/", "{}", content_type="application/json").status_code, 400)
+
+
+class TelegramBriefingPushTests(TestCase):
+    """ASSIST2-004: off by default; the person switches it on; once a day at their hour, only to their own linked chats."""
+
+    def setUp(self):
+        from datetime import date, datetime
+        from zoneinfo import ZoneInfo
+        from apps.loans.models import Loan
+        cache.clear()
+        self.enterContext(patch.dict(os.environ, {"ALFRED_DATA_DIR": self.enterContext(TemporaryDirectory(prefix="alfred-telegram-push-")), **TOKEN}))
+        users = get_user_model().objects
+        self.owner = users.create_user("synthetic-push-owner", password="unused-synthetic-pass-1")
+        self.other = users.create_user("synthetic-push-other", password="unused-synthetic-pass-1")
+        common = dict(loan_type="personal", principal="100000", interest_rate="12", tenure_months=24, remaining_balance="60000")
+        Loan.objects.create(user=self.owner, lender="Synthetic Push Bank", emi="5000", start_date=date(2026, 1, 13), **common)
+        Loan.objects.create(user=self.other, lender="Other Push Bank", emi="7000", start_date=date(2026, 1, 12), **common)
+        for user, chat in ((self.owner, 111), (self.owner, 112), (self.other, 222)):
+            telegram_bot.reply_to(chat, "/link " + telegram_bot.new_code(user))
+        self.at = lambda hour, day=10: patch("django.utils.timezone.localtime",
+                                             return_value=datetime(2027, 3, day, hour, 5, tzinfo=ZoneInfo("Asia/Kolkata")))
+        self.sent = self.enterContext(patch.object(telegram_bot, "send"))
+
+    def test_off_by_default_sends_nothing(self):
+        self.assertEqual(telegram_bot.push_setting(self.owner), {"on": False, "hour": 7})
+        with self.at(7):
+            self.assertEqual(telegram_bot.push_due(), 0)
+        self.sent.assert_not_called()
+
+    def test_on_sends_the_full_briefing_once_at_the_hour_to_the_persons_own_chats(self):
+        telegram_bot.set_push(self.owner, True, 7)
+        with self.at(6):
+            self.assertEqual(telegram_bot.push_due(), 0)
+        with self.at(7):
+            self.assertEqual(telegram_bot.push_due(), 2)
+        self.assertEqual(sorted(call.args[0] for call in self.sent.call_args_list), ["111", "112"])
+        text = self.sent.call_args.args[1]
+        self.assertTrue(text.startswith("ALFRED briefing for Wednesday 10 March\n"))
+        self.assertIn("Synthetic Push Bank", text)
+        self.assertNotIn("Other Push Bank", text)
+        with self.at(7):
+            self.assertEqual(telegram_bot.push_due(), 0)  # once a day
+        with self.at(7, day=11):
+            self.assertEqual(telegram_bot.push_due(), 2)
+        telegram_bot.set_push(self.owner, False)
+        with self.at(7, day=12):
+            self.assertEqual(telegram_bot.push_due(), 0)
+
+    def test_a_failed_send_is_not_repeated_that_day_and_no_token_means_nothing(self):
+        telegram_bot.set_push(self.owner, True, 7)
+        self.sent.side_effect = OSError("offline")
+        with self.at(7), self.assertLogs("alfred_ai.services.telegram_bot", "WARNING"):
+            self.assertEqual(telegram_bot.push_due(), 0)
+        self.sent.side_effect = None
+        with self.at(7):
+            self.assertEqual(telegram_bot.push_due(), 0)
+        with patch.dict(os.environ, {"ALFRED_TELEGRAM_BOT_TOKEN": "not-a-token"}), self.at(7, day=11):
+            self.assertEqual(telegram_bot.push_due(), 0)
+
+    def test_settings_switch_is_each_persons_own_and_validated(self):
+        self.client.force_login(self.owner)
+        post = lambda body: self.client.post("/api/settings/telegram/", json.dumps(body), content_type="application/json")
+        self.assertEqual(post({"action": "push", "on": True, "hour": 8}).json()["push"], {"on": True, "hour": 8})
+        self.assertEqual(telegram_bot.push_setting(self.other), {"on": False, "hour": 7})
+        for body in ({"action": "push", "on": "yes"}, {"action": "push", "on": True, "hour": 24}, {"action": "push", "on": True, "hour": True}):
+            with self.subTest(body=body):
+                self.assertEqual(post(body).status_code, 400)
+        self.assertEqual(self.client.get("/api/settings/telegram/").json()["push"], {"on": True, "hour": 8})

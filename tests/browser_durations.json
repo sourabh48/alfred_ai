@@ -228,6 +228,7 @@
                       "tests.test_user_data_browser.UserDataBrowserTests.test_fin2_credit_cards_flag_a_missed_payment_first_compare_a_transfer_and_never_treat_the_minimum_as_full":  25.0,
                       "tests.test_user_data_browser.UserDataBrowserTests.test_assist2_model_picker_and_data_boundary_card_work_and_pass_axe_in_both_themes":  20.0,
                       "tests.test_user_data_browser.UserDataBrowserTests.test_assist2_home_briefing_lists_todays_items_with_links_after_reminders_and_reads_aloud":  13.0,
+                      "tests.test_user_data_browser.UserDataBrowserTests.test_assist2_telegram_briefing_push_is_off_until_the_person_turns_it_on_and_says_telegram_sees_it":  19.0,
                       "tests.test_user_data_browser.UserDataBrowserTests.test_fin2_loan_contract_terms_are_recorded_shown_with_their_source_and_used_by_the_planner":  20.0,
                       "tests.test_user_data_browser.UserDataBrowserTests.test_fin2_financial_profile_labels_every_figure_keeps_declared_apart_and_writes_only_on_submit":  20.0,
                       "tests.test_user_data_browser.UserDataBrowserTests.test_fin2_scenarios_show_two_choices_side_by_side_from_the_service_and_write_nothing":  15.0,

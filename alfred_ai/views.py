@@ -999,17 +999,23 @@ def telegram_api_view(request):
     code = None
     if request.method == "POST":
         try:
-            action = json.loads(request.body or b"{}").get("action")
+            data = json.loads(request.body or b"{}")
+            action = data.get("action")
         except (ValueError, AttributeError):
-            action = None
-        if action == "code":
+            data, action = {}, None
+        if action == "push":
+            try:
+                telegram_bot.set_push(request.user, data.get("on"), data.get("hour", 7))
+            except ValueError as exc:
+                return JsonResponse({"detail": str(exc)}, status=400)
+        elif action == "code":
             code = telegram_bot.new_code(request.user) if telegram_bot.configured() else None
         elif action == "unlink":
             telegram_bot.unlink(request.user)
         else:
             return JsonResponse({"detail": "Choose to get a code or unlink."}, status=400)
     response = JsonResponse({"configured": telegram_bot.configured(), "linked": len(telegram_bot.links_for(request.user)),
-                             "code": code, "code_minutes": telegram_bot.CODE_SECONDS // 60})
+                             "code": code, "code_minutes": telegram_bot.CODE_SECONDS // 60, "push": telegram_bot.push_setting(request.user)})
     response["Cache-Control"] = "no-store, private"
     return response
 

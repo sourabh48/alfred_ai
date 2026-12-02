@@ -8348,6 +8348,35 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
             self.assertEqual(self.browser.execute_script(CONTRAST_AUDIT, ['homeBriefing'])['failures'], [], theme)
             self.capture(f'assist2-home-briefing-{theme}')
 
+    def test_assist2_telegram_briefing_push_is_off_until_the_person_turns_it_on_and_says_telegram_sees_it(self):
+        """ASSIST2-004: with a bot set up and a chat linked, Settings shows the push switch off, says the full text goes through
+        Telegram, saves the person's hour, and passes axe and the contrast audit in both themes."""
+        import os
+        from unittest.mock import patch
+        from alfred_ai.services import telegram_bot
+        root = Path(self.enterContext(TemporaryDirectory(prefix='alfred-browser-telegram-push-')))
+        self.enterContext(patch.dict(os.environ, {'ALFRED_DATA_DIR': str(root), 'ALFRED_TELEGRAM_BOT_TOKEN': '123456789:' + 'A' * 35}))
+        telegram_bot.reply_to(4242, '/link ' + telegram_bot.new_code(self.scenario['user']))
+        self.login(); self.browser.get(self.live_server_url + '/settings/')
+        self.wait.until(lambda _: '1 chat linked.' in self.text('telegramStatus'))
+        self.assertFalse(self.browser.find_element(self.By.ID, 'telegramPushOn').is_selected())
+        self.assertIn("Telegram's servers can read that text", self.text('telegramPushHelp'))
+        self.browser.execute_script("document.getElementById('telegramPushForm').scrollIntoView({block:'center'})")
+        self.browser.find_element(self.By.ID, 'telegramPushOn').click()
+        self.browser.execute_script("document.getElementById('telegramPushHour').value='8'")
+        self.memory_click('#telegramPushForm button[type="submit"]')
+        self.wait.until(lambda _: 'Briefing push on, at 08:00.' in self.text('telegramFeedback'))
+        self.assertEqual(telegram_bot.push_setting(self.scenario['user']), {'on': True, 'hour': 8})
+        self.browser.execute_script((Path(__file__).resolve().parents[1]/'artifacts/tools/package/axe.min.js').read_text(encoding='utf-8'))
+        for theme in ('light', 'dark'):
+            self.browser.execute_script('document.documentElement.dataset.theme=arguments[0]', theme)
+            self.wait.until(lambda _: self.browser.execute_script("return document.getAnimations().filter(a=>a.effect.getTiming().iterations!==Infinity).every(a=>['finished','idle'].includes(a.playState))"))
+            axe = self.browser.execute_async_script(
+                "const [ids,done]=arguments;axe.run({include:ids.map(id=>['#'+id])},{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa']}}).then(r=>done(r.violations));", ['settingsTelegram'])
+            self.assertEqual(axe, [], theme)
+            self.assertEqual(self.browser.execute_script(CONTRAST_AUDIT, ['settingsTelegram'])['failures'], [], theme)
+            self.capture(f'assist2-telegram-push-{theme}')
+
     def test_ui2_finance_pages_share_one_money_format_show_their_working_and_pass_accessibility(self):
         """UI2-004: the browser and the server write money identically; Expenses, Loans, Budgets and Investments show the
         canonical figures with a keyboard-openable working; both themes pass axe and the contrast audit. Synthetic data only."""

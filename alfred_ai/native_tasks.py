@@ -26,6 +26,13 @@ def native_travel_reminders():
     return sweep_due()
 
 
+@db_periodic_task(crontab(minute="*/5"))
+def native_telegram_briefing():
+    # Each person's own hour in this PC's zone; the push itself checks the hour and sends at most once a day.
+    from alfred_ai.services.telegram_bot import push_due
+    return push_due()
+
+
 @db_periodic_task(crontab(minute="*/15"))
 def native_travel_request_cleanup():
     return cleanup_travel_request_history()
