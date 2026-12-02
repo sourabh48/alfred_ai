@@ -30,12 +30,22 @@ AMFI_HISTORY_URL = "https://portal.amfiindia.com/DownloadNAVHistoryReport_Po.asp
 AMFI_CACHE_TTL_SECONDS = 60 * 60 * 8
 AMFI_FAILURE_CACHE_TTL_SECONDS = 60 * 15
 WATCHLIST_HISTORY_DAYS = 60
+# 60 days of every scheme was 48 MB and took about 154 s on 2026-11-27, so it downloads in the background job.
+AMFI_HISTORY_MAX_BYTES = 96_000_000
+AMFI_HISTORY_SECONDS = 600
+AMFI_HISTORY_TTL_SECONDS = 26 * 60 * 60  # refreshed after each twice-daily fund price update
 WATCHLIST_TARGET_COUNT = 5
 WATCHLIST_MIN_OBSERVATIONS = 18
 WATCHLIST_NAV_MAX_AGE_DAYS = 7
 WATCHLIST_PROOF_NEWS_LIMIT = 2
 WATCHLIST_NAME_EXCLUSIONS = ("IDCW", "DIVIDEND", "BONUS", "UNCLAIMED", "SEGREGATED", "REGULAR", "INTERVAL")
 WATCHLIST_NAME_REQUIRED = ("DIRECT", "GROWTH")
+# Column positions of the older AMFI layouts, used until a file's own header line names them.
+AMFI_LATEST_COLUMNS = {"scheme_code": 0, "isin_growth": 1, "isin_reinvestment": 2, "scheme_name": 3, "nav": 4, "nav_date": 5}
+AMFI_HISTORY_COLUMNS = {"scheme_code": 0, "scheme_name": 1, "isin_growth": 2, "isin_reinvestment": 3, "nav": 4, "nav_date": 7}
+AMFI_HEADER_FIELDS = {"schemecode": "scheme_code", "schemename": "scheme_name", "navname": "scheme_name", "plan": "plan",
+                      "option": "option", "isindivpayout/isingrowth": "isin_growth", "isindivreinvestment": "isin_reinvestment",
+                      "netassetvalue": "nav", "date": "nav_date"}
 WATCHLIST_FAMILY_MAP = {
     "Large Cap Fund": "equity_core",
     "Flexi Cap Fund": "equity_core",
@@ -366,9 +376,10 @@ class PortfolioIntelligenceService:
         evidence = [market.evidence, latest_nav_report["evidence"], history_report["evidence"]]
         market_values = self._market_values(market.payload)
         if not latest_nav_report["items"] or not history_report["series"] or market_values is None or not freshness_snapshot(evidence)["proof_complete"]:
+            history_note = "" if not latest_nav_report["items"] or history_report["series"] else history_report["evidence"]["summary"] + " "
             return {
                 "available": False,
-                "summary": "Watchlist unavailable: required market or AMFI observations are missing, invalid or expired. Recorded holdings are unchanged.",
+                "summary": history_note + "Watchlist unavailable: required market or AMFI observations are missing, invalid or expired. Recorded holdings are unchanged.",
                 "algorithm": self._watchlist_algorithm_payload(),
                 "items": [],
                 "evidence": evidence,
@@ -422,12 +433,12 @@ class PortfolioIntelligenceService:
             return "Groww"
         elif "UPSTOX" in text_upper:
             return "Upstox"
-        elif "ANGLE ONE" in text_upper or "ANGEL BROKING" in text_upper:
+        elif "ANGEL ONE" in text_upper or "ANGEL BROKING" in text_upper:
             return "Angel One"
         return "Generic"
 
     def _get_amfi_latest_nav_report(self) -> dict:
-        cache_key = "investments:amfi:latest-open-nav:v2"
+        cache_key = "investments:amfi:latest-open-nav:v3"  # v3: header-read columns
         cached = cache.get(cache_key)
         if cached:
             return cached
@@ -465,16 +476,32 @@ class PortfolioIntelligenceService:
                 status="fresh" if items else "failed",
             ),
         }
-        cache.set(cache_key, report, AMFI_CACHE_TTL_SECONDS)
+        # A file that yields no rows (a new layout) is retried like a failed download, not kept for hours.
+        cache.set(cache_key, report, AMFI_CACHE_TTL_SECONDS if items else AMFI_FAILURE_CACHE_TTL_SECONDS)
         return report
 
     def _get_amfi_history_report(self, *, days: int) -> dict:
-        to_date = timezone.localdate()
-        from_date = to_date - timedelta(days=days)
-        cache_key = f"investments:amfi:history:{from_date.isoformat()}:{to_date.isoformat()}:v2"
+        """The kept history, else (natively) a background download is queued and the page is told it is on its way."""
+        cache_key = f"investments:amfi:history:{days}:v4"
         cached = cache.get(cache_key)
         if cached:
             return cached
+        from apps.investments.tasks import download_amfi_history
+        if hasattr(download_amfi_history, "queued"):  # the native worker: a page never waits minutes for this file
+            if cache.add(f"{cache_key}:queued", 1, timeout=AMFI_HISTORY_SECONDS):
+                download_amfi_history.delay(days)
+            return self._empty_amfi_history_report(days=days, notes="Queued for the background worker.",
+                summary="AMFI's price history (about 50 MB) is downloading in the background. Check again in a few minutes.")
+        return self.download_amfi_history_report(days=days)  # tests and non-native runs: the page limits, so it fails fast
+
+    def download_amfi_history_report(self, *, days: int, background: bool = False) -> dict:
+        """Download AMFI's history for every scheme and keep only the rows the watchlist and owned funds use.
+
+        Only background jobs pass background=True for the minutes-long limits; a page request keeps the 16 MB / 20 s ones."""
+        limits = {"max_bytes": AMFI_HISTORY_MAX_BYTES, "max_seconds": AMFI_HISTORY_SECONDS} if background else {"max_bytes": 16_000_000}
+        to_date = timezone.localdate()
+        from_date = to_date - timedelta(days=days)
+        cache_key = f"investments:amfi:history:{days}:v4"
         fetched_at = timezone.now()
         source_url = f"{AMFI_HISTORY_URL}?frmdt={from_date.strftime('%d-%b-%Y')}&todt={to_date.strftime('%d-%b-%Y')}"
         try:
@@ -484,10 +511,12 @@ class PortfolioIntelligenceService:
                     "frmdt": from_date.strftime("%d-%b-%Y"),
                     "todt": to_date.strftime("%d-%b-%Y"),
                 },
-                content_types=("text/plain", "text/html"), max_bytes=16_000_000,
+                content_types=("text/plain", "text/html"), **limits,
             )
             text = response.content.decode("utf-8-sig", errors="replace")
-            series = self._parse_amfi_nav_report(text, history_mode=True)
+            owned = set(Investment.objects.exclude(amfi_scheme_code="").values_list("amfi_scheme_code", flat=True))
+            series = [row for row in self._parse_amfi_nav_report(text, history_mode=True)
+                      if row["scheme_code"] in owned or self._candidate_name(row["scheme_name"])]
         except Exception as exc:
             safe_error_details(exc, "AMFI NAV history could not be loaded.", logger_name=__name__)
             report = {
@@ -511,15 +540,16 @@ class PortfolioIntelligenceService:
                 source_url=source_url,
                 summary=f"Loaded official AMFI NAV history from {from_date.isoformat()} to {to_date.isoformat()} for short-horizon scoring.",
                 fetched_at=fetched_at,
-                ttl_seconds=AMFI_CACHE_TTL_SECONDS,
+                ttl_seconds=AMFI_HISTORY_TTL_SECONDS,
                 notes="Official AMFI history endpoint; Alfred uses the latest 60-day NAV window for momentum, drawdown, and volatility math.",
                 status="fresh" if series else "failed",
             ),
         }
-        cache.set(cache_key, report, AMFI_CACHE_TTL_SECONDS)
+        cache.set(cache_key, report, AMFI_HISTORY_TTL_SECONDS if series else AMFI_FAILURE_CACHE_TTL_SECONDS)
         return report
 
-    def _empty_amfi_history_report(self, *, days: int, summary: str) -> dict:
+    def _empty_amfi_history_report(self, *, days: int, summary: str,
+                                   notes="History fetch was skipped after an earlier AMFI dependency failed.") -> dict:
         to_date = timezone.localdate()
         from_date = to_date - timedelta(days=days)
         fetched_at = timezone.now()
@@ -531,7 +561,7 @@ class PortfolioIntelligenceService:
                 summary=summary,
                 fetched_at=fetched_at,
                 ttl_seconds=AMFI_FAILURE_CACHE_TTL_SECONDS,
-                notes="History fetch was skipped after an earlier AMFI dependency failed.",
+                notes=notes,
                 status="failed",
             ),
         }
@@ -540,11 +570,17 @@ class PortfolioIntelligenceService:
         current_category = ""
         current_house = ""
         rows: list[dict] = []
+        # AMFI reorders columns without notice (2026-11 added Plan and Option), so each file's header names them.
+        columns = dict(AMFI_HISTORY_COLUMNS if history_mode else AMFI_LATEST_COLUMNS)
         for raw_line in text.splitlines():
             line = raw_line.strip()
             if not line:
                 continue
             if line.startswith("Scheme Code;"):
+                names = [AMFI_HEADER_FIELDS.get(re.sub(r"\s+", "", part).casefold()) for part in line.split(";")]
+                found = {field: index for index, field in enumerate(names) if field}
+                if {"scheme_code", "scheme_name", "nav", "nav_date"} <= found.keys():
+                    columns = found
                 continue
             if ";" not in line:
                 if "Open Ended Schemes" in line or "Close Ended Schemes" in line:
@@ -553,32 +589,29 @@ class PortfolioIntelligenceService:
                     current_house = line
                 continue
             parts = [part.strip() for part in line.split(";")]
-            if not parts or not parts[0].isdigit():
+            if not parts[0].isdigit() or len(parts) <= max(columns.values()):
                 continue
-            if history_mode:
-                if len(parts) < 8:
-                    continue
-                scheme_name = parts[1]
-                nav_value = self._parse_nav(parts[4])
-                nav_date = self._parse_amfi_date(parts[7])
-            else:
-                if len(parts) < 6:
-                    continue
-                scheme_name = parts[3]
-                nav_value = self._parse_nav(parts[4])
-                nav_date = self._parse_amfi_date(parts[5])
+            nav_value = self._parse_nav(parts[columns["nav"]])
+            nav_date = self._parse_amfi_date(parts[columns["nav_date"]])
             if nav_value is None or nav_date is None or nav_date > timezone.localdate():
                 continue
+            scheme_name = parts[columns["scheme_name"]]
+            plan, option = (parts[columns[field]] if field in columns else "" for field in ("plan", "option"))
+            if plan and plan.split()[0].casefold() not in scheme_name.casefold():
+                # The latest file names only the scheme; the plan and option tell Direct Growth from IDCW or Regular.
+                scheme_name = " - ".join(part for part in (scheme_name, plan, option) if part)
+            isin = {field: "" if parts[columns[field]] == "-" else parts[columns[field]]
+                    for field in ("isin_growth", "isin_reinvestment") if field in columns}
             rows.append(
                 {
-                    "scheme_code": parts[0],
+                    "scheme_code": parts[columns["scheme_code"]],
                     "scheme_name": scheme_name,
                     "fund_house": current_house,
                     "category": current_category,
                     "nav": nav_value,
                     "nav_date": nav_date,
-                    "isin_growth": parts[2] if history_mode else parts[1],
-                    "isin_reinvestment": parts[3] if history_mode else parts[2],
+                    "isin_growth": isin.get("isin_growth", ""),
+                    "isin_reinvestment": isin.get("isin_reinvestment", ""),
                 }
             )
         return rows
@@ -605,7 +638,8 @@ class PortfolioIntelligenceService:
         ranked: list[dict] = []
         for scheme_code, latest in latest_by_code.items():
             series = sorted(history_by_code.get(scheme_code, []), key=lambda item: item["nav_date"])
-            identity = ("scheme_name", "isin_growth", "isin_reinvestment")
+            # The two AMFI files spell scheme names differently, so the official code and ISINs are the identity.
+            identity = ("isin_growth", "isin_reinvestment")
             if any(any(str(row.get(field, "")).casefold() != str(latest.get(field, "")).casefold() for field in identity)
                    or not latest["nav_date"] - timedelta(days=WATCHLIST_HISTORY_DAYS) <= row["nav_date"] <= latest["nav_date"] for row in series):
                 continue
@@ -910,12 +944,13 @@ class PortfolioIntelligenceService:
         family = self._watchlist_family(item.get("category", ""), item.get("scheme_name", ""))
         if not family:
             return False
-        scheme_name = str(item.get("scheme_name", "")).upper()
-        if any(token not in scheme_name for token in WATCHLIST_NAME_REQUIRED):
-            return False
-        if any(token in scheme_name for token in WATCHLIST_NAME_EXCLUSIONS):
-            return False
-        return True
+        return self._candidate_name(item.get("scheme_name", ""))
+
+    @staticmethod
+    def _candidate_name(scheme_name) -> bool:
+        scheme_name = str(scheme_name).upper()
+        return (all(token in scheme_name for token in WATCHLIST_NAME_REQUIRED)
+                and not any(token in scheme_name for token in WATCHLIST_NAME_EXCLUSIONS))
 
     def _history_proof_url(self) -> str:
         to_date = timezone.localdate()
@@ -1119,6 +1154,10 @@ class PortfolioIntelligenceService:
             if not normalized or len(normalized) < 6:
                 continue
             numeric_values = [item.replace(",", "") for item in re.findall(r"(?<![\w.])[-+]?\d[\d,]*(?:\.\d+)?(?![\w.])", normalized)]
+            # Titles, account lines, dates and column headings carry no amount; they are not holdings.
+            undated = re.sub(r"\b\d{1,4}[-/.]\d{1,2}[-/.]\d{1,4}\b", " ", normalized)
+            if len(re.findall(r"(?<![\w.])\d[\d,]*(?:\.\d+)?(?![\w.])", undated)) < 2 and not re.search(r"(?<![\w.])\d[\d,]*(?:,\d{3}|\.\d+)(?![\w.%])", undated):
+                continue
             asset_name = self._extract_asset_name(normalized)
             if not asset_name:
                 continue
@@ -1174,7 +1213,8 @@ class PortfolioIntelligenceService:
 
     def _extract_account_hint(self, text: str) -> str:
         # A label word is never the identifier, so "Demat Account: 1208..." does not stop at the word "Account".
-        match = re.search(r"\b(?:folio|account|demat|client)\b[ \t]*(?:no\.?|number|id)?[ \t]*[:#-]?[ \t]*((?!(?:account|folio|demat|client|statement|number|holdings?)\b)[A-Z0-9/-]{6,24})\b", text, re.IGNORECASE)
+        # "UCC" is Upstox's unique client code; Angel One prints "Client Code".
+        match = re.search(r"\b(?:folio|account|demat|client|ucc)\b[ \t]*(?:no\.?|number|id|code)?[ \t]*[:#-]?[ \t]*((?!(?:account|folio|demat|client|statement|number|holdings?)\b)[A-Z0-9/-]{6,24})\b", text, re.IGNORECASE)
         return (match.group(1) if match else "").strip()
 
     def _calculate_portfolio_risk_score(self, asset_breakdown: Dict, total_value: float) -> float:

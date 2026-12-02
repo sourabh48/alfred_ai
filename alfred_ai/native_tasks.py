@@ -9,9 +9,11 @@ from django.utils import timezone
 
 from alfred_ai.tasks import production_probe_task  # register the end-to-end probe
 from apps.expenses.tasks import retry_low_confidence_statement_uploads, retry_statement_upload_task
+from apps.investments.tasks import download_amfi_history  # noqa: F401  register the Investments page's background download
 from apps.integrations.tasks import (
     cleanup_verified_external_intelligence, refresh_verified_external_intelligence,
 )
+from alfred_ai.services.auto_backup import backup_now  # noqa: F401  register Settings' Back up now
 from apps.ml_engine.continual.tasks import run_global_training_cycle
 from apps.mobility.tasks import research_travel, resume_travel_research, cleanup_travel_request_history
 
@@ -88,11 +90,14 @@ def native_intelligence_refresh():
     return refresh_verified_external_intelligence(batch_size=75)
 
 
-@db_periodic_task(crontab(minute="30", hour="7,23"))
+@db_periodic_task(crontab(minute="0", hour="2,18"))  # UTC like the others: 23:30 and 07:30 in India (was 05:00 and 13:00)
 def native_fund_value_refresh():
     # AMFI publishes the day's NAVs late in the evening; the morning run catches a late file.
     from apps.investments.services.fund_prices import refresh_fund_values
-    return refresh_fund_values()
+    from apps.investments.services.portfolio_intelligence import WATCHLIST_HISTORY_DAYS, portfolio_intelligence_service
+    result = refresh_fund_values()
+    portfolio_intelligence_service.download_amfi_history_report(days=WATCHLIST_HISTORY_DAYS, background=True)  # a failure is kept as evidence
+    return result
 
 
 @db_periodic_task(crontab(minute="45", hour="*/4"))
@@ -139,7 +144,13 @@ def _retrieval_quality():
     return weekly_check() if settings.ALFRED_WEEKLY_QUALITY_CHECK and weekly_due() else {"status": "not_due"}
 
 
+def _cloud_backup():
+    from alfred_ai.services.auto_backup import run
+    return run()
+
+
 DAILY_JOBS = {
+    "cloud-backup": _cloud_backup,
     "budget-publication-check": _budget_publication_check,
     "intelligence-cleanup": lambda: cleanup_verified_external_intelligence(retention_days=90),
     "private-memory-cleanup": _private_memory_cleanup,
@@ -164,6 +175,11 @@ def _run_daily(name):
         return result
     finally:
         cache.delete(f"native:daily:{name}:running")
+
+
+@db_periodic_task(crontab(minute="15", hour="20"))  # about 01:45 in India; catch-up covers nights the PC was off
+def native_cloud_backup():
+    return _run_daily("cloud-backup")
 
 
 @db_periodic_task(crontab(minute="45", hour="1"))

@@ -16,10 +16,21 @@ from alfred_ai.services.upload_limits import document_source, upload_deadline
 from pypdf import PdfReader
 
 
+LABELS = {term.casefold(): term for term in (
+    "AWS", "SQL", "GCP", "ETL", "NLP", "LLM", "SEO", "SOAP", "JPA", "MySQL", "PostgreSQL", "MongoDB", "JavaScript",
+    "TypeScript", "FastAPI", "REST API", "CI/CD", "CI CD", "Power BI", "JUnit", "NumPy", "scikit-learn", "API Gateway",
+    "ServiceNow")}
+
+
+def skill_label(term: str) -> str:
+    """How a catalogue term is shown: "AWS", not "Aws". Matching always uses the casefolded term."""
+    return LABELS.get(term.casefold(), term.title())
+
+
 def extract_skill_terms(text, catalog):
     normalized = " ".join(text.casefold().split())
-    return [skill.title() for skill in sorted(catalog)
-            if re.search(r"(?<!\w)" + re.escape(skill) + r"(?!\w)", normalized)][:20]
+    return [skill_label(skill) for skill in sorted(catalog)  # a plural counts: "REST APIs" lists REST API
+            if re.search(r"(?<!\w)" + re.escape(skill) + r"s?(?!\w)", normalized)][:20]
 
 try:
     import pdfplumber
@@ -63,6 +74,54 @@ COMPANY_FIELD_RE = re.compile(
     r"\b(?:company|current company|employer|organization)\s*[:\-]\s*([A-Z][A-Z0-9&.,'() /-]{2,90})",
     re.IGNORECASE,
 )
+
+
+MONTHS = ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
+_MONTH = r"(?:(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s*|(\d{1,2})\s*/\s*)?((?:19|20)\d\d)"
+WORK_RANGE_RE = re.compile(_MONTH + r"\s*(?:-|–|—|to|till)+\s*(?:(present|current|now|till date|to date|date)|" + _MONTH + ")", re.IGNORECASE)
+STATED_YEARS_RE = re.compile(r"(\d+(?:\.\d+)?)\s*\+?\s*(?:years?|yrs?)\s+(?:of\s+)?(?:[a-z-]+\s+){0,3}?experience", re.IGNORECASE)
+SECTION_END_RE = re.compile(r"^(?:education|academic|skills|technical skills|projects|certifications?|achievements|awards|"
+                            r"languages|interests|hobbies|publications|personal|declaration|references)\b[^a-z]*$", re.IGNORECASE)
+
+
+def experience_from_cv(text: str, today) -> dict | None:
+    """Years worked, from the job dates in the CV's experience section, as of `today`; None when the CV has no such dates.
+
+    Overlapping jobs count once; months are counted inclusively, as LinkedIn does (Jun 2021 - Mar 2023 = 22 months).
+    """
+    # "ServicesJune 2022 - Present" (the owner's PDF runs the company into the dates).
+    lines = [line.strip() for line in re.sub(r"(?<=[a-z])(?=[A-Z])", " ", text or "").splitlines()]
+    start = next((at for at, line in enumerate(lines) if EXPERIENCE_HEADING_RE.match(line)), None)
+    if start is None:
+        return None  # dates elsewhere are usually education; unknown is not zero
+    section = []
+    for line in lines[start + 1:]:
+        if SECTION_END_RE.match(line):
+            break
+        section.append(line)
+    def index(name, number, year):
+        # shortcut: a year with no month counts from January, so "2019 - 2021" reads as 25 months; fine for a warning.
+        month = MONTHS.index(name.casefold()[:3]) + 1 if name else int(number) if number and 1 <= int(number) <= 12 else 1
+        return int(year) * 12 + month - 1
+
+    now = today.year * 12 + today.month - 1
+    months, periods = set(), []
+    joined = "\n".join(section)
+    for match in WORK_RANGE_RE.finditer(joined):
+        last = now if match.group(4) else index(*match.group(5, 6, 7))
+        span = range(index(*match.group(1, 2, 3)), min(last, now) + 1)
+        months.update(span)
+        # Shown so the owner can check the sum: the text before the dates on their line, else the line above.
+        row = joined.count("\n", 0, match.start())
+        where = joined[joined.rfind("\n", 0, match.start()) + 1:match.start()].strip(" -|,:–—")
+        where = re.sub(r"\b([A-Z]) (?=[a-z]{2,})", r"\1", where or (section[row - 1] if row else ""))  # "T ata" in the PDF
+        periods.append({"where": where[:80], "dates": " ".join(match.group(0).split()),
+                        "months": len(span)})
+    if not months:
+        return None
+    stated = [float(found.group(1)) for found in STATED_YEARS_RE.finditer(" ".join((text or "").split()))]
+    return {"years": round(len(months) / 12, 1), "months": len(months), "stated_years": max(stated) if stated else None,
+            "periods": periods}
 
 
 class _HTMLTextStripper(HTMLParser):

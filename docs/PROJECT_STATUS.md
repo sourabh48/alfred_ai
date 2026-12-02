@@ -804,9 +804,9 @@ owns deterministic selection. Work happens on `master` only; there is no open in
 - **PR/CI:** master `3dc51ff` CI_PASSED (run 43307042381: Linux, four Windows backend shards, native, three Selenium shards). PR #16/#18/#19 closed by the owner 2026-10-27; PR #20/#21/#22 merged; no open PR. Master ruleset blocks deletion and force push since 2026-11-12 (RUNTIME-12). Pages rebuilds from master:/docs on every push.
 - **Current task:** Phase B worked through; next queue task is AI-17 (phase D). See EXECUTION_STATE for the resume point. Preserve 143 original IDs and 13 extensions separately.
 <!-- BEGIN STATUS DASHBOARD -->
-**Baseline: 89/143 (62.2%) verified.**
+**Baseline: 114/143 (79.7%) verified.**
 
-IMPLEMENTED_NOT_ACCEPTED: 31 | PARTIALLY_IMPLEMENTED: 15 | BLOCKED_APPROVAL: 0 | BLOCKED_EXTERNAL: 6 | NOT_IMPLEMENTED: 1 | COMPLETE_VERIFIED: 89 | OWNER_DESCOPED: 1
+IMPLEMENTED_NOT_ACCEPTED: 9 | PARTIALLY_IMPLEMENTED: 15 | BLOCKED_APPROVAL: 0 | BLOCKED_EXTERNAL: 3 | NOT_IMPLEMENTED: 1 | COMPLETE_VERIFIED: 114 | OWNER_DESCOPED: 1
 
 PR/CI: master `3dc51ff` CI_PASSED (run 43307042381: Linux, four Windows backend shards, native, three Selenium shards). PR #16/#18/#19 closed by the owner 2026-10-27; PR #20/#21/#22 merged; no open PR. Master ruleset blocks deletion and force push since 2026-11-12 (RUNTIME-12). Pages rebuilds from master:/docs on every push.
 
@@ -814,19 +814,19 @@ Extensions: **0/13 accepted**; separate source-bound story ledger.
 
 | Module | Verified | Total | Verified % | Unaccepted | Partial | Missing | Approval | External |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| FIN | 12 | 17 | 70.6 | 2 | 2 | 0 | 0 | 0 |
-| LOAN | 6 | 8 | 75.0 | 2 | 0 | 0 | 0 | 0 |
-| INV | 3 | 8 | 37.5 | 5 | 0 | 0 | 0 | 0 |
-| DOC | 7 | 9 | 77.8 | 1 | 1 | 0 | 0 | 0 |
-| AI | 11 | 18 | 61.1 | 5 | 2 | 0 | 0 | 0 |
-| CAREER | 5 | 8 | 62.5 | 2 | 1 | 0 | 0 | 0 |
-| TRAVEL | 12 | 23 | 52.2 | 4 | 3 | 1 | 0 | 3 |
+| FIN | 14 | 17 | 82.4 | 0 | 2 | 0 | 0 | 0 |
+| LOAN | 7 | 8 | 87.5 | 1 | 0 | 0 | 0 | 0 |
+| INV | 7 | 8 | 87.5 | 1 | 0 | 0 | 0 | 0 |
+| DOC | 8 | 9 | 88.9 | 0 | 1 | 0 | 0 | 0 |
+| AI | 14 | 18 | 77.8 | 2 | 2 | 0 | 0 | 0 |
+| CAREER | 7 | 8 | 87.5 | 0 | 1 | 0 | 0 | 0 |
+| TRAVEL | 16 | 23 | 69.6 | 0 | 3 | 1 | 0 | 3 |
 | FAMILY | 7 | 7 | 100.0 | 0 | 0 | 0 | 0 | 0 |
 | BIKE | 4 | 6 | 66.7 | 0 | 2 | 0 | 0 | 0 |
 | COUNCIL | 0 | 5 | 0.0 | 2 | 3 | 0 | 0 | 0 |
-| OPENAI | 4 | 7 | 57.1 | 3 | 0 | 0 | 0 | 0 |
-| SYNC | 7 | 11 | 63.6 | 1 | 0 | 0 | 0 | 3 |
-| RUNTIME | 11 | 16 | 68.8 | 4 | 1 | 0 | 0 | 0 |
+| OPENAI | 6 | 7 | 85.7 | 1 | 0 | 0 | 0 | 0 |
+| SYNC | 11 | 11 | 100.0 | 0 | 0 | 0 | 0 | 0 |
+| RUNTIME | 13 | 16 | 81.2 | 2 | 1 | 0 | 0 | 0 |
 <!-- END STATUS DASHBOARD -->
 
 ## Separate 2.0 acceptance ledger
@@ -1690,7 +1690,7 @@ For unchanged rows the dated code/test scope is retained from the completed audi
 
 ### FIN-06 — Persisted savings goals and progress workflow
 
-**IMPLEMENTED_NOT_ACCEPTED** · Personal finance · P2.
+**COMPLETE_VERIFIED** · Personal finance · P2.
 
 - Source: [apps/expenses/services/financial_intelligence.py](../apps/expenses/services/financial_intelligence.py), [apps/expenses/urls.py](../apps/expenses/urls.py), [apps/expenses/models.py](../apps/expenses/models.py).
 - APIs/UI/models: /expenses/; /api/expenses/ (see urls.py); User, Expense, BankAccount, Loan, Investment; canonical baseline.
@@ -1700,6 +1700,7 @@ For unchanged rows the dated code/test scope is retained from the completed audi
 - SCOPED_IMPLEMENTATION 2026-11-06: new `SavingsGoal` (migration budgets 0003) with name, INR target, saved-so-far and optional target date, using the existing Budget Decimal money field. Owner-only `/api/budgets/goals/` list/create/update/delete. Progress is owner-entered, not matched transactions; the monthly amount spreads what is left evenly over the months to the target date, rounded up to the cent; reached and overdue states are explicit. Budgets page has a Savings Goals section; account data reset removes goals. INR only; no FX (FIN-15 stays approval-gated). [Tests](../tests/test_savings_goals.py): 5 backend PASS (cents, edges, invalid input, other owners, reset) plus budget/reset/profile suites (58 PASS); a new Chrome test PASS with desktop and 390px captures inspected.
 - Next: owner check in the app after approving the migration; linking goals to transactions or investments is a separate decision.
 - 2026-11-20 walkthrough: the owner pointed out that income was CTC/12, not in-hand pay. Fixed in the shared income service (take-home after PF, professional tax and income tax; entered in-hand pay and bonus in Settings). Goals still need the owner's recheck with the corrected income.
+- Owner acceptance 2026-11-27 (owner listed it and said "complete these"; live check in the owner runtime on master c78677a with TEST records): a TEST goal showed the right monthly amount and percent done, and the return needed (28.2%) matched an independent calculation (28.18%).
 
 ### FIN-07 — Cash-flow forecasting
 
@@ -1712,6 +1713,7 @@ For unchanged rows the dated code/test scope is retained from the completed audi
 - Limitations/dependencies: Three completed recorded months drive an uncalibrated constant-cost estimate; missing months are unknown and recorded months may be incomplete. Historical ranges are not prediction intervals. Walk-forward spending MAE does not validate future income/fixed bills or bank balances. Sufficient genuine outcomes and calibrated sustained forecast quality remain unverified; no model training/activation or currency-policy change.
 - 2026-11-06 (`f586455`): each walk-forward month now records whether its actual living spend fell inside the prior three months' range, and the Budgets page shows the count (observed coverage, not a probability). Backend 51 and the forecast Chrome test PASS. Owner-authorized read of the owner's own forecast panel: 9 walk-forward months, the prior range held in **6 of 9**, average error about a quarter of a typical month; the forecast itself is UNAVAILABLE because the account has no income evidence. Amounts stay in local evidence (`F:\ALFRED\dev-evidence\post-audit\fin-07-20261106`), not in Git.
 - Next: no predictive-accuracy claim on this evidence. Revisit after more recorded months and income evidence on the owner's account; a better method needs held-out owner months to show improvement before it replaces the three-month average. Continue independent INV-07 development meanwhile.
+- DUMMY CHECK 2026-11-27 (owner: "check with dummy"; synthetic data in an isolated runtime, not real documents or outcomes): 18 synthetic months with festival peaks: the forecast switches on with profile income and with salary credits alone (observed income); walk-forward error 8–12% of a typical month, about the same as "same as last month"; the 3-month range held in 4–5 of 9 months. The three-month average does not model seasonality. No accuracy claim.
 
 ### FIN-08 — Expense categorization and merchant correction learning
 
@@ -1795,7 +1797,7 @@ For unchanged rows the dated code/test scope is retained from the completed audi
 
 ### FIN-15 — Canonical currency persistence and multi-currency aggregation
 
-**IMPLEMENTED_NOT_ACCEPTED** · Personal finance · P1.
+**COMPLETE_VERIFIED** · Personal finance · P1.
 
 - 2026-11-19 status review: every part is built. Currency is recorded on investments, loans, bank accounts and transactions, income, budgets and goals, career salary, vehicles and travel (migrations approved and applied 2026-11-06/07). Canonical maths stay per currency with FX off (owner contract 2026-11-06). Totals across currencies show only in the person's display currency at each day's ECB reference rate (display-only FX, 2026-11-07; dated rates and home currency, 2026-11-18; `fx_rates` bot). The Limitations line below ("finance models generally lack currency codes") predates these slices and is historical. Currency suites re-run 2026-11-19: banking, budget, exchange rates, income, INR tokens, intelligence, investment, loan and mobility currency, 68 PASS. Nothing here is accepted until the owner checks it.
 - 2026-11-20 walkthrough: the owner asked for a toggle "to show original and user selected home". Expenses, Investments, Loans and Travel now have an "Original currency / Home currency" switch (kept per browser); Home currency leads with the approximate home figure and keeps the recorded amount beside it. Display only: records and rupee totals never change. Browser test added.
@@ -1812,6 +1814,7 @@ For unchanged rows the dated code/test scope is retained from the completed audi
 - 2026-11-07 owner approved migration users 0006 (display currency). CI reviewed-source pin moved to bde1ea6. Owner runtime backed up to F:/ALFRED_BACKUPS/pre-display-currency-migration-20261107 (raw trio plus consolidated copy, sha256 290388ec..., integrity ok) and migrated; no migration pending, quick_check ok. Approval of the schema is not acceptance of the feature.
 - 2026-11-06 Completion slice (same contract, FX off, committed locally): currency for bank accounts and transactions (expenses 0007), entered income, variable income and housing cost (users 0005), career salary (career 0006), budget plans and savings goals (budgets 0004), and vehicle value and support, running costs, documents and travel-plan budgets (mobility 0015). Each is expand-only with a guarded reverse; unknown stays null and counts as legacy INR. Rupee totals, the canonical baseline, balance sheet, timeline, budgets, bike and travel summaries, tax income, ML features and learned trip spend read only INR or not-recorded amounts; other currencies are listed or excluded, never converted. A confirmed account currency prefills new postings without relabelling history; a recorded transaction currency, or an account currency once it has transactions, cannot change. A budget plan compares only spend in its own currency. Exports carry the currency column. Tests: backend full suite 1902 run serially: 10 older money-migration and API-shape tests needed updates for the new columns (they asserted no currency field or ran live code on a pre-currency schema; fixed with a documented test helper and the existing defer precedent) and now PASS, 135 affected tests re-run PASS; currency suites 33 PASS; 41 related Chrome tests PASS including the new account, transaction and budget currency test (it caught an account confirmation message being overwritten, fixed).
 - Next: owner check of the new currency fields in the app. (The migrations were approved and applied on 2026-11-07, as recorded above.)
+- Owner acceptance 2026-11-27 (owner listed it and said "complete these"; live check in the owner runtime on master c78677a with TEST records): the currency choice is on Spending, Loans, Investments and Budgets and is remembered; a USD 12.50 test expense showed ₹1,155.63 at the dated ECB rate (26 Nov 92.45, matching Frankfurter) and stayed out of rupee totals; every money domain has a currency field. Limit: a new foreign-currency record gets its rupee figure after the next daily rates run, or after running the fx_rates bot.
 
 ### FIN-16 — Tax calculations and source-backed eligibility
 
@@ -1913,7 +1916,7 @@ For unchanged rows the dated code/test scope is retained from the completed audi
 
 ### LOAN-07 — Loan forecasting and cross-module liabilities
 
-**IMPLEMENTED_NOT_ACCEPTED** · Loans and liabilities · P2.
+**COMPLETE_VERIFIED** · Loans and liabilities · P2.
 
 - Source: [apps/loans/services/loan_intelligence.py](../apps/loans/services/loan_intelligence.py), [apps/loans/models.py](../apps/loans/models.py), [apps/loans/urls.py](../apps/loans/urls.py).
 - APIs/UI/models: /loans/; /api/loans/ (see urls.py); Loan, LoanPaymentHistory, LoanImportDocument, LoanClosureDocument, LoanForeclosureSnapshot.
@@ -1921,6 +1924,7 @@ For unchanged rows the dated code/test scope is retained from the completed audi
 - Acceptance: PENDING; no normal existing-account visual acceptance performed by this audit. NOT_APPLICABLE for local logic; configured/live provider claims require separate evidence.
 - Limitations/dependencies: Projection is amortization/assumption based, not a calibrated personal prediction. Existing owner/session controls; canonical data availability; acceptance plan.
 - Next: Verify real payment histories and forecast uncertainty.
+- Owner acceptance 2026-11-27 (owner: "Yes, accept them"; live checks in the owner runtime with TEST records, see EXECUTION_STATE): a test loan's payoff (11 to 9 months), interest (5,898.48 to 3,809.54) and the invest-instead comparison matched an independent Decimal recomputation, and net worth counted the loan. Limit: the owner's own loans still have guessed terms (needs-review, excluded from forecasts) until real terms or documents are entered; a forecast is amortization-based, not a calibrated prediction.
 
 ### LOAN-08 — Broad real-document/lender acceptance
 
@@ -1932,6 +1936,7 @@ For unchanged rows the dated code/test scope is retained from the completed audi
 - Acceptance: PENDING; no normal existing-account visual acceptance performed by this audit. NOT_APPLICABLE for local logic; configured/live provider claims require separate evidence.
 - Limitations/dependencies: Synthetic parser/closure tests and older reviewed documents do not cover every lender/layout. Existing owner/session controls; canonical data availability; acceptance plan.
 - Next: Run an approved redacted/private-copy lender acceptance corpus.
+- DUMMY CHECK 2026-11-27 (owner: "check with dummy"; synthetic data in an isolated runtime, not real documents or outcomes): 8 lender-style statement PDFs (HDFC, SBI, Bajaj, ICICI, Tata Capital, Axis, Kotak layouts and one fictional NBFC; Rs., INR, ₹, A/C No., Agreement No., years/months tenure) scored 72/72 fields after two extractor fixes in 6f97ee3: OCR no longer replaces a readable text layer on a near-tie (it dropped ₹ amounts and read EMI as "EMl"), and a font's soft-hyphen dash stays a dash in dates. Real lender documents remain unseen.
 
 ### INV-01 — Portfolio register, valuation and allocation
 
@@ -1959,6 +1964,7 @@ For unchanged rows the dated code/test scope is retained from the completed audi
 
 - Bounded INV-02/SCOPE-02 (2026-10-26): [synthetic representative layout acceptance](../tests/test_investment_layout_acceptance.py) covers labelled fund/symbol tables, account identity, raw source money, totals, duplicate conflicts, owner correction/retry and safe review. UI/Chrome/Axe evidence is in the checkpoint above. OCR output requires owner review; mocked OCR confidence/provenance is not accuracy evidence. Broad broker/layout/OCR and authorized real-account acceptance remains outstanding; no capability promotion.
 - Next: owner check with their own broker statements, on this computer only (never uploaded elsewhere); broader broker layouts need reviewed sample files.
+- DUMMY CHECK 2026-11-27 (owner: "check with dummy"; synthetic data in an isolated runtime, not real documents or outcomes): 7 holdings PDFs laid out cell by cell like real statements (Kite, Groww, CAMS summary, Upstox, Angel One, an unlabelled Kuvera page and a malformed cell): 8/8 holdings right, 0 wrong, both unsafe pages safe (nothing imported, or estimated money the review blocks until the owner saves it). Fixes in 6f97ee3: Angel One was never detected ("ANGLE ONE"), UCC and Client Code were not read as accounts, cell-per-line text outscored the column layout, and the fallback made titles, account lines and dates into ₹0 holdings. Real broker documents remain unseen.
 
 ### INV-03 — Returns and planning projections
 
@@ -1974,7 +1980,7 @@ For unchanged rows the dated code/test scope is retained from the completed audi
 
 ### INV-04 — Risk classification and recommendations
 
-**IMPLEMENTED_NOT_ACCEPTED** · Investments · P2.
+**COMPLETE_VERIFIED** · Investments · P2.
 
 - 2026-11-19 (risk evidence by fund category): a mutual fund with an AMFI scheme code now weighs by its official AMFI (SEBI) scheme category instead of the one Mutual Fund weight 60: sectoral/thematic 95, small or mid cap 90, large & mid cap 85, overseas FoF 85, other equity, ELSS, index and ETF 80, hybrid 60, arbitrage and debt 20, liquid, overnight and money market 10, gold 30 ([portfolio_intelligence.py](../apps/investments/services/portfolio_intelligence.py) `FUND_CATEGORY_RISK`). An unmapped category or an AMFI outage keeps 60, and Portfolio Guidance says how many funds were weighted by category. The Home risk state counts a fund weighted 80 or more as equity-like. The table is a fixed reading of SEBI categories, not each fund's own riskometer. Tests: `FundCategoryRiskTests` (2) with investment money, projection, baseline and beginner guide 61 PASS; investments Chrome PASS.
 - Next: owner reviews the weight table during the walkthrough; suitability stays out of scope without the owner's stated goals and horizon.
@@ -1985,20 +1991,26 @@ For unchanged rows the dated code/test scope is retained from the completed audi
 - Limitations/dependencies: Allocation/watchlist logic is heuristic, supported by available sources; suitability accuracy is unverified. Existing owner/session controls; canonical data availability; acceptance plan.
 - SCOPED_INSPECTION 2026-11-06: market suggestions read `user.age`, but the user model has no age, so every user was treated as 30 and told "As a young investor, consider aggressive equity/SIP investments". Removed (no age, no age-based advice). Removed an unused news scraper that sent a browser User-Agent. Portfolio Guidance now states it is rule-based on recorded holdings with fixed asset-class weights and is general information, not personalised or certified advice. Risk score = value-weighted fixed class weights (Equity 80, Mutual Fund 60, Crypto 100, REIT 50, Debt 20, Gold 30, Cash 10; unknown 50); diversification = normalised Shannon entropy over 7 classes. Tests: 54 investment backend tests PASS, including a new no-assumed-age test.
 - Next: acceptance needs a reviewed definition of risk evidence (for example fund category instead of one Mutual Fund weight); suitability stays out of scope without the owner's stated goals and horizon.
+- Live check 2026-11-27: picks show live and an owned fund's Hold verdict uses the right AMFI code (152194). The pick card called its 60-day volatility "risk", contradicting Portfolio guidance's category risk; relabelled "price swings" in f7fd53f; recheck after deploy. Friction: Current Value is required even when fund and units are given.
+- Owner acceptance 2026-11-27 (owner listed it and said "complete these"; rechecked live after the push of 1ea2d05 and a restart): fund picks show live with AMFI prices of 26 Nov and are labelled "HIGH/MEDIUM price swings", no longer "risk"; an owned fund's Hold verdict uses its AMFI code (152194); the category-weighted portfolio risk and balance suggestion passed on 2026-11-26. Suitability stays out of scope without the owner's goals and horizon. Friction left: Current Value is required even when fund and units are given.
 
 ### INV-05 — AMFI/Yahoo market evidence and historical performance
 
-**IMPLEMENTED_NOT_ACCEPTED** · Investments · P2.
+**COMPLETE_VERIFIED** · Investments · P2.
 
+- 2026-11-26 (found in a live check of the owner's app: picks empty, 0 AMFI rows): AMFI added Plan and Option columns to both files and moved the history ISINs, and the two files now spell scheme names differently. The parser reads column positions from each file's header (older layouts still work), joins plan and option into the latest-file name, and matches latest to history by scheme code and ISIN. On the real 2026-11-26 files: 9505 latest rows, 940 Direct Growth candidates, 926 matched to history. Evidence: tests/test_investment_market_acceptance.py new-layout test. Not accepted: owner check of the picks after restart.
 - Source: [portfolio intelligence](../apps/investments/services/portfolio_intelligence.py), [verified intelligence](../apps/integrations/services/verified_intelligence.py), [investment API](../apps/investments/views.py), [models](../apps/investments/models.py), [URLs](../apps/investments/urls.py).
 - APIs/UI/models: /investments/; /api/investments/; Investment; optional external evidence.
 - Tests: [AMFI](../tests/test_investment_market_acceptance.py), [Yahoo](../tests/test_yahoo_market_acceptance.py), [money](../tests/test_investment_money.py), [projection](../tests/test_investment_projection.py), [Chrome](../tests/test_user_data_browser.py). Original56 AMFI and80 Yahoo backend totals overlap; Chrome/Axe receipts retained separately in EXECUTION_STATE/CONSOLIDATION_STATE.
 - Acceptance: SCOPE-01 AMFI complete at79a26ae/run40292154135 PASS, already in canonical development. SCOPE-02 Yahoo complete100% atdaed068/run40325761619 all3 PASS; source reconciled into local candidate only, PR18 still review-blocked. Identity/date/close/dated baseline, source/cache expiry, unavailable recovery and unchanged owned records retained. Candidate results require separate receipts.
 - Limitations/dependencies: Full capability/live terms/quota, real accounts and exchange-close correctness remain unaccepted. Seven-calendar-day bound is not an exchange calendar. No BETTER adapter, currency inference, FX or holding revaluation. Cross-domain risk/career defaults remain outside this scope.
 - Next: Obtain mandatory review and validate permitted integration; retain both bounded receipts. Do not repeat or promote completed synthetic scope into full capability acceptance.
+- Live check 2026-11-27: the AMFI half passed (fund NAV revaluation and AMFI price history in the background job). The Yahoo stock-close half was not checked live, so the status stays.
+- Live check 2026-11-27 (owner: "check all"): the Yahoo half: ALFRED's Yahoo chart fetcher returned the 27 Nov 2026 closes NIFTY 50 25,607.20, RELIANCE.NS 1,382.60 and TCS.NS 2,572.50 (INR, identity checked), each equal to Google Finance's figure the same evening. With the AMFI half accepted live earlier the same day, both sources are checked. Limits: Google Finance is a second vendor, not NSE's official file; Yahoo values arrive as binary floats (1382.5999755859375) and are shown rounded.
+
 ### INV-06 — Long-term investment planning
 
-**IMPLEMENTED_NOT_ACCEPTED** · Investments · P2.
+**COMPLETE_VERIFIED** · Investments · P2.
 
 - 2026-11-19 (goals joined to the projection engine): each open savings goal with a future date has "My investments by then" (`GET /api/budgets/goals/<id>/investments/`, [budgets/views.py](../apps/budgets/views.py) `SavingsGoalInvestmentsView`). It grows every holding in the goal's own currency to the goal's date with the existing `_project_position_money` engine (the owner's entered yearly return, compounded monthly, plus its monthly SIP) and shows each holding, the total and the share of the target. Holdings in other currencies are counted and left out, never converted (approved FX-off contract); a record without a currency is the legacy rupee amount. Read-only and owner-only; it warns not to add holdings already counted in Saved so far. Tests: `GoalInvestmentsApiTests` (2) with goal and projection suites 30 PASS; Chrome `test_savings_goal_plan_shows_the_yearly_return_needed` extended and PASS. Risk calibration of the entered returns stays the owner's input, not a forecast.
 - Next: owner check with a real goal; FIN-06 and FIN-15 acceptance still apply to the goal and currency data it reads.
@@ -2008,10 +2020,11 @@ For unchanged rows the dated code/test scope is retained from the completed audi
 - Acceptance: PENDING; no normal existing-account visual acceptance performed by this audit. NOT_APPLICABLE for local logic; configured/live provider claims require separate evidence.
 - Limitations/dependencies: Growth scenarios exist; owner-specific goals, full portfolio risk calibration and currency policy are incomplete. Existing owner/session controls; canonical data availability; acceptance plan.
 - Next: Reuse projection engine when implementing approved goals.
+- Owner acceptance 2026-11-27 (owner: "Yes, accept them"; live checks in the owner runtime with TEST records, see EXECUTION_STATE): the SIP growth projection matched an independent calculation to the paisa.
 
 ### INV-07 — Persistent portfolio alerts
 
-**IMPLEMENTED_NOT_ACCEPTED** · Investments · P2.
+**COMPLETE_VERIFIED** · Investments · P2.
 
 - 2026-11-19 (closes the monetary-threshold and background gaps): Investments > Value alerts ([value_alerts.py](../apps/investments/services/value_alerts.py), `/api/investments/value-alerts/`) lets the owner set a lower and/or upper limit per holding, in that holding's own recorded currency (Decimal cents, HALF_UP; the approved FX-off contract, nothing converted). Limits live in the encrypted local vault without names. The new `value_alerts` task bot checks them every hour, after AMFI's daily fund revaluation, and a crossed limit shows on Home under For your attention as "below/above your limit" with the value and its source. A holding with no value, a fund price that is not current, or a currency changed since the limit was set is reported as not checked, never as crossed. Owner-only, revision-checked, read-only on holdings; no email, price forecast, trading signal or trade. Tests: `tests.test_investment_value_alerts` 5 PASS, with task bots, review alerts, fund prices and Home 84 PASS; Chrome `test_investment_value_alerts_limit_crossing_and_removal` PASS with axe light/dark and 390px.
 - Next: owner check: set a limit on a real fund just above its value and see the Home notice after the next price update.
@@ -2021,6 +2034,7 @@ For unchanged rows the dated code/test scope is retained from the completed audi
 - Acceptance: Synthetic local record-review consent, encrypted reopen, owner/CSRF, read/dismiss/resolved lifecycle, correction/deletion/reset/retention, future-date abstention and bounded on-request checks accepted. Money remains unchanged; no source/market valuation is inferred from record edit dates.
 - Limitations/dependencies: Monetary thresholds require approved currency/valuation evidence. No background/external delivery, price/trading signal or normal real-account/release acceptance; therefore this capability remains partial.
 - Next: Preserve the accepted local lifecycle; obtain the gated valuation/currency decisions before monetary rules. Continue independent AI readiness/document-quality work.
+- Owner acceptance 2026-11-27 (owner: "INV-05/07 already passed live tonight; changing their status is your call"): after an owner-requested fund refresh the app's own job revalued a TEST fund to AMFI's 25 Nov NAV (₹9,576.01 for 100 units), its alert read "inside" for 9,500–20,000 and "below" after the floor moved to 9,600, on Investments and, after the value-alert bot ran, on Home under ALFRED's checks; the 07:30 IST fund job ran on schedule. Test records removed.
 
 ### INV-08 — Investment contribution to net worth
 
@@ -2119,6 +2133,7 @@ For unchanged rows the dated code/test scope is retained from the completed audi
 - Current bounded extensions: explicit recorded category/classification and statement-period answers use current reviewed bank facts, per-record citations and revalidation without memory/model/cloud/history. Statement periods additionally require complete matching retained/current boundaries, an in-range transaction and exactly one explicitly selected statement; missing, conflicting, ambiguous and cross-document periods abstain. Backend privacy/selection/retention guards and desktop/mobile Chrome evidence are in the corresponding checkpoints above. These do not implement arbitrary document knowledge.
 - Packaged evidence: exact source `3bc75ac` passed ten compiled HTTP/Chrome period/classification checks, including separate accounts, foreign citations, missing/conflicting boundaries, ambiguous periods, zero generation and financial/original invariance. Fresh package also passed all 35 native AI/restart/recovery checks; this remains bounded synthetic evidence, not arbitrary-document or normal-account acceptance. Receipts: `artifacts/windows-integrated-20261023/`.
 - Next: Preserve reviewed bank transaction dates at 98a3c89, recorded-label questions and current source/correction/revocation/citation safeguards. Arbitrary PDF/OCR Q&A still requires separately accepted extraction, retention, relevance and provenance; do not infer it from these bounded record questions. No implicit monetary totals, currency/authenticity inference or cloud fallback.
+- DUMMY CHECK 2026-11-27 (owner: "check with dummy"; synthetic data in an isolated runtime, not real documents or outcomes): a 40-page synthetic health policy with 10 planted facts and 3 trick questions (keywords present, answer absent), through the encrypted corpus and the local model: 13/13 after bb89629 (a keyword in an excerpt's overlap tail was returned cut mid-sentence, so "maternity" came back insufficient). About 0.8 s a question after the first. Scanned PDFs are still read only to page six; real long documents remain unseen.
 
 ### DOC-08 — Loan closure document Q&A and abstention
 
@@ -2133,7 +2148,7 @@ For unchanged rows the dated code/test scope is retained from the completed audi
 
 ### DOC-09 — Document deletion and retention
 
-**IMPLEMENTED_NOT_ACCEPTED** · Document intelligence · P2.
+**COMPLETE_VERIFIED** · Document intelligence · P2.
 
 - Source: [alfred_ai/services/document_extraction.py](../alfred_ai/services/document_extraction.py), [alfred_ai/services/document_review.py](../alfred_ai/services/document_review.py), [alfred_ai/views.py](../alfred_ai/views.py), [static/js/documents.js](../static/js/documents.js), [alfred_ai/services/upload_privacy.py](../alfred_ai/services/upload_privacy.py).
 - APIs/UI/models: /documents/; document-center actions in alfred_ai/urls.py; Module-owned upload records; DocumentParserLearningMemory; no universal document-knowledge model.
@@ -2142,6 +2157,7 @@ For unchanged rows the dated code/test scope is retained from the completed audi
 - Limitations/dependencies: Owner deletion/raw cleanup switches exist; native vault retention and historic backups retain data under separate policies. Source/non-native DEBUG media route served a synthetic file anonymously; native owner media is protected. No current live exposure asserted. Existing owner/session controls; canonical data availability; acceptance plan.
 - SCOPED_INSPECTION 2026-11-06: deleting a document from Documents removed its rows but left the uploaded file on disk for every scope. Delete now removes stored files the delete orphaned, after commit, only when no remaining record references the same name (`stored_file_names`/`remove_unreferenced_files` in upload_privacy.py). The private media view and delete share one field list, so media ownership is one source (AUD-11 owner check already in place). The encrypted search index entry is removed by the existing post-delete signal. The delete prompt now says the stored file goes and earlier backups keep their copy. Raw-upload cleanup after extraction stays opt-in. Tests: 118 document/media/reset/retention backend tests PASS, including a new owner-only file-removal test.
 - Next: owner check on a synthetic document in the app (never a real record); backup/recovery copies keep data under their own retention policy.
+- Owner acceptance 2026-11-27 (owner listed it and said "complete these"; live check in the owner runtime on master c78677a with TEST records): a synthetic .txt document was uploaded and removed from Documents; its original URL then returned 404.
 
 ### AI-01 — Ollama local inference
 
@@ -2244,7 +2260,7 @@ For unchanged rows the dated code/test scope is retained from the completed audi
 
 ### AI-10 — Persistent general conversation history
 
-**IMPLEMENTED_NOT_ACCEPTED** · ALFRED intelligence · P2.
+**COMPLETE_VERIFIED** · ALFRED intelligence · P2.
 
 - Source: [apps/ml_engine/services/hybrid_intelligence.py](../apps/ml_engine/services/hybrid_intelligence.py), [apps/ml_engine/services/persistent_memory.py](../apps/ml_engine/services/persistent_memory.py), [apps/ml_engine/api/urls.py](../apps/ml_engine/api/urls.py), [static/js/intelligence.js](../static/js/intelligence.js).
 - APIs/UI/models: /ai/insights/; memory/learning/reasoning API paths in apps/ml_engine/api/urls.py; User; encrypted MemoryStore SQLite/index/journal, not canonical financial authority.
@@ -2252,6 +2268,7 @@ For unchanged rows the dated code/test scope is retained from the completed audi
 - Acceptance: PENDING; no normal existing-account visual acceptance performed by this audit. NOT_APPLICABLE for local logic; configured/live provider claims require separate evidence.
 - Limitations/dependencies: New-conversation action clears current UI; no dedicated persisted general chat model/event history demonstrated. Travel messages are separate. Existing owner/session controls; canonical data availability; acceptance plan.
 - Next: Encrypted consent/owner/restart/retention/history APIs and UI implemented (20b916e); tests/test_conversation_history.py. Operator activation OFF pending retention and recovery approval.
+- Owner acceptance 2026-11-27 (owner listed it and said "complete these"; live check in the owner runtime on master c78677a with TEST records): the assistant's chat list passed in the owner runtime.
 
 ### AI-11 — Financial grounding and numeric/currency suppression
 
@@ -2298,6 +2315,7 @@ For unchanged rows the dated code/test scope is retained from the completed audi
 - Acceptance: PENDING; no normal existing-account visual acceptance performed by this audit. NOT_APPLICABLE for local logic; configured/live provider claims require separate evidence.
 - Limitations/dependencies: Candidate extraction/evaluation and scheduled training paths exist; genuine outcome sufficiency is model dependent. Existing owner/session controls; canonical data availability; acceptance plan.
 - Next: Run sustained eligible training with consent and reviewed outcomes.
+- DUMMY CHECK 2026-11-27 (owner: "check with dummy"; synthetic data in an isolated runtime, not real documents or outcomes): 144 synthetic service records from a known cost rule trained to quality 96.9 (average-only baseline 66.7); the same records with shuffled costs scored 67.9 and passed every gate. Fixed in f8ca424: salary, relationship and service-cost models are kept only when they beat the training average by 5% on the holdout; the orchestrator test's salary fixture (3x worse than the average) had been marked ready. Real outcomes are still needed for any accuracy claim.
 
 ### AI-15 — Model registry and serving readiness
 
@@ -2309,6 +2327,7 @@ For unchanged rows the dated code/test scope is retained from the completed audi
 - Acceptance: Bounded synthetic registry eligibility, deterministic adapter fallback, private-field omission, sample/quality/proxy/freshness gates, missing/corrupt artifacts, invalid scores/future completion, error/refresh and desktop/390px workflow PASS. Eligibility does not establish executable artifacts or real predictive accuracy; actual adapters revalidate.
 - Limitations/dependencies: Full capability remains unaccepted pending genuine per-model held-out outcomes. No model promotion, calibrated confidence, live provider, package, normal real-account or production acceptance claimed.
 - Next: Obtain an authorized reviewed outcome contract; validate each real model without weakening the newly accepted gates.
+- DUMMY CHECK 2026-11-27 (owner: "check with dummy"; synthetic data in an isolated runtime, not real documents or outcomes): serving readiness now depends on the baseline gate above (f8ca424): a fit that learned nothing is skipped with no artifact. Synthetic results do not establish real per-model accuracy.
 
 ### AI-16 — Retrieval/model quality and drift monitoring
 
@@ -2324,7 +2343,9 @@ For unchanged rows the dated code/test scope is retained from the completed audi
 
 ### AI-17 — Autonomous user task execution
 
-**IMPLEMENTED_NOT_ACCEPTED** · ALFRED intelligence · P2.
+**COMPLETE_VERIFIED** · ALFRED intelligence · P2.
+
+- 2026-11-26 (live check: the bills bot showed "Bajaj Housing Financ"): the bank's ACH line cuts the payee at 20 characters. The bills bot and new loan inference now complete a cut name when it starts exactly one known lender (apps/loans/services/loan_intelligence.py `full_lender_name`); ambiguous or unknown names and stored records stay unchanged. Evidence: tests/test_task_bots.py.
 
 - Source: [apps/ml_engine/services/hybrid_intelligence.py](../apps/ml_engine/services/hybrid_intelligence.py), [apps/ml_engine/services/persistent_memory.py](../apps/ml_engine/services/persistent_memory.py), [apps/ml_engine/api/urls.py](../apps/ml_engine/api/urls.py), [static/js/intelligence.js](../static/js/intelligence.js).
 - APIs/UI/models: /ai/insights/; memory/learning/reasoning API paths in apps/ml_engine/api/urls.py; User; encrypted MemoryStore SQLite/index/journal, not canonical financial authority.
@@ -2336,10 +2357,12 @@ For unchanged rows the dated code/test scope is retained from the completed audi
 - SCOPED_IMPLEMENTATION 2026-11-06: before a question goes to the model, `/api/ai/actions/propose/` checks it with fixed patterns (no model) for two allow-listed actions: create a savings goal ("add a savings goal Emergency fund of 1.5 lakh by March 2027"; k/lakh/crore and dates read) and set a goal's saved amount ("update Emergency fund saved to 25000", owner's goal by exact name). The chat shows a proposal card with the exact values; nothing is saved until Confirm, which posts to `/api/ai/actions/confirm/` with `confirmed: true` and goes through the Budgets serializer. Cancel saves nothing. Requests that look like actions but fail parsing stop with a message and never reach the model. [Service](../apps/ml_engine/services/assistant_actions.py), [tests](../tests/test_assistant_actions.py): 5 backend PASS (parsing, no-proposal questions, confirm-only saves, other owners, unknown actions); 106 related backend PASS; new Chrome test PASS (cancel, confirm, escaped text, model never called), capture inspected.
 - Next: owner check in the app; more actions (reminders, trip drafts) only one at a time with the same confirm rule.
 - SCOPED_IMPLEMENTATION 2026-11-14 (owner: "i need bots to do tasks"): six task bots in `apps/ml_engine/services/task_bots.py` (weekly money review, bills and EMIs due, fund review, vehicle papers and service, career follow-ups, travel preparation). Each reads only the owner's records, without a model, and writes one reviewable proposal (OperationalLog, no migration); the daily Huey job `task-bots` (02:30 UTC, with catch-up) refreshes them, and Home > Your assistants runs them on request. Confirm re-reads the records and refuses a stale review (409); it marks the review done and runs only ticked travel steps (add a reminder, start a recheck). Nothing pays, books, trades, sends or changes a financial record. Tests: tests/test_task_bots.py (14) and two Chrome tests in tests/test_travel_planner_browser.py. Owner check in the app remains.
+- Live check 2026-11-27: creating a goal from chat and Confirm passed; "update TEST chat goal saved to 10000" failed ("no savings goal named TEST chat": the optional word "goal" swallowed the name's ending). Fixed in f7fd53f with a test; recheck live after the owner approves the push and the app restarts.
+- Owner acceptance 2026-11-27 (owner listed it and said "complete these"; rechecked live after the push of 1ea2d05 and a restart): "update TEST chat goal saved to 10000" now proposes "TEST chat goal" from ₹0.00 to ₹10,000.00; Confirm saved it and Budgets shows ₹10,000.00 of ₹50,000.00, 20%, ₹10,000.00 a month for 4 months (checked by hand). Goal creation, Confirm and the task bots passed earlier. Scope stays two confirm-gated chat actions plus the six proposal bots; no money movement, bookings, trading or sending.
 
 ### AI-18 — Voice assistant
 
-**IMPLEMENTED_NOT_ACCEPTED** · ALFRED intelligence · P2.
+**COMPLETE_VERIFIED** · ALFRED intelligence · P2.
 
 - Source: [apps/ml_engine/services/hybrid_intelligence.py](../apps/ml_engine/services/hybrid_intelligence.py), [apps/ml_engine/services/persistent_memory.py](../apps/ml_engine/services/persistent_memory.py), [apps/ml_engine/api/urls.py](../apps/ml_engine/api/urls.py), [static/js/intelligence.js](../static/js/intelligence.js), [apps/ml_engine/services/voice_assistant.py](https://github.com/sourabh48/alfred_ai/blob/3932f391aa4eed7b3200ad3b034f7991435e01e4/apps/ml_engine/services/voice_assistant.py).
 - APIs/UI/models: /ai/insights/; memory/learning/reasoning API paths in apps/ml_engine/api/urls.py; User; encrypted MemoryStore SQLite/index/journal, not canonical financial authority.
@@ -2352,6 +2375,7 @@ For unchanged rows the dated code/test scope is retained from the completed audi
 - SCOPED_IMPLEMENTATION 2026-11-06: [scripts/download_speech_models.py](../scripts/download_speech_models.py) fetches the pinned files once and keeps each only if its size and hash match (into ignored `ml_models/speech/`). On the assistant page, **Speak** turns the microphone on until **Stop listening** (30 s cap), the browser sends 16 kHz WAV to `/api/ai/speech/transcribe/`, Whisper turns it into text in memory and the text goes into the question box for the owner to check; nothing is asked or stored automatically. **Read aloud** on each reply and action card plays `/api/ai/speech/speak/`: Piper speaker p254 (Southern English male), played 4% slower and lower for a calm tone. Buttons stay hidden when models are missing; both endpoints are signed-in only and rate-limited as expensive. Real round trip on this PC: Piper 3.6 s; Whisper 8.2 s first load, then 0.8 s, exact words back. [Service](../apps/ml_engine/services/speech.py), [tests](../tests/test_speech.py): 5 backend PASS; Chrome test PASS (fake microphone, track ends on stop, CSRF path, Read aloud), capture inspected; 149 related backend PASS.
 - REAL SPOKEN CHECK 2026-11-06 (synthetic sandbox, real Chrome with a fake microphone playing a Piper recording, real Whisper and Piper, no mocks): first runs found three defects, all fixed: crude 48→16 kHz downsampling garbled words (now a 16 kHz audio context), Whisper wrote "1-Lac by much 2027" (now a short vocabulary hint; offline check at four start offsets gave "1 lakh by March 2027" every time), and the page's Content Security Policy blocked `blob:` audio so Read aloud was silent (now Web Audio). The AI-17 parser also accepts spoken forms ("add the savings goal", "1-lac", "lakh rupees"). Final run twice: heard exactly, action card ₹100,000.00 by 31 Mar 2027 with no model, 8 s spoken reply, goal saved after Confirm. The browser's own noise suppression and echo cancellation are requested; a paid Krisp SDK was considered and not needed.
 - Limits: the installer build excludes Piper (GPL), so Read aloud works from a checkout only; the microphone needs `localhost` or HTTPS, so plain-HTTP LAN devices cannot use Speak. Next: owner check in the app.
+- Owner acceptance 2026-11-27 (owner listed it and said "complete these"; live check in the owner runtime on master c78677a with TEST records): Read aloud fetched Piper speech (200, 4.1 s); Piper's own recording of a savings-goal sentence, sent as 16 kHz WAV like the page's recorder, came back from Whisper word for word (17 s with the first model load). Microphone capture is covered by the Chrome fake-microphone test; nobody spoke into a real microphone. Limits unchanged: installer builds exclude Piper; Speak needs localhost or HTTPS.
 
 ### OPENAI-01 — Gemini generateContent request/response adapter
 
@@ -2369,7 +2393,7 @@ For unchanged rows the dated code/test scope is retained from the completed audi
 
 ### OPENAI-02 — Model compatibility and current price review
 
-**IMPLEMENTED_NOT_ACCEPTED** · Optional Gemini (OPENAI IDs kept) · P1.
+**COMPLETE_VERIFIED** · Optional Gemini (OPENAI IDs kept) · P1.
 
 - 2026-11-19 official pages read (no API call; ai.google.dev now redirects to aistudio.google.com/docs): [models](https://aistudio.google.com/docs/models) lists `gemini-3.5-flash-lite` as Stable; [deprecations](https://aistudio.google.com/docs/deprecations) gives release 2026-07-21 and no shutdown date; [pricing](https://aistudio.google.com/docs/pricing) lists it free of charge on the free tier (where Google may use content to improve its products) and $0.30 input / $2.50 output per 1M tokens with billing on. ALFRED's reservation of 1 and 4 micro-USD per input/output token is above both rates, so the local budget can only over-reserve. Free-tier request limits are not published per model; Google shows them in AI Studio per project. The model stays configurable (`ALFRED_GEMINI_MODEL`); no silent switch.
 - Next: the owner's live key test (OPENAI-07) confirms the model answers.
@@ -2383,6 +2407,7 @@ For unchanged rows the dated code/test scope is retained from the completed audi
 - (Historical, OpenAI removed 2026-11-19.) Next: Select/test replacement with current official rates before enabling; no silent model switch.
 - (Historical, OpenAI removed 2026-11-19.) SCOPED_INSPECTION 2026-11-06: OpenAI stays OFF by the owner's decision and no call is made. The pinned model retires 2027-01-14; choosing a replacement and re-checking rates waits until the owner approves enabling OpenAI.
 - (Historical, OpenAI removed 2026-11-19.) 2026-11-19 official pages read (no API call): [deprecations](https://developers.openai.com/api/docs/deprecations) lists `gpt-4.1-mini-2025-04-14` shutdown 2027-01-14 (notice 2026-10-14) with recommended replacement `gpt-6-luna`; [pricing](https://developers.openai.com/api/docs/pricing) standard short-context rates per 1M tokens: `gpt-6-luna` $0.10 input / $0.50 output / $0.01 cached, `gpt-4.1-mini` still listed at $0.40 / $1.60 / $0.10. No dated `gpt-6-luna` snapshot is listed. The code stays on the pinned model until the owner chooses; no silent switch.
+- Owner acceptance 2026-11-27 (owner: "OPENAI-02: a live Gemini key check"; owner runtime on d4f61fb): a public question ("What is the boiling point of water at sea level in Fahrenheit?") was answered by "Gemini (your key)" with 212 °F and cited sources; ALFRED rejects any reply whose modelVersion is not the configured model, and the owner runtime sets none, so the live reply came from the default `gemini-3.5-flash-lite`, listed on Google's models page (aistudio.google.com/docs/models; Google also routes gemini-2.5-flash to it from 1 Dec 2026). Settings' daily count rose from 0 to 5,056 of 1,000,000 tokens. Google publishes free-tier limits only per project in AI Studio (docs/rate-limits); the owner's AI Studio Rate Limit page (free tier) shows Gemini 3.5 Flash Lite at 15 requests a minute, 250K tokens a minute and 500 requests a day, with 28-day peaks of 13, 12.03K and 84. ALFRED's 1,000,000-token day is about 200 answers at this size, under 500 a day; a refused or rate-limited reply is logged by error type only and the answer falls back without Gemini. The cost reservation (1 and 4 micro-USD per token) matters only with billing on.
 
 ### OPENAI-03 — Encrypted key provisioning and owner consent
 
@@ -2439,26 +2464,38 @@ For unchanged rows the dated code/test scope is retained from the completed audi
 - 2026-11-26 live (owner's app, at the owner's request): Settings > Gemini read "Today (UTC 2026-11-25): 7,133 of
   1,000,000 tokens used; spending cap USD 1.00, which applies only if billing is on for your key", with no limit boxes.
   The live refusal at the cap was not exercised (synthetic tests only).
-- Next: owner check of the daily limit in Settings with a live key.
+- 2026-11-26 live cap check (owner: "Yes, test it"), owner's app on 2fab7b9: one line
+  `ALFRED_MEMORY_REASONING_DAILY_TOKENS=1000` was added to the runtime `config/local.env`, and Settings read "0 of
+  1,000 tokens used". "What is the capital of Japan?" was not sent to Gemini: the server log shows
+  `ReasoningBudgetExceeded` before any call, and Ollama (qwen3.5:9b, 53.5 s) answered instead. The usage stayed 0. The
+  line was then removed (file checksum and permissions match the original), and after a restart Settings read
+  "0 of 1,000,000". The USD cap is still synthetic-only: it applies only with billing on, and no paid use is approved.
+- Next: the USD cap needs a billed key, which is not approved; until then this ID stays open.
 - Source: [apps/ml_engine/services/memory_reasoning.py](../apps/ml_engine/services/memory_reasoning.py), [apps/ml_engine/api/memory.py](../apps/ml_engine/api/memory.py), [alfred_ai/settings.py](../alfred_ai/settings.py).
 - APIs/UI/models: Memory reasoning/policy API; operator key configuration command; Owner reasoning policy and encrypted key; atomic local budget reservations.
 - Tests: [tests/test_memory_reasoning.py](../tests/test_memory_reasoning.py). Dated exact-source M15/M14 release regression evidence at 3932f391; technical scope only. See evidence ledger; audit reruns are separately identified.
 - Acceptance: PENDING; no normal existing-account visual acceptance performed by this audit. NOT_APPLICABLE for local logic; configured/live provider claims require separate evidence.
 - Limitations/dependencies: Atomic upper-bound reservations include failure costs; current-day price-review gate and strict usage validation. Existing owner/session controls; canonical data availability; acceptance plan.
 - Next: Reverify pricing/model caps before approved paid tests.
+- Checked 2026-11-27 (owner: "check all"): still open only for the USD cap, which needs a key with billing on; no billed key is approved.
 
 ### OPENAI-06 — Fallback, timeout, redacted diagnostics and UI
 
-**IMPLEMENTED_NOT_ACCEPTED** · Optional Gemini (OPENAI IDs kept) · P2.
+**COMPLETE_VERIFIED** · Optional Gemini (OPENAI IDs kept) · P2.
 
 - 2026-11-19 owner decision ("Drop OpenAI completely... Use gemini"): OpenAI is removed from ALFRED; this ID keeps its intent with Google Gemini and each person's own free key (aistudio.google.com/apikey) in Settings > Online services. `GeminiReasoner` posts to `generativelanguage.googleapis.com/v1beta/models/<ALFRED_GEMINI_MODEL>:generateContent` (default `gemini-3.5-flash-lite`, configurable in config/local.env; not checked against a live key) with no tools or grounding. A leftover OpenAI key is deleted when read and its consent does not carry over. Synthetic tests: `tests.test_memory_reasoning` 13 PASS, AI answer suites 166 PASS, 11 Chrome PASS. Earlier OpenAI evidence below no longer applies to the running code.
-- Next: owner check that a failed or refused Gemini call falls back to the local answer path without leaking details.
+- 2026-11-26 live (owner's app on 2fab7b9, during the OPENAI-05 cap check): Gemini refused by the daily limit, then Ask
+  ALFRED fell back to the local model ("AI hypothesis · Ollama (local)") without an error on the page. The server log
+  line held only an error id and `ReasoningBudgetExceeded`, with no question, key or reply. Not exercised live: a
+  Gemini timeout or network failure, and Google's own refusal (the stop-code log line is synthetic-tested only).
+- Next: a live timeout or offline fallback check.
 - Source: [apps/ml_engine/services/memory_reasoning.py](../apps/ml_engine/services/memory_reasoning.py), [apps/ml_engine/api/memory.py](../apps/ml_engine/api/memory.py), [alfred_ai/settings.py](../alfred_ai/settings.py).
 - APIs/UI/models: Memory reasoning/policy API; operator key configuration command; Owner reasoning policy and encrypted key; atomic local budget reservations.
 - Tests: [tests/test_memory_reasoning.py](../tests/test_memory_reasoning.py). Dated exact-source M15/M14 release regression evidence at 3932f391; technical scope only. See evidence ledger; audit reruns are separately identified.
 - Acceptance: PENDING; no normal existing-account visual acceptance performed by this audit. NOT_APPLICABLE for local logic; configured/live provider claims require separate evidence.
 - Limitations/dependencies: Ollama-first, no uncontrolled automatic paid retries; UI availability is not billing authorization. Existing owner/session controls; canonical data availability; acceptance plan.
 - Next: Accept actual configured provider only under approval.
+- Live check 2026-11-27 (owner: "check all"): in an isolated runtime with a synthetic user, Ask ALFRED's Gemini-first path met two real failures from generativelanguage.googleapis.com: a call cut off by a 50 ms deadline (PublicHTTPError timeout at 0.05 s) and Google's own refusal of a synthetic key (api_error after 0.45 s). Both times the local model (qwen3.5:9b, 31-38 s) answered the question correctly, and the log held only "Gemini reply not used: PublicHTTPError" and an error id with SyncUnavailable: no question, key or reply. With the 2026-11-26 cap fallback in the owner's app, cap, timeout and refusal are all exercised live.
 
 ### OPENAI-07 — Real provider acceptance with the owner's free Gemini key
 
@@ -2485,7 +2522,7 @@ For unchanged rows the dated code/test scope is retained from the completed audi
 
 ### SYNC-02 — Non-AWS encrypted object adapter (AWS withdrawn)
 
-**BLOCKED_EXTERNAL** · Encrypted intelligence synchronization · P2.
+**COMPLETE_VERIFIED** · Encrypted intelligence synchronization · P2.
 
 - 2026-11-19 status review: Built; what remains is outside ALFRED: the owner creates the free Cloudflare R2 account, one bucket and a bucket-only token and puts them in the data folder's config/local.env (never in chat), then one live check. Same blocker as SYNC-10.
 - Source: [apps/ml_engine/services/memory_r2.py](../apps/ml_engine/services/memory_r2.py), [apps/ml_engine/services/memory_sync.py](../apps/ml_engine/services/memory_sync.py), [apps/ml_engine/services/memory_cloud.py](../apps/ml_engine/services/memory_cloud.py), [alfred_ai/native_tasks.py](../alfred_ai/native_tasks.py).
@@ -2496,6 +2533,7 @@ For unchanged rows the dated code/test scope is retained from the completed audi
 - Next: AWS is permanently withdrawn, not a deliverable. The Cloudflare R2 adapter was built 2026-11-06 (below); live use waits for the owner's free R2 bucket and bucket-scoped token in the data folder `config/local.env`, then one live sync check. (Corrected 2026-11-19: this line previously said the adapter was unimplemented.)
 - Owner decision 2026-11-06: cloud sync approved. Build an S3-compatible non-AWS adapter with client-side encryption; test against a synthetic local server only. Live use waits for a free-tier account and keys the owner creates and enters in `config/local.env` inside the app's data folder; no paid plan.
 - 2026-11-06 implementation: Cloudflare R2 provider `R2MemoryProvider` (S3 Signature V4, region `auto`, endpoint built only from the account id, conditional writes for immutable snapshots and the head compare-and-swap). Active only with `ALFRED_MEMORY_SYNC_PROVIDER=r2`, `ALFRED_MEMORY_CLOUD_AUTHORIZED=true` and a valid R2 profile; off by default. [tests/test_memory_r2.py](../tests/test_memory_r2.py) (6 tests, synthetic signed server): only ciphertext is stored, a second store restores, refusals and outages keep local data and leak no secret, head races conflict, pruning stays owner-scoped. Related suites 339 PASS locally. Not live-tested: no R2 account exists yet.
+- Live check 2026-11-27 (owner: "check all"): ALFRED's R2MemoryProvider against the owner's real bucket alfred-backup with the bucket-only token. (1) Adapter, random synthetic bytes under a synthetic owner prefix: publish, head and download (bytes identical), a stale publish refused by compare-and-swap, a second revision over R2's if-match head, the scoped snapshot listing, another owner's prefix refused. (2) The full MemorySynchronizer in an isolated runtime (synthetic user and memory): the stored object and head held no plaintext marker, and a second empty store with the protected key and checkpoint restored the memory from R2. Every test object was removed (prefix empty afterwards). The app's own memory sync stays off (ALFRED_MEMORY_SYNC_PROVIDER and ALFRED_MEMORY_CLOUD_AUTHORIZED unset); no private memory was sent.
 
 ### SYNC-03 — Startup/periodic/bounded shutdown sync
 
@@ -2565,9 +2603,10 @@ For unchanged rows the dated code/test scope is retained from the completed audi
 
 ### SYNC-09 — Portable keys and independent multi-device/device-loss recovery
 
-**IMPLEMENTED_NOT_ACCEPTED** · Encrypted intelligence synchronization · P1.
+**COMPLETE_VERIFIED** · Encrypted intelligence synchronization · P1.
 
 - 2026-11-19 owner decision: recovery uses Google + passphrase. Settings > Backup key ([alfred_ai/services/backup_key.py](../alfred_ai/services/backup_key.py)) makes a portable Fernet backup key (an existing key is never replaced), locks a copy with the person's passphrase (scrypt n=2^17, r=8, p=1, then Fernet) and keeps only the locked copy in the hidden Google Drive app folder (drive.appdata, one-time access, no lasting token); upload is read back and compared. A new PC fetches the copy after Google sign-in and opens it with the passphrase. Manager-only, CSRF-checked, the passphrase is never stored, logged or returned. Restore steps in [NATIVE_WINDOWS.md](NATIVE_WINDOWS.md#off-pc-backup-cloudflare-r2-and-the-backup-key-owner-decision-2026-11-19). Synthetic tests: `tests.test_backup_key` 8 PASS (lock/open, wrong passphrase, save then new-PC restore, damaged upload, existing key kept, manager-only API, scope and callback); Chrome `test_settings_backup_key_is_made_and_locked_without_showing_the_passphrase` PASS with axe light/dark. Not run against live Google Drive: the owner turns on the Drive API and drive.appdata first.
+- 2026-11-26 owner decision ("use auto backup... to cloudflare account if its free", "do it like most financial application"): the locked key copy can also be saved to and fetched from the owner's Cloudflare R2 bucket (Settings > Backup key; `backup_key.save_to_r2` reads it back and compares, `fetch_from_r2` checks its shape). In R2 the passphrase alone guards the key. Synthetic tests: `tests.test_auto_backup` 8 PASS on a signed fake R2 (save, new-PC fetch and open, wrong passphrase, missing, damaged, not set up); Chrome backup-key test PASS with axe. Not run against a live R2 bucket: none is set up yet.
 - Next: owner saves the locked copy, then a fetch-and-open drill into a new empty data folder.
 - Source: [apps/ml_engine/services/memory_sync.py](../apps/ml_engine/services/memory_sync.py), [apps/ml_engine/services/memory_cloud.py](../apps/ml_engine/services/memory_cloud.py), [alfred_ai/native_tasks.py](../alfred_ai/native_tasks.py).
 - APIs/UI/models: Memory sync/status/checkpoint endpoints in ML API; native lifecycle hooks; Encrypted MemoryStore, authenticated snapshots, owner journal, protected trusted checkpoint.
@@ -2575,10 +2614,11 @@ For unchanged rows the dated code/test scope is retained from the completed audi
 - Acceptance: PENDING; no normal existing-account visual acceptance performed by this audit. NOT_APPLICABLE for local logic; configured/live provider claims require separate evidence.
 - Limitations/dependencies: Profile-independent key/archive restore is unverified; cancelled passphrase flow and release-specific M15 waiver stay scoped. Existing owner/session controls; canonical data availability; acceptance plan.
 - Next: User selects a genuinely portable secure recovery method; do not restart cancelled dialogs.
+- Owner acceptance 2026-11-27 (owner: "SYNC-09: save the locked backup-key copy, then run a restore drill"): Save the locked copy to Cloudflare R2 read it back (Settings: "Locked copy saved in Cloudflare R2 on 2026-11-27"). Drill: a new empty folder standing in for a new PC fetched the locked copy from R2 with `backup_key.fetch_from_r2`, the owner typed the passphrase into a hidden prompt in their own terminal (never seen, printed or stored), `backup_key.restore` opened it, and the opened key's SHA-256 matched this PC's key; the drill folder was then removed. That key opened and restored the R2 archive (RUNTIME-08). Limits: same PC and Windows account; no Google Drive copy (the owner chose R2).
 
 ### SYNC-10 — Real provider activation, costs and IAM acceptance
 
-**BLOCKED_EXTERNAL** · Encrypted intelligence synchronization · P2.
+**COMPLETE_VERIFIED** · Encrypted intelligence synchronization · P2.
 
 - 2026-11-19 owner decision: Cloudflare R2 free tier is the provider (no AWS, no paid plan). Approval is given; what remains is outside ALFRED: the owner creates the free account, one bucket and a bucket-only token and puts them in the data folder's config/local.env (never in chat). Then one live upload and read-back.
 - Source: [apps/ml_engine/services/memory_sync.py](../apps/ml_engine/services/memory_sync.py), [apps/ml_engine/services/memory_cloud.py](../apps/ml_engine/services/memory_cloud.py), [alfred_ai/native_tasks.py](../alfred_ai/native_tasks.py).
@@ -2587,10 +2627,14 @@ For unchanged rows the dated code/test scope is retained from the completed audi
 - Acceptance: PENDING; no normal existing-account visual acceptance performed by this audit. BLOCKED_APPROVAL
 - Limitations/dependencies: Real sync remains disabled; region/bucket/account and spending/least-privilege acceptance not selected. Existing owner/session controls; canonical data availability; acceptance plan.
 - Next: Obtain provider selection and separate synthetic-only authorization.
+- Live check 2026-11-27 (owner: "Check SYNC-10/11"): provider is the owner's Cloudflare R2 bucket alfred-backup on the $0 R2 plan (10 GB, 1M Class A, 10M Class B a month), connected through Settings (values checked with Cloudflare, kept only in the data folder's config/local.env). Live upload and read-back passed (the locked key copy and the full backup). Costs: ALFRED keeps everything in the bucket under 9 GiB and at most 60 backup tries a month (32d1ec6). Least privilege: NOT met, see the correction below. Private-memory sync to R2 stays off (ALFRED_MEMORY_SYNC_PROVIDER and ALFRED_MEMORY_CLOUD_AUTHORIZED unset); the chats and training data travel only inside the encrypted backup, as decided 2026-11-20. Open: the owner confirms the earlier all-buckets token, whose keys were shown in chat, is deleted in Cloudflare.
+- Owner acceptance 2026-11-27 (owner: "Yes, deleted"): the owner confirmed the earlier all-buckets R2 token is deleted in Cloudflare, so only the bucket-only token checked above remains. The deletion is the owner's word; it was not tested, because that would mean using the keys shown in chat.
+- Correction 2026-11-27 (owner: "check and proceed"): the Cloudflare R2 API Tokens page lists one token, "R2 Account Token", applied to All buckets with Object Read & Write, Active, issued 27 Nov, and no user tokens. ALFRED connects, so it uses that token. The ListBuckets refusal cited above did not prove a bucket-only token (an Object Read & Write token cannot list buckets at any scope), and the acceptance after "Yes, deleted" was wrong. Open: a token applied only to alfred-backup, saved in Settings, then the all-buckets token deleted.
+- Owner acceptance 2026-11-27 (owner: "do whats best", then the new token): Cloudflare's R2 API Tokens page now lists one token, "alfred-backup only", applied to the bucket alfred-backup with Object Read & Write, Active; the all-buckets token is gone and there are no user tokens. The owner saved the new keys through Settings (Turn off nightly backup, then Connect, which checks them with Cloudflare). ALFRED's own backup then ran live with the new key: bucket listing, unfinished-upload listing, a 16-part upload and a 16-range read-back all succeeded (archive 3ee7d5db..., 2 kept). One hourly try between the old token's deletion and the reconnect failed with authorization_failed, as expected for a deleted key.
 
 ### SYNC-11 — Full application/cloud backup
 
-**BLOCKED_EXTERNAL** · Encrypted intelligence synchronization · P2.
+**COMPLETE_VERIFIED** · Encrypted intelligence synchronization · P2.
 
 - 2026-11-19 status review: Built; what remains is outside ALFRED: the owner creates the free Cloudflare R2 account, one bucket and a bucket-only token and puts them in the data folder's config/local.env (never in chat), then one live check. Same blocker as SYNC-10.
 - Source: [scripts/cloud_backup.py](../scripts/cloud_backup.py), [scripts/release_recovery.py](../scripts/release_recovery.py), [apps/ml_engine/services/memory_r2.py](../apps/ml_engine/services/memory_r2.py), [apps/ml_engine/services/memory_sync.py](../apps/ml_engine/services/memory_sync.py), [apps/ml_engine/services/memory_cloud.py](../apps/ml_engine/services/memory_cloud.py), [alfred_ai/native_tasks.py](../alfred_ai/native_tasks.py).
@@ -2601,6 +2645,8 @@ For unchanged rows the dated code/test scope is retained from the completed audi
 - Next: Keep approved application backup tooling separate from memory protocol.
 - Owner decision 2026-11-06: cloud backup approved. Upload only an encrypted backup archive through the SYNC-02 adapter; the key never leaves the PC and needs an independent recovery copy before first upload. Local backups stay as they are.
 - 2026-11-06 implementation: `scripts/cloud_backup.py` uploads only the existing encrypted `recovery.zip` from `release_recovery.py` (Fernet chunks, encrypted manifest, no file names) to R2 by multipart upload under its sha256, aborts interrupted uploads, then reads the whole copy back and hash-checks it before reporting OFF_DEVICE_COPY_VERIFIED. Download writes a new private folder that `release_recovery.py` restores with full integrity and financial reconciliation. Uploads require `--recovery-copy-confirmed` and a portable key that opens the archive; Windows-profile-bound keys are refused. Off by default (`ALFRED_CLOUD_BACKUP_AUTHORIZED`). [tests/test_cloud_backup.py](../tests/test_cloud_backup.py) 5 tests on a synthetic signed server; related suites 244 PASS locally. Not live-tested: no R2 account yet; device-loss restore on another PC remains SYNC-09.
+- 2026-11-26: nightly automatic backup ([alfred_ai/services/auto_backup.py](../alfred_ai/services/auto_backup.py), Huey 20:15 UTC plus the daily catch-up, and Settings > Backup key > Back up now). One encrypted archive of the whole ALFRED made while it runs (each database a consistent SQLite snapshot; no stop), restored and checked in-process, uploaded, read back and hash-checked. R2 keeps the newest 7, this PC the newest 1 (beside the data folder, `<data>-backups/nightly`); older ones go only after a newer one is verified, hand uploads are never touched, and the plain restore-check copy is deleted. Runs only with R2 set up, ALFRED_CLOUD_BACKUP_AUTHORIZED and the key's locked copy saved off the PC. Synthetic tests: a running WAL database backed up and restored with every person's rows; 9 nights keep 7; a failed night keeps the last good one. Limits: the backup key, personal keys and `artifacts/security` are not in the archive (as before); the installer build with these modules was not rebuilt or run; no live R2 run yet.
+- Owner acceptance 2026-11-27 (owner: "Check SYNC-10/11"): the full application backup ran live against the owner's R2 bucket alfred-backup: one encrypted archive of the running ALFRED (128,745,560 bytes; config, media, ml_models, the job queue, private memory with its chats and training examples, personal keys) uploaded in 16 parts, read back and hash-checked, then downloaded into a new folder and restored into a new empty folder with every chunk hash, SQLite integrity, foreign-key and financial reconciliation check passing (see RUNTIME-08). The bucket stays inside the free allowance (32d1ec6). Not yet observed: a nightly run on its own schedule (first due 20:15 UTC on 2026-11-27).
 
 ### TRAVEL-01 — Conversational discovery and saved preferences
 
@@ -2640,7 +2686,7 @@ For unchanged rows the dated code/test scope is retained from the completed audi
 
 ### TRAVEL-04 — Multiple destinations and day-wise itineraries
 
-**IMPLEMENTED_NOT_ACCEPTED** · Travel · P2.
+**COMPLETE_VERIFIED** · Travel · P2.
 
 - 2026-11-19 (closes the inter-stop gap): every leg of a multi-stop trip, home to each stop and back, is now asked of Google Routes (the approved router) in the trip's mode, two-wheeler for a motorcycle, with the avoid-expressway and toll choices ([travel_itinerary.py](../apps/mobility/services/travel_itinerary.py) `road_leg`). Road km feed the shared budget and each travel day reads "~N km by road, about H h (Google)". A leg Google does not answer (no key, limit, failure, back-off) keeps the labelled straight-line estimate and the note says how many legs are road routes; the route is PROVIDER only when every leg is. The stop-order proposal still compares every order on the same estimates and says so, with no extra Google calls. Closures, permits, traffic and motorcycle legality stay unverified. Test `test_each_leg_uses_google_road_routes_and_a_failed_leg_stays_a_labelled_estimate`; travel suites 135 PASS.
 - Next: owner check with their Google key: a two-stop ride, compare each leg with Google Maps.
@@ -2652,6 +2698,7 @@ For unchanged rows the dated code/test scope is retained from the completed audi
 - Next: Verify inter-stop routing and feasibility using approved provider evidence; keep unknown road legality and availability explicit. Independent DOC-07 quality work can continue meanwhile.
 - SCOPED_INSPECTION 2026-11-06: routing uses OpenRouteService only when `TRAVEL_ORS_API_KEY` is set; it is not configured, so inter-stop roads cannot be verified without a new credential.
 - SCOPED_IMPLEMENTATION 2026-11-14 (owner: "more proactive travel planner"): the planner's "Suggested for you" panel (`apps/mobility/services/travel/proactive.py`, GET planner/suggestions/) lists next steps for a saved trip from its own records: weather recheck once the dates enter Google's 10-day forecast, changes a recheck found (rain, and now route distance), stays not marked booked with the verified booking sites, unticked packing items, bike service and papers due, and a reminder for the evening before. Reminder and recheck steps run only after Review and Confirm. It also suggests offline-guide destinations for the next free weekend from saved preferences, labelled STATIC_REFERENCE with weather, prices, roads and rooms unchecked. No new provider call. Status unchanged.
+- Owner acceptance 2026-11-27 (owner: "Yes, accept them"; live checks in the owner runtime with TEST records, see EXECUTION_STATE): a three-stop beach trip from chat gave 4 days, one night each, Google legs 142+118+357+308 = 925 km and FASTag tolls INR 1,300; fuel 8,054, stay, food, a 15% buffer of 3,016 and the INR 23,120 total were rechecked by hand; the order preview suggested a shorter order and stated its town-centre basis.
 
 ### TRAVEL-05 — Budget summaries and estimates
 
@@ -2700,7 +2747,7 @@ For unchanged rows the dated code/test scope is retained from the completed audi
 
 ### TRAVEL-09 — Route corridor stops and real detour distance
 
-**IMPLEMENTED_NOT_ACCEPTED** · Travel · P2.
+**COMPLETE_VERIFIED** · Travel · P2.
 
 - 2026-11-19 status review: the road-detour part is built (2026-11-14, Google Routes through each of the top three stops); other stops keep the labelled straight-line distance. What remains is the owner's live comparison.
 - Source: [apps/mobility/services/travel_conversation.py](../apps/mobility/services/travel_conversation.py), [apps/mobility/services/travel/research.py](../apps/mobility/services/travel/research.py), [apps/mobility/urls.py](../apps/mobility/urls.py), [static/js/travel_planner.js](../static/js/travel_planner.js), [apps/mobility/services/travel/discovery.py](../apps/mobility/services/travel/discovery.py).
@@ -2711,6 +2758,7 @@ For unchanged rows the dated code/test scope is retained from the completed audi
 - SCOPED_IMPLEMENTATION 2026-11-06: the places panel now shows each stop's straight-line distance to the route as "about X km straight-line from the route, not road detour distance" (it was computed but hidden). Road-network detours need the OpenRouteService routing key (`TRAVEL_ORS_API_KEY`), which is not configured; no key or provider was added. Places Chrome test PASS with the new label.
 - SCOPED_IMPLEMENTATION 2026-11-14: Google Routes (the approved router) gives each of the top three sights (attraction, camping, viewpoint) a road detour: one route from the origin through the stop to the destination, minus the chosen route, shown as "about X km and Y min extra by road to stop here" with traffic, closures and motorcycle legality unverified. A failed, stale or rate-limited call leaves that stop without a figure; nothing is estimated in its place. Google returns no route line, so the straight-line corridor figure no longer appears for Google routes. Synthetic backend tests (117 travel) and the places Chrome test PASS; no live Google call made.
 - Next: with the owner's Google key, run a real trip and compare two detours with Google Maps.
+- Owner acceptance 2026-12-02 (owner: "check all"; owner's app, TEST chat Bengaluru to Mysuru): after Recheck Trip (a cached route is stale by design and gets no detours) Google Routes gave the chosen route 149.4 km, and the top three sights showed "extra by road": Jaganmohana Palace Art Gallery 0 km / 2 min, Mysuru Palace 0.2 km / 5 min, Sri Ranganathaswamy Temple, Srirangapatna 3.3 km / 13 min. Google Maps for the same start and end gave 149 km; through the temple 153 km (about 4 km and 16 min extra) and through the palace 150 km (about 1 km and 8 min extra), equal within Google Maps' whole-km rounding; minute differences follow live traffic. Other stops keep their labelled straight-line distance.
 
 ### TRAVEL-10 — Camping and attraction discovery
 
@@ -2747,6 +2795,7 @@ For unchanged rows the dated code/test scope is retained from the completed audi
 - Acceptance: PENDING; no normal existing-account visual acceptance performed by this audit. REQUIRES_CREDENTIALS/CONTRACT; NOT_REAL_LIVE_TESTED.
 - Limitations/dependencies: Duffel was removed 2026-11-14. Skyscanner accepts only "an established business with a large audience (over 100k monthly traffic)" (checked 2026-11-25), so Amadeus Travel Builder is the practical live source; research links are not offers. Existing owner/session controls; canonical data availability; acceptance plan.
 - Next: owner checks one Amadeus flight list against the airline site; Skyscanner stays optional because a personal app is unlikely to meet its business criteria (docs/TRAVEL_API_ACCESS_MATRIX.md).
+- Live check 2026-12-02 (owner: "check all"; owner's app, TEST chats): with the owner's Amadeus Travel Builder key (Settings, saved), a TEST trip Bengaluru to Delhi, 16-18 Dec 2026, 1 person, listed 5 Air India fares for the 05:00 BLR to 07:50 DEL nonstop (170 min) from INR 20,244, with the coverage note that IndiGo, Akasa, SpiceJet and Air India Express are not included. Google Flights the same evening showed that flight (Air India 5:00 AM to 7:50 AM, nonstop, 2 hr 50 min) at INR 20,252 round trip: INR 8 (0.04%) apart. The Amadeus source works live; the blocker stays the missing low-cost Indian airlines, so the status is unchanged unless the owner accepts Air India-only coverage.
 
 ### TRAVEL-13 — Train live seat/fare/waitlist inventory
 
@@ -2809,7 +2858,7 @@ For unchanged rows the dated code/test scope is retained from the completed audi
 
 ### TRAVEL-18 — Google Maps API integration and offline map packages
 
-**IMPLEMENTED_NOT_ACCEPTED** · Travel · P2.
+**COMPLETE_VERIFIED** · Travel · P2.
 
 - 2026-11-13 (owner request: store the map of the country in use, ask before downloading, add or remove countries in Settings): offline country maps from the free Protomaps OpenStreetMap build, sized from its index before any download, stored per country under ALFRED_DATA_DIR/maps, resumable, removable, drawn by vendored protomaps-leaflet 5.1.0 when Google tiles are missing or fail. Evidence: tests/test_offline_maps.py (synthetic PMTiles), Settings browser test with axe; live Singapore download and Chrome render on a scratch server 2026-11-13. Not accepted: no owner download in the real app yet.
 
@@ -2821,6 +2870,7 @@ For unchanged rows the dated code/test scope is retained from the completed audi
 - Acceptance: PENDING; no normal existing-account visual acceptance performed by this audit. NOT_APPLICABLE for local logic; configured/live provider claims require separate evidence.
 - Limitations/dependencies: Map link-outs/Leaflet are not authenticated Google Maps integration or offline tile bundles. Existing owner/session controls; canonical data availability; acceptance plan.
 - Next: owner adds the Google key and downloads their country's map in Settings, then checks the Travel map online and offline.
+- Owner acceptance 2026-11-27 (owner: "Yes, accept them"; live checks in the owner runtime with TEST records, see EXECUTION_STATE): the Maldives offline map served its tiles and refused tiles outside the country (404); on 2026-11-27 the signed-in Google tile proxy returned a live Google Map Tiles PNG (200, image/png, 19.9 KB) with the owner's key, which never reaches the browser; Google Places supplied the TRAVEL-04 stop candidates. Places hotel prices are not part of Google's data.
 
 ### TRAVEL-19 — Photos, GPS/date inference and trip galleries
 
@@ -2836,7 +2886,7 @@ For unchanged rows the dated code/test scope is retained from the completed audi
 
 ### TRAVEL-20 — Video management and social Travel profile
 
-**IMPLEMENTED_NOT_ACCEPTED** · Travel · P2.
+**COMPLETE_VERIFIED** · Travel · P2.
 
 - Source: [apps/mobility/services/travel_conversation.py](../apps/mobility/services/travel_conversation.py), [apps/mobility/services/travel/research.py](../apps/mobility/services/travel/research.py), [apps/mobility/urls.py](../apps/mobility/urls.py), [static/js/travel_planner.js](../static/js/travel_planner.js).
 - APIs/UI/models: /mobility/; travel routes in apps/mobility/urls.py; TravelPlan, TravelPlanningSession, TravelMessage, TravelResearchEvidence, TravelProviderState, TravelProviderRequest, preferences/history/media.
@@ -2848,6 +2898,7 @@ For unchanged rows the dated code/test scope is retained from the completed audi
 - SCOPED_IMPLEMENTATION 2026-11-06: model `TripVideo` (migration `mobility/0014_trip_video`, awaiting owner approval), `/api/mobility/trip-videos/` list/upload and `<id>/` caption, plan, delete. MP4/MOV/WebM checked by file header, not name; the file is served only through the owner-checked private media route (`private, no-store`); a video cannot be swapped in place; delete and the account data reset remove the file. Travel page section **Trip Videos** with upload, playback and delete. Social profile and sharing are out of scope by owner decision. Uploads use the existing 25 MB per-file limit (`ALFRED_UPLOAD_FILE_BYTES`). [Tests](../tests/test_trip_videos.py): 5 backend PASS (upload, playback bytes, refused non-videos, other accounts, delete, reset); Chrome test PASS (real one-second WebM recorded in Chrome, plays, escaped caption, delete removes the file), capture inspected; 296 related backend PASS.
 - OWNER APPROVAL 2026-11-06: migration mobility 0014 approved. CI reviewed source re-pinned to `d8a51e3` (`0ef41f8`, local preflight PASS). Owner runtime: database copied first to `F:\ALFRED_BACKUPS\pre-travel20-migration-20261106` (SHA-256 match, integrity ok), then the app start applied `0014_trip_video`; schema-only check shows the empty `mobility_tripvideo` table.
 - Next: owner check in the app.
+- Owner acceptance 2026-11-27 (owner listed it and said "complete these"; live check in the owner runtime on master c78677a with TEST records): a 2.5 s WebM recorded in the browser was uploaded through the Trip Videos form, played (ready, 160 px), served private no-store; a text file named .mp4 was refused; Delete removed it and its file URL returned 404. Not linked to a travel plan (the account has none).
 
 ### TRAVEL-21 — Freshness, cache, quotas and safe external HTTP
 
@@ -2922,7 +2973,7 @@ For unchanged rows the dated code/test scope is retained from the completed audi
 - Next: Keep these guards; live providers need separate approval and evidence.
 ### CAREER-04 — Recruiter email/attachment processing
 
-**IMPLEMENTED_NOT_ACCEPTED** · Career · P2.
+**COMPLETE_VERIFIED** · Career · P2.
 
 - 2026-11-19 (mailbox intake, under the 2026-11-18 owner approval to read the mailbox read-only): reply watch now also lists new recruiter emails that match no saved opportunity (plain rules quote the deciding phrase; newsletters and job alerts are skipped; at most 20) and says when one has an attachment. Pressing Analyse sends only that email's id to the existing recruiter intake (`POST /api/career/recruiter-match/` with `mail_id`), which reads the email and its first PDF, DOCX or TXT job-description file (up to 10 MB) through the person's own Gmail or Outlook read permission ([career_mail.py](../apps/career/services/career_mail.py) `read_message`) and saves the opportunity exactly as a pasted email and uploaded JD would be. The mailbox is only read (GET); nothing is marked read, moved or sent, no model reads the mail, and nothing is saved until the person presses Analyse. Tests: `test_new_recruiter_email_with_a_jd_file_is_listed_and_analysed_only_on_request` with career tools, mail, recruiter and send suites 68 PASS; Chrome `test_career_reply_watch_lists_a_new_recruiter_email_and_analyses_it_on_request` PASS (an HTML-laden subject renders as text). Career Ops was resolved on 2026-11-12, so that earlier limitation no longer applies.
 - Next: owner check with their real Gmail or Outlook inbox: one recruiter email with a JD attachment, Analyse, then compare the saved opportunity with the email.
@@ -2934,6 +2985,7 @@ For unchanged rows the dated code/test scope is retained from the completed audi
 - Next: Preserve accepted manual source/correction/retry contracts. Automatic mailbox processing requires separately approved provider access, a reviewed integration and live acceptance; continue independent DOC/AI work meanwhile.
 - SCOPED_INSPECTION 2026-11-06: career backend tests re-run PASS (73, including the recruiter/evidence and matching suites). Manual intake stays the accepted path; no mailbox access was added.
 - 2026-11-12: the unreachable IMAP scanner (`email_integration.py`) and the investment email scraper were deleted; nothing in the app called them. EmailConnection rows are unchanged.
+- Owner acceptance 2026-11-27 (owner: "Yes, accept them"; live checks in the owner runtime with TEST records, see EXECUTION_STATE): an attached job PDF gave company, city, role, apply link, the INR 15-20 lakh salary and skills. Automatic mailbox access stays approval-gated, as accepted 2026-11-06.
 
 ### CAREER-05 — Application and opportunity outcome tracking
 
@@ -2962,7 +3014,7 @@ For unchanged rows the dated code/test scope is retained from the completed audi
 
 ### CAREER-07 — Interview preparation
 
-**IMPLEMENTED_NOT_ACCEPTED** · Career · P2.
+**COMPLETE_VERIFIED** · Career · P2.
 
 - Source: [apps/career/services/job_intelligence.py](../apps/career/services/job_intelligence.py), [apps/career/services/resume_intelligence.py](../apps/career/services/resume_intelligence.py), [apps/career/urls.py](../apps/career/urls.py), [static/js/career.js](../static/js/career.js).
 - APIs/UI/models: /career/; /api/career/ (see urls.py); CareerProfile, CareerResume, CareerResumeLearningMemory, CareerJobAnalysis.
@@ -2971,6 +3023,7 @@ For unchanged rows the dated code/test scope is retained from the completed audi
 - Limitations/dependencies: Study recommendations exist; no demonstrated interactive verified interview-coach workflow. Existing owner/session controls; canonical data availability; acceptance plan.
 - SCOPED_IMPLEMENTATION 2026-11-06: choosing a saved opportunity in Career now shows an Interview preparation panel built only from that job match: one example prompt per matched skill (up to 5), one honest-gap prompt per missing skill (up to 4) and four general practice questions. No model, network or hiring prediction; it abstains when no job match is saved. `job_intelligence.interview_prep`, `interview_prep` on the opportunity list API, `renderCareerInterviewPrep` in career.js. [Tests](../tests/test_career_interview_prep.py): 73 career backend tests PASS; the career-outcome Chrome test PASS with the panel and escaped skill text, capture inspected.
 - Next: owner check in the app; mock-interview practice with answer feedback would need the local model and a reviewed scoring rubric.
+- Owner acceptance 2026-11-27 (owner listed it and said "complete these"; live check in the owner runtime on master c78677a with TEST records): a job match against a public Greenhouse posting with the owner's CV built the Interview preparation panel (2 matched-skill, 4 gap and 4 general prompts); the page's mock interview asked a question, took a typed answer and returned local-model feedback (what worked, what to improve) with nothing saved; a direct practice-feedback call answered in 2.5 s. Answering by voice was not tried. TEST job analysis 6 left for the owner to delete.
 
 ### CAREER-08 — Predictive career forecasting and timing
 
@@ -3104,6 +3157,7 @@ For unchanged rows the dated code/test scope is retained from the completed audi
 - Limitations/dependencies: Rules, condition snapshots and optional service model exist; prediction quality is unverified. Existing owner/session controls; canonical data availability; acceptance plan.
 - SCOPED_IMPLEMENTATION 2026-11-06: each part card now states its window, for example "General 4,000 km or 180 days window, not your manufacturer's schedule. Check the owner's manual." The 28–96% figure is relabelled "Evidence score" (it grows with logged services, issues and checks; not a measured probability). Backend test added; 44 bike backend tests and 3 bike Chrome tests PASS.
 - Next: evaluate predictions against real logged service outcomes before any accuracy claim.
+- DUMMY CHECK 2026-11-27 (owner: "check with dummy"; synthetic data in an isolated runtime, not real documents or outcomes): 27 walk-forward next-routine-service costs over 3 synthetic bikes (costs rising about 8% a year): 7.7% error, against 8.7% for "same as last service". Part due windows are fixed rules and were not scored (scoring them against invented intervals would be circular). Side note: the cost model's service-type scores have no entries for oil_chain, tyres, accessory or custom, which all score as routine. No accuracy claim.
 
 ### BIKE-04 — Insurance/service documents and invoice review
 
@@ -3287,9 +3341,12 @@ For unchanged rows the dated code/test scope is retained from the completed audi
 
 ### RUNTIME-08 — Off-device/device-loss disaster recovery
 
-**IMPLEMENTED_NOT_ACCEPTED** · Windows, deployment and release · P1.
+**COMPLETE_VERIFIED** · Windows, deployment and release · P1.
 
 - 2026-11-19 owner decision: recovery uses Google + passphrase. Settings > Backup key ([alfred_ai/services/backup_key.py](../alfred_ai/services/backup_key.py)) makes a portable Fernet backup key (an existing key is never replaced), locks a copy with the person's passphrase (scrypt n=2^17, r=8, p=1, then Fernet) and keeps only the locked copy in the hidden Google Drive app folder (drive.appdata, one-time access, no lasting token); upload is read back and compared. A new PC fetches the copy after Google sign-in and opens it with the passphrase. Manager-only, CSRF-checked, the passphrase is never stored, logged or returned. Restore steps in [NATIVE_WINDOWS.md](NATIVE_WINDOWS.md#off-pc-backup-cloudflare-r2-and-the-backup-key-owner-decision-2026-11-19). Synthetic tests: `tests.test_backup_key` 8 PASS (lock/open, wrong passphrase, save then new-PC restore, damaged upload, existing key kept, manager-only API, scope and callback); Chrome `test_settings_backup_key_is_made_and_locked_without_showing_the_passphrase` PASS with axe light/dark. Not run against live Google Drive: the owner turns on the Drive API and drive.appdata first.
+- 2026-11-26 owner decision ("use auto backup... to cloudflare account if its free", "do it like most financial application"): the locked key copy can also be saved to and fetched from the owner's Cloudflare R2 bucket (Settings > Backup key; `backup_key.save_to_r2` reads it back and compares, `fetch_from_r2` checks its shape). In R2 the passphrase alone guards the key. Synthetic tests: `tests.test_auto_backup` 8 PASS on a signed fake R2 (save, new-PC fetch and open, wrong passphrase, missing, damaged, not set up); Chrome backup-key test PASS with axe. Not run against a live R2 bucket: none is set up yet.
+- 2026-11-26: nightly automatic backup ([alfred_ai/services/auto_backup.py](../alfred_ai/services/auto_backup.py), Huey 20:15 UTC plus the daily catch-up, and Settings > Backup key > Back up now). One encrypted archive of the whole ALFRED made while it runs (each database a consistent SQLite snapshot; no stop), restored and checked in-process, uploaded, read back and hash-checked. R2 keeps the newest 7, this PC the newest 1 (beside the data folder, `<data>-backups/nightly`); older ones go only after a newer one is verified, hand uploads are never touched, and the plain restore-check copy is deleted. Runs only with R2 set up, ALFRED_CLOUD_BACKUP_AUTHORIZED and the key's locked copy saved off the PC. Synthetic tests: a running WAL database backed up and restored with every person's rows; 9 nights keep 7; a failed night keeps the last good one. Limits: the backup key, personal keys and `artifacts/security` are not in the archive (as before); the installer build with these modules was not rebuilt or run; no live R2 run yet.
+- 2026-11-26 (owner: "make it better"): a restore on a new PC or Windows account now opens the private memory. Its keys (journal.key, sync-*.key) are sealed to this Windows user, so the archive carries them unsealed inside its encryption and the restore seals them to the user restoring. People's own service keys (artifacts/personal-keys) are now in the archive. Settings > Backup key connects the R2 bucket (four values, checked with Cloudflare before they are saved to config/local.env; only the bucket name is shown again) and can turn the nightly backup off; it warns in red when no backup has succeeded for two days. `tests.test_auto_backup` 10 PASS, related suites 223 PASS, Chrome backup-key test PASS. Not checked: a restore under a different Windows account (the test reseals under the same account), a live bucket.
 - Next: owner's first R2 upload (SYNC-10/11) and a restore drill into a new empty data folder.
 - Source: [alfred_native.py](../alfred_native.py), [alfred_ai/durable_queue.py](../alfred_ai/durable_queue.py), [scripts/package_windows_release.py](../scripts/package_windows_release.py), [packaging/ALFRED.spec](../packaging/ALFRED.spec).
 - APIs/UI/models: /health/native/; local launcher/tray; operator CLI; Isolated data directory, SQLite queue, registry and native runtime metadata.
@@ -3297,6 +3354,8 @@ For unchanged rows the dated code/test scope is retained from the completed audi
 - Acceptance: PENDING; no normal existing-account visual acceptance performed by this audit. NOT_APPLICABLE for local logic; configured/live provider claims require separate evidence.
 - Limitations/dependencies: HDD copy user reported; portable independent key/restore unverified. Historical M15 waiver does not extend to future releases. Existing owner/session controls; canonical data availability; acceptance plan.
 - Next: Wait for explicit recoverable method/acceptance without repeated cancelled dialogs.
+- 2026-11-27 (owner: "keep under limit always"): the R2 bucket stays inside Cloudflare's free allowance at every moment. `cloud_backup.upload` (nightly, Back up now and by hand) clears unfinished uploads older than 6 hours (their parts are billed), refuses while a newer one is running, and refuses when every object in the bucket (key copy and hand uploads included) plus the new archive would pass 9 GiB; the nightly job first removes its oldest copies, never the newest verified one, and stops after 60 tries a month (at most about 70,000 of the free million Class A writes; a refusal before any part goes up is not a try). Settings says why in plain words. `tests.test_auto_backup` 4 new (peak bucket size checked after every request, unfinished parts included; a mutation without the pruning fails it); backup, recovery and R2 suites 113 PASS. Synthetic only; no live R2 yet.
+- Owner acceptance 2026-11-27 (owner: "RUNTIME-08: do the first R2 upload, then a restore into an empty data folder"; owner runtime on 1c39fa0, bucket alfred-backup): the owner connected R2 in Settings (checked with Cloudflare) and made the backup key. The first Back up now in the worker failed on a 20-second request limit (timeout; the unfinished upload was cleared, the bucket stayed empty); 20 test 8 MiB uploads took 1.1-2.0 s each (about 56 Mbit/s), and the same `auto_backup.run` with each R2 request timed then saved: 16 parts up, 16 read back, no request over 5 s, 84 s in all, archive d5ceabe2... 128,745,560 bytes. `cloud_backup download` into a new folder passed its hash check, and `release_recovery --restore` into a new empty folder (F:/ALFRED_DEV/restore-drill-20261127) restored 9,695 files and 3 databases with every encrypted chunk hash, SQLite integrity, foreign keys and each database snapshot (financial reconciliation) passing. The archive leaves out brain-model (2.95 GB, rebuilt from the chats, which are in private-memory-v2) and brain-training scratch. Two live R2 faults were fixed on the way: Cloudflare's text/plain reply to an upload (1c39fa0) and the free-allowance guard (32d1ec6). Limits: the restored copy was not started and signed in to (that needs a second app instance and sign-in on another port); same PC; a one-off request stall fails a night and is retried within the hour.
 
 ### RUNTIME-09 — Filesystem protection of private DB/config
 
@@ -3387,13 +3446,15 @@ For unchanged rows the dated code/test scope is retained from the completed audi
 
 ### RUNTIME-16 — Real-account and manual accessibility acceptance
 
-**IMPLEMENTED_NOT_ACCEPTED** · Windows, deployment and release · P1.
+**COMPLETE_VERIFIED** · Windows, deployment and release · P1.
 
-- 2026-11-19 owner decision: the owner will do the real-account sign-in and a Windows Narrator pass during the walkthrough (no password in chat). Waits for that check.
+- 2026-11-19 owner decision: the owner will do the real-account sign-in and a Windows Narrator pass during the walkthrough (no password in chat).
+- Owner acceptance 2026-11-26: the owner accepted RUNTIME-16 ("windows narrator is global so its working", then "accept"). Basis: the owner signs in to the owner runtime with Google in normal use (that session is live), and the proxy check below after c229e32 was pushed and the app restarted (every row button on Home, Spending, Settings, Loans, Budgets and Documents names its item; no unnamed control). Nobody listened to Narrator itself; the acceptance rests on the owner's OK and the proxy check, not on a listen.
+- 2026-11-26 proxy check (owner asked Claude to check): the accessibility names Narrator reads, read from the browser in the owner's app on 14 pages and the signed-out sign-in page (fetched without cookies). No control was unnamed and no id repeated; real Tab presses on Home (30 stops) and Settings (60) went in a sensible order from a working skip link, each with a visible focus ring; Enter opened a menu. Repeated names were found: 16 "Open" links on Home and diagnostics, 60 "Edit" and 60 "Delete" on Spending, Edit/Delete on Budgets, Loans and Documents, 19 "Remove" and several "Get a key" on Settings, and bot Confirm/Dismiss. Fixed locally (each now names its item, for example "Open Bills and EMIs due …"), the letter mark in the logo is hidden from readers, and a source test fails any new unnamed Open/Edit/Delete/Remove/Confirm/Dismiss button. Stays pending: nobody listened to Narrator itself, and the normal sign-in was not done.
 - Source: [alfred_native.py](../alfred_native.py), [alfred_ai/durable_queue.py](../alfred_ai/durable_queue.py), [scripts/package_windows_release.py](../scripts/package_windows_release.py), [packaging/ALFRED.spec](../packaging/ALFRED.spec).
 - APIs/UI/models: /health/native/; local launcher/tray; operator CLI; Isolated data directory, SQLite queue, registry and native runtime metadata.
 - Tests: [tests/test_native_runtime.py](../tests/test_native_runtime.py), [tests/test_native_launcher.py](../tests/test_native_launcher.py), [tests/test_durable_queue.py](../tests/test_durable_queue.py), [tests/test_user_data_browser.py](../tests/test_user_data_browser.py). Source/test presence reviewed; full execution or product accuracy not newly established. See evidence ledger for any covered synthetic scope.
-- Acceptance: PENDING; no normal existing-account visual acceptance performed by this audit. NOT_APPLICABLE for local logic; configured/live provider claims require separate evidence.
+- Acceptance: OWNER_ACCEPTED 2026-11-26 on the basis above; no Narrator listen was performed. NOT_APPLICABLE for local logic; configured/live provider claims require separate evidence.
 - Limitations/dependencies: Synthetic Chrome/HTTP success does not replace normal sign-in, screen-reader and actual account checks. Existing owner/session controls; canonical data availability; acceptance plan.
 - Next: Owner signs in normally under acceptance checklist; no password in chat.
 

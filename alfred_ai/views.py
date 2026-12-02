@@ -1059,6 +1059,19 @@ def backup_key_api_view(request):
                 backup_key.make(data.get("passphrase"), data.get("repeat"))
             elif data.get("action") == "restore":
                 backup_key.restore(data.get("passphrase"))
+            elif data.get("action") == "save_r2":
+                backup_key.save_to_r2()
+            elif data.get("action") == "fetch_r2":
+                backup_key.fetch_from_r2()
+            elif data.get("action") == "connect_r2":
+                from .services.auto_backup import connect
+                connect(data.get("r2"))
+            elif data.get("action") == "turn_off":
+                from .services.auto_backup import turn_off
+                turn_off()
+            elif data.get("action") == "backup_now":
+                from .services.auto_backup import backup_now
+                backup_now.delay()
             else:
                 raise ValueError("Choose to make the key or open the copy.")
         except backup_key.BackupKeyError as exc:
@@ -1066,6 +1079,35 @@ def backup_key_api_view(request):
         except (ValueError, AttributeError) as exc:
             return JsonResponse({"detail": str(exc) if type(exc) is ValueError else "Send the choice as JSON."}, status=400)
     response = JsonResponse({**backup_key.status(), "error": request.session.pop("alfred_backup_key_error", "")})
+    response["Cache-Control"] = "no-store, private"
+    return response
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def windows_startup_api_view(request):
+    """Settings > Start with Windows: ALFRED's own entry in the current Windows user's startup list, read back from Windows."""
+    import subprocess
+    from alfred_private_storage import PrivateStorageUnavailable
+    from .services import windows_startup
+    from .services.online_services import can_manage
+    manager = can_manage(request.user)
+    if request.method == "POST":
+        if not manager:
+            return JsonResponse({"detail": "Only the person who manages ALFRED on this PC can change how it starts."}, status=403)
+        try:
+            data = json.loads(request.body or b"{}")
+            if not isinstance(data, dict) or not isinstance(data.get("on"), bool) or not isinstance(data.get("open_browser"), bool):
+                raise ValueError("Send on and open_browser as true or false.")
+            result = windows_startup.save(data["on"], data["open_browser"])
+        except ValueError as exc:
+            return JsonResponse({"detail": str(exc) if not isinstance(exc, json.JSONDecodeError) else "Send the choice as JSON."}, status=400)
+        except (OSError, PrivateStorageUnavailable, subprocess.SubprocessError) as exc:
+            logging.getLogger(__name__).warning("Windows startup could not be changed: %s", exc)
+            return JsonResponse({"detail": str(exc) or "Windows did not answer. Nothing was changed.", **windows_startup.status(), "can_manage": manager}, status=500)
+    else:
+        result = windows_startup.status()
+    response = JsonResponse({**result, "can_manage": manager})
     response["Cache-Control"] = "no-store, private"
     return response
 

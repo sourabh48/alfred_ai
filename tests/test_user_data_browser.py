@@ -126,6 +126,8 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
     def text(self, element_id, by=None):
         from selenium.common.exceptions import StaleElementReferenceException, WebDriverException
         try:
+            if element_id == 'intelligenceAnswers' and by is None:  # sources start collapsed (owner 2026-11-26); open them to read them
+                self.browser.execute_script("document.querySelectorAll('#intelligenceAnswers details.conversation-evidence').forEach(d=>{d.open=true})")
             return self.browser.find_element(by or self.By.ID, element_id).text
         except WebDriverException as error:
             # ChromeDriver can report a just-replaced element this way instead of as stale.
@@ -162,6 +164,12 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         if not panel.get_attribute('open'):
             self.memory_click('#intelligenceOptions > summary')
 
+    def source_link(self,selector):
+        # Sources start collapsed (owner 2026-11-26): open the panel holding the link, as the owner would.
+        link=self.browser.find_element(self.By.CSS_SELECTOR,selector)
+        self.browser.execute_script("const d=arguments[0].tagName==='SUMMARY'?null:arguments[0].closest('#intelligenceAnswers details.conversation-evidence'); if(d) d.open=true;",link)
+        return link
+
     def memory_click(self,selector):
         from selenium.common.exceptions import ElementClickInterceptedException, NoSuchElementException, StaleElementReferenceException
 
@@ -170,6 +178,8 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
                 element=self.browser.find_element(self.By.CSS_SELECTOR,selector)
                 if element.get_attribute('id') == 'intelligenceWebSearch':
                     self.open_answer_options()
+                # Sources start collapsed (owner 2026-11-26): open the panel holding the link, as the owner would.
+                self.browser.execute_script("const d=arguments[0].tagName==='SUMMARY'?null:arguments[0].closest('#intelligenceAnswers details.conversation-evidence'); if(d) d.open=true;",element)
                 self.browser.execute_script("arguments[0].scrollIntoView({behavior:'instant',block:'center'});",element)
                 if not element.is_displayed() or not element.is_enabled():
                     return False
@@ -1162,6 +1172,23 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.assertIn('Kotlin', CareerProfile.objects.get(user=owner).skills)
         self.capture('career-weak-resume-confirmed')
 
+    def test_cv_experience_reaches_the_profile_only_after_owner_presses_use(self):
+        from apps.career.models import CareerProfile, CareerResume
+        owner = self.scenario['user']
+        CareerProfile.objects.update_or_create(user=owner, defaults={'role': 'Analyst', 'experience_years': 1, 'skills': 'SQL'})
+        CareerResume.objects.create(user=owner, file_name='dated-synthetic.pdf', parser_status='parsed', parse_confidence=0.9,
+                                    extracted_text='Work Experience\nExample Labs\nJan 2020 - Dec 2023\nEducation\n')
+        self.login(); self.browser.get(self.live_server_url + '/career/')
+        self.wait.until(lambda _: self.browser.find_elements(self.By.CSS_SELECTOR, '[data-use-experience]'))
+        self.assertIn('Example Labs: Jan 2020 - Dec 2023 = 48 months',  # inside the collapsed working list
+                      self.browser.execute_script("return document.getElementById('careerSummaryCards').textContent"))
+        self.assertEqual(CareerProfile.objects.get(user=owner).experience_years, 1)  # shown, not saved
+        self.memory_click('[data-use-experience]')
+        self.wait.until(lambda _: self.browser.execute_script(
+            "return !document.querySelector('[data-use-experience]') && !!document.querySelector('#careerSummaryCards details')"))
+        self.assertEqual(CareerProfile.objects.get(user=owner).experience_years, 4.0)
+        self.capture('career-cv-experience-applied')
+
     def memory_evaluation_fixture(self, health=True):
         from unittest.mock import Mock
         from apps.ml_engine.services.persistent_memory import MemoryStore
@@ -1761,7 +1788,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.assertIn('1,000.00 at the', cell())
         self.memory_click('[data-currency-toggle] [data-currency-view="home"]')
         self.wait.until(lambda _: 'as recorded' in note())
-        self.assertTrue(cell().startswith('-≈'), cell())
+        self.assertTrue(cell().startswith('≈ -'), cell())
         self.assertIn('$11.00 as recorded', cell())
         self.assertIn('Kept out of rupee totals', cell())
         self.assertEqual(self.browser.find_element(self.By.CSS_SELECTOR, '[data-currency-view="home"]').get_attribute('aria-pressed'), 'true')
@@ -2402,7 +2429,8 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
             const broken=inspect(malformed);
             const wide=inspect('| '+Array(13).fill('Header').join(' | ')+' |\\n| '+Array(13).fill('---').join(' | ')+' |');
             const tall=inspect('| A | B |\\n| --- | --- |\\n'+Array(101).fill('| kept | preserved |').join('\\n'));
-            const long='# '+ 'x'.repeat(8193), fallback=inspect(long);
+            const long='# '+ 'x'.repeat(16385), fallback=inspect(long);
+            const nested=inspect('- **Section 318** [law-1]\\n    *   *Old IPC section:* 415');
             const lines=Array(513).fill('unchanged').join('\\n'), many=inspect(lines);
             const attack=inspect('<img src="https://example.invalid/private" onerror="window.mdLeak=true">\\n<svg onload="window.mdLeak=true"></svg>\\n<script>window.mdLeak=true</script>\\n[Run](javascript:window.mdLeak=true) ![remote](https://example.invalid/image) <iframe srcdoc="bad"></iframe>');
             const escaped=inspect('```html\\n<img src=x onerror="window.mdLeak=true">\\n```');
@@ -2425,7 +2453,8 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
                 unclosed:unclosed.querySelector('pre code').textContent,
                 literalUrl:literalUrl.textContent.includes('https://example.invalid/private_name_value') && literalUrl.textContent.includes('[a_b_c](javascript:window.mdLeak=true)'),
                 identifiers:identifiers.textContent===identifierText && !identifiers.querySelector('em,strong'),
-                underscored:underscored.querySelector('strong').textContent==='strong' && underscored.querySelector('em').textContent==='emphasis',leak:Boolean(window.mdLeak)};
+                underscored:underscored.querySelector('strong').textContent==='strong' && underscored.querySelector('em').textContent==='emphasis',leak:Boolean(window.mdLeak),
+                nested:[nested.querySelectorAll('li').length,nested.querySelector('li em')?.textContent,nested.textContent.includes('*')]};
             host.remove();return result;
         """)
         self.assertEqual((results['head'],results['strong'],results['em'],results['inline']),('Title','bold','careful','example()'))
@@ -2436,6 +2465,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         for key in ('tallText','longFallback','manyFallback','attackText','literalUrl','identifiers','underscored'): self.assertTrue(results[key],key)
         self.assertIn('extra | value',results['brokenText']); self.assertIn('<img',results['escaped'])
         self.assertEqual(results['unclosed'],'print("kept")'); self.assertFalse(results['leak'])
+        self.assertEqual(results['nested'],[2,'Old IPC section:',False])  # live 2026-11-26: indented sub-points showed stray asterisks
         self.assertFalse(self.browser.execute_script("return performance.getEntriesByType('resource').some(r=>r.name.includes('example.invalid'))"))
 
     def test_answer_markdown_saved_reopen_financial_guard_keyboard_and_accessibility(self):
@@ -3629,7 +3659,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
             self.assertEqual(self.browser.find_element(self.By.ID,'intelligenceQuery').get_property('value'),'')
             self.assertIn('no model used',self.text('intelligenceLocalStatus'))
             citation=evidence(owner,selected.pk)['citation_url']
-            self.assertTrue(self.browser.find_element(self.By.CSS_SELECTOR,f'#intelligenceAnswers a[href="{citation}"]').is_displayed())
+            self.assertTrue(self.source_link(f'#intelligenceAnswers a[href="{citation}"]').is_displayed())
             self.assertNotIn('AMBIGUOUS',self.text('intelligenceAnswers'))
         self.capture('reviewed-transaction-direction-credit')
         self.browser.execute_cdp_cmd('Emulation.setDeviceMetricsOverride',{'width':390,'height':844,'deviceScaleFactor':1,'mobile':True})
@@ -3679,7 +3709,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
             self.assertFalse(self.browser.find_element(self.By.ID,'intelligenceRetry').is_displayed())
             self.assertIn('no model used',self.text('intelligenceLocalStatus'))
             self.assertEqual(self.text('intelligenceCloudStatus'),'Gemini disabled')
-        self.assertTrue(self.browser.find_element(self.By.CSS_SELECTOR,f'#intelligenceAnswers a[href="{item["citation_url"]}"]').is_displayed())
+        self.assertTrue(self.source_link(f'#intelligenceAnswers a[href="{item["citation_url"]}"]').is_displayed())
         self.capture('reviewed-transaction-classification')
         self.browser.execute_cdp_cmd('Emulation.setDeviceMetricsOverride',{'width':390,'height':844,'deviceScaleFactor':1,'mobile':True})
         self.addCleanup(self.browser.execute_cdp_cmd,'Emulation.clearDeviceMetricsOverride',{})
@@ -3724,7 +3754,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
             self.assertEqual(draft.get_property('value'),''); self.assertFalse(self.browser.find_element(self.By.ID,'intelligenceRetry').is_displayed())
             self.assertIn('no model used',self.text('intelligenceLocalStatus'))
             self.assertEqual(self.text('intelligenceCloudStatus'),'Gemini disabled')
-            self.assertTrue(self.browser.find_element(self.By.CSS_SELECTOR,f'#intelligenceAnswers a[href="{item["citation_url"]}"]').is_displayed())
+            self.assertTrue(self.source_link(f'#intelligenceAnswers a[href="{item["citation_url"]}"]').is_displayed())
             if expected=='2026-09-01':
                 status=self.browser.execute_async_script('''
                     const [id,done]=arguments;
@@ -3975,7 +4005,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         selected=(records[0],records[1],records[-1]); owner=self.scenario['user']
         for record in selected:
             citation=service.evidence(owner,document.pk,record.pk)['citation_url']
-            self.assertTrue(self.browser.find_element(self.By.CSS_SELECTOR,f'#intelligenceAnswers a[href="{citation}"]').is_displayed())
+            self.assertTrue(self.source_link(f'#intelligenceAnswers a[href="{citation}"]').is_displayed())
         self.assertEqual(len(self.browser.find_elements(self.By.CSS_SELECTOR,'#intelligenceAnswers .recorded-amount')),3)
         self.assertNotIn(f'canonical-investment-{records[2].pk}',self.text('intelligenceAnswers'))
         self.assertIn('Currency not recorded',self.text('intelligenceAnswers'))
@@ -4039,7 +4069,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.assertIn('4,321.09',self.text('intelligenceAnswers')); self.assertIn('Currency not recorded',self.text('intelligenceAnswers'))
         self.assertNotIn('99999.99',self.text('intelligenceAnswers'))
         citation=service.evidence(owner,document.pk,records[0].pk)['citation_url']
-        self.assertTrue(self.browser.find_element(self.By.CSS_SELECTOR,f'#intelligenceAnswers a[href="{citation}"]').is_displayed())
+        self.assertTrue(self.source_link(f'#intelligenceAnswers a[href="{citation}"]').is_displayed())
         cloud.assert_not_called()
         self.browser.execute_script("document.querySelector('#intelligenceAnswers > article:last-child').scrollIntoView({block:'start',behavior:'instant'})")
         self.capture('document-field-questions-reviewed-current-values')
@@ -4144,7 +4174,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.assertIn('2,345.67 · Currency not recorded',self.text('intelligenceAnswers'))
         for document in (documents[0],documents[-1]):
             url=service.evidence(self.scenario['user'],document.pk,row.pk)['citation_url']
-            self.assertTrue(self.browser.find_element(self.By.CSS_SELECTOR,f'#intelligenceAnswers a[href="{url}"]').is_displayed())
+            self.assertTrue(self.source_link(f'#intelligenceAnswers a[href="{url}"]').is_displayed())
         self.assertNotIn('Synthetic investment source 2.pdf',self.text('intelligenceAnswers'))
         self.assertNotIn('Synthetic investment source',json.dumps(local.reason.call_args.args[0]))
         self.browser.execute_script("document.querySelector('#intelligenceSources').scrollIntoView({block:'start',behavior:'instant'})")
@@ -4261,7 +4291,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.memory_click('#intelligenceForm button[type="submit"]')
         self.wait.until(lambda _: '2,345.67' in self.text('intelligenceAnswers'))
         citation=service.evidence(owner,documents[0].pk,row.pk)['citation_url']
-        self.assertTrue(self.browser.find_element(self.By.CSS_SELECTOR,f'#intelligenceAnswers a[href="{citation}"]').is_displayed())
+        self.assertTrue(self.source_link(f'#intelligenceAnswers a[href="{citation}"]').is_displayed())
         self.assertIn('Currency not recorded',self.text('intelligenceAnswers'))
         self.assertNotIn('filterLeak',json.dumps(local.reason.call_args.args[0]))
         detail=service.evidence(owner,documents[0].pk,row.pk)
@@ -5156,6 +5186,8 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.ask_history_question('Explain my baseline')
         self.wait.until(lambda _: 'Recorded values ready.' in self.text('intelligenceFeedback'))
         evidence = self.browser.find_element(self.By.CSS_SELECTOR,'#intelligenceAnswers .conversation-evidence')
+        self.assertIsNone(evidence.get_attribute('open'))  # collapsed until the owner opens it (owner 2026-11-26)
+        self.memory_click('#intelligenceAnswers .conversation-evidence > summary')
         fact = next(item.text for item in evidence.find_elements(self.By.TAG_NAME,'p') if item.text.startswith('record id:'))
         self.assertEqual(fact, f'record id: {owner.pk}')
         self.assertTrue(evidence.find_elements(self.By.CSS_SELECTOR,'ul li'))
@@ -5426,7 +5458,11 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.browser.find_element(self.By.ID, 'backupKeyPassphrase').send_keys('synthetic four word passphrase')
         self.browser.find_element(self.By.ID, 'backupKeyRepeat').send_keys('synthetic four word passphrase')
         self.memory_click('#backupKeyMake')
-        self.wait.until(lambda _: 'not yet in Google Drive' in self.text('backupKeyStatus'))
+        self.wait.until(lambda _: 'no copy is saved off this PC yet' in self.text('backupKeyStatus'))
+        self.assertFalse(self.browser.find_element(self.By.ID, 'backupKeySaveR2').is_displayed())  # no bucket connected
+        self.assertTrue(self.browser.find_element(self.By.ID, 'backupCloudForm').is_displayed())
+        self.assertIn('Off. Connect', self.text('backupAutoStatus'))
+        self.assertFalse(self.browser.find_element(self.By.ID, 'backupNow').is_displayed())  # not before a copy is saved
         save = self.browser.find_element(self.By.ID, 'backupKeySave')
         self.assertTrue(save.is_displayed())
         self.assertTrue(save.get_attribute('href').endswith('/auth/google/start/?purpose=backupkey&mode=save'))
@@ -5552,6 +5588,34 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.wait.until(lambda _: 'No offline maps yet.' in self.text('offlineMapsStatus'))
         self.assertTrue(self.browser.find_element(self.By.ID, 'offlineMapsCountry').is_displayed())
         self.run_axe_light_dark('settings-online-services')
+
+    def test_start_with_windows_switches_by_keyboard_and_show_what_windows_reads_back(self):
+        """Settings > Start with Windows: labelled switches, keyboard only; the status line is Windows' own read-back (synthetic)."""
+        from selenium.webdriver.common.keys import Keys
+        from alfred_ai.services import windows_startup as startup
+        from tests.test_windows_startup import FakeWindows
+        root = Path(self.enterContext(TemporaryDirectory(prefix='alfred-startup-browser-synthetic-')))
+        self.enterContext(patch.dict(os.environ, {'ALFRED_DATA_DIR': str(root)}))
+        os.environ.pop(startup.BROWSER_SETTING, None)
+        windows = FakeWindows()
+        self.enterContext(patch.object(startup, '_wmi', windows))
+        owner = self.scenario['user']; owner.is_superuser = True; owner.save(update_fields=['is_superuser'])
+        self.login(); self.browser.get(self.live_server_url + '/settings/')
+        self.wait.until(lambda _: 'Off: ALFRED does not start with Windows.' in self.text('startupStatus'))
+        labels = {box: self.browser.find_element(self.By.CSS_SELECTOR, f'label[for="{box}"]').text for box in ('startupOn', 'startupBrowser')}
+        self.assertEqual(labels, {'startupOn': 'Start ALFRED when I sign in to Windows', 'startupBrowser': 'Open ALFRED in the browser when it starts'})
+        for box in ('startupOn', 'startupBrowser'):
+            self.browser.find_element(self.By.ID, box).send_keys(Keys.SPACE)
+        self.browser.find_element(self.By.ID, 'startupSave').send_keys(Keys.ENTER)
+        self.wait.until(lambda _: 'next sign-in' in self.text('startupFeedback'))
+        self.assertIn('On: ALFRED starts when you sign in to Windows, and opens in the browser.', self.text('startupStatus'))
+        self.assertEqual(windows.command, startup.command(True))
+        self.browser.find_element(self.By.ID, 'startupOn').send_keys(Keys.SPACE)
+        self.browser.find_element(self.By.ID, 'startupSave').send_keys(Keys.ENTER)
+        self.wait.until(lambda _: 'will not start with Windows' in self.text('startupFeedback'))
+        self.assertEqual(windows.command, '')
+        self.assertTrue(self.browser.find_element(self.By.ID, 'startupBrowser').is_selected())  # the choice is kept for next time
+        self.run_axe_light_dark('settings-windows-startup')
 
     def test_offline_map_one_press_download_with_spinner_pause_resume_and_cancel(self):
         """Owner check 2026-11-19: one Download press, a spinning circle while the size is worked out, then Pause,
@@ -5699,11 +5763,18 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.wait.until(lambda _: self.browser.find_element(self.By.ID, 'dashboardCareerFollowUps').get_attribute('data-checked-on') == today.isoformat())
         self.assertFalse(self.browser.find_element(self.By.ID, 'dashboardCareerFollowUps').is_displayed())
 
+    def wait_for_career_opportunity_list(self):
+        # The page's first opportunity load re-renders the job panels and stops any mock interview (CI #278 race).
+        self.wait.until(lambda _: self.browser.execute_script(
+            "const s = document.getElementById('careerOutcomeAnalysis');"
+            "return s.options.length > 1 || s.options[0].text === 'No recorded opportunities';"))
+
     def test_career_mock_interview_discards_late_voice_and_feedback(self):
         from tests.test_career_matching_acceptance import offline_career
         offline_career(self)
         self.login(); self.browser.get(self.live_server_url + '/career/')
         self.wait.until(lambda _: self.browser.find_elements(self.By.ID, 'careerRoot'))
+        self.wait_for_career_opportunity_list()
         result = self.browser.execute_async_script("""
             const done = arguments[0], original = {...AlfredVoice}, fetch = Alfred.fetchJSON;
             const form = document.createElement('form'); document.body.append(form);
@@ -5785,6 +5856,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         offline_career(self)
         self.login(); self.browser.get(self.live_server_url + '/career/')
         self.wait.until(lambda _: self.browser.find_elements(self.By.ID, 'careerRoot'))
+        self.wait_for_career_opportunity_list()
         result = self.browser.execute_async_script("""
             const done = arguments[0], original = {...AlfredVoice}, fetch = Alfred.fetchJSON;
             const form = document.createElement('form'); document.body.append(form);
@@ -9553,6 +9625,11 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.login()
         self.browser.get(self.live_server_url + "/expenses/")
         self.wait.until(lambda driver: driver.execute_script("return expenseIndex.has(arguments[0]);", row.pk))
+        rejected = self.browser.execute_async_script("""
+            const done = arguments[0];
+            Alfred.fetchJSON('/api/expenses/', {method: 'POST', body: JSON.stringify({amount: '1', payment_mode: ''})})
+                .then(() => done('saved'), error => done(error.message));""")
+        self.assertIn("Payment mode: ", rejected)  # live 2026-11-26: a blank payment mode said only "Request failed"
         self.browser.execute_script("openEditModal(arguments[0]);", row.pk)
         self.wait.until(lambda _: self.browser.find_element(self.By.ID, "expenseSubmitBtn").is_displayed())
         form = self.browser.find_element(self.By.ID, "expenseForm")

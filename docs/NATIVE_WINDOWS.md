@@ -56,6 +56,13 @@ auto-start are separate configurations, not enabled by this installer.
 
 ### Automatic startup after Windows sign-in
 
+The simplest way is **Settings > Start with Windows** in ALFRED (for the person who
+manages ALFRED on this PC). It switches the same current-user `ALFRED` Run entry
+on or off and chooses whether ALFRED opens in the browser or starts quietly in the
+notification area. It writes and reads the entry through WMI, so the status shown
+is what Windows itself will run, including a switch-off in Windows Startup apps.
+The browser choice is kept in `config\local.env` as `ALFRED_START_OPENS_BROWSER`.
+
 For the existing checkout, double-click **Enable ALFRED startup.cmd** in
 `F:\ALFRED`. Wait for its confirmation before closing the window. Alternatively,
 run the following in PowerShell from `F:\ALFRED`:
@@ -268,6 +275,10 @@ Each backup (ALFRED stopped first):
 ```
 
 The archive is encrypted on the PC, uploaded, read back from R2 and hash-checked. `list` shows what is in the bucket.
+The bucket always stays inside Cloudflare's free allowance: every upload first clears parts that a cut-off upload left
+behind and is refused when everything in the bucket plus the new archive would pass 9 GB; the nightly backup removes its
+oldest copies first (never the newest verified one) and stops for the month after 60 tries (at most about 70,000 of the
+free million writes).
 
 New PC after a loss: install ALFRED, start it with a new empty data folder, sign in with Google, open Settings >
 Backup key, press "New PC: fetch the locked copy from Google Drive" and type the passphrase. Then download and restore

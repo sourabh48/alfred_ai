@@ -12,7 +12,8 @@ from django.utils import timezone
 from alfred_ai.services.public_http import PublicHTTPError, PublicResponse
 from apps.investments.models import Investment
 from apps.investments.services.portfolio_intelligence import (
-    AMFI_HISTORY_URL, AMFI_OPEN_NAV_URL, portfolio_intelligence_service as service,
+    AMFI_FAILURE_CACHE_TTL_SECONDS, AMFI_HISTORY_MAX_BYTES, AMFI_HISTORY_SECONDS, AMFI_HISTORY_URL, AMFI_OPEN_NAV_URL,
+    portfolio_intelligence_service as service,
 )
 
 
@@ -140,6 +141,68 @@ class InvestmentMarketAcceptanceTests(TestCase):
     def test_long_history_gaps_do_not_masquerade_as_recent_lookback_returns(self):
         self.transport.rows = self.transport.rows[:17] + self.transport.rows[-1:]
         self.assertFalse(service.build_short_horizon_watchlist(self.owner)["available"])
+
+    def test_november_2026_layouts_are_read_by_their_headers(self):
+        # AMFI added Plan and Option columns, moved the history ISINs, and names a scheme differently in each file.
+        end = timezone.localdate()
+        self.transport.latest = "\n".join([
+            "Scheme Code;ISIN Div Payout/ ISIN Growth;ISIN Div Reinvestment;Scheme Name;Plan;Option;Net Asset Value;Date",
+            "Open Ended Schemes(Equity Scheme - Flexi Cap Fund)", "Synthetic Fund House",
+            f"990001;SYNTH-ISIN-A;-;Synthetic Flexi Cap Fund;Direct Plan;Growth Option;106.0001;{end:%d-%b-%Y}",
+            f"990002;SYNTH-ISIN-C;-;Synthetic Flexi Cap Fund;Direct Plan;IDCW Option;50.0001;{end:%d-%b-%Y}",
+        ])
+        self.transport.rows = ["Scheme Code;NAV Name;Plan;Option;ISIN Div Payout/ISIN Growth;ISIN Div Reinvestment;Net Asset Value;Date"] + [
+            f"990001;Synthetic Flexi Cap Fund - Lock in - Direct Growth;Direct Plan;Growth Option;SYNTH-ISIN-A;;{Decimal('100.0001') + Decimal(index) / 10};"
+            f"{end - timedelta(days=60 - index):%d-%b-%Y}" for index in range(61)]
+        latest = service._parse_amfi_nav_report(self.transport.latest, history_mode=False)
+        self.assertEqual([row["scheme_name"] for row in latest], ["Synthetic Flexi Cap Fund - Direct Plan - Growth Option",
+                                                                 "Synthetic Flexi Cap Fund - Direct Plan - IDCW Option"])
+        self.assertEqual((latest[0]["nav"], latest[0]["isin_reinvestment"]), (Decimal("106.0001"), ""))
+        history = service._parse_amfi_nav_report("\n".join(self.transport.rows), history_mode=True)
+        self.assertEqual((len(history), history[-1]["nav"], history[-1]["isin_growth"]), (61, Decimal("106.0001"), "SYNTH-ISIN-A"))
+        items = service.build_short_horizon_watchlist(self.owner)["items"]
+        self.assertEqual([item["scheme_code"] for item in items], ["990001"])
+
+    def test_a_file_with_no_readable_rows_is_retried_soon_not_kept_for_hours(self):
+        """Live 2026-11-26: the old parser's empty result stayed in the on-disk cache for 8 hours after the fix."""
+        self.transport.latest = "Scheme Code;Something New\nOpen Ended Schemes(Equity)\nunreadable;row"
+        with patch.object(cache, "set", wraps=cache.set) as saved:
+            self.assertEqual(service._get_amfi_latest_nav_report()["items"], [])
+        self.assertEqual(saved.call_args.args[2], AMFI_FAILURE_CACHE_TTL_SECONDS)
+
+    def test_history_uses_the_long_background_limits_and_keeps_only_rows_the_page_uses(self):
+        """Live 2026-11-27: 60 days of every scheme was 48 MB and took 154 s, over the 16 MB / 20 s page limits."""
+        day = timezone.localdate() - timedelta(days=1)
+        Investment.objects.create(user=self.other, asset_type="mutual_fund", asset_name="Owned regular", amfi_scheme_code="990003",
+                                  current_value="1.00")
+        self.transport.rows += [f"990002;Synthetic Fund - Direct Plan - IDCW;A;B;10.0000;;;{day:%d-%b-%Y}",
+                                f"990003;Synthetic Fund - Regular Plan - Growth;A;B;11.0000;;;{day:%d-%b-%Y}",
+                                f"990004;Synthetic Other Fund - Regular Plan - Growth;A;B;12.0000;;;{day:%d-%b-%Y}"]
+        report = service.download_amfi_history_report(days=60, background=True)
+        method, url, options = self.transport.calls[-1]
+        self.assertEqual((url, options["max_bytes"], options["max_seconds"]), (AMFI_HISTORY_URL, AMFI_HISTORY_MAX_BYTES, AMFI_HISTORY_SECONDS))
+        self.assertEqual({row["scheme_code"] for row in report["series"]}, {"990001", "990003"})  # candidates and owned funds
+        self.assertEqual(service._get_amfi_history_report(days=60), report)  # the page then reads the kept copy
+
+    def test_without_the_native_worker_a_page_keeps_the_page_limits(self):
+        """CI #280: under Celery (tests, the Linux run) a page downloaded with the 10-minute limit and browser tests timed out."""
+        service._get_amfi_history_report(days=60)
+        method, url, options = self.transport.calls[-1]
+        self.assertEqual((url, options["max_bytes"], options.get("max_seconds")), (AMFI_HISTORY_URL, 16_000_000, None))
+
+    def test_natively_a_page_queues_the_history_download_once_and_never_waits_for_it(self):
+        from unittest.mock import Mock
+        queued = Mock(queued=True)
+        with patch("apps.investments.tasks.download_amfi_history", queued):
+            first, second = (service._get_amfi_history_report(days=60) for _ in range(2))
+        queued.delay.assert_called_once_with(60)
+        self.assertEqual(self.transport.calls, [])
+        self.assertEqual((first["series"], first["evidence"]["status"]), ([], "failed"))
+        self.assertIn("downloading in the background", second["evidence"]["summary"])
+        with patch("apps.investments.tasks.download_amfi_history", queued):
+            watchlist = service.build_short_horizon_watchlist(self.owner)
+        self.assertFalse(watchlist["available"])
+        self.assertTrue(watchlist["summary"].startswith("AMFI's price history (about 50 MB) is downloading"))
 
     def test_invalid_prices_never_become_observed_navs(self):
         for value in ("NaN", "Infinity", "-1", "0", "", "USD 12", "1,2", "1e9999"):

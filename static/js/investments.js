@@ -295,14 +295,14 @@ function renderBeginnerGuide(guide) {
     const picks = Array.isArray(guide.picks) ? guide.picks : [], holdings = Array.isArray(guide.holdings) ? guide.holdings : [];
     Alfred.setHTML(document.getElementById("beginnerPicks"), picks.length ? picks.map(pick => `
         <article class="metric-card">
-            <p class="metric-kicker mb-1">${Alfred.escapeHtml(pick.kind || "Fund")} · ${Alfred.escapeHtml(pick.risk)} risk</p>
+            <p class="metric-kicker mb-1">${Alfred.escapeHtml(pick.kind || "Fund")} · ${Alfred.escapeHtml(pick.risk)} price swings</p>
             <h3 class="investment-watch-title mb-1">${Alfred.escapeHtml(pick.name)}</h3>
             <p class="metric-caption mb-2">${Alfred.escapeHtml(pick.fund_house || "")} · price ₹${Alfred.escapeHtml(pick.nav)} on ${Alfred.escapeHtml(pick.nav_date)}</p>
             <p class="mb-1">${Alfred.escapeHtml(pick.why)}</p>
             <p class="metric-caption mb-2">${Alfred.escapeHtml(pick.how)}</p>
             <button type="button" class="btn btn-outline-primary btn-sm" data-bought-code="${Alfred.escapeHtml(pick.scheme_code)}" data-bought-name="${Alfred.escapeHtml(pick.name)}">I bought this</button>
         </article>`).join("")
-        : `<div class="empty-state">No picks right now: today's official fund prices could not be checked. Try again later.</div>`);
+        : `<div class="empty-state">No picks right now. ${Alfred.escapeHtml(guide.picks_reason || "Today's official fund prices could not be checked. Try again later.")}</div>`);
     Alfred.setHTML(document.getElementById("beginnerHoldings"), holdings.length ? holdings.map(item => {
         const [label, chip] = BEGINNER_ACTION[item.action] || BEGINNER_ACTION.unknown;
         return `<li class="insight-item"><span class="${chip}">${label}</span> <strong>${Alfred.escapeHtml(item.name)}</strong>: ${Alfred.escapeHtml(item.text)}</li>`;
@@ -830,7 +830,7 @@ function researchDecisionCard(item, today) {
             <p class="small mb-1">${Alfred.escapeHtml(item.thesis)}</p>
             <p class="small mb-1" id="researchOutcome${item.id}">${Alfred.escapeHtml(researchOutcomeText(item))}</p>
             ${settle}
-            <button type="button" class="btn btn-link btn-sm text-danger px-0" data-research-delete="${item.id}">Delete</button>
+            <button type="button" class="btn btn-link btn-sm text-danger px-0" data-research-delete="${item.id}" aria-label="Delete research decision on ${Alfred.escapeHtml(item.instrument)}">Delete</button>
         </div>`;
 }
 
