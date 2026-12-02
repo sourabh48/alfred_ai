@@ -8804,6 +8804,36 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         cloud.assert_not_called()
         self.capture('assist2-fact-checker-skill')
 
+    def test_assist2_home_weather_and_news_load_when_opened_with_sources_and_pass_axe(self):
+        """ASSIST2-015: Home reads weather (Profile city, Google) and Google News only when the section is opened."""
+        from django.core.cache import cache
+        from django.utils import timezone
+        from tests.test_assistant_web_lookup import RSS
+        from tests.test_daily_digest import PLACE
+        from tests.test_travel_providers import GOOGLE, google_day
+        cache.delete('alfred:news-digest')
+        self.enterContext(patch.dict(os.environ, GOOGLE))
+        self.enterContext(patch('apps.mobility.services.travel.providers.geocoding.request_json', return_value=(PLACE, 'synthetic-hash')))
+        self.enterContext(patch('apps.mobility.services.travel.providers.weather.request_json', return_value=(
+            {'forecastDays': [google_day(timezone.localdate(), high=33, low=21, rain=4, condition='LIGHT_RAIN')]}, 'synthetic-hash')))
+        news = self.enterContext(patch('alfred_ai.services.public_http.request', return_value=RSS))
+        owner = self.scenario['user']; owner.city = 'Pune'; owner.country = 'India'; owner.save(update_fields=['city', 'country'])
+        self.login(); self.browser.get(self.live_server_url+'/')
+        self.wait.until(lambda _: self.browser.find_elements(self.By.ID, 'homeDigest'))
+        news.assert_not_called()  # nothing is read until the section is opened
+        self.memory_click('#homeDigest summary')
+        self.wait.until(lambda _: 'Pune: 21–33 °C' in self.text('homeDigestWeather'))
+        self.assertIn('Weather by Google', self.text('homeDigestWeather'))
+        self.wait.until(lambda _: 'Central bank holds repo rate' in self.text('homeDigestNews'))
+        self.assertIn('ALFRED has not checked them', self.text('homeDigestStatus'))
+        self.browser.execute_script((Path(__file__).resolve().parents[1]/'artifacts/tools/package/axe.min.js').read_text(encoding='utf-8'))
+        for theme in ('light', 'dark'):
+            self.browser.execute_script('document.documentElement.dataset.theme=arguments[0]', theme)
+            axe = self.browser.execute_async_script(
+                "const done=arguments[0];axe.run({include:[['#homeDigest']]},{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa']}}).then(r=>done(r.violations));")
+            self.assertEqual(axe, [], theme)
+        self.capture('assist2-home-weather-news')
+
     def test_assist2_chat_reminder_is_saved_on_confirm_listed_and_removed(self):
         """ASSIST2-010: a reminder asked for in chat is a reviewed card; Confirm saves it and the list removes it."""
         from unittest.mock import Mock

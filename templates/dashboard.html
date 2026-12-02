@@ -112,6 +112,16 @@
     </details>
 </section>
 
+<section class="surface-card mb-4" id="homeDigest" aria-labelledby="homeDigestTitle">
+    <details>
+        <summary class="page-section-title" id="homeDigestTitle">Weather and news</summary>
+        <p class="small mt-2">Read when you open this: the weather for the city in your Profile (Google, with your own Maps key) and top stories from Google News. Only the city name is sent.</p>
+        <p id="homeDigestStatus" class="small" role="status" aria-live="polite"></p>
+        <p id="homeDigestWeather" class="mb-1"></p>
+        <ul id="homeDigestNews" class="home-attention-list mb-0"></ul>
+    </details>
+</section>
+
 
 <section class="surface-card mb-4" id="taskBots" aria-labelledby="taskBotsTitle">
     <h2 class="page-section-title" id="taskBotsTitle">ALFRED's checks</h2>
@@ -255,4 +265,5 @@
 <script src="/static/js/voice.js?v=2"></script>
 <script src="/static/js/dashboard.js?v=2.5.4"></script>
 <script src="/static/js/task_bots.js?v=6"></script>
+<script src="/static/js/daily_digest.js?v=1"></script>
 {% endblock %}
