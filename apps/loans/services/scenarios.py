@@ -58,7 +58,9 @@ class _Frame:
 
     def __init__(self, baseline):
         baseline = baseline or {}
-        self.known_cash = baseline.get("liquid_cash") not in (None, "")  # missing information is unknown, not zero
+        # Missing information is unknown, not zero: no figure, or the baseline says no bank account is recorded.
+        self.known_cash = (baseline.get("liquid_cash") not in (None, "")
+                           and (baseline.get("metric_states") or {}).get("liquid_cash", {}).get("status") != "unavailable")
         self.cash = _money(baseline.get("liquid_cash") or 0)
         self.essential = _money(baseline.get("essential_monthly_outflow") or 0)
         self.income = _money(baseline.get("monthly_income") or 0)

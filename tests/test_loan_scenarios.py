@@ -69,6 +69,9 @@ class ScenarioFixtureTests(SimpleTestCase):
         loan, _ = compare("new_loan_or_pay", {"amount": "1000", "rate": "0", "months": "1"})["options"]
         self.assertEqual((loan["cash_after"], loan["emergency_months"], loan["debt_to_income"], loan["risk"]),
                          (None, None, None, ["No flag from your recorded figures."]))
+        unknown = {**BASE, "metric_states": {"liquid_cash": {"status": "unavailable"}}}
+        loan, _ = compare("new_loan_or_pay", {"amount": "1000", "rate": "0", "months": "1"}, baseline=unknown)["options"]
+        self.assertEqual((loan["cash_after"], loan["emergency_months"]), (None, None))
         for kind, params in (("nope", {}), ("new_loan_or_pay", {"amount": "-1", "rate": "0", "months": "1"}),
                              ("new_loan_or_pay", {"amount": "1", "rate": "90", "months": "1"}), ("consolidate_or_keep", {"rate": "1", "months": "1"})):
             with self.subTest(kind=kind), self.assertRaises(ValueError):

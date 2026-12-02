@@ -3,7 +3,13 @@
 import apps.budgets.money
 import django.db.models.deletion
 from django.conf import settings
+# FIN2-001: owner-declared income, assets and debts. Expand-only: a new table; no existing row is touched.
 from django.db import migrations, models
+
+
+def preserve_declared(apps, schema_editor):
+    if apps.get_model('budgets', 'declareditem').objects.using(schema_editor.connection.alias).exists():
+        raise RuntimeError('Restore the verified pre-migration backup before removing declared financial items.')
 
 
 class Migration(migrations.Migration):
@@ -33,4 +39,6 @@ class Migration(migrations.Migration):
                 'ordering': ['kind', 'id'],
             },
         ),
+        # After CreateModel so that on reverse the guard runs first, while the table still exists.
+        migrations.RunPython(migrations.RunPython.noop, preserve_declared),
     ]

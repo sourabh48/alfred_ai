@@ -88,6 +88,17 @@ class Loan(models.Model):
     total_paid = LoanMoneyField(max_digits=14, decimal_places=2, default=0)
     missed_payments = models.PositiveIntegerField(default=0)
 
+    # FIN2-002: contract terms. Null or blank means not recorded and is never guessed; terms_source says who recorded them.
+    RATE_TYPE_CHOICES = [("fixed", "Fixed"), ("floating", "Floating")]
+    TERMS_SOURCE_CHOICES = [("user", "Entered by you"), ("document", "From a loan document you reviewed")]
+    apr = models.DecimalField(max_digits=6, decimal_places=2, null=True, blank=True)
+    rate_type = models.CharField(max_length=10, choices=RATE_TYPE_CHOICES, blank=True)
+    processing_fee = LoanMoneyField(max_digits=14, decimal_places=2, null=True, blank=True)
+    insurance_charges = LoanMoneyField(max_digits=14, decimal_places=2, null=True, blank=True)
+    prepayment_restrictions = models.TextField(blank=True)
+    lock_in_months = models.PositiveIntegerField(null=True, blank=True)
+    terms_source = models.CharField(max_length=10, choices=TERMS_SOURCE_CHOICES, blank=True)
+
     notes = models.TextField(blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)

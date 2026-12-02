@@ -83,6 +83,13 @@ class LoanSerializer(serializers.ModelSerializer):
     home_property_acquisition_cost = serializers.SerializerMethodField()
     currency = serializers.ChoiceField(choices=CURRENCY_CHOICES, required=False, allow_null=True, allow_blank=True)
     currency_status = serializers.SerializerMethodField()
+    apr = serializers.DecimalField(max_digits=6, decimal_places=2, coerce_to_string=False, rounding=ROUND_HALF_UP, required=False, allow_null=True,
+                                   min_value=0, max_value=100)
+    processing_fee = serializers.DecimalField(max_digits=14, decimal_places=2, coerce_to_string=False, rounding=ROUND_HALF_UP, required=False,
+                                              allow_null=True, min_value=0)
+    insurance_charges = serializers.DecimalField(max_digits=14, decimal_places=2, coerce_to_string=False, rounding=ROUND_HALF_UP, required=False,
+                                                 allow_null=True, min_value=0)
+    lock_in_months = serializers.IntegerField(required=False, allow_null=True, min_value=0, max_value=600)
 
     class Meta:
         model = Loan
@@ -121,12 +128,27 @@ class LoanSerializer(serializers.ModelSerializer):
             "closure_documents_count",
             "latest_foreclosure_snapshot",
             "notes",
+            "apr",
+            "rate_type",
+            "processing_fee",
+            "insurance_charges",
+            "prepayment_restrictions",
+            "lock_in_months",
+            "terms_source",
             "created_at",
         )
-        read_only_fields = ("user", "created_at", "verification_status", "verification_source", "verified_at")
+        read_only_fields = ("user", "created_at", "verification_status", "verification_source", "verified_at", "terms_source")
+
+    TERM_FIELDS = ("apr", "rate_type", "processing_fee", "insurance_charges", "prepayment_restrictions", "lock_in_months")
+
+    def _mark_terms(self, validated_data):
+        """Terms typed through this form are the owner's; a reviewed document import sets "document" itself."""
+        if any(validated_data.get(name) not in (None, "") for name in self.TERM_FIELDS):
+            validated_data["terms_source"] = "user"
 
     def create(self, validated_data):
         validated_data.pop("confirm_estimate", None)
+        self._mark_terms(validated_data)
         if validated_data.get("remaining_balance") is not None:
             validated_data.update(verification_status="confirmed", verification_source="user", verified_at=timezone.now())
         return super().create(validated_data)
@@ -135,6 +157,7 @@ class LoanSerializer(serializers.ModelSerializer):
     def update(self, instance, validated_data):
         instance = Loan.objects.select_for_update().get(pk=instance.pk, user=instance.user)
         confirm = validated_data.pop("confirm_estimate", False)
+        self._mark_terms(validated_data)
         if confirm or (instance.is_confirmed and "remaining_balance" in validated_data):
             validated_data.update(verification_status="confirmed", verification_source="user", verified_at=timezone.now())
         return super().update(instance, validated_data)

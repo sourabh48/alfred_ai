@@ -8564,6 +8564,41 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.wait.until(lambda _: 'Synthetic flat' not in self.text('financialProfileIncome'))
         self.assertFalse(DeclaredItem.objects.exists())
 
+    def test_fin2_loan_contract_terms_are_recorded_shown_with_their_source_and_used_by_the_planner(self):
+        """FIN2-002: the loan form records APR, rate type, fees, insurance, lock-in and prepayment restrictions; the loan row
+        shows them as entered by the owner; the foreclosure plan marks closings inside the lock-in; axe and contrast pass."""
+        from decimal import Decimal
+        from apps.loans.models import Loan
+        loan = Loan.objects.get(user=self.scenario['user'])
+        self.login(); self.browser.get(self.live_server_url + '/loans/')
+        self.wait.until(lambda _: 'Contract terms not recorded' in self.text('loanTableBody'))
+        self.browser.execute_script('editLoan(arguments[0])', loan.pk)
+        for field, value in (('manualLoanApr', '10.75'), ('manualLoanLockIn', '600'), ('manualLoanProcessingFee', '1180'),
+                             ('manualLoanPrepayRules', 'Synthetic: no foreclosure in the lock-in')):
+            self.browser.find_element(self.By.ID, field).send_keys(value)
+        self.browser.execute_script("document.getElementById('manualLoanRateType').value='fixed'")
+        self.memory_click('#loanSubmitButton')
+        self.wait.until(lambda _: 'APR 10.75%' in self.text('loanTableBody'))
+        loan.refresh_from_db()
+        self.assertEqual((loan.apr, loan.rate_type, loan.lock_in_months, loan.processing_fee, loan.insurance_charges, loan.terms_source),
+                         (Decimal('10.75'), 'fixed', 600, Decimal('1180.00'), None, 'user'))
+        self.assertIn('Lock-in 600 months', self.text('loanTableBody'))
+        self.assertIn('(entered by you)', self.text('loanTableBody'))
+        self.browser.find_element(self.By.ID, 'loanForeclosurePlanSaving').send_keys('20000')
+        self.memory_click('#loanForeclosurePlanForm button[type="submit"]')
+        self.wait.until(lambda _: '(inside the lock-in)' in self.text('loanForeclosurePlanResult'))
+        self.assertNotIn('lock-in period', self.text('loanForeclosurePlanResult'))
+        self.assertIn(f'allows closing from {loan.start_date.year + 50}-{loan.start_date.month:02d}', self.text('loanForeclosurePlanLockIn'))
+        self.browser.execute_script((Path(__file__).resolve().parents[1]/'artifacts/tools/package/axe.min.js').read_text(encoding='utf-8'))
+        for theme in ('light', 'dark'):
+            self.browser.execute_script('document.documentElement.dataset.theme=arguments[0]', theme)
+            self.wait.until(lambda _: self.browser.execute_script("return document.getAnimations().filter(a=>a.effect.getTiming().iterations!==Infinity).every(a=>['finished','idle'].includes(a.playState))"))
+            axe = self.browser.execute_async_script(
+                "const [ids,done]=arguments;axe.run({include:ids.map(id=>['#'+id])},{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa']}}).then(r=>done(r.violations));", ['loanForm', 'loanTableBody'])
+            self.assertEqual(axe, [], theme)
+            self.assertEqual(self.browser.execute_script(CONTRAST_AUDIT, ['loanForm', 'loanTableBody'])['failures'], [], theme)
+            self.capture(f'fin2-loan-terms-{theme}')
+
     def test_ui2_navigation_works_from_the_keyboard_on_desktop_and_phone(self):
         """UI2-002: Tab reaches every sidebar entry in order, Enter opens the folded group and follows a link, and on a
         phone-width window the Menu button opens the sidebar from the keyboard."""

@@ -243,6 +243,24 @@
                             </div>
                         </div>
                     </div>
+                    <fieldset class="col-12" id="loanTermsFields">
+                        <legend class="form-label fw-semibold mb-1">Contract terms (optional)</legend>
+                        <p class="small muted mb-2">From your loan agreement or sanction letter. Leave blank what you do not know; nothing is guessed.</p>
+                        <div class="row g-2">
+                            <div class="col-md-4"><label class="form-label" for="manualLoanApr">APR % (annual percentage rate)</label>
+                                <input id="manualLoanApr" type="number" step="0.01" min="0" max="100" name="apr" class="form-control"></div>
+                            <div class="col-md-4"><label class="form-label" for="manualLoanRateType">Rate type</label>
+                                <select id="manualLoanRateType" name="rate_type" class="form-select"><option value="">Not recorded</option><option value="fixed">Fixed</option><option value="floating">Floating</option></select></div>
+                            <div class="col-md-4"><label class="form-label" for="manualLoanLockIn">Lock-in (months from start)</label>
+                                <input id="manualLoanLockIn" type="number" step="1" min="0" max="600" name="lock_in_months" class="form-control"></div>
+                            <div class="col-md-6"><label class="form-label" for="manualLoanProcessingFee">Processing fee paid</label>
+                                <input id="manualLoanProcessingFee" type="number" step="0.01" min="0" name="processing_fee" class="form-control"></div>
+                            <div class="col-md-6"><label class="form-label" for="manualLoanInsurance">Insurance charges</label>
+                                <input id="manualLoanInsurance" type="number" step="0.01" min="0" name="insurance_charges" class="form-control"></div>
+                            <div class="col-12"><label class="form-label" for="manualLoanPrepayRules">Prepayment restrictions</label>
+                                <input id="manualLoanPrepayRules" name="prepayment_restrictions" class="form-control" maxlength="500" placeholder="e.g. part-payment once a year, up to 25% of the balance"></div>
+                        </div>
+                    </fieldset>
                     <div class="col-12">
                         <label class="form-label" for="manualLoanNotes">Notes</label>
                         <textarea id="manualLoanNotes" name="notes" rows="3" class="form-control" placeholder="Prepayment options, floating rate notes, etc."></textarea>
@@ -385,5 +403,5 @@
 {% endblock %}
 
 {% block extra_js %}
-<script src="/static/js/loans.js?v=2.17.0"></script>
+<script src="/static/js/loans.js?v=2.18.0"></script>
 {% endblock %}

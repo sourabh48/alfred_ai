@@ -69,6 +69,13 @@ class ForeclosurePlannerFixtureTests(SimpleTestCase):
         self.assertEqual(capped["emergency"]["status"], "kept")
         self.assertEqual(capped["recommendation"]["saving"], Decimal("10000.00"))  # 20,000 is more than the usual monthly surplus
 
+    def test_no_recorded_bank_account_is_unknown_cash_not_an_empty_emergency_fund(self):
+        loan = {"name": "Personal", "balance": "200000", "rate": "14", "emi": "6000"}
+        result = plan(loan, start=START, savings=["10000"], terms=fee_terms(entered_percent="1"),
+                      baseline={"liquid_cash": 0, "essential_monthly_outflow": 40000, "metric_states": {"liquid_cash": {"status": "unavailable"}}})
+        self.assertEqual((result["emergency"]["status"], result["emergency"]["runway_months"]), ("unknown", None))
+        self.assertNotEqual(result["recommendation"]["plan"], "build_emergency_fund_first")
+
     def test_an_emi_below_the_interest_is_flagged(self):
         self.assertEqual(plan({"name": "L", "balance": "100000", "rate": "24", "emi": "1000"}, start=START, savings=["1"], terms=NO_FEE)["status"],
                          "never_repaid")

@@ -97,6 +97,7 @@ class LoanCurrencyMigrationTests(TransactionTestCase):
     def test_forward_keeps_money_and_leaves_currency_unrecorded_and_reverse_refuses_to_erase(self):
         leaves = MigrationExecutor(connection).loader.graph.leaf_nodes()
         before_state = [("loans", "0016_loan_document_evidence") if app == "loans" else (app, name) for app, name in leaves]
+        leaves = [("loans", "0017_loan_currency") if app == "loans" else (app, name) for app, name in leaves]  # the migration under test
         with TemporaryDirectory(prefix="alfred-loan-currency-synthetic-") as directory:
             source, candidate = Path(directory) / "source.sqlite3", Path(directory) / "candidate.sqlite3"
             alias = "loan_currency_rehearsal"

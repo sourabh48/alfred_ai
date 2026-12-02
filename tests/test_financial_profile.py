@@ -74,6 +74,10 @@ class FinancialProfileFixtureTests(SimpleTestCase):
         self.assertEqual(groups["total_monthly"], Decimal("15000.00"))
         self.assertEqual((by_key["insurance"]["monthly"], by_key["insurance"]["basis"]), (None, "unknown"))
 
+    def test_no_recorded_bank_account_leaves_emergency_months_and_runway_unknown(self):
+        ratios = build_profile({**BASE, "metric_states": {"liquid_cash": {"status": "unavailable"}}}, SHEET, [], [], today=TODAY)["ratios"]
+        self.assertEqual((ratios["emergency_months"]["value"], ratios["runway_months"]["value"]), (None, None))
+
     def test_missing_figures_stay_unknown(self):
         empty = build_profile({"decimal_amounts": {}, "sample_months": 0}, {}, [], [], today=TODAY)
         self.assertEqual((empty["income"]["total_monthly"], empty["income"]["basis"]), (None, "unknown"))

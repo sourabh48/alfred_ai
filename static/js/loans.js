@@ -224,6 +224,10 @@ function renderLoanTable(loans) {
         )
             ? `<div class="muted small">${Number(item.home_purchase_price || 0) > 0 ? `Purchase price ${money(item.home_purchase_price || 0)} | ` : ""}Down payment ${money(item.home_down_payment || 0)} | Other upfront ${money(item.home_other_upfront_payments || 0)}</div>`
             : "";
+        const terms = [item.apr != null ? `APR ${Alfred.escapeHtml(String(item.apr))}%` : "", item.rate_type ? Alfred.escapeHtml(item.rate_type) : "",
+            item.processing_fee != null ? `Processing fee ${money(item.processing_fee)}` : "", item.insurance_charges != null ? `Insurance ${money(item.insurance_charges)}` : "",
+            item.lock_in_months != null ? `Lock-in ${item.lock_in_months} months` : "", item.prepayment_restrictions ? `Prepayment: ${Alfred.escapeHtml(item.prepayment_restrictions)}` : ""].filter(Boolean);
+        const termsCopy = `<div class="muted small" data-loan-terms>${terms.length ? `${terms.join(" | ")}${item.terms_source === "document" ? " (from a reviewed document)" : " (entered by you)"}` : "Contract terms not recorded"}</div>`;
         return `
             <tr>
                 <td>
@@ -236,6 +240,7 @@ function renderLoanTable(loans) {
                     ${accountRef}
                     ${currencyCopy}
                     ${homeCashCopy}
+                    ${termsCopy}
                     ${statusCopy}
                     ${consolidationCopy}
                 </td>
@@ -360,6 +365,7 @@ function submitLoanForm(event) {
     payload.home_down_payment = Number(payload.home_down_payment || 0);
     payload.home_other_upfront_payments = Number(payload.home_other_upfront_payments || 0);
     payload.loan_account_number = payload.loan_account_number || "";
+    ["apr", "processing_fee", "insurance_charges", "lock_in_months"].forEach(name => { payload[name] = payload[name] === "" ? null : Number(payload[name]); });
     payload.is_active = true;
     payload.confirm_estimate = form.elements.confirm_estimate.checked;
 
@@ -439,6 +445,9 @@ function editLoan(id) {
     form.elements.currency.value = loan.currency || "";
     form.elements.start_date.value = loan.start_date;
     form.elements.notes.value = loan.notes || "";
+    ["apr", "processing_fee", "insurance_charges", "lock_in_months"].forEach(name => { form.elements[name].value = loan[name] ?? ""; });
+    form.elements.rate_type.value = loan.rate_type || "";
+    form.elements.prepayment_restrictions.value = loan.prepayment_restrictions || "";
     form.elements.confirm_estimate.checked = false;
     document.getElementById("loanVerificationFields").classList.toggle("d-none", loan.verification_status === "confirmed");
     document.getElementById("loanSubmitButton").textContent = "Update Loan";
@@ -903,7 +912,7 @@ function submitForeclosurePlan(event) {
         const best = data.options.find(item => item.saving === r.saving) || null;
         const verdict = r.plan === "save_and_close"
             ? `Save ${money(r.saving)} a month and close the loan in ${e(r.closes)}.` : e(r.text);
-        const rows = data.options.map(item => `<tr${item === best ? ' class="table-active"' : ""}><th scope="row">${money(item.saving)}</th><td>${e(item.closes)}</td>
+        const rows = data.options.map(item => `<tr${item === best ? ' class="table-active"' : ""}><th scope="row">${money(item.saving)}</th><td>${e(item.closes)}${item.before_lock_in ? " (inside the lock-in)" : ""}</td>
             <td class="text-end">${money(item.interest_avoided)}</td><td class="text-end">${money(item.fee)}</td><td class="text-end">${money(item.net_saving)}</td>
             <td class="text-end">${money(item.left_after_closing)}</td>
             <td>${item.part_prepay ? `${e(item.part_prepay.closes)}, saves ${money(item.part_prepay.net_saving)} after charges` : "Not repaid"}</td></tr>`).join("");
@@ -922,6 +931,8 @@ function submitForeclosurePlan(event) {
             <div class="mini-card mb-3" id="loanForeclosurePlanSummary">
                 <p class="mb-1"><strong>${verdict}</strong></p>
                 <p class="mb-1">Keeping the EMI: ${money(keep.interest)} interest, last EMI in ${e(keep.closes)}.</p>
+                ${data.lock_in_ends ? `<p class="mb-1" id="loanForeclosurePlanLockIn">Lock-in: your contract allows closing from ${e(data.lock_in_ends)}.</p>` : ""}
+                ${data.contract?.prepayment_restrictions ? `<p class="mb-1">Prepayment restrictions: ${e(data.contract.prepayment_restrictions)}.</p>` : ""}
                 <p class="mb-1" data-fee-basis="${e(fees.basis)}">Foreclosure charge: ${e(String(fees.percent))}% + ${e(String(fees.gst_percent))}% GST, <strong>${fees.basis === "verified" ? "verified" : "estimated"}</strong>. ${e(fees.source)}</p>
                 <p class="mb-1">${emergency}</p>
                 <p class="mb-0 small">${goal} Payments recorded this year: ${data.tracking.payments_this_year} (${money(data.tracking.paid_this_year)}).</p>

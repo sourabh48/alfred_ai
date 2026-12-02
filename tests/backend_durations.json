@@ -205,6 +205,7 @@
  "tests.test_foreclosure_planner": 3.0,
  "tests.test_loan_scenarios": 3.0,
  "tests.test_financial_profile": 3.0,
+ "tests.test_loan_contract_terms": 3.0,
  "tests.test_loan_dummy_lenders": 3.0,
  "tests.test_investment_dummy_brokers": 3.0,
  "tests.test_exchange_rates": 3.0,

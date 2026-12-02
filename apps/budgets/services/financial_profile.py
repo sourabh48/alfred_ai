@@ -93,6 +93,7 @@ def build_profile(baseline: dict, balance_sheet: dict, declared, expenses, *, to
     cash, essential = _d(amounts.get("liquid_cash")), _d(amounts.get("essential_monthly_outflow"))
     outflow = _d(baseline.get("observed_average_monthly_total_outflow")) + declared_payments
     known_spending = baseline.get("sample_months", 0) > 0
+    known_cash = (baseline.get("metric_states") or {}).get("liquid_cash", {}).get("status") != "unavailable"
     burn = outflow - total_income
     assets = [{"title": row["label"], "amount": _d(row["amount"]), "basis": "actual", "declared": False} for row in balance_sheet.get("assets", [])]
     liabilities = [{"title": row["label"], "amount": _d(row["amount"]), "basis": "actual", "declared": False}
@@ -120,9 +121,9 @@ def build_profile(baseline: dict, balance_sheet: dict, declared, expenses, *, to
         "ratios": {
             "debt_to_income": {"value": _ratio(emis + declared_payments, total_income, 100), "basis": "estimated" if declared_payments or income_basis != "actual" else "actual",
                                "detail": "Loan EMIs and declared debt payments as a share of monthly income."},
-            "emergency_months": {"value": _ratio(cash, essential) if known_spending else None, "basis": "actual",
+            "emergency_months": {"value": _ratio(cash, essential) if known_spending and known_cash else None, "basis": "actual",
                                  "detail": "Bank balances over a month of essential spending (fixed obligations and everyday spending)."},
-            "runway_months": {"value": (None if not known_spending else "not_running_down" if burn <= 0 else _ratio(cash, burn)), "basis": "projected",
+            "runway_months": {"value": (None if not (known_spending and known_cash) else "not_running_down" if burn <= 0 else _ratio(cash, burn)), "basis": "projected",
                               "detail": "How long bank balances last if spending and income stay as they are."},
         },
         "left_out": left_out, "warnings": warnings,
