@@ -85,8 +85,13 @@
             <option value="auto">Automatic</option><option value="concise">Concise</option>
             <option value="detailed">Detailed explanation</option><option value="comparison">Comparison</option>
             <option value="steps">Step by step</option>
+            <optgroup label="Skills (this PC only)">
+                <option value="translate">Translator</option><option value="summarise">Summariser</option>
+                <option value="write">Writer (drafts only)</option><option value="meeting_prep">Meeting prep</option>
+                <option value="tutor">Tutor</option><option value="fact_check">Fact checker</option>
+            </optgroup>
         </select>
-        <p class="small" id="intelligenceAnswerStyleHelp">Local answers stay within a bounded length and deadline. Financial and document replies keep stricter limits and source validation.</p>
+        <p class="small" id="intelligenceAnswerStyleHelp">Local answers stay within a bounded length and deadline. Financial and document replies keep stricter limits and source validation. Skills always run on this PC's local AI, because the text you paste may be private; the fact checker labels only what the cited sources show.</p>
         <div class="conversation-options mb-3"><div>
         <label for="intelligenceScope" class="form-label">Include local records</label>
         <select id="intelligenceScope" class="form-select mb-2">

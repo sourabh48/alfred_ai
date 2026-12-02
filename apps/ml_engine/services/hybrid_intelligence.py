@@ -24,7 +24,23 @@ ANSWER_STYLES = {
     'detailed': (2048, 'Give a detailed, readable explanation with short labelled sections.'),
     'comparison': (768, 'Compare the options using labelled side-by-side points and state missing evidence.'),
     'steps': (768, 'Explain the requested process in ordered steps with word labels. Do not claim to have performed actions.'),
+    # ASSIST2-013 starter skills (ALFRED's own wording). They run on the local model only: see SKILLS in hybrid_answer.
+    'translate': (1024, 'Skill: translator. Translate the text in the query into the language it names, or into English if none is named. '
+                  'Keep names, numbers, dates and amounts exactly as written. Give only the translation, then one line naming any '
+                  'part you were unsure of.'),
+    'summarise': (512, 'Skill: summariser. Summarise the text in the query in a few labelled points: the main point first, then '
+                  'decisions, dates and open questions. Add nothing the text does not say.'),
+    'write': (1024, 'Skill: writer. Draft the message, letter or note the query asks for, in plain polite language, ready to edit. '
+              'Leave clearly marked blanks for any name, date or figure the query does not give. You only draft; you never send.'),
+    'meeting_prep': (1024, 'Skill: meeting preparation. From the query, list labelled sections: the goal of the meeting, what to '
+                     'bring or read, questions to ask, and points to agree before it ends. Mark anything you assume.'),
+    'tutor': (1024, 'Skill: tutor. Teach the topic in the query step by step at a beginner level: a short explanation, one worked '
+              'example, then two practice questions with the answers at the end.'),
+    'fact_check': (768, 'Skill: fact checker. Split the text in the query into its claims. Label each one Supported, Contradicted '
+                   'or Not established, judged only against the supplied sources, and cite the source ref for each label. '
+                   'A claim no supplied source covers is Not established, however likely it seems.'),
 }
+SKILLS = ('translate', 'summarise', 'write', 'meeting_prep', 'tutor', 'fact_check')  # pasted text may be private: never auto-routed to Gemini
 
 
 def searched_text(question):
@@ -478,7 +494,7 @@ def hybrid_answer(store,user,query,*,scope='general',document_id=None,transactio
     # the person's records: it goes to Gemini as a general question instead of the slow local model, which has no web.
     # A stand-alone public question in an ongoing chat goes too, without the chat; a follow-up that needs the chat stays here.
     from .web_lookup import FOLLOW_UP
-    if (provider=='local' and scope in ('general','finance','travel','career') and not cloud_consent
+    if (provider=='local' and scope in ('general','finance','travel','career') and not cloud_consent and answer_style not in SKILLS
             and (not conversation_context or not FOLLOW_UP.search(query)) and _gemini_by_itself(store,user,query)):
         try:
             return hybrid_answer(store,user,query,cloud_consent=True,query_sensitivity='public',answer_style=answer_style,web_search=web_search,provider='gemini')

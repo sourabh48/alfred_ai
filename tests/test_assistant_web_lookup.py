@@ -1,5 +1,6 @@
 """Ask ALFRED's opt-in online lookup: only a public-looking question leaves the PC, and answers cite what they use."""
 import json
+import time
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import Mock, patch
@@ -10,6 +11,7 @@ from django.test import Client, SimpleTestCase, TestCase, override_settings
 from alfred_ai.services.public_http import PublicHTTPError, PublicResponse
 from apps.ml_engine.services import web_lookup
 from apps.ml_engine.services.hybrid_intelligence import hybrid_answer
+from apps.ml_engine.services.local_ai_limits import max_output_tokens
 from apps.ml_engine.services.memory_reasoning import MockReasoner, GeminiReasoner
 from apps.ml_engine.services.persistent_memory import MemoryStore
 from tests.test_persistent_memory import SyntheticEmbeddings
@@ -338,6 +340,29 @@ class HybridWebLookupTests(TestCase):
                 self.assertEqual(self.ask("What is the capital of France?")["provider"], "ollama")  # Gemini failed: local answers
         self.local.reason.reset_mock()
         self.assertEqual(self.ask("What is the capital of France?")["provider"], "ollama")  # Gemini off in Settings: local only
+
+    def test_assist2_013_starter_skills_run_only_on_the_local_model_with_their_own_instruction(self):
+        """ASSIST2-013: pasted text may be private, so a skill never goes to Gemini even when the question looks public."""
+        from apps.ml_engine.services.hybrid_intelligence import ANSWER_STYLES, SKILLS, OllamaReasoner
+        self.local.reason.return_value = "Synthetic skill answer."
+        with patch("apps.ml_engine.services.memory_reasoning.answers_by_itself", return_value=True):
+            for skill in SKILLS:
+                with self.subTest(skill=skill):
+                    result = self.ask("What is the capital of France?", answer_style=skill)
+                    self.assertEqual((result["provider"], result["answer_style"]), ("ollama", skill))
+                    self.assertEqual(self.local.reason.call_args.args[0]["response_style"], skill)
+                    self.assertEqual(self.local.reason.call_args.kwargs["max_output_tokens"], min(ANSWER_STYLES[skill][0], max_output_tokens()))
+            self.assertEqual(self.ask("What is the capital of France?")["provider"], "mock")  # no skill: Gemini as before
+        reasoner = OllamaReasoner()
+        reply = dict(model=reasoner.model, done=True, message=dict(role="assistant", content="Synthetic"))
+        for skill, words in (("translate", "Keep names, numbers, dates and amounts exactly"), ("write", "you never send"),
+                             ("fact_check", "judged only against the supplied sources")):
+            with self.subTest(prompt=skill), patch.object(reasoner, "_digest", return_value="a" * 64), \
+                    patch.object(reasoner, "_request", return_value=reply) as http:
+                reasoner.reason({"query": "Synthetic text", "response_style": skill}, max_output_tokens=512, deadline=time.monotonic() + 5)
+                self.assertIn(words, http.call_args.args[2]["messages"][0]["content"])
+        self.local.reason.return_value = "Savings of 99999."
+        self.assertTrue(self.ask("Translate: my savings", answer_style="translate")["narrative_withheld"])  # money guard still applies
 
     def test_gemini_answers_to_public_questions_teach_the_local_model(self):
         """Owner decision 2026-11-20: public Gemini answers are kept encrypted in the brain and given to the local model."""

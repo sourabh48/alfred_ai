@@ -8778,6 +8778,32 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
             self.assertEqual(axe, [], theme)
         self.capture('assist2-mcp-tools')
 
+    def test_assist2_fact_checker_skill_answers_on_the_local_model_even_for_a_public_question(self):
+        """ASSIST2-013: a skill picked in Options runs on this PC's model with its instruction; Gemini is not asked."""
+        from unittest.mock import Mock
+        from selenium.webdriver.support.ui import Select
+        from tests.test_persistent_memory import SyntheticEmbeddings
+        root = Path(self.enterContext(TemporaryDirectory(prefix='alfred-ui-skill-synthetic-')))
+        self.enterContext(override_settings(ALFRED_MEMORY_DIR=str(root/'vault'), ALFRED_MEMORY_MOCK_REASONING=False))
+        self.enterContext(patch('apps.ml_engine.services.persistent_memory.OllamaEmbeddings', return_value=SyntheticEmbeddings()))
+        self.enterContext(patch('apps.ml_engine.services.memory_reasoning.answers_by_itself', return_value=True))  # Gemini on
+        cloud = self.enterContext(patch('apps.ml_engine.services.hybrid_intelligence.reason_with_memory', side_effect=AssertionError('no Gemini')))
+        local = Mock(); local.reason.return_value = 'Claim one: Not established by the supplied sources.'
+        self.enterContext(patch('apps.ml_engine.services.hybrid_intelligence.OllamaReasoner', return_value=local))
+        self.enterContext(patch('apps.ml_engine.api.views.OllamaReasoner', return_value=local))
+        self.login(); self.browser.get(self.live_server_url+'/ai/insights/')
+        self.wait.until(lambda _: 'Ollama available' in self.text('intelligenceLocalStatus')
+                        and self.browser.find_element(self.By.CSS_SELECTOR, '#intelligenceForm button[type=submit]').is_enabled())
+        self.open_answer_options()
+        Select(self.browser.find_element(self.By.ID, 'intelligenceAnswerStyle')).select_by_value('fact_check')
+        field = self.browser.find_element(self.By.ID, 'intelligenceQuery'); field.clear()
+        field.send_keys('Check this: the capital of Australia is Sydney.')
+        self.memory_click('#intelligenceForm button[type="submit"]')
+        self.wait.until(lambda _: 'Not established' in self.text('intelligenceAnswers'))
+        self.assertEqual(local.reason.call_args.args[0]['response_style'], 'fact_check')
+        cloud.assert_not_called()
+        self.capture('assist2-fact-checker-skill')
+
     def test_assist2_chat_reminder_is_saved_on_confirm_listed_and_removed(self):
         """ASSIST2-010: a reminder asked for in chat is a reviewed card; Confirm saves it and the list removes it."""
         from unittest.mock import Mock

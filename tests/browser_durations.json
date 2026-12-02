@@ -229,6 +229,7 @@
                       "tests.test_user_data_browser.UserDataBrowserTests.test_assist2_model_picker_and_data_boundary_card_work_and_pass_axe_in_both_themes":  20.0,
                       "tests.test_user_data_browser.UserDataBrowserTests.test_assist2_research_across_records_reads_step_by_step_page_only_and_cites":  12.0,
                       "tests.test_user_data_browser.UserDataBrowserTests.test_assist2_photo_question_is_read_by_the_local_vision_model_and_passes_axe":  12.0,
+                      "tests.test_user_data_browser.UserDataBrowserTests.test_assist2_fact_checker_skill_answers_on_the_local_model_even_for_a_public_question":  17.0,
                       "tests.test_user_data_browser.UserDataBrowserTests.test_assist2_mcp_program_is_added_its_read_only_tool_runs_once_and_passes_axe":  30.0,
                       "tests.test_user_data_browser.UserDataBrowserTests.test_assist2_chat_reminder_is_saved_on_confirm_listed_and_removed":  12.0,
                       "tests.test_user_data_browser.UserDataBrowserTests.test_assist2_home_briefing_lists_todays_items_with_links_after_reminders_and_reads_aloud":  13.0,
