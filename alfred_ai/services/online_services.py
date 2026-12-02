@@ -41,6 +41,15 @@ KEYS = {
     "ALFRED_AERODATABOX_API_KEY": ("AeroDataBox (RapidAPI)", "Travel: live status of flights you booked (delays, gate, terminal), shown on the trip the day "
                                    "before and the day it leaves. Subscribe to AeroDataBox's free Basic plan on RapidAPI and paste your RapidAPI key; "
                                    "ALFRED keeps to 250 lookups a month.", "https://rapidapi.com/aedbx-aedbx/api/aerodatabox/pricing"),
+    # ASSIST2-018: only your own; WhatsApp stays off until you switch it on under Settings > WhatsApp.
+    "ALFRED_WHATSAPP_ACCESS_TOKEN": ("WhatsApp access token", "WhatsApp: your own Meta WhatsApp Business Cloud API access token "
+                                     "(a permanent system-user token). Meta's servers see the messages.",
+                                     "https://developers.facebook.com/docs/whatsapp/cloud-api/get-started"),
+    "ALFRED_WHATSAPP_PHONE_NUMBER_ID": ("WhatsApp phone number ID", "WhatsApp: the phone number ID of your WhatsApp business number, "
+                                        "from WhatsApp > API Setup in your Meta app.",
+                                        "https://developers.facebook.com/docs/whatsapp/cloud-api/get-started"),
+    "ALFRED_WHATSAPP_APP_SECRET": ("WhatsApp app secret", "WhatsApp: your Meta app's secret (App settings > Basic), used only to check "
+                                   "that messages really come from Meta.", "https://developers.facebook.com/apps/"),
 }
 # name: (value written when on, what the switch means). Google is the only travel source (owner decision 2026-11-14).
 SWITCHES = {"ALFRED_PRICES_ALPHA_VANTAGE_FIRST": ("true", "Research desk: read daily share prices from Alpha Vantage first, and Yahoo Finance "

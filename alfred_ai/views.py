@@ -1022,6 +1022,63 @@ def telegram_api_view(request):
 
 @login_required
 @require_http_methods(["GET", "POST"])
+def whatsapp_api_view(request):
+    """Settings > WhatsApp (ASSIST2-018): switch it on or off, get a link code, the briefing hour, or unlink."""
+    from .services import whatsapp_bot
+    code = None
+    if request.method == "POST":
+        try:
+            data = json.loads(request.body or b"{}")
+            action = data.get("action") if isinstance(data, dict) else None
+            if action == "switch":
+                whatsapp_bot.update(request.user, on=data.get("on"))
+            elif action == "push":
+                whatsapp_bot.update(request.user, push_hour=data.get("hour"))
+            elif action == "code":
+                if not whatsapp_bot.status(request.user)["on"]:
+                    raise ValueError("Turn WhatsApp on first.")
+                code = whatsapp_bot.new_code(request.user)
+            elif action == "unlink":
+                whatsapp_bot.update(request.user, unlink=True)
+            else:
+                raise ValueError("Choose switch, push, code or unlink.")
+        except ValueError as exc:
+            return JsonResponse({"detail": str(exc)}, status=400)
+    response = JsonResponse({**whatsapp_bot.status(request.user), "code": code, "code_minutes": whatsapp_bot.CODE_SECONDS // 60})
+    response["Cache-Control"] = "no-store, private"
+    return response
+
+
+@csrf_exempt
+@require_http_methods(["GET", "POST"])
+def whatsapp_webhook_view(request):
+    """Meta's webhook (ASSIST2-018). GET: the one-time verify-token check. POST: signed messages, acknowledged at once and
+    answered in the background. Unsigned or unknown deliveries are ignored. Unreachable from the internet unless the
+    owner sets up a public address or tunnel."""
+    from .services import whatsapp_bot
+    if request.method == "GET":
+        challenge = whatsapp_bot.verify_subscription(request.GET.get("hub.mode"), request.GET.get("hub.verify_token"),
+                                                     request.GET.get("hub.challenge"))
+        return HttpResponse(challenge, content_type="text/plain") if challenge else HttpResponse(status=403)
+    if len(request.body) > 256 * 1024:
+        return HttpResponse(status=413)
+    work = whatsapp_bot.receive(request.body, request.headers.get("X-Hub-Signature-256"))
+    if work:
+        import threading
+        from django.db import close_old_connections
+
+        def answer():
+            try:
+                for item in work:
+                    whatsapp_bot.handle(*item)
+            finally:
+                close_old_connections()
+        threading.Thread(target=answer, name="alfred-whatsapp-reply", daemon=True).start()
+    return HttpResponse(status=200)
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
 def skills_api_view(request):
     """Settings > Skills: review an imported skill, save (approve) exactly what is shown, or delete one."""
     from apps.ml_engine.services import skills

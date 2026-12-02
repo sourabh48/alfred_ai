@@ -29,8 +29,9 @@ def native_travel_reminders():
 @db_periodic_task(crontab(minute="*/5"))
 def native_telegram_briefing():
     # Each person's own hour in this PC's zone; the push itself checks the hour and sends at most once a day.
+    from alfred_ai.services import whatsapp_bot
     from alfred_ai.services.telegram_bot import push_due
-    return push_due()
+    return push_due() + whatsapp_bot.push_due()  # ASSIST2-018: same hour rule; WhatsApp only inside its free window
 
 
 @db_periodic_task(crontab(minute="*/15"))

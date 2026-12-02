@@ -8377,6 +8377,50 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
             self.assertEqual(self.browser.execute_script(CONTRAST_AUDIT, ['settingsTelegram'])['failures'], [], theme)
             self.capture(f'assist2-telegram-push-{theme}')
 
+    def test_assist2_whatsapp_is_off_until_switched_on_links_by_code_and_says_meta_sees_the_text(self):
+        """ASSIST2-018: with the person's own synthetic keys saved, Settings shows WhatsApp off, says Meta sees the text and that
+        a public address is the owner's decision, switches on, gives a link code, shows the linked number after a synthetic
+        signed delivery, and passes axe and the contrast audit in both themes. public_http is mocked: no Meta call."""
+        import os
+        from unittest.mock import patch
+        from alfred_ai.services import personal_keys, whatsapp_bot
+        root = Path(self.enterContext(TemporaryDirectory(prefix='alfred-browser-whatsapp-')))
+        self.enterContext(patch.dict(os.environ, {'ALFRED_DATA_DIR': str(root)}))
+        sent = self.enterContext(patch('alfred_ai.services.public_http.request'))
+        user = self.scenario['user']
+        personal_keys.save(user, {whatsapp_bot.TOKEN: 'synthetic-access-token', whatsapp_bot.PHONE_ID: '100000000000001',
+                                  whatsapp_bot.APP_SECRET: 'synthetic-app-secret'})
+        self.login(); self.browser.get(self.live_server_url + '/settings/')
+        self.wait.until(lambda _: 'WhatsApp is off.' in self.text('whatsappStatus'))
+        self.assertIn("Meta's servers see every message.", self.text('settingsWhatsapp'))
+        self.assertFalse(self.browser.find_element(self.By.ID, 'whatsappCode').is_displayed())
+        self.memory_click('#whatsappSwitch')
+        self.wait.until(lambda _: 'On. No number linked yet.' in self.text('whatsappStatus'))
+        self.memory_click('#whatsappCode')
+        self.wait.until(lambda _: 'send this to your WhatsApp business number' in self.text('whatsappFeedback'))
+        code = self.text('whatsappFeedback').rsplit(' ', 1)[-1]
+        self.assertRegex(code, r'^\d{8}$')
+        import hashlib, hmac, json
+        body = json.dumps({'entry': [{'changes': [{'field': 'messages', 'value': {'metadata': {'phone_number_id': '100000000000001'},
+                           'messages': [{'from': '919800000001', 'id': 'wamid.browser', 'type': 'text', 'text': {'body': 'link ' + code}}]}}]}]}).encode()
+        for item in whatsapp_bot.receive(body, 'sha256=' + hmac.new(b'synthetic-app-secret', body, hashlib.sha256).hexdigest()):
+            whatsapp_bot.handle(*item)
+        self.assertEqual(sent.call_args.kwargs['json_body']['type'], 'text')
+        self.browser.refresh()
+        self.wait.until(lambda _: 'Number ending 0001 linked; 1 of 950 free replies used this month.' in self.text('whatsappStatus'))
+        self.assertFalse(self.browser.find_element(self.By.ID, 'whatsappPushOn').is_selected())
+        self.assertNotIn('synthetic-access-token', self.browser.page_source)
+        self.browser.execute_script((Path(__file__).resolve().parents[1]/'artifacts/tools/package/axe.min.js').read_text(encoding='utf-8'))
+        self.browser.execute_script("document.getElementById('whatsappSetup').open=true;document.getElementById('settingsWhatsapp').scrollIntoView({block:'start'})")
+        for theme in ('light', 'dark'):
+            self.browser.execute_script('document.documentElement.dataset.theme=arguments[0]', theme)
+            self.wait.until(lambda _: self.browser.execute_script("return document.getAnimations().filter(a=>a.effect.getTiming().iterations!==Infinity).every(a=>['finished','idle'].includes(a.playState))"))
+            axe = self.browser.execute_async_script(
+                "const [ids,done]=arguments;axe.run({include:ids.map(id=>['#'+id])},{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa']}}).then(r=>done(r.violations));", ['settingsWhatsapp'])
+            self.assertEqual(axe, [], theme)
+            self.assertEqual(self.browser.execute_script(CONTRAST_AUDIT, ['settingsWhatsapp'])['failures'], [], theme)
+            self.capture(f'assist2-whatsapp-{theme}')
+
     def test_ui2_finance_pages_share_one_money_format_show_their_working_and_pass_accessibility(self):
         """UI2-004: the browser and the server write money identically; Expenses, Loans, Budgets and Investments show the
         canonical figures with a keyboard-openable working; both themes pass axe and the contrast audit. Synthetic data only."""

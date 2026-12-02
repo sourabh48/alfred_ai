@@ -1,0 +1,137 @@
+"""ALFRED on WhatsApp (ASSIST2-018): synthetic, signed Meta webhook deliveries only; no real Meta call is ever made."""
+import hashlib
+import hmac
+import json
+import os
+import time
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
+
+from django.contrib.auth import get_user_model
+from django.core.cache import cache
+from django.test import TestCase
+
+from alfred_ai.services import personal_keys, whatsapp_bot
+
+SECRET, PHONE_ID, NUMBER = "synthetic-app-secret", "100000000000001", "919800000001"
+
+
+def delivery(text, sender=NUMBER, message_id="wamid.synthetic-1", phone_id=PHONE_ID):
+    return json.dumps({"object": "whatsapp_business_account", "entry": [{"changes": [{"field": "messages", "value": {
+        "metadata": {"phone_number_id": phone_id},
+        "messages": [{"from": sender, "id": message_id, "type": "text", "text": {"body": text}}]}}]}]}).encode()
+
+
+def sign(body, secret=SECRET):
+    return "sha256=" + hmac.new(secret.encode(), body, hashlib.sha256).hexdigest()
+
+
+class WhatsAppBotTests(TestCase):
+    def setUp(self):
+        cache.clear()
+        self.enterContext(patch.dict(os.environ, {"ALFRED_DATA_DIR": self.enterContext(TemporaryDirectory(prefix="alfred-whatsapp-synthetic-"))}))
+        self.sent = self.enterContext(patch("alfred_ai.services.public_http.request"))
+        users = get_user_model().objects
+        self.owner = users.create_user("synthetic-whatsapp-owner", password="synthetic-pass-123")
+        self.other = users.create_user("synthetic-whatsapp-other", password="synthetic-pass-123")
+        personal_keys.save(self.owner, {whatsapp_bot.TOKEN: "synthetic-access-token", whatsapp_bot.PHONE_ID: PHONE_ID,
+                                        whatsapp_bot.APP_SECRET: SECRET})
+
+    def deliver(self, text, **kwargs):
+        body = delivery(text, **kwargs)
+        return [whatsapp_bot.handle(*item) for item in whatsapp_bot.receive(body, sign(body))]
+
+    def linked(self):
+        whatsapp_bot.update(self.owner, on=True)
+        self.assertEqual(self.deliver("link " + whatsapp_bot.new_code(self.owner), message_id="wamid.link"), [True])
+        self.assertTrue(self.sent.call_args.kwargs["json_body"]["text"]["body"].startswith("Linked."))
+        self.sent.reset_mock()
+
+    def test_off_by_default_and_needs_the_persons_own_keys(self):
+        self.assertFalse(whatsapp_bot.status(self.other)["on"])
+        with self.assertRaisesRegex(ValueError, "Save your WhatsApp"):
+            whatsapp_bot.update(self.other, on=True)
+        self.assertEqual(self.deliver("hello"), [])  # off: no owner for this phone number ID, so nothing is answered
+        self.sent.assert_not_called()
+
+    def test_unsigned_or_wrongly_signed_deliveries_are_ignored(self):
+        whatsapp_bot.update(self.owner, on=True)
+        body = delivery("link 12345678")
+        self.assertEqual(whatsapp_bot.receive(body, None), [])
+        self.assertEqual(whatsapp_bot.receive(body, sign(body, "wrong-secret")), [])
+        self.assertEqual(whatsapp_bot.receive(b"not json", sign(b"not json")), [])
+
+    def test_a_code_links_one_number_and_strangers_get_silence(self):
+        self.linked()
+        self.assertEqual(self.deliver("/trip", sender="919800000002", message_id="wamid.stranger"), [False])
+        self.sent.assert_not_called()
+        self.assertEqual(self.deliver("/trip", message_id="wamid.trip"), [True])
+        self.assertEqual(self.sent.call_args.args[1], f"{whatsapp_bot.GRAPH}/{PHONE_ID}/messages")
+        payload = self.sent.call_args.kwargs["json_body"]
+        self.assertEqual((payload["to"], payload["type"]), (NUMBER, "text"))  # free-form text only, never a paid template
+        self.assertEqual(self.sent.call_args.kwargs["headers"], {"Authorization": "Bearer synthetic-access-token"})
+        self.assertIn("Unlinked", (self.deliver("unlink", message_id="wamid.unlink"), self.sent.call_args.kwargs["json_body"]["text"]["body"])[1])
+        self.sent.reset_mock()
+        self.assertEqual(self.deliver("/trip", message_id="wamid.after"), [False])
+        self.sent.assert_not_called()
+
+    def test_wrong_codes_are_limited_and_a_code_is_single_use(self):
+        whatsapp_bot.update(self.owner, on=True)
+        code = whatsapp_bot.new_code(self.owner)
+        self.assertEqual(whatsapp_bot.reply_text(self.owner, NUMBER, "link " + code)[:7], "Linked.")
+        self.assertIn("wrong or has expired", whatsapp_bot.reply_text(self.owner, "919800000003", "link " + code))
+        for _ in range(4):
+            whatsapp_bot.reply_text(self.owner, "919800000003", "link 00000000")
+        self.assertIn("Too many", whatsapp_bot.reply_text(self.owner, "919800000003", "link " + whatsapp_bot.new_code(self.owner)))
+
+    def test_meta_retries_are_answered_once(self):
+        self.linked()
+        self.assertEqual(self.deliver("/trip", message_id="wamid.same"), [True])
+        self.assertEqual(self.deliver("/trip", message_id="wamid.same"), [False])
+        self.assertEqual(self.sent.call_count, 1)
+
+    def test_replies_only_inside_the_24_hour_window_and_under_the_monthly_free_limit(self):
+        self.linked()
+        self.assertTrue(whatsapp_bot._send(self.owner, NUMBER, "inside"))
+        with patch("alfred_ai.services.whatsapp_bot.time.time", return_value=time.time() + whatsapp_bot.WINDOW_SECONDS + 1):
+            self.assertFalse(whatsapp_bot._send(self.owner, NUMBER, "outside"))
+        state = whatsapp_bot._load()
+        state["people"][str(self.owner.pk)]["sent"] = whatsapp_bot.MONTHLY_LIMIT
+        whatsapp_bot._save(state)
+        self.assertFalse(whatsapp_bot._send(self.owner, NUMBER, "over the limit"))
+        self.assertEqual(self.sent.call_count, 1)
+        self.assertLess(whatsapp_bot.MONTHLY_LIMIT, 1000)
+
+    def test_briefing_push_only_when_turned_on_and_only_inside_the_window(self):
+        from django.utils import timezone
+        self.linked()
+        hour = timezone.localtime().hour
+        with patch("alfred_ai.services.briefing.build", return_value=[{"text": "Synthetic step"}]), \
+                patch("alfred_ai.services.briefing.as_text", return_value="Synthetic step"):
+            self.assertEqual(whatsapp_bot.push_due(), 0)  # not turned on
+            whatsapp_bot.update(self.owner, push_hour=hour)
+            self.assertEqual(whatsapp_bot.push_due(), 1)
+            self.assertEqual(whatsapp_bot.push_due(), 0)  # once a day
+            state = whatsapp_bot._load()
+            person = state["people"][str(self.owner.pk)]
+            person["pushed"], person["last_in"] = "", 0
+            whatsapp_bot._save(state)
+            self.assertEqual(whatsapp_bot.push_due(), 0)  # window closed: nothing is sent
+        self.assertEqual(self.sent.call_count, 1)
+
+    def test_webhook_verify_and_post_and_settings_api_are_owner_scoped(self):
+        token = whatsapp_bot.status(self.owner)["verify_token"]
+        good = self.client.get("/api/whatsapp/webhook/", {"hub.mode": "subscribe", "hub.verify_token": token, "hub.challenge": "4242"})
+        self.assertEqual((good.status_code, good.content), (200, b"4242"))
+        self.assertEqual(self.client.get("/api/whatsapp/webhook/", {"hub.mode": "subscribe", "hub.verify_token": "nope", "hub.challenge": "1"}).status_code, 403)
+        self.assertEqual(self.client.post("/api/whatsapp/webhook/", delivery("hi"), content_type="application/json").status_code, 200)
+        self.sent.assert_not_called()
+        self.assertEqual(self.client.get("/api/settings/whatsapp/").status_code, 302)
+        self.client.force_login(self.owner)
+        self.assertEqual(self.client.post("/api/settings/whatsapp/", {"action": "code"}, content_type="application/json").status_code, 400)
+        data = self.client.post("/api/settings/whatsapp/", {"action": "switch", "on": True}, content_type="application/json").json()
+        self.assertTrue(data["on"] and data["keys_saved"])
+        self.assertRegex(self.client.post("/api/settings/whatsapp/", {"action": "code"}, content_type="application/json").json()["code"], r"^\d{8}$")
+        self.assertNotIn("synthetic-access-token", json.dumps(data))
+        self.client.force_login(self.other)
+        self.assertFalse(self.client.get("/api/settings/whatsapp/").json()["on"])
