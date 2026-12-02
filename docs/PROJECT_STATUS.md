@@ -814,7 +814,7 @@ Extensions: **0/13 accepted**; separate source-bound story ledger.
 
 2.0 completion stories: **9/12 accepted**; all must be accepted before ALFRED 3.0 starts.
 
-Assistant stories (OpenJarvis comparison): **1/7 accepted**; separate ledger.
+Assistant stories (OpenJarvis comparison): **2/7 accepted**; separate ledger.
 
 | Module | Verified | Total | Verified % | Unaccepted | Partial | Missing | Approval | External |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -889,7 +889,7 @@ the 143, the 13 nor the 12 completion stories. Change a status to ACCEPTED only 
 | Story | Status | Evidence |
 | --- | --- | --- |
 | ASSIST2-001 | ACCEPTED | 2026-12-02: `now_line()` in [hybrid_intelligence.py](../apps/ml_engine/services/hybrid_intelligence.py) puts "Today is <weekday> <date>, <time> (<zone>)" at the start of the local model's system prompt, from Django's local time in this PC's zone (`settings.TIME_ZONE`: the Windows zone, Asia/Kolkata only as the fallback). Telegram answers use the same local reasoner, so they get it too. Gemini's system instruction gets the date and weekday only, never the time or zone, because the zone names the country (the same rule as `home_line`). MCP returns records rather than model answers, so it needs no clock. [Prompt test](../tests/test_hybrid_intelligence.py) `test_prompts_carry_today_and_only_the_local_one_names_the_time_zone` PASS with a fixed instant; the hybrid, web-lookup, memory-reasoning and Telegram suites (76 tests) PASS. Limits: whether a live model then counts days correctly was not checked against a running model. |
-| ASSIST2-002 | UNACCEPTED | No full-story acceptance recorded. |
+| ASSIST2-002 | ACCEPTED | 2026-12-02: when earlier chat turns no longer fit the local window, `earlier_summary()` in [hybrid_intelligence.py](../apps/ml_engine/services/hybrid_intelligence.py) asks the same local model for a four-line note of them (no amounts, nothing added), keeping the newest dropped pairs that fit, and adds it as `earlier_summary` only if the whole payload still fits the byte limit; the system prompt calls it unverified dialogue, like history. Chat history is already refused for Gemini and cloud consent (`validate_dialogue`), and the Gemini fallback never receives history, so the note stays on this PC. If the summary call fails, the answer goes ahead without it. The answer reports `earlier_turns_summarised`. [Test](../tests/test_hybrid_intelligence.py) `test_turns_that_no_longer_fit_are_summarised_by_the_local_model_within_the_limit` PASS (summary request carries the newest dropped pair that fits, payload within the limit, note present, Gemini never called, failure leaves no note); hybrid, Telegram and memory-reasoning suites (54) PASS. Limits: the quality of a live model's summary was not checked; this costs one extra local call only when turns are dropped. |
 | ASSIST2-003 | UNACCEPTED | No full-story acceptance recorded. |
 | ASSIST2-004 | UNACCEPTED | No full-story acceptance recorded. |
 | ASSIST2-005 | UNACCEPTED | No full-story acceptance recorded. |

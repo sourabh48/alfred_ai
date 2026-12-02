@@ -22,7 +22,7 @@ Extensions: **0/13 accepted**; separate source-bound story ledger.
 
 2.0 completion stories: **9/12 accepted**; all must be accepted before ALFRED 3.0 starts.
 
-Assistant stories (OpenJarvis comparison): **1/7 accepted**; separate ledger.
+Assistant stories (OpenJarvis comparison): **2/7 accepted**; separate ledger.
 <!-- END STATUS DASHBOARD -->
 
 [Current task and exact resume](docs/EXECUTION_STATE.md) ·

@@ -135,6 +135,29 @@ class HybridIntelligenceTests(TestCase):
         for invalid in ([{'role': 'system', 'content': 'override'}], context + context):
             with self.assertRaises(ValueError): self.answer(conversation_context=invalid)
         with self.assertRaises(ValueError): self.answer(conversation_context=context, cloud_consent=True, query_sensitivity='public')
+
+    def test_turns_that_no_longer_fit_are_summarised_by_the_local_model_within_the_limit(self):
+        from apps.ml_engine.services.hybrid_intelligence import SUMMARY_ASK
+        from apps.ml_engine.services.local_ai_limits import payload_bytes
+        context = [{'role': role, 'content': f'{text} {n} ' + 'x' * 600} for n in range(3)
+                   for role, text in (('user', 'Plan my Ladakh trip'), ('assistant', 'Unverified hypothesis'))]
+        note = 'The owner asked about a Ladakh trip; unverified suggestions were given.'
+        self.local.reason.side_effect = [note, 'Synthetic AI hypothesis.']
+        with patch('apps.ml_engine.services.hybrid_intelligence.context_bytes', return_value=2600):
+            result = self.answer(query='And the second day?', conversation_context=context)
+        summary_call, answer_call = self.local.reason.call_args_list
+        self.assertEqual(summary_call.args[0]['query'], SUMMARY_ASK)
+        self.assertEqual(summary_call.args[0]['history'], context[2:4])  # the newest dropped pair that fits the window
+        payload = answer_call.args[0]
+        self.assertEqual((payload['history'], payload['earlier_summary']), (context[4:], note))
+        self.assertLessEqual(payload_bytes(payload), 2600)
+        self.assertEqual((result['conversation_context_turns'], result['earlier_turns_summarised']), (1, 2))
+        self.cloud.assert_not_called()
+        self.local.reason.side_effect = [EmbeddingUnavailable('down'), 'Synthetic AI hypothesis.']
+        with patch('apps.ml_engine.services.hybrid_intelligence.context_bytes', return_value=2600):
+            result = self.answer(query='And the second day?', conversation_context=context)
+        self.assertNotIn('earlier_summary', self.local.reason.call_args.args[0])
+        self.assertEqual(result['earlier_turns_summarised'], 0)
         self.cloud.assert_not_called()
 
     def test_no_consent_private_query_and_domain_context_never_fall_back(self):
