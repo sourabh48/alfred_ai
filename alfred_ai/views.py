@@ -314,6 +314,29 @@ def online_services_api_view(request):
 
 
 @login_required
+@require_http_methods(["GET", "POST"])
+def local_models_api_view(request):
+    """Settings > Local AI models: the person who manages ALFRED picks the main and quick models from those installed."""
+    from alfred_private_storage import PrivateStorageUnavailable
+    from apps.ml_engine.services.local_embeddings import EmbeddingUnavailable
+    from .services import local_models, online_services
+    if request.method == "POST":
+        if not online_services.can_manage(request.user):
+            return JsonResponse({"detail": "Only the person who manages ALFRED on this PC can change the local AI models."}, status=403)
+        try:
+            data = json.loads(request.body or b"{}")
+            local_models.choose(data.get("models") if isinstance(data, dict) else None)
+        except ValueError as exc:
+            return JsonResponse({"detail": "Send the models as JSON." if isinstance(exc, json.JSONDecodeError) else str(exc)}, status=400)
+        except EmbeddingUnavailable:
+            return JsonResponse({"detail": "The local AI on this PC is not answering. Nothing was changed."}, status=503)
+        except (OSError, PrivateStorageUnavailable):
+            logging.getLogger(__name__).exception("Local AI models could not be saved")
+            return JsonResponse({"detail": "ALFRED could not save its settings file. Nothing was changed."}, status=500)
+    return JsonResponse(local_models.status(request.user))
+
+
+@login_required
 @require_http_methods(["GET"])
 def data_version_api_view(request):
     from .services.live_version import data_version

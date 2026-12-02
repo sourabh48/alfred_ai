@@ -8650,6 +8650,43 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.wait.until(lambda _: 'Paid in full' in self.text('creditCardList'))
         self.assertEqual(self.text('creditCardFlags'), '')
 
+    def test_assist2_model_picker_and_data_boundary_card_work_and_pass_axe_in_both_themes(self):
+        """ASSIST2-006/007: Settings lists only installed local chat models and saves a choice that applies at once;
+        Diagnostics lists each outside service, whether it is on and what it may receive."""
+        import os
+        from unittest.mock import patch
+        from django.conf import settings
+        from django.test import override_settings
+        from apps.ml_engine.services.local_embeddings import OllamaEmbeddings
+        root = Path(self.enterContext(TemporaryDirectory(prefix='alfred-browser-models-')))
+        self.enterContext(patch.dict(os.environ, {'ALFRED_DATA_DIR': str(root)}))
+        self.enterContext(override_settings(ALFRED_MEMORY_OLLAMA_MODEL='qwen3.5:4b', ALFRED_QUICK_OLLAMA_MODEL='qwen3.5:9b'))
+        tags = {'models': [{'name': 'qwen3.5:4b'}, {'name': 'qwen3.5:9b'}, {'name': 'llama3.2:3b'}, {'name': OllamaEmbeddings.model}, {'name': 'big:1b-cloud'}]}
+        self.enterContext(patch.object(OllamaEmbeddings, '_request', return_value=tags))
+        self.login(); self.browser.get(self.live_server_url + '/settings/')
+        self.wait.until(lambda _: self.browser.find_elements(self.By.ID, 'model-ALFRED_QUICK_OLLAMA_MODEL'))
+        options = self.browser.execute_script("return [...document.querySelectorAll('#model-ALFRED_QUICK_OLLAMA_MODEL option')].map(o=>o.value)")
+        self.assertEqual(options, ['llama3.2:3b', 'qwen3.5:4b', 'qwen3.5:9b'])
+        self.browser.execute_script("const s=document.getElementById('model-ALFRED_QUICK_OLLAMA_MODEL');s.value='llama3.2:3b'")
+        self.memory_click('#localModelsSave')
+        self.wait.until(lambda _: 'Saved' in self.text('localModelsFeedback'))
+        self.assertEqual(settings.ALFRED_QUICK_OLLAMA_MODEL, 'llama3.2:3b')
+        self.browser.execute_script((Path(__file__).resolve().parents[1]/'artifacts/tools/package/axe.min.js').read_text(encoding='utf-8'))
+        for page, section in (('/settings/', 'settingsLocalModels'), ('/settings/diagnostics/', 'dataBoundary')):
+            if page != '/settings/':
+                self.browser.get(self.live_server_url + page)
+                self.wait.until(lambda _: self.browser.find_elements(self.By.CSS_SELECTOR, '#dataBoundary tbody tr'))
+                self.assertIn('Never your records', self.text('dataBoundary'))
+                self.browser.execute_script((Path(__file__).resolve().parents[1]/'artifacts/tools/package/axe.min.js').read_text(encoding='utf-8'))
+            for theme in ('light', 'dark'):
+                self.browser.execute_script('document.documentElement.dataset.theme=arguments[0]', theme)
+                self.wait.until(lambda _: self.browser.execute_script("return document.getAnimations().filter(a=>a.effect.getTiming().iterations!==Infinity).every(a=>['finished','idle'].includes(a.playState))"))
+                axe = self.browser.execute_async_script(
+                    "const [ids,done]=arguments;axe.run({include:ids.map(id=>['#'+id])},{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa']}}).then(r=>done(r.violations));", [section])
+                self.assertEqual(axe, [], (section, theme))
+                self.assertEqual(self.browser.execute_script(CONTRAST_AUDIT, [section])['failures'], [], (section, theme))
+                self.capture(f'assist2-{section}-{theme}')
+
     def test_ui2_navigation_works_from_the_keyboard_on_desktop_and_phone(self):
         """UI2-002: Tab reaches every sidebar entry in order, Enter opens the folded group and follows a link, and on a
         phone-width window the Menu button opens the sidebar from the keyboard."""

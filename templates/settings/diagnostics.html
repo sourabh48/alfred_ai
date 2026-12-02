@@ -19,6 +19,14 @@
     </article></div>
 {% endfor %}
 </section>
+<section class="surface-card mb-4" id="dataBoundary" aria-labelledby="dataBoundaryTitle">
+    <h2 class="h4" id="dataBoundaryTitle">What leaves this PC</h2>
+    <p>Each outside service, whether it is on for you, and what it may receive. Your bank, loan, investment and document records stay on this PC. Built from settings only.</p>
+    <div class="table-responsive"><table class="table table-sm align-middle mb-0">
+        <thead><tr><th scope="col">Service</th><th scope="col">On</th><th scope="col">What it may receive</th></tr></thead>
+        <tbody>{% for row in data_boundary %}<tr><th scope="row">{{ row.service }}</th><td>{% if row.on %}<span class="badge text-bg-warning">On</span>{% else %}<span class="badge text-bg-secondary">Off</span>{% endif %}</td><td>{{ row.receives }}</td></tr>{% endfor %}</tbody>
+    </table></div>
+</section>
 <section class="surface-card" aria-labelledby="localInferenceTitle">
     <h2 class="h4" id="localInferenceTitle">Local AI inference</h2>
     <p>Chat model: <code>{{ chat_model }}</code>. Embeddings: <code>all-minilm:latest</code>.</p>

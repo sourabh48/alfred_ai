@@ -1,0 +1,10 @@
+<section class="surface-card mb-4" id="settingsLocalModels" aria-labelledby="settingsLocalModelsTitle">
+    <h2 id="settingsLocalModelsTitle" class="page-section-title mb-1">Local AI models</h2>
+    <p class="muted mb-3">Choose which models installed in the local AI on this PC answer you. Only installed models are listed; they run on this PC.</p>
+    <p id="localModelsStatus" class="small" role="status" aria-live="polite">Loading…</p>
+    <form id="localModelsForm" data-live-refresh-hold="true" hidden>
+        <div id="localModelsChoices" class="soft-grid mb-3"></div>
+        <button class="btn btn-primary" type="submit" id="localModelsSave">Use these models</button>
+    </form>
+    <p id="localModelsFeedback" class="small mt-2 mb-0" role="status" aria-live="polite"></p>
+</section>

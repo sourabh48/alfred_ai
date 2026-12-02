@@ -814,7 +814,7 @@ Extensions: **0/13 accepted**; separate source-bound story ledger.
 
 2.0 completion stories: **9/12 accepted**; all must be accepted before ALFRED 3.0 starts.
 
-Assistant stories (OpenJarvis comparison): **2/7 accepted**; separate ledger.
+Assistant stories (OpenJarvis comparison): **4/7 accepted**; separate ledger.
 
 | Module | Verified | Total | Verified % | Unaccepted | Partial | Missing | Approval | External |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -893,8 +893,8 @@ the 143, the 13 nor the 12 completion stories. Change a status to ACCEPTED only 
 | ASSIST2-003 | UNACCEPTED | No full-story acceptance recorded. |
 | ASSIST2-004 | UNACCEPTED | No full-story acceptance recorded. |
 | ASSIST2-005 | UNACCEPTED | No full-story acceptance recorded. |
-| ASSIST2-006 | UNACCEPTED | No full-story acceptance recorded. |
-| ASSIST2-007 | UNACCEPTED | No full-story acceptance recorded. |
+| ASSIST2-006 | ACCEPTED | 2026-12-02: Settings > Local AI models ([local_models.py](../alfred_ai/services/local_models.py), `GET/POST /api/settings/local-models/`) lists the models the configured local Ollama reports (`/api/tags`), leaving out cloud-proxied, remote and embedding models, and lets the person who manages ALFRED pick the main and quick chat models. Only a name installed right now is accepted; the choice is written to `config/local.env` through the existing `online_services.save` and applies at once; with no choice the start-up values stay. Others see the choice but cannot change it. The embedding model stays fixed, as changing it would invalidate saved memory vectors. [Tests](../tests/test_local_models.py) PASS (only installed local chat models listed; a choice saves and applies; cloud, remote, embedding, missing, unknown setting, empty and non-text refused with nothing written; manager only; a silent Ollama changes nothing); [Chrome](../tests/test_user_data_browser.py) `test_assist2_model_picker_and_data_boundary_card_work_and_pass_axe_in_both_themes` PASS (options are the installed chat models, a choice saves and applies, axe and contrast in both themes). Limits: not checked against a live Ollama with real models; a model that is installed but cannot chat is not detected until it answers. |
+| ASSIST2-007 | ACCEPTED | 2026-12-02: Diagnostics has a "What leaves this PC" card ([data_boundary.py](../alfred_ai/services/data_boundary.py)) listing 18 outside services (Gemini, Google, GitHub and Microsoft sign-in, Google Calendar and Tasks, Google Maps, SerpApi, Skyscanner, Amadeus, AeroDataBox, FRED, Alpha Vantage, Finnhub, Reddit, SEC EDGAR, Cloudflare R2, Telegram, PostHog usage counts), whether each is on for the signed-in person (their own key or the PC-wide one, sign-in clients, the Google connection, the R2 profile, the Telegram token, the analytics switch) and what each may receive. It reads settings, key presence and connection flags only, never records, documents or chats. OpenRouteService is not listed: Google has been the only router since 2026-11-14. [Tests](../tests/test_data_boundary.py) PASS (a fresh PC shows everything off, each service says what it would receive, keys and switches turn rows on, the analytics switch turns PostHog off, the card renders on Diagnostics); [Chrome](../tests/test_user_data_browser.py) `test_assist2_model_picker_and_data_boundary_card_work_and_pass_axe_in_both_themes` PASS (axe and contrast in both themes). Limits: "On" means configured, not that a call has happened; each service's own privacy rule stays enforced where it is called, and this card restates it rather than checking it. |
 <!-- END ASSISTANT ACCEPTANCE -->
 
 ## Historical checkpoints (newest first)

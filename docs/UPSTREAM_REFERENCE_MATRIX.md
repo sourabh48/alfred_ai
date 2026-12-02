@@ -195,7 +195,7 @@ as an ASSIST2 story in its own ledger (not the 143, the 13 or the 12).
 | Morning digest agent; `agents/morning_digest.py` | ASSIST2-003; daily review, Google sync, Home notices, speech | One cited Home briefing from existing parts | IMPLEMENT_INDEPENDENTLY | Planned |
 | Channel pushes | ASSIST2-004; `telegram_bot.py` | Off by default; full text after owner opt-in; own linked chats only | IMPLEMENT_INDEPENDENTLY | Planned |
 | Deep research and loop guard; `agents/deep_research.py`, `agents/loop_guard.py` | ASSIST2-005; `assistant_tools.execute_tool` | Read-only, cited, local, step limit and repeated-call stop | IMPLEMENT_INDEPENDENTLY | Planned |
-| Model catalog and picker | ASSIST2-006; local Ollama `/api/tags` | Installed names only; env stays the default | IMPLEMENT_INDEPENDENTLY | Planned |
-| Data-boundary audit; `security/data_boundary_audit.py` | ASSIST2-007; Diagnostics | Built from settings only, never private records | IMPLEMENT_INDEPENDENTLY | Planned |
+| Model catalog and picker | ASSIST2-006; `alfred_ai/services/local_models.py`, Settings | Installed names only; env stays the default | IMPLEMENT_INDEPENDENTLY | `tests.test_local_models` and a Chrome test PASS |
+| Data-boundary audit; `security/data_boundary_audit.py` | ASSIST2-007; `alfred_ai/services/data_boundary.py`, Diagnostics | Built from settings only, never private records | IMPLEMENT_INDEPENDENTLY | `tests.test_data_boundary` and a Chrome test PASS |
 | Hash-chained audit log, hybrid keyword and vector search, Outlook calendar | none | Optional; owner's pick | DEFERRED | Not built |
 | Mining, code/shell agents, ~30 channels, cloud engines, community skill imports, energy telemetry, analytics, remembered auto-approval | none | Conflict with ALFRED's rules or add no value | EXCLUDE | Not copied |

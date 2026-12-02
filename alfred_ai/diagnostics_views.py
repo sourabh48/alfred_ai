@@ -10,6 +10,7 @@ from django.shortcuts import render
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods
 
+from .services import data_boundary
 from .services.local_diagnostics import benchmark_local_ai
 from .services.native_readiness import native_readiness_snapshot
 
@@ -49,6 +50,7 @@ def diagnostics_view(request):
         'checks': checks, 'inference': results, 'diagnostic_error': error,
         'research_failures': research_failures,
         'chat_model': settings.ALFRED_MEMORY_OLLAMA_MODEL,
+        'data_boundary': data_boundary.report(request.user),
         'database_path': str(Path(connection.settings_dict['NAME']).resolve()) if request.user.is_superuser else '',
         'native_runtime': getattr(settings, 'ALFRED_NATIVE_RUNTIME', False),
     })
