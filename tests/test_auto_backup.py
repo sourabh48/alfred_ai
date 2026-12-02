@@ -218,9 +218,11 @@ class NightlyBackupTests(R2Setup):
 
     def test_a_backup_that_cannot_fit_is_not_uploaded_and_the_last_good_one_stays(self):
         self.ready()
-        first = auto_backup.run(self.client)["archive_sha256"]
+        clock = Clock()  # both runs in one month; the real date would start a new month's count
+        with patch.object(auto_backup, "datetime", clock):
+            first = auto_backup.run(self.client)["archive_sha256"]
         self.enterContext(patch.object(cloud_backup, "FREE_STORAGE", self.stored() + 100))
-        with patch.object(auto_backup, "datetime", Clock()), self.assertRaises(cloud_backup.GateError):
+        with patch.object(auto_backup, "datetime", clock), self.assertRaises(cloud_backup.GateError):
             auto_backup.run(self.client)
         self.assertEqual(self.archives(), [cloud_backup.PREFIX + first + ".zip"])
         auto = backup_key.status()["auto"]
