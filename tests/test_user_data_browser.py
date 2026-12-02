@@ -7581,13 +7581,13 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         expected = build_financial_intelligence(owner)["summary"]
         before = list(Expense.objects.filter(user=owner).values())
         self.login()
-        self.wait.until(lambda _: self.text("healthScoreValue") != "—")
+        self.wait.until(lambda _: self.text("healthScoreValue") not in ("—", ""))
         self.assertEqual(int(self.text("healthScoreValue")), round(expected["financial_health_score"]))
         self.assertIn("estimated risk", self.text("healthRiskPill"))
-        self.assertIn("Rule-based indicator from recorded history; not a credit score.", self.text("dashboardRoot"))
+        self.assertIn("Rule-based indicator from recorded history; not a credit score.", self.browser.find_element(self.By.TAG_NAME, "body").text)  # UI2-003 moved the score out of the greeting
         self.assertIn("Rates below cover all recorded months", self.text("dashboardPeriodNote"))
         self.assertIn(month_start().strftime("%B %Y"), self.text("dashboardPeriodNote"))
-        self.assertNotIn("PRIVATE-HEALTH-HISTORY", self.text("dashboardRoot"))
+        self.assertNotIn("PRIVATE-HEALTH-HISTORY", self.browser.find_element(self.By.TAG_NAME, "body").text)
         self.assertFalse(self.browser.find_element(self.By.ID, "dashboardReviewNotice").is_displayed())
         self.browser.execute_script("document.getElementById('healthScoreValue').scrollIntoView({behavior:'instant',block:'center'});")
         self.capture("financial-health-reviewed-owner")
