@@ -391,7 +391,7 @@ def _safe_next(request, value):
 def social_start_view(request, provider):
     from .services import social_login
     connect = request.user.is_authenticated and request.GET.get("connect") == "1"
-    purpose = request.GET.get("purpose") if request.user.is_authenticated and request.GET.get("purpose") in ("sync", "mail", "backupkey") else ""
+    purpose = request.GET.get("purpose") if request.user.is_authenticated and request.GET.get("purpose") in ("sync", "mail", "backupkey", "inbox", "organize", "library") else ""
     hint = ""
     if purpose == "backupkey":
         from .services.online_services import can_manage
@@ -406,13 +406,15 @@ def social_start_view(request, provider):
             request.session["alfred_career_mail_error"] = "Choose one of your own sign-in addresses that Google or Outlook can send from."
             return redirect("/settings/#settingsCareerMail")
     back = {"sync": "/settings/#settingsGoogleSync", "mail": "/settings/#settingsCareerMail",
-            "backupkey": "/settings/#settingsBackupKey"}.get(purpose) or (
+            "backupkey": "/settings/#settingsBackupKey", "inbox": "/settings/#settingsMailbox", "organize": "/settings/#settingsMailbox",
+            "library": "/settings/#settingsLibrary"}.get(purpose) or (
         "/settings/#settingsSignIn" if connect else "/login/")
     try:
         url = social_login.start(request.session, provider, request.build_absolute_uri(social_login.callback_path(provider)),
                                  _safe_next(request, request.GET.get("next")), connect, purpose, hint)
     except social_login.SignInError as exc:
-        request.session[{"mail": "alfred_career_mail_error", "backupkey": "alfred_backup_key_error"}.get(purpose, "alfred_sign_in_error")] = str(exc)
+        request.session[{"mail": "alfred_career_mail_error", "backupkey": "alfred_backup_key_error", "inbox": "alfred_mailbox_error",
+                         "organize": "alfred_mailbox_error", "library": "alfred_library_error"}.get(purpose, "alfred_sign_in_error")] = str(exc)
         return redirect(back)
     return redirect(url)
 
@@ -430,6 +432,22 @@ def social_callback_view(request, provider):
         except (social_login.SignInError, google_sync.SyncError) as exc:
             request.session["alfred_google_sync_error"] = str(exc)
         return redirect("/settings/#settingsGoogleSync")
+    if started.get("purpose") in ("inbox", "organize") and request.user.is_authenticated:
+        from .services import mailbox
+        try:
+            identity, pending = social_login.finish(request.session, provider, request.GET)
+            mailbox.connect(request.user, identity, pending.get("refresh_token"), pending.get("granted", ""), started["purpose"] == "organize")
+        except (social_login.SignInError, mailbox.MailboxError) as exc:
+            request.session["alfred_mailbox_error"] = str(exc)
+        return redirect("/settings/#settingsMailbox")
+    if started.get("purpose") == "library" and request.user.is_authenticated:
+        from .services import google_library
+        try:
+            identity, pending = social_login.finish(request.session, provider, request.GET)
+            google_library.connect(request.user, identity, pending.get("refresh_token"), pending.get("granted", ""))
+        except (social_login.SignInError, google_library.LibraryError) as exc:
+            request.session["alfred_library_error"] = str(exc)
+        return redirect("/settings/#settingsLibrary")
     if started.get("purpose") == "backupkey" and request.user.is_authenticated:
         from .services import backup_key
         from .services.online_services import can_manage
@@ -1023,7 +1041,7 @@ def telegram_api_view(request):
 @login_required
 @require_http_methods(["GET", "POST"])
 def whatsapp_api_view(request):
-    """Settings > WhatsApp (ASSIST2-018): switch it on or off, get a link code, the briefing hour, or unlink."""
+    """Settings > WhatsApp (ASSIST2-018): switch it on or off, get a link code, or unlink. Chat only: no pushes."""
     from .services import whatsapp_bot
     code = None
     if request.method == "POST":
@@ -1032,8 +1050,6 @@ def whatsapp_api_view(request):
             action = data.get("action") if isinstance(data, dict) else None
             if action == "switch":
                 whatsapp_bot.update(request.user, on=data.get("on"))
-            elif action == "push":
-                whatsapp_bot.update(request.user, push_hour=data.get("hour"))
             elif action == "code":
                 if not whatsapp_bot.status(request.user)["on"]:
                     raise ValueError("Turn WhatsApp on first.")
@@ -1041,7 +1057,7 @@ def whatsapp_api_view(request):
             elif action == "unlink":
                 whatsapp_bot.update(request.user, unlink=True)
             else:
-                raise ValueError("Choose switch, push, code or unlink.")
+                raise ValueError("Choose switch, code or unlink.")
         except ValueError as exc:
             return JsonResponse({"detail": str(exc)}, status=400)
     response = JsonResponse({**whatsapp_bot.status(request.user), "code": code, "code_minutes": whatsapp_bot.CODE_SECONDS // 60})
@@ -1288,3 +1304,169 @@ def phone_approve_view(request):
         return JsonResponse({"detail": "That code is wrong or expired. Open the sign-in page on the phone again for a new one."}, status=400)
     cache.set(key, {**entry, "user": user.pk}, 60)
     return JsonResponse({"detail": "Approved. The phone signs in within a few seconds."})
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def mailbox_api_view(request):
+    """Settings > Mailbox (ASSIST2-019, ASSIST2-020): inbox summary, Outlook calendar, rules, batches, undo, disconnect."""
+    from .services import mailbox
+    result = {}
+    if request.method == "POST":
+        try:
+            data = json.loads(request.body or b"{}")
+            data = data if isinstance(data, dict) else {}
+            action, provider = data.get("action"), data.get("provider")
+            if action == "inbox":
+                result = {"inbox": mailbox.inbox(request.user, provider)}
+            elif action == "calendar":
+                result = {"calendar": mailbox.calendar(request.user)}
+            elif action == "add_rule":
+                mailbox.add_rule(request.user, provider, data.get("rule") if isinstance(data.get("rule"), dict) else {})
+            elif action in ("pause_rule", "resume_rule", "delete_rule"):
+                mailbox.change_rule(request.user, provider, str(data.get("id") or ""), on=action == "resume_rule", delete=action == "delete_rule")
+            elif action == "run_rules":
+                mailbox.propose(request.user, provider)
+            elif action == "propose":
+                ids = data.get("ids") if isinstance(data.get("ids"), list) else []
+                mailbox.propose(request.user, provider, ids=ids[:mailbox.BATCH_SIZE], action=data.get("change"), label=data.get("label"))
+            elif action == "apply":
+                mailbox.apply(request.user, provider, data.get("ticked") if isinstance(data.get("ticked"), list) else [])
+            elif action == "undo":
+                mailbox.undo_last(request.user, provider)
+            elif action == "disconnect":
+                if provider not in mailbox.LABEL:
+                    raise mailbox.MailboxError("Choose Gmail or Outlook.")
+                mailbox.disconnect(request.user, provider)
+            else:
+                raise mailbox.MailboxError("That action is not available.")
+        except mailbox.MailboxError as exc:
+            return JsonResponse({"detail": str(exc)}, status=400)
+    response = JsonResponse({"boxes": mailbox.status(request.user), "error": request.session.pop("alfred_mailbox_error", ""),
+                             "microsoft_permissions": mailbox.REVOKE_MICROSOFT, **result})
+    response["Cache-Control"] = "no-store, private"
+    return response
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def library_api_view(request):
+    """Settings > Google Contacts and Drive (ASSIST2-021), read-only."""
+    from .services import google_library
+    result = {}
+    try:
+        if request.method == "POST":
+            data = json.loads(request.body or b"{}")
+            if not isinstance(data, dict) or data.get("action") != "disconnect":
+                raise google_library.LibraryError("That action is not available.")
+            google_library.disconnect(request.user)
+        elif request.GET.get("contacts") is not None:
+            result = {"contacts": google_library.contacts(request.user, request.GET.get("contacts", ""))}
+        elif request.GET.get("drive") is not None:
+            result = {"files": google_library.drive_files(request.user, request.GET.get("drive", ""))}
+    except google_library.LibraryError as exc:
+        return JsonResponse({"detail": str(exc)}, status=400)
+    response = JsonResponse({**google_library.status(request.user), "error": request.session.pop("alfred_library_error", ""), **result})
+    response["Cache-Control"] = "no-store, private"
+    return response
+
+
+@login_required
+@require_http_methods(["GET"])
+def drive_file_view(request, file_id):
+    """One Drive file the person chose, downloaded to this PC and handed to their browser for the usual upload and review."""
+    from .services import google_library
+    try:
+        name, kind, content = google_library.download(request.user, file_id)
+    except google_library.LibraryError as exc:
+        return JsonResponse({"detail": str(exc)}, status=400)
+    response = HttpResponse(content, content_type=kind)
+    response["Content-Disposition"] = f'attachment; filename="{name}"'
+    response["X-Content-Type-Options"] = "nosniff"
+    response["Cache-Control"] = "no-store, private"
+    return response
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def web_push_api_view(request):
+    """Settings > Phone notifications (Web Push): this device on or off, the briefing hour, a test notification."""
+    from .services import web_push
+    extra = {}
+    if request.method == "POST":
+        try:
+            data = json.loads(request.body or b"{}")
+            data = data if isinstance(data, dict) else {}
+            action = data.get("action")
+            if action == "subscribe":
+                web_push.subscribe(request.user, data.get("subscription"), str(data.get("name") or ""))
+            elif action == "remove":
+                web_push.remove(request.user, device_id=str(data.get("id") or "") or None, endpoint=str(data.get("endpoint") or "") or None)
+            elif action == "hour":
+                web_push.set_hour(request.user, data.get("hour"))
+            elif action == "test":
+                extra = {"delivered": web_push.send(request.user, "ALFRED", "Notifications work on this device.", "/settings/#settingsWebPush")}
+            else:
+                raise web_push.PushError("That action is not available.")
+        except web_push.PushError as exc:
+            return JsonResponse({"detail": str(exc)}, status=400)
+    response = JsonResponse({**web_push.status(request.user), **extra})
+    response["Cache-Control"] = "no-store, private"
+    return response
+
+
+@require_http_methods(["GET"])
+def service_worker_view(request):
+    """The service worker served from the site root, so it covers every page (push, notification clicks)."""
+    response = HttpResponse((settings.BASE_DIR / "static" / "service-worker.js").read_bytes(), content_type="text/javascript")
+    response["Service-Worker-Allowed"] = "/"
+    response["Cache-Control"] = "no-cache"
+    return response
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def whatsapp_chats_api_view(request):
+    """Documents > WhatsApp chats: import an export, list, summarise on this PC, delete, confirm a shared export."""
+    from .services import whatsapp_import as chats
+    extra = {}
+    try:
+        if request.method == "POST" and request.FILES.get("chat"):
+            upload = request.FILES["chat"]
+            extra = {"imported": chats.import_chat(request.user, upload.name, upload.read(chats.MAX_BYTES + 1))}
+        elif request.method == "POST":
+            data = json.loads(request.body or b"{}")
+            data = data if isinstance(data, dict) else {}
+            action = data.get("action")
+            if action == "summarise":
+                extra = {"summary": chats.summarise(request.user, data.get("id"))}
+            elif action == "delete":
+                chats.delete(request.user, data.get("id"))
+            elif action == "import_shared":
+                name, content = chats.take_shared(request.user)
+                extra = {"imported": chats.import_chat(request.user, name, content)}
+            elif action == "discard_shared":
+                chats.take_shared(request.user)
+            else:
+                raise chats.ChatImportError("That action is not available.")
+    except chats.ChatImportError as exc:
+        return JsonResponse({"detail": str(exc)}, status=400)
+    response = JsonResponse({"chats": chats.chats(request.user), "shared": chats.shared_name(request.user),
+                             "error": request.session.pop("alfred_whatsapp_share_error", ""), **extra})
+    response["Cache-Control"] = "no-store, private"
+    return response
+
+
+@csrf_exempt  # the Android share sheet posts without a CSRF token; the file only waits for the person to confirm
+@login_required
+@require_http_methods(["POST"])
+def whatsapp_share_view(request):
+    """Web Share Target: a chat export shared from WhatsApp to the installed ALFRED app waits here for confirmation."""
+    from .services import whatsapp_import as chats
+    upload = request.FILES.get("chat")
+    if upload is not None:
+        try:
+            chats.hold_shared(request.user, upload.name, upload.read(chats.MAX_BYTES + 1))
+        except chats.ChatImportError as exc:
+            request.session["alfred_whatsapp_share_error"] = str(exc)
+    return redirect("/documents/#whatsappChats")

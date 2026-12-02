@@ -1,0 +1,18 @@
+<section class="surface-card mb-4" id="settingsWebPush" aria-labelledby="settingsWebPushTitle">
+    <h2 class="page-section-title mb-1" id="settingsWebPushTitle">Phone notifications</h2>
+    <p class="page-section-copy mb-1">Get today's briefing as a notification on this phone or computer, free and without any other app.</p>
+    <p class="small muted mb-3">Turn it on separately on each device. The text is encrypted for that device before it leaves this PC; the browser's own push service (Google for Chrome, Apple, Mozilla or Microsoft) carries it but cannot read it. Browsers allow notifications only on a secure address: this PC itself, or an HTTPS address your phone trusts. On an iPhone, first add ALFRED to the Home Screen from Safari's Share menu.</p>
+    <div id="webPushFeedback" class="d-none alert mb-2" role="status"></div>
+    <p class="small mb-2" id="webPushStatus">Checking…</p>
+    <div class="d-flex flex-wrap gap-2">
+        <button class="btn btn-outline-primary btn-sm rounded-pill d-none" type="button" id="webPushOn">Turn on notifications on this device</button>
+        <button class="btn btn-outline-primary btn-sm rounded-pill d-none" type="button" id="webPushTest">Send a test notification</button>
+        <button class="btn btn-outline-danger btn-sm rounded-pill d-none" type="button" id="webPushOff">Turn off on this device</button>
+    </div>
+    <ul class="list-unstyled small mt-2 mb-0" id="webPushDevices"></ul>
+    <form class="mt-3 d-none d-flex flex-wrap align-items-end gap-2" id="webPushHourForm">
+        <div><label class="form-label small mb-1" for="webPushHour">Daily briefing</label>
+            <select class="form-select form-select-sm" id="webPushHour"><option value="">Off</option>{% for hour in "x"|rjust:24|make_list %}<option value="{{ forloop.counter0 }}">{{ forloop.counter0|stringformat:"02d" }}:00</option>{% endfor %}</select></div>
+        <button class="btn btn-outline-primary btn-sm" type="submit">Save</button>
+    </form>
+</section>

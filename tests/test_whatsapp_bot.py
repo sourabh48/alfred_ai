@@ -100,24 +100,16 @@ class WhatsAppBotTests(TestCase):
         whatsapp_bot._save(state)
         self.assertFalse(whatsapp_bot._send(self.owner, NUMBER, "over the limit"))
         self.assertEqual(self.sent.call_count, 1)
+        self.assertTrue(whatsapp_bot.status(self.owner)["limit_reached"])  # Settings tells the person
         self.assertLess(whatsapp_bot.MONTHLY_LIMIT, 1000)
 
-    def test_briefing_push_only_when_turned_on_and_only_inside_the_window(self):
-        from django.utils import timezone
-        self.linked()
-        hour = timezone.localtime().hour
-        with patch("alfred_ai.services.briefing.build", return_value=[{"text": "Synthetic step"}]), \
-                patch("alfred_ai.services.briefing.as_text", return_value="Synthetic step"):
-            self.assertEqual(whatsapp_bot.push_due(), 0)  # not turned on
-            whatsapp_bot.update(self.owner, push_hour=hour)
-            self.assertEqual(whatsapp_bot.push_due(), 1)
-            self.assertEqual(whatsapp_bot.push_due(), 0)  # once a day
-            state = whatsapp_bot._load()
-            person = state["people"][str(self.owner.pk)]
-            person["pushed"], person["last_in"] = "", 0
-            whatsapp_bot._save(state)
-            self.assertEqual(whatsapp_bot.push_due(), 0)  # window closed: nothing is sent
-        self.assertEqual(self.sent.call_count, 1)
+    def test_chat_only_alfred_never_starts_a_whatsapp_message(self):
+        """Owner decision 2026-12-03: briefings and alerts go through Telegram and Web Push; WhatsApp only answers."""
+        from alfred_ai import native_tasks
+        self.assertFalse(hasattr(whatsapp_bot, "push_due"))
+        with patch("alfred_ai.services.telegram_bot.push_due", return_value=0), patch("alfred_ai.services.web_push.push_due", return_value=0):
+            self.assertEqual(native_tasks.native_telegram_briefing.call_local(), 0)
+        self.sent.assert_not_called()
 
     def test_webhook_verify_and_post_and_settings_api_are_owner_scoped(self):
         token = whatsapp_bot.status(self.owner)["verify_token"]

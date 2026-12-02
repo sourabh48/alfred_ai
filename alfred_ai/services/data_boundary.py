@@ -18,7 +18,7 @@ def report(user) -> list[dict]:
     from apps.ml_engine.api.memory import memory_store
     from apps.ml_engine.services.memory_r2 import configured_profile
     from apps.ml_engine.services.memory_reasoning import forget_openai, saved_key
-    from alfred_ai.services import google_sync, social_login, telegram_bot, usage_analytics, whatsapp_bot
+    from alfred_ai.services import google_sync, social_login, telegram_bot, usage_analytics, whatsapp_bot, mailbox, google_library
 
     try:
         gemini = bool(saved_key(forget_openai(memory_store(), user)))
@@ -30,6 +30,9 @@ def report(user) -> list[dict]:
         ("Google sign-in", "google" in sign_in, "Your Google account's name and email when you sign in."),
         ("GitHub sign-in", "github" in sign_in, "Your GitHub account's name and email when you sign in."),
         ("Microsoft sign-in", "microsoft" in sign_in, "Your Microsoft account's name and email when you sign in."),
+        ("Gmail", mailbox.status(user)["google"]["connected"], "Reads your recent inbox to sort it on this PC; with organizing on, the label, archive, read, star and Trash changes you approve. Never sends or deletes for good."),
+        ("Outlook mail and calendar", mailbox.status(user)["microsoft"]["connected"], "Reads your recent inbox and next two weeks of calendar; with organizing on, the changes you approve. Never sends or deletes for good."),
+        ("Google Contacts and Drive", google_library.status(user)["connected"], "Reads your contacts when you open them and the Drive files you import; nothing is changed in Google."),
         ("Google Calendar and Tasks", google_sync.status(user)["connected"], "Reads your events and tasks; no money records."),
         ("Google Maps Platform", _key(user, "TRAVEL_GOOGLE_MAPS_API_KEY"), "Places, routes, weather and air quality for the trips you plan, and your Profile city for the weather on Home."),
         # Asked only when the person opens or presses them, so never a standing connection: shown Off.

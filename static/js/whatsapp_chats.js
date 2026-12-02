@@ -1,0 +1,58 @@
+// Documents > WhatsApp chats: import an exported chat, summarise it on this PC, delete it, or confirm one shared from the phone.
+(function () {
+    const $ = id => document.getElementById(id), URL = "/api/whatsapp-chats/", esc = v => Alfred.escapeHtml(String(v ?? ""));
+    if (!$("whatsappChats")) return;
+    const KINDS = { money: "Money", date: "Date or plan", task: "Request" };
+
+    function say(text, kind) {
+        $("whatsappChatsFeedback").className = text ? `alert alert-${kind} mb-2` : "d-none alert mb-2";
+        $("whatsappChatsFeedback").textContent = text;
+    }
+
+    function render(data) {
+        $("whatsappShared").classList.toggle("d-none", !data.shared);
+        $("whatsappSharedName").textContent = data.shared;
+        $("whatsappChatList").innerHTML = data.chats.map(c => `<li class="data-row" data-id="${esc(c.id)}"><div class="d-flex flex-wrap gap-2 align-items-center">
+            <strong>${esc(c.title)}</strong><span class="muted small">${c.total} messages, ${esc(c.first)} to ${esc(c.last)}</span>
+            <button type="button" class="btn btn-outline-primary btn-sm" data-act="summarise">Summarise on this PC</button>
+            <button type="button" class="btn btn-outline-danger btn-sm" data-act="delete">Delete</button></div><div data-slot="summary"></div></li>`).join("")
+            || `<li class="small">No chats imported yet.</li>`;
+        if (data.error) say(data.error, "danger");
+        if (data.imported) say(`${data.imported.title}: ${data.imported.added} new message${data.imported.added === 1 ? "" : "s"} added, ${data.imported.skipped} already here.`, "success");
+    }
+
+    function post(body) {
+        return Alfred.fetchJSON(URL, { method: "POST", body: JSON.stringify(body) }).then(data => { render(data); return data; });
+    }
+
+    $("whatsappChatForm").addEventListener("submit", event => {
+        event.preventDefault();
+        const file = $("whatsappChatFile").files[0];
+        if (!file) return say("Choose the exported .txt or .zip first.", "danger");
+        const form = new FormData();
+        form.append("chat", file);
+        Alfred.fetchJSON(URL, { method: "POST", body: form }).then(data => { render(data); $("whatsappChatFile").value = ""; })
+            .catch(error => say(error.message, "danger"));
+    });
+    $("whatsappSharedImport").addEventListener("click", () => post({ action: "import_shared" }).catch(error => say(error.message, "danger")));
+    $("whatsappSharedDiscard").addEventListener("click", () => post({ action: "discard_shared" }).then(() => say("Discarded.", "success")).catch(error => say(error.message, "danger")));
+
+    $("whatsappChatList").addEventListener("click", event => {
+        const button = event.target.closest("button[data-act]"), row = event.target.closest("[data-id]");
+        if (!button || !row) return;
+        if (button.dataset.act === "delete") {
+            if (window.confirm("Delete this imported chat from ALFRED? Your WhatsApp is not changed.")) post({ action: "delete", id: row.dataset.id }).then(() => say("Deleted.", "success")).catch(error => say(error.message, "danger"));
+            return;
+        }
+        button.disabled = true;
+        row.querySelector("[data-slot=summary]").textContent = "The local AI is reading the chat…";
+        Alfred.fetchJSON(URL, { method: "POST", body: JSON.stringify({ action: "summarise", id: row.dataset.id }) }).then(data => {
+            const s = data.summary;
+            row.querySelector("[data-slot=summary]").innerHTML = `<p class="small muted mb-1">${esc(s.note)} Covers ${esc(s.covers)}.</p>
+                <div class="small" style="white-space: pre-wrap">${esc(s.summary || "The local AI gave no summary.")}</div>
+                ${s.candidates.length ? `<h3 class="h6 mt-2">Found in the messages</h3><ul class="small mb-0">${s.candidates.map(c => `<li>${KINDS[c.kind]}, message ${c.n} from ${esc(c.sender)}: ${esc(c.text)}</li>`).join("")}</ul>` : ""}`;
+        }).catch(error => { row.querySelector("[data-slot=summary]").textContent = error.message; }).finally(() => { button.disabled = false; });
+    });
+
+    Alfred.fetchJSON(URL).then(render).catch(error => say(error.message, "danger"));
+})();

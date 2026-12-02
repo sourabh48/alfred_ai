@@ -99,7 +99,7 @@ def request(method, url, *, params=None, headers=None, json_body=None, data=None
         return seconds
     budget()
     safe = normalized_link(url)
-    if not safe or urlsplit(safe).fragment or method not in {"GET", "POST", "PUT", "DELETE"}:
+    if not safe or urlsplit(safe).fragment or method not in {"GET", "POST", "PUT", "PATCH", "DELETE"}:
         raise PublicHTTPError("unsafe_url")
     parts = urlsplit(safe)
     try:

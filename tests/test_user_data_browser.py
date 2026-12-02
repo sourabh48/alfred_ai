@@ -5600,13 +5600,13 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.login()  # Google sign-in is set up only after the synthetic password login, so Career email can offer the Gmail address
         self.enterContext(patch.dict(os.environ, {'ALFRED_GOOGLE_CLIENT_ID': 'synthetic-google-id', 'ALFRED_GOOGLE_CLIENT_SECRET': 'synthetic-google-secret'}))
         self.browser.get(self.live_server_url + '/settings/')
-        self.wait.until(lambda _: '0 of 7 of your own keys saved' in self.text('onlineServicesStatus'))
+        self.wait.until(lambda _: '0 of 10 of your own keys saved' in self.text('onlineServicesStatus'))
         self.assertIn('0 of 1 free services on', self.text('onlineServicesStatus'))  # Alpha Vantage prices first (2026-11-18)
         self.browser.find_element(self.By.CSS_SELECTOR, '[data-switch="ALFRED_PRICES_ALPHA_VANTAGE_FIRST"]').click()
         self.browser.find_element(self.By.ID, 'online-TRAVEL_GOOGLE_MAPS_API_KEY').send_keys('synthetic-google-key-9876')
         self.memory_click('#onlineServicesForm button[type=submit]')
         self.wait.until(lambda _: 'using these settings now' in self.text('onlineServicesFeedback'))
-        self.assertIn('1 of 1 free services on · 1 of 7 of your own keys saved · Career email off', self.text('onlineServicesStatus'))
+        self.assertIn('1 of 1 free services on · 1 of 10 of your own keys saved · Career email off', self.text('onlineServicesStatus'))
         # Career email: tick one of your own sign-in addresses; a GitHub-only address that no mail service sends from is shown but cannot be ticked.
         gmail, github = self.browser.find_elements(self.By.CSS_SELECTOR, '#careerMailChoices input[type=radio]')
         self.assertEqual((gmail.get_attribute('value'), gmail.is_enabled(), github.is_enabled()), ('synthetic.owner@gmail.com', True, False))
@@ -8380,7 +8380,8 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
     def test_assist2_whatsapp_is_off_until_switched_on_links_by_code_and_says_meta_sees_the_text(self):
         """ASSIST2-018: with the person's own synthetic keys saved, Settings shows WhatsApp off, says Meta sees the text and that
         a public address is the owner's decision, switches on, gives a link code, shows the linked number after a synthetic
-        signed delivery, and passes axe and the contrast audit in both themes. public_http is mocked: no Meta call."""
+        signed delivery, says when the free monthly replies are used up, and passes axe and the contrast audit in both themes.
+        public_http is mocked: no Meta call."""
         import os
         from unittest.mock import patch
         from alfred_ai.services import personal_keys, whatsapp_bot
@@ -8408,7 +8409,12 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.assertEqual(sent.call_args.kwargs['json_body']['type'], 'text')
         self.browser.refresh()
         self.wait.until(lambda _: 'Number ending 0001 linked; 1 of 950 free replies used this month.' in self.text('whatsappStatus'))
-        self.assertFalse(self.browser.find_element(self.By.ID, 'whatsappPushOn').is_selected())
+        self.assertFalse(self.browser.find_elements(self.By.ID, 'whatsappPushOn'))  # chat only: no WhatsApp pushes
+        state = whatsapp_bot._load()
+        state['people'][str(user.pk)]['sent'] = whatsapp_bot.MONTHLY_LIMIT
+        whatsapp_bot._save(state)
+        self.browser.refresh()
+        self.wait.until(lambda _: 'free replies are used up' in self.text('whatsappStatus'))
         self.assertNotIn('synthetic-access-token', self.browser.page_source)
         self.browser.execute_script((Path(__file__).resolve().parents[1]/'artifacts/tools/package/axe.min.js').read_text(encoding='utf-8'))
         self.browser.execute_script("document.getElementById('whatsappSetup').open=true;document.getElementById('settingsWhatsapp').scrollIntoView({block:'start'})")
@@ -8420,6 +8426,201 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
             self.assertEqual(axe, [], theme)
             self.assertEqual(self.browser.execute_script(CONTRAST_AUDIT, ['settingsWhatsapp'])['failures'], [], theme)
             self.capture(f'assist2-whatsapp-{theme}')
+
+    def test_assist2_mailbox_summarises_gmail_and_applies_only_ticked_rule_changes_with_undo(self):
+        """ASSIST2-019/020: a synthetic Gmail with organizing on: the inbox summary sorts on this PC, an owner rule proposes a
+        batch, only the ticked change is applied, the log shows it and undo restores it; Outlook shows its connect button.
+        Axe and the contrast audit pass in both themes. Every provider call goes to an in-memory fake."""
+        import os, tempfile
+        from unittest.mock import patch
+        from alfred_ai.services import mailbox
+        from apps.users.models import EmailIdentity
+        from tests.test_mailbox import KEYS, FakeProviders
+        EmailIdentity.objects.create(user=self.scenario['user'], provider='google', subject='synthetic-mail-sub', email='mail@example.org')
+        self.login()
+        folder = self.enterContext(tempfile.TemporaryDirectory(prefix='alfred-mailbox-browser-'))
+        self.enterContext(patch.dict(os.environ, {**KEYS, 'ALFRED_DATA_DIR': folder}))
+        fake = FakeProviders()
+        self.enterContext(patch('alfred_ai.services.public_http.request', side_effect=fake))
+        mailbox.connect(self.scenario['user'], {'provider': 'google', 'email': 'synthetic@google.example'}, 'synthetic-refresh', mailbox.scope('google', True), True)
+        self.browser.get(self.live_server_url + '/settings/#settingsMailbox')
+        self.wait.until(lambda _: 'Organizing is on.' in self.text('mailbox-google'))
+        self.assertIn('Connect Outlook (read-only)', self.text('mailbox-microsoft'))
+        self.assertIn('never goes to Gemini', self.text('settingsMailbox'))
+        self.memory_click('#mailbox-google button[data-act="inbox"]')
+        self.wait.until(lambda _: '4 recent messages, 2 unread. Needs a reply: 1, Bills: 1, Newsletters: 1, Other: 1.' in self.text('mailbox-google'))
+        for field, value in (('rname', 'Offers'), ('rwords', 'newsletter')):
+            self.browser.find_element(self.By.ID, f'mailbox-google-{field}').send_keys(value)
+        self.browser.execute_script("document.getElementById('mailbox-google-raction').value='archive'")
+        self.memory_click('#mailbox-google form[data-form="rule"] button[type="submit"]')
+        self.wait.until(lambda _: 'Offers: from contains "newsletter", Archive' in self.text('mailbox-google'))
+        self.memory_click('#mailbox-google button[data-act="run_rules"]')
+        self.wait.until(lambda _: 'Waiting for your approval (1)' in self.text('mailbox-google'))
+        self.assertIn('INBOX', fake.gmail['g2']['labels'])  # nothing changes before approval
+        self.memory_click('#mailbox-google form[data-form="apply"] button[type="submit"]')
+        self.wait.until(lambda _: 'Undo the last batch if it was wrong.' in self.text('mailboxFeedback'))
+        self.assertNotIn('INBOX', fake.gmail['g2']['labels'])
+        self.browser.execute_script("document.querySelector('#mailbox-google details').open=true")
+        self.assertIn('Archive: Weekly offers', self.text('mailbox-google'))
+        self.browser.execute_script("window.confirm=()=>true")
+        self.memory_click('#mailbox-google button[data-act="undo"]')
+        self.wait.until(lambda _: 'The last batch is undone.' in self.text('mailboxFeedback'))
+        self.assertIn('INBOX', fake.gmail['g2']['labels'])
+        self.assertFalse(any(m == 'DELETE' for m, *_rest in fake.calls))
+        self.browser.execute_script("document.getElementById('settingsMailbox').scrollIntoView({block:'start'})")
+        self.browser.execute_script((Path(__file__).resolve().parents[1]/'artifacts/tools/package/axe.min.js').read_text(encoding='utf-8'))
+        for theme in ('light', 'dark'):
+            self.browser.execute_script('document.documentElement.dataset.theme=arguments[0]', theme)
+            self.wait.until(lambda _: self.browser.execute_script("return document.getAnimations().filter(a=>a.effect.getTiming().iterations!==Infinity).every(a=>['finished','idle'].includes(a.playState))"))
+            axe = self.browser.execute_async_script(
+                "const [ids,done]=arguments;axe.run({include:ids.map(id=>['#'+id])},{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa']}}).then(r=>done(r.violations));", ['settingsMailbox'])
+            self.assertEqual(axe, [], theme)
+            self.assertEqual(self.browser.execute_script(CONTRAST_AUDIT, ['settingsMailbox'])['failures'], [], theme)
+            self.capture(f'assist2-mailbox-{theme}')
+
+    def test_assist2_google_contacts_show_and_a_drive_file_lands_in_the_chosen_upload_form(self):
+        """ASSIST2-021: with synthetic Contacts and Drive connected, Settings lists contacts on request, and Documents brings a
+        chosen Drive file into the Statements upload form for the usual review; nothing is uploaded until the person presses
+        upload. Axe and the contrast audit pass in both themes. Google is an in-memory fake."""
+        import os, tempfile
+        from unittest.mock import patch
+        from alfred_ai.services import google_library
+        from apps.users.models import EmailIdentity
+        from tests.test_google_library import KEYS, PDF_ID, FakeGoogle
+        EmailIdentity.objects.create(user=self.scenario['user'], provider='google', subject='synthetic-lib-sub', email='lib@example.org')
+        self.login()
+        folder = self.enterContext(tempfile.TemporaryDirectory(prefix='alfred-library-browser-'))
+        self.enterContext(patch.dict(os.environ, {**KEYS, 'ALFRED_DATA_DIR': folder}))
+        self.enterContext(patch('alfred_ai.services.public_http.request', side_effect=FakeGoogle()))
+        google_library.connect(self.scenario['user'], {'provider': 'google', 'email': 'synthetic@google.example'}, 'synthetic-refresh', google_library.SCOPES)
+        self.browser.get(self.live_server_url + '/settings/#settingsLibrary')
+        self.wait.until(lambda _: 'Connected to synthetic@google.example: Contacts and Drive' in self.text('libraryStatus'))
+        self.browser.find_element(self.By.ID, 'libraryContactsSearch').send_keys('recruiter')
+        self.memory_click('#libraryContactsForm button[type="submit"]')
+        self.wait.until(lambda _: 'Synthetic Recruiter, recruiter@synthetic.example (Synthetic Hiring)' in self.text('libraryContacts'))
+        self.browser.execute_script((Path(__file__).resolve().parents[1]/'artifacts/tools/package/axe.min.js').read_text(encoding='utf-8'))
+        for theme in ('light', 'dark'):
+            self.browser.execute_script('document.documentElement.dataset.theme=arguments[0]', theme)
+            self.wait.until(lambda _: self.browser.execute_script("return document.getAnimations().filter(a=>a.effect.getTiming().iterations!==Infinity).every(a=>['finished','idle'].includes(a.playState))"))
+            axe = self.browser.execute_async_script(
+                "const [ids,done]=arguments;axe.run({include:ids.map(id=>['#'+id])},{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa']}}).then(r=>done(r.violations));", ['settingsLibrary'])
+            self.assertEqual(axe, [], theme)
+            self.assertEqual(self.browser.execute_script(CONTRAST_AUDIT, ['settingsLibrary'])['failures'], [], theme)
+            self.capture(f'assist2-library-{theme}')
+        self.browser.get(self.live_server_url + '/documents/')
+        self.wait.until(lambda _: self.browser.find_element(self.By.ID, 'driveImport').is_displayed())
+        self.memory_click('#driveImportSearch button[type="submit"]')
+        self.wait.until(lambda _: 'Synthetic statement.pdf' in self.text('driveImportList'))
+        row = f'#driveImportList li[data-id="{PDF_ID}"]'
+        self.browser.execute_script(f"document.querySelector('{row} select').value='documentStatementFile'")
+        self.memory_click(f'{row} button')
+        self.wait.until(lambda _: 'is in Statements. Check it and press' in self.text('driveImportStatus'))
+        self.assertEqual(self.browser.execute_script("const f=document.getElementById('documentStatementFile').files;return [f.length,f[0].name,f[0].size]"),
+                         [1, 'Synthetic statement.pdf', len(b'%PDF-synthetic')])
+        self.browser.execute_script("document.getElementById('driveImport').scrollIntoView({block:'start'})")
+        self.browser.execute_script((Path(__file__).resolve().parents[1]/'artifacts/tools/package/axe.min.js').read_text(encoding='utf-8'))
+        for theme in ('light', 'dark'):
+            self.browser.execute_script('document.documentElement.dataset.theme=arguments[0]', theme)
+            self.wait.until(lambda _: self.browser.execute_script("return document.getAnimations().filter(a=>a.effect.getTiming().iterations!==Infinity).every(a=>['finished','idle'].includes(a.playState))"))
+            axe = self.browser.execute_async_script(
+                "const [ids,done]=arguments;axe.run({include:ids.map(id=>['#'+id])},{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa']}}).then(r=>done(r.violations));", ['driveImport'])
+            self.assertEqual(axe, [], theme)
+            self.assertEqual(self.browser.execute_script(CONTRAST_AUDIT, ['driveImport'])['failures'], [], theme)
+            self.capture(f'assist2-drive-import-{theme}')
+
+    def test_assist2_web_push_turns_on_for_this_device_sends_a_test_and_saves_the_briefing_hour(self):
+        """ASSIST2-022: on this PC (a secure page) the service worker registers from the site root, notification permission is
+        granted, and the device's subscription is saved. The browser's push-service registration is replaced by a synthetic
+        subscription because the test has no internet. A test notification is encrypted and sent to a mocked push service, and
+        the briefing hour is saved. The manifest is installable and offers the share target. Axe and contrast pass in both themes."""
+        import json, os, tempfile
+        from unittest.mock import patch
+        from alfred_ai.services import web_push
+        from alfred_ai.services.public_http import PublicResponse
+        from tests.test_web_push import device
+        folder = self.enterContext(tempfile.TemporaryDirectory(prefix='alfred-web-push-browser-'))
+        self.enterContext(patch.dict(os.environ, {'ALFRED_DATA_DIR': folder}))
+        sent = self.enterContext(patch('alfred_ai.services.public_http.request', return_value=PublicResponse(b'', '', 201)))
+        self.login()
+        self.browser.execute_cdp_cmd('Browser.grantPermissions', {'origin': self.live_server_url, 'permissions': ['notifications']})
+        synthetic = device()[1]
+        self.browser.get(self.live_server_url + '/settings/#settingsWebPush')
+        self.wait.until(lambda _: 'Off for this device.' in self.text('webPushStatus'))
+        self.browser.execute_script("const s=arguments[0];PushManager.prototype.subscribe=async function(){return {endpoint:s.endpoint,toJSON:()=>s,unsubscribe:async()=>true};}", synthetic)
+        self.memory_click('#webPushOn')
+        self.wait.until(lambda _: 'Notifications are on for this device.' in self.text('webPushFeedback'))
+        self.assertEqual(self.browser.execute_async_script("navigator.serviceWorker.getRegistration('/').then(r=>arguments[0](r?r.scope:null))"),
+                         self.live_server_url + '/')
+        self.assertEqual([d['name'] for d in web_push.status(self.scenario['user'])['devices']], ['Computer'])
+        self.memory_click('#webPushTest')
+        self.wait.until(lambda _: 'Sent. It should appear within a minute.' in self.text('webPushFeedback'))
+        self.assertEqual(sent.call_args.args[1], synthetic['endpoint'])
+        self.assertEqual(sent.call_args.kwargs['headers']['Content-Encoding'], 'aes128gcm')
+        self.browser.execute_script("document.getElementById('webPushHour').value='8'")
+        self.memory_click('#webPushHourForm button[type="submit"]')
+        self.wait.until(lambda _: 'Daily briefing at 08:00.' in self.text('webPushFeedback'))
+        self.assertEqual(web_push.status(self.scenario['user'])['hour'], 8)
+        manifest = json.loads(self.browser.execute_async_script("fetch('/static/manifest.json').then(r=>r.text()).then(arguments[0])"))
+        self.assertEqual(manifest['share_target']['action'], '/whatsapp-share/')
+        self.assertEqual(self.browser.execute_async_script("Promise.all(['/static/icons/alfred-192.png','/static/icons/alfred-512.png'].map(u=>fetch(u).then(r=>r.status))).then(arguments[0])"), [200, 200])
+        self.browser.execute_script("document.getElementById('settingsWebPush').scrollIntoView({block:'start'})")
+        self.browser.execute_script((Path(__file__).resolve().parents[1]/'artifacts/tools/package/axe.min.js').read_text(encoding='utf-8'))
+        for theme in ('light', 'dark'):
+            self.browser.execute_script('document.documentElement.dataset.theme=arguments[0]', theme)
+            self.wait.until(lambda _: self.browser.execute_script("return document.getAnimations().filter(a=>a.effect.getTiming().iterations!==Infinity).every(a=>['finished','idle'].includes(a.playState))"))
+            axe = self.browser.execute_async_script(
+                "const [ids,done]=arguments;axe.run({include:ids.map(id=>['#'+id])},{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa']}}).then(r=>done(r.violations));", ['settingsWebPush'])
+            self.assertEqual(axe, [], theme)
+            self.assertEqual(self.browser.execute_script(CONTRAST_AUDIT, ['settingsWebPush'])['failures'], [], theme)
+            self.capture(f'assist2-web-push-{theme}')
+
+    def test_assist2_whatsapp_export_imports_summarises_locally_and_a_shared_chat_waits_for_confirmation(self):
+        """ASSIST2-023: a synthetic Android export uploaded on Documents is imported, re-importing adds nothing, the summary
+        comes from the (scripted) local model with the money, dates and requests found, a chat shared from the phone waits
+        until the person imports it, and deleting removes it. Axe and contrast pass in both themes."""
+        import os, tempfile
+        from pathlib import Path as P
+        from unittest.mock import patch
+        from alfred_ai.services import whatsapp_import
+        from tests.test_whatsapp_import import ANDROID, IPHONE
+        folder = self.enterContext(tempfile.TemporaryDirectory(prefix='alfred-wa-chats-browser-'))
+        self.enterContext(patch.dict(os.environ, {'ALFRED_DATA_DIR': folder}))
+        reason = self.enterContext(patch('apps.ml_engine.services.hybrid_intelligence.OllamaReasoner.reason', return_value='Summary: Asha asked Ravi to pay the electricity bill.'))
+        self.enterContext(patch('apps.ml_engine.services.hybrid_intelligence.OllamaReasoner.__init__', return_value=None))
+        export = P(folder) / 'WhatsApp Chat with Synthetic Asha.txt'
+        export.write_text(ANDROID, encoding='utf-8')
+        self.login()
+        self.browser.get(self.live_server_url + '/documents/#whatsappChats')
+        self.wait.until(lambda _: 'No chats imported yet.' in self.text('whatsappChatList'))
+        for _ in range(2):
+            self.browser.find_element(self.By.ID, 'whatsappChatFile').send_keys(str(export))
+            self.memory_click('#whatsappChatForm button[type="submit"]')
+            self.wait.until(lambda _: 'Synthetic Asha' in self.text('whatsappChatsFeedback'))
+            feedback = self.text('whatsappChatsFeedback')
+            self.browser.execute_script("document.getElementById('whatsappChatsFeedback').textContent=''")
+        self.assertIn('0 new messages added, 3 already here.', feedback)
+        self.memory_click('#whatsappChatList button[data-act="summarise"]')
+        self.wait.until(lambda _: 'Asha asked Ravi' in self.text('whatsappChatList'))
+        self.assertIn('Money, message 1 from Synthetic Asha', self.text('whatsappChatList'))
+        self.assertEqual(reason.call_args.args[0]['response_style'], 'chat_summary')
+        whatsapp_import.hold_shared(self.scenario['user'], 'WhatsApp Chat - Synthetic Family.txt', IPHONE.encode())
+        self.browser.refresh()
+        self.wait.until(lambda _: 'Synthetic Family' in self.text('whatsappShared'))
+        self.browser.execute_script("document.getElementById('whatsappChats').scrollIntoView({block:'start'})")
+        self.browser.execute_script((Path(__file__).resolve().parents[1]/'artifacts/tools/package/axe.min.js').read_text(encoding='utf-8'))
+        for theme in ('light', 'dark'):
+            self.browser.execute_script('document.documentElement.dataset.theme=arguments[0]', theme)
+            self.wait.until(lambda _: self.browser.execute_script("return document.getAnimations().filter(a=>a.effect.getTiming().iterations!==Infinity).every(a=>['finished','idle'].includes(a.playState))"))
+            axe = self.browser.execute_async_script(
+                "const [ids,done]=arguments;axe.run({include:ids.map(id=>['#'+id])},{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa']}}).then(r=>done(r.violations));", ['whatsappChats'])
+            self.assertEqual(axe, [], theme)
+            self.assertEqual(self.browser.execute_script(CONTRAST_AUDIT, ['whatsappChats'])['failures'], [], theme)
+            self.capture(f'assist2-whatsapp-chats-{theme}')
+        self.memory_click('#whatsappSharedImport')
+        self.wait.until(lambda _: 'Synthetic Family: 3 new messages added' in self.text('whatsappChatsFeedback'))
+        self.browser.execute_script("window.confirm=()=>true")
+        self.memory_click('#whatsappChatList li[data-id] button[data-act="delete"]')
+        self.wait.until(lambda _: len(whatsapp_import.chats(self.scenario['user'])) == 1)
 
     def test_ui2_finance_pages_share_one_money_format_show_their_working_and_pass_accessibility(self):
         """UI2-004: the browser and the server write money identically; Expenses, Loans, Budgets and Investments show the

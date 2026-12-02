@@ -1,7 +1,8 @@
 """ALFRED on WhatsApp (ASSIST2-018, owner decision 2026-12-02), through Meta's official WhatsApp Business Cloud API only.
 
-Like Telegram: trips, Career follow-ups, Home notices without money and public questions (telegram_bot.answer_for), and
-the daily briefing if the person turns it on. Meta's servers see every message, which Settings says.
+Like Telegram: trips, Career follow-ups, Home notices without money and public questions (telegram_bot.answer_for).
+Chat only: ALFRED never starts a WhatsApp message, so no briefing or alert goes this way (owner decision 2026-12-03:
+pushes go through Telegram and Web Push). Meta's servers see every message, which Settings says.
 
 - Each person's own Cloud API keys (access token, phone number ID, app secret), saved encrypted in Settings; never a
   PC-wide or bundled key. Off until that person switches it on.
@@ -40,7 +41,7 @@ _lock = threading.Lock()
 
 def _path() -> Path:
     import os
-    return Path(os.environ.get("ALFRED_DATA_DIR") or settings.BASE_DIR) / "config" / "whatsapp.json"
+    return Path(os.environ.get("ALFRED_DATA_DIR") or settings.BASE_DIR) / "artifacts" / "whatsapp" / "state.json"
 
 
 def _load() -> dict:
@@ -54,8 +55,9 @@ def _load() -> dict:
 
 
 def _save(state) -> None:
+    from alfred_private_storage import private_directory
     path = _path()
-    path.parent.mkdir(parents=True, exist_ok=True)
+    private_directory(path.parent)
     temporary = path.with_suffix(".tmp")
     temporary.write_text(json.dumps(state), encoding="utf-8")
     temporary.replace(path)
@@ -63,7 +65,7 @@ def _save(state) -> None:
 
 def _person(state, user) -> dict:
     return state["people"].setdefault(str(user.pk), {"on": False, "verify": secrets.token_urlsafe(24), "number": "",
-                                                     "last_in": 0, "month": "", "sent": 0, "push_hour": None, "pushed": ""})
+                                                     "last_in": 0, "month": "", "sent": 0})
 
 
 def keys(user) -> dict:
@@ -81,17 +83,16 @@ def status(user) -> dict:
         person = _person(state, user)
         _save(state)
     month = timezone.localdate().strftime("%Y-%m")
+    sent = person["sent"] if person["month"] == month else 0
     return {"keys_saved": all(keys(user).values()), "on": person["on"], "linked": bool(person["number"]),
             "number_end": person["number"][-4:] if person["number"] else "", "verify_token": person["verify"],
-            "webhook_path": "/api/whatsapp/webhook/", "sent_this_month": person["sent"] if person["month"] == month else 0,
-            "monthly_limit": MONTHLY_LIMIT, "push_hour": person["push_hour"]}
+            "webhook_path": "/api/whatsapp/webhook/", "sent_this_month": sent,
+            "monthly_limit": MONTHLY_LIMIT, "limit_reached": sent >= MONTHLY_LIMIT}
 
 
-def update(user, *, on=None, push_hour="keep", unlink=False) -> dict:
+def update(user, *, on=None, unlink=False) -> dict:
     if on is not None and not isinstance(on, bool):
         raise ValueError("Choose on or off.")
-    if push_hour != "keep" and push_hour is not None and (isinstance(push_hour, bool) or not isinstance(push_hour, int) or not 0 <= push_hour <= 23):
-        raise ValueError("Choose an hour from 0 to 23, or no briefing.")
     if on and not all(keys(user).values()):
         raise ValueError("Save your WhatsApp access token, phone number ID and app secret first.")
     with _lock:
@@ -99,8 +100,6 @@ def update(user, *, on=None, push_hour="keep", unlink=False) -> dict:
         person = _person(state, user)
         if on is not None:
             person["on"] = on
-        if push_hour != "keep":
-            person["push_hour"] = push_hour
         if unlink:
             person["number"] = ""  # the open window stays, so the "Unlinked" confirmation still goes out
         _save(state)
@@ -231,25 +230,3 @@ def handle(user, sender, text, message_id) -> bool:
         LOGGER.warning("A WhatsApp reply was not sent.")
         return False
 
-
-def push_due() -> int:
-    """The daily briefing, for people who turned it on, only while their own message keeps the free window open."""
-    from django.contrib.auth import get_user_model
-    from alfred_ai.services.briefing import as_text, build
-    now, sent = timezone.localtime(), 0
-    today = now.date().isoformat()
-    for pk, person in _load()["people"].items():
-        if not person.get("on") or person.get("push_hour") != now.hour or person.get("pushed") == today or not person.get("number"):
-            continue
-        user = get_user_model().objects.filter(pk=int(pk), is_active=True).first()
-        if user is None:
-            continue
-        with _lock:
-            state = _load(); _person(state, user)["pushed"] = today; _save(state)
-        lines = build(user, now.date())
-        try:
-            if lines and _send(user, person["number"], f"ALFRED briefing for {now:%A} {now.day} {now:%B}\n" + as_text(lines)):
-                sent += 1
-        except Exception:
-            LOGGER.warning("A WhatsApp briefing was not sent.")
-    return sent

@@ -39,8 +39,12 @@ ANSWER_STYLES = {
     'fact_check': (768, 'Skill: fact checker. Split the text in the query into its claims. Label each one Supported, Contradicted '
                    'or Not established, judged only against the supplied sources, and cite the source ref for each label. '
                    'A claim no supplied source covers is Not established, however likely it seems.'),
+    # WhatsApp chat exports (owner decision 2026-12-03): private, so local model only, like the skills above.
+    'chat_summary': (768, 'Skill: chat summariser. The query is part of a private chat, one message per line as [n] date time sender: text. '
+                     'Give labelled sections: Summary (a few points), Action items (who should do what, with the [n] of the message), '
+                     'Dates and plans, and Money mentioned. Add nothing the chat does not say and keep names, dates and amounts exactly.'),
 }
-SKILLS = ('translate', 'summarise', 'write', 'meeting_prep', 'tutor', 'fact_check')  # pasted text may be private: never auto-routed to Gemini
+SKILLS = ('translate', 'summarise', 'write', 'meeting_prep', 'tutor', 'fact_check', 'chat_summary')  # pasted text may be private: never auto-routed to Gemini
 
 
 def searched_text(question):

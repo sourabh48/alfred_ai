@@ -117,6 +117,35 @@
     <div id="documentCorpusResults" class="data-stack" aria-busy="false"></div>
 </section>
 
+<section class="surface-card mb-4" id="whatsappChats" aria-labelledby="whatsappChatsTitle">
+    <h2 id="whatsappChatsTitle" class="page-section-title">WhatsApp chats</h2>
+    <p class="small">In WhatsApp open a chat, choose More, Export chat, Without media, and give ALFRED the .txt (or .zip) here. On an Android phone with ALFRED installed you can share it straight to ALFRED. The chat is read on this PC, stored encrypted for you only and summarised by the local AI; it never goes to Gemini. Importing the same chat again adds only new messages. ALFRED never connects to WhatsApp itself.</p>
+    <div id="whatsappChatsFeedback" class="d-none alert mb-2" role="status"></div>
+    <div id="whatsappShared" class="d-none border rounded p-3 mb-2" role="status">
+        <p class="mb-2">A chat shared from your phone is waiting: <strong id="whatsappSharedName"></strong>. Import it?</p>
+        <button class="btn btn-primary btn-sm" type="button" id="whatsappSharedImport">Import this chat</button>
+        <button class="btn btn-outline-secondary btn-sm" type="button" id="whatsappSharedDiscard">Discard</button>
+    </div>
+    <form id="whatsappChatForm" class="d-flex flex-wrap gap-2 align-items-end mb-3" enctype="multipart/form-data">
+        <div><label class="form-label small mb-1" for="whatsappChatFile">Exported chat (.txt or .zip, up to 5 MB)</label>
+            <input class="form-control form-control-sm" id="whatsappChatFile" name="chat" type="file" accept=".txt,.zip,text/plain,application/zip"></div>
+        <button class="btn btn-outline-primary btn-sm" type="submit">Import chat</button>
+    </form>
+    <ul id="whatsappChatList" class="list-unstyled data-stack mb-0"></ul>
+</section>
+
+<section class="surface-card mb-4 d-none" id="driveImport" aria-labelledby="driveImportTitle">
+    <h2 id="driveImportTitle" class="page-section-title">Import from Google Drive</h2>
+    <p class="small">Pick a file from your Google Drive and choose where it goes. ALFRED downloads it to this PC and puts it in that upload form; check it and press that form's upload button, so it gets the usual review. Google Docs come as PDF. Nothing is changed in your Drive.</p>
+    <form id="driveImportSearch" class="d-flex flex-wrap gap-2 align-items-end mb-2" role="search">
+        <div><label class="form-label small mb-1" for="driveImportQuery">File name contains</label>
+            <input class="form-control form-control-sm" id="driveImportQuery" type="search" maxlength="100" autocomplete="off"></div>
+        <button class="btn btn-outline-primary btn-sm" type="submit">Show my Drive files</button>
+    </form>
+    <p id="driveImportStatus" class="small mb-2" role="status" aria-live="polite"></p>
+    <ul id="driveImportList" class="list-unstyled small mb-0"></ul>
+</section>
+
 <section class="row g-4 mb-4">
     <div class="col-xl-6">
         <div class="surface-card h-100">
@@ -330,4 +359,6 @@
 <script src="/static/js/document_corpus.js?v=4"></script>
 <script src="/static/js/translate.js?v=1"></script>
 <script src="/static/js/documents.js?v=2.15.3"></script>
+<script src="/static/js/drive_import.js?v=1"></script>
+<script src="/static/js/whatsapp_chats.js?v=1"></script>
 {% endblock %}

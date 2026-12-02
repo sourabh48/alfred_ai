@@ -1,7 +1,7 @@
 <section class="surface-card mb-4" id="settingsWhatsapp" aria-labelledby="settingsWhatsappTitle">
     <h2 class="page-section-title mb-1" id="settingsWhatsappTitle">WhatsApp</h2>
     <p class="page-section-copy mb-1">Ask ALFRED from WhatsApp about your next trip, due career follow-ups, Home notices or any public question, through Meta's official WhatsApp Cloud API with your own keys.</p>
-    <p class="small muted mb-3"><strong>Meta's servers see every message.</strong> Answers never include money, documents or saved history; the briefing below is the one exception, and only if you turn it on. Off until you switch it on. ALFRED only replies, free, inside the 24 hours after your own message; it never sends paid template messages, and it stops at <span id="whatsappLimit">950</span> replies a month (Meta's free tier is 1,000 per number). It never books, sends, pays or changes anything.</p>
+    <p class="small muted mb-3"><strong>Meta's servers see every message.</strong> Answers never include money, documents or saved history. Off until you switch it on. ALFRED only replies, inside the 24 hours after your own message, and never starts a message: briefings and alerts go through Telegram or phone notifications. It stops at <span id="whatsappLimit">950</span> replies a month and tells you here, because Meta charges after 1,000 a month per business number. It never books, sends, pays or changes anything.</p>
     <div id="whatsappFeedback" class="d-none alert mb-2" role="status"></div>
     <p class="fw-semibold mb-2" id="whatsappStatus">Checking…</p>
     <div class="d-flex flex-wrap gap-2">
@@ -9,22 +9,10 @@
         <button class="btn btn-outline-primary btn-sm rounded-pill d-none" type="button" id="whatsappCode">Get a link code</button>
         <button class="btn btn-outline-danger btn-sm rounded-pill d-none" type="button" id="whatsappUnlink">Unlink my number</button>
     </div>
-    <form class="mt-3 d-none" id="whatsappPushForm">
-        <div class="form-check">
-            <input class="form-check-input" type="checkbox" id="whatsappPushOn" aria-describedby="whatsappPushHelp">
-            <label class="form-check-label" for="whatsappPushOn">Send me today's briefing on WhatsApp</label>
-        </div>
-        <p class="small mb-2" id="whatsappPushHelp"><strong>Off unless you turn it on.</strong> The briefing goes in full, amounts and lenders included, and Meta can read it. It is sent only while your last message is under 24 hours old, so it stays free.</p>
-        <div class="d-flex flex-wrap align-items-end gap-2">
-            <div><label class="form-label small mb-1" for="whatsappPushHour">At</label>
-                <select class="form-select form-select-sm" id="whatsappPushHour">{% for hour in "x"|rjust:24|make_list %}<option value="{{ forloop.counter0 }}">{{ forloop.counter0|stringformat:"02d" }}:00</option>{% endfor %}</select></div>
-            <button class="btn btn-outline-primary btn-sm" type="submit">Save briefing</button>
-        </div>
-    </form>
     <details class="small mt-3" id="whatsappSetup">
         <summary>How to set it up</summary>
         <ol class="mt-2 mb-0 ps-3">
-            <li>Create a Meta app with WhatsApp, and note its access token, phone number ID and app secret.</li>
+            <li>Create a Meta app with WhatsApp on a separate business phone number (not your personal WhatsApp), and note its access token, phone number ID and app secret.</li>
             <li>Save them under Settings, Online services, as your own keys. Never paste them into a chat.</li>
             <li>Meta must reach this PC's webhook <code id="whatsappWebhook">/api/whatsapp/webhook/</code> at a public address. A public address or tunnel is your decision; ALFRED never opens one.</li>
             <li>In Meta's webhook settings use the verify token <code id="whatsappVerify">…</code> and subscribe to messages.</li>

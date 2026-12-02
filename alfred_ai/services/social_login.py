@@ -66,7 +66,11 @@ def start(session, provider, redirect_uri, next_url="/", connect=False, purpose=
         raise SignInError("Career email is sent through Google or Microsoft only.")
     if purpose == "backupkey" and (provider != "google" or hint not in ("save", "fetch")):
         raise SignInError("The backup key copy is kept in Google Drive only.")
-    if purpose not in ("", "sync", "mail", "backupkey"):
+    if purpose in ("inbox", "organize") and provider not in ("google", "microsoft"):
+        raise SignInError("Only Gmail and Outlook mailboxes can be connected.")
+    if purpose == "library" and provider != "google":
+        raise SignInError("Contacts and Drive import work with Google only.")
+    if purpose not in ("", "sync", "mail", "backupkey", "inbox", "organize", "library"):
         raise SignInError("That permission is not available.")
     state, verifier = secrets.token_urlsafe(32), secrets.token_urlsafe(64)
     session[SESSION_KEY] = {"provider": provider, "state": state, "verifier": verifier, "next": next_url,
@@ -85,6 +89,14 @@ def start(session, provider, redirect_uri, next_url="/", connect=False, purpose=
         query.update(scope=f"{scope} {mail_scope(provider)}", login_hint=hint)
         if provider == "google":
             query.update(access_type="offline", prompt="consent")
+    if purpose in ("inbox", "organize"):  # read first; the right to organise only when the person turns it on
+        from .mailbox import scope as mailbox_scope
+        query.update(scope=f"{scope} {mailbox_scope(provider, purpose == 'organize')}")
+        if provider == "google":
+            query.update(access_type="offline", prompt="consent", include_granted_scopes="true")
+    if purpose == "library":
+        from .google_library import SCOPES as library_scopes
+        query.update(scope=f"{scope} {library_scopes}", access_type="offline", prompt="consent", include_granted_scopes="true")
     if purpose == "backupkey":
         from .backup_key import SCOPE as drive_scope
         query["scope"] = f"{scope} {drive_scope}"
@@ -108,7 +120,7 @@ def finish(session, provider, params) -> tuple[dict, dict]:
         if not access:
             raise SignInError(f"{PROVIDERS[provider][0]} did not accept the sign-in. Check its client id and secret in Settings.")
         identity = _identity(provider, {"Authorization": f"Bearer {access}", "Accept": "application/json"})
-        if pending.get("purpose") in ("sync", "mail"):  # handed to google_sync or career_mail, never kept in the session
+        if pending.get("purpose") in ("sync", "mail", "inbox", "organize", "library"):  # handed to its service, never kept in the session
             pending = {**pending, "refresh_token": token.get("refresh_token"), "granted": token.get("scope", "")}
         if pending.get("purpose") == "backupkey":  # used once by backup_key during this request, never stored
             pending = {**pending, "access_token": access, "granted": token.get("scope", "")}

@@ -1,0 +1,24 @@
+<section class="surface-card mb-4" id="settingsMailbox" aria-labelledby="settingsMailboxTitle">
+    <h2 class="page-section-title mb-1" id="settingsMailboxTitle">Mailbox (Gmail and Outlook)</h2>
+    <p class="page-section-copy mb-1">A summary of your inbox sorted into needs a reply, bills, newsletters and the rest, and for Outlook your next two weeks of calendar. Read-only until you turn on organizing.</p>
+    <p class="small muted mb-3">Sorting happens on this PC with plain rules; your email never goes to Gemini or any AI model. With organizing on, ALFRED only labels, archives, marks read or unread, stars and moves to Trash, and only the changes you tick in a batch from your own rules or your own pick. It never deletes for good, never empties Trash and never sends. Every batch is logged and the last one can be undone. Google shows a warning screen while ALFRED's Gmail access is not verified by Google.</p>
+    <div id="mailboxFeedback" class="d-none alert mb-2" role="status"></div>
+    <div id="mailboxBoxes" class="data-stack" aria-busy="true"></div>
+</section>
+<section class="surface-card mb-4" id="settingsLibrary" aria-labelledby="settingsLibraryTitle">
+    <h2 class="page-section-title mb-1" id="settingsLibraryTitle">Google Contacts and Drive</h2>
+    <p class="page-section-copy mb-1">Look up your Google contacts, and bring files from Google Drive into Documents. Read-only: ALFRED never changes anything in your Google account.</p>
+    <p class="small muted mb-3">Contacts are shown when you open them and are not copied. A Drive file is downloaded to this PC only when you import it on the Documents page, and then goes through the usual upload and review. Nothing goes to Gemini. Google shows a warning screen while ALFRED's Drive access is not verified by Google.</p>
+    <div id="libraryFeedback" class="d-none alert mb-2" role="status"></div>
+    <p class="small mb-2" id="libraryStatus">Checking…</p>
+    <div class="d-flex flex-wrap gap-2">
+        <a class="btn btn-outline-primary btn-sm rounded-pill d-none" id="libraryConnect" href="/auth/google/start/?purpose=library">Connect Google Contacts and Drive</a>
+        <button class="btn btn-outline-danger btn-sm rounded-pill d-none" type="button" id="libraryDisconnect">Disconnect</button>
+    </div>
+    <form class="mt-3 d-none" id="libraryContactsForm" role="search">
+        <label class="form-label small mb-1" for="libraryContactsSearch">Find a contact</label>
+        <div class="d-flex gap-2"><input class="form-control form-control-sm" id="libraryContactsSearch" type="search" maxlength="80" autocomplete="off">
+            <button class="btn btn-outline-primary btn-sm" type="submit">Show contacts</button></div>
+    </form>
+    <ul class="list-unstyled small mt-2 mb-0" id="libraryContacts"></ul>
+</section>
