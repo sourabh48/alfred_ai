@@ -272,6 +272,20 @@ unless the owner makes them one. Sensitive data stays on this PC; nothing here s
 | ASSIST2-005 | Multi-step read-only research across ALFRED's own records with a loop guard and citations | `assistant_tools.execute_tool` | Owner isolation, step limit, repeated call stopped, citations kept, local only |
 | ASSIST2-006 | Model picker in Settings for the quick, main and memory local models | Local Ollama `/api/tags`, env defaults | Only installed names accepted; env stays the default |
 | ASSIST2-007 | Data-boundary card in Diagnostics: each outside service, whether it is on and what it receives | Settings and provider configuration | Built from settings only; Chrome check in both themes |
+| ASSIST2-008 | Read aloud works in the installed app: Piper runs as a separate program shipped with it; Kokoro evaluated as a more natural offline voice, kept only if fast enough, Piper the fallback | `speech.py`, installer build | Installed build speaks; licence kept separate (no GPL code inside ALFRED.exe); Kokoro timing on this PC |
+| ASSIST2-009 | ALFRED model test set: about 50 synthetic questions of ALFRED's own kinds, scored automatically, to compare local models | ASSIST2-006 model picker, `local_models.py` | Synthetic only; scores per model; no owner data |
+| ASSIST2-010 | Reminders and watches created from chat, each confirmed by the owner, run on the existing bots | Action proposals, task bots, value alerts | Nothing saved before Confirm; due reminder and price watch fire once |
+| ASSIST2-011 | Image questions for receipts, bills and tickets with a local Ollama vision model only | Ollama, upload limits | Never sent to Gemini; owner-only; size and type limits |
+| ASSIST2-012 | MCP client: local MCP servers the owner adds become extra read-only tools under the reviewed tool and consent rules | `assistant_tools` | Owner adds each server; local only; reads only; consent per question |
+| ASSIST2-013 | Built-in starter skills: translator, summariser, writer, meeting prep, tutor, fact-checker (independent text) | Assistant answer styles | Each skill stays local unless the question is public; no OpenJarvis text copied |
+| ASSIST2-014 | Hands-free voice mode: saying "Good morning" reads today's briefing | Hands-free chat, speech, ASSIST2-003 | Local Whisper; reads the briefing lines; works with ASSIST2-008 |
+| ASSIST2-015 | Local weather and a general news digest on Home from already-approved providers only | Existing weather/news sources | Provider already approved; source and time shown; fails soft |
+| ASSIST2-016 | Update check: says when a newer ALFRED release exists; installs nothing | Release metadata | Read-only check; no download or install |
+| ASSIST2-017 | Local translation of documents and answers with the local model | Local model, documents | Stays on this PC; cited source text kept |
+| ASSIST2-018 | WhatsApp channel like Telegram via the official WhatsApp Business Cloud API: questions, answers, briefing; own keys; free replies only | `telegram_bot.py` | Official API only; own linked number; off by default; no paid template without price approval; tunnel is an owner decision |
+| ASSIST2-019 | Gmail inbox summary and triage, read-only, local processing | Google sign-in, incremental consent | `gmail.readonly` asked on first use; disconnect revokes; never sent to Gemini |
+| ASSIST2-020 | Outlook / Microsoft 365 mail and calendar, read-only | Microsoft sign-in, incremental consent | `Mail.Read`, `Calendars.Read` asked on first use; disconnect revokes; local only |
+| ASSIST2-021 | Google Contacts and document import from Google Drive, read-only | Google sign-in, document import | `contacts.readonly`, Drive read scope asked on first use; files imported locally |
 
 ## Original baseline intent index
 

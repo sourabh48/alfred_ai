@@ -36,7 +36,7 @@ class ProjectExecutionTests(TestCase):
         self.assertEqual(sum(result['counts'].values()), 143)
         self.assertEqual(result['baseline'], sum(r['status'] == 'COMPLETE_VERIFIED' for r in rows))
         self.assertEqual(result["changed"], [])
-        self.assertEqual(result["assistant_defined"], 7)
+        self.assertEqual(result["assistant_defined"], 21)
 
     def test_ready_scope_with_acceptance_note_remains_eligible(self):
         root = self.fixture()
