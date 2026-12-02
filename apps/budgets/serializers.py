@@ -5,7 +5,7 @@ from django.utils import timezone
 from alfred_ai.services.currency import CURRENCY_CHOICES
 from apps.expenses.money import money_float
 
-from .models import Budget, SavingsGoal
+from .models import Budget, DeclaredItem, SavingsGoal
 from .money import BudgetMoneySerializerField, goal_progress
 
 
@@ -67,3 +67,33 @@ class BudgetSerializer(serializers.ModelSerializer):
             except ValueError:
                 continue
         raise serializers.ValidationError("Enter a month and year, for example Sep 2026 or 2026-09.")
+
+
+class DeclaredItemSerializer(serializers.ModelSerializer):
+    """FIN2-001: what the owner declares; amounts stay exact text and in the currency they were entered in."""
+    amount = BudgetMoneySerializerField()
+    monthly_payment = BudgetMoneySerializerField(required=False)
+    currency = serializers.ChoiceField(choices=CURRENCY_CHOICES, required=False, allow_null=True, allow_blank=True)
+    side = serializers.CharField(read_only=True)
+
+    class Meta:
+        model = DeclaredItem
+        fields = ("id", "kind", "side", "name", "amount", "monthly_payment", "basis", "currency", "as_of", "created_at", "updated_at")
+        read_only_fields = ("created_at", "updated_at")
+
+    def validate_name(self, value):
+        value = " ".join(value.split())
+        if not value:
+            raise serializers.ValidationError("Name it.")
+        return value
+
+    def validate_currency(self, value):
+        return value or None  # blank means not recorded, never a guessed INR
+
+    def validate(self, attrs):
+        kind = attrs.get("kind", getattr(self.instance, "kind", None))
+        if attrs.get("amount", getattr(self.instance, "amount", 0)) <= 0:
+            raise serializers.ValidationError({"amount": "Enter an amount above zero."})
+        if DeclaredItem.SIDES.get(kind) != "debt" and attrs.get("monthly_payment"):
+            raise serializers.ValidationError({"monthly_payment": "Only a debt has a monthly payment."})
+        return attrs

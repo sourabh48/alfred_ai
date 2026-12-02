@@ -11,6 +11,10 @@ document.addEventListener("DOMContentLoaded", () => {
     document.getElementById("savingsGoalCurrency").addEventListener("change", suggestSavedFromBank);
     document.getElementById("savingsGoalSaved").addEventListener("input", event => { event.target.dataset.typed = "1"; });
     loadSavingsGoals();
+    document.getElementById("declaredItemForm")?.addEventListener("submit", submitDeclaredItem);
+    document.getElementById("declaredKind")?.addEventListener("change", showDeclaredPayment);
+    showDeclaredPayment();
+    loadFinancialProfile();
     suggestSavedFromBank();
     setBudgetMonthDefault();
     loadBudgetDashboard();
@@ -442,4 +446,89 @@ function categoryTone(status) {
         return "status-guarded";
     }
     return "status-stable";
+}
+
+// FIN2-001: the complete profile, read only; declared items are written only when the owner submits one.
+const DEBT_KINDS = ["bnpl", "other_debt"];
+
+function showDeclaredPayment() {
+    const debt = DEBT_KINDS.includes(document.getElementById("declaredKind")?.value);
+    const box = document.getElementById("declaredPaymentBox");
+    if (!box) return;
+    box.hidden = !debt;
+    box.querySelector("input").disabled = !debt;
+}
+
+function loadFinancialProfile() {
+    const target = document.getElementById("financialProfileResult");
+    if (!target) return Promise.resolve();
+    return Promise.all([Alfred.fetchJSON("/api/budgets/profile/"), Alfred.fetchJSON("/api/budgets/declared/")]).then(([data, declared]) => {
+        const e = Alfred.escapeHtml, money = value => value == null ? "Not known" : Alfred.formatCurrency(value, "INR");
+        const label = basis => ({ actual: "actual", estimated: "estimated", projected: "projected", unknown: "not known" }[basis] || e(basis));
+        const row = (title, amount, basis) => `<tr><th scope="row">${title}</th><td class="text-end">${money(amount)}</td><td>${label(basis)}</td></tr>`;
+        const table = (id, caption, rows) => `<div class="table-responsive"><table class="table table-sm" id="${id}"><caption>${caption}</caption>
+            <thead><tr><th scope="col">Item</th><th scope="col" class="text-end">Amount</th><th scope="col">Basis</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+        const income = data.income.items.map(item => row(e(item.kind === "salary" ? item.title : `${item.title}: ${item.name}`), item.amount, item.basis)).join("")
+            + row("<strong>Total each month</strong>", data.income.total_monthly, data.income.basis)
+            + row("Total over a year", data.income.annual_projected, data.income.annual_projected == null ? "unknown" : "projected");
+        const spending = data.expenses.groups.map(group => row(e(group.title), group.monthly, group.basis)).join("")
+            + row("<strong>Total each month</strong>", data.expenses.total_monthly, data.expenses.total_monthly == null ? "unknown" : "actual");
+        const owned = [...data.assets.recorded.map(item => row(e(item.title), item.amount, item.basis)),
+            ...data.assets.declared.map(item => row(`${e(item.title)}: ${e(item.name)} (declared)`, item.amount, item.basis))].join("");
+        const owed = [...data.liabilities.recorded.map(item => row(e(item.title), item.amount, item.basis)),
+            ...data.liabilities.declared.map(item => row(`${e(item.title)}: ${e(item.name)} (declared)`, item.amount, item.basis))].join("");
+        const r = data.ratios;
+        const runway = r.runway_months.value === "not_running_down" ? "Not running down: income covers spending"
+            : r.runway_months.value == null ? "Not known" : `${e(r.runway_months.value)} months`;
+        Alfred.setHTML(target, `
+            <dl class="row mb-3" id="financialProfileRatios">
+                <dt class="col-sm-5">Loan payments as % of income (${label(r.debt_to_income.basis)})</dt><dd class="col-sm-7">${r.debt_to_income.value == null ? "Not known" : `${e(r.debt_to_income.value)}%`}</dd>
+                <dt class="col-sm-5">Emergency fund (${label(r.emergency_months.basis)})</dt><dd class="col-sm-7">${r.emergency_months.value == null ? "Not known" : `${e(r.emergency_months.value)} months of essential spending`}</dd>
+                <dt class="col-sm-5">Cash runway (${label(r.runway_months.basis)})</dt><dd class="col-sm-7">${runway}</dd>
+                <dt class="col-sm-5">Net worth from your records (actual)</dt><dd class="col-sm-7">${money(data.net_worth.recorded)}</dd>
+                <dt class="col-sm-5">Net worth with what you declared (${label(data.net_worth.basis_with_declared)})</dt><dd class="col-sm-7">${money(data.net_worth.with_declared)}</dd>
+            </dl>
+            ${data.warnings.map(text => `<div class="alert alert-warning" role="note">${e(text)}</div>`).join("")}
+            <div class="row g-3">
+                <div class="col-lg-6">${table("financialProfileIncome", "Income", income)}</div>
+                <div class="col-lg-6">${table("financialProfileSpending", `Spending, average of ${data.expenses.months_sampled} recent month(s)`, spending)}</div>
+                <div class="col-lg-6">${table("financialProfileAssets", "What you own", owned || row("Nothing recorded", null, "unknown"))}</div>
+                <div class="col-lg-6">${table("financialProfileDebts", "What you owe", owed || row("Nothing recorded", null, "unknown"))}</div>
+            </div>
+            <ul class="small mb-0" id="financialProfileRules">
+                <li>${e(data.assets.note)}</li>${data.rules.map(text => `<li>${e(text)}</li>`).join("")}
+                ${data.left_out.map(item => `<li>Not added (${e(item.currency)}): ${e(item.kind)}, ${e(item.name)}.</li>`).join("")}
+            </ul>`);
+        const list = document.getElementById("declaredItemList");
+        list.innerHTML = declared.length ? declared.map(item => `<div class="mini-card d-flex justify-content-between align-items-center gap-2">
+            <span>${e(item.name)}: ${Alfred.formatCurrency(item.amount, item.currency || "INR")} (${e(item.basis)})</span>
+            <button class="btn btn-sm btn-outline-danger" type="button" data-declared-delete="${item.id}" aria-label="Remove ${e(item.name)}">Remove</button></div>`).join("")
+            : `<div class="empty-state">Nothing declared yet.</div>`;
+        list.querySelectorAll("[data-declared-delete]").forEach(button => button.addEventListener("click", () => deleteDeclaredItem(button)));
+    }).catch(error => Alfred.setHTML(target, `<div class="alert alert-danger mb-0" role="alert">${Alfred.escapeHtml(error.message)}</div>`));
+}
+
+function showDeclaredFeedback(message, tone) {
+    const box = document.getElementById("declaredItemFeedback");
+    box.className = `alert alert-${tone}`;
+    box.textContent = message;
+}
+
+function submitDeclaredItem(event) {
+    event.preventDefault();
+    const form = event.currentTarget, button = form.querySelector('button[type="submit"]');
+    const payload = Object.fromEntries(new FormData(form).entries());
+    button.disabled = true;
+    Alfred.fetchJSON("/api/budgets/declared/", { method: "POST", body: JSON.stringify({ ...payload, currency: "INR" }) })
+        .then(() => { showDeclaredFeedback("Added.", "success"); form.reset(); showDeclaredPayment(); return loadFinancialProfile(); })
+        .catch(error => showDeclaredFeedback(error.message, "danger"))
+        .finally(() => { button.disabled = false; });
+}
+
+function deleteDeclaredItem(button) {
+    if (!window.confirm("Remove this declared item? Your records are not affected.")) return;
+    button.disabled = true;
+    Alfred.fetchJSON(`/api/budgets/declared/${button.dataset.declaredDelete}/`, { method: "DELETE" })
+        .then(() => { showDeclaredFeedback("Removed.", "success"); return loadFinancialProfile(); })
+        .catch(error => { button.disabled = false; showDeclaredFeedback(error.message, "danger"); });
 }

@@ -15,9 +15,9 @@ from alfred_ai.services.materialized_cache import materialize_payload
 from apps.expenses.models import Expense
 from apps.expenses.money import money_float
 
-from .models import Budget, SavingsGoal
+from .models import Budget, DeclaredItem, SavingsGoal
 from .money import allocate_budget, budget_money, goal_progress, required_annual_return
-from .serializers import BudgetSerializer, SavingsGoalSerializer
+from .serializers import BudgetSerializer, DeclaredItemSerializer, SavingsGoalSerializer
 
 
 class SavingsGoalListCreateView(ListCreateAPIView):
@@ -306,3 +306,39 @@ def _build_budget_dashboard_payload(request) -> dict:
         "financial_baseline": baseline,
         "unavailable_sections": unavailable_sections,
     }
+
+
+class DeclaredItemListCreateView(ListCreateAPIView):
+    """FIN2-001: income, assets and debts the owner declares; only ever written when the owner submits one."""
+    serializer_class = DeclaredItemSerializer
+    permission_classes = [IsAuthenticated]
+    pagination_class = None
+
+    def get_queryset(self):
+        return DeclaredItem.objects.filter(user=self.request.user)
+
+    def perform_create(self, serializer):
+        serializer.save(user=self.request.user)
+
+
+class DeclaredItemDetailView(RetrieveUpdateDestroyAPIView):
+    serializer_class = DeclaredItemSerializer
+    permission_classes = [IsAuthenticated]
+
+    def get_queryset(self):
+        return DeclaredItem.objects.filter(user=self.request.user)
+
+
+@api_view(["GET"])
+@perm_classes([IsAuthenticated])
+def financial_profile(request):
+    """FIN2-001: the complete financial profile, every figure labelled; read only."""
+    from apps.budgets.services.financial_profile import profile_for
+
+    def text(value):  # exact money as text (DRF would turn Decimal into a float)
+        if isinstance(value, dict):
+            return {key: text(item) for key, item in value.items()}
+        if isinstance(value, list):
+            return [text(item) for item in value]
+        return str(value) if isinstance(value, Decimal) else value
+    return Response({**text(profile_for(request.user)), "currency": "INR"})

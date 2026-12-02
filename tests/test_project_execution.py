@@ -24,7 +24,7 @@ class ProjectExecutionTests(TestCase):
         path = root / 'docs/PROJECT_STATUS.md'
         text = path.read_text(encoding='utf-8')
         for story in stories:
-            text = re.sub(r'^\| ' + story + r' \| [A-Z]+ \| .*\|$', f'| {story} | UNACCEPTED | No full-story acceptance recorded. |', text, count=1, flags=re.M)
+            text = re.sub(r'^\| ' + story + r' \| [A-Z_]+ \| .*\|$', f'| {story} | UNACCEPTED | No full-story acceptance recorded. |', text, count=1, flags=re.M)
         path.write_text(text, encoding='utf-8')
         synchronize(root, write=True)
         return root

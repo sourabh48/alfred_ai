@@ -143,8 +143,36 @@
     <div id="savingsGoalFeedback" class="d-none alert" role="status" aria-live="polite"></div>
     <div id="savingsGoalList" class="mini-list"></div>
 </section>
+
+<section class="surface-card mt-4" id="financialProfileSection" aria-labelledby="financialProfileTitle">
+    <h2 class="page-section-title" id="financialProfileTitle">Your financial profile</h2>
+    <p class="page-section-copy mb-3">Income, spending, what you own and what you owe in one place. Each figure says whether it is actual (from your records), estimated (entered by you) or projected (worked forward). Recorded and declared amounts are kept apart so nothing is counted twice.</p>
+    <div id="financialProfileResult" aria-live="polite"></div>
+    <h3 class="h6 mt-4">Add what your records do not show</h3>
+    <form id="declaredItemForm" class="row g-3 align-items-end mb-3">
+        <div class="col-md-3"><label class="form-label" for="declaredKind">Type</label>
+            <select class="form-select" id="declaredKind" name="kind">
+                <option value="rental">Rental income (per month)</option><option value="freelance">Freelance income (per month)</option>
+                <option value="business">Business income (per month)</option><option value="other_income">Other income (per month)</option>
+                <option value="property">Property (value)</option><option value="vehicle">Vehicle (value)</option>
+                <option value="cash">Cash at home</option><option value="other_asset">Other asset (value)</option>
+                <option value="bnpl">Buy now, pay later (owed)</option><option value="other_debt">Other debt (owed)</option>
+            </select></div>
+        <div class="col-md-3"><label class="form-label" for="declaredName">Name</label>
+            <input class="form-control" id="declaredName" name="name" maxlength="120" required></div>
+        <div class="col-md-2"><label class="form-label" for="declaredAmount">Amount (INR)</label>
+            <input class="form-control" id="declaredAmount" name="amount" type="number" min="0.01" step="0.01" required></div>
+        <div class="col-md-2" id="declaredPaymentBox"><label class="form-label" for="declaredPayment">Monthly payment</label>
+            <input class="form-control" id="declaredPayment" name="monthly_payment" type="number" min="0" step="0.01" value="0"></div>
+        <div class="col-md-2"><label class="form-label" for="declaredBasis">This amount is</label>
+            <select class="form-select" id="declaredBasis" name="basis"><option value="estimated">Estimated</option><option value="actual">Actual</option></select></div>
+        <div class="col-12"><button class="btn btn-primary" type="submit">Add</button></div>
+    </form>
+    <div id="declaredItemFeedback" class="d-none alert" role="status" aria-live="polite"></div>
+    <div id="declaredItemList" class="mini-list"></div>
+</section>
 {% endblock %}
 
 {% block extra_js %}
-<script src="/static/js/budgets.js?v=2.6.4"></script>
+<script src="/static/js/budgets.js?v=2.7.0"></script>
 {% endblock %}

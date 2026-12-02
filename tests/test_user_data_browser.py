@@ -8526,6 +8526,44 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
             self.assertEqual(self.browser.execute_script(CONTRAST_AUDIT, ['loanScenarioSection'])['failures'], [], theme)
             self.capture(f'fin2-scenarios-{theme}')
 
+    def test_fin2_financial_profile_labels_every_figure_keeps_declared_apart_and_writes_only_on_submit(self):
+        """FIN2-001: the Budgets page shows income, spending, assets, debts and the three ratios with their labels; the
+        figures equal the service's; a declared rental is added only on submit and removed on request; axe and contrast pass."""
+        from alfred_ai.services.currency import money_text
+        from apps.budgets.models import DeclaredItem
+        from apps.budgets.services.financial_profile import profile_for
+        owner = self.scenario['user']
+        self.login(); self.browser.get(self.live_server_url + '/budgets/')
+        self.wait.until(lambda _: self.browser.find_elements(self.By.ID, 'financialProfileRatios'))
+        self.assertEqual(DeclaredItem.objects.count(), 0)
+        expected = profile_for(owner)
+        self.assertIn(money_text(expected['net_worth']['recorded']), self.text('financialProfileRatios'))
+        for table in ('financialProfileIncome', 'financialProfileSpending', 'financialProfileAssets', 'financialProfileDebts'):
+            self.assertTrue(self.browser.find_elements(self.By.CSS_SELECTOR, f'#{table} tbody tr'), table)
+        self.assertFalse(self.browser.find_element(self.By.ID, 'declaredPayment').is_displayed())
+        self.browser.find_element(self.By.ID, 'declaredName').send_keys('Synthetic flat')
+        self.browser.find_element(self.By.ID, 'declaredAmount').send_keys('15000')
+        self.memory_click('#declaredItemForm button[type="submit"]')
+        self.wait.until(lambda _: 'Synthetic flat' in self.text('financialProfileIncome'))
+        item = DeclaredItem.objects.get(user=owner)
+        self.assertEqual((item.kind, item.amount, item.basis, item.currency), ('rental', 15000, 'estimated', 'INR'))
+        after = profile_for(owner)
+        self.assertIn(money_text(after['income']['total_monthly']), self.text('financialProfileIncome'))
+        self.assertIn('estimated', self.text('financialProfileIncome'))
+        self.browser.execute_script((Path(__file__).resolve().parents[1]/'artifacts/tools/package/axe.min.js').read_text(encoding='utf-8'))
+        for theme in ('light', 'dark'):
+            self.browser.execute_script('document.documentElement.dataset.theme=arguments[0]', theme)
+            self.wait.until(lambda _: self.browser.execute_script("return document.getAnimations().filter(a=>a.effect.getTiming().iterations!==Infinity).every(a=>['finished','idle'].includes(a.playState))"))
+            axe = self.browser.execute_async_script(
+                "const [ids,done]=arguments;axe.run({include:ids.map(id=>['#'+id])},{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa']}}).then(r=>done(r.violations));", ['financialProfileSection'])
+            self.assertEqual(axe, [], theme)
+            self.assertEqual(self.browser.execute_script(CONTRAST_AUDIT, ['financialProfileSection'])['failures'], [], theme)
+            self.capture(f'fin2-profile-{theme}')
+        self.browser.execute_script('window.confirm = () => true')
+        self.memory_click(f'[data-declared-delete="{item.pk}"]')
+        self.wait.until(lambda _: 'Synthetic flat' not in self.text('financialProfileIncome'))
+        self.assertFalse(DeclaredItem.objects.exists())
+
     def test_ui2_navigation_works_from_the_keyboard_on_desktop_and_phone(self):
         """UI2-002: Tab reaches every sidebar entry in order, Enter opens the folded group and follows a link, and on a
         phone-width window the Menu button opens the sidebar from the keyboard."""
