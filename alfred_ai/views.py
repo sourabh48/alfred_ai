@@ -169,8 +169,10 @@ def _home_context(user):
     steps = [dict(label=source["label"], done=source["has_data"] and not source.get("next_action"),
                   action=source.get("next_action")) for source in setup["sources"]]
     attention = _attention_items(user, setup["sources"])
+    from .services.briefing import build
+    lines = build(user)
     return {"glance": glance, "setup_steps": steps, "setup_done": sum(step["done"] for step in steps),
-            "attention": attention, "briefing": _briefing(user, glance, attention), **_home_plan(user)}
+            "attention": attention, "briefing_lines": lines, "briefing": _briefing(user, glance, attention, lines), **_home_plan(user)}
 
 
 def _home_plan(user):
@@ -191,14 +193,14 @@ def _home_plan(user):
     return {"coming_up": task_bots.bills_due(user, today, days=30), "goals": goals, "reminders": reminders[:6]}
 
 
-def _briefing(user, glance, attention):
+def _briefing(user, glance, attention, lines=()):
     """Home read aloud by the offline voice: the same figures and notices the page shows, and the next trip."""
     from django.utils import timezone
     from apps.mobility.models import TravelPlan
 
     now = timezone.localtime()
     part = "morning" if now.hour < 12 else "afternoon" if now.hour < 17 else "evening"
-    lines = [f"Good {part}{', ' + user.first_name if user.first_name else ''}."]
+    today_lines, lines = lines, [f"Good {part}{', ' + user.first_name if user.first_name else ''}."]
     lines += [f"{tile['label']}: {money_text(tile['amount'])}." for tile in glance if tile["amount"] is not None]
     if attention:
         lines.append(f"{len(attention)} thing{'s' if len(attention) > 1 else ''} need{'' if len(attention) > 1 else 's'} your attention.")
@@ -208,7 +210,7 @@ def _briefing(user, glance, attention):
             .order_by("start_date").first())
     if trip:
         lines.append(f"Your next trip, {trip.title}, starts on {trip.start_date:%A %d %B}.")
-    return " ".join(lines)
+    return " ".join(lines + [f"{line['section']}: {line['text']}" for line in today_lines])
 
 
 def _attention_items(user, sources):

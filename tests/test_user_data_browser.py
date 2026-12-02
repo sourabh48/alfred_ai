@@ -8312,6 +8312,42 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
             self.assertEqual(self.browser.execute_script(CONTRAST_AUDIT, sections)['failures'], [], theme)
             self.capture(f'ui2-home-{theme}')
 
+    def test_assist2_home_briefing_lists_todays_items_with_links_after_reminders_and_reads_aloud(self):
+        """ASSIST2-003: Home's briefing comes after the UI2-003 sections, opens from the keyboard, links each line to its page,
+        is the text read aloud, and passes axe and the contrast audit in both themes."""
+        from selenium.webdriver.common.keys import Keys
+        from datetime import timedelta
+        from django.utils import timezone
+        from alfred_ai.services.briefing import build
+        from apps.loans.models import Loan
+        due = timezone.localdate() + timedelta(days=2)
+        due = due if due.day <= 28 else due.replace(day=28)  # every month has the anchor day
+        Loan.objects.create(user=self.scenario['user'], lender='Synthetic Briefing Bank', loan_type='personal', principal='50000', interest_rate='12',
+                            tenure_months=12, emi='4500', remaining_balance='30000', start_date=due.replace(year=due.year - 1))
+        self.login()
+        lines = build(self.scenario['user'])
+        self.assertTrue(any('Synthetic Briefing Bank' in line['text'] for line in lines))
+        tops = self.browser.execute_script("return arguments[0].map(id=>document.getElementById(id).getBoundingClientRect().top+scrollY)",
+                                           ['homeAttention', 'homeReminders', 'homeBriefing', 'taskBots'])
+        self.assertEqual(tops, sorted(tops))
+        summary = self.browser.find_element(self.By.CSS_SELECTOR, '#homeBriefing summary')
+        self.browser.execute_script('arguments[0].scrollIntoView({block:"center"});arguments[0].focus()', summary)
+        self.browser.switch_to.active_element.send_keys(Keys.ENTER)
+        self.wait.until(lambda _: self.browser.execute_script("return document.querySelector('#homeBriefing details').open"))
+        shown = self.browser.execute_script("return [...document.querySelectorAll('#homeBriefing li')].map(li=>[li.querySelector('span').textContent.replace(/\s+/g,' ').trim(), li.querySelector('a').getAttribute('href')])")
+        self.assertEqual(shown, [[f"{line['section']}: {line['text']}", line['url']] for line in lines])
+        spoken = self.browser.execute_script("return JSON.parse(document.getElementById('homeBriefingText').textContent)")
+        self.assertTrue(all(f"{line['section']}: {line['text']}" in spoken for line in lines))
+        self.browser.execute_script((Path(__file__).resolve().parents[1]/'artifacts/tools/package/axe.min.js').read_text(encoding='utf-8'))
+        for theme in ('light', 'dark'):
+            self.browser.execute_script('document.documentElement.dataset.theme=arguments[0]', theme)
+            self.wait.until(lambda _: self.browser.execute_script("return document.getAnimations().filter(a=>a.effect.getTiming().iterations!==Infinity).every(a=>['finished','idle'].includes(a.playState))"))
+            axe = self.browser.execute_async_script(
+                "const [ids,done]=arguments;axe.run({include:ids.map(id=>['#'+id])},{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa']}}).then(r=>done(r.violations));", ['homeBriefing'])
+            self.assertEqual(axe, [], theme)
+            self.assertEqual(self.browser.execute_script(CONTRAST_AUDIT, ['homeBriefing'])['failures'], [], theme)
+            self.capture(f'assist2-home-briefing-{theme}')
+
     def test_ui2_finance_pages_share_one_money_format_show_their_working_and_pass_accessibility(self):
         """UI2-004: the browser and the server write money identically; Expenses, Loans, Budgets and Investments show the
         canonical figures with a keyboard-openable working; both themes pass axe and the contrast audit. Synthetic data only."""

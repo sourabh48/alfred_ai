@@ -96,6 +96,22 @@
     {% endif %}
 </section>
 
+<section class="surface-card mb-4" id="homeBriefing" aria-labelledby="homeBriefingTitle">
+    <details>
+        <summary class="page-section-title" id="homeBriefingTitle">Today's briefing{% if briefing_lines %} ({{ briefing_lines|length }}){% endif %}</summary>
+        {% if briefing_lines %}
+        <ul class="home-attention-list mt-2 mb-0">
+            {% for line in briefing_lines %}
+            <li><span><strong>{{ line.section }}:</strong> {{ line.text }}</span>
+                <a class="btn btn-sm btn-outline-primary ms-auto" href="{{ line.url }}" aria-label="Open {{ line.section }}: {{ line.text|truncatechars:60 }}">Open</a></li>
+            {% endfor %}
+        </ul>
+        {% else %}
+        <p class="mt-2 mb-0">No reviews, bills, value alerts, follow-ups or trip steps today.</p>
+        {% endif %}
+    </details>
+</section>
+
 
 <section class="surface-card mb-4" id="taskBots" aria-labelledby="taskBotsTitle">
     <h2 class="page-section-title" id="taskBotsTitle">ALFRED's checks</h2>
