@@ -19,6 +19,7 @@ document.addEventListener("DOMContentLoaded", () => {
     document.getElementById("loanCancelButton").addEventListener("click", resetLoanForm);
     document.getElementById("loanImportBtn").addEventListener("click", importLoanPdf);
     document.getElementById("loanStrategyForm")?.addEventListener("submit", submitLoanStrategies);
+    document.getElementById("loanForeclosurePlanForm")?.addEventListener("submit", submitForeclosurePlan);
     document.getElementById("loanDetectBtn").addEventListener("click", detectLoansFromExpenses);
     document.getElementById("loanPrepaymentForm").addEventListener("submit", submitLoanPrepayment);
     resetLoanForm();
@@ -761,7 +762,10 @@ window.toggleLoanSelection = toggleLoanSelection;
 window.prepareForeclosure = prepareForeclosure;
 
 function renderPrepaymentLoans(loans) {
-    const select = document.getElementById("loanPrepaymentLoan");
+    ["loanPrepaymentLoan", "loanForeclosurePlanLoan"].forEach(id => fillOpenLoans(document.getElementById(id), loans));
+}
+
+function fillOpenLoans(select, loans) {
     if (!select) return;
     const chosen = select.value;
     const open = loans.filter(item => item.status === "active" && item.remaining_balance != null);
@@ -832,5 +836,59 @@ function submitLoanStrategies(event) {
                 ${data.left_out.map(item => `<li>Left out: ${e(item.name)} (${e(item.reason)}).</li>`).join("")}
                 ${data.other_currency_loans ? `<li>${data.other_currency_loans} loan(s) in another currency are left out; nothing is converted.</li>` : ""}
             </ul>`);
+    }).catch(error => Alfred.setHTML(target, `<div class="alert alert-danger mb-0" role="alert">${Alfred.escapeHtml(error.message)}</div>`));
+}
+
+// FIN2-005: monthly foreclosure-fund plan for one loan; read only.
+function submitForeclosurePlan(event) {
+    event.preventDefault();
+    const target = document.getElementById("loanForeclosurePlanResult");
+    const loanId = document.getElementById("loanForeclosurePlanLoan").value;
+    if (!loanId) return;
+    const params = new URLSearchParams({ saving: document.getElementById("loanForeclosurePlanSaving").value });
+    const fee = document.getElementById("loanForeclosurePlanFee").value;
+    if (fee !== "") params.set("fee_percent", fee);
+    Alfred.fetchJSON(`/api/loans/${loanId}/foreclosure-plan/?${params}`).then(data => {
+        const e = Alfred.escapeHtml, money = amount => Alfred.formatCurrency(amount, data.currency || "INR");
+        const missing = data.missing.length ? `<p class="small mb-2" id="loanForeclosurePlanMissing">Not on file: ${data.missing.map(e).join("; ")}.</p>` : "";
+        if (data.status !== "ok") {
+            Alfred.setHTML(target, `${missing}<div class="alert alert-warning mb-0" role="note">${e(data.detail)}</div>`);
+            return;
+        }
+        const r = data.recommendation, keep = data.keep_emi, fees = data.fees;
+        const best = data.options.find(item => item.saving === r.saving) || null;
+        const verdict = r.plan === "save_and_close"
+            ? `Save ${money(r.saving)} a month and close the loan in ${e(r.closes)}.` : e(r.text);
+        const rows = data.options.map(item => `<tr${item === best ? ' class="table-active"' : ""}><th scope="row">${money(item.saving)}</th><td>${e(item.closes)}</td>
+            <td class="text-end">${money(item.interest_avoided)}</td><td class="text-end">${money(item.fee)}</td><td class="text-end">${money(item.net_saving)}</td>
+            <td class="text-end">${money(item.left_after_closing)}</td>
+            <td>${item.part_prepay ? `${e(item.part_prepay.closes)}, saves ${money(item.part_prepay.net_saving)} after charges` : "Not repaid"}</td></tr>`).join("");
+        const emergency = { kept: `Emergency fund: ${e(String(data.emergency.runway_months))} months of essential spending in the bank (target ${e(String(data.emergency.target_months))}).`,
+            build_first: `Emergency fund: only ${e(String(data.emergency.runway_months))} months of essential spending in the bank, under the ${e(String(data.emergency.target_months))}-month target.`,
+            unknown: "Emergency fund: not enough recorded balances and spending to check it." }[data.emergency.status];
+        const month = best ? `<details class="chart-table" id="loanForeclosurePlanMonths"><summary>Month-by-month plan at ${money(best.saving)} a month</summary>
+            <div class="table-responsive" tabindex="0"><table class="table table-sm mb-0"><caption>Month 1 is next month</caption>
+            <thead><tr><th scope="col">Month</th><th scope="col" class="text-end">EMI</th><th scope="col" class="text-end">Interest</th><th scope="col" class="text-end">Loan left</th><th scope="col" class="text-end">Your fund</th><th scope="col">Step</th></tr></thead>
+            <tbody>${best.rows.map(row => `<tr><th scope="row">${row.month}</th><td class="text-end">${money(row.emi)}</td><td class="text-end">${money(row.interest)}</td>
+                <td class="text-end">${money(row.balance)}</td><td class="text-end">${money(row.fund)}</td><td>${row.closes ? `Close: pay ${money(row.balance)} + charge ${money(row.fee)}` : "Pay EMI, save"}</td></tr>`).join("")}</tbody></table></div></details>` : "";
+        const goal = data.tracking.goal
+            ? `Tracking: your goal "${e(data.tracking.goal.name)}" holds ${money(data.tracking.goal.saved)}, counted as already saved.`
+            : `Tracking: create a savings goal named "${e(data.tracking.suggested_goal_name)}" in Budgets and the plan will count what you put in it.`;
+        Alfred.setHTML(target, `
+            <div class="mini-card mb-3" id="loanForeclosurePlanSummary">
+                <p class="mb-1"><strong>${verdict}</strong></p>
+                <p class="mb-1">Keeping the EMI: ${money(keep.interest)} interest, last EMI in ${e(keep.closes)}.</p>
+                <p class="mb-1" data-fee-basis="${e(fees.basis)}">Foreclosure charge: ${e(String(fees.percent))}% + ${e(String(fees.gst_percent))}% GST, <strong>${fees.basis === "verified" ? "verified" : "estimated"}</strong>. ${e(fees.source)}</p>
+                <p class="mb-1">${emergency}</p>
+                <p class="mb-0 small">${goal} Payments recorded this year: ${data.tracking.payments_this_year} (${money(data.tracking.paid_this_year)}).</p>
+            </div>
+            ${missing}
+            <div class="table-responsive"><table class="table table-sm" id="loanForeclosurePlanTable">
+                <caption>${e(data.loan.name)}: ${money(data.loan.balance)} left at ${e(data.loan.rate)}%, EMI ${money(data.loan.emi)}</caption>
+                <thead><tr><th scope="col">Save a month</th><th scope="col">Closes</th><th scope="col" class="text-end">Interest avoided</th><th scope="col" class="text-end">Charge</th>
+                    <th scope="col" class="text-end">Net saving</th><th scope="col" class="text-end">Left after closing</th><th scope="col">Part-prepaying instead</th></tr></thead>
+                <tbody>${rows}</tbody></table></div>
+            ${month}
+            <ul class="small mb-0">${data.rules.map(rule => `<li>${e(rule)}</li>`).join("")}</ul>`);
     }).catch(error => Alfred.setHTML(target, `<div class="alert alert-danger mb-0" role="alert">${Alfred.escapeHtml(error.message)}</div>`));
 }

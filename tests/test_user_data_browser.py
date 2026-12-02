@@ -8451,6 +8451,45 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
             self.assertEqual(self.browser.execute_script(CONTRAST_AUDIT, ['loanStrategySection'])['failures'], [], theme)
             self.capture(f'fin2-strategies-{theme}')
 
+    def test_fin2_foreclosure_plan_matches_the_service_labels_estimates_and_writes_nothing(self):
+        """FIN2-005: the Loans page plans closing the synthetic loan from monthly savings; the recommendation, closing month and
+        charge equal the service's; the charge is labelled estimated; nothing is written; both themes pass axe and contrast."""
+        from decimal import Decimal
+        from alfred_ai.services.currency import money_text
+        from apps.budgets.models import SavingsGoal
+        from apps.loans.models import Loan
+        from apps.loans.services.foreclosure_planner import plan_for_loan
+        owner = self.scenario['user']; loan = Loan.objects.get(user=owner)
+        before = (list(Loan.objects.order_by('id').values()), SavingsGoal.objects.count())
+        self.login(); self.browser.get(self.live_server_url + '/loans/')
+        self.wait.until(lambda _: self.browser.find_element(self.By.ID, 'loanForeclosurePlanLoan').get_property('value') == str(loan.pk))
+        self.browser.find_element(self.By.ID, 'loanForeclosurePlanSaving').send_keys('5000')
+        self.browser.find_element(self.By.ID, 'loanForeclosurePlanFee').send_keys('2')
+        self.memory_click('#loanForeclosurePlanForm button[type="submit"]')
+        self.wait.until(lambda _: self.browser.find_elements(self.By.ID, 'loanForeclosurePlanSummary'))
+        expected = plan_for_loan(owner, loan, savings=[Decimal('2500'), Decimal('5000'), Decimal('10000')], entered_fee_percent='2')
+        summary = self.text('loanForeclosurePlanSummary')
+        verdict = expected['recommendation']
+        self.assertIn(f"Save {money_text(verdict['saving'])} a month and close the loan in {verdict['closes']}." if verdict['plan'] == 'save_and_close'
+                      else verdict['text'], summary)
+        self.assertIn('estimated', summary); self.assertNotIn('verified', summary.split('Foreclosure charge')[1].split('.')[0])
+        self.assertIn(f"Keeping the EMI: {money_text(expected['keep_emi']['interest'])} interest", summary)
+        table = self.text('loanForeclosurePlanTable')
+        for option in expected['options']:
+            self.assertIn(option['closes'], table); self.assertIn(money_text(option['fee']), table)
+        self.assertIn('lock-in period', self.text('loanForeclosurePlanMissing'))
+        self.assertEqual((list(Loan.objects.order_by('id').values()), SavingsGoal.objects.count()), before)
+        self.browser.execute_script("document.querySelectorAll('#loanForeclosurePlanSection details').forEach(d=>{d.open=true})")
+        self.browser.execute_script((Path(__file__).resolve().parents[1]/'artifacts/tools/package/axe.min.js').read_text(encoding='utf-8'))
+        for theme in ('light', 'dark'):
+            self.browser.execute_script('document.documentElement.dataset.theme=arguments[0]', theme)
+            self.wait.until(lambda _: self.browser.execute_script("return document.getAnimations().filter(a=>a.effect.getTiming().iterations!==Infinity).every(a=>['finished','idle'].includes(a.playState))"))
+            axe = self.browser.execute_async_script(
+                "const [ids,done]=arguments;axe.run({include:ids.map(id=>['#'+id])},{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa']}}).then(r=>done(r.violations));", ['loanForeclosurePlanSection'])
+            self.assertEqual(axe, [], theme)
+            self.assertEqual(self.browser.execute_script(CONTRAST_AUDIT, ['loanForeclosurePlanSection'])['failures'], [], theme)
+            self.capture(f'fin2-foreclosure-plan-{theme}')
+
     def test_ui2_navigation_works_from_the_keyboard_on_desktop_and_phone(self):
         """UI2-002: Tab reaches every sidebar entry in order, Enter opens the folded group and follows a link, and on a
         phone-width window the Menu button opens the sidebar from the keyboard."""

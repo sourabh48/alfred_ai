@@ -68,6 +68,21 @@
     <div id="loanPrepaymentResult" class="mt-3" aria-live="polite"></div>
 </section>
 
+<section class="surface-card mb-4" id="loanForeclosurePlanSection" aria-labelledby="loanForeclosurePlanTitle">
+    <h2 id="loanForeclosurePlanTitle" class="page-section-title mb-1">Plan to close a loan early</h2>
+    <p class="page-section-copy mb-3">Save a fixed amount each month and close the loan once the savings cover what is left and the foreclosure charge. ALFRED compares it with keeping the EMI and with part-prepayment, checks your emergency fund, and recommends one plan. Nothing is paid, saved or changed.</p>
+    <form id="loanForeclosurePlanForm" class="row g-3 align-items-end" data-live-refresh-hold="true">
+        <div class="col-md-4"><label class="form-label" for="loanForeclosurePlanLoan">Loan</label>
+            <select class="form-select" id="loanForeclosurePlanLoan" required></select></div>
+        <div class="col-md-3"><label class="form-label" for="loanForeclosurePlanSaving">I can save each month</label>
+            <input class="form-control" id="loanForeclosurePlanSaving" type="number" min="1" step="0.01" required></div>
+        <div class="col-md-3"><label class="form-label" for="loanForeclosurePlanFee">Lender's foreclosure charge % (if you know it)</label>
+            <input class="form-control" id="loanForeclosurePlanFee" type="number" min="0" max="10" step="0.01"></div>
+        <div class="col-md-2"><button class="btn btn-primary w-100" type="submit">Plan</button></div>
+    </form>
+    <div id="loanForeclosurePlanResult" class="mt-3" aria-live="polite"></div>
+</section>
+
 <section class="surface-card mb-4" id="loanStrategySection" aria-labelledby="loanStrategyTitle">
     <h2 id="loanStrategyTitle" class="page-section-title mb-1">Compare ways to clear your loans</h2>
     <p class="page-section-copy mb-3">Every way below uses your confirmed rupee loans, the same first month, the same monthly money and the same interest rule, so they compare fairly. Nothing is paid or changed.</p>
@@ -330,5 +345,5 @@
 {% endblock %}
 
 {% block extra_js %}
-<script src="/static/js/loans.js?v=2.15.9"></script>
+<script src="/static/js/loans.js?v=2.16.0"></script>
 {% endblock %}

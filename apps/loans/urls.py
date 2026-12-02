@@ -11,6 +11,7 @@ from .views import (
     payoff_loan,
     loan_prepayment,
     loan_strategies,
+    loan_foreclosure_plan,
     detect_loans_from_expenses,
     review_loan_payment,
     loan_metrics,
@@ -33,4 +34,5 @@ urlpatterns = [
     path("<int:pk>/payoff/", payoff_loan, name="payoff_loan"),
     path("<int:pk>/prepayment/", loan_prepayment, name="loan_prepayment"),
     path("strategies/", loan_strategies, name="loan_strategies"),
+    path("<int:pk>/foreclosure-plan/", loan_foreclosure_plan, name="loan_foreclosure_plan"),
 ]

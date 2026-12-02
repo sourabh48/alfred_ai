@@ -774,3 +774,36 @@ def loan_strategies(request):
     result = compare(loans, start=start, **options)
     result.update(currency=RUPEE, other_currency_loans=other)
     return Response(result)
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def loan_foreclosure_plan(request, pk):
+    """FIN2-005: read-only monthly foreclosure-fund plan for one active loan; nothing is paid, saved or changed."""
+    from decimal import Decimal, InvalidOperation
+    from apps.loans.money import LOAN_MONEY_LIMIT
+    from apps.loans.services.foreclosure_planner import plan_for_loan
+
+    loan = Loan.objects.filter(pk=pk, user=request.user).first()
+    if loan is None:
+        return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
+    if loan.current_status != "active":
+        return Response({"detail": "Foreclosure plans are for active loans only."}, status=status.HTTP_400_BAD_REQUEST)
+    try:
+        saving = Decimal(request.query_params.get("saving") or "0")
+        fee = request.query_params.get("fee_percent") or None
+        if not (saving.is_finite() and Decimal("0") < saving <= LOAN_MONEY_LIMIT):
+            raise ValueError("Enter the amount you can save each month.")
+        if fee is not None and not (Decimal(fee).is_finite() and Decimal("0") <= Decimal(fee) <= Decimal("10")):
+            raise ValueError("Enter a foreclosure charge between 0 and 10 percent.")
+    except (ValueError, InvalidOperation) as exc:
+        message = str(exc) if isinstance(exc, ValueError) and str(exc) else "Enter valid amounts."
+        return Response({"detail": message}, status=status.HTTP_400_BAD_REQUEST)
+    savings = [saving / 2, saving, saving * 2]  # the amount asked for, with half and double beside it
+    def text(value):  # exact money as text, through nested lists and dicts
+        if isinstance(value, dict):
+            return {key: text(item) for key, item in value.items()}
+        if isinstance(value, (list, tuple)):
+            return [text(item) for item in value]
+        return str(value) if isinstance(value, Decimal) else value
+    return Response(text(plan_for_loan(request.user, loan, savings=savings, entered_fee_percent=fee)))
