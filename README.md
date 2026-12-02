@@ -20,7 +20,7 @@ PR/CI: master `3dc51ff` CI_PASSED (run 43307042381: Linux, four Windows backend 
 
 Extensions: **0/13 accepted**; separate source-bound story ledger.
 
-2.0 completion stories: **1/12 accepted**; all must be accepted before ALFRED 3.0 starts.
+2.0 completion stories: **2/12 accepted**; all must be accepted before ALFRED 3.0 starts.
 <!-- END STATUS DASHBOARD -->
 
 [Current task and exact resume](docs/EXECUTION_STATE.md) ·

@@ -812,7 +812,7 @@ PR/CI: master `3dc51ff` CI_PASSED (run 43307042381: Linux, four Windows backend 
 
 Extensions: **0/13 accepted**; separate source-bound story ledger.
 
-2.0 completion stories: **1/12 accepted**; all must be accepted before ALFRED 3.0 starts.
+2.0 completion stories: **2/12 accepted**; all must be accepted before ALFRED 3.0 starts.
 
 | Module | Verified | Total | Verified % | Unaccepted | Partial | Missing | Approval | External |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -865,7 +865,7 @@ source-bound backend, UI, privacy and money evidence.
 | Story | Status | Evidence |
 | --- | --- | --- |
 | UI2-001 | ACCEPTED | 2026-12-02: component page [/design-system/](../templates/design_system.html) (linked from Settings) shows every token, button, field, status, alert, card, table and empty/loading/error state. [Chrome test](../tests/test_user_data_browser.py) `test_ui2_design_system_page_accessible_in_both_themes_keyboard_and_reduced_motion` PASS: axe WCAG 2.1 AA 0 violations and the text/field-edge contrast audit 0 failures at 1440 and 390 px in light and dark, no sideways scroll, a visible focus ring on every control, reduced motion stops all transitions; [token test](../tests/test_design_system.py) checks ink/muted >= 4.5:1 in both themes. The audit found and fixed app-wide: field edges 1.3:1 (now 3:1+), invalid fields losing their red edge inside cards, Stable/Guarded/High pills 2.8-4.1:1 light and ~1.9:1 dark, dark code/secondary/error text, and no focus ring on soft buttons. Screen-reader check is axe's name/role/label rules, not a live Narrator session. |
-| UI2-002 | UNACCEPTED | No full-story acceptance recorded. |
+| UI2-002 | ACCEPTED | 2026-12-02: the sidebar groups pages by activity (Home, Ask ALFRED, Add your data; Money; Life; Files and settings; a folded Taxes, risk and more; System for the superuser). [Navigation test](../tests/test_navigation.py) PASS: every one of the 24 signed-in pages in the URL table is reached within two clicks of the sidebar, each sidebar entry is listed once and opens a page (no entry for a missing feature), and no page link in them is broken. [Chrome test](../tests/test_user_data_browser.py) `test_ui2_navigation_works_from_the_keyboard_on_desktop_and_phone` PASS: Tab visits every visible entry in order, Enter opens the folded group and follows a link (marked active), and at 390 px the Menu button opens the sidebar from the keyboard. |
 | UI2-003 | UNACCEPTED | No full-story acceptance recorded. |
 | UI2-004 | UNACCEPTED | No full-story acceptance recorded. |
 | UI2-005 | UNACCEPTED | No full-story acceptance recorded. |

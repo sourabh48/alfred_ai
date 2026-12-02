@@ -8286,6 +8286,42 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
             return long(s.transitionDuration)||(s.animationName!=='none'&&long(s.animationDuration));}).map(e=>e.className).slice(0,10);''')
         self.assertEqual(moving, [])
 
+    def test_ui2_navigation_works_from_the_keyboard_on_desktop_and_phone(self):
+        """UI2-002: Tab reaches every sidebar entry in order, Enter opens the folded group and follows a link, and on a
+        phone-width window the Menu button opens the sidebar from the keyboard."""
+        from selenium.webdriver.common.keys import Keys
+        from selenium.webdriver import ActionChains
+        self.login()
+        links = self.browser.execute_script("return [...document.querySelectorAll('#sidebarMenu a.nav-link')].filter(a=>a.checkVisibility()).map(a=>a.getAttribute('href'))")
+        self.assertIn('/loans/', links)
+        self.browser.execute_script("document.activeElement.blur(); document.body.focus()")
+        visited = []
+        for _ in range(60):
+            ActionChains(self.browser).send_keys(Keys.TAB).perform()
+            here = self.browser.execute_script("const e=document.activeElement; return e.closest('#sidebarMenu') ? (e.getAttribute('href')||e.tagName) : null")
+            if here:
+                visited.append(here)
+            elif visited:
+                break
+        self.assertEqual([v for v in visited if v != 'SUMMARY'], links)
+        self.assertEqual(visited[-1], 'SUMMARY')  # the folded group comes last for a normal account
+        ActionChains(self.browser).key_down(Keys.SHIFT).send_keys(Keys.TAB).key_up(Keys.SHIFT).perform()  # the loop stepped one past it
+        self.assertEqual(self.browser.execute_script("return document.activeElement.tagName"), 'SUMMARY')
+        ActionChains(self.browser).send_keys(Keys.ENTER).perform()
+        self.wait.until(lambda _: self.browser.execute_script("return document.querySelector('#sidebarMenu details').open"))
+        ActionChains(self.browser).send_keys(Keys.TAB).perform()
+        self.assertEqual(self.browser.execute_script("return document.activeElement.getAttribute('href')"), '/tax-optimizer/')
+        loans = self.browser.find_element(self.By.CSS_SELECTOR, '#sidebarMenu a[href="/loans/"]')
+        loans.send_keys(Keys.ENTER)
+        self.wait.until(lambda _: self.browser.current_url.endswith('/loans/'))
+        self.assertIn('active', self.browser.find_element(self.By.CSS_SELECTOR, '#sidebarMenu a[href="/loans/"]').get_attribute('class'))
+        self.browser.set_window_size(390, 900)
+        menu = self.browser.find_element(self.By.CSS_SELECTOR, '[aria-controls="sidebarMenu"]')
+        self.assertFalse(self.browser.find_element(self.By.CSS_SELECTOR, '#sidebarMenu a[href="/"]').is_displayed())
+        menu.send_keys(Keys.ENTER)
+        self.wait.until(lambda _: self.browser.find_element(self.By.CSS_SELECTOR, '#sidebarMenu a[href="/"]').is_displayed())
+        self.assertEqual(menu.get_attribute('aria-expanded'), 'true')
+
     def test_travel_d2_keyboard_focus_consent_and_error_states(self):
         from datetime import timedelta
         from django.utils import timezone

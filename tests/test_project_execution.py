@@ -7,6 +7,8 @@ from unittest.mock import patch
 
 from scripts.project_execution import GATES, ROOT, inventory, ordered, synchronize
 
+STORIES = [f'UI2-00{n}' for n in range(1, 7)] + [f'FIN2-00{n}' for n in range(1, 7)]
+
 
 class ProjectExecutionTests(TestCase):
     def fixture(self):
@@ -128,7 +130,7 @@ class ProjectExecutionTests(TestCase):
             synchronize(root, write=True)
 
     def test_completion_stories_are_a_separate_ledger_and_need_evidence(self):
-        root = self.unaccepted(self.fixture(), 'UI2-001')
+        root = self.unaccepted(self.fixture(), *STORIES)
         path = root / 'docs/PROJECT_STATUS.md'
         original = path.read_text(encoding='utf-8')
         old = '| UI2-001 | UNACCEPTED | No full-story acceptance recorded. |'
@@ -142,7 +144,7 @@ class ProjectExecutionTests(TestCase):
         self.assertIn('1/12 accepted', (root / 'README.md').read_text(encoding='utf-8'))
 
     def test_completion_story_waits_only_for_the_stories_it_names(self):
-        root = self.unaccepted(self.fixture(), 'UI2-001')
+        root = self.unaccepted(self.fixture(), *STORIES)
         synchronize(root, write=True)
         queue = (root / 'docs/EXECUTION_QUEUE.md').read_text(encoding='utf-8')
         self.assertRegex(queue, r'\| UI2-002 \|.*\| BLOCKED_DEPENDENCY: UI2-001 \|')
