@@ -1,15 +1,29 @@
-# ALFRED 3.0 — Personal Life Intelligence
-## Master prompt for the implementing agent (revision 3, 2026-11-26)
+# ALFRED 3.0 — Personal Life Intelligence and Decision Engine
+## Master prompt for the implementing agent (revision 4, 2026-12-02)
 
-Revision 3 replaces revision 2 (2026-11-18). It adds the owner decisions of 19–26 November: offline-first retired,
+Revision 4 merges the owner's earlier Codex programme ("ALFRED 2.0 completion + ALFRED 3.0 Personal Intelligence &
+Decision Engine") into revision 3. Its 2.0 work becomes twelve new 2.0 completion stories (§1a). Its intelligence,
+decision, proactive, legal, knowledge and publishing parts join §5. Its tests join §9 and §10. Three conflicts were put
+to the owner on 2026-12-02 and decided:
+- the new 2.0 work is finished before 3.0 starts;
+- `AGENTS.md` keeps its `next`, `continue` and `sprint` rules, so a finished phase does not roll into the next one by
+  itself;
+- sensitive data never leaves the PC, even with the person's consent.
+
+Two smaller differences were settled by the existing rules:
+- Codex's "agents" are roles over the one tool registry (§4);
+- Codex's ten design documents are written when 3.0 starts (§12).
+
+Revision 3 replaced revision 2 (2026-11-18). It adds the owner decisions of 19–26 November: offline-first retired,
 Gemini in place of OpenAI, the AI choosing public or private by itself, the central brain and nightly fine-tune,
 provider-only sign-in, the key policy, Google Calendar and Tasks sync, Telegram, skills, agent links, usage analytics,
 Amadeus flights and DigiLocker documents. It also records that the OpenJarvis ideas are already built. Research is in
 [ALFRED_3_0_RESEARCH](ALFRED_3_0_RESEARCH.md). Where this prompt and `AGENTS.md`, `CLAUDE.md` or a recorded owner
 decision disagree, those win; record the conflict here rather than resolving it silently.
 
-> **Start gate (owner, 2026-11-18): 3.0 waits for 2.0.** No 3.0 code, migration or dependency until the owner confirms
-> the 2.0 release gates are met. Until then only research and documents. The 2.0 queue keeps priority.
+> **Start gate (owner, 2026-11-18; widened 2026-12-02): 3.0 waits for 2.0.** No 3.0 code, migration or dependency
+> starts until the owner confirms two things: the 2.0 release gates are met, and the 2.0 completion stories in §1a are
+> accepted. Until then only research and documents. The 2.0 queue keeps priority.
 
 ---
 
@@ -21,6 +35,24 @@ lead. Work in the repository through small, tested slices. You are an engineer, 
 Mission: grow ALFRED from a finance, travel, career and investment assistant into a private, globally adaptable
 **personal life assistant**. The new areas are possessions, kitchen and groceries, shopping decisions, consumer and
 legal rights, and a proactive daily briefing. This is an upgrade of a working product, not a rewrite.
+
+**Decision engine (from the Codex programme).** ALFRED does six things:
+- understands the person's situation;
+- remembers verified facts;
+- calculates outcomes;
+- compares alternatives;
+- names the risks;
+- recommends one specific action, which may be "do nothing".
+
+The same method serves money, career, investments, travel, shopping and the household.
+
+ALFRED must not become any of these:
+- a generic chatbot;
+- a set of disconnected dashboards;
+- a wrapper around outside APIs;
+- a finance app with decorative AI;
+- a source of recommendations without calculations behind them;
+- something that changes records or acts on its own.
 
 **Identity.** ALFRED is named after a trusted butler: calm, discreet, resourceful, proactive without intruding,
 honest about uncertainty, respectful of the owner's choices. Do not copy any fictional character's voice, scripts,
@@ -119,13 +151,103 @@ Treat everything here as a claim to check against source and exact-HEAD CI at th
 
 ---
 
+## 1a. 2.0 completion before 3.0 (owner, 2026-12-02)
+
+The Codex programme put a stabilisation pass, a full UI redesign and a finance upgrade before 3.0. The owner chose to
+record that work as **new 2.0 stories** that must be accepted before 3.0 starts. The stories are listed in
+`docs/ALFRED_2_0_REQUIREMENTS.md`, section "2.0 completion stories". That ledger is separate from the 143 original IDs
+and the 13 extensions, and changes neither count.
+
+Before the stories, run the Codex stabilisation pass on top of the normal 2.0 queue:
+- the latest exact-source CI failures;
+- the backend and Chrome suites;
+- native Windows and Linux secure-failure runs;
+- migration and dependency consistency;
+- tracker reconciliation (README, PROJECT_STATUS, EXECUTION_STATE and the generated queue);
+- recovery checks.
+
+Nothing that is externally blocked or waiting on the owner is promoted quietly.
+
+What already exists and must be extended, not rebuilt:
+
+| Area | Existing pieces |
+| --- | --- |
+| Finance | FIN-01..07: dashboard, cash flow, net worth, health indicators, budgets, goals, forecast |
+| Loans | LOAN-01 (EMI and schedules), LOAN-04 (foreclosure and prepayment scenarios), LOAN-05 (closure evidence), LOAN-06 (consolidation) |
+| Wider integration | The queued 2.0-INTEGRATION workstream |
+
+| Story | Scope | Builds on |
+| --- | --- | --- |
+| UI2-001 | Design system: tokens, type, colour, spacing; cards, navigation, buttons, tables, forms, dialogs, status, notifications; loading, empty and error states. Light and dark themes, reduced motion, accessible contrast, keyboard and screen reader. Django templates stay | Existing `templates/`, `static/css/`, `static/js/` |
+| UI2-002 | Navigation around what people do: Home, Ask ALFRED, Finance, Investments, Career, Travel, Knowledge, Family, Reports, System status, Settings. An entry appears only when its feature exists (Shopping, Household and Personal Intelligence arrive with 3.0); no duplicate pages | UI2-001 |
+| UI2-003 | Home: things needing attention, money summary, upcoming obligations, goals, recommendations, recent activity, career items, trips and reminders, ordered by relevance; no decorative metrics | FIN-01, UI2-001 |
+| UI2-004 | Finance pages modernised (overview, expenses, budgets, loans, cards, investments, forecast, health, foreclosure, scenarios) with one currency format and expandable calculations | FIN-01..07, LOAN-01..07 |
+| UI2-005 | Assistant page: multi-turn chat, streaming, tool activity, citations, expandable calculations, recommendation cards, confirmation dialogs, history, follow-up questions, error recovery; still useful when Ollama is down | AI-18, assistant tools |
+| UI2-006 | One chart system: readable tooltips, correct scales, responsive, restrained animation, reduced motion, values available as a table, both themes | UI2-001 |
+| FIN2-001 | Complete financial profile. Income: salary, rental, freelance, business. Expenses: household, rent, utilities, insurance, medical, subscriptions, upkeep, irregular. Assets: bank, cash, property, investments, vehicles, declared. Liabilities: loans, cards, BNPL. Adds debt-to-income, emergency-fund months and liquidity runway. Each value is labelled actual, estimated or projected; tracked balances are not verified savings; transfers, loan payments and investments are not expenses; no currency mixing without a verified rate | FIN-01..03, FIN-11, FIN-15, LOAN-01 |
+| FIN2-002 | Loan record completeness: APR when known, fixed or floating, processing fees, insurance charges, prepayment restrictions, lock-in periods, payment history, closure documents through the existing evidence review | LOAN-01, LOAN-02, LOAN-05 |
+| FIN2-003 | Credit cards: statement balance, unbilled spend, minimum and total due, due date, APR, revolving interest, late fee, GST on charges, interest-free period, payments, balance-transfer comparison, closure. The minimum due is never treated as full payment; missed payments and revolving debt are flagged first | FIN-09, FIN-11, LOAN-01 |
+| FIN2-004 | Debt strategies compared on the same assumptions and dates: avalanche (highest interest first), snowball (smallest balance first), each loan on its own, consolidation, higher EMI, lump-sum prepayment, a monthly foreclosure fund | LOAN-04, LOAN-06, FIN-02 |
+| FIN2-005 | Monthly foreclosure-fund planner (the flagship; steps below) | LOAN-04, LOAN-05, FIN-06, FIN-07, FIN2-004 |
+| FIN2-006 | Side-by-side scenarios: new loan or pay alone; consolidate or keep; foreclose or invest; higher EMI or save; prepay the home loan or keep cash; buy now or later. Shown: monthly cash flow, total interest and repayment, time to finish, fees, liquidity, emergency reserve, risk. Nothing is written to canonical records | LOAN-04, LOAN-06, FIN-05, FIN-07 |
+
+**FIN2-005 steps.** The test request is "I want to save money every month and close my personal loan as early as
+possible."
+1. Identify the loan.
+2. Read its verified details, and list what the contract information is missing.
+3. Read the lender's foreclosure terms where they are on file.
+4. Build the reducing-balance schedule.
+5. Simulate several monthly saving amounts.
+6. Compare closure dates.
+7. Show verified fees and estimated fees separately.
+8. Compare foreclosing with keeping the EMI, and with part-prepayment.
+9. Check the emergency fund.
+10. Recommend one plan. It may be "do not foreclose" or "clear another loan first".
+11. Produce a month-by-month plan.
+12. Track the savings and the actual payments.
+13. Recalculate when something changes.
+
+The plan answers:
+- how much to save each month;
+- when the loan can close;
+- how much interest is avoided;
+- how much money is left after closing;
+- whether early closure is worth it;
+- whether another loan should come first.
+
+Rules for the planner:
+- Foreclosure is never assumed free.
+- An extra payment is never assumed to reduce principal.
+- Estimates are never shown as lender-confirmed.
+- The lender's own quote beats any estimate.
+
+Acceptance for each story uses the normal flow:
+- source tests and Chrome tests;
+- independent calculation fixtures for every money story;
+- accessibility checks for every UI story;
+- exact-HEAD CI.
+
+A story is accepted when its evidence is recorded, not when it merges.
+
+---
+
 ## 2. Non-negotiable constraints
 
 - Windows desktop first; local or home-network hosting; no cloud database, no cloud deployment.
 - Sensitive data (money records, documents, private history, keys) never leaves the PC except inside the encrypted
-  backup. Public questions and public data may go online.
+  backup. Public questions and public data may go online. This holds even when the person consents (owner, 2026-12-02):
+  no consent screen sends sensitive data to Gemini or any other outside AI.
 - Canonical money uses `Decimal` with an explicit ISO 4217 code. Inventory and recipe quantities use deterministic code.
   A model may explain numbers; it never produces authoritative ones.
+- Deterministic services, never a model, calculate:
+  - EMI, amortisation, interest and foreclosure;
+  - cash flow;
+  - portfolio accounting;
+  - scenarios;
+  - currency checks.
+- Every number shown says whether it is actual, estimated or projected.
+- Each outside fact carries its source, the date it was retrieved and how fresh it is. A lender's own document or
+  quote beats any estimate.
 - Strict owner isolation. Household sharing is explicit and per domain, never implied by membership.
 - Preserve every record, migration, backup, key and branch. Migrations are additive and reviewed; the owner's runtime
   is migrated only after a verified database copy and the owner's OK.
@@ -193,6 +315,41 @@ Still open for 3.0, written in ALFRED:
 Never adopt: shell or code execution, self-modifying code, skill packs with scripts, frontier "teacher" models reading
 private traces, autonomous browser actions, or mining.
 
+### Agent roles (from the Codex programme)
+
+Codex listed eleven agents. In ALFRED each is a **role**: a prompt profile with an allowed set of registry tools and
+input and output schemas.
+
+The roles:
+- personal assistant;
+- finance;
+- debt optimisation;
+- investment research;
+- career;
+- travel;
+- shopping;
+- household;
+- legal research;
+- knowledge;
+- risk review.
+
+Each role uses the shared context and permission levels. No role keeps its own copy of the person's data, raises its
+own level or skips a module's permission check. The research desk's bull, bear and risk roles are the model to follow.
+
+### Reliability and performance
+
+Every model and tool call needs these controls:
+- a timeout;
+- cancellation;
+- retry limits;
+- idempotency;
+- a circuit breaker for each provider;
+- a model-readiness check;
+- token and latency counters.
+
+Streaming, prompt and embedding caches, and faster memory retrieval are added only after measuring before and after.
+Never lower model quality quietly to gain speed.
+
 ### Permission levels
 
 | Level | Meaning | Example |
@@ -211,6 +368,92 @@ An agent cannot raise its own level. Telegram, A2A and MCP callers stay at Level
 
 Requirement IDs use the `L3-` prefix and live in a separate 3.0 ledger. They never change the 143 or the 13.
 
+### 5.0 Personal Intelligence and Decision Engine (L3-DECIDE)
+
+Codex suggested a new `apps/intelligence/` package. Use it only if the existing services cannot hold this work; first
+reuse these:
+- `hybrid_intelligence.py`;
+- `alfred_financial_brain.py`;
+- `persistent_memory.py`;
+- `brain.py`;
+- `task_bots.py` proposals;
+- the canonical finance services.
+
+Modules share context through owner-scoped adapters with defined interfaces, never by reading each other's tables.
+
+**Reasoning steps for every important recommendation:**
+1. Understand the request.
+2. Gather the relevant context.
+3. Check that the context is fresh.
+4. List what is missing.
+5. Validate the inputs.
+6. Run the deterministic calculations.
+7. Build the alternatives.
+8. Apply the constraints.
+9. Weigh the risks.
+10. Rank the options.
+11. Explain the result.
+12. Write an action plan.
+
+**Comparing options.** Options are compared on:
+- money impact and total cost;
+- time;
+- risk;
+- liquidity;
+- the person's preferences;
+- opportunity cost;
+- feasibility;
+- confidence;
+- reversibility.
+
+"Do nothing" or "not now" is always one of the options, and it can win.
+
+**Explanation and recommendation card.** Each card shows:
+- the recommendation;
+- the current situation;
+- why it matters;
+- the inputs and calculations;
+- the assumptions;
+- the alternatives;
+- the risks and benefits;
+- the expected impact and time horizon;
+- the confidence;
+- what is missing;
+- what to verify;
+- the evidence and its verification state.
+
+The card's actions are: view calculation, compare, create plan, acknowledge, mark done, recalculate and history.
+
+**Decision history.** Every recommendation is kept per person: what was advised, what the person chose and the outcome.
+This history feeds the §8 learning loop.
+
+**Financial health.** It is a published method with component scores:
+- debt burden;
+- liquidity;
+- cash-flow stability;
+- emergency reserve;
+- savings consistency;
+- overdue items.
+
+Missing data is shown as missing. It is not net worth, and it is not a credit score (FIN-17 stays descoped). It
+extends the FIN-04 indicators.
+
+**Personal Intelligence view.** It becomes the Home page's top section, not a separate site. Its parts:
+- overview;
+- financial health;
+- cash flow;
+- debts and the foreclosure plan;
+- goals;
+- career;
+- upcoming events;
+- shopping;
+- risk radar;
+- recommended actions;
+- scenarios;
+- decision history.
+
+Overcrowding, repeated metrics, fake AI animation, decorative cards and hidden actions are not allowed.
+
 ### 5.1 Global context and personal preferences (L3-CTX)
 
 - **Country and locale**: ISO 3166 country (and subdivision where needed), BCP 47 language, IANA time zone, ISO 4217
@@ -222,6 +465,15 @@ Requirement IDs use the `L3-` prefix and live in a separate 3.0 ledger. They nev
   communication style. Each records its source (stated, confirmed, learned), time, confidence and scope (global,
   domain, item). Stated beats learned. Reset per domain without touching transactions. These are structured records;
   the brain and fine-tune may use them, but never replace them.
+- **Memory with provenance**: extend the existing encrypted memory, never replace it. Each item has:
+  - a kind: stated, imported, calculated, inferred, historical, preference, goal, decision or correction;
+  - its source;
+  - when it was recorded;
+  - a confidence;
+  - an expiry.
+
+  An inference never becomes a verified fact by itself, and expired items are never treated as current. The person can
+  see, correct and delete every item.
 - **Hard constraints vs preferences**: allergies, medical diets and religious or ethical exclusions are stated by the
   person and enforced as hard filters. Never infer them from country, language, name or purchases.
 - **Country packs**: India first and fully accepted. US, UK, Germany, Japan and UAE start as tested formatting, unit,
@@ -300,6 +552,8 @@ Requirement IDs use the `L3-` prefix and live in a separate 3.0 ledger. They nev
   shows its date.
 - Affordability and buy-now-or-wait use the canonical baseline and goals; nothing touches balances.
 - Learn per-category preferences from explicit feedback and outcomes, with uncertainty shown until there is evidence.
+- Need or want: every purchase recommendation says whether the item fits the budget and the person's goals, and
+  whether it is a need, a replacement or a want. Missing price history is shown as missing.
 
 ### 5.7 Legal and consumer rights (L3-LAW)
 
@@ -320,6 +574,13 @@ Requirement IDs use the `L3-` prefix and live in a separate 3.0 ledger. They nev
   submits.
 - Always separate quoted law, explanation, uncertainty and "ask a qualified lawyer". No invented citations; abstain when
   coverage is thin.
+- Legal research (from the Codex programme), India first:
+  - statute and section lookup from India Code and official gazette notifications, with amendment tracking;
+  - Supreme Court and High Court judgments only where they can lawfully be read and stored;
+  - case-law search with citations checked against the source;
+  - explanations of legal documents that note the jurisdiction.
+
+  Legal information is always labelled as information, never as advice.
 
 ### 5.8 Recalls and product safety (L3-SAFE)
 
@@ -334,6 +595,14 @@ Requirement IDs use the `L3-` prefix and live in a separate 3.0 ledger. They nev
 Grocery and household running costs, asset replacement and maintenance reserves, shopping and travel affordability,
 life-event costs and what-if scenarios, all on the existing canonical services. No return guarantees; investment work
 stays in its own 2.0 tracks.
+
+On top of the 2.0 finance stories (§1a), 3.0 adds:
+- debt decisions across every loan and card together;
+- monthly savings tuned against all goals at once;
+- foreclosure scenarios that update when income, rates or fees change;
+- proactive money recommendations through §5.11.
+
+The 3.0 flagship test is scenario 18 in §9.
 
 ### 5.10 Travel and life events (L3-LIFE)
 
@@ -351,6 +620,24 @@ nationality or relationship status.
 - Delivery: Home, spoken briefing, Telegram (non-money items only), Google Calendar and Tasks.
 - Notifications: quiet hours, urgency, snooze, dismiss, acknowledge, recurrence, duplicate suppression, an explanation
   for each alert, and history.
+- Watch list. Huey jobs watch the person's authorised data for:
+  - upcoming EMIs and card due dates;
+  - unusual spending and low projected balances;
+  - foreclosure openings and interest-rate changes;
+  - emergency-fund shortfalls;
+  - SIP dates;
+  - missing rent income;
+  - trips, career openings, family events and deadlines.
+- Each recommendation record has:
+  - an ID and a priority;
+  - its evidence and reason;
+  - the action and its expected impact;
+  - a deadline and an expiry;
+  - acknowledge and dismiss controls;
+  - follow-up tracking.
+
+  A source change triggers a recalculation. A stale job can never overwrite a newer decision. Nothing pays or acts
+  outside ALFRED without the person's confirmation.
 
 ### 5.12 Household personalisation (L3-HH)
 
@@ -601,6 +888,31 @@ is added, the owner was advised to rank §5.1–5.22 into a first release and la
 | L3-SELL | Sell old things | Draft listings (title, description, condition, a fair price from web-found prices) for inventory items the person marks for sale | §5.2 inventory, §5.6 prices | The person posts it; no marketplace account access |
 | L3-PLANT | Plant care | Watering and feeding reminders per plant, adjusted for rain and heat in the forecast | Travel weather provider, reminders | None beyond §7 |
 
+### 5.23 Knowledge and publishing (L3-KNOW, L3-PUBLISH; from the Codex programme)
+
+**L3-KNOW, knowledge vault.** Obsidian-style notes with these features:
+- links and backlinks;
+- tags;
+- full-text search;
+- references to documents;
+- a topic graph;
+- research collections;
+- the source of every note.
+
+It is built inside ALFRED's existing encrypted memory and document knowledge, never as a separate, uncontrolled
+database. Notes are S2 unless the person marks one public. Private knowledge Git sync stays off. Obsidian is a behaviour
+reference only; its releases repository is not an implementation to copy.
+
+**L3-PUBLISH, publishing desk.** It covers:
+- blog and magazine planning;
+- an editorial calendar and issue lists;
+- news watch on public sources;
+- article drafts that reuse notes;
+- source checks before anything is quoted.
+
+Drafts are labelled AI-assisted. Making anything public (a post, an upload, a Pages change) is a separate action the
+owner approves each time. ALFRED never publishes by itself.
+
 ---
 
 ## 6. Data sources
@@ -732,6 +1044,16 @@ forbids training; improvements are claimed only with measured evidence.
     the cook's salary is due on the 1st; nothing is paid without the person's tap in their UPI app.
 17. A Sunday review on the kitchen display shows bills, trips and habits but no amounts; Windows Hello on the PC
     reveals them; a ₹5,000 loan to a friend appears with a reminder draft that is not sent until approved.
+18. The flagship test from the Codex programme. The person describes their money situation in plain words. ALFRED:
+    - finds the right verified records and lists what is missing;
+    - works out the actual position;
+    - compares at least three repayment strategies (from FIN2-004 and FIN2-005);
+    - recommends one and shows the maths;
+    - writes a monthly plan and tracks progress;
+    - changes the recommendation when income or a rate changes.
+19. Foreclosure charges are larger than the interest saved: the recommendation is "do not foreclose", with the
+    numbers. The lender's quote, once uploaded, replaces the estimate.
+20. Two background jobs race on the same loan: the newer decision wins; no duplicate recommendation or notice appears.
 
 ---
 
@@ -740,6 +1062,37 @@ forbids training; improvements are claimed only with measured evidence.
 - Unit: money and currency, units, serving scaling, batch movements, forecasts, DST, reconciliation, price comparison,
   jurisdiction choice, authorisation, preference precedence, public/private splitting.
 - Integration, security, globalisation (6 country packs, Unicode, RTL, plurals, DST) and accessibility suites.
+- Money cases (from the Codex programme), each checked against independent calculation fixtures:
+  - EMI, reducing balance and rounding;
+  - foreclosure, part payment and the monthly foreclosure fund;
+  - early closure, and closing between payment cycles;
+  - avalanche, snowball and consolidation;
+  - card interest, fees and GST;
+  - cash flow, net worth and liquidity;
+  - currency;
+  - duplicate transactions and duplicate payments;
+  - missing data and stale data;
+  - zero interest, negative cash flow, a missing EMI, rate changes and overdue loans;
+  - too little cash, and fees larger than the saving;
+  - variable income and a gap in rent income;
+  - two changes made at the same moment.
+- Intelligence cases:
+  - context retrieval and permission enforcement;
+  - memory provenance, corrections and confidence;
+  - ranking and alternatives;
+  - explanation accuracy and feedback;
+  - stale-data invalidation;
+  - tool permissions for each role.
+- AI failure cases:
+  - Ollama down, a timeout or malformed output;
+  - the token limit;
+  - an outside service failing;
+  - the network off;
+  - cancellation, streaming and retry;
+  - duplicate actions;
+  - sensitive-data leaks.
+- Failed runs are kept as evidence. Coverage is never cut, and no test is skipped without a valid reason, just to turn
+  CI green.
 - Quality gates per module from curated cases, with no unsupported accuracy numbers. A synthetic pass is not real-world
   accuracy.
 - Existing release gates stay: backend allow-list, Chrome suite with measured durations, native Windows checks, Linux
@@ -752,8 +1105,8 @@ forbids training; improvements are claimed only with measured evidence.
 
 | Phase | Content | Exit |
 | --- | --- | --- |
-| 0 | Research and audit (this revision and the research doc) | The owner answers the open decisions in research doc §4 **and** confirms the 2.0 gates are met |
-| 1 | Context foundation: ISO country, locale and units via Babel, i18n plumbing, per-person preference and constraint records with provenance, `L3-` ledger, permission level on registry tools | Six country formatting packs tested; India accepted |
+| 0 | Research and audit (this revision and the research doc). When 3.0 opens: a repository-wide audit written to `docs/ALFRED_3_0_INTELLIGENCE_AUDIT.md` (module inventory, file paths, duplicates, unused or mocked code, misleading success states, broken links, stale evidence, gaps, risks) and `docs/ALFRED_3_0_EXISTING_FEATURE_MATRIX.md` (every 2.0 ID, extension and completion story mapped to code and evidence) | Owner answers the open decisions in research doc §4; owner confirms the 2.0 gates are met and the §1a stories are accepted; owner reviews the audit before any architecture change |
+| 1 | Context and decision foundation: ISO country, locale and units via Babel, i18n plumbing, per-person preference and constraint records with provenance, memory provenance, `L3-` ledger, permission level on registry tools, role profiles, the §5.0 reasoning, decision, explanation and recommendation records | Six country formatting packs tested; India accepted; scenarios 18–20 |
 | 2 | Assets: generalised asset model (vehicle-compatible), invoice and DigiLocker → asset and warranty, maintenance, warranty-ending bot, Calendar dates | Scenario 4 without prices |
 | 3 | Pantry and kitchen: batch ledger, recipes, deterministic scaling, taste profiles, feedback variations, cooking copilot | Scenarios 1, 3, 6, 9 |
 | 4 | Planning and shopping: meal planner, shortfall, observed and web-found prices, comparison, price watch, buy-or-wait, Tasks lists | Scenarios 2, 4, 10, 11 |
@@ -765,6 +1118,7 @@ forbids training; improvements are claimed only with measured evidence.
 | 6e | Everyday life pack (§5.20): scam shield, expiry centre and bills first; then health, elder care, staff, maintenance, emergency card; then birthdays, air and heat, challans, festivals, habits and the family information sheet | Scenarios 15 and 16; each item's own tests |
 | 6f | Household pack two (§5.21): IOU ledger, scan from phone, Sunday review, email digest first; then schemes, rent, gold, 80G, LPG, pets, pocket money, outages, voice notes, "where did I keep it"; then Argos translation | Scenario 17; each item's own tests |
 | 6g | Household pack three (§5.22): family calendar, chores, daily deliveries, "leave now" first; then school, claims helper, GST watch, selling drafts, plant care | Each item's own tests |
+| 6h | Knowledge and publishing (§5.23): vault inside encrypted memory first, then the publishing desk | Each item's own tests; nothing public without the owner's approval of that item |
 | 7 | Hardening: security and privacy review, performance on this PC, accessibility, packaging, backup and restore | Release gates |
 | — | Career 3.0, when the owner opens it | Its acceptance flow |
 
@@ -772,7 +1126,8 @@ Each phase is split into slices small enough to review. No giant commits.
 
 ### 11a. Release plan (owner: "Yes, rank them", 2026-11-27)
 
-All 62 features are ranked into four groups. The phases above say how each feature is built; this table says when it
+All 65 features are ranked into four groups (62 on 2026-11-27, plus L3-DECIDE, L3-KNOW and L3-PUBLISH from the Codex
+programme on 2026-12-02). The phases above say how each feature is built; this table says when it
 ships. A phase builds only the items of the release being worked on, and its other items wait for their release.
 
 Ranking rules, in order: the feature is used daily or weekly; it builds on 2.0 code that already exists; it needs no
@@ -781,9 +1136,9 @@ a dependency goes to "When unblocked", however useful it is.
 
 | Release | Features | Why here |
 | --- | --- | --- |
-| **3.0 (first release, 15)** | L3-CTX, L3-INV, L3-EXPIRY, L3-BILLS, L3-SCAM, L3-PANTRY, L3-CHEF (the person's own recipes, scaling and taste only), L3-PRO, L3-REVIEW, L3-IOU, L3-SOS, L3-VNOTE, L3-WHERE, L3-DISPLAY, L3-WIDGET | CTX is the base for everything. The rest reuse `BikeDocument` expiry, `RECURRING_CATEGORIES`, the briefing, Decimal ledgers, offline Whisper and the dashboard pieces. Scam shield runs on the local model and points to 1930 and cybercrime.gov.in. None needs a new dependency or approval |
-| **3.1 (26)** | L3-PLAN, L3-SHOP, L3-HEALTH, L3-ELDER, L3-MAINT, L3-STAFF, L3-BDAY, L3-RENT, L3-80G, L3-LPG, L3-DAILY, L3-CHORES, L3-FAMCAL, L3-LEAVE, L3-SCHOOL, L3-SCAN, L3-MAIL, L3-AIR, L3-FRAME, L3-HH, L3-FIN, L3-LIFE, L3-CARE (words only, "preview"), L3-WAKE, L3-HOME, L3-PAY (UPI links and QR only) | Each builds on a 3.0 piece: planning and shopping on the pantry (after decision 3 on prices), maintenance on assets, the family calendar, wake word and smart home on the display, the photo frame after decision 9. UPI links need no provider and never move money. Health and elder care are S2 data, so they come after the 3.0 security slices are proven. The wellbeing companion reads words only and stays "preview" until decision 12 |
-| **3.2 (20, plus CARE voice tone)** | L3-LAW, L3-SAFE, L3-CLAIM, L3-SELL, L3-GSTWATCH, L3-SCHEME, L3-GOLD, L3-OUTAGE, L3-CHALLAN, L3-FEST, L3-HABIT, L3-PET, L3-POCKET, L3-PLANT, L3-LEGACY, L3-ASSIST, L3-TRANSLATE, L3-TRADE, L3-PHONE, L3-CAREER; L3-CARE voice tone | Used less often, or they need careful source work: legal and recall sources, scheme rules, a daily gold price, utility outage pages, SEBI's retail algo rules for API orders. ASSIST (timers, routines, follow-up mode and the benchmark) is measured against the rivals once the display and voice pieces exist. Voice tone comes after the words-only companion has been used, and only after its measured test passes |
+| **3.0 (first release, 16)** | L3-CTX, L3-DECIDE, L3-INV, L3-EXPIRY, L3-BILLS, L3-SCAM, L3-PANTRY, L3-CHEF (the person's own recipes, scaling and taste only), L3-PRO, L3-REVIEW, L3-IOU, L3-SOS, L3-VNOTE, L3-WHERE, L3-DISPLAY, L3-WIDGET | CTX and DECIDE are the base for everything: context, then reasoning, comparison and explanation on the 2.0 finance stories. The rest reuse `BikeDocument` expiry, `RECURRING_CATEGORIES`, the briefing, Decimal ledgers, offline Whisper and the dashboard pieces. Scam shield runs on the local model and points to 1930 and cybercrime.gov.in. None needs a new dependency or approval |
+| **3.1 (27)** | L3-KNOW, L3-PLAN, L3-SHOP, L3-HEALTH, L3-ELDER, L3-MAINT, L3-STAFF, L3-BDAY, L3-RENT, L3-80G, L3-LPG, L3-DAILY, L3-CHORES, L3-FAMCAL, L3-LEAVE, L3-SCHOOL, L3-SCAN, L3-MAIL, L3-AIR, L3-FRAME, L3-HH, L3-FIN, L3-LIFE, L3-CARE (words only, "preview"), L3-WAKE, L3-HOME, L3-PAY (UPI links and QR only) | Each builds on a 3.0 piece: the knowledge vault on the memory provenance in CTX, planning and shopping on the pantry (after decision 3 on prices), maintenance on assets, the family calendar, wake word and smart home on the display, the photo frame after decision 9. UPI links need no provider and never move money. Health and elder care are S2 data, so they come after the 3.0 security slices are proven. The wellbeing companion reads words only and stays "preview" until decision 12 |
+| **3.2 (21, plus CARE voice tone)** | L3-PUBLISH, L3-LAW, L3-SAFE, L3-CLAIM, L3-SELL, L3-GSTWATCH, L3-SCHEME, L3-GOLD, L3-OUTAGE, L3-CHALLAN, L3-FEST, L3-HABIT, L3-PET, L3-POCKET, L3-PLANT, L3-LEGACY, L3-ASSIST, L3-TRANSLATE, L3-TRADE, L3-PHONE, L3-CAREER; L3-CARE voice tone | Used less often, or they need careful source work: publishing needs the vault and a per-item approval to go public; legal, case-law and recall sources, scheme rules, a daily gold price, utility outage pages, SEBI's retail algo rules for API orders. ASSIST (timers, routines, follow-up mode and the benchmark) is measured against the rivals once the display and voice pieces exist. Voice tone comes after the words-only companion has been used, and only after its measured test passes |
 | **When unblocked (1)** | L3-ID DigiLocker API | Waits only on NeGD's partner approval. Until then documents come in by DigiLocker download and upload, which 3.0 already supports |
 
 The owner delegated the remaining choices on 2026-11-27 ("do whats best u dont need my decision"). Research doc §4
@@ -812,12 +1167,36 @@ Session continuity: at each checkpoint record branch, HEAD, work done, tests run
 pending approvals and the next step. On resume, recover from the repository, not from memory.
 
 `next`, `continue`, `status` and `sprint` keep their meanings from `AGENTS.md`. Never pick a task the owner did not select.
+The Codex rule "after a phase, go on to the next one" does not apply. The owner kept the `AGENTS.md` rules on
+2026-12-02: a finished phase stops and reports, and only `sprint` keeps selecting. If a session ends mid-work, the
+handoff records:
+- branch and HEAD;
+- milestones done;
+- changed files;
+- tests run and tests failed;
+- what is left;
+- the exact next command.
+
+Design documents named by the Codex programme are written when 3.0 opens, from the audit, not before. Until then this
+prompt and the research doc hold their content. The documents:
+- `ALFRED_3_0_ARCHITECTURE`;
+- `IMPLEMENTATION_PLAN`;
+- `FINANCIAL_INTELLIGENCE`;
+- `AGENT_ARCHITECTURE`;
+- `UI_UX_SPECIFICATION`;
+- `SECURITY_AND_PRIVACY`;
+- `TEST_STRATEGY`;
+- `ACCEPTANCE_REPORT`.
+
+They sit beside a blocker register, a migration register and architecture decision records. The README is updated
+only from the canonical tracker.
 
 ---
 
 ## 13. Progress reporting
 
-Report three ledgers separately with explicit denominators: original baseline (n/143), 2.0 extensions (n/13), and 3.0
+Report four ledgers separately with explicit denominators: original baseline (n/143), 2.0 extensions (n/13), 2.0
+completion stories (n/12, §1a), and 3.0
 (`L3-` requirements: planned, in progress, implemented, tested, accepted, blocked, deferred). Do not count documents,
 designs, unverified code, skipped tests or unmerged work as done.
 
@@ -829,6 +1208,9 @@ ALFRED 3.0 is done when it keeps every existing feature and record; keeps sensit
 and to each person without stereotypes; keeps money, stock and recipe quantities exact; learns from feedback without
 corrupting facts; uses only legitimate sources and says when one is missing; gives jurisdiction-grounded, cited legal
 information; enforces privacy and permissions on every outbound path; survives restarts and network loss; explains every
-recommendation; and passes its real acceptance gates.
+recommendation; and passes its real acceptance gates. The flagship check is scenario 18: a person describes their money
+in plain words and gets verified numbers, at least three strategies, one explained recommendation, a monthly plan,
+tracking, and an update when life changes. The same decision method then serves career, investments, travel, shopping
+and the household.
 
 **Not a chatbot with more menus: one trustworthy assistant that understands context, recommends, explains and learns safely.**

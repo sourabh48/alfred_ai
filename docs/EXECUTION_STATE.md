@@ -10,6 +10,11 @@
 - 2026-11-26/27 additions: DigiLocker Consumer only, with where each document lands (prompt §5.15); smart display,
   widgets, wake word, Home Assistant lights and plugs, and photo frame (prompt §5.17, phase 6c, scenarios 12–13;
   research §3c; open decisions 7–9 need the owner).
+- 2026-12-02 revision 4: merged the owner's earlier Codex programme. Its 2.0 work is now twelve completion stories:
+  UI2-001..006 and FIN2-001..006, in `ALFRED_2_0_REQUIREMENTS.md` (a third ledger, outside the 143 and the 13). The
+  owner chose that these are accepted before 3.0 starts. 3.0 gains L3-DECIDE, L3-KNOW and L3-PUBLISH, making 65
+  features, and scenarios 18–20. The owner kept the `AGENTS.md` auto-run rules and kept sensitive data on the PC even
+  with consent. The queue is not regenerated; 89/143 and 0/13 are unchanged.
 
 ## Travel government sources — 2026-11-25/26
 - Research and plan: `docs/TRAVEL_INTELLIGENCE_RESEARCH.md`, `TRAVEL_API_ACCESS_MATRIX.md`, `TRAVEL_DATA_LICENSING.md`, `TRAVEL_IMPLEMENTATION_ROADMAP.md` (P0–P7), `TRAVEL_ACCEPTANCE_CRITERIA.md`. Owner approved P0, P1, P3 and P4 (2026-11-25) and chose Google tolls for P3 (2026-11-26).
