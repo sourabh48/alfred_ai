@@ -51,7 +51,7 @@ in [PROJECT_STATUS](PROJECT_STATUS.md); product intent is in [requirements](ALFR
 | 27 | B | COUNCIL-04 — Persistent tasks, conflicts and usage-limit recovery | PARTIALLY_IMPLEMENTED | P2 / L | COUNCIL-02 | B/P; U if affected; MONEY if changed | BLOCKED_DEPENDENCY: COUNCIL-02 |
 | 28 | B | COUNCIL-05 — AI development budget and human Git approval | PARTIALLY_IMPLEMENTED | P2 / L | COUNCIL-04 | B/P; U if affected; MONEY if changed | BLOCKED_DEPENDENCY: COUNCIL-04 |
 
-**Next eligible for `next` or active `sprint`: None.**
+**Next eligible for `next` or active `sprint`: UI2-001.**
 
 ## Accepted baseline — excluded from execution
 
@@ -177,6 +177,27 @@ in [PROJECT_STATUS](PROJECT_STATUS.md); product intent is in [requirements](ALFR
 | ID | Capability | Status |
 | --- | --- | --- |
 | FIN-17 | Credit bureau reports and official score access | OWNER_DESCOPED |
+
+## 2.0 completion stories — all accepted before ALFRED 3.0 (owner 2026-12-02)
+
+UI and finance work from the merged Codex programme. "Builds on" names existing code to extend; it is
+not an acceptance prerequisite. A story waits only for the stories it names. Selected by `next` when no
+baseline task is ready, or when the owner names one.
+
+| ID | Scope | Builds on | Acceptance | Status | Evidence | Readiness |
+| --- | --- | --- | --- | --- | --- | --- |
+| UI2-001 | Design system: tokens, components, states, light and dark, reduced motion, contrast | Existing templates and static files | Component page, keyboard, screen-reader and contrast checks, Chrome tests | UNACCEPTED | No full-story acceptance recorded. | READY_FOR_SCOPED_INSPECTION |
+| UI2-002 | Activity-based navigation; entries only for features that exist | UI2-001 | Every page reachable; no duplicates; keyboard tests | UNACCEPTED | No full-story acceptance recorded. | BLOCKED_DEPENDENCY: UI2-001 |
+| UI2-003 | Home ordered by relevance: attention items, money summary, obligations, goals, reminders | FIN-01, UI2-001 | Chrome journey on synthetic data; no decorative metrics | UNACCEPTED | No full-story acceptance recorded. | BLOCKED_DEPENDENCY: UI2-001 |
+| UI2-004 | Finance pages modernised with one currency format and expandable calculations | FIN-01..07, LOAN-01..07 | Values match canonical services; accessibility checks | UNACCEPTED | No full-story acceptance recorded. | READY_FOR_SCOPED_INSPECTION |
+| UI2-005 | Assistant page: streaming, tool activity, citations, calculations, confirmations, history, recovery | AI-18, assistant tools | Works with Ollama down; confirmation and recovery tests | UNACCEPTED | No full-story acceptance recorded. | READY_FOR_SCOPED_INSPECTION |
+| UI2-006 | One accessible chart system for both themes | UI2-001 | Table view of values, reduced motion, scale tests | UNACCEPTED | No full-story acceptance recorded. | BLOCKED_DEPENDENCY: UI2-001 |
+| FIN2-001 | Complete financial profile with actual, estimated and projected labels, debt-to-income, emergency months, runway | FIN-01..03, FIN-11, FIN-15, LOAN-01 | Independent fixtures; no double counting or currency mixing | UNACCEPTED | No full-story acceptance recorded. | READY_FOR_SCOPED_INSPECTION |
+| FIN2-002 | Loan record completeness: APR, rate type, fees, insurance, prepayment limits, lock-in | LOAN-01, LOAN-02, LOAN-05 | Evidence-reviewed fields; migration review | UNACCEPTED | No full-story acceptance recorded. | READY_FOR_SCOPED_INSPECTION |
+| FIN2-003 | Credit cards: dues, interest, fees, GST, interest-free period, payments, balance transfer | FIN-09, FIN-11, LOAN-01 | Minimum due never counted as full payment; fixture tests | UNACCEPTED | No full-story acceptance recorded. | READY_FOR_SCOPED_INSPECTION |
+| FIN2-004 | Debt strategies on identical assumptions and dates | LOAN-04, LOAN-06, FIN-02 | Avalanche, snowball and consolidation fixtures | UNACCEPTED | No full-story acceptance recorded. | READY_FOR_SCOPED_INSPECTION |
+| FIN2-005 | Monthly foreclosure-fund planner with verified and estimated fees apart | LOAN-04, LOAN-05, FIN-06, FIN-07, FIN2-004 | The 3.0 prompt §1a steps, including a "do not foreclose" case | UNACCEPTED | No full-story acceptance recorded. | BLOCKED_DEPENDENCY: FIN2-004 |
+| FIN2-006 | Side-by-side financial scenarios with no canonical writes | LOAN-04, LOAN-06, FIN-05, FIN-07 | Identical-assumption comparisons; read-only proof | UNACCEPTED | No full-story acceptance recorded. | READY_FOR_SCOPED_INSPECTION |
 
 ## Separate 2.0 extensions — after authorized baseline closure
 

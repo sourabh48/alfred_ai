@@ -233,6 +233,28 @@ Acceptance also requires applicable shared contracts/backend/Chrome/security.
 | WEALTH2-003 | Read-only institution/asset reconciliation using strictly post-snapshot events, dividends and recurring-plan provenance | FIN-03, FIN-11, FIN-12, INV-01, FIN-15 | Double-count/null/transfer/cutoff tests; no historical rewrite |
 | WEALTH2-004 | Separate public research analyst and confidential personal-context challenger packets | AI-04, AI-12, DOC-06 | Adversarial leakage/ownership/role/source tests; no implicit cloud disclosure |
 
+## 2.0 completion stories (owner, 2026-12-02)
+
+The owner moved the 2.0 work from the earlier Codex programme here: a UI redesign and a finance upgrade. These stories
+must be accepted before ALFRED 3.0 starts (`docs/ALFRED_3_0_PROMPT.md` §1a holds the full scope). They are a third,
+separate ledger: they change neither the 143 original IDs nor the 13 extensions. Inspect and extend existing code
+first; LOAN-04 and LOAN-06 already cover foreclosure, prepayment and consolidation.
+
+| Story | Scope | Builds on | Done evidence |
+| --- | --- | --- | --- |
+| UI2-001 | Design system: tokens, components, states, light and dark, reduced motion, contrast | Existing templates and static files | Component page, keyboard, screen-reader and contrast checks, Chrome tests |
+| UI2-002 | Activity-based navigation; entries only for features that exist | UI2-001 | Every page reachable; no duplicates; keyboard tests |
+| UI2-003 | Home ordered by relevance: attention items, money summary, obligations, goals, reminders | FIN-01, UI2-001 | Chrome journey on synthetic data; no decorative metrics |
+| UI2-004 | Finance pages modernised with one currency format and expandable calculations | FIN-01..07, LOAN-01..07 | Values match canonical services; accessibility checks |
+| UI2-005 | Assistant page: streaming, tool activity, citations, calculations, confirmations, history, recovery | AI-18, assistant tools | Works with Ollama down; confirmation and recovery tests |
+| UI2-006 | One accessible chart system for both themes | UI2-001 | Table view of values, reduced motion, scale tests |
+| FIN2-001 | Complete financial profile with actual, estimated and projected labels, debt-to-income, emergency months, runway | FIN-01..03, FIN-11, FIN-15, LOAN-01 | Independent fixtures; no double counting or currency mixing |
+| FIN2-002 | Loan record completeness: APR, rate type, fees, insurance, prepayment limits, lock-in | LOAN-01, LOAN-02, LOAN-05 | Evidence-reviewed fields; migration review |
+| FIN2-003 | Credit cards: dues, interest, fees, GST, interest-free period, payments, balance transfer | FIN-09, FIN-11, LOAN-01 | Minimum due never counted as full payment; fixture tests |
+| FIN2-004 | Debt strategies on identical assumptions and dates | LOAN-04, LOAN-06, FIN-02 | Avalanche, snowball and consolidation fixtures |
+| FIN2-005 | Monthly foreclosure-fund planner with verified and estimated fees apart | LOAN-04, LOAN-05, FIN-06, FIN-07, FIN2-004 | The 3.0 prompt §1a steps, including a "do not foreclose" case |
+| FIN2-006 | Side-by-side financial scenarios with no canonical writes | LOAN-04, LOAN-06, FIN-05, FIN-07 | Identical-assumption comparisons; read-only proof |
+
 ## Original baseline intent index
 
 Generated titles only; exact acceptance and evidence remain with each canonical ID.

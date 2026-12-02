@@ -115,3 +115,33 @@ class ProjectExecutionTests(TestCase):
         path.write_text(first + '<!-- BEGIN BASELINE INTENT INDEX -->\n<!-- END BASELINE INTENT INDEX -->' + last, encoding='utf-8')
         with self.assertRaises(ValueError):
             synchronize(root, write=True)
+
+    def test_completion_stories_are_a_separate_ledger_and_need_evidence(self):
+        root = self.fixture()
+        path = root / 'docs/PROJECT_STATUS.md'
+        original = path.read_text(encoding='utf-8')
+        old = '| UI2-001 | UNACCEPTED | No full-story acceptance recorded. |'
+        path.write_text(original.replace(old, '| UI2-001 | ACCEPTED | No evidence |'), encoding='utf-8')
+        with self.assertRaises(ValueError):
+            synchronize(root, write=True)
+        path.write_text(original.replace(old, '| UI2-001 | ACCEPTED | [Synthetic reviewed source receipt](synthetic.json) |'), encoding='utf-8')
+        result = synchronize(root, write=True)
+        self.assertEqual((result['completion_accepted'], result['completion_defined']), (1, 12))
+        self.assertEqual((result['extensions_defined'], sum(result['counts'].values())), (13, 143))
+        self.assertIn('1/12 accepted', (root / 'README.md').read_text(encoding='utf-8'))
+
+    def test_completion_story_waits_only_for_the_stories_it_names(self):
+        root = self.fixture()
+        synchronize(root, write=True)
+        queue = (root / 'docs/EXECUTION_QUEUE.md').read_text(encoding='utf-8')
+        self.assertRegex(queue, r'\| UI2-002 \|.*\| BLOCKED_DEPENDENCY: UI2-001 \|')
+        self.assertRegex(queue, r'\| FIN2-005 \|.*\| BLOCKED_DEPENDENCY: FIN2-004 \|')
+        self.assertRegex(queue, r'\| FIN2-001 \|.*\| READY_FOR_SCOPED_INSPECTION \|')
+
+    def test_unknown_completion_story_dependency_is_rejected(self):
+        root = self.fixture()
+        path = root / 'docs/ALFRED_2_0_REQUIREMENTS.md'
+        path.write_text(path.read_text(encoding='utf-8').replace('| UI2-002 | Activity-based navigation; entries only for features that exist | UI2-001 |',
+                                                                 '| UI2-002 | Activity-based navigation; entries only for features that exist | UI2-099 |'), encoding='utf-8')
+        with self.assertRaises(ValueError):
+            synchronize(root, write=True)

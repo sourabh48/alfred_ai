@@ -19,6 +19,8 @@ IMPLEMENTED_NOT_ACCEPTED: 9 | PARTIALLY_IMPLEMENTED: 15 | BLOCKED_APPROVAL: 0 | 
 PR/CI: master `3dc51ff` CI_PASSED (run 43307042381: Linux, four Windows backend shards, native, three Selenium shards). PR #16/#18/#19 closed by the owner 2026-10-27; PR #20/#21/#22 merged; no open PR. Master ruleset blocks deletion and force push since 2026-11-12 (RUNTIME-12). Pages rebuilds from master:/docs on every push.
 
 Extensions: **0/13 accepted**; separate source-bound story ledger.
+
+2.0 completion stories: **0/12 accepted**; all must be accepted before ALFRED 3.0 starts.
 <!-- END STATUS DASHBOARD -->
 
 [Current task and exact resume](docs/EXECUTION_STATE.md) ·

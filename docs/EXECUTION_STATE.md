@@ -1,5 +1,21 @@
 # ALFRED execution state
 
+## ALFRED 3.0 prompt revision 3 — 2026-11-26
+- Documentation only; not pushed. Branch `work/alfred3-prompt-2026-11-26`, worktree `F:/ALFRED_DEV/alfred3-prompt-1126`,
+  on `origin/master` `2fab7b9`. Brings `ALFRED_3_0_PROMPT.md` and `ALFRED_3_0_RESEARCH.md` over from
+  `work/alfred3-research-2026-11-18` (`6ff9720`, kept) and updates them for the 2026-11-19..26 owner decisions:
+  offline-first retired, Gemini, the brain and fine-tune, sign-in and keys, Telegram, skills, A2A, analytics, Google
+  sync, Amadeus, DigiLocker, and OpenJarvis ideas already adopted at `86f75ef`.
+- 3.0 still waits for the 2.0 gates (owner 2026-11-18). No code; baseline and extension counts unchanged by this work.
+- 2026-11-26/27 additions: DigiLocker Consumer only, with where each document lands (prompt §5.15); smart display,
+  widgets, wake word, Home Assistant lights and plugs, and photo frame (prompt §5.17, phase 6c, scenarios 12–13;
+  research §3c; open decisions 7–9 need the owner).
+- 2026-12-02 revision 4: merged the owner's earlier Codex programme. Its 2.0 work is now twelve completion stories:
+  UI2-001..006 and FIN2-001..006, in `ALFRED_2_0_REQUIREMENTS.md` (a third ledger, outside the 143 and the 13). The
+  owner chose that these are accepted before 3.0 starts. 3.0 gains L3-DECIDE, L3-KNOW and L3-PUBLISH, making 65
+  features, and scenarios 18–20. The owner kept the `AGENTS.md` auto-run rules and kept sensitive data on the PC even
+  with consent. Counts unchanged by this work.
+
 ## Backup and Gemini (owner 2026-11-27, "Finish this too")
 - OPENAI-02 live on d4f61fb: Gemini (your key) answered a public question with `gemini-3.5-flash-lite` (default; enforced by the modelVersion check); AI Studio free tier 15 RPM / 250K TPM / 500 RPD, 28-day peaks 13 / 12.03K / 84. COMPLETE_VERIFIED, 101/143.
 - RUNTIME-08 / SYNC-09 wait on the owner: no backup key yet and R2 not connected (Settings > Backup key). R2 needs a Cloudflare R2 subscription checkout (free monthly allowance, then usage billing); the data folder is 3.37 GB (artifacts 2.98), and the nightly job keeps only as many archives as fit the free 10 GB. After the owner connects R2 and makes the key: Back up now, save the locked copy to R2, then restore into a new empty folder with scripts/cloud_backup.py download and scripts/release_recovery.py.
