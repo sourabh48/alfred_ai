@@ -50,6 +50,9 @@ function renderLoanSummary(payload) {
 
     document.getElementById("loanDebtRatio").textContent = Alfred.formatPercent(behavior.debt_service_ratio);
 
+    const owed = summary.manual_loans.filter(item => item.counts_toward_liabilities);
+    const paying = summary.manual_loans.filter(item => item.counts_toward_recurring_emi);
+    const leftOut = Number(summary.unconfirmed_loan_count || 0) ? [`${Number(summary.unconfirmed_loan_count)} estimated loan(s) awaiting your review are left out.`] : [];
     const cards = [
         {
             kicker: "Active Loans",
@@ -62,11 +65,13 @@ function renderLoanSummary(payload) {
             caption: pendingForeclosureBalance
                 ? `${Alfred.formatCurrency(pendingForeclosureBalance)} is pending foreclosure verification and still counted in liabilities.`
                 : "Saved balances, or repayment estimates where no balance is entered.",
+            calc: [...owed.map(item => `${Alfred.escapeHtml(item.lender || "Loan")}: ${Alfred.formatCurrency(item.estimated_balance)}`), `Total: ${Alfred.formatCurrency(summary.manual_total_outstanding)}`, ...leftOut],
         },
         {
             kicker: "Planned EMI",
             value: Alfred.formatCurrency(summary.manual_total_emi),
             caption: "Sum of configured monthly EMI commitments.",
+            calc: [...paying.map(item => `${Alfred.escapeHtml(item.lender || "Loan")}: ${Alfred.formatCurrency(item.emi)} a month`), `Total: ${Alfred.formatCurrency(summary.manual_total_emi)} a month`, ...leftOut],
         },
         {
             kicker: "Repayments found in statements",
@@ -103,6 +108,7 @@ function renderLoanSummary(payload) {
             <p class="metric-kicker">${card.kicker}</p>
             <h2 class="metric-value">${card.value}</h2>
             <p class="metric-caption">${card.caption}</p>
+            ${Alfred.calcDetails(card.calc)}
         </article>
     `).join(""));
 

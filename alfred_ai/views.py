@@ -21,6 +21,7 @@ from django.urls import reverse
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_http_methods
 
+from alfred_ai.services.currency import money_text
 from apps.career.forms import CareerOpportunityOutcomeForm
 from apps.career.models import CareerProfile
 from apps.career.services import build_employment_income_signals
@@ -198,10 +199,10 @@ def _briefing(user, glance, attention):
     now = timezone.localtime()
     part = "morning" if now.hour < 12 else "afternoon" if now.hour < 17 else "evening"
     lines = [f"Good {part}{', ' + user.first_name if user.first_name else ''}."]
-    lines += [f"{tile['label']}: ₹{tile['amount']:,.2f}." for tile in glance if tile["amount"] is not None]
+    lines += [f"{tile['label']}: {money_text(tile['amount'])}." for tile in glance if tile["amount"] is not None]
     if attention:
         lines.append(f"{len(attention)} thing{'s' if len(attention) > 1 else ''} need{'' if len(attention) > 1 else 's'} your attention.")
-        lines += [f"You have spent ₹{item['spent']:,.2f} of ₹{item['limit']:,.2f}: {item['text']}." if item.get("spent") is not None
+        lines += [f"You have spent {money_text(item['spent'])} of {money_text(item['limit'])}: {item['text']}." if item.get("spent") is not None
                   else item["text"] for item in attention]
     trip = (TravelPlan.objects.filter(user=user, start_date__gte=now.date()).exclude(status__in=("completed", "cancelled"))
             .order_by("start_date").first())
@@ -246,7 +247,7 @@ def _attention_items(user, sources):
         change = sum(item.current_value - item.value_before_nav for item in revalued)
         latest = max(item.nav_date for item in revalued)
         items.append(dict(tone="info", text=(f"{len(revalued)} fund{'s' if len(revalued) > 1 else ''} revalued from AMFI prices of "
-                          f"{latest:%d %b}: {'up' if change >= 0 else 'down'} ₹{abs(change):,.2f} since the last update."),
+                          f"{latest:%d %b}: {'up' if change >= 0 else 'down'} {money_text(abs(change))} since the last update."),
                           action="Open investments", url="/investments/"))
     vehicles = bike_service_intelligence.risk_snapshot(user).get("summary", {})
     for key, tone, words in (("expired_documents", "danger", "expired"), ("expiring_documents", "warning", "expiring soon")):

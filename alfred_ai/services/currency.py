@@ -1,7 +1,7 @@
 """How rupee amounts are written. Recognising one never converts it to another currency."""
 import hashlib
 import re
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 
 from django.db import models
 
@@ -46,6 +46,18 @@ def rupee_text(value):
     """Whole rupees in Indian digit grouping, as the pages write them: 2,32,000."""
     whole = round(value)
     return ("-" if whole < 0 else "") + "₹" + re.sub(r"(\d)(?=(\d\d)*\d{3}$)", r"\1,", str(abs(whole)))
+
+
+SYMBOLS = {"INR": "₹", "USD": "$", "EUR": "€", "GBP": "£"}
+
+
+def money_text(value, code=None):
+    """UI2-004: the one money format, identical to Alfred.formatCurrency in the browser: -₹12,34,567.89, $1,000.00."""
+    cents = Decimal(str(value)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    whole, paise = f"{abs(cents):.2f}".split(".")
+    grouped = re.sub(r"(\d)(?=(\d\d)*\d{3}$)", r"\1,", whole)
+    prefix = SYMBOLS.get(code or RUPEE, f"{code} ")
+    return f"{'-' if cents < 0 else ''}{prefix}{grouped}.{paise}"
 
 
 def rupee_amount(amount, code):

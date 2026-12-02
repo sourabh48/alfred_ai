@@ -17,6 +17,7 @@ from django.db.models import Q
 from django.utils import timezone
 from django.utils.crypto import constant_time_compare, salted_hmac
 
+from alfred_ai.services.currency import money_text
 from apps.budgets.models import SavingsGoal
 from apps.budgets.money import budget_money
 from apps.budgets.serializers import SavingsGoalSerializer
@@ -94,11 +95,11 @@ def _target_date(text, today):
 
 
 def _rupees(value):
-    return f"₹{value:,.2f}"
+    return money_text(value)
 
 
 def _money(value, currency):
-    return _rupees(value) if currency in (None, "", "INR") else f"{currency} {value:,.2f}"
+    return money_text(value, currency)
 
 
 def propose(user, text, today=None):

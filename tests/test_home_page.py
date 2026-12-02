@@ -69,7 +69,7 @@ class HomePageTests(TestCase):
         self.assertContains(response, "over this month&#x27;s budget")
         # The spoken briefing reads the same figures and notices the page shows.
         briefing = response.context["briefing"]
-        self.assertIn("Money in your bank accounts: ₹150,000.00.", briefing)
+        self.assertIn("Money in your bank accounts: ₹1,50,000.00.", briefing)
         self.assertIn("You have spent ₹12,000.50 of ₹10,000.00: over this month's budget.", briefing)
         self.assertContains(response, 'id="homeBriefingText"')
         self.assertEqual([list(model.objects.values()) for model in (BankAccount, Expense, Budget)], before)

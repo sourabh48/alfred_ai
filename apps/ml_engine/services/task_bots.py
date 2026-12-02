@@ -39,7 +39,8 @@ class BotUnavailable(ActionError):
 
 def _amount(value, currency):
     # A record that never stored a currency is a legacy rupee amount (the in_rupee_totals convention every page uses).
-    return f"₹{value:,.2f}" if currency in ("INR", None, "") else f"{currency} {value:,.2f}"
+    from alfred_ai.services.currency import money_text
+    return money_text(value, currency)
 
 
 def _item(key, title, detail, url, action=None):

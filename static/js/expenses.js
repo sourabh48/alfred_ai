@@ -456,8 +456,10 @@ function renderBalanceSheet(balanceSheet) {
     const cards = [
         { key: "assets", label: "What you own", value: balanceSheet.total_assets || 0, tone: "success", meta: "Bank balances and investments you track" },
         { key: "liabilities", label: "What you owe", value: balanceSheet.total_liabilities || 0, tone: "danger", meta: "Loans and card balances still to pay" },
-        { key: "net-worth", label: "Net worth", value: balanceSheet.net_worth || 0, tone: (balanceSheet.net_worth || 0) >= 0 ? "primary" : "warning", meta: "What you own minus what you owe" },
-        { key: "ratio", label: "Owned per ₹1 owed", value: `₹${Number(balanceSheet.asset_liability_ratio || 0).toFixed(2)}`, tone: "secondary", raw: true, meta: "Above ₹1 means you own more than you owe" },
+        { key: "net-worth", label: "Net worth", value: balanceSheet.net_worth || 0, tone: (balanceSheet.net_worth || 0) >= 0 ? "primary" : "warning", meta: "What you own minus what you owe",
+          calc: [`What you own ${formatCurrency(balanceSheet.total_assets || 0)} − what you owe ${formatCurrency(balanceSheet.total_liabilities || 0)} = ${formatCurrency(balanceSheet.net_worth || 0)}`, "Each side is itemised under Assets and Liabilities below."] },
+        { key: "ratio", label: "Owned per ₹1 owed", value: `₹${Number(balanceSheet.asset_liability_ratio || 0).toFixed(2)}`, tone: "secondary", raw: true, meta: "Above ₹1 means you own more than you owe",
+          calc: Number(balanceSheet.total_liabilities || 0) > 0 ? [`What you own ${formatCurrency(balanceSheet.total_assets || 0)} ÷ what you owe ${formatCurrency(balanceSheet.total_liabilities)} = ${escapeHtml(Number(balanceSheet.asset_liability_ratio || 0).toFixed(2))}`] : ["Nothing owed is recorded, so there is no ratio to work out."] },
     ];
 
     ensureBalanceSheetCards(cardsTarget, cards);
@@ -475,6 +477,7 @@ function renderBalanceSheet(balanceSheet) {
         }
         Alfred.setTextIfChanged(valueNode, card.raw ? String(card.value) : formatCurrency(card.value));
         Alfred.setTextIfChanged(metaNode, card.meta);
+        Alfred.setHTMLIfChanged(cardNode.querySelector('[data-role="calc"]'), Alfred.calcDetails(card.calc));
     });
 
     const assets = balanceSheet.assets || [];
@@ -542,6 +545,7 @@ function ensureBalanceSheetCards(target, cards) {
                     <small class="text-uppercase text-${card.tone} fw-semibold" data-role="label">${escapeHtml(card.label)}</small>
                     <h4 class="fw-bold mt-2 mb-1" data-role="value">${card.raw ? escapeHtml(card.value) : formatCurrency(card.value)}</h4>
                     <div class="text-muted small" data-role="meta"></div>
+                    <div data-role="calc"></div>
                 </div>
             </div>
         </div>
@@ -918,14 +922,6 @@ function classificationTone(value) {
 
 function badge(text, toneClass) {
     return `<span class="badge rounded-pill bg-${toneClass}">${escapeHtml(text)}</span>`;
-}
-
-function formatCurrency(value, currency) {
-    return new Intl.NumberFormat("en-IN", {
-        style: "currency",
-        currency: currency || "INR",
-        maximumFractionDigits: 2,
-    }).format(Number(value || 0));
 }
 
 function formatDate(value) {

@@ -228,7 +228,7 @@ class AssistantActionTests(TestCase):
         with patch("django.utils.timezone.localdate", return_value=TODAY):
             response = self.client.post("/api/ai/actions/propose/", {"text": "add a savings goal Car of 2,00,000.25 by June 2027"}, content_type="application/json")
         proposal = response.json()["proposal"]
-        self.assertIn("₹200,000.25", proposal["summary"])
+        self.assertIn("₹2,00,000.25", proposal["summary"])
         self.assertFalse(SavingsGoal.objects.exists())
         unconfirmed = self.client.post("/api/ai/actions/confirm/", {"action": proposal["action"], "fields": proposal["fields"]}, content_type="application/json")
         self.assertEqual(unconfirmed.status_code, 400)

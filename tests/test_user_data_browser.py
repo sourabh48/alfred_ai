@@ -2129,7 +2129,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         ask('add a savings goal <b>Synthetic</b> bike of 1.5 lakh by March 2027')
         self.wait.until(lambda _: 'Nothing is saved until you press Confirm' in self.text('intelligenceFeedback'))
         card = '#intelligenceAnswers [data-action-proposal]:last-child'
-        self.assertIn('₹150,000.00', self.browser.find_element(self.By.CSS_SELECTOR, card).text)
+        self.assertIn('₹1,50,000.00', self.browser.find_element(self.By.CSS_SELECTOR, card).text)
         self.assertFalse(self.browser.find_elements(self.By.CSS_SELECTOR, card+' b'))
         self.assertIn('This proposal expires at', self.browser.find_element(self.By.CSS_SELECTOR, card).text)
         self.assertIn('Checked again when you confirm: No savings goal named', self.browser.find_element(self.By.CSS_SELECTOR, card).text)
@@ -7157,7 +7157,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.wait.until(lambda _: 'Within your limits' in self.text('investmentValueItems'))
         Investment.objects.filter(pk=holding.pk).update(current_value='850.50')
         self.browser.refresh(); self.wait.until(lambda _: 'Below your limit' in self.text('investmentValueItems'))
-        self.assertIn('INR 850.50',self.text('investmentValueItems'))
+        self.assertIn('₹850.50',self.text('investmentValueItems'))
         self.assertFalse(self.browser.execute_script('return Boolean(window.valueLeak)'))
         self.browser.execute_script("document.getElementById('investmentValueAlerts').scrollIntoView({behavior:'instant',block:'start'})")
         self.capture('investment-value-alerts-desktop')
@@ -8311,6 +8311,51 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
             self.assertEqual(axe, [], theme)
             self.assertEqual(self.browser.execute_script(CONTRAST_AUDIT, sections)['failures'], [], theme)
             self.capture(f'ui2-home-{theme}')
+
+    def test_ui2_finance_pages_share_one_money_format_show_their_working_and_pass_accessibility(self):
+        """UI2-004: the browser and the server write money identically; Expenses, Loans, Budgets and Investments show the
+        canonical figures with a keyboard-openable working; both themes pass axe and the contrast audit. Synthetic data only."""
+        from selenium.webdriver.common.keys import Keys
+        from alfred_ai.services.currency import money_text
+        from apps.expenses.services.financial_intelligence import resolve_canonical_financial_baseline
+        self.login()
+        cases = [['1234567.891', 'INR'], ['-500', None], ['0.005', 'INR'], ['1000000', 'USD'], ['-0.001', 'INR'], ['99.5', 'GBP'], ['12.3', 'EUR']]
+        self.assertEqual(self.browser.execute_script("return arguments[0].map(([v,c])=>Alfred.formatCurrency(v,c||undefined))", cases),
+                         [money_text(value, code) for value, code in cases])
+        base = resolve_canonical_financial_baseline(self.scenario['user'], fresh=True)
+        exact = base['decimal_amounts']
+        read = ("const [box,label]=arguments;const c=[...document.getElementById(box).children].find(e=>e.textContent.includes(label));"
+                "if(!c)return null;const d=c.querySelector('details.metric-calc');"
+                "return {value:(c.querySelector('.metric-value,[data-role=value]')||{}).textContent?.trim(),calc:d?d.textContent.replace(/\\s+/g,' ').trim():null}")
+        pages = [
+            ('/expenses/', 'balanceSheetCards', 'Net worth', money_text(exact['net_worth']),
+             [money_text(exact['total_assets']), money_text(exact['total_liabilities'])]),
+            ('/loans/', 'loanSummaryCards', 'Planned EMI', money_text(base['recurring_emi_burden']), ['Demo Lender: ₹10,000.00 a month']),
+            ('/budgets/', 'budgetSummaryCards', 'Housing + Loan EMIs', money_text(base['fixed_obligations']), None),
+            ('/investments/', 'investmentSummaryCards', 'Unrealized Gain', '₹10,000.00', ['Latest value ₹1,10,000.00', 'invested ₹1,00,000.00']),
+        ]
+        for path, box, label, value, working in pages:
+            with self.subTest(page=path):
+                self.browser.get(self.live_server_url + path)
+                self.wait.until(lambda _: (self.browser.execute_script(read, box, label) or {}).get('value'))
+                card = self.browser.execute_script(read, box, label)
+                self.assertEqual(card['value'], value)
+                for part in working or []:
+                    self.assertIn(part, card['calc'])
+                summary = self.browser.find_element(self.By.CSS_SELECTOR, f'#{box} details.metric-calc summary')
+                self.browser.execute_script('arguments[0].focus()', summary)
+                summary.send_keys(Keys.ENTER)
+                self.assertTrue(self.browser.execute_script('return arguments[0].parentElement.open', summary))
+                self.browser.execute_script("document.querySelectorAll('#'+arguments[0]+' details.metric-calc').forEach(d=>{d.open=true})", box)  # audit every working, not only the first
+                self.browser.execute_script((Path(__file__).resolve().parents[1]/'artifacts/tools/package/axe.min.js').read_text(encoding='utf-8'))
+                for theme in ('light', 'dark'):
+                    self.browser.execute_script('document.documentElement.dataset.theme=arguments[0]', theme)
+                    self.wait.until(lambda _: self.browser.execute_script("return document.getAnimations().filter(a=>a.effect.getTiming().iterations!==Infinity).every(a=>['finished','idle'].includes(a.playState))"))
+                    axe = self.browser.execute_async_script(
+                        "const [ids,done]=arguments;axe.run({include:ids.map(id=>['#'+id])},{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa']}}).then(r=>done(r.violations));", [box])
+                    self.assertEqual(axe, [], (path, theme))
+                    self.assertEqual(self.browser.execute_script(CONTRAST_AUDIT, [box])['failures'], [], (path, theme))
+                    self.capture(f'ui2-finance{path.strip("/")}-{theme}')
 
     def test_ui2_navigation_works_from_the_keyboard_on_desktop_and_phone(self):
         """UI2-002: Tab reaches every sidebar entry in order, Enter opens the folded group and follows a link, and on a

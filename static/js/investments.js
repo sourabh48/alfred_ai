@@ -78,7 +78,7 @@ function initInvestmentValueAlerts() {
     const list=document.getElementById('investmentValueItems'), save=form.querySelector('button[type="submit"]');
     const words={below:'Below your limit', above:'Above your limit', inside:'Within your limits', unknown:'Not checked'};
     let data=null, pending=false;
-    const money=(amount,currency)=>amount===null ? 'none' : `${currency} ${Number(amount).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2})}`;
+    const money=(amount,currency)=>amount===null ? 'none' : Alfred.formatCurrency(amount,currency);
     function render(next) {
         data=next;
         const chosen=holding.value;
@@ -172,7 +172,8 @@ function renderInvestmentSummary(data) {
     const analysis = data.analysis || {};
     const cards = [
         { title: "Invested", value: Alfred.formatCurrency(summary.total_invested || 0), copy: "Capital deployed so far" },
-        { title: "Unrealized Gain / Loss", value: Alfred.formatCurrency(summary.gain_loss || 0), copy: "Latest recorded value minus amount invested; excludes withdrawals and realized gains" },
+        { title: "Unrealized Gain / Loss", value: Alfred.formatCurrency(summary.gain_loss || 0), copy: "Latest recorded value minus amount invested; excludes withdrawals and realized gains",
+          calc: [`Latest value ${Alfred.formatCurrency(summary.total_value || 0)} − invested ${Alfred.formatCurrency(summary.total_invested || 0)} = ${Alfred.formatCurrency(summary.gain_loss || 0)}`] },
         { title: "Monthly SIP", value: Alfred.formatCurrency(summary.monthly_sip || 0), copy: "Recurring monthly contribution" },
         { title: "Risk / Diversification", value: `${analysis.risk_level || summary.risk || "No data"}`, copy: `${Alfred.formatNumber(analysis.diversification_score || 0)} diversification score` },
         ...(summary.other_currencies || []).map(group => ({
@@ -192,6 +193,7 @@ function renderInvestmentSummary(data) {
             <p class="metric-kicker">${card.title}</p>
             <h2 class="metric-value">${card.value}</h2>
             <p class="metric-caption">${card.copy}</p>
+            ${Alfred.calcDetails(card.calc)}
         </article>
     `).join(""));
 }

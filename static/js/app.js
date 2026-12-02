@@ -327,12 +327,19 @@ function fetchJSON(url, options = {}) {
         });
 }
 
+const CURRENCY_SYMBOLS = { INR: "₹", USD: "$", EUR: "€", GBP: "£" };
+
+// UI2-004: the one money format, identical to alfred_ai.services.currency.money_text: -₹12,34,567.89, $1,000.00.
 function formatCurrency(value, currency = "INR") {
-    return new Intl.NumberFormat("en-IN", {
-        style: "currency",
-        currency: currency || "INR",
-        maximumFractionDigits: 2,
-    }).format(Number(value || 0));
+    const amount = Number(value || 0);
+    const digits = new Intl.NumberFormat("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Math.abs(amount));
+    const code = currency || "INR";
+    return `${amount < 0 && digits !== "0.00" ? "-" : ""}${CURRENCY_SYMBOLS[code] ?? `${code} `}${digits}`;
+}
+
+// UI2-004: how a headline figure is worked out, closed until asked for. Each line is already-escaped HTML.
+function calcDetails(lines) {
+    return lines && lines.length ? `<details class="metric-calc"><summary>How this is worked out</summary><ul>${lines.map(line => `<li>${line}</li>`).join("")}</ul></details>` : "";
 }
 
 // Display only: a converted figure from the server, in the viewer's locale. Records keep their own currency.
@@ -1231,6 +1238,7 @@ window.Alfred = {
     fetchJSON,
     uploadJSON,
     formatCurrency,
+    calcDetails,
     formatApproximate,
     approximateNote,
     showHomeCurrency,

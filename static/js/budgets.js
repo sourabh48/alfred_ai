@@ -54,9 +54,11 @@ function renderBudgetHero(summary, plan) {
 function renderBudgetSummary(summary, affordability) {
     const cards = [
         { title: "Flexible Budget", value: planMoney(summary.total_budget), copy: budgetCurrency === "INR" ? summary.month : `${summary.month} | ${budgetCurrency} plan, ${budgetCurrency} spending only` },
-        { title: "Living Spend", value: planMoney(summary.total_spent), copy: summary.percent_used == null ? "No positive budget for utilization" : `${Alfred.formatPercent(summary.percent_used)} of flexible budget used` },
+        { title: "Living Spend", value: planMoney(summary.total_spent), copy: summary.percent_used == null ? "No positive budget for utilization" : `${Alfred.formatPercent(summary.percent_used)} of flexible budget used`,
+          calc: summary.percent_used == null ? [] : [`${planMoney(summary.total_spent)} spent ÷ ${planMoney(summary.total_budget)} flexible budget = ${Alfred.formatPercent(summary.percent_used)}`] },
         { title: "Housing + Loan EMIs", value: Alfred.formatCurrency(summary.fixed_obligations), copy: "Reserved separately from flexible spending" },
-        { title: "Daily budget guide", value: affordability.safe_daily_spend == null ? "Unavailable" : Alfred.formatCurrency(affordability.safe_daily_spend), copy: `${affordability.days_remaining || 0} days left, including today` },
+        { title: "Daily budget guide", value: affordability.safe_daily_spend == null ? "Unavailable" : Alfred.formatCurrency(affordability.safe_daily_spend), copy: `${affordability.days_remaining || 0} days left, including today`,
+          calc: affordability.safe_daily_spend == null ? [] : [`${Alfred.formatCurrency(affordability.remaining_budget)} of this month's budget left ÷ ${Number(affordability.days_remaining || 0)} days = ${Alfred.formatCurrency(affordability.safe_daily_spend)} a day`, ...(Number(affordability.remaining_budget) < 0 ? ["The budget is already used up, so the guide shows ₹0.00 rather than a negative amount."] : [])] },
     ];
 
     Alfred.setHTML(document.getElementById("budgetSummaryCards"), cards.map(card => `
@@ -64,6 +66,7 @@ function renderBudgetSummary(summary, affordability) {
             <p class="metric-kicker">${card.title}</p>
             <h2 class="metric-value">${card.value}</h2>
             <p class="metric-caption">${card.copy}</p>
+            ${Alfred.calcDetails(card.calc)}
         </article>
     `).join(""));
 }
