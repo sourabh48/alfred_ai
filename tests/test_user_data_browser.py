@@ -6495,7 +6495,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.wait.until(lambda _: self.browser.find_element(self.By.CSS_SELECTOR, '#intelligenceForm button[type="submit"]').is_enabled())
         query=self.browser.find_element(self.By.ID,'intelligenceQuery'); query.send_keys('Explain this record',Keys.CONTROL,Keys.ENTER)
         self.wait.until(lambda _: entered.is_set() and self.browser.find_element(self.By.ID,'intelligenceStop').is_displayed())
-        self.assertIn('Reading and validating local sources',self.text('intelligenceAnswers'))
+        self.assertIn('Using Financial record (read only, your records only). Reading and validating local sources',self.text('intelligenceAnswers'))  # UI2-005 tool activity
         self.assertNotIn('12.34',self.text('intelligenceAnswers'))
         self.assertNotIn('999999',self.text('intelligenceAnswers'))
         self.browser.find_element(self.By.ID,'intelligenceStop').send_keys(Keys.ENTER)

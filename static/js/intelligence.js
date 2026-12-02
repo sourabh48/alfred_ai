@@ -649,9 +649,12 @@ document.addEventListener("DOMContentLoaded", () => {
         const partial = document.createElement('article'); partial.className = 'conversation-message mt-3';
         partial.dataset.status = 'generating'; partial.setAttribute('aria-live','off');
         const label = document.createElement('span'); label.className = 'conversation-label';
+        // UI2-005: say which read-only tool is working while the answer is buffered.
+        const tool = registeredTools.find(item => item.scope === payload.scope);
         label.textContent = payload.scope === 'general'
             ? 'Unverified local preview - still generating. Figures and sources are buffered.'
-            : 'Reading and validating local sources. The answer stays buffered until checks complete.';
+            : `${tool ? `Using ${tool.title} (read only, your records only). ` : ''}Reading and validating local sources. The answer stays buffered until checks complete.`;
+        label.dataset.toolActivity = tool?.name || '';
         const text = document.createElement('p'); partial.append(label,text); answers.append(partial); empty.hidden = true;
         let reader, timedOut = false, received = 0, buffer = '', preview = '';
         // Inactivity limit, not a total one: the server sends a heartbeat every 0.2 s and enforces the owner's own
