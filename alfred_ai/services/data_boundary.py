@@ -31,7 +31,10 @@ def report(user) -> list[dict]:
         ("GitHub sign-in", "github" in sign_in, "Your GitHub account's name and email when you sign in."),
         ("Microsoft sign-in", "microsoft" in sign_in, "Your Microsoft account's name and email when you sign in."),
         ("Google Calendar and Tasks", google_sync.status(user)["connected"], "Reads your events and tasks; no money records."),
-        ("Google Maps Platform", _key(user, "TRAVEL_GOOGLE_MAPS_API_KEY"), "Places, routes, weather and air quality for the trips you plan."),
+        ("Google Maps Platform", _key(user, "TRAVEL_GOOGLE_MAPS_API_KEY"), "Places, routes, weather and air quality for the trips you plan, and your Profile city for the weather on Home."),
+        # Asked only when the person opens or presses them, so never a standing connection: shown Off.
+        ("Google News headlines", False, "Only when you open Weather and news on Home: a request for top stories, nothing about you."),
+        ("GitHub update check", False, "Only when you check for updates: a request for ALFRED's latest release, nothing about you."),
         ("SerpApi (Google Flights)", _key(user, "TRAVEL_SERPAPI_API_KEY"), "Airports, dates and traveller counts of flight searches."),
         ("Skyscanner", _key(user, "TRAVEL_SKYSCANNER_API_KEY"), "Airports, dates and traveller counts of flight searches."),
         ("Amadeus Travel Builder", _key(user, "TRAVEL_AMADEUS_API_KEY"), "Airports, dates and traveller counts of flight searches."),

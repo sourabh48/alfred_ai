@@ -14,3 +14,13 @@ class DailyDigestAPI(APIView):
 
     def get(self, request):
         return Response({"weather": daily_digest.weather(request.user), "news": daily_digest.news()})
+
+
+@method_decorator(never_cache, name="dispatch")
+class UpdateCheckAPI(APIView):
+    """ASSIST2-016: read only; the answer is cached for six hours and nothing is downloaded or installed."""
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        from alfred_ai.services import update_check
+        return Response(update_check.check())

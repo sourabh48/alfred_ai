@@ -8834,6 +8834,31 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
             self.assertEqual(axe, [], theme)
         self.capture('assist2-home-weather-news')
 
+    def test_assist2_update_check_says_a_newer_release_exists_and_installs_nothing(self):
+        """ASSIST2-016: Diagnostics asks GitHub on a click and links the release page; nothing is downloaded."""
+        from django.core.cache import cache
+        from alfred_ai.services import update_check
+        from tests.test_update_check import BUILD, github
+        cache.delete('alfred:update-check')
+        self.enterContext(patch.object(update_check, 'current_commit', return_value=BUILD))
+        request = self.enterContext(patch('alfred_ai.services.public_http.request', side_effect=github('ahead')))
+        self.login(); self.browser.get(self.live_server_url+'/settings/diagnostics/')
+        self.wait.until(lambda _: self.browser.find_elements(self.By.ID, 'updateCheckButton'))
+        request.assert_not_called()
+        self.memory_click('#updateCheckButton')
+        self.wait.until(lambda _: 'A newer release, v2.0.0' in self.text('updateCheckStatus'))
+        link = self.browser.find_element(self.By.CSS_SELECTOR, '#updateCheckStatus a')
+        self.assertEqual(link.get_attribute('href'), 'https://github.com/sourabh48/alfred_ai/releases/tag/v2.0.0')
+        self.assertIn('does not download or install', self.text('updateCheckStatus'))
+        self.assertTrue(all('/releases/latest' in c.args[1] or '/compare/' in c.args[1] for c in request.call_args_list))
+        self.browser.execute_script((Path(__file__).resolve().parents[1]/'artifacts/tools/package/axe.min.js').read_text(encoding='utf-8'))
+        for theme in ('light', 'dark'):
+            self.browser.execute_script('document.documentElement.dataset.theme=arguments[0]', theme)
+            axe = self.browser.execute_async_script(
+                "const done=arguments[0];axe.run({include:[['#updateCheck']]},{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa']}}).then(r=>done(r.violations));")
+            self.assertEqual(axe, [], theme)
+        self.capture('assist2-update-check')
+
     def test_assist2_chat_reminder_is_saved_on_confirm_listed_and_removed(self):
         """ASSIST2-010: a reminder asked for in chat is a reviewed card; Confirm saves it and the list removes it."""
         from unittest.mock import Mock
