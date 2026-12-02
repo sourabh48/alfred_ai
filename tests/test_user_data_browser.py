@@ -8914,6 +8914,47 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.assertTrue(local.reason.call_args.args[0]['query'].endswith(document.extracted_text))
         self.capture('assist2-translate-document-excerpt')
 
+    def test_assist2_hands_free_good_morning_reads_todays_briefing_without_asking_the_model(self):
+        """ASSIST2-014: saying "Good morning" with hands-free on speaks Home's briefing, then listens again."""
+        from unittest.mock import Mock
+        from apps.ml_engine.services import speech
+        from tests.test_persistent_memory import SyntheticEmbeddings
+        from tests.test_speech import wav_bytes
+        root = Path(self.enterContext(TemporaryDirectory(prefix='alfred-ui-morning-synthetic-')))
+        self.enterContext(override_settings(ALFRED_MEMORY_DIR=str(root/'vault'), ALFRED_MEMORY_MOCK_REASONING=False))
+        self.enterContext(patch('apps.ml_engine.services.persistent_memory.OllamaEmbeddings', return_value=SyntheticEmbeddings()))
+        local = Mock(); local.reason.side_effect = AssertionError('Good morning must not reach the model')
+        self.enterContext(patch('apps.ml_engine.services.hybrid_intelligence.OllamaReasoner', return_value=local))
+        self.enterContext(patch('apps.ml_engine.api.views.OllamaReasoner', return_value=local))
+        self.enterContext(patch.object(speech, 'status', return_value={'listen': True, 'speak': True}))
+        self.enterContext(patch.object(speech, 'transcribe', return_value='Good morning, Alfred.'))
+        spoken = self.enterContext(patch.object(speech, 'speak', return_value=wav_bytes(0.2)))
+        self.login(); self.browser.get(self.live_server_url+'/ai/insights/')
+        self.wait.until(lambda _: self.browser.find_element(self.By.ID, 'intelligenceMic').is_displayed())
+        self.browser.execute_script("""
+            window.__played = 0; window.__calls = 0; const start = AudioBufferSourceNode.prototype.start;
+            AudioBufferSourceNode.prototype.start = function (...args) { window.__played += 1; return start.apply(this, args); };
+            navigator.mediaDevices.getUserMedia = async () => {
+                window.__calls += 1;
+                const context = new AudioContext(), tone = context.createOscillator(), out = context.createMediaStreamDestination();
+                tone.connect(out); tone.start(); if (window.__calls === 1) tone.stop(context.currentTime + 0.6);
+                return out.stream;
+            };""")
+        self.memory_click('#intelligenceHandsFree')
+        self.memory_click('#intelligenceMic')
+        self.wait.until(lambda _: self.browser.execute_script('return window.__played') == 1)
+        said = spoken.call_args.args[0]
+        self.assertTrue(said.startswith('Good '), said)  # the same words Home's "Read my briefing" speaks
+        self.assertEqual(self.browser.find_element(self.By.ID, 'intelligenceFeedback').get_attribute('data-briefing'), said)
+        self.assertEqual(self.browser.find_element(self.By.ID, 'intelligenceQuery').get_attribute('value'), '')
+        mic = lambda: self.browser.find_element(self.By.ID, 'intelligenceMic')
+        self.wait.until(lambda _: self.browser.execute_script('return window.__calls') == 2 and mic().get_attribute('aria-pressed') == 'true')
+        self.memory_click('#intelligenceHandsFree')
+        self.memory_click('#intelligenceMic')
+        local.reason.assert_not_called()
+        self.assertEqual(self.text('intelligenceAnswers'), '')
+        self.capture('assist2-good-morning-briefing')
+
     def test_assist2_chat_reminder_is_saved_on_confirm_listed_and_removed(self):
         """ASSIST2-010: a reminder asked for in chat is a reviewed card; Confirm saves it and the list removes it."""
         from unittest.mock import Mock

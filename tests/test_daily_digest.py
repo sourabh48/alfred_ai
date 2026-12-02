@@ -57,3 +57,18 @@ class DailyDigestTests(TestCase):
         self.weather.assert_not_called()
         self.client.logout()
         self.assertIn(self.client.get(URL).status_code, (401, 403))
+
+
+class BriefingTextTests(TestCase):
+    """ASSIST2-014: hands-free "Good morning" gets the exact words Home's Read my briefing speaks; read only."""
+
+    def test_the_briefing_text_matches_home_and_is_owner_only(self):
+        from alfred_ai.views import _home_context
+        user = get_user_model().objects.create_user("synthetic-morning", first_name="Asha")
+        self.client.force_login(user)
+        with patch("alfred_ai.services.public_http.request", side_effect=AssertionError("no outside call")):
+            text = self.client.get("/api/ai/briefing/").json()["text"]
+        self.assertRegex(text, r"^Good (morning|afternoon|evening), Asha\.")
+        self.assertEqual(text, _home_context(user)["briefing"])
+        self.client.logout()
+        self.assertIn(self.client.get("/api/ai/briefing/").status_code, (401, 403))

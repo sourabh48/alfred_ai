@@ -631,6 +631,10 @@ document.addEventListener("DOMContentLoaded", () => {
                 if (stage === "listening") feedback.textContent = handsFree.checked ? "Listening. Ask your question; ALFRED asks it when you pause." : "Listening. Pause or press Stop listening when you finish.";
                 else { idle(); mic.disabled = true; feedback.textContent = "Turning your speech into text on this PC."; }
             });
+            // ASSIST2-014: a hands-free "Good morning" (or afternoon/evening) reads today's briefing instead of asking the model.
+            if (text && handsFree.checked && /^\s*(?:hi |hello |ok )?(?:alfred,? )?good (?:morning|afternoon|evening)\b[\s,.!]*(?:alfred)?[\s.!]*$/i.test(text)) {
+                readBriefing(); return;  // not awaited: like a hands-free question, it goes on after this listen has closed
+            }
             if (text && !query.readOnly) query.value = [query.value.trim(), text].filter(Boolean).join(" ");
             if (text && handsFree.checked) form.requestSubmit();
             else feedback.textContent = text ? "Check the text, then press Ask ALFRED. Nothing has been asked yet."
@@ -640,6 +644,14 @@ document.addEventListener("DOMContentLoaded", () => {
             feedback.textContent = error.name === "NotAllowedError" ? "Microphone access was not allowed."
                 : error instanceof DOMException ? "The microphone could not start." : error.message;
         } finally { idle(); mic.disabled = false; }
+    }
+    async function readBriefing() {
+        let text;
+        try { text = (await Alfred.fetchJSON("/api/ai/briefing/")).text; }
+        catch (error) { feedback.textContent = error.message; return; }
+        feedback.textContent = speech.speak ? "Reading today's briefing aloud. Nothing was asked of the AI." : `Today's briefing: ${text}`;
+        feedback.dataset.briefing = text;
+        await converse(text);  // speaks it (when a voice is installed), then listens again while hands-free stays on
     }
     mic.addEventListener("click", () => { AlfredVoice.stopSpeaking(); listenOnce(); });
     AlfredVoice.status().then(state => {

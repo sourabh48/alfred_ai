@@ -24,3 +24,13 @@ class UpdateCheckAPI(APIView):
     def get(self, request):
         from alfred_ai.services import update_check
         return Response(update_check.check())
+
+
+@method_decorator(never_cache, name="dispatch")
+class BriefingAPI(APIView):
+    """ASSIST2-014: the words Home's "Read my briefing" speaks, for hands-free "Good morning". Read only."""
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        from alfred_ai.views import _home_context
+        return Response({"text": _home_context(request.user)["briefing"]})
