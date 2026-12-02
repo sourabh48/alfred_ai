@@ -283,8 +283,8 @@ unless the owner makes them one. Sensitive data stays on this PC; nothing here s
 | ASSIST2-016 | Update check: says when a newer ALFRED release exists; installs nothing | Release metadata | Read-only check; no download or install |
 | ASSIST2-017 | Local translation of documents and answers with the local model | Local model, documents | Stays on this PC; cited source text kept |
 | ASSIST2-018 | WhatsApp channel like Telegram via the official WhatsApp Business Cloud API: questions, answers, briefing; own keys; free replies only | `telegram_bot.py` | Official API only; own linked number; off by default; no paid template without price approval; tunnel is an owner decision |
-| ASSIST2-019 | Gmail inbox summary and triage, read-only, local processing | Google sign-in, incremental consent | `gmail.readonly` asked on first use; disconnect revokes; never sent to Gemini |
-| ASSIST2-020 | Outlook / Microsoft 365 mail and calendar, read-only | Microsoft sign-in, incremental consent | `Mail.Read`, `Calendars.Read` asked on first use; disconnect revokes; local only |
+| ASSIST2-019 | Gmail inbox summary and triage, processed locally; organizing too (owner 2026-12-02: labels, archive, read/unread, star, move to Trash) | Google sign-in, incremental consent | `gmail.readonly` on first use, `gmail.modify` only when organizing is turned on; changes proposed in batches the owner approves, or by rules the owner creates, switches on, pauses or deletes (never invented); every change logged with undo for the last batch; never permanent delete, empty Trash or send; never sent to Gemini |
+| ASSIST2-020 | Outlook / Microsoft 365 mail and calendar; mail organizing as in ASSIST2-019 | Microsoft sign-in, incremental consent | `Mail.Read`, `Calendars.Read` on first use, `Mail.ReadWrite` only when organizing is turned on; same batch, rule, log, undo and no-permanent-delete rules; disconnect revokes; local only |
 | ASSIST2-021 | Google Contacts and document import from Google Drive, read-only | Google sign-in, document import | `contacts.readonly`, Drive read scope asked on first use; files imported locally |
 
 ## Original baseline intent index

@@ -85,3 +85,23 @@ class AssistantActionCancelAPI(APIView):
             return Response(cancel(request.user, request.data["proposal_id"]))
         except (ActionError, DatabaseError) as error:
             return _failure(error)
+
+
+@method_decorator(never_cache, name="dispatch")
+class ChatRemindersAPI(APIView):
+    """ASSIST2-010: GET lists the owner's chat reminders and watches; POST removes one."""
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        from ..services.chat_reminders import listing
+        return Response(listing(request.user))
+
+    def post(self, request):
+        from ..services.chat_reminders import ReminderError, remove
+        data = request.data if isinstance(request.data, dict) else {}
+        if set(data) != {"action", "id", "revision"} or data["action"] != "remove":
+            return Response({"detail": "Choose a reminder to remove."}, status=400)
+        try:
+            return Response(remove(request.user, data["id"], data["revision"]))
+        except ReminderError as error:
+            return Response({"detail": str(error)}, status=409 if "changed" in str(error) else 400)

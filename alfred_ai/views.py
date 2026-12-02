@@ -189,7 +189,7 @@ def _home_plan(user):
         goals.append(dict(name=goal.name, percent=progress["percent"], status=progress["status"], target_date=goal.target_date,
                           saved=task_bots._amount(goal.saved_amount, goal.currency), target=task_bots._amount(goal.target_amount, goal.currency),
                           monthly=progress["monthly_needed"] and task_bots._amount(progress["monthly_needed"], goal.currency)))
-    reminders = task_bots.paperwork(user, today) + task_bots.travel_prep(user, today) + task_bots.career_follow_ups(user, today)
+    reminders = task_bots.chat_reminders(user, today) + task_bots.paperwork(user, today) + task_bots.travel_prep(user, today) + task_bots.career_follow_ups(user, today)
     return {"coming_up": task_bots.bills_due(user, today, days=30), "goals": goals, "reminders": reminders[:6]}
 
 

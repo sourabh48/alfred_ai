@@ -471,7 +471,19 @@ def value_alerts(user, today):
     return items
 
 
+def chat_reminders(user, today):
+    from .chat_reminders import due_items
+    return due_items(user, today)
+
+
+def market_watches(user, today):
+    from .chat_reminders import watch_items
+    return watch_items(user, today)
+
+
 BOTS = {
+    "chat_reminders": ("Your reminders", 1, chat_reminders, "Reminders you asked for in chat, on their day."),
+    "market_watches": ("Index watches", 1, market_watches, "NIFTY 50 or Sensex levels you asked to hear about once; Yahoo daily close."),
     "research_watch": ("Stock research", 1, research_watch, "Refresh up to three recent stock searches daily; never trade."),
     "research_desk": ("Research desk", 1, research_desk, "New or changed buy, keep or sell calls from the daily research; never trades."),
     "money_review": ("Weekly money review", 7, money_review, "Last 7 days of spending against the week before."),
@@ -646,7 +658,7 @@ def dismiss(user, identity):
 # Daily bots that read only this PC's records refresh every hour, so a new spend or statement shows up the same
 # day; an unchanged review keeps its fingerprint and is reused, never duplicated. Bots that go online (AMFI, stock
 # research, ECB rates) stay once a day, and the weekly bots stay weekly.
-NETWORK_BOTS = {"fund_review", "research_watch", "fx_rates"}
+NETWORK_BOTS = {"fund_review", "research_watch", "fx_rates", "market_watches"}
 
 
 @transaction.atomic

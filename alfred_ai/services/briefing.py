@@ -10,6 +10,7 @@ import logging
 PARTS = (  # (heading, task bot); the daily review comes first and the bots' own items that repeat it are left out
     ("Review", "daily_review"),
     ("Due this week", "bills_due"),
+    ("Reminder", "chat_reminders"),
     ("Value alert", "value_alerts"),
     ("Career", "career_follow_ups"),
     ("Trip", "travel_prep"),

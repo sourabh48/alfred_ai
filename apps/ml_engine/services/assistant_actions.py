@@ -35,7 +35,9 @@ CREATE = re.compile(
 UPDATE = re.compile(
     r"^(?:please\s+)?(?:update|set)\s+(?:my\s+|the\s+)?[\"']?(?P<name>.+?)[\"']?\s+(?:goal\s+)?(?:saved|savings|progress|saved\s+amount)\s+to\s+"
     + AMOUNT.format("saved") + r"\s*[.!]?$", re.I)
-ACTIONS = ("create_savings_goal", "update_savings_goal")
+GOAL_ACTIONS = ("create_savings_goal", "update_savings_goal")
+REMINDER_ACTIONS = ("add_reminder", "add_watch", "set_value_alert")  # ASSIST2-010
+ACTIONS = GOAL_ACTIONS + REMINDER_ACTIONS
 PROPOSAL_TTL = timedelta(minutes=10)
 SCOPE = "assistant_action"
 
@@ -134,7 +136,11 @@ def propose(user, text, today=None):
                 "revision": _revision(goal),
                 "summary": f"Set saved so far for \"{goal.name}\" from {_money(goal.saved_amount, goal.currency)} to {_money(saved, goal.currency)}.",
                 "depends_on": [f"\"{goal.name}\" as last saved {timezone.localtime(goal.updated_at):%d %b %Y %H:%M}"]}
-    return None
+    from .chat_reminders import ReminderError, propose as reminder
+    try:
+        return reminder(user, text, today)
+    except ReminderError as error:
+        raise ActionError(str(error)) from None
 
 
 def _same_name(user, name):
@@ -164,8 +170,8 @@ def prepare(user, text, today=None):
     proposal = propose(user, text, today)
     if proposal is None:
         return None
-    serializer = _serializer(user, proposal["action"], proposal["fields"])
-    if serializer.instance and _revision(serializer.instance) != proposal["revision"]:
+    serializer = _serializer(user, proposal["action"], proposal["fields"]) if proposal["action"] in GOAL_ACTIONS else None
+    if serializer and serializer.instance and _revision(serializer.instance) != proposal["revision"]:
         raise ActionConflict("The goal changed while preparing this review. Make a new request.")
     now = timezone.now()
     if _records(user).filter(created_at__gt=now-PROPOSAL_TTL, event_type="assistant_action_pending").count() >= 20:
@@ -173,7 +179,7 @@ def prepare(user, text, today=None):
     identity = uuid4().hex
     expires = now + PROPOSAL_TTL
     operational_logging_service.log(user=user, module="assistant", category="api", scope=SCOPE,
-        event_type="assistant_action_pending", message="Savings-goal action awaiting owner confirmation.",
+        event_type="assistant_action_pending", message="Assistant action awaiting owner confirmation.",
         payload=dict(proposal_id=identity, action=proposal["action"], state="pending", expires_at=expires.isoformat(),
                      revision=proposal.get("revision"), binding=_digest([user.pk, identity, proposal["action"], proposal["fields"]])))
     return {**proposal, "proposal_id": identity, "expires_at": expires.isoformat()}
@@ -189,6 +195,8 @@ def _identity(identity):
 
 
 def _receipt(payload, replay=False):
+    if "receipt" in payload:  # ASSIST2-010 reminders and watches
+        return {**payload["receipt"], "already_applied": replay}
     return dict(message="Savings goal saved. Open Budgets to see it.", url="/budgets/",
                 goal_id=payload["goal_id"], already_applied=replay)
 
@@ -215,6 +223,16 @@ def confirm(user, identity, action, fields):
         raise ActionConflict("This proposal was cancelled. Make a new request.")
     if timezone.now() >= datetime.fromisoformat(payload["expires_at"]):
         raise ActionConflict("This proposal expired. Make a new request.")
+    if action in REMINDER_ACTIONS:
+        from .chat_reminders import ReminderError, apply
+        try:
+            receipt = apply(user, action, fields, timezone.localdate())
+        except ReminderError as error:
+            raise ActionError(str(error)) from None
+        payload.update(state="confirmed", receipt=receipt, confirmed_at=timezone.now().isoformat())
+        record.payload, record.event_type, record.message = payload, "assistant_action_confirmed", "Owner-confirmed reminder or watch saved once."
+        record.save(update_fields=["payload", "event_type", "message"])
+        return _receipt(payload)
     serializer = _serializer(user, action, fields)
     if serializer.instance and _revision(serializer.instance) != payload["revision"]:
         raise ActionConflict("The goal changed after this review. Make a new request.")

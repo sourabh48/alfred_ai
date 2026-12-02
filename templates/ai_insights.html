@@ -161,6 +161,13 @@
     </details>
 </section>
 
+<details class="surface-card mb-4 home-more" id="chatReminders">
+<summary class="page-section-title">Reminders and watches</summary>
+<p class="page-section-copy mt-2">Ask in the chat, for example "remind me to pay rent every month on the 5th" or "tell me if Nifty falls below 22000". Each one is saved only after you confirm it, and stays on this PC.</p>
+<p id="chatRemindersStatus" class="small" role="status" aria-live="polite">Loading…</p>
+<ul id="chatRemindersList" class="home-attention-list"></ul>
+</details>
+
 <details class="surface-card mb-4 home-more">
 <summary class="page-section-title">Spending insights from your records</summary>
 <p class="page-section-copy mt-2">Patterns ALFRED sees in your recorded activity. Review the evidence before acting.</p>
@@ -237,5 +244,6 @@
 <script src="/static/js/ai_insights.js?v=2.1.2"></script>
 <script src="/static/js/answer_markdown.js?v=2"></script>
 <script src="/static/js/voice.js?v=2"></script>
-<script src="/static/js/intelligence.js?v=58"></script>
+<script src="/static/js/intelligence.js?v=59"></script>
+<script src="/static/js/chat_reminders.js?v=1"></script>
 {% endblock %}

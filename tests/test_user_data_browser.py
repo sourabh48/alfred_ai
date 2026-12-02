@@ -8715,6 +8715,36 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.wait.until(lambda _: 'Paid in full' in self.text('creditCardList'))
         self.assertEqual(self.text('creditCardFlags'), '')
 
+    def test_assist2_chat_reminder_is_saved_on_confirm_listed_and_removed(self):
+        """ASSIST2-010: a reminder asked for in chat is a reviewed card; Confirm saves it and the list removes it."""
+        from unittest.mock import Mock
+        from tests.test_persistent_memory import SyntheticEmbeddings
+        root = Path(self.enterContext(TemporaryDirectory(prefix='alfred-ui-reminder-synthetic-')))
+        self.enterContext(override_settings(ALFRED_MEMORY_DIR=str(root/'vault'), ALFRED_MEMORY_MOCK_REASONING=False))
+        self.enterContext(patch('apps.ml_engine.services.persistent_memory.OllamaEmbeddings', return_value=SyntheticEmbeddings()))
+        local = Mock(); local.reason.side_effect = AssertionError('A reminder request must not reach the model')
+        self.enterContext(patch('apps.ml_engine.services.hybrid_intelligence.OllamaReasoner', return_value=local))
+        self.enterContext(patch('apps.ml_engine.api.views.OllamaReasoner', return_value=local))
+        self.login(); self.browser.get(self.live_server_url+'/ai/insights/')
+        self.wait.until(lambda _: 'Ollama available' in self.text('intelligenceLocalStatus')
+                        and self.browser.find_element(self.By.CSS_SELECTOR, '#intelligenceForm button[type=submit]').is_enabled())
+        field = self.browser.find_element(self.By.ID, 'intelligenceQuery'); field.clear()
+        field.send_keys('remind me to pay Synthetic rent every month on the 5th')
+        self.memory_click('#intelligenceForm button[type="submit"]')
+        card = '#intelligenceAnswers [data-action-proposal]:last-child'
+        self.wait.until(lambda _: 'every month on day 5' in self.browser.find_element(self.By.CSS_SELECTOR, card).text)
+        self.memory_click(card+' .btn-primary')
+        self.wait.until(lambda _: 'See your reminders' in self.browser.find_element(self.By.CSS_SELECTOR, card).text)
+        self.memory_click(card+' a[href$="#chatReminders"]')  # same page: only the hash changes
+        self.wait.until(lambda _: 'pay Synthetic rent' in self.text('chatRemindersList'))
+        self.assertIn('Every month on day 5', self.text('chatRemindersList'))
+        self.browser.refresh()
+        self.wait.until(lambda _: 'pay Synthetic rent' in self.text('chatRemindersList'))
+        self.capture('assist2-chat-reminders')
+        self.memory_click('#chatRemindersList button')
+        self.wait.until(lambda _: 'None yet.' in self.text('chatRemindersStatus'))
+        local.reason.assert_not_called()
+
     def test_assist2_research_across_records_reads_step_by_step_page_only_and_cites(self):
         """ASSIST2-005: the research choice reads the owner's own records one step at a time, keeps the answer
         page-only and shows the sources it read."""

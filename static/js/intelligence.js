@@ -583,7 +583,7 @@ document.addEventListener("DOMContentLoaded", () => {
                     const {proposal_id, action, fields} = result.proposal;
                     const saved = await Alfred.fetchJSON("/api/ai/actions/confirm/", {method:"POST", body:JSON.stringify({proposal_id, action, fields, confirmed:true})});
                     finish(saved.message);
-                    const link = document.createElement("a"); link.href = saved.url; link.textContent = "Open Budgets"; status.append(" ", link);
+                    const link = document.createElement("a"); link.href = saved.url; link.textContent = saved.link_text || "Open Budgets"; status.append(" ", link);
                 } catch (error) { confirmButton.disabled = cancelButton.disabled = false; status.textContent = `${error.message} Retry this same card safely, or check Budgets.`; }
             });
             cancelButton.addEventListener("click", async () => {
