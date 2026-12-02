@@ -8743,6 +8743,41 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
             self.assertEqual(axe, [], theme)
         self.capture('assist2-photo-question')
 
+    def test_assist2_mcp_program_is_added_its_read_only_tool_runs_once_and_passes_axe(self):
+        """ASSIST2-012: the manager adds a local program; only its read-only tool is offered and runs for one question."""
+        import sys
+        from unittest.mock import Mock
+        root = Path(self.enterContext(TemporaryDirectory(prefix='alfred-ui-mcp-synthetic-')))
+        self.enterContext(patch.dict(os.environ, {'ALFRED_DATA_DIR': str(root)}))
+        local = Mock(model='synthetic-model'); local.reason.return_value = 'Clear in Pune [mcp-synthetic_weather].'
+        self.enterContext(patch('apps.ml_engine.services.hybrid_intelligence.OllamaReasoner', return_value=local))
+        owner = self.scenario['user']; owner.is_superuser = True; owner.save(update_fields=['is_superuser'])
+        self.login(); self.browser.get(self.live_server_url+'/ai/insights/')
+        self.memory_click('#mcpTools summary')
+        self.wait.until(lambda _: 'No programs added' in self.text('mcpStatus'))
+        self.browser.find_element(self.By.ID, 'mcpName').send_keys('Synthetic weather')
+        self.browser.find_element(self.By.ID, 'mcpCommand').send_keys(sys.executable)
+        self.browser.find_element(self.By.ID, 'mcpArgs').send_keys(str(Path(__file__).with_name('mcp_server_fixture.py')))
+        self.memory_click('#mcpAddForm button')
+        self.wait.until(lambda _: 'Use Synthetic weather' in self.text('mcpServers'))
+        self.memory_click('#mcpServers .btn-link')
+        self.wait.until(lambda _: '1 read-only tool' in self.text('mcpStatus'))
+        options = [o.get_attribute('value') for o in self.browser.find_elements(self.By.CSS_SELECTOR, '#mcpTool option')]
+        self.assertEqual(options, ['synthetic_weather'])
+        self.browser.find_element(self.By.ID, 'mcpField-city').send_keys('Pune')
+        self.browser.find_element(self.By.ID, 'mcpQuestion').send_keys('Is it raining?')
+        self.memory_click('#mcpAskForm button')
+        self.wait.until(lambda _: 'Clear in Pune' in self.text('mcpAnswer'))
+        self.assertIn('not checked by ALFRED', self.text('mcpAnswer'))
+        self.assertEqual(local.reason.call_count, 1)
+        self.browser.execute_script((Path(__file__).resolve().parents[1]/'artifacts/tools/package/axe.min.js').read_text(encoding='utf-8'))
+        for theme in ('light', 'dark'):
+            self.browser.execute_script('document.documentElement.dataset.theme=arguments[0]', theme)
+            axe = self.browser.execute_async_script(
+                "const done=arguments[0];axe.run({include:[['#mcpTools']]},{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa']}}).then(r=>done(r.violations));")
+            self.assertEqual(axe, [], theme)
+        self.capture('assist2-mcp-tools')
+
     def test_assist2_chat_reminder_is_saved_on_confirm_listed_and_removed(self):
         """ASSIST2-010: a reminder asked for in chat is a reviewed card; Confirm saves it and the list removes it."""
         from unittest.mock import Mock

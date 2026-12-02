@@ -1,6 +1,7 @@
 from django.urls import path
 from .assistant_actions import AssistantActionCancelAPI, AssistantActionConfirmAPI, AssistantActionProposeAPI, ChatRemindersAPI, TaskBotsAPI
 from .image_questions import ImageQuestionAPI
+from .mcp_tools import MCPServersAPI
 from .assistant_tools import AssistantToolCatalogAPI
 from .speech import SpeechSpeakAPI, SpeechStatusAPI, SpeechTranscribeAPI
 from .chat_stream import LocalChatStreamAPI
@@ -55,6 +56,7 @@ urlpatterns = [
     path("bots/", TaskBotsAPI.as_view()),
     path("reminders/", ChatRemindersAPI.as_view()),
     path("image-question/", ImageQuestionAPI.as_view()),
+    path("mcp-servers/", MCPServersAPI.as_view()),
     path("speech/status/", SpeechStatusAPI.as_view()),
     path("speech/transcribe/", SpeechTranscribeAPI.as_view()),
     path("speech/speak/", SpeechSpeakAPI.as_view()),

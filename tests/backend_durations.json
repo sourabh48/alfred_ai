@@ -214,6 +214,7 @@
  "tests.test_model_test_set": 8.0,
  "tests.test_chat_reminders": 6.0,
  "tests.test_image_questions": 2.0,
+ "tests.test_mcp_client": 27.0,
  "tests.test_loan_dummy_lenders": 3.0,
  "tests.test_investment_dummy_brokers": 3.0,
  "tests.test_exchange_rates": 3.0,

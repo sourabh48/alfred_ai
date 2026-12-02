@@ -102,7 +102,7 @@
         <details class="small mb-2" id="intelligenceToolsPanel">
             <summary>Available local read-only tools</summary>
             <ul id="intelligenceToolsList"><li>Loading tool permissions.</li></ul>
-            <p>These tools read only your records. They do not enable external MCP servers or automatic actions.</p>
+            <p>These tools read only your records. They do not enable external MCP servers or automatic actions. Extra tools from programs on this PC are further down the page.</p>
         </details>
         </div><div id="intelligenceDocumentField" class="d-none mb-2"><label for="intelligenceDocument" class="form-label">Verified evidence</label>
             <select id="intelligenceDocument" class="form-select" disabled required></select></div>
@@ -180,6 +180,33 @@
 </form>
 <p id="imageQuestionStatus" class="small mt-2" role="status" aria-live="polite"></p>
 <div id="imageQuestionAnswer"></div>
+</details>
+
+<details class="surface-card mb-4 home-more" id="mcpTools">
+<summary class="page-section-title">Extra tools from programs on this PC (MCP)</summary>
+<p class="page-section-copy mt-2">Only the person who manages ALFRED can add these. A tool runs only when you pick it for one question, only tools the program marks read-only are offered, and the program gets none of ALFRED's keys. Its answer is read by the local AI. A program you add can read files on this PC, so add only programs you trust.</p>
+<p id="mcpStatus" class="small" role="status" aria-live="polite"></p>
+<div id="mcpManage" hidden>
+<ul id="mcpServers" class="home-attention-list"></ul>
+<form id="mcpAddForm" class="mb-3">
+    <label class="form-label" for="mcpName">Name</label>
+    <input class="form-control mb-2" id="mcpName" maxlength="60" required>
+    <label class="form-label" for="mcpCommand">Full path of the program</label>
+    <input class="form-control mb-2" id="mcpCommand" required placeholder="C:\Tools\weather-mcp.exe">
+    <label class="form-label" for="mcpArgs">Arguments, one per line (optional)</label>
+    <textarea class="form-control mb-2" id="mcpArgs" rows="2"></textarea>
+    <button class="btn btn-outline-primary btn-sm" type="submit">Add program</button>
+</form>
+<form id="mcpAskForm" hidden>
+    <label class="form-label" for="mcpTool">Tool</label>
+    <select class="form-select mb-2" id="mcpTool" required></select>
+    <div id="mcpFields"></div>
+    <label class="form-label" for="mcpQuestion">Question</label>
+    <input class="form-control mb-2" id="mcpQuestion" maxlength="1000" required>
+    <button class="btn btn-primary btn-sm" type="submit">Run this tool once and ask</button>
+</form>
+<div id="mcpAnswer"></div>
+</div>
 </details>
 
 <details class="surface-card mb-4 home-more">
@@ -261,4 +288,5 @@
 <script src="/static/js/intelligence.js?v=59"></script>
 <script src="/static/js/chat_reminders.js?v=1"></script>
 <script src="/static/js/image_question.js?v=1"></script>
+<script src="/static/js/mcp_tools.js?v=1"></script>
 {% endblock %}
