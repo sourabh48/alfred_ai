@@ -804,9 +804,9 @@ owns deterministic selection. Work happens on `master` only; there is no open in
 - **PR/CI:** master `3dc51ff` CI_PASSED (run 43307042381: Linux, four Windows backend shards, native, three Selenium shards). PR #16/#18/#19 closed by the owner 2026-10-27; PR #20/#21/#22 merged; no open PR. Master ruleset blocks deletion and force push since 2026-11-12 (RUNTIME-12). Pages rebuilds from master:/docs on every push.
 - **Current task:** Phase B worked through; next queue task is AI-17 (phase D). See EXECUTION_STATE for the resume point. Preserve 143 original IDs and 13 extensions separately.
 <!-- BEGIN STATUS DASHBOARD -->
-**Baseline: 110/143 (76.9%) verified.**
+**Baseline: 113/143 (79.0%) verified.**
 
-IMPLEMENTED_NOT_ACCEPTED: 12 | PARTIALLY_IMPLEMENTED: 15 | BLOCKED_APPROVAL: 0 | BLOCKED_EXTERNAL: 4 | NOT_IMPLEMENTED: 1 | COMPLETE_VERIFIED: 110 | OWNER_DESCOPED: 1
+IMPLEMENTED_NOT_ACCEPTED: 10 | PARTIALLY_IMPLEMENTED: 15 | BLOCKED_APPROVAL: 0 | BLOCKED_EXTERNAL: 3 | NOT_IMPLEMENTED: 1 | COMPLETE_VERIFIED: 113 | OWNER_DESCOPED: 1
 
 PR/CI: master `3dc51ff` CI_PASSED (run 43307042381: Linux, four Windows backend shards, native, three Selenium shards). PR #16/#18/#19 closed by the owner 2026-10-27; PR #20/#21/#22 merged; no open PR. Master ruleset blocks deletion and force push since 2026-11-12 (RUNTIME-12). Pages rebuilds from master:/docs on every push.
 
@@ -816,7 +816,7 @@ Extensions: **0/13 accepted**; separate source-bound story ledger.
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | FIN | 14 | 17 | 82.4 | 0 | 2 | 0 | 0 | 0 |
 | LOAN | 7 | 8 | 87.5 | 1 | 0 | 0 | 0 | 0 |
-| INV | 6 | 8 | 75.0 | 2 | 0 | 0 | 0 | 0 |
+| INV | 7 | 8 | 87.5 | 1 | 0 | 0 | 0 | 0 |
 | DOC | 8 | 9 | 88.9 | 0 | 1 | 0 | 0 | 0 |
 | AI | 14 | 18 | 77.8 | 2 | 2 | 0 | 0 | 0 |
 | CAREER | 7 | 8 | 87.5 | 0 | 1 | 0 | 0 | 0 |
@@ -824,8 +824,8 @@ Extensions: **0/13 accepted**; separate source-bound story ledger.
 | FAMILY | 7 | 7 | 100.0 | 0 | 0 | 0 | 0 | 0 |
 | BIKE | 4 | 6 | 66.7 | 0 | 2 | 0 | 0 | 0 |
 | COUNCIL | 0 | 5 | 0.0 | 2 | 3 | 0 | 0 | 0 |
-| OPENAI | 5 | 7 | 71.4 | 2 | 0 | 0 | 0 | 0 |
-| SYNC | 10 | 11 | 90.9 | 0 | 0 | 0 | 0 | 1 |
+| OPENAI | 6 | 7 | 85.7 | 1 | 0 | 0 | 0 | 0 |
+| SYNC | 11 | 11 | 100.0 | 0 | 0 | 0 | 0 | 0 |
 | RUNTIME | 13 | 16 | 81.2 | 2 | 1 | 0 | 0 | 0 |
 <!-- END STATUS DASHBOARD -->
 
@@ -1996,7 +1996,7 @@ For unchanged rows the dated code/test scope is retained from the completed audi
 
 ### INV-05 — AMFI/Yahoo market evidence and historical performance
 
-**IMPLEMENTED_NOT_ACCEPTED** · Investments · P2.
+**COMPLETE_VERIFIED** · Investments · P2.
 
 - 2026-11-26 (found in a live check of the owner's app: picks empty, 0 AMFI rows): AMFI added Plan and Option columns to both files and moved the history ISINs, and the two files now spell scheme names differently. The parser reads column positions from each file's header (older layouts still work), joins plan and option into the latest-file name, and matches latest to history by scheme code and ISIN. On the real 2026-11-26 files: 9505 latest rows, 940 Direct Growth candidates, 926 matched to history. Evidence: tests/test_investment_market_acceptance.py new-layout test. Not accepted: owner check of the picks after restart.
 - Source: [portfolio intelligence](../apps/investments/services/portfolio_intelligence.py), [verified intelligence](../apps/integrations/services/verified_intelligence.py), [investment API](../apps/investments/views.py), [models](../apps/investments/models.py), [URLs](../apps/investments/urls.py).
@@ -2006,6 +2006,7 @@ For unchanged rows the dated code/test scope is retained from the completed audi
 - Limitations/dependencies: Full capability/live terms/quota, real accounts and exchange-close correctness remain unaccepted. Seven-calendar-day bound is not an exchange calendar. No BETTER adapter, currency inference, FX or holding revaluation. Cross-domain risk/career defaults remain outside this scope.
 - Next: Obtain mandatory review and validate permitted integration; retain both bounded receipts. Do not repeat or promote completed synthetic scope into full capability acceptance.
 - Live check 2026-11-27: the AMFI half passed (fund NAV revaluation and AMFI price history in the background job). The Yahoo stock-close half was not checked live, so the status stays.
+- Live check 2026-11-27 (owner: "check all"): the Yahoo half: ALFRED's Yahoo chart fetcher returned the 27 Nov 2026 closes NIFTY 50 25,607.20, RELIANCE.NS 1,382.60 and TCS.NS 2,572.50 (INR, identity checked), each equal to Google Finance's figure the same evening. With the AMFI half accepted live earlier the same day, both sources are checked. Limits: Google Finance is a second vendor, not NSE's official file; Yahoo values arrive as binary floats (1382.5999755859375) and are shown rounded.
 
 ### INV-06 — Long-term investment planning
 
@@ -2476,10 +2477,11 @@ For unchanged rows the dated code/test scope is retained from the completed audi
 - Acceptance: PENDING; no normal existing-account visual acceptance performed by this audit. NOT_APPLICABLE for local logic; configured/live provider claims require separate evidence.
 - Limitations/dependencies: Atomic upper-bound reservations include failure costs; current-day price-review gate and strict usage validation. Existing owner/session controls; canonical data availability; acceptance plan.
 - Next: Reverify pricing/model caps before approved paid tests.
+- Checked 2026-11-27 (owner: "check all"): still open only for the USD cap, which needs a key with billing on; no billed key is approved.
 
 ### OPENAI-06 — Fallback, timeout, redacted diagnostics and UI
 
-**IMPLEMENTED_NOT_ACCEPTED** · Optional Gemini (OPENAI IDs kept) · P2.
+**COMPLETE_VERIFIED** · Optional Gemini (OPENAI IDs kept) · P2.
 
 - 2026-11-19 owner decision ("Drop OpenAI completely... Use gemini"): OpenAI is removed from ALFRED; this ID keeps its intent with Google Gemini and each person's own free key (aistudio.google.com/apikey) in Settings > Online services. `GeminiReasoner` posts to `generativelanguage.googleapis.com/v1beta/models/<ALFRED_GEMINI_MODEL>:generateContent` (default `gemini-3.5-flash-lite`, configurable in config/local.env; not checked against a live key) with no tools or grounding. A leftover OpenAI key is deleted when read and its consent does not carry over. Synthetic tests: `tests.test_memory_reasoning` 13 PASS, AI answer suites 166 PASS, 11 Chrome PASS. Earlier OpenAI evidence below no longer applies to the running code.
 - 2026-11-26 live (owner's app on 2fab7b9, during the OPENAI-05 cap check): Gemini refused by the daily limit, then Ask
@@ -2493,6 +2495,7 @@ For unchanged rows the dated code/test scope is retained from the completed audi
 - Acceptance: PENDING; no normal existing-account visual acceptance performed by this audit. NOT_APPLICABLE for local logic; configured/live provider claims require separate evidence.
 - Limitations/dependencies: Ollama-first, no uncontrolled automatic paid retries; UI availability is not billing authorization. Existing owner/session controls; canonical data availability; acceptance plan.
 - Next: Accept actual configured provider only under approval.
+- Live check 2026-11-27 (owner: "check all"): in an isolated runtime with a synthetic user, Ask ALFRED's Gemini-first path met two real failures from generativelanguage.googleapis.com: a call cut off by a 50 ms deadline (PublicHTTPError timeout at 0.05 s) and Google's own refusal of a synthetic key (api_error after 0.45 s). Both times the local model (qwen3.5:9b, 31-38 s) answered the question correctly, and the log held only "Gemini reply not used: PublicHTTPError" and an error id with SyncUnavailable: no question, key or reply. With the 2026-11-26 cap fallback in the owner's app, cap, timeout and refusal are all exercised live.
 
 ### OPENAI-07 — Real provider acceptance with the owner's free Gemini key
 
@@ -2519,7 +2522,7 @@ For unchanged rows the dated code/test scope is retained from the completed audi
 
 ### SYNC-02 — Non-AWS encrypted object adapter (AWS withdrawn)
 
-**BLOCKED_EXTERNAL** · Encrypted intelligence synchronization · P2.
+**COMPLETE_VERIFIED** · Encrypted intelligence synchronization · P2.
 
 - 2026-11-19 status review: Built; what remains is outside ALFRED: the owner creates the free Cloudflare R2 account, one bucket and a bucket-only token and puts them in the data folder's config/local.env (never in chat), then one live check. Same blocker as SYNC-10.
 - Source: [apps/ml_engine/services/memory_r2.py](../apps/ml_engine/services/memory_r2.py), [apps/ml_engine/services/memory_sync.py](../apps/ml_engine/services/memory_sync.py), [apps/ml_engine/services/memory_cloud.py](../apps/ml_engine/services/memory_cloud.py), [alfred_ai/native_tasks.py](../alfred_ai/native_tasks.py).
@@ -2530,6 +2533,7 @@ For unchanged rows the dated code/test scope is retained from the completed audi
 - Next: AWS is permanently withdrawn, not a deliverable. The Cloudflare R2 adapter was built 2026-11-06 (below); live use waits for the owner's free R2 bucket and bucket-scoped token in the data folder `config/local.env`, then one live sync check. (Corrected 2026-11-19: this line previously said the adapter was unimplemented.)
 - Owner decision 2026-11-06: cloud sync approved. Build an S3-compatible non-AWS adapter with client-side encryption; test against a synthetic local server only. Live use waits for a free-tier account and keys the owner creates and enters in `config/local.env` inside the app's data folder; no paid plan.
 - 2026-11-06 implementation: Cloudflare R2 provider `R2MemoryProvider` (S3 Signature V4, region `auto`, endpoint built only from the account id, conditional writes for immutable snapshots and the head compare-and-swap). Active only with `ALFRED_MEMORY_SYNC_PROVIDER=r2`, `ALFRED_MEMORY_CLOUD_AUTHORIZED=true` and a valid R2 profile; off by default. [tests/test_memory_r2.py](../tests/test_memory_r2.py) (6 tests, synthetic signed server): only ciphertext is stored, a second store restores, refusals and outages keep local data and leak no secret, head races conflict, pruning stays owner-scoped. Related suites 339 PASS locally. Not live-tested: no R2 account exists yet.
+- Live check 2026-11-27 (owner: "check all"): ALFRED's R2MemoryProvider against the owner's real bucket alfred-backup with the bucket-only token. (1) Adapter, random synthetic bytes under a synthetic owner prefix: publish, head and download (bytes identical), a stale publish refused by compare-and-swap, a second revision over R2's if-match head, the scoped snapshot listing, another owner's prefix refused. (2) The full MemorySynchronizer in an isolated runtime (synthetic user and memory): the stored object and head held no plaintext marker, and a second empty store with the protected key and checkpoint restored the memory from R2. Every test object was removed (prefix empty afterwards). The app's own memory sync stays off (ALFRED_MEMORY_SYNC_PROVIDER and ALFRED_MEMORY_CLOUD_AUTHORIZED unset); no private memory was sent.
 
 ### SYNC-03 — Startup/periodic/bounded shutdown sync
 
