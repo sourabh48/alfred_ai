@@ -408,3 +408,31 @@ class LoanDocumentEvidence(models.Model):
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=("document", "original_loan_id"), name="loan_source_record_once")]
+
+
+class CreditCardStatement(models.Model):
+    """FIN2-003: one card statement as the owner records it. The card is a Credit Card bank account; amounts are its currency.
+
+    Its balance already counts in liabilities through that account, so statements never join canonical totals.
+    """
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="card_statements")
+    card = models.ForeignKey("expenses.BankAccount", on_delete=models.CASCADE, related_name="card_statements")
+    statement_date = models.DateField()
+    due_date = models.DateField()
+    statement_balance = LoanMoneyField(max_digits=14, decimal_places=2)  # the total due
+    minimum_due = LoanMoneyField(max_digits=14, decimal_places=2)
+    unbilled_spend = LoanMoneyField(max_digits=14, decimal_places=2, null=True, blank=True)
+    apr = models.DecimalField(max_digits=6, decimal_places=2, null=True, blank=True)  # annual; null is not recorded
+    late_fee = LoanMoneyField(max_digits=14, decimal_places=2, null=True, blank=True)
+    interest_free_days = models.PositiveIntegerField(null=True, blank=True)
+    amount_paid = LoanMoneyField(max_digits=14, decimal_places=2, default=0)
+    paid_on = models.DateField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-statement_date", "-id"]
+        constraints = [models.UniqueConstraint(fields=["card", "statement_date"], name="loans_one_statement_per_card_date")]
+
+    def __str__(self):
+        return f"{self.user.username} | card {self.card_id} | {self.statement_date}"

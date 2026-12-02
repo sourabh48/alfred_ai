@@ -6,7 +6,7 @@ from django.utils import timezone
 from rest_framework import serializers
 
 from alfred_ai.services.currency import CURRENCY_CHOICES, currency_status
-from .models import Loan, LoanClosureDocument, LoanForeclosureSnapshot, LoanImportDocument
+from .models import CreditCardStatement, Loan, LoanClosureDocument, LoanForeclosureSnapshot, LoanImportDocument
 from .money import loan_money, loan_money_float
 from .diagnostics import import_message, public_allocation, public_payload, verification_message, reconciliation_message
 
@@ -358,3 +358,40 @@ class LoanImportDocumentSerializer(serializers.ModelSerializer):
                                else 'Extraction awaiting owner review; no financial posting.')
         data["extracted_payload"] = public_payload(instance.extracted_payload)
         return data
+
+
+class CreditCardStatementSerializer(serializers.ModelSerializer):
+    """FIN2-003: a card statement on one of the owner's own Credit Card accounts; amounts in that card's currency."""
+    money = dict(max_digits=14, decimal_places=2, coerce_to_string=False, rounding=ROUND_HALF_UP, min_value=0)
+    statement_balance = serializers.DecimalField(**money)
+    minimum_due = serializers.DecimalField(**money)
+    unbilled_spend = serializers.DecimalField(**money, required=False, allow_null=True)
+    late_fee = serializers.DecimalField(**money, required=False, allow_null=True)
+    amount_paid = serializers.DecimalField(**money, required=False)
+    apr = serializers.DecimalField(max_digits=6, decimal_places=2, coerce_to_string=False, rounding=ROUND_HALF_UP, min_value=0, max_value=100,
+                                   required=False, allow_null=True)
+    interest_free_days = serializers.IntegerField(min_value=0, max_value=120, required=False, allow_null=True)
+    currency = serializers.CharField(source="card.currency", read_only=True)
+
+    class Meta:
+        model = CreditCardStatement
+        fields = ("id", "card", "currency", "statement_date", "due_date", "statement_balance", "minimum_due", "unbilled_spend", "apr", "late_fee",
+                  "interest_free_days", "amount_paid", "paid_on", "created_at", "updated_at")
+        read_only_fields = ("created_at", "updated_at")
+
+    def validate_card(self, card):
+        user = getattr(self.context.get("request"), "user", None)
+        if not user or card.user_id != user.pk or card.account_type != "credit":
+            raise serializers.ValidationError("Choose one of your own Credit Card accounts.")
+        return card
+
+    def validate(self, attrs):
+        get = lambda name: attrs.get(name, getattr(self.instance, name, None))
+        if get("minimum_due") is not None and get("statement_balance") is not None and get("minimum_due") > get("statement_balance"):
+            raise serializers.ValidationError({"minimum_due": "The minimum due cannot be more than the total due."})
+        if get("due_date") and get("statement_date") and get("due_date") < get("statement_date"):
+            raise serializers.ValidationError({"due_date": "The due date comes after the statement date."})
+        card, day = get("card"), get("statement_date")
+        if card and day and CreditCardStatement.objects.filter(card=card, statement_date=day).exclude(pk=getattr(self.instance, "pk", None)).exists():
+            raise serializers.ValidationError({"statement_date": "This card already has a statement on that date."})
+        return attrs

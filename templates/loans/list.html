@@ -140,6 +140,38 @@
     <div id="loanScenarioResult" class="mt-3" aria-live="polite"></div>
 </section>
 
+<section class="surface-card mb-4" id="creditCardSection" aria-labelledby="creditCardTitle">
+    <h2 id="creditCardTitle" class="page-section-title mb-1">Credit cards</h2>
+    <p class="page-section-copy mb-3">Each card is a Credit Card account under Bank accounts. Record its latest statement to see what is due, what not paying in full would cost, and whether a balance transfer helps. Paying the minimum is not paying in full.</p>
+    <div id="creditCardFlags" aria-live="polite"></div>
+    <div id="creditCardList" class="mb-3"></div>
+    <details class="mb-3" id="creditCardStatementPanel"><summary>Record a statement</summary>
+    <form id="creditCardStatementForm" class="row g-3 align-items-end mt-1">
+        <div class="col-md-4"><label class="form-label" for="cardStatementCard">Card</label><select class="form-select" id="cardStatementCard" name="card" required></select></div>
+        <div class="col-md-4"><label class="form-label" for="cardStatementDate">Statement date</label><input class="form-control" id="cardStatementDate" name="statement_date" type="date" required></div>
+        <div class="col-md-4"><label class="form-label" for="cardDueDate">Due date</label><input class="form-control" id="cardDueDate" name="due_date" type="date" required></div>
+        <div class="col-md-3"><label class="form-label" for="cardTotalDue">Total due</label><input class="form-control" id="cardTotalDue" name="statement_balance" type="number" min="0" step="0.01" required></div>
+        <div class="col-md-3"><label class="form-label" for="cardMinimumDue">Minimum due</label><input class="form-control" id="cardMinimumDue" name="minimum_due" type="number" min="0" step="0.01" required></div>
+        <div class="col-md-3"><label class="form-label" for="cardPaid">Paid so far</label><input class="form-control" id="cardPaid" name="amount_paid" type="number" min="0" step="0.01" value="0"></div>
+        <div class="col-md-3"><label class="form-label" for="cardUnbilled">Unbilled spend</label><input class="form-control" id="cardUnbilled" name="unbilled_spend" type="number" min="0" step="0.01"></div>
+        <div class="col-md-3"><label class="form-label" for="cardApr">Interest rate % a year (APR)</label><input class="form-control" id="cardApr" name="apr" type="number" min="0" max="100" step="0.01"></div>
+        <div class="col-md-3"><label class="form-label" for="cardLateFee">Late fee</label><input class="form-control" id="cardLateFee" name="late_fee" type="number" min="0" step="0.01"></div>
+        <div class="col-md-3"><label class="form-label" for="cardFreeDays">Interest-free days</label><input class="form-control" id="cardFreeDays" name="interest_free_days" type="number" min="0" max="120" step="1"></div>
+        <div class="col-md-3"><button class="btn btn-primary w-100" type="submit">Save statement</button></div>
+    </form></details>
+    <details id="creditCardTransferPanel"><summary>Compare a balance transfer</summary>
+    <form id="creditCardTransferForm" class="row g-3 align-items-end mt-1" data-live-refresh-hold="true">
+        <div class="col-md-4"><label class="form-label" for="cardTransferStatement">Card balance</label><select class="form-select" id="cardTransferStatement" required></select></div>
+        <div class="col-md-2"><label class="form-label" for="cardTransferPayment">Monthly payment</label><input class="form-control" id="cardTransferPayment" type="number" min="0" step="0.01" required></div>
+        <div class="col-md-2"><label class="form-label" for="cardTransferFee">Transfer fee %</label><input class="form-control" id="cardTransferFee" type="number" min="0" max="10" step="0.01" value="0"></div>
+        <div class="col-md-2"><label class="form-label" for="cardTransferRate">Offer rate % a year</label><input class="form-control" id="cardTransferRate" type="number" min="0" max="60" step="0.01" value="0"></div>
+        <div class="col-md-2"><label class="form-label" for="cardTransferMonths">Offer months</label><input class="form-control" id="cardTransferMonths" type="number" min="0" max="60" step="1" value="0"></div>
+        <div class="col-md-2"><button class="btn btn-primary w-100" type="submit">Compare</button></div>
+    </form>
+    <div id="creditCardTransferResult" class="mt-3" aria-live="polite"></div></details>
+    <div id="creditCardFeedback" class="d-none alert mt-3" role="status" aria-live="polite"></div>
+</section>
+
 <section class="row g-4 mb-4">
     <div class="col-xl-7">
         <div class="surface-card h-100">
@@ -403,5 +435,5 @@
 {% endblock %}
 
 {% block extra_js %}
-<script src="/static/js/loans.js?v=2.18.0"></script>
+<script src="/static/js/loans.js?v=2.19.0"></script>
 {% endblock %}

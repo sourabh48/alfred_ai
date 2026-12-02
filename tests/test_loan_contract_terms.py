@@ -71,7 +71,7 @@ class LoanContractTermsApiTests(TestCase):
 
 
 class ContractTermsMigrationTests(TransactionTestCase):
-    """loans 0018 and budgets 0005: forward keeps every existing value and records nothing; reverse refuses to drop recorded data."""
+    """loans 0018 and 0019 and budgets 0005: forward keeps every existing value and records nothing; reverse refuses to drop recorded data."""
 
     def test_forward_keeps_every_value_and_reverse_refuses_to_erase(self):
         leaves = MigrationExecutor(connection).loader.graph.leaf_nodes()
@@ -102,7 +102,7 @@ class ContractTermsMigrationTests(TransactionTestCase):
                 self.assertEqual({key: row.pop(key) for key in new_columns},
                                  {"apr": None, "rate_type": "", "processing_fee": None, "insurance_charges": None, "prepayment_restrictions": "",
                                   "lock_in_months": None, "terms_source": ""})
-                self.assertEqual(after["budgets_declareditem"], [])
+                self.assertEqual((after["budgets_declareditem"], after["loans_creditcardstatement"]), ([], []))
                 for table, rows in before.items():
                     if table != "django_migrations":
                         self.assertEqual(table_digest(rows), table_digest(after[table]), table)
@@ -119,6 +119,11 @@ class ContractTermsMigrationTests(TransactionTestCase):
                 state.get_model("budgets", "DeclaredItem").objects.using(alias).create(user_id=owner.pk, kind="rental", name="Synthetic", amount="1000")
                 with self.assertRaisesRegex(RuntimeError, "verified pre-migration backup"):
                     MigrationExecutor(db).migrate([("budgets", "0004_budget_and_goal_currency") if app == "budgets" else (app, name) for app, name in leaves])
+                card = state.get_model("expenses", "BankAccount").objects.using(alias).create(user_id=owner.pk, account_number="SYN1", account_type="credit")
+                state.get_model("loans", "CreditCardStatement").objects.using(alias).create(
+                    user_id=owner.pk, card_id=card.pk, statement_date=date(2026, 1, 1), due_date=date(2026, 1, 20), statement_balance="100", minimum_due="5")
+                with self.assertRaisesRegex(RuntimeError, "verified pre-migration backup"):
+                    MigrationExecutor(db).migrate([("loans", "0018_loan_contract_terms") if app == "loans" else (app, name) for app, name in leaves])
             finally:
                 db.close()
                 del connections[alias]

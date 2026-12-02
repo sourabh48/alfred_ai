@@ -14,6 +14,7 @@ from django.utils import timezone
 from django.db import transaction
 from django.db.models import Count, Max, Sum
 from datetime import date
+from decimal import Decimal
 
 from alfred_ai.services.materialized_cache import materialize_payload
 from alfred_ai.services.currency import RUPEE
@@ -36,7 +37,7 @@ from apps.reports.services import reporting_service
 
 from .models import Loan, LoanClosureDocument, LoanImportDocument, LoanPaymentHistory
 from .money import loan_money, loan_money_float
-from .serializers import LoanClosureDocumentSerializer, LoanImportDocumentSerializer, LoanSerializer
+from .serializers import CreditCardStatementSerializer, LoanClosureDocumentSerializer, LoanImportDocumentSerializer, LoanSerializer
 from .diagnostics import LOAN_PROCESSING_ERROR, LOAN_ERROR_CODE, import_message, public_retention, public_allocation, reconciliation_message
 
 
@@ -834,3 +835,82 @@ def loan_scenarios(request):
         return Response({"detail": message}, status=status.HTTP_400_BAD_REQUEST)
     result.update(currency=RUPEE, loans=[{"id": loan["id"], "name": loan["name"]} for loan in loans])
     return Response(_exact_text(result))
+
+
+class CreditCardStatementListCreateView(ListCreateAPIView):
+    """FIN2-003: the owner's card statements; written only when the owner submits one."""
+    serializer_class = CreditCardStatementSerializer
+    permission_classes = [IsAuthenticated]
+    pagination_class = None
+
+    def get_queryset(self):
+        from .models import CreditCardStatement
+        return CreditCardStatement.objects.filter(user=self.request.user).select_related("card")
+
+    def perform_create(self, serializer):
+        serializer.save(user=self.request.user)
+
+
+class CreditCardStatementDetailView(RetrieveUpdateDestroyAPIView):
+    serializer_class = CreditCardStatementSerializer
+    permission_classes = [IsAuthenticated]
+
+    def get_queryset(self):
+        from .models import CreditCardStatement
+        return CreditCardStatement.objects.filter(user=self.request.user).select_related("card")
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def credit_card_overview(request):
+    """FIN2-003: each Credit Card account with its latest statement assessed; missed and revolving cards first. Read only."""
+    from apps.expenses.models import BankAccount
+    from .models import CreditCardStatement
+    from .services.credit_cards import assess
+
+    today = timezone.localdate()
+    cards = []
+    for card in BankAccount.objects.filter(user=request.user, account_type="credit").order_by("bank_name", "id"):
+        latest = CreditCardStatement.objects.filter(card=card).order_by("-statement_date", "-id").first()
+        row = {"card": card.pk, "name": card.display_name, "currency": card.currency, "closed": not card.is_active,
+               "balance_on_account": card.current_balance, "statement": None}
+        if latest:
+            seen = Expense.objects.filter(user=request.user, direction="debit", category="credit_card",
+                                          transaction_date__gte=latest.statement_date, transaction_date__lte=max(latest.due_date, today))
+            row["statement"] = {"id": latest.pk, "statement_date": latest.statement_date.isoformat(), "due_date": latest.due_date.isoformat(),
+                                **assess(latest, today=today),
+                                "card_payments_seen_in_bank": sum((item.amount for item in seen.in_rupee_totals()), Decimal("0"))}
+        cards.append(row)
+    cards.sort(key=lambda row: (row["statement"]["rank"] if row["statement"] else 5, row["name"]))
+    return Response(_exact_text({"cards": cards, "flags": [{"card": row["name"], "status": row["statement"]["status"], "text": row["statement"]["text"]}
+                                                           for row in cards if row["statement"] and row["statement"]["rank"] <= 2]}))
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def credit_card_balance_transfer(request, pk):
+    """FIN2-003: keep a statement's balance on the card or move it; read only."""
+    from decimal import InvalidOperation
+    from .models import CreditCardStatement
+    from .services.credit_cards import balance_transfer
+
+    statement = CreditCardStatement.objects.filter(pk=pk, user=request.user).first()
+    if statement is None:
+        return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
+    if statement.apr is None:
+        return Response({"detail": "Record this card's interest rate (APR) first; it is never guessed."}, status=status.HTTP_400_BAD_REQUEST)
+    try:
+        def number(key, high, default=None):
+            value = Decimal(request.query_params.get(key) or default or "")
+            if not (value.is_finite() and Decimal("0") <= value <= high):
+                raise ValueError(f"Enter {key.replace('_', ' ')} between 0 and {high}.")
+            return value
+        after = request.query_params.get("after_rate") or None
+        result = balance_transfer(max(statement.statement_balance - statement.amount_paid, 0), card_apr=statement.apr,
+                                  monthly_payment=number("monthly_payment", Decimal("999999999999.99")), fee_percent=number("fee_percent", Decimal("10"), "0"),
+                                  promo_rate=number("promo_rate", Decimal("60"), "0"), promo_months=int(number("promo_months", Decimal("60"), "0")),
+                                  after_rate=number("after_rate", Decimal("60")) if after else None)
+    except (ValueError, InvalidOperation) as exc:
+        message = str(exc) if isinstance(exc, ValueError) and str(exc) else "Enter valid amounts and percentages."
+        return Response({"detail": message}, status=status.HTTP_400_BAD_REQUEST)
+    return Response(_exact_text({**result, "currency": statement.card.currency}))

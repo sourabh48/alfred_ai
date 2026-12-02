@@ -21,6 +21,9 @@ document.addEventListener("DOMContentLoaded", () => {
     document.getElementById("loanStrategyForm")?.addEventListener("submit", submitLoanStrategies);
     document.getElementById("loanForeclosurePlanForm")?.addEventListener("submit", submitForeclosurePlan);
     document.getElementById("loanScenarioForm")?.addEventListener("submit", submitLoanScenario);
+    document.getElementById("creditCardStatementForm")?.addEventListener("submit", submitCardStatement);
+    document.getElementById("creditCardTransferForm")?.addEventListener("submit", submitCardTransfer);
+    loadCreditCards();
     document.getElementById("loanScenarioKind")?.addEventListener("change", showScenarioFields);
     showScenarioFields();
     document.getElementById("loanDetectBtn").addEventListener("click", detectLoansFromExpenses);
@@ -945,5 +948,96 @@ function submitForeclosurePlan(event) {
                 <tbody>${rows}</tbody></table></div>
             ${month}
             <ul class="small mb-0">${data.rules.map(rule => `<li>${e(rule)}</li>`).join("")}</ul>`);
+    }).catch(error => Alfred.setHTML(target, `<div class="alert alert-danger mb-0" role="alert">${Alfred.escapeHtml(error.message)}</div>`));
+}
+
+// FIN2-003: card dues, read from the owner's own statements; writes happen only on the owner's submit.
+const CARD_STATUS = { missed: "Missed payment", revolving: "Carrying a balance", minimum_paid: "Minimum paid, not in full",
+    due_soon: "Due soon", upcoming: "Upcoming", paid_in_full: "Paid in full" };
+
+function showCardFeedback(message, tone) {
+    const box = document.getElementById("creditCardFeedback");
+    box.className = `alert alert-${tone} mt-3`;
+    box.textContent = message;
+}
+
+function loadCreditCards() {
+    const list = document.getElementById("creditCardList");
+    if (!list) return Promise.resolve();
+    return Alfred.fetchJSON("/api/loans/cards/").then(data => {
+        const e = Alfred.escapeHtml;
+        Alfred.setHTML(document.getElementById("creditCardFlags"), data.flags.map(flag =>
+            `<div class="alert alert-${flag.status === "missed" ? "danger" : "warning"} mb-2" role="note"><strong>${e(flag.card)}:</strong> ${e(flag.text)}</div>`).join(""));
+        const open = data.cards.filter(card => !card.closed);
+        document.getElementById("cardStatementCard").innerHTML = open.length
+            ? open.map(card => `<option value="${card.card}">${e(card.name)}</option>`).join("") : `<option value="">No open Credit Card account</option>`;
+        const withStatement = data.cards.filter(card => card.statement && Number(card.statement.left) > 0);
+        document.getElementById("cardTransferStatement").innerHTML = withStatement.length
+            ? withStatement.map(card => `<option value="${card.statement.id}">${e(card.name)}</option>`).join("") : `<option value="">No card balance left to move</option>`;
+        if (!data.cards.length) {
+            list.innerHTML = `<div class="empty-state">No credit cards yet. Add each card under Bank accounts with the type Credit Card.</div>`;
+            return;
+        }
+        const rows = data.cards.map(card => {
+            const money = value => value == null ? "Not known" : Alfred.formatCurrency(value, card.currency);
+            const s = card.statement;
+            if (!s) return `<tr data-card="${card.card}"><th scope="row">${e(card.name)}${card.closed ? " (closed)" : ""}</th><td colspan="6">No statement recorded</td></tr>`;
+            const cost = s.status === "paid_in_full" ? money(0) : s.cost_estimate == null ? "Not known (record the APR)" : `${money(s.cost_estimate)} (estimate)`;
+            return `<tr data-card="${card.card}"><th scope="row">${e(card.name)}${card.closed ? " (closed)" : ""}</th><td>${e(s.due_date)}</td>
+                <td class="text-end">${money(s.total_due)}</td><td class="text-end">${money(s.minimum_due)}</td><td class="text-end">${money(s.paid)}</td>
+                <td>${CARD_STATUS[s.status] || e(s.status)}</td><td class="text-end">${cost}</td>
+                <td><label class="visually-hidden" for="cardPay${s.id}">Paid so far on ${e(card.name)}</label>
+                    <div class="input-group input-group-sm"><input class="form-control" id="cardPay${s.id}" type="number" min="0" step="0.01" value="${e(String(s.paid))}">
+                    <button class="btn btn-outline-primary" type="button" data-card-pay="${s.id}">Save</button></div></td></tr>`;
+        }).join("");
+        Alfred.setHTML(list, `<div class="table-responsive"><table class="table table-sm" id="creditCardTable">
+            <caption>Latest statement of each card; costs are estimates of one month of interest and charges with 18% GST if not paid in full.</caption>
+            <thead><tr><th scope="col">Card</th><th scope="col">Due</th><th scope="col" class="text-end">Total due</th><th scope="col" class="text-end">Minimum</th>
+            <th scope="col" class="text-end">Paid</th><th scope="col">Status</th><th scope="col" class="text-end">Cost if not paid in full</th><th scope="col">Record a payment</th></tr></thead>
+            <tbody>${rows}</tbody></table></div>`);
+        list.querySelectorAll("[data-card-pay]").forEach(button => button.addEventListener("click", () => recordCardPayment(button)));
+    }).catch(error => showCardFeedback(error.message, "danger"));
+}
+
+function submitCardStatement(event) {
+    event.preventDefault();
+    const form = event.currentTarget, button = form.querySelector('button[type="submit"]');
+    const payload = {};
+    new FormData(form).forEach((value, key) => { payload[key] = value === "" ? null : value; });
+    payload.amount_paid = payload.amount_paid || "0";
+    button.disabled = true;
+    Alfred.fetchJSON("/api/loans/cards/statements/", { method: "POST", body: JSON.stringify(payload) })
+        .then(() => { showCardFeedback("Statement saved.", "success"); form.reset(); return loadCreditCards(); })
+        .catch(error => showCardFeedback(error.message, "danger"))
+        .finally(() => { button.disabled = false; });
+}
+
+function recordCardPayment(button) {
+    const id = button.dataset.cardPay;
+    button.disabled = true;
+    Alfred.fetchJSON(`/api/loans/cards/statements/${id}/`, { method: "PATCH", body: JSON.stringify({ amount_paid: document.getElementById(`cardPay${id}`).value || "0" }) })
+        .then(() => { showCardFeedback("Payment recorded.", "success"); return loadCreditCards(); })
+        .catch(error => { button.disabled = false; showCardFeedback(error.message, "danger"); });
+}
+
+function submitCardTransfer(event) {
+    event.preventDefault();
+    const target = document.getElementById("creditCardTransferResult");
+    const id = document.getElementById("cardTransferStatement").value;
+    if (!id) return;
+    const value = key => document.getElementById(key).value;
+    const params = new URLSearchParams({ monthly_payment: value("cardTransferPayment"), fee_percent: value("cardTransferFee") || "0",
+        promo_rate: value("cardTransferRate") || "0", promo_months: value("cardTransferMonths") || "0" });
+    Alfred.fetchJSON(`/api/loans/cards/statements/${id}/balance-transfer/?${params}`).then(data => {
+        const e = Alfred.escapeHtml, money = amount => Alfred.formatCurrency(amount, data.currency);
+        const rows = data.options.map(item => item.status === "ok"
+            ? `<tr><th scope="row">${e(item.title)}</th><td class="text-end">${item.months}</td><td class="text-end">${money(item.interest_and_gst)}</td>
+                <td class="text-end">${money(item.fees)}</td><td class="text-end">${money(item.total_cost)}</td></tr>`
+            : `<tr><th scope="row">${e(item.title)}</th><td colspan="4">${e(item.detail)}</td></tr>`).join("");
+        Alfred.setHTML(target, `${data.better ? `<p class="mb-2"><strong>${e(data.better)} costs less.</strong></p>` : ""}
+            <div class="table-responsive"><table class="table table-sm" id="creditCardTransferTable"><caption>Same balance and monthly payment on both</caption>
+            <thead><tr><th scope="col">Choice</th><th scope="col" class="text-end">Months</th><th scope="col" class="text-end">Interest and GST</th>
+            <th scope="col" class="text-end">Fees</th><th scope="col" class="text-end">Total cost</th></tr></thead><tbody>${rows}</tbody></table></div>
+            <ul class="small mb-0">${data.assumptions.map(text => `<li>${e(text)}</li>`).join("")}</ul>`);
     }).catch(error => Alfred.setHTML(target, `<div class="alert alert-danger mb-0" role="alert">${Alfred.escapeHtml(error.message)}</div>`));
 }

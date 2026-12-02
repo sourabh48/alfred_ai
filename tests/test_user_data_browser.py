@@ -8599,6 +8599,57 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
             self.assertEqual(self.browser.execute_script(CONTRAST_AUDIT, ['loanForm', 'loanTableBody'])['failures'], [], theme)
             self.capture(f'fin2-loan-terms-{theme}')
 
+    def test_fin2_credit_cards_flag_a_missed_payment_first_compare_a_transfer_and_never_treat_the_minimum_as_full(self):
+        """FIN2-003: a synthetic card statement with less than the minimum paid is flagged first with the service's cost; a
+        balance transfer compares on the same balance and payment; paying the minimum is not full; paying all clears it."""
+        from alfred_ai.services.currency import money_text
+        from apps.expenses.models import BankAccount
+        from apps.loans.models import CreditCardStatement
+        from django.utils import timezone
+        from apps.loans.services.credit_cards import assess, balance_transfer
+        owner = self.scenario['user']
+        card = BankAccount.objects.create(user=owner, bank_name='Synthetic Card', account_number='SYNCARD42', account_type='credit', currency='INR')
+        self.login(); self.browser.get(self.live_server_url + '/loans/')
+        self.wait.until(lambda _: self.browser.execute_script("return document.getElementById('cardStatementCard').value") == str(card.pk))
+        self.browser.execute_script("document.getElementById('creditCardStatementPanel').open=true;document.getElementById('creditCardTransferPanel').open=true")
+        self.browser.execute_script("document.getElementById('cardStatementDate').value='2026-01-01';document.getElementById('cardDueDate').value='2026-01-20'")
+        for field, value in (('cardTotalDue', '50000'), ('cardMinimumDue', '2500'), ('cardPaid', '1000'), ('cardApr', '42'), ('cardLateFee', '1000')):
+            self.browser.find_element(self.By.ID, field).clear(); self.browser.find_element(self.By.ID, field).send_keys(value)
+        self.memory_click('#creditCardStatementForm button[type="submit"]')
+        self.wait.until(lambda _: 'Missed payment' in self.text('creditCardList'))
+        statement = CreditCardStatement.objects.get(card=card)
+        expected = assess(statement, today=timezone.localdate())
+        self.assertEqual(expected['status'], 'missed')
+        self.assertIn(money_text(expected['cost_estimate']), self.text('creditCardList'))
+        self.assertIn('Synthetic Card', self.text('creditCardFlags'))
+        self.browser.find_element(self.By.ID, 'cardTransferPayment').send_keys('10000')
+        self.browser.find_element(self.By.ID, 'cardTransferFee').clear(); self.browser.find_element(self.By.ID, 'cardTransferFee').send_keys('2')
+        self.browser.find_element(self.By.ID, 'cardTransferMonths').clear(); self.browser.find_element(self.By.ID, 'cardTransferMonths').send_keys('12')
+        self.memory_click('#creditCardTransferForm button[type="submit"]')
+        self.wait.until(lambda _: self.browser.find_elements(self.By.CSS_SELECTOR, '#creditCardTransferTable tbody tr'))
+        transfer = balance_transfer(statement.statement_balance - statement.amount_paid, card_apr=statement.apr, monthly_payment='10000', fee_percent='2',
+                                    promo_rate='0', promo_months=12)
+        self.assertIn(f"{transfer['better']} costs less.", self.text('creditCardTransferResult'))
+        self.assertIn(money_text(transfer['options'][1]['total_cost']), self.text('creditCardTransferResult'))
+        self.browser.execute_script((Path(__file__).resolve().parents[1]/'artifacts/tools/package/axe.min.js').read_text(encoding='utf-8'))
+        for theme in ('light', 'dark'):
+            self.browser.execute_script('document.documentElement.dataset.theme=arguments[0]', theme)
+            self.wait.until(lambda _: self.browser.execute_script("return document.getAnimations().filter(a=>a.effect.getTiming().iterations!==Infinity).every(a=>['finished','idle'].includes(a.playState))"))
+            axe = self.browser.execute_async_script(
+                "const [ids,done]=arguments;axe.run({include:ids.map(id=>['#'+id])},{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa']}}).then(r=>done(r.violations));", ['creditCardSection'])
+            self.assertEqual(axe, [], theme)
+            self.assertEqual(self.browser.execute_script(CONTRAST_AUDIT, ['creditCardSection'])['failures'], [], theme)
+            self.capture(f'fin2-credit-cards-{theme}')
+        pay = self.browser.find_element(self.By.ID, f'cardPay{statement.pk}')
+        pay.clear(); pay.send_keys('2500')
+        self.memory_click(f'[data-card-pay="{statement.pk}"]')
+        self.wait.until(lambda _: 'Carrying a balance' in self.text('creditCardList'))  # the minimum is not full payment
+        pay = self.browser.find_element(self.By.ID, f'cardPay{statement.pk}')
+        pay.clear(); pay.send_keys('50000')
+        self.memory_click(f'[data-card-pay="{statement.pk}"]')
+        self.wait.until(lambda _: 'Paid in full' in self.text('creditCardList'))
+        self.assertEqual(self.text('creditCardFlags'), '')
+
     def test_ui2_navigation_works_from_the_keyboard_on_desktop_and_phone(self):
         """UI2-002: Tab reaches every sidebar entry in order, Enter opens the folded group and follows a link, and on a
         phone-width window the Menu button opens the sidebar from the keyboard."""
