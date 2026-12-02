@@ -45,13 +45,22 @@ def _root() -> Path:
     return Path(settings.SPEECH_MODEL_DIR)
 
 
+def _piper_command(voice: Path, speaker: str) -> list[str] | None:
+    """Piper stays a separate program: the standalone release beside the voice (used by the installed app, which
+    cannot run `python -m`), else the pip package from a checkout. ALFRED.exe never contains Piper's GPL code."""
+    program = _root() / "piper" / "piper" / "piper.exe"
+    if program.is_file():
+        return [str(program), "--model", str(voice), "--speaker", speaker, "--output_raw"]
+    if not getattr(sys, "frozen", False) and importlib.util.find_spec("piper") is not None:
+        return [sys.executable, "-m", "piper", "-m", str(voice), "-s", speaker, "--output-raw"]
+    return None
+
+
 def status() -> dict:
     voice = _root() / "piper" / VOICE
-    # shortcut: the frozen installer build does not bundle Piper; speaking works from a checkout only.
-    piper = not getattr(sys, "frozen", False) and importlib.util.find_spec("piper") is not None
     return {
         "listen": (_root() / "whisper-base" / "model.safetensors").is_file(),
-        "speak": piper and voice.is_file() and voice.with_suffix(".onnx.json").is_file(),
+        "speak": _piper_command(voice, "0") is not None and voice.is_file() and voice.with_suffix(".onnx.json").is_file(),
     }
 
 
@@ -104,7 +113,7 @@ def speak(text) -> bytes:
         raise SpeechUnavailable("The offline voice is not installed.")
     voice = _root() / "piper" / VOICE
     config = json.loads(voice.with_suffix(".onnx.json").read_text(encoding="utf-8"))
-    command = [sys.executable, "-m", "piper", "-m", str(voice), "-s", str(config["speaker_id_map"][SPEAKER]), "--output-raw"]
+    command = _piper_command(voice, str(config["speaker_id_map"][SPEAKER]))
     try:
         result = subprocess.run(
             command, input=text.encode("utf-8"), capture_output=True, timeout=60, check=True,

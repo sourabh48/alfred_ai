@@ -75,6 +75,24 @@ class SpeechTests(TestCase):
         self.assertEqual(blank.status_code, 400)
         run.assert_called_once()
 
+    def test_installed_app_speaks_through_the_standalone_piper_program_only(self):
+        """ASSIST2-008: the frozen build cannot run `python -m piper`; it uses piper.exe shipped beside the voice."""
+        voice = Path(self.models.name) / "piper" / speech.VOICE
+        voice.parent.mkdir()
+        voice.write_bytes(b"synthetic")
+        voice.with_suffix(".onnx.json").write_text(json.dumps({"audio": {"sample_rate": 22050}, "speaker_id_map": {"p254": 76}}))
+        with patch.object(speech.sys, "frozen", True, create=True), patch.object(speech.importlib.util, "find_spec", return_value=object()):
+            self.assertFalse(speech.status()["speak"])  # the pip package is no use inside ALFRED.exe
+            program = voice.parent / "piper" / "piper.exe"
+            program.parent.mkdir()
+            program.write_bytes(b"synthetic")
+            self.assertTrue(speech.status()["speak"])
+            done = subprocess.CompletedProcess([], 0, stdout=b"\x00\x01" * 10, stderr=b"")
+            with patch.object(speech.subprocess, "run", return_value=done) as run:
+                speech.speak("Good morning.")
+        self.assertEqual(run.call_args.args[0], [str(program), "--model", str(voice), "--speaker", "76", "--output_raw"])
+        self.assertEqual(run.call_args.kwargs["input"], b"Good morning.")
+
     def test_speech_needs_a_signed_in_owner(self):
         self.client.logout()
         for method, url in (("get", "/api/ai/speech/status/"), ("post", "/api/ai/speech/transcribe/"), ("post", "/api/ai/speech/speak/")):
