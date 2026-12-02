@@ -14,8 +14,8 @@
         $("whatsappSharedName").textContent = data.shared;
         $("whatsappChatList").innerHTML = data.chats.map(c => `<li class="data-row" data-id="${esc(c.id)}"><div class="d-flex flex-wrap gap-2 align-items-center">
             <strong>${esc(c.title)}</strong><span class="muted small">${c.total} messages, ${esc(c.first)} to ${esc(c.last)}</span>
-            <button type="button" class="btn btn-outline-primary btn-sm" data-act="summarise">Summarise on this PC</button>
-            <button type="button" class="btn btn-outline-danger btn-sm" data-act="delete">Delete</button></div><div data-slot="summary"></div></li>`).join("")
+            <button type="button" class="btn btn-outline-primary btn-sm" data-act="summarise" aria-label="Summarise ${esc(c.title)} on this PC">Summarise on this PC</button>
+            <button type="button" class="btn btn-outline-danger btn-sm" data-act="delete" aria-label="Delete chat ${esc(c.title)}">Delete</button></div><div data-slot="summary"></div></li>`).join("")
             || `<li class="small">No chats imported yet.</li>`;
         if (data.error) say(data.error, "danger");
         if (data.imported) say(`${data.imported.title}: ${data.imported.added} new message${data.imported.added === 1 ? "" : "s"} added, ${data.imported.skipped} already here.`, "success");

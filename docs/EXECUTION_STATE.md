@@ -1,5 +1,25 @@
 # ALFRED execution state
 
+## 2.0 assistant stories (ASSIST2) — 2026-12-02/03 — local, not pushed
+- Branch `work/assistant-extras-2026-12-02`, worktree `F:/ALFRED_DEV/assistant-extras-1202`, on `origin/master` `5cfb84d`;
+  HEAD after `9cee4f4`. Separate from the completion-sprint worktree (`work/completion-sprint-2026-11-19`); the two are
+  not merged with each other.
+- 13/23 accepted: 001, 002, 004, 005, 006, 007, 010, 011, 012, 013, 015, 016, 017. PARTIAL (built, synthetic tests pass,
+  a live part missing): 003, 008 (Piper download waits for the owner), 009, 014 (installed-app voice needs 008), 018
+  (WhatsApp: no real Meta account; public webhook address is an owner decision), 019 and 021 (Gmail and Drive are
+  restricted Google scopes: verification or the owner's acceptance of the unverified-app warning), 020 (Microsoft has no
+  revoke call for personal accounts), 022 (Web Push: phones need an HTTPS address they trust), 023 (WhatsApp export
+  import: turning items into records not built; Ollama on this PC is broken so summaries were scripted).
+- Owner decisions 2026-12-03 (relayed by the audit session): notifications are Telegram plus Web Push; WhatsApp is chat
+  only within the free 1,000 a month and sends no template or push; WhatsApp chat-export import added; reading incoming
+  WhatsApp through Android notification access belongs to the 3.0 mobile app. 022 and 023 are new rows (21 to 23).
+- Tests: the 63 Chrome tests that open Settings or Documents PASS at `9cee4f4`. Full backend (322 modules, 4 shards,
+  3,576 tests) at `9cee4f4`: 2 failures, both from this work (two row buttons without a name saying which item; Web Push
+  accepting text/html replies); fixed in the next commit and their suites (37 tests) and the two Chrome tests rerun PASS.
+  Not run: the whole Chrome suite.
+- Open owner decisions: HTTPS for phones (local certificate, tunnel, or phones later), Google verification, WhatsApp
+  webhook address, Piper download, Ollama repair, the push and merge of this branch and the completion sprint.
+
 ## 2.0 completion stories — 2026-12-02 (owner "continue and finish off whats left") — local, not pushed
 - Branch `work/completion-sprint-2026-11-19`, worktree `F:/ALFRED_DEV/completion-sprint-1119`, on `origin/master` `5cfb84d`;
   HEAD `cab9b17` (17 commits ahead). Order taken: UI2-001..006, then FIN2-004, 005, 006, then FIN2-001, 002, 003, because

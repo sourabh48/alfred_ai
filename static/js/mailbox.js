@@ -27,8 +27,8 @@
             if (!box.connected) return `<div class="data-row" id="${id}"><h3 class="h6 mb-1">${name}</h3><p class="small mb-2">Not connected.</p>
                 <a class="btn btn-outline-primary btn-sm rounded-pill" href="/auth/${provider}/start/?purpose=inbox">Connect ${name} (read-only)</a></div>`;
             const rules = box.rules.map(r => `<li class="d-flex flex-wrap gap-2 align-items-center mb-1"><span>${esc(r.name)}: ${r.field === "from" ? "from" : "subject"} contains "${esc(r.contains)}", ${esc(ACTIONS[r.action])}${r.label ? ` "${esc(r.label)}"` : ""}${r.on ? "" : " (paused)"}</span>
-                <button type="button" class="btn btn-outline-secondary btn-sm py-0" data-act="${r.on ? "pause_rule" : "resume_rule"}" data-id="${esc(r.id)}">${r.on ? "Pause" : "Resume"}</button>
-                <button type="button" class="btn btn-outline-danger btn-sm py-0" data-act="delete_rule" data-id="${esc(r.id)}">Delete</button></li>`).join("");
+                <button type="button" class="btn btn-outline-secondary btn-sm py-0" data-act="${r.on ? "pause_rule" : "resume_rule"}" data-id="${esc(r.id)}" aria-label="${r.on ? "Pause" : "Resume"} rule ${esc(r.name)}">${r.on ? "Pause" : "Resume"}</button>
+                <button type="button" class="btn btn-outline-danger btn-sm py-0" data-act="delete_rule" data-id="${esc(r.id)}" aria-label="Delete rule ${esc(r.name)}">Delete</button></li>`).join("");
             const pending = box.pending.length ? `<form data-form="apply"><fieldset><legend class="h6">Waiting for your approval (${box.pending.length})</legend>
                 ${box.pending.map((p, i) => `<div class="form-check"><input class="form-check-input" type="checkbox" id="${id}-p${i}" value="${i}" checked><label class="form-check-label small" for="${id}-p${i}">${change(p)}</label></div>`).join("")}
                 <button class="btn btn-primary btn-sm mt-2" type="submit">Apply ticked changes</button></fieldset></form>` : "";

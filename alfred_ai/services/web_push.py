@@ -196,7 +196,7 @@ def send(user, title: str, body: str, url: str = "/") -> int:
             response = public_http.request("POST", device["endpoint"], data=encrypt(payload, _unb64(device["p256dh"]), _unb64(device["auth"])),
                                            headers={"TTL": "86400", "Urgency": "normal", "Content-Encoding": "aes128gcm",
                                                     "Content-Type": "application/octet-stream", "Authorization": _vapid_header(device["endpoint"])},
-                                           content_types=("", "text/plain", "text/html", "application/json"),
+                                           content_types=("", "text/plain", "application/json"),
                                            accepted_statuses=(200, 201, 202, 404, 410), max_bytes=100_000)
         except PublicHTTPError:
             LOGGER.warning("A push notification was not delivered.")
