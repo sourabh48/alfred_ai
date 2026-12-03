@@ -47,3 +47,50 @@ class BriefingTests(TestCase):
         self.assertContains(response, 'id="homeBriefing"')
         self.assertContains(response, "Due this week:")
         self.assertIn("Due this week: EMI", response.context["briefing"])
+
+
+class TripOutlookTests(TestCase):
+    """ASSIST2-003: the next trip's saved forecast and permit reference, only for the owner, with no provider call."""
+
+    def setUp(self):
+        from datetime import timedelta
+        from django.utils import timezone
+        from apps.mobility.models import TravelPlan
+        users = get_user_model().objects
+        self.owner = users.create_user("synthetic-outlook-owner", password="unused-synthetic-pass-1")
+        other = users.create_user("synthetic-outlook-other", password="unused-synthetic-pass-1")
+        now = timezone.now()
+        self.itinerary = {"weather": {"summary": "Synthetic: clear mornings, 4 to 15 °C", "confidence": "LIKELY"},
+                          "weather_result": {"success": True, "stale": False, "retrieved_at": now.isoformat(),
+                                             "expires_at": (now + timedelta(hours=6)).isoformat()}}
+        start = TODAY + timedelta(days=5)
+        self.plan = TravelPlan.objects.create(user=self.owner, title="Synthetic Tawang ride", destination="Tawang",
+                                              start_date=start, end_date=start + timedelta(days=4), itinerary=self.itinerary)
+        TravelPlan.objects.create(user=other, title="Not yours", destination="Leh", start_date=start, itinerary=self.itinerary)
+
+    def outlook(self):
+        with patch("apps.mobility.services.travel.cache.query", side_effect=AssertionError("no provider call")):
+            return [line for line in build(self.owner, TODAY) if line["text"].startswith(("Synthetic Tawang ride: Weather in", "Synthetic Tawang ride: Permit for"))]
+
+    def test_saved_forecast_and_permit_reference_reach_the_briefing(self):
+        lines = {("Weather in Tawang" if ": Weather in Tawang." in line["text"] else "Permit for Tawang"): line for line in self.outlook()}
+        self.assertEqual(len(lines), 2)
+        self.assertIn("Synthetic: clear mornings, 4 to 15 °C (forecast saved", lines["Weather in Tawang"]["text"])
+        self.assertIn("Inner Line Permit", lines["Permit for Tawang"]["text"])
+        self.assertIn("not a live check", lines["Permit for Tawang"]["text"])
+        self.assertTrue(all(line["section"] == "Trip" and line["url"].startswith("/mobility/") for line in lines.values()))
+        self.assertNotIn("Leh", as_text(build(self.owner, TODAY)))
+
+    def test_an_expired_forecast_is_not_shown_as_current(self):
+        self.plan.itinerary = {**self.itinerary, "weather_result": {**self.itinerary["weather_result"], "expires_at": "2020-01-01T00:00:00+00:00"}}
+        self.plan.save()
+        weather = [line["text"] for line in self.outlook() if "Weather in" in line["text"]]
+        self.assertEqual(len(weather), 1)
+        self.assertIn("No current forecast is saved", weather[0])
+        self.assertNotIn("clear mornings", weather[0])
+
+    def test_far_trips_get_no_forecast_line_and_places_without_a_permit_get_none(self):
+        from datetime import timedelta
+        self.plan.start_date, self.plan.destination = TODAY + timedelta(days=20), "Synthetic Beach"
+        self.plan.save()
+        self.assertEqual(self.outlook(), [])

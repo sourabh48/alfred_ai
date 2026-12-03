@@ -8334,7 +8334,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.browser.execute_script('arguments[0].scrollIntoView({block:"center"});arguments[0].focus()', summary)
         self.browser.switch_to.active_element.send_keys(Keys.ENTER)
         self.wait.until(lambda _: self.browser.execute_script("return document.querySelector('#homeBriefing details').open"))
-        shown = self.browser.execute_script("return [...document.querySelectorAll('#homeBriefing li')].map(li=>[li.querySelector('span').textContent.replace(/\s+/g,' ').trim(), li.querySelector('a').getAttribute('href')])")
+        shown = self.browser.execute_script("return [...document.querySelectorAll('#homeBriefing li')].map(li=>[li.querySelector('span').textContent.replace(/\\s+/g,' ').trim(), li.querySelector('a').getAttribute('href')])")
         self.assertEqual(shown, [[f"{line['section']}: {line['text']}", line['url']] for line in lines])
         spoken = self.browser.execute_script("return JSON.parse(document.getElementById('homeBriefingText').textContent)")
         self.assertTrue(all(f"{line['section']}: {line['text']}" in spoken for line in lines))
@@ -8574,6 +8574,41 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
             self.assertEqual(self.browser.execute_script(CONTRAST_AUDIT, ['settingsWebPush'])['failures'], [], theme)
             self.capture(f'assist2-web-push-{theme}')
 
+    def test_assist2_phone_https_steps_show_the_certificate_link_and_fingerprint_and_pass_axe(self):
+        """ASSIST2-022 phone setup (owner choice 2026-12-03, local certificate): with home Wi-Fi access on and home-network
+        HTTPS running, Settings shows the certificate download, the Android and iPhone steps, the HTTPS address and the
+        fingerprint; the download is the root certificate. Axe and contrast pass in both themes. No real phone is involved."""
+        import os, tempfile
+        from unittest.mock import patch
+        from django.test import override_settings
+        from alfred_ai.services import local_tls
+        folder = self.enterContext(tempfile.TemporaryDirectory(prefix='alfred-tls-browser-'))
+        self.enterContext(patch.dict(os.environ, {'ALFRED_DATA_DIR': folder}))
+        self.enterContext(patch('alfred_ai.services.local_tls.lan_addresses', return_value=['192.168.1.20']))
+        self.enterContext(patch('alfred_ai.services.native_web.phone_address', return_value='192.168.1.20'))
+        self.enterContext(patch.dict(local_tls._running, {'port': 8443}))
+        self.enterContext(override_settings(ALFRED_LAN_ACCESS=True))
+        local_tls.ensure()
+        self.login()
+        self.browser.get(self.live_server_url + '/settings/#settingsWebPush')
+        self.memory_click('#webPushPhoneSteps summary')
+        steps = self.text('webPushPhoneSteps')
+        for expected in ('https://192.168.1.20:8443/', '/lan-certificate.crt', 'Certificate Trust Settings', 'Install a certificate',
+                         local_tls.fingerprint(local_tls.root_certificate())):
+            self.assertIn(expected, steps)
+        self.assertEqual(self.browser.execute_async_script(
+            "fetch('/lan-certificate.crt').then(r=>arguments[0]([r.status,r.headers.get('content-type')]))"), [200, 'application/x-x509-ca-cert'])
+        self.browser.execute_script("document.getElementById('settingsWebPush').scrollIntoView({block:'start'})")
+        self.browser.execute_script((Path(__file__).resolve().parents[1]/'artifacts/tools/package/axe.min.js').read_text(encoding='utf-8'))
+        for theme in ('light', 'dark'):
+            self.browser.execute_script('document.documentElement.dataset.theme=arguments[0]', theme)
+            self.wait.until(lambda _: self.browser.execute_script("return document.getAnimations().filter(a=>a.effect.getTiming().iterations!==Infinity).every(a=>['finished','idle'].includes(a.playState))"))
+            axe = self.browser.execute_async_script(
+                "const [ids,done]=arguments;axe.run({include:ids.map(id=>['#'+id])},{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa']}}).then(r=>done(r.violations));", ['settingsWebPush'])
+            self.assertEqual(axe, [], theme)
+            self.assertEqual(self.browser.execute_script(CONTRAST_AUDIT, ['settingsWebPush'])['failures'], [], theme)
+            self.capture(f'assist2-phone-https-{theme}')
+
     def test_assist2_whatsapp_export_imports_summarises_locally_and_a_shared_chat_waits_for_confirmation(self):
         """ASSIST2-023: a synthetic Android export uploaded on Documents is imported, re-importing adds nothing, the summary
         comes from the (scripted) local model with the money, dates and requests found, a chat shared from the phone waits
@@ -8603,6 +8638,29 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.wait.until(lambda _: 'Asha asked Ravi' in self.text('whatsappChatList'))
         self.assertIn('Money, message 1 from Synthetic Asha', self.text('whatsappChatList'))
         self.assertEqual(reason.call_args.args[0]['response_style'], 'chat_summary')
+        # An item becomes a reminder only after the person checks its words and day and saves it.
+        from datetime import timedelta
+        from django.test import override_settings
+        from django.utils import timezone
+        from apps.ml_engine.services import chat_reminders
+        from tests.test_persistent_memory import SyntheticEmbeddings
+        self.enterContext(override_settings(ALFRED_MEMORY_DIR=str(P(folder) / 'vault')))
+        self.enterContext(patch('apps.ml_engine.services.persistent_memory.OllamaEmbeddings', return_value=SyntheticEmbeddings()))
+        self.memory_click('#whatsappChatList [data-cand="0"] button[data-act="remind"]')
+        self.wait.until(lambda _: self.browser.execute_script("return !!document.querySelector('#whatsappChatList [data-cand=\"0\"] form')"))
+        self.assertEqual(chat_reminders.listing(self.scenario['user'])['items'], [])
+        self.browser.execute_script((Path(__file__).resolve().parents[1]/'artifacts/tools/package/axe.min.js').read_text(encoding='utf-8'))
+        for theme in ('light', 'dark'):
+            self.browser.execute_script('document.documentElement.dataset.theme=arguments[0]', theme)
+            axe = self.browser.execute_async_script(
+                "const [ids,done]=arguments;axe.run({include:ids.map(id=>['#'+id])},{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa']}}).then(r=>done(r.violations));", ['whatsappChatList'])
+            self.assertEqual(axe, [], theme)
+            self.assertEqual(self.browser.execute_script(CONTRAST_AUDIT, ['whatsappChatList'])['failures'], [], theme)
+        self.browser.execute_script("const f=document.querySelector('#whatsappChatList [data-cand=\"0\"] form');f.querySelector('input').value='Pay Synthetic Asha for the cake';f.querySelector('input[type=date]').value=arguments[0]", 
+                                    (timezone.localdate() + timedelta(days=2)).isoformat())
+        self.memory_click('#whatsappChatList [data-cand="0"] form button[type="submit"]')
+        self.wait.until(lambda _: 'Saved. It shows on Home' in self.text('whatsappChatList'))
+        self.assertEqual([i['text'] for i in chat_reminders.listing(self.scenario['user'])['items']], ['Pay Synthetic Asha for the cake'])
         whatsapp_import.hold_shared(self.scenario['user'], 'WhatsApp Chat - Synthetic Family.txt', IPHONE.encode())
         self.browser.refresh()
         self.wait.until(lambda _: 'Synthetic Family' in self.text('whatsappShared'))

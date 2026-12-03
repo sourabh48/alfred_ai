@@ -14,8 +14,18 @@ PARTS = (  # (heading, task bot); the daily review comes first and the bots' own
     ("Value alert", "value_alerts"),
     ("Career", "career_follow_ups"),
     ("Trip", "travel_prep"),
+    ("Trip", "trip_outlook"),
 )
 LIMIT = 12
+
+
+def _trip_outlook(user, today):
+    from apps.mobility.services.travel.proactive import outlook
+    return [{"id": f"outlook:{step['id']}", "title": f"{step['trip']}: {step['title']}", "detail": step["detail"],
+             "url": "/mobility/" + (f"?session={step['session_id']}" if step["session_id"] else "")} for step in outlook(user, today)]
+
+
+OWN = {"trip_outlook": ("Trip weather and permits", _trip_outlook)}  # briefing-only parts, not task bots
 
 
 def build(user, today=None) -> list[dict]:
@@ -25,11 +35,12 @@ def build(user, today=None) -> list[dict]:
     today = today or timezone.localdate()
     lines, seen = [], set()
     for heading, bot in PARTS:
+        name, reader = OWN[bot] if bot in OWN else (task_bots.BOTS[bot][0], task_bots.BOTS[bot][2])
         try:
-            items = task_bots.BOTS[bot][2](user, today)
+            items = reader(user, today)
         except Exception:
             logging.getLogger(__name__).exception("Briefing part %s could not be read", bot)
-            lines.append({"section": heading, "text": f"{task_bots.BOTS[bot][0]} could not be read just now.", "url": "/settings/diagnostics/"})
+            lines.append({"section": heading, "text": f"{name} could not be read just now.", "url": "/settings/diagnostics/"})
             continue
         for item in items:
             key = item["id"].split(":", 1)[1] if bot == "daily_review" and ":" in item["id"] else item["id"]

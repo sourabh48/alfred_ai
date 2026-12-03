@@ -192,6 +192,27 @@ def summarise(user, chat_id, *, local=None) -> dict:
             "note": "Summarised on this PC by the local AI from your own export; nothing was sent out. Check it against the chat."}
 
 
+def remind(user, text, due) -> dict:
+    """Save one item the person picked from a chat as an ALFRED reminder, after they checked its words and day."""
+    import datetime as dt
+    from apps.ml_engine.services.chat_reminders import ReminderError, apply
+    from django.utils import timezone
+    text = " ".join(str(text or "").split())
+    today = timezone.localdate()
+    try:
+        day = dt.date.fromisoformat(str(due or ""))
+    except ValueError:
+        raise ChatImportError("Choose the day for the reminder.") from None
+    if not 1 <= len(text) <= 200:
+        raise ChatImportError("Keep the reminder from 1 to 200 characters.")
+    if not today <= day <= today + dt.timedelta(days=366):
+        raise ChatImportError("Choose a day from today to a year ahead.")
+    try:
+        return apply(user, "add_reminder", {"text": text, "due": day.isoformat(), "monthly_day": None}, today)
+    except ReminderError as error:
+        raise ChatImportError(str(error)) from None
+
+
 def _shared_path(user) -> Path:
     return _folder(user) / "shared.pending"
 

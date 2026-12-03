@@ -9,7 +9,7 @@
   (WhatsApp: no real Meta account; public webhook address is an owner decision), 019 and 021 (Gmail and Drive are
   restricted Google scopes: verification or the owner's acceptance of the unverified-app warning), 020 (Microsoft has no
   revoke call for personal accounts), 022 (Web Push: home-network HTTPS with a local certificate built 2026-12-03, not tried on a real phone), 023 (WhatsApp export
-  import: turning items into records not built; Ollama on this PC is broken so summaries were scripted).
+  import: Ollama on this PC is broken so summaries were scripted).
 - Owner decisions 2026-12-03 (relayed by the audit session): notifications are Telegram plus Web Push; WhatsApp is chat
   only within the free 1,000 a month and sends no template or push; WhatsApp chat-export import added; reading incoming
   WhatsApp through Android notification access belongs to the 3.0 mobile app. 022 and 023 are new rows (21 to 23).
@@ -20,6 +20,9 @@
 - 2026-12-03, owner chose a local certificate for phones: `alfred_ai/services/local_tls.py` serves HTTPS on 8443 when
   home Wi-Fi access is on (own name-constrained root, encrypted keys, auto-renewed server certificate); Settings shows the
   download, phone steps and fingerprint. Also fixed: the service worker was read from the data folder in the installed app.
+- 2026-12-03 (owner "also complete whats left"): briefing shows the next trip's saved forecast and permit reference (003);
+  WhatsApp chat items can be saved as reminders after the person confirms (023). Both stay PARTIAL (Calendar reading;
+  scripted local model and no real phone). Remaining 2.0 gaps need the owner, real accounts or real-world evidence.
 - Open owner decisions: Google verification, WhatsApp
   webhook address, Piper download, Ollama repair, the push and merge of this branch and the completion sprint.
 

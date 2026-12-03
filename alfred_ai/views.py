@@ -1459,6 +1459,8 @@ def whatsapp_chats_api_view(request):
                 extra = {"summary": chats.summarise(request.user, data.get("id"))}
             elif action == "delete":
                 chats.delete(request.user, data.get("id"))
+            elif action == "remind":
+                extra = {"reminder": chats.remind(request.user, data.get("text"), data.get("due"))}
             elif action == "import_shared":
                 name, content = chats.take_shared(request.user)
                 extra = {"imported": chats.import_chat(request.user, name, content)}

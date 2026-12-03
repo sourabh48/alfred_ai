@@ -90,3 +90,38 @@ class WhatsAppImportTests(TestCase):
         self.assertEqual((confirmed["imported"]["added"], confirmed["shared"], len(confirmed["chats"])), (3, "", 2))
         self.client.force_login(self.other)
         self.assertEqual(self.client.get("/api/whatsapp-chats/").json()["chats"], [])
+
+
+class ChatToReminderTests(TestCase):
+    """ASSIST2-023: an item found in a chat becomes a reminder only when the person saves it, with words and day checked."""
+
+    def setUp(self):
+        import datetime
+        from pathlib import Path
+        from django.test import override_settings
+        from tests.test_persistent_memory import SyntheticEmbeddings
+        root = Path(self.enterContext(TemporaryDirectory(prefix="alfred-wa-remind-synthetic-")))
+        self.enterContext(patch.dict(os.environ, {"ALFRED_DATA_DIR": str(root)}))
+        self.enterContext(override_settings(ALFRED_MEMORY_DIR=str(root / "vault")))
+        self.enterContext(patch("apps.ml_engine.services.persistent_memory.OllamaEmbeddings", return_value=SyntheticEmbeddings()))
+        self.today = datetime.date(2026, 12, 3)
+        self.enterContext(patch("django.utils.timezone.localdate", return_value=self.today))
+        users = get_user_model().objects
+        self.owner = users.create_user("synthetic-wa-remind", password="synthetic-pass-123")
+        self.other = users.create_user("synthetic-wa-remind-other", password="synthetic-pass-123")
+
+    def test_saved_only_with_valid_words_and_day_and_only_for_the_owner(self):
+        from apps.ml_engine.services import chat_reminders
+        self.client.force_login(self.owner)
+        post = lambda body: self.client.post("/api/whatsapp-chats/", {"action": "remind", **body}, content_type="application/json")
+        self.assertEqual(post({"text": "Pay the synthetic electricity bill", "due": "2026-12-02"}).status_code, 400)  # past
+        self.assertEqual(post({"text": "x" * 201, "due": "2026-12-05"}).status_code, 400)
+        self.assertEqual(post({"text": "Pay the bill", "due": "2028-01-01"}).status_code, 400)  # over a year ahead
+        self.assertEqual(post({"text": "Pay the bill", "due": "soon"}).status_code, 400)
+        self.assertEqual(chat_reminders.listing(self.owner)["items"], [])
+        response = post({"text": "  Pay the synthetic   electricity bill ", "due": "2026-12-05"})
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("Saved", response.json()["reminder"]["message"])
+        self.assertEqual([(i["text"], i["when"]) for i in chat_reminders.listing(self.owner)["items"]],
+                         [("Pay the synthetic electricity bill", "On 05 Dec 2026")])
+        self.assertEqual(chat_reminders.listing(self.other)["items"], [])

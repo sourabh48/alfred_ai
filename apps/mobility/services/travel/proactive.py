@@ -190,6 +190,39 @@ def next_steps(plan, today=None):
     return sorted(steps, key=lambda step: (step["due_on"] or "9999", step["id"]))
 
 
+def outlook(user, today=None):
+    """For the daily briefing: the next trip's saved forecast and its permit reference. Read only, no provider call."""
+    from django.utils.dateparse import parse_datetime
+    from .providers.permits import PermitProvider
+
+    today = today or timezone.localdate()
+    plan = (TravelPlan.objects.filter(user=user, status__in=ACTIVE, start_date__gte=today, start_date__lte=today + timedelta(days=30))
+            .select_related("planning_session").order_by("start_date", "id").first())
+    if plan is None:
+        return []
+    place, session = plan.destination or plan.title, getattr(plan, "planning_session", None)
+    itinerary = (session.itinerary if session and session.itinerary else plan.itinerary) or {}
+    steps = []
+    if (plan.start_date - today).days < FORECAST_DAYS:
+        result, summary = itinerary.get("weather_result") or {}, (itinerary.get("weather") or {}).get("summary")
+        expires = parse_datetime(str(result.get("expires_at") or ""))
+        if summary and result.get("success") and not result.get("stale") and expires and expires > timezone.now():
+            checked = parse_datetime(str(result.get("retrieved_at") or ""))
+            detail = f"{summary} (forecast saved {timezone.localtime(checked):%d %b %H:%M})." if checked else f"{summary}."
+        else:
+            detail = "No current forecast is saved for your dates. Recheck the trip to get one."
+        steps.append(_step(plan, "outlook_weather", f"Weather in {place}", detail, due_on=today, basis="The trip's last weather check"))
+    permit = PermitProvider().lookup(place, start_date=plan.start_date.isoformat())
+    if permit.success:
+        found = permit.payload
+        steps.append(_step(plan, "outlook_permit", f"Permit for {place}",
+            f"{found['requirement']} Issued by {found['authority'] or 'the local authority'}. This is a reviewed reference, not a live check: "
+            "confirm the current rules and quota with the authority before you go.", due_on=today,
+            links=[{"label": "Official page", "url": found["booking_url"] or permit.source_url}] if (found["booking_url"] or permit.source_url) else [],
+            basis="ALFRED's reviewed permit reference"))
+    return steps
+
+
 def upcoming_steps(user, today=None):
     today = today or timezone.localdate()
     under_way = Q(start_date__lt=today, end_date__gte=today)  # its return flight can still be delayed
