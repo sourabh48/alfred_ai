@@ -1,5 +1,12 @@
 # Development CI and integration pipeline
 
+## `11feb3a` — 2026-12-03
+
+COMMITTED_PUSHED with the owner's OK. CI_FAILED (run 47085655424, 32 min): backend shard 2 now passes; shard 3 failed on
+the guide test (the Windows guide said `ollama.exe pull`, the test looks for `ollama pull <model>`) and Chrome shard 0 on
+the online-services check (Settings now lists 7 own keys, not 10, after the WhatsApp keys were removed). Both reproduced
+locally with CI's commands and fixed (the guide wording; the expected count); both tests green. Push needs the owner's OK.
+
 ## Backend shard 2 on `e1f8c6f` — 2026-12-03
 
 CI_FAILED cause found by running CI's own preflight and shard 2 locally (927 tests, 1 failure): the real Defender scan

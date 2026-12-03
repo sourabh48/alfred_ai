@@ -11,8 +11,8 @@
   qwen3.5:4b fully on it. The Ollama app is stopped and its Startup shortcut moved to
   `F:\ALFRED\backups\ollama-app-shortcuts-2026-12-03` (not uninstalled: its uninstaller deletes the 77 GB of models).
   Until this branch reaches the owner's checkout, the engine was started by hand and nothing restarts it after a reboot.
-- Branch `work/whatsapp-descope-2026-12-03` (worktree `F:/ALFRED_DEV/whatsapp-descope-1203`, on `58002f8`), local, not
-  pushed: ASSIST2-018 descope; LINK2-006 phone chat (6 backend tests and its 390 px Chrome test in both themes green);
+- Branch `work/whatsapp-descope-2026-12-03` (worktree `F:/ALFRED_DEV/whatsapp-descope-1203`, on `58002f8`), pushed to
+  master `11feb3a` (owner "Yes, push") and run in the owner's checkout: ASSIST2-018 descope; LINK2-006 phone chat (6 backend tests and its 390 px Chrome test in both themes green);
   the keeper starts the engine with cloud models off; the shard 2 Defender fix (cherry-picked from `084af00`); APP2-001..015
   added to the assistant ledger (UNACCEPTED, 13/50 accepted, 1 descoped). Go edge changes are untested locally (no Go).
 - Next: push this branch with the owner's OK; then APP2-001 onward, SPEED2 measurements, ASSIST2-009 and the approved

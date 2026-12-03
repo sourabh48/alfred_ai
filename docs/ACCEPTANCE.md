@@ -221,9 +221,9 @@ screen-reader, keyboard and document observations.
 
 Use the same synthetic test data folder. Record each result.
 
-1. While online, run `ollama.exe pull all-minilm:latest` and
-   `ollama.exe pull qwen3.5:4b` from ALFRED's `engine\ollama` folder.
-   `ollama.exe list` must show both.
+1. While online, run `.\ollama pull all-minilm:latest` and
+   `.\ollama pull qwen3.5:4b` from ALFRED's `engine\ollama` folder.
+   `.\ollama list` must show both.
 2. Disconnect the PC from every network, then start ALFRED. It must open and sign
    in, and an assistant question must get a local answer.
 3. Stop the engine (`ollama.exe` in Task Manager) and ask again. ALFRED must keep working, report that the local model
