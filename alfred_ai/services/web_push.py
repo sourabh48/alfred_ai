@@ -41,6 +41,7 @@ PUSH_HOSTS = ("fcm.googleapis.com", "updates.push.services.mozilla.com", "web.pu
 PUSH_SUFFIXES = (".notify.windows.com", ".push.apple.com")
 MAX_DEVICES, RECORD_SIZE = 10, 4096
 MAX_HELD, MAX_ALERTS_A_RUN, SUNDAY_HOUR = 10, 5, 18
+BRIEFING_QUESTION = "What is in today's briefing?"  # APP2-005: a tap opens the chat with this; ALFRED answers it from records
 CONTACT = "https://github.com/sourabh48/alfred_ai"
 _lock = threading.Lock()
 
@@ -274,7 +275,7 @@ def push_due() -> int:
             _write(_person_path(user), {**_person(user), "pushed": today})
         lines = build(user, now.date())
         if lines:
-            sent += send(user, f"ALFRED briefing for {now:%A} {now.day} {now:%B}", as_text(lines), "/")
+            sent += send(user, f"ALFRED briefing for {now:%A} {now.day} {now:%B}", as_text(lines), "/", ask=BRIEFING_QUESTION)
     return sent
 
 

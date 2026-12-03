@@ -9,6 +9,7 @@ import logging
 
 PARTS = (  # (heading, task bot); the daily review comes first and the bots' own items that repeat it are left out
     ("Review", "daily_review"),
+    ("Since yesterday", "since_yesterday"),
     ("Due this week", "bills_due"),
     ("Reminder", "chat_reminders"),
     ("Value alert", "value_alerts"),
@@ -25,7 +26,24 @@ def _trip_outlook(user, today):
              "url": "/mobility/" + (f"?session={step['session_id']}" if step["session_id"] else "")} for step in outlook(user, today)]
 
 
-OWN = {"trip_outlook": ("Trip weather and permits", _trip_outlook)}  # briefing-only parts, not task bots
+def _since_yesterday(user, today):
+    """APP2-005: what was recorded for yesterday, spends and credits apart, each currency on its own. Nothing recorded
+    gives no line: an empty day is unknown, not zero."""
+    from datetime import timedelta
+    from django.db.models import Count, Sum
+    from alfred_ai.services.currency import money_text
+    from apps.expenses.models import Expense
+    yesterday = today - timedelta(days=1)
+    rows = (Expense.objects.filter(user=user, transaction_date=yesterday).values("direction", "currency")
+            .annotate(rows=Count("id"), total=Sum("amount")).order_by("direction", "currency"))
+    parts = [f"{row['rows']} {'spend' if row['direction'] == 'debit' else 'credit'}{'s' if row['rows'] > 1 else ''} "
+             f"{money_text(row['total'], row['currency'])}" for row in rows]
+    return [{"id": f"yesterday:{yesterday.isoformat()}", "title": f"Recorded for {yesterday:%d %b}", "detail": "; ".join(parts) + ".",
+             "url": "/expenses/"}] if parts else []
+
+
+OWN = {"trip_outlook": ("Trip weather and permits", _trip_outlook),  # briefing-only parts, not task bots
+       "since_yesterday": ("Yesterday's records", _since_yesterday)}
 
 
 def build(user, today=None) -> list[dict]:

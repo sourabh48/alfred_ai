@@ -17,6 +17,7 @@ REASONING = re.compile(r"\b(?:why|should|would|could|compare|versus|vs|predict|f
                        r"statements?|periods?|transactions?|records?|documents?|save|saved|remember|told|said|notes?)\b", re.I)
 MONTH_SPEND = re.compile(r"\b(?:spen[dt]|spending|expenses?)\b", re.I)
 INTENTS = (  # first match wins: specific before general
+    ("briefing", re.compile(r"\bbriefing\b|\bwhat changed since yesterday\b", re.I)),
     ("next_emi", re.compile(r"\b(?:next|upcoming) emi\b|\bemi due\b|\bwhen is my (?:next )?emi\b", re.I)),
     ("emi_total", re.compile(r"\bemis?\b", re.I)),
     ("bills_due", re.compile(r"\bbills?\b.*\bdue\b|\bdue this week\b|\bwhat(?:'s| is) due\b", re.I)),
@@ -144,6 +145,15 @@ def _trip(user, today):
     return _reply(f"Next trip: {trip}. Next steps: {'; '.join(todo)} [trips].", [source], "trip")
 
 
+def _briefing(user, today):
+    from alfred_ai.services.briefing import as_text, build
+    lines = build(user, today)
+    source = _source("briefing", "/", {"lines": [f"{line['section']}: {line['text']}" for line in lines]})
+    if not lines:
+        return _reply("Nothing needs you today: no review, bill, reminder, alert or trip step is due [briefing].", [source], "briefing")
+    return _reply(f"Today's briefing [briefing]:\n{as_text(lines)}", [source], "briefing")
+
+
 def instant_answer(user, query, today=None):
     """A cited answer from ALFRED's own figures, or None when the question needs the model."""
     kind = intent(query)
@@ -152,6 +162,8 @@ def instant_answer(user, query, today=None):
     today = today or timezone.localdate()
     if kind in BASELINE:
         return _baseline(user, kind)
+    if kind == "briefing":
+        return _briefing(user, today)
     if kind == "month_spend":
         return _month_spend(user, query, today)
     if kind == "budget":

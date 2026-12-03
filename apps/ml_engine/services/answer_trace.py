@@ -18,6 +18,7 @@ STEPS = {  # answers ALFRED works out itself, by grounding
     "instant_bills_due": "Listed the EMIs whose estimated due date falls in the next 7 days.",
     "instant_goals": "Read each savings goal's target and what you recorded as saved.",
     "instant_trip": "Read the next steps of your saved trips.",
+    "instant_briefing": "Built today's briefing from the same checks Home uses: reviews, yesterday's records, bills, reminders, alerts and trips.",
     "canonical_affordability": "Took your rupee bank balance, subtracted the price and compared the rest with six months of essential costs.",
 }
 

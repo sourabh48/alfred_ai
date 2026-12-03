@@ -49,6 +49,57 @@ class BriefingTests(TestCase):
         self.assertIn("Due this week: EMI", response.context["briefing"])
 
 
+class TodayCardTests(TestCase):
+    """APP2-005: what changed since yesterday, the same card on Home and the phone, and a briefing push whose tap opens a
+    chat that ALFRED answers from the same records."""
+    setUp = BriefingTests.setUp
+
+    def test_yesterdays_records_join_the_briefing_each_currency_apart_and_an_empty_day_adds_nothing(self):
+        from datetime import timedelta
+        from apps.expenses.models import Expense
+        self.assertEqual([line for line in build(self.owner, TODAY) if line["section"] == "Since yesterday"], [])
+        day = TODAY - timedelta(days=1)
+        for amount, direction, currency in (("120.50", "debit", "INR"), ("79.50", "debit", "INR"), ("50000", "credit", "INR"), ("20", "debit", "USD")):
+            Expense.objects.create(user=self.owner, amount=amount, direction=direction, currency=currency, category="food",
+                                   transaction_date=day, description="Synthetic")
+        Expense.objects.create(user=self.owner, amount="999", currency="INR", category="food", transaction_date=TODAY - timedelta(days=2), description="Synthetic")
+        line, = [line for line in build(self.owner, TODAY) if line["section"] == "Since yesterday"]
+        self.assertEqual(line["text"], "Recorded for 09 Mar. 1 credit ₹50,000.00; 2 spends ₹200.00; 1 spend $20.00.")
+
+    def test_the_phone_today_card_matches_home(self):
+        # /api/m/home/ sends build(user) as section and text (its own test is in test_mobile_devices); Home uses the same build.
+        self.client.force_login(self.owner)
+        with patch("django.utils.timezone.localdate", return_value=TODAY):
+            home = self.client.get("/").context["briefing_lines"]
+            phone = build(self.owner)
+        self.assertTrue(home)
+        self.assertEqual(phone, home)
+
+    def test_the_briefing_question_is_answered_from_the_same_lines_and_the_push_opens_it(self):
+        import os
+        from tempfile import TemporaryDirectory
+        from urllib.parse import quote
+        from apps.ml_engine.services.instant_answers import instant_answer
+        from alfred_ai.services import web_push
+        from alfred_ai.services.public_http import PublicResponse
+        from tests.test_web_push import decrypt, device
+        reply = instant_answer(self.owner, web_push.BRIEFING_QUESTION, TODAY)
+        self.assertEqual((reply["provider"], reply["grounding"]), ("local_evidence", "instant_briefing"))
+        self.assertIn(as_text(build(self.owner, TODAY)), reply["answer"])
+        self.assertNotIn("Not Yours", reply["answer"])
+        self.enterContext(patch.dict(os.environ, {"ALFRED_DATA_DIR": self.enterContext(TemporaryDirectory(prefix="alfred-today-synthetic-"))}))
+        sent = self.enterContext(patch("alfred_ai.services.public_http.request", return_value=PublicResponse(b"", "", 201)))
+        key, phone = device()
+        web_push.subscribe(self.owner, phone, "Synthetic Pixel", phone=True)
+        from django.utils import timezone
+        web_push.set_hour(self.owner, timezone.localtime().hour)  # the stand-in for "the set time"
+        with patch("alfred_ai.services.briefing.build", return_value=[{"section": "Review", "text": "Synthetic step", "url": "/"}]):
+            self.assertEqual(web_push.push_due(), 1)
+        shown = decrypt(sent.call_args.kwargs["data"], key, phone)
+        self.assertTrue(shown["title"].startswith("ALFRED briefing for"))
+        self.assertEqual(shown["url"], "/m/#ask=" + quote(web_push.BRIEFING_QUESTION))
+
+
 class TripOutlookTests(TestCase):
     """ASSIST2-003: the next trip's saved forecast and permit reference, only for the owner, with no provider call."""
 
