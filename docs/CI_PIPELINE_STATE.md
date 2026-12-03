@@ -1,5 +1,18 @@
 # Development CI and integration pipeline
 
+## Finish-2.0 pass on `work/finish-2-0-2026-12-04` — 2026-12-04
+
+COMMITTED_PUSHED 2026-12-04 with the owner's OK ("Yes, after the run"): fast-forwards master from `cfc5a1b` (13 commits,
+no migrations, base rechecked equal to `origin/master` before the push). Scope: AI-12 bike-service source, ASSIST2-023
+spend from a chat, LINK2-003 standing rule, DOC-07 longer scans (background local OCR), outbound HTTPS trusting certifi's
+roots (Apple push), LINK2-001..006 live evidence (the owner's Tailscale sign-in, HTTPS and Funnel on), ledger/state.
+Full serial BACKEND run (3699 tests, 15 skipped) started before the DOC-07 edits: 1 failure and 2 errors, all from work
+done during the run (tracker views edited mid-run; a chat-stream heartbeat under load; an ALFRED Link stand-in whose
+Windows venv launcher child kept its log open); rerun green twice, and the two tests made load-independent. Affected
+modules rerun after each later change (document corpus/knowledge, upload limits, mobile devices, public HTTP, web push,
+ALFRED Link, project execution, env examples): all PASS; the changed Chrome test passes singly (axe both themes). CI
+pending on the pushed SHA. CI green is not product acceptance.
+
 ## APP2 phone stories on `work/app2-2026-12-03` — 2026-12-03
 
 COMMITTED_PUSHED 2026-12-04 with the owner's OK ("Yes, push"): fast-forwards master `d93f0cb..cfc5a1b` (14 commits,
