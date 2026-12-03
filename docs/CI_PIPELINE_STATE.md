@@ -2,12 +2,13 @@
 
 ## APP2 phone stories on `work/app2-2026-12-03` — 2026-12-03
 
-LOCAL_TESTING, not pushed. Worktree `F:/ALFRED_DEV/whatsapp-descope-1203`, branch `work/app2-2026-12-03` from master
-`d93f0cb`; 14 local commits (`d2d8a24`..`6ffdf9a`, plus this state commit) for APP2-001..015. Full serial BACKEND run
+COMMITTED_PUSHED 2026-12-04 with the owner's OK ("Yes, push"): fast-forwards master `d93f0cb..cfc5a1b` (14 commits,
+no migrations, base rechecked equal to `origin/master` before the push; containment confirmed). CI_PENDING on
+`cfc5a1b`. Worktree `F:/ALFRED_DEV/whatsapp-descope-1203`, branch `work/app2-2026-12-03` (kept), for APP2-001..015. Full serial BACKEND run
 (3695 tests, 15 skipped): 1 failure and 1 error, both bookkeeping (stale EXECUTION_QUEUE view; two new Chrome tests
 without duration entries), fixed and their tests green (24 tests). New Chrome tests run singly at 390 px in both
 themes with axe and contrast; the full Chrome suite was not run locally. Every APP2 row stays UNACCEPTED or PARTIAL:
-real-phone checks wait for the owner's Tailscale sign-in. Push needs the owner's OK.
+real-phone checks wait for the owner's Tailscale sign-in. CI green is not product acceptance.
 
 ## `d93f0cb` — 2026-12-03
 
