@@ -65,3 +65,13 @@ class CorrectionTests(TestCase):
         reply = self.post({"question": QUESTION, "answer": "x", "verdict": "down", "correction": "y"}).json()
         self.assertEqual(reply, {"saved": False, "message": "Learning is paused, so this was not kept."})
         self.assertEqual(brain.corrections(self.owner, store=self.store), [])
+
+    def test_the_pc_switch_pauses_and_resumes_learning_for_that_person_only(self):
+        url = "/api/ai/corrections/"
+        self.assertFalse(self.client.get(url).json()["learning_paused"])
+        self.assertTrue(self.client.put(url, {"learning_paused": True}, content_type="application/json").json()["learning_paused"])
+        self.assertTrue(ConversationHistory(self.store).policy(self.owner)["learning_paused"])
+        self.assertFalse(ConversationHistory(self.store).policy(self.other)["learning_paused"])
+        for bad in ({"learning_paused": "yes"}, {"learning_paused": True, "owner": self.other.pk}):
+            self.assertEqual(self.client.put(url, bad, content_type="application/json").status_code, 400, bad)
+        self.assertFalse(self.client.put(url, {"learning_paused": False}, content_type="application/json").json()["learning_paused"])

@@ -9770,7 +9770,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.browser.execute_cdp_cmd('Emulation.setDeviceMetricsOverride', dict(width=390, height=844, deviceScaleFactor=1, mobile=True))
         self.addCleanup(self.browser.execute_cdp_cmd, 'Emulation.clearDeviceMetricsOverride', {})
         self.addCleanup(self.browser.execute_cdp_cmd, 'Emulation.setEmulatedMedia', {'features': []})
-        _, model = self.private_history_fixture(authorized=False)  # synthetic vault; history switched off
+        history, model = self.private_history_fixture(authorized=False)  # synthetic vault; history switched off
         model.reason.side_effect = AssertionError('no model')
         self.ask_history_question("What's my bank balance?")
         self.wait.until(lambda _: '[canonical-finance]' in self.text('intelligenceAnswers'))
@@ -9807,6 +9807,10 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.memory_click('#correctionsList button')
         self.wait.until(lambda _: 'Nothing yet.' in self.text('correctionsList'))
         self.assertIn('no longer uses it', self.text('correctionsFeedback'))
+        # APP2-006: the PC's pause-learning switch, the same setting as the phone's
+        self.memory_click('#pauseLearning')
+        self.wait.until(lambda _: 'Learning is paused' in self.text('correctionsFeedback'))
+        self.assertTrue(history.policy(self.scenario['user'])['learning_paused'])
 
     def test_assist2_model_picker_and_data_boundary_card_work_and_pass_axe_in_both_themes(self):
         """ASSIST2-006/007: Settings lists only installed local chat models and saves a choice that applies at once;

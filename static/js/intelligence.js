@@ -473,7 +473,7 @@ document.addEventListener("DOMContentLoaded", () => {
         feedback.textContent = "New conversation. Previous messages cleared from this page."; retry.hidden = true; query.focus();
     });
     function safeCitation(url) {
-        return ['/career/','/loans/','/expenses/','/mobility/'].includes(url) || /^\/settings\/#memory-[a-f0-9]{32}$/.test(url || "") || /^\/documents\/statements\/\d+\/transactions\/\d+\/$/.test(url || "") || /^\/documents\/(investments|loans)\/\d+\/records\/\d+\/$/.test(url || "") || /^\/documents\/loan-closures\/\d+\/$/.test(url || "") || /^\/ai\/financial-records\/(expense|budget|loan|investment|baseline)\/\d+\/$/.test(url || "");
+        return ['/career/','/loans/','/expenses/','/mobility/','/bike-service/'].includes(url) || /^\/settings\/#memory-[a-f0-9]{32}$/.test(url || "") || /^\/documents\/statements\/\d+\/transactions\/\d+\/$/.test(url || "") || /^\/documents\/(investments|loans)\/\d+\/records\/\d+\/$/.test(url || "") || /^\/documents\/loan-closures\/\d+\/$/.test(url || "") || /^\/ai\/financial-records\/(expense|budget|loan|investment|baseline)\/\d+\/$/.test(url || "");
     }
     function renderTurn(payload, result, ticket, historical = false) {
         const row = document.createElement("article");
@@ -927,9 +927,18 @@ document.addEventListener("DOMContentLoaded", () => {  // APP2-015: the person's
     const panel = document.getElementById("correctionsPanel");
     if (!panel) return;
     const list = document.getElementById("correctionsList"), said = document.getElementById("correctionsFeedback");
+    const pause = document.getElementById("pauseLearning");  // APP2-006: same switch as the phone's
+    pause.addEventListener("change", async () => {
+        try {
+            const reply = await Alfred.fetchJSON("/api/ai/corrections/", { method: "PUT", body: JSON.stringify({ learning_paused: pause.checked }) });
+            pause.checked = reply.learning_paused;
+            said.textContent = reply.learning_paused ? "Learning is paused on this PC and your phone." : "Learning is on again.";
+        } catch (error) { pause.checked = !pause.checked; said.textContent = error.message || "Not changed. Try again."; }
+    });
     async function load() {
         try {
             const data = await Alfred.fetchJSON("/api/ai/corrections/");
+            pause.checked = data.learning_paused === true;
             list.replaceChildren(...(data.items.length ? data.items.map(item => {
                 const row = Object.assign(document.createElement("li"), { className: "mb-2" });
                 const text = Object.assign(document.createElement("span"), {

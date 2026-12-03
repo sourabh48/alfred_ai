@@ -287,6 +287,20 @@ class HybridIntelligenceTests(TestCase):
         self.assertNotIn('SYNTHETIC-BOB',str(result)+str(self.local.reason.call_args))
         self.assertNotIn('SYNTHETIC-PRIVATE-NOTE',str(result)+str(self.local.reason.call_args))
 
+    def test_bike_service_history_is_owner_scoped_and_leaves_costs_and_notes_out(self):
+        from datetime import date
+        from apps.mobility.models import BikeServiceRecord
+        BikeServiceRecord.objects.create(user=self.alice,bike_name='Synthetic Himalayan',service_date=date(2026,5,2),odometer_km=9000,
+            cost='4321.00',notes='SYNTHETIC-PRIVATE-NOTE',vehicle_number='SYN-0001',next_service_km=12000)
+        BikeServiceRecord.objects.create(user=self.alice,bike_name='Synthetic Himalayan',service_date=date(2026,9,1),service_type='tyres')
+        BikeServiceRecord.objects.create(user=self.bob,bike_name='SYNTHETIC-BOB-BIKE',service_date=date(2026,9,2))
+        result=self.answer(scope='travel')
+        services=next(source for source in result['sources'] if source['ref']=='bike-service')['data']['services']
+        self.assertEqual([(s['service_date'],s['service_type'],s['odometer_km'],s['next_service_km']) for s in services],
+                         [('2026-09-01','Tyres / Wheels',None,None),('2026-05-02','Routine Service',9000,12000)])
+        sent=str(result)+str(self.local.reason.call_args)
+        for private in ('SYNTHETIC-BOB','SYNTHETIC-PRIVATE-NOTE','SYN-0001','4321'): self.assertNotIn(private,sent)
+
     def test_insights_api_session_csrf_validation_safe_errors_and_no_store(self):
         url='/api/ai/personal-insights/'; data={'query':'mountain'}
         client=Client(enforce_csrf_checks=True)

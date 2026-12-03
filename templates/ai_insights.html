@@ -19,6 +19,10 @@
     <details id="correctionsPanel" class="answer-how mb-3">
         <summary><i class="fa-solid fa-graduation-cap me-1" aria-hidden="true"></i>Learned from your corrections</summary>
         <p class="small mt-2">👍, 👎 and "that's wrong, it's…" on an answer teach ALFRED for you only, on this PC. Undo any of them here.</p>
+        <div class="form-check form-switch small mb-2">
+            <input class="form-check-input" type="checkbox" role="switch" id="pauseLearning">
+            <label class="form-check-label" for="pauseLearning">Pause learning: nothing you say or correct teaches ALFRED</label>
+        </div>
         <ul id="correctionsList" class="list-unstyled small" aria-label="Your corrections"></ul>
         <p id="correctionsFeedback" class="small" role="status" aria-live="polite"></p>
     </details>

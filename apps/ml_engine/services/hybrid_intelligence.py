@@ -316,6 +316,17 @@ def _read_source_context(user,scope,document_id=None,transaction_id=None,record_
         if trips:
             sources.append({'ref':'travel-trips','classification':'owner_saved_trips','url':'/mobility/',
                 'data':{'trips':trips,'limitation':f'Your {TRIPS} most recent saved trips at most; notes, costs, fares and bookings are not included.'}})
+        # AI-12 (2026-12-04): the owner's own bike service history; no costs, notes, workshops or vehicle numbers.
+        from apps.mobility.models import BikeServiceRecord
+        services=[{'bike':record.bike_name,'service_date':record.service_date.isoformat(),'odometer_km':record.odometer_km or None,
+                   'service_type':record.get_service_type_display(),
+                   'next_service_date':record.next_service_date and record.next_service_date.isoformat(),
+                   'next_service_km':record.next_service_km}
+                  for record in BikeServiceRecord.objects.filter(user=user).order_by('-service_date','-pk')[:TRIPS]]
+        if services:
+            sources.append({'ref':'bike-service','classification':'owner_bike_service_history','url':'/bike-service/',
+                'data':{'services':services,'limitation':f'Your {TRIPS} most recent recorded services at most; costs, notes, '
+                        'workshops and vehicle numbers are not included. An odometer of None was not recorded.'}})
         return sources
     from apps.loans.models import LoanClosureDocument
     from apps.loans.money import loan_money_float, loan_money
