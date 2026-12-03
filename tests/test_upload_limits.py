@@ -294,6 +294,26 @@ class UploadStreamAndResourceTests(TestCase):
             run_bounded_parser("document", content, "synthetic.pdf")
         self.assertEqual(list(self.directory.iterdir()), [])
 
+    def test_scanned_jpeg_pages_count_as_stored_but_deflate_streams_still_count_decoded(self):
+        import fitz
+        from PIL import Image
+        from alfred_ai.services.upload_limits import check_document_resources, UploadLimitExceeded
+        photo = BytesIO()
+        Image.new("RGB", (400, 400), "white").save(photo, format="JPEG", quality=90)
+        with fitz.open() as pdf:
+            pdf.new_page().insert_image(fitz.Rect(0, 0, 400, 400), stream=photo.getvalue())
+            scanned = pdf.tobytes()
+        with fitz.open() as pdf:
+            pdf.new_page().insert_image(fitz.Rect(0, 0, 400, 400), pixmap=fitz.Pixmap(fitz.csRGB, fitz.IRect(0, 0, 400, 400), 0))
+            deflated = pdf.tobytes(deflate=True)
+        budget = 400 * 400 * 3 // 2  # below the decoded image (480,000 bytes), far above the stored JPEG
+        with override_settings(ALFRED_UPLOAD_EXPANDED_BYTES=budget):
+            check_document_resources(scanned, "synthetic.pdf")  # DOC-07: a 400x400 JPEG page counts at its stored size
+            with self.assertRaises(UploadLimitExceeded):
+                check_document_resources(deflated, "synthetic.pdf")  # the same pixels as a deflate stream count decoded
+        with override_settings(ALFRED_UPLOAD_IMAGE_PIXELS=400 * 400 - 1), self.assertRaises(UploadLimitExceeded):
+            check_document_resources(scanned, "synthetic.pdf")  # each JPEG page keeps the per-image pixel cap
+
     def test_archive_actual_expansion_and_member_limits(self):
         from alfred_ai.services.bounded_parser import run_bounded_parser
         from alfred_ai.services.upload_limits import UploadLimitExceeded

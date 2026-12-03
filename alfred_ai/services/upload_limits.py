@@ -192,6 +192,19 @@ def check_text_budget(text):
         raise UploadLimitExceeded()
 
 
+def _jpeg_pixels(document, xref):
+    """Width x height of an image stream whose only filter is JPEG (DCT or JPEG 2000); None for anything else."""
+    kind, value = document.xref_get_key(xref, "Filter")
+    if kind != "name" and not (kind == "array" and len(value.strip("[] ").split()) == 1):
+        return None
+    if value.strip("[] ") not in ("/DCTDecode", "/JPXDecode") or document.xref_get_key(xref, "Subtype")[1] != "/Image":
+        return None
+    try:
+        return int(document.xref_get_key(xref, "Width")[1]) * int(document.xref_get_key(xref, "Height")[1])
+    except ValueError:
+        return float("inf")  # a JPEG without readable dimensions is refused rather than guessed
+
+
 def check_document_resources(raw_bytes, filename):
     """Preflight supported containers inside the time-bounded parser process."""
     if len(raw_bytes) > limit("ALFRED_UPLOAD_FILE_BYTES"):
@@ -230,7 +243,15 @@ def check_document_resources(raw_bytes, filename):
             expanded = 0
             for xref in range(1, document.xref_length()):
                 if document.xref_is_stream(xref):
-                    expanded += len(document.xref_stream(xref))
+                    pixels = _jpeg_pixels(document, xref)
+                    if pixels is not None:
+                        # DOC-07 (owner 2026-12-04): a scanned page is a JPEG whose decoded size is fixed by its pixels, so it is
+                        # capped per image and counted as stored; a deflate stream (the bomb risk) is still counted decoded.
+                        if pixels > limit("ALFRED_UPLOAD_IMAGE_PIXELS"):
+                            raise UploadLimitExceeded()
+                        expanded += len(document.xref_stream_raw(xref))
+                    else:
+                        expanded += len(document.xref_stream(xref))
                     if expanded > limit("ALFRED_UPLOAD_EXPANDED_BYTES"):
                         raise UploadLimitExceeded()
     elif extension in {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".tiff", ".tif"} or raw_bytes.startswith((b"\x89PNG", b"\xff\xd8\xff", b"GIF8", b"II*\0", b"MM\0*")):

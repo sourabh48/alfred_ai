@@ -338,19 +338,51 @@ class DocumentCorpusTests(TestCase):
         with fitz.open(stream=image_pdf(), filetype='pdf') as raster:
             scanned_bytes = raster.tobytes(deflate=True)
         self.assertLess(len(scanned_bytes), corpus.MAX_UPLOAD_BYTES)
-        scanned = self.corpus.upload(self.owner, SimpleUploadedFile('Synthetic scan.pdf', scanned_bytes), consent=True, days=1)
-        self.assertTrue(scanned['stored']); self.assertEqual(self.count(), 2)  # a scan is read by local OCR, never a cloud service
-        found = self.search([scanned['document']['id']], 'maintenance')['results'][0]
+        held = self.corpus.upload(self.owner, SimpleUploadedFile('Synthetic scan.pdf', scanned_bytes), consent=True, days=1)
+        self.assertEqual((held['stored'], held['status']), (False, 'reading')); self.assertEqual(self.count(), 1)
+        # DOC-07: held encrypted with the vault key until the background reader stores it
+        folder = self.corpus._scans(self.owner)
+        self.assertNotIn(b'Synthetic scan', b''.join(path.read_bytes() for path in folder.iterdir()))
+        self.assertNotIn(scanned_bytes[200:400], (folder / f"{held['scan']}.scan").read_bytes())
+        self.assertEqual([(s['document_name'], s['state']) for s in self.corpus.list(self.owner)['scans']], [('Synthetic scan.pdf', 'reading')])
+        self.assertEqual(self.corpus.list(self.other)['scans'], [])
+        with self.assertRaises(Http404): self.corpus.read_scan(self.other, held['scan'])  # owner isolation
+        self.assertEqual(self.corpus.read_scan(self.owner, held['scan'])['state'], 'done')  # a scan is read by local OCR, never a cloud service
+        self.assertEqual(self.count(), 2); self.assertEqual(list(folder.iterdir()), []); self.assertEqual(self.corpus.scans(self.owner), [])
+        found = self.search([held['scan']], 'maintenance')['results'][0]
         self.assertEqual(found['text_origin'], 'scanned_pdf_local_ocr')
         self.assertIn('maintenance', found['excerpt'].lower())
-        self.assertEqual(self.corpus.original(self.owner, scanned['document']['id'])[1], scanned_bytes)
+        self.assertEqual(self.corpus.original(self.owner, held['scan'])[1], scanned_bytes)
         white = fitz.Pixmap(fitz.csRGB, fitz.IRect(0, 0, 50, 50), 0)
         white.clear_with(255)  # a new pixmap holds leftover memory, which OCR read as text after other tests (CI 274-276)
         with fitz.open() as blank:
             blank.new_page().insert_image(fitz.Rect(0, 0, 200, 200), pixmap=white)
             empty = blank.tobytes()
-        self.assertFalse(self.corpus.upload(self.owner, SimpleUploadedFile('Synthetic blank.pdf', empty), consent=True, days=1)['stored'])
+        blank = self.corpus.upload(self.owner, SimpleUploadedFile('Synthetic blank.pdf', empty), consent=True, days=1)
+        failed = self.corpus.read_scan(self.owner, blank['scan'])
+        self.assertEqual((failed['state'], failed['note']), ('failed', 'No readable text was found on the scanned pages.'))
         self.assertEqual(self.count(), 2)  # nothing readable: nothing kept
+        self.assertEqual([s['state'] for s in self.corpus.scans(self.owner)], ['failed'])
+        self.assertFalse((folder / f"{blank['scan']}.scan").exists())  # the refused scan's bytes are gone
+        self.assertEqual(self.client.delete(f"/api/ai/document-corpus/{blank['scan']}/").status_code, 200)
+        self.assertEqual(self.corpus.scans(self.owner), [])
+
+    def test_scans_waiting_are_capped_per_person_and_a_reader_that_never_finished_shows_as_failed(self):
+        import fitz
+        from tests.test_document_knowledge import image_pdf
+        with fitz.open(stream=image_pdf(), filetype='pdf') as raster:
+            scanned = raster.tobytes(deflate=True)
+        held = [self.corpus.upload(self.owner, SimpleUploadedFile(f'Scan {n}.pdf', scanned), consent=True, days=1)['scan']
+                for n in range(corpus.SCANS_WAITING)]
+        with self.assertRaisesRegex(ValueError, 'already waiting'):
+            self.corpus.upload(self.owner, SimpleUploadedFile('One more.pdf', scanned), consent=True, days=1)
+        self.corpus.upload(self.other, SimpleUploadedFile('Other person.pdf', scanned), consent=True, days=1)  # their own cap
+        later = timezone.now() + timedelta(seconds=2 * corpus.OCR_SECONDS + 301)
+        with patch('apps.ml_engine.services.document_corpus.timezone.now', return_value=later):
+            self.assertEqual({s['state'] for s in self.corpus.scans(self.owner)}, {'failed'})
+        self.corpus.delete(self.owner, held[0])
+        with self.assertRaises(Http404): self.corpus.delete(self.other, held[1])
+        self.assertEqual(len(self.corpus.scans(self.owner)), corpus.SCANS_WAITING - 1)
 
     def test_general_upload_validates_consent_encoding_format_and_size_without_storage(self):
         from alfred_ai.services.upload_limits import UploadLimitExceeded

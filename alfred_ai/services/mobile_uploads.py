@@ -284,13 +284,15 @@ def _file_by_rule(user, upload_id: str, name: str, raw: bytes) -> dict:
     except Exception:
         logger.warning("A standing rule could not add a phone file to the document library", exc_info=True)
         return {"note": "Your rule could not add this file to the document library. Add it on the PC."}
-    if not result.get("stored"):
+    scan = result.get("status") == "reading"  # DOC-07: a scan is read in the background under the same id
+    if not result.get("stored") and not scan:
         return {"note": "No text could be read in this file, so your rule left it here."}
     saved = _saved_rules(user)
     saved.setdefault("log", []).append({"at": time.time(), "file": name, "upload": upload_id, "undone": False,
-                                        "did": "Added to your document library"})
+                                        "did": "Sent to your document library; the scan is being read on this PC" if scan
+                                        else "Added to your document library"})
     _save_rules(user, saved)
-    return {"state": "filed", "document": result["document"]["id"]}
+    return {"state": "filed", "document": result["scan"] if scan else result["document"]["id"]}
 
 
 def undo(user, upload_id) -> None:

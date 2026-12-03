@@ -32,7 +32,7 @@ GATES = {
     'RUNTIME-14': 'BLOCKED_EXTERNAL: same-host synthetic M21 rehearsal PASS at 10203a3 on G:; owner chose the encrypted R2 cloud backup (SYNC-11) as the off-device copy on 2026-11-14, not yet configured (owner R2 bucket, keys, portable key); separate PC, normal account and device-loss acceptance open',
     'FIN-07': 'BLOCKED_EVIDENCE: on the owner\'s data the prior range held in 6 of 9 walk-forward months and income evidence is missing; no accuracy claim',
     'FIN-13': 'BLOCKED_EVIDENCE: owner account check PASS 2026-11-06; CI PASS at e8ef8f4 (run 42185812614); a fresh-package check remains',
-    'DOC-07': 'BLOCKED_EVIDENCE: bounded whole-extraction Q&A accepted; 111 document tests re-run PASS 2026-11-06; OCR, longer originals and an independent quality corpus remain',
+    'DOC-07': 'BLOCKED_EVIDENCE: bounded whole-extraction Q&A accepted; 111 document tests re-run PASS 2026-11-06; longer scans read by local OCR in the background since 2026-12-04 (a real 30-page scan stored in 209-239 s, 30/30 facts); an independent quality corpus and real-account acceptance remain',
     'DOC-09': 'BLOCKED_EVIDENCE: delete removes orphaned stored files 2026-11-06 and now confirms Deleted 2026-11-14; owner check with a synthetic document remains',
     'CAREER-04': 'BLOCKED_APPROVAL: manual recruiter intake accepted; automatic mailbox access needs approved provider access and a reviewed integration',
     'CAREER-07': 'BLOCKED_EVIDENCE: interview preparation panel 2026-11-06; one-question-at-a-time mock interview with offline voice and local-AI comments 2026-11-14 (Chrome PASS); owner check remains',

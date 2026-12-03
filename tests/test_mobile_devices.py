@@ -448,6 +448,17 @@ class MobileUploadTests(PhoneCase):
         self.assertTrue(after["rules"]["log"][0]["undone"])
         self.assertEqual({f["name"]: f["state"] for f in after["files"]}["synthetic-warranty.pdf"], "received")  # the phone's file stays
         self.assertEqual(post({"action": "undo", "id": entry["upload"]}).status_code, 409)
+        import fitz
+        from tests.test_document_knowledge import image_pdf
+        with fitz.open(stream=image_pdf(), filetype="pdf") as raster:
+            scanned = raster.tobytes(deflate=True)
+        self.assertEqual(self.send(scanned, name="synthetic-scan.pdf").json()["state"], "filed")  # DOC-07: read in the background
+        corpus = DocumentCorpus(MemoryStore(self.root / "vault"))
+        self.assertEqual([s["state"] for s in corpus.scans(self.owner)], ["reading"])
+        newest = self.client.get(url).json()["rules"]["log"][0]
+        self.assertEqual(newest["did"], "Sent to your document library; the scan is being read on this PC")
+        post({"action": "undo", "id": newest["upload"]})
+        self.assertEqual(corpus.scans(self.owner), [])
 
     def test_damaged_out_of_order_oversized_and_wrong_type_files_are_refused(self):
         import hashlib

@@ -63,7 +63,20 @@ function initDocumentCorpus(getSelected) {
             }));
             card.append(remove); listing.append(card);
         });
-        if (!data.documents.length) listing.append(node('p','No current private document copies. Select an original above to store one.'));
+        (data.scans||[]).forEach(scan => {
+            // DOC-07: a scanned PDF is read by local OCR in the background; it appears above once stored.
+            const card=node('article','','surface-card'); card.append(node('p',scan.document_name,'fw-semibold text-break'));
+            card.append(node('p',scan.state==='reading' ? `Reading the scan on this PC (up to ${data.ocr_pages} pages). Press Refresh to check.` :
+                `Could not read this scan: ${scan.note}`,'small text-break'));
+            const remove=node('button',scan.state==='reading' ? 'Cancel' : 'Remove','btn btn-outline-danger'); remove.type='button';
+            remove.setAttribute('aria-label',`${remove.textContent} scan ${scan.document_name}`);
+            remove.addEventListener('click',()=>perform(async signal=>{
+                await Alfred.fetchJSON(base+scan.id+'/',{method:'DELETE',signal});
+                return {listing:await Alfred.fetchJSON(base,{signal}), message:'Scan removed. Nothing was stored from it.'};
+            }));
+            card.append(remove); listing.append(card);
+        });
+        if (!data.documents.length && !(data.scans||[]).length) listing.append(node('p','No current private document copies. Select an original above to store one.'));
     }
     function renderResults(data) {
         if (data.context_mode==='full_extraction') {
@@ -119,6 +132,10 @@ function initDocumentCorpus(getSelected) {
         data.delete('csrfmiddlewaretoken');
         perform(async signal=>{
             const saved=await Alfred.fetchJSON(base+'upload/',{method:'POST',body:data,signal});
+            if (saved.status==='reading') {
+                uploadForm.reset();
+                return {listing:await Alfred.fetchJSON(base,{signal}),message:'This PDF is a scan. It is being read on this PC in the background; press Refresh to see when it is stored.'};
+            }
             if (!saved.stored) return {message:'No copy stored: no readable text was found, even with local OCR.'};
             uploadForm.reset();
             return {listing:await Alfred.fetchJSON(base,{signal}),message:'Original and searchable extraction stored encrypted. Explicitly select the private document below.'};

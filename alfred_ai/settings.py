@@ -564,6 +564,9 @@ ALFRED_DOCUMENT_KNOWLEDGE_MAX_STORAGE_BYTES = env.int('ALFRED_DOCUMENT_KNOWLEDGE
 # Upper bound only: copies also follow the owner's shorter Memory retention choice.
 ALFRED_DOCUMENT_KNOWLEDGE_RETENTION_DAYS = env.int('ALFRED_DOCUMENT_KNOWLEDGE_RETENTION_DAYS', default=365)
 ALFRED_DOCUMENT_KNOWLEDGE_RESULT_LIMIT = env.int('ALFRED_DOCUMENT_KNOWLEDGE_RESULT_LIMIT', default=24)
+# DOC-07: a scanned PDF is read by local OCR in the background, up to this many pages within this many seconds.
+ALFRED_DOCUMENT_KNOWLEDGE_OCR_PAGES = env.int('ALFRED_DOCUMENT_KNOWLEDGE_OCR_PAGES', default=60)
+ALFRED_DOCUMENT_KNOWLEDGE_OCR_SECONDS = env.int('ALFRED_DOCUMENT_KNOWLEDGE_OCR_SECONDS', default=900)
 ALFRED_MEMORY_RELEVANCE_MIN_SCORE = env.float('ALFRED_MEMORY_RELEVANCE_MIN_SCORE', default=0.20)
 ALFRED_SYNTHETIC_QUALITY_ENABLED = env.bool('ALFRED_SYNTHETIC_QUALITY_ENABLED', default=False)
 # Owner decision 2026-11-19 (AI-16): a weekly local search-quality check on fictional data; set false to stop it.

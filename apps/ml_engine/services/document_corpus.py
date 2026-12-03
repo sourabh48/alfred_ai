@@ -23,6 +23,9 @@ from .persistent_memory import _owner, MemoryConflict
 
 # Owner decision 2026-11-12: limits come from config/local.env (alfred_ai/settings.py), with generous defaults.
 MAX_DOCUMENTS = max(1, settings.ALFRED_DOCUMENT_KNOWLEDGE_MAX_DOCUMENTS)
+OCR_PAGES = max(1, settings.ALFRED_DOCUMENT_KNOWLEDGE_OCR_PAGES)
+OCR_SECONDS = max(90, settings.ALFRED_DOCUMENT_KNOWLEDGE_OCR_SECONDS)
+SCANS_WAITING = 5  # scans held for reading per person at one time
 MAX_GLOBAL_DOCUMENTS = max(128, 8 * MAX_DOCUMENTS)
 MAX_UPLOAD_BYTES = max(512 * 1024, settings.ALFRED_DOCUMENT_KNOWLEDGE_MAX_UPLOAD_BYTES)
 MAX_TOKENS = max(20000, TEXT_BYTES // 4)
@@ -58,6 +61,14 @@ def _encoded(record):
     if len(encoded) > MAX_RECORD_BYTES:
         raise ValueError('The document index exceeds its size limit.')
     return encoded
+
+
+def dispatch(task, *args):
+    """Queue for the worker; skipped under the test runner, where tests call the reader themselves."""
+    import sys
+    if any(arg in {'test', 'makemigrations', 'migrate'} for arg in sys.argv[1:]):
+        return
+    task.delay(*args)
 
 
 class DocumentCorpus:
@@ -153,7 +164,7 @@ class DocumentCorpus:
         return dict(record['source'], id=record['id'], created_at=record['created_at'], expires_at=record['expires_at'])
 
     def list(self, user):
-        owner = _owner(user)
+        owner = _owner(user); scans = self.scans(user)  # read before the vault transaction below; it opens its own
         with self.store._transaction() as db:
             self.store._cipher(db); self._prune(db, owner)
             records = [self._decode(db, owner, *row) for row in self._rows(db, owner)]
@@ -163,7 +174,7 @@ class DocumentCorpus:
                 result_limit=RESULT_LIMIT_ALL, local_ai_timeout_seconds=settings.ALFRED_LOCAL_AI_TIMEOUT_SECONDS,
                 maximum_text_bytes=TEXT_BYTES, maximum_index_tokens=MAX_TOKENS, maximum_owner_bytes=MAX_OWNER_BYTES,
                 maximum_linked_records=MAX_LINKED_RECORDS, maximum_upload_bytes=MAX_UPLOAD_BYTES,
-                maximum_record_bytes=MAX_RECORD_BYTES,
+                maximum_record_bytes=MAX_RECORD_BYTES, scans=scans, ocr_pages=OCR_PAGES,
                 rollback_requires_clear=bool(records), limitation=LIMITATION)
 
     def _begin(self, user, consent, days):
@@ -198,8 +209,8 @@ class DocumentCorpus:
         origin = 'uploaded_pdf_text_layer' if extension == '.pdf' else 'uploaded_utf8_text'
         if extension == '.pdf':
             parsed = run_bounded_parser('document_text_layer', raw, name)
-            if not parsed['text'].strip():  # a scanned PDF: read it with the same local OCR, in the same bounded worker
-                parsed, origin = run_bounded_parser('document', raw, name), 'scanned_pdf_local_ocr'
+            if not parsed['text'].strip():  # a scanned PDF: local OCR reads it in the background (DOC-07)
+                return self._hold_scan(user, name, raw, days, epoch)
             text, method = parsed['text'], parsed['method']
         else:
             try:
@@ -219,6 +230,82 @@ class DocumentCorpus:
             text_origin=origin,
             original_format=extension[1:], extraction_method=method)
         return self._save(user, source, text, {'original': fingerprint}, days, epoch, original=raw)
+
+    def _scans(self, user):
+        return self.store.directory / 'document-scans' / _owner(user)
+
+    def _hold_scan(self, user, name, raw, days, epoch):
+        """Keep the scan encrypted with the vault key until the background reader has stored or refused it."""
+        from alfred_private_storage import private_directory
+        folder = self._scans(user)
+        private_directory(folder.parent); private_directory(folder)
+        if len(list(folder.glob('*.meta'))) >= SCANS_WAITING:
+            raise ValueError(f'{SCANS_WAITING} scans are already waiting to be read. Try again when they are done.')
+        identity = uuid4().hex
+        meta = dict(name=name, days=days, epoch=list(epoch) if epoch else None, state='reading', started=timezone.now().isoformat())
+        with self.store._transaction() as db:
+            cipher = self.store._cipher(db)
+            (folder / f'{identity}.scan').write_bytes(cipher.encrypt(raw))
+            (folder / f'{identity}.meta').write_bytes(cipher.encrypt(json.dumps(meta).encode()))
+        from apps.ml_engine.tasks import read_scan_task
+        dispatch(read_scan_task, user.pk, identity)
+        return dict(stored=False, status='reading', scan=identity, limitation=LIMITATION)
+
+    def _scan_meta(self, user, identity):
+        if not valid_id(identity):
+            raise Http404
+        path = self._scans(user) / f'{identity}.meta'
+        with self.store._transaction() as db:
+            try:
+                return path, json.loads(self.store._cipher(db).decrypt(path.read_bytes()))
+            except (OSError, InvalidToken, ValueError):
+                raise Http404 from None
+
+    def read_scan(self, user, identity):
+        """The background reader: local OCR of up to OCR_PAGES pages within OCR_SECONDS, then the usual encrypted save."""
+        path, meta = self._scan_meta(user, identity)
+        raw_path = path.with_suffix('.scan')
+        if meta['state'] != 'reading' or not raw_path.exists():
+            return meta
+        with self.store._transaction() as db:
+            raw = self.store._cipher(db).decrypt(raw_path.read_bytes())
+        try:
+            parsed = run_bounded_parser('document', raw, meta['name'], seconds=OCR_SECONDS, ocr_page_limit=OCR_PAGES)
+            if not parsed['text'].strip():
+                raise ValueError('No readable text was found on the scanned pages.')
+            if len(parsed['text'].encode()) > TEXT_BYTES:
+                raise UploadLimitExceeded()
+            source = dict(status='searched', kind='upload', document_id=identity, document_name=meta['name'],
+                source_fingerprint=sha256(raw).hexdigest(), source_url=f'/api/ai/document-corpus/{identity}/original/',
+                text_origin='scanned_pdf_local_ocr', original_format='pdf', extraction_method=parsed['method'])
+            self._save(user, source, parsed['text'], {'original': source['source_fingerprint']}, meta['days'],
+                       tuple(meta['epoch']) if meta['epoch'] else None, original=raw)
+            meta = dict(meta, state='done')
+            path.unlink(missing_ok=True)
+        except UploadLimitExceeded:
+            meta = dict(meta, state='failed', note=f'The scan needed more than {OCR_SECONDS} seconds or another limit. '
+                        'Split it into smaller PDFs, or raise ALFRED_DOCUMENT_KNOWLEDGE_OCR_SECONDS in config/local.env.')
+        except (ValueError, MemoryConflict) as error:
+            meta = dict(meta, state='failed', note=str(error))
+        finally:
+            raw_path.unlink(missing_ok=True)  # the original lives in the stored record now, or nowhere
+        if meta['state'] == 'failed':
+            with self.store._transaction() as db:
+                path.write_bytes(self.store._cipher(db).encrypt(json.dumps(meta).encode()))
+        return meta
+
+    def scans(self, user):
+        found = []
+        folder = self._scans(user)
+        for path in sorted(folder.glob('*.meta')) if folder.exists() else []:
+            try:
+                _, meta = self._scan_meta(user, path.stem)
+            except Http404:
+                continue
+            if meta['state'] == 'reading' and timezone.now() - datetime.fromisoformat(meta['started']) > timedelta(seconds=2 * OCR_SECONDS + 300):
+                meta = dict(meta, state='failed', note='The background reader did not finish (was ALFRED closed?). Remove it and upload the scan again.')
+            found.append(dict(id=path.stem, document_name=meta['name'], state=meta['state'], started=meta['started'], note=meta.get('note', '')))
+        return found
 
     def _save(self, user, source, text, revision, days, epoch, *, original=None):
         owner = _owner(user); kind = source['kind']; document_id = source['document_id']
@@ -327,8 +414,10 @@ class DocumentCorpus:
             raise ValueError('Choose a valid private document.')
         with self.store._transaction() as db:
             self.store._cipher(db)
-            if not db.execute('DELETE FROM document_corpus WHERE id=? AND owner=?', (identity, _owner(user))).rowcount:
-                raise Http404
+            if db.execute('DELETE FROM document_corpus WHERE id=? AND owner=?', (identity, _owner(user))).rowcount:
+                return
+        path, _meta = self._scan_meta(user, identity)  # a scan waiting or refused: forget it (Http404 when unknown)
+        path.with_suffix('.scan').unlink(missing_ok=True); path.unlink(missing_ok=True)
 
     def delete_source(self, user, kind, document_id):
         owner = _owner(user)

@@ -29,8 +29,8 @@ run_worker(sys.argv[1])
 """
 
 
-def run_bounded_parser(kind, raw_bytes, filename, **options):
-    timeout = min(limit("ALFRED_UPLOAD_PARSER_SECONDS"), (upload_deadline.get() or float("inf")) - time.monotonic())
+def run_bounded_parser(kind, raw_bytes, filename, *, seconds=None, **options):
+    timeout = min(seconds or limit("ALFRED_UPLOAD_PARSER_SECONDS"), (upload_deadline.get() or float("inf")) - time.monotonic())
     if timeout <= 0:
         raise UploadLimitExceeded()
     with tempfile.TemporaryDirectory(prefix="alfred-parser-", dir=settings.FILE_UPLOAD_TEMP_DIR) as directory:

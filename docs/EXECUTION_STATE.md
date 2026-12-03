@@ -13,9 +13,10 @@
   an unchanged system text reads 26x faster; log-probabilities returned; 4b scored 29/50 on ASSIST2-009's set; 9b too slow
   as the quick model; real WhatsApp summary correct. The owner's main model qwen3.5:35b-a3b (owner's local.env) needs about
   20 GB on the 12 GB card: 95-120 s loads, part on the processor, and it swaps with the 9b quick model every few minutes.
-- Needs the owner (not built here): DOC-07 scans past about 5 pages are refused by the 64 MB expanded-bytes upload limit
-  (JPEG pages count decoded), and OCR runs about 7 s a page against a 90 s parser limit, so longer scans need the owner's OK
-  to relax an upload safety limit and move OCR to the background; Tailscale sign-in for every phone story; a main-model
+- DOC-07 longer scans (owner OK 2026-12-04): JPEG pages count at stored size (pixel cap kept, deflate still decoded);
+  scans are read by local OCR in the worker (60 pages / 900 s, set in config/local.env); a real 30-page scan stored in
+  209-239 s with 30/30 facts. Still PARTIALLY_IMPLEMENTED: independent quality corpus and real-account acceptance.
+- Needs the owner (not built here): Tailscale sign-in for every phone story; a main-model
   choice (Settings > AI speed); real-record checks for FIN-07/16, LOAN-08, INV-02, AI-14/15, COUNCIL-01..05, CAREER-08,
   BIKE-03; provider decisions for TRAVEL-07/08/14/15, BIKE-05; OPENAI-05's billed key; RUNTIME-03/12/14.
 - Next: full serial backend run (running), graphify, owner OK to push this branch.

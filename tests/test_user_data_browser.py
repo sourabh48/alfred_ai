@@ -4775,6 +4775,36 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.wait.until(lambda _: 'Private copy removed' in self.text('documentCorpusStatus'))
         status=self.browser.execute_async_script('fetch(arguments[0]).then(r=>arguments[1](r.status));',pdf['source_url'])
         self.assertEqual(status,404); self.assertEqual(len(corpus.list(owner)['documents']),1)
+        # DOC-07: a scanned PDF is read by local OCR in the background; the list shows it reading, then stored or refused
+        import fitz
+        from tests.test_document_knowledge import image_pdf
+        scan_file=root/'Synthetic scan.pdf'; blank_file=root/'Synthetic blank scan.pdf'
+        with fitz.open(stream=image_pdf(),filetype='pdf') as raster: scan_file.write_bytes(raster.tobytes(deflate=True))
+        white=fitz.Pixmap(fitz.csRGB,fitz.IRect(0,0,50,50),0); white.clear_with(255)
+        with fitz.open() as blank:
+            blank.new_page().insert_image(fitz.Rect(0,0,200,200),pixmap=white); blank_file.write_bytes(blank.tobytes())
+        for path in (scan_file,blank_file):
+            self.browser.find_element(self.By.ID,'documentCorpusFile').send_keys(str(path))
+            self.memory_click('#documentCorpusUploadConsent'); self.memory_click('#documentCorpusUpload button')
+            self.wait.until(lambda _: 'being read on this PC in the background' in self.text('documentCorpusStatus'))
+            self.wait.until(lambda _: path.name in self.text('documentCorpusList'))
+        self.assertEqual(self.text('documentCorpusList').count('Reading the scan on this PC'),2)
+        held={scan['document_name']:scan['id'] for scan in corpus.scans(owner)}
+        self.assertEqual(corpus.read_scan(owner,held['Synthetic scan.pdf'])['state'],'done')  # what the worker does
+        self.assertEqual(corpus.read_scan(owner,held['Synthetic blank scan.pdf'])['state'],'failed')
+        self.memory_click('#documentCorpusRefresh')
+        self.wait.until(lambda _: 'Could not read this scan: No readable text' in self.text('documentCorpusList'))
+        self.assertNotIn('Reading the scan',self.text('documentCorpusList'))
+        self.assertTrue(self.browser.find_elements(self.By.CSS_SELECTOR,f'#documentCorpusList input[value="{held["Synthetic scan.pdf"]}"]'))
+        self.browser.execute_script((Path(__file__).resolve().parents[1]/'artifacts/tools/package/axe.min.js').read_text(encoding='utf-8'))
+        for theme in ('light','dark'):
+            self.browser.execute_script("document.documentElement.dataset.theme=arguments[0]; document.getElementById('documentCorpusList').scrollIntoView({block:'center',behavior:'instant'});",theme)
+            audit=self.browser.execute_async_script("const done=arguments[0];axe.run(document.getElementById('documentCorpusList'),{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa']}}).then(r=>done(r.violations));")
+            self.assertEqual(audit,[])
+            self.capture('general-private-corpus-scan-'+theme)
+        self.memory_click('#documentCorpusList button[aria-label="Remove scan Synthetic blank scan.pdf"]')
+        self.wait.until(lambda _: 'Scan removed' in self.text('documentCorpusStatus'))
+        self.assertEqual(corpus.scans(owner),[])
         embedder.embed.assert_not_called()
 
     def test_private_document_corpus_consent_reopen_citations_invalidation_and_reset(self):
