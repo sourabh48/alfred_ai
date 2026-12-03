@@ -114,7 +114,7 @@ enter the password only in the local 7-Zip prompt; test/extract and verify
 internal hashes and SQLite; restore both profiles; recreate the venv; preserve
 a database copy before migration; start and verify finance/data, media, queues,
 source Git and a rebuilt native application. Follow the exact source procedure:
-https://github.com/sourabh48/alfred_ai/blob/@HEAD@/docs/WINDOWS_ENCRYPTED_RECOVERY.md
+https://github.com/sourabh48/alfred_ai/blob/@HEAD@/docs/BACKUP_AND_RESTORE.md
 
 Keep the REMOTE repository until recovery is proven and the user explicitly
 confirms deletion. Deleting a local clone is insufficient. Verify remote deletion

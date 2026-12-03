@@ -8,7 +8,7 @@ from ..travel_discovery import value
 from .providers.web import public_place
 
 # Reviewed allow-list of home pages, so opening one sends nothing from the trip.
-# docs/TRAVEL_PROVIDERS.md records the evidence per site and what was left out.
+# docs/TRAVEL.md records the evidence per site and what was left out.
 BOOKING_SITES_REVIEWED_ON = "2026-11-02"
 BOOKING_SITES = (
     ("hotels", "Booking.com", "https://www.booking.com/"),

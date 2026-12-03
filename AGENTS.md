@@ -38,7 +38,7 @@
 ## Permanent upstream adoption contract
 
 - For a relevant selected scope read `docs/UPSTREAM_REFERENCE_MATRIX.md` and
-  `docs/ALFRED_2_0_INTEGRATION_ARCHITECTURE.md`. Pin upstream branch/SHA, verify
+  `docs/ARCHITECTURE.md`. Pin upstream branch/SHA, verify
   component license, inspect source/tests/dependencies, compare accepted ALFRED
   behavior, and record exactly one disposition, target IDs and validation.
   Uninspected behavior is UNVERIFIED. Do not duplicate accepted services.

@@ -34,12 +34,8 @@ def classification(path):
                         "artifacts/audit/ALFRED_MASTER_COMPLETION_")):
         return "CURRENT"
     if (re.search(r"(?:VERIFICATION|ACCEPTANCE|REPORT|RESEARCH|_20\d{6}|_2026-\d\d-\d\d)", path)
-            and path not in ("docs/MANUAL_ACCEPTANCE.md", "docs/USER_DATA_ACCEPTANCE.md",
-                             "docs/WINDOWS_ACCEPTANCE.md", "docs/COMPLETION_AUDIT.md",
-                             "docs/M15_RECOVERY_ACCEPTANCE.md")):
+            and path != "docs/ACCEPTANCE.md"):
         return "HISTORICAL"
-    if path == "artifacts/audit/M15_RELEASE_READINESS.md":
-        return "CURRENT"
     if path.startswith("artifacts/audit/") and "BACKLOG" not in path and "CONTINUATION" not in path:
         return "HISTORICAL"
     return "CURRENT"

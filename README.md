@@ -29,7 +29,7 @@ Assistant stories (OpenJarvis comparison): **13/35 accepted**; separate ledger.
 [Requirements](docs/ALFRED_2_0_REQUIREMENTS.md) ·
 [Dependency queue](docs/EXECUTION_QUEUE.md) ·
 [143-capability evidence](docs/PROJECT_STATUS.md) ·
-[Acceptance gates](docs/ALFRED_END_TO_END_ACCEPTANCE.md)
+[Acceptance gates](docs/ACCEPTANCE.md#alfred-end-to-end-product-acceptance)
 
 Implemented, verified, configured-provider, real-account, native/packaged and
 production acceptance are separate states. A pushed branch is not a merged PR;
@@ -77,23 +77,23 @@ uses compatible Python engine reuse through thin adapters. Career Ops business
 behavior is incrementally ported into Django from the
 [resolved repository](https://github.com/career-ops-hq/career-ops).
 No new upstream integration is claimed. See the [pinned matrix](docs/UPSTREAM_REFERENCE_MATRIX.md),
-[shared boundaries](docs/ALFRED_2_0_INTEGRATION_ARCHITECTURE.md) and
+[shared boundaries](docs/ARCHITECTURE.md#alfred-20-integration-boundaries) and
 [CI/integration lanes](docs/CI_PIPELINE_STATE.md).
 
 ## Install and develop
 
-For users: [Windows installation](docs/INSTALLATION.md), [package guide](docs/WINDOWS_PACKAGE.md)
+For users: [Windows installation](docs/NATIVE_WINDOWS.md#install-and-use-alfred---finance-assistant), [package guide](docs/NATIVE_WINDOWS.md#standalone-windows-package)
 and [native runtime/recovery](docs/NATIVE_WINDOWS.md). Existing downloadable previews
 are historical artifacts; they do not contain every current development feature.
 Never promote a package or modify production based only on this README.
 On a checkout, double-click `Start ALFRED.cmd` to start and `Stop ALFRED.cmd` to stop.
 
 ALFRED is local or LAN-hosted and should not be exposed to the public internet.
-See [local hosting](docs/LOCAL_HOSTING.md) and
+See [local hosting](docs/NATIVE_WINDOWS.md#local-hosting) and
 [data privacy and storage](docs/DATA_PRIVACY_AND_STORAGE.md).
 
-For developers: [development setup](docs/DEVELOPMENT.md), [repository map](docs/REPOSITORY.md),
-[Travel providers](docs/TRAVEL_PROVIDERS.md) and [project instructions](AGENTS.md).
+For developers: [development setup](docs/DEVELOPMENT.md), [repository map](docs/NATIVE_WINDOWS.md#repository-map-and-cleanup),
+[Travel providers](docs/TRAVEL.md#travel-provider-policy-and-architecture) and [project instructions](AGENTS.md).
 Keep secrets in ignored `config/local.env`; use the configured Python SDK and
 isolated synthetic test data.
 
@@ -101,7 +101,7 @@ Keys (owner decision 2026-11-19):
 
 1. **Each person's own keys** in Settings > Online services, encrypted per person: Google Maps Platform
    (`TRAVEL_GOOGLE_MAPS_API_KEY`, with Map Tiles, Places (New), Routes and Weather enabled; the one travel data source),
-   Skyscanner once the partner account is approved (see [Travel providers](docs/TRAVEL_PROVIDERS.md#skyscanner-once-the-key-is-approved)),
+   Skyscanner once the partner account is approved (see [Travel providers](docs/TRAVEL.md#travel-provider-policy-and-architecture)),
    and optionally their own Alpha Vantage key.
 2. **Built-in free keys** (Google, GitHub and Microsoft sign-in clients, FRED, Alpha Vantage, Reddit, OpenRouteService) are sealed into
    the installer at build time from the builder's private `config/local.env`; never committed. Sign-in redirect URI:
@@ -166,11 +166,11 @@ checks within the scope of the linked reports, not a claim of universal accuracy
 | Tray/native/launcher logic | **16 focused tests passed** after branding changes |
 | OCR, backup/restore, mobile layouts and automated accessibility | Passed within the documented test scope |
 
-[Travel preview release verification](docs/TRAVEL_RELEASE_VERIFICATION_20260929.md) ·
-[Previous tray and release verification](docs/WINDOWS_TRAY_VERIFICATION_20260928.md) ·
-[Previous release verification](docs/WINDOWS_PACKAGE_VERIFICATION_20260927.md) ·
-[Native runtime evidence](docs/WINDOWS_PACKAGE_VERIFICATION_20260926.md) ·
-[Completion audit](docs/COMPLETION_AUDIT.md)
+[Travel preview release verification](https://github.com/sourabh48/alfred_ai/blob/5cfb84d5f77d68ed1988fc01281c3304501d988a/docs/TRAVEL_RELEASE_VERIFICATION_20260929.md) ·
+[Previous tray and release verification](https://github.com/sourabh48/alfred_ai/blob/5cfb84d5f77d68ed1988fc01281c3304501d988a/docs/WINDOWS_TRAY_VERIFICATION_20260928.md) ·
+[Previous release verification](https://github.com/sourabh48/alfred_ai/blob/5cfb84d5f77d68ed1988fc01281c3304501d988a/docs/WINDOWS_PACKAGE_VERIFICATION_20260927.md) ·
+[Native runtime evidence](https://github.com/sourabh48/alfred_ai/blob/5cfb84d5f77d68ed1988fc01281c3304501d988a/docs/WINDOWS_PACKAGE_VERIFICATION_20260926.md) ·
+[Completion audit](docs/ACCEPTANCE.md#locallan-completion-audit)
 
 Still open: installation and reboot on a clean second Windows PC, a completed
 continuous observation of scheduled jobs, manual screen-reader testing, heavier

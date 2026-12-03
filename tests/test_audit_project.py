@@ -24,7 +24,7 @@ class AuditProjectTests(unittest.TestCase):
 
     def test_historical_records_and_vendor_docs_are_not_current_guides(self):
         self.assertEqual(audit.classification("docs/MASTER_M13D_VERIFICATION_20261006.md"), "HISTORICAL")
-        self.assertEqual(audit.classification("docs/MANUAL_ACCEPTANCE.md"), "CURRENT")
+        self.assertEqual(audit.classification("docs/ACCEPTANCE.md"), "CURRENT")
         self.assertEqual(audit.classification(".codex/skills/graphify/SKILL.md"), "VENDOR")
         self.assertEqual(audit.classification(".agents/skills/playwright/SKILL.md"), "VENDOR")
         self.assertEqual(audit.classification("docs/ALFRED_COMPLETION_ROADMAP.md"), "CURRENT")

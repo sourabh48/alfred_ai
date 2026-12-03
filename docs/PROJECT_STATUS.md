@@ -54,7 +54,7 @@ NOT_DRAFT, unmerged, zero reviews. Baseline75/143, extensions0/13 unchanged.
 
 ## Previous implementation checkpoint — D4 prepared / external gates blocked, 2026-10-30
 
-Read [review package](D4_PR20_REVIEW.md), [owner acceptance](D4_OWNER_ACCEPTANCE.md)
+Read [review package](https://github.com/sourabh48/alfred_ai/blob/5cfb84d5f77d68ed1988fc01281c3304501d988a/docs/D4_PR20_REVIEW.md), [owner acceptance](https://github.com/sourabh48/alfred_ai/blob/5cfb84d5f77d68ed1988fc01281c3304501d988a/docs/D4_OWNER_ACCEPTANCE.md)
 and EXECUTION_STATE. c287 exact CI40931513318 all6 PASS:1562 backend/151 Chrome/
 22 native/21 Linux; source/artifact binding verified. D1–D3/native backup8 and
 c287 portable20 evidence retained. Two D4 HIGH request-parser work issues were
@@ -545,7 +545,7 @@ Do not create/reopen a replacement PR automatically; later master integration
 still needs full review, newest checks, security/privacy/compatibility/rollback
 and publishing authorization. External deployment effects were not validated.
 
-Created [ALFRED2.0 execution](ALFRED_2_0_EXECUTION.md), deduplicating the existing13
+Created [ALFRED2.0 execution](ALFRED_2_0_REQUIREMENTS.md#alfred-20-execution), deduplicating the existing13
 extensions and shared coordination work without changing143 baseline IDs or counts.
 Mandatory sequence is reconciled there: accepted DOC-02/06/TRAVEL-03 and manual
 TRAVEL-04 slices are reused; genuine AI/outcome/currency gates remain open. The
@@ -3398,7 +3398,7 @@ For unchanged rows the dated code/test scope is retained from the completed audi
 - Limitations/dependencies: independent-host offline prerequisites and operator runtime adoption remain unaccepted. Synthetic local success does not establish general model quality or a currency/provider/history approval.
 - Previous CPU diagnostic: four bounded synthetic calls passed, but the subsequent packaged loan-document request exceeded the unchanged deadline after 12 checks. Evidence: `artifacts/ai-runtime-8e8af9355b/`. The later explicitly authorized isolated Vulkan evaluation supersedes that blocker only in its tested environment; no installed-driver/model/residency/timeout changes.
 - Latest accepted isolated remediation: official signed/hash-verified Ollama v0.40.9 with its Vulkan backend uses RX6700XT (33/33 layers), unchanged model/options/deadline; four benchmarks and all 35 checks against both unchanged package `0bb6930` and fresh package `3bc75ac` PASS. Owned server/children stopped after testing; installed runtime remains unchanged. Separate-PC/offline-prerequisite/operator adoption remains unaccepted. See Vulkan and fresh Windows checkpoints.
-- Recheck 2026-11-05: clean package of `6743fd9` passed **35/35** packaged native checks with installed Ollama 0.40.14, `qwen3.5:4b` and `all-minilm`, including no internet-loaded page files, the missing-model safe 503, the outage draft/retry check and recovery. The staged runtime need not be adopted. Evidence in [RUNTIME_06_09_15_EVIDENCE.md](RUNTIME_06_09_15_EVIDENCE.md).
+- Recheck 2026-11-05: clean package of `6743fd9` passed **35/35** packaged native checks with installed Ollama 0.40.14, `qwen3.5:4b` and `all-minilm`, including no internet-loaded page files, the missing-model safe 503, the outage draft/retry check and recovery. The staged runtime need not be adopted. Evidence in [RUNTIME_06_09_15_EVIDENCE.md](https://github.com/sourabh48/alfred_ai/blob/5cfb84d5f77d68ed1988fc01281c3304501d988a/docs/RUNTIME_06_09_15_EVIDENCE.md).
 - Owner acceptance 2026-11-14: the owner accepted the same-host packaged offline checks above (35/35, local embeddings and reasoning, outage and restart, missing-model safe 503) as RUNTIME-06 acceptance; an installation behaves the same on any Windows PC, so the separate-PC independent-host kit is not required. Not re-run on the current source; the next packaged release repeats the shipped checks.
 
 
@@ -3461,7 +3461,7 @@ For unchanged rows the dated code/test scope is retained from the completed audi
 - APIs/UI/models: /health/native/; local launcher/tray; operator CLI; Isolated data directory, SQLite queue, registry and native runtime metadata.
 - Tests: [tests/test_native_runtime.py](../tests/test_native_runtime.py), [tests/test_native_launcher.py](../tests/test_native_launcher.py), [tests/test_durable_queue.py](../tests/test_durable_queue.py). Source/test presence reviewed; full execution or product accuracy not newly established. See evidence ledger for any covered synthetic scope.
 - Acceptance: PENDING; no normal existing-account visual acceptance performed by this audit. NOT_APPLICABLE for local logic; configured/live provider claims require separate evidence.
-- Limitations/dependencies: Security branch merged to master through PR #21; master `ca4d66a` passed all 14 CI checks. 2026-11-05 recheck: OSV shows only diskcache; PyInstaller's four dependencies are now pinned and the Dockerfile copies `constraints/` so its install no longer stops on a missing file (no Docker build run here). One advisory stays open and visible: diskcache CVE-2025-69872, no upstream fix, mitigated in ALFRED, residual risk accepted by the owner on 2026-11-05 and the advisory kept visible. Evidence, remaining paths and findings are in [RUNTIME_11_EVIDENCE.md](RUNTIME_11_EVIDENCE.md). Existing owner/session controls; canonical data availability; acceptance plan.
+- Limitations/dependencies: Security branch merged to master through PR #21; master `ca4d66a` passed all 14 CI checks. 2026-11-05 recheck: OSV shows only diskcache; PyInstaller's four dependencies are now pinned and the Dockerfile copies `constraints/` so its install no longer stops on a missing file (no Docker build run here). One advisory stays open and visible: diskcache CVE-2025-69872, no upstream fix, mitigated in ALFRED, residual risk accepted by the owner on 2026-11-05 and the advisory kept visible. Evidence, remaining paths and findings are in [RUNTIME_11_EVIDENCE.md](https://github.com/sourabh48/alfred_ai/blob/5cfb84d5f77d68ed1988fc01281c3304501d988a/docs/RUNTIME_11_EVIDENCE.md). Existing owner/session controls; canonical data availability; acceptance plan.
 - Owner acceptance 2026-11-14: the owner accepted the pinned dependencies, constraints, CI on every master push (latest 6f9159d run 43607000751 PASS) and the installer lifecycle checks as RUNTIME-11 acceptance, with the diskcache CVE-2025-69872 residual risk accepted 2026-11-05; separate-user and clean-PC installs are not required because installs behave the same on any Windows PC. The fresh AI held-out benchmark was not re-run; the diskcache advisory stays open and visible.
 
 
@@ -3485,7 +3485,7 @@ For unchanged rows the dated code/test scope is retained from the completed audi
 
 **COMPLETE_VERIFIED** · Windows, deployment and release · P1.
 
-- Source: [alfred_native.py](../alfred_native.py), [alfred_ai/durable_queue.py](../alfred_ai/durable_queue.py), [scripts/package_windows_release.py](../scripts/package_windows_release.py), [packaging/ALFRED.spec](../packaging/ALFRED.spec), [artifacts/audit/ALFRED_MASTER_AUDIT_CONTINUATION.md](../artifacts/audit/ALFRED_MASTER_AUDIT_CONTINUATION.md).
+- Source: [alfred_native.py](../alfred_native.py), [alfred_ai/durable_queue.py](../alfred_ai/durable_queue.py), [scripts/package_windows_release.py](../scripts/package_windows_release.py), [packaging/ALFRED.spec](../packaging/ALFRED.spec), [artifacts/audit/ALFRED_MASTER_AUDIT_CONTINUATION.md](https://github.com/sourabh48/alfred_ai/blob/5cfb84d5f77d68ed1988fc01281c3304501d988a/artifacts/audit/ALFRED_MASTER_AUDIT_CONTINUATION.md).
 - APIs/UI/models: /health/native/; local launcher/tray; operator CLI; Isolated data directory, SQLite queue, registry and native runtime metadata.
 - Tests: [tests/test_native_runtime.py](../tests/test_native_runtime.py), [tests/test_native_launcher.py](../tests/test_native_launcher.py), [tests/test_durable_queue.py](../tests/test_durable_queue.py). Prior combined 65 tests plus overlapping later narrow runs; audit reproduced 2 gate gaps. No final full gate result.
 - Acceptance: PENDING; no normal existing-account visual acceptance performed by this audit. NOT_APPLICABLE for local logic; configured/live provider claims require separate evidence.
@@ -3496,7 +3496,7 @@ For unchanged rows the dated code/test scope is retained from the completed audi
 
 **IMPLEMENTED_NOT_ACCEPTED** · Windows, deployment and release · P1.
 
-- Source: [alfred_native.py](../alfred_native.py), [alfred_ai/durable_queue.py](../alfred_ai/durable_queue.py), [scripts/package_windows_release.py](../scripts/package_windows_release.py), [packaging/ALFRED.spec](../packaging/ALFRED.spec), [artifacts/audit/ALFRED_MASTER_AUDIT_CONTINUATION.md](../artifacts/audit/ALFRED_MASTER_AUDIT_CONTINUATION.md).
+- Source: [alfred_native.py](../alfred_native.py), [alfred_ai/durable_queue.py](../alfred_ai/durable_queue.py), [scripts/package_windows_release.py](../scripts/package_windows_release.py), [packaging/ALFRED.spec](../packaging/ALFRED.spec), [artifacts/audit/ALFRED_MASTER_AUDIT_CONTINUATION.md](https://github.com/sourabh48/alfred_ai/blob/5cfb84d5f77d68ed1988fc01281c3304501d988a/artifacts/audit/ALFRED_MASTER_AUDIT_CONTINUATION.md).
 - APIs/UI/models: /health/native/; local launcher/tray; operator CLI; Isolated data directory, SQLite queue, registry and native runtime metadata.
 - Tests: [tests/test_native_runtime.py](../tests/test_native_runtime.py), [tests/test_native_launcher.py](../tests/test_native_launcher.py), [tests/test_durable_queue.py](../tests/test_durable_queue.py). Code/helper tests present; no complete actual M21 acceptance receipt.
 - Acceptance: PENDING; no normal existing-account visual acceptance performed by this audit. NOT_APPLICABLE for local logic; configured/live provider claims require separate evidence.
@@ -3509,7 +3509,7 @@ For unchanged rows the dated code/test scope is retained from the completed audi
 
 **COMPLETE_VERIFIED** · Windows, deployment and release · P2.
 
-- Source: [alfred_native.py](../alfred_native.py), [alfred_ai/durable_queue.py](../alfred_ai/durable_queue.py), [scripts/package_windows_release.py](../scripts/package_windows_release.py), [packaging/ALFRED.spec](../packaging/ALFRED.spec), [docker-compose.local.yml](../docker-compose.local.yml), [docs/LOCAL_HOSTING.md](../docs/LOCAL_HOSTING.md).
+- Source: [alfred_native.py](../alfred_native.py), [alfred_ai/durable_queue.py](../alfred_ai/durable_queue.py), [scripts/package_windows_release.py](../scripts/package_windows_release.py), [packaging/ALFRED.spec](../packaging/ALFRED.spec), [docker-compose.local.yml](../docker-compose.local.yml), [docs/LOCAL_HOSTING.md](NATIVE_WINDOWS.md#local-hosting).
 - APIs/UI/models: /health/native/; local launcher/tray; operator CLI; Isolated data directory, SQLite queue, registry and native runtime metadata.
 - Tests: [tests/test_native_runtime.py](../tests/test_native_runtime.py), [tests/test_native_launcher.py](../tests/test_native_launcher.py), [tests/test_durable_queue.py](../tests/test_durable_queue.py), [tests/test_local_stack_ops.py](../tests/test_local_stack_ops.py). Source/test presence reviewed; full execution or product accuracy not newly established. See evidence ledger for any covered synthetic scope.
 - Acceptance: PENDING; no normal existing-account visual acceptance performed by this audit. NOT_APPLICABLE for local logic; configured/live provider claims require separate evidence.
@@ -4254,7 +4254,7 @@ for 156 distributions (154 wheels / two source archives), plus the bootstrap pip
 version. Source-archive build-backend provenance is an additional independent
 replay consideration. The 468,439,826-byte portable ZIP passed every entry's size
 and SHA-256 comparison. It is an application archive, not a financial-data backup.
-See [Windows package evidence](WINDOWS_PACKAGE.md).
+See [Windows package evidence](NATIVE_WINDOWS.md#standalone-windows-package).
 
 M16 and M17 implementation are complete locally. M18 clean dependency/security
 validation and M19 same-host portable/repeat-build acceptance PASS. M20 local
@@ -4533,7 +4533,7 @@ Non-AWS choice: R2 implementation candidate after official atomic CAS, token,
 security/pricing/limits review. No adapter/account is activated. Private bucket
 configuration proof and least-privilege verification must be resolved before an
 implementation can claim readiness; no checkbox replaces that proof. Alternatives
-and exact constraints are in the [provider register](ALFRED_EXTERNAL_INTEGRATIONS.md#non-aws-intelligence-storage-decision).
+and exact constraints are in the [provider register](INTEGRATIONS.md#alfred-external-integration-register).
 Real cloud, real OpenAI and device-loss recovery remain unaccepted/OFF.
 
 Pinned 3b73d78916b4c5f545e8148ec0abcaee143855cd combined attempt:
@@ -4607,27 +4607,27 @@ historical results below remain reference material, not fresh acceptance.
 
 **Current status — 2026-10-15:** M14/M15 consolidated source is deployed and GitHub master matches 3932f391aa4eed7b3200ad3b034f7991435e01e4. Dated release results are 619 backend/15 Chrome/35 native (overlapping packaged scope); this audit independently ran 86 focused tests, zero skips, plus isolated system/drift checks. Normal-account, real-provider, clean-PC and device-loss acceptance remain incomplete. Port 8000 did not respond during the audit; no service action was taken. M20 is unfinished separate development; M16–M19/M21 are not declared complete.
 
-Use the [authoritative feature matrix](PROJECT_STATUS.md), [completion roadmap](PROJECT_STATUS.md) and [acceptance plan](ALFRED_END_TO_END_ACCEPTANCE.md). The earlier progress narrative below is historical module detail, not proof of current production availability or comprehensive AI accuracy.
+Use the [authoritative feature matrix](PROJECT_STATUS.md), [completion roadmap](PROJECT_STATUS.md) and [acceptance plan](ACCEPTANCE.md#alfred-end-to-end-product-acceptance). The earlier progress narrative below is historical module detail, not proof of current production availability or comprehensive AI accuracy.
 
 Final read-only observation: /health/live/ returned 200 on a runserver listener;
 /health/native/ returned 404. No audit restart occurred. Actual DB/worker/native
 readiness remains unconfirmed; the initial unavailable observation is historical.
 
-The [completion audit](COMPLETION_AUDIT.md) records the current verification
+The [completion audit](ACCEPTANCE.md#locallan-completion-audit) records the current verification
 results and remaining local/LAN runtime work. The sections below describe
 implemented capabilities, not a guarantee of complete real-data coverage.
 
-The [29 September travel release continuation](TRAVEL_RELEASE_VERIFICATION_20260929.md)
+The [29 September travel release continuation](https://github.com/sourabh48/alfred_ai/blob/5cfb84d5f77d68ed1988fc01281c3304501d988a/docs/TRAVEL_RELEASE_VERIFICATION_20260929.md)
 records the 1.1.0 preview packaging, current travel tests and local upgrade evidence.
 
-The [28 September continuation](WINDOWS_TRAY_VERIFICATION_20260928.md) records
+The [28 September continuation](https://github.com/sourabh48/alfred_ai/blob/5cfb84d5f77d68ed1988fc01281c3304501d988a/docs/WINDOWS_TRAY_VERIFICATION_20260928.md) records
 the current tray, branding, website, attribution and cleanup work.
 
-The [27 September release verification](WINDOWS_PACKAGE_VERIFICATION_20260927.md)
+The [27 September release verification](https://github.com/sourabh48/alfred_ai/blob/5cfb84d5f77d68ed1988fc01281c3304501d988a/docs/WINDOWS_PACKAGE_VERIFICATION_20260927.md)
 records the previous installer/uninstaller, 407 passing backend tests and nine
 passing Chrome workflows. All six installer lifecycle checks passed. The same
 native executables passed the
-[26 September runtime checks](WINDOWS_PACKAGE_VERIFICATION_20260926.md), including
+[26 September runtime checks](https://github.com/sourabh48/alfred_ai/blob/5cfb84d5f77d68ed1988fc01281c3304501d988a/docs/WINDOWS_PACKAGE_VERIFICATION_20260926.md), including
 23 packaged checks and a 24-user load test. Overnight attempts interrupted by
 host restarts are retained separately. The supervisor restarts verification
 after Windows sign-in; use its Status action for the current attempt and expected
@@ -4636,22 +4636,22 @@ passed for the observation and supervisor logic.
 
 The active Windows runtime is [Waitress + Huey + SQLite](NATIVE_WINDOWS.md),
 with a double-click launcher, persistent task queue, shared local cache and
-standalone installer build. The [earlier recovery proof](NATIVE_RECOVERY_PROOF.md)
+standalone installer build. The [earlier recovery proof](https://github.com/sourabh48/alfred_ai/blob/5cfb84d5f77d68ed1988fc01281c3304501d988a/docs/NATIVE_RECOVERY_PROOF.md)
 records the original SQLite snapshot/restore. Current native verification also
 exercises real HTTP, worker execution, retries, restart and an isolated restore.
 Docker/PostgreSQL/Redis/Celery remain an optional, separately unverified runtime.
 The BIOS virtualization issue does not block native Windows operation.
-The [native verification report](NATIVE_WINDOWS_VERIFICATION.md) records the
+The [native verification report](https://github.com/sourabh48/alfred_ai/blob/5cfb84d5f77d68ed1988fc01281c3304501d988a/docs/NATIVE_WINDOWS_VERIFICATION.md) records the
 passing full suite, Chrome workflows, packaged OCR, worker/recovery tests and
 preservation of the existing account data.
 
-The [18 September hardening report](NATIVE_HARDENING_VERIFICATION.md) adds
+The [18 September hardening report](https://github.com/sourabh48/alfred_ai/blob/5cfb84d5f77d68ed1988fc01281c3304501d988a/docs/NATIVE_HARDENING_VERIFICATION.md) adds
 durable job claims/recovery, post-reboot retention proof, 12 concurrent-user
 checks, mobile and automated accessibility coverage, and project cleanup.
 The separate-PC test, real overnight outcomes and independently checked model
 accuracy remain open; the report links the fresh verification branch/CI run.
 
-The [sample-user acceptance audit](USER_DATA_ACCEPTANCE.md) records an isolated
+The [sample-user acceptance audit](https://github.com/sourabh48/alfred_ai/blob/5cfb84d5f77d68ed1988fc01281c3304501d988a/docs/USER_DATA_ACCEPTANCE.md) records an isolated
 signup/API scenario, independently reconciled money totals, correction tests,
 and browser checks of the finance pages. It also documents the calculation,
 cache, validation and wording defects found and fixed in that pass.
@@ -4779,9 +4779,9 @@ cache, validation and wording defects found and fixed in that pass.
 - Manual screen-reader testing and heavier real usage. Nine Chrome workflows and a 24-user/480-write synthetic load check passed; the three newly found dropdown-label issues are fixed and included in packaged verification.
 - A real Windows sign-in check. Current-user startup registration succeeded on September 25 and remains registered.
 
-See the [September 25 continuation](ACCEPTANCE_20260925.md),
-[standalone package guide](WINDOWS_PACKAGE.md) and
-[completion audit](COMPLETION_AUDIT.md) for acceptance conditions and dated
+See the [September 25 continuation](https://github.com/sourabh48/alfred_ai/blob/5cfb84d5f77d68ed1988fc01281c3304501d988a/docs/ACCEPTANCE_20260925.md),
+[standalone package guide](NATIVE_WINDOWS.md#standalone-windows-package) and
+[completion audit](ACCEPTANCE.md#locallan-completion-audit) for acceptance conditions and dated
 evidence. The earlier Windows/Chrome CI proof is dated September 18; current
 continuation checks are local.
 
@@ -4791,7 +4791,7 @@ continuation checks are local.
 - More vehicle catalog models, job sources and geography coverage, informed by real usage.
 - Additional model families and richer career/market/risk guidance after current models have sufficient validation evidence.
 
-The [future scope](FUTURE_SCOPE.md) records broader product ideas. Public/cloud
+The [future scope](ALFRED_2_0_REQUIREMENTS.md#future-scope) records broader product ideas. Public/cloud
 deployment requires a separate explicit decision and is outside current scope.
 
 ## Risks Remaining

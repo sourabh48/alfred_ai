@@ -50,7 +50,7 @@ class OfflineStartupTests(TestCase):
     def test_operator_guides_name_the_models_the_code_requires(self):
         from apps.ml_engine.services.local_embeddings import OllamaEmbeddings
         root = Path(__file__).resolve().parents[1]
-        for guide in ('docs/NATIVE_WINDOWS.md', 'docs/WINDOWS_ACCEPTANCE.md', 'packaging/windows/READ ME.txt'):
+        for guide in ('docs/NATIVE_WINDOWS.md', 'docs/ACCEPTANCE.md', 'packaging/windows/READ ME.txt'):
             text = (root / guide).read_text(encoding='utf-8')
             for model in (OllamaEmbeddings.model, settings.ALFRED_MEMORY_OLLAMA_MODEL):
                 with self.subTest(guide=guide, model=model):

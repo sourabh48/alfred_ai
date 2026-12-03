@@ -65,7 +65,7 @@ def write_acceptance_kit(bundle, output):
         shutil.copy2(ROOT / "packaging/windows" / name, output / name)
     for name in windows_signing.OWNED_SCRIPTS:
         shutil.copy2(ROOT / "scripts" / name, output / name)
-    for name in ("MANUAL_ACCEPTANCE.md", "WINDOWS_ACCEPTANCE.md"):
+    for name in ("ACCEPTANCE.md",):
         shutil.copy2(ROOT / "docs" / name, output / name)
     (output / "acceptance-manifest.json").write_text(json.dumps({
         "development_machine_fingerprint": hashlib.sha256(machine_guid.encode("utf-8")).hexdigest(),

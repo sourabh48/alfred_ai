@@ -110,17 +110,17 @@ def _accepted_deployment_proof_payload() -> dict:
 class ProductionReadinessContractTests(SimpleTestCase):
     def test_readme_and_production_doc_keep_local_hosting_default_and_public_maturity_gated(self):
         readme = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
-        production = (REPO_ROOT / "docs" / "PRODUCTION_READINESS.md").read_text(encoding="utf-8")
-        local = (REPO_ROOT / "docs" / "LOCAL_HOSTING.md").read_text(encoding="utf-8")
+        production = (REPO_ROOT / "docs" / "DEVELOPMENT.md").read_text(encoding="utf-8")
+        local = (REPO_ROOT / "docs" / "NATIVE_WINDOWS.md").read_text(encoding="utf-8")
         development = (REPO_ROOT / "docs" / "DEVELOPMENT.md").read_text(encoding="utf-8")
 
         self.assertIn("Waitress + Huey + SQLite", readme)
         self.assertIn("Start ALFRED.cmd", readme)
         self.assertIn("docs/NATIVE_WINDOWS.md", readme)
-        self.assertIn("docs/COMPLETION_AUDIT.md", readme)
+        self.assertIn("docs/ACCEPTANCE.md", readme)
         self.assertIn("docs/DEVELOPMENT.md", readme)
         self.assertIn("ALFRED is local or LAN-hosted", readme)
-        self.assertIn("docs/LOCAL_HOSTING.md", readme)
+        self.assertIn("docs/NATIVE_WINDOWS.md", readme)
         self.assertIn("docs/DATA_PRIVACY_AND_STORAGE.md", readme)
         self.assertIn("scripts/exercise_materialized_cache_traffic.py", development)
         self.assertIn("local or LAN-hosted application by default", production)
@@ -338,7 +338,7 @@ class ProductionReadinessContractTests(SimpleTestCase):
         docs = "\n".join(
             [
                 (REPO_ROOT / "README.md").read_text(encoding="utf-8"),
-                (REPO_ROOT / "docs" / "PRODUCTION_READINESS.md").read_text(encoding="utf-8"),
+                (REPO_ROOT / "docs" / "DEVELOPMENT.md").read_text(encoding="utf-8"),
                 (REPO_ROOT / "docs" / "PROJECT_STATUS.md").read_text(encoding="utf-8"),
             ]
         )

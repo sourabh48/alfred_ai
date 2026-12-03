@@ -38,7 +38,7 @@ Rows in §1 below are as of 2026-11-18; these later facts supersede them:
 
 | 3.0 need | Already in ALFRED | Gap |
 | --- | --- | --- |
-| Secure tool gateway | `apps/ml_engine/services/assistant_tools.py`: 7 read-only tools with typed DRF schemas, consent per call, owner re-check, a 5 s deadline, a 128 KiB cap and redacted audit ([LOCAL_TOOL_REGISTRY](LOCAL_TOOL_REGISTRY.md)) | Only finance, documents, travel and career reads. No write or propose tools, no permission levels as data |
+| Secure tool gateway | `apps/ml_engine/services/assistant_tools.py`: 7 read-only tools with typed DRF schemas, consent per call, owner re-check, a 5 s deadline, a 128 KiB cap and redacted audit ([LOCAL_TOOL_REGISTRY](ARCHITECTURE.md#local-assistant-tools)) | Only finance, documents, travel and career reads. No write or propose tools, no permission levels as data |
 | MCP | `manage.py alfred_mcp` local stdio server over the same registry (on master since `456e841`) | Read-only, single owner; that is correct for now |
 | Propose-then-confirm (Level 2) | `task_bots.py`: 21 deterministic bots write reviewable proposals. Nothing changes until the owner confirms; fingerprinted stale checks (WEALTH2-002) | Bots are code-registered; no agent can create a proposal type |
 | Scheduler | Huey + `native_tasks.py`, daily jobs with catch-up, network bots gated | None for 3.0 |
