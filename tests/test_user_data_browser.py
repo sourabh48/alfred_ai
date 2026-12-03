@@ -8748,6 +8748,23 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
             "const done=arguments[0];axe.run(document,{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa']}}).then(r=>done(r.violations));")
         self.assertEqual(axe, [])
         self.capture('link2-phone-signed-in')
+        # Owner 2026-12-04: "Set up this phone" asks for every permission with one tap; the position found is not sent anywhere.
+        from alfred_ai.services import web_push
+        from tests.test_web_push import device as push_device
+        self.assertTrue(self.browser.find_element('id', 'appAllow').is_displayed())
+        self.browser.execute_cdp_cmd('Browser.grantPermissions', {'origin': self.live_server_url, 'permissions': ['notifications', 'audioCapture', 'geolocation']})
+        self.browser.execute_cdp_cmd('Emulation.setGeolocationOverride', {'latitude': 27.58, 'longitude': 91.86, 'accuracy': 50})
+        self.browser.execute_script(
+            "const s=arguments[0];PushManager.prototype.subscribe=async function(){return {endpoint:s.endpoint,toJSON:()=>s};};"
+            "navigator.mediaDevices.getUserMedia=async()=>({getTracks:()=>[{stop(){window.micStopped=true;}}]});", push_device()[1])
+        self.memory_click('#appAllowAll')
+        self.wait.until(lambda _: 'Location: allowed' in self.text('appAllowList'))
+        self.assertIn('Notifications: on', self.text('appAllowList'))
+        self.assertIn('Microphone: allowed', self.text('appAllowList'))
+        self.assertTrue(self.browser.execute_script('return window.micStopped'))  # the microphone is released at once
+        self.assertEqual([d['name'] for d in web_push.status(owner)['devices']], ['Synthetic Pixel'])
+        self.wait.until(lambda _: not self.browser.find_element('id', 'appAllow').is_displayed())
+        self.assertEqual(self.browser.find_element('id', 'appPush').text, 'Turn off notifications')
         import time
         # Ten minutes on, the pairing passkey is no longer fresh: Approve all asks for it again (virtual authenticator) first.
         with patch.object(mobile_devices, '_now', side_effect=lambda: time.time() + 600):

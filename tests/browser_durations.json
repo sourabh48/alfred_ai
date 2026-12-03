@@ -13,7 +13,7 @@
     "durations":  {
                       "tests.test_user_data_browser.UserDataBrowserTests.test_link2_remote_access_turns_on_shows_the_address_and_turns_off":  21.9,
                       "tests.test_user_data_browser.UserDataBrowserTests.test_ai_speed_card_shows_measured_speed_and_applies_a_suggestion_the_owner_approves":  8.12,
-                      "tests.test_user_data_browser.UserDataBrowserTests.test_link2_a_phone_pairs_with_a_real_passkey_signs_in_and_wipes_itself_when_removed":  7.242,
+                      "tests.test_user_data_browser.UserDataBrowserTests.test_link2_a_phone_pairs_with_a_real_passkey_signs_in_and_wipes_itself_when_removed":  8.277,
                       "tests.test_user_data_browser.UserDataBrowserTests.test_link2_phone_chat_answers_from_the_pc_confirms_a_reminder_says_pc_offline_and_clears_on_lock":  47.1,
                       "tests.test_user_data_browser.UserDataBrowserTests.test_app2_proof_scorecard_in_diagnostics_shows_scores_and_a_regression_warning":  14.8,
                       "tests.test_user_data_browser.UserDataBrowserTests.test_app2_instant_answer_and_how_i_got_this_at_390_px_in_both_themes":  18.7,

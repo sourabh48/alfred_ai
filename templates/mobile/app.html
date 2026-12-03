@@ -13,6 +13,12 @@
     <h1>ALFRED</h1>
     <p id="appStatus" role="status" aria-live="polite">Checking this phone…</p>
     <button type="button" id="appPasskey" class="secondary" hidden>Confirm with my passkey</button>
+    <section id="appAllow" aria-labelledby="appAllowTitle" hidden>
+        <h2 id="appAllowTitle">Set up this phone</h2>
+        <p class="muted">One tap asks for everything ALFRED uses here: notifications (briefing and alerts), the microphone (hold to talk) and location (used only while trip mode is on). Nothing is shared until you use it.</p>
+        <button type="button" id="appAllowAll">Allow everything</button>
+    </section>
+    <ul id="appAllowList" aria-live="polite"></ul>
     <section id="appDrafts" aria-labelledby="appDraftsTitle" hidden>
         <h2 id="appDraftsTitle">Drafts to approve</h2>
         <p class="muted">Money that ALFRED found by itself waits here until you approve it. Amounts stay on the PC.</p>
@@ -116,6 +122,8 @@
             pushButton.hidden = !("PushManager" in self);
             pushButton.textContent = me.push ? "Turn off notifications" : "Turn on notifications";
             pushButton.dataset.on = me.push ? "1" : "";
+            lastPush = me.push;
+            document.getElementById("appAllow").hidden = !(await unasked(me.push)).length;
             return true;
         } catch (error) {
             status.textContent = error.data?.revoked ? "This phone was removed from ALFRED, so everything it kept was wiped. Pair it again from your PC."
@@ -229,6 +237,45 @@
         });
     }
     const pushButton = document.getElementById("appPush"), pushStatus = document.getElementById("appPushStatus");
+    async function pushOn() {
+        const registration = await navigator.serviceWorker.ready;
+        if (await Notification.requestPermission() !== "granted") throw new Error("Allow notifications for ALFRED in the phone's settings first.");
+        const { public_key: key } = await AlfredLink.call("/api/m/push/", { action: "key" });
+        const applicationServerKey = Uint8Array.from(atob(key.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((key.length + 3) % 4)), c => c.charCodeAt(0));
+        const subscription = await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey });
+        await AlfredLink.call("/api/m/push/", { action: "subscribe", subscription: subscription.toJSON() });
+    }
+    // Owner 2026-12-04: one tap asks for every permission ALFRED uses on the phone (browsers allow prompts only after a tap).
+    let lastPush = false;
+    const PERMISSIONS = [["notifications", "Notifications"], ["microphone", "Microphone"], ["geolocation", "Location"]];
+    async function unasked(pushIsOn) {
+        const missing = [];
+        for (const [name, label] of PERMISSIONS) {
+            const state = await navigator.permissions?.query({ name }).then(result => result.state, () => "granted") ?? "granted";
+            if (state === "prompt" || (name === "notifications" && state === "granted" && !pushIsOn && "PushManager" in self)) missing.push(label);
+        }
+        return missing;
+    }
+    document.getElementById("appAllowAll").addEventListener("click", async event => {
+        const button = event.currentTarget, results = document.getElementById("appAllowList");
+        button.disabled = true;
+        results.replaceChildren();
+        const note = (label, text) => results.append(Object.assign(document.createElement("li"), { textContent: `${label}: ${text}` }));
+        const blocked = "blocked; allow it in Chrome > Settings > Site settings for this address";
+        try {
+            if (lastPush) note("Notifications", "already on");
+            else await pushOn().then(() => note("Notifications", "on"), error => note("Notifications", error.message || blocked));
+            await navigator.mediaDevices.getUserMedia({ audio: true })
+                .then(stream => { stream.getTracks().forEach(track => track.stop()); note("Microphone", "allowed"); }, () => note("Microphone", blocked));
+            // The position found here is thrown away: only trip mode sends one, and only while it is on.
+            await new Promise(done => navigator.geolocation.getCurrentPosition(() => done(note("Location", "allowed")),
+                error => done(note("Location", error.code === 1 ? blocked : "allowed")), { maximumAge: Infinity, timeout: 15000 }));
+            if (await navigator.storage?.persist?.()) note("Storage", "kept (files waiting to send are not cleared by the phone)");
+            await show();
+        } finally {
+            button.disabled = false;
+        }
+    });
     pushButton.addEventListener("click", async () => {
         pushButton.disabled = true;
         try {
@@ -238,11 +285,7 @@
                 await AlfredLink.call("/api/m/push/", { action: "off" });
                 pushStatus.textContent = "Notifications are off on this phone.";
             } else {
-                if (await Notification.requestPermission() !== "granted") throw new Error("Allow notifications for ALFRED in the phone's settings first.");
-                const { public_key: key } = await AlfredLink.call("/api/m/push/", { action: "key" });
-                const applicationServerKey = Uint8Array.from(atob(key.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((key.length + 3) % 4)), c => c.charCodeAt(0));
-                const subscription = await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey });
-                await AlfredLink.call("/api/m/push/", { action: "subscribe", subscription: subscription.toJSON() });
+                await pushOn();
                 pushStatus.textContent = "Notifications are on. Today's briefing arrives here at the hour set on your PC.";
             }
             await show();
