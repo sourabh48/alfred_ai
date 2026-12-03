@@ -239,7 +239,7 @@ def send(user, title: str, body: str, url: str = "/", *, ask: str = "", urgent: 
             response = public_http.request("POST", device["endpoint"], data=encrypt(payload, _unb64(device["p256dh"]), _unb64(device["auth"])),
                                            headers={"TTL": "86400", "Urgency": "normal", "Content-Encoding": "aes128gcm",
                                                     "Content-Type": "application/octet-stream", "Authorization": _vapid_header(device["endpoint"])},
-                                           content_types=("", "text/plain", "application/json"),
+                                           content_types=None,  # success is the status; the reply body is never read
                                            accepted_statuses=(200, 201, 202, 404, 410), max_bytes=100_000)
         except PublicHTTPError as exc:
             LOGGER.warning("A push notification was not delivered (%s).", exc)  # a fixed reason code, never the endpoint

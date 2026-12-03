@@ -95,3 +95,30 @@ class PublicTLSRootsTests(__import__("unittest").TestCase):
         self.assertIn("COMODO ECC Certification Authority", subjects)  # web.push.apple.com's root (2026-12-04)
         self.assertEqual(context.verify_mode, __import__("ssl").CERT_REQUIRED)
         self.assertTrue(context.check_hostname)
+
+
+class StatusOnlyAnswerTests(__import__("unittest").TestCase):
+    """Web push (2026-12-04): a push service's 201 reply type varies and its body is never read, so the caller judges only
+    the status; the size cap and the status list still apply."""
+    def setUp(self):
+        from ipaddress import ip_address
+        from unittest.mock import Mock, patch
+        dns = patch("alfred_ai.services.public_http._resolve_host_ips", return_value=[ip_address("17.188.128.1")])
+        dns.start(); self.addCleanup(dns.stop)
+        pool = patch("alfred_ai.services.public_http.urllib3.HTTPSConnectionPool"); self.addCleanup(pool.stop)
+        self.response = Mock(status=201, headers={"Content-Type": "text/html; charset=UTF-8"})
+        self.response.read.side_effect = [b"", b""]
+        pool.start().return_value.urlopen.return_value = self.response
+
+    def test_any_reply_type_is_accepted_only_when_the_caller_says_so(self):
+        from alfred_ai.services.public_http import PublicHTTPError, request
+        send = lambda **extra: request("POST", "https://web.push.apple.com/synthetic", data=b"x", accepted_statuses=(201,), max_bytes=10, **extra)
+        self.assertEqual(send(content_types=None).status, 201)
+        with self.assertRaisesRegex(PublicHTTPError, "unexpected_content_type"):
+            send(content_types=("application/json",))
+        self.response.headers = {"Content-Type": "text/html", "Content-Length": "11"}
+        with self.assertRaisesRegex(PublicHTTPError, "response_too_large"):
+            send(content_types=None)
+        self.response.status = 400
+        with self.assertRaises(PublicHTTPError):
+            send(content_types=None)

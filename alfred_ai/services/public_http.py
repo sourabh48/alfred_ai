@@ -123,7 +123,7 @@ def request(method, url, *, params=None, headers=None, json_body=None, data=None
         query += ("&" if query else "") + urlencode(params, doseq=True)
     target = urlunsplit(("", "", parts.path or "/", query, ""))
     outgoing = {"User-Agent": "ALFRED-travel/1.2 (+https://github.com/sourabh48/alfred_ai)",
-                "Accept": ", ".join(content_types), "Accept-Encoding": "identity"}
+                "Accept": ", ".join(content_types) if content_types is not None else "*/*", "Accept-Encoding": "identity"}
     outgoing.update(headers or {})
     # Caller cannot change the peer, connection behavior or compression limits.
     for key in list(outgoing):
@@ -157,7 +157,8 @@ def request(method, url, *, params=None, headers=None, json_body=None, data=None
         if response.status not in accepted_statuses:
             raise PublicHTTPError("api_error")
         mime = response.headers.get("Content-Type", "").split(";", 1)[0].strip().lower()
-        if response.status != 204 and mime not in content_types and not (response.status == 202 and not mime):
+        # content_types=None: the caller judges only the status and ignores the body (still size-capped below)
+        if content_types is not None and response.status != 204 and mime not in content_types and not (response.status == 202 and not mime):
             raise PublicHTTPError("unexpected_content_type")
         encoding = response.headers.get("Content-Encoding", "identity").lower()
         if encoding not in {"", "identity"}:
