@@ -814,7 +814,7 @@ Extensions: **0/13 accepted**; separate source-bound story ledger.
 
 2.0 completion stories: **9/12 accepted**; all must be accepted before ALFRED 3.0 starts.
 
-Assistant stories (OpenJarvis comparison): **13/35 accepted**, 1 owner-descoped; separate ledger.
+Assistant stories (assistant, ALFRED Link, AI speed and phone app): **13/50 accepted**, 1 owner-descoped; separate ledger.
 
 | Module | Verified | Total | Verified % | Unaccepted | Partial | Missing | Approval | External |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -924,6 +924,21 @@ the 143, the 13 nor the 12 completion stories. Change a status to ACCEPTED only 
 | SPEED2-005 | PARTIAL | 2026-12-03: [decide.py](../apps/ml_engine/services/decide.py) (several questions, one call, enum per question, log-probability or agreement confidence, review below 0.75, quick model). [Tests](../tests/test_decide.py) PASS. Not yet used by a feature: expense categories are canonical rules and mail triage is rules-only by owner decision, so the first users are the LINK2-003/004 drafts. Not verified whether Ollama 0.40.18 returns log-probabilities. Ollama on this PC is not answering, so nothing was measured on a real model: the gain still has to be shown in the ledger on the owner's PC. |
 | SPEED2-006 | PARTIAL | 2026-12-03: [ai_lane.py](../apps/ml_engine/services/ai_lane.py) orders every local AI call (shared client and streamed chat); Huey jobs in the worker process are marked alerts (briefing, travel reminders) or background, and the app process shares chat activity through the disk cache both processes use. [Tests](../tests/test_ai_lane.py) PASS (background waits for chat and the quiet time, alerts only for chat, chat never waits, cross-process signal, bounded waits, stale count ignored). Ollama on this PC is not answering, so nothing was measured on a real model: the gain still has to be shown in the ledger on the owner's PC. Only one large model loaded at a time is not enforced: Travel keeps its reading model loaded for 60 minutes (open question to the owner). |
 | SPEED2-007 | PARTIAL | 2026-12-03: [ollama_keeper.smart_warm](../alfred_ai/services/ollama_keeper.py) loads the main chat model (5-minute unload, no prompt) after a gap of over 10 minutes between keeper runs (the PC slept), from 5 minutes before to 15 minutes after the usual start hour learned from the ledger, and after the briefing is sent. [Tests](../tests/test_ollama_keeper.py) PASS. Ollama on this PC is not answering, so nothing was measured on a real model: the gain still has to be shown in the ledger on the owner's PC. |
+| APP2-001 | UNACCEPTED | Owner-approved 2026-12-03; not built yet. |
+| APP2-002 | UNACCEPTED | Owner-approved 2026-12-03; not built yet. |
+| APP2-003 | UNACCEPTED | Owner-approved 2026-12-03; not built yet. |
+| APP2-004 | UNACCEPTED | Owner-approved 2026-12-03; not built yet. |
+| APP2-005 | UNACCEPTED | Owner-approved 2026-12-03; not built yet. |
+| APP2-006 | UNACCEPTED | Owner-approved 2026-12-03; not built yet. |
+| APP2-007 | UNACCEPTED | Owner-approved 2026-12-03; not built yet. |
+| APP2-008 | UNACCEPTED | Owner-approved 2026-12-03; not built yet. |
+| APP2-009 | UNACCEPTED | Owner-approved 2026-12-03; not built yet. |
+| APP2-010 | UNACCEPTED | Owner-approved 2026-12-03; not built yet. |
+| APP2-011 | UNACCEPTED | Owner-approved 2026-12-03; not built yet. |
+| APP2-012 | UNACCEPTED | Owner-approved 2026-12-03; not built yet. |
+| APP2-013 | UNACCEPTED | Owner-approved 2026-12-03; not built yet. |
+| APP2-014 | UNACCEPTED | Owner-approved 2026-12-03; not built yet. |
+| APP2-015 | UNACCEPTED | Owner-approved 2026-12-03; not built yet. |
 <!-- END ASSISTANT ACCEPTANCE -->
 
 ## Historical checkpoints (newest first)

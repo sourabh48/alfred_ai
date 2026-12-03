@@ -1,5 +1,12 @@
 # Development CI and integration pipeline
 
+## Backend shard 2 on `e1f8c6f` — 2026-12-03
+
+CI_FAILED cause found by running CI's own preflight and shard 2 locally (927 tests, 1 failure): the real Defender scan
+test. CI's sandbox has no `SystemDrive`, so `MpCmdRun` cannot start and exits 2, which the scan read as a threat. Fix
+(local, not pushed): the scan passes `SystemDrive`, and a scanner that could not start is unscanned, not a threat; 19
+phone tests green. Pushing it needs the owner's OK.
+
 ## ALFRED Link L2-L5, FIN2 cards and DOCS-CLEAN — 2026-12-03
 
 COMMITTED_PUSHED with the owner's OK (2026-12-03): `work/assistant-extras-2026-12-02` fast-forwards master from `5cfb84d`

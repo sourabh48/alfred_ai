@@ -1,5 +1,23 @@
 # ALFRED execution state
 
+## Restart, own model engine, phone chat and APP2 ledger — 2026-12-03 (owner answers in the dev session)
+
+- Owner's app restarted on master `e1f8c6f` after a backup (`F:\ALFRED\backups\restored-runtime-before-migrate-2026-12-03`,
+  integrity ok); the owner's uncommitted `materialized_cache.py` kept. Migrations budgets 0005, loans 0018 and 0019 applied
+  to the real database ("Yes, after a backup", which is also the owner's OK for the FIN2-001..003 migration review);
+  `alfred_native.py status` running with its worker, `/health/` ok.
+- Own model engine (owner: no separate Ollama app): the official Ollama Windows engine 0.40.19 (zip SHA-256
+  `0114b9f1…cca308`) unpacked into `F:\ALFRED\engine\ollama`; it finds the RX 6700 XT through Vulkan and runs
+  qwen3.5:4b fully on it. The Ollama app is stopped and its Startup shortcut moved to
+  `F:\ALFRED\backups\ollama-app-shortcuts-2026-12-03` (not uninstalled: its uninstaller deletes the 77 GB of models).
+  Until this branch reaches the owner's checkout, the engine was started by hand and nothing restarts it after a reboot.
+- Branch `work/whatsapp-descope-2026-12-03` (worktree `F:/ALFRED_DEV/whatsapp-descope-1203`, on `58002f8`), local, not
+  pushed: ASSIST2-018 descope; LINK2-006 phone chat (6 backend tests and its 390 px Chrome test in both themes green);
+  the keeper starts the engine with cloud models off; the shard 2 Defender fix (cherry-picked from `084af00`); APP2-001..015
+  added to the assistant ledger (UNACCEPTED, 13/50 accepted, 1 descoped). Go edge changes are untested locally (no Go).
+- Next: push this branch with the owner's OK; then APP2-001 onward, SPEED2 measurements, ASSIST2-009 and the approved
+  Piper, Whisper and Indian-voice downloads. No 3.0 work until all of 2.0 is accepted (owner 2026-12-03).
+
 ## Pushed to master — 2026-12-03 (owner "Yes, push")
 
 - `a60ffb2` fast-forwarded master from `5cfb84d`: the completion-sprint commits (UI2, FIN2), the ASSIST2, LINK2 and
