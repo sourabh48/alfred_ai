@@ -469,6 +469,18 @@ class MobileUploadTests(PhoneCase):
         path = self.root / "clean-synthetic.txt"
         path.write_text("synthetic clean text", encoding="utf-8")
         self.assertEqual(real_scan(path), "clean")
+        with patch.dict(os.environ):  # CI's sandbox has no SystemDrive; Defender needs it to start
+            os.environ.pop("SystemDrive", None)
+            self.assertEqual(real_scan(path), "clean")
+
+    def test_a_defender_that_could_not_start_is_unscanned_not_a_threat(self):
+        from subprocess import CompletedProcess
+        path = self.root / "clean-synthetic.txt"
+        path.write_text("synthetic clean text", encoding="utf-8")
+        failed = CompletedProcess([], 2, b"autoInitMpCmdRun.Initialize failed with 0x800700a1\r\n", b"")
+        with patch("alfred_ai.services.mobile_uploads.os.name", "nt"), patch.object(Path, "exists", return_value=True), \
+                patch("alfred_ai.services.mobile_uploads.subprocess.run", return_value=failed):
+            self.assertEqual(real_scan(path), "unscanned")
 
 
 class PasskeyParsingTests(TestCase):

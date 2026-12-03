@@ -155,12 +155,15 @@ def scan(path: Path) -> str:
     exe = Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "Windows Defender" / "MpCmdRun.exe"
     if os.name != "nt" or not exe.exists():
         return "unscanned"
+    env = {**os.environ, "SystemDrive": os.environ.get("SystemDrive", exe.drive)}  # MpCmdRun cannot start without it
     try:
-        code = subprocess.run([str(exe), "-Scan", "-ScanType", "3", "-File", str(path), "-DisableRemediation"],
-                              capture_output=True, timeout=180, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).returncode
+        done = subprocess.run([str(exe), "-Scan", "-ScanType", "3", "-File", str(path), "-DisableRemediation"], env=env,
+                              capture_output=True, timeout=180, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     except (OSError, subprocess.TimeoutExpired):
         return "unscanned"
-    return {0: "clean", 2: "threat"}.get(code, "unscanned")
+    if done.returncode == 2 and b"Initialize failed" in done.stdout:  # MpCmdRun also exits 2 when it could not start
+        return "unscanned"
+    return {0: "clean", 2: "threat"}.get(done.returncode, "unscanned")
 
 
 def _scan_bytes(user, raw: bytes, name: str) -> str:
