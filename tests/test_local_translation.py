@@ -35,6 +35,11 @@ class LocalTranslationTests(TestCase):
         self.local.reason.return_value = "आपकी १२,५०० की EMI ५ जनवरी को देय है।"  # Devanagari digits are the same numbers
         self.assertFalse(self.post(text=TEXT, language="Hindi").json()["withheld"])
 
+    def test_an_invented_source_ref_is_dropped_and_a_real_one_kept(self):
+        self.local.reason.return_value = "आपकी 12,500 की EMI 5 जनवरी को देय है [loan-1] [web-1]।"  # qwen3.5:4b, 2026-12-03
+        body = self.post(text=TEXT, language="Hindi").json()
+        self.assertEqual((body["translation"], body["withheld"]), ("आपकी 12,500 की EMI 5 जनवरी को देय है [loan-1]।", False))
+
     def test_a_changed_or_added_number_withholds_the_translation(self):
         for wrong in ("आपकी 12,000 की EMI 5 जनवरी को देय है।", "आपकी 12,500 की EMI 15 जनवरी को देय है।", ""):
             with self.subTest(wrong=wrong):

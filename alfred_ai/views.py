@@ -1587,10 +1587,11 @@ def mobile_me_api_view(request):
 @require_http_methods(["GET"])
 def mobile_home_api_view(request):
     """The phone's home: today's briefing and the money drafts waiting for approval (counts and confidence, no amounts)."""
+    from apps.ml_engine.services import speech
     from .services import briefing, mobile_devices, mobile_drafts
     def home(user, device):
         return {"name": user.get_full_name() or user.get_username(), "device": device["name"], "push": bool(device.get("push")),
-                "passkey_fresh": mobile_devices.passkey_fresh(device),
+                "passkey_fresh": mobile_devices.passkey_fresh(device), "listen": speech.status()["listen"],
                 "briefing": [{"section": line["section"], "text": line["text"]} for line in briefing.build(user)],
                 "drafts": mobile_drafts.pending(user)}
     return _phone_signed_in(request, "home", home)
@@ -1630,6 +1631,19 @@ def mobile_document_view_api_view(request):
     from .services import pocket_documents
     data = _phone_json(request)
     response = _phone_signed_in(request, "document view", lambda user, device: pocket_documents.view(user, device, data), sensitive=True)
+    response["Cache-Control"] = "no-store"
+    return response
+
+
+@csrf_exempt  # bearer token only
+@require_http_methods(["POST"])
+def mobile_voice_api_view(request):
+    """APP2-002: a hold-to-talk recording (16 kHz mono WAV, ?language=hi and so on) answered by this PC, spoken back."""
+    from apps.ml_engine.services.speech import MAX_AUDIO_BYTES
+    from .services import mobile_chat, mobile_devices
+    response = _phone_signed_in(request, "voice", lambda user, device: mobile_chat.voice(
+        user, device, request.read(MAX_AUDIO_BYTES + 1), request.GET.get("language", "en"),
+        still_signed_in=lambda: mobile_devices.authenticate(request)))
     response["Cache-Control"] = "no-store"
     return response
 

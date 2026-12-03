@@ -71,6 +71,18 @@
       ]
     },
     {
+      "name": "Talk to ALFRED",
+      "short_name": "Talk",
+      "url": "/m/?go=talk",
+      "icons": [
+        {
+          "src": "/m/assets/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
       "name": "Today",
       "short_name": "Today",
       "url": "/m/?go=today",

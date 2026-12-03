@@ -36,6 +36,8 @@ def translate(text, language, *, local=None) -> dict:
     reply = reasoner.reason({"query": query, "sources": [], "response_style": "translate"},
                             max_output_tokens=min(ANSWER_STYLES["translate"][0], output_token_cap()), deadline=deadline())
     reply = reply.strip() if isinstance(reply, str) else ""
+    # A source ref the original does not have is invented (qwen3.5:4b added "[web-1]", 2026-12-03): drop it, never show it.
+    reply = re.sub(r"\s*\[[^\[\]]{1,40}\]", lambda ref: ref.group(0) if ref.group(0).strip() in text else "", reply).strip()
     model = getattr(reasoner, "model", None)
     result = {"original": text, "language": language, "model": model if isinstance(model, str) else None, "note": NOTE}
     added = sorted(set(_numbers(reply)) - set(_numbers(text)))

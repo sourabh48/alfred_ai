@@ -7,7 +7,10 @@ money, so it also needs a passkey in the last five minutes. Deleting and setting
 """
 from __future__ import annotations
 
+import base64
 import logging
+import unicodedata
+from collections import Counter
 
 from django.core.cache import cache
 from django.utils import timezone
@@ -18,6 +21,9 @@ from apps.ml_engine.services.memory_sync import valid_id
 LOGGER = logging.getLogger(__name__)
 
 RATE, WINDOW = 20, 300  # questions per paired phone per five minutes
+# APP2-014: a question written in one of these scripts is answered in its language (translated on this PC).
+SCRIPTS = {"DEVANAGARI": "Hindi", "BENGALI": "Bengali", "GUJARATI": "Gujarati", "GURMUKHI": "Punjabi", "TAMIL": "Tamil",
+           "TELUGU": "Telugu", "KANNADA": "Kannada", "MALAYALAM": "Malayalam", "ORIYA": "Odia", "ARABIC": "Urdu"}
 FIELDS = ("answer", "provider", "grounding", "narrative_withheld", "local_model", "answer_seconds", "how")
 
 
@@ -35,7 +41,29 @@ def _history(user):
     return history if history.policy(user)["enabled"] else None
 
 
-def ask(user, device, data, still_signed_in):
+def written_in(text: str) -> str | None:
+    """The Indian language a question is mostly written in, by script (Devanagari is taken as Hindi), else None."""
+    scripts = Counter(unicodedata.name(char, "").split(" ")[0] for char in text if char.isalpha())
+    script = scripts.most_common(1)[0][0] if scripts else ""
+    return SCRIPTS.get(script)
+
+
+def _in_language(reply: dict, language: str | None) -> dict:
+    """APP2-014: the answer in the question's language by this PC's own model; the English original stays beside it."""
+    if not language or language == "English" or not reply.get("answer"):
+        return reply
+    from apps.ml_engine.services.local_translation import MAX_CHARS, translate
+    try:
+        done = translate(reply["answer"][:MAX_CHARS], language)
+    except Exception:  # the local model is busy or off: the English answer is still right
+        done = {"withheld": True}
+    if done["withheld"]:
+        return {**reply, "language_note": f"ALFRED could not put this answer into {language} on this PC, so it is in English."}
+    return {**reply, "answer": done["translation"], "original": reply["answer"],
+            "language_note": f"Translated into {language} on this PC. The English original is below it."}
+
+
+def ask(user, device, data, still_signed_in, *, language=None):
     """One answer for the phone: {"answer": …} or {"proposal": …} for an action that waits for a tap."""
     from types import SimpleNamespace
     from uuid import uuid4
@@ -84,6 +112,29 @@ def ask(user, device, data, still_signed_in):
                         for source in result.get("sources", []) if isinstance(source, dict)][:8]
     if "conversation" in result:
         reply["conversation"] = result["conversation"]
+    return _in_language(reply, language or written_in(query))
+
+
+def voice(user, device, audio: bytes, language: str, still_signed_in):
+    """APP2-002/014: hold to talk. This PC's Whisper turns the recording into words, Ask ALFRED answers them, and this PC's
+    Piper reads the answer back in the same language. The audio is never stored and no other host hears it."""
+    from apps.ml_engine.services import speech
+    if language not in speech.LANGUAGES:
+        raise MobileError("Choose one of the listed languages.", 400)
+    try:
+        heard = speech.transcribe(audio, language)
+    except speech.SpeechError as exc:
+        raise MobileError(str(exc), 400) from None
+    except speech.SpeechUnavailable as exc:
+        raise MobileError(str(exc), 503) from None
+    if not heard:
+        return {"heard": "", "answer": "ALFRED did not hear any words. Hold the button while you speak.", "provider": "local_evidence", "sources": []}
+    reply = {**ask(user, device, {"query": heard[:1000]}, still_signed_in, language=speech.LANGUAGES[language]), "heard": heard}
+    if reply.get("answer"):
+        try:  # shortcut: reads the first 600 characters aloud; split into pieces if long spoken answers are wanted
+            reply["audio"] = base64.b64encode(speech.speak(reply["answer"], language)).decode("ascii")
+        except (speech.SpeechError, speech.SpeechUnavailable):
+            reply["voice_note"] = f"No {speech.LANGUAGES[language]} voice is installed on your PC, so the answer is shown, not read aloud."
     return reply
 
 

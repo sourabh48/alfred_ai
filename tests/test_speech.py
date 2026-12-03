@@ -39,8 +39,8 @@ class SpeechTests(TestCase):
                 speech.read_wav(data)
 
     def test_missing_models_are_reported_not_downloaded(self):
-        self.assertEqual(speech.status(), {"listen": False, "speak": False})
-        self.assertEqual(self.client.get("/api/ai/speech/status/").json(), {"listen": False, "speak": False})
+        self.assertEqual(speech.status(), {"listen": False, "speak": False, "voices": []})
+        self.assertEqual(self.client.get("/api/ai/speech/status/").json(), {"listen": False, "speak": False, "voices": []})
         response = self.client.post("/api/ai/speech/transcribe/", wav_bytes(), content_type="audio/wav")
         self.assertEqual(response.status_code, 503)
         self.assertEqual(self.client.post("/api/ai/speech/speak/", {"text": "Hello"}, content_type="application/json").status_code, 503)

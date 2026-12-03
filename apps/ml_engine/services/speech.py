@@ -27,10 +27,17 @@ VOICE = "en_GB-vctk-medium.onnx"
 SPEAKER = "p254"  # VCTK Southern English male; the deepest of the British male voices checked
 DEEPER = 0.96  # play slightly slower and lower than the stock voice for a calm, measured tone
 
+# APP2-014: Whisper hears all of these; each has one official Piper voice except Punjabi, which has none yet.
+LANGUAGES = {"en": "English", "hi": "Hindi", "bn": "Bengali", "mr": "Marathi", "ta": "Tamil", "te": "Telugu", "kn": "Kannada",
+             "ml": "Malayalam", "gu": "Gujarati", "pa": "Punjabi", "ur": "Urdu"}
+VOICES = {"en": (VOICE, SPEAKER), "hi": ("hi_IN-rohan-medium.onnx", None), "bn": ("bn_BD-google-medium.onnx", None),
+          "mr": ("mr_IN-google-medium.onnx", None), "ta": ("ta_IN-google-medium.onnx", None), "te": ("te_IN-venkatesh-medium.onnx", None),
+          "kn": ("kn_IN-google-medium.onnx", None), "ml": ("ml_IN-arjun-medium.onnx", None), "gu": ("gu_IN-google-medium.onnx", None),
+          "ur": ("ur_PK-fasih-medium.onnx", None)}
 # Steers Whisper toward money words: without it, "1 lakh by March" came back as "1-Lac by much".
 HINT = "Add a savings goal of 1 lakh by March 2027. Update Emergency fund saved to 25000."
 _lock = threading.Lock()
-_whisper = None
+_whisper = {}
 
 
 class SpeechError(ValueError):
@@ -56,11 +63,21 @@ def _piper_command(voice: Path, speaker: str) -> list[str] | None:
     return None
 
 
+def _voice_ready(language: str) -> bool:
+    voice = _root() / "piper" / VOICES[language][0] if language in VOICES else None
+    return bool(voice) and _piper_command(voice, "0") is not None and voice.is_file() and voice.with_suffix(".onnx.json").is_file()
+
+
+def _whisper_folder(language: str) -> str:
+    """English keeps Whisper base with the money hint; other languages use the larger multilingual Whisper when installed."""
+    return "whisper-small" if language != "en" and (_root() / "whisper-small" / "model.safetensors").is_file() else "whisper-base"
+
+
 def status() -> dict:
-    voice = _root() / "piper" / VOICE
     return {
         "listen": (_root() / "whisper-base" / "model.safetensors").is_file(),
-        "speak": _piper_command(voice, "0") is not None and voice.is_file() and voice.with_suffix(".onnx.json").is_file(),
+        "speak": _voice_ready("en"),
+        "voices": [code for code in VOICES if code != "en" and _voice_ready(code)],  # APP2-014
     }
 
 
@@ -79,41 +96,44 @@ def read_wav(data: bytes) -> np.ndarray:
     return np.frombuffer(frames, "<i2").astype(np.float32) / 32768.0
 
 
-def _load_whisper():
-    global _whisper
-    if _whisper is None:
-        path = _root() / "whisper-base"
-        if not status()["listen"]:
+def _load_whisper(folder: str = "whisper-base"):
+    if folder not in _whisper:
+        path = _root() / folder
+        if not (path / "model.safetensors").is_file():
             raise SpeechUnavailable("The offline speech-to-text model is not installed.")
         from transformers import WhisperForConditionalGeneration, WhisperProcessor
 
         processor = WhisperProcessor.from_pretrained(path, local_files_only=True)
         model = WhisperForConditionalGeneration.from_pretrained(path, local_files_only=True, use_safetensors=True)
-        _whisper = (processor, model.eval(), processor.get_prompt_ids(HINT, return_tensors="pt"))
-    return _whisper
+        _whisper[folder] = (processor, model.eval(), processor.get_prompt_ids(HINT, return_tensors="pt"))
+    return _whisper[folder]
 
 
-def transcribe(data: bytes) -> str:
+def transcribe(data: bytes, language: str = "en") -> str:
+    if language not in LANGUAGES:
+        raise SpeechError("Choose one of the listed languages.")
     audio = read_wav(data)
     import torch
 
     with _lock:
-        processor, model, hint = _load_whisper()
+        processor, model, hint = _load_whisper(_whisper_folder(language))
         features = processor(audio, sampling_rate=RATE, return_tensors="pt").input_features
         with torch.inference_mode():
-            tokens = model.generate(features, language="en", task="transcribe", prompt_ids=hint)
+            tokens = model.generate(features, language=language, task="transcribe", **({"prompt_ids": hint} if language == "en" else {}))
     return processor.batch_decode(tokens, skip_special_tokens=True)[0].strip()
 
 
-def speak(text) -> bytes:
+def speak(text, language: str = "en") -> bytes:
     text = " ".join(str(text or "").split())[:MAX_SPEAK_CHARS]
     if not text:
         raise SpeechError("There is nothing to read aloud.")
-    if not status()["speak"]:
-        raise SpeechUnavailable("The offline voice is not installed.")
-    voice = _root() / "piper" / VOICE
+    if not _voice_ready(language):
+        raise SpeechUnavailable(f"The offline {LANGUAGES.get(language, 'English')} voice is not installed.")
+    name, speaker = VOICES[language]
+    voice = _root() / "piper" / name
     config = json.loads(voice.with_suffix(".onnx.json").read_text(encoding="utf-8"))
-    command = _piper_command(voice, str(config["speaker_id_map"][SPEAKER]))
+    speakers = config.get("speaker_id_map") or {}
+    command = _piper_command(voice, str(speakers[speaker] if speaker else min(speakers.values(), default=0)))
     try:
         result = subprocess.run(
             command, input=text.encode("utf-8"), capture_output=True, timeout=60, check=True,

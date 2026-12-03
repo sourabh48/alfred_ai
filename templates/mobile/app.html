@@ -63,6 +63,17 @@
             <button type="submit" id="appChatSend">Ask</button>
             <input type="file" id="appChatPhoto" class="visually-hidden" accept="image/*" capture="environment">
             <label for="appChatPhoto" class="button secondary" id="appChatSnap">Snap a receipt</label>
+            <div id="appChatVoice" hidden>
+                <label for="appChatLanguage">Language for talking</label>
+                <select id="appChatLanguage">
+                    <option value="en">English</option><option value="hi" lang="hi">हिन्दी (Hindi)</option><option value="bn" lang="bn">বাংলা (Bengali)</option>
+                    <option value="mr" lang="mr">मराठी (Marathi)</option><option value="ta" lang="ta">தமிழ் (Tamil)</option><option value="te" lang="te">తెలుగు (Telugu)</option>
+                    <option value="kn" lang="kn">ಕನ್ನಡ (Kannada)</option><option value="ml" lang="ml">മലയാളം (Malayalam)</option><option value="gu" lang="gu">ગુજરાતી (Gujarati)</option>
+                    <option value="pa" lang="pa">ਪੰਜਾਬੀ (Punjabi)</option><option value="ur" lang="ur">اردو (Urdu)</option>
+                </select>
+                <button type="button" id="appChatTalk" class="secondary">Hold to talk</button>
+                <p class="muted">Your voice goes only to your PC, which turns it into words and reads the answer back. Nothing is kept.</p>
+            </div>
         </form>
         <p id="appChatStatus" role="status" aria-live="polite"></p>
     </section>
@@ -99,6 +110,7 @@
             approve.hidden = !ready.length;
             document.getElementById("appSend").hidden = false;
             document.getElementById("appChat").hidden = false;
+            document.getElementById("appChatVoice").hidden = !me.listen;  // APP2-002: only when the PC can hear
             document.getElementById("appMemory").hidden = false;
             trip(await AlfredLink.call("/api/m/trip/", { action: "show" }).catch(() => ({ active: false })));
             pushButton.hidden = !("PushManager" in self);
@@ -340,6 +352,127 @@
             chatStatus.textContent = unreachable(error);
         }
     });
+    // APP2-002: hold to talk. The recording goes only to your PC, whose Whisper turns it into words; the browser's own speech
+    // recognition is never used. The microphone is on only while the button is held, at most 30 seconds.
+    const talk = document.getElementById("appChatTalk"), talkLanguage = document.getElementById("appChatLanguage");
+    let take = null, speaker = null;
+    function wav16k(chunks, rate) {
+        const total = chunks.reduce((sum, chunk) => sum + chunk.length, 0), input = new Float32Array(total);
+        let at = 0; chunks.forEach(chunk => { input.set(chunk, at); at += chunk.length; });
+        const length = Math.floor(total * 16000 / rate), view = new DataView(new ArrayBuffer(44 + length * 2));
+        const tag = (offset, value) => [...value].forEach((char, index) => view.setUint8(offset + index, char.charCodeAt(0)));
+        tag(0, "RIFF"); view.setUint32(4, 36 + length * 2, true); tag(8, "WAVE"); tag(12, "fmt "); view.setUint32(16, 16, true);
+        view.setUint16(20, 1, true); view.setUint16(22, 1, true); view.setUint32(24, 16000, true); view.setUint32(28, 32000, true);
+        view.setUint16(32, 2, true); view.setUint16(34, 16, true); tag(36, "data"); view.setUint32(40, length * 2, true);
+        for (let i = 0; i < length; i++) view.setInt16(44 + i * 2, Math.max(-1, Math.min(1, input[Math.floor(i * rate / 16000)] || 0)) * 0x7fff, true);
+        return new Blob([view], { type: "audio/wav" });
+    }
+    const quiet = () => { speaker?.close().catch(() => {}); speaker = null; };
+    async function play(data) {  // Web Audio, not an <audio> blob: nothing to save or download
+        quiet();
+        const context = speaker = new AudioContext(), sound = context.createBufferSource();
+        sound.buffer = await context.decodeAudioData(Uint8Array.from(atob(data), c => c.charCodeAt(0)).buffer);
+        sound.connect(context.destination);
+        sound.onended = () => { if (speaker === context) quiet(); };
+        sound.start();
+    }
+    async function startTalking() {
+        if (take) return;
+        const current = take = { chunks: [] };
+        quiet();
+        try {
+            const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, noiseSuppression: true, echoCancellation: true } });
+            let context; try { context = new AudioContext({ sampleRate: 16000 }); } catch { context = new AudioContext(); }
+            const source = context.createMediaStreamSource(stream), processor = context.createScriptProcessor(4096, 1, 1);
+            processor.onaudioprocess = event => current.chunks.push(new Float32Array(event.inputBuffer.getChannelData(0)));
+            source.connect(processor); processor.connect(context.destination);
+            current.release = async () => { stream.getTracks().forEach(track => track.stop()); const rate = context.sampleRate; await context.close(); return rate; };
+            current.timer = setTimeout(stopTalking, 30000);
+            talk.textContent = "Listening… let go to send";
+            if (current.letGo) stopTalking();  // let go before the microphone opened
+        } catch {
+            take = null;
+            chatStatus.textContent = "ALFRED cannot use the microphone. Allow it for this app, then try again.";
+        }
+    }
+    async function stopTalking() {
+        const current = take;
+        if (!current) return;
+        if (!current.release) { current.letGo = true; return; }
+        take = null;
+        clearTimeout(current.timer);
+        talk.textContent = "Hold to talk";
+        const rate = await current.release();
+        if (!current.chunks.length) return;
+        talk.disabled = true;
+        chatStatus.textContent = "Your PC is listening to it…";
+        try {
+            const reply = await AlfredLink.call(`/api/m/chat/voice/?language=${encodeURIComponent(talkLanguage.value)}`, wav16k(current.chunks, rate));
+            if (reply.heard) say("you", reply.heard, "You, spoken");
+            shown(reply, reply.heard, false);
+            chatStatus.textContent = "";
+            if (reply.audio) await play(reply.audio);
+        } catch (error) {
+            chatStatus.textContent = unreachable(error);
+        } finally {
+            talk.disabled = false;
+        }
+    }
+    talk.addEventListener("pointerdown", event => { event.preventDefault(); startTalking(); });
+    ["pointerup", "pointercancel", "pointerleave"].forEach(name => talk.addEventListener(name, stopTalking));
+    talk.addEventListener("keydown", event => { if ((event.key === " " || event.key === "Enter") && !event.repeat) { event.preventDefault(); startTalking(); } });
+    talk.addEventListener("keyup", event => { if (event.key === " " || event.key === "Enter") stopTalking(); });
+    talk.addEventListener("contextmenu", event => event.preventDefault());  // a long press must not open the menu
+    function shown(reply, query, privately) {  // one answer, typed or spoken
+        if (reply.document) {
+            pocket(reply.document);
+        } else if (reply.proposal) {
+            propose(reply.proposal, query);
+        } else {
+            const item = say("alfred", reply.answer, trust(reply));
+            if (reply.language_note) item.append(Object.assign(document.createElement("p"), { className: "muted", textContent: reply.language_note }));
+            if (reply.original) {  // APP2-014: the English original stays beside the translation
+                const original = document.createElement("details");
+                original.append(Object.assign(document.createElement("summary"), { textContent: "English original" }),
+                                Object.assign(document.createElement("p"), { textContent: reply.original }));
+                item.append(original);
+            }
+            if (reply.voice_note) item.append(Object.assign(document.createElement("p"), { className: "muted", textContent: reply.voice_note }));
+            if (reply.sources?.length) {
+                const list = document.createElement("ul");
+                list.append(...reply.sources.map(source => Object.assign(document.createElement("li"), { className: "muted", textContent: `Source: ${source.ref || "record"} · ${source.classification}` })));
+                item.append(list);
+            }
+            if (reply.how) {  // APP2-004: who answered, the steps and what the number check removed
+                const how = document.createElement("details");
+                const steps = document.createElement("ol");
+                steps.append(...[...reply.how.steps, ...reply.how.removed.map(line => `Removed: ${line}`)].map(text => Object.assign(document.createElement("li"), { textContent: text })));
+                how.append(Object.assign(document.createElement("summary"), { textContent: `How I got this · ${reply.how.brain}` }), steps);
+                item.append(how);
+            }
+            if (!privately) {  // APP2-015: rate or correct; teaches ALFRED for you only, undo on the PC
+                const rate = document.createElement("form"), said = Object.assign(document.createElement("p"), { className: "muted" });
+                const up = Object.assign(document.createElement("button"), { type: "button", className: "secondary", textContent: "👍 Helpful" });
+                const down = Object.assign(document.createElement("button"), { type: "button", className: "secondary", textContent: "👎 Wrong" });
+                const fix = Object.assign(document.createElement("input"), { type: "text", maxLength: 1000, hidden: true, placeholder: "That's wrong, it's…" });
+                fix.setAttribute("aria-label", "The right answer");
+                const save = Object.assign(document.createElement("button"), { type: "submit", textContent: "Save correction", hidden: true });
+                said.setAttribute("role", "status");
+                const send = async body => {
+                    try {
+                        said.textContent = (await AlfredLink.call("/api/m/feedback/", { question: query, answer: reply.answer, ...body })).message;
+                        up.disabled = down.disabled = save.disabled = fix.disabled = true;
+                    } catch (error) { said.textContent = unreachable(error); }
+                };
+                up.addEventListener("click", () => send({ verdict: "up" }));
+                down.addEventListener("click", () => { fix.hidden = save.hidden = false; fix.focus(); });
+                rate.addEventListener("submit", event => { event.preventDefault(); send(fix.value.trim() ? { verdict: "down", correction: fix.value.trim() } : { verdict: "down" }); });
+                rate.append(up, " ", down, fix, save, said);
+                item.append(rate);
+            }
+            conversation = reply.conversation && !privately ? { id: reply.conversation.id } : null;
+        }
+    }
     document.getElementById("appChatForm").addEventListener("submit", async event => {
         event.preventDefault();
         const query = chatQuestion.value.trim();
@@ -351,46 +484,7 @@
         try {
             const privately = document.getElementById("appChatPrivate").checked;  // APP2-006: no history, nothing learned
             const reply = await AlfredLink.call("/api/m/chat/", privately ? { query, private: true } : conversation ? { query, conversation } : { query });
-            if (reply.document) {
-                pocket(reply.document);
-            } else if (reply.proposal) {
-                propose(reply.proposal, query);
-            } else {
-                const item = say("alfred", reply.answer, trust(reply));
-                if (reply.sources?.length) {
-                    const list = document.createElement("ul");
-                    list.append(...reply.sources.map(source => Object.assign(document.createElement("li"), { className: "muted", textContent: `Source: ${source.ref || "record"} · ${source.classification}` })));
-                    item.append(list);
-                }
-                if (reply.how) {  // APP2-004: who answered, the steps and what the number check removed
-                    const how = document.createElement("details");
-                    const steps = document.createElement("ol");
-                    steps.append(...[...reply.how.steps, ...reply.how.removed.map(line => `Removed: ${line}`)].map(text => Object.assign(document.createElement("li"), { textContent: text })));
-                    how.append(Object.assign(document.createElement("summary"), { textContent: `How I got this · ${reply.how.brain}` }), steps);
-                    item.append(how);
-                }
-                if (!privately) {  // APP2-015: rate or correct; teaches ALFRED for you only, undo on the PC
-                    const rate = document.createElement("form"), said = Object.assign(document.createElement("p"), { className: "muted" });
-                    const up = Object.assign(document.createElement("button"), { type: "button", className: "secondary", textContent: "👍 Helpful" });
-                    const down = Object.assign(document.createElement("button"), { type: "button", className: "secondary", textContent: "👎 Wrong" });
-                    const fix = Object.assign(document.createElement("input"), { type: "text", maxLength: 1000, hidden: true, placeholder: "That's wrong, it's…" });
-                    fix.setAttribute("aria-label", "The right answer");
-                    const save = Object.assign(document.createElement("button"), { type: "submit", textContent: "Save correction", hidden: true });
-                    said.setAttribute("role", "status");
-                    const send = async body => {
-                        try {
-                            said.textContent = (await AlfredLink.call("/api/m/feedback/", { question: query, answer: reply.answer, ...body })).message;
-                            up.disabled = down.disabled = save.disabled = fix.disabled = true;
-                        } catch (error) { said.textContent = unreachable(error); }
-                    };
-                    up.addEventListener("click", () => send({ verdict: "up" }));
-                    down.addEventListener("click", () => { fix.hidden = save.hidden = false; fix.focus(); });
-                    rate.addEventListener("submit", event => { event.preventDefault(); send(fix.value.trim() ? { verdict: "down", correction: fix.value.trim() } : { verdict: "down" }); });
-                    rate.append(up, " ", down, fix, save, said);
-                    item.append(rate);
-                }
-                conversation = reply.conversation && !privately ? { id: reply.conversation.id } : null;
-            }
+            shown(reply, query, privately);
             chatStatus.textContent = "";
         } catch (error) {
             chatStatus.textContent = unreachable(error);  // never queued: ask again when the PC answers
@@ -417,6 +511,7 @@
     function clearChat() {
         chatLog.replaceChildren();
         forgetPages();
+        quiet();
         memoryList.replaceChildren();
         chatQuestion.value = chatStatus.textContent = "";
         conversation = null;
@@ -436,10 +531,11 @@
             history.replaceState(null, "", location.pathname + location.search);
         }
         const go = asked ? "ask" : new URLSearchParams(location.search).get("go");  // APP2-008 home-screen shortcuts
-        const target = { ask: "appChat", snap: "appChat", today: "appBriefing" }[go];
+        const target = { ask: "appChat", snap: "appChat", talk: "appChat", today: "appBriefing" }[go];
         if (target && !document.getElementById(target).hidden) {
             document.getElementById(target).scrollIntoView({ block: "start" });
             if (go === "snap") document.getElementById("appChatSnap").focus();  // the camera opens only on a tap
+            else if (go === "talk" && !document.getElementById("appChatVoice").hidden) talk.focus();  // the microphone only while held
             else if (target === "appChat") chatQuestion.focus();
         }
     }

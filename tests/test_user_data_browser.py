@@ -8915,6 +8915,48 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.memory_click('#appTripToggle')
         self.wait.until(lambda _: 'no longer asks for your location' in self.text('appTripStatus'))
         self.assertNotIn(owner.pk, trip_mode._on)
+        # APP2-002/014: hold to talk in Hindi. A tone stands in for the microphone; Whisper, Piper and the translation are stand-ins.
+        import time
+        from selenium.webdriver import ActionChains
+        from apps.ml_engine.services import speech
+        from tests.test_speech import wav_bytes
+        heard = self.enterContext(patch.object(speech, 'transcribe', return_value='इस महीने मैंने कितना खर्च किया?'))
+        self.enterContext(patch.object(speech, 'status', return_value={'listen': True, 'speak': True, 'voices': ['hi']}))
+        spoken = self.enterContext(patch.object(speech, 'speak', return_value=wav_bytes(0.2)))
+        self.enterContext(patch('apps.ml_engine.services.local_translation.translate',
+                                return_value={'translation': 'सिंथेटिक जवाब: खर्च योजना के भीतर है।', 'withheld': False}))
+        self.browser.get(self.live_server_url + '/m/')
+        self.wait.until(lambda _: self.browser.find_element('id', 'appChatTalk').is_displayed())
+        self.browser.execute_script("""
+            window.__played = 0; const start = AudioBufferSourceNode.prototype.start;
+            AudioBufferSourceNode.prototype.start = function (...args) { window.__played += 1; return start.apply(this, args); };
+            if (window.webkitSpeechRecognition) window.webkitSpeechRecognition = function () { throw new Error('browser speech recognition used'); };
+            navigator.mediaDevices.getUserMedia = async () => {
+                const context = new AudioContext(), tone = context.createOscillator(), out = context.createMediaStreamDestination();
+                tone.connect(out); tone.start(); window.__track = out.stream.getAudioTracks()[0]; return out.stream;
+            };""")
+        self.browser.execute_script("const s=document.getElementById('appChatLanguage');s.value='hi';s.dispatchEvent(new Event('change'))")
+        talk = self.browser.find_element('id', 'appChatTalk')
+        ActionChains(self.browser).click_and_hold(talk).perform()
+        self.wait.until(lambda _: self.browser.execute_script("return window.__track && window.__track.readyState === 'live'"))
+        time.sleep(0.6)
+        ActionChains(self.browser).release(talk).perform()
+        self.wait.until(lambda _: 'सिंथेटिक जवाब' in self.text('appChatLog'))
+        self.assertIn('You, spoken', self.text('appChatLog'))
+        self.assertIn('इस महीने मैंने कितना खर्च किया?', self.text('appChatLog'))
+        self.assertEqual(self.browser.execute_script('return window.__track.readyState'), 'ended')  # the microphone is off again
+        self.wait.until(lambda _: self.browser.execute_script('return window.__played') == 1)
+        self.assertEqual(heard.call_args.args[1], 'hi')
+        self.assertEqual(heard.call_args.args[0][:4], b'RIFF')
+        self.assertEqual(spoken.call_args.args[1], 'hi')
+        self.browser.execute_script((Path(__file__).resolve().parents[1]/'artifacts/tools/package/axe.min.js').read_text(encoding='utf-8'))
+        for theme in ('light', 'dark'):
+            self.browser.execute_cdp_cmd('Emulation.setEmulatedMedia', {'features': [{'name': 'prefers-color-scheme', 'value': theme}]})
+            axe = self.browser.execute_async_script(
+                "const done=arguments[0];axe.run('#appChat',{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa']}}).then(r=>done(r.violations));")
+            self.assertEqual(axe, [], theme)
+            self.assertEqual(self.browser.execute_script(CONTRAST_AUDIT, ['appChat'])['failures'], [], theme)
+            self.capture(f'app2-phone-voice-{theme}')
 
     def test_ai_speed_card_shows_measured_speed_and_applies_a_suggestion_the_owner_approves(self):
         """AI speed S1/S2: Settings > AI speed shows each model's measured speed, a slowdown alert and the speed test's
