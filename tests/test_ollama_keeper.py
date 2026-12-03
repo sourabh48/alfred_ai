@@ -39,10 +39,14 @@ class OllamaKeeperTests(SimpleTestCase):
 
     @override_settings(ALFRED_TRAVEL_LOCAL_READING=True, ALFRED_TRAVEL_READING_MODEL="qwen3.5:9b")
     def test_the_travel_reading_model_is_kept_loaded_when_installed(self):
+        from types import SimpleNamespace
+        from apps.ml_engine.services.local_ai_limits import context_tokens
+        num_ctx = context_tokens(SimpleNamespace(model="qwen3.5:9b"))
         with patch("apps.ml_engine.services.local_embeddings.OllamaEmbeddings._request") as ollama:
             ollama.return_value = {"models": [{"name": "qwen3.5:9b"}]}
             self.assertEqual(ollama_keeper.warm_reading_model(), "warm")
-            self.assertEqual(ollama.call_args.args[1:], ("/api/generate", {"model": "qwen3.5:9b", "keep_alive": "60m", "stream": False}))
+            self.assertEqual(ollama.call_args.args[1:], ("/api/generate", {"model": "qwen3.5:9b", "keep_alive": "60m", "stream": False,
+                                                                          "options": {"num_ctx": num_ctx}}))
             ollama.reset_mock(return_value=True)
             ollama.return_value = {"models": [{"name": "all-minilm:latest"}]}
             self.assertEqual(ollama_keeper.warm_reading_model(), "not_installed")
@@ -51,7 +55,7 @@ class OllamaKeeperTests(SimpleTestCase):
             ollama.return_value = {"models": [{"name": "qwen3.5:9b"}, {"name": "alfred-brain:latest"}]}
             with patch("apps.mobility.services.travel.understanding.reading_model", return_value="alfred-brain:latest"):
                 self.assertEqual(ollama_keeper.warm_reading_model(), "warm")
-            self.assertEqual([call.args[2]["model"] for call in ollama.call_args_list[1:]], ["qwen3.5:9b", "alfred-brain:latest"])
+            self.assertEqual([call.args[2]["model"] for call in ollama.call_args_list[2:]], ["qwen3.5:9b", "alfred-brain:latest"])
         with override_settings(ALFRED_TRAVEL_LOCAL_READING=False):
             self.assertEqual(ollama_keeper.warm_reading_model(), "off")
 
@@ -103,4 +107,45 @@ class WarmChatModelTests(SimpleTestCase):
         with patch("apps.ml_engine.services.local_embeddings.OllamaEmbeddings._request") as ollama:
             ollama_keeper.warm_chat_model()
         self.assertEqual(ollama.call_args.args[:2], ("POST", "/api/generate"))
-        self.assertEqual(ollama.call_args.args[2], {"model": "qwen3.5:4b", "keep_alive": "5m", "stream": False})
+        self.assertEqual(ollama.call_args.args[2]["keep_alive"], "5m")
+        self.assertNotIn("prompt", ollama.call_args.args[2])
+
+
+class SameOptionsTests(SimpleTestCase):
+    """2026-12-04 owner PC: an option-less warm reloaded the chat model on every chat and every warm (15-25 s each)."""
+    def ollama(self, loaded, window=40960):
+        calls = []
+        def answer(method, path, body=None, **_):
+            calls.append((path, body))
+            if path == "/api/tags":
+                return {"models": [{"name": "qwen3.5:9b", "digest": "d9"}, {"name": "alfred-brain:latest", "digest": "db"}]}
+            if path == "/api/ps":
+                return {"models": [{"name": name} for name in loaded]}
+            if path == "/api/show":
+                return {"model_info": {"qwen35.context_length": window}, "capabilities": ["completion"]}
+            return {}
+        return calls, patch("apps.ml_engine.services.local_embeddings.OllamaEmbeddings._request", side_effect=answer)
+
+    def loads(self, calls):
+        return [(body["model"], body["options"]["num_ctx"]) for path, body in calls if path == "/api/generate"]
+
+    @override_settings(ALFRED_MEMORY_OLLAMA_MODEL="qwen3.5:9b", ALFRED_LOCAL_AI_MAX_CONTEXT_TOKENS=32768)
+    def test_a_warm_uses_the_num_ctx_the_chat_uses_after_learning_the_window(self):
+        from apps.ml_engine.services import local_ai_limits
+        self.enterContext(patch.dict(local_ai_limits._windows, clear=True))
+        self.enterContext(patch.dict(local_ai_limits._thinks, clear=True))
+        self.enterContext(patch("apps.ml_engine.services.ai_speed.approved_contexts", return_value={}))
+        calls, ollama = self.ollama([])
+        with ollama:
+            ollama_keeper.warm_chat_model()
+        self.assertEqual(self.loads(calls), [("qwen3.5:9b", 32768)])  # the learned 40960 window, capped like every chat call
+
+    @override_settings(ALFRED_TRAVEL_LOCAL_READING=True, ALFRED_TRAVEL_READING_MODEL="qwen3.5:9b")
+    def test_a_missing_reader_is_loaded_only_on_an_idle_card(self):
+        brain = patch("apps.mobility.services.travel.understanding.reading_model", return_value="alfred-brain:latest")
+        for loaded, expected in (([], ["qwen3.5:9b", "alfred-brain:latest"]), (["qwen3.5:9b"], ["qwen3.5:9b"]),
+                                 (["gemma4:26b-a4b-it-qat"], [])):
+            calls, ollama = self.ollama(loaded)
+            with ollama, brain:
+                self.assertEqual(ollama_keeper.warm_reading_model(), "warm")
+            self.assertEqual([model for model, _ in self.loads(calls)], expected, loaded)

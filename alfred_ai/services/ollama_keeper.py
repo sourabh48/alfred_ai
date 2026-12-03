@@ -95,12 +95,33 @@ def warm_reading_model():
     from apps.ml_engine.services.local_embeddings import OllamaEmbeddings
     from apps.mobility.services.travel.understanding import reading_model
     client, deadline = OllamaEmbeddings(), time.monotonic() + 90
-    installed = {item.get("name") for item in client._request("GET", "/api/tags", deadline=deadline).get("models", [])}
+    installed = _installed(client, deadline)
     models = [model for model in dict.fromkeys((settings.ALFRED_TRAVEL_READING_MODEL, reading_model()))
               if model in installed or f"{model}:latest" in installed]
+    loaded = {item.get("name") for item in client._request("GET", "/api/ps", deadline=deadline).get("models", [])} if models else set()
     for model in models:
-        client._request("POST", "/api/generate", {"model": model, "keep_alive": WARM_FOR, "stream": False}, deadline=deadline)
+        # A missing model is loaded only on an idle card: on 12 GB the chat model and the reader evict each other, and
+        # reloading the evicted one every two minutes would evict the chat model the person is using.
+        if not loaded or model in loaded or f"{model}:latest" in loaded:
+            _load(client, model, WARM_FOR, deadline, installed.get(model) or installed.get(f"{model}:latest"))
     return "warm" if models else "not_installed"
+
+
+def _installed(client, deadline) -> dict:
+    """{installed model name: digest}."""
+    return {item.get("name"): item.get("digest") for item in client._request("GET", "/api/tags", deadline=deadline).get("models", [])}
+
+
+def _load(client, model, keep_alive, deadline, digest=None):
+    """Load with the num_ctx every real call uses. Ollama reloads a running model whose options differ: an option-less
+    warm made every chat and every warm reload qwen3.5:9b, 15-25 s each (owner PC, 2026-12-04)."""
+    from types import SimpleNamespace
+    from apps.ml_engine.services.local_ai_limits import context_tokens, learn_window
+    target = SimpleNamespace(model=model, _request=client._request)
+    if digest:
+        learn_window(target, digest, deadline=deadline)  # this worker process learns the window the web process uses
+    client._request("POST", "/api/generate", {"model": model, "keep_alive": keep_alive, "stream": False,
+                                              "options": {"num_ctx": context_tokens(target)}}, deadline=deadline)
 
 
 WOKE_GAP = 600  # seconds between keeper runs that mean the PC slept
@@ -111,8 +132,9 @@ def warm_chat_model():
     """Load the main chat model with Ollama's usual 5-minute idle unload (owner decision 2026-11-05), so the next
     question does not wait for a cold load. A load call carries no prompt."""
     from apps.ml_engine.services.local_embeddings import KEEP_ALIVE, OllamaEmbeddings
-    OllamaEmbeddings()._request("POST", "/api/generate", {"model": settings.ALFRED_MEMORY_OLLAMA_MODEL, "keep_alive": KEEP_ALIVE,
-                                                         "stream": False}, deadline=time.monotonic() + 90)
+    client, deadline, model = OllamaEmbeddings(), time.monotonic() + 90, settings.ALFRED_MEMORY_OLLAMA_MODEL
+    installed = _installed(client, deadline)
+    _load(client, model, KEEP_ALIVE, deadline, installed.get(model) or installed.get(f"{model}:latest"))
 
 
 def smart_warm(now=None):
