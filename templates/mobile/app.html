@@ -40,6 +40,18 @@
         <h2 id="appBriefingTitle">Today</h2>
         <ul id="appBriefingList"></ul>
     </section>
+    <section id="appTrip" aria-labelledby="appTripTitle" hidden>
+        <h2 id="appTripTitle">Trip mode</h2>
+        <p id="appTripDay"></p>
+        <ul id="appTripPlan"></ul>
+        <p id="appTripLeg"></p>
+        <p id="appTripWeather"></p>
+        <ul id="appTripStops"></ul>
+        <p id="appTripNote" class="muted"></p>
+        <button type="button" id="appTripToggle" class="secondary"></button>
+        <p class="muted">While trip mode is on, this phone sends its location only to your PC, which keeps just the latest one in memory and never a history. Turn it off and the phone stops asking for your location.</p>
+        <p id="appTripStatus" role="status" aria-live="polite"></p>
+    </section>
     <section id="appChat" aria-labelledby="appChatTitle" hidden>
         <h2 id="appChatTitle">Ask ALFRED</h2>
         <p class="muted">Your PC answers, the same as Ask ALFRED there, and private records stay on it. Nothing you ask is kept on this phone.</p>
@@ -88,6 +100,7 @@
             document.getElementById("appSend").hidden = false;
             document.getElementById("appChat").hidden = false;
             document.getElementById("appMemory").hidden = false;
+            trip(await AlfredLink.call("/api/m/trip/", { action: "show" }).catch(() => ({ active: false })));
             pushButton.hidden = !("PushManager" in self);
             pushButton.textContent = me.push ? "Turn off notifications" : "Turn on notifications";
             pushButton.dataset.on = me.push ? "1" : "";
@@ -98,6 +111,60 @@
             passkey.hidden = !!error.data?.revoked;
         }
     }
+    // APP2-010: trip mode. The location is watched only while it is on; the latest fix goes to the PC at most every 2 minutes.
+    const tripToggle = document.getElementById("appTripToggle"), tripStatus = document.getElementById("appTripStatus");
+    let tripWatch = null, tripFix = null, tripSent = 0, tripTimer = null;
+    function stopWatching() {
+        if (tripWatch !== null) navigator.geolocation.clearWatch(tripWatch);
+        clearInterval(tripTimer);
+        tripWatch = tripTimer = tripFix = null;
+    }
+    async function sendFix() {
+        if (!tripFix || Date.now() - tripSent < 120000) return;
+        tripSent = Date.now();
+        try {
+            trip(await AlfredLink.call("/api/m/trip/", { action: "where", lat: tripFix.latitude, lon: tripFix.longitude }));
+        } catch (error) {
+            tripStatus.textContent = unreachable(error);
+            if (error.status === 409) trip(await AlfredLink.call("/api/m/trip/", { action: "show" }).catch(() => ({ active: false })));
+        }
+    }
+    function trip(card) {
+        document.getElementById("appTrip").hidden = !card.active;
+        if (!card.active || !card.on) stopWatching();
+        if (!card.active) return;
+        document.getElementById("appTripDay").textContent = `${card.trip} · ${card.day}`;
+        list("appTripPlan", card.plan);
+        document.getElementById("appTripLeg").textContent = card.next_leg;
+        document.getElementById("appTripWeather").textContent = `Weather: ${card.weather}`;
+        document.getElementById("appTripStops").replaceChildren(...card.stops.map(stop => {
+            const item = document.createElement("li");
+            item.append(`${stop.kind}: `, Object.assign(document.createElement("a"), { href: stop.url, target: "_blank", rel: "noopener", textContent: stop.name }), ` · ${stop.km} km`);
+            return item;
+        }));
+        document.getElementById("appTripNote").textContent = card.stops_note;
+        tripToggle.textContent = card.on ? "Turn off trip mode" : "Turn on trip mode";
+        tripToggle.dataset.on = card.on ? "1" : "";
+        if (card.on && tripWatch === null && navigator.geolocation) {
+            tripWatch = navigator.geolocation.watchPosition(position => { tripFix = position.coords; sendFix(); },
+                () => { tripStatus.textContent = "Location is off for ALFRED on this phone, so no stops are shown."; }, { enableHighAccuracy: false, maximumAge: 60000 });
+            tripTimer = setInterval(sendFix, 30000);
+        }
+    }
+    tripToggle.addEventListener("click", async () => {
+        tripToggle.disabled = true;
+        const off = !!tripToggle.dataset.on;
+        if (off) stopWatching();  // stop asking for the location before the PC even answers
+        try {
+            tripSent = 0;
+            trip(await AlfredLink.call("/api/m/trip/", { action: off ? "off" : "on" }));
+            tripStatus.textContent = off ? "Trip mode is off. ALFRED no longer asks for your location." : "Trip mode is on.";
+        } catch (error) {
+            tripStatus.textContent = unreachable(error);
+        } finally {
+            tripToggle.disabled = false;
+        }
+    });
     function list(id, lines) {
         document.getElementById(id).replaceChildren(...lines.map(text => Object.assign(document.createElement("li"), { textContent: text })));
     }

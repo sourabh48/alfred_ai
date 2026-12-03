@@ -8879,6 +8879,42 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
             document.body.append(f);f.submit();""")
         self.wait.until(lambda _: value() == 'Synthetic ride idea\nhttps://example.com/ride')
         self.assertEqual((self.text('appChatLog').strip(), self.browser.execute_script('return location.hash')), ('', ''))
+        # APP2-010: trip mode on a synthetic trip day; the phone's location (a CDP override) reaches only the PC's memory.
+        from datetime import timedelta
+        from django.utils import timezone
+        from alfred_ai.services import trip_mode
+        from apps.mobility.models import TravelProviderRequest
+        from apps.mobility.services.travel.providers.places import GooglePlacesNearby
+        from tests.test_trip_mode import PLACES
+        today = timezone.localdate()
+        TravelPlan.objects.create(user=owner, title='Synthetic Tawang ride', destination='Tawang', status='confirmed',
+                                  start_date=today, end_date=today + timedelta(days=1), itinerary={'days': [
+                                      {'day': 1, 'title': 'Arrive in Dirang', 'items': [{'title': 'Guwahati → Dirang', 'type': 'travel', 'duration': 'About 320 km'}]}]})
+        self.enterContext(patch.object(GooglePlacesNearby, 'unavailable_reason', return_value=''))
+        self.enterContext(patch.object(GooglePlacesNearby, 'fetch', return_value=PLACES))
+        self.addCleanup(trip_mode._on.clear)
+        self.browser.execute_cdp_cmd('Browser.grantPermissions', {'origin': self.live_server_url, 'permissions': ['geolocation']})
+        self.addCleanup(self.browser.execute_cdp_cmd, 'Browser.resetPermissions', {})
+        self.browser.execute_cdp_cmd('Emulation.setGeolocationOverride', {'latitude': 27.58, 'longitude': 91.86, 'accuracy': 50})
+        self.addCleanup(self.browser.execute_cdp_cmd, 'Emulation.clearGeolocationOverride', {})
+        self.browser.get(self.live_server_url + '/m/')
+        self.wait.until(lambda _: 'Today: Guwahati → Dirang. About 320 km' in self.text('appTrip'))
+        self.assertEqual(self.text('appTripToggle'), 'Turn on trip mode')
+        self.memory_click('#appTripToggle')
+        self.wait.until(lambda _: 'Synthetic Dhaba' in self.text('appTripStops'))
+        self.assertEqual(trip_mode._on[owner.pk]['position'], (27.58, 91.86))
+        self.assertEqual(list(TravelProviderRequest.objects.values_list('parameters', flat=True)), [{}])
+        self.browser.execute_script((Path(__file__).resolve().parents[1]/'artifacts/tools/package/axe.min.js').read_text(encoding='utf-8'))
+        for theme in ('light', 'dark'):
+            self.browser.execute_cdp_cmd('Emulation.setEmulatedMedia', {'features': [{'name': 'prefers-color-scheme', 'value': theme}]})
+            axe = self.browser.execute_async_script(
+                "const done=arguments[0];axe.run('#appTrip',{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa']}}).then(r=>done(r.violations));")
+            self.assertEqual(axe, [], theme)
+            self.assertEqual(self.browser.execute_script(CONTRAST_AUDIT, ['appTrip'])['failures'], [], theme)
+            self.capture(f'app2-trip-mode-{theme}')
+        self.memory_click('#appTripToggle')
+        self.wait.until(lambda _: 'no longer asks for your location' in self.text('appTripStatus'))
+        self.assertNotIn(owner.pk, trip_mode._on)
 
     def test_ai_speed_card_shows_measured_speed_and_applies_a_suggestion_the_owner_approves(self):
         """AI speed S1/S2: Settings > AI speed shows each model's measured speed, a slowdown alert and the speed test's

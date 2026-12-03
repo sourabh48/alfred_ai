@@ -1636,6 +1636,17 @@ def mobile_document_view_api_view(request):
 
 @csrf_exempt  # bearer token only
 @require_http_methods(["POST"])
+def mobile_trip_api_view(request):
+    """APP2-010: trip mode; the phone's latest position stays in this process's memory only, never stored or logged."""
+    from .services import trip_mode
+    data = _phone_json(request)
+    response = _phone_signed_in(request, "trip mode", lambda user, device: trip_mode.act(user, device, data))
+    response["Cache-Control"] = "no-store"
+    return response
+
+
+@csrf_exempt  # bearer token only
+@require_http_methods(["POST"])
 def mobile_receipt_api_view(request):
     """APP2-003: a receipt photo from the phone chat becomes a spend card on the PC."""
     from apps.ml_engine.services.image_questions import MAX_BYTES
