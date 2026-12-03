@@ -8968,6 +8968,45 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.assertEqual(live.ALFRED_MEMORY_OLLAMA_MODEL, 'synthetic-big:14b')
         self.assertEqual(ai_speed.approved_contexts(), {'synthetic-big:14b': 8192})
 
+    def test_app2_proof_scorecard_in_diagnostics_shows_scores_and_a_regression_warning(self):
+        """APP2-009 at 390 px: Diagnostics shows saved synthetic scorecard runs (local first, Gemini marked for comparison)
+        with a warning for a model that did worse than its last run; Run starts one background run. Axe and contrast pass in
+        both themes. No model is called: the run is a stand-in."""
+        import os, tempfile
+        from unittest.mock import patch
+        from apps.ml_engine.services import model_test_set
+        folder = self.enterContext(tempfile.TemporaryDirectory(prefix='alfred-scorecard-browser-'))
+        self.enterContext(patch.dict(os.environ, {'ALFRED_DATA_DIR': folder}))
+        row = {'model': 'synthetic-main:4b', 'total': 100, 'by_kind': {'phone': {'passed': 41, 'total': 50}}, 'not_sent': []}
+        model_test_set.save({**row, 'passed': 80, 'median_seconds': 1.5, 'tested_at': '2027-03-01T09:00:00+05:30'})
+        model_test_set.save({**row, 'passed': 74, 'median_seconds': 1.6, 'tested_at': '2027-03-08T09:00:00+05:30'})
+        model_test_set.save({**row, 'model': 'gemini:gemini-synthetic', 'passed': 61, 'total': 62, 'median_seconds': 0.9,
+                             'not_sent': ['phone-1'] * 38, 'tested_at': '2027-03-08T09:05:00+05:30'})
+        start = self.enterContext(patch.object(model_test_set, 'start_scorecard', return_value=True))
+        self.browser.execute_cdp_cmd('Emulation.setDeviceMetricsOverride', dict(width=390, height=844, deviceScaleFactor=1, mobile=True))
+        self.addCleanup(self.browser.execute_cdp_cmd, 'Emulation.clearDeviceMetricsOverride', {})
+        self.login()
+        self.browser.get(self.live_server_url + '/settings/diagnostics/#proofScorecard')
+        text = self.text('proofScorecard')
+        self.assertIn('74/100', text)
+        self.assertIn('6 fewer right answers', text)
+        self.assertIn('online, for comparison', text)
+        self.assertIn('(38 not sent)', text)
+        self.assertLess(text.index('synthetic-main:4b'), text.index('gemini:gemini-synthetic'))
+        self.browser.execute_script((Path(__file__).resolve().parents[1]/'artifacts/tools/package/axe.min.js').read_text(encoding='utf-8'))
+        for theme in ('light', 'dark'):
+            self.browser.execute_script('document.documentElement.dataset.theme=arguments[0]', theme)
+            self.wait.until(lambda _: self.browser.execute_script("return document.getAnimations().filter(a=>a.effect.getTiming().iterations!==Infinity).every(a=>['finished','idle'].includes(a.playState))"))
+            axe = self.browser.execute_async_script(
+                "const [ids,done]=arguments;axe.run({include:ids.map(id=>['#'+id])},{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa']}}).then(r=>done(r.violations));", ['proofScorecard'])
+            self.assertEqual(axe, [], theme)
+            self.assertEqual(self.browser.execute_script(CONTRAST_AUDIT, ['proofScorecard'])['failures'], [], theme)
+            self.capture(f'app2-proof-scorecard-{theme}')
+        self.memory_click('#proofScorecard button[type="submit"]')
+        self.wait.until(lambda _: 'Started. It asks 100 made-up questions' in self.text('proofScorecard'))
+        start.assert_called_once()
+        self.assertFalse(start.call_args.kwargs['gemini'])
+
     def test_assist2_whatsapp_export_imports_summarises_locally_and_a_shared_chat_waits_for_confirmation(self):
         """ASSIST2-023: a synthetic Android export uploaded on Documents is imported, re-importing adds nothing, the summary
         comes from the (scripted) local model with the money, dates and requests found, a chat shared from the phone waits

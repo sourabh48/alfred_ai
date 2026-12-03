@@ -197,6 +197,33 @@ CLOUD_OUTPUT_TOKENS=4096  # Gemini's thinking counts toward this; 1024 cut off a
 CLOUD_SECONDS=20  # public_http caps one call at 20 seconds anyway
 
 
+def _reserve(db,store,owner,provider,reserve,cost,daily_tokens,daily_microusd,day):
+    """Inside the caller's transaction: the owner's cloud policy must be on, and the answer must fit today's allowance."""
+    state=store._sync_state(db,owner)
+    policy=state.get('reasoning_policy',{})
+    if isinstance(provider,GeminiReasoner):
+        if policy.get('enabled') is not True or policy.get('public_only') is not True:
+            raise PermissionError('Owner cloud reasoning policy is disabled.')
+    if policy:
+        if policy.get('enabled') is not True or policy.get('public_only') is not True:
+            raise PermissionError('Owner cloud reasoning policy is disabled.')
+    ledger=state.get('reasoning',{'day':day,'reserved':0})
+    if ledger['day']!=day: ledger={'day':day,'reserved':0}
+    if ledger['reserved']+reserve>daily_tokens or ledger.get('reserved_microusd',0)+cost>daily_microusd: raise ReasoningBudgetExceeded('Daily reasoning budget exhausted.')
+    ledger['reserved']+=reserve; ledger['reserved_microusd']=ledger.get('reserved_microusd',0)+cost
+    state['reasoning']=ledger; store._write_sync_state(db,owner,state)
+    return ledger
+
+
+def charge(store,user,provider,payload,*,max_output_tokens):
+    """APP2-009: one synthetic comparison answer from Gemini, under the same policy check and daily allowance as any other."""
+    public_payload(payload)
+    reserve,cost=provider.budget(payload,max_output_tokens)
+    with store._transaction() as db:
+        _reserve(db,store,_owner(user),provider,reserve,cost,settings.ALFRED_MEMORY_REASONING_DAILY_TOKENS,
+                 settings.ALFRED_MEMORY_REASONING_DAILY_MICROUSD,datetime.now(timezone.utc).date().isoformat())
+
+
 def reason_with_memory(store,user,query,*,consent=False,query_sensitivity=None,provider=None,daily_tokens=16384,daily_microusd=40000,web_results=(),searched=None):
     owner=_owner(user)
     if consent is not True or query_sensitivity!='public':
@@ -225,19 +252,7 @@ def reason_with_memory(store,user,query,*,consent=False,query_sensitivity=None,p
     with store._transaction() as db:
         live={r[0] for r in db.execute('SELECT id FROM memory_keys WHERE owner=?',(owner,))}
         if any(item['id'] not in live for item in memories): raise PermissionError('Context was revoked before reasoning.')
-        state=store._sync_state(db,owner)
-        policy=state.get('reasoning_policy',{})
-        if isinstance(provider,GeminiReasoner):
-            if policy.get('enabled') is not True or policy.get('public_only') is not True:
-                raise PermissionError('Owner cloud reasoning policy is disabled.')
-        if policy:
-            if policy.get('enabled') is not True or policy.get('public_only') is not True:
-                raise PermissionError('Owner cloud reasoning policy is disabled.')
-        ledger=state.get('reasoning',{'day':day,'reserved':0})
-        if ledger['day']!=day: ledger={'day':day,'reserved':0}
-        if ledger['reserved']+reserve>daily_tokens or ledger.get('reserved_microusd',0)+cost>daily_microusd: raise ReasoningBudgetExceeded('Daily reasoning budget exhausted.')
-        ledger['reserved']+=reserve; ledger['reserved_microusd']=ledger.get('reserved_microusd',0)+cost
-        state['reasoning']=ledger; store._write_sync_state(db,owner,state)
+        ledger=_reserve(db,store,owner,provider,reserve,cost,daily_tokens,daily_microusd,day)
     try:
         answer=provider.reason(payload,max_output_tokens=CLOUD_OUTPUT_TOKENS,deadline=time.monotonic()+CLOUD_SECONDS)
         if not isinstance(answer,str) or len(answer.encode())>16384: raise ValueError()

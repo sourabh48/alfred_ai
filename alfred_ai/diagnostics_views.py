@@ -37,7 +37,13 @@ def diagnostics_view(request):
         item['state_label'] = item['state'].replace('_', ' ').capitalize()
     error = ''
     results = None
-    if request.method == 'POST':
+    from apps.ml_engine.services.model_test_set import scorecard, start_scorecard
+    scorecard_note = ''
+    if request.method == 'POST' and request.POST.get('action') == 'scorecard':  # APP2-009
+        started = start_scorecard(request.user, gemini=request.POST.get('gemini') == 'on')
+        scorecard_note = ('Started. It asks 100 made-up questions and can take several minutes; refresh this page to see the scores.'
+                          if started else 'A scorecard run is already going. Refresh this page later.')
+    elif request.method == 'POST':
         try:
             acquired = cache.add('native:diagnostics:inference', True, timeout=60)
         except Exception:
@@ -49,6 +55,8 @@ def diagnostics_view(request):
     response = render(request, 'settings/diagnostics.html', {
         'checks': checks, 'inference': results, 'diagnostic_error': error,
         'research_failures': research_failures,
+        'scorecard': scorecard(),
+        'scorecard_note': scorecard_note,
         'chat_model': settings.ALFRED_MEMORY_OLLAMA_MODEL,
         'data_boundary': data_boundary.report(request.user),
         'database_path': str(Path(connection.settings_dict['NAME']).resolve()) if request.user.is_superuser else '',

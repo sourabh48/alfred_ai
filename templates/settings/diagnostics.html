@@ -55,6 +55,27 @@
         </article>
     {% endfor %}</div>{% endif %}
 </section>
+<section class="surface-card my-4" id="proofScorecard" aria-labelledby="proofScorecardTitle">
+    <h2 class="h4" id="proofScorecardTitle">Proof scorecard</h2>
+    <p>Asks this PC's main and quick models 100 made-up questions (money, tax, dates, trips, tool choice, citations and 50 short phone-style ones) and scores each answer against ALFRED's own calculation. No personal data is used. A run takes several minutes.</p>
+    <form method="post">{% csrf_token %}<input type="hidden" name="action" value="scorecard">
+        <div class="form-check"><input class="form-check-input" type="checkbox" name="gemini" id="proofScorecardGemini">
+            <label class="form-check-label" for="proofScorecardGemini">Also ask Gemini the same made-up questions, for comparison (needs Gemini switched on in Settings; counts toward its daily limit)</label></div>
+        <button class="btn btn-primary mt-2" type="submit"{% if scorecard.running %} disabled{% endif %}>Run the scorecard</button>
+    </form>
+    {% if scorecard_note %}<p class="mt-2" role="status">{{ scorecard_note }}</p>{% elif scorecard.running %}<p class="mt-2" role="status">A run is going. Refresh this page later.</p>{% endif %}
+    {% for row in scorecard.rows %}{% if row.warning %}<p class="alert alert-warning mt-3 mb-0" role="status">{{ row.model }}: {{ row.warning }}</p>{% endif %}{% endfor %}
+    {% if scorecard.rows %}<div class="table-responsive mt-3"><table class="table table-sm align-middle mb-0">
+        <thead><tr><th scope="col">Model</th><th scope="col">Right</th><th scope="col">Phone-style</th><th scope="col">Time per answer</th><th scope="col">Tested</th></tr></thead>
+        <tbody>{% for row in scorecard.rows %}<tr>
+            <th scope="row"><code>{{ row.model }}</code>{% if row.online %} <span class="badge text-bg-secondary">online, for comparison</span>{% endif %}</th>
+            <td>{{ row.passed }}/{{ row.total }}{% if row.not_sent %} <span class="small">({{ row.not_sent }} not sent)</span>{% endif %}</td>
+            <td>{% if row.phone %}{{ row.phone.passed }}/{{ row.phone.total }}{% else %}Not run{% endif %}</td>
+            <td>{% if row.median_seconds != None %}{{ row.median_seconds }} s{% else %}Unknown{% endif %}</td>
+            <td>{{ row.tested_at|slice:":10" }}</td>
+        </tr>{% endfor %}</tbody>
+    </table></div>{% else %}<p class="mt-2 mb-0">No scorecard has run yet.</p>{% endif %}
+</section>
     <details id="modelReadinessPanel" class="surface-card mb-3">
         <summary>Local model readiness</summary>
         <p class="small mt-2">Adaptive-model registry gates are separate from Ollama connectivity. This view does not train or activate models, change providers, or prove predictive accuracy.</p>

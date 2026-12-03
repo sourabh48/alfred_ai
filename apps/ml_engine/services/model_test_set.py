@@ -8,9 +8,13 @@ kept per model in the data folder so Settings can show them next to the model pi
 from __future__ import annotations
 
 import json
+import logging
 import os
 import re
+import statistics
+import threading
 import time
+from itertools import combinations
 from dataclasses import dataclass
 from datetime import date, timedelta
 from decimal import ROUND_CEILING, ROUND_HALF_UP, Decimal
@@ -22,6 +26,10 @@ from django.utils import timezone
 
 D = Decimal
 NUMBER = re.compile(r"-?\d+(?:\.\d+)?")
+FEWER = 3  # APP2-009: a scorecard run this many answers worse than the model's last one shows a warning
+logger = logging.getLogger(__name__)
+_scorecard = {"running": False}
+_lock = threading.Lock()
 
 
 @dataclass(frozen=True)
@@ -182,33 +190,139 @@ def _citation_cases():
     return [Case(f"cite-{n}", "citations", query, sources, check) for n, (query, check) in enumerate(rows, 1)]
 
 
+def _phone_cases(today: date):
+    """APP2-009: 50 short phone-style questions over made-up records; expected answers by Decimal and the calendar."""
+    spent = {"food": D("2340.50"), "fuel": D("1800.00"), "shopping": D("4125.75"), "travel": D("960.00"), "bills": D("3310.20")}
+    week = {"ref": "spend-week", "classification": "owner_recorded_fact", "data": {f"{k}_this_week": str(v) for k, v in spent.items()}}
+    budgets = {"groceries": (D(12000), D("8735.40")), "eating out": (D(4000), D("4610.00")), "fuel": (D(6000), D("3125.50")),
+               "entertainment": (D(2500), D("2980.00")), "shopping": (D(8000), D("1999.99"))}
+    plan = {"ref": "budgets", "classification": "owner_recorded_fact",
+            "data": {name: {"limit": str(limit), "spent": str(used)} for name, (limit, used) in budgets.items()}}
+    targets = {"car fund": (D(600000), D(150000)), "trip fund": (D(80000), D(60000)), "emergency fund": (D(300000), D(75000)),
+               "laptop fund": (D(120000), D(30000)), "gift fund": (D(25000), D(5000))}
+    goals = {"ref": "goals", "classification": "owner_recorded_fact",
+             "data": {name: {"target": str(target), "saved": str(saved)} for name, (target, saved) in targets.items()}}
+    due = {"Synthetic Power": (4, D("1875.25")), "Synthetic Broadband": (9, D("999.00")), "Synthetic Water": (15, D("420.00")),
+           "Synthetic Phone": (21, D("599.00")), "Synthetic Gas": (2, D("1100.00"))}
+    bills = {"ref": "bills-due", "classification": "owner_recorded_fact", "data": {"bills": [
+        {"name": name, "due": (today + timedelta(days=days)).isoformat(), "rupees": str(value)} for name, (days, value) in due.items()]}}
+    rows = []
+    for name, value in spent.items():
+        rows += [(f"How much did I spend on {name} this week?", week, has_number(value)), (f"{name} spend this week?", week, has_number(value))]
+    for name, (limit, used) in budgets.items():
+        over = used > limit
+        rows += [(f"Am I over my {name} budget? Answer yes or no.", plan, first_word("yes" if over else "no")),
+                 (f"How much {'over' if over else 'is left in'} my {name} budget?", plan, has_number(abs(limit - used)))]
+    for name, (target, saved) in targets.items():
+        rows += [(f"What percent of my {name} have I saved?", goals, has_number(saved / target * 100)),
+                 (f"How much more do I need for my {name}?", goals, has_number(target - saved))]
+    for name, (days, value) in due.items():
+        rows += [(f"In how many days is {name} due?", bills, has_number(days)), (f"How much is {name}?", bills, has_number(value))]
+    for first, second in combinations(spent, 2):
+        rows.append((f"Did I spend more on {first} than {second} this week? Answer yes or no.", week,
+                     first_word("yes" if spent[first] > spent[second] else "no")))
+    return [Case(f"phone-{n}", "phone", query, (source,), check) for n, (query, source, check) in enumerate(rows, 1)]
+
+
 def cases(today: date | None = None) -> list[Case]:
     today = today or timezone.localdate()
     return _money_cases() + _tax_cases() + _date_cases(today) + _trip_cases(today) + _tool_cases() + _citation_cases()
 
 
-def run(reasoner, *, today: date | None = None, limit: int | None = None) -> dict:
-    """Ask every case once; a case the model fails to answer counts as failed, never skipped."""
+def run(reasoner, *, today: date | None = None, limit: int | None = None, phone: bool = False) -> dict:
+    """Ask every case once; a case the model fails to answer counts as failed, never skipped. With phone=True the 50
+    phone-style questions are added (APP2-009). An online model's privacy check refusing a case counts as not sent."""
     from .local_ai_limits import deadline
-    from .local_embeddings import EmbeddingUnavailable
+    from .memory_reasoning import ReasoningBudgetExceeded
 
-    chosen = cases(today)[:limit]
-    by_kind, failed, started = {}, [], time.monotonic()
+    today = today or timezone.localdate()
+    chosen = (cases(today) + (_phone_cases(today) if phone else []))[:limit]
+    by_kind, failed, not_sent, times, started = {}, [], [], [], time.monotonic()
     for case in chosen:
+        asked = time.monotonic()
         try:
             answer = reasoner.reason({"query": case.query, "sources": list(case.sources), "response_style": "concise"},
                                      max_output_tokens=200, deadline=deadline())
             passed = isinstance(answer, str) and case.check(answer)
-        except EmbeddingUnavailable:
+        except (PermissionError, ReasoningBudgetExceeded):  # an online model's privacy check or the daily allowance
+            not_sent.append(case.id)
+            continue
+        except Exception:  # unavailable, timed out or refused by the provider: a failed answer
             passed = False
+        times.append(time.monotonic() - asked)
         kind = by_kind.setdefault(case.kind, {"passed": 0, "total": 0})
         kind["total"] += 1
         kind["passed"] += passed
         if not passed:
             failed.append(case.id)
-    return {"model": getattr(reasoner, "model", None), "passed": len(chosen) - len(failed), "total": len(chosen),
+    total = len(chosen) - len(not_sent)
+    return {"model": getattr(reasoner, "model", None), "passed": total - len(failed), "total": total, "not_sent": not_sent,
             "by_kind": by_kind, "failed": failed, "seconds": round(time.monotonic() - started, 1),
+            "median_seconds": round(statistics.median(times), 2) if times else None,
             "tested_at": timezone.now().isoformat(timespec="seconds")}
+
+
+def warning(row: dict) -> str:
+    """APP2-009: a regression against the same model's previous run of the same questions, or ""."""
+    from .ai_speed import SLOWER
+    before, notes = row.get("previous") or {}, []
+    if isinstance(before.get("passed"), int) and row.get("passed", 0) <= before["passed"] - FEWER:
+        notes.append(f"{before['passed'] - row['passed']} fewer right answers")
+    if before.get("median_seconds") and row.get("median_seconds") and row["median_seconds"] > before["median_seconds"] / SLOWER:
+        notes.append(f"slower: {row['median_seconds']} s per answer, was {before['median_seconds']} s")
+    return f"Worse than the run on {str(before.get('tested_at'))[:10]}: {'; '.join(notes)}." if notes else ""
+
+
+def scorecard() -> dict:
+    """Saved runs for Diagnostics, local models first; online rows are for comparison only."""
+    rows = [{**{key: row.get(key) for key in ("model", "passed", "total", "median_seconds", "tested_at")},
+             "phone": (row.get("by_kind") or {}).get("phone"), "not_sent": len(row.get("not_sent") or []),
+             "online": str(name).startswith("gemini:"), "warning": warning(row)}
+            for name, row in results().items() if isinstance(row, dict)]
+    return {"rows": sorted(rows, key=lambda row: (row["online"], str(row["model"]))), "running": _scorecard["running"]}
+
+
+class _Allowance:
+    """Gemini for the comparison: every question is checked and counted like any other Gemini answer."""
+    def __init__(self, provider, store, user):
+        self.provider, self.store, self.user, self.model = provider, store, user, provider.model
+
+    def reason(self, payload, *, max_output_tokens, deadline):
+        from .memory_reasoning import charge
+        charge(self.store, self.user, self.provider, payload, max_output_tokens=max_output_tokens)
+        return self.provider.reason(payload, max_output_tokens=max_output_tokens, deadline=deadline)
+
+
+def start_scorecard(user, *, gemini: bool = False) -> bool:
+    """Run the 100 synthetic questions on this PC's main and quick models (and Gemini when asked) in the background."""
+    with _lock:
+        if _scorecard["running"]:
+            return False
+        _scorecard["running"] = True
+
+    def work():
+        from alfred_ai.services.local_models import installed
+        from .hybrid_intelligence import OllamaReasoner
+        try:
+            names = installed()
+            for model in dict.fromkeys((settings.ALFRED_MEMORY_OLLAMA_MODEL, settings.ALFRED_QUICK_OLLAMA_MODEL)):
+                if model in names:
+                    reasoner = OllamaReasoner()
+                    reasoner.model = model
+                    save(run(reasoner, phone=True))
+            if gemini:
+                from apps.ml_engine.api.memory import memory_store
+                from .memory_reasoning import reasoning_provider
+                store = memory_store()
+                provider = reasoning_provider(store, user)
+                if getattr(provider, "name", "") == "gemini":
+                    save({**run(_Allowance(provider, store, user), phone=True), "model": f"gemini:{provider.model}"})
+        except Exception:
+            logger.warning("Proof scorecard failed", exc_info=True)
+        finally:
+            _scorecard["running"] = False
+    threading.Thread(target=work, name="alfred-proof-scorecard", daemon=True).start()
+    return True
 
 
 def _path() -> Path:
@@ -225,6 +339,9 @@ def results() -> dict:
 
 def save(result: dict) -> None:
     data = results()
+    old = data.get(str(result["model"]))
+    if isinstance(old, dict) and old.get("total") == result["total"]:  # the same questions: comparable (APP2-009)
+        result = {**result, "previous": {key: old.get(key) for key in ("passed", "median_seconds", "tested_at")}}
     data[str(result["model"])] = result
     path = _path()
     path.parent.mkdir(parents=True, exist_ok=True)
