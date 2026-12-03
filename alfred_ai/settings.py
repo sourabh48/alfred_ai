@@ -544,6 +544,9 @@ ALFRED_VISION_OLLAMA_MODEL = env('ALFRED_VISION_OLLAMA_MODEL', default='')  # AS
 # The host must be this PC or a private LAN address; a public or cloud host is refused.
 ALFRED_OLLAMA_HOST = env('ALFRED_OLLAMA_HOST', default='127.0.0.1')
 ALFRED_OLLAMA_PORT = env.int('ALFRED_OLLAMA_PORT', default=11434)
+# ALFRED runs its own model engine, the official standalone Ollama engine, with no separate Ollama app (owner 2026-12-03).
+ALFRED_OLLAMA_ENGINE = env('ALFRED_OLLAMA_ENGINE', default=str(BASE_DIR.parent / 'engine' / 'ollama' / 'ollama.exe'))
+ALFRED_OLLAMA_MODELS = env('ALFRED_OLLAMA_MODELS', default=str(Path.home() / '.ollama' / 'models'))  # models already downloaded
 ALFRED_LOCAL_AI_TIMEOUT_SECONDS = env.int('ALFRED_LOCAL_AI_TIMEOUT_SECONDS', default=300)
 # num_ctx is the model's own context window, capped here so a large window cannot exhaust RAM.
 ALFRED_LOCAL_AI_MAX_CONTEXT_TOKENS = env.int('ALFRED_LOCAL_AI_MAX_CONTEXT_TOKENS', default=32768)

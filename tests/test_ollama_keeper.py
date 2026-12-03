@@ -1,4 +1,4 @@
-"""ALFRED starts the installed Ollama app again when the local model stops answering (owner, 2026-11-20)."""
+"""ALFRED starts its own model engine when the local model stops answering (owner 2026-11-20; own engine 2026-12-03)."""
 import os
 import sys
 from pathlib import Path
@@ -20,13 +20,18 @@ class OllamaKeeperTests(SimpleTestCase):
         self.enterContext(patch.object(ollama_keeper.subprocess, "DETACHED_PROCESS", 8, create=True))
         self.enterContext(patch.object(ollama_keeper.subprocess, "CREATE_NEW_PROCESS_GROUP", 512, create=True))
 
-    def test_a_stopped_local_ollama_is_started_and_a_running_one_is_left_alone(self):
-        app = self.root / "Programs" / "Ollama" / "ollama app.exe"
-        with patch.object(ollama_keeper, "answering", return_value=False):
+    def test_a_stopped_local_engine_is_started_on_this_pc_only_and_a_running_one_is_left_alone(self):
+        engine = self.root / "engine" / "ollama" / "ollama.exe"
+        with override_settings(ALFRED_OLLAMA_ENGINE=str(engine), ALFRED_OLLAMA_MODELS=str(self.root / "models")), \
+                patch.object(ollama_keeper, "answering", return_value=False):
             self.assertEqual(ollama_keeper.ensure_running(), "not_installed")
-            app.parent.mkdir(parents=True); app.write_bytes(b"synthetic")
+            engine.parent.mkdir(parents=True); engine.write_bytes(b"synthetic")
             self.assertEqual(ollama_keeper.ensure_running(), "started")
-        self.assertEqual(self.start.call_args.args[0], [str(app)])
+        self.assertEqual(self.start.call_args.args[0], [str(engine), "serve"])
+        env = self.start.call_args.kwargs["env"]
+        self.assertEqual((env["OLLAMA_HOST"], env["OLLAMA_MODELS"], env["OLLAMA_NO_CLOUD"]),
+                         (f"127.0.0.1:{settings.ALFRED_OLLAMA_PORT}", str(self.root / "models"), "1"))
+        self.assertFalse((self.root / "Programs" / "Ollama").exists())  # never the separate Ollama app
         self.start.reset_mock()
         with patch.object(ollama_keeper, "answering", return_value=True):
             self.assertEqual(ollama_keeper.ensure_running(), "running")

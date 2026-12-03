@@ -1,4 +1,7 @@
-"""Keep the local model running: start the installed Ollama app when Ollama on this PC stops answering (owner, 2026-11-20)."""
+"""Keep the local model running: when nothing answers on this PC, ALFRED starts its own model engine (owner 2026-11-20).
+
+The engine is the official standalone Ollama engine kept with ALFRED (owner 2026-12-03: no separate Ollama app). It
+listens on this PC only and reads the models already downloaded."""
 import os
 import socket
 import subprocess
@@ -22,10 +25,14 @@ def ensure_running():
         return "remote"
     if answering():
         return "running"
-    app = Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "Ollama" / "ollama app.exe"
-    if os.name != "nt" or not app.is_file():
+    engine = Path(settings.ALFRED_OLLAMA_ENGINE)
+    if os.name != "nt" or not engine.is_file():
         return "not_installed"
-    subprocess.Popen([str(app)], creationflags=subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP, close_fds=True)
+    env = {**os.environ, "OLLAMA_HOST": f"127.0.0.1:{settings.ALFRED_OLLAMA_PORT}", "OLLAMA_MODELS": settings.ALFRED_OLLAMA_MODELS,
+           "OLLAMA_NO_CLOUD": "1"}  # the model stays on this PC: no ollama.com cloud models
+    with open(engine.parent / "engine.log", "ab") as log:  # the engine's own messages, for diagnosing a failed start
+        subprocess.Popen([str(engine), "serve"], env=env, stdin=subprocess.DEVNULL, stdout=log, stderr=log, close_fds=True,
+                         creationflags=subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP)
     return "started"
 
 

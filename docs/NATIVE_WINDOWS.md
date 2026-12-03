@@ -226,16 +226,22 @@ controls and fonts use bundled assets, so ALFRED starts and opens offline.
 
 ## Local AI prerequisites
 
-Assistant answers, private memory and document questions use Ollama on this
-computer at the fixed address `127.0.0.1:11434`. ALFRED never downloads a model.
-Install Ollama and these two models while online; they then work offline:
+Assistant answers, private memory and document questions use ALFRED's own model
+engine on this computer at the fixed address `127.0.0.1:11434`. There is no
+separate Ollama app: ALFRED starts the engine (the official Ollama Windows
+engine, unpacked into `engine\ollama` next to the app folder) within two minutes when nothing
+answers, with cloud models turned off. `ALFRED_OLLAMA_ENGINE` points at another
+`ollama.exe`; `ALFRED_OLLAMA_MODELS` (default `%USERPROFILE%\.ollama\models`) is
+the model folder. ALFRED never downloads a model. Pull these two models while
+online; they then work offline:
 
 ```powershell
-ollama pull all-minilm:latest
-ollama pull qwen3.5:4b
+F:\ALFRED\engine\ollama\ollama.exe pull all-minilm:latest
+F:\ALFRED\engine\ollama\ollama.exe pull qwen3.5:4b
 ```
 
-`ollama list` shows what is installed. `ALFRED_MEMORY_OLLAMA_MODEL` selects a
+`ollama.exe list` shows what is installed. The engine writes its messages to
+`engine.log` beside `ollama.exe`. `ALFRED_MEMORY_OLLAMA_MODEL` selects a
 different local reasoning model; cloud-hosted Ollama models are refused. Startup
 does not depend on either model. Without them the rest of ALFRED keeps working
 and the assistant reports that the local model is unavailable.
