@@ -36,7 +36,7 @@ class ProjectExecutionTests(TestCase):
         self.assertEqual(sum(result['counts'].values()), 143)
         self.assertEqual(result['baseline'], sum(r['status'] == 'COMPLETE_VERIFIED' for r in rows))
         self.assertEqual(result["changed"], [])
-        self.assertEqual(result["assistant_defined"], 23)  # 21 from the OpenJarvis comparison, plus Web Push and WhatsApp import (owner 2026-12-03)
+        self.assertEqual(result["assistant_defined"], 28)  # 21 from the OpenJarvis comparison, Web Push, WhatsApp import, ALFRED Link L1-L5 (owner 2026-12-03)
 
     def test_ready_scope_with_acceptance_note_remains_eligible(self):
         root = self.fixture()

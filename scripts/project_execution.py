@@ -17,7 +17,8 @@ EXTENSION_PREFIXES = 'CAREER2|TRAVEL2|INVEST2|WEALTH2'
 # Owner decision 2026-12-02: UI and finance stories from the merged Codex programme, all accepted before ALFRED 3.0.
 COMPLETION_PREFIXES = 'UI2|FIN2'
 # 2026-12-02: assistant gaps from the OpenJarvis comparison; a separate ledger, not a 3.0 gate.
-ASSISTANT_PREFIXES = 'ASSIST2'
+# 2026-12-03: ALFRED Link (phone access from anywhere, L1-L5) joins this ledger; the 143 and 13 are unchanged.
+ASSISTANT_PREFIXES = 'ASSIST2|LINK2'
 LEDGER_STATES = ('UNACCEPTED', 'PARTIAL', 'ACCEPTED', 'BLOCKED_APPROVAL', 'BLOCKED_EXTERNAL')
 MODULE_ORDER = ('FIN', 'LOAN', 'INV', 'DOC', 'AI', 'CAREER', 'TRAVEL', 'FAMILY', 'BIKE', 'COUNCIL', 'OPENAI', 'SYNC', 'RUNTIME')
 GATES = {

@@ -4,7 +4,8 @@
 - Branch `work/assistant-extras-2026-12-02`, worktree `F:/ALFRED_DEV/assistant-extras-1202`, on `origin/master` `5cfb84d`;
   HEAD after `9cee4f4`. Separate from the completion-sprint worktree (`work/completion-sprint-2026-11-19`); the two are
   not merged with each other.
-- 13/23 accepted: 001, 002, 004, 005, 006, 007, 010, 011, 012, 013, 015, 016, 017. PARTIAL (built, synthetic tests pass,
+- 13/28 accepted (23 assistant stories plus ALFRED Link LINK2-001..005, added 2026-12-03 from the owner-approved design
+  relayed by the audit session; LINK2-001 waits for the owner's OK to download Go and the pinned tsnet module): 001, 002, 004, 005, 006, 007, 010, 011, 012, 013, 015, 016, 017. PARTIAL (built, synthetic tests pass,
   a live part missing): 003, 008 (Piper download waits for the owner), 009, 014 (installed-app voice needs 008), 018
   (WhatsApp: no real Meta account; public webhook address is an owner decision), 019 and 021 (Gmail and Drive are
   restricted Google scopes: verification or the owner's acceptance of the unverified-app warning), 020 (Microsoft has no
