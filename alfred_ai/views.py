@@ -1448,8 +1448,10 @@ def web_push_api_view(request):
                 web_push.remove(request.user, device_id=str(data.get("id") or "") or None, endpoint=str(data.get("endpoint") or "") or None)
             elif action == "hour":
                 web_push.set_hour(request.user, data.get("hour"))
+            elif action == "alerts":
+                web_push.set_alerts(request.user, data.get("alerts"), data.get("sunday"), data.get("quiet"))
             elif action == "test":
-                extra = {"delivered": web_push.send(request.user, "ALFRED", "Notifications work on this device.", "/settings/#settingsWebPush")}
+                extra = {"delivered": web_push.send(request.user, "ALFRED", "Notifications work on this device.", "/settings/#settingsWebPush", urgent=True)}
             else:
                 raise web_push.PushError("That action is not available.")
         except web_push.PushError as exc:

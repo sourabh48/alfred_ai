@@ -17,7 +17,13 @@
         $("webPushOff").classList.toggle("d-none", !mine);
         $("webPushTest").classList.toggle("d-none", !data.devices.length);
         $("webPushHourForm").classList.toggle("d-none", !data.devices.length);
+        $("webPushAlertsForm").classList.toggle("d-none", !data.devices.length);
         $("webPushHour").value = data.hour === null ? "" : String(data.hour);
+        $("webPushAlerts").checked = data.alerts;
+        $("webPushSunday").checked = data.sunday;
+        $("webPushQuietFrom").value = data.quiet ? String(data.quiet[0]) : "";
+        $("webPushQuietTo").value = data.quiet ? String(data.quiet[1]) : "";
+        if (data.held) $("webPushHeld").textContent = `${data.held} notification(s) held until quiet hours end.`;
         $("webPushStatus").textContent = !supported ? "This browser or address cannot show notifications. Open ALFRED on this PC, or at an HTTPS address your phone trusts."
             : mine ? "On for this device." : "Off for this device.";
         $("webPushDevices").innerHTML = data.devices.map(d => `<li>${esc(d.name)}, added ${esc(d.added)}</li>`).join("");
@@ -53,6 +59,13 @@
         event.preventDefault();
         const value = $("webPushHour").value;
         post({ action: "hour", hour: value === "" ? null : Number(value) }, data => data.hour === null ? "Daily briefing off." : `Daily briefing at ${String(data.hour).padStart(2, "0")}:00.`);
+    });
+    $("webPushAlertsForm").addEventListener("submit", event => {
+        event.preventDefault();
+        const from = $("webPushQuietFrom").value, to = $("webPushQuietTo").value;
+        if ((from === "") !== (to === "")) { say("Choose both quiet hours, or Off for both.", "danger"); return; }
+        post({ action: "alerts", alerts: $("webPushAlerts").checked, sunday: $("webPushSunday").checked, quiet: from === "" ? null : [Number(from), Number(to)] },
+            data => `Money alerts ${data.alerts ? "on" : "off"}; Sunday summary ${data.sunday ? "on" : "off"}; quiet hours ${data.quiet ? `${String(data.quiet[0]).padStart(2, "0")}:00 to ${String(data.quiet[1]).padStart(2, "0")}:00` : "off"}.`);
     });
 
     (supported ? registration().then(r => r.pushManager.getSubscription()).then(found => { mine = found; }).catch(() => {}) : Promise.resolve())

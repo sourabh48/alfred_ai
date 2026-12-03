@@ -8,6 +8,9 @@ paid WhatsApp pushes).
   (Google's FCM for Chrome, Mozilla, Microsoft or Apple) carries only ciphertext. Requests are signed with ALFRED's own
   VAPID key (RFC 8292), made on this PC on first use and never committed or bundled.
 - The same daily briefing as Telegram, at the hour the person picks, once a day.
+- APP2-012: money alerts (off until the person turns them on) and an optional Sunday money summary; each opens its
+  question in the chat. Quiet hours hold every push except security alerts and a test the person asked for, and deliver
+  them when quiet hours end.
 - Only the known browser push services are ever called.
 - Browsers allow push only on a secure page: localhost on this PC, or an HTTPS address a phone trusts.
 """
@@ -24,7 +27,7 @@ import struct
 import threading
 import time
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
 
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
@@ -37,6 +40,7 @@ LOGGER = logging.getLogger(__name__)
 PUSH_HOSTS = ("fcm.googleapis.com", "updates.push.services.mozilla.com", "web.push.apple.com")
 PUSH_SUFFIXES = (".notify.windows.com", ".push.apple.com")
 MAX_DEVICES, RECORD_SIZE = 10, 4096
+MAX_HELD, MAX_ALERTS_A_RUN, SUNDAY_HOUR = 10, 5, 18
 CONTACT = "https://github.com/sourabh48/alfred_ai"
 _lock = threading.Lock()
 
@@ -101,7 +105,10 @@ def _person_path(user) -> Path:
 
 def _person(user) -> dict:
     data = _read(_person_path(user))
-    return {"devices": [d for d in data.get("devices", []) if isinstance(d, dict)], "hour": data.get("hour"), "pushed": data.get("pushed", "")}
+    return {"devices": [d for d in data.get("devices", []) if isinstance(d, dict)], "hour": data.get("hour"), "pushed": data.get("pushed", ""),
+            "alerts": data.get("alerts") is True, "sunday": data.get("sunday") is True, "quiet": data.get("quiet") or None,
+            "alerted": list(data.get("alerted") or [])[-500:], "held": list(data.get("held") or [])[-MAX_HELD:],
+            "checked": data.get("checked", ""), "summary": data.get("summary", "")}
 
 
 def allowed_endpoint(endpoint) -> bool:
@@ -113,7 +120,8 @@ def allowed_endpoint(endpoint) -> bool:
 def status(user) -> dict:
     person = _person(user)
     return {"devices": [{"id": d["id"], "name": d.get("name", ""), "added": d.get("added", "")} for d in person["devices"]],
-            "hour": person["hour"], "public_key": public_key()}
+            "hour": person["hour"], "alerts": person["alerts"], "sunday": person["sunday"], "quiet": person["quiet"],
+            "held": len(person["held"]), "public_key": public_key()}
 
 
 def subscribe(user, subscription: dict, name: str = "") -> dict:
@@ -154,6 +162,29 @@ def set_hour(user, hour) -> dict:
     return status(user)
 
 
+def set_alerts(user, alerts, sunday, quiet) -> dict:
+    """Money alerts and the Sunday summary on or off, and quiet hours [from, to) or None."""
+    from apps.ml_engine.services.money_alerts import collect
+    if not isinstance(alerts, bool) or not isinstance(sunday, bool):
+        raise PushError("Turn money alerts and the Sunday summary on or off.")
+    if quiet is not None and (not isinstance(quiet, list) or len(quiet) != 2 or quiet[0] == quiet[1]
+                              or any(isinstance(h, bool) or not isinstance(h, int) or not 0 <= h <= 23 for h in quiet)):
+        raise PushError("Choose two different hours for quiet hours, or none.")
+    # Turning alerts on counts what is already there as seen, so only new charges alert.
+    seen = [alert["id"] for alert in collect(user, timezone.localdate())] if alerts and not _person(user)["alerts"] else []
+    with _lock:
+        person = _person(user)
+        _write(_person_path(user), {**person, "alerts": alerts, "sunday": sunday, "quiet": quiet, "alerted": (person["alerted"] + seen)[-500:]})
+    return status(user)
+
+
+def _quiet(person, hour) -> bool:
+    if not person["quiet"]:
+        return False
+    start, end = person["quiet"]
+    return start <= hour < end if start < end else hour >= start or hour < end
+
+
 def _hkdf(salt: bytes, ikm: bytes, info: bytes, length: int) -> bytes:
     prk = hmac.new(salt, ikm, hashlib.sha256).digest()
     return hmac.new(prk, info + b"\x01", hashlib.sha256).digest()[:length]  # one block is enough for 32 bytes or fewer
@@ -182,16 +213,25 @@ def _vapid_header(endpoint: str) -> str:
     return f"vapid t={signing}.{_b64(r.to_bytes(32, 'big') + s.to_bytes(32, 'big'))}, k={_b64(_raw_public(key))}"
 
 
-def send(user, title: str, body: str, url: str = "/") -> int:
-    """Send one notification to each of the person's devices; returns how many push services accepted it."""
+def send(user, title: str, body: str, url: str = "/", *, ask: str = "", urgent: bool = False) -> int:
+    """Send one notification to each of the person's devices; returns how many push services accepted it. In quiet hours
+    it is held instead (0), unless urgent. With `ask`, a tap opens that question in the chat: the phone app on a phone,
+    Ask ALFRED on a computer; nothing is asked until the person sends it."""
     from alfred_ai.services import public_http
     from alfred_ai.services.public_http import PublicHTTPError
-    payload = json.dumps({"title": title[:120], "body": body[:3000], "url": url if url.startswith("/") else "/"}).encode()
+    if not urgent:
+        with _lock:
+            person = _person(user)
+            if _quiet(person, timezone.localtime().hour):
+                _write(_person_path(user), {**person, "held": (person["held"] + [[title, body, url, ask]])[-MAX_HELD:]})
+                return 0
     delivered, dead = 0, []
     for device in _person(user)["devices"]:
         if not allowed_endpoint(device["endpoint"]):
             dead.append(device["id"])
             continue
+        target = (("/m/?ask=" if device.get("name") == "Phone" else "/ai/insights/?scope=finance&ask=") + quote(ask[:300])) if ask else url
+        payload = json.dumps({"title": title[:120], "body": body[:3000], "url": target if target.startswith("/") else "/"}).encode()
         try:
             response = public_http.request("POST", device["endpoint"], data=encrypt(payload, _unb64(device["p256dh"]), _unb64(device["auth"])),
                                            headers={"TTL": "86400", "Urgency": "normal", "Content-Encoding": "aes128gcm",
@@ -211,7 +251,8 @@ def send(user, title: str, body: str, url: str = "/") -> int:
 
 
 def push_due() -> int:
-    """Today's briefing, once, at each person's chosen hour, on every device they turned on."""
+    """Held pushes once quiet hours end; today's briefing, once, at each person's chosen hour; money alerts at most once an
+    hour; the Sunday summary once, at the briefing hour (18:00 if none)."""
     from django.contrib.auth import get_user_model
     from alfred_ai.services.briefing import as_text, build
     now, sent = timezone.localtime(), 0
@@ -222,11 +263,44 @@ def push_due() -> int:
         if user is None:
             continue
         person = _person(user)
-        if person["hour"] != now.hour or person["pushed"] == today or not person["devices"]:
+        if not person["devices"]:
+            continue
+        sent += _release_held(user, person, now) + _money(user, person, now)
+        if person["hour"] != now.hour or person["pushed"] == today:
             continue
         with _lock:  # marked first, so a failed send is never repeated the same day
-            _write(_person_path(user), {**person, "pushed": today})
+            _write(_person_path(user), {**_person(user), "pushed": today})
         lines = build(user, now.date())
         if lines:
             sent += send(user, f"ALFRED briefing for {now:%A} {now.day} {now:%B}", as_text(lines), "/")
     return sent
+
+
+def _release_held(user, person, now) -> int:
+    if not person["held"] or _quiet(person, now.hour):
+        return 0
+    with _lock:
+        _write(_person_path(user), {**_person(user), "held": []})
+    return sum(send(user, title, body, url, ask=ask) for title, body, url, ask in person["held"])
+
+
+def _money(user, person, now) -> int:
+    from apps.ml_engine.services.money_alerts import collect
+    from apps.ml_engine.services.task_bots import money_review
+    sent, today, hour = 0, now.date(), now.strftime("%Y-%m-%dT%H")
+    if person["sunday"] and now.weekday() == 6 and now.hour == (SUNDAY_HOUR if person["hour"] is None else person["hour"]) \
+            and person["summary"] != today.isoformat():
+        with _lock:
+            _write(_person_path(user), {**_person(user), "summary": today.isoformat()})
+        items = money_review(user, today)
+        if items:
+            sent += send(user, "Your week in money", "\n".join(f"{item['title']}. {item['detail']}" for item in items),
+                         "/expenses/", ask="How did my spending go this week compared with last week?")
+    if not person["alerts"] or person["checked"] == hour:
+        return sent
+    alerted = set(person["alerted"])
+    found = [alert for alert in collect(user, today) if alert["id"] not in alerted][:MAX_ALERTS_A_RUN]
+    with _lock:  # marked first: an alert is never sent twice
+        latest = _person(user)
+        _write(_person_path(user), {**latest, "checked": hour, "alerted": (latest["alerted"] + [a["id"] for a in found])[-500:]})
+    return sent + sum(send(user, alert["title"], alert["body"], "/expenses/", ask=alert["ask"]) for alert in found)

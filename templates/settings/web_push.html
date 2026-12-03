@@ -27,4 +27,20 @@
             <select class="form-select form-select-sm" id="webPushHour"><option value="">Off</option>{% for hour in "x"|rjust:24|make_list %}<option value="{{ forloop.counter0 }}">{{ forloop.counter0|stringformat:"02d" }}:00</option>{% endfor %}</select></div>
         <button class="btn btn-outline-primary btn-sm" type="submit">Save</button>
     </form>
+    <form class="mt-3 d-none" id="webPushAlertsForm">
+        <fieldset>
+            <legend class="small fw-semibold mb-1">Money alerts</legend>
+            <div class="form-check"><input class="form-check-input" type="checkbox" id="webPushAlerts"><label class="form-check-label small" for="webPushAlerts">Alert me to a likely duplicate charge, an unusual amount, a subscription price rise, or EMIs due this week that may be more than my cash (an estimate)</label></div>
+            <div class="form-check"><input class="form-check-input" type="checkbox" id="webPushSunday"><label class="form-check-label small" for="webPushSunday">Sunday money summary (at the briefing hour, or 18:00)</label></div>
+            <p class="small muted mb-2">Tapping an alert opens its question in the chat; nothing is changed or asked until you send it. Only new charges alert.</p>
+        </fieldset>
+        <div class="d-flex flex-wrap align-items-end gap-2">
+            <div><label class="form-label small mb-1" for="webPushQuietFrom">Quiet from</label>
+                <select class="form-select form-select-sm" id="webPushQuietFrom"><option value="">Off</option>{% for hour in "x"|rjust:24|make_list %}<option value="{{ forloop.counter0 }}">{{ forloop.counter0|stringformat:"02d" }}:00</option>{% endfor %}</select></div>
+            <div><label class="form-label small mb-1" for="webPushQuietTo">until</label>
+                <select class="form-select form-select-sm" id="webPushQuietTo"><option value="">Off</option>{% for hour in "x"|rjust:24|make_list %}<option value="{{ forloop.counter0 }}">{{ forloop.counter0|stringformat:"02d" }}:00</option>{% endfor %}</select></div>
+            <button class="btn btn-outline-primary btn-sm" type="submit">Save</button>
+        </div>
+        <p class="small muted mt-1 mb-0" id="webPushHeld">Quiet hours hold every notification except security alerts, and send them when quiet hours end.</p>
+    </form>
 </section>

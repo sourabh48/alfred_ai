@@ -299,6 +299,8 @@
     navigator.serviceWorker?.register("/m/assets/sw.js", { scope: "/m/" })
         .then(registration => registration.periodicSync?.register("alfred-upload", { minInterval: 12 * 3600 * 1000 }))
         .catch(() => null);  // Periodic Background Sync works only for the installed app; the page sends on open anyway
+    const asked = new URLSearchParams(location.search).get("ask");
+    if (asked) chatQuestion.value = asked.slice(0, 1000);  // APP2-012: a money alert's question, filled in, not sent
     if (new URLSearchParams(location.search).get("shared") === "none") {
         sendStatus.textContent = "Open ALFRED once on this phone, then share again.";
     }

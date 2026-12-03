@@ -138,7 +138,7 @@ def alert(user, text: str) -> None:
     """Web Push to the person's subscribed devices; Telegram when they turned its messages on."""
     from . import telegram_bot, web_push
     try:
-        web_push.send(user, "ALFRED security", text, "/settings/#settingsRemoteAccess")
+        web_push.send(user, "ALFRED security", text, "/settings/#settingsRemoteAccess", urgent=True)  # never held by quiet hours
     except Exception:
         logger.info("Security alert not pushed", exc_info=True)
     try:

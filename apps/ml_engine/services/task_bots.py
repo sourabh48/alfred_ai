@@ -237,18 +237,23 @@ def goal_check(user, today):
     return items
 
 
-def subscriptions(user, today):
-    """The same merchant charged in three or more different months of the last 120 days, at a steady amount.
-    Rent, utilities, loan EMIs and card payments recur too, but nobody forgets them, so they are not listed."""
+def recurring_charges(user, today):
+    """Each merchant's debits of the last 120 days, oldest first, by (merchant, currency). Rent, utilities, loan EMIs and
+    card payments recur too, but nobody forgets them, so they are left out."""
     from apps.expenses.models import Expense
     charges = defaultdict(list)
     for row in (Expense.objects.filter(user=user, direction="debit", transaction_date__gte=today - timedelta(days=120))
                 .exclude(merchant="").exclude(classification__in=("transfer", "investment", "loan"))
                 .exclude(category__in=("rent", "utilities", "loan", "credit_card", "investment", "transfer")).order_by("transaction_date", "id")
-                .values("merchant", "currency", "amount", "transaction_date")):
+                .values("id", "merchant", "currency", "amount", "transaction_date")):
         charges[(row["merchant"].strip().lower(), row["currency"])].append(row)
+    return charges
+
+
+def subscriptions(user, today):
+    """The same merchant charged in three or more different months of the last 120 days, at a steady amount."""
     items = []
-    for (name, currency), rows in sorted(charges.items(), key=lambda pair: (pair[0][0], pair[0][1] or "")):
+    for (name, currency), rows in sorted(recurring_charges(user, today).items(), key=lambda pair: (pair[0][0], pair[0][1] or "")):
         months = {(row["transaction_date"].year, row["transaction_date"].month) for row in rows}
         amounts = [row["amount"] for row in rows]
         if len(months) >= 3 and max(amounts) <= min(amounts) * Decimal("1.1"):
