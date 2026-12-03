@@ -8575,9 +8575,9 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
             self.capture(f'assist2-web-push-{theme}')
 
     def test_assist2_phone_https_steps_show_the_certificate_link_and_fingerprint_and_pass_axe(self):
-        """ASSIST2-022 phone setup (owner choice 2026-12-03, local certificate): with home Wi-Fi access on and home-network
-        HTTPS running, Settings shows the certificate download, the Android and iPhone steps, the HTTPS address and the
-        fingerprint; the download is the root certificate. Axe and contrast pass in both themes. No real phone is involved."""
+        """ASSIST2-022 home-network HTTPS for other computers (owner 2026-12-03: phones use only the ALFRED Link address):
+        with home Wi-Fi access on and home-network HTTPS running, Settings shows the certificate download, the Windows
+        steps, the HTTPS address and the fingerprint, and no phone steps; the download is the root certificate. Axe and contrast pass in both themes. No real phone is involved."""
         import os, tempfile
         from unittest.mock import patch
         from django.test import override_settings
@@ -8593,9 +8593,11 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.browser.get(self.live_server_url + '/settings/#settingsWebPush')
         self.memory_click('#webPushPhoneSteps summary')
         steps = self.text('webPushPhoneSteps')
-        for expected in ('https://192.168.1.20:8443/', '/lan-certificate.crt', 'Certificate Trust Settings', 'Install a certificate',
+        for expected in ('https://192.168.1.20:8443/', '/lan-certificate.crt', 'Trusted Root Certification Authorities',
                          local_tls.fingerprint(local_tls.root_certificate())):
             self.assertIn(expected, steps)
+        self.assertNotIn('Android', steps)
+        self.assertNotIn('iPhone', steps)
         self.assertEqual(self.browser.execute_async_script(
             "fetch('/lan-certificate.crt').then(r=>arguments[0]([r.status,r.headers.get('content-type')]))"), [200, 'application/x-x509-ca-cert'])
         self.browser.execute_script("document.getElementById('settingsWebPush').scrollIntoView({block:'start'})")

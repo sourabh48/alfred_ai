@@ -103,14 +103,16 @@ addresses such as `http://192.168.1.20:8000/` to open on the other device.
   sign-in accept only this PC's `127.0.0.1` address.
 - The `http://` address is plain HTTP inside your home network: use it only on a
   Wi-Fi network you trust, never on public or shared Wi-Fi.
-- ALFRED also answers HTTPS on port 8443 (the next free port if taken), because
-  phones allow notifications and app install only on a secure address. It makes
+- ALFRED also answers HTTPS on port 8443 (the next free port if taken), so other
+  computers on the home network get a secure address for notifications. Phones
+  use only the ALFRED Link address (Settings > Remote access): passkeys, push and
+  the installed app belong to one address. It makes
   its own root certificate, limited to home-network addresses and `.local` names,
   and a server certificate for this PC (397 days, renewed automatically). Keys
   stay encrypted in `artifacts\local-tls`. Settings > Phone notifications has the
-  certificate download, the phone install steps and its SHA-256 fingerprint.
+  certificate download, the Windows install steps and its SHA-256 fingerprint.
   Windows asks once more to allow private networks for the HTTPS port. If the
-  PC's address changes, restart ALFRED; installed phones keep working.
+  PC's address changes, restart ALFRED; computers that installed the root keep working.
 - If the router gives this PC a new address, restart ALFRED to pick it up.
 
 ## Data and secrets

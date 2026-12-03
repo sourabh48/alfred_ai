@@ -1,17 +1,16 @@
 <section class="surface-card mb-4" id="settingsWebPush" aria-labelledby="settingsWebPushTitle">
     <h2 class="page-section-title mb-1" id="settingsWebPushTitle">Phone notifications</h2>
     <p class="page-section-copy mb-1">Get today's briefing as a notification on this phone or computer, free and without any other app.</p>
-    <p class="small muted mb-3">Turn it on separately on each device. The text is encrypted for that device before it leaves this PC; the browser's own push service (Google for Chrome, Apple, Mozilla or Microsoft) carries it but cannot read it. Browsers allow notifications only on a secure address: this PC itself, or an HTTPS address your phone trusts. On an iPhone, first add ALFRED to the Home Screen from Safari's Share menu.</p>
+    <p class="small muted mb-3">Turn it on separately on each device. The text is encrypted for that device before it leaves this PC; the browser's own push service (Google for Chrome, Apple, Mozilla or Microsoft) carries it but cannot read it. Browsers allow notifications only on a secure address. Phones use one address everywhere: the ALFRED Link address under Remote access, so sign-in, notifications and the Home Screen app are set up once. On an iPhone, first add ALFRED to the Home Screen from Safari's Share menu.</p>
     {% if phone_https %}
     <details class="small mb-3" id="webPushPhoneSteps">
-        <summary>Set up a phone on your home Wi-Fi</summary>
+        <summary>Set up another computer on your home network</summary>
         <ol class="mt-2 mb-2">
-            <li>On the phone, open <a href="{{ phone_cert_link }}">{{ phone_cert_link }}</a> and download the certificate.</li>
-            <li>Android: Settings &rarr; Security and privacy &rarr; More security settings &rarr; Encryption and credentials &rarr; Install a certificate &rarr; CA certificate &rarr; choose ALFRED-home-network.crt.</li>
-            <li>iPhone: Allow &rarr; Settings &rarr; Profile Downloaded &rarr; Install. Then Settings &rarr; General &rarr; About &rarr; Certificate Trust Settings &rarr; turn on &ldquo;ALFRED home network&rdquo;.</li>
+            <li>On that computer, open <a href="{{ phone_cert_link }}">{{ phone_cert_link }}</a> and download the certificate.</li>
+            <li>Windows: open the file &rarr; Install Certificate &rarr; Current User &rarr; Place all certificates in the following store &rarr; Trusted Root Certification Authorities &rarr; Finish.</li>
             <li>Open <a href="{{ phone_https }}">{{ phone_https }}</a>, sign in, then turn on notifications here.</li>
         </ol>
-        <p class="mb-0 muted">Fingerprint (SHA-256) the phone shows for the certificate: <code class="text-break">{{ phone_cert_fingerprint }}</code></p>
+        <p class="mb-0 muted">Fingerprint (SHA-256) the computer shows for the certificate: <code class="text-break">{{ phone_cert_fingerprint }}</code></p>
     </details>
     {% endif %}
     <div id="webPushFeedback" class="d-none alert mb-2" role="status"></div>
