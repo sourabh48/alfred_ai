@@ -5,19 +5,21 @@
   HEAD after `9cee4f4`. Separate from the completion-sprint worktree (`work/completion-sprint-2026-11-19`); the two are
   not merged with each other.
 - 13/28 accepted (23 assistant stories plus ALFRED Link LINK2-001..005, added 2026-12-03 from the owner-approved design
-  relayed by the audit session; LINK2-001 waits for the owner's OK to download Go and the pinned tsnet module): 001, 002, 004, 005, 006, 007, 010, 011, 012, 013, 015, 016, 017. PARTIAL (built, synthetic tests pass,
+  relayed by the audit session; LINK2-001 built 2026-12-03 after the owner's OK to download Go and tsnet v1.106.3): 001, 002, 004, 005, 006, 007, 010, 011, 012, 013, 015, 016, 017. PARTIAL (built, synthetic tests pass,
   a live part missing): 003, 008 (Piper download waits for the owner), 009, 014 (installed-app voice needs 008), 018
   (WhatsApp: no real Meta account; public webhook address is an owner decision), 019 and 021 (Gmail and Drive are
   restricted Google scopes: verification or the owner's acceptance of the unverified-app warning), 020 (Microsoft has no
   revoke call for personal accounts), 022 (Web Push: home-network HTTPS with a local certificate built 2026-12-03, not tried on a real phone), 023 (WhatsApp export
-  import: Ollama on this PC is broken so summaries were scripted).
+  import: Ollama on this PC is broken so summaries were scripted). LINK2-001 PARTIAL: built and tested with stand-ins; Funnel itself waits for the owner's
+  Tailscale sign-in (HTTPS and the Funnel attribute turned on in the Tailscale admin). LINK2-002..005 not built.
 - Owner decisions 2026-12-03 (relayed by the audit session): notifications are Telegram plus Web Push; WhatsApp is chat
   only within the free 1,000 a month and sends no template or push; WhatsApp chat-export import added; reading incoming
   WhatsApp through Android notification access belongs to the 3.0 mobile app. 022 and 023 are new rows (21 to 23).
 - Tests: the 63 Chrome tests that open Settings or Documents PASS at `9cee4f4`. Full backend (322 modules, 4 shards,
   3,576 tests) at `9cee4f4`: 2 failures, both from this work (two row buttons without a name saying which item; Web Push
   accepting text/html replies); fixed in the next commit and their suites (37 tests) and the two Chrome tests rerun PASS.
-  Not run: the whole Chrome suite.
+  Whole Chrome suite 2026-12-03 (before LINK2-001): 272/279 in 4 parallel shards; 6 of the 7 failures pass alone (load);
+  `test_memory_evaluation_pending_pagehide...` also fails 1 in 3 on origin/master (existing flake).
 - 2026-12-03, owner chose a local certificate for phones: `alfred_ai/services/local_tls.py` serves HTTPS on 8443 when
   home Wi-Fi access is on (own name-constrained root, encrypted keys, auto-renewed server certificate); Settings shows the
   download, phone steps and fingerprint. Also fixed: the service worker was read from the data folder in the installed app.

@@ -1419,6 +1419,39 @@ def web_push_api_view(request):
     return response
 
 
+@require_http_methods(["GET", "HEAD"])
+def mobile_shell_view(request):
+    """ALFRED Link (LINK2-001): the phone web app's start page. No private data; pairing (LINK2-002) comes next."""
+    response = HttpResponse(
+        "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">"
+        "<title>ALFRED</title><style>body{font-family:system-ui,sans-serif;margin:2rem;line-height:1.5;color:#1b2a3d;background:#fff}"
+        "@media (prefers-color-scheme:dark){body{color:#e8f0fb;background:#0f1a2a}}</style></head><body><main>"
+        "<h1>ALFRED</h1><p>ALFRED Link works: this phone reached your ALFRED securely.</p>"
+        "<p>Pairing this phone with a passkey comes in the next update. Nothing private is shown here.</p></main></body></html>",
+        content_type="text/html; charset=utf-8")
+    response["Cache-Control"] = "no-store"
+    return response
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def remote_access_api_view(request):
+    """Settings > Remote access (ALFRED Link): on or off and the helper's status. The owner signs in to Tailscale there."""
+    from .services import alfred_link
+    from .services.online_services import can_manage
+    if request.method == "POST":
+        if getattr(request, "alfred_edge", False) or not can_manage(request.user):
+            return JsonResponse({"detail": "Only the PC owner can change remote access, on this PC."}, status=403)
+        try:
+            data = json.loads(request.body or b"{}")
+            alfred_link.set_on((data if isinstance(data, dict) else {}).get("on"), int(request.get_port() or 0) or None)
+        except (alfred_link.LinkError, OSError) as exc:
+            return JsonResponse({"detail": str(exc)}, status=400)
+    response = JsonResponse(alfred_link.status())
+    response["Cache-Control"] = "no-store, private"
+    return response
+
+
 @require_http_methods(["GET"])
 def lan_certificate_view(request):
     """ALFRED's home-network root certificate for a phone to install (public by nature; home network only)."""

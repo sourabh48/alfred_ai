@@ -68,6 +68,51 @@ class PersonalKeysMiddleware:
         return self.get_response(request)
 
 
+class EdgeBoundaryMiddleware:
+    """ALFRED Link (LINK2-001): a request from the internet arrives through alfred-link.exe on 127.0.0.1 and must never
+    pass for this PC. Without the edge headers nothing changes. With them: the per-boot secret must match, only the phone
+    paths are served (again, after the edge's own filter), the internet client's address replaces 127.0.0.1, and PC
+    session cookies are dropped, so no PC sign-in, admin, settings, key or local-only check applies to it."""
+
+    PATHS = ("/m/", "/api/m/", "/pair/")
+    EXACT = ("/webhooks/whatsapp", "/webhooks/whatsapp/")
+    NOT_LOCAL = "192.0.2.1"  # documentation address: never loopback or home network
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    @classmethod
+    def phone_path(cls, path):
+        import posixpath
+        clean = posixpath.normpath(path) + ("/" if path.endswith("/") and path != "/" else "")
+        return clean == path and "\\" not in path and (path.startswith(cls.PATHS) or path in cls.EXACT)
+
+    def __call__(self, request):
+        import hmac
+        import ipaddress
+        import os
+        from django.http import HttpResponseForbidden, HttpResponseNotFound
+
+        meta = request.META
+        if not any(name.startswith(("HTTP_X_ALFRED_EDGE", "HTTP_X_ALFRED_CLIENT")) for name in meta):  # X-Alfred-Question etc. are not edge claims
+            request.alfred_edge = False
+            return self.get_response(request)
+        secret = os.environ.get("ALFRED_LINK_EDGE_SECRET", "")
+        if not secret or not hmac.compare_digest(meta.get("HTTP_X_ALFRED_EDGE_SECRET", ""), secret):
+            return HttpResponseForbidden("Forbidden.")
+        if not self.phone_path(request.path_info):
+            return HttpResponseNotFound("Not found.")
+        try:
+            client = ipaddress.ip_address(meta.get("HTTP_X_ALFRED_CLIENT_IP", ""))
+            meta["REMOTE_ADDR"] = str(client) if client.is_global else self.NOT_LOCAL
+        except ValueError:
+            meta["REMOTE_ADDR"] = self.NOT_LOCAL
+        meta.pop("HTTP_COOKIE", None)
+        request.COOKIES = {}
+        request.alfred_edge = True
+        return self.get_response(request)
+
+
 class VerifiedSignInMiddleware:
     """Owner decision 2026-11-19: once Google, GitHub or Microsoft sign-in is set up, only people with an email one of
     them verified can use ALFRED, and this PC is reached as localhost, the address those providers send people back to."""
@@ -83,7 +128,7 @@ class VerifiedSignInMiddleware:
         from django.shortcuts import redirect
         from alfred_ai.services import social_login
 
-        if not social_login.configured():
+        if not social_login.configured() or getattr(request, "alfred_edge", False):  # phones prove themselves another way (LINK2-002)
             return self.get_response(request)
         host, _, port = request.get_host().rpartition(":")
         if not host or not port.isdigit():  # no port given

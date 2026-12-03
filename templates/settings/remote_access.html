@@ -1,0 +1,21 @@
+<section class="surface-card mb-4" id="settingsRemoteAccess" aria-labelledby="settingsRemoteAccessTitle">
+    <h2 class="page-section-title mb-1" id="settingsRemoteAccessTitle">Remote access (ALFRED Link)</h2>
+    <p class="page-section-copy mb-1">Reach ALFRED from your phone anywhere, at one HTTPS address, without installing any other app.</p>
+    <p class="small muted mb-3">It uses your own free Tailscale account. The connection stays encrypted until it reaches this PC: Tailscale's relay cannot read it. Only the phone pages answer from the internet; settings, keys, backups and the local AI never do. Tailscale's log upload is off.</p>
+    <div id="remoteAccessFeedback" class="d-none alert mb-2" role="status"></div>
+    <p class="fw-semibold mb-2" id="remoteAccessStatus">Checking…</p>
+    <ul class="list-unstyled small mb-2" id="remoteAccessFacts"></ul>
+    <div class="d-flex flex-wrap gap-2">
+        <button class="btn btn-outline-primary btn-sm rounded-pill d-none" type="button" id="remoteAccessOn">Turn on</button>
+        <button class="btn btn-outline-danger btn-sm rounded-pill d-none" type="button" id="remoteAccessOff">Turn off</button>
+        <a class="btn btn-outline-primary btn-sm rounded-pill d-none" id="remoteAccessSignIn" target="_blank" rel="noopener noreferrer" href="#">Sign in to Tailscale</a>
+    </div>
+    <details class="small mt-3" id="remoteAccessSetup">
+        <summary>Allow public HTTPS for ALFRED (once)</summary>
+        <ol class="mt-2 mb-0 ps-3">
+            <li>Open <a href="https://login.tailscale.com/admin/dns" target="_blank" rel="noopener noreferrer">Tailscale DNS settings</a> &rarr; HTTPS Certificates &rarr; Enable HTTPS.</li>
+            <li>Open <a href="https://login.tailscale.com/admin/acls" target="_blank" rel="noopener noreferrer">Tailscale access controls</a> &rarr; add the Funnel attribute for ALFRED's machine &rarr; Save.</li>
+            <li>Come back here. "Public HTTPS" turns to Yes within a minute.</li>
+        </ol>
+    </details>
+</section>

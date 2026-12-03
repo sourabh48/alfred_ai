@@ -23,6 +23,10 @@ if os.environ.get("ALFRED_BUNDLE_KEYS_FROM"):
     sealed.write_bytes(bundled_keys.seal(bundled_keys.read_env_file(Path(os.environ["ALFRED_BUNDLE_KEYS_FROM"]))))
     datas.append((str(sealed), "."))
 binaries = []
+# ALFRED Link (LINK2-001): the Go helper sits next to ALFRED.exe when a Go toolchain is available at build time.
+from scripts.build_alfred_link import build as build_alfred_link
+if (link := build_alfred_link()) is not None:
+    binaries.append((str(link), "."))
 hiddenimports = ["alfred_launcher", "alfred_tray", "pystray._win32", "alfred_ai.native_settings", "diskcache.djangocache", "huey.contrib.djhuey",
                  "django.db.backends.sqlite3", "django.contrib.sessions.backends.db",
                  "django.template.backends.django", "django.contrib.auth.backends",

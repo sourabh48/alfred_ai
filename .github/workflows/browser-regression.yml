@@ -73,6 +73,25 @@ jobs:
           Invoke-WebRequest https://registry.npmjs.org/ical.js/-/ical.js-2.2.1.tgz -OutFile artifacts/tools/ical/ical.js.tgz
           if ((Get-FileHash artifacts/tools/ical/ical.js.tgz -Algorithm SHA256).Hash -ne '36482280D62CC50F0ADDDB0587612CFF32B96DF18EB9E2071EC9929C2E7B3107') { throw 'Unexpected calendar test-tool archive hash' }
           tar -xzf artifacts/tools/ical/ical.js.tgz -C artifacts/tools/ical package/dist/ical.es5.cjs package/LICENSE
+      - uses: actions/setup-go@v6
+        if: matrix.part != 'native'
+        with:
+          go-version-file: alfred_link/go.mod
+          cache-dependency-path: alfred_link/go.sum
+      - name: ALFRED Link helper (Go, Tailscale tsnet, log upload compiled out)
+        if: matrix.part != 'native'
+        shell: pwsh
+        env:
+          GOTOOLCHAIN: local
+        run: |
+          Push-Location alfred_link
+          go vet -tags ts_omit_logtail ./...
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          go test -tags ts_omit_logtail ./...
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Pop-Location
+          python scripts/build_alfred_link.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Backend and recovery regression suite
         if: matrix.part != 'native'
         shell: pwsh

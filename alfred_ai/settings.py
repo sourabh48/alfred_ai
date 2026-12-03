@@ -168,6 +168,7 @@ LOGOUT_REDIRECT_URL = "/login/"
 # ---------------------------------------------------------
 
 MIDDLEWARE = [
+    "alfred_ai.middleware.EdgeBoundaryMiddleware",  # first: an internet request through ALFRED Link never passes for this PC
     "django.middleware.security.SecurityMiddleware",
     "django.middleware.csp.ContentSecurityPolicyMiddleware",
     "whitenoise.middleware.WhiteNoiseMiddleware",

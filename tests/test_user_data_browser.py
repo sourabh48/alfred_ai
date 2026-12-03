@@ -8609,6 +8609,45 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
             self.assertEqual(self.browser.execute_script(CONTRAST_AUDIT, ['settingsWebPush'])['failures'], [], theme)
             self.capture(f'assist2-phone-https-{theme}')
 
+    def test_link2_remote_access_turns_on_shows_the_address_and_turns_off(self):
+        """LINK2-001: Settings > Remote access starts ALFRED's helper (a stand-in here: no Tailscale, no internet), shows the
+        public address, public HTTPS and log upload off, and Turn off stops it. Axe and contrast pass in both themes."""
+        import json, os, sys, tempfile
+        from pathlib import Path as P
+        from unittest.mock import patch
+        from alfred_ai.services import alfred_link
+        from tests.test_alfred_link import STAND_IN
+        folder = self.enterContext(tempfile.TemporaryDirectory(prefix='alfred-link-browser-'))
+        script = P(folder) / 'stand_in.py'
+        script.write_text(STAND_IN, encoding='utf-8')
+        self.enterContext(patch.dict(os.environ, {'ALFRED_DATA_DIR': folder, 'ALFRED_LINK_COMMAND': json.dumps([sys.executable, '-I', str(script)])}))
+        self.enterContext(patch('alfred_ai.services.online_services.can_manage', return_value=True))
+        self.addCleanup(alfred_link.stop)
+        self.login()
+        self.browser.get(self.live_server_url + '/settings/#settingsRemoteAccess')
+        self.wait.until(lambda _: 'Off. Nothing on this PC answers from the internet.' in self.text('remoteAccessStatus'))
+        self.memory_click('#remoteAccessOn')
+        self.wait.until(lambda _: 'On. Your phone can reach ALFRED' in self.text('remoteAccessStatus'))
+        facts = self.text('remoteAccessFacts')
+        self.assertRegex(facts, r'https://alfred-[a-z0-9]{4}\.synthetic\.ts\.net/')
+        self.assertIn('Public HTTPS: Yes', facts)
+        self.assertIn('Tailscale log upload: Off', facts)
+        self.assertTrue(alfred_link.running())
+        self.browser.execute_script("document.getElementById('settingsRemoteAccess').scrollIntoView({block:'start'})")
+        self.browser.execute_script((Path(__file__).resolve().parents[1]/'artifacts/tools/package/axe.min.js').read_text(encoding='utf-8'))
+        for theme in ('light', 'dark'):
+            self.browser.execute_script('document.documentElement.dataset.theme=arguments[0]', theme)
+            self.wait.until(lambda _: self.browser.execute_script("return document.getAnimations().filter(a=>a.effect.getTiming().iterations!==Infinity).every(a=>['finished','idle'].includes(a.playState))"))
+            axe = self.browser.execute_async_script(
+                "const [ids,done]=arguments;axe.run({include:ids.map(id=>['#'+id])},{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa']}}).then(r=>done(r.violations));", ['settingsRemoteAccess'])
+            self.assertEqual(axe, [], theme)
+            self.assertEqual(self.browser.execute_script(CONTRAST_AUDIT, ['settingsRemoteAccess'])['failures'], [], theme)
+            self.capture(f'link2-remote-access-{theme}')
+        self.memory_click('#remoteAccessOff')
+        self.wait.until(lambda _: 'Turned off. The address no longer answers.' in self.text('remoteAccessFeedback'))
+        self.assertFalse(alfred_link.running())
+        self.assertIn('Off.', self.text('remoteAccessStatus'))
+
     def test_assist2_whatsapp_export_imports_summarises_locally_and_a_shared_chat_waits_for_confirmation(self):
         """ASSIST2-023: a synthetic Android export uploaded on Documents is imported, re-importing adds nothing, the summary
         comes from the (scripted) local model with the money, dates and requests found, a chat shared from the phone waits
