@@ -231,7 +231,8 @@ def send(user, title: str, body: str, url: str = "/", *, ask: str = "", urgent: 
         if not allowed_endpoint(device["endpoint"]):
             dead.append(device["id"])
             continue
-        target = (("/m/?ask=" if device.get("phone") else "/ai/insights/?scope=finance&ask=") + quote(ask[:300])) if ask else url
+        # In the fragment, so the question never travels in a request URL.
+        target = (("/m/#ask=" if device.get("phone") else "/ai/insights/?scope=finance#ask=") + quote(ask[:300])) if ask else url
         payload = json.dumps({"title": title[:120], "body": body[:3000], "url": target if target.startswith("/") else "/"}).encode()
         try:
             response = public_http.request("POST", device["endpoint"], data=encrypt(payload, _unb64(device["p256dh"]), _unb64(device["auth"])),

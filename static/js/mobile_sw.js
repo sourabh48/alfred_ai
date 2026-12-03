@@ -1,5 +1,6 @@
 // The phone app's service worker (scope /m/, LINK2-004): files shared to ALFRED join the encrypted queue, and Background
-// Sync sends the queue when the phone is back online. It caches no pages and no data.
+// Sync sends the queue when the phone is back online. It caches no pages and no data. APP2-008: shared text or a link
+// opens in the chat, filled in but not sent, through the page's fragment so it never travels in a request URL.
 importScripts("/m/assets/link.js");
 
 self.addEventListener("install", () => self.skipWaiting());
@@ -9,9 +10,12 @@ self.addEventListener("fetch", event => {
     const url = new URL(event.request.url);
     if (event.request.method !== "POST" || url.pathname !== "/m/share/") return;
     event.respondWith((async () => {
-        const files = (await event.request.formData()).getAll("files").filter(file => file instanceof File && file.size);
-        await AlfredLink.enqueue(files, "keep");
-        return Response.redirect(`/m/?shared=${files.length}`, 303);
+        const form = await event.request.formData();
+        const files = form.getAll("files").filter(file => file instanceof File && file.size);
+        const text = ["title", "text", "url"].map(name => String(form.get(name) || "").trim()).filter(Boolean)
+            .filter((value, index, all) => all.indexOf(value) === index).join("\n").slice(0, 1000);
+        if (files.length) await AlfredLink.enqueue(files, "keep");
+        return Response.redirect(`/m/${files.length || !text ? `?shared=${files.length}` : ""}${text ? `#ask=${encodeURIComponent(text)}` : ""}`, 303);
     })());
 });
 
@@ -27,7 +31,7 @@ self.addEventListener("notificationclick", event => {
     // question filled in when the push carries one).
     event.notification.close();
     const home = new URL("/m/", self.location.origin).href, wanted = event.notification.data?.url || "";
-    const url = /^\/m\/(\?ask=[^#]*)?$/.test(wanted) ? new URL(wanted, self.location.origin).href : home;
+    const url = /^\/m\/(\?go=(ask|today))?(#ask=.*)?$/.test(wanted) ? new URL(wanted, self.location.origin).href : home;
     event.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(windows => {
         const open = windows.find(client => client.url.startsWith(home));
         return open ? (url === home ? open.focus() : open.navigate(url).then(client => client && client.focus())) : self.clients.openWindow(url);

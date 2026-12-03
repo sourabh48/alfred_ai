@@ -8786,6 +8786,18 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
             "const done=arguments[0];Promise.all([caches.keys(),indexedDB.databases()]).then(([c,d])=>done([c,d.map(x=>x.name),localStorage.length]))")
         self.assertEqual((stored[0], stored[2]), ([], 0))  # no chat in Cache Storage or localStorage
         self.assertEqual([name for name in stored[1] if 'chat' in name], [])
+        # APP2-012: a money alert tapped while the app is open fills its question in, unsent, and the fragment is cleared.
+        value = lambda: self.browser.find_element('id', 'appChatQuestion').get_attribute('value')
+        self.browser.execute_script("location.hash='#ask='+encodeURIComponent('Was ₹600.00 at Synthetic Grocer charged twice?')")
+        self.wait.until(lambda _: value() == 'Was ₹600.00 at Synthetic Grocer charged twice?')
+        self.assertEqual(self.browser.execute_script('return location.hash'), '')
+        # APP2-008: a title and link shared from another app go through the phone's service worker into the chat, unsent.
+        self.wait.until(lambda _: self.browser.execute_script('return Boolean(navigator.serviceWorker.controller)'))
+        self.browser.execute_script("""const f=Object.assign(document.createElement('form'),{method:'post',action:'/m/share/',enctype:'multipart/form-data'});
+            for(const [n,v] of [['title','Synthetic ride idea'],['url','https://example.com/ride']])f.append(Object.assign(document.createElement('input'),{name:n,value:v}));
+            document.body.append(f);f.submit();""")
+        self.wait.until(lambda _: value() == 'Synthetic ride idea\nhttps://example.com/ride')
+        self.assertEqual((self.text('appChatLog').strip(), self.browser.execute_script('return location.hash')), ('', ''))
 
     def test_ai_speed_card_shows_measured_speed_and_applies_a_suggestion_the_owner_approves(self):
         """AI speed S1/S2: Settings > AI speed shows each model's measured speed, a slowdown alert and the speed test's

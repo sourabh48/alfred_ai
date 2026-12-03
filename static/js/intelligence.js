@@ -461,8 +461,8 @@ document.addEventListener("DOMContentLoaded", () => {
     const documentKind = new URLSearchParams(location.search).get("record_type"), documentId = new URLSearchParams(location.search).get("document_id");
     const requestedDocumentKey = /^(expense|loan|investment)$/.test(documentKind || "") && /^[1-9]\d*$/.test(documentId || "") && Number.isSafeInteger(Number(documentId)) ? `${documentKind}:${documentId}` : "";
     if (["finance","travel","career","bank_statements","financial_records","financial_document","documents","research"].includes(requestedScope)) scope.value = requestedScope;
-    const requestedAsk = new URLSearchParams(location.search).get("ask");
-    if (requestedAsk) { query.value = requestedAsk.slice(0, 1024); query.focus(); }  // APP2-012: a money alert's question, filled in, not sent
+    const requestedAsk = new URLSearchParams(location.hash.slice(1)).get("ask");  // APP2-012: a money alert's question, filled in, not sent
+    if (requestedAsk) { query.value = requestedAsk.slice(0, 1024); history.replaceState(null, "", location.pathname + location.search); query.focus(); }
     query.addEventListener("keydown", event => {
         if (event.key === "Enter" && (event.ctrlKey || event.metaKey) && !event.isComposing) { event.preventDefault(); form.requestSubmit(); }
     });

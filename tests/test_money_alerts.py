@@ -82,7 +82,7 @@ class MoneyAlertTests(TestCase):
         self.assertEqual(web_push.push_due(), 0)  # once
         shown = decrypt(self.sent[-1], key, phone)
         ask = money_alerts.duplicates(self.user, self.today)[0]["ask"]
-        self.assertEqual((shown["title"], shown["url"]), ("Possible duplicate charge", "/m/?ask=" + quote(ask)))
+        self.assertEqual((shown["title"], shown["url"]), ("Possible duplicate charge", "/m/#ask=" + quote(ask)))
         hour = timezone.localtime().hour
         self.client.post(url, {"action": "alerts", "alerts": True, "sunday": False, "quiet": [hour, (hour + 1) % 24]}, content_type="application/json")
         self.assertEqual(web_push.send(self.user, "Synthetic briefing", "Synthetic step"), 0)  # held
@@ -119,4 +119,4 @@ class MoneyAlertTests(TestCase):
         shown = decrypt(self.sent[-1], key, laptop)
         self.assertEqual(shown["title"], "Your week in money")
         self.assertIn("Spent ₹1,200.50 in the last 7 days", shown["body"])
-        self.assertTrue(shown["url"].startswith("/ai/insights/?scope=finance&ask=How%20did%20my%20spending"))
+        self.assertTrue(shown["url"].startswith("/ai/insights/?scope=finance#ask=How%20did%20my%20spending"))

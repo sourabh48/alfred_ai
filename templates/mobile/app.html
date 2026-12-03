@@ -299,12 +299,24 @@
     navigator.serviceWorker?.register("/m/assets/sw.js", { scope: "/m/" })
         .then(registration => registration.periodicSync?.register("alfred-upload", { minInterval: 12 * 3600 * 1000 }))
         .catch(() => null);  // Periodic Background Sync works only for the installed app; the page sends on open anyway
-    const asked = new URLSearchParams(location.search).get("ask");
-    if (asked) chatQuestion.value = asked.slice(0, 1000);  // APP2-012: a money alert's question, filled in, not sent
+    function fromLink() {  // APP2-012 alert or APP2-008 share: the question is filled in, never sent; the fragment is then cleared
+        const asked = new URLSearchParams(location.hash.slice(1)).get("ask");
+        if (asked) {
+            chatQuestion.value = asked.slice(0, 1000);
+            history.replaceState(null, "", location.pathname + location.search);
+        }
+        const go = asked ? "ask" : new URLSearchParams(location.search).get("go");  // APP2-008 home-screen shortcuts
+        const target = { ask: "appChat", today: "appBriefing" }[go];
+        if (target && !document.getElementById(target).hidden) {
+            document.getElementById(target).scrollIntoView({ block: "start" });
+            if (target === "appChat") chatQuestion.focus();
+        }
+    }
+    addEventListener("hashchange", fromLink);
     if (new URLSearchParams(location.search).get("shared") === "none") {
         sendStatus.textContent = "Open ALFRED once on this phone, then share again.";
     }
-    show().then(ok => ok && sendQueued());  // never open storage on a phone that was just wiped
+    show().then(ok => { if (ok) { fromLink(); sendQueued(); } });  // never open storage on a phone that was just wiped
 })();
 </script>
 </body>
