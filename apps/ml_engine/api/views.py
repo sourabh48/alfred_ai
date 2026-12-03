@@ -81,8 +81,11 @@ class AlfredPersonalInsightsAPI(MemoryAPI):
                            'conversation_id','conversation_revision','request_id','answer_style','page_context','web_search','provider'))
         return self.answer(request, data)
 
-    def answer(self, request, data, *, stream=None):
+    def answer(self, request, data, *, stream=None, still_signed_in=None):
+        """still_signed_in replaces the PC session check for a paired phone (LINK2-006), which has no Django session."""
         from ..services.hybrid_intelligence import answer_budget, validate_dialogue
+        from .conversations import current_session
+        session_check = still_signed_in or (lambda: current_session(request))
         answer_budget('', data.get('scope', 'general'), data.get('answer_style', 'auto'))
         conversation_context = data.get('page_context', [])
         if 'page_context' in data:
@@ -93,8 +96,7 @@ class AlfredPersonalInsightsAPI(MemoryAPI):
             validate_dialogue(conversation_context, 'general', False)
         page_only_question=data.get('scope') in ('financial_document','career','research')
         if page_only_question:
-            from .conversations import current_session
-            current_session(request)
+            session_check()
             if data.get('conversation_id') is not None: raise ValueError('This source is page-only; conversation persistence is not supported.')
         store = None if page_only_question else memory_store()
         if stream is not None: store.embedder.cancellation = stream
@@ -102,10 +104,9 @@ class AlfredPersonalInsightsAPI(MemoryAPI):
         history_fields = {'conversation_id','conversation_revision','request_id'}
         if identity is None and history_fields & set(data): raise ValueError()
         if identity is not None:
-            from .conversations import current_session
             from ..services.conversation_history import ConversationHistory, ConversationPermission
             if data.get('cloud_consent', False) is not False: raise ConversationPermission()
-            current_session(request)
+            session_check()
             history = ConversationHistory(store)
             question = dict(query=data.get('query'), scope=data.get('scope','general'), document_id=data.get('document_id'))
             if data.get('answer_style', 'auto') != 'auto': question['answer_style'] = data['answer_style']
@@ -116,7 +117,7 @@ class AlfredPersonalInsightsAPI(MemoryAPI):
             generation, saved = history.prepare(request.user, identity, data.get('conversation_revision'), data.get('request_id'), question)
             if saved:
                 record = history.get(request.user, identity)
-                current_session(request)
+                session_check()
                 return Response({**saved, 'historical':True, 'conversation':{'id':identity, 'revision':record['revision']}})
             if data.get('scope', 'general') == 'general':
                 conversation_context = history.context(request.user, identity, data.get('conversation_revision'), generation)
@@ -138,7 +139,7 @@ class AlfredPersonalInsightsAPI(MemoryAPI):
                     query_sensitivity=data.get('query_sensitivity','sensitive'), conversation_context=conversation_context,
                     answer_style=data.get('answer_style','auto'), web_search=data.get('web_search',False), provider=data.get('provider','local'), **local)
         finally:
-            if page_only_question: current_session(request)
+            if page_only_question: session_check()
         from alfred_ai.services import usage_analytics
         if result.get('provider') == 'ollama':
             usage_analytics.record('assistant_answered', {'scope': data.get('scope', 'general'), 'model': usage_analytics.model_tier(result.get('local_model')),
@@ -147,7 +148,7 @@ class AlfredPersonalInsightsAPI(MemoryAPI):
         if identity is not None:
             def check_history():
                 if stream is not None: stream.check()
-                current_session(request)
+                session_check()
             check_history()
             revision = data.get('conversation_revision')
             if result['provider']!='local_evidence':

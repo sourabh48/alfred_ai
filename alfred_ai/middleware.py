@@ -75,7 +75,6 @@ class EdgeBoundaryMiddleware:
     session cookies are dropped, so no PC sign-in, admin, settings, key or local-only check applies to it."""
 
     PATHS = ("/m/", "/api/m/", "/pair/")
-    EXACT = ("/webhooks/whatsapp", "/webhooks/whatsapp/")
     NOT_LOCAL = "192.0.2.1"  # documentation address: never loopback or home network
 
     def __init__(self, get_response):
@@ -85,7 +84,7 @@ class EdgeBoundaryMiddleware:
     def phone_path(cls, path):
         import posixpath
         clean = posixpath.normpath(path) + ("/" if path.endswith("/") and path != "/" else "")
-        return clean == path and "\\" not in path and (path.startswith(cls.PATHS) or path in cls.EXACT)
+        return clean == path and "\\" not in path and path.startswith(cls.PATHS)
 
     def __call__(self, request):
         import hmac

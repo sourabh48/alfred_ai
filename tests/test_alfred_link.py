@@ -74,7 +74,7 @@ class EdgeBoundaryTests(TestCase):
         for spoofed in ("127.0.0.1", "192.168.1.20", "::1", "203.0.113.9", "not-an-ip", ""):
             self.call("/m/", HTTP_X_ALFRED_CLIENT_IP=spoofed, **edge)
             self.assertEqual(self.seen["remote"], EdgeBoundaryMiddleware.NOT_LOCAL, spoofed)
-        for path in ("/", "/settings/", "/admin/", "/api/settings/remote-access/", "/static/js/app.js", "/m/../settings/", "/webhooks/whatsapp/x"):
+        for path in ("/", "/settings/", "/admin/", "/api/settings/remote-access/", "/static/js/app.js", "/m/../settings/", "/webhooks/whatsapp/"):
             self.seen = {}
             self.assertEqual(self.call(path, **edge).status_code, 404, path)
             self.assertEqual(self.seen, {}, path)

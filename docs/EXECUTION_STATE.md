@@ -9,6 +9,10 @@
 - CI on `a60ffb2` (run 47052154953): `linux-secure-failure` failed because Home's chat reminders opened the private
   vault, which Linux refuses; Home now opens and says the reminders could not be read (fix in the next commit).
   Backend shard 2 also failed; see CI_PIPELINE_STATE.
+- WhatsApp channel descoped (owner 2026-12-03, relayed by the audit session: no WhatsApp Business account): ASSIST2-018
+  OWNER_DESCOPED (assistant stories 13/34, 1 descoped); routes, Settings card, key fields and the ALFRED Link
+  /webhooks/whatsapp path removed; `whatsapp_bot.py` and its tests kept, dormant; LINK2-005 is Web Push only.
+  ASSIST2-023 chat-export import unchanged. Branch `work/whatsapp-descope-2026-12-03`, local, not pushed.
 - CI fixes `ecb2d2f` and `e1f8c6f` pushed (owner "Yes, push"), master now `e1f8c6f`; CI_PENDING on run 47074184230.
 
 ## DOCS-CLEAN — 2026-12-03 (owner "clean the unwanted and obsolete ones", "Approve and send") — pushed in `851b2f1`

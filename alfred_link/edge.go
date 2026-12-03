@@ -21,9 +21,10 @@ var routes = []struct {
 	{"/m/", false, 64 << 10},           // phone web app shell, manifest, service worker
 	{"/api/m/", false, 4<<20 + 64<<10}, // mobile API; uploads come in 4 MB chunks (L4)
 	{"/pair/", false, 64 << 10},        // QR + passkey pairing (L2)
-	{"/webhooks/whatsapp", true, 256 << 10},
-	{"/webhooks/whatsapp/", true, 256 << 10},
 }
+
+// Phone chat (LINK2-006): a local answer may take minutes, longer than the public server's 120 s write timeout.
+const chatAnswerTime = 15 * time.Minute
 
 const (
 	ratePerSecond  = 2.0
@@ -187,5 +188,8 @@ func (e *Edge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, limit)
+	if r.URL.Path == "/api/m/chat/" {
+		_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(chatAnswerTime))
+	}
 	e.proxy.ServeHTTP(w, r)
 }

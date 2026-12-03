@@ -50,7 +50,7 @@ class OnlineServicesTests(TestCase):
         with personal_keys.acting_for(admin):
             self.assertEqual(personal_keys.get("TRAVEL_SKYSCANNER_API_KEY"), "")  # nobody else uses it
         self.client.force_login(admin)
-        self.assertEqual([k["saved"] for k in self.client.get("/api/settings/online-services/").json()["keys"]], [False] * 10)  # 7 travel and market keys plus 3 WhatsApp (ASSIST2-018)
+        self.assertEqual([k["saved"] for k in self.client.get("/api/settings/online-services/").json()["keys"]], [False] * 7)  # 7 travel and market keys (WhatsApp keys gone with ASSIST2-018, owner-descoped 2026-12-03)
 
     def test_input_is_checked_before_anything_is_written(self):
         for bad in ({"keys": {"DJANGO_SECRET_KEY": "x" * 20}}, {"keys": {"TRAVEL_SKYSCANNER_API_KEY": "has space inside"}},

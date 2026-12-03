@@ -221,6 +221,7 @@
  "tests.test_ai_speed": 10.0,
  "tests.test_ai_lane": 8.0,
  "tests.test_mobile_devices": 45.0,
+ "tests.test_mobile_chat": 20.0,
  "tests.test_decide": 2.0,
  "tests.test_google_library": 4.0,
  "tests.test_mailbox": 8.0,

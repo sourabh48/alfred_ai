@@ -43,13 +43,13 @@ func call(edge *Edge, method, target, from string, body string, headers map[stri
 
 func TestOnlyPhonePathsReachALFRED(t *testing.T) {
 	edge, got := setup(t, 200)
-	for _, target := range []string{"/m/", "/m/sw.js", "/api/m/today", "/pair/abc", "/webhooks/whatsapp"} {
+	for _, target := range []string{"/m/", "/m/sw.js", "/api/m/today", "/pair/abc"} {
 		if code := call(edge, "GET", target, "203.0.113.1", "", nil).Code; code != 200 {
 			t.Fatalf("%s: %d", target, code)
 		}
 	}
 	for _, target := range []string{"/", "/admin/", "/settings/", "/api/settings/whatsapp/", "/static/js/x.js", "/m", "/m/../settings/",
-		"/m/%2e%2e/settings/", "/m/a%2Fb", "/webhooks/whatsapp/x", "/mobile/", "/m//settings"} {
+		"/m/%2e%2e/settings/", "/m/a%2Fb", "/webhooks/whatsapp", "/webhooks/whatsapp/", "/mobile/", "/m//settings"} {  // WhatsApp descoped 2026-12-03
 		got.path = ""
 		if code := call(edge, "GET", target, "203.0.113.2", "", nil).Code; code != 404 || got.path != "" {
 			t.Fatalf("%s reached ALFRED or was not 404: %d %q", target, code, got.path)
@@ -138,5 +138,33 @@ func TestControlPortNeedsTheToken(t *testing.T) {
 	case <-stopped:
 	case <-time.After(time.Second):
 		t.Fatal("stop did not stop")
+	}
+}
+
+func TestPhoneChatOutlivesTheServerWriteTimeout(t *testing.T) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		time.Sleep(300 * time.Millisecond) // a stand-in for a slow local answer
+		io.WriteString(w, `{"answer":"done"}`)
+	}))
+	t.Cleanup(upstream.Close)
+	address, _ := url.Parse(upstream.URL)
+	edge := NewEdge(address, "per-boot-secret")
+	front := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		edge.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), clientKey{}, "203.0.113.7")))
+	}))
+	front.Config.WriteTimeout = 100 * time.Millisecond
+	front.Start()
+	t.Cleanup(front.Close)
+	for target, whole := range map[string]bool{"/api/m/chat/": true, "/api/m/home/": false} {
+		got := ""
+		response, err := http.Post(front.URL+target, "application/json", strings.NewReader("{}"))
+		if err == nil {
+			body, _ := io.ReadAll(response.Body)
+			response.Body.Close()
+			got = string(body)
+		}
+		if (got == `{"answer":"done"}`) != whole {
+			t.Fatalf("%s: got %q, error %v", target, got, err)
+		}
 	}
 }

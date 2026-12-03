@@ -332,8 +332,9 @@ class MobileHomeTests(PhoneCase):
         self.assertEqual((worker["Service-Worker-Allowed"], worker["Content-Type"]), ("/m/", "text/javascript; charset=utf-8"))
         self.assertEqual(self.edge("POST", "/m/share/", {})["Location"], "/m/?shared=none")  # before the service worker is installed
         page = self.client.get("/settings/").content.decode()
-        for who in ("Only you. ALFRED Link", "You and Telegram.", "You and Meta.", "You and Google."):
+        for who in ("Only you. ALFRED Link", "You and Telegram.", "You and Google."):
             self.assertIn(who, page)
+        self.assertNotIn("You and Meta.", page)  # WhatsApp channel owner-descoped 2026-12-03
         for path in ("/admin/", "/api/settings/online-services/", "/api/backup/", "/settings/diagnostics/"):
             self.assertEqual(self.edge("GET", path).status_code, 404, path)
 

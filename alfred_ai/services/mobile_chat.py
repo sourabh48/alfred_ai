@@ -1,0 +1,94 @@
+"""Ask ALFRED in the phone app (LINK2-006, owner 2026-12-03): the PC's own Ask ALFRED answers; the phone keeps nothing.
+
+A question goes through the same answer path as Ask ALFRED on the PC (local first, sensitive data stays on this PC,
+sources and trust labels), at the AI lane's live-chat level (a web request), and is saved in the PC's chat history when
+the person turned history on. A reminder or watch asked for in chat waits for a confirm tap; a savings-goal change touches
+money, so it also needs a passkey in the last five minutes. Deleting and settings stay on the PC.
+"""
+from __future__ import annotations
+
+import logging
+
+from django.core.cache import cache
+from django.utils import timezone
+
+from alfred_ai.services.mobile_devices import MobileError
+from apps.ml_engine.services.memory_sync import valid_id
+
+LOGGER = logging.getLogger(__name__)
+
+RATE, WINDOW = 20, 300  # questions per paired phone per five minutes
+FIELDS = ("answer", "provider", "grounding", "narrative_withheld", "local_model", "answer_seconds")
+
+
+def _limit(device):
+    key = f"mobile-chat:{device['id']}"
+    cache.add(key, 0, WINDOW)
+    if cache.incr(key) > RATE:
+        raise MobileError(f"That is {RATE} questions in five minutes from this phone. Wait a few minutes.", 429)
+
+
+def _history(user):
+    from apps.ml_engine.api.memory import memory_store
+    from apps.ml_engine.services.conversation_history import ConversationHistory
+    history = ConversationHistory(memory_store())
+    return history if history.policy(user)["enabled"] else None
+
+
+def ask(user, device, data, still_signed_in):
+    """One answer for the phone: {"answer": …} or {"proposal": …} for an action that waits for a tap."""
+    from types import SimpleNamespace
+    from uuid import uuid4
+    from apps.ml_engine.api.views import AlfredPersonalInsightsAPI
+    from apps.ml_engine.services.assistant_actions import ActionError, prepare
+    query = data.get("query")
+    if not isinstance(query, str) or not query.strip() or len(query.encode()) > 1024 or set(data) - {"query", "conversation"}:
+        raise MobileError("Ask one question of up to 1,000 characters.", 400)
+    _limit(device)
+    try:
+        proposal = prepare(user, query, timezone.localdate())
+    except ActionError as exc:
+        return {"answer": str(exc), "provider": "local_evidence", "sources": []}
+    if proposal:
+        return {"proposal": {**proposal, "needs_passkey": proposal["action"].endswith("savings_goal")}}
+    payload = {"query": query, "scope": "general", "cloud_consent": False, "query_sensitivity": "sensitive"}
+    conversation = data.get("conversation")
+    request = SimpleNamespace(user=user)  # answer() reads only the person; the phone's token check replaces the PC session
+    try:
+        history = _history(user)
+        if history:  # the same private history as Ask ALFRED on the PC; the phone holds only the conversation id
+            wanted = conversation.get("id") if isinstance(conversation, dict) else None
+            record = history.get(user, wanted) if valid_id(wanted) else None
+            record = record or history.create(user, query[:80])
+            payload.update(conversation_id=record["id"], conversation_revision=record["revision"], request_id=uuid4().hex)
+        result = AlfredPersonalInsightsAPI().answer(request, payload, still_signed_in=still_signed_in).data
+        still_signed_in()  # a phone removed while the PC was answering gets nothing, with or without history
+    except MobileError:
+        raise
+    except ValueError as exc:
+        raise MobileError(str(exc) or "ALFRED could not take that question.", 400) from None
+    except Exception:  # the model, vault or index failed: say so, keep nothing
+        LOGGER.warning("A phone question could not be answered.", exc_info=True)
+        raise MobileError("ALFRED could not answer just now. Try again in a moment.", 503) from None
+    reply = {key: result[key] for key in FIELDS if key in result}
+    reply["sources"] = [{key: source.get(key) for key in ("ref", "classification", "verified_at") if source.get(key) is not None}
+                        for source in result.get("sources", []) if isinstance(source, dict)][:8]
+    if "conversation" in result:
+        reply["conversation"] = result["conversation"]
+    return reply
+
+
+def confirm(user, device, data):
+    """Apply one action the person tapped Confirm on; savings goals need a fresh passkey (checked by the caller)."""
+    from apps.ml_engine.services.assistant_actions import ActionError, cancel, confirm as apply
+    if data.get("cancel") is True and set(data) == {"cancel", "proposal_id"}:
+        try:
+            return cancel(user, data["proposal_id"])
+        except ActionError as exc:
+            raise MobileError(str(exc), 400) from None
+    if set(data) != {"proposal_id", "action", "fields", "confirmed"} or data.get("confirmed") is not True:
+        raise MobileError("Confirm the action shown.", 400)
+    try:
+        return apply(user, data["proposal_id"], data["action"], data["fields"])
+    except ActionError as exc:
+        raise MobileError(str(exc), 409) from None

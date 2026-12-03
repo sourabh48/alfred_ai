@@ -8375,56 +8375,6 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
             self.assertEqual(self.browser.execute_script(CONTRAST_AUDIT, ['settingsTelegram'])['failures'], [], theme)
             self.capture(f'assist2-telegram-push-{theme}')
 
-    def test_assist2_whatsapp_is_off_until_switched_on_links_by_code_and_says_meta_sees_the_text(self):
-        """ASSIST2-018: with the person's own synthetic keys saved, Settings shows WhatsApp off, says Meta sees the text and that
-        a public address is the owner's decision, switches on, gives a link code, shows the linked number after a synthetic
-        signed delivery, says when the free monthly replies are used up, and passes axe and the contrast audit in both themes.
-        public_http is mocked: no Meta call."""
-        import os
-        from unittest.mock import patch
-        from alfred_ai.services import personal_keys, whatsapp_bot
-        root = Path(self.enterContext(TemporaryDirectory(prefix='alfred-browser-whatsapp-')))
-        self.enterContext(patch.dict(os.environ, {'ALFRED_DATA_DIR': str(root)}))
-        sent = self.enterContext(patch('alfred_ai.services.public_http.request'))
-        user = self.scenario['user']
-        personal_keys.save(user, {whatsapp_bot.TOKEN: 'synthetic-access-token', whatsapp_bot.PHONE_ID: '100000000000001',
-                                  whatsapp_bot.APP_SECRET: 'synthetic-app-secret'})
-        self.login(); self.browser.get(self.live_server_url + '/settings/')
-        self.wait.until(lambda _: 'WhatsApp is off.' in self.text('whatsappStatus'))
-        self.assertIn("Meta's servers see every message.", self.text('settingsWhatsapp'))
-        self.assertFalse(self.browser.find_element(self.By.ID, 'whatsappCode').is_displayed())
-        self.memory_click('#whatsappSwitch')
-        self.wait.until(lambda _: 'On. No number linked yet.' in self.text('whatsappStatus'))
-        self.memory_click('#whatsappCode')
-        self.wait.until(lambda _: 'send this to your WhatsApp business number' in self.text('whatsappFeedback'))
-        code = self.text('whatsappFeedback').rsplit(' ', 1)[-1]
-        self.assertRegex(code, r'^\d{8}$')
-        import hashlib, hmac, json
-        body = json.dumps({'entry': [{'changes': [{'field': 'messages', 'value': {'metadata': {'phone_number_id': '100000000000001'},
-                           'messages': [{'from': '919800000001', 'id': 'wamid.browser', 'type': 'text', 'text': {'body': 'link ' + code}}]}}]}]}).encode()
-        for item in whatsapp_bot.receive(body, 'sha256=' + hmac.new(b'synthetic-app-secret', body, hashlib.sha256).hexdigest()):
-            whatsapp_bot.handle(*item)
-        self.assertEqual(sent.call_args.kwargs['json_body']['type'], 'text')
-        self.browser.refresh()
-        self.wait.until(lambda _: 'Number ending 0001 linked; 1 of 950 free replies used this month.' in self.text('whatsappStatus'))
-        self.assertFalse(self.browser.find_elements(self.By.ID, 'whatsappPushOn'))  # chat only: no WhatsApp pushes
-        state = whatsapp_bot._load()
-        state['people'][str(user.pk)]['sent'] = whatsapp_bot.MONTHLY_LIMIT
-        whatsapp_bot._save(state)
-        self.browser.refresh()
-        self.wait.until(lambda _: 'free replies are used up' in self.text('whatsappStatus'))
-        self.assertNotIn('synthetic-access-token', self.browser.page_source)
-        self.browser.execute_script((Path(__file__).resolve().parents[1]/'artifacts/tools/package/axe.min.js').read_text(encoding='utf-8'))
-        self.browser.execute_script("document.getElementById('whatsappSetup').open=true;document.getElementById('settingsWhatsapp').scrollIntoView({block:'start'})")
-        for theme in ('light', 'dark'):
-            self.browser.execute_script('document.documentElement.dataset.theme=arguments[0]', theme)
-            self.wait.until(lambda _: self.browser.execute_script("return document.getAnimations().filter(a=>a.effect.getTiming().iterations!==Infinity).every(a=>['finished','idle'].includes(a.playState))"))
-            axe = self.browser.execute_async_script(
-                "const [ids,done]=arguments;axe.run({include:ids.map(id=>['#'+id])},{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa']}}).then(r=>done(r.violations));", ['settingsWhatsapp'])
-            self.assertEqual(axe, [], theme)
-            self.assertEqual(self.browser.execute_script(CONTRAST_AUDIT, ['settingsWhatsapp'])['failures'], [], theme)
-            self.capture(f'assist2-whatsapp-{theme}')
-
     def test_assist2_mailbox_summarises_gmail_and_applies_only_ticked_rule_changes_with_undo(self):
         """ASSIST2-019/020: a synthetic Gmail with organizing on: the inbox summary sorts on this PC, an owner rule proposes a
         batch, only the ticked change is applied, the log shows it and undo restores it; Outlook shows its connect button.
@@ -8736,6 +8686,84 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.assertNotIn('alfred-link', databases)
         self.browser.refresh()
         self.wait.until(lambda _: 'This phone is not paired' in self.text('appStatus'))
+
+    def test_link2_phone_chat_answers_from_the_pc_confirms_a_reminder_says_pc_offline_and_clears_on_lock(self):
+        """LINK2-006 in Chrome at 390 px: a paired phone asks Ask ALFRED (synthetic model answer through the PC's own answer
+        path), confirms a reminder with a tap, sees "PC offline" with no network and nothing queued, and the chat clears
+        when the app locks. Requests carry the headers ALFRED Link adds; axe and contrast pass in light and dark."""
+        import json as js, os, tempfile
+        from unittest.mock import patch
+        from django.test import Client, override_settings
+        from alfred_ai.services import mobile_devices
+        from apps.ml_engine.services import chat_reminders
+        from tests.test_persistent_memory import SyntheticEmbeddings
+        folder = self.enterContext(tempfile.TemporaryDirectory(prefix='alfred-link-chat-browser-'))
+        self.enterContext(patch.dict(os.environ, {'ALFRED_DATA_DIR': folder, 'ALFRED_LINK_EDGE_SECRET': 'synthetic-edge-secret'}))
+        self.enterContext(override_settings(ALFRED_MEMORY_DIR=str(Path(folder) / 'vault')))
+        self.enterContext(patch('apps.ml_engine.services.persistent_memory.OllamaEmbeddings', return_value=SyntheticEmbeddings()))
+        self.enterContext(patch('apps.ml_engine.api.views.hybrid_answer', return_value={
+            'answer': 'Synthetic phone answer: spending is within this month\'s plan.', 'provider': 'ollama',
+            'classification': 'ai_generated_hypothesis', 'financial_authority': False,
+            'sources': [{'ref': 'canonical-finance', 'classification': 'canonical_financial_baseline'}]}))
+        self.enterContext(patch.object(mobile_devices, 'rp_id', return_value='localhost'))
+        self.enterContext(patch.object(mobile_devices, 'origin', return_value=self.live_server_url))
+        self.enterContext(patch.object(mobile_devices, 'alert'))
+        self.browser.execute_cdp_cmd('Emulation.setDeviceMetricsOverride', dict(width=390, height=844, deviceScaleFactor=1, mobile=True))
+        self.addCleanup(self.browser.execute_cdp_cmd, 'Emulation.clearDeviceMetricsOverride', {})
+        self.addCleanup(self.browser.execute_cdp_cmd, 'Emulation.setEmulatedMedia', {'features': []})
+        pc = Client()
+        owner = get_user_model().objects.get(username='acceptance_demo')
+        pc.force_login(owner)
+        started = pc.post('/api/settings/mobile-devices/', js.dumps({'action': 'pair'}), content_type='application/json').json()
+        secret = started['url'].split('#', 1)[1]
+        self.browser.execute_cdp_cmd('Network.enable', {})
+        self.browser.execute_cdp_cmd('Network.setExtraHTTPHeaders', {'headers': {
+            'X-Alfred-Edge': 'funnel', 'X-Alfred-Edge-Secret': 'synthetic-edge-secret', 'X-Alfred-Client-IP': '8.8.4.4'}})
+        self.addCleanup(self.browser.execute_cdp_cmd, 'Network.setExtraHTTPHeaders', {'headers': {}})
+        self.browser.execute_cdp_cmd('WebAuthn.enable', {})
+        authenticator = self.browser.execute_cdp_cmd('WebAuthn.addVirtualAuthenticator', {'options': {
+            'protocol': 'ctap2', 'transport': 'internal', 'hasResidentKey': True, 'hasUserVerification': True,
+            'isUserVerified': True, 'automaticPresenceSimulation': True}})['authenticatorId']
+        self.addCleanup(self.browser.execute_cdp_cmd, 'WebAuthn.removeVirtualAuthenticator', {'authenticatorId': authenticator})
+        self.browser.get(self.live_server_url + '/pair/#' + secret)
+        self.memory_click('#pairStart')
+        self.wait.until(lambda _: self.text('pairCode').strip().isdigit())
+        pc.post('/api/settings/mobile-devices/', js.dumps({'action': 'approve', 'ticket': started['ticket']}), content_type='application/json')
+        self.wait.until(lambda _: 'Signed in as' in self.text('appStatus'))
+        question = self.browser.find_element('id', 'appChatQuestion')
+        question.send_keys('How is my spending this month?')
+        self.memory_click('#appChatSend')
+        self.wait.until(lambda _: 'Synthetic phone answer' in self.text('appChatLog'))
+        log = self.text('appChatLog')
+        self.assertIn('AI hypothesis, check the sources', log)
+        self.assertIn('Source: canonical-finance', log)
+        question.send_keys('remind me to check in on mum tomorrow')
+        self.memory_click('#appChatSend')
+        self.wait.until(lambda _: 'waiting for your tap' in self.text('appChatLog'))
+        self.assertEqual(chat_reminders.listing(owner)['items'], [])
+        self.browser.find_element('xpath', "//ol[@id='appChatLog']//button[normalize-space()='Confirm']").click()
+        self.wait.until(lambda _: 'Saved.' in self.text('appChatLog'))
+        self.assertEqual(len(chat_reminders.listing(owner)['items']), 1)
+        self.browser.execute_script((Path(__file__).resolve().parents[1]/'artifacts/tools/package/axe.min.js').read_text(encoding='utf-8'))
+        for theme in ('light', 'dark'):
+            self.browser.execute_cdp_cmd('Emulation.setEmulatedMedia', {'features': [{'name': 'prefers-color-scheme', 'value': theme}]})
+            axe = self.browser.execute_async_script(
+                "const done=arguments[0];axe.run(document,{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa']}}).then(r=>done(r.violations));")
+            self.assertEqual(axe, [], theme)
+            self.assertEqual(self.browser.execute_script(CONTRAST_AUDIT, ['appChat'])['failures'], [], theme)
+            self.capture(f'link2-phone-chat-{theme}')
+        self.browser.execute_cdp_cmd('Network.emulateNetworkConditions', {'offline': True, 'latency': 0, 'downloadThroughput': -1, 'uploadThroughput': -1})
+        self.addCleanup(self.browser.execute_cdp_cmd, 'Network.emulateNetworkConditions', {'offline': False, 'latency': 0, 'downloadThroughput': -1, 'uploadThroughput': -1})
+        question.send_keys('Anything due today?')
+        self.memory_click('#appChatSend')
+        self.wait.until(lambda _: 'PC offline' in self.text('appChatStatus'))
+        self.browser.execute_cdp_cmd('Network.emulateNetworkConditions', {'offline': False, 'latency': 0, 'downloadThroughput': -1, 'uploadThroughput': -1})
+        self.browser.execute_script("dispatchEvent(new Event('pagehide'))")  # the app locks
+        self.assertEqual(self.text('appChatLog').strip(), '')
+        stored = self.browser.execute_async_script(
+            "const done=arguments[0];Promise.all([caches.keys(),indexedDB.databases()]).then(([c,d])=>done([c,d.map(x=>x.name),localStorage.length]))")
+        self.assertEqual((stored[0], stored[2]), ([], 0))  # no chat in Cache Storage or localStorage
+        self.assertEqual([name for name in stored[1] if 'chat' in name], [])
 
     def test_ai_speed_card_shows_measured_speed_and_applies_a_suggestion_the_owner_approves(self):
         """AI speed S1/S2: Settings > AI speed shows each model's measured speed, a slowdown alert and the speed test's

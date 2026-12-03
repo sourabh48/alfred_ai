@@ -36,7 +36,8 @@ class ProjectExecutionTests(TestCase):
         self.assertEqual(sum(result['counts'].values()), 143)
         self.assertEqual(result['baseline'], sum(r['status'] == 'COMPLETE_VERIFIED' for r in rows))
         self.assertEqual(result["changed"], [])
-        self.assertEqual(result["assistant_defined"], 35)  # 21 from the OpenJarvis comparison, Web Push, WhatsApp import, ALFRED Link L1-L5 and AI speed S1-S7 (owner 2026-12-03)
+        self.assertEqual(result["assistant_descoped"], 1)  # ASSIST2-018 WhatsApp channel (owner 2026-12-03); it keeps its ID
+        self.assertEqual(result["assistant_defined"], 36)  # 21 from the OpenJarvis comparison, Web Push, WhatsApp import, ALFRED Link L1-L5 and AI speed S1-S7 (owner 2026-12-03); LINK2-006 phone chat
 
     def test_ready_scope_with_acceptance_note_remains_eligible(self):
         root = self.fixture()

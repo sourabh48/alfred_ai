@@ -9,9 +9,15 @@ from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
-from django.test import TestCase
+from django.test import TestCase, override_settings
+from django.urls import path
 
+from alfred_ai import urls, views
 from alfred_ai.services import personal_keys, whatsapp_bot
+
+# ASSIST2-018 is owner-descoped (2026-12-03): ALFRED serves none of these routes. The dormant channel is still tested here.
+urlpatterns = [*urls.urlpatterns, path("api/settings/whatsapp/", views.whatsapp_api_view),
+               path("api/whatsapp/webhook/", views.whatsapp_webhook_view), path("webhooks/whatsapp/", views.whatsapp_webhook_view)]
 
 SECRET, PHONE_ID, NUMBER = "synthetic-app-secret", "100000000000001", "919800000001"
 
@@ -26,6 +32,7 @@ def sign(body, secret=SECRET):
     return "sha256=" + hmac.new(secret.encode(), body, hashlib.sha256).hexdigest()
 
 
+@override_settings(ROOT_URLCONF=__name__)
 class WhatsAppBotTests(TestCase):
     def setUp(self):
         cache.clear()
@@ -54,8 +61,8 @@ class WhatsAppBotTests(TestCase):
         self.assertEqual(self.deliver("hello"), [])  # off: no owner for this phone number ID, so nothing is answered
         self.sent.assert_not_called()
 
-    def test_through_alfred_link_a_forged_signature_is_refused_before_the_body_is_read(self):
-        """LINK2-005: the webhook reaches ALFRED only through the edge; Meta's signature is checked first."""
+    def test_alfred_link_refuses_the_webhook_and_a_forged_signature_is_refused_before_the_body_is_read(self):
+        """Descoped: ALFRED Link no longer lets the webhook through; directly, Meta's signature is still checked first."""
         whatsapp_bot.update(self.owner, on=True)
         edge = {"HTTP_X_ALFRED_EDGE": "funnel", "HTTP_X_ALFRED_EDGE_SECRET": "synthetic-edge-secret", "HTTP_X_ALFRED_CLIENT_IP": "8.8.4.4"}
         body = delivery("hello")
@@ -63,9 +70,13 @@ class WhatsAppBotTests(TestCase):
             for forged in (None, "sha256=" + "0" * 64, sign(body, "another-secret")):
                 with self.subTest(signature=forged):
                     extra = {**edge, **({"HTTP_X_HUB_SIGNATURE_256": forged} if forged else {})}
-                    self.assertEqual(self.client.post("/webhooks/whatsapp/", body, content_type="application/json", **extra).status_code, 403)
+                    self.assertEqual(self.client.post("/webhooks/whatsapp/", body, content_type="application/json", **extra).status_code, 404)
+                    self.assertEqual(self.client.post("/webhooks/whatsapp/", body, content_type="application/json",
+                                                      **{k: v for k, v in extra.items() if k == "HTTP_X_HUB_SIGNATURE_256"}).status_code, 403)
+            self.assertEqual(self.client.post("/webhooks/whatsapp/", body, content_type="application/json", HTTP_X_HUB_SIGNATURE_256=sign(body), **edge).status_code, 404)
             self.assertFalse(any(call.args and call.args[0] == body for call in parsed.call_args_list))
-            reply = self.client.post("/webhooks/whatsapp/", body, content_type="application/json", HTTP_X_HUB_SIGNATURE_256=sign(body), **edge)
+            handle.assert_not_called()
+            reply = self.client.post("/webhooks/whatsapp/", body, content_type="application/json", HTTP_X_HUB_SIGNATURE_256=sign(body))
             self.assertEqual(reply.status_code, 200)
             for _ in range(50):
                 if handle.called:
@@ -146,3 +157,17 @@ class WhatsAppBotTests(TestCase):
         self.assertNotIn("synthetic-access-token", json.dumps(data))
         self.client.force_login(self.other)
         self.assertFalse(self.client.get("/api/settings/whatsapp/").json()["on"])
+
+
+class WhatsAppDescopedTests(TestCase):
+    """ASSIST2-018 owner-descoped (2026-12-03): no route, Settings card or key field lets anyone start the channel."""
+
+    def test_alfred_serves_no_whatsapp_setup_or_webhook(self):
+        from alfred_ai.services.online_services import KEYS
+        for path in ("/api/settings/whatsapp/", "/api/whatsapp/webhook/", "/webhooks/whatsapp/", "/webhooks/whatsapp"):
+            self.assertEqual(self.client.get(path).status_code, 404, path)
+        self.assertFalse([name for name in KEYS if "WHATSAPP" in name])
+        self.client.force_login(get_user_model().objects.create_user("synthetic-whatsapp-settings", password="synthetic-pass-123"))
+        page = self.client.get("/settings/").content.decode()
+        self.assertNotIn("settingsWhatsapp", page)
+        self.assertNotIn("whatsapp.js", page)

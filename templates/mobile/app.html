@@ -40,6 +40,17 @@
         <h2 id="appBriefingTitle">Today</h2>
         <ul id="appBriefingList"></ul>
     </section>
+    <section id="appChat" aria-labelledby="appChatTitle" hidden>
+        <h2 id="appChatTitle">Ask ALFRED</h2>
+        <p class="muted">Your PC answers, the same as Ask ALFRED there, and private records stay on it. Nothing you ask is kept on this phone.</p>
+        <ol id="appChatLog" class="chat"></ol>
+        <form id="appChatForm">
+            <label for="appChatQuestion">Your question</label>
+            <textarea id="appChatQuestion" rows="2" maxlength="1000" required></textarea>
+            <button type="submit" id="appChatSend">Ask</button>
+        </form>
+        <p id="appChatStatus" role="status" aria-live="polite"></p>
+    </section>
     <p class="muted"><strong>Who can read this?</strong> Only you: ALFRED Link carries it encrypted from this phone to your PC.</p>
     <p class="muted">This phone reaches ALFRED on your PC through ALFRED Link; the connection stays encrypted until your PC. When your home internet is down, phones cannot reach ALFRED; use the PC.</p>
 </main>
@@ -65,6 +76,7 @@
             document.getElementById("appDrafts").hidden = !me.drafts.length;
             approve.hidden = !ready.length;
             document.getElementById("appSend").hidden = false;
+            document.getElementById("appChat").hidden = false;
             pushButton.hidden = !("PushManager" in self);
             pushButton.textContent = me.push ? "Turn off notifications" : "Turn on notifications";
             pushButton.dataset.on = me.push ? "1" : "";
@@ -151,6 +163,85 @@
         }
     });
     passkey.addEventListener("click", () => show({ passkey: true }));
+    // LINK2-006: Ask ALFRED. Answers come from the PC and live only in this page: no storage, no cache, cleared on lock.
+    const chatLog = document.getElementById("appChatLog"), chatQuestion = document.getElementById("appChatQuestion"),
+          chatSend = document.getElementById("appChatSend"), chatStatus = document.getElementById("appChatStatus");
+    let conversation = null, hiddenAt = 0;
+    const unreachable = error => error instanceof TypeError || error.status === 502
+        ? "PC offline: ALFRED on your PC cannot be reached. Ask again when it is on." : error.message || "ALFRED did not answer.";
+    function say(who, text, heading) {
+        const item = Object.assign(document.createElement("li"), { className: who });
+        item.append(Object.assign(document.createElement("p"), { className: "muted", textContent: heading || (who === "you" ? "You" : "ALFRED") }),
+                    Object.assign(document.createElement("p"), { textContent: text }));
+        chatLog.append(item);
+        return item;
+    }
+    function trust(reply) {
+        return reply.provider === "local_evidence" ? "ALFRED · local evidence check, no model used"
+            : reply.grounding === "canonical_record_overview" ? "ALFRED · recorded sources, AI unavailable" : "ALFRED · AI hypothesis, check the sources";
+    }
+    function propose(proposal) {
+        const item = say("alfred", proposal.summary, "ALFRED · waiting for your tap");
+        const yes = Object.assign(document.createElement("button"), { type: "button", textContent: proposal.needs_passkey ? "Confirm with my passkey" : "Confirm" });
+        const no = Object.assign(document.createElement("button"), { type: "button", className: "secondary", textContent: "Cancel" });
+        async function finish(body) {
+            yes.remove(); no.remove();
+            try {
+                let done;
+                try {
+                    done = await AlfredLink.call("/api/m/chat/confirm/", body);
+                } catch (error) {
+                    if (!error.data?.passkey) throw error;
+                    await AlfredLink.signIn({ passkey: true });  // money needs a passkey in the last 5 minutes
+                    done = await AlfredLink.call("/api/m/chat/confirm/", body);
+                }
+                say("alfred", body.cancel ? "Cancelled. Nothing was saved." : done.message || "Done.");
+            } catch (error) {
+                say("alfred", unreachable(error));
+            }
+        }
+        yes.addEventListener("click", () => finish({ proposal_id: proposal.proposal_id, action: proposal.action, fields: proposal.fields, confirmed: true }));
+        no.addEventListener("click", () => finish({ cancel: true, proposal_id: proposal.proposal_id }));
+        item.append(yes, " ", no);
+    }
+    document.getElementById("appChatForm").addEventListener("submit", async event => {
+        event.preventDefault();
+        const query = chatQuestion.value.trim();
+        if (!query) return;
+        say("you", query);
+        chatQuestion.value = "";
+        chatSend.disabled = true;
+        chatStatus.textContent = "Your PC is answering…";
+        try {
+            const reply = await AlfredLink.call("/api/m/chat/", conversation ? { query, conversation } : { query });
+            if (reply.proposal) {
+                propose(reply.proposal);
+            } else {
+                const item = say("alfred", reply.answer, trust(reply));
+                if (reply.sources?.length) {
+                    const list = document.createElement("ul");
+                    list.append(...reply.sources.map(source => Object.assign(document.createElement("li"), { className: "muted", textContent: `Source: ${source.ref || "record"} · ${source.classification}` })));
+                    item.append(list);
+                }
+                conversation = reply.conversation ? { id: reply.conversation.id } : null;
+            }
+            chatStatus.textContent = "";
+        } catch (error) {
+            chatStatus.textContent = unreachable(error);  // never queued: ask again when the PC answers
+        } finally {
+            chatSend.disabled = false;
+        }
+    });
+    function clearChat() {
+        chatLog.replaceChildren();
+        chatQuestion.value = chatStatus.textContent = "";
+        conversation = null;
+    }
+    document.addEventListener("visibilitychange", () => {
+        if (document.hidden) hiddenAt = Date.now();
+        else if (hiddenAt && Date.now() - hiddenAt > 5 * 60 * 1000) clearChat();  // the app locks after five minutes away
+    });
+    addEventListener("pagehide", clearChat);
     navigator.serviceWorker?.register("/m/assets/sw.js", { scope: "/m/" })
         .then(registration => registration.periodicSync?.register("alfred-upload", { minInterval: 12 * 3600 * 1000 }))
         .catch(() => null);  // Periodic Background Sync works only for the installed app; the page sends on open anyway

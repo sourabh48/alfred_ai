@@ -18,7 +18,7 @@ def report(user) -> list[dict]:
     from apps.ml_engine.api.memory import memory_store
     from apps.ml_engine.services.memory_r2 import configured_profile
     from apps.ml_engine.services.memory_reasoning import forget_openai, saved_key
-    from alfred_ai.services import google_sync, social_login, telegram_bot, usage_analytics, whatsapp_bot, mailbox, google_library
+    from alfred_ai.services import google_sync, social_login, telegram_bot, usage_analytics, mailbox, google_library
 
     try:
         gemini = bool(saved_key(forget_openai(memory_store(), user)))
@@ -49,7 +49,6 @@ def report(user) -> list[dict]:
         ("SEC EDGAR", bool(getattr(user, "email", "")), "Public US share symbols, and your account email as the contact address the SEC asks for."),
         ("Cloudflare R2 backup", configured_profile() is not None, "Encrypted backups only; R2 cannot read them."),
         ("Telegram", telegram_bot.configured(), "Messages in the chats you linked: public answers and Home notices without amounts. Telegram's servers see that text."),
-        ("WhatsApp (Meta Cloud API)", whatsapp_bot.is_on(user), "Messages with your linked number: public answers and Home notices without amounts, and the briefing if you turn it on. Meta's servers see that text."),
         ("PostHog usage counts", usage_analytics.enabled(), "Page names and how local answers went (topic, fast or main model, seconds). Never amounts, names, questions or answers."),
     ]
     return [{"service": name, "on": bool(on), "receives": receives} for name, on, receives in rows]

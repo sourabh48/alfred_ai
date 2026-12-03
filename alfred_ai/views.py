@@ -1609,6 +1609,30 @@ def mobile_drafts_api_view(request):
     return _phone_signed_in(request, "approve drafts", approve, sensitive=True)
 
 
+@csrf_exempt  # bearer token only
+@require_http_methods(["POST"])
+def mobile_chat_api_view(request):
+    """LINK2-006: Ask ALFRED from the phone app through the PC's own Ask ALFRED; the answer is never stored on the phone."""
+    from .services import mobile_chat, mobile_devices
+    data = _phone_json(request)
+    response = _phone_signed_in(request, "chat", lambda user, device: mobile_chat.ask(
+        user, device, data, still_signed_in=lambda: mobile_devices.authenticate(request)))
+    response["Cache-Control"] = "no-store"
+    return response
+
+
+@csrf_exempt  # bearer token; a savings-goal change also needs a passkey in the last 5 minutes
+@require_http_methods(["POST"])
+def mobile_chat_confirm_api_view(request):
+    """LINK2-006: the confirm tap for a reminder or watch asked for in phone chat; money changes need a fresh passkey."""
+    from .services import mobile_chat
+    data = _phone_json(request)
+    money = str(data.get("action", "")).endswith("savings_goal")
+    response = _phone_signed_in(request, "chat action", lambda user, device: mobile_chat.confirm(user, device, data), sensitive=money)
+    response["Cache-Control"] = "no-store"
+    return response
+
+
 def _upload_errors(work):
     from .services import mobile_uploads
     from .services.mobile_devices import MobileError
