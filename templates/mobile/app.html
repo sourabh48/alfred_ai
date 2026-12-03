@@ -240,6 +240,26 @@
                     how.append(Object.assign(document.createElement("summary"), { textContent: `How I got this · ${reply.how.brain}` }), steps);
                     item.append(how);
                 }
+                if (!privately) {  // APP2-015: rate or correct; teaches ALFRED for you only, undo on the PC
+                    const rate = document.createElement("form"), said = Object.assign(document.createElement("p"), { className: "muted" });
+                    const up = Object.assign(document.createElement("button"), { type: "button", className: "secondary", textContent: "👍 Helpful" });
+                    const down = Object.assign(document.createElement("button"), { type: "button", className: "secondary", textContent: "👎 Wrong" });
+                    const fix = Object.assign(document.createElement("input"), { type: "text", maxLength: 1000, hidden: true, placeholder: "That's wrong, it's…" });
+                    fix.setAttribute("aria-label", "The right answer");
+                    const save = Object.assign(document.createElement("button"), { type: "submit", textContent: "Save correction", hidden: true });
+                    said.setAttribute("role", "status");
+                    const send = async body => {
+                        try {
+                            said.textContent = (await AlfredLink.call("/api/m/feedback/", { question: query, answer: reply.answer, ...body })).message;
+                            up.disabled = down.disabled = save.disabled = fix.disabled = true;
+                        } catch (error) { said.textContent = unreachable(error); }
+                    };
+                    up.addEventListener("click", () => send({ verdict: "up" }));
+                    down.addEventListener("click", () => { fix.hidden = save.hidden = false; fix.focus(); });
+                    rate.addEventListener("submit", event => { event.preventDefault(); send(fix.value.trim() ? { verdict: "down", correction: fix.value.trim() } : { verdict: "down" }); });
+                    rate.append(up, " ", down, fix, save, said);
+                    item.append(rate);
+                }
                 conversation = reply.conversation && !privately ? { id: reply.conversation.id } : null;
             }
             chatStatus.textContent = "";

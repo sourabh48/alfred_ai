@@ -9566,14 +9566,26 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.assertIn("How I got this · ALFRED's own records, no AI model", panel)
         self.assertIn('Copied the figures from your canonical records', panel)
         self.assertIn('canonical-finance (your records)', panel)
+        # APP2-015: correct the answer, see it under "Learned from your corrections", then undo it
+        self.memory_click('#intelligenceAnswers .answer-feedback button:nth-of-type(2)')
+        fix = self.browser.find_element(self.By.CSS_SELECTOR, '#intelligenceAnswers .answer-feedback input')
+        self.wait.until(lambda _: fix.is_displayed())
+        fix.send_keys('Synthetic: include my savings account too')
+        self.memory_click('#intelligenceAnswers .answer-feedback button[type=submit]')
+        self.wait.until(lambda _: 'use this from now on' in self.browser.find_element(self.By.CSS_SELECTOR, '#intelligenceAnswers .answer-feedback').text)
+        self.memory_click('#correctionsPanel > summary')
+        self.wait.until(lambda _: 'include my savings account too' in self.text('correctionsList'))
         self.browser.execute_script((Path(__file__).resolve().parents[1]/'artifacts/tools/package/axe.min.js').read_text(encoding='utf-8'))
         for theme in ('light', 'dark'):
             self.browser.execute_cdp_cmd('Emulation.setEmulatedMedia', {'features': [{'name': 'prefers-color-scheme', 'value': theme}]})
             axe = self.browser.execute_async_script(
                 "const done=arguments[0];axe.run(document,{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa']}}).then(r=>done(r.violations));")
             self.assertEqual(axe, [], theme)
-            self.assertEqual(self.browser.execute_script(CONTRAST_AUDIT, ['intelligenceAnswers'])['failures'], [], theme)
+            self.assertEqual(self.browser.execute_script(CONTRAST_AUDIT, ['intelligenceAnswers', 'correctionsPanel'])['failures'], [], theme)
             self.capture(f'app2-how-i-got-this-{theme}')
+        self.memory_click('#correctionsList button')
+        self.wait.until(lambda _: 'Nothing yet.' in self.text('correctionsList'))
+        self.assertIn('no longer uses it', self.text('correctionsFeedback'))
 
     def test_assist2_model_picker_and_data_boundary_card_work_and_pass_axe_in_both_themes(self):
         """ASSIST2-006/007: Settings lists only installed local chat models and saves a choice that applies at once;

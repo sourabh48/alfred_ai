@@ -19,7 +19,7 @@ from django.conf import settings
 from .persistent_memory import MemoryStore, _json, _owner
 
 logger = logging.getLogger(__name__)
-KINDS = ("travel_reading", "travel_practice", "public_answer")  # travel_practice: Gemini's made-up messages, never lessons
+KINDS = ("travel_reading", "travel_practice", "public_answer", "correction")  # correction: APP2-015, the person's own  # travel_practice: Gemini's made-up messages, never lessons
 SHARED = ("public_answer", "travel_practice")  # never a person's own messages
 PER_KIND = 500  # shortcut: the oldest examples are dropped past this; raise it with a measured fine-tuning budget
 PRIVATE_CHAT = ContextVar("alfred_private_chat", default=False)  # APP2-006: a private chat teaches nothing
@@ -114,6 +114,10 @@ def training_chats(user, *, store=None, today=None):
         if isinstance(item.get("question"), str) and isinstance(item.get("answer"), str):
             out.append({"messages": [{"role": "user", "content": item["question"]},
                                      {"role": "assistant", "content": item["answer"]}]})
+    for item in reversed(examples(user, "correction", store=store)):  # APP2-015: only this person's own corrections
+        right = item.get("correction") or (item.get("answer") if item.get("verdict") == "up" else None)
+        if isinstance(item.get("question"), str) and isinstance(right, str):
+            out.append({"messages": [{"role": "user", "content": item["question"]}, {"role": "assistant", "content": right}]})
     return out
 
 
@@ -143,4 +147,62 @@ def similar_public_answers(user, query, *, store=None, limit=2):
         shared = words & _words(item.get("question", ""))
         if len(shared) >= max(2, (len(words) + 1) // 2) and isinstance(item.get("answer"), str):
             scored.append((len(shared), item))
+    return [item for _, item in sorted(scored, key=lambda pair: -pair[0])[:limit]]
+
+
+def give_feedback(user, data, *, store=None):
+    """APP2-015: thumbs up or down on an answer, with an optional "that's wrong, it's X". Kept as this person's own
+    example (never shared), listed under "Learned from your corrections" and undoable; nothing is kept while learning is
+    paused."""
+    if not isinstance(data, dict) or set(data) - {"question", "answer", "verdict", "correction"}:
+        raise ValueError("Send the question, the answer and a thumbs up or down.")
+    question, answer, verdict, fix = data.get("question"), data.get("answer"), data.get("verdict"), data.get("correction")
+    bad_fix = fix is not None and (verdict == "up" or not isinstance(fix, str) or not fix.strip())
+    if verdict not in ("up", "down") or bad_fix or not all(isinstance(text, str) and text.strip() for text in (question, answer)):
+        raise ValueError("Send the question, the answer and a thumbs up or down; a correction goes with thumbs down.")
+    from .conversation_history import ConversationHistory
+    store = store or _store()
+    if PRIVATE_CHAT.get() or ConversationHistory(store).policy(user)["learning_paused"]:
+        return {"saved": False, "message": "Learning is paused, so this was not kept."}
+    example = {"question": question.strip()[:500], "answer": answer.strip()[:3000], "verdict": verdict,
+               **({"correction": fix.strip()[:1000]} if fix else {})}
+    remember(user, "correction", example, store=store)
+    return {"saved": True, "message": "Thanks. ALFRED will use this from now on." if fix or verdict == "up" else
+            "Thanks. Tell ALFRED what the right answer is, and it will use that from now on."}
+
+
+def corrections(user, *, store=None):
+    """This person's feedback, newest first, with ids for undo."""
+    import json
+    owner, store, found = _owner(user), store or _store(), []
+    with store._transaction() as db:
+        cipher = store._cipher(db)
+        for identity, created, record in db.execute(
+                "SELECT id,created,record FROM brain_examples WHERE owner=? AND kind='correction' ORDER BY created DESC LIMIT 200", (owner,)):
+            try:
+                found.append({"id": identity, "created": created, **json.loads(cipher.decrypt(record))})
+            except (InvalidToken, ValueError):
+                continue
+    return found
+
+
+def undo_correction(user, identity, *, store=None):
+    """Remove one of this person's corrections; another person's id removes nothing."""
+    store = store or _store()
+    with store._transaction() as db:
+        return db.execute("DELETE FROM brain_examples WHERE id=? AND owner=? AND kind='correction'",
+                          (str(identity), _owner(user))).rowcount
+
+
+def similar_corrections(user, query, *, store=None, limit=2):
+    """This person's corrected or thumbs-up answers to questions sharing most of this one's words; the model reads them."""
+    words = _words(query)
+    if len(words) < 2:
+        return []
+    scored = []
+    for item in try_examples(user, "correction", limit=200, store=store):
+        right = item.get("correction") or (item.get("answer") if item.get("verdict") == "up" else None)
+        shared = words & _words(item.get("question", ""))
+        if right and len(shared) >= max(2, (len(words) + 1) // 2):
+            scored.append((len(shared), {"question": item.get("question"), "right_answer": right}))
     return [item for _, item in sorted(scored, key=lambda pair: -pair[0])[:limit]]

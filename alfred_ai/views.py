@@ -1644,6 +1644,26 @@ def mobile_memory_api_view(request):
     response["Cache-Control"] = "no-store"
     return response
 
+
+@csrf_exempt  # bearer token only
+@require_http_methods(["POST"])
+def mobile_feedback_api_view(request):
+    """APP2-015: thumbs up/down or "that's wrong, it's X" from the phone; undo stays on the PC (deleting is PC-only)."""
+    from apps.ml_engine.api.memory import memory_store
+    from apps.ml_engine.services import brain
+    from .services.mobile_devices import MobileError
+    data = _phone_json(request)
+
+    def give(user, device):
+        try:
+            return brain.give_feedback(user, data, store=memory_store())
+        except ValueError as exc:
+            raise MobileError(str(exc), 400) from None
+    response = _phone_signed_in(request, "feedback", give)
+    response["Cache-Control"] = "no-store"
+    return response
+
+
 def _upload_errors(work):
     from .services import mobile_uploads
     from .services.mobile_devices import MobileError

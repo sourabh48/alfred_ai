@@ -16,6 +16,12 @@
         </div>
         <button id="intelligenceNew" class="btn btn-outline-primary btn-sm" type="button">New conversation</button>
     </div>
+    <details id="correctionsPanel" class="answer-how mb-3">
+        <summary><i class="fa-solid fa-graduation-cap me-1" aria-hidden="true"></i>Learned from your corrections</summary>
+        <p class="small mt-2">👍, 👎 and "that's wrong, it's…" on an answer teach ALFRED for you only, on this PC. Undo any of them here.</p>
+        <ul id="correctionsList" class="list-unstyled small" aria-label="Your corrections"></ul>
+        <p id="correctionsFeedback" class="small" role="status" aria-live="polite"></p>
+    </details>
     <details id="conversationHistoryPanel" class="conversation-evidence mb-3">
         <summary><i class="fa-solid fa-clock-rotate-left me-1" aria-hidden="true"></i>Your chats · <span id="conversationHistoryStatus">loading</span></summary>
         <ul id="conversationHistoryList" class="list-unstyled mt-2" aria-label="Your saved chats"></ul>

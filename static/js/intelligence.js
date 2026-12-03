@@ -504,6 +504,25 @@ document.addEventListener("DOMContentLoaded", () => {
             if (result.how.sources.length) how.append(Object.assign(document.createElement("p"), { className: "small text-body-secondary", textContent: "Sources: " + result.how.sources.map(source => `${source.ref} (${source.kind})`).join(", ") }));
             assistantMessage.append(how);
         }
+        if (!historical && typeof result.answer === "string" && result.answer.trim()) {  // APP2-015: rate or correct; teaches ALFRED for you only
+            const rate = document.createElement("form"); rate.className = "answer-feedback d-flex flex-wrap gap-2 mt-2 align-items-center";
+            const up = Object.assign(document.createElement("button"), { type: "button", className: "btn btn-outline-secondary btn-sm", textContent: "👍 Helpful" });
+            const down = Object.assign(document.createElement("button"), { type: "button", className: "btn btn-outline-secondary btn-sm", textContent: "👎 Wrong" });
+            const fix = Object.assign(document.createElement("input"), { type: "text", className: "form-control form-control-sm w-auto flex-grow-1", maxLength: 1000, hidden: true, placeholder: "That's wrong, it's…" });
+            fix.setAttribute("aria-label", "The right answer");
+            const save = Object.assign(document.createElement("button"), { type: "submit", className: "btn btn-primary btn-sm", textContent: "Save correction", hidden: true });
+            const said = Object.assign(document.createElement("span"), { className: "small" }); said.setAttribute("role", "status");
+            const send = async body => {
+                try {
+                    const reply = await Alfred.fetchJSON("/api/ai/corrections/", { method: "POST", body: JSON.stringify({ question: payload.query, answer: result.answer, ...body }) });
+                    said.textContent = reply.message; up.disabled = down.disabled = save.disabled = fix.disabled = true;
+                } catch (error) { said.textContent = error.message || "Not saved. Try again."; }
+            };
+            up.addEventListener("click", () => send({ verdict: "up" }));
+            down.addEventListener("click", () => { fix.hidden = save.hidden = false; fix.focus(); });
+            rate.addEventListener("submit", event => { event.preventDefault(); send(fix.value.trim() ? { verdict: "down", correction: fix.value.trim() } : { verdict: "down" }); });
+            rate.append(up, down, fix, save, said); assistantMessage.append(rate);
+        }
         const evidence = document.createElement("details"); evidence.className = "conversation-evidence";
         const summary = document.createElement("summary"); summary.textContent = `Sources & evidence (${(result.sources || []).length})`;
         evidence.append(summary); assistantMessage.append(evidence);
@@ -892,4 +911,30 @@ document.addEventListener("DOMContentLoaded", () => {
                 .finally(() => { controlsLoading = false; updateHistoryControls(); });
         }
     });
+});
+document.addEventListener("DOMContentLoaded", () => {  // APP2-015: the person's own corrections, each with Undo
+    const panel = document.getElementById("correctionsPanel");
+    if (!panel) return;
+    const list = document.getElementById("correctionsList"), said = document.getElementById("correctionsFeedback");
+    async function load() {
+        try {
+            const data = await Alfred.fetchJSON("/api/ai/corrections/");
+            list.replaceChildren(...(data.items.length ? data.items.map(item => {
+                const row = Object.assign(document.createElement("li"), { className: "mb-2" });
+                const text = Object.assign(document.createElement("span"), {
+                    textContent: `${item.verdict === "up" ? "👍" : "👎"} ${item.question}${item.correction ? ` → ${item.correction}` : ""} ` });
+                const undo = Object.assign(document.createElement("button"), { type: "button", className: "btn btn-outline-secondary btn-sm", textContent: "Undo" });
+                undo.setAttribute("aria-label", `Undo: ${item.question}`);
+                undo.addEventListener("click", async () => {
+                    try {
+                        await Alfred.fetchJSON(`/api/ai/corrections/${encodeURIComponent(item.id)}/`, { method: "DELETE" });
+                        said.textContent = "Removed. ALFRED no longer uses it."; await load();
+                    } catch (error) { said.textContent = error.message || "Not removed. Try again."; }
+                });
+                row.append(text, undo);
+                return row;
+            }) : [Object.assign(document.createElement("li"), { textContent: "Nothing yet." })]));
+        } catch (error) { said.textContent = error.message || "Your corrections could not be loaded."; }
+    }
+    panel.addEventListener("toggle", () => { if (panel.open) load(); });
 });

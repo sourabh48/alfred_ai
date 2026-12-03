@@ -102,6 +102,11 @@ class MobileChatTests(PhoneCase):
         self.assertFalse(memory({"learning_paused": False}).json()["learning_paused"])
         self.assertTrue(brain.try_remember(self.owner, "public_answer", {"question": "q", "answer": "a"}, store=store))
         self.assertEqual(memory({"forget": "everything"}).status_code, 400)
+        feedback = self.edge("POST", "/api/m/feedback/", {"question": "Service interval?", "answer": "3,000 km", "verdict": "down",
+                                                          "correction": "5,000 km"}, token=self.access)  # APP2-015 from the phone
+        self.assertEqual((feedback.status_code, feedback.json()["saved"]), (200, True))
+        self.assertEqual([item["correction"] for item in brain.corrections(self.owner, store=store)], ["5,000 km"])
+        self.assertEqual(self.edge("POST", "/api/m/feedback/", {"verdict": "sideways"}, token=self.access).status_code, 400)
         self.assertEqual(self.edge("POST", "/api/m/memory/", {}).status_code, 401)
 
     def test_the_chat_joins_the_pcs_private_history_and_another_persons_conversation_is_never_used(self):

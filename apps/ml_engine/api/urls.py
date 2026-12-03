@@ -4,6 +4,7 @@ from .image_questions import ImageQuestionAPI, TranslateAPI
 from .daily_digest import BriefingAPI, DailyDigestAPI, UpdateCheckAPI
 from .mcp_tools import MCPServersAPI
 from .assistant_tools import AssistantToolCatalogAPI
+from .corrections import CorrectionDetailAPI, CorrectionsAPI
 from .speech import SpeechSpeakAPI, SpeechStatusAPI, SpeechTranscribeAPI
 from .chat_stream import LocalChatStreamAPI
 from .statements import StatementEvidenceAPI
@@ -35,6 +36,8 @@ urlpatterns = [
     path('financial-evidence/<str:kind>/<int:identity>/', FinancialEvidenceAPI.as_view()),
     path('statement-evidence/', StatementEvidenceAPI.as_view()),
     path('statement-evidence/<int:identity>/', StatementEvidenceAPI.as_view()),
+    path("corrections/", CorrectionsAPI.as_view()),
+    path("corrections/<str:identity>/", CorrectionDetailAPI.as_view()),
     path("conversations/policy/", ConversationPolicyAPI.as_view()),
     path("conversations/clear/", ConversationClearAPI.as_view()),
     path("conversations/search/", ConversationSearchAPI.as_view()),

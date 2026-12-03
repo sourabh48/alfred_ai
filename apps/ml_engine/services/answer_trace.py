@@ -9,7 +9,7 @@ KINDS = {
     "canonical_record": "your records", "canonical_financial_baseline": "your records", "owner_verified_statement": "a memory you saved",
     "public_web_result": "a web result", "statute_section": "a law section", "learned_public_answer": "an earlier public answer",
     "owner_approved_skill": "a skill you approved", "owner_confirmed_statement_record": "a bank statement",
-    "owner_reviewed_document_record": "a reviewed document",
+    "owner_reviewed_document_record": "a reviewed document", "owner_correction": "a correction you gave",
 }
 STEPS = {  # answers ALFRED works out itself, by grounding
     "instant_month_spend": "Added this month's rupee spends by category, the way Budgets does.",

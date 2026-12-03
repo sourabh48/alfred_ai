@@ -651,12 +651,16 @@ def hybrid_answer(store,user,query,*,scope='general',document_id=None,transactio
         note = earlier_summary(reasoner, dropped, limit)
         if note and payload_bytes(payload | {'earlier_summary': note}) <= limit:
             payload['earlier_summary'] = note
+    corrected=[]
     if scope=='general':
-        from .brain import similar_public_answers
+        from .brain import similar_corrections, similar_public_answers
         for number,item in enumerate(similar_public_answers(user,query,store=store),1):
             learned={'ref':f'learned-{number}','classification':'learned_public_answer',
                      'data':{'question':item.get('question'),'answer':item['answer']}}
             if payload_bytes(payload|{'sources':payload['sources']+[learned]})<=limit: payload['sources'].append(learned)
+        for number,item in enumerate(similar_corrections(user,query,store=store),1):  # APP2-015: the person's own corrections
+            fix={'ref':f'correction-{number}','classification':'owner_correction','data':item}
+            if payload_bytes(payload|{'sources':payload['sources']+[fix]})<=limit: payload['sources'].append(fix); corrected.append(fix)
     for item in memories:
         source={'ref':item['id'],'classification':'owner_verified_statement','data':item['content']}
         if payload_bytes(payload|{'sources':payload['sources']+[source]})<=limit:
@@ -702,5 +706,5 @@ def hybrid_answer(store,user,query,*,scope='general',document_id=None,transactio
         'memory_retrieval_available':None if scope=='financial_document' else retrieval_error is None,'retrieval_error':retrieval_error,
         'sources':[{'ref':item['id'],'classification':'owner_verified_statement','provenance':item['provenance'],
             'url':f"/settings/#memory-{item['id']}",'verified_at':item['verified_at'],
-            'score':item['score']} for item in included]+tools+law+web,'context_omitted':len(memories)-len(included),
+            'score':item['score']} for item in included]+tools+law+web+corrected,'context_omitted':len(memories)-len(included),
         'conversation_context_turns':len(history)//2,'earlier_turns_summarised':len(dropped)//2 if 'earlier_summary' in payload else 0,'skill_used':skill['name'] if skill else None},scope,query+' '+ ' '.join(turn['content'] for turn in history),asked=query)

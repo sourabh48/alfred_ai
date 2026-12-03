@@ -327,6 +327,7 @@
  "tests.test_affordability_answer": 1.6,
  "tests.test_instant_answers": 3.0,
  "tests.test_answer_trace": 0.1,
+ "tests.test_corrections": 3.0,
  "tests.test_travel_photos": 0.331,
  "tests.test_backup_key": 1.5,
  "tests.test_auto_backup": 11.875
