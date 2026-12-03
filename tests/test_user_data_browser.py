@@ -8737,6 +8737,9 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         log = self.text('appChatLog')
         self.assertIn('AI hypothesis, check the sources', log)
         self.assertIn('Source: canonical-finance', log)
+        self.browser.find_element('xpath', "//ol[@id='appChatLog']//summary[starts-with(normalize-space(),'How I got this')]").click()
+        self.assertIn("How I got this · This PC's own model", self.text('appChatLog'))  # APP2-004 on the phone
+        self.assertIn('Read 1 source on this PC.', self.text('appChatLog'))
         question.send_keys('remind me to check in on mum tomorrow')
         self.memory_click('#appChatSend')
         self.wait.until(lambda _: 'waiting for your tap' in self.text('appChatLog'))
@@ -8744,13 +8747,21 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.browser.find_element('xpath', "//ol[@id='appChatLog']//button[normalize-space()='Confirm']").click()
         self.wait.until(lambda _: 'Saved.' in self.text('appChatLog'))
         self.assertEqual(len(chat_reminders.listing(owner)['items']), 1)
+        self.memory_click('#appMemoryShow')  # APP2-006: what ALFRED remembers and the pause switch
+        self.wait.until(lambda _: 'No saved memories yet.' in self.text('appMemoryList'))
+        self.memory_click('#appLearningPaused')
+        self.wait.until(lambda _: 'Learning is paused' in self.text('appMemoryStatus'))
+        from apps.ml_engine.services.conversation_history import ConversationHistory
+        from apps.ml_engine.services.persistent_memory import MemoryStore
+        self.assertTrue(ConversationHistory(MemoryStore(Path(folder) / 'vault')).policy(owner)['learning_paused'])
+        self.assertTrue(self.browser.find_element('id', 'appChatPrivate').is_displayed())
         self.browser.execute_script((Path(__file__).resolve().parents[1]/'artifacts/tools/package/axe.min.js').read_text(encoding='utf-8'))
         for theme in ('light', 'dark'):
             self.browser.execute_cdp_cmd('Emulation.setEmulatedMedia', {'features': [{'name': 'prefers-color-scheme', 'value': theme}]})
             axe = self.browser.execute_async_script(
                 "const done=arguments[0];axe.run(document,{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa']}}).then(r=>done(r.violations));")
             self.assertEqual(axe, [], theme)
-            self.assertEqual(self.browser.execute_script(CONTRAST_AUDIT, ['appChat'])['failures'], [], theme)
+            self.assertEqual(self.browser.execute_script(CONTRAST_AUDIT, ['appChat', 'appMemory'])['failures'], [], theme)
             self.capture(f'link2-phone-chat-{theme}')
         self.browser.execute_cdp_cmd('Network.emulateNetworkConditions', {'offline': True, 'latency': 0, 'downloadThroughput': -1, 'uploadThroughput': -1})
         self.addCleanup(self.browser.execute_cdp_cmd, 'Network.emulateNetworkConditions', {'offline': False, 'latency': 0, 'downloadThroughput': -1, 'uploadThroughput': -1})
@@ -9529,6 +9540,40 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.assertIn('Goa', self.text('intelligenceAnswers'))
         self.assertEqual(local.reason.call_count, 3)
         self.capture('assist2-research-across-records')
+
+    def test_app2_instant_answer_and_how_i_got_this_at_390_px_in_both_themes(self):
+        """APP2-001/004 in Chrome at 390 px: "What's my bank balance?" is answered from ALFRED's own records with no model,
+        and the answer's "How I got this" panel names who answered, the steps and the sources; axe and contrast pass."""
+        from apps.expenses.models import BankAccount
+        BankAccount.objects.create(user=self.scenario['user'], account_number='SYN-APP2', currency='INR', current_balance='12345.00')
+        self.browser.execute_cdp_cmd('Emulation.setDeviceMetricsOverride', dict(width=390, height=844, deviceScaleFactor=1, mobile=True))
+        self.addCleanup(self.browser.execute_cdp_cmd, 'Emulation.clearDeviceMetricsOverride', {})
+        self.addCleanup(self.browser.execute_cdp_cmd, 'Emulation.setEmulatedMedia', {'features': []})
+        _, model = self.private_history_fixture(authorized=False)  # synthetic vault; history switched off
+        model.reason.side_effect = AssertionError('no model')
+        self.ask_history_question("What's my bank balance?")
+        self.wait.until(lambda _: '[canonical-finance]' in self.text('intelligenceAnswers'))
+        self.assertIn('You hold ₹', self.text('intelligenceAnswers'))
+        self.assertIn('no model used', self.text('intelligenceAnswers'))
+        def opened(_):
+            panel = self.browser.find_element(self.By.CSS_SELECTOR, '#intelligenceAnswers .answer-how')
+            if not panel.get_property('open'):
+                self.memory_click('#intelligenceAnswers .answer-how summary')
+            return panel.get_property('open')
+        self.wait.until(opened)
+        self.wait.until(lambda _: 'your records' in self.browser.find_element(self.By.CSS_SELECTOR, '#intelligenceAnswers .answer-how').text)
+        panel = self.browser.find_element(self.By.CSS_SELECTOR, '#intelligenceAnswers .answer-how').text
+        self.assertIn("How I got this · ALFRED's own records, no AI model", panel)
+        self.assertIn('Copied the figures from your canonical records', panel)
+        self.assertIn('canonical-finance (your records)', panel)
+        self.browser.execute_script((Path(__file__).resolve().parents[1]/'artifacts/tools/package/axe.min.js').read_text(encoding='utf-8'))
+        for theme in ('light', 'dark'):
+            self.browser.execute_cdp_cmd('Emulation.setEmulatedMedia', {'features': [{'name': 'prefers-color-scheme', 'value': theme}]})
+            axe = self.browser.execute_async_script(
+                "const done=arguments[0];axe.run(document,{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa']}}).then(r=>done(r.violations));")
+            self.assertEqual(axe, [], theme)
+            self.assertEqual(self.browser.execute_script(CONTRAST_AUDIT, ['intelligenceAnswers'])['failures'], [], theme)
+            self.capture(f'app2-how-i-got-this-{theme}')
 
     def test_assist2_model_picker_and_data_boundary_card_work_and_pass_axe_in_both_themes(self):
         """ASSIST2-006/007: Settings lists only installed local chat models and saves a choice that applies at once;

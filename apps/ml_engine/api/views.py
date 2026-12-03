@@ -83,6 +83,7 @@ class AlfredPersonalInsightsAPI(MemoryAPI):
 
     def answer(self, request, data, *, stream=None, still_signed_in=None):
         """still_signed_in replaces the PC session check for a paired phone (LINK2-006), which has no Django session."""
+        from ..services.answer_trace import how
         from ..services.hybrid_intelligence import answer_budget, validate_dialogue
         from .conversations import current_session
         session_check = still_signed_in or (lambda: current_session(request))
@@ -118,7 +119,7 @@ class AlfredPersonalInsightsAPI(MemoryAPI):
             if saved:
                 record = history.get(request.user, identity)
                 session_check()
-                return Response({**saved, 'historical':True, 'conversation':{'id':identity, 'revision':record['revision']}})
+                return Response({**saved, 'historical':True, 'conversation':{'id':identity, 'revision':record['revision']}, 'how':how(saved)})
             if data.get('scope', 'general') == 'general':
                 conversation_context = history.context(request.user, identity, data.get('conversation_revision'), generation)
         local = {}
@@ -155,7 +156,7 @@ class AlfredPersonalInsightsAPI(MemoryAPI):
                 revision = history.append(request.user, identity, revision, data.get('request_id'), question, result, generation,
                     check=check_history if stream is not None else None)
             result = {**result, 'conversation':{'id':identity, 'revision':revision}, 'conversation_saved':result['provider']!='local_evidence'}
-        return Response(result)
+        return Response({**result, 'how':how(result)})  # APP2-004, never saved with the answer
 
 
 class MLRuntimeStatusAPI(APIView):

@@ -459,6 +459,8 @@ def present_answer(result,scope,query='',asked=''):
     if kept:
         withheld=False
         if kept.count('\n')<result['answer'].count('\n'):
+            remaining=set(kept.splitlines())  # APP2-004: the "How I got this" panel lists what the number check removed
+            result['removed_lines']=[line.strip()[:300] for line in result['answer'].splitlines() if line.strip() and line not in remaining][:10]
             kept+='\n\n'+note; result['unsupported_lines_removed']=True
         result['answer']=kept
     if withheld:

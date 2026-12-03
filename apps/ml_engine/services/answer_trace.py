@@ -1,0 +1,52 @@
+"""APP2-004 (owner 2026-12-03): "How I got this" for every Ask ALFRED answer, on the PC and the phone.
+
+Built from what the answer path already records: who answered (ALFRED's own figures, this PC's model, or Gemini for a
+public question), the sources it read, the steps it took, and the lines the number check removed. Nothing new is
+computed or sent; this only describes the answer.
+"""
+
+KINDS = {
+    "canonical_record": "your records", "canonical_financial_baseline": "your records", "owner_verified_statement": "a memory you saved",
+    "public_web_result": "a web result", "statute_section": "a law section", "learned_public_answer": "an earlier public answer",
+    "owner_approved_skill": "a skill you approved", "owner_confirmed_statement_record": "a bank statement",
+    "owner_reviewed_document_record": "a reviewed document",
+}
+STEPS = {  # answers ALFRED works out itself, by grounding
+    "instant_month_spend": "Added this month's rupee spends by category, the way Budgets does.",
+    "instant_budget": "Took this month's budget and subtracted what Budgets counts as spent.",
+    "instant_next_emi": "Estimated each active loan's next due date from its last payment or start date.",
+    "instant_bills_due": "Listed the EMIs whose estimated due date falls in the next 7 days.",
+    "instant_goals": "Read each savings goal's target and what you recorded as saved.",
+    "instant_trip": "Read the next steps of your saved trips.",
+    "canonical_affordability": "Took your rupee bank balance, subtracted the price and compared the rest with six months of essential costs.",
+}
+
+
+def how(result):
+    provider = result.get("provider")
+    sources = [source for source in result.get("sources", []) if isinstance(source, dict)]
+    grounding = result.get("grounding") or ""
+    if provider == "local_evidence":
+        brain = "ALFRED's own records, no AI model"
+        steps = [STEPS.get(grounding) or ("Copied the figures from your canonical records, the same ones the pages use."
+                                          if grounding.startswith("instant_") else "Copied the recorded values from the cited records.")]
+    elif provider == "ollama":
+        model = result.get("local_model")
+        brain = "This PC's own model" + (f" ({model})" if isinstance(model, str) and model else "")
+        steps = [f"Read {len(sources)} source{'s' if len(sources) != 1 else ''} on this PC.", "The model wrote the answer from them."]
+    else:
+        brain = "Gemini (Google), for a public question only" if provider == "gemini" else f"An outside service ({provider})"
+        steps = ["Only the public question was sent; none of your records, documents or chats went with it."]
+    if result.get("web_search_text"):
+        steps.insert(0, f"Searched the web for: {result['web_search_text']}")
+    if result.get("cited_record_figures"):
+        steps.append("Checked every figure against your cited records.")
+    if result.get("narrative_withheld"):
+        steps.append("The number check withheld the model's text, because its figures were not in the sources.")
+    removed = [line for line in result.get("removed_lines", []) if isinstance(line, str)]
+    if removed:
+        steps.append(f"The number check removed {len(removed)} line{'s' if len(removed) != 1 else ''} with figures the sources do not show.")
+    return {"brain": brain, "outside": provider not in ("local_evidence", "ollama", "mock"), "steps": steps,
+            "sources": [{"ref": str(source.get("ref", "")), "kind": KINDS.get(source.get("classification"), "a source")}
+                        for source in sources][:12],
+            "removed": removed}

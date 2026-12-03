@@ -18,7 +18,7 @@ from apps.ml_engine.services.memory_sync import valid_id
 LOGGER = logging.getLogger(__name__)
 
 RATE, WINDOW = 20, 300  # questions per paired phone per five minutes
-FIELDS = ("answer", "provider", "grounding", "narrative_withheld", "local_model", "answer_seconds")
+FIELDS = ("answer", "provider", "grounding", "narrative_withheld", "local_model", "answer_seconds", "how")
 
 
 def _limit(device):
@@ -42,7 +42,8 @@ def ask(user, device, data, still_signed_in):
     from apps.ml_engine.api.views import AlfredPersonalInsightsAPI
     from apps.ml_engine.services.assistant_actions import ActionError, prepare
     query = data.get("query")
-    if not isinstance(query, str) or not query.strip() or len(query.encode()) > 1024 or set(data) - {"query", "conversation"}:
+    if not isinstance(query, str) or not query.strip() or len(query.encode()) > 1024 or set(data) - {"query", "conversation", "private"} \
+            or data.get("private", False) not in (True, False):
         raise MobileError("Ask one question of up to 1,000 characters.", 400)
     _limit(device)
     try:
@@ -54,8 +55,11 @@ def ask(user, device, data, still_signed_in):
     payload = {"query": query, "scope": "general", "cloud_consent": False, "query_sensitivity": "sensitive"}
     conversation = data.get("conversation")
     request = SimpleNamespace(user=user)  # answer() reads only the person; the phone's token check replaces the PC session
+    from apps.ml_engine.services.brain import PRIVATE_CHAT
+    private = data.get("private") is True  # APP2-006: no history and nothing learned
+    token = PRIVATE_CHAT.set(private)
     try:
-        history = _history(user)
+        history = None if private else _history(user)
         if history:  # the same private history as Ask ALFRED on the PC; the phone holds only the conversation id
             wanted = conversation.get("id") if isinstance(conversation, dict) else None
             record = history.get(user, wanted) if valid_id(wanted) else None
@@ -70,6 +74,8 @@ def ask(user, device, data, still_signed_in):
     except Exception:  # the model, vault or index failed: say so, keep nothing
         LOGGER.warning("A phone question could not be answered.", exc_info=True)
         raise MobileError("ALFRED could not answer just now. Try again in a moment.", 503) from None
+    finally:
+        PRIVATE_CHAT.reset(token)
     reply = {key: result[key] for key in FIELDS if key in result}
     reply["sources"] = [{key: source.get(key) for key in ("ref", "classification", "verified_at") if source.get(key) is not None}
                         for source in result.get("sources", []) if isinstance(source, dict)][:8]
@@ -92,3 +98,25 @@ def confirm(user, device, data):
         return apply(user, data["proposal_id"], data["action"], data["fields"])
     except ActionError as exc:
         raise MobileError(str(exc), 409) from None
+
+
+def memory(user, device, data):
+    """APP2-006: what ALFRED remembers, each with its source, and the pause-learning switch. Editing and forgetting stay
+    on the PC, because deleting is PC-only."""
+    from apps.ml_engine.api.memory import memory_store
+    from apps.ml_engine.services.conversation_history import ConversationHistory
+    if set(data) - {"learning_paused"} or data.get("learning_paused", False) not in (True, False):
+        raise MobileError("Choose to pause or resume learning.", 400)
+    store = memory_store()
+    history = ConversationHistory(store)
+    policy = history.pause_learning(user, data["learning_paused"]) if "learning_paused" in data else history.policy(user)
+    items = []
+    for item in store.list_memories(user)[:100]:
+        content, source = item.get("content"), item.get("provenance")
+        text = content.get("statement") if isinstance(content, dict) and isinstance(content.get("statement"), str) else None
+        items.append({"text": (text or "A saved memory (open it on your PC)")[:300],
+                      "source": (source.get("source") if isinstance(source, dict) and isinstance(source.get("source"), str)
+                                 else "Saved by you")[:120],
+                      "saved": item.get("verified_at")})
+    return {"items": items, "learning_paused": policy["learning_paused"], "history_on": policy["enabled"],
+            "note": "Edit or forget a memory on your PC: Settings, Memory."}

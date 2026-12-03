@@ -495,6 +495,15 @@ document.addEventListener("DOMContentLoaded", () => {
             searched.textContent = `Searched ${result.web_search_text} · ${found} result${found === 1 ? "" : "s"} used`;
             assistantMessage.append(searched);
         }
+        if (result.how) {  // APP2-004: who answered, the steps, the sources and what the number check removed
+            const how = document.createElement("details"); how.className = "answer-how";
+            const title = document.createElement("summary"); title.textContent = `How I got this · ${result.how.brain}`;
+            const steps = document.createElement("ol");
+            steps.append(...[...result.how.steps, ...result.how.removed.map(line => `Removed: ${line}`)].map(text => Object.assign(document.createElement("li"), { textContent: text })));
+            how.append(title, steps);
+            if (result.how.sources.length) how.append(Object.assign(document.createElement("p"), { className: "small text-body-secondary", textContent: "Sources: " + result.how.sources.map(source => `${source.ref} (${source.kind})`).join(", ") }));
+            assistantMessage.append(how);
+        }
         const evidence = document.createElement("details"); evidence.className = "conversation-evidence";
         const summary = document.createElement("summary"); summary.textContent = `Sources & evidence (${(result.sources || []).length})`;
         evidence.append(summary); assistantMessage.append(evidence);

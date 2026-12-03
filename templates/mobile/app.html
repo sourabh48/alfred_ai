@@ -47,9 +47,17 @@
         <form id="appChatForm">
             <label for="appChatQuestion">Your question</label>
             <textarea id="appChatQuestion" rows="2" maxlength="1000" required></textarea>
+            <label><input type="checkbox" id="appChatPrivate"> Private chat: not saved and nothing learned from it</label>
             <button type="submit" id="appChatSend">Ask</button>
         </form>
         <p id="appChatStatus" role="status" aria-live="polite"></p>
+    </section>
+    <section id="appMemory" aria-labelledby="appMemoryTitle" hidden>
+        <h2 id="appMemoryTitle">What ALFRED remembers</h2>
+        <button type="button" id="appMemoryShow" class="secondary">Show what ALFRED remembers</button>
+        <ul id="appMemoryList"></ul>
+        <label><input type="checkbox" id="appLearningPaused"> Pause learning: nothing I say teaches ALFRED</label>
+        <p id="appMemoryStatus" class="muted" role="status" aria-live="polite"></p>
     </section>
     <p class="muted"><strong>Who can read this?</strong> Only you: ALFRED Link carries it encrypted from this phone to your PC.</p>
     <p class="muted">This phone reaches ALFRED on your PC through ALFRED Link; the connection stays encrypted until your PC. When your home internet is down, phones cannot reach ALFRED; use the PC.</p>
@@ -77,6 +85,7 @@
             approve.hidden = !ready.length;
             document.getElementById("appSend").hidden = false;
             document.getElementById("appChat").hidden = false;
+            document.getElementById("appMemory").hidden = false;
             pushButton.hidden = !("PushManager" in self);
             pushButton.textContent = me.push ? "Turn off notifications" : "Turn on notifications";
             pushButton.dataset.on = me.push ? "1" : "";
@@ -213,7 +222,8 @@
         chatSend.disabled = true;
         chatStatus.textContent = "Your PC is answering…";
         try {
-            const reply = await AlfredLink.call("/api/m/chat/", conversation ? { query, conversation } : { query });
+            const privately = document.getElementById("appChatPrivate").checked;  // APP2-006: no history, nothing learned
+            const reply = await AlfredLink.call("/api/m/chat/", privately ? { query, private: true } : conversation ? { query, conversation } : { query });
             if (reply.proposal) {
                 propose(reply.proposal);
             } else {
@@ -223,7 +233,14 @@
                     list.append(...reply.sources.map(source => Object.assign(document.createElement("li"), { className: "muted", textContent: `Source: ${source.ref || "record"} · ${source.classification}` })));
                     item.append(list);
                 }
-                conversation = reply.conversation ? { id: reply.conversation.id } : null;
+                if (reply.how) {  // APP2-004: who answered, the steps and what the number check removed
+                    const how = document.createElement("details");
+                    const steps = document.createElement("ol");
+                    steps.append(...[...reply.how.steps, ...reply.how.removed.map(line => `Removed: ${line}`)].map(text => Object.assign(document.createElement("li"), { textContent: text })));
+                    how.append(Object.assign(document.createElement("summary"), { textContent: `How I got this · ${reply.how.brain}` }), steps);
+                    item.append(how);
+                }
+                conversation = reply.conversation && !privately ? { id: reply.conversation.id } : null;
             }
             chatStatus.textContent = "";
         } catch (error) {
@@ -232,8 +249,25 @@
             chatSend.disabled = false;
         }
     });
+    // APP2-006: what ALFRED remembers, with sources, and the pause-learning switch; editing and forgetting stay on the PC.
+    const memoryList = document.getElementById("appMemoryList"), learning = document.getElementById("appLearningPaused"),
+          memoryStatus = document.getElementById("appMemoryStatus");
+    async function memory(body) {
+        try {
+            const reply = await AlfredLink.call("/api/m/memory/", body || {});
+            memoryList.replaceChildren(...(reply.items.length ? reply.items.map(item => Object.assign(document.createElement("li"),
+                { textContent: `${item.text} · Source: ${item.source}` })) : [Object.assign(document.createElement("li"), { textContent: "No saved memories yet." })]));
+            learning.checked = reply.learning_paused;
+            memoryStatus.textContent = reply.learning_paused ? "Learning is paused: nothing you say teaches ALFRED." : reply.note;
+        } catch (error) {
+            memoryStatus.textContent = unreachable(error);
+        }
+    }
+    document.getElementById("appMemoryShow").addEventListener("click", () => memory());
+    learning.addEventListener("change", () => memory({ learning_paused: learning.checked }));
     function clearChat() {
         chatLog.replaceChildren();
+        memoryList.replaceChildren();
         chatQuestion.value = chatStatus.textContent = "";
         conversation = null;
     }

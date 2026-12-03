@@ -6,6 +6,7 @@ with it and never leaves the PC unencrypted. Like a chat app (owner 2026-11-26, 
 shared and a person's own words are not: public answers and made-up practice messages teach ALFRED for everyone, while each
 person's real travel messages and corrections are read back only for that person. A reset still removes all of a person's own.
 """
+from contextvars import ContextVar
 import logging
 from pathlib import Path
 import re
@@ -21,6 +22,7 @@ logger = logging.getLogger(__name__)
 KINDS = ("travel_reading", "travel_practice", "public_answer")  # travel_practice: Gemini's made-up messages, never lessons
 SHARED = ("public_answer", "travel_practice")  # never a person's own messages
 PER_KIND = 500  # shortcut: the oldest examples are dropped past this; raise it with a measured fine-tuning budget
+PRIVATE_CHAT = ContextVar("alfred_private_chat", default=False)  # APP2-006: a private chat teaches nothing
 
 
 def _store():
@@ -59,8 +61,14 @@ def examples(user, kind, *, limit=PER_KIND, store=None):
 
 
 def try_remember(user, kind, example, *, store=None):
-    """remember(), but a closed or busy vault never stops the conversation that taught it."""
+    """remember(), but a closed or busy vault never stops the conversation that taught it.
+    Nothing is kept from a private chat or while the person paused learning (APP2-006)."""
+    if PRIVATE_CHAT.get():
+        return False
     try:
+        from .conversation_history import ConversationHistory
+        if ConversationHistory(store or _store()).policy(user)["learning_paused"]:
+            return False
         remember(user, kind, example, store=store)
         return True
     except Exception as exc:

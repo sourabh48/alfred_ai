@@ -66,6 +66,43 @@ class MobileChatTests(PhoneCase):
         self.assertEqual(data["provider"], "local_evidence")
         self.assertIn("You hold ₹42,000.00 in your bank accounts [canonical-finance].", data["answer"])
         self.assertEqual(data["sources"], [{"ref": "canonical-finance", "classification": "canonical_record"}])  # no record data
+        self.assertEqual(data["how"]["brain"], "ALFRED's own records, no AI model")  # APP2-004 on the phone
+
+    def test_app2_006_a_private_chat_leaves_no_history_and_teaches_nothing(self):
+        from apps.ml_engine.services import brain
+        history = ConversationHistory(MemoryStore(Path(self.root / "vault")))
+        history.configure(self.owner, enabled=True, consent=True)
+        learned = []
+        self.model.side_effect = lambda *a, **k: (learned.append(brain.try_remember(self.owner, "public_answer", {"question": "q", "answer": "a"})),
+                                                  dict(ANSWER))[1]
+        reply = self.ask({"query": "What is a mutual fund?", "private": True})
+        self.assertEqual(reply.status_code, 200, reply.content)
+        self.assertNotIn("conversation", reply.json())
+        self.assertEqual((learned, history.policy(self.owner)["conversations"]), ([False], 0))
+        self.assertEqual(self.ask({"query": "x", "private": "yes"}).status_code, 400)
+        self.ask({"query": "What is a mutual fund?"})  # an ordinary chat is saved and may teach
+        self.assertEqual((learned, history.policy(self.owner)["conversations"]), ([False, True], 1))
+
+    def test_app2_006_the_phone_lists_memories_with_sources_and_pauses_learning(self):
+        from apps.ml_engine.services import brain
+        store = MemoryStore(Path(self.root / "vault"))
+        store.save_verified(self.owner, {"statement": "SYNTHETIC I ride a Himalayan"}, {"source": "Ask ALFRED chat"}, verified=True,
+                            sensitivity="personal")
+        store.save_verified(self.other, {"statement": "SYNTHETIC-OTHER secret"}, {"source": "x"}, verified=True, sensitivity="personal")
+        memory = lambda body: self.edge("POST", "/api/m/memory/", body, token=self.access)
+        reply = memory({})
+        self.assertEqual((reply.status_code, reply["Cache-Control"]), (200, "no-store"))
+        data = reply.json()
+        self.assertEqual([(item["text"], item["source"]) for item in data["items"]], [("SYNTHETIC I ride a Himalayan", "Ask ALFRED chat")])
+        self.assertFalse(data["learning_paused"])
+        self.assertIn("on your PC", data["note"])  # editing and forgetting stay on the PC
+        self.assertTrue(memory({"learning_paused": True}).json()["learning_paused"])
+        self.assertFalse(brain.try_remember(self.owner, "public_answer", {"question": "q", "answer": "a"}, store=store))
+        self.assertTrue(brain.try_remember(self.other, "public_answer", {"question": "q", "answer": "a"}, store=store))  # theirs only
+        self.assertFalse(memory({"learning_paused": False}).json()["learning_paused"])
+        self.assertTrue(brain.try_remember(self.owner, "public_answer", {"question": "q", "answer": "a"}, store=store))
+        self.assertEqual(memory({"forget": "everything"}).status_code, 400)
+        self.assertEqual(self.edge("POST", "/api/m/memory/", {}).status_code, 401)
 
     def test_the_chat_joins_the_pcs_private_history_and_another_persons_conversation_is_never_used(self):
         history = ConversationHistory(MemoryStore(Path(self.root / "vault")))

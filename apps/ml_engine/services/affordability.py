@@ -13,17 +13,66 @@ ASK = re.compile(r"\bafford\b|\bcan i (?:buy|spend|pay for)\b|\bshould i (?:buy|
 AMOUNT = re.compile(r"(?<![\w.])(\d[\d,]*(?:\.\d+)?)\s*(k|thousand|lakhs?|lacs?)?\b", re.I)
 SCALE = {"k": 1000, "thousand": 1000, "lakh": 100000, "lakhs": 100000, "lac": 100000, "lacs": 100000}
 RESERVE_MONTHS = 6
+MONTHS = ("january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december")
+WHEN = re.compile(r"\b(?:in|by|for|this|next)\s+(?:(?P<n>\d{1,2})\s+months?|(?P<month>"
+                  + "|".join(m[:3] + r"[a-z]*" for m in MONTHS) + r")|(?P<next>month))\b", re.I)
+
+
+def months_ahead(query, today):
+    """APP2-013: (whole months from now, label) for "in March", "in 3 months", "next month"; (None, None) when no time is named."""
+    found = WHEN.search(query)
+    if not found:
+        return None, None
+    if found["n"]:
+        ahead = int(found["n"])
+        return ahead, f"in {ahead} month{'s' if ahead != 1 else ''}"
+    if found["next"]:
+        return (1, "next month") if found.group(0).lower().startswith("next") else (0, "this month")
+    month = next(i for i, name in enumerate(MONTHS, 1) if name.startswith(found["month"][:3].lower()))
+    ahead = (month - today.month) % 12
+    return ahead, f"in {MONTHS[month - 1].title()}" + (f" {today.year + (month < today.month)}" if ahead else "")
 
 
 def asked_amount(query):
     """The price in an affordability question, or None when it is not one."""
     if not ASK.search(query):
         return None
-    for number, unit in AMOUNT.findall(query):
+    for number, unit in AMOUNT.findall(WHEN.sub(" ", query)):  # "in 3 months" is a time, not the price
         amount = Decimal(number.replace(",", "")) * SCALE.get(unit.lower(), 1)
         if amount > 0:
             return amount
     return None
+
+
+def _later(user, source, amount, cash, essentials, known, ahead, when, today):
+    """Cash projected to that month from income, essential costs (rent, EMIs, day-to-day) and savings goals; yes, tight or no."""
+    from apps.budgets.models import SavingsGoal
+    from apps.budgets.money import goal_progress
+    income = source["data"]["amounts"]["monthly_income"]["amount"]
+    if income is None or not known or essentials <= 0:  # unknown is not zero: no projection without both figures
+        return [f"To say whether it fits {when}, ALFRED needs your monthly income and a month of spending in rupees. "
+                "Add your income in Settings and your spending in Spending, then ask again. Nothing is saved."]
+    goals = Decimal("0")
+    for goal in SavingsGoal.objects.filter(user=user):
+        if goal.currency in (None, "", "INR"):  # other currencies are not converted
+            progress = goal_progress(goal.target_amount, goal.saved_amount, goal.target_date, today)
+            if progress["status"] == "open" and progress["monthly_needed"]:
+                goals += progress["monthly_needed"]
+    income = Decimal(str(income))
+    spare = income - essentials - goals
+    then = cash + spare * ahead
+    left, cushion = then - amount, essentials * RESERVE_MONTHS
+    verdict = "Yes" if left >= cushion else "Tight" if left >= 0 else "No"
+    return [f"{when[0].upper() + when[1:]} is {ahead} month{'s' if ahead != 1 else ''} away.",
+            f"Each month: income {rupee_text(income)} minus essential costs {rupee_text(essentials)} (rent, EMIs and day-to-day) "
+            f"minus savings goals {rupee_text(goals)} leaves {rupee_text(spare)}.",
+            f"By then you would hold about {rupee_text(cash)} + {ahead} × {rupee_text(spare)} = {rupee_text(then)}.",
+            f"After paying {rupee_text(amount)} you would have {rupee_text(left)}; a safe cushion is {RESERVE_MONTHS} months "
+            f"({rupee_text(cushion)}).",
+            f"{verdict}: " + {"Yes": "it fits and the cushion stays.", "Tight": "you could pay it, but you would be below the cushion.",
+                              "No": "you would not have enough by then without a loan or card debt."}[verdict],
+            "This is a scenario on today's figures (income, costs and EMIs as they are now); nothing is saved or changed, "
+            "and ALFRED buys nothing."]
 
 
 def affordability_answer(user, query):
@@ -54,6 +103,12 @@ def affordability_answer(user, query):
     if abroad:
         lines.append(f"You also hold {', '.join(row['currency'] + ' ' + row['amount'] for row in abroad)} in other currencies; "
                      "that is not counted here, because exchange rates change and ALFRED does not convert your records.")
+    from django.utils import timezone
+    today = timezone.localdate()
+    ahead, when = months_ahead(query, today)
+    if ahead:  # APP2-013: a later month is a scenario on today's figures, never saved
+        return reply | {"grounding": "canonical_affordability_later", "scenario": True,
+                        "answer": " ".join(lines + _later(user, source, amount, cash, essentials, known, ahead, when, today))}
     if amount > cash:
         lines.append(f"{rupee_text(amount)} is more than that, so paying it now would need a loan or card debt.")
     elif known and essentials > 0:

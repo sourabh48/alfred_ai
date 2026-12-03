@@ -1633,6 +1633,17 @@ def mobile_chat_confirm_api_view(request):
     return response
 
 
+
+@csrf_exempt  # bearer token only
+@require_http_methods(["POST"])
+def mobile_memory_api_view(request):
+    """APP2-006: the phone lists what ALFRED remembers, with sources, and can pause learning; never cached."""
+    from .services import mobile_chat
+    data = _phone_json(request)
+    response = _phone_signed_in(request, "memory", lambda user, device: mobile_chat.memory(user, device, data))
+    response["Cache-Control"] = "no-store"
+    return response
+
 def _upload_errors(work):
     from .services import mobile_uploads
     from .services.mobile_devices import MobileError

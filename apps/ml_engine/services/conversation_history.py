@@ -123,7 +123,18 @@ class ConversationHistory:
             count = db.execute('SELECT COUNT(*) FROM conversations WHERE owner=?', (owner,)).fetchone()[0]
         return dict(available=settings.ALFRED_CONVERSATION_HISTORY_AUTHORIZED, enabled=policy['enabled'],
                     retention_days=policy['days'], conversations=count, maximum_days=MAX_DAYS,
-                    rollback_requires_clear=policy['enabled'] or count > 0)
+                    rollback_requires_clear=policy['enabled'] or count > 0, learning_paused=policy.get('learning_paused') is True)
+
+    def pause_learning(self, user, paused):
+        """APP2-006: while paused, nothing this person says teaches ALFRED; kept in the same encrypted policy row."""
+        if type(paused) is not bool:
+            raise ValueError('Choose to pause or resume learning.')
+        owner = _owner(user)
+        with self.store._transaction() as db:
+            policy = self._policy(db, owner)
+            policy['learning_paused'] = paused
+            self._write_policy(db, owner, policy)
+        return self.policy(user)
 
     def configure(self, user, *, enabled, consent=False, days=None):
         if type(enabled) is not bool or type(consent) is not bool:
