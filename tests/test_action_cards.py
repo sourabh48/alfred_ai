@@ -40,6 +40,7 @@ class ActionCardTests(TestCase):
         self.assertEqual((card["action"], card["fields"]["amount"], card["fields"]["description"], card["fields"]["date"]),
                          ("add_expense", "250.00", "lunch", "2026-12-03"))
         self.assertIn("₹250.00", card["summary"])
+        self.assertEqual(card["fields"]["category"], "food")  # 2026-12-04 owner's phone: "lunch" was filed under other
         self.assertFalse(Expense.objects.exists())  # nothing written by the card
         edited = {**card, "fields": {**card["fields"], "amount": "2500.00"}}
         self.assertEqual(self.approve(edited).status_code, 400)  # the approved values are the reviewed ones

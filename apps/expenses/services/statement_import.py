@@ -187,7 +187,8 @@ MERCHANT_NOISE_PATTERNS = (
 CLASSIFICATION_RULES = [
     ("other", "investment", ("GROWW", "ZERODHA", "MUTUAL FUND", "STOCK", "MF ")),
     ("expense", "groceries", ("GROCERY", "SUPERMARKET", "SMART BAZAAR")),
-    ("expense", "food", ("CAFE", "BAKERY", "HOTEL", "RESTAURANT", "SWIGGY", "ZOMATO", "FOOD")),
+    ("expense", "food", ("CAFE", "BAKERY", "HOTEL", "RESTAURANT", "SWIGGY", "ZOMATO", "FOOD",
+                         "LUNCH", "DINNER", "BREAKFAST", "SNACK", "COFFEE", "MEAL")),  # typed spends: "add 250 lunch"
     ("expense", "health", ("DENTAL", "PHARMA", "HOSPITAL", "CLINIC", "MEDICAL")),
     ("expense", "fuel", ("FILLING STATIO", "PETROL", "FUEL", "HPCL", "IOCL", "BPCL", "INDIAN OIL")),
     ("expense", "bills", ("FINANCE CHARGES", "IGST-", "CGST-", "SGST-", "GST-")),
