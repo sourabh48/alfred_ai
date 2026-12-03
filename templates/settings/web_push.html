@@ -1,5 +1,6 @@
 <section class="surface-card mb-4" id="settingsWebPush" aria-labelledby="settingsWebPushTitle">
     <h2 class="page-section-title mb-1" id="settingsWebPushTitle">Phone notifications</h2>
+    {% include "settings/privacy_badge.html" with who="Only you. The text is encrypted for your device; the push service carries it unread." %}
     <p class="page-section-copy mb-1">Get today's briefing as a notification on this phone or computer, free and without any other app.</p>
     <p class="small muted mb-3">Turn it on separately on each device. The text is encrypted for that device before it leaves this PC; the browser's own push service (Google for Chrome, Apple, Mozilla or Microsoft) carries it but cannot read it. Browsers allow notifications only on a secure address. Phones use one address everywhere: the ALFRED Link address under Remote access, so sign-in, notifications and the Home Screen app are set up once. On an iPhone, first add ALFRED to the Home Screen from Safari's Share menu.</p>
     {% if phone_https %}

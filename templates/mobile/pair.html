@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Pair this phone with ALFRED</title>
+{% include "mobile/style.html" %}
+</head>
+<body>
+<main>
+    <h1>Pair this phone with ALFRED</h1>
+    <p>Your phone makes a passkey for ALFRED, unlocked by its fingerprint, face or screen lock. No password is used.</p>
+    <form id="pairForm">
+        <label for="pairName">Name for this phone</label>
+        <input id="pairName" maxlength="40" required autocomplete="off" value="My phone">
+        <button type="submit" id="pairStart">Pair this phone</button>
+    </form>
+    <p id="pairCode" class="code" hidden></p>
+    <p id="pairStatus" role="status" aria-live="polite"></p>
+</main>
+<script src="/m/assets/link.js"></script>
+<script>
+(() => {
+    const ticket = location.hash.slice(1), status = document.getElementById("pairStatus"), form = document.getElementById("pairForm");
+    history.replaceState(null, "", location.pathname);  // the one-time secret leaves the address bar
+    if (!ticket || !window.PublicKeyCredential) {
+        form.hidden = true;
+        status.textContent = !ticket ? "Scan the QR code from Settings > Remote access on your PC." : "This browser cannot make passkeys. Use an up-to-date Chrome or Safari.";
+        return;
+    }
+    form.addEventListener("submit", async event => {
+        event.preventDefault();
+        document.getElementById("pairStart").disabled = true;
+        status.textContent = "Making the passkey…";
+        try {
+            await AlfredLink.pair(ticket, document.getElementById("pairName").value.trim(), code => {
+                const shown = document.getElementById("pairCode");
+                shown.textContent = code; shown.hidden = false; form.hidden = true;
+                status.textContent = "Check that your PC shows the same code, then approve the phone there.";
+            });
+            status.textContent = "Paired. Opening ALFRED…";
+            location.replace("/m/");
+        } catch (error) {
+            document.getElementById("pairStart").disabled = false;
+            status.textContent = error.message || "Pairing did not finish. Show a new QR code on the PC.";
+        }
+    });
+})();
+</script>
+</body>
+</html>

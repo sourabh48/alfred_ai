@@ -86,7 +86,7 @@ def status(user) -> dict:
     sent = person["sent"] if person["month"] == month else 0
     return {"keys_saved": all(keys(user).values()), "on": person["on"], "linked": bool(person["number"]),
             "number_end": person["number"][-4:] if person["number"] else "", "verify_token": person["verify"],
-            "webhook_path": "/api/whatsapp/webhook/", "sent_this_month": sent,
+            "webhook_path": "/webhooks/whatsapp/", "sent_this_month": sent,
             "monthly_limit": MONTHLY_LIMIT, "limit_reached": sent >= MONTHLY_LIMIT}
 
 
@@ -120,23 +120,28 @@ def verify_subscription(mode, token, challenge):
     return str(challenge) if any(hmac.compare_digest(token, item) for item in known) else None
 
 
-def _owner_of(phone_id):
-    from django.contrib.auth import get_user_model
-    for pk, person in _load()["people"].items():
-        user = get_user_model().objects.filter(pk=int(pk), is_active=True).first()
-        if user is not None and person.get("on") and keys(user)[PHONE_ID] == phone_id:
-            return user
-    return None
-
-
 def signed(user, body: bytes, signature) -> bool:
     secret = keys(user)[APP_SECRET]
     expected = "sha256=" + hmac.new(secret.encode(), body, hashlib.sha256).hexdigest()
     return bool(secret) and isinstance(signature, str) and hmac.compare_digest(expected, signature)
 
 
+def signers(body: bytes, signature) -> list:
+    """The owners whose own app secret signed this delivery. Checked before anything reads the body (LINK2-005)."""
+    from django.contrib.auth import get_user_model
+    found = []
+    for pk, person in _load()["people"].items():
+        user = get_user_model().objects.filter(pk=int(pk), is_active=True).first() if person.get("on") else None
+        if user is not None and signed(user, body, signature):
+            found.append(user)
+    return found
+
+
 def receive(body: bytes, signature) -> list:
     """Check one webhook delivery and return the (user, sender, text, message id) to answer. Unsigned or unknown: nothing."""
+    owners = signers(body, signature)
+    if not owners:
+        return []
     try:
         payload = json.loads(body)
         changes = [change["value"] for entry in payload["entry"] for change in entry["changes"] if change.get("field") == "messages"]
@@ -144,8 +149,9 @@ def receive(body: bytes, signature) -> list:
         return []
     work = []
     for value in changes:
-        user = _owner_of(str((value.get("metadata") or {}).get("phone_number_id") or ""))
-        if user is None or not signed(user, body, signature):
+        phone_id = str((value.get("metadata") or {}).get("phone_number_id") or "")
+        user = next((owner for owner in owners if keys(owner)[PHONE_ID] == phone_id), None)
+        if user is None:
             continue
         for message in value.get("messages") or []:
             if message.get("type") == "text" and isinstance((message.get("text") or {}).get("body"), str):

@@ -85,7 +85,7 @@ class EdgeBoundaryTests(TestCase):
         edge = {"HTTP_X_ALFRED_EDGE": "funnel", "HTTP_X_ALFRED_EDGE_SECRET": "synthetic-boot-secret", "HTTP_X_ALFRED_CLIENT_IP": "203.0.113.9"}
         page = self.client.get("/m/", **edge)
         self.assertEqual(page.status_code, 200)
-        self.assertIn("ALFRED Link works", page.content.decode())
+        self.assertIn("This phone reaches ALFRED on your PC through ALFRED Link", page.content.decode())
         self.assertEqual(self.client.get("/api/settings/remote-access/", **edge).status_code, 404)
         self.assertEqual(self.client.post("/api/settings/remote-access/", "{}", content_type="application/json", **edge).status_code, 404)
 

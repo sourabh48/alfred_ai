@@ -1,0 +1,40 @@
+// The phone app's service worker (scope /m/, LINK2-004): files shared to ALFRED join the encrypted queue, and Background
+// Sync sends the queue when the phone is back online. It caches no pages and no data.
+importScripts("/m/assets/link.js");
+
+self.addEventListener("install", () => self.skipWaiting());
+self.addEventListener("activate", event => event.waitUntil(self.clients.claim()));
+
+self.addEventListener("fetch", event => {
+    const url = new URL(event.request.url);
+    if (event.request.method !== "POST" || url.pathname !== "/m/share/") return;
+    event.respondWith((async () => {
+        const files = (await event.request.formData()).getAll("files").filter(file => file instanceof File && file.size);
+        await AlfredLink.enqueue(files, "keep");
+        return Response.redirect(`/m/?shared=${files.length}`, 303);
+    })());
+});
+
+self.addEventListener("push", event => {
+    let data = {};
+    try { data = event.data ? event.data.json() : {}; } catch (_error) { data = { body: event.data ? event.data.text() : "" }; }
+    event.waitUntil(self.registration.showNotification(data.title || "ALFRED", {
+        body: data.body || "", icon: "/m/assets/icon-192.png", badge: "/m/assets/icon-192.png" }));
+});
+
+self.addEventListener("notificationclick", event => {
+    // Through ALFRED Link only the phone pages answer, so a tap always opens the phone app.
+    event.notification.close();
+    const url = new URL("/m/", self.location.origin).href;
+    event.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(windows => {
+        const open = windows.find(client => client.url.startsWith(url));
+        return open ? open.focus() : self.clients.openWindow(url);
+    }));
+});
+
+async function send() {
+    const done = await AlfredLink.flush();
+    if (done.waiting) throw new Error("Some files are still waiting; the browser tries again later.");
+}
+self.addEventListener("sync", event => { if (event.tag === "alfred-upload") event.waitUntil(send()); });
+self.addEventListener("periodicsync", event => { if (event.tag === "alfred-upload") event.waitUntil(send()); });

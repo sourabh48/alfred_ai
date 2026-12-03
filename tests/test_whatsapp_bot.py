@@ -54,6 +54,25 @@ class WhatsAppBotTests(TestCase):
         self.assertEqual(self.deliver("hello"), [])  # off: no owner for this phone number ID, so nothing is answered
         self.sent.assert_not_called()
 
+    def test_through_alfred_link_a_forged_signature_is_refused_before_the_body_is_read(self):
+        """LINK2-005: the webhook reaches ALFRED only through the edge; Meta's signature is checked first."""
+        whatsapp_bot.update(self.owner, on=True)
+        edge = {"HTTP_X_ALFRED_EDGE": "funnel", "HTTP_X_ALFRED_EDGE_SECRET": "synthetic-edge-secret", "HTTP_X_ALFRED_CLIENT_IP": "8.8.4.4"}
+        body = delivery("hello")
+        with patch.dict(os.environ, {"ALFRED_LINK_EDGE_SECRET": "synthetic-edge-secret"}),                 patch.object(whatsapp_bot, "handle") as handle, patch("json.loads", wraps=json.loads) as parsed:
+            for forged in (None, "sha256=" + "0" * 64, sign(body, "another-secret")):
+                with self.subTest(signature=forged):
+                    extra = {**edge, **({"HTTP_X_HUB_SIGNATURE_256": forged} if forged else {})}
+                    self.assertEqual(self.client.post("/webhooks/whatsapp/", body, content_type="application/json", **extra).status_code, 403)
+            self.assertFalse(any(call.args and call.args[0] == body for call in parsed.call_args_list))
+            reply = self.client.post("/webhooks/whatsapp/", body, content_type="application/json", HTTP_X_HUB_SIGNATURE_256=sign(body), **edge)
+            self.assertEqual(reply.status_code, 200)
+            for _ in range(50):
+                if handle.called:
+                    break
+                time.sleep(0.05)
+            handle.assert_called_once()
+
     def test_unsigned_or_wrongly_signed_deliveries_are_ignored(self):
         whatsapp_bot.update(self.owner, on=True)
         body = delivery("link 12345678")
@@ -116,7 +135,7 @@ class WhatsAppBotTests(TestCase):
         good = self.client.get("/api/whatsapp/webhook/", {"hub.mode": "subscribe", "hub.verify_token": token, "hub.challenge": "4242"})
         self.assertEqual((good.status_code, good.content), (200, b"4242"))
         self.assertEqual(self.client.get("/api/whatsapp/webhook/", {"hub.mode": "subscribe", "hub.verify_token": "nope", "hub.challenge": "1"}).status_code, 403)
-        self.assertEqual(self.client.post("/api/whatsapp/webhook/", delivery("hi"), content_type="application/json").status_code, 200)
+        self.assertEqual(self.client.post("/api/whatsapp/webhook/", delivery("hi"), content_type="application/json").status_code, 403)  # unsigned: refused
         self.sent.assert_not_called()
         self.assertEqual(self.client.get("/api/settings/whatsapp/").status_code, 302)
         self.client.force_login(self.owner)

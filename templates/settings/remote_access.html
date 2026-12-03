@@ -1,5 +1,6 @@
 <section class="surface-card mb-4" id="settingsRemoteAccess" aria-labelledby="settingsRemoteAccessTitle">
     <h2 class="page-section-title mb-1" id="settingsRemoteAccessTitle">Remote access (ALFRED Link)</h2>
+    {% include "settings/privacy_badge.html" with who="Only you. ALFRED Link carries it encrypted from your phone to this PC." %}
     <p class="page-section-copy mb-1">Reach ALFRED from your phone anywhere, at one HTTPS address, without installing any other app.</p>
     <p class="small muted mb-3">It uses your own free Tailscale account. The connection stays encrypted until it reaches this PC: Tailscale's relay cannot read it. Only the phone pages answer from the internet; settings, keys, backups and the local AI never do. Tailscale's log upload is off. When your home internet is down, phones cannot reach ALFRED; use this PC.</p>
     <div id="remoteAccessFeedback" class="d-none alert mb-2" role="status"></div>
@@ -9,6 +10,26 @@
         <button class="btn btn-outline-primary btn-sm rounded-pill d-none" type="button" id="remoteAccessOn">Turn on</button>
         <button class="btn btn-outline-danger btn-sm rounded-pill d-none" type="button" id="remoteAccessOff">Turn off</button>
         <a class="btn btn-outline-primary btn-sm rounded-pill d-none" id="remoteAccessSignIn" target="_blank" rel="noopener noreferrer" href="#">Sign in to Tailscale</a>
+    </div>
+    <div class="mt-3" id="remoteAccessPhones">
+        <h3 class="h6 mb-1">Phones</h3>
+        <p class="small muted mb-2">Each phone is paired once with a passkey, approved here. A phone needs its passkey again every 7 days. Removing a phone blocks it at once and wipes what it kept.</p>
+        <ul class="list-unstyled small mb-2" id="remoteAccessDevices"></ul>
+        <button class="btn btn-outline-primary btn-sm rounded-pill d-none" type="button" id="remoteAccessPair">Pair a phone</button>
+        <div class="mt-2 d-none" id="remoteAccessPairing">
+            <p class="small mb-1">Scan this with the phone's camera within 5 minutes:</p>
+            <div id="remoteAccessQr" class="bg-white p-2 d-inline-block" style="width:12rem"></div>
+            <p class="small mb-1 mt-2" id="remoteAccessPairState" role="status" aria-live="polite"></p>
+            <div class="d-flex flex-wrap gap-2 d-none" id="remoteAccessDecide">
+                <button class="btn btn-primary btn-sm rounded-pill" type="button" id="remoteAccessApprove">Approve this phone</button>
+                <button class="btn btn-outline-danger btn-sm rounded-pill" type="button" id="remoteAccessReject">Reject</button>
+            </div>
+        </div>
+    </div>
+    <div class="mt-3" id="remoteAccessFiles">
+        <h3 class="h6 mb-1">Files from phones</h3>
+        <p class="small muted mb-2">Files a phone sends wait here, encrypted, after a Microsoft Defender scan. Statements also become drafts to approve. Removing a file here deletes only this copy.</p>
+        <ul class="list-unstyled small mb-0" id="remoteAccessFileList"></ul>
     </div>
     <details class="small mt-3" id="remoteAccessSetup">
         <summary>Allow public HTTPS for ALFRED (once)</summary>

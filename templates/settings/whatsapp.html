@@ -1,5 +1,6 @@
 <section class="surface-card mb-4" id="settingsWhatsapp" aria-labelledby="settingsWhatsappTitle">
     <h2 class="page-section-title mb-1" id="settingsWhatsappTitle">WhatsApp</h2>
+    {% include "settings/privacy_badge.html" with who="You and Meta." %}
     <p class="page-section-copy mb-1">Ask ALFRED from WhatsApp about your next trip, due career follow-ups, Home notices or any public question, through Meta's official WhatsApp Cloud API with your own keys.</p>
     <p class="small muted mb-3"><strong>Meta's servers see every message.</strong> Answers never include money, documents or saved history. Off until you switch it on. ALFRED only replies, inside the 24 hours after your own message, and never starts a message: briefings and alerts go through Telegram or phone notifications. It stops at <span id="whatsappLimit">950</span> replies a month and tells you here, because Meta charges after 1,000 a month per business number. It never books, sends, pays or changes anything.</p>
     <div id="whatsappFeedback" class="d-none alert mb-2" role="status"></div>
@@ -14,7 +15,7 @@
         <ol class="mt-2 mb-0 ps-3">
             <li>Create a Meta app with WhatsApp on a separate business phone number (not your personal WhatsApp), and note its access token, phone number ID and app secret.</li>
             <li>Save them under Settings, Online services, as your own keys. Never paste them into a chat.</li>
-            <li>Meta must reach this PC's webhook <code id="whatsappWebhook">/api/whatsapp/webhook/</code> at a public address. A public address or tunnel is your decision; ALFRED never opens one.</li>
+            <li>Meta must reach this PC's webhook <code id="whatsappWebhook">/webhooks/whatsapp/</code> at a public address: with Remote access (ALFRED Link) on, give Meta your ALFRED Link address followed by that path. Turning ALFRED Link on is your decision; ALFRED never opens one by itself.</li>
             <li>In Meta's webhook settings use the verify token <code id="whatsappVerify">…</code> and subscribe to messages.</li>
             <li>Turn WhatsApp on here, get a link code and send <code>link</code> followed by the code from your phone.</li>
         </ol>

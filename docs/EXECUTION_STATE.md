@@ -12,7 +12,7 @@
   restricted Google scopes: verification or the owner's acceptance of the unverified-app warning), 020 (Microsoft has no
   revoke call for personal accounts), 022 (Web Push: home-network HTTPS with a local certificate built 2026-12-03, not tried on a real phone), 023 (WhatsApp export
   import: Ollama on this PC is broken so summaries were scripted). LINK2-001 PARTIAL: built and tested with stand-ins; Funnel itself waits for the owner's
-  Tailscale sign-in (HTTPS and the Funnel attribute turned on in the Tailscale admin). LINK2-002..005 not built. SPEED2-001..007 PARTIAL: built
+  Tailscale sign-in (HTTPS and the Funnel attribute turned on in the Tailscale admin). LINK2-002 PARTIAL: passkey pairing, tokens, revoke and wipe built; tested with a simulated authenticator and Chrome's virtual authenticator, no real phone. LINK2-003 PARTIAL: installable phone page with briefing and statement drafts, Approve all behind a fresh passkey, privacy lines. LINK2-004 PARTIAL: phone files (choose, camera, share target) through an encrypted queue, chunked upload with SHA-256 receipt, Defender scan; statements become drafts. LINK2-005 PARTIAL: phone Web Push from the /m/ service worker, WhatsApp webhook at the edge path with the signature checked first. All five wait for the owner's Tailscale sign-in and a real phone. SPEED2-001..007 PARTIAL: built
   and tested with a fake Ollama; nothing measured on a real model because Ollama on this PC is not answering.
 - Owner decisions 2026-12-03 (relayed by the audit session): notifications are Telegram plus Web Push; WhatsApp is chat
   only within the free 1,000 a month and sends no template or push; WhatsApp chat-export import added; reading incoming

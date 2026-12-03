@@ -3034,7 +3034,6 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.wait.until(lambda _: not question.get_property('readOnly'))
 
     def test_private_history_consent_reload_delete_clear_disable_and_mobile(self):
-        from django.contrib.auth import get_user_model
         from selenium.webdriver.support.ui import Select
         history, local = self.private_history_fixture(); owner = self.scenario['user']
         self.assertFalse(history.policy(owner)['enabled'])
@@ -3569,7 +3568,6 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         local.reason.assert_not_called(); cloud.assert_not_called()
 
     def test_career_outcomes_owner_history_save_correction_and_stale_draft(self):
-        from django.contrib.auth import get_user_model
         from django.utils import timezone
         from selenium.webdriver.support.ui import Select
         from apps.career.models import CareerJobAnalysis, CareerProfile
@@ -8649,6 +8647,95 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.wait.until(lambda _: 'Turned off. The address no longer answers.' in self.text('remoteAccessFeedback'))
         self.assertFalse(alfred_link.running())
         self.assertIn('Off.', self.text('remoteAccessStatus'))
+
+    def test_link2_a_phone_pairs_with_a_real_passkey_signs_in_and_wipes_itself_when_removed(self):
+        """LINK2-002 end to end in Chrome: the pairing page makes a passkey on Chrome's virtual authenticator (user
+        verification on) and a device key, shows the code, the PC approves it, the phone app signs in with a bearer
+        token, and after the PC removes the phone the app wipes its saved keys. Requests carry the headers ALFRED Link
+        adds; Tailscale and a real phone are not involved."""
+        import json as js, os, tempfile
+        from unittest.mock import patch
+        from django.test import Client
+        from alfred_ai.services import mobile_devices
+        folder = self.enterContext(tempfile.TemporaryDirectory(prefix='alfred-link-pair-browser-'))
+        self.enterContext(patch.dict(os.environ, {'ALFRED_DATA_DIR': folder, 'ALFRED_LINK_EDGE_SECRET': 'synthetic-edge-secret'}))
+        self.enterContext(patch.object(mobile_devices, 'rp_id', return_value='localhost'))
+        self.enterContext(patch.object(mobile_devices, 'origin', return_value=self.live_server_url))
+        self.enterContext(patch.object(mobile_devices, 'alert'))
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from django.test import override_settings
+        from apps.expenses.models import Expense
+        from apps.expenses.services.statement_lifecycle import apply_parsed_statement_upload
+        from tests.test_expense_money_identity import parsed_fixture
+        self.enterContext(override_settings(MEDIA_ROOT=str(Path(folder) / 'media')))
+        pc = Client()
+        pc.force_login(get_user_model().objects.get(username='acceptance_demo'))
+        started = pc.post('/api/settings/mobile-devices/', js.dumps({'action': 'pair'}), content_type='application/json').json()
+        secret = started['url'].split('#', 1)[1]
+        self.browser.execute_cdp_cmd('Network.enable', {})
+        self.browser.execute_cdp_cmd('Network.setExtraHTTPHeaders', {'headers': {
+            'X-Alfred-Edge': 'funnel', 'X-Alfred-Edge-Secret': 'synthetic-edge-secret', 'X-Alfred-Client-IP': '8.8.4.4'}})
+        self.addCleanup(self.browser.execute_cdp_cmd, 'Network.setExtraHTTPHeaders', {'headers': {}})
+        self.browser.execute_cdp_cmd('WebAuthn.enable', {})
+        authenticator = self.browser.execute_cdp_cmd('WebAuthn.addVirtualAuthenticator', {'options': {
+            'protocol': 'ctap2', 'transport': 'internal', 'hasResidentKey': True, 'hasUserVerification': True,
+            'isUserVerified': True, 'automaticPresenceSimulation': True}})['authenticatorId']
+        self.addCleanup(self.browser.execute_cdp_cmd, 'WebAuthn.removeVirtualAuthenticator', {'authenticatorId': authenticator})
+        self.browser.get(self.live_server_url + '/pair/#' + secret)
+        self.assertNotIn(secret, self.browser.current_url)  # the secret leaves the address bar
+        name = self.browser.find_element('id', 'pairName')
+        name.clear()
+        name.send_keys('Synthetic Pixel')
+        self.memory_click('#pairStart')
+        self.wait.until(lambda _: self.text('pairCode').strip().isdigit())
+        code = self.text('pairCode').strip()
+        state = pc.post('/api/settings/mobile-devices/', js.dumps({'action': 'status', 'ticket': started['ticket']}), content_type='application/json').json()
+        self.assertEqual((state['state'], state['code'], state['name']), ('ready', code, 'Synthetic Pixel'))
+        pc.post('/api/settings/mobile-devices/', js.dumps({'action': 'approve', 'ticket': started['ticket']}), content_type='application/json')
+        self.wait.until(lambda _: 'Signed in as' in self.text('appStatus'))
+        self.assertIn('on Synthetic Pixel', self.text('appStatus'))
+        owner = get_user_model().objects.get(username='acceptance_demo')
+        before = Expense.objects.filter(user=owner).count()
+        apply_parsed_statement_upload(user=owner, parsed=parsed_fixture(), statement_kind='bank_statement',
+            statement_file=SimpleUploadedFile('synthetic-phone.pdf', b'%PDF-1.4 synthetic retained source'))
+        self.browser.refresh()
+        self.wait.until(lambda _: 'synthetic-phone.pdf' in self.text('appDraftList'))
+        self.assertIn('confidence', self.text('appDraftList'))
+        self.browser.execute_script((Path(__file__).resolve().parents[1]/'artifacts/tools/package/axe.min.js').read_text(encoding='utf-8'))
+        axe = self.browser.execute_async_script(
+            "const done=arguments[0];axe.run(document,{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa']}}).then(r=>done(r.violations));")
+        self.assertEqual(axe, [])
+        self.capture('link2-phone-signed-in')
+        import time
+        # Ten minutes on, the pairing passkey is no longer fresh: Approve all asks for it again (virtual authenticator) first.
+        with patch.object(mobile_devices, '_now', side_effect=lambda: time.time() + 600):
+            self.browser.find_element('id', 'appApproveAll').click()
+            self.wait.until(lambda _: 'Approved 1 draft' in self.text('appDraftResult'))
+        device, = pc.get('/api/settings/mobile-devices/').json()['devices']
+        self.assertIn('sign-in passkey', [a['action'] for a in device['audit']])
+        self.assertGreater(Expense.objects.filter(user=owner).count(), before)
+        self.wait.until(lambda _: not self.browser.find_element('id', 'appDrafts').is_displayed())
+        # LINK2-004: a file chosen on the phone is queued encrypted, sent in chunks and dropped only after the matching receipt.
+        from PIL import Image
+        photo = Path(folder) / 'synthetic-receipt.png'
+        Image.new('RGB', (64, 48), (30, 120, 90)).save(photo)
+        self.enterContext(patch('alfred_ai.services.mobile_uploads.scan', return_value='clean'))
+        self.browser.find_element('css selector', 'input[name=appKind][value=keep]').click()
+        self.browser.find_element('id', 'appFiles').send_keys(str(photo))
+        self.wait.until(lambda _: 'Your PC has synthetic-receipt.png' in self.text('appSendStatus'))
+        self.assertEqual(self.browser.execute_async_script("AlfredLink.queued().then(arguments[0])"), 0)
+        sent, = pc.get('/api/settings/phone-files/').json()['files']
+        self.assertEqual(pc.get(f"/api/settings/phone-files/?open={sent['id']}").content, photo.read_bytes())
+        self.wait.until(lambda _: self.browser.execute_async_script(
+            "navigator.serviceWorker.getRegistration('/m/').then(r => arguments[0](!!(r && r.active)))"))
+        device, = pc.get('/api/settings/mobile-devices/').json()['devices']
+        pc.post('/api/settings/mobile-devices/', js.dumps({'action': 'revoke', 'device': device['id']}), content_type='application/json')
+        self.browser.refresh()
+        self.wait.until(lambda _: 'was removed from ALFRED' in self.text('appStatus'))
+        databases = self.browser.execute_async_script("indexedDB.databases().then(list=>arguments[0](list.map(d=>d.name)))")
+        self.assertNotIn('alfred-link', databases)
+        self.browser.refresh()
+        self.wait.until(lambda _: 'This phone is not paired' in self.text('appStatus'))
 
     def test_ai_speed_card_shows_measured_speed_and_applies_a_suggestion_the_owner_approves(self):
         """AI speed S1/S2: Settings > AI speed shows each model's measured speed, a slowdown alert and the speed test's

@@ -1,0 +1,33 @@
+<style>
+    :root { color-scheme: light dark; }
+    body { font-family: system-ui, sans-serif; margin: 0; line-height: 1.5; color: #1b2a3d; background: #fff; }
+    main { max-width: 34rem; margin: 0 auto; padding: 1.5rem 1.25rem; }
+    h1 { font-size: 1.5rem; margin: 0 0 .75rem; }
+    h2 { font-size: 1.15rem; margin: 1.5rem 0 .5rem; }
+    ul { padding-left: 1.25rem; }
+    li { margin: .35rem 0; }
+    label { display: block; font-weight: 600; margin: 1rem 0 .25rem; }
+    input { font: inherit; width: 100%; box-sizing: border-box; padding: .6rem .75rem; border: 1px solid #5b6b80; border-radius: .5rem; color: inherit; background: transparent; }
+    button { font: inherit; margin-top: 1rem; padding: .65rem 1.2rem; border: 0; border-radius: 999px; background: #1d4ed8; color: #fff; min-height: 44px; }
+    button:disabled { background: #5b6b80; }
+    label.button { display: inline-block; font-weight: 400; padding: .65rem 1.2rem; border-radius: 999px; background: #1d4ed8; color: #fff; min-height: 44px; box-sizing: border-box; margin: .5rem .5rem 0 0; cursor: pointer; }
+    label.button.secondary { background: transparent; color: inherit; border: 1px solid #5b6b80; }
+    input.visually-hidden:focus-visible + label, input.visually-hidden:focus-visible { outline: 3px solid #f59e0b; }
+    .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+    fieldset { border: 0; padding: 0; margin: 0 0 .5rem; }
+    legend { font-weight: 600; margin-bottom: .25rem; }
+    label.choice { display: flex; gap: .5rem; align-items: flex-start; font-weight: 400; margin: .35rem 0; }
+    label.choice input { width: auto; margin-top: .3rem; }
+    button.secondary { background: transparent; color: inherit; border: 1px solid #5b6b80; }
+    :focus-visible { outline: 3px solid #f59e0b; outline-offset: 2px; }
+    .code { font-size: 2.5rem; font-weight: 700; letter-spacing: .3em; margin: 1.5rem 0; }
+    .muted { color: #4a5a6e; font-size: .95rem; }
+    @media (prefers-color-scheme: dark) {
+        body { color: #e8f0fb; background: #0f1a2a; }
+        .muted { color: #b5c3d6; }
+        input, button.secondary { border-color: #8ea0b6; }
+        button { background: #3b82f6; color: #06101f; }
+        label.button { background: #3b82f6; color: #06101f; }
+        label.button.secondary { background: transparent; color: inherit; border-color: #8ea0b6; }
+    }
+</style>

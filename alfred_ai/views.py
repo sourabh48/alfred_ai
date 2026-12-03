@@ -1112,6 +1112,8 @@ def whatsapp_webhook_view(request):
         return HttpResponse(challenge, content_type="text/plain") if challenge else HttpResponse(status=403)
     if len(request.body) > 256 * 1024:
         return HttpResponse(status=413)
+    if not whatsapp_bot.signers(request.body, request.headers.get("X-Hub-Signature-256")):
+        return HttpResponse(status=403)  # a forged or unknown delivery is refused before its body is read
     work = whatsapp_bot.receive(request.body, request.headers.get("X-Hub-Signature-256"))
     if work:
         import threading
@@ -1451,16 +1453,265 @@ def web_push_api_view(request):
 
 @require_http_methods(["GET", "HEAD"])
 def mobile_shell_view(request):
-    """ALFRED Link (LINK2-001): the phone web app's start page. No private data; pairing (LINK2-002) comes next."""
-    response = HttpResponse(
-        "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">"
-        "<title>ALFRED</title><style>body{font-family:system-ui,sans-serif;margin:2rem;line-height:1.5;color:#1b2a3d;background:#fff}"
-        "@media (prefers-color-scheme:dark){body{color:#e8f0fb;background:#0f1a2a}}</style></head><body><main>"
-        "<h1>ALFRED</h1><p>ALFRED Link works: this phone reached your ALFRED securely.</p>"
-        "<p>Pairing this phone with a passkey comes in the next update. Nothing private is shown here.</p></main></body></html>",
-        content_type="text/html; charset=utf-8")
+    """ALFRED Link (LINK2-001/002): the phone web app's start page; private data only after a passkey-paired sign-in."""
+    response = render(request, "mobile/app.html", {})
     response["Cache-Control"] = "no-store"
     return response
+
+
+@require_http_methods(["GET", "HEAD"])
+def pair_page_view(request):
+    """LINK2-002: the page the pairing QR code opens on the phone; the one-time secret stays in the URL fragment."""
+    response = render(request, "mobile/pair.html", {})
+    response["Cache-Control"] = "no-store"
+    response["Referrer-Policy"] = "no-referrer"
+    return response
+
+
+MOBILE_ASSETS = {"link.js": "js/mobile_link.js", "sw.js": "js/mobile_sw.js", "manifest.webmanifest": "mobile/manifest.webmanifest",
+                 "icon-192.png": "icons/alfred-192.png", "icon-512.png": "icons/alfred-512.png"}
+
+
+@require_http_methods(["GET", "HEAD"])
+def mobile_asset_view(request, name):
+    """Phone pages are served only under /m/ through ALFRED Link, so their script is too."""
+    if name not in MOBILE_ASSETS:
+        raise Http404("Not found.")
+    kind = {"js": "text/javascript; charset=utf-8", "webmanifest": "application/manifest+json", "png": "image/png"}[name.rsplit(".", 1)[1]]
+    response = HttpResponse((getattr(settings, "ASSET_DIR", settings.BASE_DIR) / "static" / MOBILE_ASSETS[name]).read_bytes(), content_type=kind)
+    response["Cache-Control"] = "no-cache"
+    if name == "sw.js":
+        response["Service-Worker-Allowed"] = "/m/"
+    return response
+
+
+@csrf_exempt  # the phone's service worker answers shares itself; this only runs before it is installed
+@require_http_methods(["POST"])
+def mobile_share_view(request):
+    return redirect("/m/?shared=none")
+
+
+def _phone_json(request) -> dict:
+    try:
+        data = json.loads(request.body or b"{}")
+    except ValueError:
+        data = None
+    return data if isinstance(data, dict) else {}
+
+
+def _phone_reply(request, work, *, action, device=None, user=None):
+    """Run one phone action: refusals count towards the failure alert, and every action is audited."""
+    from .services import mobile_devices
+    from .services.passkeys import PasskeyError
+    if not getattr(request, "alfred_edge", False):
+        return JsonResponse({"detail": "Phones use ALFRED Link's address."}, status=403)
+    try:
+        result = work()
+    except PasskeyError as exc:
+        mobile_devices.failed(user, device, request.META.get("REMOTE_ADDR", ""), action)
+        return JsonResponse({"detail": str(exc)}, status=400)
+    except mobile_devices.MobileError as exc:
+        if exc.status == 401 and not exc.extra.get("passkey"):
+            mobile_devices.failed(user, device, request.META.get("REMOTE_ADDR", ""), action)
+        else:
+            mobile_devices.audit(device, getattr(user, "pk", None), action, exc.status)
+        return JsonResponse({"detail": str(exc), **exc.extra}, status=exc.status)
+    mobile_devices.audit(device, getattr(user, "pk", None), action, 200)
+    return JsonResponse(result)
+
+
+@csrf_exempt  # no cookie ever reaches these: phones prove themselves with the one-time pairing secret
+@require_http_methods(["POST"])
+def pair_api_view(request):
+    from .services import mobile_devices
+    data = _phone_json(request)
+    action, secret = data.get("action"), data.get("ticket")
+    work = {"options": lambda: mobile_devices.options(secret),
+            "register": lambda: mobile_devices.register(secret, name=data.get("name"), credential=data.get("credential"),
+                                                        device_key=data.get("device_key")),
+            "status": lambda: mobile_devices.phone_status(secret)}.get(action)
+    if work is None:
+        return JsonResponse({"detail": "Choose options, register or status."}, status=400)
+    return _phone_reply(request, work, action=f"pairing {action}")
+
+
+@csrf_exempt  # bearer tokens and passkeys only; no cookie is read
+@require_http_methods(["POST"])
+def mobile_token_api_view(request):
+    from .services import mobile_devices
+    data = _phone_json(request)
+    action, device = data.get("action"), data.get("device")
+    work = {"refresh": lambda: mobile_devices.refresh(device, data.get("refresh"), data.get("stamp"), data.get("signature")),
+            "challenge": lambda: mobile_devices.passkey_challenge(device),
+            "passkey": lambda: mobile_devices.passkey_sign_in(device, data.get("assertion"))}.get(action)
+    if work is None:
+        return JsonResponse({"detail": "Choose refresh, challenge or passkey."}, status=400)
+    return _phone_reply(request, work, action=f"sign-in {action}", device=device if isinstance(device, str) else None)
+
+
+def _phone_signed_in(request, action, work, *, sensitive=False):
+    """Run work(user, device) for a phone with a valid access token; sensitive work also needs a passkey in the last 5 minutes."""
+    from .services import mobile_devices
+    user = device = None
+    try:
+        user, device = mobile_devices.authenticate(request)
+        if sensitive and not mobile_devices.passkey_fresh(device):
+            raise mobile_devices.MobileError("Confirm with your passkey first.", 403, passkey=True)
+    except mobile_devices.MobileError as exc:
+        def refuse():
+            raise exc
+        return _phone_reply(request, refuse, action=action, device=device["id"] if device else None, user=user)
+    return _phone_reply(request, lambda: work(user, device), action=action, device=device["id"], user=user)
+
+
+@csrf_exempt  # bearer token only
+@require_http_methods(["GET"])
+def mobile_me_api_view(request):
+    """Who this phone is signed in as."""
+    from .services import mobile_devices
+    return _phone_signed_in(request, "me", lambda user, device: {
+        "name": user.get_full_name() or user.get_username(), "device": device["name"], "passkey_fresh": mobile_devices.passkey_fresh(device)})
+
+
+@csrf_exempt  # bearer token only
+@require_http_methods(["GET"])
+def mobile_home_api_view(request):
+    """The phone's home: today's briefing and the money drafts waiting for approval (counts and confidence, no amounts)."""
+    from .services import briefing, mobile_devices, mobile_drafts
+    def home(user, device):
+        return {"name": user.get_full_name() or user.get_username(), "device": device["name"], "push": bool(device.get("push")),
+                "passkey_fresh": mobile_devices.passkey_fresh(device),
+                "briefing": [{"section": line["section"], "text": line["text"]} for line in briefing.build(user)],
+                "drafts": mobile_drafts.pending(user)}
+    return _phone_signed_in(request, "home", home)
+
+
+@csrf_exempt  # bearer token and a fresh passkey
+@require_http_methods(["POST"])
+def mobile_drafts_api_view(request):
+    """Approve money drafts from the phone: never silent, always after a passkey in the last 5 minutes."""
+    from .services import mobile_drafts
+    ids = _phone_json(request).get("approve")
+    def approve(user, _device):
+        try:
+            return mobile_drafts.approve(user, ids)
+        except ValueError as exc:
+            from .services.mobile_devices import MobileError
+            raise MobileError(str(exc), 400) from None
+    return _phone_signed_in(request, "approve drafts", approve, sensitive=True)
+
+
+def _upload_errors(work):
+    from .services import mobile_uploads
+    from .services.mobile_devices import MobileError
+    def run(*args):
+        try:
+            return work(*args)
+        except mobile_uploads.UploadError as exc:
+            raise MobileError(str(exc), exc.status) from None
+    return run
+
+
+@csrf_exempt  # bearer token only
+@require_http_methods(["POST"])
+def mobile_push_api_view(request):
+    """Notifications on the phone app (LINK2-005): the subscription is made on ALFRED Link's https address."""
+    from .services import mobile_devices, web_push
+    data = _phone_json(request)
+    def push(user, device):
+        try:
+            if data.get("action") == "key":
+                return {"public_key": web_push.public_key()}
+            if data.get("action") == "subscribe":
+                web_push.subscribe(user, data.get("subscription"), name=device["name"])
+                mobile_devices.set_push(device["id"], data["subscription"]["endpoint"])
+                return {"on": True}
+            if data.get("action") == "off":
+                if device.get("push"):
+                    web_push.remove(user, endpoint=device["push"])
+                    mobile_devices.set_push(device["id"], "")
+                return {"on": False}
+        except web_push.PushError as exc:
+            raise mobile_devices.MobileError(str(exc), 400) from None
+        raise mobile_devices.MobileError("Choose key, subscribe or off.", 400)
+    return _phone_signed_in(request, f"notifications {data.get('action')}"[:40], push)
+
+
+@csrf_exempt  # bearer token only
+@require_http_methods(["POST"])
+def mobile_uploads_api_view(request):
+    """Files from the phone: begin (name, size, SHA-256, kind) and finish (the receipt the phone matches before deleting)."""
+    from .services import mobile_uploads
+    data = _phone_json(request)
+    action = data.get("action")
+    work = {"begin": lambda user, device: mobile_uploads.begin(user, device, name=data.get("name"), size=data.get("size"),
+                                                             sha256=data.get("sha256"), kind=data.get("kind")),
+            "finish": lambda user, device: mobile_uploads.finish(user, data.get("upload"))}.get(action)
+    if work is None:
+        return JsonResponse({"detail": "Choose begin or finish."}, status=400)
+    return _phone_signed_in(request, f"upload {action}", _upload_errors(work))
+
+
+@csrf_exempt  # bearer token only
+@require_http_methods(["POST"])
+def mobile_upload_chunk_api_view(request, upload, index):
+    """One chunk (at most 4 MB, read as a stream: the 256 KB form limit is for forms)."""
+    from .services import mobile_uploads
+    return _phone_signed_in(request, "upload chunk", _upload_errors(  # the body is read only after the token checks out
+        lambda user, _device: mobile_uploads.chunk(user, upload, index, request.read(mobile_uploads.CHUNK + 1))))
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def phone_files_api_view(request):
+    """Settings > Remote access > Files from phones: list, open and remove the PC's copies."""
+    from .services import mobile_uploads
+    if getattr(request, "alfred_edge", False):
+        return JsonResponse({"detail": "Phone files are opened on the PC."}, status=403)
+    try:
+        if request.method == "GET" and request.GET.get("open"):
+            name, raw = mobile_uploads.read(request.user, request.GET["open"])
+            response = HttpResponse(raw, content_type="application/octet-stream")
+            response["Content-Disposition"] = f'attachment; filename="{name}"'
+            response["Cache-Control"] = "no-store, private"
+            return response
+        if request.method == "POST":
+            data = _phone_json(request)
+            if data.get("action") != "remove":
+                return JsonResponse({"detail": "Choose remove."}, status=400)
+            mobile_uploads.remove(request.user, data.get("id"))
+    except mobile_uploads.UploadError as exc:
+        return JsonResponse({"detail": str(exc)}, status=exc.status)
+    response = JsonResponse({"files": mobile_uploads.inbox(request.user)})
+    response["Cache-Control"] = "no-store, private"
+    return response
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def mobile_devices_api_view(request):
+    """Settings > Remote access > Phones: pair (QR code, then approve the matching code), list and revoke, on this PC."""
+    from .services import mobile_devices
+    if getattr(request, "alfred_edge", False):
+        return JsonResponse({"detail": "Phones are paired and removed on the PC."}, status=403)
+    result = {}
+    if request.method == "POST":
+        data = _phone_json(request)
+        action = data.get("action")
+        try:
+            if action == "pair":
+                result = mobile_devices.start(request.user)
+            elif action == "status":
+                result = mobile_devices.pc_status(request.user, data.get("ticket"))
+            elif action in ("approve", "reject"):
+                result = mobile_devices.decide(request.user, data.get("ticket"), action == "approve")
+            elif action == "revoke":
+                mobile_devices.revoke(request.user, data.get("device"))
+            else:
+                return JsonResponse({"detail": "Choose pair, status, approve, reject or revoke."}, status=400)
+        except mobile_devices.MobileError as exc:
+            return JsonResponse({"detail": str(exc)}, status=exc.status)
+    return JsonResponse({**result, "devices": mobile_devices.devices(request.user)})
 
 
 @login_required

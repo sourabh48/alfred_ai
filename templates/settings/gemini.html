@@ -1,5 +1,6 @@
 <div class="online-gemini mt-4 pt-3 border-top" id="settingsGemini">
     <h3 class="h6 d-flex align-items-center gap-2"><i class="fa-solid fa-robot" aria-hidden="true"></i>Gemini (your own free key, optional)</h3>
+    {% include "settings/privacy_badge.html" with who="You and Google. Sensitive data (money, documents, private history) is never sent." %}
     <p id="memoryReasoningStatus" class="small mb-1" role="status">Checking Gemini.</p>
     <p id="memoryReasoningUsage" class="small text-muted"></p>
     <form id="memoryReasoningKeyForm" class="mb-3" data-live-refresh-hold="true" autocomplete="off">

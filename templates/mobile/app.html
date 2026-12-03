@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ALFRED</title>
+<link rel="manifest" href="/m/assets/manifest.webmanifest">
+<meta name="theme-color" content="#0f1a2a">
+{% include "mobile/style.html" %}
+</head>
+<body>
+<main>
+    <h1>ALFRED</h1>
+    <p id="appStatus" role="status" aria-live="polite">Checking this phone…</p>
+    <button type="button" id="appPasskey" class="secondary" hidden>Confirm with my passkey</button>
+    <section id="appDrafts" aria-labelledby="appDraftsTitle" hidden>
+        <h2 id="appDraftsTitle">Drafts to approve</h2>
+        <p class="muted">Money that ALFRED found by itself waits here until you approve it. Amounts stay on the PC.</p>
+        <ul id="appDraftList"></ul>
+        <button type="button" id="appApproveAll">Approve all</button>
+    </section>
+    <p id="appDraftResult" role="status" aria-live="polite"></p>
+    <section id="appSend" aria-labelledby="appSendTitle" hidden>
+        <h2 id="appSendTitle">Send to your PC</h2>
+        <fieldset>
+            <legend>What is it?</legend>
+            <label class="choice"><input type="radio" name="appKind" value="statement" checked> A bank or card statement (becomes a draft to approve)</label>
+            <label class="choice"><input type="radio" name="appKind" value="keep"> Something else (waits on the PC under Remote access)</label>
+        </fieldset>
+        <input type="file" id="appFiles" class="visually-hidden" multiple accept=".pdf,.csv,.xlsx,image/jpeg,image/png,image/webp">
+        <label for="appFiles" class="button">Choose files</label>
+        <input type="file" id="appCamera" class="visually-hidden" accept="image/*" capture="environment">
+        <label for="appCamera" class="button secondary">Take a photo</label>
+        <p class="muted">Files wait on this phone, encrypted, until your PC confirms it has each one; then this phone deletes its copy. Files still waiting after 7 days are deleted.</p>
+        <p id="appSendStatus" role="status" aria-live="polite"></p>
+    </section>
+    <button type="button" id="appPush" class="secondary" hidden>Turn on notifications</button>
+    <p id="appPushStatus" role="status" aria-live="polite"></p>
+    <section id="appBriefing" aria-labelledby="appBriefingTitle" hidden>
+        <h2 id="appBriefingTitle">Today</h2>
+        <ul id="appBriefingList"></ul>
+    </section>
+    <p class="muted"><strong>Who can read this?</strong> Only you: ALFRED Link carries it encrypted from this phone to your PC.</p>
+    <p class="muted">This phone reaches ALFRED on your PC through ALFRED Link; the connection stays encrypted until your PC. When your home internet is down, phones cannot reach ALFRED; use the PC.</p>
+</main>
+<script src="/m/assets/link.js"></script>
+<script>
+(() => {
+    const status = document.getElementById("appStatus"), passkey = document.getElementById("appPasskey"),
+          approve = document.getElementById("appApproveAll");
+    async function show(options) {
+        try {
+            if (!(await AlfredLink.paired())) {
+                status.textContent = "This phone is not paired. On your PC open Settings > Remote access > Pair a phone, then scan the QR code.";
+                return;
+            }
+            if (options) await AlfredLink.signIn(options);
+            const me = await AlfredLink.call("/api/m/home/");
+            status.textContent = `Signed in as ${me.name} on ${me.device}.`;
+            passkey.hidden = me.passkey_fresh;
+            list("appBriefingList", me.briefing.map(line => `${line.section}: ${line.text}`));
+            document.getElementById("appBriefing").hidden = !me.briefing.length;
+            const ready = me.drafts.filter(d => d.ready);
+            list("appDraftList", me.drafts.map(d => `${d.file}${d.bank ? ` (${d.bank})` : ""}: ${d.new} new, ${d.duplicates} possible duplicate${d.duplicates === 1 ? "" : "s"}, confidence ${Math.round(d.confidence * 100)}%${d.ready ? "" : " (check it on the PC)"}`));
+            document.getElementById("appDrafts").hidden = !me.drafts.length;
+            approve.hidden = !ready.length;
+            document.getElementById("appSend").hidden = false;
+            pushButton.hidden = !("PushManager" in self);
+            pushButton.textContent = me.push ? "Turn off notifications" : "Turn on notifications";
+            pushButton.dataset.on = me.push ? "1" : "";
+            return true;
+        } catch (error) {
+            status.textContent = error.data?.revoked ? "This phone was removed from ALFRED, so everything it kept was wiped. Pair it again from your PC."
+                : error.message || "ALFRED did not answer.";
+            passkey.hidden = !!error.data?.revoked;
+        }
+    }
+    function list(id, lines) {
+        document.getElementById(id).replaceChildren(...lines.map(text => Object.assign(document.createElement("li"), { textContent: text })));
+    }
+    approve.addEventListener("click", async () => {
+        const result = document.getElementById("appDraftResult");
+        approve.disabled = true;
+        try {
+            let reply;
+            try {
+                reply = await AlfredLink.call("/api/m/drafts/", { approve: "all" });
+            } catch (error) {
+                if (!error.data?.passkey) throw error;
+                await AlfredLink.signIn({ passkey: true });  // money needs a passkey in the last 5 minutes
+                reply = await AlfredLink.call("/api/m/drafts/", { approve: "all" });
+            }
+            const rows = reply.approved.reduce((sum, item) => sum + item.imported, 0);
+            result.textContent = `Approved ${reply.approved.length} draft${reply.approved.length === 1 ? "" : "s"} (${rows} new entries).`
+                + (reply.skipped.length ? ` ${reply.skipped.length} left for the PC: ${reply.skipped.map(s => s.reason).join(" ")}` : "");
+            await show();
+        } catch (error) {
+            result.textContent = error.message || "ALFRED did not answer.";
+        } finally {
+            approve.disabled = false;
+        }
+    });
+    const sendStatus = document.getElementById("appSendStatus");
+    async function sendQueued() {
+        const waiting = await AlfredLink.queued();
+        if (!waiting) return;
+        sendStatus.textContent = `Sending ${waiting} file${waiting === 1 ? "" : "s"}…`;
+        try {
+            const done = await AlfredLink.flush();
+            const parts = [];
+            if (done.sent.length) parts.push(`Your PC has ${done.sent.map(s => s.name).join(", ")}.`);
+            if (done.refused.length) parts.push(done.refused.map(r => `${r.name}: ${r.reason}`).join(" "));
+            if (done.waiting) parts.push(`${done.waiting} still waiting; they go when the connection is back.`);
+            sendStatus.textContent = parts.join(" ");
+            await show();
+        } catch (error) {
+            sendStatus.textContent = error.message || "ALFRED did not answer.";
+        }
+    }
+    for (const id of ["appFiles", "appCamera"]) {
+        document.getElementById(id).addEventListener("change", async event => {
+            const files = Array.from(event.target.files || []);
+            event.target.value = "";
+            if (!files.length) return;
+            await AlfredLink.enqueue(files, document.querySelector("input[name=appKind]:checked").value);
+            await sendQueued();
+        });
+    }
+    const pushButton = document.getElementById("appPush"), pushStatus = document.getElementById("appPushStatus");
+    pushButton.addEventListener("click", async () => {
+        pushButton.disabled = true;
+        try {
+            const registration = await navigator.serviceWorker.ready;
+            if (pushButton.dataset.on) {
+                await (await registration.pushManager.getSubscription())?.unsubscribe();
+                await AlfredLink.call("/api/m/push/", { action: "off" });
+                pushStatus.textContent = "Notifications are off on this phone.";
+            } else {
+                if (await Notification.requestPermission() !== "granted") throw new Error("Allow notifications for ALFRED in the phone's settings first.");
+                const { public_key: key } = await AlfredLink.call("/api/m/push/", { action: "key" });
+                const applicationServerKey = Uint8Array.from(atob(key.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((key.length + 3) % 4)), c => c.charCodeAt(0));
+                const subscription = await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey });
+                await AlfredLink.call("/api/m/push/", { action: "subscribe", subscription: subscription.toJSON() });
+                pushStatus.textContent = "Notifications are on. Today's briefing arrives here at the hour set on your PC.";
+            }
+            await show();
+        } catch (error) {
+            pushStatus.textContent = error.message || "Notifications could not be changed.";
+        } finally {
+            pushButton.disabled = false;
+        }
+    });
+    passkey.addEventListener("click", () => show({ passkey: true }));
+    navigator.serviceWorker?.register("/m/assets/sw.js", { scope: "/m/" })
+        .then(registration => registration.periodicSync?.register("alfred-upload", { minInterval: 12 * 3600 * 1000 }))
+        .catch(() => null);  // Periodic Background Sync works only for the installed app; the page sends on open anyway
+    if (new URLSearchParams(location.search).get("shared") === "none") {
+        sendStatus.textContent = "Open ALFRED once on this phone, then share again.";
+    }
+    show().then(ok => ok && sendQueued());  // never open storage on a phone that was just wiped
+})();
+</script>
+</body>
+</html>

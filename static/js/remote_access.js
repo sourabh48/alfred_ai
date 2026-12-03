@@ -29,9 +29,78 @@
             s.address ? `<li>Address: <a href="${esc(s.address)}m/" target="_blank" rel="noopener noreferrer">${esc(s.address)}</a></li>` : "",
             `<li>Public HTTPS: ${s.funnel ? "Yes" : "Not yet"}${!s.funnel && s.funnel_error && s.state === "Running" ? ` (${esc(s.funnel_error)})` : ""}</li>`,
             `<li>Tailscale log upload: ${s.log_upload === false ? "Off" : "Unknown"}</li>`].join("") : "";
+        show("remoteAccessPair", !!(s.on && s.address && s.funnel));
         clearTimeout(timer);
         if (s.on && (!s.answering || !s.funnel)) timer = setTimeout(load, 3000);  // follow the sign-in as it happens
     }
+
+    // Phones (LINK2-002): pair with a QR code and a matching code, list, remove.
+    const PHONES = "/api/settings/mobile-devices/";
+    let ticket = null, pairTimer = null;
+    const when = iso => iso ? new Date(iso).toLocaleString() : "never";
+
+    function devices(list) {
+        $("remoteAccessDevices").innerHTML = list.map(d => `<li class="mb-2"><strong>${esc(d.name)}</strong>
+            ${d.revoked ? " (removed)" : ` · last used ${esc(when(d.last_seen))} · passkey ${esc(when(d.passkey_at))}
+            <button type="button" class="btn btn-outline-danger btn-sm rounded-pill ms-1" data-revoke="${esc(d.id)}" aria-label="Remove ${esc(d.name)}">Remove</button>`}
+            ${d.audit.length ? `<details><summary>Recent actions</summary><ul class="mb-0">${d.audit.map(a => `<li>${esc(when(a.at))}: ${esc(a.action)} (${esc(a.status)})</li>`).join("")}</ul></details>` : ""}</li>`).join("")
+            || "<li>No phones paired.</li>";
+    }
+
+    function phones(body) {
+        return Alfred.fetchJSON(PHONES, body ? { method: "POST", body: JSON.stringify(body) } : undefined).then(data => { devices(data.devices); return data; });
+    }
+
+    function follow() {
+        phones({ action: "status", ticket }).then(state => {
+            const line = $("remoteAccessPairState");
+            show2("remoteAccessDecide", state.state === "ready");
+            if (state.state === "waiting") line.textContent = "Waiting for the phone…";
+            else if (state.state === "ready") line.textContent = `${state.name} shows the code ${state.code}. Approve only if your phone shows the same code.`;
+            if (state.state === "waiting" || state.state === "ready") pairTimer = setTimeout(follow, 2000);
+        }).catch(error => { $("remoteAccessPairState").textContent = error.message; show2("remoteAccessDecide", false); });
+    }
+    const show2 = (id, on) => $(id).classList.toggle("d-none", !on);
+
+    $("remoteAccessPair").addEventListener("click", () => {
+        clearTimeout(pairTimer);
+        phones({ action: "pair" }).then(data => {
+            ticket = data.ticket;
+            $("remoteAccessQr").innerHTML = data.qr;
+            show2("remoteAccessPairing", true);
+            follow();
+        }).catch(error => say(error.message, "danger"));
+    });
+    for (const [id, action, done] of [["remoteAccessApprove", "approve", "Approved. The phone is now paired."], ["remoteAccessReject", "reject", "Rejected."]]) {
+        $(id).addEventListener("click", () => {
+            clearTimeout(pairTimer);
+            phones({ action, ticket }).then(() => { show2("remoteAccessPairing", false); say(done, "success"); })
+                .catch(error => say(error.message, "danger"));
+        });
+    }
+    $("remoteAccessDevices").addEventListener("click", event => {
+        const id = event.target.closest("[data-revoke]")?.dataset.revoke;
+        if (id) phones({ action: "revoke", device: id }).then(() => say("Removed. That phone is blocked and wipes what it kept.", "success"))
+            .catch(error => say(error.message, "danger"));
+    });
+    phones().catch(() => {});
+
+    const FILES = "/api/settings/phone-files/";
+    const scanned = { clean: "scanned, clean", unscanned: "not scanned (Defender did not answer), so it was not read" };
+    function files(body) {
+        return Alfred.fetchJSON(FILES, body ? { method: "POST", body: JSON.stringify(body) } : undefined).then(data => {
+            $("remoteAccessFileList").innerHTML = data.files.map(f => `<li class="mb-2"><strong>${esc(f.name)}</strong> from ${esc(f.device || "a phone")}
+                · ${esc(when(f.at && new Date(f.at * 1000).toISOString()))} · ${esc(scanned[f.scan] || f.scan)}${f.state === "draft" ? " · draft to approve" : ""}${f.note ? ` · ${esc(f.note)}` : ""}
+                <a class="btn btn-outline-primary btn-sm rounded-pill ms-1" href="${FILES}?open=${encodeURIComponent(f.id)}" aria-label="Open ${esc(f.name)}">Open</a>
+                <button type="button" class="btn btn-outline-danger btn-sm rounded-pill ms-1" data-remove-file="${esc(f.id)}" aria-label="Remove ${esc(f.name)}">Remove</button></li>`).join("")
+                || "<li>No files from phones.</li>";
+        });
+    }
+    $("remoteAccessFileList").addEventListener("click", event => {
+        const id = event.target.closest("[data-remove-file]")?.dataset.removeFile;
+        if (id) files({ action: "remove", id }).then(() => say("Removed this copy.", "success")).catch(error => say(error.message, "danger"));
+    });
+    files().catch(() => {});
 
     function load() { Alfred.fetchJSON(URL).then(render).catch(error => say(error.message, "danger")); }
 
