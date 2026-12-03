@@ -30,6 +30,12 @@ class OllamaEmbeddings:
     cancellation = None
 
     def _request(self, method, path, payload=None, *, deadline=None, record=True):
+        from .ai_lane import turn  # AI speed S6: chat first, then alerts, then background
+        lane_deadline = deadline if deadline is not None else getattr(self.cancellation, 'deadline', None)
+        with turn(lane_deadline):
+            return self._send(method, path, payload, deadline=deadline, record=record)
+
+    def _send(self, method, path, payload=None, *, deadline=None, record=True):
         if self.cancellation is not None:
             self.cancellation.check()
             deadline = min(deadline if deadline is not None else self.cancellation.deadline, self.cancellation.deadline)

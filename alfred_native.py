@@ -193,6 +193,17 @@ def consume(data, instance, parent_pid):
     recovery = HUEY.storage.recover(HUEY.deserialize_task)
     write_json(runtime_directory(data) / "job-recovery.json", {"time": time.time(), **recovery})
 
+    from apps.ml_engine.services import ai_lane  # AI speed S6: jobs wait while the owner chats
+    alert_jobs = {"native_telegram_briefing", "native_travel_reminders"}
+
+    @HUEY.pre_execute()
+    def _lane_in(task):
+        ai_lane.begin_job(ai_lane.ALERTS if task.name.rsplit(".", 1)[-1] in alert_jobs else ai_lane.BACKGROUND)
+
+    @HUEY.post_execute()
+    def _lane_out(task, task_value, exc):
+        ai_lane.end_job()
+
     # A separate queue consumer with thread workers works on Windows.
     consumer = HUEY.create_consumer(workers=2, worker_type="thread", periodic=True)
     stop = runtime_directory(data) / f"worker-stop-{instance}"

@@ -4,14 +4,16 @@
 - Branch `work/assistant-extras-2026-12-02`, worktree `F:/ALFRED_DEV/assistant-extras-1202`, on `origin/master` `5cfb84d`;
   HEAD after `9cee4f4`. Separate from the completion-sprint worktree (`work/completion-sprint-2026-11-19`); the two are
   not merged with each other.
-- 13/28 accepted (23 assistant stories plus ALFRED Link LINK2-001..005, added 2026-12-03 from the owner-approved design
+- 13/35 accepted (23 assistant stories, ALFRED Link LINK2-001..005 and AI speed SPEED2-001..007, added 2026-12-03 from
+  owner-approved plans relayed by the audit session; the owner-approved design
   relayed by the audit session; LINK2-001 built 2026-12-03 after the owner's OK to download Go and tsnet v1.106.3): 001, 002, 004, 005, 006, 007, 010, 011, 012, 013, 015, 016, 017. PARTIAL (built, synthetic tests pass,
   a live part missing): 003, 008 (Piper download waits for the owner), 009, 014 (installed-app voice needs 008), 018
   (WhatsApp: no real Meta account; public webhook address is an owner decision), 019 and 021 (Gmail and Drive are
   restricted Google scopes: verification or the owner's acceptance of the unverified-app warning), 020 (Microsoft has no
   revoke call for personal accounts), 022 (Web Push: home-network HTTPS with a local certificate built 2026-12-03, not tried on a real phone), 023 (WhatsApp export
   import: Ollama on this PC is broken so summaries were scripted). LINK2-001 PARTIAL: built and tested with stand-ins; Funnel itself waits for the owner's
-  Tailscale sign-in (HTTPS and the Funnel attribute turned on in the Tailscale admin). LINK2-002..005 not built.
+  Tailscale sign-in (HTTPS and the Funnel attribute turned on in the Tailscale admin). LINK2-002..005 not built. SPEED2-001..007 PARTIAL: built
+  and tested with a fake Ollama; nothing measured on a real model because Ollama on this PC is not answering.
 - Owner decisions 2026-12-03 (relayed by the audit session): notifications are Telegram plus Web Push; WhatsApp is chat
   only within the free 1,000 a month and sends no template or push; WhatsApp chat-export import added; reading incoming
   WhatsApp through Android notification access belongs to the 3.0 mobile app. 022 and 023 are new rows (21 to 23).

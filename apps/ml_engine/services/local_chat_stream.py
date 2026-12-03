@@ -120,6 +120,11 @@ class LocalChatStream:
         return (json.dumps(event,ensure_ascii=False,allow_nan=False)+'\n').encode()
 
     def chat(self, body, *, deadline):
+        from .ai_lane import turn  # AI speed S6: a live chat goes first
+        with turn(deadline):
+            return self._chat(body, deadline=deadline)
+
+    def _chat(self, body, *, deadline):
         """Ollama NDJSON is bounded before any fragment can become a preview."""
         from .hybrid_intelligence import present_answer, FINANCIAL_LANGUAGE, CURRENCY_LANGUAGE
         self.check()

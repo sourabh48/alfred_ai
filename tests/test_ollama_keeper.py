@@ -56,3 +56,46 @@ class OllamaKeeperTests(SimpleTestCase):
             self.assertEqual(ollama_keeper.ensure_running(), "remote")
         probe.assert_not_called()
         self.start.assert_not_called()
+
+
+class SmartWarmTests(SimpleTestCase):
+    """AI speed S7: the chat model is loaded after the PC wakes and around the owner's usual start, with the 5-minute unload."""
+    def setUp(self):
+        from django.core.cache import cache
+        cache.delete("ollama-keeper:last-run")
+        self.addCleanup(cache.delete, "ollama-keeper:last-run")
+        self.warm_mock = self.enterContext(patch.object(ollama_keeper, "warm_chat_model"))
+
+    def at(self, hour, minute, day=4):
+        from datetime import datetime, timezone
+        return datetime(2027, 1, day, hour, minute, tzinfo=timezone.utc)
+
+    def test_after_the_pc_wakes_the_chat_model_is_warmed(self):
+        with patch("apps.ml_engine.services.ai_speed.usual_start_hour", return_value=None):
+            self.assertIsNone(ollama_keeper.smart_warm(self.at(10, 0)))  # first run: nothing to compare
+            self.assertIsNone(ollama_keeper.smart_warm(self.at(10, 2)))
+            self.assertEqual(ollama_keeper.smart_warm(self.at(11, 30)), "woke")  # 88 minutes without a run
+        self.warm_mock.assert_called_once()
+
+    def test_around_the_usual_start_hour_only(self):
+        from django.core.cache import cache
+        with patch("apps.ml_engine.services.ai_speed.usual_start_hour", return_value=8):
+            found = {}
+            for h, m in ((7, 50), (7, 52), (7, 56), (8, 10), (8, 12), (8, 16)):
+                cache.delete("ollama-keeper:last-run")  # each run on its own: not a wake-up
+                found[(h, m)] = ollama_keeper.smart_warm(self.at(h, m))
+        self.assertEqual(found, {(7, 50): None, (7, 52): None, (7, 56): "usual_start", (8, 10): "usual_start",
+                                 (8, 12): "usual_start", (8, 16): None})
+        with patch("apps.ml_engine.services.ai_speed.usual_start_hour", return_value=0):
+            cache.delete("ollama-keeper:last-run")
+            self.assertEqual(ollama_keeper.smart_warm(self.at(23, 57)), "usual_start")  # across midnight
+
+
+
+class WarmChatModelTests(SimpleTestCase):
+    @override_settings(ALFRED_MEMORY_OLLAMA_MODEL="qwen3.5:4b")
+    def test_warming_loads_the_main_model_with_the_five_minute_unload_and_no_prompt(self):
+        with patch("apps.ml_engine.services.local_embeddings.OllamaEmbeddings._request") as ollama:
+            ollama_keeper.warm_chat_model()
+        self.assertEqual(ollama.call_args.args[:2], ("POST", "/api/generate"))
+        self.assertEqual(ollama.call_args.args[2], {"model": "qwen3.5:4b", "keep_alive": "5m", "stream": False})

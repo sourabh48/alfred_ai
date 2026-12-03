@@ -94,3 +94,38 @@ def warm_reading_model():
     for model in models:
         client._request("POST", "/api/generate", {"model": model, "keep_alive": WARM_FOR, "stream": False}, deadline=deadline)
     return "warm" if models else "not_installed"
+
+
+WOKE_GAP = 600  # seconds between keeper runs that mean the PC slept
+WINDOW = (-5, 15)  # minutes around the owner's usual start when the chat model is kept loaded
+
+
+def warm_chat_model():
+    """Load the main chat model with Ollama's usual 5-minute idle unload (owner decision 2026-11-05), so the next
+    question does not wait for a cold load. A load call carries no prompt."""
+    from apps.ml_engine.services.local_embeddings import KEEP_ALIVE, OllamaEmbeddings
+    OllamaEmbeddings()._request("POST", "/api/generate", {"model": settings.ALFRED_MEMORY_OLLAMA_MODEL, "keep_alive": KEEP_ALIVE,
+                                                         "stream": False}, deadline=time.monotonic() + 90)
+
+
+def smart_warm(now=None):
+    """AI speed S7: warm the chat model after the PC wakes and around the hour the owner usually starts (learned from
+    the speed ledger). Returns why it warmed, or None."""
+    from django.core.cache import cache
+    from django.utils import timezone
+    from apps.ml_engine.services.ai_speed import usual_start_hour
+    now = now or timezone.localtime()
+    last = cache.get("ollama-keeper:last-run")
+    cache.set("ollama-keeper:last-run", now.timestamp(), timeout=7 * 86400)
+    reason = None
+    if isinstance(last, (int, float)) and now.timestamp() - last > WOKE_GAP:
+        reason = "woke"
+    hour = usual_start_hour()
+    if reason is None and hour is not None:
+        minutes = (now.hour - hour) * 60 + now.minute
+        minutes = minutes - 1440 if minutes > 720 else minutes + 1440 if minutes < -720 else minutes
+        if WINDOW[0] <= minutes <= WINDOW[1]:
+            reason = "usual_start"
+    if reason:
+        warm_chat_model()
+    return reason

@@ -219,6 +219,8 @@
  "tests.test_local_tls": 10.0,
  "tests.test_alfred_link": 20.0,
  "tests.test_ai_speed": 10.0,
+ "tests.test_ai_lane": 8.0,
+ "tests.test_decide": 2.0,
  "tests.test_google_library": 4.0,
  "tests.test_mailbox": 8.0,
  "tests.test_whatsapp_bot": 6.0,

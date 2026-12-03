@@ -31,7 +31,14 @@ def native_telegram_briefing():
     # Each person's own hour in this PC's zone; the push itself checks the hour and sends at most once a day.
     from alfred_ai.services import web_push
     from alfred_ai.services.telegram_bot import push_due
-    return push_due() + web_push.push_due()  # Telegram and Web Push; WhatsApp is chat only (owner decision 2026-12-03)
+    sent = push_due() + web_push.push_due()  # Telegram and Web Push; WhatsApp is chat only (owner decision 2026-12-03)
+    if sent:  # AI speed S7: the owner often asks something right after reading the briefing
+        from alfred_ai.services.ollama_keeper import warm_chat_model
+        try:
+            warm_chat_model()
+        except Exception as exc:
+            logger.info("Chat model not warmed after the briefing: %s", type(exc).__name__)
+    return sent
 
 
 @db_periodic_task(crontab(minute="*/15"))
@@ -60,10 +67,11 @@ def native_ollama_keeper():
     if state == "started":
         logger.warning("Local Ollama was not answering; started it again.")
     elif state == "running":
+        from alfred_ai.services.ollama_keeper import smart_warm
         try:
-            return state, warm_reading_model()
+            return state, warm_reading_model(), smart_warm()
         except Exception as exc:  # a busy or slow Ollama is retried two minutes later
-            logger.info("Travel reading model not warmed: %s", type(exc).__name__)
+            logger.info("Local models not warmed: %s", type(exc).__name__)
     return state
 
 
