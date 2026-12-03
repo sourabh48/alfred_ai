@@ -49,6 +49,8 @@
             <textarea id="appChatQuestion" rows="2" maxlength="1000" required></textarea>
             <label><input type="checkbox" id="appChatPrivate"> Private chat: not saved and nothing learned from it</label>
             <button type="submit" id="appChatSend">Ask</button>
+            <input type="file" id="appChatPhoto" class="visually-hidden" accept="image/*" capture="environment">
+            <label for="appChatPhoto" class="button secondary" id="appChatSnap">Snap a receipt</label>
         </form>
         <p id="appChatStatus" role="status" aria-live="polite"></p>
     </section>
@@ -216,6 +218,25 @@
         change.addEventListener("click", () => finish({ cancel: true, proposal_id: proposal.proposal_id }, true));
         item.append(yes, " ", change, " ", no);
     }
+    // APP2-003: the receipt is redrawn at most 1600 px (which also drops its location data) and read by the PC's own AI.
+    document.getElementById("appChatPhoto").addEventListener("change", async event => {
+        const photo = event.target.files[0];
+        event.target.value = "";
+        if (!photo) return;
+        say("you", "Photo of a receipt");
+        chatStatus.textContent = "Your PC is reading the receipt…";
+        try {
+            const bitmap = await createImageBitmap(photo), scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
+            const canvas = Object.assign(document.createElement("canvas"), { width: Math.round(bitmap.width * scale), height: Math.round(bitmap.height * scale) });
+            canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+            const small = await new Promise(done => canvas.toBlob(done, "image/jpeg", 0.85));
+            const reply = await AlfredLink.call("/api/m/chat/receipt/", small);
+            propose(reply.proposal, "");
+            chatStatus.textContent = "";
+        } catch (error) {
+            chatStatus.textContent = unreachable(error);
+        }
+    });
     document.getElementById("appChatForm").addEventListener("submit", async event => {
         event.preventDefault();
         const query = chatQuestion.value.trim();
@@ -309,10 +330,11 @@
             history.replaceState(null, "", location.pathname + location.search);
         }
         const go = asked ? "ask" : new URLSearchParams(location.search).get("go");  // APP2-008 home-screen shortcuts
-        const target = { ask: "appChat", today: "appBriefing" }[go];
+        const target = { ask: "appChat", snap: "appChat", today: "appBriefing" }[go];
         if (target && !document.getElementById(target).hidden) {
             document.getElementById(target).scrollIntoView({ block: "start" });
-            if (target === "appChat") chatQuestion.focus();
+            if (go === "snap") document.getElementById("appChatSnap").focus();  // the camera opens only on a tap
+            else if (target === "appChat") chatQuestion.focus();
         }
     }
     addEventListener("hashchange", fromLink);

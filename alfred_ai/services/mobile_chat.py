@@ -84,6 +84,22 @@ def ask(user, device, data, still_signed_in):
     return reply
 
 
+def receipt(user, device, photo: bytes):
+    """APP2-003: "Snap a receipt" in the phone chat. The photo (redrawn smaller on the phone, which also drops its location
+    data) is read by this PC's own vision model and becomes a spend card; nothing is kept, and the spend needs a fresh
+    passkey to confirm."""
+    from apps.ml_engine.services.assistant_actions import ActionError, prepare_receipt
+    from apps.ml_engine.services.image_questions import ImageQuestionError
+    from apps.ml_engine.services.local_embeddings import EmbeddingUnavailable
+    _limit(device)
+    try:
+        return {"proposal": {**prepare_receipt(user, photo, timezone.localdate()), "needs_passkey": True}}
+    except (ActionError, ImageQuestionError) as exc:
+        raise MobileError(str(exc), 400) from None
+    except EmbeddingUnavailable as exc:
+        raise MobileError(str(exc) if "image" in str(exc) or "photo" in str(exc) else "ALFRED on your PC could not read it just now.", 503) from None
+
+
 def confirm(user, device, data):
     """Apply one action the person tapped Confirm on; savings goals need a fresh passkey (checked by the caller)."""
     from apps.ml_engine.services.assistant_actions import ActionError, cancel, confirm as apply

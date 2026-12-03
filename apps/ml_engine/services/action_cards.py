@@ -68,6 +68,48 @@ def propose(user, text: str, today: date):
     return None
 
 
+RECEIPT_REVIEW = 0.75  # below this the card asks the owner to check every value against the photo
+
+
+def receipt(user, reading: dict, today: date) -> dict:
+    """APP2-003: a spend card from a photo's reading. Confidence is how much was read cleanly (shop, total, date) and the
+    model's own legibility rating; it is not a measured accuracy. Unread values never become zero."""
+    import re as _re
+    total = _re.sub(r"[^\d.]", "", reading.get("total", "").replace(",", ""))
+    try:
+        amount = Decimal(total).quantize(Decimal("0.01")) if total.count(".") <= 1 and total.strip(".") else None
+    except InvalidOperation:
+        amount = None
+    if amount is None or not Decimal("0") < amount < LIMIT:
+        raise CardError("ALFRED could not read a total on this photo. Type it instead, like add 250 lunch.")
+    try:
+        day = date.fromisoformat(reading.get("date", ""))
+    except ValueError:
+        day = None
+    if day and not today - timedelta(days=366) <= day <= today:
+        day = None  # a date in the future or over a year old is more likely misread than real
+    merchant = " ".join(reading.get("merchant", "").split())[:80]
+    printed = reading.get("currency", "").strip().upper()
+    currency = _home(user)
+    if printed in ("₹", "RS", "RS.", "INR"):
+        printed = "INR"
+    if printed and printed != (currency or "INR"):
+        raise CardError(f"This photo is in {printed[:8]}. Add spends in other currencies on Expenses.")
+    score = (bool(merchant) + 1 + bool(day)) / 3 * {"high": 1.0, "medium": 0.8, "low": 0.5}.get(reading.get("legible"), 0.5)
+    from apps.expenses.services.statement_import import classify_transaction_text
+    what = merchant or "Receipt"
+    category = classify_transaction_text(what, "debit")["category"] or "other"
+    day = day or today
+    fields = {"amount": str(amount), "description": what, "category": category, "date": day.isoformat(), "currency": currency,
+              "merchant": merchant}
+    check = (f"Low confidence ({score:.2f}): check the amount, date and shop against the photo before you confirm."
+             if score < RECEIPT_REVIEW else f"Confidence {score:.2f}. Check the figures against the photo.")
+    return {"action": "add_expense", "fields": fields, "confidence": round(score, 2), "needs_review": score < RECEIPT_REVIEW,
+            "summary": f"Add a spend of {money_text(amount, currency)} at \"{what}\" on {day:%d %b %Y}, category {category}. "
+                       f"Read from your photo by this PC's own AI ({reading.get('model', 'local model')}). {check}",
+            "depends_on": ["Your check of these values against the photo"]}
+
+
 def _recruiter_job(user, company):
     from apps.career.models import CareerJobAnalysis
     jobs = [job for job in CareerJobAnalysis.objects.filter(user=user).order_by("-updated_at", "-id")[:200]
@@ -103,7 +145,7 @@ def apply(user, action: str, fields: dict) -> dict:
             raise CardError("The card's values are not valid. Make a new request.") from None
         expense = Expense.objects.create(user=user, amount=amount, currency=fields.get("currency"), direction="debit",
                                          classification="expense", category=fields["category"], description=fields["description"],
-                                         transaction_date=day, source="manual")
+                                         merchant=str(fields.get("merchant") or "")[:255], transaction_date=day, source="manual")
         return {"message": f"Added {money_text(amount, fields.get('currency'))} for \"{fields['description']}\". Open Expenses to change it.",
                 "url": "/expenses/", "link_text": "Open Expenses", "expense_id": expense.pk}
     if action == "plan_weekend":

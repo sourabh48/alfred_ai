@@ -20,6 +20,31 @@ class ImageParser(BaseParser):
         return stream.read(image_questions.MAX_BYTES + 1)
 
 
+def _photo_failure(error):
+    return Response({"detail": str(error) if "image" in str(error) or "photo" in str(error)
+                     else "The local AI on this PC is not answering. Nothing was sent anywhere else."}, status=503)
+
+
+@method_decorator(never_cache, name="dispatch")
+class ReceiptCardAPI(APIView):
+    """APP2-003: a photo of a receipt or bill becomes a spend card (nothing saved until Confirm)."""
+    permission_classes = [IsAuthenticated]
+    parser_classes = [ImageParser]
+
+    def post(self, request):
+        from ..services.assistant_actions import ActionError, prepare_receipt
+        if int(request.META.get("CONTENT_LENGTH") or 0) > image_questions.MAX_BYTES:
+            return Response({"detail": "Photos are limited to 8 MB."}, status=413)
+        try:
+            return Response({"proposal": prepare_receipt(request.user, request.data if isinstance(request.data, bytes) else b"")})
+        except image_questions.ImageQuestionError as error:
+            return Response({"detail": str(error)}, status=413 if "8 MB" in str(error) else 400)
+        except ActionError as error:
+            return Response({"detail": str(error)}, status=400)
+        except EmbeddingUnavailable as error:
+            return _photo_failure(error)
+
+
 @method_decorator(never_cache, name="dispatch")
 class ImageQuestionAPI(APIView):
     permission_classes = [IsAuthenticated]
@@ -38,8 +63,7 @@ class ImageQuestionAPI(APIView):
         except image_questions.ImageQuestionError as error:
             return Response({"detail": str(error)}, status=413 if "8 MB" in str(error) else 400)
         except EmbeddingUnavailable as error:
-            return Response({"detail": str(error) if "image" in str(error) or "photo" in str(error)
-                             else "The local AI on this PC is not answering. Nothing was sent anywhere else."}, status=503)
+            return _photo_failure(error)
 
 
 @method_decorator(never_cache, name="dispatch")

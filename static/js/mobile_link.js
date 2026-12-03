@@ -202,9 +202,9 @@
 
     async function call(url, body) {
         if (!access || Date.now() > accessUntil) await signIn();
-        const headers = { Authorization: `Bearer ${access}` };
-        if (body) headers["Content-Type"] = "application/json";
-        const response = await fetch(url, { method: body ? "POST" : "GET", headers, body: body && JSON.stringify(body),
+        const headers = { Authorization: `Bearer ${access}` }, raw = body instanceof Blob;  // APP2-003: a photo goes as-is
+        if (body) headers["Content-Type"] = raw ? body.type || "application/octet-stream" : "application/json";
+        const response = await fetch(url, { method: body ? "POST" : "GET", headers, body: body && (raw ? body : JSON.stringify(body)),
                                              credentials: "omit", cache: "no-store" });
         const data = await response.json().catch(() => ({}));
         if (data.revoked) await wipe();

@@ -329,7 +329,7 @@ class MobileHomeTests(PhoneCase):
             self.assertEqual(self.edge("GET", icon["src"])["Content-Type"], "image/png")
         self.assertIn('rel="manifest"', self.edge("GET", "/m/").content.decode())
         self.assertEqual(manifest.json()["share_target"]["action"], "/m/share/")
-        self.assertEqual([(i["short_name"], i["url"]) for i in manifest.json()["shortcuts"]], [("Ask", "/m/?go=ask"), ("Today", "/m/?go=today")])
+        self.assertEqual([(i["short_name"], i["url"]) for i in manifest.json()["shortcuts"]], [("Ask", "/m/?go=ask"), ("Snap", "/m/?go=snap"), ("Today", "/m/?go=today")])
         self.assertEqual({k: v for k, v in manifest.json()["share_target"]["params"].items() if k != "files"}, {"title": "title", "text": "text", "url": "url"})
         worker = self.edge("GET", "/m/assets/sw.js")
         self.assertEqual((worker["Service-Worker-Allowed"], worker["Content-Type"]), ("/m/", "text/javascript; charset=utf-8"))

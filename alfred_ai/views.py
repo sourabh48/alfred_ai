@@ -1623,6 +1623,18 @@ def mobile_chat_api_view(request):
     return response
 
 
+@csrf_exempt  # bearer token only
+@require_http_methods(["POST"])
+def mobile_receipt_api_view(request):
+    """APP2-003: a receipt photo from the phone chat becomes a spend card on the PC."""
+    from apps.ml_engine.services.image_questions import MAX_BYTES
+    from .services import mobile_chat
+    # Read as a stream after the token checks out: the 256 KB form limit is for forms.
+    response = _phone_signed_in(request, "receipt photo", lambda user, device: mobile_chat.receipt(user, device, request.read(MAX_BYTES + 1)))
+    response["Cache-Control"] = "no-store"
+    return response
+
+
 @csrf_exempt  # bearer token; money (a savings goal or an added spend) also needs a passkey in the last 5 minutes
 @require_http_methods(["POST"])
 def mobile_chat_confirm_api_view(request):

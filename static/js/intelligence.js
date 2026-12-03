@@ -587,6 +587,10 @@ document.addEventListener("DOMContentLoaded", () => {
         reviewButton.hidden = historical || Boolean(result.narrative_withheld) || result.provider === "local_evidence";
         while (answers.children.length > 20) answers.firstElementChild.remove();  // sources stay collapsed (owner 2026-11-26)
     }
+    document.addEventListener("alfred:proposal", event => {  // APP2-003: a receipt photo's spend card
+        renderActionProposal(event.detail.text, {proposal: event.detail.proposal});
+        answers.lastElementChild?.scrollIntoView({block: "nearest"});
+    });
     function renderActionProposal(text, result) {
         // AI-17: a proposed change is shown with its exact values; only Confirm saves it.
         const row = document.createElement("article"); row.dataset.actionProposal = "true";

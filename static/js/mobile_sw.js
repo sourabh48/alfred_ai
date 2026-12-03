@@ -31,7 +31,7 @@ self.addEventListener("notificationclick", event => {
     // question filled in when the push carries one).
     event.notification.close();
     const home = new URL("/m/", self.location.origin).href, wanted = event.notification.data?.url || "";
-    const url = /^\/m\/(\?go=(ask|today))?(#ask=.*)?$/.test(wanted) ? new URL(wanted, self.location.origin).href : home;
+    const url = /^\/m\/(\?go=(ask|snap|today))?(#ask=.*)?$/.test(wanted) ? new URL(wanted, self.location.origin).href : home;
     event.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(windows => {
         const open = windows.find(client => client.url.startsWith(home));
         return open ? (url === home ? open.focus() : open.navigate(url).then(client => client && client.focus())) : self.clients.openWindow(url);

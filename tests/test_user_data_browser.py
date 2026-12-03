@@ -2177,6 +2177,19 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         spend = Expense.objects.filter(user=owner).latest('id')
         self.assertEqual((Expense.objects.filter(user=owner).count(), spend.amount, spend.description), (before + 1, Decimal('260.00'), 'lunch'))
         local.reason.assert_not_called()
+        # APP2-003: a synthetic receipt photo becomes a spend card read by a stand-in local vision model; nothing saved yet.
+        from apps.ml_engine.services.local_embeddings import OllamaEmbeddings
+        from tests.test_image_questions import photo
+        from tests.test_receipt_cards import READING, ReceiptOllama
+        receipt = root / 'synthetic-receipt.jpg'; receipt.write_bytes(photo('JPEG'))
+        self.enterContext(patch.object(OllamaEmbeddings, '_request', side_effect=ReceiptOllama(READING)))
+        self.memory_click('#imageQuestion summary')
+        self.browser.find_element(self.By.ID, 'imageQuestionFile').send_keys(str(receipt))
+        self.memory_click('#imageReceiptCard')
+        self.wait.until(lambda _: 'Synthetic Cafe' in self.text('intelligenceAnswers'))
+        self.assertIn('₹1,240.50', self.browser.find_element(self.By.CSS_SELECTOR, card).text)
+        self.assertIn('Nothing is saved until you press Confirm', self.text('imageQuestionStatus'))
+        self.assertEqual(Expense.objects.filter(user=owner).count(), before + 1)
 
     def test_assistant_action_stale_review_and_lost_response_retry_keyboard_accessibility(self):
         from decimal import Decimal
@@ -8794,6 +8807,22 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         from apps.mobility.models import TravelPlan
         self.assertFalse(TravelPlan.objects.filter(user=owner, title='Weekend in Coorg').exists())
         question.clear()
+        # APP2-003: Snap a receipt; the phone redraws the photo smaller, the PC's stand-in vision model reads it, money needs a passkey.
+        from apps.ml_engine.services.local_embeddings import OllamaEmbeddings
+        from tests.test_image_questions import photo
+        from tests.test_receipt_cards import READING, ReceiptOllama
+        receipt = Path(folder) / 'synthetic-receipt.jpg'; receipt.write_bytes(photo('JPEG', (600, 900)))
+        reader = ReceiptOllama(READING)
+        with patch.object(OllamaEmbeddings, '_request', side_effect=reader):
+            self.browser.find_element('id', 'appChatPhoto').send_keys(str(receipt))
+            self.wait.until(lambda _: 'Synthetic Cafe' in self.text('appChatLog'))
+        sent = [payload for path, payload in reader.calls if path == '/api/chat'][0]['messages'][1]['images'][0]
+        import base64, io
+        from PIL import Image
+        self.assertEqual(Image.open(io.BytesIO(base64.b64decode(sent))).format, 'JPEG')  # redrawn on the phone
+        self.assertTrue(self.browser.find_elements('xpath', "//ol[@id='appChatLog']//button[normalize-space()='Confirm with my passkey']"))
+        self.browser.find_element('xpath', "(//ol[@id='appChatLog']//button[normalize-space()='Cancel'])[last()]").click()
+        self.wait.until(lambda _: 'Cancelled. Nothing was saved.' in self.text('appChatLog'))
         self.memory_click('#appMemoryShow')  # APP2-006: what ALFRED remembers and the pause switch
         self.wait.until(lambda _: 'No saved memories yet.' in self.text('appMemoryList'))
         self.memory_click('#appLearningPaused')

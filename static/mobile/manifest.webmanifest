@@ -59,6 +59,18 @@
       ]
     },
     {
+      "name": "Snap a receipt",
+      "short_name": "Snap",
+      "url": "/m/?go=snap",
+      "icons": [
+        {
+          "src": "/m/assets/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
       "name": "Today",
       "short_name": "Today",
       "url": "/m/?go=today",

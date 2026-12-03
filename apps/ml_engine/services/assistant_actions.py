@@ -174,8 +174,9 @@ def _serializer(user, action, fields):
 
 
 @transaction.atomic
-def prepare(user, text, today=None):
-    proposal = propose(user, text, today)
+def prepare(user, text, today=None, proposal=None):
+    """Register a proposal for confirmation: from the text, or a card built elsewhere (APP2-003's photo reading)."""
+    proposal = proposal or propose(user, text, today)
     if proposal is None:
         return None
     serializer = _serializer(user, proposal["action"], proposal["fields"]) if proposal["action"] in GOAL_ACTIONS else None
@@ -191,6 +192,17 @@ def prepare(user, text, today=None):
         payload=dict(proposal_id=identity, action=proposal["action"], state="pending", expires_at=expires.isoformat(),
                      revision=proposal.get("revision"), binding=_digest([user.pk, identity, proposal["action"], proposal["fields"]])))
     return {**proposal, "proposal_id": identity, "expires_at": expires.isoformat()}
+
+
+def prepare_receipt(user, data: bytes, today=None):
+    """APP2-003: a photo of a receipt or bill becomes a spend card; the reading stays on this PC and nothing is stored."""
+    from .action_cards import CardError, receipt
+    from .image_questions import read_receipt
+    today = today or timezone.localdate()
+    try:
+        return prepare(user, None, today, proposal=receipt(user, read_receipt(user, data), today))
+    except CardError as error:
+        raise ActionError(str(error)) from None
 
 
 def _records(user):
