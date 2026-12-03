@@ -197,7 +197,8 @@ class LocalStreamAPITests(TransactionTestCase):
     def events(self,response):
         self.assertEqual(response.status_code,200)
         self.assertIn('no-store',response['Cache-Control']); self.assertEqual(response['Content-Type'],'application/x-ndjson')
-        with closing(response): return [json.loads(line) for line in response.streaming_content]
+        # a heartbeat goes out every 0.2 s while the answer is worked out; how many depends on machine load (full run 2026-12-04)
+        with closing(response): return [event for line in response.streaming_content if (event:=json.loads(line))['type']!='heartbeat']
 
     def test_progress_precedes_validated_final_and_retains_no_history_or_facts(self):
         result = self.events(self.post())

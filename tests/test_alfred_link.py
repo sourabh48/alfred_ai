@@ -96,7 +96,8 @@ class LifecycleTests(TestCase):
         self.addCleanup(folder.cleanup)
         script = Path(folder.name) / "stand_in.py"
         script.write_text(STAND_IN, encoding="utf-8")
-        environment = patch.dict(os.environ, {"ALFRED_DATA_DIR": folder.name, "ALFRED_LINK_COMMAND": json.dumps([sys.executable, "-I", str(script)])})
+        environment = patch.dict(os.environ, {"ALFRED_DATA_DIR": folder.name, "ALFRED_LINK_COMMAND": json.dumps([getattr(sys, "_base_executable", sys.executable), "-I", str(script)])})
+        # the real interpreter: a Windows venv python.exe is a launcher whose child survives a kill and keeps the log open
         environment.start()
         self.addCleanup(environment.stop)
         self.addCleanup(alfred_link.stop)
