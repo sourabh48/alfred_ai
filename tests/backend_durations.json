@@ -216,6 +216,7 @@
  "tests.test_image_questions": 2.0,
  "tests.test_whatsapp_import": 5.0,
  "tests.test_web_push": 5.0,
+ "tests.test_local_tls": 10.0,
  "tests.test_google_library": 4.0,
  "tests.test_mailbox": 8.0,
  "tests.test_whatsapp_bot": 6.0,

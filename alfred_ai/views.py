@@ -15,7 +15,7 @@ from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ObjectDoesNotExist, PermissionDenied
 from django.core.cache import cache
 from django.db import connection, models
-from django.http import HttpResponse, JsonResponse
+from django.http import Http404, HttpResponse, JsonResponse
 from django.core.serializers.json import DjangoJSONEncoder
 from django.urls import reverse
 from django.views.decorators.csrf import csrf_exempt
@@ -549,8 +549,12 @@ def _phone_open_context(request) -> dict:
     if not address:
         return {"phone_lan_off": True}
     link = f"http://{address}:{port}/phone/"
+    from .services import local_tls
+    https_port, root = local_tls.running_port(), local_tls.root_certificate()
+    https = {"phone_https": f"https://{address}:{https_port}/", "phone_cert_link": f"{request.scheme}://{address}:{port}/lan-certificate.crt",
+             "phone_cert_fingerprint": local_tls.fingerprint(root)} if https_port and root else {}
     return {"phone_link": link, "phone_name": f"http://{socket.gethostname().lower()}.local:{port}/phone/",
-            "phone_qr": qr.svg(link, label="QR code that opens ALFRED's phone sign-in")}
+            "phone_qr": qr.svg(link, label="QR code that opens ALFRED's phone sign-in"), **https}
 
 
 @login_required
@@ -1416,9 +1420,22 @@ def web_push_api_view(request):
 
 
 @require_http_methods(["GET"])
+def lan_certificate_view(request):
+    """ALFRED's home-network root certificate for a phone to install (public by nature; home network only)."""
+    from .services import local_tls
+    root = local_tls.root_certificate() if getattr(settings, "ALFRED_LAN_ACCESS", False) else None
+    if root is None:
+        raise Http404("Home-network HTTPS is off.")
+    response = HttpResponse(root, content_type="application/x-x509-ca-cert")
+    response["Content-Disposition"] = 'attachment; filename="ALFRED-home-network.crt"'
+    response["Cache-Control"] = "no-store"
+    return response
+
+
+@require_http_methods(["GET"])
 def service_worker_view(request):
     """The service worker served from the site root, so it covers every page (push, notification clicks)."""
-    response = HttpResponse((settings.BASE_DIR / "static" / "service-worker.js").read_bytes(), content_type="text/javascript")
+    response = HttpResponse((getattr(settings, "ASSET_DIR", settings.BASE_DIR) / "static" / "service-worker.js").read_bytes(), content_type="text/javascript")
     response["Service-Worker-Allowed"] = "/"
     response["Cache-Control"] = "no-cache"
     return response

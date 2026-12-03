@@ -8,7 +8,7 @@
   a live part missing): 003, 008 (Piper download waits for the owner), 009, 014 (installed-app voice needs 008), 018
   (WhatsApp: no real Meta account; public webhook address is an owner decision), 019 and 021 (Gmail and Drive are
   restricted Google scopes: verification or the owner's acceptance of the unverified-app warning), 020 (Microsoft has no
-  revoke call for personal accounts), 022 (Web Push: phones need an HTTPS address they trust), 023 (WhatsApp export
+  revoke call for personal accounts), 022 (Web Push: home-network HTTPS with a local certificate built 2026-12-03, not tried on a real phone), 023 (WhatsApp export
   import: turning items into records not built; Ollama on this PC is broken so summaries were scripted).
 - Owner decisions 2026-12-03 (relayed by the audit session): notifications are Telegram plus Web Push; WhatsApp is chat
   only within the free 1,000 a month and sends no template or push; WhatsApp chat-export import added; reading incoming
@@ -17,7 +17,10 @@
   3,576 tests) at `9cee4f4`: 2 failures, both from this work (two row buttons without a name saying which item; Web Push
   accepting text/html replies); fixed in the next commit and their suites (37 tests) and the two Chrome tests rerun PASS.
   Not run: the whole Chrome suite.
-- Open owner decisions: HTTPS for phones (local certificate, tunnel, or phones later), Google verification, WhatsApp
+- 2026-12-03, owner chose a local certificate for phones: `alfred_ai/services/local_tls.py` serves HTTPS on 8443 when
+  home Wi-Fi access is on (own name-constrained root, encrypted keys, auto-renewed server certificate); Settings shows the
+  download, phone steps and fingerprint. Also fixed: the service worker was read from the data folder in the installed app.
+- Open owner decisions: Google verification, WhatsApp
   webhook address, Piper download, Ollama repair, the push and merge of this branch and the completion sprint.
 
 ## 2.0 completion stories — 2026-12-02 (owner "continue and finish off whats left") — local, not pushed

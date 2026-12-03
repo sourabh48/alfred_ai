@@ -226,7 +226,7 @@ def serve(data, port):
     os.environ["ALFRED_NATIVE_INSTANCE"] = instance
     state = {"instance": instance, "pid": os.getpid(), "status": "starting", "port": port}
     write_json(runtime / "runtime.json", state)
-    child = server = tray = None
+    child = server = tray = https = None
     configured = False
     try:
         configure(data)
@@ -271,6 +271,13 @@ def serve(data, port):
             state["lan_urls"] = [f"http://{address}:{state['port']}/" for address in lan_addresses()]
             write_json(runtime / "runtime.json", state)
             print("On your home Wi-Fi: " + (", ".join(state["lan_urls"]) or "no private network address found"), flush=True)
+            from alfred_ai.services import local_tls
+            https = local_tls.start(application)  # phones need HTTPS for notifications and app install
+            if https is not None:
+                state["https_port"] = local_tls.running_port()
+                state["lan_urls"] += [f"https://{address}:{state['https_port']}/" for address in lan_addresses()]
+                write_json(runtime / "runtime.json", state)
+                print(f"Phones (HTTPS, after installing ALFRED's certificate from Settings): port {state['https_port']}", flush=True)
         from alfred_tray import start_tray
         tray = start_tray(
             data, state, ASSETS,
@@ -295,6 +302,9 @@ def serve(data, port):
         write_json(runtime / "runtime.json", state)
         if tray is not None:
             tray.mark_stopping()
+        if https is not None:
+            https.shutdown()
+            https.server_close()
         if server is not None:
             server.close()
             server.task_dispatcher.shutdown(timeout=30)
