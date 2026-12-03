@@ -3,8 +3,9 @@
 ## APP2 phone stories on `work/app2-2026-12-03` — 2026-12-03
 
 COMMITTED_PUSHED 2026-12-04 with the owner's OK ("Yes, push"): fast-forwards master `d93f0cb..cfc5a1b` (14 commits,
-no migrations, base rechecked equal to `origin/master` before the push; containment confirmed). CI_PENDING on
-`cfc5a1b`. Worktree `F:/ALFRED_DEV/whatsapp-descope-1203`, branch `work/app2-2026-12-03` (kept), for APP2-001..015. Full serial BACKEND run
+no migrations, base rechecked equal to `origin/master` before the push; containment confirmed). CI_PASSED on
+`cfc5a1b`: Browser Regression run 47175401200, all 11 jobs, and Pages build green. The owner's checkout
+fast-forwarded to `cfc5a1b` with `materialized_cache.py` kept and the app restarted (no migrations), `/health/` ok. Worktree `F:/ALFRED_DEV/whatsapp-descope-1203`, branch `work/app2-2026-12-03` (kept), for APP2-001..015. Full serial BACKEND run
 (3695 tests, 15 skipped): 1 failure and 1 error, both bookkeeping (stale EXECUTION_QUEUE view; two new Chrome tests
 without duration entries), fixed and their tests green (24 tests). New Chrome tests run singly at 390 px in both
 themes with axe and contrast; the full Chrome suite was not run locally. Every APP2 row stays UNACCEPTED or PARTIAL:

@@ -1,5 +1,25 @@
 # ALFRED execution state
 
+## Finish 2.0 pass — 2026-12-04 (owner: finish the 15 partial, 9 unaccepted and 1 missing; then UI2/FIN2 and the assistant stories together)
+
+- Branch `work/finish-2-0-2026-12-04` (same worktree, from `e975480`, master `cfc5a1b` + the push record), local, not pushed:
+  `39f7b7c` AI-12 bike service in the assistant and APP2-006 PC pause switch; `e0e5f6e` ASSIST2-023 Add as a spend;
+  `45a0aa1` LINK2-003 standing rule with log and undo; ledger commits `7533da0`, `b24405b`.
+- Owner's app: CI passed on `cfc5a1b` (run 47175401200, 11 jobs); the owner's checkout fast-forwarded to `cfc5a1b` with
+  `materialized_cache.py` kept, restarted (`--data-dir F:/ALFRED/restored-runtime`, no migrations), `/health/` ok.
+- Ledger: UI2/FIN2 12/12 (FIN2-001..003 ACCEPTED on the owner's migration review); assistant stories 16/51 (ASSIST2-009,
+  SPEED2-003, SPEED2-004 ACCEPTED on real measurements); originals 115 verified, AI-12 now built-not-accepted.
+- Real measurements on this PC's engine (synthetic, isolated, outside hosts blocked): a num_ctx change reloads (188-222 s);
+  an unchanged system text reads 26x faster; log-probabilities returned; 4b scored 29/50 on ASSIST2-009's set; 9b too slow
+  as the quick model; real WhatsApp summary correct. The owner's main model qwen3.5:35b-a3b (owner's local.env) needs about
+  20 GB on the 12 GB card: 95-120 s loads, part on the processor, and it swaps with the 9b quick model every few minutes.
+- Needs the owner (not built here): DOC-07 scans past about 5 pages are refused by the 64 MB expanded-bytes upload limit
+  (JPEG pages count decoded), and OCR runs about 7 s a page against a 90 s parser limit, so longer scans need the owner's OK
+  to relax an upload safety limit and move OCR to the background; Tailscale sign-in for every phone story; a main-model
+  choice (Settings > AI speed); real-record checks for FIN-07/16, LOAN-08, INV-02, AI-14/15, COUNCIL-01..05, CAREER-08,
+  BIKE-03; provider decisions for TRAVEL-07/08/14/15, BIKE-05; OPENAI-05's billed key; RUNTIME-03/12/14.
+- Next: full serial backend run (running), graphify, owner OK to push this branch.
+
 ## All APP2 phone stories built — 2026-12-03 (owner: "complete all 2.0 requirement on one go")
 
 - Branch `work/app2-2026-12-03` (worktree `F:/ALFRED_DEV/whatsapp-descope-1203`, from master `d93f0cb`), local commits only,
