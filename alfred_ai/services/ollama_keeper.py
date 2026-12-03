@@ -116,10 +116,12 @@ def _load(client, model, keep_alive, deadline, digest=None):
     """Load with the num_ctx every real call uses. Ollama reloads a running model whose options differ: an option-less
     warm made every chat and every warm reload qwen3.5:9b, 15-25 s each (owner PC, 2026-12-04)."""
     from types import SimpleNamespace
-    from apps.ml_engine.services.local_ai_limits import context_tokens, learn_window
+    from apps.ml_engine.services.local_ai_limits import _windows, context_tokens, learn_window
     target = SimpleNamespace(model=model, _request=client._request)
     if digest:
         learn_window(target, digest, deadline=deadline)  # this worker process learns the window the web process uses
+        if model not in _windows:
+            return  # window unread (a busy engine after a restart): a guessed num_ctx would be reloaded by the next chat
     client._request("POST", "/api/generate", {"model": model, "keep_alive": keep_alive, "stream": False,
                                               "options": {"num_ctx": context_tokens(target)}}, deadline=deadline)
 

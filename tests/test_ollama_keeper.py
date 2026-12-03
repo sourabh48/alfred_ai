@@ -140,6 +140,22 @@ class SameOptionsTests(SimpleTestCase):
             ollama_keeper.warm_chat_model()
         self.assertEqual(self.loads(calls), [("qwen3.5:9b", 32768)])  # the learned 40960 window, capped like every chat call
 
+    @override_settings(ALFRED_MEMORY_OLLAMA_MODEL="qwen3.5:9b")
+    def test_nothing_is_loaded_when_the_window_cannot_be_read(self):
+        from apps.ml_engine.services import local_ai_limits
+        self.enterContext(patch.dict(local_ai_limits._windows, clear=True))
+        self.enterContext(patch.dict(local_ai_limits._thinks, clear=True))
+        calls = []
+        def busy(method, path, body=None, **_):  # 2026-12-04: right after a restart the engine was still loading
+            calls.append((path, body))
+            if path == "/api/show":
+                raise TimeoutError("engine busy")
+            return {"models": [{"name": "qwen3.5:9b", "digest": "d9"}]}
+        with patch("apps.ml_engine.services.local_embeddings.OllamaEmbeddings._request", side_effect=busy):
+            ollama_keeper.warm_chat_model()
+        self.assertEqual(self.loads(calls), [])
+        self.assertIn("/api/show", [path for path, _ in calls])
+
     @override_settings(ALFRED_TRAVEL_LOCAL_READING=True, ALFRED_TRAVEL_READING_MODEL="qwen3.5:9b")
     def test_a_missing_reader_is_loaded_only_on_an_idle_card(self):
         brain = patch("apps.mobility.services.travel.understanding.reading_model", return_value="alfred-brain:latest")
