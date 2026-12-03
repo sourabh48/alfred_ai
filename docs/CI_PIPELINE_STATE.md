@@ -1,5 +1,18 @@
 # Development CI and integration pipeline
 
+## Model keeper fix on `work/finish-2-0-2026-12-04` — 2026-12-04
+
+CI on `7ddce9b` (run 47210045196): CI_PASSED, all 11 jobs; `78a9f56` ("Set up this phone") then pushed with the owner's
+OK ("Yes, after CI"). CI on `78a9f56` (run 47215343412): CI_FAILED on Chrome shard 0 only (10 of 11 jobs PASS):
+`test_travel_editor_desktop_pointer_keyboard_undo_save_and_reopen` timed out waiting for a pointer drag to move an item
+(shard took 1338 s). The push touched no travel code; the test passed 3 of 3 here, twice right after the new phone test.
+Treated as a load flake to watch, not waived: if it fails again on the next SHA it gets a real fix.
+
+Owner's OK ("Yes, push it", after the speed test): push `8c89d18` (LINK2-005 live push ledger) and `8919049` (the model
+keeper warms with the num_ctx real calls use and loads a missing reader only on an idle card; seen in the owner's engine
+log as "runner options changed" reloads of qwen3.5:9b, 15-25 s each). No migrations. Tests: Ollama keeper, brain
+fine-tune, AI speed: 23 PASS. CI green is not product acceptance.
+
 ## Web push reply type on `work/finish-2-0-2026-12-04` — 2026-12-04
 
 CI on `18717ef` (Browser Regression run 47198286436): CI_FAILED on Chrome shard 2 only (all 5 Windows backend shards, the native shard, Chrome shards 0-1, Linux and Pages PASS). `test_link2_phone_chat_...` found localStorage.length 2, not 0: settings that earlier tests in the reshuffled shard leave on the same live-server origin (the new DOC-07 duration moved tests between shards). The test now clears that origin's localStorage before pairing; it and the DOC-07 Chrome test pass together locally. The cause was not reproduced locally with CI's exact shard. Push needs the owner's OK.
