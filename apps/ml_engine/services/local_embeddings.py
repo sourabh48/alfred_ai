@@ -29,7 +29,7 @@ class OllamaEmbeddings:
     READ_SECONDS = None  # per socket wait; None uses ALFRED_LOCAL_AI_TIMEOUT_SECONDS
     cancellation = None
 
-    def _request(self, method, path, payload=None, *, deadline=None):
+    def _request(self, method, path, payload=None, *, deadline=None, record=True):
         if self.cancellation is not None:
             self.cancellation.check()
             deadline = min(deadline if deadline is not None else self.cancellation.deadline, self.cancellation.deadline)
@@ -64,6 +64,9 @@ class OllamaEmbeddings:
             result = json.loads(raw)
             if not isinstance(result, dict):
                 raise ValueError()
+            if record and path in ('/api/chat', '/api/generate') and isinstance(payload, dict):
+                from .ai_speed import record as remember_speed  # S1 speed ledger: timings only, never text
+                remember_speed(self, payload, result)
             return result
         except (OSError, HTTPException, ValueError, KeyError, TypeError, UnicodeError):
             if self.cancellation is not None: self.cancellation.check()

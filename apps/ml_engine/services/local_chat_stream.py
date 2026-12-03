@@ -126,6 +126,7 @@ class LocalChatStream:
         deadline = min(deadline,self.deadline)
         connection = HTTPConnection(*ollama_address(),timeout=max(.001,deadline-time.monotonic()))
         answer, pending, received, frames, final, thinking = '', b'', 0, 0, None, False
+        started, first_token_ms = time.monotonic(), None
         tokens = int(body.get('options', {}).get('num_predict') or 1024)
         answer_cap, frame_cap = max(8192, 8 * tokens), max(2048, 2 * tokens + 64)
         context = json.loads(body['messages'][1]['content'])
@@ -167,6 +168,8 @@ class LocalChatStream:
                         thinking = True  # the hidden reasoning itself is never shown, kept or saved
                         self.offer(dict(type='thinking'))
                     text = message['content']; answer += text
+                    if (text or message.get('thinking')) and first_token_ms is None:
+                        first_token_ms = round((time.monotonic() - started) * 1000, 1)
                     if len(answer.encode())>answer_cap: raise GenerationIncomplete('Local answer exceeds its limit.')
                     if preview:
                         safe = not any(c.isnumeric() or category(c)=='Sc' for c in answer)
@@ -184,6 +187,9 @@ class LocalChatStream:
                         final = item
                 if len(pending)>16384: raise GenerationIncomplete('Local stream frame exceeds its limit.')
             if pending or final is None: raise GenerationIncomplete('Local stream ended before completion.')
+            from .ai_speed import record
+            from .local_embeddings import OllamaEmbeddings
+            record(OllamaEmbeddings(), body, final, task='chat', first_token_ms=first_token_ms)  # S1: timings only
             return final|{'message':dict(role='assistant',content=answer)}
         except (OSError,HTTPException,ValueError,KeyError,TypeError,UnicodeError):
             self.check()

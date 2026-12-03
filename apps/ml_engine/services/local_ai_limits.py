@@ -82,11 +82,15 @@ def learn_window(client, digest, *, deadline=None):
 
 
 def context_tokens(client):
-    """num_ctx for the client's model: its real window once known, capped by the owner's setting."""
+    """num_ctx for the client's model: its real window once known, capped by the owner's setting and, once the owner
+    approved the speed test's suggestion (AI speed S3), by the size that keeps this model fully on the graphics card.
+    It never varies per request: Ollama reloads the model whenever num_ctx changes."""
+    from .ai_speed import approved_contexts
     cap = max(2048, int(settings.ALFRED_LOCAL_AI_MAX_CONTEXT_TOKENS))
     model = getattr(client, 'model', None)
     window = _windows.get(model)[1] if isinstance(model, str) and model in _windows else None
-    return min(cap, window or FALLBACK_CONTEXT_TOKENS)
+    fitted = approved_contexts().get(model) if isinstance(model, str) else None
+    return min(cap, fitted or cap, window or FALLBACK_CONTEXT_TOKENS)
 
 
 def context_bytes(num_ctx, output_tokens):

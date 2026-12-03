@@ -547,6 +547,8 @@ ALFRED_OLLAMA_PORT = env.int('ALFRED_OLLAMA_PORT', default=11434)
 ALFRED_LOCAL_AI_TIMEOUT_SECONDS = env.int('ALFRED_LOCAL_AI_TIMEOUT_SECONDS', default=300)
 # num_ctx is the model's own context window, capped here so a large window cannot exhaust RAM.
 ALFRED_LOCAL_AI_MAX_CONTEXT_TOKENS = env.int('ALFRED_LOCAL_AI_MAX_CONTEXT_TOKENS', default=32768)
+# AI speed S3: 'model=tokens,...' the owner approved from the speed test, so each model stays fully on the graphics card.
+ALFRED_LOCAL_AI_CONTEXT_BY_MODEL = env('ALFRED_LOCAL_AI_CONTEXT_BY_MODEL', default='')
 ALFRED_LOCAL_AI_MAX_OUTPUT_TOKENS = env.int('ALFRED_LOCAL_AI_MAX_OUTPUT_TOKENS', default=4096)
 # Hidden step-by-step reasoning for hard general and travel questions: auto (detected), on (every one) or off.
 # Thinking tokens come on top of the answer budget, so they stay inside the timeout above on a mid-range GPU.

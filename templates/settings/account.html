@@ -18,6 +18,7 @@
                 <a href="#travelPreferences">Travel style</a>
                 <a href="#settingsOnline">Online services and keys</a>
                 <a href="#settingsGemini">Gemini key</a>
+                <a href="#settingsAiSpeed">AI speed</a>
                 <a href="#settingsOfflineMaps">Offline maps</a>
                 <a href="#settingsAccountData">Delete my data</a>
                 <a href="{% url 'diagnostics' %}">App health</a>
@@ -196,6 +197,7 @@
 {% include "mobility/preferences.html" %}
 {% include "settings/online.html" %}
 {% include "settings/local_models.html" %}
+{% include "settings/ai_speed.html" %}
 {% include "settings/offline_maps.html" %}
 <section class="surface-card" id="settingsAccountData">
     <h2 class="page-section-title mb-1">Delete my data</h2>
@@ -209,6 +211,7 @@
 <script src="/static/js/gemini_key.js?v=4"></script>
 <script src="/static/js/online_services.js?v=5"></script>
 <script src="/static/js/local_models.js?v=2"></script>
+<script src="/static/js/ai_speed.js?v=1"></script>
 <script src="/static/js/offline_maps.js?v=3"></script>
 <script src="/static/js/google_sync.js?v=1"></script>
 <script src="/static/js/telegram.js?v=3"></script>

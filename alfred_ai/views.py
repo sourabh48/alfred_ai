@@ -339,6 +339,36 @@ def local_models_api_view(request):
 
 
 @login_required
+@require_http_methods(["GET", "POST"])
+def ai_speed_api_view(request):
+    """Settings > AI speed: measured speed per model; the manager runs the speed test and approves its suggestions."""
+    from alfred_private_storage import PrivateStorageUnavailable
+    from apps.ml_engine.services import ai_speed
+    from apps.ml_engine.services.local_embeddings import EmbeddingUnavailable
+    from .services import online_services
+    if request.method == "POST":
+        if not online_services.can_manage(request.user):
+            return JsonResponse({"detail": "Only the person who manages ALFRED on this PC can run the speed test or change models."}, status=403)
+        try:
+            data = json.loads(request.body or b"{}")
+            action = data.get("action") if isinstance(data, dict) else None
+            if action == "test":
+                ai_speed.start_advisor()
+            elif action == "approve":
+                ai_speed.approve(data.get("role"))
+            else:
+                raise ValueError("Choose test or approve.")
+        except ValueError as exc:
+            return JsonResponse({"detail": "Send JSON." if isinstance(exc, json.JSONDecodeError) else str(exc)}, status=400)
+        except EmbeddingUnavailable:
+            return JsonResponse({"detail": "The local AI on this PC is not answering. Nothing was changed."}, status=503)
+        except (OSError, PrivateStorageUnavailable):
+            logging.getLogger(__name__).exception("AI speed choice could not be saved")
+            return JsonResponse({"detail": "ALFRED could not save its settings file. Nothing was changed."}, status=500)
+    return JsonResponse(ai_speed.status(request.user))
+
+
+@login_required
 @require_http_methods(["GET"])
 def data_version_api_view(request):
     from .services.live_version import data_version

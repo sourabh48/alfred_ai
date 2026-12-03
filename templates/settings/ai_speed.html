@@ -1,0 +1,30 @@
+<section class="surface-card mb-4" id="settingsAiSpeed" aria-labelledby="settingsAiSpeedTitle">
+    <h2 id="settingsAiSpeedTitle" class="page-section-title mb-1">AI speed</h2>
+    <p class="muted mb-2">How fast the local AI on this PC answers, measured on every answer. Only timings are kept, never what you asked.</p>
+    <p id="aiSpeedStatus" class="small" role="status" aria-live="polite">Loading…</p>
+    <ul id="aiSpeedAlerts" class="small mb-2 ps-3"></ul>
+    <div class="table-responsive mb-2" id="aiSpeedModelsWrap" hidden>
+        <table class="table table-sm small mb-0" id="aiSpeedModels">
+            <caption class="visually-hidden">Speed of each local model</caption>
+            <thead><tr><th scope="col">Model</th><th scope="col">Answers</th><th scope="col">Tokens a second</th><th scope="col">First word after</th><th scope="col">On graphics card</th><th scope="col">Context</th></tr></thead>
+            <tbody></tbody>
+        </table>
+    </div>
+    <details class="small mb-2" id="aiSpeedMore">
+        <summary>Slowest tasks and weekly trend</summary>
+        <ul id="aiSpeedSlowest" class="mt-2 mb-2 ps-3"></ul>
+        <div class="table-responsive">
+            <table class="table table-sm small mb-0" id="aiSpeedTrend">
+                <caption class="visually-hidden">Weekly speed of each model</caption>
+                <thead><tr><th scope="col">Week</th><th scope="col">Model</th><th scope="col">Tokens a second</th></tr></thead>
+                <tbody></tbody>
+            </table>
+        </div>
+    </details>
+    <h3 class="h6 mt-3 mb-1">Speed test</h3>
+    <p class="small muted mb-2">Measures each installed model once on a made-up question and finds the most context that keeps it fully on the graphics card. It takes a few minutes; answers are slower meanwhile. Nothing changes until you choose a suggestion.</p>
+    <ul id="aiSpeedFlags" class="small mb-2 ps-3"></ul>
+    <ul id="aiSpeedProposals" class="list-unstyled small mb-2"></ul>
+    <button class="btn btn-outline-primary btn-sm rounded-pill" type="button" id="aiSpeedTest" hidden>Run the speed test</button>
+    <p id="aiSpeedFeedback" class="small mt-2 mb-0" role="status" aria-live="polite"></p>
+</section>

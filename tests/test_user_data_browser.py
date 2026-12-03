@@ -8650,6 +8650,58 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.assertFalse(alfred_link.running())
         self.assertIn('Off.', self.text('remoteAccessStatus'))
 
+    def test_ai_speed_card_shows_measured_speed_and_applies_a_suggestion_the_owner_approves(self):
+        """AI speed S1/S2: Settings > AI speed shows each model's measured speed, a slowdown alert and the speed test's
+        suggestions; approving the main suggestion changes the main model and its context size. Synthetic ledger and a
+        fake Ollama; axe and contrast pass in both themes."""
+        import json as js, os, tempfile
+        from datetime import datetime, timedelta, timezone as tz
+        from pathlib import Path as P
+        from unittest.mock import patch
+        from django.conf import settings as live
+        from django.test import override_settings
+        from selenium.webdriver.common.by import By
+        from apps.ml_engine.services import ai_speed
+        from apps.ml_engine.services.local_embeddings import OllamaEmbeddings
+        folder = P(self.enterContext(tempfile.TemporaryDirectory(prefix='alfred-ai-speed-browser-')))
+        self.enterContext(patch.dict(os.environ, {'ALFRED_DATA_DIR': str(folder)}))
+        self.enterContext(patch('alfred_ai.services.online_services.can_manage', return_value=True))
+        self.enterContext(override_settings(ALFRED_MEMORY_OLLAMA_MODEL='synthetic-main:4b', ALFRED_QUICK_OLLAMA_MODEL='synthetic-quick:9b',
+                                            ALFRED_LOCAL_AI_CONTEXT_BY_MODEL=''))
+        self.enterContext(patch.object(OllamaEmbeddings, '_request', return_value={'models': [
+            {'name': 'synthetic-main:4b'}, {'name': 'synthetic-quick:9b'}, {'name': 'synthetic-big:14b'}]}))
+        start = datetime.now(tz.utc) - timedelta(days=30)
+        (folder / 'artifacts' / 'ai-speed').mkdir(parents=True)
+        lines = [{'at': (start + timedelta(days=n)).isoformat(), 'model': 'synthetic-main:4b', 'task': 'chat', 'num_ctx': 32768,
+                  'eval_tokens': 100, 'eval_ms': 4000 if n >= 10 else 2000, 'total_ms': 4500, 'first_token_ms': 700, 'gpu': 0.8}
+                 for n in range(30)]
+        (folder / 'artifacts' / 'ai-speed' / 'calls.jsonl').write_text(''.join(js.dumps(line) + '\n' for line in lines), encoding='utf-8')
+        (folder / 'artifacts' / 'ai-speed' / 'advisor.json').write_text(js.dumps({'at': start.isoformat(), 'models': [], 'flags': [
+            'The quick model synthetic-quick:9b answers slower than the main model synthetic-main:4b (22 against 45 tokens a second).'],
+            'proposals': {'main': {'model': 'synthetic-big:14b', 'num_ctx': 8192, 'tokens_per_second': 24.0},
+                          'deep': {'model': 'synthetic-big:14b', 'num_ctx': 8192, 'tokens_per_second': 24.0}}}), encoding='utf-8')
+        self.login()
+        self.browser.get(self.live_server_url + '/settings/#settingsAiSpeed')
+        self.wait.until(lambda _: '1 models measured.' in self.text('aiSpeedStatus'))
+        self.assertIn('synthetic-main:4b is answering slower than usual: 25 tokens a second against 50.', self.text('aiSpeedAlerts'))
+        self.assertIn('80%', self.text('aiSpeedModels'))
+        self.assertIn('answers slower than the main model', self.text('aiSpeedFlags'))
+        self.assertEqual(len(self.browser.find_elements(By.CSS_SELECTOR, '[data-approve]')), 1)  # deep is a suggestion only
+        self.browser.execute_script("document.getElementById('settingsAiSpeed').scrollIntoView({block:'start'})")
+        self.browser.execute_script((Path(__file__).resolve().parents[1]/'artifacts/tools/package/axe.min.js').read_text(encoding='utf-8'))
+        for theme in ('light', 'dark'):
+            self.browser.execute_script('document.documentElement.dataset.theme=arguments[0]', theme)
+            self.wait.until(lambda _: self.browser.execute_script("return document.getAnimations().filter(a=>a.effect.getTiming().iterations!==Infinity).every(a=>['finished','idle'].includes(a.playState))"))
+            axe = self.browser.execute_async_script(
+                "const [ids,done]=arguments;axe.run({include:ids.map(id=>['#'+id])},{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa']}}).then(r=>done(r.violations));", ['settingsAiSpeed'])
+            self.assertEqual(axe, [], theme)
+            self.assertEqual(self.browser.execute_script(CONTRAST_AUDIT, ['settingsAiSpeed'])['failures'], [], theme)
+            self.capture(f'ai-speed-{theme}')
+        self.memory_click('[data-approve="main"]')
+        self.wait.until(lambda _: 'Saved. The next answer uses it.' in self.text('aiSpeedFeedback'))
+        self.assertEqual(live.ALFRED_MEMORY_OLLAMA_MODEL, 'synthetic-big:14b')
+        self.assertEqual(ai_speed.approved_contexts(), {'synthetic-big:14b': 8192})
+
     def test_assist2_whatsapp_export_imports_summarises_locally_and_a_shared_chat_waits_for_confirmation(self):
         """ASSIST2-023: a synthetic Android export uploaded on Documents is imported, re-importing adds nothing, the summary
         comes from the (scripted) local model with the money, dates and requests found, a chat shared from the phone waits

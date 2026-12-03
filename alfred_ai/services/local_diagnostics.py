@@ -8,7 +8,7 @@ from django.conf import settings
 
 from apps.ml_engine.services.hybrid_intelligence import OllamaReasoner
 from apps.ml_engine.services.local_embeddings import OllamaEmbeddings, EmbeddingUnavailable, KEEP_ALIVE
-from apps.ml_engine.services.local_ai_limits import deadline as local_deadline, ollama_address
+from apps.ml_engine.services.local_ai_limits import context_tokens, deadline as local_deadline, ollama_address
 
 
 def _seconds(value):
@@ -26,7 +26,7 @@ def _chat_probe(reasoner, deadline):
     final = None
     buffer = b''
     body = {'model': reasoner.model, 'stream': True, 'think': False, 'keep_alive': KEEP_ALIVE,
-            'options': {'num_predict': 24, 'num_ctx': 8192, 'temperature': 0},
+            'options': {'num_predict': 24, 'num_ctx': context_tokens(reasoner), 'temperature': 0},  # the size answers use: no reload
             'messages': [{'role': 'user', 'content': 'Reply with the words ALFRED local inference is working.'}]}
     try:
         connection.request('POST', '/api/chat', json.dumps(body).encode(),

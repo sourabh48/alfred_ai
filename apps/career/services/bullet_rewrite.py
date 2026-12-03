@@ -11,6 +11,7 @@ import re
 import time
 
 from apps.ml_engine.services.hybrid_intelligence import OllamaReasoner
+from apps.ml_engine.services.local_ai_limits import context_tokens
 from apps.ml_engine.services.local_embeddings import KEEP_ALIVE, EmbeddingUnavailable
 
 SCHEMA = {"type": "object", "properties": {"rewritten": {"type": "string", "maxLength": 300}},
@@ -64,7 +65,7 @@ class LocalChat(OllamaReasoner):
         if len(user.encode()) > max_bytes:
             raise ValueError("This text is too long for the local model.")
         body = dict(model=self.model, stream=False, think=False, keep_alive=KEEP_ALIVE, format=schema,
-                    options=dict(num_predict=num_predict, num_ctx=4096, temperature=0), messages=[
+                    options=dict(num_predict=num_predict, num_ctx=context_tokens(self), temperature=0), messages=[
                         {"role": "system", "content": system + " Output schema: " + json.dumps(schema, separators=(",", ":"))},
                         {"role": "user", "content": user}])
         result = self._request("POST", "/api/chat", body, deadline=deadline)
