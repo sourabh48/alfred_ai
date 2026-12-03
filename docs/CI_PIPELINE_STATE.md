@@ -8,6 +8,12 @@ COMMITTED_PUSHED with the owner's OK (2026-12-03): `work/assistant-extras-2026-1
 178 targeted tests green after it; targeted Chrome tests green; the full Chrome suite was not run locally. CI_PENDING
 until the Browser Regression run for the pushed SHA finishes. The owner's runtime is not migrated or restarted.
 
+CI_FAILED on `a60ffb2` (run 47052154953); Pages deployed. `linux-secure-failure`: Home opened the private vault for chat
+reminders and Linux refuses it, so sign-in never reached the dashboard (reproduced locally with the vault refusing; fixed:
+Home says the reminders could not be read). Backend shard 2: the whole shard (927 tests) passes locally; the job log needs
+a GitHub sign-in, so the cause is not confirmed. The likeliest is the new real Defender scan test on a runner whose
+Defender service is off; it now runs only where Defender is running. Chrome shard 2: rerun locally on synthetic data.
+
 ## Ask ALFRED decides public or private — 2026-11-25/26
 
 `9fca200` run 45699164397: backend shard 2 CI_FAILED on `test_usage_analytics`

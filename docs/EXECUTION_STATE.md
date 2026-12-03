@@ -1,15 +1,25 @@
 # ALFRED execution state
 
-## DOCS-CLEAN — 2026-12-03 (owner "clean the unwanted and obsolete ones", "Approve and send") — local, not pushed
+## Pushed to master — 2026-12-03 (owner "Yes, push")
 
-- 139 Markdown documents became 26: README, AGENTS, CLAUDE, 21 under docs/ and the 2 protected audit files. Text was moved
+- `a60ffb2` fast-forwarded master from `5cfb84d`: the completion-sprint commits (UI2, FIN2), the ASSIST2, LINK2 and
+  SPEED2 work and DOCS-CLEAN, with the workflow `--reviewed-source` pin moved to `851b2f1` for budgets 0005 and loans
+  0018 and 0019. FIN2-001..003 stay BLOCKED_APPROVAL until the owner confirms the migration review itself; the owner's
+  runtime is not migrated or restarted.
+- CI on `a60ffb2` (run 47052154953): `linux-secure-failure` failed because Home's chat reminders opened the private
+  vault, which Linux refuses; Home now opens and says the reminders could not be read (fix in the next commit).
+  Backend shard 2 also failed; see CI_PIPELINE_STATE.
+
+## DOCS-CLEAN — 2026-12-03 (owner "clean the unwanted and obsolete ones", "Approve and send") — pushed in `851b2f1`
+
+- 139 Markdown documents became 28: README, AGENTS, CLAUDE, 21 under docs/, the 2 protected audit files and the 2 audit files they link to. Text was moved
   as it was into ARCHITECTURE, DATA_PRIVACY_AND_STORAGE, NATIVE_WINDOWS, BACKUP_AND_RESTORE, DEVELOPMENT, the requirements,
   the upstream matrix and the new ACCEPTANCE, USER_GUIDE, TRAVEL and INTEGRATIONS; dated reports were removed and are listed
   under History in ACCEPTANCE.md at their last version (commit 5cfb84d). This file and CI_PIPELINE_STATE keep only their
   newest sections. Every relative link in the kept Markdown and the two site pages resolves (local check, 0 broken).
 - CLAUDE.md still names `docs/CLAUDE_TOOLING_MIGRATION.md` (now a section of DEVELOPMENT.md); left for the owner to change.
 
-## 2.0 assistant stories (ASSIST2) — 2026-12-02/03 — local, not pushed
+## 2.0 assistant stories (ASSIST2) — 2026-12-02/03 — pushed in `a60ffb2`
 - Branch `work/assistant-extras-2026-12-02`, worktree `F:/ALFRED_DEV/assistant-extras-1202`, on `origin/master` `5cfb84d`;
   HEAD after `9cee4f4`. Separate from the completion-sprint worktree (`work/completion-sprint-2026-11-19`); the two are
   not merged with each other.
@@ -40,7 +50,7 @@
 - Open owner decisions: Google verification, WhatsApp
   webhook address, Piper download, Ollama repair, the push and merge of this branch and the completion sprint.
 
-## 2.0 completion stories — 2026-12-02 (owner "continue and finish off whats left") — local, not pushed
+## 2.0 completion stories — 2026-12-02 (owner "continue and finish off whats left") — pushed in `a60ffb2`
 - Branch `work/completion-sprint-2026-11-19`, worktree `F:/ALFRED_DEV/completion-sprint-1119`, on `origin/master` `5cfb84d`;
   HEAD `cab9b17` (17 commits ahead). Order taken: UI2-001..006, then FIN2-004, 005, 006, then FIN2-001, 002, 003, because
   the last three need migrations.

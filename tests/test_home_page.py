@@ -120,3 +120,12 @@ class HomePageTests(TestCase):
         page = self.home()
         for text in ("No loan instalments due in the next 30 days.", "No savings goals yet.", "No vehicle papers, trip steps or job follow-ups due soon."):
             self.assertContains(page, text)
+
+    def test_home_opens_when_the_private_vault_cannot_be_read_and_says_reminders_are_unknown(self):
+        from apps.ml_engine.services.memory_key import MemoryStorageUnavailable
+
+        with patch("apps.ml_engine.services.chat_reminders.listing_raw",
+                   side_effect=MemoryStorageUnavailable("Private memory requires Windows user-bound key protection.")):
+            response = self.home()
+        self.assertEqual(response.context["reminders"][0]["id"], "reminder:unreadable")
+        self.assertContains(response, "Your chat reminders could not be read")

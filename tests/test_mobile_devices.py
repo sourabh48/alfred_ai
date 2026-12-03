@@ -338,6 +338,17 @@ class MobileHomeTests(PhoneCase):
             self.assertEqual(self.edge("GET", path).status_code, 404, path)
 
 
+def defender_running():
+    if os.name != "nt" or not Path(os.environ.get("ProgramFiles", "C:/Program Files"), "Windows Defender", "MpCmdRun.exe").exists():
+        return False
+    import subprocess
+    try:
+        state = subprocess.run(["sc", "query", "WinDefend"], capture_output=True, text=True, timeout=20).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return "RUNNING" in state
+
+
 class MobileUploadTests(PhoneCase):
     """LINK2-004: files from the phone, chunked, encrypted, checked, scanned; statements become drafts."""
 
@@ -452,8 +463,7 @@ class MobileUploadTests(PhoneCase):
         states = {f["name"]: f["state"] for f in self.client.get("/api/settings/phone-files/").json()["files"]}
         self.assertEqual(states, {"march.pdf": "received", "april.pdf": "draft"})
 
-    @skipUnless(os.name == "nt" and Path(os.environ.get("ProgramFiles", "C:/Program Files"), "Windows Defender", "MpCmdRun.exe").exists(),
-                "Microsoft Defender's command-line scanner is only on Windows")
+    @skipUnless(defender_running(), "Microsoft Defender is not running here (CI runners often turn it off)")
     def test_microsoft_defender_really_scans_a_clean_synthetic_file(self):
         path = self.root / "clean-synthetic.txt"
         path.write_text("synthetic clean text", encoding="utf-8")

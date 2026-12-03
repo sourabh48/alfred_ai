@@ -2,6 +2,7 @@ import json
 import logging
 import os
 import re
+import sqlite3
 from decimal import Decimal
 
 from django.conf import settings
@@ -189,7 +190,14 @@ def _home_plan(user):
         goals.append(dict(name=goal.name, percent=progress["percent"], status=progress["status"], target_date=goal.target_date,
                           saved=task_bots._amount(goal.saved_amount, goal.currency), target=task_bots._amount(goal.target_amount, goal.currency),
                           monthly=progress["monthly_needed"] and task_bots._amount(progress["monthly_needed"], goal.currency)))
-    reminders = task_bots.chat_reminders(user, today) + task_bots.paperwork(user, today) + task_bots.travel_prep(user, today) + task_bots.career_follow_ups(user, today)
+    try:
+        reminders = task_bots.chat_reminders(user, today)
+    except (RuntimeError, OSError, sqlite3.Error):  # the private vault is unavailable (Linux, damaged key): Home still opens, and says so
+        logging.getLogger(__name__).warning("Chat reminders could not be read for Home")
+        reminders = [{"id": "reminder:unreadable", "title": "Your chat reminders could not be read",
+                      "detail": "The private memory vault on this PC is not available, so any reminders due today are not shown.",
+                      "url": "/ai/insights/#chatReminders"}]
+    reminders += task_bots.paperwork(user, today) + task_bots.travel_prep(user, today) + task_bots.career_follow_ups(user, today)
     return {"coming_up": task_bots.bills_due(user, today, days=30), "goals": goals, "reminders": reminders[:6]}
 
 
