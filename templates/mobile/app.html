@@ -218,6 +218,42 @@
         change.addEventListener("click", () => finish({ cancel: true, proposal_id: proposal.proposal_id }, true));
         item.append(yes, " ", change, " ", no);
     }
+    // APP2-011: a document is shown view-only after a fresh passkey; its pages live only as blob URLs in this page and are
+    // released on Close or when the app locks. No download button, nothing in storage or the service worker.
+    let shownPages = [];
+    const forgetPages = () => { shownPages.forEach(url => URL.revokeObjectURL(url)); shownPages = []; };
+    function pocket(found) {
+        const item = say("alfred", `${found.title}, ${found.detail}.${found.others ? ` ${found.others} more of this kind on your PC.` : ""}`, "ALFRED · your document, view only");
+        const open = Object.assign(document.createElement("button"), { type: "button", textContent: "Show it with my passkey" });
+        open.addEventListener("click", async () => {
+            open.disabled = true;
+            try {
+                let shown;
+                try {
+                    shown = await AlfredLink.call("/api/m/documents/view/", { id: found.id });
+                } catch (error) {
+                    if (!error.data?.passkey) throw error;
+                    await AlfredLink.signIn({ passkey: true });
+                    shown = await AlfredLink.call("/api/m/documents/view/", { id: found.id });
+                }
+                open.remove();
+                const pages = Object.assign(document.createElement("div"), { className: "pocket" });
+                pages.addEventListener("contextmenu", event => event.preventDefault());
+                shown.pages.forEach((page, index) => {
+                    const url = URL.createObjectURL(new Blob([Uint8Array.from(atob(page.data), c => c.charCodeAt(0))], { type: page.type }));
+                    shownPages.push(url);
+                    pages.append(Object.assign(document.createElement("img"), { src: url, alt: `${shown.title}, page ${index + 1}`, draggable: false }));
+                });
+                const close = Object.assign(document.createElement("button"), { type: "button", className: "secondary", textContent: "Close" });
+                close.addEventListener("click", () => { pages.remove(); close.remove(); forgetPages(); });
+                item.append(pages, Object.assign(document.createElement("p"), { className: "muted", textContent: shown.note }), close);
+            } catch (error) {
+                open.disabled = false;
+                say("alfred", unreachable(error));
+            }
+        });
+        item.append(open);
+    }
     // APP2-003: the receipt is redrawn at most 1600 px (which also drops its location data) and read by the PC's own AI.
     document.getElementById("appChatPhoto").addEventListener("change", async event => {
         const photo = event.target.files[0];
@@ -248,7 +284,9 @@
         try {
             const privately = document.getElementById("appChatPrivate").checked;  // APP2-006: no history, nothing learned
             const reply = await AlfredLink.call("/api/m/chat/", privately ? { query, private: true } : conversation ? { query, conversation } : { query });
-            if (reply.proposal) {
+            if (reply.document) {
+                pocket(reply.document);
+            } else if (reply.proposal) {
                 propose(reply.proposal, query);
             } else {
                 const item = say("alfred", reply.answer, trust(reply));
@@ -311,6 +349,7 @@
     learning.addEventListener("change", () => memory({ learning_paused: learning.checked }));
     function clearChat() {
         chatLog.replaceChildren();
+        forgetPages();
         memoryList.replaceChildren();
         chatQuestion.value = chatStatus.textContent = "";
         conversation = null;

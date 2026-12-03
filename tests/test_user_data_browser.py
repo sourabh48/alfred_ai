@@ -8823,6 +8823,22 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.assertTrue(self.browser.find_elements('xpath', "//ol[@id='appChatLog']//button[normalize-space()='Confirm with my passkey']"))
         self.browser.find_element('xpath', "(//ol[@id='appChatLog']//button[normalize-space()='Cancel'])[last()]").click()
         self.wait.until(lambda _: 'Cancelled. Nothing was saved.' in self.text('appChatLog'))
+        # APP2-011: "show my bike insurance" opens the synthetic policy view-only after the passkey; nothing is stored.
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from apps.mobility.models import BikeDocument
+        from tests.test_pocket_documents import pdf
+        self.enterContext(override_settings(MEDIA_ROOT=str(Path(folder) / 'media')))
+        BikeDocument.objects.create(user=owner, bike_name='Synthetic Himalayan', document_type='insurance',
+                                    document_file=SimpleUploadedFile('policy.pdf', pdf(1)))
+        question.send_keys('show my bike insurance')
+        self.memory_click('#appChatSend')
+        self.wait.until(lambda _: 'Synthetic Himalayan: Insurance' in self.text('appChatLog'))
+        self.browser.find_element('xpath', "//ol[@id='appChatLog']//button[normalize-space()='Show it with my passkey']").click()
+        self.wait.until(lambda _: self.browser.execute_script("const i=document.querySelector('.pocket img');return Boolean(i&&i.complete&&i.naturalWidth)"))
+        self.assertTrue(self.browser.execute_script("return document.querySelector('.pocket img').src.startsWith('blob:')"))
+        self.assertFalse(self.browser.find_elements('xpath', "//ol[@id='appChatLog']//a[@download]"))
+        self.browser.find_element('xpath', "//ol[@id='appChatLog']//button[normalize-space()='Close']").click()
+        self.assertFalse(self.browser.find_elements('css selector', '.pocket img'))
         self.memory_click('#appMemoryShow')  # APP2-006: what ALFRED remembers and the pause switch
         self.wait.until(lambda _: 'No saved memories yet.' in self.text('appMemoryList'))
         self.memory_click('#appLearningPaused')

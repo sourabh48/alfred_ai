@@ -1623,6 +1623,17 @@ def mobile_chat_api_view(request):
     return response
 
 
+@csrf_exempt  # bearer token; a document needs a passkey in the last 5 minutes
+@require_http_methods(["POST"])
+def mobile_document_view_api_view(request):
+    """APP2-011: one of the person's own documents as page images, view only; audited, and the person's devices are told."""
+    from .services import pocket_documents
+    data = _phone_json(request)
+    response = _phone_signed_in(request, "document view", lambda user, device: pocket_documents.view(user, device, data), sensitive=True)
+    response["Cache-Control"] = "no-store"
+    return response
+
+
 @csrf_exempt  # bearer token only
 @require_http_methods(["POST"])
 def mobile_receipt_api_view(request):

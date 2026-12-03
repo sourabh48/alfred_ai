@@ -46,6 +46,9 @@ def ask(user, device, data, still_signed_in):
             or data.get("private", False) not in (True, False):
         raise MobileError("Ask one question of up to 1,000 characters.", 400)
     _limit(device)
+    from .pocket_documents import find
+    if pocket := find(user, query):  # APP2-011: "show my bike insurance"
+        return pocket
     try:
         proposal = prepare(user, query, timezone.localdate())
     except ActionError as exc:
