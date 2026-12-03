@@ -163,8 +163,12 @@ def candidates(messages) -> list:
     found = []
     for number, message in enumerate(messages, 1):
         for kind, pattern in (("money", AMOUNT), ("date", DATE_WORDS), ("task", TASK_WORDS)):
-            if pattern.search(message["text"]):
-                found.append({"n": number, "kind": kind, "at": message["at"], "sender": message["sender"], "text": message["text"][:300]})
+            match = pattern.search(message["text"])
+            if match:
+                item = {"n": number, "kind": kind, "at": message["at"], "sender": message["sender"], "text": message["text"][:300]}
+                if kind == "money":  # the figure the rule found, for the person to check before Add as a spend
+                    item["amount"] = re.sub(r"[^\d.]", "", match.group(0).replace(",", "")).strip(".")
+                found.append(item)
     return found[-60:]
 
 
@@ -190,6 +194,37 @@ def summarise(user, chat_id, *, local=None) -> dict:
             "model": model if isinstance(model, str) else None, "covers": f"messages {first} to {len(chat['messages'])} of {len(chat['messages'])}",
             "candidates": [c for c in candidates(chat["messages"]) if c["n"] >= first],
             "note": "Summarised on this PC by the local AI from your own export; nothing was sent out. Check it against the chat."}
+
+
+def spend(user, description, amount, day) -> dict:
+    """Save one money item from a chat as a spend, after the person checked its words, amount and day (owner rule: money
+    from a chat is never saved by itself). Written by the same code as Ask ALFRED's confirmed spend card."""
+    import datetime as dt
+    from decimal import Decimal, InvalidOperation
+    from apps.expenses.services.statement_import import classify_transaction_text
+    from apps.ml_engine.services.action_cards import LIMIT, _home, apply
+    from django.utils import timezone
+    description = " ".join(str(description or "").split())
+    today = timezone.localdate()
+    try:
+        value = Decimal(str(amount or "").replace(",", "").strip())
+        if not value.is_finite() or value != value.quantize(Decimal("0.01")):
+            raise InvalidOperation
+    except InvalidOperation:
+        raise ChatImportError("Type the amount, like 450 or 450.50.") from None
+    if not Decimal("0") < value < LIMIT:
+        raise ChatImportError("Type an amount above zero and below 10,00,000; larger amounts go through Expenses.")
+    try:
+        when = dt.date.fromisoformat(str(day or ""))
+    except ValueError:
+        raise ChatImportError("Choose the day of the spend.") from None
+    if not today - dt.timedelta(days=366) <= when <= today:
+        raise ChatImportError("Choose a day from the past year, up to today.")
+    if not 1 <= len(description) <= 120:
+        raise ChatImportError("Keep the description from 1 to 120 characters.")
+    fields = {"amount": str(value), "description": description, "date": when.isoformat(), "currency": _home(user),
+              "category": classify_transaction_text(description, "debit")["category"] or "other", "merchant": ""}
+    return apply(user, "add_expense", fields)
 
 
 def remind(user, text, due) -> dict:

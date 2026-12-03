@@ -125,3 +125,23 @@ class ChatToReminderTests(TestCase):
         self.assertEqual([(i["text"], i["when"]) for i in chat_reminders.listing(self.owner)["items"]],
                          [("Pay the synthetic electricity bill", "On 05 Dec 2026")])
         self.assertEqual(chat_reminders.listing(self.other)["items"], [])
+
+    def test_a_money_item_becomes_a_spend_only_when_saved_with_valid_values_and_only_for_the_owner(self):
+        from decimal import Decimal
+        from apps.expenses.models import Expense
+        from alfred_ai.services import whatsapp_import
+        found = whatsapp_import.candidates([{"at": "2026-12-01T10:00:00", "sender": "Synthetic Friend", "text": "Paid Rs. 1,250.50 for the synthetic dinner"}])
+        self.assertEqual([(c["kind"], c.get("amount")) for c in found if c["kind"] == "money"], [("money", "1250.50")])
+        self.client.force_login(self.owner)
+        post = lambda body: self.client.post("/api/whatsapp-chats/", {"action": "spend", **body}, content_type="application/json")
+        good = {"description": "Synthetic dinner", "amount": "1250.50", "day": "2026-12-01"}
+        for bad in ({"amount": "0"}, {"amount": "-5"}, {"amount": "12.345"}, {"amount": "NaN"}, {"amount": "1000000"},
+                    {"day": "2026-12-04"}, {"day": "2025-11-01"}, {"day": "soon"}, {"description": ""}, {"description": "x" * 121}):
+            self.assertEqual(post({**good, **bad}).status_code, 400, bad)
+        self.assertFalse(Expense.objects.exists())  # nothing is saved by itself or from a bad form
+        response = post(good)
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("Added", response.json()["spend"]["message"])
+        spend = Expense.objects.get()
+        self.assertEqual((spend.user, spend.amount, spend.transaction_date.isoformat(), spend.direction, spend.description),
+                         (self.owner, Decimal("1250.50"), "2026-12-01", "debit", "Synthetic dinner"))

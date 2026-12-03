@@ -9103,6 +9103,25 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.memory_click('#whatsappChatList [data-cand="0"] form button[type="submit"]')
         self.wait.until(lambda _: 'Saved. It shows on Home' in self.text('whatsappChatList'))
         self.assertEqual([i['text'] for i in chat_reminders.listing(self.scenario['user'])['items']], ['Pay Synthetic Asha for the cake'])
+        # The same money item becomes a spend only after the person checks its words, amount and day and saves it.
+        from apps.expenses.models import Expense
+        self.memory_click('#whatsappChatList [data-cand="0"] button[data-act="spend"]')
+        self.wait.until(lambda _: self.browser.execute_script("return !!document.querySelector('#whatsappChatList [data-cand=\"0\"] form')"))
+        self.assertFalse(Expense.objects.filter(user=self.scenario['user'], description__startswith='Synthetic cake').exists())
+        for theme in ('light', 'dark'):
+            self.browser.execute_script('document.documentElement.dataset.theme=arguments[0]', theme)
+            self.wait.until(lambda _: self.browser.execute_script(
+                'return !document.getAnimations().some(a=>a instanceof CSSTransition&&a.playState==="running")'))
+            axe = self.browser.execute_async_script(
+                "const [ids,done]=arguments;axe.run({include:ids.map(id=>['#'+id])},{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa']}}).then(r=>done(r.violations));", ['whatsappChatList'])
+            self.assertEqual(axe, [], theme)
+            self.assertEqual(self.browser.execute_script(CONTRAST_AUDIT, ['whatsappChatList'])['failures'], [], theme)
+        self.browser.execute_script("const f=document.querySelector('#whatsappChatList [data-cand=\"0\"] form');f.querySelector('input').value='Synthetic cake for Asha';f.querySelector('input[inputmode]').value='450';f.querySelector('input[type=date]').value=arguments[0]",
+                                    timezone.localdate().isoformat())
+        self.memory_click('#whatsappChatList [data-cand="0"] form button[type="submit"]')
+        self.wait.until(lambda _: 'Added' in self.text('whatsappChatList'))
+        spend = Expense.objects.get(user=self.scenario['user'], description='Synthetic cake for Asha')
+        self.assertEqual((str(spend.amount), spend.direction), ('450.00', 'debit'))
         whatsapp_import.hold_shared(self.scenario['user'], 'WhatsApp Chat - Synthetic Family.txt', IPHONE.encode())
         self.browser.refresh()
         self.wait.until(lambda _: 'Synthetic Family' in self.text('whatsappShared'))
