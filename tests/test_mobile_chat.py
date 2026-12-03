@@ -53,6 +53,20 @@ class MobileChatTests(PhoneCase):
         self.assertEqual(self.ask({"query": "x", "scope": "documents"}).status_code, 400)
         self.assertEqual(self.ask({"query": "x" * 1100}).status_code, 400)
 
+    def test_app2_001_a_common_money_question_gets_the_pcs_instant_answer_with_no_model(self):
+        from apps.expenses.models import BankAccount
+        from apps.ml_engine.services.hybrid_intelligence import hybrid_answer
+        BankAccount.objects.create(user=self.owner, account_number="SYN-PHONE", currency="INR", current_balance="42000.00")
+        ConversationHistory(MemoryStore(Path(self.root / "vault"))).configure(self.owner, enabled=False)
+        with patch("apps.ml_engine.api.views.hybrid_answer", hybrid_answer), \
+                patch("apps.ml_engine.services.hybrid_intelligence.OllamaReasoner", side_effect=AssertionError("no model")):
+            reply = self.ask({"query": "What's my bank balance?"})
+        self.assertEqual(reply.status_code, 200, reply.content)
+        data = reply.json()
+        self.assertEqual(data["provider"], "local_evidence")
+        self.assertIn("You hold ₹42,000.00 in your bank accounts [canonical-finance].", data["answer"])
+        self.assertEqual(data["sources"], [{"ref": "canonical-finance", "classification": "canonical_record"}])  # no record data
+
     def test_the_chat_joins_the_pcs_private_history_and_another_persons_conversation_is_never_used(self):
         history = ConversationHistory(MemoryStore(Path(self.root / "vault")))
         history.configure(self.owner, enabled=True, consent=True)

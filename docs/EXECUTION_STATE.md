@@ -15,7 +15,9 @@
   master `11feb3a` (owner "Yes, push") and run in the owner's checkout: ASSIST2-018 descope; LINK2-006 phone chat (6 backend tests and its 390 px Chrome test in both themes green);
   the keeper starts the engine with cloud models off; the shard 2 Defender fix (cherry-picked from `084af00`); APP2-001..015
   added to the assistant ledger (UNACCEPTED, 13/50 accepted, 1 descoped). Go edge changes are untested locally (no Go).
-- Next: push this branch with the owner's OK; then APP2-001 onward, SPEED2 measurements, ASSIST2-009 and the approved
+- CI fix `d93f0cb` pushed (owner "Yes, push"); CI_PASSED on run 47097386670. Owner's checkout on `d93f0cb`.
+- APP2-001 instant answers built on `work/app2-2026-12-03` (PARTIAL: real phone waits for Tailscale); 27 Ask ALFRED suites green.
+- Next (owner 2026-12-03: "complete all 2.0 requirement on one go"): APP2-004 onward, SPEED2 measurements, ASSIST2-009 and the approved
   Piper, Whisper and Indian-voice downloads. No 3.0 work until all of 2.0 is accepted (owner 2026-12-03).
 
 ## Pushed to master — 2026-12-03 (owner "Yes, push")

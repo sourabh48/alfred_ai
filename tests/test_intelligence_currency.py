@@ -63,7 +63,7 @@ class IntelligenceCurrencyTests(TestCase):
 
     def test_financial_question_cannot_get_an_unlabelled_numeric_general_answer(self):
         self.local.reason.return_value='500.00'
-        result=hybrid_answer(self.store,self.user,'What is my bank balance?',local=self.local)
+        result=hybrid_answer(self.store,self.user,'Why is my bank balance so low?',local=self.local)  # plain 'my balance' is APP2-001's instant answer
         self.assertTrue(result['narrative_withheld'])
         self.assertNotIn('500.00',result['answer'])
 

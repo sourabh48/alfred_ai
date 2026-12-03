@@ -1,5 +1,12 @@
 # Development CI and integration pipeline
 
+## `d93f0cb` — 2026-12-03
+
+COMMITTED_PUSHED with the owner's OK ("Yes, push"): fast-forwards master `11feb3a..d93f0cb` (the guide wording and the
+7-key count). CI_PASSED: Browser Regression run 47097386670 (31 min, all jobs) and Pages build green on `d93f0cb`. The
+owner's checkout fast-forwarded to `d93f0cb` with `materialized_cache.py` kept; no restart (docs and tests only).
+CI green is not product acceptance.
+
 ## `11feb3a` — 2026-12-03
 
 COMMITTED_PUSHED with the owner's OK. CI_FAILED (run 47085655424, 32 min): backend shard 2 now passes; shard 3 failed on

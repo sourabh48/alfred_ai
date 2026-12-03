@@ -1,0 +1,104 @@
+"""APP2-001: common personal questions are answered from ALFRED's own figures with no model, on synthetic records only."""
+import statistics
+import time
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from datetime import timedelta
+from decimal import Decimal
+from unittest.mock import patch
+
+from django.contrib.auth import get_user_model
+from django.core.cache import cache
+from django.test import SimpleTestCase, TestCase, override_settings
+from django.utils import timezone
+
+from alfred_ai.services.currency import money_text
+from apps.budgets.models import SavingsGoal
+from apps.budgets.services.budget_intelligence import plan_spend_by_category
+from apps.expenses.models import BankAccount, Expense
+from apps.loans.models import Loan
+from apps.ml_engine.services.canonical_evidence import baseline_source
+from apps.ml_engine.services.hybrid_intelligence import hybrid_answer
+from apps.ml_engine.services.instant_answers import intent
+from apps.ml_engine.services.persistent_memory import MemoryStore
+from tests.test_persistent_memory import SyntheticEmbeddings
+
+
+class IntentTests(SimpleTestCase):
+    def test_plain_personal_questions_are_recognised_and_reasoning_goes_to_the_model(self):
+        cases = {
+            "How much did I spend this month?": "month_spend", "spending on food this month": "month_spend",
+            "What's my bank balance?": "cash", "how much cash do I have": "cash", "What is my net worth?": "net_worth",
+            "When is my next EMI?": "next_emi", "total EMIs": "emi_total", "Any bills due this week?": "bills_due",
+            "How much do I owe?": "owed", "loan outstanding": "owed", "my monthly income": "income",
+            "How are my savings goals doing?": "goals", "next trip status": "trip", "how much budget is left": "budget",
+        }
+        for question, kind in cases.items():
+            self.assertEqual(intent(question), kind, question)
+        for question in ("Why did my spending go up this month?", "Should I prepay my loan?", "Compare my spend vs last month",
+                         "How much did I spend?", "Can I afford a 30000 phone?", "Tell me a joke", "What is the repo rate?",
+                         "Forecast my net worth", "what did I save about my trip", "Show statement period and current balance",
+                         "x" * 121, None):
+            self.assertIsNone(intent(question), question)
+
+
+class InstantAnswerTests(TestCase):
+    def setUp(self):
+        cache.clear()
+        root = Path(self.enterContext(TemporaryDirectory(prefix="alfred-instant-synthetic-")))
+        self.enterContext(override_settings(ALFRED_MEMORY_DIR=str(root / "vault"), ALFRED_MEMORY_MOCK_REASONING=False))
+        self.enterContext(patch("apps.ml_engine.services.persistent_memory.OllamaEmbeddings", return_value=SyntheticEmbeddings()))
+        self.store = MemoryStore(root / "vault")
+        self.today = timezone.localdate()
+        users = get_user_model().objects
+        self.user = users.create_user("instant-synthetic", country="India")
+        self.other = users.create_user("instant-other", country="India")
+        BankAccount.objects.create(user=self.user, account_number="SYN-1", currency="INR", current_balance="150000.00")
+        start = self.today.replace(day=1)
+        for amount, category in (("1200.50", "food"), ("800.00", "travel"), ("99.50", "food")):
+            Expense.objects.create(user=self.user, amount=Decimal(amount), category=category, currency="INR",
+                                   transaction_date=start, description="Synthetic spend")
+        Expense.objects.create(user=self.other, amount=Decimal("5000"), category="food", currency="INR",
+                               transaction_date=start, description="Someone else's spend")
+        Loan.objects.create(user=self.user, lender="Synthetic Bank", principal=Decimal("100000"), interest_rate=9.5,
+                            emi=Decimal("4321.00"), currency="INR", start_date=(self.today + timedelta(days=3)).replace(year=self.today.year - 1))
+        SavingsGoal.objects.create(user=self.user, name="Bike", target_amount=Decimal("250000"), saved_amount=Decimal("50000"), currency="INR")
+
+    def ask(self, text):
+        cache.clear()
+        with patch("apps.ml_engine.services.hybrid_intelligence.OllamaReasoner", side_effect=AssertionError("no model")):
+            return hybrid_answer(self.store, self.user, text)
+
+    def test_figures_equal_the_services_the_pages_use_and_are_cited(self):
+        spent = plan_spend_by_category(self.user, "INR", self.today.replace(day=1), self.today)
+        result = self.ask("How much did I spend this month?")
+        self.assertEqual((result["provider"], result["grounding"]), ("local_evidence", "instant_month_spend"))
+        self.assertIn(f"You have spent {money_text(sum(spent.values()), 'INR')} this month", result["answer"])
+        self.assertIn("Food ₹1,300.00", result["answer"])  # 1200.50 + 99.50; the other person's 5000 is not counted
+        self.assertIn("[month-spend]", result["answer"])
+        self.assertIn("Travel ₹800.00 [month-spend]", self.ask("spending on travel this month")["answer"])
+        cash = baseline_source(self.user)["data"]["amounts"]["liquid_cash"]["amount"]
+        self.assertIn(f"You hold {money_text(Decimal(str(cash)), 'INR')} in your bank accounts [canonical-finance].",
+                      self.ask("What's my bank balance?")["answer"])
+        self.assertIn("EMI ₹4,321.00 to Synthetic Bank", self.ask("When is my next EMI?")["answer"])
+        self.assertIn("Bike: ₹50,000.00 of ₹2,50,000.00 (20.0%)", self.ask("my savings goals")["answer"])
+        self.assertIn("No saved trip is coming up", self.ask("next trip status")["answer"])
+        for result in (self.ask("What is my net worth?"), self.ask("my monthly income")):
+            self.assertEqual(result["sources"][0]["ref"], "canonical-finance")
+        self.assertIn("does not know your monthly income yet", self.ask("my monthly income")["answer"])  # unknown, not zero
+
+    def test_median_answer_is_under_a_second(self):
+        questions = ("How much did I spend this month?", "What's my bank balance?", "When is my next EMI?",
+                     "Any bills due this week?", "my savings goals", "next trip status", "how much budget is left")
+        took = []
+        for question in questions:
+            started = time.monotonic(); self.ask(question); took.append(time.monotonic() - started)
+        self.assertLess(statistics.median(took), 1.0)
+
+    def test_other_questions_still_reach_the_model(self):
+        class Model:
+            def reason(self, payload, **_):
+                return "A model answer."
+        cache.clear()
+        result = hybrid_answer(self.store, self.user, "Why did my spending go up this month?", local=Model())
+        self.assertEqual((result["provider"], result["answer"]), ("ollama", "A model answer."))

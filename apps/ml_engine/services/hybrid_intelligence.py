@@ -510,6 +510,11 @@ def hybrid_answer(store,user,query,*,scope='general',document_id=None,transactio
     # A clearly public question asked from a topic scope ("Latest repo rate in India" from Finance, 2026-11-20) is not about
     # the person's records: it goes to Gemini as a general question instead of the slow local model, which has no web.
     # A stand-alone public question in an ongoing chat goes too, without the chat; a follow-up that needs the chat stays here.
+    if provider=='local' and not cloud_consent and not web_search and scope in ('general','finance'):
+        # APP2-001: common personal questions get ALFRED's own figures at once, before any model or Gemini routing.
+        from .instant_answers import instant_answer
+        instant=instant_answer(user,query)
+        if instant: return instant
     from .web_lookup import FOLLOW_UP
     if (provider=='local' and scope in ('general','finance','travel','career') and not cloud_consent and answer_style not in SKILLS
             and (not conversation_context or not FOLLOW_UP.search(query)) and _gemini_by_itself(store,user,query)):
