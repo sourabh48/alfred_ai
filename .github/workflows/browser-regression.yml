@@ -98,9 +98,10 @@ jobs:
         run: |
           $baseline = $env:BASELINE_SHA
           if ($baseline -match '^0+$') { $baseline = $env:GITHUB_SHA }
-          # Reviewed source includes additive investments 0010 research history and 0011 nullable review attempts.
+          # Reviewed source includes additive budgets 0005 declared items, loans 0018 contract terms and 0019 credit card
+          # statements (owner push OK 2026-12-03); their reverse refuses to drop recorded data.
           # Exact contents are pinned; later changes still fail closed. Personal runtime migration is separate.
-          python scripts/release_gate.py preflight --release-id "ci-$env:GITHUB_RUN_ID" --candidate $env:GITHUB_SHA --baseline $baseline --reviewed-source b46b672cbe74c79f7e6965226db44f1fa46fdf19 --output artifacts/release-ci
+          python scripts/release_gate.py preflight --release-id "ci-$env:GITHUB_RUN_ID" --candidate $env:GITHUB_SHA --baseline $baseline --reviewed-source 851b2f107a6f455ae02730333fa9b8ba150b281d --output artifacts/release-ci
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python scripts/release_gate.py validate --output artifacts/release-ci --profile backend --shard-index ${{ matrix.part }} --shard-count 4
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

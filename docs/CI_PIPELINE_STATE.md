@@ -1,5 +1,13 @@
 # Development CI and integration pipeline
 
+## ALFRED Link L2-L5, FIN2 cards and DOCS-CLEAN — 2026-12-03
+
+COMMITTED_PUSHED with the owner's OK (2026-12-03): `work/assistant-extras-2026-12-02` fast-forwards master from `5cfb84d`
+(48 commits plus the pin commit). New migrations budgets 0005, loans 0018 and 0019 are additive; the workflow
+`--reviewed-source` pin moves to `851b2f1`, which holds them. Local evidence: full BACKEND list green before DOCS-CLEAN;
+178 targeted tests green after it; targeted Chrome tests green; the full Chrome suite was not run locally. CI_PENDING
+until the Browser Regression run for the pushed SHA finishes. The owner's runtime is not migrated or restarted.
+
 ## Ask ALFRED decides public or private — 2026-11-25/26
 
 `9fca200` run 45699164397: backend shard 2 CI_FAILED on `test_usage_analytics`
