@@ -85,3 +85,13 @@ class RemainingPublicHTTPTests(TestCase):
     def test_unused_news_scraper_stays_removed(self):
         # INV-04 removed it; it sent a browser User-Agent and its output was never shown.
         self.assertFalse(hasattr(self.portfolio, '_scrape_trending_sectors'))
+
+
+class PublicTLSRootsTests(__import__("unittest").TestCase):
+    def test_mozilla_roots_are_trusted_alongside_windows_so_apple_push_verifies(self):
+        from alfred_ai.services.public_http import _tls_context
+        context = _tls_context()
+        subjects = {dict(item[0] for item in cert["subject"]).get("commonName") for cert in context.get_ca_certs()}
+        self.assertIn("COMODO ECC Certification Authority", subjects)  # web.push.apple.com's root (2026-12-04)
+        self.assertEqual(context.verify_mode, __import__("ssl").CERT_REQUIRED)
+        self.assertTrue(context.check_hostname)

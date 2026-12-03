@@ -241,8 +241,8 @@ def send(user, title: str, body: str, url: str = "/", *, ask: str = "", urgent: 
                                                     "Content-Type": "application/octet-stream", "Authorization": _vapid_header(device["endpoint"])},
                                            content_types=("", "text/plain", "application/json"),
                                            accepted_statuses=(200, 201, 202, 404, 410), max_bytes=100_000)
-        except PublicHTTPError:
-            LOGGER.warning("A push notification was not delivered.")
+        except PublicHTTPError as exc:
+            LOGGER.warning("A push notification was not delivered (%s).", exc)  # a fixed reason code, never the endpoint
             continue
         if response.status in (404, 410):  # the browser dropped this subscription
             dead.append(device["id"])

@@ -21,6 +21,15 @@ from .url_safety import BLOCKED_HOSTNAMES, _resolve_host_ips
 _dns_slots = BoundedSemaphore(4)
 DEFAULT_SECONDS = 20  # one call's whole limit: DNS lookup, connect, send and read
 
+
+def _tls_context():
+    """Windows' store plus Mozilla's roots: Python cannot fetch a root Windows lacks the way Windows itself does
+    (Apple's web.push.apple.com chains to COMODO ECC, missing here; 2026-12-04)."""
+    import certifi
+    context = ssl.create_default_context()
+    context.load_verify_locations(certifi.where())
+    return context
+
 def _deadline_addresses(host, deadline):
     # A late DNS answer may finish, but cannot open a socket or send credentials.
     if not _dns_slots.acquire(timeout=max(0,deadline-monotonic())): raise PublicHTTPError("timeout")
@@ -130,7 +139,7 @@ def request(method, url, *, params=None, headers=None, json_body=None, data=None
         if not any(key.lower()=="content-type" for key in outgoing):
             outgoing["Content-Type"] = "application/x-www-form-urlencoded" if isinstance(data, dict) else "application/octet-stream"
     pool = urllib3.HTTPSConnectionPool(str(addresses[0]), port=443, server_hostname=parts.hostname,
-        assert_hostname=parts.hostname, ssl_context=ssl.create_default_context(),
+        assert_hostname=parts.hostname, ssl_context=_tls_context(),
         timeout=urllib3.Timeout(connect=min(5,budget()), read=min(step,budget()), total=budget()), maxsize=1, retries=False)
     response = None
     try:
