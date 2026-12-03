@@ -1,5 +1,13 @@
 # Development CI and integration pipeline
 
+## Web push reply type on `work/finish-2-0-2026-12-04` — 2026-12-04
+
+Owner's OK ("Yes, after CI"): push `18717ef..` once CI on `18717ef` passes. After the certifi fix went live, a real test
+push from the owner's app reached the push service but was refused locally with `unexpected_content_type`; web push now
+judges only the status (reply body never read, still size-capped; the Accept header becomes */* for such calls). Tests:
+public HTTP (new status-only test), web push, career/travel HTTP, mobile devices: 64 PASS. Real delivery to the owner's
+phone to be checked after the restart. CI green is not product acceptance.
+
 ## Finish-2.0 pass on `work/finish-2-0-2026-12-04` — 2026-12-04
 
 COMMITTED_PUSHED 2026-12-04 with the owner's OK ("Yes, after the run"): fast-forwards master from `cfc5a1b` (13 commits,
