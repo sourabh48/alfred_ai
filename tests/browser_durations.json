@@ -11,7 +11,7 @@
     "duration_semantics":  "Per-test setup+body+teardown;class/browser/database overhead separate;not an after-runtime prediction",
     "workflow_measurement_20261117": "17 travel/workflow tests passed; assistant accessibility passed on focused rerun after scanner setup and contrast correction. Isolated worktree based on 1377eff; see https://github.com/sourabh48/alfred_ai/blob/5cfb84d5f77d68ed1988fc01281c3304501d988a/docs/UX_AUTOMATION_VALIDATION_20261117.md.",
     "durations":  {
-                      "tests.test_user_data_browser.UserDataBrowserTests.test_link2_remote_access_turns_on_shows_the_address_and_turns_off":  9.284,
+                      "tests.test_user_data_browser.UserDataBrowserTests.test_link2_remote_access_turns_on_shows_the_address_and_turns_off":  21.9,
                       "tests.test_user_data_browser.UserDataBrowserTests.test_ai_speed_card_shows_measured_speed_and_applies_a_suggestion_the_owner_approves":  8.12,
                       "tests.test_user_data_browser.UserDataBrowserTests.test_link2_a_phone_pairs_with_a_real_passkey_signs_in_and_wipes_itself_when_removed":  7.242,
                       "tests.test_user_data_browser.UserDataBrowserTests.test_link2_phone_chat_answers_from_the_pc_confirms_a_reminder_says_pc_offline_and_clears_on_lock":  47.1,
@@ -236,7 +236,7 @@
                       "tests.test_user_data_browser.UserDataBrowserTests.test_assist2_model_picker_and_data_boundary_card_work_and_pass_axe_in_both_themes":  20.0,
                       "tests.test_user_data_browser.UserDataBrowserTests.test_assist2_research_across_records_reads_step_by_step_page_only_and_cites":  12.0,
                       "tests.test_user_data_browser.UserDataBrowserTests.test_assist2_photo_question_is_read_by_the_local_vision_model_and_passes_axe":  12.0,
-                      "tests.test_user_data_browser.UserDataBrowserTests.test_assist2_whatsapp_export_imports_summarises_locally_and_a_shared_chat_waits_for_confirmation":  14.0,
+                      "tests.test_user_data_browser.UserDataBrowserTests.test_assist2_whatsapp_export_imports_summarises_locally_and_a_shared_chat_waits_for_confirmation":  24.9,
                       "tests.test_user_data_browser.UserDataBrowserTests.test_assist2_web_push_turns_on_for_this_device_sends_a_test_and_saves_the_briefing_hour":  12.0,
                       "tests.test_user_data_browser.UserDataBrowserTests.test_assist2_google_contacts_show_and_a_drive_file_lands_in_the_chosen_upload_form":  16.0,
                       "tests.test_user_data_browser.UserDataBrowserTests.test_assist2_mailbox_summarises_gmail_and_applies_only_ticked_rule_changes_with_undo":  16.0,

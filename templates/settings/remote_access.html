@@ -29,6 +29,11 @@
     <div class="mt-3" id="remoteAccessFiles">
         <h3 class="h6 mb-1">Files from phones</h3>
         <p class="small muted mb-2">Files a phone sends wait here, encrypted, after a Microsoft Defender scan. Statements also become drafts to approve. Removing a file here deletes only this copy.</p>
+        <div class="form-check form-switch small mb-2">
+            <input class="form-check-input" type="checkbox" role="switch" id="remoteAccessLibraryRule">
+            <label class="form-check-label" for="remoteAccessLibraryRule">Standing rule: a PDF or text file a phone sends to keep goes into my document library on this PC (encrypted, searchable). Each one is logged below with Undo. Money never moves by a rule.</label>
+        </div>
+        <ul class="list-unstyled small mb-2" id="remoteAccessRuleLog" aria-label="What your rule did"></ul>
         <ul class="list-unstyled small mb-0" id="remoteAccessFileList"></ul>
     </div>
     <details class="small mt-3" id="remoteAccessSetup">

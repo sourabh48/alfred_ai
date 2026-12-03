@@ -1778,7 +1778,7 @@ def mobile_upload_chunk_api_view(request, upload, index):
 @login_required
 @require_http_methods(["GET", "POST"])
 def phone_files_api_view(request):
-    """Settings > Remote access > Files from phones: list, open and remove the PC's copies."""
+    """Settings > Remote access > Files from phones: list, open and remove the PC's copies; the standing rule and its undo."""
     from .services import mobile_uploads
     if getattr(request, "alfred_edge", False):
         return JsonResponse({"detail": "Phone files are opened on the PC."}, status=403)
@@ -1791,12 +1791,17 @@ def phone_files_api_view(request):
             return response
         if request.method == "POST":
             data = _phone_json(request)
-            if data.get("action") != "remove":
-                return JsonResponse({"detail": "Choose remove."}, status=400)
-            mobile_uploads.remove(request.user, data.get("id"))
+            if data.get("action") == "remove":
+                mobile_uploads.remove(request.user, data.get("id"))
+            elif data.get("action") == "rule":  # LINK2-003 standing rule, set on the PC only
+                mobile_uploads.set_rule(request.user, data.get("library"))
+            elif data.get("action") == "undo":
+                mobile_uploads.undo(request.user, data.get("id"))
+            else:
+                return JsonResponse({"detail": "Choose remove, rule or undo."}, status=400)
     except mobile_uploads.UploadError as exc:
         return JsonResponse({"detail": str(exc)}, status=exc.status)
-    response = JsonResponse({"files": mobile_uploads.inbox(request.user)})
+    response = JsonResponse({"files": mobile_uploads.inbox(request.user), "rules": mobile_uploads.rules(request.user)})
     response["Cache-Control"] = "no-store, private"
     return response
 

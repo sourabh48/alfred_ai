@@ -32,6 +32,8 @@ MAX_DEPTH = 8
 KINDS = ("statement", "keep")
 EXTENSIONS = {".pdf", ".csv", ".xlsx", ".jpg", ".jpeg", ".png", ".webp"}
 STATEMENT_EXTENSIONS = {".pdf", ".csv", ".xlsx"}
+LIBRARY_EXTENSIONS = {".pdf", ".txt"}  # what the document library reads
+LOG = 50
 
 
 class UploadError(Exception):
@@ -209,6 +211,8 @@ def finish(user, upload_id) -> dict:
     meta.update(state="received", scan=verdict, finished=time.time())
     if meta["kind"] == "statement" and verdict == "clean" and Path(meta["name"]).suffix.lower() in STATEMENT_EXTENSIONS:
         meta.update(_statement_draft(user, meta["name"], raw))
+    elif meta["kind"] == "keep" and verdict == "clean" and Path(meta["name"]).suffix.lower() in LIBRARY_EXTENSIONS:
+        meta.update(_file_by_rule(user, upload_id, meta["name"], raw))
     _write_meta(folder, meta)
     return {"receipt": meta["sha256"], "state": meta["state"], "scan": verdict}
 
@@ -232,6 +236,86 @@ def _statement_draft(user, name: str, raw: bytes) -> dict:
     return {"state": "draft", "statement": upload.pk}
 
 
+def _rules_path(user) -> Path:
+    return _root(user) / "rules"
+
+
+def _saved_rules(user) -> dict:
+    try:
+        saved = json.loads(_cipher().decrypt(_rules_path(user).read_bytes()))
+    except Exception:  # none saved yet (or unreadable): every rule stays off
+        saved = {}
+    return saved if isinstance(saved, dict) else {}
+
+
+def _save_rules(user, saved: dict) -> None:
+    from alfred_private_storage import private_directory
+    private_directory(_root(user))
+    saved["log"] = saved.get("log", [])[-LOG:]
+    (_root(user) / "rules.saving").write_bytes(_cipher().encrypt(json.dumps(saved).encode()))
+    os.replace(_root(user) / "rules.saving", _rules_path(user))
+
+
+def rules(user) -> dict:
+    """LINK2-003 standing rules for non-money organising (owner 2026-12-03): off until the owner turns one on; everything a
+    rule does is logged with Undo and nothing is ever deleted for good. Money never moves by a rule; it stays a draft."""
+    saved = _saved_rules(user)
+    return {"library": saved.get("library") is True, "log": list(reversed(saved.get("log", [])))}
+
+
+def set_rule(user, library) -> dict:
+    if type(library) is not bool:
+        raise UploadError("Turn the rule on or off.")
+    saved = _saved_rules(user)
+    saved["library"] = library
+    _save_rules(user, saved)
+    return rules(user)
+
+
+def _file_by_rule(user, upload_id: str, name: str, raw: bytes) -> dict:
+    """The owner's rule: a PDF or text file sent to keep goes into their encrypted document library on this PC."""
+    if not _saved_rules(user).get("library"):
+        return {}
+    from django.core.files.uploadedfile import SimpleUploadedFile
+    from apps.ml_engine.api.memory import memory_store
+    from apps.ml_engine.services.document_corpus import MAX_RETENTION_DAYS, DocumentCorpus
+    try:
+        result = DocumentCorpus(memory_store()).upload(user, SimpleUploadedFile(name, raw), consent=True, days=MAX_RETENTION_DAYS)
+    except Exception:
+        logger.warning("A standing rule could not add a phone file to the document library", exc_info=True)
+        return {"note": "Your rule could not add this file to the document library. Add it on the PC."}
+    if not result.get("stored"):
+        return {"note": "No text could be read in this file, so your rule left it here."}
+    saved = _saved_rules(user)
+    saved.setdefault("log", []).append({"at": time.time(), "file": name, "upload": upload_id, "undone": False,
+                                        "did": "Added to your document library"})
+    _save_rules(user, saved)
+    return {"state": "filed", "document": result["document"]["id"]}
+
+
+def undo(user, upload_id) -> None:
+    """Take a file a rule added back out of the document library; the phone's file stays here, as before the rule."""
+    from django.http import Http404
+    from apps.ml_engine.api.memory import memory_store
+    from apps.ml_engine.services.document_corpus import DocumentCorpus
+    folder = _folder(user, upload_id)
+    meta = _meta(folder)
+    if meta.get("state") != "filed":
+        raise UploadError("Nothing to undo for this file.", 409)
+    try:
+        DocumentCorpus(memory_store()).delete(user, meta["document"])
+    except Http404:
+        pass  # already removed from the library on the PC
+    meta.pop("document", None)
+    meta["state"] = "received"
+    _write_meta(folder, meta)
+    saved = _saved_rules(user)
+    for entry in saved.get("log", []):
+        if entry.get("upload") == upload_id and not entry.get("undone"):
+            entry["undone"] = True
+    _save_rules(user, saved)
+
+
 def inbox(user) -> list[dict]:
     found = []
     for folder in _root(user).glob("*"):
@@ -239,7 +323,7 @@ def inbox(user) -> list[dict]:
             meta = _meta(folder)
         except Exception:
             continue
-        if meta.get("state") in ("received", "draft"):
+        if meta.get("state") in ("received", "draft", "filed"):
             found.append({"id": folder.name, "name": meta["name"], "kind": meta["kind"], "state": meta["state"],
                           "scan": meta.get("scan"), "device": meta.get("device_name", ""), "at": meta.get("finished"),
                           "note": meta.get("note", "")})
@@ -249,7 +333,7 @@ def inbox(user) -> list[dict]:
 def read(user, upload_id) -> tuple[str, bytes]:
     folder = _folder(user, upload_id)
     meta = _meta(folder)
-    if meta["state"] not in ("received", "draft"):
+    if meta["state"] not in ("received", "draft", "filed"):
         raise UploadError("This file is still arriving.", 409)
     return meta["name"], _cipher().decrypt((folder / "file").read_bytes())
 

@@ -89,13 +89,23 @@
     const scanned = { clean: "scanned, clean", unscanned: "not scanned (Defender did not answer), so it was not read" };
     function files(body) {
         return Alfred.fetchJSON(FILES, body ? { method: "POST", body: JSON.stringify(body) } : undefined).then(data => {
+            $("remoteAccessLibraryRule").checked = data.rules.library;
+            $("remoteAccessRuleLog").innerHTML = data.rules.log.map(entry => `<li class="mb-1">${esc(when(new Date(entry.at * 1000).toISOString()))} · ${esc(entry.did)}: <strong>${esc(entry.file)}</strong>${entry.undone ? " · undone"
+                : ` <button type="button" class="btn btn-outline-secondary btn-sm rounded-pill ms-1" data-undo-file="${esc(entry.upload)}" aria-label="Undo: ${esc(entry.file)}">Undo</button>`}</li>`).join("");
             $("remoteAccessFileList").innerHTML = data.files.map(f => `<li class="mb-2"><strong>${esc(f.name)}</strong> from ${esc(f.device || "a phone")}
-                · ${esc(when(f.at && new Date(f.at * 1000).toISOString()))} · ${esc(scanned[f.scan] || f.scan)}${f.state === "draft" ? " · draft to approve" : ""}${f.note ? ` · ${esc(f.note)}` : ""}
+                · ${esc(when(f.at && new Date(f.at * 1000).toISOString()))} · ${esc(scanned[f.scan] || f.scan)}${f.state === "draft" ? " · draft to approve" : ""}${f.state === "filed" ? " · in your document library (your rule)" : ""}${f.note ? ` · ${esc(f.note)}` : ""}
                 <a class="btn btn-outline-primary btn-sm rounded-pill ms-1" href="${FILES}?open=${encodeURIComponent(f.id)}" aria-label="Open ${esc(f.name)}">Open</a>
                 <button type="button" class="btn btn-outline-danger btn-sm rounded-pill ms-1" data-remove-file="${esc(f.id)}" aria-label="Remove ${esc(f.name)}">Remove</button></li>`).join("")
                 || "<li>No files from phones.</li>";
         });
     }
+    $("remoteAccessLibraryRule").addEventListener("change", event => files({ action: "rule", library: event.currentTarget.checked })
+        .then(() => say(event.currentTarget.checked ? "Rule on. Files sent to keep go into your document library." : "Rule off.", "success"))
+        .catch(error => { event.currentTarget.checked = !event.currentTarget.checked; say(error.message, "danger"); }));
+    $("remoteAccessRuleLog").addEventListener("click", event => {
+        const id = event.target.closest("[data-undo-file]")?.dataset.undoFile;
+        if (id) files({ action: "undo", id }).then(() => say("Undone. The file is out of the document library and still here.", "success")).catch(error => say(error.message, "danger"));
+    });
     $("remoteAccessFileList").addEventListener("click", event => {
         const id = event.target.closest("[data-remove-file]")?.dataset.removeFile;
         if (id) files({ action: "remove", id }).then(() => say("Removed this copy.", "success")).catch(error => say(error.message, "danger"));

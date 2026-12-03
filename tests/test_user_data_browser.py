@@ -8635,6 +8635,16 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.assertIn('Public HTTPS: Yes', facts)
         self.assertIn('Tailscale log upload: Off', facts)
         self.assertTrue(alfred_link.running())
+        # LINK2-003 standing rule: off by default, turned on here on the PC; its log shows each action with Undo.
+        import time as clock
+        from alfred_ai.services import mobile_uploads
+        self.assertFalse(self.browser.find_element(self.By.ID, 'remoteAccessLibraryRule').is_selected())
+        mobile_uploads._save_rules(self.scenario['user'], {'library': False, 'log': [{'at': clock.time(), 'file': 'synthetic-warranty.pdf',
+            'upload': 'A' * 22, 'undone': False, 'did': 'Added to your document library'}]})
+        self.browser.refresh()
+        self.wait.until(lambda _: 'synthetic-warranty.pdf' in self.text('remoteAccessRuleLog'))
+        self.memory_click('#remoteAccessLibraryRule')
+        self.wait.until(lambda _: mobile_uploads.rules(self.scenario['user'])['library'])
         self.browser.execute_script("document.getElementById('settingsRemoteAccess').scrollIntoView({block:'start'})")
         self.browser.execute_script((Path(__file__).resolve().parents[1]/'artifacts/tools/package/axe.min.js').read_text(encoding='utf-8'))
         for theme in ('light', 'dark'):

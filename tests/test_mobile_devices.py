@@ -412,6 +412,43 @@ class MobileUploadTests(PhoneCase):
         self.client.post("/api/settings/phone-files/", json.dumps({"action": "remove", "id": item["id"]}), content_type="application/json")
         self.assertEqual(self.client.get("/api/settings/phone-files/").json()["files"], [])
 
+    def test_the_standing_rule_files_a_kept_pdf_into_the_document_library_logs_it_and_undo_takes_it_back_out(self):
+        """LINK2-003: off by default; when the owner turns it on, a PDF sent to keep goes into their encrypted document library,
+        logged with Undo; Undo takes it out again and the phone's file stays. Set on the PC only; never another person's."""
+        from django.test import override_settings
+        from apps.ml_engine.services.document_corpus import DocumentCorpus
+        from apps.ml_engine.services.persistent_memory import MemoryStore
+        from tests.test_document_knowledge import text_pdf
+        from tests.test_persistent_memory import SyntheticEmbeddings
+        self.enterContext(override_settings(ALFRED_MEMORY_DIR=str(self.root / "vault")))
+        self.enterContext(patch("apps.ml_engine.services.persistent_memory.OllamaEmbeddings", return_value=SyntheticEmbeddings()))
+        library = lambda user: DocumentCorpus(MemoryStore(self.root / "vault")).list(user)["documents"]
+        url = "/api/settings/phone-files/"
+        post = lambda body: self.client.post(url, json.dumps(body), content_type="application/json")
+        self.assertEqual(self.client.get(url).json()["rules"], {"library": False, "log": []})
+        self.assertEqual(self.send(text_pdf(), name="synthetic-policy.pdf").json()["state"], "received")  # rule off: stays here
+        self.assertEqual(library(self.owner), [])
+        self.assertEqual(post({"action": "rule", "library": "yes"}).status_code, 400)
+        self.assertEqual(self.edge("POST", url, {"action": "rule", "library": True}).status_code, 404)  # never from the phone
+        self.assertTrue(post({"action": "rule", "library": True}).json()["rules"]["library"])
+        self.assertEqual(self.send(self.png(), name="photo.png").json()["state"], "received")  # only PDF and text files
+        raw = text_pdf() + b"\n% second synthetic copy"
+        self.assertEqual(self.send(raw, name="synthetic-warranty.pdf").json()["state"], "filed")
+        self.assertEqual([d["document_name"] for d in library(self.owner)], ["synthetic-warranty.pdf"])
+        listed = self.client.get(url).json()
+        entry, = listed["rules"]["log"]
+        self.assertEqual((entry["file"], entry["did"], entry["undone"]), ("synthetic-warranty.pdf", "Added to your document library", False))
+        self.assertIn("filed", [f["state"] for f in listed["files"]])
+        self.client.force_login(self.other)
+        self.assertEqual(post({"action": "undo", "id": entry["upload"]}).status_code, 404)
+        self.assertEqual(self.client.get(url).json()["rules"], {"library": False, "log": []})
+        self.client.force_login(self.owner)
+        after = post({"action": "undo", "id": entry["upload"]}).json()
+        self.assertEqual(library(self.owner), [])
+        self.assertTrue(after["rules"]["log"][0]["undone"])
+        self.assertEqual({f["name"]: f["state"] for f in after["files"]}["synthetic-warranty.pdf"], "received")  # the phone's file stays
+        self.assertEqual(post({"action": "undo", "id": entry["upload"]}).status_code, 409)
+
     def test_damaged_out_of_order_oversized_and_wrong_type_files_are_refused(self):
         import hashlib
         from alfred_ai.services import mobile_uploads
