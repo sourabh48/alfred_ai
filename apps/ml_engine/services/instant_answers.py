@@ -6,6 +6,7 @@ the answer equals the page and comes back in well under a second. Anything that 
 compare, forecast…) or matches nothing returns None and goes to the model as before. Read only; nothing is saved.
 """
 import re
+from datetime import timedelta
 from decimal import Decimal
 
 from django.utils import timezone
@@ -41,7 +42,7 @@ def intent(query):
     """The instant-answer kind for a short, plain personal question, or None (the model answers)."""
     if not isinstance(query, str) or len(query) > 120 or REASONING.search(query):
         return None
-    if MONTH_SPEND.search(query) and not re.search(r"\bthis month\b|\bso far\b|\bmonth\b|\btoday\b", query, re.I) \
+    if MONTH_SPEND.search(query) and not re.search(r"\bthis month\b|\bso far\b|\bmonth\b|\btoday\b|\bthis week\b", query, re.I) \
             and not re.search(r"\bbudget\b", query, re.I):
         return None  # "spend" with no period is ambiguous: the model asks
     return next((name for name, pattern in INTENTS if pattern.search(query)), None)
@@ -74,21 +75,25 @@ def _baseline(user, kind):
 def _month_spend(user, query, today):
     from apps.budgets.services.budget_intelligence import plan_spend_by_category
     from apps.expenses.models import Expense
-    start = today.replace(day=1)
-    spent = plan_spend_by_category(user, "INR", start, today)  # the Budgets page's month spend (rupees; FIN-15)
+    if re.search(r"\bthis week\b", query, re.I):  # Monday to today; the dates are in the answer
+        start, period, ref = today - timedelta(days=today.weekday()), "this week", "week-spend"
+    else:
+        start, period, ref = today.replace(day=1), "this month", "month-spend"
+    kind = ref.replace("-", "_")
+    spent = plan_spend_by_category(user, "INR", start, today)  # the Budgets page's spend (rupees; FIN-15)
     labels = dict(Expense.CATEGORY_CHOICES)
     asked = [key for key, label in labels.items() if re.search(rf"\b{re.escape(label.split()[0])}\b|\b{key}\b", query, re.I)]
     data = {"from": start.isoformat(), "to": today.isoformat(), "by_category": {k: format(v, "f") for k, v in spent.items()}}
-    source = _source("month-spend", "/budgets/", data)
+    source = _source(ref, "/budgets/", data)
     if asked:
         parts = [f"{labels[key]} {money_text(spent.get(key, Decimal('0')), 'INR')}" for key in asked]
-        return _reply(f"Spent this month ({start:%d %b} to {today:%d %b}): {', '.join(parts)} [month-spend].", [source], "month_spend")
+        return _reply(f"Spent {period} ({start:%d %b} to {today:%d %b}): {', '.join(parts)} [{ref}].", [source], kind)
     total = sum(spent.values(), Decimal("0"))
     top = sorted(spent.items(), key=lambda item: (-item[1], item[0]))[:3]
-    text = f"You have spent {money_text(total, 'INR')} this month ({start:%d %b} to {today:%d %b}) [month-spend]."
+    text = f"You have spent {money_text(total, 'INR')} {period} ({start:%d %b} to {today:%d %b}) [{ref}]."
     if top:
         text += " Largest: " + ", ".join(f"{labels.get(key, key)} {money_text(amount, 'INR')}" for key, amount in top) + "."
-    return _reply(text + " Rupee spends only, as on Budgets; rent is counted once a month.", [source], "month_spend")
+    return _reply(text + " Rupee spends only, as on Budgets; rent is counted once a month.", [source], kind)
 
 
 def _budget(user, today):

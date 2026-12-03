@@ -13,6 +13,7 @@ KINDS = {
 }
 STEPS = {  # answers ALFRED works out itself, by grounding
     "instant_month_spend": "Added this month's rupee spends by category, the way Budgets does.",
+    "instant_week_spend": "Added this week's rupee spends (Monday to today) by category, the way Budgets does.",
     "instant_budget": "Took this month's budget and subtracted what Budgets counts as spent.",
     "instant_next_emi": "Estimated each active loan's next due date from its last payment or start date.",
     "instant_bills_due": "Listed the EMIs whose estimated due date falls in the next 7 days.",

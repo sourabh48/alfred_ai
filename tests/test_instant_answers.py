@@ -28,6 +28,7 @@ class IntentTests(SimpleTestCase):
     def test_plain_personal_questions_are_recognised_and_reasoning_goes_to_the_model(self):
         cases = {
             "How much did I spend this month?": "month_spend", "spending on food this month": "month_spend",
+            "How much did I spend this week?": "month_spend", "food spend this week?": "month_spend",
             "What's my bank balance?": "cash", "how much cash do I have": "cash", "What is my net worth?": "net_worth",
             "When is my next EMI?": "next_emi", "total EMIs": "emi_total", "Any bills due this week?": "bills_due",
             "How much do I owe?": "owed", "loan outstanding": "owed", "my monthly income": "income",
@@ -86,6 +87,20 @@ class InstantAnswerTests(TestCase):
         for result in (self.ask("What is my net worth?"), self.ask("my monthly income")):
             self.assertEqual(result["sources"][0]["ref"], "canonical-finance")
         self.assertIn("does not know your monthly income yet", self.ask("my monthly income")["answer"])  # unknown, not zero
+
+    def test_this_week_counts_monday_to_today_only(self):
+        monday = self.today - timedelta(days=self.today.weekday())
+        Expense.objects.create(user=self.user, amount=Decimal("250.25"), category="fuel", currency="INR",
+                               transaction_date=monday, description="Synthetic spend this week")
+        Expense.objects.create(user=self.user, amount=Decimal("7000"), category="fuel", currency="INR",
+                               transaction_date=monday - timedelta(days=1), description="Synthetic spend last week")
+        spent = plan_spend_by_category(self.user, "INR", monday, self.today)
+        result = self.ask("How much did I spend this week?")
+        self.assertEqual((result["grounding"], result["sources"][0]["ref"]), ("instant_week_spend", "week-spend"))
+        self.assertEqual(result["sources"][0]["data"]["from"], monday.isoformat())
+        self.assertIn(f"You have spent {money_text(sum(spent.values()), 'INR')} this week ({monday:%d %b} to {self.today:%d %b})",
+                      result["answer"])
+        self.assertIn("Fuel ₹250.25 [week-spend]", self.ask("fuel spend this week?")["answer"])  # last Sunday's 7000 is not counted
 
     def test_median_answer_is_under_a_second(self):
         questions = ("How much did I spend this month?", "What's my bank balance?", "When is my next EMI?",
