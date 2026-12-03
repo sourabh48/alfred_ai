@@ -8832,6 +8832,8 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.browser.execute_script((Path(__file__).resolve().parents[1]/'artifacts/tools/package/axe.min.js').read_text(encoding='utf-8'))
         for theme in ('light', 'dark'):
             self.browser.execute_script('document.documentElement.dataset.theme=arguments[0]', theme)
+            self.wait.until(lambda _: self.browser.execute_script(  # colours settle after the switch
+                'return !document.getAnimations().some(a=>a instanceof CSSTransition&&a.playState==="running")'))
             axe = self.browser.execute_async_script(
                 "const [ids,done]=arguments;axe.run({include:ids.map(id=>['#'+id])},{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa']}}).then(r=>done(r.violations));", ['whatsappChatList'])
             self.assertEqual(axe, [], theme)
@@ -9221,6 +9223,8 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.browser.execute_script((Path(__file__).resolve().parents[1]/'artifacts/tools/package/axe.min.js').read_text(encoding='utf-8'))
         for theme in ('light', 'dark'):
             self.browser.execute_script('document.documentElement.dataset.theme=arguments[0]', theme)
+            self.wait.until(lambda _: self.browser.execute_script(  # colours settle after the switch
+                'return !document.getAnimations().some(a=>a instanceof CSSTransition&&a.playState==="running")'))
             axe = self.browser.execute_async_script(
                 "const done=arguments[0];axe.run({include:[['#imageQuestion'],['#chatReminders']]},{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa']}}).then(r=>done(r.violations));")
             self.assertEqual(axe, [], theme)
@@ -9256,6 +9260,8 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.browser.execute_script((Path(__file__).resolve().parents[1]/'artifacts/tools/package/axe.min.js').read_text(encoding='utf-8'))
         for theme in ('light', 'dark'):
             self.browser.execute_script('document.documentElement.dataset.theme=arguments[0]', theme)
+            self.wait.until(lambda _: self.browser.execute_script(  # colours settle after the switch
+                'return !document.getAnimations().some(a=>a instanceof CSSTransition&&a.playState==="running")'))
             axe = self.browser.execute_async_script(
                 "const done=arguments[0];axe.run({include:[['#mcpTools']]},{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa']}}).then(r=>done(r.violations));")
             self.assertEqual(axe, [], theme)
@@ -9312,6 +9318,8 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.browser.execute_script((Path(__file__).resolve().parents[1]/'artifacts/tools/package/axe.min.js').read_text(encoding='utf-8'))
         for theme in ('light', 'dark'):
             self.browser.execute_script('document.documentElement.dataset.theme=arguments[0]', theme)
+            self.wait.until(lambda _: self.browser.execute_script(  # colours settle after the switch
+                'return !document.getAnimations().some(a=>a instanceof CSSTransition&&a.playState==="running")'))
             axe = self.browser.execute_async_script(
                 "const done=arguments[0];axe.run({include:[['#homeDigest']]},{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa']}}).then(r=>done(r.violations));")
             self.assertEqual(axe, [], theme)
@@ -9337,6 +9345,8 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.browser.execute_script((Path(__file__).resolve().parents[1]/'artifacts/tools/package/axe.min.js').read_text(encoding='utf-8'))
         for theme in ('light', 'dark'):
             self.browser.execute_script('document.documentElement.dataset.theme=arguments[0]', theme)
+            self.wait.until(lambda _: self.browser.execute_script(  # colours settle after the switch
+                'return !document.getAnimations().some(a=>a instanceof CSSTransition&&a.playState==="running")'))
             axe = self.browser.execute_async_script(
                 "const done=arguments[0];axe.run({include:[['#updateCheck']]},{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa']}}).then(r=>done(r.violations));")
             self.assertEqual(axe, [], theme)
@@ -9370,6 +9380,8 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.browser.execute_script((Path(__file__).resolve().parents[1]/'artifacts/tools/package/axe.min.js').read_text(encoding='utf-8'))
         for theme in ('light', 'dark'):
             self.browser.execute_script('document.documentElement.dataset.theme=arguments[0]', theme)
+            self.wait.until(lambda _: self.browser.execute_script(  # colours settle after the switch
+                'return !document.getAnimations().some(a=>a instanceof CSSTransition&&a.playState==="running")'))
             axe = self.browser.execute_async_script(
                 "const done=arguments[0];axe.run({include:[['#intelligenceAnswers']]},{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa']}}).then(r=>done(r.violations));")
             self.assertEqual(axe, [], theme)
