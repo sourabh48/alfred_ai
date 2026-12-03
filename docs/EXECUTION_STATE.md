@@ -9,6 +9,7 @@
 - CI on `a60ffb2` (run 47052154953): `linux-secure-failure` failed because Home's chat reminders opened the private
   vault, which Linux refuses; Home now opens and says the reminders could not be read (fix in the next commit).
   Backend shard 2 also failed; see CI_PIPELINE_STATE.
+- CI fixes `ecb2d2f` and `e1f8c6f` pushed (owner "Yes, push"), master now `e1f8c6f`; CI_PENDING on run 47074184230.
 
 ## DOCS-CLEAN — 2026-12-03 (owner "clean the unwanted and obsolete ones", "Approve and send") — pushed in `851b2f1`
 

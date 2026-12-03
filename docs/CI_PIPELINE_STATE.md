@@ -17,6 +17,10 @@ failure, the ASSIST2-023 WhatsApp contrast check, which read colours before the 
 keeps 0.01 ms transitions; failed 3 of 4 alone). It and five other ASSIST2 theme checks now wait until no CSS transition
 runs; 6 of 6 alone and the six together pass. The checks themselves are unchanged.
 
+COMMITTED_PUSHED with the owner's OK ("Yes, push", 2026-12-03): the two CI-fix commits `ecb2d2f` and `e1f8c6f`
+fast-forward master `a60ffb2..e1f8c6f`; preflight PASS on `e1f8c6f` with baseline `a60ffb2`; backend shard 2 (927) and
+the changed Chrome tests pass locally. CI_PENDING: Browser Regression run 47074184230.
+
 ## Ask ALFRED decides public or private — 2026-11-25/26
 
 `9fca200` run 45699164397: backend shard 2 CI_FAILED on `test_usage_analytics`
