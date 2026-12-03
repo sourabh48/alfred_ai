@@ -315,6 +315,7 @@ class MobileHomeTests(PhoneCase):
         on = self.edge("POST", "/api/m/push/", {"action": "subscribe", "subscription": subscription}, token=access)
         self.assertEqual(on.status_code, 200, on.content)
         self.assertEqual([d["name"] for d in web_push.status(self.owner)["devices"]], ["Synthetic Pixel"])
+        self.assertEqual([d["phone"] for d in web_push._person(self.owner)["devices"]], [True])  # APP2-012: taps open /m/
         self.assertTrue(self.edge("GET", "/api/m/home/", token=access).json()["push"])
         device, = self.client.get("/api/settings/mobile-devices/").json()["devices"]
         self.pc({"action": "revoke", "device": device["id"]})

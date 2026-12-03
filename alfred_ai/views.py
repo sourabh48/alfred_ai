@@ -1688,7 +1688,7 @@ def mobile_push_api_view(request):
             if data.get("action") == "key":
                 return {"public_key": web_push.public_key()}
             if data.get("action") == "subscribe":
-                web_push.subscribe(user, data.get("subscription"), name=device["name"])
+                web_push.subscribe(user, data.get("subscription"), name=device["name"], phone=True)
                 mobile_devices.set_push(device["id"], data["subscription"]["endpoint"])
                 return {"on": True}
             if data.get("action") == "off":

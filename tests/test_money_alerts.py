@@ -69,7 +69,7 @@ class MoneyAlertTests(TestCase):
 
     def test_alerts_push_once_open_the_chat_and_quiet_hours_hold_every_push_but_security(self):
         key, phone = device()
-        web_push.subscribe(self.user, phone, "Phone")
+        web_push.subscribe(self.user, phone, "Synthetic Pixel", phone=True)
         self.spend("600.00", 1)
         self.client.force_login(self.user)
         url = "/api/settings/web-push/"

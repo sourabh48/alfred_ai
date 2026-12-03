@@ -19,16 +19,18 @@ self.addEventListener("push", event => {
     let data = {};
     try { data = event.data ? event.data.json() : {}; } catch (_error) { data = { body: event.data ? event.data.text() : "" }; }
     event.waitUntil(self.registration.showNotification(data.title || "ALFRED", {
-        body: data.body || "", icon: "/m/assets/icon-192.png", badge: "/m/assets/icon-192.png" }));
+        body: data.body || "", icon: "/m/assets/icon-192.png", badge: "/m/assets/icon-192.png", data: { url: data.url } }));
 });
 
 self.addEventListener("notificationclick", event => {
-    // Through ALFRED Link only the phone pages answer, so a tap always opens the phone app.
+    // Through ALFRED Link only the phone pages answer, so a tap always opens the phone app (APP2-012: with an alert's
+    // question filled in when the push carries one).
     event.notification.close();
-    const url = new URL("/m/", self.location.origin).href;
+    const home = new URL("/m/", self.location.origin).href, wanted = event.notification.data?.url || "";
+    const url = /^\/m\/(\?ask=[^#]*)?$/.test(wanted) ? new URL(wanted, self.location.origin).href : home;
     event.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(windows => {
-        const open = windows.find(client => client.url.startsWith(url));
-        return open ? open.focus() : self.clients.openWindow(url);
+        const open = windows.find(client => client.url.startsWith(home));
+        return open ? (url === home ? open.focus() : open.navigate(url).then(client => client && client.focus())) : self.clients.openWindow(url);
     }));
 });
 

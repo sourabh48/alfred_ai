@@ -124,7 +124,7 @@ def status(user) -> dict:
             "held": len(person["held"]), "public_key": public_key()}
 
 
-def subscribe(user, subscription: dict, name: str = "") -> dict:
+def subscribe(user, subscription: dict, name: str = "", *, phone: bool = False) -> dict:
     keys = subscription.get("keys") if isinstance(subscription, dict) else None
     endpoint = subscription.get("endpoint") if isinstance(subscription, dict) else None
     if not allowed_endpoint(endpoint) or len(str(endpoint)) > 1000 or not isinstance(keys, dict):
@@ -140,7 +140,8 @@ def subscribe(user, subscription: dict, name: str = "") -> dict:
         person = _person(user)
         devices = [d for d in person["devices"] if d["endpoint"] != endpoint]
         devices.append({"id": secrets.token_hex(4), "endpoint": endpoint, "p256dh": _b64(p256dh), "auth": _b64(auth),
-                        "name": " ".join(str(name or "").split())[:60] or "This device", "added": timezone.localdate().isoformat()})
+                        "name": " ".join(str(name or "").split())[:60] or "This device", "added": timezone.localdate().isoformat(),
+                        "phone": phone is True})  # the phone app, reached over ALFRED Link, where only /m/ pages answer
         _write(_person_path(user), {**person, "devices": devices[-MAX_DEVICES:]})
     return status(user)
 
@@ -230,7 +231,7 @@ def send(user, title: str, body: str, url: str = "/", *, ask: str = "", urgent: 
         if not allowed_endpoint(device["endpoint"]):
             dead.append(device["id"])
             continue
-        target = (("/m/?ask=" if device.get("name") == "Phone" else "/ai/insights/?scope=finance&ask=") + quote(ask[:300])) if ask else url
+        target = (("/m/?ask=" if device.get("phone") else "/ai/insights/?scope=finance&ask=") + quote(ask[:300])) if ask else url
         payload = json.dumps({"title": title[:120], "body": body[:3000], "url": target if target.startswith("/") else "/"}).encode()
         try:
             response = public_http.request("POST", device["endpoint"], data=encrypt(payload, _unb64(device["p256dh"]), _unb64(device["auth"])),
