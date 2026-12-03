@@ -8817,6 +8817,8 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
             'protocol': 'ctap2', 'transport': 'internal', 'hasResidentKey': True, 'hasUserVerification': True,
             'isUserVerified': True, 'automaticPresenceSimulation': True}})['authenticatorId']
         self.addCleanup(self.browser.execute_cdp_cmd, 'WebAuthn.removeVirtualAuthenticator', {'authenticatorId': authenticator})
+        # earlier tests in this shard leave their own settings (appearance, currency view) on the same origin
+        self.browser.execute_cdp_cmd('Storage.clearDataForOrigin', {'origin': self.live_server_url, 'storageTypes': 'local_storage'})
         self.browser.get(self.live_server_url + '/pair/#' + secret)
         self.memory_click('#pairStart')
         self.wait.until(lambda _: self.text('pairCode').strip().isdigit())

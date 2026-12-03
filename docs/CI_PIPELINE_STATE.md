@@ -2,6 +2,8 @@
 
 ## Web push reply type on `work/finish-2-0-2026-12-04` — 2026-12-04
 
+CI on `18717ef` (Browser Regression run 47198286436): CI_FAILED on Chrome shard 2 only (all 5 Windows backend shards, the native shard, Chrome shards 0-1, Linux and Pages PASS). `test_link2_phone_chat_...` found localStorage.length 2, not 0: settings that earlier tests in the reshuffled shard leave on the same live-server origin (the new DOC-07 duration moved tests between shards). The test now clears that origin's localStorage before pairing; it and the DOC-07 Chrome test pass together locally. The cause was not reproduced locally with CI's exact shard. Push needs the owner's OK.
+
 Owner's OK ("Yes, after CI"): push `18717ef..` once CI on `18717ef` passes. After the certifi fix went live, a real test
 push from the owner's app reached the push service but was refused locally with `unexpected_content_type`; web push now
 judges only the status (reply body never read, still size-capped; the Accept header becomes */* for such calls). Tests:
