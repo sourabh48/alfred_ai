@@ -1,5 +1,18 @@
 # ALFRED execution state
 
+## All APP2 phone stories built — 2026-12-03 (owner: "complete all 2.0 requirement on one go")
+
+- Branch `work/app2-2026-12-03` (worktree `F:/ALFRED_DEV/whatsapp-descope-1203`, from master `d93f0cb`), local commits only,
+  not pushed: APP2-012 `0913f2f`, phone push `a6d2937`, APP2-008 `5af5c13`, APP2-005 `1b5c694`, APP2-007 `767f17c`,
+  APP2-003 `aa4057b`, APP2-011 `cf3505c`, APP2-010 `596aff6`, APP2-009 `afc8603`, APP2-002/014 `6ffdf9a`.
+- Every APP2 story is now PARTIAL (built, synthetic tests and 390 px Chrome checks in both themes pass); what each lacks
+  is in its PROJECT_STATUS row, mostly a real phone run that waits for the owner's Tailscale sign-in.
+- Real local runs (synthetic data, isolated folders, outside hosts blocked): qwen3.5:4b scorecard 67/100; Piper and
+  Whisper round trip exact in English, one word off in Hindi; qwen3.5:4b Hindi translation with numbers unchanged.
+- Approved downloads (Whisper small, nine Indian Piper voices) are pinned in `scripts/download_speech_models.py` and were
+  fetched only into a scratch folder; the owner's `ml_models/speech` is unchanged. Install them there after the push.
+- Next: owner OK to push this branch; owner decisions still open: qwen3.5:9b as the chat model, engine bundling.
+
 ## Restart, own model engine, phone chat and APP2 ledger — 2026-12-03 (owner answers in the dev session)
 
 - Owner's app restarted on master `e1f8c6f` after a backup (`F:\ALFRED\backups\restored-runtime-before-migrate-2026-12-03`,
