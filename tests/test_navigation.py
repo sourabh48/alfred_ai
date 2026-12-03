@@ -6,7 +6,7 @@ from django.test import TestCase
 from django.urls import URLPattern, URLResolver, get_resolver
 
 # Not pages a signed-in person browses to: sign-in flow, machine endpoints, files and redirects.
-SKIP = re.compile(r"^/(api|admin|auth|health|media|static|accounts)/|^/(login|signup|signin|logout|phone|phone/approve|favicon\.ico)/?$")
+SKIP = re.compile(r"^/(api|admin|auth|health|media|static|accounts)/|^/(login|signup|signin|logout|phone|phone/approve|favicon\.ico|m|pair)/?$")  # /m/ and /pair/: the phone app, opened through ALFRED Link
 LINK = re.compile(r'href="(/[^"#?]*)')
 
 

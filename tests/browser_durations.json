@@ -9,8 +9,12 @@
                              "tests.test_user_data_browser.UserDataBrowserTests.test_financial_sources_page_selection_limit_exact_citations_mobile_and_privacy"
                          ],
     "duration_semantics":  "Per-test setup+body+teardown;class/browser/database overhead separate;not an after-runtime prediction",
-    "workflow_measurement_20261117": "17 travel/workflow tests passed; assistant accessibility passed on focused rerun after scanner setup and contrast correction. Isolated worktree based on 1377eff; see docs/UX_AUTOMATION_VALIDATION_20261117.md.",
+    "workflow_measurement_20261117": "17 travel/workflow tests passed; assistant accessibility passed on focused rerun after scanner setup and contrast correction. Isolated worktree based on 1377eff; see https://github.com/sourabh48/alfred_ai/blob/5cfb84d5f77d68ed1988fc01281c3304501d988a/docs/UX_AUTOMATION_VALIDATION_20261117.md.",
     "durations":  {
+                      "tests.test_user_data_browser.UserDataBrowserTests.test_link2_remote_access_turns_on_shows_the_address_and_turns_off":  9.284,
+                      "tests.test_user_data_browser.UserDataBrowserTests.test_ai_speed_card_shows_measured_speed_and_applies_a_suggestion_the_owner_approves":  8.12,
+                      "tests.test_user_data_browser.UserDataBrowserTests.test_link2_a_phone_pairs_with_a_real_passkey_signs_in_and_wipes_itself_when_removed":  7.242,
+                      "tests.test_user_data_browser.UserDataBrowserTests.test_assist2_phone_https_steps_show_the_certificate_link_and_fingerprint_and_pass_axe":  7.171,
                       "tests.test_travel_planner_browser.TravelPlannerBrowserTests.test_automatic_shortlist_photo_on_each_card_and_mobile_review":  15.234,
                       "tests.test_travel_planner_browser.TravelPlannerBrowserTests.test_charts_follow_theme_and_reduced_motion":  3.11,
                       "tests.test_travel_planner_browser.TravelPlannerBrowserTests.test_conversation_cards_open_delete_and_the_chat_survives_other_pages_until_the_window_closes":  9.5,
