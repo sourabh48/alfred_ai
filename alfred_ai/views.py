@@ -1623,13 +1623,14 @@ def mobile_chat_api_view(request):
     return response
 
 
-@csrf_exempt  # bearer token; a savings-goal change also needs a passkey in the last 5 minutes
+@csrf_exempt  # bearer token; money (a savings goal or an added spend) also needs a passkey in the last 5 minutes
 @require_http_methods(["POST"])
 def mobile_chat_confirm_api_view(request):
     """LINK2-006: the confirm tap for a reminder or watch asked for in phone chat; money changes need a fresh passkey."""
     from .services import mobile_chat
     data = _phone_json(request)
-    money = str(data.get("action", "")).endswith("savings_goal")
+    from apps.ml_engine.services.assistant_actions import MONEY_ACTIONS
+    money = data.get("action") in MONEY_ACTIONS  # APP2-007: an added spend is money too
     response = _phone_signed_in(request, "chat action", lambda user, device: mobile_chat.confirm(user, device, data), sensitive=money)
     response["Cache-Control"] = "no-store"
     return response

@@ -189,12 +189,13 @@
         return reply.provider === "local_evidence" ? "ALFRED · local evidence check, no model used"
             : reply.grounding === "canonical_record_overview" ? "ALFRED · recorded sources, AI unavailable" : "ALFRED · AI hypothesis, check the sources";
     }
-    function propose(proposal) {
+    function propose(proposal, asked) {
         const item = say("alfred", proposal.summary, "ALFRED · waiting for your tap");
         const yes = Object.assign(document.createElement("button"), { type: "button", textContent: proposal.needs_passkey ? "Confirm with my passkey" : "Confirm" });
         const no = Object.assign(document.createElement("button"), { type: "button", className: "secondary", textContent: "Cancel" });
-        async function finish(body) {
-            yes.remove(); no.remove();
+        const change = Object.assign(document.createElement("button"), { type: "button", className: "secondary", textContent: "Edit" });  // APP2-007
+        async function finish(body, editing) {
+            yes.remove(); no.remove(); change.remove();
             try {
                 let done;
                 try {
@@ -204,14 +205,16 @@
                     await AlfredLink.signIn({ passkey: true });  // money needs a passkey in the last 5 minutes
                     done = await AlfredLink.call("/api/m/chat/confirm/", body);
                 }
-                say("alfred", body.cancel ? "Cancelled. Nothing was saved." : done.message || "Done.");
+                say("alfred", editing ? "Discarded. Change your request and send it again." : body.cancel ? "Cancelled. Nothing was saved." : done.message || "Done.");
+                if (editing) { chatQuestion.value = asked; chatQuestion.focus(); }
             } catch (error) {
                 say("alfred", unreachable(error));
             }
         }
         yes.addEventListener("click", () => finish({ proposal_id: proposal.proposal_id, action: proposal.action, fields: proposal.fields, confirmed: true }));
         no.addEventListener("click", () => finish({ cancel: true, proposal_id: proposal.proposal_id }));
-        item.append(yes, " ", no);
+        change.addEventListener("click", () => finish({ cancel: true, proposal_id: proposal.proposal_id }, true));
+        item.append(yes, " ", change, " ", no);
     }
     document.getElementById("appChatForm").addEventListener("submit", async event => {
         event.preventDefault();
@@ -225,7 +228,7 @@
             const privately = document.getElementById("appChatPrivate").checked;  // APP2-006: no history, nothing learned
             const reply = await AlfredLink.call("/api/m/chat/", privately ? { query, private: true } : conversation ? { query, conversation } : { query });
             if (reply.proposal) {
-                propose(reply.proposal);
+                propose(reply.proposal, query);
             } else {
                 const item = say("alfred", reply.answer, trust(reply));
                 if (reply.sources?.length) {

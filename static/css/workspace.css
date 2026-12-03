@@ -106,6 +106,8 @@ html[data-theme="dark"] .alfred-nav-list .nav-link:hover, html[data-theme="dark"
 html[data-theme="dark"] .btn-primary, html[data-theme="dark"] .btn-secondary { color: #fff; }
 html[data-theme="dark"] .btn-soft-primary { color: #a8caff; }
 html[data-theme="dark"] .btn-outline-primary, html[data-theme="dark"] .btn-outline-secondary { color: #a8caff; border-color: #789cc8; }
+/* Bootstrap's grey outline is 4.37:1 on the light answer background; the travel editor uses the same darker grey. */
+html:not([data-theme="dark"]) #intelligenceAnswers .btn-outline-secondary { --bs-btn-color: #495057; --bs-btn-border-color: #495057; }
 html[data-theme="dark"] :is(.btn-outline-primary, .btn-outline-secondary):is(:hover, :focus-visible, :active) { color: #fff; }
 html[data-theme="dark"] .btn-outline-danger { color: #ffb8c1; border-color: #dc7890; }
 html[data-theme="dark"] .workspace-badge[data-state="ready"] { background: #184535; color: #c0f4d9; }

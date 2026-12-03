@@ -40,7 +40,7 @@ def ask(user, device, data, still_signed_in):
     from types import SimpleNamespace
     from uuid import uuid4
     from apps.ml_engine.api.views import AlfredPersonalInsightsAPI
-    from apps.ml_engine.services.assistant_actions import ActionError, prepare
+    from apps.ml_engine.services.assistant_actions import MONEY_ACTIONS, ActionError, prepare
     query = data.get("query")
     if not isinstance(query, str) or not query.strip() or len(query.encode()) > 1024 or set(data) - {"query", "conversation", "private"} \
             or data.get("private", False) not in (True, False):
@@ -51,7 +51,7 @@ def ask(user, device, data, still_signed_in):
     except ActionError as exc:
         return {"answer": str(exc), "provider": "local_evidence", "sources": []}
     if proposal:
-        return {"proposal": {**proposal, "needs_passkey": proposal["action"].endswith("savings_goal")}}
+        return {"proposal": {**proposal, "needs_passkey": proposal["action"] in MONEY_ACTIONS}}
     payload = {"query": query, "scope": "general", "cloud_consent": False, "query_sensitivity": "sensitive"}
     conversation = data.get("conversation")
     request = SimpleNamespace(user=user)  # answer() reads only the person; the phone's token check replaces the PC session

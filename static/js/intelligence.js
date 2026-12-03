@@ -607,6 +607,8 @@ document.addEventListener("DOMContentLoaded", () => {
             const actions = document.createElement("div"); actions.className = "d-flex gap-2";
             const confirmButton = document.createElement("button"); confirmButton.type = "button"; confirmButton.className = "btn btn-primary btn-sm"; confirmButton.textContent = "Confirm";
             const cancelButton = document.createElement("button"); cancelButton.type = "button"; cancelButton.className = "btn btn-outline-secondary btn-sm"; cancelButton.textContent = "Cancel";
+            // APP2-007: Edit discards this card and puts the request back in the box to change and send again.
+            const editButton = document.createElement("button"); editButton.type = "button"; editButton.className = "btn btn-outline-secondary btn-sm"; editButton.textContent = "Edit";
             const finish = message => { actions.remove(); status.textContent = message; status.tabIndex = -1; status.focus(); };
             confirmButton.addEventListener("click", async () => {
                 confirmButton.disabled = cancelButton.disabled = true;
@@ -617,14 +619,17 @@ document.addEventListener("DOMContentLoaded", () => {
                     const link = document.createElement("a"); link.href = saved.url; link.textContent = saved.link_text || "Open Budgets"; status.append(" ", link);
                 } catch (error) { confirmButton.disabled = cancelButton.disabled = false; status.textContent = `${error.message} Retry this same card safely, or check Budgets.`; }
             });
-            cancelButton.addEventListener("click", async () => {
-                confirmButton.disabled = cancelButton.disabled = true;
+            const discard = async editing => {
+                confirmButton.disabled = cancelButton.disabled = editButton.disabled = true;
                 try {
                     const cancelled = await Alfred.fetchJSON("/api/ai/actions/cancel/", {method:"POST", body:JSON.stringify({proposal_id:result.proposal.proposal_id})});
-                    finish(cancelled.message);
-                } catch (error) { confirmButton.disabled = cancelButton.disabled = false; status.textContent = error.message; }
-            });
-            actions.append(confirmButton, cancelButton); reply.append(actions, status);
+                    finish(editing ? "Discarded. Change the request below and send it again." : cancelled.message);
+                    if (editing) { query.value = text; query.focus(); }
+                } catch (error) { confirmButton.disabled = cancelButton.disabled = editButton.disabled = false; status.textContent = error.message; }
+            };
+            cancelButton.addEventListener("click", () => discard(false));
+            editButton.addEventListener("click", () => discard(true));
+            actions.append(confirmButton, cancelButton, editButton); reply.append(actions, status);
         }
         reply.append(readAloudButton(summary.textContent));
         answers.append(row);

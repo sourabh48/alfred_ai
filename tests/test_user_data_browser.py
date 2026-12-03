@@ -2149,6 +2149,34 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.wait.until(lambda _: 'Synthetic bike' in self.text('savingsGoalList'))
         local.reason.assert_not_called()
         self.capture('assistant-action-confirmed')
+        # APP2-007 at 390 px: "add 250 lunch" is a card; Edit discards it and puts the request back; only Confirm adds the spend.
+        from apps.expenses.models import Expense
+        before = Expense.objects.filter(user=owner).count()
+        self.browser.set_window_size(390, 900)
+        self.browser.get(self.live_server_url+'/ai/insights/')
+        self.wait.until(lambda _: 'Ollama available' in self.text('intelligenceLocalStatus'))
+        ask('add 250 lunch')
+        self.wait.until(lambda _: '₹250.00' in self.text('intelligenceAnswers'))
+        self.browser.find_element(self.By.XPATH, "//*[@id='intelligenceAnswers']//button[normalize-space()='Edit']").click()
+        self.wait.until(lambda _: 'Discarded. Change the request below' in self.text('intelligenceAnswers'))
+        self.assertEqual(self.browser.find_element(self.By.ID, 'intelligenceQuery').get_attribute('value'), 'add 250 lunch')
+        self.assertEqual(Expense.objects.filter(user=owner).count(), before)
+        ask('add 260 lunch')
+        self.wait.until(lambda _: '₹260.00' in self.text('intelligenceAnswers'))
+        self.browser.execute_script((Path(__file__).resolve().parents[1]/'artifacts/tools/package/axe.min.js').read_text(encoding='utf-8'))
+        for theme in ('light', 'dark'):
+            self.browser.execute_script('document.documentElement.dataset.theme=arguments[0]', theme)
+            self.wait.until(lambda _: self.browser.execute_script("return document.getAnimations().filter(a=>a.effect.getTiming().iterations!==Infinity).every(a=>['finished','idle'].includes(a.playState))"))
+            axe = self.browser.execute_async_script(
+                "const [ids,done]=arguments;axe.run({include:ids.map(id=>['#'+id])},{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa']}}).then(r=>done(r.violations));", ['intelligenceAnswers'])
+            self.assertEqual(axe, [], theme)
+            self.assertEqual(self.browser.execute_script(CONTRAST_AUDIT, ['intelligenceAnswers'])['failures'], [], theme)
+            self.capture(f'app2-action-card-{theme}')
+        self.memory_click(card+' .btn-primary')
+        self.wait.until(lambda _: 'Open Expenses' in self.browser.find_element(self.By.CSS_SELECTOR, card).text)
+        spend = Expense.objects.filter(user=owner).latest('id')
+        self.assertEqual((Expense.objects.filter(user=owner).count(), spend.amount, spend.description), (before + 1, Decimal('260.00'), 'lunch'))
+        local.reason.assert_not_called()
 
     def test_assistant_action_stale_review_and_lost_response_retry_keyboard_accessibility(self):
         from decimal import Decimal
@@ -8758,6 +8786,14 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.browser.find_element('xpath', "//ol[@id='appChatLog']//button[normalize-space()='Confirm']").click()
         self.wait.until(lambda _: 'Saved.' in self.text('appChatLog'))
         self.assertEqual(len(chat_reminders.listing(owner)['items']), 1)
+        question.send_keys('plan a weekend in Coorg')  # APP2-007: Edit discards the card and puts the request back
+        self.memory_click('#appChatSend')
+        self.wait.until(lambda _: 'Weekend in Coorg' in self.text('appChatLog'))
+        self.browser.find_element('xpath', "//ol[@id='appChatLog']//button[normalize-space()='Edit']").click()
+        self.wait.until(lambda _: question.get_attribute('value') == 'plan a weekend in Coorg')
+        from apps.mobility.models import TravelPlan
+        self.assertFalse(TravelPlan.objects.filter(user=owner, title='Weekend in Coorg').exists())
+        question.clear()
         self.memory_click('#appMemoryShow')  # APP2-006: what ALFRED remembers and the pause switch
         self.wait.until(lambda _: 'No saved memories yet.' in self.text('appMemoryList'))
         self.memory_click('#appLearningPaused')

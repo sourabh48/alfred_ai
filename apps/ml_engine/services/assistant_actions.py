@@ -37,7 +37,9 @@ UPDATE = re.compile(
     + AMOUNT.format("saved") + r"\s*[.!]?$", re.I)
 GOAL_ACTIONS = ("create_savings_goal", "update_savings_goal")
 REMINDER_ACTIONS = ("add_reminder", "add_watch", "set_value_alert")  # ASSIST2-010
-ACTIONS = GOAL_ACTIONS + REMINDER_ACTIONS
+CARD_ACTIONS = ("add_expense", "plan_weekend", "draft_recruiter_reply")  # APP2-007, in action_cards
+ACTIONS = GOAL_ACTIONS + REMINDER_ACTIONS + CARD_ACTIONS
+MONEY_ACTIONS = GOAL_ACTIONS + ("add_expense",)  # these need a passkey in the last 5 minutes on the phone
 PROPOSAL_TTL = timedelta(minutes=10)
 SCOPE = "assistant_action"
 
@@ -136,6 +138,12 @@ def propose(user, text, today=None):
                 "revision": _revision(goal),
                 "summary": f"Set saved so far for \"{goal.name}\" from {_money(goal.saved_amount, goal.currency)} to {_money(saved, goal.currency)}.",
                 "depends_on": [f"\"{goal.name}\" as last saved {timezone.localtime(goal.updated_at):%d %b %Y %H:%M}"]}
+    from .action_cards import CardError, propose as card
+    try:
+        if found := card(user, text, today):
+            return found
+    except CardError as error:
+        raise ActionError(str(error)) from None
     from .chat_reminders import ReminderError, propose as reminder
     try:
         return reminder(user, text, today)
@@ -195,7 +203,7 @@ def _identity(identity):
 
 
 def _receipt(payload, replay=False):
-    if "receipt" in payload:  # ASSIST2-010 reminders and watches
+    if "receipt" in payload:  # ASSIST2-010 reminders and watches, APP2-007 cards
         return {**payload["receipt"], "already_applied": replay}
     return dict(message="Savings goal saved. Open Budgets to see it.", url="/budgets/",
                 goal_id=payload["goal_id"], already_applied=replay)
@@ -231,6 +239,16 @@ def confirm(user, identity, action, fields):
             raise ActionError(str(error)) from None
         payload.update(state="confirmed", receipt=receipt, confirmed_at=timezone.now().isoformat())
         record.payload, record.event_type, record.message = payload, "assistant_action_confirmed", "Owner-confirmed reminder or watch saved once."
+        record.save(update_fields=["payload", "event_type", "message"])
+        return _receipt(payload)
+    if action in CARD_ACTIONS:
+        from .action_cards import CardError, apply as apply_card
+        try:
+            receipt = apply_card(user, action, fields)
+        except CardError as error:
+            raise ActionConflict(str(error)) from None
+        payload.update(state="confirmed", receipt=receipt, confirmed_at=timezone.now().isoformat())
+        record.payload, record.event_type, record.message = payload, "assistant_action_confirmed", "Owner-approved action card applied once."
         record.save(update_fields=["payload", "event_type", "message"])
         return _receipt(payload)
     serializer = _serializer(user, action, fields)
