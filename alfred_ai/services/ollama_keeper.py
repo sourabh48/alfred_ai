@@ -89,22 +89,44 @@ WARM_FOR = "60m"  # refreshed every two minutes while ALFRED runs, so the model 
 
 def warm_reading_model():
     """Keep the Travel models loaded: a cold load took about 20 s on the owner PC, a warm reading about 3 s. The configured
-    model answers trip questions; a fine-tuned reader that tested better (understanding.reading_model) is kept loaded too."""
+    model answers trip questions; a fine-tuned reader that tested better (understanding.reading_model) is kept loaded too.
+    Chat comes first: a reader that is not the chat model is unloaded while the chat model is loaded, and is loaded again
+    only by a trip question (2026-12-04 owner PC: qwen3.5:9b ran at 17 tokens/s beside alfred-brain, 47 alone)."""
     if not settings.ALFRED_TRAVEL_LOCAL_READING:
         return "off"
     from apps.ml_engine.services.local_embeddings import OllamaEmbeddings
-    from apps.mobility.services.travel.understanding import reading_model
     client, deadline = OllamaEmbeddings(), time.monotonic() + 90
     installed = _installed(client, deadline)
-    models = [model for model in dict.fromkeys((settings.ALFRED_TRAVEL_READING_MODEL, reading_model()))
-              if model in installed or f"{model}:latest" in installed]
-    loaded = {item.get("name") for item in client._request("GET", "/api/ps", deadline=deadline).get("models", [])} if models else set()
+    models = _readers(installed)
+    loaded = _loaded(client, deadline) if models else set()
+    chat = _base(settings.ALFRED_MEMORY_OLLAMA_MODEL)
     for model in models:
-        # A missing model is loaded only on an idle card: on 12 GB the chat model and the reader evict each other, and
-        # reloading the evicted one every two minutes would evict the chat model the person is using.
-        if not loaded or model in loaded or f"{model}:latest" in loaded:
+        if _base(model) != chat and chat in loaded:
+            if _base(model) in loaded:
+                _unload(client, model, deadline)
+        elif _base(model) in loaded or (not loaded and _base(model) == chat):  # only the chat model goes on an idle card
             _load(client, model, WARM_FOR, deadline, installed.get(model) or installed.get(f"{model}:latest"))
     return "warm" if models else "not_installed"
+
+
+def _base(name):
+    return (name or "").removesuffix(":latest")
+
+
+def _readers(installed):
+    """The installed Travel readers: the configured model, then a fine-tuned one that tested better."""
+    from apps.mobility.services.travel.understanding import reading_model
+    return [model for model in dict.fromkeys((settings.ALFRED_TRAVEL_READING_MODEL, reading_model()))
+            if model in installed or f"{model}:latest" in installed]
+
+
+def _loaded(client, deadline) -> set:
+    return {_base(item.get("name")) for item in client._request("GET", "/api/ps", deadline=deadline).get("models", [])}
+
+
+def _unload(client, model, deadline):
+    # An empty prompt with keep_alive 0 only unloads; Ollama does not load it first.
+    client._request("POST", "/api/generate", {"model": model, "keep_alive": 0, "stream": False}, deadline=deadline)
 
 
 def _installed(client, deadline) -> dict:
@@ -136,6 +158,11 @@ def warm_chat_model():
     from apps.ml_engine.services.local_embeddings import KEEP_ALIVE, OllamaEmbeddings
     client, deadline, model = OllamaEmbeddings(), time.monotonic() + 90, settings.ALFRED_MEMORY_OLLAMA_MODEL
     installed = _installed(client, deadline)
+    readers = [reader for reader in _readers(installed) if _base(reader) != _base(model)]
+    loaded = _loaded(client, deadline) if readers else set()
+    for reader in readers:  # chat comes first: the two together did not fit the 12 GB card at full speed
+        if _base(reader) in loaded:
+            _unload(client, reader, deadline)
     _load(client, model, KEEP_ALIVE, deadline, installed.get(model) or installed.get(f"{model}:latest"))
 
 

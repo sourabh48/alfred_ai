@@ -37,7 +37,7 @@ class OllamaKeeperTests(SimpleTestCase):
             self.assertEqual(ollama_keeper.ensure_running(), "running")
         self.start.assert_not_called()
 
-    @override_settings(ALFRED_TRAVEL_LOCAL_READING=True, ALFRED_TRAVEL_READING_MODEL="qwen3.5:9b")
+    @override_settings(ALFRED_TRAVEL_LOCAL_READING=True, ALFRED_TRAVEL_READING_MODEL="qwen3.5:9b", ALFRED_MEMORY_OLLAMA_MODEL="qwen3.5:9b")
     def test_the_travel_reading_model_is_kept_loaded_when_installed(self):
         from types import SimpleNamespace
         from apps.ml_engine.services.local_ai_limits import context_tokens
@@ -55,7 +55,8 @@ class OllamaKeeperTests(SimpleTestCase):
             ollama.return_value = {"models": [{"name": "qwen3.5:9b"}, {"name": "alfred-brain:latest"}]}
             with patch("apps.mobility.services.travel.understanding.reading_model", return_value="alfred-brain:latest"):
                 self.assertEqual(ollama_keeper.warm_reading_model(), "warm")
-            self.assertEqual([call.args[2]["model"] for call in ollama.call_args_list[2:]], ["qwen3.5:9b", "alfred-brain:latest"])
+            self.assertEqual([(call.args[2]["model"], call.args[2]["keep_alive"]) for call in ollama.call_args_list[2:]],
+                             [("qwen3.5:9b", "60m"), ("alfred-brain:latest", 0)])  # the chat model is loaded: the reader goes
         with override_settings(ALFRED_TRAVEL_LOCAL_READING=False):
             self.assertEqual(ollama_keeper.warm_reading_model(), "off")
 
@@ -127,7 +128,10 @@ class SameOptionsTests(SimpleTestCase):
         return calls, patch("apps.ml_engine.services.local_embeddings.OllamaEmbeddings._request", side_effect=answer)
 
     def loads(self, calls):
-        return [(body["model"], body["options"]["num_ctx"]) for path, body in calls if path == "/api/generate"]
+        return [(body["model"], body["options"]["num_ctx"]) for path, body in calls if path == "/api/generate" and body["keep_alive"]]
+
+    def unloads(self, calls):
+        return [body["model"] for path, body in calls if path == "/api/generate" and body["keep_alive"] == 0]
 
     @override_settings(ALFRED_MEMORY_OLLAMA_MODEL="qwen3.5:9b", ALFRED_LOCAL_AI_MAX_CONTEXT_TOKENS=32768)
     def test_a_warm_uses_the_num_ctx_the_chat_uses_after_learning_the_window(self):
@@ -156,12 +160,30 @@ class SameOptionsTests(SimpleTestCase):
         self.assertEqual(self.loads(calls), [])
         self.assertIn("/api/show", [path for path, _ in calls])
 
-    @override_settings(ALFRED_TRAVEL_LOCAL_READING=True, ALFRED_TRAVEL_READING_MODEL="qwen3.5:9b")
-    def test_a_missing_reader_is_loaded_only_on_an_idle_card(self):
+    @override_settings(ALFRED_TRAVEL_LOCAL_READING=True, ALFRED_TRAVEL_READING_MODEL="qwen3.5:9b", ALFRED_MEMORY_OLLAMA_MODEL="qwen3.5:9b")
+    def test_chat_comes_first_a_separate_reader_is_never_kept_beside_the_chat_model(self):
+        # 2026-12-04 owner PC: qwen3.5:9b ran at 17 tokens/s with alfred-brain also loaded, 47 alone.
         brain = patch("apps.mobility.services.travel.understanding.reading_model", return_value="alfred-brain:latest")
-        for loaded, expected in (([], ["qwen3.5:9b", "alfred-brain:latest"]), (["qwen3.5:9b"], ["qwen3.5:9b"]),
-                                 (["gemma4:26b-a4b-it-qat"], [])):
+        for loaded, expected, gone in (([], ["qwen3.5:9b"], []),  # an idle card gets the chat model only
+                                       (["qwen3.5:9b"], ["qwen3.5:9b"], []),
+                                       (["qwen3.5:9b", "alfred-brain:latest"], ["qwen3.5:9b"], ["alfred-brain:latest"]),
+                                       (["alfred-brain:latest"], ["alfred-brain:latest"], []),  # a trip question loaded it
+                                       (["gemma4:26b-a4b-it-qat"], [], [])):
             calls, ollama = self.ollama(loaded)
             with ollama, brain:
                 self.assertEqual(ollama_keeper.warm_reading_model(), "warm")
-            self.assertEqual([model for model, _ in self.loads(calls)], expected, loaded)
+            self.assertEqual(([model for model, _ in self.loads(calls)], self.unloads(calls)), (expected, gone), loaded)
+
+    @override_settings(ALFRED_TRAVEL_READING_MODEL="qwen3.5:9b", ALFRED_MEMORY_OLLAMA_MODEL="qwen3.5:9b",
+                       ALFRED_LOCAL_AI_MAX_CONTEXT_TOKENS=32768)
+    def test_warming_the_chat_model_unloads_a_separate_reader_first(self):
+        from apps.ml_engine.services import local_ai_limits
+        self.enterContext(patch.dict(local_ai_limits._windows, clear=True))
+        self.enterContext(patch.dict(local_ai_limits._thinks, clear=True))
+        self.enterContext(patch("apps.ml_engine.services.ai_speed.approved_contexts", return_value={}))
+        calls, ollama = self.ollama(["alfred-brain:latest"])
+        with ollama, patch("apps.mobility.services.travel.understanding.reading_model", return_value="alfred-brain:latest"):
+            ollama_keeper.warm_chat_model()
+        generates = [body["model"] for path, body in calls if path == "/api/generate"]
+        self.assertEqual(generates, ["alfred-brain:latest", "qwen3.5:9b"])  # unloaded before the chat model loads
+        self.assertEqual(self.unloads(calls), ["alfred-brain:latest"])
