@@ -26,8 +26,9 @@ class ActionCardTests(TestCase):
         self.enterContext(patch("apps.ml_engine.services.action_cards._home", return_value="INR"))
 
     def propose(self, text):
-        with patch("apps.ml_engine.services.assistant_actions.date") as clock:
-            clock.today.return_value = TODAY
+        # The API passes its own localdate() (a date patch in the service never applied: this failed once the real day moved on).
+        with patch("apps.ml_engine.api.assistant_actions.timezone") as clock:
+            clock.localdate.return_value = TODAY
             response = self.client.post("/api/ai/actions/propose/", {"text": text}, content_type="application/json")
         return response.json()
 

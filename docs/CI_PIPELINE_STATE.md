@@ -1,5 +1,16 @@
 # Development CI and integration pipeline
 
+## Reader unload and action-card date fix on `work/finish-2-0-2026-12-04` — 2026-12-04
+
+CI on `eef7a73` (run 47236108207): CI_FAILED on Windows backend shard 0 only; all 3 Chrome shards (the drag fix), the
+other backend shards, native and Linux PASS. Cause: `test_add_250_lunch_is_a_draft_until_approved_then_saved_once`
+expected 3 Dec, the day it was written: its clock patch targeted a `date` the API never reads (the API passes its own
+`timezone.localdate()`), so it failed once the real day moved on. The test now pins the API's clock; the other cards
+(weekend from a Thursday) stay pinned too. Backend shard 0 locally (CI's 84 modules): 917 run, only that failure;
+after the fix action cards and assistant actions: 29 PASS. With it: `34fb77f` (the keeper unloads a separate Travel
+reader while the chat model is loaded; owner PC 17 vs 47 tokens/s; 25 keeper tests PASS). No migrations. Push needs
+the owner's OK. CI green is not product acceptance.
+
 ## Shard 0 drag fix on `work/finish-2-0-2026-12-04` — 2026-12-04
 
 CI on `d56e44a` failed Chrome shard 0 again on the same travel editor drag test, so it got a real fix. Cause: the
