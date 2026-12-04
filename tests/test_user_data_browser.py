@@ -10287,6 +10287,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.wait.until(lambda _:self.browser.find_element(self.By.ID,'plannerPrepareICS').is_displayed());self.memory_click('#plannerPrepareICS')
         self.wait.until(lambda _:self.browser.find_elements(self.By.CSS_SELECTOR,'[data-calendar-event]'))
         self.browser.execute_cdp_cmd('Network.enable',{});self.browser.execute_cdp_cmd('Network.setBlockedURLs',{'urls':['https://*']})
+        self.addCleanup(self.browser.execute_cdp_cmd,'Network.setBlockedURLs',{'urls':[]})
         self.browser.execute_cdp_cmd('Network.emulateNetworkConditions',dict(offline=True,latency=0,downloadThroughput=-1,uploadThroughput=-1))
         self.memory_click('#plannerExportPDF');self.wait.until(lambda _:self.text('plannerAlert') and self.browser.find_element(self.By.ID,'plannerExportPDF').is_enabled())
         self.assertFalse((folder/'alfred-itinerary.pdf').exists())
@@ -10409,6 +10410,9 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         before=deepcopy((plan.planning_state,plan.itinerary));folder=self.pdf_download_folder()
         self.browser.execute_cdp_cmd('Network.enable',{})
         self.browser.execute_cdp_cmd('Network.setBlockedURLs',{'urls':['https://*']})
+        # The browser is shared: the 390 px override below made the next test drag in a phone layout (CI shard 0).
+        self.addCleanup(self.browser.execute_cdp_cmd,'Network.setBlockedURLs',{'urls':[]})
+        self.addCleanup(self.browser.execute_cdp_cmd,'Emulation.clearDeviceMetricsOverride',{})
         self.browser.set_window_size(1440,1200);self.calendar_browser(session)
         self.browser.execute_cdp_cmd('Network.emulateNetworkConditions',dict(offline=True,latency=0,downloadThroughput=-1,uploadThroughput=-1))
         for kind in ('PDF','GPX','ICS'):
