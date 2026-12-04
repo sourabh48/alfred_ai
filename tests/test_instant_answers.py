@@ -3,10 +3,11 @@ import statistics
 import time
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from datetime import timedelta
+from datetime import date, timedelta
 from decimal import Decimal
 from unittest.mock import patch
 
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from django.test import SimpleTestCase, TestCase, override_settings
@@ -19,7 +20,7 @@ from apps.expenses.models import BankAccount, Expense
 from apps.loans.models import Loan
 from apps.ml_engine.services.canonical_evidence import baseline_source
 from apps.ml_engine.services.hybrid_intelligence import hybrid_answer
-from apps.ml_engine.services.instant_answers import intent
+from apps.ml_engine.services.instant_answers import instant_answer, intent
 from apps.ml_engine.services.persistent_memory import MemoryStore
 from tests.test_persistent_memory import SyntheticEmbeddings
 
@@ -117,3 +118,45 @@ class InstantAnswerTests(TestCase):
         cache.clear()
         result = hybrid_answer(self.store, self.user, "Why did my spending go up this month?", local=Model())
         self.assertEqual((result["provider"], result["answer"]), ("ollama", "A model answer."))
+
+
+class CalendarAndTaxTests(SimpleTestCase):
+    """APP2-009 on qwen3.5:9b (2026-12-04) got weekdays, day counts and slab tax wrong; these come from the calendar and
+    ALFRED's dated tax rules instead, with no model and no records."""
+    today = date(2026, 12, 4)  # a Friday
+
+    def answer(self, query):
+        result = instant_answer(None, query, today=self.today)
+        return result and result["answer"]
+
+    def test_dates_are_counted_not_guessed(self):
+        self.assertEqual(self.answer("What is today's date?"), f"Today is Friday 4 December 2026 ({settings.TIME_ZONE}).")
+        self.assertEqual(self.answer("What day of the week is 13 December 2026?"), "13 December 2026 is a Sunday.")
+        self.assertEqual(self.answer("what day was 1st Dec 2026"), "1 December 2026 was a Tuesday.")
+        self.assertEqual(self.answer("How many days until Jan 13?"),  # no year: the next 13 January
+                         "40 days from today (Friday 4 December 2026) to Wednesday 13 January 2027.")
+        self.assertEqual(self.answer("days left until 2026-12-05"), "1 day from today (Friday 4 December 2026) to Saturday 5 December 2026.")
+        self.assertEqual(self.answer("How many days until 4 December 2026?"), "That is today.")
+        self.assertTrue(self.answer("Is 6 December 2026 in this week?").startswith("Yes: this week runs from Monday 30 November"))
+        self.assertTrue(self.answer("Is 7 December 2026 in this week?").startswith("No:"))
+        self.assertIsNone(self.answer("What day is 31 February 2027?"))  # impossible: the model explains
+        self.assertEqual(intent("How many days until my EMI?"), "next_emi")  # no date written: the loans answer it
+
+    def test_income_tax_is_the_tax_rules_estimate_with_its_assumptions(self):
+        from apps.ml_engine.services.tax_policy import calculate_income_tax, default_financial_year
+        year = default_financial_year(self.today)
+        text = self.answer("How much income tax on 13 lakh salary?")
+        self.assertIn(f"Estimated income tax: ₹26,000.00 for {year} under the new regime [tax-estimate]", text)  # marginal relief
+        self.assertIn("Assumes a resident under 60 with no other deductions", text)
+        for query, income, regime in (("income tax for FY 2026-27 on ₹18,00,000", 1800000, "new"), ("tax on 26 LPA", 2600000, "new"),
+                                      ("income tax on 1 crore salary old regime", 10000000, "old")):
+            final = calculate_income_tax(income, regime, financial_year=year)["final_tax"]
+            self.assertIn(f"Estimated income tax: {money_text(final, 'INR')} for {year} under the {regime} regime", self.answer(query), query)
+        result = instant_answer(None, "tax on 9 lakh", today=self.today)
+        self.assertEqual((result["grounding"], result["sources"][0]["url"]), ("instant_income_tax", "/tax-optimizer/"))
+
+    def test_other_questions_keep_their_own_route(self):
+        for question, kind in (("what is today's spend?", "month_spend"), ("what day is my next trip?", "trip"),
+                               ("tax on 3 lakh long-term gain on shares", None), ("how much income tax did I pay", None),
+                               ("income tax for a senior citizen on 9 lakh", None)):
+            self.assertEqual(intent(question), kind, question)

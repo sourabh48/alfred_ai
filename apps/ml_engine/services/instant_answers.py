@@ -5,8 +5,9 @@ Each figure is read from the same service its page uses (the canonical baseline,
 the answer equals the page and comes back in well under a second. Anything that asks for reasoning (why, should,
 compare, forecast…) or matches nothing returns None and goes to the model as before. Read only; nothing is saved.
 """
+import calendar
 import re
-from datetime import timedelta
+from datetime import date, timedelta
 from decimal import Decimal
 
 from django.utils import timezone
@@ -17,9 +18,24 @@ REASONING = re.compile(r"\b(?:why|should|would|could|compare|versus|vs|predict|f
                        r"afford|last|previous|average|next month|next year|explain|help me|"
                        r"statements?|periods?|transactions?|records?|documents?|save|saved|remember|told|said|notes?)\b", re.I)
 MONTH_SPEND = re.compile(r"\b(?:spen[dt]|spending|expenses?)\b", re.I)
+# Calendar sums and tax slabs were where the local model went wrong most (APP2-009 on qwen3.5:9b, 2026-12-04: 13 December
+# 2026 called a Tuesday, 39 days for 40, the 87A rebate taken off income); ALFRED's own calendar and tax rules answer them.
+_MONTH = "|".join(sorted({name.lower() for name in (*calendar.month_name[1:], *calendar.month_abbr[1:])} | {"sept"}, key=len, reverse=True))
+DATE = re.compile(rf"\b(?:(?P<y>\d{{4}})-(?P<m>\d{{1,2}})-(?P<d>\d{{1,2}})|(?P<d2>\d{{1,2}})(?:st|nd|rd|th)?\s+(?:of\s+)?(?P<mon2>{_MONTH})\.?"
+                  rf"(?:,?\s+(?P<y2>\d{{4}}))?|(?P<mon3>{_MONTH})\.?\s+(?P<d3>\d{{1,2}})(?:st|nd|rd|th)?(?:,?\s+(?P<y3>\d{{4}}))?)\b", re.I)
+YEARS = re.compile(r"\b(?:fy|ay)\b|\b(?:19|20)\d{2}(?:-\d{2,4})?\b", re.I)  # "FY 2026-27" is a year, not the income
+NOT_SALARY_TAX = re.compile(r"\b(?:gains?|shares?|stocks?|ltcg|stcg|capital|gst|property|crypto|interest|dividends?|tds|"
+                            r"senior|pension|nri|non-resident|surcharge on)\b", re.I)
+DATED = ("weekday", "days_until", "in_week")
 INTENTS = (  # first match wins: specific before general
+    ("today", re.compile(r"\bwhat(?:'s| is) (?:the )?(?:date )?today\s*[?.!]*$|\btoday'?s date\b|\bwhat (?:is the )?date is it\b|"
+                         r"\bwhat day is (?:it )?today\b", re.I)),
+    ("in_week", re.compile(r"\bin this week\b|\bwithin this week\b|\bthis week or\b", re.I)),
+    ("weekday", re.compile(r"\bwhat day(?: of the week)? (?:is|was|will be|falls?)\b|\bwhich day(?: of the week)?\b", re.I)),
+    ("days_until", re.compile(r"\bhow many days\b|\bdays (?:left )?(?:until|till|to|before)\b", re.I)),
+    ("income_tax", re.compile(r"\b(?:income tax|tax (?:on|for|payable|do i pay|will i pay|would i pay))\b", re.I)),
     ("briefing", re.compile(r"\bbriefing\b|\bwhat changed since yesterday\b", re.I)),
-    ("next_emi", re.compile(r"\b(?:next|upcoming) emi\b|\bemi due\b|\bwhen is my (?:next )?emi\b", re.I)),
+    ("next_emi", re.compile(r"\b(?:next|upcoming) emi\b|\bemi due\b|\bwhen is my (?:next )?emi\b|\bdays\b.*\bemi\b", re.I)),
     ("emi_total", re.compile(r"\bemis?\b", re.I)),
     ("bills_due", re.compile(r"\bbills?\b.*\bdue\b|\bdue this week\b|\bwhat(?:'s| is) due\b", re.I)),
     ("budget", re.compile(r"\bbudget\b", re.I)),
@@ -27,7 +43,7 @@ INTENTS = (  # first match wins: specific before general
     ("net_worth", re.compile(r"\bnet ?worth\b", re.I)),
     ("owed", re.compile(r"\bhow much do i owe\b|\bdebts?\b|\bloans? (?:outstanding|left|balance)\b|\boutstanding loans?\b|\bliabilit", re.I)),
     ("cash", re.compile(r"\b(?:bank )?balances?\b|\bcash\b|\bmoney (?:do i have|in (?:my )?bank)\b", re.I)),
-    ("income", re.compile(r"\b(?:my )?(?:monthly )?(?:income|salary)\b", re.I)),
+    ("income", re.compile(r"\b(?:my )?(?:monthly )?(?:income|salary)\b(?! tax)", re.I)),  # not "income tax"
     ("goals", re.compile(r"\b(?:savings? )?goals?\b", re.I)),
     ("trip", re.compile(r"\b(?:next|upcoming) trip\b|\btrip (?:status|plan)\b", re.I)),
 )
@@ -45,7 +61,89 @@ def intent(query):
     if MONTH_SPEND.search(query) and not re.search(r"\bthis month\b|\bso far\b|\bmonth\b|\btoday\b|\bthis week\b", query, re.I) \
             and not re.search(r"\bbudget\b", query, re.I):
         return None  # "spend" with no period is ambiguous: the model asks
-    return next((name for name, pattern in INTENTS if pattern.search(query)), None)
+    from .affordability import AMOUNT
+    for name, pattern in INTENTS:
+        if not pattern.search(query) or (name in DATED and not DATE.search(query)):
+            continue
+        if name == "income_tax" and (NOT_SALARY_TAX.search(query) or not AMOUNT.search(YEARS.sub(" ", DATE.sub(" ", query)))):
+            continue
+        return name
+    return None
+
+
+def _date(query, today):
+    """The first written date; a date with no year is its next occurrence from today. None for an impossible date."""
+    match = DATE.search(query)
+    if match is None:
+        return None
+    parts = match.groupdict()
+    month = parts["m"] or parts["mon2"] or parts["mon3"]
+    if not month.isdigit():
+        month = next(n for n in range(1, 13) if calendar.month_name[n].lower().startswith(month.lower()[:3]))
+    day, year = int(parts["d"] or parts["d2"] or parts["d3"]), parts["y"] or parts["y2"] or parts["y3"]
+    try:
+        if year:
+            return date(int(year), int(month), day)
+        found = date(today.year, int(month), day)
+        return found if found >= today else date(today.year + 1, int(month), day)
+    except ValueError:
+        return None
+
+
+def _calendar(kind, query, today):
+    """Today's date, a date's weekday, days until a date, or whether a date is in this Monday-to-Sunday week."""
+    if kind == "today":
+        from django.conf import settings
+        return _reply(f"Today is {today:%A} {today.day} {today:%B %Y} ({settings.TIME_ZONE}).", [], "today")
+    day = _date(query, today)
+    if day is None:
+        return None  # "31 February": the model explains
+    text = f"{day.day} {day:%B %Y}"
+    if kind == "weekday":
+        verb = "is" if day >= today else "was"
+        return _reply(f"{text} {verb} a {day:%A}.", [], "weekday")
+    if kind == "days_until":
+        gap = (day - today).days
+        answer = (f"{gap} day{'s' if gap != 1 else ''} from today ({today:%A} {today.day} {today:%B %Y}) to {day:%A} {text}."
+                  if gap > 0 else "That is today." if gap == 0 else f"{text} was {-gap} day{'s' if gap != -1 else ''} ago.")
+        return _reply(answer, [], "days_until")
+    monday = today - timedelta(days=today.weekday())
+    sunday = monday + timedelta(days=6)
+    inside = monday <= day <= sunday
+    return _reply(f"{'Yes' if inside else 'No'}: this week runs from Monday {monday.day} {monday:%B} to Sunday {sunday.day} "
+                  f"{sunday:%B %Y}, and {text} is a {day:%A}{'' if inside else ' outside it'}.", [], "in_week")
+
+
+def _income_tax(query, today):
+    """Tax on a stated income from ALFRED's dated tax rules (the Tax page's estimate); the assumptions are in the answer."""
+    from .affordability import AMOUNT, SCALE
+    from .tax_policy import TaxPolicyError, calculate_income_tax, default_financial_year
+    number, unit = AMOUNT.search(YEARS.sub(" ", DATE.sub(" ", query))).groups()
+    income = Decimal(number.replace(",", "")) * SCALE.get((unit or "").lower(), 1)
+    regime = "old" if re.search(r"\bold regime\b", query, re.I) else "new"
+    salary = not re.search(r"\b(?:business|freelanc\w*|professional|consult\w*|rental|rent)\b", query, re.I)
+    try:
+        result = calculate_income_tax(income, regime, financial_year=default_financial_year(today),
+                                      income_type="salary" if salary else "ordinary")
+    except (TaxPolicyError, ArithmeticError, ValueError):
+        return None
+    source = _source("tax-estimate", "/tax-optimizer/", {key: format(result[key], "f") for key in (
+        "annual_income", "standard_deduction", "taxable_income", "base_tax", "rebate_87a", "rebate_marginal_relief",
+        "surcharge", "cess", "final_tax")} | {"financial_year": result["financial_year"], "regime": regime})
+    relief = result["rebate_87a"] + result["rebate_marginal_relief"]
+    steps = [f"{'salary' if salary else 'income'} {money_text(income, 'INR')}"]
+    if result["standard_deduction"]:
+        steps.append(f"less the {money_text(result['standard_deduction'], 'INR')} standard deduction")
+    steps.append(f"taxable {money_text(result['taxable_income'], 'INR')}, slab tax {money_text(result['base_tax'], 'INR')}")
+    if relief:
+        steps.append(f"less {money_text(relief, 'INR')} section 87A rebate{' and marginal relief' if result['rebate_marginal_relief'] else ''}")
+    if result["surcharge"]:
+        steps.append(f"plus {money_text(result['surcharge'], 'INR')} surcharge")
+    if result["cess"]:
+        steps.append(f"plus {money_text(result['cess'], 'INR')} cess")
+    return _reply(f"Estimated income tax: {money_text(result['final_tax'], 'INR')} for {result['financial_year']} under the {regime} "
+                  f"regime [tax-estimate] ({'; '.join(steps)}). Assumes a resident under 60 with no other deductions; "
+                  "open Tax to add deductions or compare regimes.", [source], "income_tax")
 
 
 def _reply(answer, sources, kind):
@@ -165,6 +263,10 @@ def instant_answer(user, query, today=None):
     if kind is None:
         return None
     today = today or timezone.localdate()
+    if kind in ("today", *DATED):
+        return _calendar(kind, query, today)
+    if kind == "income_tax":
+        return _income_tax(query, today)
     if kind in BASELINE:
         return _baseline(user, kind)
     if kind == "briefing":

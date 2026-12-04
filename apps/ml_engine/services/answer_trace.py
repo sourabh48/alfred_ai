@@ -14,6 +14,11 @@ KINDS = {
 STEPS = {  # answers ALFRED works out itself, by grounding
     "instant_month_spend": "Added this month's rupee spends by category, the way Budgets does.",
     "instant_week_spend": "Added this week's rupee spends (Monday to today) by category, the way Budgets does.",
+    "instant_today": "Read today's date from this PC's clock and time zone.",
+    "instant_weekday": "Worked out the weekday from the calendar.",
+    "instant_days_until": "Counted the calendar days from today to that date.",
+    "instant_in_week": "Checked the date against this week, Monday to Sunday.",
+    "instant_income_tax": "Ran ALFRED's dated tax rules for that income, as the Tax page does: standard deduction, slabs, 87A rebate and marginal relief, surcharge, 4% cess.",
     "instant_budget": "Took this month's budget and subtracted what Budgets counts as spent.",
     "instant_next_emi": "Estimated each active loan's next due date from its last payment or start date.",
     "instant_bills_due": "Listed the EMIs whose estimated due date falls in the next 7 days.",
