@@ -1,5 +1,16 @@
 # Development CI and integration pipeline
 
+## Shard 0 drag fix on `work/finish-2-0-2026-12-04` — 2026-12-04
+
+CI on `d56e44a` failed Chrome shard 0 again on the same travel editor drag test, so it got a real fix. Cause: the
+combined travel export test set a 390 px device-metrics override and an `https://*` block on the shared Chrome and never
+cleared them, so the next test dragged in a phone layout. Here the export test had skipped (calendar test parser absent),
+which hid it; with the parser it reproduced 1 of 1, and the two tests now clear both in a cleanup (the editor test is
+unchanged). Export, D1 and editor in CI order: 3 PASS. Full Chrome shard 0 locally (CI plan, 3 shards): 94 of 94 PASS,
+0 skipped. Owner's OK ("Yes, push after the fix"): push `df4a4dd`, `a41ba69`, `efe1470`, `0551c6c`, `488dc9a` and this
+note; base rechecked equal to `origin/master` `d56e44a`; no migrations. CI pending on the pushed SHA. CI green is not
+product acceptance.
+
 ## Model keeper fix on `work/finish-2-0-2026-12-04` — 2026-12-04
 
 CI on `7ddce9b` (run 47210045196): CI_PASSED, all 11 jobs; `78a9f56` ("Set up this phone") then pushed with the owner's
