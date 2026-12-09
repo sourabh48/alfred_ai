@@ -117,7 +117,8 @@ def train(chats, base, out_dir, *, epochs=EPOCHS):  # pragma: no cover - needs t
                 continue  # no answer left after truncation
             labels[:, :start] = -100  # learn the answer only, not the instructions it was given
             try:
-                loss = model(**batch, labels=labels).loss
+                keep = labels.shape[1] - start + 1  # score the answer only: the prompt's whole-vocabulary scores overflowed the cap
+                loss = model(**batch, labels=labels[:, -keep:], logits_to_keep=keep).loss
                 loss.backward()
                 optimizer.step()
             except torch.OutOfMemoryError:  # one example too long for the cap: skip it, never fill the card
