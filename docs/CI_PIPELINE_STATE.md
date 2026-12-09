@@ -1,5 +1,14 @@
 # Development CI and integration pipeline
 
+## CI on master `14c4924` — 2026-12-10
+
+Browser Regression run 48427809125 (#309, 24 min): CI_FAILED on all three Chrome shards before any test ran: "Missing
+or invalid measured duration" — the two new Chrome tests in `c32638a` (Nearly paid, calendar answer) had no entry in
+`tests/browser_durations.json`, which every browser test needs for the shard plan. Native Windows shards and Linux
+PASS. Fix: both tests' measured times added (9.768 s and 11.236 s, each run alone on this PC); 286 durations for the 286
+collected tests; all three shard plans collect locally; 21 shard-plan and runner tests PASS. The full Chrome suite on
+these changes has still not run anywhere; the next CI run is its first. Push needs the owner's OK.
+
 ## CI on master `e1d489b` — 2026-12-10
 
 Browser Regression run 48416353005 (#308, 26 min): CI_FAILED on Chrome shard 2 only ("Process completed with exit
