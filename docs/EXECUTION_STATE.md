@@ -1,5 +1,17 @@
 # ALFRED execution state
 
+## Sprint 2026-12-10 — the rest of the audit fixes and a CI fix (branch `work/sprint-2026-12-10`, from master `109fe21`)
+
+- Local commits, not pushed: V5 `0cb1fbd` (a sanction letter written in Rs. with no currency label is a rupee loan;
+  a letter naming another currency is not guessed), V3 `b93669c` (projected end date is the last EMI on the loan's EMI
+  day, not today's day shifted), V4 `2c47316` (editing a transaction's category offers, opt-in, the same category for
+  the owner's other transactions from that merchant), V6 follow-up `82ef2e3` (a lender named only in the letterhead),
+  V12 `0e54ab9` (recruiter message: seniority kept, "for our client X" read, dbt known, "5+yrs" read, the gap names the
+  owner's years), CI fix `05de0fe` (see the pipeline state).
+- Tests: V5/V6 60 + 39 loan and currency tests PASS; V3 new test PASS; V4 12 expense-correction tests PASS; 280 Career
+  tests PASS; the fixed Chrome test PASS alone. The audit's own V12 message was not saved, so its test uses a
+  reconstructed message with the same parts. No Chrome run of the new expense checkbox beyond the expense-page tests.
+
 ## Audit step 3 fixes — 2026-12-09 (defects found by the audit session's in-app validation on isolated data)
 
 - Local commits on `work/finish-2-0-2026-12-04`, not pushed: V11 `4c4c103` (world dataset and fine-tune script read

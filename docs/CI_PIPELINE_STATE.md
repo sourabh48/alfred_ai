@@ -1,5 +1,16 @@
 # Development CI and integration pipeline
 
+## CI fix on `work/sprint-2026-12-10` — 2026-12-10
+
+CI on `109fe21` (Browser Regression run 48353785558, 30 min): CI_FAILED on Chrome shard 1 only; the Windows backend
+shards, native, Linux and Chrome shards 0 and 2 PASS. The log needs a GitHub sign-in, so shard 1 was run locally on
+`109fe21` (95 tests, CI's order): 1 error, `test_loan_upload_review_correction_confirmation_and_reopen`, a timeout
+waiting for the uploaded loan PDF to be saved. Cause: the short synthetic text PDF scores under the extraction
+confidence bar, so the parser also runs OCR (30-50 s on a busy machine), and the test waited only the generic 20 s while
+the parser is allowed `ALFRED_UPLOAD_PARSER_SECONDS` (90 s); the file's other upload tests already wait that limit plus
+10 s. Fix `05de0fe`: the same wait. The test then PASS alone on the branch. Not shown: that CI's shard 1 failed on this
+same test (log not read). Push needs the owner's OK.
+
 ## AI speed stories on `work/finish-2-0-2026-12-04` — 2026-12-09
 
 `a64aeb0` on master `8430b84` (fast-forward): a job's model call gives way to a chat (SPEED2-006), ledger lane, Decide
