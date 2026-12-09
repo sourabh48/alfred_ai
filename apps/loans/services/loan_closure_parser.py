@@ -123,7 +123,12 @@ class LoanClosureParser:
         if labelled:  # "Lender: Demo Lender" (audit V6, 2026-12-09)
             return " ".join(labelled.group(1).split())
         match = re.search(r"([A-Z][A-Z& ]{3,40}(?:BANK|FINANCE|FINANCIAL SERVICES|NBFC|CAPITAL|HOUSING|LOANS))", text, re.IGNORECASE)
-        return " ".join(match.group(1).split()).title() if match else ""
+        if match:
+            return " ".join(match.group(1).split()).title()
+        header = next((line.strip() for line in text.splitlines() if line.strip()), "")
+        # The letterhead's first line, when it names a company: "Demo Lender Pvt Ltd" (audit V6, 2026-12-09)
+        named = re.fullmatch(r"([A-Z][\w&.,' -]{2,60}?\s(?:LIMITED|LTD\.?|PVT\.?\s+LTD\.?|PRIVATE\s+LIMITED))", header, re.IGNORECASE)
+        return " ".join(named.group(1).split()) if named else ""
 
     def _extract_borrower_name(self, text: str) -> str:
         patterns = [

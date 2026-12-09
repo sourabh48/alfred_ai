@@ -48,6 +48,11 @@ class InrAmountTests(SimpleTestCase):
         self.assertEqual(details("Loan Amount USD 10,000\nprocessing fee Rs. 500")["currency"], None)  # mixed: not guessed
         self.assertEqual(details("Currency: USD\nLoan Amount 10,000")["currency"], "USD")
 
+    def test_a_lender_named_only_in_the_letterhead_is_read(self):
+        lender = LoanClosureParser()._extract_lender_name
+        self.assertEqual(lender("Demo Lender Pvt Ltd\nLoan Closure Letter\nAmount received Rs. 5,000"), "Demo Lender Pvt Ltd")
+        self.assertEqual(lender("Loan Closure Letter\nDemo Lender Pvt Ltd"), "")  # only the first line is the letterhead
+
     def test_a_currency_name_touching_its_label_still_counts(self):
         self.assertEqual(LoanPDFParser()._extract_principal("Loan AmountRs.5,00,000"), 500000.0)
         self.assertEqual(_extract_loan_hints("EMI AmountINR 12,500.00")["emi_amount"], 12500.0)
