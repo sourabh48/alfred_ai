@@ -69,8 +69,16 @@ class SpeedLedgerTests(TestCase):
         entry, = ai_speed.calls()
         self.assertEqual((entry["model"], entry["task"], entry["num_ctx"], entry["eval_tokens"], entry["first_token_ms"], entry["gpu"]),
                          ("qwen3.5:4b", "Client", 16384, 120, 750.0, 1.0))
-        self.assertEqual(ai_speed.speed(entry), 40.0)
-        written = (self.root / "artifacts" / "ai-speed" / "calls.jsonl").read_text(encoding="utf-8")
+        self.assertEqual((ai_speed.speed(entry), entry["lane"]), (40.0, "chat"))
+        from apps.ml_engine.services import ai_lane
+        with patch("apps.ml_engine.services.local_embeddings.HTTPConnection") as connection, ai_lane.marked(ai_lane.ALERTS):
+            response = connection.return_value.getresponse.return_value
+            response.status, response.getheader.return_value = 200, "identity"
+            response.read.return_value = json.dumps(answer("qwen3.5:4b", tokens=120, eval_ms=3000)).encode()
+            with patch.object(ai_speed, "gpu_share", return_value=1.0):
+                Client()._request("POST", "/api/chat", body)
+        self.assertEqual(ai_speed.calls()[-1]["lane"], "alerts")  # SPEED2-006: chat and job calls told apart
+        written =(self.root / "artifacts" / "ai-speed" / "calls.jsonl").read_text(encoding="utf-8")
         self.assertNotIn("private question", written)
         self.assertNotIn("synthetic", written)  # the answer text is not kept either
 

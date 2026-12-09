@@ -30,10 +30,13 @@ class OllamaEmbeddings:
     cancellation = None
 
     def _request(self, method, path, payload=None, *, deadline=None, record=True):
-        from .ai_lane import turn  # AI speed S6: chat first, then alerts, then background
+        from .ai_lane import gives_way, turn  # AI speed S6: chat first, then alerts, then background
         lane_deadline = deadline if deadline is not None else getattr(self.cancellation, 'deadline', None)
-        with turn(lane_deadline):
-            return self._send(method, path, payload, deadline=deadline, record=record)
+
+        def once():
+            with turn(lane_deadline):
+                return self._send(method, path, payload, deadline=deadline, record=record)
+        return gives_way(once)
 
     def _send(self, method, path, payload=None, *, deadline=None, record=True):
         if self.cancellation is not None:
@@ -43,6 +46,8 @@ class OllamaEmbeddings:
         timeout=read_seconds if deadline is None else min(read_seconds,deadline-time.monotonic())
         if timeout<=0: raise EmbeddingUnavailable('Local inference deadline exceeded.')
         connection = HTTPConnection(*ollama_address(), timeout=timeout)
+        from .ai_lane import Yielded, watch
+        watcher = watch(connection) if method == 'POST' and path in ('/api/chat', '/api/generate') else None
         try:
             if self.cancellation is not None:
                 connection.connect()
@@ -75,9 +80,11 @@ class OllamaEmbeddings:
                 remember_speed(self, payload, result)
             return result
         except (OSError, HTTPException, ValueError, KeyError, TypeError, UnicodeError):
+            if watcher is not None and watcher.stopped: raise Yielded() from None  # a chat took the model: try again after it
             if self.cancellation is not None: self.cancellation.check()
             raise EmbeddingUnavailable('Local embedding service is unavailable.') from None
         finally:
+            if watcher is not None: watcher.done.set()
             if self.cancellation is not None: self.cancellation.detach(connection)
             connection.close()
 

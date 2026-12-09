@@ -1,5 +1,19 @@
 # ALFRED execution state
 
+## AI speed stories — 2026-12-09 (owner: "AI speed stories")
+
+- Branch `work/finish-2-0-2026-12-04`, from master `8430b84`; local commit only, not pushed.
+- The owner's app and Ollama had both stopped at about 00:03 on 9 Dec (no error in either log); restarted at 14:33
+  (Ollama tray app, then the app through WMI, `/health/` 200, no migrations).
+- SPEED2-006: a job's model call already running when a chat starts is now stopped and retried after it (ten times at
+  most per call, then unwatched). Real two-process measurement on qwen3.5:9b: chat during a bulk job 2.21 s against 2.06 s
+  idle (+7%), down from 6.51 s. Ledger rows record their lane. ACCEPTED.
+- SPEED2-005: Decide picks a receipt card's category when the rules do not know the shop, used only when sure; it now
+  reads the model's window first (its guessed 8192 reloaded the 9B live). ACCEPTED, with SPEED2-001 and SPEED2-002 on the
+  owner's live ledger and speed test.
+- SPEED2-007 stays PARTIAL: a warm after a real wake was not seen; the keeper now logs "Chat model warmed: <reason>".
+- Next: owner OK to push; after the push, restart the owner's app and look for "Chat model warmed: woke" after a sleep.
+
 ## Finish 2.0 pass — 2026-12-04 (owner: finish the 15 partial, 9 unaccepted and 1 missing; then UI2/FIN2 and the assistant stories together)
 
 - Branch `work/finish-2-0-2026-12-04` (same worktree, from `e975480`, master `cfc5a1b` + the push record), local, not pushed:

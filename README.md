@@ -22,7 +22,7 @@ Extensions: **0/13 accepted**; separate source-bound story ledger.
 
 2.0 completion stories: **12/12 accepted**; all must be accepted before ALFRED 3.0 starts.
 
-Assistant stories (assistant, ALFRED Link, AI speed and phone app): **16/50 accepted**, 1 owner-descoped; separate ledger.
+Assistant stories (assistant, ALFRED Link, AI speed and phone app): **20/50 accepted**, 1 owner-descoped; separate ledger.
 <!-- END STATUS DASHBOARD -->
 
 [Current task and exact resume](docs/EXECUTION_STATE.md) ·

@@ -78,6 +78,8 @@ def record(client, body: dict, result: dict, *, task: str | None = None, first_t
                  "first_token_ms": first_token_ms if first_token_ms is not None else
                  (round((load or 0) + (prompt_ms or 0), 1) if prompt_ms is not None else None),
                  "gpu": gpu_share(client, model)}
+        from .ai_lane import level
+        entry["lane"] = ("chat", "alerts", "background")[level()]  # S6: chat speed beside background jobs
         _append(entry)
     except Exception:
         logger.debug("AI speed ledger entry skipped", exc_info=True)

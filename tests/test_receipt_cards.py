@@ -17,11 +17,20 @@ TODAY = date(2026, 12, 3)
 
 
 class ReceiptOllama(FakeOllama):
-    def __init__(self, reading):
+    def __init__(self, reading, decide_logprob=-0.05):
         super().__init__()
-        self.reading = reading
+        self.reading, self.decide_logprob = reading, decide_logprob
 
     def __call__(self, method, path, payload=None, *, deadline=None):
+        if path == "/api/tags":  # with digests and a window, as a real engine: Decide's model check reads them
+            return {"models": [{"name": name, "digest": "a" * 64} for name in ("qwen3.5:4b", "qwen3.5:9b", *self.vision)]}
+        if path == "/api/show" and payload["model"] not in self.vision:
+            return {"capabilities": ["completion"], "model_info": {"qwen35.context_length": 32768}}
+        if path == "/api/chat" and "category" in (payload.get("format") or {}).get("properties", {}):  # SPEED2-005 Decide
+            self.calls.append((path, payload))
+            content = json.dumps({"category": "groceries"})
+            return {"model": payload["model"], "done": True, "message": {"role": "assistant", "content": content},
+                    "logprobs": [{"token": content, "logprob": self.decide_logprob}]}
         if path == "/api/chat":
             self.calls.append((path, payload))
             return {"model": payload["model"], "done": True, "message": {"role": "assistant", "content": json.dumps(self.reading)}}
@@ -71,6 +80,24 @@ class ReceiptCardTests(TestCase):
         future = self.snap({**READING, "date": "2027-06-01"}).json()["proposal"]
         self.assertEqual(future["fields"]["date"], "2026-12-03")  # a future date is treated as misread
         self.assertEqual(self.snap(data=b"not an image").status_code, 400)
+        self.assertFalse(Expense.objects.exists())
+
+    def test_a_shop_the_rules_do_not_know_gets_a_category_from_decide_only_when_it_is_sure(self):
+        def card(logprob):
+            self.ollama = ReceiptOllama({**READING, "merchant": "Zorblax Traders"}, decide_logprob=logprob)
+            with patch.object(OllamaEmbeddings, "_request", side_effect=self.ollama):
+                return action_cards.receipt(self.owner, self.ollama.reading, TODAY)
+        sure = card(-0.05)  # 0.95
+        self.assertEqual(sure["fields"]["category"], "groceries")
+        self.assertIn("category groceries (suggested by this PC's AI, confidence 0.95)", sure["summary"])
+        asked, = [p for path, p in self.ollama.calls if path == "/api/chat"]  # one call, the answer held to the list
+        self.assertEqual(asked["format"]["properties"]["category"]["enum"], list(action_cards.SPEND_CATEGORIES))
+        from types import SimpleNamespace
+        from apps.ml_engine.services.local_ai_limits import FALLBACK_CONTEXT_TOKENS, context_tokens
+        self.assertEqual(asked["options"]["num_ctx"], context_tokens(SimpleNamespace(model=asked["model"])))  # a chat's size:
+        self.assertNotEqual(asked["options"]["num_ctx"], FALLBACK_CONTEXT_TOKENS)  # a guessed one reloaded the 9B live
+        self.assertEqual(card(-1.0)["fields"]["category"], "other")  # 0.37: unsure, the rules' answer stands
+        self.assertEqual(card(-0.05)["fields"]["amount"], "1240.50")  # the amount never comes from Decide
         self.assertFalse(Expense.objects.exists())
 
     def test_the_phone_card_needs_a_passkey(self):

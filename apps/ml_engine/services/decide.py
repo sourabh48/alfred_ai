@@ -89,11 +89,14 @@ def decide(text: str, questions: list[dict], *, client=None, threshold: float = 
     _check(questions)
     if not isinstance(text, str) or not text.strip():
         raise ValueError("Give the text the questions are about.")
+    deadline = deadline if deadline is not None else local_deadline()
     if client is None:
         from .hybrid_intelligence import OllamaReasoner
         client = OllamaReasoner()
         client.use_quick_model()  # the small model: these are short choices
-    deadline = deadline if deadline is not None else local_deadline()
+        # Learns the model's window, so num_ctx is the one every chat uses: a guessed 8192 reloaded qwen3.5:9b (37.8 s,
+        # owner PC 2026-12-09) and the next chat reloaded it back.
+        client._digest(deadline=deadline)
     answers, content, logprobs = _ask(client, text, questions, deadline=deadline)
     found = {q["id"]: _token_confidence(content, logprobs, q["id"], answers[q["id"]]) for q in questions}
     if any(value is None for value in found.values()):

@@ -7,6 +7,7 @@ alfred_native.py; chats happen in the app process, so chat activity is shared th
 """
 from __future__ import annotations
 
+import socket
 import threading
 import time
 from contextlib import contextmanager
@@ -99,6 +100,57 @@ def turn(deadline: float | None = None):
                 _last_chat[0] = time.monotonic()
                 _publish()
             _changed.notify_all()
+
+
+class Yielded(Exception):
+    """A job's model call was stopped so a chat could have the model; the caller tries it again after the chat."""
+
+
+POLL = 0.5
+RETRIES = 10  # a job call gives way to this many chats, then finishes unwatched (2 starved every third chat)
+
+
+class _Watch(threading.Thread):
+    """Ollama answers one call at a time, so a chat that arrives mid-job waited for the whole job call (measured
+    2026-12-09: 6.5 s against 2.7 s idle on qwen3.5:9b). Shutting the job's socket makes Ollama stop that call."""
+
+    def __init__(self, connection):
+        super().__init__(daemon=True)
+        self.connection, self.done, self.stopped = connection, threading.Event(), False
+
+    def run(self):
+        while not self.done.wait(POLL):
+            sock = self.connection.sock
+            if sock is not None and (_active[CHAT] or _shared_chat()[0]):
+                self.stopped = True
+                try:
+                    sock.shutdown(socket.SHUT_RDWR)
+                except OSError:
+                    pass
+                return
+
+
+def watch(connection) -> _Watch | None:
+    """Start watching a job's model call for a chat; None for a chat's own call or a job's last try."""
+    if level() == CHAT or getattr(_state, "unwatched", False):
+        return None
+    watcher = _Watch(connection)
+    watcher.start()
+    return watcher
+
+
+def gives_way(call):
+    """Run call(); a job's call stopped for a chat is retried after it (RETRIES times, then once unwatched)."""
+    for _ in range(RETRIES):
+        try:
+            return call()
+        except Yielded:
+            continue
+    before, _state.unwatched = getattr(_state, "unwatched", False), True
+    try:
+        return call()
+    finally:
+        _state.unwatched = before
 
 
 def busy() -> dict:

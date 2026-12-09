@@ -99,15 +99,33 @@ def receipt(user, reading: dict, today: date) -> dict:
     from apps.expenses.services.statement_import import classify_transaction_text
     what = merchant or "Receipt"
     category = classify_transaction_text(what, "debit")["category"] or "other"
+    picked = _decide_category(merchant) if category == "other" and merchant else None
+    picked = picked if picked and not picked["review"] else None  # unsure: the rules' "other" stands
+    category = picked["answer"] if picked else category
     day = day or today
     fields = {"amount": str(amount), "description": what, "category": category, "date": day.isoformat(), "currency": currency,
               "merchant": merchant}
     check = (f"Low confidence ({score:.2f}): check the amount, date and shop against the photo before you confirm."
              if score < RECEIPT_REVIEW else f"Confidence {score:.2f}. Check the figures against the photo.")
     return {"action": "add_expense", "fields": fields, "confidence": round(score, 2), "needs_review": score < RECEIPT_REVIEW,
-            "summary": f"Add a spend of {money_text(amount, currency)} at \"{what}\" on {day:%d %b %Y}, category {category}. "
-                       f"Read from your photo by this PC's own AI ({reading.get('model', 'local model')}). {check}",
+            "summary": f"Add a spend of {money_text(amount, currency)} at \"{what}\" on {day:%d %b %Y}, category {category}"
+                       + (f" (suggested by this PC's AI, confidence {picked['confidence']:.2f})" if picked else "")
+                       + f". Read from your photo by this PC's own AI ({reading.get('model', 'local model')}). {check}",
             "depends_on": ["Your check of these values against the photo"]}
+
+
+SPEND_CATEGORIES = ("food", "groceries", "shopping", "bills", "utilities", "travel", "fuel", "health", "subscription",
+                    "entertainment", "rent", "other")
+
+
+def _decide_category(merchant: str) -> dict | None:
+    """SPEED2-005: a shop the rules do not know gets a category from Decide's fixed list; None when the model cannot."""
+    from .decide import decide
+    try:
+        return decide(merchant, [{"id": "category", "question": "Which spending category fits this shop name?",
+                                  "choices": list(SPEND_CATEGORIES)}])["category"]
+    except Exception:
+        return None  # no model or an unusable answer: the rules' "other" stands
 
 
 def _recruiter_job(user, company):

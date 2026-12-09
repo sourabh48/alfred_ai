@@ -69,7 +69,10 @@ def native_ollama_keeper():
     elif state == "running":
         from alfred_ai.services.ollama_keeper import smart_warm
         try:
-            return state, warm_reading_model(), smart_warm()
+            reader, warmed = warm_reading_model(), smart_warm()
+            if warmed:
+                logger.info("Chat model warmed: %s", warmed)  # SPEED2-007: shows the wake and start-hour warms live
+            return state, reader, warmed
         except Exception as exc:  # a busy or slow Ollama is retried two minutes later
             logger.info("Local models not warmed: %s", type(exc).__name__)
     return state
