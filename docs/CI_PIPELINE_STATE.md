@@ -14,6 +14,9 @@ the statement (line 3823, the second pass after confirming the evidence). All fo
 job, Linux and Pages PASS. The same commit's Chrome shard 2 locally (CI's order, 95 tests): PASS, including that test.
 That page runs at the chat level with its models faked, so the lane change does not reach it. Recovery: re-run the
 failed job on GitHub (needs the owner's sign-in); a repeat failure is investigated, not waived.
+Re-run (attempt 2, started 2026-12-09 20:55 after the owner signed in): Chrome shard 2 PASS; run 48278090867 SUCCESS
+on all jobs: CI_PASSED on `4b89e52`. The owner's checkout fast-forwarded to `4b89e52` (no migrations,
+`materialized_cache.py` kept); the app was not running and was started (`/health/` 200).
 
 ## Reader unload and action-card date fix on `work/finish-2-0-2026-12-04` — 2026-12-04
 
