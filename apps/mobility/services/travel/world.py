@@ -7,10 +7,12 @@ import re
 import unicodedata
 from functools import lru_cache
 from math import asin, cos, radians, sin, sqrt
+from pathlib import Path
 
 from django.conf import settings
 
-WORLD_FILE = settings.BASE_DIR / "static" / "vendor" / "world" / "world.json"
+# The code folder: under native settings BASE_DIR is the data folder, which has no static files.
+WORLD_FILE = Path(getattr(settings, "ASSET_DIR", settings.BASE_DIR)) / "static" / "vendor" / "world" / "world.json"
 MAX_CENTROID_KM = 1000  # beyond this the point is open sea, not a state
 
 

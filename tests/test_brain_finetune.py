@@ -42,7 +42,7 @@ class StartTests(TestCase):
                 self.assertEqual(ollama_keeper.start_brain_finetune(), "started")
                 command = start.call_args.args[0]
                 work = self.root / "artifacts" / "brain-training"
-                self.assertEqual(command[:2], [sys.executable, str(Path(settings.BASE_DIR) / "scripts" / "brain_finetune.py")])
+                self.assertEqual(command[:2], [sys.executable, str(Path(getattr(settings, "ASSET_DIR", settings.BASE_DIR)) / "scripts" / "brain_finetune.py")])
                 self.assertEqual(command[command.index("--base") + 1], str(self.root / "base"))
                 self.assertEqual(command[command.index("--converter") + 1], str(self.root / "convert_hf_to_gguf.py"))
                 scoring = json.loads(Path(command[command.index("--held-back") + 1]).read_text(encoding="utf-8"))
@@ -121,3 +121,16 @@ class SwitchTests(TestCase):
         self.assertEqual(self.outcome(new=0.79), "qwen3.5:9b")
         self.assertEqual(self.outcome(held_back=5), "qwen3.5:9b")  # too few to tell
         self.assertEqual(self.outcome(current_model="qwen3.5:35b-a3b"), "qwen3.5:9b")  # compared with another model
+
+
+class AssetPathTests(__import__("django.test").test.SimpleTestCase):
+    def test_world_file_and_finetune_script_come_from_the_code_folder_not_the_data_folder(self):
+        # Audit V11: native settings point BASE_DIR at the data folder, where neither file exists.
+        import importlib
+        from django.test import override_settings
+        from apps.mobility.services.travel import world
+        code = Path(settings.BASE_DIR)
+        with override_settings(BASE_DIR=Path("Z:/no-such-data-dir"), ASSET_DIR=code):
+            self.assertTrue(importlib.reload(world).WORLD_FILE.is_file())
+        importlib.reload(world)
+        self.assertTrue((code / "scripts" / "brain_finetune.py").is_file())
