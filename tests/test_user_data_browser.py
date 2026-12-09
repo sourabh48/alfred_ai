@@ -315,6 +315,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
     def test_loan_upload_review_correction_confirmation_and_reopen(self):
         from decimal import Decimal
         from selenium.webdriver.common.keys import Keys
+        from selenium.webdriver.support.ui import WebDriverWait
         from apps.loans.models import Loan, LoanImportDocument
         from tests.test_statement_metadata_security import statement_pdf
         self.login()
@@ -327,7 +328,9 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.browser.get(self.live_server_url+'/loans/')
         self.browser.find_element(self.By.ID, 'loanPdfFile').send_keys(str(source.resolve()))
         self.memory_click('#loanImportBtn')
-        self.wait.until(lambda _: LoanImportDocument.objects.filter(user=owner, file_name=source.name).exists())
+        # The parser may use its whole time limit (OCR on a short text PDF), as the other upload tests allow for.
+        WebDriverWait(self.browser, max(20, settings.ALFRED_UPLOAD_PARSER_SECONDS) + 10).until(
+            lambda _: LoanImportDocument.objects.filter(user=owner, file_name=source.name).exists())
         document = LoanImportDocument.objects.get(user=owner, file_name=source.name)
         self.assertEqual(Loan.objects.filter(user=owner).count(), before)
         link = f'a[href="/loans/import-uploads/{document.pk}/review/"]'
