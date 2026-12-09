@@ -1,5 +1,22 @@
 # ALFRED execution state
 
+## Audit step 3 fixes — 2026-12-09 (defects found by the audit session's in-app validation on isolated data)
+
+- Local commits on `work/finish-2-0-2026-12-04`, not pushed: V11 `4c4c103` (world dataset and fine-tune script read
+  from the code folder; the owner's own runtime, with its separate data folder, had both paths missing), B6b `756a6a0`
+  (identity questions and saved people's names are not sent to Gemini by themselves and never join the shared public
+  answers), V9 `e5295d5` (category or shop spend over a period from the records, no model), V6 `709b9ce` (closure letter
+  for a selected loan with no account number; lender and amount-received read; real reason shown; still owner-asked),
+  V8 `2fbe687` (chat net worth and debt equal Home's), V13 `cf6d57c` ("add an expense of 250 rupees for coffee" is the
+  spend card), V7 and V10 `57ed3ff` (record answers no longer labelled "Insufficient evidence"; loan source gives tenure
+  and months left by schedule).
+- RUNTIME-05/06/11/15: their "Acceptance: PENDING" lines now say ACCEPTED by the owner 2026-11-14 (their own
+  owner-acceptance lines); statuses and counts unchanged.
+- Tests: 1,989 related backend tests PASS (15 skipped).
+- Not done: V3 (loan end from the EMI day), V4 (apply a category to a whole merchant), V5 ("Rs." in sanction letters),
+  V12 (recruiter text), a lender name only in a letter's header; no Chrome run for the banner and Nearly paid text;
+  V10 depends on the model citing the new figure (not run with a real model).
+
 ## Audit steps 1 and 2 — 2026-12-09 (owner "Yes, start", relayed by the audit session)
 
 - Report: the 2026-12-09 master audit (audit session scratchpad, `ALFRED_MASTER_AUDIT_2026-12-09.md`). Step 1: tracker
