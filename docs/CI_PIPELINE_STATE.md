@@ -8,6 +8,13 @@ backend list in four shards, 3,714 tests PASS (920/909/970/915); the lane, Decid
 edit, 17 PASS. No migrations, no workflow change. Pushed with the owner's OK ("Yes, push"). CI green is not product
 acceptance.
 
+CI on `4b89e52` (Browser Regression run 48278090867, 26 min): CI_FAILED on Chrome shard 2 only:
+`test_bank_transaction_date_questions_use_current_reviewed_sources` timed out waiting for the reloaded page to select
+the statement (line 3823, the second pass after confirming the evidence). All four Windows backend shards, the native
+job, Linux and Pages PASS. The same commit's Chrome shard 2 locally (CI's order, 95 tests): PASS, including that test.
+That page runs at the chat level with its models faked, so the lane change does not reach it. Recovery: re-run the
+failed job on GitHub (needs the owner's sign-in); a repeat failure is investigated, not waived.
+
 ## Reader unload and action-card date fix on `work/finish-2-0-2026-12-04` — 2026-12-04
 
 CI on `eef7a73` (run 47236108207): CI_FAILED on Windows backend shard 0 only; all 3 Chrome shards (the drag fix), the
