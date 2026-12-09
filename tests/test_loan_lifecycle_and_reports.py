@@ -957,6 +957,19 @@ class LoanLifecycleTests(TestCase):
         )
 
 
+class ProjectedEndDateTests(TestCase):
+    def test_the_projected_end_falls_on_the_emi_day_not_today(self):
+        from datetime import date
+        from unittest import mock
+        from apps.expenses.services import financial_intelligence as fi
+        user = get_user_model().objects.create_user(username="end-day", password="x")
+        loan = Loan.objects.create(user=user, loan_type="personal", lender="Synthetic Bank", principal=12000, interest_rate=0,
+                                   emi=1000, tenure_months=12, remaining_balance=12000, start_date=date(2026, 1, 15))
+        with mock.patch.object(fi, "_loan_reporting_balance", return_value=3000):  # three EMIs left, from the 15th
+            row = fi._serialize_loans([loan], date(2026, 12, 10))[0]
+        self.assertEqual(row["projected_end_date"], "2027-02-15")  # was 2027-03-10: today's day, a month late
+
+
 class SystemTicketTests(TestCase):
     def setUp(self):
         user_model = get_user_model()

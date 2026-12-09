@@ -1179,7 +1179,7 @@ def _serialize_loans(loans: list[Loan], today: date) -> list[dict]:
         home_upfront_cash_invested = loan.resolved_home_upfront_cash_invested
         home_property_acquisition_cost = loan.resolved_home_property_acquisition_cost
         months_remaining = months_to_close
-        projected_end_date = _shift_month(today, months_remaining)
+        projected_end_date = _shift_month(loan.start_date, months_elapsed + months_remaining)  # the last EMI, on the EMI day
         result.append(
             {
                 "id": loan.id,
