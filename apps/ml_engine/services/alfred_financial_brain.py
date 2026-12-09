@@ -271,7 +271,7 @@ class AlfredFinancialBrain:
         # Loan health (20 points)
         baseline = snapshot.get("financial_baseline", {})
         loans = snapshot.get("loans", {})
-        dti = float(baseline.get("debt_burden_ratio", loans.get("debt_to_income_ratio", 0)) or 0)
+        dti = float(baseline.get("loan_dti", loans.get("debt_to_income_ratio", 0)) or 0)
         if self._debt_load_unknown(baseline):
             factors.append("Debt load unknown until income is confirmed")
         elif dti == 0:
@@ -374,7 +374,7 @@ class AlfredFinancialBrain:
         # Check debt burden
         baseline = snapshot.get("financial_baseline", {})
         loans = snapshot.get("loans", {})
-        dti = float(baseline.get("debt_burden_ratio", loans.get("debt_to_income_ratio", 0)) or 0)
+        dti = float(baseline.get("loan_dti", loans.get("debt_to_income_ratio", 0)) or 0)
         if self._debt_load_unknown(baseline):
             actions.append({
                 "priority": "MEDIUM",
@@ -385,7 +385,7 @@ class AlfredFinancialBrain:
             actions.append({
                 "priority": "HIGH",
                 "action": "High Debt Burden",
-                "description": f"Your debt-to-income ratio is {dti:.1f}%. Consider debt consolidation or restructuring.",
+                "description": f"Your loan EMIs take {dti:.1f}% of your income (debt-to-income). Consider debt consolidation or restructuring.",
             })
 
         # Check investment portfolio

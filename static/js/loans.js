@@ -217,6 +217,9 @@ function renderLoanTable(loans) {
         const statusCopy = item.closure_reason
             ? `<div class="muted small text-capitalize">${Alfred.escapeHtml(item.status || "closed")} | ${Alfred.escapeHtml(item.closure_reason)}</div>`
             : "";
+        const nearlyPaidCopy = item.nearly_paid
+            ? `<div class="small text-warning-emphasis" data-loan-nearly-paid>Nearly paid: ${money(item.remaining_balance)} left. ALFRED does not close loans on its own; close it with the lender's closure letter when it is done.</div>`
+            : "";
         const consolidationCopy = item.consolidated_into_id
             ? `<div class="muted small">Consolidated into loan #${item.consolidated_into_id}</div>`
             : "";
@@ -245,6 +248,7 @@ function renderLoanTable(loans) {
                     ${homeCashCopy}
                     ${termsCopy}
                     ${statusCopy}
+                    ${nearlyPaidCopy}
                     ${consolidationCopy}
                 </td>
                 <td class="text-end">${money(item.emi)}</td>

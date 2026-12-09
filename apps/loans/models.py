@@ -7,6 +7,9 @@ from decimal import Decimal
 from alfred_ai.services.currency import CURRENCY_CHOICES, RUPEE
 from .money import LoanMoneyField, loan_money
 
+# shortcut: one figure in the loan's own currency; scale it per currency if non-rupee loans need it.
+NEARLY_PAID = Decimal("100")  # at or below this the loans page asks the owner to close the loan
+
 
 class LoanQuerySet(models.QuerySet):
     def in_rupee_totals(self):
@@ -130,6 +133,10 @@ class Loan(models.Model):
         if self.closed_on or not self.is_active:
             return "closed"
         return self.status
+
+    @property
+    def nearly_paid(self) -> bool:
+        return self.current_status == "active" and self.remaining_balance is not None and self.remaining_balance <= NEARLY_PAID
 
     @property
     def months_remaining(self) -> int:

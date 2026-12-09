@@ -5,7 +5,7 @@ from decimal import Decimal
 from django.db import transaction
 from django.utils import timezone
 
-from apps.loans.models import Loan, LoanPaymentHistory
+from apps.loans.models import NEARLY_PAID, Loan, LoanPaymentHistory
 from apps.loans.money import loan_money, loan_money_float
 from apps.reports.services import operational_logging_service
 
@@ -256,12 +256,6 @@ def _apply_payment_to_loan(loan: Loan, payment: LoanPaymentHistory) -> None:
         current_balance = loan_money(loan.remaining_balance if loan.remaining_balance is not None else loan.principal)
         loan.remaining_balance = loan_money(max(current_balance - principal_paid, 0))
 
-    if loan.remaining_balance <= 100:
-        loan.is_active = False
-        loan.status = "closed"
-        loan.closed_on = payment.payment_date
-        loan.remaining_balance = loan_money(0)
-
     loan.save(
         update_fields=[
             "last_payment_date",
@@ -343,12 +337,8 @@ def _sync_loan_from_applied_matches(loan: Loan) -> bool:
     if latest_applied.remaining_balance is not None:
         loan.remaining_balance = loan_money(max(loan_money(latest_applied.remaining_balance), 0))
 
-    if loan.remaining_balance is not None and loan.remaining_balance <= 100:
-        loan.is_active = False
-        loan.status = "closed"
-        loan.closed_on = latest_applied.payment_date
-        loan.remaining_balance = loan_money(0)
-    elif loan.remaining_balance is not None and loan.status in {"closed", "prepaid"}:
+    # The owner closes a nearly paid loan (Loan.nearly_paid) with its closure letter; a payment never closes it (owner 2026-12-09).
+    if loan.remaining_balance is not None and loan.remaining_balance > NEARLY_PAID and loan.status in {"closed", "prepaid"}:
         loan.is_active = True
         loan.status = "active"
         loan.closed_on = None

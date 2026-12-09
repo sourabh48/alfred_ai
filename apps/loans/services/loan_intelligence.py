@@ -257,13 +257,6 @@ class LoanIntelligenceService:
         loan.total_paid = loan_money(loan.total_paid) + loan_money(payment.amount)
         loan.remaining_balance = loan_money(payment.remaining_balance)
 
-        # Check if loan is paid off
-        if loan.remaining_balance <= 100:  # Allow small rounding differences
-            loan.is_active = False
-            loan.status = "closed"
-            loan.closed_on = payment.payment_date
-            loan.remaining_balance = loan_money(0)
-
         loan.save(update_fields=[
             "last_payment_date",
             "total_paid",

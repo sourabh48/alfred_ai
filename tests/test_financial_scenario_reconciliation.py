@@ -115,3 +115,58 @@ class WholeOwnerFinancialScenarioTests(TestCase):
                 self.assertEqual(Decimal(item["amount"]), Decimal(str(base[name])), name)
         # Reading every view wrote nothing.
         self.assertEqual([list(model.objects.values()) for model in (BankAccount, Expense, Investment, Loan, Budget, SavingsGoal)], before)
+
+
+class GoldenRentFixtureTests(TestCase):
+    """Audit 2026-12-09 golden fixture: income 100,000, rent 20,000, EMI 15,000, living 30,000, investments 10,000,
+    variable income 10,000. Assumption (open question for the owner): variable income is not part of monthly income."""
+
+    def setUp(self):
+        cache.clear()
+        recommendation_engine.user_profiles.clear()
+        today = timezone.localdate()
+        self.user = get_user_model().objects.create_user(
+            username="synthetic-golden-rent", password="Pass12345!", monthly_income=100000, monthly_income_basis="monthly",
+            variable_income=10000, rent_or_emi=20000)
+        checking = BankAccount.objects.create(user=self.user, account_number="SYNGOLD01", account_type="savings",
+                                              current_balance="100000.00", currency="INR")
+        Loan.objects.create(user=self.user, loan_type="personal", lender="Synthetic Bank", principal="600000.00",
+                            remaining_balance="500000.00", interest_rate=10, emi="15000.00", tenure_months=48,
+                            start_date=today.replace(day=1), currency="INR")
+        move = lambda amount, category, direction="debit", **extra: Expense.objects.create(
+            user=self.user, bank_account=checking, amount=amount, category=category, transaction_date=today,
+            direction=direction, currency="INR", **extra)
+        move("20000.00", "rent")             # the declared housing: counted once, in fixed obligations
+        move("18000.00", "Groceries")        # living 30,000 = 18,000 + 12,000
+        move("12000.00", "Dining")
+        move("10000.00", "investment")       # a SIP: saving, not spending
+        move("10000.00", "income", direction="credit", classification="income")  # one variable credit
+        self.client.force_login(self.user)
+
+    def test_every_figure_matches_the_hand_worked_fixture(self):
+        from apps.ml_engine.services.alfred_financial_brain import AlfredFinancialBrain
+        base = resolve_canonical_financial_baseline(self.user, fresh=True)
+        expected = {
+            "monthly_income": 100000.0, "supplemental_variable_income": 10000.0,
+            "rent_burden": 20000.0, "recurring_emi_burden": 15000.0,
+            "fixed_obligations": 35000.0,                    # 20,000 + 15,000
+            "loan_dti": 15.0,                                # 15,000 / 100,000
+            "debt_burden_ratio": 35.0,                       # the obligation ratio: 35,000 / 100,000
+            "disposable_cash_flow": 65000.0,                 # 100,000 - 35,000
+            "observed_average_monthly_variable_spend": 30000.0,
+            "savings_capacity": 35000.0,                     # 65,000 - 30,000
+            "savings_capacity_rate": 35.0,                   # 35,000 / 100,000
+        }
+        self.assertEqual({key: base[key] for key in expected}, expected)
+        loans = self.client.get("/api/loans/metrics/").json()
+        self.assertEqual((loans["monthly_emi_burden"], loans["debt_to_income_ratio"], loans["disposable_cash_flow"], loans["savings_capacity"]),
+                         (15000.0, 15.0, 65000.0, 35000.0))
+        suggested = budget_intelligence_service.suggest_budget(self.user)
+        self.assertEqual((suggested["monthly_income"], suggested["fixed_obligations"], suggested["disposable_income"]), (100000.0, 35000.0, 65000.0))
+        profile = recommendation_engine.build_user_profile(self.user)
+        self.assertEqual((profile["income"], profile["monthly_savings"], profile["total_emi"]), (100000.0, 35000.0, 15000.0))
+        # The brain judges debt on the 15% loan DTI, not the 35% obligation ratio (audit B2).
+        brain = AlfredFinancialBrain()
+        snapshot = {"financial_baseline": base, "loans": {}}
+        self.assertIn("Excellent debt management", brain._calculate_financial_health_score(snapshot)["contributing_factors"])
+        self.assertNotIn("High Debt Burden", [item["action"] for item in brain._generate_priority_actions(snapshot)])

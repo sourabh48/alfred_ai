@@ -60,7 +60,8 @@ BASELINE_FORMULAS = {
     "total_liabilities": "Open loan, pending foreclosure, credit, and recognized liability positions.",
     "net_worth": "total_assets - total_liabilities",
     "pending_foreclosure_balance": "Foreclosure-pending balances kept in liabilities until closure proof is accepted.",
-    "debt_burden_ratio": "fixed_obligations / monthly_income * 100",
+    "debt_burden_ratio": "Obligation ratio: fixed_obligations / monthly_income * 100 (rent included).",
+    "loan_dti": "Loan debt-to-income: recurring_emi_burden / monthly_income * 100 (EMIs only, as on the loans page).",
 }
 
 
@@ -576,6 +577,7 @@ def _empty_canonical_financial_baseline() -> dict:
         "rent_burden": 0.0,
         "fixed_obligations": 0.0,
         "debt_burden_ratio": 0.0,
+        "loan_dti": 0.0,
         "disposable_cash_flow": 0.0,
         "savings_capacity": 0.0,
         "savings_rate": 0.0,
@@ -692,6 +694,11 @@ def _build_canonical_financial_baseline_uncached(
     )
     debt_burden_ratio_amount = (
         (fixed_obligations_amount / monthly_income_amount * Decimal("100")).quantize(PERCENT_QUANT, rounding=ROUND_HALF_UP)
+        if monthly_income_amount > 0
+        else Decimal("0")
+    )
+    loan_dti_amount = (
+        (recurring_emi_burden_amount / monthly_income_amount * Decimal("100")).quantize(PERCENT_QUANT, rounding=ROUND_HALF_UP)
         if monthly_income_amount > 0
         else Decimal("0")
     )
@@ -833,6 +840,12 @@ def _build_canonical_financial_baseline_uncached(
             "debt_burden_ratio",
             inputs=["fixed_obligations", "monthly_income"],
         ),
+        "loan_dti": _baseline_metric_state(
+            "derived" if monthly_income_amount > 0 else "unavailable",
+            "canonical_baseline",
+            "loan_dti",
+            inputs=["recurring_emi_burden", "monthly_income"],
+        ),
     }
     return {
         "reference_month": resolved_reference_date.strftime("%B %Y"),
@@ -863,6 +876,7 @@ def _build_canonical_financial_baseline_uncached(
         "rent_burden": _money_float(rent_burden_amount),
         "fixed_obligations": _money_float(fixed_obligations_amount),
         "debt_burden_ratio": _percent_float(debt_burden_ratio_amount),
+        "loan_dti": _percent_float(loan_dti_amount),
         "disposable_cash_flow": _money_float(disposable_cash_flow_amount),
         "savings_capacity": _money_float(savings_capacity_amount),
         "savings_rate": _percent_float(savings_rate_amount),

@@ -18,7 +18,11 @@ from apps.loans.serializers import LoanSerializer
 from apps.loans.services.loan_closure_parser import loan_closure_parser
 from apps.loans.services.loan_foreclosure_service import loan_foreclosure_service
 from apps.loans.services.loan_intelligence import loan_intelligence_service
-from apps.loans.services.payment_review import reject_subscription_false_positive_match, review_loan_payment_match
+from apps.loans.services.payment_review import (
+    _apply_payment_to_loan,
+    reject_subscription_false_positive_match,
+    review_loan_payment_match,
+)
 from apps.reports.models import OperationalLog, SystemTicket
 
 
@@ -282,6 +286,51 @@ class LoanLifecycleTests(TestCase):
                 event_type="loan_payment_subscription_false_positive_rejected",
             ).exists()
         )
+
+    def test_a_payment_never_closes_a_nearly_paid_loan_and_its_reversal_restores_the_full_balance(self):
+        # Owner 2026-12-09: "Ask me before closing". A balance at or under 100 used to close the loan and zero it.
+        loan = Loan.objects.create(
+            user=self.user, loan_type="personal", lender="Nearly Paid Bank", loan_account_number="NEAR001",
+            principal=100000, interest_rate=12, emi=5000, tenure_months=24, remaining_balance=5000,
+            start_date=timezone.localdate() - timedelta(days=700), status="active", is_active=True,
+        )
+        payment = LoanPaymentHistory.objects.create(
+            loan=loan, payment_date=timezone.localdate(), amount=5000, principal_component=4940,
+            interest_component=60, principal_paid=4940, interest_paid=60, remaining_balance=60,
+            match_status="review", loan_effect_applied=False,
+        )
+        review_loan_payment_match(user=self.user, payment_id=payment.id, decision="accept", reviewer=self.user, notes="")
+        loan.refresh_from_db()
+        self.assertEqual((loan.status, loan.is_active, loan.closed_on), ("active", True, None))
+        self.assertEqual(loan.remaining_balance, Decimal("60.00"))
+        self.assertTrue(loan.nearly_paid)
+        self.assertTrue(LoanSerializer(loan).data["nearly_paid"])
+
+        # A detected payment applied before review, then rejected: the whole 4,940 principal comes back.
+        detected = Loan.objects.create(
+            user=self.user, loan_type="personal", lender="Detected Bank", loan_account_number="NEAR002",
+            principal=100000, interest_rate=12, emi=5000, tenure_months=24, remaining_balance=5000,
+            start_date=timezone.localdate() - timedelta(days=700), status="active", is_active=True,
+        )
+        applied = LoanPaymentHistory.objects.create(
+            loan=detected, payment_date=timezone.localdate(), amount=5000, principal_component=4940,
+            interest_component=60, principal_paid=4940, interest_paid=60, match_status="review",
+            loan_effect_applied=True,
+        )
+        _apply_payment_to_loan(detected, applied)
+        detected.refresh_from_db()
+        self.assertEqual((detected.status, detected.remaining_balance), ("active", Decimal("60.00")))
+        review_loan_payment_match(user=self.user, payment_id=applied.id, decision="reject", reviewer=self.user, notes="")
+        detected.refresh_from_db()
+        self.assertEqual(detected.remaining_balance, Decimal("5000.00"))
+        self.assertEqual((detected.status, detected.is_active), ("active", True))
+        self.assertFalse(detected.nearly_paid)
+
+        later = LoanPaymentHistory(loan=loan, payment_date=timezone.localdate(), amount=5000, remaining_balance=0)
+        loan_intelligence_service._update_loan_from_payment(loan, later)
+        loan.refresh_from_db()
+        self.assertEqual((loan.status, loan.is_active, loan.remaining_balance), ("active", True, Decimal("0.00")))
+        self.assertTrue(loan.nearly_paid)
 
     def test_accepting_historical_applied_review_payment_refreshes_latest_loan_summary(self):
         older_date = timezone.localdate() - timedelta(days=30)

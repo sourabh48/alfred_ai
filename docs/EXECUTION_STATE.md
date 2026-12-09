@@ -6,6 +6,19 @@
   text corrected from recorded evidence. Step 2: loan ask-before-close, loan DTI vs obligation ratio in the brain, memory
   deletion also removing its brain examples, and a golden fixture test with rent. Step 3 (in-app validation of the 86
   acceptance-pending rows) is the audit session's.
+- 2a (B1): a payment never closes or zeroes a loan any more (the three `<= 100` rules removed); a loan at or under
+  100 shows "Nearly paid" on the loans page (`Loan.nearly_paid`, API field `nearly_paid`) and the owner closes it with
+  the closure letter, as before; a rejected payment now restores the whole principal (test: 4,940 back, 5,000 balance).
+- 2b (B2): the baseline has `loan_dti` (EMIs / income, as the loans page); the financial brain's debt bands and its
+  High Debt Burden action use it. `debt_burden_ratio` keeps its value and is described as the obligation ratio.
+- 2c (B6): no change. Deleting a memory leaves nothing behind in `brain_examples`: memories are never copied there
+  (it holds travel readings, practice messages, public answers and corrections with their own Undo), and the nightly
+  fine-tune reads only those examples.
+- Tests: 1,250 related backend tests PASS (6 skipped); loans.js syntax checked; no Chrome run.
+- 2d: golden fixture with rent PASS on the baseline, loans API, budget suggestion, recommendation profile and brain
+  (35,000 / 15% / 35% / 65,000 / 35,000 / 35%), with variable income kept out of monthly income (owner question open).
+- Not done here: CLAUDE.md, AGENTS.md, `.codex/hooks.json` and the skills' dead links (instruction files: the owner's
+  own edit or explicit OK); Career income float, the "Rent / EMI" label, unknown vs 0 (migration review), CI scanners.
 - Settled since the sections below were written: the main model is qwen3.5:9b (owner-delegated 2026-12-04, reconfirmed
   2026-12-09; both Nemotron models lost on the scorecard and were removed with the owner's OK); the phone link works from
   outside home (LINK2 live evidence 2026-12-04); every branch section below has since reached master.

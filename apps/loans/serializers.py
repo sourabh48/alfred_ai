@@ -75,6 +75,7 @@ class LoanSerializer(serializers.ModelSerializer):
                                                          rounding=ROUND_HALF_UP, required=False)
     confirm_estimate = serializers.BooleanField(write_only=True, required=False, default=False)
     current_status = serializers.CharField(read_only=True)
+    nearly_paid = serializers.BooleanField(read_only=True)
     loan_type_label = serializers.CharField(source="get_loan_type_display", read_only=True)
     consolidated_into_id = serializers.IntegerField(source="consolidated_into.id", read_only=True)
     closure_documents_count = serializers.SerializerMethodField()
@@ -116,6 +117,7 @@ class LoanSerializer(serializers.ModelSerializer):
             "closed_on",
             "is_active",
             "current_status",
+            "nearly_paid",
             "verification_status",
             "verification_source",
             "verified_at",
