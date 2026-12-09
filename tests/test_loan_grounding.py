@@ -120,3 +120,9 @@ class LoanGroundingTests(TestCase):
         self.confirm(['emi']); fields=self.source()['data']['amounts']
         self.assertIsNone(fields['remaining_balance']['amount']); self.assertIsNone(fields['emi']['currency'])
         self.assertEqual(fields['emi']['currency_status'],'not_recorded')
+
+    def test_the_loan_source_gives_the_tenure_and_months_left_by_schedule(self):
+        # Audit V10 (2026-12-09): "how many months are left ... and what is the EMI?" answered only the EMI.
+        data=self.source()['data']
+        self.assertEqual(data['tenure_months'],self.loan.tenure_months)
+        self.assertEqual(data['months_remaining_by_schedule'],self.loan.months_remaining)

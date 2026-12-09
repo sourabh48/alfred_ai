@@ -859,6 +859,11 @@ document.addEventListener("DOMContentLoaded", () => {
                     feedback.textContent = `Recorded ${label} ready. Review the owner-only sources. No model, cloud or saved conversation turn was used.`;
                     setLocalStatus("Owner-reviewed evidence · no model used", "ready");
                     query.value = ""; requestToken = null; retry.hidden = true;
+                } else if (result.grounding !== "insufficient_evidence" && result.sources?.length) {
+                    // Audit V7 (2026-12-09): an answer from the records said "Insufficient evidence" under a correct figure.
+                    feedback.textContent = "Answered from your records. Review the sources; no model or cloud was used, and this answer is not added to the conversation.";
+                    setLocalStatus("Answered from your records · no model used", "ready");
+                    query.value = ""; requestToken = null; retry.hidden = true;
                 } else {
                     feedback.textContent = "Insufficient evidence. Review the source citation, then retry. Your draft is preserved; no model or cloud was used and no turn was saved.";
                     setLocalStatus("Evidence review required · no model used", "review");

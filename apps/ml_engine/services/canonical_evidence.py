@@ -476,6 +476,8 @@ def record_source(user, kind, identity, *, selected_documents=None, source_catal
         data.update(applicable_date=timezone.localdate().isoformat(),start_date=row.start_date.isoformat(),
             status=row.current_status,verification=row.verification_status,verification_source=row.verification_source,
             missed_payments=row.missed_payments,
+            tenure_months=row.tenure_months,  # audit V10: 'how many months are left' had no figure to cite
+            months_remaining_by_schedule=row.months_remaining if row.current_status=='active' else 0,
             last_payment_date=row.last_payment_date.isoformat() if row.last_payment_date else None,
             closed_on=row.closed_on.isoformat() if row.closed_on else None)
         data['limitations'].append('EMI is the persisted contractual installment; no new amortization or payment-date forecast is calculated. Missing remaining balance is unavailable, never principal or zero.')
