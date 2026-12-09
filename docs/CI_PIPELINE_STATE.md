@@ -7,7 +7,8 @@ or invalid measured duration" — the two new Chrome tests in `c32638a` (Nearly 
 `tests/browser_durations.json`, which every browser test needs for the shard plan. Native Windows shards and Linux
 PASS. Fix: both tests' measured times added (9.768 s and 11.236 s, each run alone on this PC); 286 durations for the 286
 collected tests; all three shard plans collect locally; 21 shard-plan and runner tests PASS. The full Chrome suite on
-these changes has still not run anywhere; the next CI run is its first. Push needs the owner's OK.
+these changes has still not run anywhere; the next CI run is its first. Pushed with the owner's OK ("Yes, push"):
+master `14c4924` → `d51363d` (fast-forward; only the duration file and this note). CI on `d51363d`: CI_PENDING.
 
 ## CI on master `e1d489b` — 2026-12-10
 
