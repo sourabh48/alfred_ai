@@ -53,6 +53,10 @@ class ActionCardTests(TestCase):
         yesterday = self.propose("spent ₹1,200.50 on fuel yesterday")["proposal"]["fields"]
         self.assertEqual((yesterday["amount"], yesterday["description"], yesterday["date"]), ("1200.50", "fuel", "2026-12-02"))
         self.assertIn("under ₹10,00,000", self.propose("add 1000000 house")["detail"])
+        # Audit V13 (2026-12-09): these went to the month-spend answer, or kept "spent on" in the words.
+        for text in ("Add an expense of 250 rupees for coffee today", "Log ₹250 spent on coffee"):
+            fields = self.propose(text)["proposal"]["fields"]
+            self.assertEqual((fields["amount"], fields["description"], fields["date"]), ("250.00", "coffee", "2026-12-03"), text)
 
     def test_plan_a_weekend_starts_a_trip_plan_for_the_coming_weekend_and_books_nothing(self):
         card = self.propose("plan a weekend in Coorg")["proposal"]

@@ -12,8 +12,10 @@ from decimal import Decimal, InvalidOperation
 
 from alfred_ai.services.currency import money_text
 
-EXPENSE = re.compile(r"^(?:please\s+)?(?:add|log|record|spent|paid)\s+(?:₹|rs\.?\s*|inr\s*)?(?P<amount>\d[\d,]*(?:\.\d{1,2})?)"
-                     r"(?:\s*(?:rupees|rs))?\s+(?:for\s+|on\s+)?(?P<what>[^\d\s].{0,79}?)(?:\s+(?P<when>today|yesterday))?\s*[.!]?$", re.I)
+# "add an expense of 250 rupees for coffee today", "log ₹250 spent on coffee" (audit V13, 2026-12-09): the words are "coffee".
+EXPENSE = re.compile(r"^(?:please\s+)?(?:add|log|record|spent|paid)\s+(?:(?:an?\s+)?(?:expense|spend|spending|payment)\s+of\s+)?"
+                     r"(?:₹|rs\.?\s*|inr\s*)?(?P<amount>\d[\d,]*(?:\.\d{1,2})?)"
+                     r"(?:\s*(?:rupees|rs))?\s+(?:(?:spent|paid)\s+)?(?:for\s+|on\s+|at\s+)?(?P<what>[^\d\s].{0,79}?)(?:\s+(?P<when>today|yesterday))?\s*[.!]?$", re.I)
 WEEKEND = re.compile(r"^(?:please\s+)?plan\s+(?:me\s+)?(?:a\s+)?weekend(?:\s+trip|\s+ride|\s+getaway)?\s+(?:in|to|at)\s+(?P<place>[^\d\s].{1,79}?)\s*[.!?]?$", re.I)
 RECRUITER = re.compile(r"^(?:please\s+)?draft\s+(?:a\s+|my\s+)?reply\s+to\s+(?:the\s+)?recruiter(?:\s+(?:at|from)\s+(?P<company>.{2,80}?))?\s*[.!?]?$", re.I)
 ACTIONS = ("add_expense", "plan_weekend", "draft_recruiter_reply")
