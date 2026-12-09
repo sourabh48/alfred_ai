@@ -1,5 +1,13 @@
 # Development CI and integration pipeline
 
+## AI speed stories on `work/finish-2-0-2026-12-04` — 2026-12-09
+
+`a64aeb0` on master `8430b84` (fast-forward): a job's model call gives way to a chat (SPEED2-006), ledger lane, Decide
+for receipt categories with the chat's num_ctx (SPEED2-005), keeper warm log (SPEED2-007). Local evidence: CI's full
+backend list in four shards, 3,714 tests PASS (920/909/970/915); the lane, Decide and receipt tests again after the last
+edit, 17 PASS. No migrations, no workflow change. Pushed with the owner's OK ("Yes, push"). CI green is not product
+acceptance.
+
 ## Reader unload and action-card date fix on `work/finish-2-0-2026-12-04` — 2026-12-04
 
 CI on `eef7a73` (run 47236108207): CI_FAILED on Windows backend shard 0 only; all 3 Chrome shards (the drag fix), the
