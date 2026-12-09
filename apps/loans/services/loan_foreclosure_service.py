@@ -27,6 +27,10 @@ SETTLEMENT_COMPONENT_FIELDS = (
 SETTLEMENT_FALLBACK_FIELD = "principal_paid"
 
 
+class ClosureLinkError(ValueError):
+    """A message written here for the person (no document text in it), so the page can show the real reason."""
+
+
 @dataclass
 class LoanLinkResult:
     loan: Loan | None
@@ -66,9 +70,11 @@ class LoanForeclosureService:
 
         link = self.link_document_to_loan(user=user, payload=payload, preferred_loan=selected_loan)
         if link.loan is None:
-            raise ValueError("The uploaded foreclosure document could not be linked to an active loan with enough confidence.")
+            raise ClosureLinkError("ALFRED could not match this letter to the selected loan: it found no account number, lender or "
+                                   "amount on it that agrees with the loan. Add the loan's account number on the Loans page, or "
+                                   "upload the lender's letter that shows it.")
         if link.loan.id != selected_loan.id:
-            raise ValueError(
+            raise ClosureLinkError(
                 f"The uploaded foreclosure document appears to belong to loan #{link.loan.id}, not the currently selected loan."
             )
 
@@ -407,7 +413,10 @@ class LoanForeclosureService:
                 notes.append("Document payable amount is within the loose remaining-balance tolerance.")
 
         if preferred_loan and loan.id == preferred_loan.id:
-            score += 6
+            # The person chose this loan on the Loans page: strong evidence unless the letter's account number contradicts it
+            # (audit V6, 2026-12-09: a loan with no account number could never be closed). Other evidence is still needed.
+            conflict = bool(document_account and loan_account and score < 58)
+            score += 6 if conflict else 30
             notes.append("User-selected loan was treated as the preferred deterministic target.")
 
         return score, " ".join(notes) if notes else "Only weak foreclosure-link signals were available."

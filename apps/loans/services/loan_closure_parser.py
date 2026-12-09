@@ -118,6 +118,10 @@ class LoanClosureParser:
         return ""
 
     def _extract_lender_name(self, text: str) -> str:
+        labelled = re.search(r"\bLENDER(?:\s+NAME)?\s*[:.]\s*([A-Z][\w&.'-]*(?:\s+[\w&.'-]+){0,5}?)(?=\s+(?:BORROWER|CUSTOMER|LOAN|ACCOUNT"
+                             r"|STATEMENT|CLOSURE|FORECLOSURE|DATE|DUE|OUTSTANDING|TOTAL|AMOUNT|NO\s+DUE)\b|\s*$)", text, re.IGNORECASE)
+        if labelled:  # "Lender: Demo Lender" (audit V6, 2026-12-09)
+            return " ".join(labelled.group(1).split())
         match = re.search(r"([A-Z][A-Z& ]{3,40}(?:BANK|FINANCE|FINANCIAL SERVICES|NBFC|CAPITAL|HOUSING|LOANS))", text, re.IGNORECASE)
         return " ".join(match.group(1).split()).title() if match else ""
 
@@ -144,7 +148,7 @@ class LoanClosureParser:
     def _extract_total_amount(self, text: str) -> float:
         patterns = [
             rf"(?:TOTAL|FINAL|FULL\s+AND\s+FINAL|TOTAL\s+AMOUNT\s+PAYABLE|AMOUNT\s+PAYABLE)\s*(?:AMOUNT|AMT)?\s*[:.]?\s*{INR_LABEL_TOKEN}?\s*([0-9,]+(?:\.\d+)?)",
-            rf"(?:FORECLOSURE|CLOSURE|SETTLEMENT)\s+(?:AMOUNT|AMT)\s*[:.]?\s*{INR_LABEL_TOKEN}?\s*([0-9,]+(?:\.\d+)?)",
+            rf"(?:FORECLOSURE|CLOSURE|SETTLEMENT)\s+(?:AMOUNT|AMT)(?:\s+(?:RECEIVED|PAID))?\s*[:.]?\s*{INR_LABEL_TOKEN}?\s*([0-9,]+(?:\.\d+)?)",
         ]
         for pattern in patterns:
             match = re.search(pattern, text, re.IGNORECASE)

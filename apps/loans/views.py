@@ -32,6 +32,7 @@ from alfred_ai.services.document_extraction import PDF_PASSWORD_MESSAGE, pdf_is_
 from apps.reports.services import operational_logging_service
 from apps.loans.services.loan_pdf_parser import loan_pdf_parser
 from apps.loans.services import loan_closure_parser, loan_foreclosure_service, loan_intelligence_service
+from apps.loans.services.loan_foreclosure_service import ClosureLinkError
 from apps.loans.services.payment_review import review_loan_payment_match, serialize_payment_review
 from apps.reports.services import reporting_service
 
@@ -439,6 +440,8 @@ def payoff_loan(request, pk):
                                           if request.data.get("final_payment_amount") not in (None, "") else None),
                 requested_closure_date=(request.data.get("closure_date") or "").strip() or None,
             )
+        except ClosureLinkError as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
         except ValueError as exc:
             return safe_error_response(exc, "Check the closure document, payment amount, and selected loan.", logger_name=__name__)
 

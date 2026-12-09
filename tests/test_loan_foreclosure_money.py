@@ -264,3 +264,39 @@ class ForeclosureMoneyPostingTests(TestCase):
         self.assertEqual(result.closure_document.extracted_payload["total_amount_payable"], 3000.03)
         self.assertEqual(result.closure_document.extracted_payload["accepted_corrections"]["closure_amount"], "0")
         self.assertEqual(result.loan.remaining_balance, Decimal("3000.03"))
+
+
+class SelectedLoanClosureTests(TestCase):
+    """Audit V6 (2026-12-09): a loan with no account number could never take its closure letter."""
+
+    def setUp(self):
+        self.user = get_user_model().objects.create_user(username="closure-no-account")
+        self.loan = Loan.objects.create(user=self.user, loan_type="personal", lender="Demo Lender", principal="200000.00",
+                                        emi="9000.00", interest_rate=11, start_date=timezone.localdate(),
+                                        remaining_balance="100000.00", status="active")
+
+    def parse(self, text):
+        extracted = SimpleNamespace(text=text, method="text", notes=[], review_payload={}, confidence=0.9)
+        file = SimpleUploadedFile("closure.txt", text.encode(), content_type="text/plain")
+        with patch("apps.loans.services.loan_closure_parser.extract_document_text", return_value=extracted), \
+                patch("apps.loans.services.loan_closure_parser.apply_parser_learning", return_value=(0.9, [])):
+            return file, loan_closure_parser.parse_document(file, file.name, user=self.user)
+
+    def test_the_selected_loan_takes_a_letter_whose_lender_and_amount_agree(self):
+        file, parsed = self.parse("Demo Lender NO DUE CERTIFICATE Lender: Demo Lender Foreclosure amount received: Rs. 1,00,000.00 Loan closed")
+        self.assertEqual((parsed["payload"]["lender_name"], parsed["payload"]["total_amount_payable"]), ("Demo Lender", 100000.0))
+        result = loan_foreclosure_service.process_document(user=self.user, selected_loan=self.loan, closure_file=file, parsed=parsed)
+        self.assertEqual(result.closure_document.verification_status, "verified")
+        self.assertEqual(result.closure_document.closure_amount, Decimal("100000.00"))
+
+    def test_a_letter_with_nothing_that_agrees_gives_the_real_reason(self):
+        from apps.loans.services.loan_foreclosure_service import ClosureLinkError
+        file, parsed = self.parse("NO DUE CERTIFICATE Loan closed")
+        with self.assertRaisesRegex(ClosureLinkError, "no account number, lender or amount"):
+            loan_foreclosure_service.process_document(user=self.user, selected_loan=self.loan, closure_file=file, parsed=parsed)
+        other = Loan.objects.create(user=self.user, loan_type="personal", lender="Other Bank", loan_account_number="OTHER123",
+                                    principal="50000.00", emi="1000.00", interest_rate=11, start_date=timezone.localdate(),
+                                    remaining_balance="40000.00", status="active")
+        file, parsed = self.parse("Other Bank NO DUE CERTIFICATE Loan Account Number: ZZZ999 Loan closed")
+        with self.assertRaises(ClosureLinkError):  # the letter's account number contradicts the selected loan's
+            loan_foreclosure_service.process_document(user=self.user, selected_loan=other, closure_file=file, parsed=parsed)
