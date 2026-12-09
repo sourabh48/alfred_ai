@@ -862,6 +862,8 @@ function openCreateModal() {
     form.elements.classification.value = "expense";
     form.elements.transaction_date.value = todayLocal();
     document.getElementById("expenseId").value = "";
+    document.getElementById("applyToMerchantRow").classList.add("d-none");
+    document.getElementById("applyToMerchant").checked = false;
     document.getElementById("expenseModalTitle").textContent = "Add expense";
     document.getElementById("expenseSubmitBtn").textContent = "Save expense";
     document.getElementById("expenseFormError").classList.add("d-none");
@@ -886,6 +888,8 @@ function openEditModal(id) {
     form.elements.merchant.value = expense.merchant || "";
     form.elements.source.value = expense.source;
     form.elements.description.value = expense.description || expense.raw_description || "";
+    document.getElementById("applyToMerchantRow").classList.toggle("d-none", !expense.merchant);
+    document.getElementById("applyToMerchant").checked = false;
     document.getElementById("expenseModalTitle").textContent = "Edit Transaction";
     document.getElementById("expenseSubmitBtn").textContent = "Update Expense";
     document.getElementById("expenseFormError").classList.add("d-none");

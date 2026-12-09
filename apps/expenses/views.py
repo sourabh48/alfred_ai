@@ -411,6 +411,11 @@ class ExpenseDetailView(RetrieveUpdateDestroyAPIView):
             and serializer.validated_data["closing_balance"] != serializer.instance.closing_balance
         )
         expense = serializer.save()
+        merchant = expense.merchant.strip()
+        if str(self.request.data.get("apply_to_merchant")).lower() == "true" and merchant:
+            # The owner ticked it: the merchant's other spends take this category (one correction alone does not teach it).
+            (Expense.objects.filter(user=self.request.user, merchant__iexact=merchant).exclude(pk=expense.pk)
+             .exclude(category=expense.category).update(category=expense.category))
         if balance_changed and expense.bank_account_id:
             latest_id = (
                 Expense.objects.filter(user=self.request.user, bank_account_id=expense.bank_account_id, closing_balance__isnull=False)

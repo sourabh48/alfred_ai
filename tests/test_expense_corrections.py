@@ -130,3 +130,20 @@ class ExpenseCorrectionTests(TestCase):
         self.row.refresh_from_db()
         self.account.refresh_from_db()
         self.assertEqual((self.row.closing_balance, self.account.current_balance), (Decimal("10.01"), Decimal("80.00")))
+
+    def test_a_ticked_correction_applies_to_the_merchants_other_spends_only(self):
+        def spend(merchant, user=None):
+            return Expense.objects.create(user=user or self.user, amount="5.00", transaction_date="2026-09-02", source="manual",
+                                          classification="expense", category="health", merchant=merchant)
+        same, other_shop = spend("owner CORRECTED merchant"), spend("Another shop")
+        stranger = get_user_model().objects.create_user(username="correction-stranger")
+        theirs = spend("Owner corrected merchant", user=stranger)
+        response = self.client.patch(f"/api/expenses/{self.row.pk}/", {"category": "food"}, format="json")
+        self.assertEqual(response.status_code, 200)
+        same.refresh_from_db()
+        self.assertEqual(same.category, "health")  # not ticked: only this row changes
+        response = self.client.patch(f"/api/expenses/{self.row.pk}/", {"category": "groceries", "apply_to_merchant": "true"}, format="json")
+        self.assertEqual(response.status_code, 200)
+        for row, category in ((same, "groceries"), (other_shop, "health"), (theirs, "health")):
+            row.refresh_from_db()
+            self.assertEqual(row.category, category)
