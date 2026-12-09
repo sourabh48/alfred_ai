@@ -13,8 +13,10 @@ code on `/phone/` (95 run, 1 error). Cause (reasoned from the code, not reproduc
 (`SESSION_SAVE_EVERY_REQUEST`), and the test cleared the browser's cookies while Settings still had requests in flight;
 one finishing late re-sent the session cookie, so `/phone/` redirected a signed-in browser to Home. Fix (test only, same
 checks): open a same-site page with no scripts before clearing the cookies. The test then PASS 3/3 locally. The owner's
-app stays on `4b89e52` until master is green. Local commits `c32638a` (sprint follow-ups) and this CI fix are not
-pushed; the push needs the owner's OK.
+app stays on `4b89e52` until master is green. Pushed with the owner's OK ("Yes, push", 2026-12-10): master
+`e1d489b` → `14c4924` (fast-forward; `c32638a` sprint follow-ups, `420c3ae` state, `14c4924` this CI fix; no
+migrations, no workflow change). Local evidence before the push: the related backend (315 + 229 + 209 + 18) and Chrome
+tests, not the full backend list. CI on `14c4924`: CI_PENDING.
 
 ## CI fix on `work/sprint-2026-12-10` — 2026-12-10
 
