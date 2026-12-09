@@ -134,3 +134,12 @@ class AssetPathTests(__import__("django.test").test.SimpleTestCase):
             self.assertTrue(importlib.reload(world).WORLD_FILE.is_file())
         importlib.reload(world)
         self.assertTrue((code / "scripts" / "brain_finetune.py").is_file())
+
+
+class PcUseTests(TestCase):
+    def test_training_runs_full_speed_only_when_the_pc_is_free(self):
+        self.assertEqual(brain_finetune.pc_use(brain_finetune.IDLE_AFTER_MS, fullscreen=False), "idle")
+        self.assertEqual(brain_finetune.pc_use(1000, fullscreen=False), "active")
+        self.assertEqual(brain_finetune.pc_use(brain_finetune.IDLE_AFTER_MS * 10, fullscreen=True), "fullscreen")  # a game with a controller
+        self.assertEqual(brain_finetune.REST["idle"], 0)
+        self.assertLess(brain_finetune.REST["active"], brain_finetune.REST["fullscreen"])
