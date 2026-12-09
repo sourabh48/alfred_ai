@@ -222,3 +222,22 @@ class IncomeBasisMigrationTests(TransactionTestCase):
         User = executor.loader.project_state(self.before).apps.get_model("users", "User")
         self.assertEqual(list(User.objects.order_by("pk").values_list("username", "monthly_income", "variable_income")), stored)
         User.objects.all().delete()
+
+
+class SalaryCreditRoundingTests(TestCase):
+    def test_salary_credits_are_rounded_half_up_in_paise_not_as_floats(self):
+        from datetime import timedelta
+        from django.utils import timezone
+        from apps.expenses.models import Expense
+        user = get_user_model().objects.create_user("salary_paise", password="Synthetic-Pass-1")
+        today = timezone.localdate()
+        for days, amount in ((10, "50000.12"), (40, "50000.13")):
+            Expense.objects.create(user=user, amount=Decimal(amount), classification="income", category="income",
+                                   payment_mode="BANK", merchant="SALARY ACME ANALYTICS", description="SALARY ACME ANALYTICS",
+                                   raw_description="SALARY ACME ANALYTICS", transaction_date=today - timedelta(days=days),
+                                   direction="credit", source="manual")
+        signals = build_employment_income_signals(user=user)
+        # The median is 50,000.125: half-up gives .13; a float's round() gave .12.
+        self.assertEqual(signals["salary_credit_signal"]["monthly_amount"], 50000.13)
+        self.assertEqual(signals["monthly_cash_income"], 50000.13)
+        self.assertEqual(signals["annualized_compensation"], 600001.56)

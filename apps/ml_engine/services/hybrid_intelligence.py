@@ -73,6 +73,7 @@ def answer_budget(query, scope, style='auto'):
 
 
 TRIPS = 20
+RECORD_COUNTS = ('tenure_months', 'months_remaining_by_schedule', 'missed_payments')  # recorded counts a cited answer may repeat
 THINKING_SCOPES = ('general', 'travel')  # owner-record scopes copy recorded values; reasoning adds delay, not accuracy
 HARD_QUESTION = re.compile(
     r'\b(?:puzzles?|riddles?|solve|prove|proof|deduce|logic(?:al)?|algorithms?|optimi[sz]e|maximi[sz]e|minimi[sz]e|'
@@ -302,8 +303,13 @@ def _read_source_context(user,scope,document_id=None,transaction_id=None,record_
             'classification':'owner_confirmed_statement_record' if record['verification']=='owner_confirmed' else 'unverified_statement_record',
             'url':record['citation_url'], 'verified_at':record['verified_at'], 'revision':record['revision'], 'data':data}]
     if scope=='finance':
-        from .canonical_evidence import baseline_source
-        return [baseline_source(user)|{'ref':'canonical-finance','classification':'canonical_financial_baseline'}]
+        from apps.loans.models import Loan
+        from .canonical_evidence import baseline_source, record_source
+        # Audit V10 (2026-12-10, real model): the snapshot alone has no per-loan tenure, so "how many months are left"
+        # could not be answered. Each open loan adds its own reviewed record source, as Travel adds saved trips.
+        loans=[record_source(user,'loan',pk) for pk in Loan.objects.filter(user=user,is_active=True).order_by('-pk')
+               .values_list('pk',flat=True)[:TRIPS]]
+        return [baseline_source(user)|{'ref':'canonical-finance','classification':'canonical_financial_baseline'},*loans]
     if scope=='travel':
         from apps.mobility.models import TravelPlan, TravelPreferenceProfile
         profile=TravelPreferenceProfile.objects.filter(user=user).first()
@@ -383,12 +389,20 @@ def _cited_record_figures(answer, sources):
                 amounts.setdefault(str(source['ref']), set()).add(amount)
                 if isinstance(value.get('currency'), str):
                     currencies.setdefault(str(source['ref']), set()).add(value['currency'].upper())
+        for key in RECORD_COUNTS:  # "17 months left" cites a recorded count, not an amount
+            if type(data.get(key)) is int and source.get('available') is True:
+                amounts.setdefault(str(source['ref']), set()).add(Decimal(data[key]))
         dates.update(v for v in data.values() if isinstance(v, str) and ISO_DATE.fullmatch(v))
     # A figure counts as cited only beside its exact bracketed ref: "loan-closure-1" never matches "[loan-closure-12]".
     cited = [ref for ref in amounts if '[' + ref + ']' in answer]
     if not cited:
         return False
     claims = ISO_DATE.sub(lambda m: '' if m.group() in dates else m.group(), answer)
+    for value in dates:  # the same recorded date written out: "December 10, 2026", "10 December 2026"
+        try: day = date.fromisoformat(value)
+        except ValueError: continue
+        for written in (f'{day:%B} {day.day}, {day.year}', f'{day:%B} {day.day} {day.year}', f'{day.day} {day:%B} {day.year}'):
+            claims = re.sub(re.escape(written), '', claims, flags=re.I)
     for ref in sorted({str(source['ref']) for source in sources}, key=len, reverse=True):
         claims = claims.replace('[' + ref + ']', '').replace(ref, '')
     allowed = set().union(*(amounts[ref] for ref in cited))
@@ -444,7 +458,8 @@ def finance_view(source):
     return {'ref':source['ref'],'classification':source['classification'],
         'data':{key:value for key,value in source['data'].items() if key in
             ('transaction_date','statement_start','statement_end','verification','direction','category','classification',
-             'record_type','record_id','applicable_date','start_date','status','missed_payments','last_payment_date','last_applied_payment_date','closure_date')}
+             'record_type','record_id','applicable_date','start_date','status','missed_payments','last_payment_date','last_applied_payment_date','closure_date',
+             *RECORD_COUNTS)}
             |{'amounts':{key:{field:value[field] for field in ('amount','currency','currency_status','evidence_status')}
                 for key,value in source['data']['amounts'].items()}}}
 

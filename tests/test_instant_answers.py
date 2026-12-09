@@ -42,6 +42,8 @@ class IntentTests(SimpleTestCase):
         for question in ("Why did my spending go up this month?", "Should I prepay my loan?", "Compare my spend vs last month",
                          "How much did I spend?", "Can I afford a 30000 phone?", "Tell me a joke", "What is the repo rate?",
                          "Forecast my net worth", "what did I save about my trip", "Show statement period and current balance",
+                         # Audit V10: answered "Your EMIs come to ..." and never said how many months were left.
+                         "How many months are left on my loan, and what is the EMI?", "How many EMIs are left on my loan?",
                          "x" * 121, None):
             self.assertIsNone(intent(question), question)
 

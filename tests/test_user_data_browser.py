@@ -1808,6 +1808,25 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.assertIn('estimated from schedule (assumes on-time EMIs)',
                       self.browser.find_element(self.By.CSS_SELECTOR, liabilities).text)
 
+    def test_a_nearly_paid_loan_says_so_and_stays_open(self):
+        from datetime import date
+        from apps.loans.models import Loan
+        owner = self.scenario['user']
+        Loan.objects.filter(user=owner).delete()
+        terms = dict(user=owner, loan_type='personal', principal=100000, emi=5000, interest_rate=10, tenure_months=24,
+                     start_date=date(2026, 1, 1), verification_status='confirmed')
+        nearly = Loan.objects.create(lender='Synthetic Nearly Paid Lender', remaining_balance=80, **terms)
+        Loan.objects.create(lender='Synthetic Running Lender', remaining_balance=40000, **terms)
+        cache.clear()
+        self.login(); self.browser.get(self.live_server_url + '/loans/')
+        self.wait.until(lambda _: 'Synthetic Running Lender' in self.text('loanTableBody'))
+        notes = self.browser.find_elements(self.By.CSS_SELECTOR, '#loanTableBody [data-loan-nearly-paid]')
+        self.assertEqual(len(notes), 1)
+        self.assertIn('Nearly paid', notes[0].text)
+        self.assertIn('does not close loans on its own', notes[0].text)
+        nearly.refresh_from_db()
+        self.assertEqual(nearly.current_status, 'active')
+
     def test_currency_toggle_leads_with_the_home_currency_and_back(self):
         # FIN-15 owner request 2026-11-20: a toggle between the recorded currency and the home currency.
         from django.utils import timezone
@@ -3076,6 +3095,16 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
             self.browser.find_element(self.By.CSS_SELECTOR, '#intelligenceForm button[type=submit]').is_enabled())
         question.clear(); question.send_keys(text, Keys.CONTROL, Keys.ENTER)
         self.wait.until(lambda _: not question.get_property('readOnly'))
+
+    def test_an_answer_from_the_records_is_not_labelled_insufficient_evidence(self):
+        # Audit V7 (2026-12-09): a correct record answer showed "Insufficient evidence" under it.
+        self.login(); self.browser.get(self.live_server_url + '/ai/insights/')
+        self.wait.until(lambda _: 'Ollama available' in self.text('intelligenceLocalStatus'))
+        field = self.browser.find_element(self.By.ID, 'intelligenceQuery'); field.clear(); field.send_keys("What is today's date?")
+        self.memory_click('#intelligenceForm button[type="submit"]')
+        self.wait.until(lambda _: 'Answered from the calendar' in self.text('intelligenceFeedback'))
+        self.assertNotIn('Insufficient evidence', self.text('intelligenceFeedback'))
+        self.assertNotIn('Insufficient evidence', self.text('intelligenceAnswers'))
 
     def test_private_history_consent_reload_delete_clear_disable_and_mobile(self):
         from selenium.webdriver.support.ui import Select

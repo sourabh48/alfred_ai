@@ -126,3 +126,22 @@ class LoanGroundingTests(TestCase):
         data=self.source()['data']
         self.assertEqual(data['tenure_months'],self.loan.tenure_months)
         self.assertEqual(data['months_remaining_by_schedule'],self.loan.months_remaining)
+
+    def test_the_finance_snapshot_lists_open_loans_and_a_cited_count_stays(self):
+        # Audit V10 (2026-12-10, real qwen3.5:9b): the snapshot had no per-loan months left, the model never saw them,
+        # and a correct cited "17 EMIs remain ... as of December 10, 2026" was withheld.
+        from datetime import date
+        from apps.ml_engine.services.hybrid_intelligence import _read_source_context, _cited_record_figures, finance_view
+        sources=_read_source_context(self.owner,'finance')
+        loan=next(source for source in sources if source['ref']==self.source()['ref'])
+        self.assertTrue(loan['available'])
+        left=loan['data']['months_remaining_by_schedule']
+        self.assertEqual(finance_view(loan)['data']['months_remaining_by_schedule'],left)
+        day=date.fromisoformat(loan['data']['applicable_date'])
+        self.assertTrue(_cited_record_figures(f"{left} EMIs remain [{loan['ref']}] as of {day:%B} {day.day}, {day.year}.",sources))
+        self.assertFalse(_cited_record_figures(f"{left+1} EMIs remain [{loan['ref']}].",sources))
+        self.assertFalse(_cited_record_figures(f"{left} EMIs remain.",sources))
+        self.loan.verification_status='needs_review'; self.loan.save()  # an unconfirmed loan's counts are not citable
+        sources=_read_source_context(self.owner,'finance')
+        loan=next(source for source in sources if source['ref']==self.source()['ref'])
+        self.assertFalse(_cited_record_figures(f"{left} EMIs remain [{loan['ref']}].",sources))

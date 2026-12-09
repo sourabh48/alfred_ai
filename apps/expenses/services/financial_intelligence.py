@@ -1203,6 +1203,7 @@ def _serialize_loans(loans: list[Loan], today: date) -> list[dict]:
                 "balance_basis": _loan_balance_basis(loan),
                 "balance_label": SCHEDULE_ESTIMATE_LABEL if _loan_balance_basis(loan) == "estimated_from_schedule" else None,
                 "status": loan.status,
+                "nearly_paid": loan.nearly_paid,  # the loans table reads these rows, not the loan API
                 "verification_status": loan.verification_status,
                 "verification_label": loan.get_verification_status_display(),
                 "verification_source": loan.verification_source,

@@ -138,8 +138,9 @@
                         <input id="simulationVariableIncome" name="variable_income" type="number" step="0.01" class="form-control" placeholder="Bonus or side income">
                     </div>
                     <div class="col-md-6">
-                        <label class="form-label" for="simulationRentOrEmi">Rent / EMI</label>
-                        <input id="simulationRentOrEmi" name="rent_or_emi" type="number" step="0.01" class="form-control" placeholder="Monthly fixed load">
+                        <label class="form-label" for="simulationRentOrEmi">Monthly housing cost</label>
+                        <input id="simulationRentOrEmi" name="rent_or_emi" type="number" step="0.01" class="form-control" placeholder="Rent" aria-describedby="simulationRentOrEmiHint">
+                        <div id="simulationRentOrEmiHint" class="form-text">As in Settings: rent or home cost, without EMIs already recorded under Loans.</div>
                     </div>
                     <div class="col-md-6">
                         <label class="form-label" for="simulationCity">City</label>

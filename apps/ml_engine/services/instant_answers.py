@@ -32,6 +32,7 @@ _COUNT = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "nine"
 SPEND_PERIOD = re.compile(r"\b(?:last|past|previous)\s+(?P<n>\d{1,2}|" + "|".join(_COUNT) + r")?\s*(?P<unit>days?|weeks?|months?|years?)\b", re.I)
 SPEND_AT = re.compile(r"\b(?:at|from)\s+(?P<name>[A-Za-z][\w&'.-]{1,40}(?:\s+[A-Z][\w&'.-]{1,40}){0,3})")
 DATED = ("weekday", "days_until", "in_week")
+EMIS_LEFT = re.compile(r"\b(?:months?|emis?|instal+ments?)\b.*\b(?:left|remaining|to go)\b|\bhow many emis\b", re.I)
 INTENTS = (  # first match wins: specific before general
     ("today", re.compile(r"\bwhat(?:'s| is) (?:the )?(?:date )?today\s*[?.!]*$|\btoday'?s date\b|\bwhat (?:is the )?date is it\b|"
                          r"\bwhat day is (?:it )?today\b", re.I)),
@@ -76,6 +77,8 @@ def intent(query):
             continue
         if name == "income_tax" and (NOT_SALARY_TAX.search(query) or not AMOUNT.search(YEARS.sub(" ", DATE.sub(" ", query)))):
             continue
+        if name == "emi_total" and EMIS_LEFT.search(query):
+            return None  # the model answers from each loan's months left by schedule (audit V10)
         return name
     return None
 

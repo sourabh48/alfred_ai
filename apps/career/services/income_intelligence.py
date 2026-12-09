@@ -117,33 +117,30 @@ def build_employment_income_signals(*, user, latest_resume=None, profile=None, t
     best_salary_signal = current_salaries[0] if current_salaries else None
 
     # FIN-15: only rupee (or not recorded) amounts feed rupee income; nothing is converted.
-    profile_last_salary = float(getattr(profile, "rupee_last_salary", 0) or 0)
-    reported_value = float(getattr(user, "rupee_monthly_income", 0) or 0) or profile_last_salary
-    variable_income = float(getattr(user, "rupee_variable_income", 0) or 0)
-    observed_salary = round(sum(item["monthly_amount"] for item in current_salaries), 2)
+    # Money is worked in Decimal paise, half-up as in the financial baseline (audit B4); the API keeps its numbers.
+    profile_last_salary = _money(getattr(profile, "rupee_last_salary", 0))
+    reported_value = _money(getattr(user, "rupee_monthly_income", 0)) or profile_last_salary
+    variable_income = _money(getattr(user, "rupee_variable_income", 0))
+    observed_salary = _money(sum((Decimal(str(item["monthly_amount"])) for item in current_salaries), Decimal("0")))
     reported_mode = _reported_income_mode(reported_value, user.monthly_income_basis)
     # An employer outlasts the 92-day rule for amounts: statements imported months ago still name who pays you.
     last_payer = best_salary_signal or next((item for item in salary_candidates if item["described_as_salary"] and item["employer"]), None)
-    entered_take_home = float(getattr(user, "rupee_take_home_monthly", 0) or 0)
+    entered_take_home = _money(getattr(user, "rupee_take_home_monthly", 0))
     bonus = Decimal(str(getattr(user, "rupee_annual_bonus", 0) or 0))
-    take_home = (take_home_from_ctc(max(Decimal(str(reported_value)) - bonus, Decimal("0")), today=today)
+    take_home = (take_home_from_ctc(max(reported_value - bonus, Decimal("0")), today=today)
                  # Only a salaried CTC has PF and professional tax; a freelancer's yearly income does not.
                  if reported_mode == "annual_ctc" and not entered_take_home and (resume_employer or last_payer) else None)
     reported_monthly_equivalent = {  # what the person says lands each month wins over the estimate
-        "annual_ctc": entered_take_home or (float(take_home["monthly"]) if take_home else
-                                            float((Decimal(str(reported_value)) / 12).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))),
-        "monthly": round(reported_value, 2),
-    }.get(reported_mode, 0.0)
+        "annual_ctc": entered_take_home or (_money(take_home["monthly"]) if take_home else _money(reported_value / 12)),
+        "monthly": reported_value,
+    }.get(reported_mode, Decimal("0"))
     # Credits are judged against CTC/12 as before: real in-hand pay lands between the estimate and that, inside the band.
-    income_conflict = _income_conflict(observed_salary, round(reported_value / 12, 2) if reported_mode == "annual_ctc"
-                                       and not entered_take_home else reported_monthly_equivalent)
+    income_conflict = _income_conflict(float(observed_salary), float(_money(reported_value / 12) if reported_mode == "annual_ctc"
+                                       and not entered_take_home else reported_monthly_equivalent))
     # A confirmed income is never silently replaced by what the credits suggest.
-    salary_monthly = 0.0 if income_conflict else observed_salary
-    monthly_cash_income = round(salary_monthly or reported_monthly_equivalent, 2)
-
-    annualized_compensation = round(monthly_cash_income * 12, 2)
-    if reported_mode == "annual_ctc":
-        annualized_compensation = round(reported_value, 2)
+    salary_monthly = Decimal("0") if income_conflict else observed_salary
+    monthly_cash_income = salary_monthly or reported_monthly_equivalent
+    annualized_compensation = reported_value if reported_mode == "annual_ctc" else monthly_cash_income * 12
 
     current_employer = resume_employer or str(last_payer.get("employer", "") if last_payer else "").strip()
     employer_source = "resume" if resume_employer else (
@@ -164,13 +161,13 @@ def build_employment_income_signals(*, user, latest_resume=None, profile=None, t
     return {
         "current_employer": current_employer,
         "current_employer_source": employer_source,
-        "monthly_cash_income": monthly_cash_income,
-        "annualized_compensation": annualized_compensation,
-        "variable_income": round(variable_income, 2),
+        "monthly_cash_income": float(monthly_cash_income),
+        "annualized_compensation": float(annualized_compensation),
+        "variable_income": float(variable_income),
         "reported_income": {
-            "value": round(reported_value, 2),
+            "value": float(reported_value),
             "mode": reported_mode,
-            "monthly_equivalent": reported_monthly_equivalent,
+            "monthly_equivalent": float(reported_monthly_equivalent),
         },
         "salary_signal_count": len(current_salaries),
         "salary_credit_signal": best_salary_signal,
@@ -192,7 +189,7 @@ def _build_salary_credit_candidates(credits: list[Expense], own_names=frozenset(
     )
 
     for item in credits:
-        amount = float(item.amount or 0)
+        amount = _money(item.amount)
         if amount < 10000 or is_never_pay(item):
             continue
         raw_text = " ".join(
@@ -227,7 +224,7 @@ def _build_salary_credit_candidates(credits: list[Expense], own_names=frozenset(
         bucket["items"].append(
             {
                 "id": item.id,
-                "amount": round(amount, 2),
+                "amount": float(amount),
                 "transaction_date": item.transaction_date.isoformat(),
                 "merchant": item.merchant or item.company_name or item.counterparty or "",
             }
@@ -238,9 +235,9 @@ def _build_salary_credit_candidates(credits: list[Expense], own_names=frozenset(
         amounts = bucket["amounts"]
         if not amounts:
             continue
-        monthly_amount = float(median(amounts))
+        monthly_amount = float(_money(median(amounts)))
         months_count = len(bucket["months"])
-        variability = ((max(amounts) - min(amounts)) / max(monthly_amount, 1)) if len(amounts) > 1 else 0.0
+        variability = (float(max(amounts) - min(amounts)) / max(monthly_amount, 1)) if len(amounts) > 1 else 0.0
         day_span = (max(bucket["days"]) - min(bucket["days"])) if len(bucket["days"]) > 1 else 0
         score = 0
         if bucket["keyword_hits"]:
@@ -304,6 +301,10 @@ def _current_salary_candidates(candidates: list[dict], today: date) -> list[dict
         if item is not primary and item["described_as_salary"]
         and len(set(item["months"]) & set(primary["months"])) >= CONCURRENT_JOB_MONTHS
     )]
+
+
+def _money(value) -> Decimal:
+    return Decimal(str(value or 0)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
 
 def _income_conflict(observed_salary: float, reported_monthly: float) -> dict | None:

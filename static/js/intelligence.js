@@ -528,7 +528,7 @@ document.addEventListener("DOMContentLoaded", () => {
         const evidence = document.createElement("details"); evidence.className = "conversation-evidence";
         const summary = document.createElement("summary"); summary.textContent = `Sources & evidence (${(result.sources || []).length})`;
         evidence.append(summary); assistantMessage.append(evidence);
-        if (!result.sources?.length) { const note = document.createElement("p"); note.textContent = "Insufficient evidence for personal facts. This answer has no matching verified source."; evidence.append(note); }
+        if (!result.sources?.length) { const note = document.createElement("p"); note.textContent = result.grounding?.startsWith("instant_") ? "No personal records were needed for this answer." : "Insufficient evidence for personal facts. This answer has no matching verified source."; evidence.append(note); }
         (result.sources || []).forEach(source => {
             const reference = document.createElement("p"); reference.textContent = `Source: ${source.ref} · ${source.classification}`;
             evidence.append(reference);
@@ -859,9 +859,12 @@ document.addEventListener("DOMContentLoaded", () => {
                     feedback.textContent = `Recorded ${label} ready. Review the owner-only sources. No model, cloud or saved conversation turn was used.`;
                     setLocalStatus("Owner-reviewed evidence · no model used", "ready");
                     query.value = ""; requestToken = null; retry.hidden = true;
-                } else if (result.grounding !== "insufficient_evidence" && result.sources?.length) {
+                } else if (result.grounding !== "insufficient_evidence" && (result.sources?.length || result.grounding?.startsWith("instant_"))) {
                     // Audit V7 (2026-12-09): an answer from the records said "Insufficient evidence" under a correct figure.
-                    feedback.textContent = "Answered from your records. Review the sources; no model or cloud was used, and this answer is not added to the conversation.";
+                    // A calendar answer (today's date, a weekday) needs no records, so it has no sources.
+                    feedback.textContent = result.sources?.length
+                        ? "Answered from your records. Review the sources; no model or cloud was used, and this answer is not added to the conversation."
+                        : "Answered from the calendar on this PC. No records, model or cloud were needed, and this answer is not added to the conversation.";
                     setLocalStatus("Answered from your records · no model used", "ready");
                     query.value = ""; requestToken = null; retry.hidden = true;
                 } else {
