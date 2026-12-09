@@ -5681,6 +5681,10 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.wait.until(lambda _: 'Approved' in self.text('phoneApproveStatus'))
         self.assertEqual(phone.get('/phone/?check=1').json()['state'], 'approved')
         self.assertEqual(int(phone.session['_auth_user_id']), owner.pk)
+        # A request still in flight from Settings re-sent the session cookie (saved on every request) after the cookies
+        # were cleared, so /phone/ went to Home (CI shard 2 on e1d489b). A same-site page with no scripts (a missing static
+        # file) leaves nothing in flight and still lets the cookies be cleared.
+        self.browser.get(self.live_server_url + '/static/synthetic-no-scripts.txt')
         self.browser.delete_all_cookies()
         self.browser.get(self.live_server_url + '/phone/')
         self.wait.until(lambda _: self.text('phoneCode'))

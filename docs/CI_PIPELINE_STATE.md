@@ -7,9 +7,14 @@ code 1"); the five native Windows shards, the native job and Linux PASS. The log
 of `e1d489b` run locally in CI's order (detached checkout `F:\ALFRED_DEV\ci-e1d489b`): 95 tests, 93 PASS and the two
 Travel calendar tests skipped only because the checkout lacked the untracked `artifacts/tools/ical`; with it copied in
 both PASS. So the failure did not reproduce. Shard 2 also failed once on `4b89e52` (a bank-date test timing out) and
-passed on re-run. Recovery: the owner signs in so the log is read and the job re-run; a repeat is investigated, not
-waived. The owner's app stays on `4b89e52` until `e1d489b` is green. Local commit `c32638a` (sprint follow-ups) is not
-pushed.
+passed on re-run. The owner signed in and the log was read: the one error was
+`test_provider_only_sign_in_page_and_phone_code_approved_on_the_pc`, timing out at its last step waiting for the phone
+code on `/phone/` (95 run, 1 error). Cause (reasoned from the code, not reproduced): sessions are saved on every request
+(`SESSION_SAVE_EVERY_REQUEST`), and the test cleared the browser's cookies while Settings still had requests in flight;
+one finishing late re-sent the session cookie, so `/phone/` redirected a signed-in browser to Home. Fix (test only, same
+checks): open a same-site page with no scripts before clearing the cookies. The test then PASS 3/3 locally. The owner's
+app stays on `4b89e52` until master is green. Local commits `c32638a` (sprint follow-ups) and this CI fix are not
+pushed; the push needs the owner's OK.
 
 ## CI fix on `work/sprint-2026-12-10` — 2026-12-10
 
