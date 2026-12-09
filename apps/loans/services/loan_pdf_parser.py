@@ -8,10 +8,12 @@ from datetime import datetime
 from typing import List, Dict, BinaryIO
 
 from alfred_ai.services import apply_parser_learning, extract_document_text
-from alfred_ai.services.currency import INR_LABEL_TOKEN
+from alfred_ai.services.currency import INR_AMOUNT, INR_LABEL_TOKEN
 from alfred_ai.services.upload_limits import document_source
 from ..money import loan_money
 
+
+OTHER_CURRENCY = re.compile(r"\$|\u20ac|\u00a3|\b(?:USD|EUR|GBP|AED|SGD|CAD|AUD)\b", re.I)  # another currency in the letter
 
 class LoanPDFParser:
     """Parse loan details from PDF statements."""
@@ -172,6 +174,8 @@ class LoanPDFParser:
         currency = re.search(r'\bCURRENCY\s*[:=]\s*([A-Z]{3})\b', text, re.I)
         if currency:
             loan['currency'] = currency.group(1).upper()
+        elif re.search(INR_AMOUNT, text, re.I) and not OTHER_CURRENCY.search(text):  # "Rs. 5,00,000" with no label
+            loan['currency'] = 'INR'
         loan['field_status'] = {key: 'missing' if value in (None, '', 'Unknown Lender') else 'extracted'
                                 for key, value in loan.items()}
         return loan

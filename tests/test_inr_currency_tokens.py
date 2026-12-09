@@ -42,6 +42,12 @@ class InrAmountTests(SimpleTestCase):
                 self.assertEqual(parser._extract_total_amount(f"Foreclosure Amount: {form}"), 12500.0)
                 self.assertEqual(parser._extract_amount_for_labels(f"Penalty: {form}", ["Penalty"]), 12500.0)
 
+    def test_a_sanction_letter_written_in_rs_is_a_rupee_loan(self):
+        details = LoanPDFParser()._extract_loan_details
+        self.assertEqual(details("Sanctioned Amount: Rs. 5,00,000\nEMI: Rs. 10,624")["currency"], "INR")
+        self.assertEqual(details("Loan Amount USD 10,000\nprocessing fee Rs. 500")["currency"], None)  # mixed: not guessed
+        self.assertEqual(details("Currency: USD\nLoan Amount 10,000")["currency"], "USD")
+
     def test_a_currency_name_touching_its_label_still_counts(self):
         self.assertEqual(LoanPDFParser()._extract_principal("Loan AmountRs.5,00,000"), 500000.0)
         self.assertEqual(_extract_loan_hints("EMI AmountINR 12,500.00")["emi_amount"], 12500.0)
