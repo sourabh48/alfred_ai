@@ -26,6 +26,11 @@ DATE = re.compile(rf"\b(?:(?P<y>\d{{4}})-(?P<m>\d{{1,2}})-(?P<d>\d{{1,2}})|(?P<d
 YEARS = re.compile(r"\b(?:fy|ay)\b|\b(?:19|20)\d{2}(?:-\d{2,4})?\b", re.I)  # "FY 2026-27" is a year, not the income
 NOT_SALARY_TAX = re.compile(r"\b(?:gains?|shares?|stocks?|ltcg|stcg|capital|gst|property|crypto|interest|dividends?|tds|"
                             r"senior|pension|nri|non-resident|surcharge on)\b", re.I)
+# Audit V9 (2026-12-09): "on food in the last 3 months", "at Swiggy" got no sources and the model refused; sums of the
+# person's own records need no model.
+_COUNT = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "nine": 9, "twelve": 12}
+SPEND_PERIOD = re.compile(r"\b(?:last|past|previous)\s+(?P<n>\d{1,2}|" + "|".join(_COUNT) + r")?\s*(?P<unit>days?|weeks?|months?|years?)\b", re.I)
+SPEND_AT = re.compile(r"\b(?:at|from)\s+(?P<name>[A-Za-z][\w&'.-]{1,40}(?:\s+[A-Z][\w&'.-]{1,40}){0,3})")
 DATED = ("weekday", "days_until", "in_week")
 INTENTS = (  # first match wins: specific before general
     ("today", re.compile(r"\bwhat(?:'s| is) (?:the )?(?:date )?today\s*[?.!]*$|\btoday'?s date\b|\bwhat (?:is the )?date is it\b|"
@@ -56,7 +61,11 @@ BASELINE = {"cash": ("liquid_cash", "You hold {} in your bank accounts", "your b
 
 def intent(query):
     """The instant-answer kind for a short, plain personal question, or None (the model answers)."""
-    if not isinstance(query, str) or len(query) > 120 or REASONING.search(query):
+    if not isinstance(query, str) or len(query) > 120:
+        return None
+    if MONTH_SPEND.search(query) and (SPEND_PERIOD.search(query) or SPEND_AT.search(query))             and not REASONING.search(SPEND_PERIOD.sub(" ", query)):
+        return "spend_range"
+    if REASONING.search(query):
         return None
     if MONTH_SPEND.search(query) and not re.search(r"\bthis month\b|\bso far\b|\bmonth\b|\btoday\b|\bthis week\b", query, re.I) \
             and not re.search(r"\bbudget\b", query, re.I):
@@ -194,6 +203,58 @@ def _month_spend(user, query, today):
     return _reply(text + " Rupee spends only, as on Budgets; rent is counted once a month.", [source], kind)
 
 
+def _months_back(day, months):
+    month = day.month - 1 - months
+    year, month = day.year + month // 12, month % 12 + 1
+    return day.replace(year=year, month=month, day=min(day.day, calendar.monthrange(year, month)[1]))
+
+
+def _spend_range(user, query, today):
+    from django.db.models import Q
+    from apps.expenses.models import Expense
+    from apps.expenses.services.cashflow_treatment import variable_spend_rows
+    match, end = SPEND_PERIOD.search(query), today
+    if match:
+        raw, unit = (match["n"] or "").lower(), match["unit"].lower().rstrip("s")
+        n = int(raw) if raw.isdigit() else _COUNT.get(raw, 0)
+        if not n and unit == "month":  # "last month": the whole previous calendar month
+            end = today.replace(day=1) - timedelta(days=1)
+            start = end.replace(day=1)
+        else:
+            n = max(n, 1)
+            start = (today - timedelta(days=n - 1) if unit == "day" else today - timedelta(weeks=n) + timedelta(days=1) if unit == "week"
+                     else _months_back(today, n * (12 if unit == "year" else 1)) + timedelta(days=1))
+    elif re.search(r"\bthis week\b", query, re.I):
+        start = today - timedelta(days=today.weekday())
+    elif re.search(r"\bthis month\b", query, re.I):
+        start = today.replace(day=1)
+    elif re.search(r"\bthis year\b", query, re.I):
+        start = today.replace(month=1, day=1)
+    else:  # no period: every record
+        first = Expense.objects.filter(user=user).order_by("transaction_date").values_list("transaction_date", flat=True).first()
+        start = min(first or today, today)
+    labels = dict(Expense.CATEGORY_CHOICES)
+    at = SPEND_AT.search(query)
+    shop = at["name"].strip(" .?!") if at and at["name"].lower() not in labels else None
+    rows = Expense.objects.in_rupee_totals().filter(user=user, transaction_date__gte=start, transaction_date__lte=end, direction="debit")
+    if shop:
+        rows = rows.filter(Q(merchant__icontains=shop) | Q(counterparty__icontains=shop) | Q(description__icontains=shop))
+    spent = {}
+    for expense, amount in variable_spend_rows(rows, monthly_housing=user.rupee_rent_or_emi):  # as Budgets counts it
+        spent[expense.category] = spent.get(expense.category, Decimal("0")) + amount
+    asked = [key for key, label in labels.items() if re.search(rf"\b{re.escape(label.split()[0])}\b|\b{key}\b", SPEND_AT.sub(" ", query), re.I)]
+    data = {"from": start.isoformat(), "to": end.isoformat(), "merchant": shop, "by_category": {k: format(v, "f") for k, v in spent.items()}}
+    source = _source("spend-range", "/expenses/", data)
+    where = f" at {shop}" if shop else ""
+    dates = f"{start:%d %b %Y} to {end:%d %b %Y}"
+    if asked:
+        parts = [f"{labels[key]} {money_text(spent.get(key, Decimal('0')), 'INR')}" for key in asked]
+        text = f"Spent{where} from {dates}: {', '.join(parts)} [spend-range]."
+    else:
+        text = f"You spent {money_text(sum(spent.values(), Decimal('0')), 'INR')}{where} from {dates} [spend-range]."
+    return _reply(text + " Rupee spends only, as on Budgets; transfers, investments and EMIs are not spending.", [source], "spend_range")
+
+
 def _budget(user, today):
     from apps.budgets.services.budget_intelligence import budget_spent, current_budget_plan
     plan = current_budget_plan(user, today=today)
@@ -271,6 +332,8 @@ def instant_answer(user, query, today=None):
         return _baseline(user, kind)
     if kind == "briefing":
         return _briefing(user, today)
+    if kind == "spend_range":
+        return _spend_range(user, query, today)
     if kind == "month_spend":
         return _month_spend(user, query, today)
     if kind == "budget":

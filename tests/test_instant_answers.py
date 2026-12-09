@@ -89,6 +89,25 @@ class InstantAnswerTests(TestCase):
             self.assertEqual(result["sources"][0]["ref"], "canonical-finance")
         self.assertIn("does not know your monthly income yet", self.ask("my monthly income")["answer"])  # unknown, not zero
 
+    def test_a_category_or_shop_over_a_period_is_summed_from_the_records(self):
+        # Audit V9 (2026-12-09): these got no sources and the model refused.
+        old = self.today - timedelta(days=60)
+        Expense.objects.create(user=self.user, amount=Decimal("320.00"), category="food", currency="INR", merchant="Swiggy",
+                               transaction_date=old, description="Synthetic order")
+        Expense.objects.create(user=self.user, amount=Decimal("150.00"), category="food", currency="INR", merchant="Swiggy",
+                               transaction_date=self.today.replace(day=1), description="Synthetic order")
+        Expense.objects.create(user=self.user, amount=Decimal("900.00"), category="food", currency="INR",
+                               transaction_date=self.today - timedelta(days=200), description="Older than three months")
+        self.assertEqual(intent("How much did I spend on food in the last 3 months?"), "spend_range")
+        self.assertEqual(intent("What did I spend at Swiggy?"), "spend_range")
+        self.assertIsNone(intent("Why did I spend more at Swiggy?"))
+        food = self.ask("How much did I spend on food in the last 3 months?")
+        self.assertEqual(food["grounding"], "instant_spend_range")
+        self.assertIn("Food ₹1,770.00 [spend-range]", food["answer"])  # 1200.50 + 99.50 + 320 + 150; the 900 is too old
+        swiggy = self.ask("What did I spend at Swiggy?")
+        self.assertIn("You spent ₹470.00 at Swiggy", swiggy["answer"])  # every record: 320 + 150
+        self.assertEqual(swiggy["sources"][0]["data"]["merchant"], "Swiggy")
+
     def test_this_week_counts_monday_to_today_only(self):
         monday = self.today - timedelta(days=self.today.weekday())
         Expense.objects.create(user=self.user, amount=Decimal("250.25"), category="fuel", currency="INR",
