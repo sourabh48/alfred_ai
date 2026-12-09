@@ -170,12 +170,21 @@ def _baseline(user, kind):
     key, sentence, missing, url, page = BASELINE[kind]
     source = baseline_source(user) | {"ref": "canonical-finance"}
     value = source["data"]["amounts"][key]["amount"]
+    if value is None and key in ("net_worth", "total_liabilities"):
+        # The chat's evidence withholds balance-sheet totals, but Home shows them; the answer equals the page (audit V8,
+        # 2026-12-09). Records in another currency stay out of both, as on Home.
+        from apps.expenses.services.financial_intelligence import resolve_canonical_financial_baseline
+        base = resolve_canonical_financial_baseline(user)
+        if base["metric_states"][key]["status"] != "unavailable":
+            value, source = base["decimal_amounts"][key], _source("home-balance-sheet", url, {key: base["decimal_amounts"][key]})
     if value is None:
         return _reply(f"ALFRED does not know {missing} yet: the records it needs are missing or in another currency. "
                       f"Open {page} to add them [canonical-finance].", [source], kind)
-    text = sentence.format(money_text(Decimal(str(value)), "INR")) + " [canonical-finance]."
+    text = sentence.format(money_text(Decimal(str(value)), "INR")) + f" [{source['ref']}]."
     if key == "net_worth":
         text += " It is your recorded assets minus your recorded debts; prices may be out of date."
+    if source["ref"] == "home-balance-sheet":
+        text += " As on Home: rupee records only; accounts and loans in other currencies are kept apart, not converted."
     return _reply(text, [source], kind)
 
 

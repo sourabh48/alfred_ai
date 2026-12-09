@@ -9,6 +9,8 @@ from unittest.mock import patch
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
+
+from apps.expenses.services.financial_intelligence import resolve_canonical_financial_baseline
 from django.core.cache import cache
 from django.test import SimpleTestCase, TestCase, override_settings
 from django.utils import timezone
@@ -85,8 +87,16 @@ class InstantAnswerTests(TestCase):
         self.assertIn("EMI ₹4,321.00 to Synthetic Bank", self.ask("When is my next EMI?")["answer"])
         self.assertIn("Bike: ₹50,000.00 of ₹2,50,000.00 (20.0%)", self.ask("my savings goals")["answer"])
         self.assertIn("No saved trip is coming up", self.ask("next trip status")["answer"])
-        for result in (self.ask("What is my net worth?"), self.ask("my monthly income")):
-            self.assertEqual(result["sources"][0]["ref"], "canonical-finance")
+        self.assertEqual(self.ask("my monthly income")["sources"][0]["ref"], "canonical-finance")
+        # Audit V8 (2026-12-09): net worth equals Home's, and a loan in another currency stays apart, as on Home.
+        Loan.objects.create(user=self.user, lender="Synthetic US Bank", principal=Decimal("9000"), interest_rate=7,
+                            emi=Decimal("300.00"), currency="USD", start_date=self.today, remaining_balance=Decimal("8000"))
+        cache.clear()
+        home = resolve_canonical_financial_baseline(self.user, fresh=True)["decimal_amounts"]["net_worth"]
+        worth = self.ask("What is my net worth?")
+        self.assertEqual(worth["sources"][0]["ref"], "home-balance-sheet")
+        self.assertIn(f"Your net worth is {money_text(Decimal(home), 'INR')} [home-balance-sheet].", worth["answer"])
+        self.assertIn("in other currencies are kept apart", worth["answer"])
         self.assertIn("does not know your monthly income yet", self.ask("my monthly income")["answer"])  # unknown, not zero
 
     def test_a_category_or_shop_over_a_period_is_summed_from_the_records(self):
