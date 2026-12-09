@@ -381,6 +381,25 @@ class HybridWebLookupTests(TestCase):
         self.assertFalse([s for s in self.local.reason.call_args.args[0]["sources"] if s["classification"] == "learned_public_answer"])
 
 
+    def test_questions_about_saved_people_or_identity_details_stay_here_and_are_never_shared(self):
+        """Audit B6b 2026-12-09: public answers teach every account, so a question naming someone or asking for an ID is not one."""
+        from apps.family.models import Dependent
+        from apps.ml_engine.services.brain import examples
+        Dependent.objects.create(user=self.user, name="Ravi", age=7, relation="son")
+        self.local.reason.return_value = "Synthetic local answer."
+        for question in ("What is the PAN of Asha Demo?", "What does Ravi need for a school admission in Bengaluru?",
+                         "What is the passport number of Asha Demo?"):
+            with self.subTest(question=question):
+                self.assertTrue(web_lookup.about_someone(self.user, question))
+                self.local.reason.reset_mock()
+                with patch("apps.ml_engine.services.memory_reasoning.answers_by_itself", return_value=True):
+                    self.ask(question)
+                self.local.reason.assert_called()  # answered on this PC, not sent to Gemini by itself
+        self.assertFalse(web_lookup.about_someone(self.user, "What is the capital of France?"))
+        self.assertFalse(web_lookup.about_someone(self.user, "What is pan India coverage?"))
+        self.assertEqual(examples(self.user, "public_answer", store=self.store), [])
+
+
 @override_settings(ALFRED_MEMORY_MOCK_REASONING=False)
 class WebLookupAPITests(TestCase):
     def setUp(self):

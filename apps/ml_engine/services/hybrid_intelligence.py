@@ -498,7 +498,7 @@ def _gemini_by_itself(store,user,query):
     from .memory_reasoning import answers_by_itself
     try: public=web_lookup.clearly_public(web_lookup.check_public(query))
     except web_lookup.PrivateQuestion: return False
-    return public and answers_by_itself(store,user)
+    return public and not web_lookup.about_someone(user,query) and answers_by_itself(store,user)
 
 
 def hybrid_answer(store,user,query,*,scope='general',document_id=None,transaction_id=None,record_type=None,record_id=None,selected_documents=None,source_catalog=None,selected_records=None,cloud_consent=False,query_sensitivity='sensitive',local=None,conversation_context=None,answer_style='auto',web_search=False,provider='local'):
@@ -622,7 +622,9 @@ def hybrid_answer(store,user,query,*,scope='general',document_id=None,transactio
         result=present_answer(reason_with_memory(store,user,query,consent=True,query_sensitivity='public',provider=reasoning_provider(store,user),
             daily_tokens=settings.ALFRED_MEMORY_REASONING_DAILY_TOKENS,daily_microusd=settings.ALFRED_MEMORY_REASONING_DAILY_MICROUSD,web_results=law+web,searched=searched_text(searched) if web else None),scope,query,asked=query)
         if web: result['web_search_text']=searched_text(searched)
-        if web_lookup.clearly_public(query) and isinstance(result.get('answer'),str) and result['answer'].strip():
+        shared=(web_lookup.clearly_public(query) and not web_lookup.about_someone(user,query)
+                and not web_lookup.PRIVATE_LIFE.search(query))  # public answers teach every account's model
+        if shared and isinstance(result.get('answer'),str) and result['answer'].strip():
             from .brain import try_remember  # Gemini teaches the local model (owner decision 2026-11-20); kept encrypted on this PC
             try_remember(user,'public_answer',{'question':query[:500],'answer':result['answer'][:3000]},store=store)
         return result

@@ -73,6 +73,25 @@ PRIVATE_LIFE = re.compile(
     r"|illness|sick|arrest\w*|jail|court|lawsuit|divorce|affair|bankrupt\w*|debt|fired|laid off|rent|salary|avoid\w*)\b")
 
 
+# Asking for someone's identity details ("What is the PAN of Asha?") is never a public question.
+IDENTITY = re.compile(r"(?i)\b(?:pan\s+(?:card|no\.?|number|of)|aadhaa?r|passport\s+(?:no\.?|number|of)|account\s+(?:no\.?|number)"
+                      r"|voter\s+id|uan|date of birth|dob|home address|phone number|mobile number)\b")
+
+
+def known_names(user):
+    """The first names, last names and dependents' names this person saved, lower case."""
+    from apps.family.models import Dependent
+    names = [getattr(user, "first_name", ""), getattr(user, "last_name", "")]
+    names += Dependent.objects.filter(user=user).values_list("name", flat=True)
+    return {word for name in names for word in re.findall(r"[^\W\d_]{3,}", (name or "").casefold())}
+
+
+def about_someone(user, question):
+    """True when a question asks for identity details or names someone this person saved: it is not sent out by itself
+    and never joins the public answers every account's model learns from (audit B6b, 2026-12-09)."""
+    return bool(IDENTITY.search(question) or known_names(user) & set(re.findall(r"[^\W\d_]{3,}", question.casefold())))
+
+
 def clearly_public(question):
     """A complete recognized public query, or a general or current one that is not about the owner or ALFRED."""
     if PUBLIC_LOOKUP.fullmatch(question):
