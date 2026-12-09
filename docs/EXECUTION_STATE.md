@@ -1,8 +1,20 @@
 # ALFRED execution state
 
+## Audit steps 1 and 2 — 2026-12-09 (owner "Yes, start", relayed by the audit session)
+
+- Report: the 2026-12-09 master audit (audit session scratchpad, `ALFRED_MASTER_AUDIT_2026-12-09.md`). Step 1: tracker
+  text corrected from recorded evidence. Step 2: loan ask-before-close, loan DTI vs obligation ratio in the brain, memory
+  deletion also removing its brain examples, and a golden fixture test with rent. Step 3 (in-app validation of the 86
+  acceptance-pending rows) is the audit session's.
+- Settled since the sections below were written: the main model is qwen3.5:9b (owner-delegated 2026-12-04, reconfirmed
+  2026-12-09; both Nemotron models lost on the scorecard and were removed with the owner's OK); the phone link works from
+  outside home (LINK2 live evidence 2026-12-04); every branch section below has since reached master.
+
 ## AI speed stories — 2026-12-09 (owner: "AI speed stories")
 
-- Branch `work/finish-2-0-2026-12-04`, from master `8430b84`; local commit only, not pushed.
+- Branch `work/finish-2-0-2026-12-04`, from master `8430b84`; `a64aeb0` pushed with the owner's OK as master `4b89e52`.
+  CI run 48278090867: CI_FAILED on Chrome shard 2 only (a wait that passes locally on the same commit; re-run pending);
+  the owner's app is held on `8430b84` until CI is green.
 - The owner's app and Ollama had both stopped at about 00:03 on 9 Dec (no error in either log); restarted at 14:33
   (Ollama tray app, then the app through WMI, `/health/` 200, no migrations).
 - SPEED2-006: a job's model call already running when a chat starts is now stopped and retried after it (ten times at
@@ -12,7 +24,7 @@
   reads the model's window first (its guessed 8192 reloaded the 9B live). ACCEPTED, with SPEED2-001 and SPEED2-002 on the
   owner's live ledger and speed test.
 - SPEED2-007 stays PARTIAL: a warm after a real wake was not seen; the keeper now logs "Chat model warmed: <reason>".
-- Next: owner OK to push; after the push, restart the owner's app and look for "Chat model warmed: woke" after a sleep.
+- Next: after a green CI, update and restart the owner's app and look for "Chat model warmed: woke" after a sleep.
 
 ## Finish 2.0 pass — 2026-12-04 (owner: finish the 15 partial, 9 unaccepted and 1 missing; then UI2/FIN2 and the assistant stories together)
 
@@ -25,8 +37,9 @@
   SPEED2-003, SPEED2-004 ACCEPTED on real measurements); originals 115 verified, AI-12 now built-not-accepted.
 - Real measurements on this PC's engine (synthetic, isolated, outside hosts blocked): a num_ctx change reloads (188-222 s);
   an unchanged system text reads 26x faster; log-probabilities returned; 4b scored 29/50 on ASSIST2-009's set; 9b too slow
-  as the quick model; real WhatsApp summary correct. The owner's main model qwen3.5:35b-a3b (owner's local.env) needs about
-  20 GB on the 12 GB card: 95-120 s loads, part on the processor, and it swaps with the 9b quick model every few minutes.
+  as the quick model; real WhatsApp summary correct. The owner's main model was then qwen3.5:35b-a3b (owner's local.env): about
+  20 GB on the 12 GB card, 95-120 s loads, part on the processor, swapping with the 9b every few minutes. Later that day
+  the owner delegated the choice and qwen3.5:9b became the main model (settled).
 - DOC-07 longer scans (owner OK 2026-12-04): JPEG pages count at stored size (pixel cap kept, deflate still decoded);
   scans are read by local OCR in the worker (60 pages / 900 s, set in config/local.env); a real 30-page scan stored in
   209-239 s with 30/30 facts. Still PARTIALLY_IMPLEMENTED: independent quality corpus and real-account acceptance.
@@ -46,7 +59,8 @@
   Whisper round trip exact in English, one word off in Hindi; qwen3.5:4b Hindi translation with numbers unchanged.
 - Approved downloads (Whisper small, nine Indian Piper voices) are pinned in `scripts/download_speech_models.py` and were
   fetched only into a scratch folder; the owner's `ml_models/speech` is unchanged. Install them there after the push.
-- Next: owner OK to push this branch; owner decisions still open: qwen3.5:9b as the chat model, engine bundling.
+- Next: owner OK to push this branch; owner decisions still open: qwen3.5:9b as the chat model (settled 2026-12-04: it is
+  the main model), engine bundling.
 
 ## Restart, own model engine, phone chat and APP2 ledger — 2026-12-03 (owner answers in the dev session)
 
