@@ -19,7 +19,7 @@ from pypdf import PdfReader
 LABELS = {term.casefold(): term for term in (
     "AWS", "SQL", "GCP", "ETL", "NLP", "LLM", "SEO", "SOAP", "JPA", "MySQL", "PostgreSQL", "MongoDB", "JavaScript",
     "TypeScript", "FastAPI", "REST API", "CI/CD", "CI CD", "Power BI", "JUnit", "NumPy", "scikit-learn", "API Gateway",
-    "ServiceNow")}
+    "ServiceNow", "dbt")}
 
 
 def skill_label(term: str) -> str:
@@ -42,7 +42,7 @@ SKILL_CATALOG = {
     "typescript", "react", "node", "azure", "gcp", "aws", "docker", "kubernetes", "git", "linux",
     "machine learning", "data analysis", "statistics", "forecasting", "pandas", "numpy", "scikit-learn",
     "nlp", "llm", "prompt engineering", "product management", "strategy", "finance", "risk", "operations",
-    "analytics", "etl", "airflow", "spark", "hadoop", "salesforce", "seo", "content", "marketing",
+    "analytics", "etl", "airflow", "dbt", "spark", "hadoop", "salesforce", "seo", "content", "marketing",
     "project management", "agile", "scrum", "leadership", "communication", "stakeholder management",
     "spring", "spring boot", "spring cloud", "microservices", "rest api", "soap", "hibernate", "jpa",
     "mongodb", "oracle", "mysql", "postgresql", "kafka", "jenkins", "jira", "maven", "gradle",

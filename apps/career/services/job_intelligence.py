@@ -32,7 +32,7 @@ JOB_SKILLS = SKILL_CATALOG | {  # a job lists every term a CV can (live 2026-11-
     "java", "javascript", "typescript", "spark", "pandas", "scikit-learn", "fastapi", "postgresql",
     "spring boot", "aws",
 }
-EXPERIENCE_RE = re.compile(r"(\d+(?:\.\d+)?)\+?\s+(?:years?|yrs?)", re.IGNORECASE)
+EXPERIENCE_RE = re.compile(r"(\d+(?:\.\d+)?)\+?\s*(?:years?|yrs?)\b", re.IGNORECASE)  # "5+ years", "5+yrs"
 ROLE_STUDY_TRACKS = {
     "analyst": ["sql", "statistics", "power bi", "tableau", "python"],
     "data": ["python", "sql", "statistics", "machine learning", "pandas"],
@@ -456,7 +456,7 @@ class JobIntelligenceService:
         if not (ambiguous or conflicting) and experience_known and job.experience_years > 0 and exp_fit >= 1:
             strengths.append("Experience level appears to meet or exceed the stated requirement.")
         elif not (ambiguous or conflicting) and experience_known and job.experience_years:
-            gaps.append(f"Resume appears below the stated experience mark of {job.experience_years:.1f} years.")
+            gaps.append(f"Your {exp_years:g} years of experience are below the {job.experience_years:g} years asked for.")
         if missing:
             gaps.append(f"JD terms not listed in the saved resume/profile skills: {', '.join(missing[:8])}. Review whether they are requirements.")
         if extra:
@@ -1748,7 +1748,8 @@ class JobIntelligenceService:
 
     def _extract_company_from_recruiter_text(self, text: str) -> str:
         name = r"([A-Z](?:(?![.;,]?\s+[A-Z][A-Za-z ]{0,20}:)[A-Za-z0-9&.,' -]){2,80})"  # stops before ". Role:"
-        for pattern in [r"(?i)\b(?:company|client|organization)\s*[:\-]\s*" + name, r"(?i)\bat\s+" + name]:
+        for pattern in [r"(?i)\b(?:company|client|organization)\s*[:\-]\s*" + name, r"(?i)\bat\s+" + name,
+                        r"(?i:\b(?:our|a|the)\s+client,?\s+)" + name]:  # "for our client Example Ltd"
             match = re.search(pattern, text[:2000])
             if match:  # "Example Fintech Pvt Ltd, Pune" keeps the company; the city is the location
                 return re.sub(r",\s*(?:bengaluru|bangalore|pune|hyderabad|chennai|mumbai|gurugram|gurgaon|delhi|noida|india|remote)\b.*$",
@@ -1758,8 +1759,9 @@ class JobIntelligenceService:
     def _extract_role_from_text(self, text: str) -> str:
         lowered = text.lower()
         for role in ROLE_HINTS:
-            if role in lowered:
-                return role.title()
+            if role in lowered:  # keep a seniority word just before it: "Senior Data Analyst"
+                before = lowered[:lowered.index(role)].split()[-1:]
+                return " ".join([*(word for word in before if word in ROLE_SENIORITY_WORDS), role]).title()
         for pattern in [r"(?i)\b(?:role|position|opening|opportunity|job title)\s*[:\-]\s*([A-Za-z/&,\- ]{3,100})", r"(?i)\bwe are hiring\s+(?:for\s+)?([A-Za-z/&,\- ]{3,100})"]:
             match = re.search(pattern, text[:2500])
             if match:

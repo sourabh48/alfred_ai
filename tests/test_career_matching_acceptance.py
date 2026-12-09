@@ -32,6 +32,17 @@ class CareerMatchingRulesTests(SimpleTestCase):
                 self.assertIn("Python", skills)
                 self.assertTrue({"Java", "SQL", "React", "Excel"}.isdisjoint(skills))
 
+    def test_a_recruiter_message_keeps_seniority_client_dbt_and_the_years_asked(self):
+        text = ("Hi there, I'm Priya from TalentBridge. We are hiring a Senior Data Analyst for our client Example Fintech Pvt Ltd, "
+                "Bengaluru. Must have: SQL, Python, Power BI, dbt, Airflow. Experience: 5+yrs. CTC 18-22 LPA.")
+        snapshot = job_intelligence.parse_recruiter_message(text)
+        self.assertEqual(snapshot.title, "Senior Data Analyst")
+        self.assertEqual(snapshot.company, "Example Fintech Pvt Ltd")
+        self.assertIn("dbt", snapshot.required_skills)
+        self.assertEqual(snapshot.experience_years, 5)
+        fit = job_intelligence.compare_resume_to_job({"role": "Data Analyst", "experience_years": 4, "skills": ["SQL"]}, snapshot)
+        self.assertIn("Your 4 years of experience are below the 5 years asked for.", fit["gaps"])
+
     def test_reviewed_overlap_keeps_existing_weights_and_source_fields(self):
         snapshot = job_intelligence.parse_recruiter_message(JD)
         fit = job_intelligence.compare_resume_to_job({**RESUME, "skills": [" python ", "SQL", "sql"]}, snapshot)
