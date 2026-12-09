@@ -11,6 +11,19 @@
 - Tests: V5/V6 60 + 39 loan and currency tests PASS; V3 new test PASS; V4 12 expense-correction tests PASS; 280 Career
   tests PASS; the fixed Chrome test PASS alone. The audit's own V12 message was not saved, so its test uses a
   reconstructed message with the same parts. No Chrome run of the new expense checkbox beyond the expense-page tests.
+- Those commits were pushed with the owner's OK (master `e1d489b`). Follow-up local commit `c32638a`, not pushed:
+  B4 (Career income in Decimal paise, half-up; the old float rounding gave 50,000.12 for a 50,000.125 median), B7 (the
+  Career simulation field is "Monthly housing cost", as in Settings, and says EMIs under Loans are left out), the loans
+  table's "Nearly paid" note (its rows never carried the flag), a calendar answer says "Answered from the calendar"
+  instead of "Insufficient evidence", and V10 on the real model: "how many months/EMIs are left" no longer gets the
+  EMI-total instant answer; the finance snapshot adds each open loan's reviewed source; the model now sees tenure and
+  months left; a cited answer may repeat those counts and the source's date written out.
+- Tests: 315 Career/income/baseline, 229 loan/finance, 209 AI grounding and instant-answer tests PASS; new Chrome tests
+  for "Nearly paid" and the calendar answer PASS (the calendar one failed on the old script), plus 6 Chrome chat tests
+  that expect "Insufficient evidence" still PASS. Real model qwen3.5:9b, synthetic loan, two runs: "How many EMIs are
+  left on my loan?" (finance scope) gave "17 EMIs remaining [canonical-loan-N]" both times. Limits: the two-part
+  question got the right figures without the bracketed citation, so it stays withheld (correct); the default "Verified
+  memories" scope gives the model no records, so it says the loan details are unavailable.
 
 ## Audit step 3 fixes — 2026-12-09 (defects found by the audit session's in-app validation on isolated data)
 
