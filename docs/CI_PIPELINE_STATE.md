@@ -9,7 +9,11 @@ unavailable"), and the test, unlike the chat test it copied, did not fake the mo
 PC's engine was running. Reproduced with the engine address pointed at an unused port (old test fails). Fix (test
 only): fake the model, as that chat test does, with one that fails the test if asked, so the calendar answer is shown
 to need no model; then PASS 2/2 with no engine. Pushed with the owner's OK ("Yes, push"): master `d51363d` →
-`aa7dec6` (fast-forward; the test and this note). CI on `aa7dec6`: CI_PENDING.
+`aa7dec6` (fast-forward; the test and this note). CI on `aa7dec6`: CI_PASSED — Browser Regression run 48436752485
+(#311, 31 min): all 11 jobs green, none skipped (Chrome shards 0-2, native Windows shards 0-3 and native, Linux secure
+failure, and the three summary jobs). The owner's app checkout was fast-forwarded `4b89e52` → `aa7dec6` (no
+migrations; the local `materialized_cache.py` change kept) and restarted; the engine on 11434 is ALFRED's own. CI green
+is not product acceptance: the sprint's stories keep their ledger states.
 
 ## CI on master `14c4924` — 2026-12-10
 
