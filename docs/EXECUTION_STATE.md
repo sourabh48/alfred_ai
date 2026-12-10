@@ -32,7 +32,15 @@
   left by schedule (start date and tenure, as the loan source gives the model), of its tenure, and its EMI; loans
   waiting for review are counted, not shown; other people's loans never. Also answers the two-part question. 10 instant
   and 99 related tests (hybrid, loan grounding, phone chat and voice, affordability, chat UI) PASS. The model scorecard
-  asks the model directly, so it is unaffected. Not checked on a real phone.
+  asks the model directly, so it is unaffected. Not checked on a real phone. Pushed with the owner's OK: master `94e9a88`.
+- The audit's last two findings, local commit, not pushed. V1: Spending's "Other money out" card and the filtered
+  cashflow line now show investments and card bill payments, which were in the money-out total but in no part (the
+  scenario's 5,000 and 2,000); the five parts add up to the total (test). V2: a statement with no account number, for an
+  owner with exactly one bank account, has that account filled in with a note; the person still saves (duplicates are
+  re-checked) and confirms; with none or two accounts nothing is filled in. 95 statement/Spending tests and 6 Chrome
+  tests (Spending page, statement upload/review/correction/reimport) PASS with the engine unreachable, as on CI.
+- All 13 audit findings (V1-V13) now have fixes. The audit's 2026-12-09 receipts (about 50 rows checked in the app, 39
+  PASS) were taken on 4b89e52; the rows that failed then have not been re-checked in the app since their fixes.
 
 ## Audit step 3 fixes — 2026-12-09 (defects found by the audit session's in-app validation on isolated data)
 

@@ -506,6 +506,9 @@ class ExpenseTimelineView(APIView):
                     "filtered_expense_total": filtered_cashflow["expense_total"],
                     "filtered_loan_total": filtered_cashflow["loan_total"],
                     "filtered_other_total": filtered_cashflow["other_total"],
+                    # audit V1: the parts of the outflow total add up only with these two
+                    "filtered_investment_total": filtered_cashflow["investment_total"],
+                    "filtered_card_payment_total": filtered_cashflow["credit_card_payment_total"],
                     "filtered_outflow_total": filtered_cashflow["outflow_total"],
                     "filtered_credit_total": filtered_cashflow["bank_credit_total"],
                     "filtered_income_total": filtered_cashflow["income_total"],

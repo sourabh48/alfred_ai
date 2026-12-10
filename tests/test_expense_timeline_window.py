@@ -233,6 +233,11 @@ class ExpenseTimelineWindowTests(TestCase):
         self.assertEqual(current["bank_debit_total"], 127500.0)
         self.assertEqual(current["outflow_total"], 37500.0)
         self.assertEqual(current["net_total"], -12500.0)
+        # Audit V1: the filtered breakdown the page shows has every part of the outflow total, so the parts add up.
+        meta = response.json()["timeline_meta"]
+        parts = ("expense", "loan", "other", "investment", "card_payment")
+        self.assertEqual((meta["filtered_investment_total"], meta["filtered_card_payment_total"]), (5000.0, 20000.0))
+        self.assertEqual(sum(meta[f"filtered_{part}_total"] for part in parts), meta["filtered_outflow_total"])
 
     def test_groceries_are_essential_not_spending_you_could_cut(self):
         Expense.objects.create(user=self.user, amount=3000, classification="expense", category="groceries", payment_mode="UPI",

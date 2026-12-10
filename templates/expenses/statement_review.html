@@ -27,7 +27,8 @@
     {% csrf_token %}<input type="hidden" name="revision" value="{{ preview.revision }}">
     <input type="hidden" name="page" value="{{ preview.page }}"><input type="hidden" name="token" value="{{ preview.token|default:'' }}">
     <label for="statementReviewAccount" class="form-label">Account number from this statement</label>
-    <input id="statementReviewAccount" name="account_number" class="form-control mb-3" maxlength="64" value="{{ preview.account_number }}" required {% if preview.state == 'confirmed' %}readonly{% endif %}>
+    <input id="statementReviewAccount" name="account_number" class="form-control mb-3" maxlength="64" value="{{ preview.account_number }}" required {% if preview.state == 'confirmed' %}readonly{% endif %}{% if suggested_account %} aria-describedby="statementSuggestedAccount"{% endif %}>
+    {% if suggested_account %}<p id="statementSuggestedAccount" class="alert alert-info">This statement has no account number, so ALFRED filled in your only bank account. Change it if the statement is from another account, then save corrections to check for duplicates.</p>{% endif %}
     <p>Page {{ preview.page }} of {{ preview.pages }}. Save corrections on each page before moving to another page. Original extracted values are shown under each row.</p>
     <div class="table-responsive" role="region" aria-label="Statement rows" tabindex="0">
     <table class="table"><thead><tr><th scope="col">Source and duplicate status</th><th scope="col">Date</th><th scope="col">Amount</th><th scope="col">Direction</th><th scope="col">Closing balance</th></tr></thead><tbody>

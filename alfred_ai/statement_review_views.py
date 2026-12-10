@@ -4,7 +4,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods
 
-from apps.expenses.models import StatementUpload
+from apps.expenses.models import BankAccount, StatementUpload
 from apps.expenses.money import expense_money
 from apps.expenses.services.statement_review import (
     StatementReviewConflict, confirm_statement, edit_statement_preview, statement_preview,
@@ -61,5 +61,12 @@ def statement_review_view(request, pk):
                 row[field] = request.POST.get(f"row-{row['index']}-{field}", row[field])
         preview['account_number'] = request.POST.get('account_number', preview['account_number'])
         preview['can_confirm'] = False
+    suggested = ''
+    if preview and not preview['account_number'] and preview['state'] == 'pending':
+        # Audit V2: duplicates are checked per account, so a statement with no account number showed every row as New.
+        # With exactly one bank account, offer it; the person still saves (which re-checks duplicates) and confirms.
+        accounts = list(BankAccount.objects.filter(user=request.user, is_active=True).values_list('account_number', flat=True)[:2])
+        if len(accounts) == 1:
+            suggested = preview['account_number'] = accounts[0]
     return render(request, 'expenses/statement_review.html', {'upload': upload, 'preview': preview,
-        'review_error': error}, status=response_status)
+        'review_error': error, 'suggested_account': suggested}, status=response_status)

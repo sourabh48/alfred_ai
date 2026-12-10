@@ -11355,6 +11355,11 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.login()
         self.browser.get(self.live_server_url + '/expenses/')
         self.wait.until(lambda _: len(self.browser.find_elements(self.By.CSS_SELECTOR, '#summaryCards [data-role="label"]')) == 5)
+        # Audit V1: the scenario's 5,000 investment and 2,000 card payment were in the money-out total but in no part.
+        self.wait.until(lambda _: 'Investments ₹5,000.00' in self.text('timelineFilteredSummary'))
+        self.assertIn('Card bills ₹2,000.00', self.text('timelineFilteredSummary'))
+        other = self.browser.find_element(self.By.CSS_SELECTOR, '[data-expense-summary-key="other"]').text
+        self.assertIn('Investments ₹5,000.00 · card bills ₹2,000.00', other)
         contrast = r"""function luminance(rgb) {
             const v=rgb.match(/[\d.]+/g).slice(0,3).map(n=>{n=Number(n)/255;return n<=.04045?n/12.92:((n+.055)/1.055)**2.4});
             return .2126*v[0]+.7152*v[1]+.0722*v[2];

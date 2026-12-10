@@ -175,7 +175,10 @@ function renderSummary(summary) {
     const cards = [
         { key: "expense", label: "Spending", value: summary.expense_total, tone: "primary" },
         { key: "loan", label: "Loan Payments", value: summary.loan_total, tone: "danger" },
-        { key: "other", label: "Other money out", value: summary.other_total, tone: "secondary" },
+        // Audit V1: investments and card bill payments are money out too; without them the cards did not add up.
+        { key: "other", label: "Other money out", value: Number(summary.other_total || 0) + Number(summary.investment_total || 0)
+            + Number(summary.credit_card_payment_total || 0), tone: "secondary",
+          meta: `Investments ${formatCurrency(summary.investment_total || 0)} · card bills ${formatCurrency(summary.credit_card_payment_total || 0)} · other ${formatCurrency(summary.other_total || 0)}` },
         { key: "income", label: "Money received", value: summary.income_total, tone: "success", meta: `Not counted: ${formatCurrency(summary.transfer_in_total || 0)} moved between your own accounts` },
         { key: "unwanted", label: "Spending you could cut", value: summary.unwanted_total, tone: "warning", meta: `${summary.unwanted_count || 0} extras or impulse buys` },
     ];
@@ -611,6 +614,10 @@ function renderTimeline(timeline, meta = {}) {
             `Loan ${formatCurrency(filteredLoanTotal)}`,
             `Other ${formatCurrency(filteredOtherTotal)}`,
         ];
+        // Audit V1: the cashflow total also holds investments and card bill payments; shown so the parts add up.
+        [["Investments", meta.filtered_investment_total], ["Card bills", meta.filtered_card_payment_total]].forEach(([label, value]) => {
+            if (Number(value || 0) > 0) breakdown.push(`${label} ${formatCurrency(Number(value))}`);
+        });
         if (filteredCreditTotal > 0) {
             breakdown.push(`Credits ${formatCurrency(filteredCreditTotal)}`);
         }

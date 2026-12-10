@@ -261,3 +261,20 @@ class StatementReviewTests(TestCase):
         with self.assertRaises(StatementReviewConflict): retry_statement_upload(upload)
         self.assertEqual(statement_preview(upload)['rows'][0]['amount'], '12.34')
         self.assertFalse(Expense.objects.exists())
+
+    def test_a_statement_with_no_account_number_offers_the_only_bank_account(self):
+        # Audit V2: every row showed as New until the account was typed, though the owner had one account.
+        upload = apply_parsed_statement_upload(user=self.owner, parsed=parsed_fixture(account=''), statement_kind='bank_statement',
+            statement_file=SimpleUploadedFile('synthetic.pdf', b'%PDF-1.4 synthetic retained source')).upload
+        BankAccount.objects.create(user=self.other, account_number='OTHER0001', current_balance='0.00')  # not the owner's
+        page = self.client.get(f'/expenses/uploads/{upload.pk}/review/').content.decode()
+        self.assertNotIn('statementSuggestedAccount', page)  # no account of the owner's own: nothing to offer
+        BankAccount.objects.create(user=self.owner, account_number='TEST0001', current_balance='0.00')
+        page = self.client.get(f'/expenses/uploads/{upload.pk}/review/').content.decode()
+        self.assertIn('value="TEST0001"', page)
+        self.assertIn('filled in your only bank account', page)
+        self.assertFalse(statement_preview(upload)['can_confirm'])  # offered, not saved: the person saves, then confirms
+        self.assertFalse(Expense.objects.exists())
+        BankAccount.objects.create(user=self.owner, account_number='TEST0002', current_balance='0.00')
+        page = self.client.get(f'/expenses/uploads/{upload.pk}/review/').content.decode()
+        self.assertNotIn('statementSuggestedAccount', page)  # two accounts: ALFRED does not guess
