@@ -1,5 +1,15 @@
 # Development CI and integration pipeline
 
+## CI on master `d51363d` — 2026-12-10
+
+Browser Regression run 48432174066 (#310, 25 min): CI_FAILED on Chrome shard 1 only (96 run, 1 error); Chrome shards
+0 and 2, the native Windows shards and Linux PASS, so the phone sign-in fix and the "Nearly paid" test passed on CI.
+The error was the new calendar-answer test, waiting for "Ollama available": CI has no model engine ("Ollama
+unavailable"), and the test, unlike the chat test it copied, did not fake the model; it passed here only because this
+PC's engine was running. Reproduced with the engine address pointed at an unused port (old test fails). Fix (test
+only): fake the model, as that chat test does, with one that fails the test if asked, so the calendar answer is shown
+to need no model; then PASS 2/2 with no engine. Push needs the owner's OK.
+
 ## CI on master `14c4924` — 2026-12-10
 
 Browser Regression run 48427809125 (#309, 24 min): CI_FAILED on all three Chrome shards before any test ran: "Missing

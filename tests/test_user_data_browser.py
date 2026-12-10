@@ -3098,6 +3098,14 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
 
     def test_an_answer_from_the_records_is_not_labelled_insufficient_evidence(self):
         # Audit V7 (2026-12-09): a correct record answer showed "Insufficient evidence" under it.
+        from unittest.mock import Mock
+        from tests.test_persistent_memory import SyntheticEmbeddings
+        root = Path(self.enterContext(TemporaryDirectory(prefix='alfred-calendar-answer-synthetic-')))
+        self.enterContext(override_settings(ALFRED_MEMORY_DIR=str(root/'vault'), ALFRED_MEMORY_MOCK_REASONING=False))
+        self.enterContext(patch('apps.ml_engine.services.persistent_memory.OllamaEmbeddings', return_value=SyntheticEmbeddings()))
+        local = Mock(); local.reason.side_effect = AssertionError('A calendar answer must not reach the model')
+        self.enterContext(patch('apps.ml_engine.services.hybrid_intelligence.OllamaReasoner', return_value=local))
+        self.enterContext(patch('apps.ml_engine.api.views.OllamaReasoner', return_value=local))
         self.login(); self.browser.get(self.live_server_url + '/ai/insights/')
         self.wait.until(lambda _: 'Ollama available' in self.text('intelligenceLocalStatus'))
         field = self.browser.find_element(self.By.ID, 'intelligenceQuery'); field.clear(); field.send_keys("What is today's date?")
