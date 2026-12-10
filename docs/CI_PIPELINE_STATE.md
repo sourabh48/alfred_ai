@@ -1,5 +1,11 @@
 # Development CI and integration pipeline
 
+## Push of `ec6a5ed` — 2026-12-10
+
+Pushed with the owner's OK ("Yes, push"): master `9e60dce` → `ec6a5ed` (fast-forward, 2 commits: the step-checked Career
+profile Chrome test and the state notes; no migrations, no product code). Local: that test 4 of 4 under CI conditions.
+CI on `ec6a5ed`: CI_PENDING.
+
 ## Push of `9e60dce` — 2026-12-10
 
 Pushed with the owner's OK ("Yes, push"): master `94e9a88` → `9e60dce` (fast-forward, 5 commits: audit V1/V2 Spending
