@@ -4,7 +4,12 @@
 
 Pushed with the owner's OK ("Yes, push"): master `aa7dec6` → `94e9a88` (fast-forward; the instant "EMIs left" answer,
 its tests and the state notes; no migrations, no browser test added). Local: 10 instant-answer and 99 related tests
-PASS. CI on `94e9a88`: CI_PENDING.
+PASS. CI on `94e9a88`: CI_FAILED, run #312 (48498227457, 30 min 28 s). 10 of 11 jobs passed (four native Windows
+backend parts, native Windows, both Linux jobs, Chrome shards 1 and 2); Chrome shard 0 failed ("Process completed with exit
+code 1", the aggregate `selenium` failed with it). The log needs a GitHub sign-in, which the browser pane lost in the
+power outage, so the failing test is UNKNOWN. Local reproduction under CI conditions (no engine, `ALFRED_OLLAMA_PORT=9`,
+synthetic data) on `5f2c3e50`, which contains `94e9a88`: shard 0, 95 tests, PASS in 925 s. Not reproduced; a CI-only
+flake is likely but not proven. Recovery: the next push reruns CI; read the shard-0 log if it fails again.
 
 ## CI on master `d51363d` — 2026-12-10
 
