@@ -39,7 +39,7 @@ PACKAGES = ("transformers==5.23.0", "peft==0.22.0", "accelerate==1.16.0", "safet
 MODEL_NAME = "alfred-brain"
 EPOCHS = 2
 MAX_TOKENS = 2048  # the travel reader's instructions and schema alone are about 900 tokens
-IDLE_AFTER_MS = 5 * 60 * 1000  # no keyboard or mouse for 5 minutes: the PC is free
+IDLE_AFTER_MS = 2 * 60 * 1000  # no keyboard or mouse for 2 minutes: the PC is free (owner 2026-12-10)
 REST = {"idle": 0.0, "active": 0.5, "fullscreen": 2.0}  # rest after each step, as a multiple of the step's own time
 
 
