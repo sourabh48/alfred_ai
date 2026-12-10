@@ -1,5 +1,11 @@
 # Development CI and integration pipeline
 
+## Push of `94e9a88` — 2026-12-10
+
+Pushed with the owner's OK ("Yes, push"): master `aa7dec6` → `94e9a88` (fast-forward; the instant "EMIs left" answer,
+its tests and the state notes; no migrations, no browser test added). Local: 10 instant-answer and 99 related tests
+PASS. CI on `94e9a88`: CI_PENDING.
+
 ## CI on master `d51363d` — 2026-12-10
 
 Browser Regression run 48432174066 (#310, 25 min): CI_FAILED on Chrome shard 1 only (96 run, 1 error); Chrome shards
