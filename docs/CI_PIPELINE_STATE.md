@@ -8,7 +8,8 @@ The error was the new calendar-answer test, waiting for "Ollama available": CI h
 unavailable"), and the test, unlike the chat test it copied, did not fake the model; it passed here only because this
 PC's engine was running. Reproduced with the engine address pointed at an unused port (old test fails). Fix (test
 only): fake the model, as that chat test does, with one that fails the test if asked, so the calendar answer is shown
-to need no model; then PASS 2/2 with no engine. Push needs the owner's OK.
+to need no model; then PASS 2/2 with no engine. Pushed with the owner's OK ("Yes, push"): master `d51363d` →
+`aa7dec6` (fast-forward; the test and this note). CI on `aa7dec6`: CI_PENDING.
 
 ## CI on master `14c4924` — 2026-12-10
 
