@@ -178,6 +178,11 @@
     }
 
     async function flush() {
+        // The page and Background Sync can flush at once; one Web Lock (shared with the service worker) sends each file once.
+        return self.navigator?.locks ? navigator.locks.request("alfred-upload-queue", sendQueue) : sendQueue();
+    }
+
+    async function sendQueue() {
         // A file leaves the phone only when the PC's SHA-256 receipt matches; a file the PC refuses is dropped and named.
         const done = { sent: [], refused: [], waiting: 0 };
         const key = (await read("queue-key"))?.key;
