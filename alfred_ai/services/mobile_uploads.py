@@ -30,7 +30,7 @@ OPEN_SECONDS = 3600
 MAX_OPEN = 10
 MAX_DEPTH = 8
 KINDS = ("statement", "keep")
-EXTENSIONS = {".pdf", ".csv", ".xlsx", ".jpg", ".jpeg", ".png", ".webp"}
+EXTENSIONS = {".pdf", ".csv", ".xlsx", ".jpg", ".jpeg", ".png", ".webp", ".txt", ".zip"}  # .txt/.zip: WhatsApp exports (ASSIST2-023)
 STATEMENT_EXTENSIONS = {".pdf", ".csv", ".xlsx"}
 LIBRARY_EXTENSIONS = {".pdf", ".txt"}  # what the document library reads
 LOG = 50
@@ -77,7 +77,7 @@ def _limit() -> int:
 def _clean_name(name) -> str:
     base = re.sub(r"[^\w .()-]", "_", PurePosixPath(str(name or "").replace("\\", "/")).name).strip(" .")[:120]
     if not base or Path(base).suffix.lower() not in EXTENSIONS:
-        raise UploadError("Send a PDF, CSV, XLSX or a photo (JPG, PNG or WebP).")
+        raise UploadError("Send a PDF, CSV, XLSX, a photo (JPG, PNG or WebP) or a WhatsApp chat export.")
     return base
 
 
@@ -199,6 +199,10 @@ def finish(user, upload_id) -> dict:
     except Exception:
         shutil.rmtree(folder, ignore_errors=True)
         raise UploadError("This file could not be opened.", 422) from None
+    chat = _whatsapp_chat(meta, raw)
+    if not chat and Path(meta["name"]).suffix.lower() == ".zip":
+        shutil.rmtree(folder, ignore_errors=True)  # a zip is only taken as a WhatsApp export
+        raise UploadError("This zip is not a WhatsApp chat export, so it was not kept.", 422)
     verdict = _scan_bytes(user, raw, meta["name"])
     if verdict == "threat":
         shutil.rmtree(folder, ignore_errors=True)
@@ -211,10 +215,26 @@ def finish(user, upload_id) -> dict:
     meta.update(state="received", scan=verdict, finished=time.time())
     if meta["kind"] == "statement" and verdict == "clean" and Path(meta["name"]).suffix.lower() in STATEMENT_EXTENSIONS:
         meta.update(_statement_draft(user, meta["name"], raw))
+    elif chat and verdict == "clean":
+        from . import whatsapp_import
+        whatsapp_import.hold_shared(user, meta["name"], raw)
+        meta["note"] = "A WhatsApp chat: it waits on Documents > WhatsApp chats for you to import or discard it."
     elif meta["kind"] == "keep" and verdict == "clean" and Path(meta["name"]).suffix.lower() in LIBRARY_EXTENSIONS:
         meta.update(_file_by_rule(user, upload_id, meta["name"], raw))
     _write_meta(folder, meta)
     return {"receipt": meta["sha256"], "state": meta["state"], "scan": verdict}
+
+
+def _whatsapp_chat(meta: dict, raw: bytes) -> bool:
+    """A kept .txt or .zip that parses as a WhatsApp chat export."""
+    if meta["kind"] != "keep" or Path(meta["name"]).suffix.lower() not in (".txt", ".zip"):
+        return False
+    from . import whatsapp_import
+    try:
+        whatsapp_import.parse(whatsapp_import.read_upload(meta["name"], raw)[1])
+    except whatsapp_import.ChatImportError:
+        return False
+    return True
 
 
 def _statement_draft(user, name: str, raw: bytes) -> dict:

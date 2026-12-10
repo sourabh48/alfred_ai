@@ -460,6 +460,27 @@ class MobileUploadTests(PhoneCase):
         post({"action": "undo", "id": newest["upload"]})
         self.assertEqual(corpus.scans(self.owner), [])
 
+    def test_a_whatsapp_export_shared_from_the_phone_waits_on_documents_and_other_zips_are_refused(self):
+        """ASSIST2-023: the phone app's share sheet takes a chat export (.txt or .zip) and holds it for the person."""
+        import io
+        import zipfile
+        from alfred_ai.services import whatsapp_import
+        from tests.test_whatsapp_import import ANDROID
+        done = self.send(ANDROID.encode(), name="WhatsApp Chat with Synthetic Asha.txt")
+        self.assertEqual((done.status_code, done.json()["state"]), (200, "received"), done.content)
+        self.assertEqual(whatsapp_import.shared_name(self.owner), "Synthetic Asha")
+        self.assertEqual(whatsapp_import.chats(self.owner), [])  # nothing imported until the person confirms
+        item, = self.client.get("/api/settings/phone-files/").json()["files"]
+        self.assertIn("WhatsApp chats", item["note"])
+        zipped = io.BytesIO()
+        with zipfile.ZipFile(zipped, "w") as archive:
+            archive.writestr("notes.csv", "a,b\n1,2\n")
+        refused = self.send(zipped.getvalue(), name="synthetic.zip")
+        self.assertEqual(refused.status_code, 422)
+        plain = self.send(b"Synthetic shopping list\n", name="list.txt")
+        self.assertEqual((plain.status_code, plain.json()["state"]), (200, "received"))  # a plain text file stays a phone file
+        self.assertEqual(len(self.client.get("/api/settings/phone-files/").json()["files"]), 2)
+
     def test_damaged_out_of_order_oversized_and_wrong_type_files_are_refused(self):
         import hashlib
         from alfred_ai.services import mobile_uploads

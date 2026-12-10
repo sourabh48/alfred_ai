@@ -39,7 +39,11 @@
             ".xlsx",
             "image/jpeg",
             "image/png",
-            "image/webp"
+            "image/webp",
+            "text/plain",
+            ".txt",
+            "application/zip",
+            ".zip"
           ]
         }
       ]
