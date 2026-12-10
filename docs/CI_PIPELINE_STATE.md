@@ -6,7 +6,7 @@ Pushed with the owner's OK ("Yes, push"): master `94e9a88` → `9e60dce` (fast-f
 money-out and statement account suggestion, the EMIs-left answer reading the Loans table rows, LOAN-03 review buttons
 and review-aware cache keys on Loans, and two state notes; 15 files, no migrations, no browser test added). Local: 63
 loan tests, 641 wider backend tests (7 skipped) and Chrome shard 0 (95 tests, no engine) PASS. CI on `9e60dce`:
-CI_PENDING; it also settles whether the shard-0 failure on `94e9a88` was a flake.
+CI_FAILED, run #313 (48521594638, 25 min 8 s): 10 of 11 jobs passed; Chrome shard 0 failed in `test_career_tools_profile_companies_and_retro_need_the_owners_ok` (line 6256, saved profile facts 0 != 1), a Career test this push did not touch. The `94e9a88` shard-0 failure (log read after the owner signed in again) was different: Chrome did not start in `test_document_review_browser` setUpClass (driver ReadTimeoutError, 120 s). Locally under CI conditions the Career test passes 4 of 4 and the whole shard 95 of 95, so the root cause is UNKNOWN (CI is about 30% slower). Recovery: the test now also waits for the ticked box and checks "Kept (1)" before reading the database, so a repeat names the failing step; nothing was loosened.
 
 ## Push of `94e9a88` — 2026-12-10
 

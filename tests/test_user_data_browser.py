@@ -6251,8 +6251,11 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.assertFalse(self.browser.execute_script('return window.toolsInjected === true'))
         first = self.browser.find_element(self.By.CSS_SELECTOR, '[data-profile-new]').get_attribute('id')
         self.memory_click(f'#{first}')
+        # CI (run 48521594638) once saved no fact; each step is checked, so a repeat shows where it breaks.
+        self.wait.until(lambda _: self.browser.find_element(self.By.ID, first).is_selected())
         self.memory_click('#careerProfileSave')
         self.wait.until(lambda _: 'Profile saved.' in self.text('careerToolsFeedback'))
+        self.assertIn('Kept (1)', self.text('careerProfileBody'))
         self.assertEqual(len(career_tools.master_profile(owner, resume)['facts']), 1)
         self.browser.execute_script("document.getElementById('careerCompaniesTool').open = true")
         self.browser.find_element(self.By.ID, 'careerCompanyNames').send_keys('SyntheticPay')
