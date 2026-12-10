@@ -1,5 +1,13 @@
 # Development CI and integration pipeline
 
+## Push of `9e60dce` — 2026-12-10
+
+Pushed with the owner's OK ("Yes, push"): master `94e9a88` → `9e60dce` (fast-forward, 5 commits: audit V1/V2 Spending
+money-out and statement account suggestion, the EMIs-left answer reading the Loans table rows, LOAN-03 review buttons
+and review-aware cache keys on Loans, and two state notes; 15 files, no migrations, no browser test added). Local: 63
+loan tests, 641 wider backend tests (7 skipped) and Chrome shard 0 (95 tests, no engine) PASS. CI on `9e60dce`:
+CI_PENDING; it also settles whether the shard-0 failure on `94e9a88` was a flake.
+
 ## Push of `94e9a88` — 2026-12-10
 
 Pushed with the owner's OK ("Yes, push"): master `aa7dec6` → `94e9a88` (fast-forward; the instant "EMIs left" answer,
