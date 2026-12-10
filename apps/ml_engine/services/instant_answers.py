@@ -33,6 +33,7 @@ SPEND_PERIOD = re.compile(r"\b(?:last|past|previous)\s+(?P<n>\d{1,2}|" + "|".joi
 SPEND_AT = re.compile(r"\b(?:at|from)\s+(?P<name>[A-Za-z][\w&'.-]{1,40}(?:\s+[A-Z][\w&'.-]{1,40}){0,3})")
 DATED = ("weekday", "days_until", "in_week")
 EMIS_LEFT = re.compile(r"\b(?:months?|emis?|instal+ments?)\b.*\b(?:left|remaining|to go)\b|\bhow many emis\b", re.I)
+LOAN_WORD = re.compile(r"\b(?:loans?|emis?|instal+ments?)\b", re.I)
 INTENTS = (  # first match wins: specific before general
     ("today", re.compile(r"\bwhat(?:'s| is) (?:the )?(?:date )?today\s*[?.!]*$|\btoday'?s date\b|\bwhat (?:is the )?date is it\b|"
                          r"\bwhat day is (?:it )?today\b", re.I)),
@@ -71,14 +72,14 @@ def intent(query):
     if MONTH_SPEND.search(query) and not re.search(r"\bthis month\b|\bso far\b|\bmonth\b|\btoday\b|\bthis week\b", query, re.I) \
             and not re.search(r"\bbudget\b", query, re.I):
         return None  # "spend" with no period is ambiguous: the model asks
+    if EMIS_LEFT.search(query) and LOAN_WORD.search(query):
+        return "emis_left"  # audit V10: the EMI total never said how many were left
     from .affordability import AMOUNT
     for name, pattern in INTENTS:
         if not pattern.search(query) or (name in DATED and not DATE.search(query)):
             continue
         if name == "income_tax" and (NOT_SALARY_TAX.search(query) or not AMOUNT.search(YEARS.sub(" ", DATE.sub(" ", query)))):
             continue
-        if name == "emi_total" and EMIS_LEFT.search(query):
-            return None  # the model answers from each loan's months left by schedule (audit V10)
         return name
     return None
 
@@ -297,6 +298,24 @@ def _bills(user, today, kind):
                   + " [loans]. Dates are estimated from your payments; check each lender's schedule.", [source], kind)
 
 
+def _emis_left(user):
+    # The phone always asks in the general scope, where the model has no loan records, so this is answered here.
+    from apps.loans.models import Loan
+    loans = [loan for loan in Loan.objects.filter(user=user, is_active=True).order_by("start_date", "id")
+             if loan.current_status == "active"]
+    rows = [f"{loan.get_loan_type_display()} loan{' from ' + loan.lender if loan.lender else ''}: "
+            f"{loan.months_remaining} of {loan.tenure_months} EMIs left, {money_text(loan.emi, loan.currency)} a month"
+            for loan in loans if loan.is_confirmed]
+    source = _source("loans", "/loans/", {"loans": rows})
+    waiting = len(loans) - len(rows)
+    note = (f" {waiting} loan{'s are' if waiting > 1 else ' is'} waiting for your review on Loans and not counted."
+            if waiting else "")
+    if not rows:
+        return _reply("You have no active reviewed loan, so no EMIs are left [loans]." + note, [source], "emis_left")
+    return _reply("; ".join(rows) + " [loans]. EMIs left are counted from each loan's start date and tenure, not the "
+                  "lender's statement." + note, [source], "emis_left")
+
+
 def _goals(user, today):
     from apps.budgets.models import SavingsGoal
     from apps.budgets.money import goal_progress
@@ -350,6 +369,8 @@ def instant_answer(user, query, today=None):
         return _month_spend(user, query, today)
     if kind == "budget":
         return _budget(user, today)
+    if kind == "emis_left":
+        return _emis_left(user)
     if kind in ("next_emi", "bills_due"):
         return _bills(user, today, kind)
     return _goals(user, today) if kind == "goals" else _trip(user, today)

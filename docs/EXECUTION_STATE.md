@@ -24,6 +24,15 @@
   left on my loan?" (finance scope) gave "17 EMIs remaining [canonical-loan-N]" both times. Limits: the two-part
   question got the right figures without the bracketed citation, so it stays withheld (correct); the default "Verified
   memories" scope gives the model no records, so it says the loan details are unavailable.
+- Pushed with the owner's OK, with two CI fixes (durations; the calendar Chrome test fakes the model): master `aa7dec6`,
+  CI run 48436752485 all 11 jobs PASS; the owner's app updated to `aa7dec6` and restarted. The PC crashed at 08:03
+  (bugcheck 0xA0; the third crash in 24 h) while the audit session's GPU training ran; nothing in either checkout was lost.
+- Follow-up, local commit, not pushed: the phone app always asks in the general scope, so "How many EMIs are left on my
+  loan?" there got "details unavailable". Now an instant answer (no model, any scope): each active reviewed loan's EMIs
+  left by schedule (start date and tenure, as the loan source gives the model), of its tenure, and its EMI; loans
+  waiting for review are counted, not shown; other people's loans never. Also answers the two-part question. 10 instant
+  and 99 related tests (hybrid, loan grounding, phone chat and voice, affordability, chat UI) PASS. The model scorecard
+  asks the model directly, so it is unaffected. Not checked on a real phone.
 
 ## Audit step 3 fixes — 2026-12-09 (defects found by the audit session's in-app validation on isolated data)
 

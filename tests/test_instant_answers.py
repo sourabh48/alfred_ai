@@ -42,10 +42,12 @@ class IntentTests(SimpleTestCase):
         for question in ("Why did my spending go up this month?", "Should I prepay my loan?", "Compare my spend vs last month",
                          "How much did I spend?", "Can I afford a 30000 phone?", "Tell me a joke", "What is the repo rate?",
                          "Forecast my net worth", "what did I save about my trip", "Show statement period and current balance",
-                         # Audit V10: answered "Your EMIs come to ..." and never said how many months were left.
-                         "How many months are left on my loan, and what is the EMI?", "How many EMIs are left on my loan?",
-                         "x" * 121, None):
+                         "How many months are left in this year?", "x" * 121, None):
             self.assertIsNone(intent(question), question)
+        # Audit V10: these got "Your EMIs come to ..." and never said how many were left.
+        for question in ("How many months are left on my loan, and what is the EMI?", "How many EMIs are left on my loan?",
+                         "How many months are left on my loan?", "emis remaining"):
+            self.assertEqual(intent(question), "emis_left", question)
 
 
 class InstantAnswerTests(TestCase):
@@ -119,6 +121,24 @@ class InstantAnswerTests(TestCase):
         swiggy = self.ask("What did I spend at Swiggy?")
         self.assertIn("You spent ₹470.00 at Swiggy", swiggy["answer"])  # every record: 320 + 150
         self.assertEqual(swiggy["sources"][0]["data"]["merchant"], "Swiggy")
+
+    def test_emis_left_come_from_each_reviewed_loan_with_no_model(self):
+        # Audit V10: the phone asks in the general scope, where the model had no loan records and said they were unavailable.
+        loan = Loan.objects.get(user=self.user, lender="Synthetic Bank")
+        Loan.objects.create(user=self.user, lender="Unreviewed Bank", principal=Decimal("5000"), interest_rate=9, emi=Decimal("500"),
+                            currency="INR", start_date=self.today, verification_status="needs_review")
+        Loan.objects.create(user=self.other, lender="Someone Else's Bank", principal=Decimal("5000"), interest_rate=9,
+                            emi=Decimal("500"), currency="INR", start_date=self.today)
+        for question in ("How many EMIs are left on my loan?", "How many months are left on my loan, and what is the EMI?"):
+            result = self.ask(question)
+            self.assertEqual(result["grounding"], "instant_emis_left", question)
+            self.assertIn(f"Other loan from Synthetic Bank: {loan.months_remaining} of 12 EMIs left, ₹4,321.00 a month [loans].",
+                          result["answer"])
+            self.assertIn("1 loan is waiting for your review on Loans and not counted.", result["answer"])
+            self.assertNotIn("Unreviewed", result["answer"])
+            self.assertNotIn("Someone Else", result["answer"])
+        Loan.objects.filter(user=self.user).update(verification_status="needs_review")
+        self.assertIn("no active reviewed loan", self.ask("How many EMIs are left?")["answer"])
 
     def test_this_week_counts_monday_to_today_only(self):
         monday = self.today - timedelta(days=self.today.weekday())
