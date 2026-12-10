@@ -40,7 +40,17 @@
   re-checked) and confirms; with none or two accounts nothing is filled in. 95 statement/Spending tests and 6 Chrome
   tests (Spending page, statement upload/review/correction/reimport) PASS with the engine unreachable, as on CI.
 - All 13 audit findings (V1-V13) now have fixes. The audit's 2026-12-09 receipts (about 50 rows checked in the app, 39
-  PASS) were taken on 4b89e52; the rows that failed then have not been re-checked in the app since their fixes.
+  PASS) were taken on 4b89e52.
+- In-app re-check 2026-12-10 of the fixed rows (isolated copy on 127.0.0.1:8765, fresh SQLite, the browser tests'
+  synthetic `acceptance_demo`, engine address pointed at an unused port so no model or GPU was used; expected values
+  worked out separately): V1 PASS (money-out parts 86,000 + 30,000 + 0 + 5,000 + 2,000 = the 1,23,000 total; "Other money
+  out" 7,000 = investments 5,000 + card bills 2,000); V8 PASS (chat net worth 1,60,000 = Home); V7 PASS ("Answered from
+  your records", no "Insufficient evidence"); V9 PASS (groceries in the last 3 months 16,000 = 5,000 + 5,000 + 6,000);
+  V13 PASS (action card, nothing saved before Confirm); V3 PASS (projected end 01 Nov 2027). V10 FOUND A DEFECT in my
+  instant answer: it said "9 of 12 EMIs left" (start date and tenure) and "Personal Loan loan", while Loans shows 11
+  (balance, rate and EMI). Fixed: the answer reads the same rows as the Loans table; now "Personal Loan from Demo
+  Lender: 11 EMIs left" = the page. Not re-checked in the app: V2, V4, V5, V6, V11 (native settings only), V12 (their
+  tests pass). The receipts' "CAN'T HERE" rows (SYNC, RUNTIME, keys, voice) still need real accounts or hardware.
 
 ## Audit step 3 fixes — 2026-12-09 (defects found by the audit session's in-app validation on isolated data)
 

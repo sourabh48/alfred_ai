@@ -129,11 +129,14 @@ class InstantAnswerTests(TestCase):
                             currency="INR", start_date=self.today, verification_status="needs_review")
         Loan.objects.create(user=self.other, lender="Someone Else's Bank", principal=Decimal("5000"), interest_rate=9,
                             emi=Decimal("500"), currency="INR", start_date=self.today)
+        from apps.expenses.services.financial_intelligence import _serialize_loans
+        page = _serialize_loans([loan], self.today)[0]  # the row the Loans table shows (in-app check found 9 vs the page's 11)
         for question in ("How many EMIs are left on my loan?", "How many months are left on my loan, and what is the EMI?"):
             result = self.ask(question)
             self.assertEqual(result["grounding"], "instant_emis_left", question)
-            self.assertIn(f"Other loan from Synthetic Bank: {loan.months_remaining} of 12 EMIs left, ₹4,321.00 a month [loans].",
+            self.assertIn(f"Loan from Synthetic Bank: {page['months_remaining']} EMIs left, ₹4,321.00 a month [loans].",
                           result["answer"])
+            self.assertNotIn("Loan loan", result["answer"])
             self.assertIn("1 loan is waiting for your review on Loans and not counted.", result["answer"])
             self.assertNotIn("Unreviewed", result["answer"])
             self.assertNotIn("Someone Else", result["answer"])

@@ -300,20 +300,23 @@ def _bills(user, today, kind):
 
 def _emis_left(user):
     # The phone always asks in the general scope, where the model has no loan records, so this is answered here.
+    from apps.expenses.services.financial_intelligence import _serialize_loans
     from apps.loans.models import Loan
     loans = [loan for loan in Loan.objects.filter(user=user, is_active=True).order_by("start_date", "id")
              if loan.current_status == "active"]
-    rows = [f"{loan.get_loan_type_display()} loan{' from ' + loan.lender if loan.lender else ''}: "
-            f"{loan.months_remaining} of {loan.tenure_months} EMIs left, {money_text(loan.emi, loan.currency)} a month"
-            for loan in loans if loan.is_confirmed]
+    # The same rows the Loans table reads, so the chat's months left equal the page's (balance, rate and EMI).
+    rows = [f"{'Loan' if row['loan_type'] == 'other' else row['loan_type_label']}"
+            f"{' from ' + row['lender'] if row['lender'] else ''}: {row['months_remaining']} "
+            f"EMIs left, {money_text(row['emi'], row['currency'])} a month"
+            for row in _serialize_loans([loan for loan in loans if loan.is_confirmed], timezone.localdate())]
     source = _source("loans", "/loans/", {"loans": rows})
     waiting = len(loans) - len(rows)
     note = (f" {waiting} loan{'s are' if waiting > 1 else ' is'} waiting for your review on Loans and not counted."
             if waiting else "")
     if not rows:
         return _reply("You have no active reviewed loan, so no EMIs are left [loans]." + note, [source], "emis_left")
-    return _reply("; ".join(rows) + " [loans]. EMIs left are counted from each loan's start date and tenure, not the "
-                  "lender's statement." + note, [source], "emis_left")
+    return _reply("; ".join(rows) + " [loans]. As on Loans: worked out from each balance, rate and EMI; the lender's "
+                  "statement is final." + note, [source], "emis_left")
 
 
 def _goals(user, today):
