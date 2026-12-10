@@ -287,6 +287,38 @@ class LoanLifecycleTests(TestCase):
             ).exists()
         )
 
+    def test_detected_repayments_name_their_loan_and_offer_review_without_counting_review_rows(self):
+        # LOAN-03 in-app check 2026-12-10: review matches were invisible on Loans, and nothing on the page could review them.
+        today = timezone.localdate()
+        loan = Loan.objects.create(user=self.user, loan_type="car", lender="Synthetic Auto", principal=200000, interest_rate=9,
+                                   emi=6000, tenure_months=36, remaining_balance=180000, start_date=today - timedelta(days=90),
+                                   verified_at=timezone.now())
+        rows = [Expense.objects.create(user=self.user, amount=6000, classification="loan", category="loan", direction="debit",
+                                       merchant="Synthetic Auto EMI", description="Synthetic Auto EMI", source="bank_statement",
+                                       transaction_date=today - timedelta(days=days)) for days in (40, 10)]
+        loan_intelligence_service.detect_loan_payments(self.user)
+        review = list(LoanPaymentHistory.objects.filter(loan=loan).order_by("payment_date"))
+        self.assertEqual([item.match_status for item in review], ["review", "review"])  # both predate the confirmed balance
+
+        def listed():
+            portfolio = build_financial_intelligence(self.user)["loan_portfolio"]
+            return portfolio, {item["date"]: item for item in portfolio["detected_repayments"]}
+
+        portfolio, by_date = listed()
+        for item in review:
+            row = by_date[item.payment_date.isoformat()]
+            self.assertEqual((row["linked_loan"], row["match_status"], row["payment_id"]), ("Synthetic Auto", "review", item.id))
+        self.assertEqual(portfolio["payment_component_totals"]["principal_paid"], 0.0)
+
+        review_loan_payment_match(user=self.user, payment_id=review[0].id, decision="accept", reviewer=self.user)
+        review_loan_payment_match(user=self.user, payment_id=review[1].id, decision="reject", reviewer=self.user)
+        _, by_date = listed()
+        accepted, rejected = by_date[rows[0].transaction_date.isoformat()], by_date[rows[1].transaction_date.isoformat()]
+        self.assertEqual((accepted["linked_loan"], accepted["match_status"]), ("Synthetic Auto", "matched"))
+        self.assertEqual((rejected["linked_loan"], rejected["match_status"], rejected["payment_id"]), ("", "", None))
+        loan.refresh_from_db()
+        self.assertEqual(loan.remaining_balance, 180000)  # the accepted payment predates the confirmed balance
+
     def test_a_payment_never_closes_a_nearly_paid_loan_and_its_reversal_restores_the_full_balance(self):
         # Owner 2026-12-09: "Ask me before closing". A balance at or under 100 used to close the loan and zero it.
         loan = Loan.objects.create(

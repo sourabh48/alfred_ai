@@ -51,6 +51,17 @@
   (balance, rate and EMI). Fixed: the answer reads the same rows as the Loans table; now "Personal Loan from Demo
   Lender: 11 EMIs left" = the page. Not re-checked in the app: V2, V4, V5, V6, V11 (native settings only), V12 (their
   tests pass). The receipts' "CAN'T HERE" rows (SYNC, RUNTIME, keys, voice) still need real accounts or hardware.
+- Same isolated copy, loan rows 2026-12-10 (expected values worked out separately with Decimal):
+  - LOAN-07 PASS: a second loan (car, 1,80,000 at 9%, EMI 6,000) → Loans shows 35 and 11 months left, balance
+    2,80,000 and EMI 16,000; Home "What you owe" 2,80,000; chat net worth -20,000 and "You owe 2,80,000" = Home; chat
+    EMIs left lists both loans with the page's 35 and 11.
+  - LOAN-03 FOUND A GAP: uploading a synthetic CSV (car EMI 6,000 + Swiggy 620) and confirming it classed the EMI as a
+    loan payment and Swiggy as food. "Detect from Expenses" matched all four EMIs to the right loan, put them in review
+    (they predate the confirmed balances) and changed no balance (correct). But the Loans page hid review matches and
+    had no way to accept or reject them (the review API had no caller), and its cache key ignored review status.
+    Fixed: Detected repayments now name each payment's loan, show "waiting for your review" with Accept and Reject,
+    and both cache keys (financial revision, loan dashboard revision) count matched and review rows. In the app:
+    Accept and Reject worked and balances stayed 1,00,000 / 1,80,000. LOAN-06 (consolidation) not checked in the app.
 
 ## Audit step 3 fixes — 2026-12-09 (defects found by the audit session's in-app validation on isolated data)
 

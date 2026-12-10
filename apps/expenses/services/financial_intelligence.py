@@ -6,7 +6,7 @@ from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from math import log
 from statistics import mean, pstdev
 
-from django.db.models import Count, Max
+from django.db.models import Count, Max, Q
 from django.utils import timezone
 
 from alfred_ai.services.currency import counts_in_rupees, currency_fingerprint, rupee_amount
@@ -308,6 +308,9 @@ def _financial_revision(user) -> str:
         max_id=Max("id"),
         max_date=Max("payment_date"),
         max_created=Max("created_at"),
+        # Accepting or rejecting a match changes no date or id, only these counts.
+        matched=Count("id", filter=Q(match_status="matched")),
+        review=Count("id", filter=Q(match_status="review")),
     )
     account_meta = BankAccount.objects.filter(user=user).aggregate(count=Count("id"), max_id=Max("id"), max_sync=Max("last_synced_at"))
     investment_meta = Investment.objects.filter(user=user).aggregate(count=Count("id"), max_id=Max("id"))
@@ -327,6 +330,7 @@ def _financial_revision(user) -> str:
             expense_meta["count"], expense_meta["max_id"], expense_meta["max_date"],
             loan_meta["count"], loan_meta["max_id"], loan_meta["max_updated"],
             payment_meta["count"], payment_meta["max_id"], payment_meta["max_date"], payment_meta["max_created"],
+            payment_meta["matched"], payment_meta["review"],
             account_meta["count"], account_meta["max_id"], account_meta["max_sync"],
             investment_meta["count"], investment_meta["max_id"],
             foreclosure_meta["count"], foreclosure_meta["max_id"], foreclosure_meta["max_updated"],
@@ -1091,6 +1095,13 @@ def _build_loan_portfolio(loans: list[Loan], debt_entries: list[Expense], curren
         for item in linked_payment_rows
         if item.get("expense_reference_id")
     }
+    if payment_user and expense_reference_ids:
+        # The list below names each payment's loan, and shows matches waiting for review (kept out of the totals
+        # above) with Accept and Reject; a matched row wins over a review row for the same payment.
+        rows = fetch_payment_history_rows(user=payment_user, expense_reference_ids=expense_reference_ids,
+                                          include_loan_fields=True, include_review=True)
+        for item in sorted(rows, key=lambda row: row.get("match_status") == "matched"):
+            linked_payments[item.get("expense_reference_id")] = item
     home_ownership_positions, home_ownership_summary = _build_home_ownership_positions(loans=loans, payment_rows=payment_rows)
     payment_component_totals = {
         "principal_paid": _money_float(sum((loan_money(item.get("principal_paid") or item.get("principal_component")) for item in linked_payment_rows), Decimal("0"))),
@@ -1108,6 +1119,7 @@ def _build_loan_portfolio(loans: list[Loan], debt_entries: list[Expense], curren
             "category": dict(Expense.CATEGORY_CHOICES).get(item.category, item.category.title()),
             "linked_loan": linked_payments[item.id].get("loan__lender", "") if item.id in linked_payments else "",
             "match_status": linked_payments[item.id].get("match_status", "") if item.id in linked_payments else "",
+            "payment_id": linked_payments[item.id].get("id") if item.id in linked_payments else None,
             "principal_paid": loan_money_float(linked_payments[item.id].get("principal_paid") or linked_payments[item.id].get("principal_component")) if item.id in linked_payments else 0.0,
             "interest_paid": loan_money_float(linked_payments[item.id].get("interest_paid") or linked_payments[item.id].get("interest_component")) if item.id in linked_payments else 0.0,
             "charges_paid": loan_money_float(linked_payments[item.id].get("charges_paid")) if item.id in linked_payments else 0.0,

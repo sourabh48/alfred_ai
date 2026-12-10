@@ -12,7 +12,7 @@ from rest_framework.decorators import api_view, parser_classes, permission_class
 from rest_framework import status
 from django.utils import timezone
 from django.db import transaction
-from django.db.models import Count, Max, Sum
+from django.db.models import Count, Max, Q, Sum
 from datetime import date
 from decimal import Decimal
 
@@ -59,6 +59,9 @@ def _loan_dashboard_revision(user) -> str:
         max_id=Max("id"),
         latest_payment=Max("payment_date"),
         total_amount=Sum("amount"),
+        # Accepting or rejecting a match changes no date, id or amount, only these counts.
+        matched=Count("id", filter=Q(match_status="matched")),
+        review=Count("id", filter=Q(match_status="review")),
     )
     import_meta = LoanImportDocument.objects.filter(user=user).aggregate(
         count=Count("id"),
@@ -108,6 +111,8 @@ def _loan_dashboard_revision(user) -> str:
             payment_meta["count"],
             payment_meta["max_id"],
             payment_meta["latest_payment"],
+            payment_meta["matched"],
+            payment_meta["review"],
             payment_meta["total_amount"],
             import_meta["count"],
             import_meta["max_id"],

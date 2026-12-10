@@ -285,12 +285,34 @@ function renderDetectedRepayments(items) {
                     <div class="fw-semibold">${Alfred.escapeHtml(item.merchant)}</div>
                     <div class="muted small">${Alfred.formatDate(item.date)} | ${Alfred.escapeHtml(item.category)}</div>
                     <div class="muted small">${Alfred.escapeHtml(item.description)}</div>
-                    ${item.linked_loan ? `<div class="muted small">Matched loan: ${Alfred.escapeHtml(item.linked_loan)}${item.match_status ? ` | ${Alfred.escapeHtml(item.match_status)}` : ""}</div>` : ""}
+                    ${item.linked_loan ? `<div class="muted small">Matched loan: ${Alfred.escapeHtml(item.linked_loan)}${item.match_status === "review" ? " | waiting for your review" : item.match_status ? ` | ${Alfred.escapeHtml(item.match_status)}` : ""}</div>` : ""}
+                    ${item.match_status === "review" && item.payment_id ? `
+                        <div class="d-flex flex-wrap gap-2 mt-2">
+                            <button class="btn btn-sm btn-soft-primary" type="button" data-loan-payment-review="accept" data-payment-id="${Number(item.payment_id)}" aria-label="Accept: this ${Alfred.formatCurrency(item.amount)} payment on ${Alfred.formatDate(item.date)} is to ${Alfred.escapeHtml(item.linked_loan)}">Accept</button>
+                            <button class="btn btn-sm btn-outline-secondary" type="button" data-loan-payment-review="reject" data-payment-id="${Number(item.payment_id)}" aria-label="Reject: this ${Alfred.formatCurrency(item.amount)} payment on ${Alfred.formatDate(item.date)} is not to ${Alfred.escapeHtml(item.linked_loan)}">Reject</button>
+                        </div>` : ""}
                 </div>
                 <strong>${Alfred.formatCurrency(item.amount)}</strong>
             </div>
         </div>
     `).join(""));
+    target.querySelectorAll("[data-loan-payment-review]").forEach(button => button.addEventListener("click", () => {
+        target.querySelectorAll("[data-loan-payment-review]").forEach(other => { other.disabled = true; });
+        Alfred.fetchJSON(`/api/loans/payment-history/${button.dataset.paymentId}/review/`, {
+            method: "POST",
+            body: JSON.stringify({ decision: button.dataset.loanPaymentReview }),
+        })
+            .then(() => {
+                showLoanImportStatus(button.dataset.loanPaymentReview === "accept"
+                    ? "Payment accepted. A payment from before the balance you confirmed is kept as a record and does not lower that balance again."
+                    : "Payment rejected. It no longer counts towards this loan.", "success");
+                loadLoanPage();
+            })
+            .catch(error => {
+                showLoanImportStatus(error.message, "danger");
+                target.querySelectorAll("[data-loan-payment-review]").forEach(other => { other.disabled = false; });
+            });
+    }));
 }
 
 function renderLoanImportHistory(items) {
