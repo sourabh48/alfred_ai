@@ -107,8 +107,9 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.browser.set_window_size(1440, 1200)
         directory = self.enterContext(TemporaryDirectory(prefix="alfred-browser-invite-limits-", ignore_cleanup_errors=True))
         # Sibling stores, as in settings.py: the temporary parent is not private, so it cannot itself be a store.
+        # No model engine, as in CI: a test that needs one must fake it, or it fails here too, not only in CI.
         self.enterContext(override_settings(ALFRED_FAMILY_INVITE_THROTTLE_DIR=str(Path(directory) / 'family-invites'),
-            ALFRED_ABUSE_THROTTLE_DIR=str(Path(directory) / 'runtime-limits')))
+            ALFRED_ABUSE_THROTTLE_DIR=str(Path(directory) / 'runtime-limits'), ALFRED_OLLAMA_PORT=9))
         self.browser.get("about:blank")
         cache.clear()
         self.offline = _offline_fixture_patches()
@@ -148,9 +149,17 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.wait.until(lambda driver: self.text("dashboardPeriodNote") and "Loading" not in self.text("dashboardPeriodNote"))
         self.wait.until(lambda driver: self.text("dashboardSummaryCards"))
 
-    def allow_simultaneous_requests(self):
-        # For a test that holds one request open while another completes.
-        self.enterContext(patch.object(type(self), 'request_turn', nullcontext()))
+    def wait_outside_turn(self, event, seconds):
+        # A request held open by a test gives up its turn while it waits, so the page's other requests still run
+        # one at a time: two at once on the shared in-memory SQLite connection fail with "API misuse".
+        turn = type(self).request_turn
+        if not hasattr(turn, 'release'):
+            return event.wait(seconds)
+        turn.release()
+        try:
+            return event.wait(seconds)
+        finally:
+            turn.acquire()
 
     def lose_session(self):
         from django.contrib.sessions.models import Session
@@ -1402,7 +1411,6 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.assertEqual(self.browser.find_element(self.By.ID,'memoryEvaluationQuery').get_property('value'),'')
 
     def test_reviewed_synthetic_model_comparison_verdict_metrics_outage_and_mobile(self):
-        self.allow_simultaneous_requests()
         # This tests rendered synthetic reports; current-source eligibility is tested separately.
         from apps.ml_engine.services.retrieval_holdout import RAW
         self.enterContext(patch('apps.ml_engine.services.retrieval_holdout.cohort',return_value=json.loads(RAW)))
@@ -1464,7 +1472,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         from threading import Event
         started,finish=Event(),Event()
         def delayed_comparison(*args,**kwargs):
-            started.set(); finish.wait(10); return report
+            started.set(); self.wait_outside_turn(finish, 10); return report
         with patch('apps.ml_engine.services.retrieval_quality.compare',side_effect=delayed_comparison):
             self.memory_click('#memoryComparisonForm button')
             self.wait.until(lambda _: started.is_set())
@@ -1531,7 +1539,6 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.capture('memory-evaluation-stale-source-and-retry')
 
     def test_memory_evaluation_pending_pagehide_discards_late_response_and_over_limit_preserves_cases(self):
-        self.allow_simultaneous_requests()
         from apps.ml_engine.services.persistent_memory import MemoryStore
         from apps.ml_engine.services.memory_learning import MemoryLearning
         store,owner,identities=self.memory_evaluation_fixture()
@@ -1540,7 +1547,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         entered=threading.Event(); release=threading.Event(); self.addCleanup(release.set)
         retrieve=MemoryStore.retrieve
         def delayed(instance,user,text,**kwargs):
-            entered.set(); release.wait(10); return retrieve(instance,user,text,**kwargs)
+            entered.set(); self.wait_outside_turn(release, 10); return retrieve(instance,user,text,**kwargs)
         with patch.object(MemoryStore,'retrieve',autospec=True,side_effect=delayed):
             self.memory_click('#memoryEvaluationForm button[type="submit"]')
             self.wait.until(lambda _: entered.is_set())
@@ -4190,7 +4197,6 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.capture('document-field-questions-reviewed-current-values')
 
     def test_financial_document_questions_stale_outage_retry_and_no_history(self):
-        self.allow_simultaneous_requests()
         from selenium.webdriver.support.ui import Select
         from uuid import uuid4
         from apps.ml_engine.services.conversation_history import ConversationHistory
@@ -4251,7 +4257,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         started=threading.Event(); finish=threading.Event(); self.addCleanup(finish.set)
         def delayed_answer(*args,**kwargs):
             started.set()
-            if not finish.wait(10): raise RuntimeError('Synthetic delayed-answer test did not release the model')
+            if not self.wait_outside_turn(finish, 10): raise RuntimeError('Synthetic delayed-answer test did not release the model')
             return 'Synthetic current reviewed-field hypothesis'
         local.reason.side_effect=delayed_answer
         self.memory_click('#intelligenceForm button[type="submit"]')
@@ -4679,7 +4685,6 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.assertEqual(question.get_property('value'),'')
 
     def test_initial_catalog_response_does_not_cancel_independent_private_vault_requests(self):
-        self.allow_simultaneous_requests()
         from threading import Event
         from selenium.webdriver.support.ui import Select
         from django.core.files.uploadedfile import SimpleUploadedFile
@@ -4698,12 +4703,12 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         original_catalog, original_list, original_upload = DocumentRecordPageAPI.get, DocumentCorpusAPI.get, DocumentCorpusUploadAPI.post
         def catalog_response(view, *args, **kwargs):
             response = original_catalog(view,*args,**kwargs)
-            catalog_ready.set(); release_catalog.wait(20)
+            catalog_ready.set(); self.wait_outside_turn(release_catalog, 20)
             return response
         def vault_response(original):
             def delayed(view, *args, **kwargs):
                 response = original(view,*args,**kwargs)
-                vault_ready.set(); release_vault.wait(20)
+                vault_ready.set(); self.wait_outside_turn(release_vault, 20)
                 return response
             return delayed
         self.enterContext(patch.object(DocumentRecordPageAPI,'get',catalog_response))
