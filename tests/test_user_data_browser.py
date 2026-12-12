@@ -1834,6 +1834,33 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         nearly.refresh_from_db()
         self.assertEqual(nearly.current_status, 'active')
 
+    def test_loan_payment_review_sends_one_decision_per_click(self):
+        # LOAN-03 in-app check 2026-12-12: after one decision the list reloads, and every reload added another click
+        # listener to the rows that did not change, so the next click sent its decision two or three times.
+        from apps.loans.models import Loan, LoanPaymentHistory
+        owner = self.scenario['user']
+        balance = Loan.objects.get(user=owner).remaining_balance
+        cache.clear()
+        self.login(); self.browser.get(self.live_server_url + '/loans/')
+        self.wait.until(lambda _: 'Demo Lender EMI' in self.text('loanDetectedRepayments'))
+        self.memory_click('#loanDetectBtn')
+        self.wait.until(lambda _: len(self.browser.find_elements(self.By.CSS_SELECTOR, '[data-loan-payment-review="accept"]')) >= 2)
+        self.browser.execute_script("""window.reviewPosts = 0; const send = window.fetch;
+            window.fetch = (url, options) => { if (String(url).includes('/review/')) window.reviewPosts++; return send(url, options); };""")
+        for decision, done in (('accept', 'Payment accepted'), ('reject', 'Payment rejected')):
+            for _ in range(2):  # the page reloads the list again (a refresh, another edit) before the next click
+                self.browser.execute_async_script('const done = arguments[0]; Promise.resolve(loadLoanPage()).then(() => setTimeout(done, 300));')
+                self.settle_page()
+            before = self.browser.execute_script('return window.reviewPosts')
+            self.memory_click(f'[data-loan-payment-review="{decision}"]')
+            self.wait.until(lambda _: done in self.text('loanImportStatus'))
+            self.settle_page()
+            self.assertEqual(self.browser.execute_script('return window.reviewPosts') - before, 1, decision)
+            self.assertIn(done, self.text('loanImportStatus'))
+        statuses = sorted(LoanPaymentHistory.objects.filter(loan__user=owner).values_list('match_status', flat=True))
+        self.assertIn('matched', statuses); self.assertIn('rejected', statuses)
+        self.assertEqual(Loan.objects.get(user=owner).remaining_balance, balance)
+
     def test_currency_toggle_leads_with_the_home_currency_and_back(self):
         # FIN-15 owner request 2026-11-20: a toggle between the recorded currency and the home currency.
         from django.utils import timezone

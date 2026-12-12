@@ -296,7 +296,13 @@ function renderDetectedRepayments(items) {
             </div>
         </div>
     `).join(""));
-    target.querySelectorAll("[data-loan-payment-review]").forEach(button => button.addEventListener("click", () => {
+    // One listener on the list: setHTML keeps unchanged rows, so a listener per button was added again on every reload
+    // and one click sent the decision two or three times (in-app check 2026-12-12).
+    if (target.dataset.reviewBound) return;
+    target.dataset.reviewBound = "1";
+    target.addEventListener("click", event => {
+        const button = event.target.closest("[data-loan-payment-review]");
+        if (!button || button.disabled) return;
         target.querySelectorAll("[data-loan-payment-review]").forEach(other => { other.disabled = true; });
         Alfred.fetchJSON(`/api/loans/payment-history/${button.dataset.paymentId}/review/`, {
             method: "POST",
@@ -312,7 +318,7 @@ function renderDetectedRepayments(items) {
                 showLoanImportStatus(error.message, "danger");
                 target.querySelectorAll("[data-loan-payment-review]").forEach(other => { other.disabled = false; });
             });
-    }));
+    });
 }
 
 function renderLoanImportHistory(items) {

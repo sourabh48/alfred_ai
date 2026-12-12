@@ -103,6 +103,7 @@
                       "tests.test_travel_planner_browser.TravelPlannerBrowserTests.test_staff_provider_configuration_panel":  11.672,
                       "tests.test_travel_planner_browser.TravelPlannerBrowserTests.test_world_dataset_counts_places_flags_trips_and_suggests_names_offline":  2.813,
                       "tests.test_user_data_browser.UserDataBrowserTests.test_a_nearly_paid_loan_says_so_and_stays_open":  9.768,
+                      "tests.test_user_data_browser.UserDataBrowserTests.test_loan_payment_review_sends_one_decision_per_click":  12.755,
                       "tests.test_user_data_browser.UserDataBrowserTests.test_assistant_responsive_keyboard_retry_and_new_conversation":  17.343,
                       "tests.test_user_data_browser.UserDataBrowserTests.test_bank_grounding_outage_and_source_revocation_preserve_draft":  6.985,
                       "tests.test_user_data_browser.UserDataBrowserTests.test_bank_grounding_review_to_answer_correction_and_private_citation":  10.469,
