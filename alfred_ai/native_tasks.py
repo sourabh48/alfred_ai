@@ -67,8 +67,10 @@ def native_ollama_keeper():
     if state == "started":
         logger.warning("Local Ollama was not answering; started it again.")
     elif state == "running":
-        from alfred_ai.services.ollama_keeper import smart_warm
+        from alfred_ai.services.ollama_keeper import brain_training_running, free_card_for_training, smart_warm
         try:
+            if brain_training_running():
+                return state, free_card_for_training()  # no warming while the nightly training uses the card
             reader, warmed = warm_reading_model(), smart_warm()
             if warmed:
                 logger.info("Chat model warmed: %s", warmed)  # SPEED2-007: shows the wake and start-hour warms live

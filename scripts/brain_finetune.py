@@ -27,6 +27,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
+import time
 import urllib.request
 
 TORCH = "torch==2.15.0"  # CPU build, from download.pytorch.org/whl/cpu
@@ -38,6 +39,42 @@ PACKAGES = ("transformers==5.23.0", "peft==0.22.0", "accelerate==1.16.0", "safet
 MODEL_NAME = "alfred-brain"
 EPOCHS = 2
 MAX_TOKENS = 2048  # the travel reader's instructions and schema alone are about 900 tokens
+IDLE_AFTER_MS = 2 * 60 * 1000  # no keyboard or mouse for 2 minutes: the PC is free (owner 2026-12-10)
+REST = {"idle": 0.0, "active": 0.5, "fullscreen": 2.0}  # rest after each step, as a multiple of the step's own time
+
+
+def pc_use(idle_ms, fullscreen):
+    """How the owner is using the PC: a full-screen app in front (a game or a video) wins over recent input."""
+    if fullscreen:
+        return "fullscreen"
+    return "idle" if idle_ms >= IDLE_AFTER_MS else "active"
+
+
+def read_pc_use():  # pragma: no cover - reads the live Windows desktop
+    """Windows only: ms since the last keyboard or mouse input, and whether the window in front covers its monitor."""
+    if sys.platform != "win32":
+        return "idle"
+    import ctypes
+    from ctypes import wintypes
+    user32 = ctypes.windll.user32
+
+    class LastInput(ctypes.Structure):
+        _fields_ = [("cbSize", wintypes.UINT), ("dwTime", wintypes.DWORD)]
+
+    class MonitorInfo(ctypes.Structure):
+        _fields_ = [("cbSize", wintypes.DWORD), ("rcMonitor", wintypes.RECT), ("rcWork", wintypes.RECT), ("dwFlags", wintypes.DWORD)]
+
+    last = LastInput(ctypes.sizeof(LastInput))
+    idle_ms = (ctypes.windll.kernel32.GetTickCount() - last.dwTime) & 0xFFFFFFFF if user32.GetLastInputInfo(ctypes.byref(last)) else 0
+    fullscreen, window = False, user32.GetForegroundWindow()
+    name = ctypes.create_unicode_buffer(64)
+    if window and user32.GetClassNameW(window, name, 64) and name.value not in ("Progman", "WorkerW", "Shell_TrayWnd"):
+        rect, info = wintypes.RECT(), MonitorInfo(ctypes.sizeof(MonitorInfo))
+        monitor = user32.MonitorFromWindow(window, 2)  # MONITOR_DEFAULTTONEAREST
+        if user32.GetWindowRect(window, ctypes.byref(rect)) and user32.GetMonitorInfoW(monitor, ctypes.byref(info)):
+            m = info.rcMonitor
+            fullscreen = rect.left <= m.left and rect.top <= m.top and rect.right >= m.right and rect.bottom >= m.bottom
+    return pc_use(idle_ms, fullscreen)
 
 
 def write_status(path, **values):
@@ -54,14 +91,24 @@ def train(chats, base, out_dir, *, epochs=EPOCHS):  # pragma: no cover - needs t
     # room beside Ollama's model in 12 GB; the LoRA weights stay full precision. The CPU build keeps full precision.
     device = "cuda" if torch.cuda.is_available() else "cpu"
     tokenizer = AutoTokenizer.from_pretrained(base, local_files_only=True)
+    if device == "cuda":
+        # On Windows every card allocation is also charged to system memory: uncapped training filled the 12 GB card
+        # and the commit limit (42.4/43.1 GB beside a game) and crashed the PC (2026-12-10). Capped at 45% with
+        # gradient checkpointing it peaked at 5 GB and ran beside a game.
+        torch.cuda.set_per_process_memory_fraction(0.45)
     model = AutoModelForCausalLM.from_pretrained(base, local_files_only=True, torch_dtype=torch.float16 if device == "cuda" else torch.float32).to(device)
+    if device == "cuda":
+        model.config.use_cache = False
+        model.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
+        model.enable_input_require_grads()
     model = get_peft_model(model, LoraConfig(r=8, lora_alpha=16, lora_dropout=0.05, task_type="CAUSAL_LM",
                                              target_modules=["q_proj", "k_proj", "v_proj", "o_proj"]))
     optimizer = torch.optim.AdamW([p for p in model.parameters() if p.requires_grad], lr=2e-4)
     model.train()
-    losses = []
+    losses, use, steps = [], read_pc_use(), 0
     for _ in range(epochs):
         for chat in chats:
+            started = time.monotonic()
             text = tokenizer.apply_chat_template(chat["messages"], tokenize=False)
             asked = tokenizer.apply_chat_template(chat["messages"][:-1], tokenize=False, add_generation_prompt=True)
             batch = tokenizer(text, return_tensors="pt", truncation=True, max_length=MAX_TOKENS).to(device)
@@ -69,15 +116,27 @@ def train(chats, base, out_dir, *, epochs=EPOCHS):  # pragma: no cover - needs t
             if start >= labels.shape[1] - 1:
                 continue  # no answer left after truncation
             labels[:, :start] = -100  # learn the answer only, not the instructions it was given
-            loss = model(**batch, labels=labels).loss
-            loss.backward()
-            optimizer.step()
+            try:
+                keep = labels.shape[1] - start + 1  # score the answer only: the prompt's whole-vocabulary scores overflowed the cap
+                loss = model(**batch, labels=labels[:, -keep:], logits_to_keep=keep).loss
+                loss.backward()
+                optimizer.step()
+            except torch.OutOfMemoryError:  # one example too long for the cap: skip it, never fill the card
+                optimizer.zero_grad()
+                torch.cuda.empty_cache()
+                continue
             optimizer.zero_grad()
             losses.append(float(loss))
-    merged = model.merge_and_unload().to("cpu", torch.float16)  # half the size on disk; Ollama keeps f16
+            steps += 1
+            if steps % 20 == 0:
+                use = read_pc_use()  # full speed when the PC is free, a share of the card while the owner uses it
+            time.sleep(REST[use] * (time.monotonic() - started))
     del optimizer
+    # Merge on the processor: copying the merged model off the card hit "unspecified launch failure" (2026-12-09).
+    model = model.to("cpu", torch.float32)
     if device == "cuda":
         torch.cuda.empty_cache()  # frees the card for Ollama's scoring
+    merged = model.merge_and_unload().to(torch.float16)  # half the size on disk; Ollama keeps f16
     merged.save_pretrained(out_dir, safe_serialization=True)
     tokenizer.save_pretrained(out_dir)
     return round(sum(losses[-len(chats):]) / max(1, len(chats)), 4)

@@ -2,6 +2,8 @@
 
 The engine is the official standalone Ollama engine kept with ALFRED (owner 2026-12-03: no separate Ollama app). It
 listens on this PC only and reads the models already downloaded."""
+from datetime import datetime
+import json
 import os
 import socket
 import subprocess
@@ -36,6 +38,40 @@ def ensure_running():
     return "started"
 
 
+TRAINING_STALE = 12 * 3600  # a crash or restart mid-run leaves "training" behind; a nightly run takes far less
+
+
+def _training_status():
+    try:
+        return json.loads((Path(settings.ALFRED_MEMORY_DIR).parent / "brain-training" / "status.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def _busy(last, states=("training", "scoring")):
+    """The status file says a run is in progress, and is recent enough to be true."""
+    try:
+        at = datetime.fromisoformat(last["at"]).timestamp()
+    except (KeyError, TypeError, ValueError):
+        return False
+    return last.get("state") in states and time.time() - at < TRAINING_STALE
+
+
+def brain_training_running():
+    return _busy(_training_status(), ("training",))
+
+
+def free_card_for_training():
+    """Nightly training owns the card: the always-warm chat model beside it filled the 12 GB card (11.7 GB, 2026-12-10).
+    A chat during training still loads the model; the next keeper run unloads it again."""
+    from apps.ml_engine.services.local_embeddings import OllamaEmbeddings
+    client, deadline = OllamaEmbeddings(), time.monotonic() + 90
+    loaded = sorted(_loaded(client, deadline))
+    for model in loaded:
+        _unload(client, model, deadline)
+    return "freed" if loaded else "free"
+
+
 def start_brain_finetune():
     """Export the owner's brain examples and start scripts/brain_finetune.py at low priority in its own Python."""
     import json
@@ -66,7 +102,7 @@ def start_brain_finetune():
         last = {}
     if len(chats) < settings.ALFRED_BRAIN_FINETUNE_MIN_EXAMPLES:
         return "too_few_examples"
-    if last.get("state") in ("training", "scoring") or (last.get("state") == "ready" and last.get("examples") == len(chats)):
+    if _busy(last) or (last.get("state") == "ready" and last.get("examples") == len(chats)):
         return "nothing_new"
     exported = work / "chats.jsonl"  # deleted by the script when it ends; the vault keeps the encrypted copy
     exported.write_text("".join(json.dumps(chat, ensure_ascii=False) + "\n" for chat in chats), encoding="utf-8")

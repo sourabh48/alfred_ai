@@ -187,3 +187,37 @@ class SameOptionsTests(SimpleTestCase):
         generates = [body["model"] for path, body in calls if path == "/api/generate"]
         self.assertEqual(generates, ["alfred-brain:latest", "qwen3.5:9b"])  # unloaded before the chat model loads
         self.assertEqual(self.unloads(calls), ["alfred-brain:latest"])
+
+
+class TrainingOwnsTheCardTests(SimpleTestCase):
+    def setUp(self):
+        self.root = Path(self.enterContext(TemporaryDirectory(prefix="alfred-keeper-training-synthetic-")))
+        self.enterContext(override_settings(ALFRED_MEMORY_DIR=str(self.root / "artifacts" / "private-memory-v2")))
+        (self.root / "artifacts" / "brain-training").mkdir(parents=True)
+
+    def status(self, state, hours_ago=0):
+        from datetime import datetime, timedelta, timezone
+        at = (datetime.now(timezone.utc) - timedelta(hours=hours_ago)).isoformat()
+        (self.root / "artifacts" / "brain-training" / "status.json").write_text(f'{{"state": "{state}", "at": "{at}"}}')
+
+    def test_training_unloads_the_models_and_skips_warming(self):
+        from alfred_ai import native_tasks
+        self.status("training")
+        calls = []
+        def answer(method, path, body=None, **_):
+            calls.append((path, body))
+            return {"models": [{"name": "qwen3.5:9b"}]} if path == "/api/ps" else {}
+        with patch.object(ollama_keeper, "ensure_running", return_value="running"), \
+             patch("apps.ml_engine.services.local_embeddings.OllamaEmbeddings._request", side_effect=answer), \
+             patch.object(ollama_keeper, "warm_reading_model") as warm, patch.object(ollama_keeper, "smart_warm") as smart:
+            self.assertEqual(native_tasks.native_ollama_keeper.call_local(), ("running", "freed"))
+        warm.assert_not_called(); smart.assert_not_called()
+        self.assertEqual([body["model"] for path, body in calls if path == "/api/generate" and body["keep_alive"] == 0], ["qwen3.5:9b"])
+
+    def test_a_run_left_behind_by_a_crash_does_not_block_the_next_night(self):
+        self.status("training", hours_ago=ollama_keeper.TRAINING_STALE / 3600 + 1)
+        self.assertFalse(ollama_keeper.brain_training_running())
+        self.assertFalse(ollama_keeper._busy(ollama_keeper._training_status()))
+        self.status("scoring")
+        self.assertTrue(ollama_keeper._busy(ollama_keeper._training_status()))
+        self.assertFalse(ollama_keeper.brain_training_running())  # scoring uses the engine itself: warming may go on
