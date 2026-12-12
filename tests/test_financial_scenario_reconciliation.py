@@ -170,3 +170,25 @@ class GoldenRentFixtureTests(TestCase):
         snapshot = {"financial_baseline": base, "loans": {}}
         self.assertIn("Excellent debt management", brain._calculate_financial_health_score(snapshot)["contributing_factors"])
         self.assertNotIn("High Debt Burden", [item["action"] for item in brain._generate_priority_actions(snapshot)])
+
+    def test_home_chat_loans_baseline_and_budget_show_the_same_figures(self):
+        """One synthetic owner: net worth, debt, EMI total, DTI and this month's spend agree on every page (audit 2026-12-09)."""
+        from apps.budgets.services.budget_intelligence import plan_spend_by_category
+        from apps.ml_engine.services.instant_answers import instant_answer
+        from alfred_ai.services.currency import money_text
+        BankAccount.objects.filter(user=self.user).update(current_balance="250000.00")  # net worth 250,000 - 500,000
+        base = resolve_canonical_financial_baseline(self.user, fresh=True)
+        self.assertEqual((base["net_worth"], base["total_liabilities"], base["recurring_emi_burden"], base["loan_dti"],
+                          base["current_month_variable_spend"]), (-250000.0, 500000.0, 15000.0, 15.0, 30000.0))
+        home = self.client.get("/api/expenses/dashboard/").json()
+        self.assertEqual((home["balance_sheet"]["net_worth"], home["balance_sheet"]["total_liabilities"], home["baseline"]["net_worth"],
+                          home["loan_portfolio"]["manual_total_outstanding"], home["loan_portfolio"]["manual_total_emi"], home["baseline"]["loan_dti"]),
+                         (-250000.0, 500000.0, -250000.0, 500000.0, 15000.0, 15.0))
+        loans = self.client.get("/api/loans/metrics/").json()
+        self.assertEqual((loans["monthly_emi_burden"], loans["debt_to_income_ratio"]), (15000.0, 15.0))
+        today = timezone.localdate()
+        self.assertEqual(sum(plan_spend_by_category(self.user, "INR", today.replace(day=1), today).values()), Decimal("30000.00"))
+        for question, figure in (("what is my net worth", "-250000"), ("how much do i owe", "500000"), ("what are my emis", "15000"),
+                                 ("how much did i spend this month", "30000")):
+            with self.subTest(question):
+                self.assertIn(money_text(Decimal(figure), "INR"), instant_answer(self.user, question, today)["answer"])

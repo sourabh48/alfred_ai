@@ -2,11 +2,13 @@ from __future__ import annotations
 
 from collections import Counter
 from datetime import timedelta
+from decimal import Decimal
 from statistics import mean
 
 from django.utils import timezone
 
 from apps.expenses.models import Expense
+from apps.expenses.money import money_float
 from apps.expenses.services.cashflow_treatment import classify_cashflow
 from apps.expenses.services.financial_intelligence import (
     DISCRETIONARY_CATEGORIES,
@@ -324,9 +326,10 @@ def _build_derived_pressure_series(user, *, windows: int = STRESS_WINDOWS) -> li
             )
             continue
 
-        outflow_total = sum(float(item.amount or 0) for item in window_items)
-        loan_total = sum(float(item.amount or 0) for item in window_items if classify_cashflow(item).bucket == "loan")
-        discretionary_total = sum(float(item.amount or 0) for item in window_items if item.category in DISCRETIONARY_CATEGORIES)
+        # Exact paise sums; one rounding at the API edge (FIN money sweep 2026-12-12).
+        outflow_total = money_float(sum((item.amount or Decimal(0) for item in window_items), Decimal(0)))
+        loan_total = sum((item.amount or Decimal(0) for item in window_items if classify_cashflow(item).bucket == "loan"), Decimal(0))
+        discretionary_total = sum((item.amount or Decimal(0) for item in window_items if item.category in DISCRETIONARY_CATEGORIES), Decimal(0))
         emotional_count = sum(1 for item in window_items if item.is_emotional)
         merchant_counter = Counter(
             (item.merchant or item.category or "Unspecified").strip()
