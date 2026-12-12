@@ -109,14 +109,15 @@ def start_brain_finetune():
     scoring = work / "held_back.json"  # deleted with the examples; the new model must match the current one on these
     scoring.write_text(json.dumps({"current_model": settings.ALFRED_TRAVEL_READING_MODEL, "format": SCHEMA,
                                    "items": held_back(user)}, ensure_ascii=False), encoding="utf-8")
-    ollama = Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "Ollama" / "ollama.exe"
+    ollama = Path(settings.ALFRED_OLLAMA_ENGINE)  # ALFRED's own engine, never the separate Ollama app
     flags = (subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.BELOW_NORMAL_PRIORITY_CLASS
              if os.name == "nt" else 0)
     subprocess.Popen([python, str(Path(getattr(settings, "ASSET_DIR", settings.BASE_DIR)) / "scripts" / "brain_finetune.py"), "--chats", str(exported),
                       "--base", str(base), "--out", str(work.parent / "brain-model"), "--status", str(status),
                       "--ollama", str(ollama) if ollama.is_file() else "ollama", "--converter", str(converter),
                       "--held-back", str(scoring), "--ollama-url", f"http://{settings.ALFRED_OLLAMA_HOST}:{settings.ALFRED_OLLAMA_PORT}"],
-                     cwd=work, creationflags=flags, close_fds=True)
+                     cwd=work, creationflags=flags, close_fds=True,
+                     env={**os.environ, "OLLAMA_HOST": f"{settings.ALFRED_OLLAMA_HOST}:{settings.ALFRED_OLLAMA_PORT}"})  # `ollama create` talks to this engine
     return "started"
 
 

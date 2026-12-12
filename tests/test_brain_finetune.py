@@ -45,6 +45,9 @@ class StartTests(TestCase):
                 self.assertEqual(command[:2], [sys.executable, str(Path(getattr(settings, "ASSET_DIR", settings.BASE_DIR)) / "scripts" / "brain_finetune.py")])
                 self.assertEqual(command[command.index("--base") + 1], str(self.root / "base"))
                 self.assertEqual(command[command.index("--converter") + 1], str(self.root / "convert_hf_to_gguf.py"))
+                engine = Path(settings.ALFRED_OLLAMA_ENGINE)  # ALFRED's engine (on its port), never the separate Ollama app
+                self.assertEqual(command[command.index("--ollama") + 1], str(engine) if engine.is_file() else "ollama")
+                self.assertEqual(start.call_args.kwargs["env"]["OLLAMA_HOST"], f"{settings.ALFRED_OLLAMA_HOST}:{settings.ALFRED_OLLAMA_PORT}")
                 scoring = json.loads(Path(command[command.index("--held-back") + 1]).read_text(encoding="utf-8"))
                 self.assertEqual((scoring["current_model"], scoring["items"]), (settings.ALFRED_TRAVEL_READING_MODEL, []))
                 self.assertEqual(scoring["format"]["type"], "object")
