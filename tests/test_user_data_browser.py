@@ -3257,6 +3257,10 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         history, local = self.private_history_fixture(); owner = self.scenario['user']
         local.reason.return_value = 'Synthetic hypothesis about fictional glass foxes.'
         self.enable_private_history_ui()
+        # An answer from the records is never saved as a turn, so it leaves no empty conversation behind (in-app check 2026-12-12).
+        self.ask_history_question("What's my bank balance?")
+        self.wait.until(lambda _: 'not added to the conversation' in self.text('intelligenceFeedback'))
+        self.wait.until(lambda _: history.list(owner) == [])
         self.ask_history_question('Suggest a fictional hobby')
         self.wait.until(lambda _: 'Saved locally' in self.text('conversationHistoryCurrent'))
         saved = history.list(owner)[0]

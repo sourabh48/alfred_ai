@@ -845,6 +845,8 @@ document.addEventListener("DOMContentLoaded", () => {
             if (result.conversation_context_turns) feedback.textContent += ` Used ${result.conversation_context_turns} recent local turn(s) as unverified follow-up context.`;
             if (result.narrative_withheld) feedback.textContent = `Unsupported model figures were withheld. Only source-card amounts are shown. ${result.retrieval_error?.detail || ''}`;
             if (result.provider === "local_evidence") {
+                // Record answers are never saved as turns, so a conversation made just for this question would sit in history empty (in-app check 2026-12-12).
+                if (conversation?.revision === 0 && result.conversation) { const empty = conversation; conversation = null; await Alfred.fetchJSON(`/api/ai/conversations/${empty.id}/`, {method:"DELETE"}).catch(() => {}); }
                 if (result.grounding === "recorded_career_progress") {
                     feedback.textContent = 'Recorded Career progress ready. Review the source records; no model or saved conversation turn was used.';
                     setLocalStatus('Career records ready', 'ready');
