@@ -104,7 +104,12 @@ jobs:
           python scripts/release_gate.py preflight --release-id "ci-$env:GITHUB_RUN_ID" --candidate $env:GITHUB_SHA --baseline $baseline --reviewed-source 851b2f107a6f455ae02730333fa9b8ba150b281d --output artifacts/release-ci
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python scripts/release_gate.py validate --output artifacts/release-ci --profile backend --shard-index ${{ matrix.part }} --shard-count 4
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if ($LASTEXITCODE -ne 0) {
+            # The suite output goes only to the uploaded log; print the failures here so the job log names them.
+            $code = $LASTEXITCODE
+            Select-String -Path artifacts/release-ci/*.log -Pattern '^(FAIL|ERROR):' -Context 0,30 | Out-String -Width 400 | Write-Host
+            exit $code
+          }
       - name: Native HTTP, recovery, backup, concurrency and accessibility
         if: matrix.part == 'native'
         run: python scripts/verify_native_runtime.py --browser --extended
