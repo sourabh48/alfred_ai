@@ -957,6 +957,14 @@ class DocumentReviewBrowserTests(StaticLiveServerTestCase):
         self.assertEqual(profile.make, "Honda")
         self.assertEqual(profile.model_name, "Dio")
         self.assertEqual(profile.vehicle_type, "scooter")
+        # The message reports what the catalog check found, never "verified" for a custom vehicle (in-app check 2026-12-12).
+        self.wait.until(lambda driver: "Vehicle profile saved" in driver.find_element(self.By.ID, "bikeProfileFeedback").text)
+        feedback = self.selenium.find_element(self.By.ID, "bikeProfileFeedback").text
+        if profile.verification_status == "custom":
+            self.assertIn("no catalog match, so it stays unverified", feedback)
+        else:
+            self.assertIn(profile.get_verification_status_display(), feedback)
+        self.assertNotIn("verified against", feedback)
 
     def _replace_field(self, element_id, value):
         element = self.wait.until(self.EC.presence_of_element_located((self.By.ID, element_id)))

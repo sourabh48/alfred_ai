@@ -1211,15 +1211,12 @@ function submitBikeProfile(event) {
     const url = isEditing ? `/api/mobility/bikes/${bikeState.editingProfileId}/` : "/api/mobility/bikes/";
     const method = isEditing ? "PATCH" : "POST";
     Alfred.fetchJSON(url, { method, body: JSON.stringify(payload) })
-        .then(() => {
+        .then(profile => {
             resetBikeProfileForm();
-            showBikeServiceFeedback(
-                "bikeProfileFeedback",
-                isEditing
-                    ? "Vehicle profile updated and re-verified against the active catalog rules."
-                    : "Vehicle profile saved and verified against the internal catalog.",
-                "success"
-            );
+            // Say what the catalog check found: a custom vehicle was reported as "verified" (in-app check 2026-12-12).
+            const found = profile?.verification_status === "custom" || !profile?.verification_status_label
+                ? "no catalog match, so it stays unverified" : `catalog check: ${profile.verification_status_label}`;
+            showBikeServiceFeedback("bikeProfileFeedback", `Vehicle profile ${isEditing ? "updated" : "saved"}; ${found}.`, "success");
             loadBikeServiceDashboard();
         })
         .catch(error => showBikeServiceFeedback("bikeProfileFeedback", error.message, "danger"));
