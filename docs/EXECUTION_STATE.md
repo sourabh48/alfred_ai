@@ -1,5 +1,33 @@
 # ALFRED execution state
 
+## Score sprint 2026-12-12 — acceptance, money, CI stability (owner: "complete all task", relayed "improve the score in dev")
+
+- Acceptance (owner decision 2026-12-09, Claude validates on isolated synthetic data): 26 COMPLETE_VERIFIED rows now
+  ACCEPTED with per-row evidence in PROJECT_STATUS (FIN-01/02/03/06/08/09/10/11/12/14/15, LOAN-01/02/04/06/07,
+  INV-01/04/06/08, DOC-03/05/09, AI-09/11/13). Rows marked "Acceptance: PENDING" 81 → 55; accepted 9 → 35 of 115.
+  Counts unchanged: 115/143 COMPLETE_VERIFIED, extensions 0/13, assistant 20/51.
+- Receipts: backend tests for all 81 pending rows (74 modules) 1017 PASS, 28 skips = Chrome-flag tests, at `b463852`;
+  those 28 plus the rows' 4 named Chrome tests: 31/32 PASS at `a272a8b`, the 32nd a stale-element race fixed in the
+  test's wait (`travel` module then 18/18). In-app walk-through on a runserver copy (port 8765, fresh synthetic DB).
+- Defects found in the app and fixed: chat left an empty "may already be saved" card when the model was down before
+  any text (`d6eb10b`); loan PDF lender on a "Lender:" line read as Unknown (`a272a8b`).
+- Still PENDING with reason recorded: LOAN-03 (payment-to-loan review not run), DOC-01 (OCR path), DOC-04 (retry),
+  AI-10 (reopen). Not attempted: AI-01..08/17/18 and OPENAI-02/06 (need the model engine, busy with Sunday's training,
+  or the owner's Gemini key), SYNC-*, TRAVEL-*, CAREER-01/07, FAMILY-*, BIKE-06, RUNTIME-* (native launcher or real
+  provider/second device).
+- Money: Spending's behaviour windows now Decimal (`b463852`); no other float sum of money is shown outside Loans
+  (the rest round paise inputs back to paise). Cross-page golden test added.
+- CI stability: the flaky model-comparison Chrome test (3 fails in 5) was two requests on the shared in-memory SQLite
+  connection; held requests now hand back their turn while they wait (`3124398`); Chrome tests run with no engine, as
+  CI does. Backend CI job prints its failing tests (`b6ffe5b`).
+- Release checks left (item 5):
+  - Owner by hand: NVDA screen-reader pass and visual contrast sheet (all manual rows PENDING); a second PC or
+    device-loss restore (RUNTIME-08/12, SYNC-09/10 real R2).
+  - Automated already: source rollback, worker-crash and restore drills (M21 rehearsal, `test_release_promotion`,
+    `test_release_recovery`, in CI); installer upgrade and uninstall (`scripts/verify_windows_installer.py`, needs a
+    built installer and no registered install, so not run on this PC or in CI yet).
+- Next: push this branch to master (CI), then the model-dependent AI rows after the training run.
+
 ## Sprint 2026-12-10 — the rest of the audit fixes and a CI fix (branch `work/sprint-2026-12-10`, from master `109fe21`)
 
 - Local commits, not pushed: V5 `0cb1fbd` (a sanction letter written in Rs. with no currency label is a rupee loan;
