@@ -186,6 +186,11 @@ class LoanPDFParser:
             if re.search(pattern, text, re.IGNORECASE):
                 return lender
 
+        # A line the document labels as the lender, e.g. "Lender: Demo Lender" (in-app check 2026-12-12)
+        labelled = re.search(r"^[ \t]*Lender(?:'s)?(?:[ \t]+Name)?[ \t]*[:\-][ \t]*([A-Za-z][A-Za-z0-9&.,'() \t-]{1,79}?)[ \t]*$", text, re.IGNORECASE | re.MULTILINE)
+        if labelled:
+            return labelled.group(1).strip()
+
         # Fallback: a name ending in Bank, Finance or Fincorp, in capitals or title case
         bank_match = re.search(r"([A-Z\s]+(?:BANK|FINANCE|FINCORP))", text) or \
             re.search(r"\b((?:[A-Z][a-z]+\s+){1,3}(?:Bank|Finance|Fincorp))\b", text)

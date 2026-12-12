@@ -61,6 +61,12 @@ class DummyLenderTests(SimpleTestCase):
                 want = {key: Decimal(value) if key in ("principal", "emi", "remaining_balance") else value for key, value in expected.items()}
                 self.assertEqual(got, want)
 
+    def test_a_lender_the_document_names_on_a_labelled_line_is_read(self):
+        parser = LoanPDFParser()
+        self.assertEqual(parser._extract_lender("Loan Statement\nLender: Demo Lender\nEMI Amount: Rs 10,000.00"), "Demo Lender")
+        self.assertEqual(parser._extract_lender("Lender Name - Asha Credit Co.\n"), "Asha Credit Co.")
+        self.assertEqual(parser._extract_lender("Borrower: Asha Demo\nEMI 10,000"), "Unknown Lender")  # nothing guessed
+
     def test_the_rupee_sign_is_read_like_rs(self):
         details = LoanPDFParser()._extract_loan_details("SBI Home Loan\nSanctioned Amount ₹ 40,00,000\nEMI : ₹ 34,713\nOutstanding Balance : ₹ 36,12,340.00")
         self.assertEqual((details["principal"], details["emi"], details["remaining_balance"]), (Decimal("4000000"), Decimal("34713"), Decimal("3612340.00")))
