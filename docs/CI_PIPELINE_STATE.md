@@ -4,7 +4,14 @@
 
 Pushed with the owner's OK ("Yes, push"): master `9e60dce` → `ec6a5ed` (fast-forward, 2 commits: the step-checked Career
 profile Chrome test and the state notes; no migrations, no product code). Local: that test 4 of 4 under CI conditions.
-CI on `ec6a5ed`: CI_PENDING.
+CI on `ec6a5ed`: CI_FAILED, run #314 (48533359826, 24 min 20 s). Chrome shard 0 (95 tests, 1078 s): two Selenium
+timeouts, in `test_family_financial_sharing_requires_owner_opt_in_and_can_be_revoked` (line 7033, net worth 0 after the
+revoke) and `test_travel_estimated_order_preview_requires_confirmation_and_keeps_saved_trip` (line 8050, planner stops);
+the Career test passed. Backend shard 1 failed (`validate` reports only "backend"; the failing test is in the
+native-windows-proof-1 artifact, not read). Local at `ec6a5ed` under CI conditions: both Chrome tests 3 of 3 PASS;
+backend shard 1 (87 files, 917 tests) PASS apart from one test that expects the default model port while the local run
+set it to 9. Three runs failed shard 0 in different tests (#312 Chrome did not start, #313 Career, #314 family and
+travel), none reproduced locally: treated as unexplained CI timing, root cause UNKNOWN; no test loosened.
 
 ## Push of `9e60dce` — 2026-12-10
 
