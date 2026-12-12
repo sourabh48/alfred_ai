@@ -32,7 +32,9 @@ class TravelPlannerBrowserTests(StaticLiveServerTestCase):
         from selenium.webdriver.support.ui import WebDriverWait
         cls.By = By
         cls.browser = browser_support.DocumentReviewBrowserTests._create_driver(webdriver)
-        cls.wait = WebDriverWait(cls.browser, 25)
+        from selenium.common.exceptions import StaleElementReferenceException
+        # A card re-rendered between finding and reading it is looked up again, as in the user-data class.
+        cls.wait = WebDriverWait(cls.browser, 25, ignored_exceptions=(StaleElementReferenceException,))
         cls.pending = 0
         cls.lock = threading.Lock()
         # As in UserDataBrowserTests: a direct run on one shared in-memory SQLite connection takes requests in turn.
