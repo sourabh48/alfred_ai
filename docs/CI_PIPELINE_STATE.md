@@ -1,6 +1,6 @@
 # Development CI and integration pipeline
 
-## Score sprint 2026-12-12 — LOCAL_ACCEPTED, push blocked
+## Push of `d3d3d92` (score sprint) — 2026-12-12, CI_PENDING
 
 Branch `work/sprint-2026-12-10`, 18 commits ahead of master `ec6a5ed` (fast-forward; includes the merged
 `work/finish-2-0-2026-12-04` keeper and nightly-training commits). No migrations; `manage.py check` and
@@ -9,8 +9,8 @@ uses ALFRED's engine, Spending behaviour totals in Decimal, chat outage card, lo
 backend job prints failing tests; held-request Chrome tests keep one request at a time on the shared test database (the
 flaky model-comparison test went from 3 fails in 5 to 13 of 13); travel Chrome waits retry a stale card. Local
 receipts: 378 backend tests for the changed files PASS at the head; acceptance backend 1017 PASS at `b463852`;
-acceptance Chrome 32/32 after the travel wait fix. The push to master was refused by the session's permission check
-on 2026-12-12; it waits for the owner. #314's family/travel Chrome timeouts: root cause still UNKNOWN (untested idea:
+acceptance Chrome 32/32 after the travel wait fix. A first push was refused by the session's permission check; pushed
+with the owner's OK ("Yes, push"): master `ec6a5ed` → `d3d3d92`, fast-forward. CI: run #315 running, result not read yet. #314's family/travel Chrome timeouts: root cause still UNKNOWN (untested idea:
 the family test reads the database while Settings requests run; the test passes 3 of 3 locally).
 
 ## Push of `ec6a5ed` — 2026-12-10
