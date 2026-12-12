@@ -2701,6 +2701,12 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         from apps.ml_engine.services.local_chat_stream import LocalChatStream, GenerationIncomplete
         history, local = self.private_history_fixture(); owner = self.scenario['user']
         self.enable_private_history_ui()
+        from apps.ml_engine.services.local_embeddings import EmbeddingUnavailable
+        local.reason.side_effect = EmbeddingUnavailable('SYNTHETIC engine down')  # the model never runs: nothing can be saved
+        self.ask_history_question('Describe a synthetic fictional hobby')
+        self.wait.until(lambda _: 'Local model is unavailable' in self.text('intelligenceFeedback'))
+        self.assertNotIn('may already be saved', self.text('intelligenceAnswers'))
+        local.reason.side_effect = None
         original = LocalChatStream.offer; lose = {'once':True}
         def lose_final(stream, event):
             if event['type'] == 'final' and lose['once']:
