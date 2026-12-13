@@ -1,3 +1,4 @@
+import os
 from datetime import timedelta
 
 from django.db.models import Count, Max
@@ -29,7 +30,7 @@ from .serializers import CareerJobAnalysisSerializer, CareerOpportunitySerialize
 from .services import build_employment_income_signals, build_projection_simulation, build_salary_projection, job_intelligence, resume_intelligence
 from .services.job_intelligence import ROBOTS_REFUSED_MESSAGE, ROBOTS_UNREADABLE_MESSAGE, JobPostingSnapshot
 from .services import application_kit, application_tracker, evaluation
-from .services.resume_intelligence import ParsedResume, experience_from_cv
+from .services.resume_intelligence import RESUME_FILE_EXTENSIONS, ParsedResume, experience_from_cv
 
 
 def _career_error_response(exc, message, *, field="detail", status_code=status.HTTP_400_BAD_REQUEST):
@@ -403,6 +404,10 @@ class CareerResumeUploadView(APIView):
         resume_file = request.FILES.get("resume")
         if resume_file is None:
             return Response({"detail": "Upload a resume file first."}, status=status.HTTP_400_BAD_REQUEST)
+        # The page's file picker offers only these types; the server enforces them (an .exe was stored as a CV, 2026-12-13).
+        if os.path.splitext(resume_file.name)[1].lower() not in RESUME_FILE_EXTENSIONS:
+            return Response({"detail": "This file type can't be a CV. Upload a PDF, Word, text, Markdown, RTF, HTML, ODT or image file."},
+                            status=status.HTTP_400_BAD_REQUEST)
 
         parsed = resume_intelligence.parse(resume_file, resume_file.name, user=request.user)
         resume_file.seek(0)

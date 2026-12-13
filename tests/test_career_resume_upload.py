@@ -37,6 +37,16 @@ class CareerResumeUploadTests(TestCase):
         self.assertGreaterEqual(payload["parse_confidence"], 0.65)
         self.assertIn("Python", payload["extracted_payload"]["skills"])
 
+    def test_a_file_that_cannot_be_a_cv_is_refused_and_not_stored(self):
+        # In-app check 2026-12-13: an .exe was stored as a CV marked "needs review".
+        for name in ("tool.exe", "macro.xlsm", "noextension"):
+            with self.subTest(name=name):
+                upload = SimpleUploadedFile(name, b"MZ\x90\x00" + b"\x00" * 64, content_type="application/octet-stream")
+                response = self.client.post("/api/career/resumes/upload/", data={"resume": upload})
+                self.assertEqual(response.status_code, 400)
+                self.assertIn("can't be a CV", response.json()["detail"])
+        self.assertFalse(CareerResume.objects.filter(user=self.user).exists())
+
     def test_weak_pdf_resume_is_stored_for_review(self):
         resume = SimpleUploadedFile(
             "resume.pdf",
