@@ -2,8 +2,11 @@
 
 ## Score sprint, day 2 — 2026-12-13 (owner "Yes, keep going"; local commits, not pushed)
 
-- Acceptance: 8 more rows ACCEPTED with per-row evidence (LOAN-03/05, BIKE-06, DOC-01/04/08, AI-01/10). Rows marked
-  "Acceptance: PENDING" 75 → 67, ACCEPTED 34 → 42 (per-row lines in PROJECT_STATUS). 115/143 COMPLETE_VERIFIED unchanged.
+- Acceptance: 12 more rows ACCEPTED with per-row evidence (LOAN-03/05, BIKE-06, DOC-01/04/08, AI-01/10, FAMILY-01/02/04,
+  CAREER-01). Rows marked "Acceptance: PENDING" 75 → 63, ACCEPTED 34 → 46 (per-row lines in PROJECT_STATUS). FAMILY-03
+  stays PENDING (throttling and two accounts racing one code not exercised). 115/143 COMPLETE_VERIFIED unchanged.
+- Family was checked with two synthetic accounts in separate sessions; Career with a text PDF, a scanned PDF (local OCR)
+  and thin TXT CVs.
 - The AI rows were checked against this PC's alfred-4b engine (read-only use of the running engine; synthetic questions,
   isolated app and database). Setting the model to bare `alfred-4b` fails as "unavailable": the engine reports
   `alfred-4b:latest` and the name must match.
@@ -11,13 +14,19 @@
   (`be94570b`); custom vehicle told "verified" (`98382b98`); empty chat left by a record answer (`52cb41cc`) and by a
   failed first question (`cc754f1b`); FORECLOSURE payoff filed as spending (`7dbc2012`); a payoff arriving after the
   closure letter never closed the loan (`38d352da`); retry without its file showed no reason (`fd2c5b74`); numbered
-  tips hidden whole (`cd38adf8`); a chat follow-up searched the web, and an invented repo rate was shown (`d613ee2d`).
-- Receipts: statement and loan backend suites 308 and 251 OK; AI suites 468 OK (15 Chrome-only skips); chat Chrome
+  tips hidden whole (`cd38adf8`); a chat follow-up searched the web, and an invented repo rate was shown (`d613ee2d`);
+  Family showed an account with nothing added as net worth 0.00 (`cd301554`, Chrome test updated in `b56c18ab`); a CV's
+  contact line became the employer (`07679d14`) and OCR text fell through to the college (`34b6cd70`); a CV without
+  years showed "0 years" (`75cf0fdf`).
+- Receipts: Career backend 281 OK; family + baseline backend 64 OK; career Chrome 25 OK; family Chrome 4 OK;
+  statement and loan backend suites 308 and 251 OK; AI suites 468 OK (15 Chrome-only skips); chat Chrome
   tests 33 OK; loan Chrome 15 OK; document Chrome 75 run, 72 OK, 3 timeouts while backend suites shared the PC, 2/2 OK alone.
-- CI #315 on master `d3d3d92` FAILED only in Chrome shard 1 (the rest green); the failing test is not yet read (the
-  pane is signed out of GitHub). Not run locally under shard conditions yet.
-- Still PENDING: AI-02..08/12/14/17/18, DOC-07, SYNC-*, TRAVEL-*, CAREER-*, FAMILY-*, BIKE-03/05, RUNTIME-*, OPENAI-*.
-- Next: find the shard-1 failure, then push with the owner's OK.
+- CI #315 on master `d3d3d92` FAILED only in Chrome shard 1. Reproduced locally in a clean checkout of `d3d3d92` under
+  shard conditions: 94 OK, 1 skipped, and `test_canonical_record_overview_during_real_socket_refusal_and_reopen` failing
+  in both runs. `3124398` moved the Chrome class's engine to port 9 and the test still asserted 11434. Fixed in the test
+  (`03b39eb1`), 2/2 OK. (A clean checkout also needs `artifacts/tools/package/axe.min.js`, which CI downloads.)
+- Still PENDING: AI-02..08/12/14/17/18, DOC-07, SYNC-*, TRAVEL-*, CAREER-07/08, FAMILY-03, BIKE-03/05, RUNTIME-*, OPENAI-*.
+- Next: push the branch to master with the owner's OK, then read CI on the new head.
 
 ## Score sprint 2026-12-12 — acceptance, money, CI stability (owner: "complete all task", relayed "improve the score in dev")
 
