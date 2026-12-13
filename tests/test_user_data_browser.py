@@ -6729,7 +6729,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         local.reason.side_effect = real_reasoner.reason
         refused = self.enterContext(socket.socket()); refused.bind(('127.0.0.1', 0))
         def connection(host, port, **kwargs):
-            self.assertEqual((host, port), ('127.0.0.1', 11434))
+            self.assertEqual((host, port), ('127.0.0.1', settings.ALFRED_OLLAMA_PORT))  # the class moves the engine to port 9, as CI has none
             return HTTPConnection(host, refused.getsockname()[1], **kwargs)
         self.enterContext(patch('apps.ml_engine.services.local_embeddings.HTTPConnection', side_effect=connection))
         self.login(); assistant = self.live_server_url+f'/ai/insights/?scope=financial_records&record_type=investment&record_id={row.pk}'
