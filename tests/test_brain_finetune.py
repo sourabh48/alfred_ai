@@ -45,6 +45,7 @@ class StartTests(TestCase):
                 self.assertEqual(command[:2], [sys.executable, str(Path(getattr(settings, "ASSET_DIR", settings.BASE_DIR)) / "scripts" / "brain_finetune.py")])
                 self.assertEqual(command[command.index("--base") + 1], str(self.root / "base"))
                 self.assertEqual(command[command.index("--converter") + 1], str(self.root / "convert_hf_to_gguf.py"))
+                self.assertEqual(command[command.index("--vram-fraction") + 1], str(settings.ALFRED_BRAIN_VRAM_FRACTION))  # 0.92 for the 4B base
                 engine = Path(settings.ALFRED_OLLAMA_ENGINE)  # ALFRED's engine (on its port), never the separate Ollama app
                 self.assertEqual(command[command.index("--ollama") + 1], str(engine) if engine.is_file() else "ollama")
                 self.assertEqual(start.call_args.kwargs["env"]["OLLAMA_HOST"], f"{settings.ALFRED_OLLAMA_HOST}:{settings.ALFRED_OLLAMA_PORT}")
@@ -71,12 +72,13 @@ class StartTests(TestCase):
         self.assertFalse(chats.exists())
         self.assertEqual(json.loads(status.read_text())["state"], "failed")
         chats.write_text(json.dumps({"messages": []}) + "\n", encoding="utf-8")
-        with patch.object(brain_finetune, "train", return_value=0.5), patch("subprocess.run") as run:
+        with patch.object(brain_finetune, "train", return_value=0.5) as train, patch("subprocess.run") as run:
             run.return_value.returncode, run.return_value.stderr = 0, ""
-            self.assertEqual(brain_finetune.main(arguments), 0)
+            self.assertEqual(brain_finetune.main(arguments + ["--vram-fraction", "0.92"]), 0)
+        self.assertEqual(train.call_args.kwargs["vram_fraction"], 0.92)
         convert, create = (call.args[0] for call in run.call_args_list)
         self.assertEqual(convert[1:3], ["convert_hf_to_gguf.py", str(self.root / "merged")])
-        self.assertEqual(convert[-2:], ["--outfile", str(self.root / "alfred-brain.gguf")])
+        self.assertEqual(convert[-4:], ["--outtype", "q8_0", "--outfile", str(self.root / "alfred-brain.gguf")])  # 8-bit: half of 16-bit
         self.assertEqual(create[:3], ["ollama", "create", "alfred-brain"])
         self.assertIn("alfred-brain.gguf", (self.root / "Modelfile").read_text())
         self.assertEqual(json.loads(status.read_text())["state"], "ready")
@@ -146,3 +148,48 @@ class PcUseTests(TestCase):
         self.assertEqual(brain_finetune.pc_use(brain_finetune.IDLE_AFTER_MS * 10, fullscreen=True), "fullscreen")  # a game with a controller
         self.assertEqual(brain_finetune.REST["idle"], 0)
         self.assertLess(brain_finetune.REST["active"], brain_finetune.REST["fullscreen"])
+
+
+class PromotionTests(TestCase):
+    """The nightly model answers chats only after it scores at least as well on the synthetic scorecard (owner 2026-12-13)."""
+    def setUp(self):
+        self.root = Path(self.enterContext(TemporaryDirectory(prefix="alfred-promote-synthetic-")))
+        self.enterContext(override_settings(ALFRED_MEMORY_DIR=str(self.root / "artifacts" / "private-memory-v2"),
+                                            ALFRED_MEMORY_OLLAMA_MODEL="alfred-4b:latest", ALFRED_QUICK_OLLAMA_MODEL="alfred-4b:latest"))
+        (self.root / "artifacts" / "brain-training").mkdir(parents=True)
+        self.status = self.root / "artifacts" / "brain-training" / "status.json"
+
+    def promote(self, new_passed, current_passed=90, copy_code=0):
+        self.status.write_text(json.dumps({"state": "ready", "model": "alfred-brain", "examples": 60}), encoding="utf-8")
+        scored = {"alfred-4b:latest": current_passed, "alfred-brain:latest": new_passed}
+
+        def fake_run(reasoner, phone):
+            self.assertTrue(phone)
+            return {"model": reasoner.model, "passed": scored[reasoner.model], "total": 100}
+        from alfred_ai.services import local_models
+        from apps.ml_engine.services import model_test_set
+        with patch.object(local_models, "installed", return_value=["alfred-4b:latest", "alfred-brain:latest"]), \
+                patch.object(model_test_set, "run", side_effect=fake_run), patch.object(model_test_set, "save"), \
+                patch("subprocess.run") as copy, patch.object(local_models, "choose") as choose, \
+                patch("apps.ml_engine.services.hybrid_intelligence.OllamaReasoner.__init__", lambda self, **kw: None):
+            copy.return_value.returncode = copy_code
+            outcome = ollama_keeper.promote_brain()
+        return outcome, copy, choose
+
+    def test_a_better_or_equal_nightly_model_becomes_the_chat_model_as_a_copy(self):
+        outcome, copy, choose = self.promote(new_passed=90)
+        self.assertEqual(outcome, "promoted")
+        self.assertEqual(copy.call_args.args[0][1:], ["cp", "alfred-brain:latest", "alfred-main"])
+        choose.assert_called_once_with({"ALFRED_MEMORY_OLLAMA_MODEL": "alfred-main:latest", "ALFRED_QUICK_OLLAMA_MODEL": "alfred-main:latest"})
+        self.assertTrue(json.loads(self.status.read_text())["promotion"]["promoted"])
+        self.assertEqual(ollama_keeper.promote_brain(), "nothing_new")  # decided once per run
+
+    def test_a_worse_model_or_a_failed_copy_keeps_the_model_in_use(self):
+        outcome, copy, choose = self.promote(new_passed=89)
+        self.assertEqual(outcome, "kept")
+        copy.assert_not_called()
+        choose.assert_not_called()
+        outcome, copy, choose = self.promote(new_passed=95, copy_code=1)
+        self.assertEqual(outcome, "kept")
+        choose.assert_not_called()
+        self.assertFalse(json.loads(self.status.read_text())["promotion"]["promoted"])

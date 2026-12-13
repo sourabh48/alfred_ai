@@ -115,10 +115,51 @@ def start_brain_finetune():
     subprocess.Popen([python, str(Path(getattr(settings, "ASSET_DIR", settings.BASE_DIR)) / "scripts" / "brain_finetune.py"), "--chats", str(exported),
                       "--base", str(base), "--out", str(work.parent / "brain-model"), "--status", str(status),
                       "--ollama", str(ollama) if ollama.is_file() else "ollama", "--converter", str(converter),
-                      "--held-back", str(scoring), "--ollama-url", f"http://{settings.ALFRED_OLLAMA_HOST}:{settings.ALFRED_OLLAMA_PORT}"],
+                      "--held-back", str(scoring), "--vram-fraction", str(settings.ALFRED_BRAIN_VRAM_FRACTION), "--ollama-url", f"http://{settings.ALFRED_OLLAMA_HOST}:{settings.ALFRED_OLLAMA_PORT}"],
                      cwd=work, creationflags=flags, close_fds=True,
                      env={**os.environ, "OLLAMA_HOST": f"{settings.ALFRED_OLLAMA_HOST}:{settings.ALFRED_OLLAMA_PORT}"})  # `ollama create` talks to this engine
     return "started"
+
+
+MAIN_COPY = "alfred-main"  # the promoted copy: the next night's import replaces alfred-brain, never the model in use
+
+
+def promote_brain():
+    """After a nightly run, the new alfred-brain becomes the main and quick chat model only when it answers ALFRED's 100
+    synthetic scorecard questions at least as well as the model in use (owner 2026-12-13: switch only if it works better).
+    It is copied to alfred-main first, so tonight's training never changes the model that answers."""
+    from alfred_ai.services import local_models
+    from apps.ml_engine.services import model_test_set
+    from apps.ml_engine.services.hybrid_intelligence import OllamaReasoner
+    last = _training_status()
+    if last.get("state") != "ready" or last.get("promotion") or not last.get("model"):
+        return "nothing_new"
+    new = last["model"] if ":" in last["model"] else last["model"] + ":latest"
+    current = settings.ALFRED_MEMORY_OLLAMA_MODEL
+    names = local_models.installed()
+    if new not in names or current not in names:
+        return "not_installed"
+    scores = {}
+    for model in (current, new):
+        reasoner = OllamaReasoner()
+        reasoner.model = model
+        scores[model] = model_test_set.run(reasoner, phone=True)
+        model_test_set.save(scores[model])  # shown in Settings beside the model picker
+    better = scores[new]["passed"] >= scores[current]["passed"] and scores[new]["total"] == scores[current]["total"]
+    if better:
+        engine = Path(settings.ALFRED_OLLAMA_ENGINE)
+        copied = subprocess.run([str(engine) if engine.is_file() else "ollama", "cp", new, MAIN_COPY], capture_output=True, timeout=600,
+                                env={**os.environ, "OLLAMA_HOST": f"{settings.ALFRED_OLLAMA_HOST}:{settings.ALFRED_OLLAMA_PORT}"})
+        better = copied.returncode == 0  # a failed copy keeps the model in use, and is not retried every half hour
+    if better:
+        chosen = {"ALFRED_MEMORY_OLLAMA_MODEL": MAIN_COPY + ":latest"}
+        if settings.ALFRED_QUICK_OLLAMA_MODEL == current:
+            chosen["ALFRED_QUICK_OLLAMA_MODEL"] = MAIN_COPY + ":latest"
+        local_models.choose(chosen)
+    last["promotion"] = {"current": current, "current_passed": scores[current]["passed"], "new_passed": scores[new]["passed"],
+                         "total": scores[new]["total"], "promoted": better}
+    (Path(settings.ALFRED_MEMORY_DIR).parent / "brain-training" / "status.json").write_text(json.dumps(last, indent=1), encoding="utf-8")
+    return "promoted" if better else "kept"
 
 
 WARM_FOR = "60m"  # refreshed every two minutes while ALFRED runs, so the model stays loaded

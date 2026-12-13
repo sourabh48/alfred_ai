@@ -58,6 +58,13 @@ def native_brain_finetune():
     return start_brain_finetune()
 
 
+@db_periodic_task(crontab(minute="15,45"))
+def native_brain_promote():
+    """After the nightly run: the new model answers ALFRED's chats only if it scores at least as well (owner 2026-12-13)."""
+    from alfred_ai.services.ollama_keeper import brain_training_running, promote_brain
+    return "training" if brain_training_running() else promote_brain()
+
+
 @db_periodic_task(crontab(minute="*/2"))
 def native_ollama_keeper():
     """Ollama stopped on the owner PC on 2026-11-20 and local answers failed until it was started again."""

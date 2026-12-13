@@ -196,6 +196,28 @@ class CalendarAndTaxTests(SimpleTestCase):
         self.assertIsNone(self.answer("What day is 31 February 2027?"))  # impossible: the model explains
         self.assertEqual(intent("How many days until my EMI?"), "next_emi")  # no date written: the loans answer it
 
+    def test_ages_and_spans_between_two_dates_are_counted_not_guessed(self):
+        # The trained 4B answered "220 years" for someone born in 2007 (2026-12-13).
+        self.assertEqual(self.answer("Someone was born on 05 July 2007. How old are they on 10 February 2026?"),
+                         "18 years old on 10 February 2026 (18 years, 7 months and 5 days after being born on 5 July 2007).")
+        self.assertEqual(self.answer("I was born on 4 December 1990, how old am I?"),
+                         "36 years old today (36 years, 0 months and 0 days after being born on 4 December 1990).")
+        self.assertTrue(self.answer("born 31 January 2000, how old on 29 February 2024?").startswith(
+            "24 years old on 29 February 2024 (24 years, 0 months and 29 days"))
+        self.assertIsNone(self.answer("How old will I be on 5 May 2027?"))  # no birth date written: the model asks
+        self.assertEqual(self.answer("How many days from 3 March 2026 to 17 March 2026?"),
+                         "14 days (2 weeks and 0 days) from Tuesday 3 March 2026 to Tuesday 17 March 2026.")
+        self.assertEqual(self.answer("how many days between 2027-01-10 and 1 Dec 2026"),  # either order
+                         "40 days (5 weeks and 5 days) from Tuesday 1 December 2026 to Sunday 10 January 2027.")
+        from datetime import timedelta
+        import random
+        rng = random.Random(13)
+        for _ in range(500):  # the whole-years rule against date arithmetic
+            born = date(1950, 1, 1) + timedelta(days=rng.randrange(25000))
+            on = born + timedelta(days=rng.randrange(30000))
+            age = on.year - born.year - ((on.month, on.day) < (born.month, born.day))
+            self.assertTrue(self.answer(f"Born on {born:%d %B %Y}. How old on {on:%d %B %Y}?").startswith(f"{age} years old"))
+
     def test_income_tax_is_the_tax_rules_estimate_with_its_assumptions(self):
         from apps.ml_engine.services.tax_policy import calculate_income_tax, default_financial_year
         year = default_financial_year(self.today)

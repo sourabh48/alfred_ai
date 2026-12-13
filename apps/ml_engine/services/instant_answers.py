@@ -31,7 +31,7 @@ NOT_SALARY_TAX = re.compile(r"\b(?:gains?|shares?|stocks?|ltcg|stcg|capital|gst|
 _COUNT = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "nine": 9, "twelve": 12}
 SPEND_PERIOD = re.compile(r"\b(?:last|past|previous)\s+(?P<n>\d{1,2}|" + "|".join(_COUNT) + r")?\s*(?P<unit>days?|weeks?|months?|years?)\b", re.I)
 SPEND_AT = re.compile(r"\b(?:at|from)\s+(?P<name>[A-Za-z][\w&'.-]{1,40}(?:\s+[A-Z][\w&'.-]{1,40}){0,3})")
-DATED = ("weekday", "days_until", "in_week")
+DATED = ("weekday", "days_until", "in_week", "age")
 EMIS_LEFT = re.compile(r"\b(?:months?|emis?|instal+ments?)\b.*\b(?:left|remaining|to go)\b|\bhow many emis\b", re.I)
 LOAN_WORD = re.compile(r"\b(?:loans?|emis?|instal+ments?)\b", re.I)
 INTENTS = (  # first match wins: specific before general
@@ -39,6 +39,8 @@ INTENTS = (  # first match wins: specific before general
                          r"\bwhat day is (?:it )?today\b", re.I)),
     ("in_week", re.compile(r"\bin this week\b|\bwithin this week\b|\bthis week or\b", re.I)),
     ("weekday", re.compile(r"\bwhat day(?: of the week)? (?:is|was|will be|falls?)\b|\bwhich day(?: of the week)?\b", re.I)),
+    # 2026-12-13: the trained 4B counted ages month by month ("220 years" for 18); ALFRED's calendar counts them.
+    ("age", re.compile(r"\bhow old\b|\bwhat (?:is|was|will be) (?:his|her|their|my|the) age\b", re.I)),
     ("days_until", re.compile(r"\bhow many days\b|\bdays (?:left )?(?:until|till|to|before)\b", re.I)),
     ("income_tax", re.compile(r"\b(?:income tax|tax (?:on|for|payable|do i pay|will i pay|would i pay))\b", re.I)),
     ("briefing", re.compile(r"\bbriefing\b|\bwhat changed since yesterday\b", re.I)),
@@ -87,8 +89,16 @@ def intent(query):
 def _date(query, today):
     """The first written date; a date with no year is its next occurrence from today. None for an impossible date."""
     match = DATE.search(query)
-    if match is None:
-        return None
+    return None if match is None else _match_date(match, today)
+
+
+def _dates(query, today):
+    """Every written date in order, or None when any of them is impossible."""
+    found = [_match_date(match, today) for match in DATE.finditer(query)]
+    return None if None in found else found
+
+
+def _match_date(match, today):
     parts = match.groupdict()
     month = parts["m"] or parts["mon2"] or parts["mon3"]
     if not month.isdigit():
@@ -108,10 +118,17 @@ def _calendar(kind, query, today):
     if kind == "today":
         from django.conf import settings
         return _reply(f"Today is {today:%A} {today.day} {today:%B %Y} ({settings.TIME_ZONE}).", [], "today")
-    day = _date(query, today)
-    if day is None:
+    days = _dates(query, today)
+    if not days:
         return None  # "31 February": the model explains
-    text = f"{day.day} {day:%B %Y}"
+    day, text = days[0], f"{days[0].day} {days[0]:%B %Y}"
+    if kind == "age":
+        return _age(query, days, today)
+    if kind == "days_until" and len(days) >= 2:  # "from 3 March to 17 March": between the two dates, not from today
+        start, end = sorted(days[:2])
+        gap = (end - start).days
+        return _reply(f"{gap} day{'s' if gap != 1 else ''} ({gap // 7} weeks and {gap % 7} days) from {start:%A} {start.day} "
+                      f"{start:%B %Y} to {end:%A} {end.day} {end:%B %Y}.", [], "days_between")
     if kind == "weekday":
         verb = "is" if day >= today else "was"
         return _reply(f"{text} {verb} a {day:%A}.", [], "weekday")
@@ -125,6 +142,23 @@ def _calendar(kind, query, today):
     inside = monday <= day <= sunday
     return _reply(f"{'Yes' if inside else 'No'}: this week runs from Monday {monday.day} {monday:%B} to Sunday {sunday.day} "
                   f"{sunday:%B %Y}, and {text} is a {day:%A}{'' if inside else ' outside it'}.", [], "in_week")
+
+
+def _age(query, days, today):
+    """Age in whole years on the second date (or today) for someone born on the first; None when no birth year is written."""
+    if not re.search(r"\b(?:19|20)\d{2}\b", query) or not re.search(r"\bborn\b|\bbirth", query, re.I):
+        return None  # "how old will I be in May": the birth date is not in the question
+    born, on = days[0], days[1] if len(days) > 1 else today
+    if on < born:
+        return None
+    years = on.year - born.year - ((on.month, on.day) < (born.month, born.day))
+    months = (on.year - born.year) * 12 + on.month - born.month - (on.day < born.day) - years * 12
+    year, month = divmod(born.month - 1 + years * 12 + months, 12)
+    year, month = born.year + year, month + 1
+    rest = (on - date(year, month, min(born.day, calendar.monthrange(year, month)[1]))).days
+    when = "today" if on == today else f"on {on.day} {on:%B %Y}"
+    return _reply(f"{years} years old {when} ({years} years, {months} month{'s' if months != 1 else ''} and {rest} "
+                  f"day{'s' if rest != 1 else ''} after being born on {born.day} {born:%B %Y}).", [], "age")
 
 
 def _income_tax(query, today):

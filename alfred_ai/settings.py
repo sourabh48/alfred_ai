@@ -587,6 +587,7 @@ ALFRED_BRAIN_FINETUNE_PYTHON = env('ALFRED_BRAIN_FINETUNE_PYTHON', default='')
 ALFRED_BRAIN_CONVERTER = env('ALFRED_BRAIN_CONVERTER', default='')  # llama.cpp convert_hf_to_gguf.py
 ALFRED_BRAIN_BASE_MODEL_DIR = env('ALFRED_BRAIN_BASE_MODEL_DIR', default=str(BASE_DIR / 'ml_models' / 'brain-base'))
 ALFRED_BRAIN_FINETUNE_MIN_EXAMPLES = env.int('ALFRED_BRAIN_FINETUNE_MIN_EXAMPLES', default=50)
+ALFRED_BRAIN_VRAM_FRACTION = env.float('ALFRED_BRAIN_VRAM_FRACTION', default=0.45)  # 0.92 for the 4B base (needs ~9.6 GB of 12)
 
 
 # ---------------------------------------------------------
