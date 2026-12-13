@@ -5,6 +5,7 @@ PyTorch. AMD's ROCm build for the owner's RX 6700 XT (gfx1031, owner approval 20
 1 s a step; the CPU build takes about 20 s. This script never imports Django, never downloads anything (the base model
 must already be on disk) and deletes the exported examples when it ends. The result is imported into the local Ollama
 as `alfred-brain`, and the Travel reader uses it only when it reads the held-back examples at least as well.
+Since 2026-12-13 the base is ALFRED's own trained 4B (alfred-4b's 16-bit master), so each night builds on it.
 
 Setup, once, with the owner's approval (2026-11-20). The app never installs these; they live only in that Python:
     py -3.12 -m venv F:/ALFRED/brain/venv
@@ -81,7 +82,7 @@ def write_status(path, **values):
     Path(path).write_text(json.dumps({"at": datetime.now(timezone.utc).isoformat(), **values}, indent=1), encoding="utf-8")
 
 
-def train(chats, base, out_dir, *, epochs=EPOCHS):  # pragma: no cover - needs the separate PyTorch stack
+def train(chats, base, out_dir, *, epochs=EPOCHS, vram_fraction=0.45):  # pragma: no cover - needs the separate PyTorch stack
     import torch
     from peft import LoraConfig, get_peft_model
     from transformers import AutoModelForCausalLM, AutoTokenizer
@@ -95,7 +96,8 @@ def train(chats, base, out_dir, *, epochs=EPOCHS):  # pragma: no cover - needs t
         # On Windows every card allocation is also charged to system memory: uncapped training filled the 12 GB card
         # and the commit limit (42.4/43.1 GB beside a game) and crashed the PC (2026-12-10). Capped at 45% with
         # gradient checkpointing it peaked at 5 GB and ran beside a game.
-        torch.cuda.set_per_process_memory_fraction(0.45)
+        # The 4B base needs about 9.6 GB (0.92 of the card, measured 2026-12-12); the keeper frees the card first.
+        torch.cuda.set_per_process_memory_fraction(vram_fraction)
     model = AutoModelForCausalLM.from_pretrained(base, local_files_only=True, torch_dtype=torch.float16 if device == "cuda" else torch.float32).to(device)
     if device == "cuda":
         model.config.use_cache = False
@@ -133,10 +135,11 @@ def train(chats, base, out_dir, *, epochs=EPOCHS):  # pragma: no cover - needs t
             time.sleep(REST[use] * (time.monotonic() - started))
     del optimizer
     # Merge on the processor: copying the merged model off the card hit "unspecified launch failure" (2026-12-09).
-    model = model.to("cpu", torch.float32)
+    # bfloat16, not float32: a 4B in float32 needs 16 GB, all of this PC's memory (merged in bfloat16 2026-12-12).
+    model = model.to("cpu", torch.bfloat16)
     if device == "cuda":
         torch.cuda.empty_cache()  # frees the card for Ollama's scoring
-    merged = model.merge_and_unload().to(torch.float16)  # half the size on disk; Ollama keeps f16
+    merged = model.merge_and_unload()
     merged.save_pretrained(out_dir, safe_serialization=True)
     tokenizer.save_pretrained(out_dir)
     return round(sum(losses[-len(chats):]) / max(1, len(chats)), 4)
@@ -176,6 +179,7 @@ def main(argv=None):
         parser.add_argument(name, required=True)
     parser.add_argument("--model", default=MODEL_NAME)
     parser.add_argument("--epochs", type=int, default=EPOCHS)
+    parser.add_argument("--vram-fraction", type=float, default=0.45, help="Share of the graphics card training may use")
     parser.add_argument("--held-back", help="Held-back examples; the switch needs the new model to score at least as well")
     parser.add_argument("--ollama-url", default="http://127.0.0.1:11434")
     args = parser.parse_args(argv)
@@ -184,9 +188,10 @@ def main(argv=None):
     try:
         chats = [json.loads(line) for line in chats_file.read_text(encoding="utf-8").splitlines() if line.strip()]
         write_status(args.status, state="training", examples=len(chats))
-        loss = train(chats, args.base, merged, epochs=args.epochs)
+        loss = train(chats, args.base, merged, epochs=args.epochs, vram_fraction=args.vram_fraction)
         # Ollama 0.40.16 refused Qwen2 safetensors ("unsupported MLX architecture"); llama.cpp's GGUF imports (2026-11-20).
-        subprocess.run([sys.executable, args.converter, str(merged), "--outtype", "f16", "--outfile", str(gguf)],
+        # 8-bit: half the size of 16-bit and as good on ALFRED's tests, and faster (4B: 4.3 GB, 2026-12-13).
+        subprocess.run([sys.executable, args.converter, str(merged), "--outtype", "q8_0", "--outfile", str(gguf)],
                        check=True, capture_output=True, encoding="utf-8", errors="replace", timeout=3600)
         shutil.rmtree(merged, ignore_errors=True)  # the GGUF replaces it; about 3 GB
         (out / "Modelfile").write_text(f"FROM {gguf.resolve()}\n", encoding="utf-8")
