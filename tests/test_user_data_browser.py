@@ -7086,8 +7086,8 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.browser.delete_all_cookies()
         self.login("browser_family_member")
         self.browser.get(self.live_server_url + "/family/")
-        private_text = self.browser.execute_script("return Alfred.formatCurrency(0);")
-        self.wait.until(lambda _: self.text("familyNetWorthValue") == private_text)
+        # The member has added nothing, so their own net worth is unknown, not 0 (cd301554).
+        self.wait.until(lambda _: self.text("familyNetWorthValue") == "Not added yet")
 
     def test_tax_planning_uses_selected_year_and_income(self):
         self.login()
