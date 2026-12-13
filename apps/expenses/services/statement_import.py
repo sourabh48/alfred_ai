@@ -240,6 +240,8 @@ LOAN_KEYWORD_PATTERNS = (
     re.compile(r"\bEDUCATION\s+LOAN\b"),
     re.compile(r"\bSTUDENT\s+LOAN\b"),
     re.compile(r"\bPLA\d+\b"),
+    # A payoff is often labelled only "FORECLOSURE" or "PRECLOSURE"; it was filed as spending (in-app check 2026-12-13).
+    re.compile(r"\b(?:FORE|PRE)[- ]?CLOS(?:URE|ED|E)\b"),
 )
 BANK_NAME_RULES = [
     ("HDFC BANK", "HDFC Bank"),

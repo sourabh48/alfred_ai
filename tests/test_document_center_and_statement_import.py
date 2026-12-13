@@ -269,6 +269,13 @@ class DocumentCenterAndStatementImportTests(TestCase):
         self.assertEqual(details["merchant"], "Google Play")
         self.assertEqual(details["company_name"], "Google Play")
 
+    def test_a_loan_foreclosure_payment_is_a_loan_payment_not_spending(self):
+        # In-app check 2026-12-13: a 1,02,360 payoff labelled only "FORECLOSURE" counted as "other" spending.
+        for text in ("DEMO LENDER FORECLOSURE DEMO-LN-7788", "NEFT-LOAN PRECLOSURE AMT", "PRE-CLOSURE CHARGES SYN FIN"):
+            details = classify_transaction_text(text, "debit")
+            self.assertEqual((details["classification"], details["category"]), ("loan", "loan"), text)
+        self.assertEqual(classify_transaction_text("SYNTHETIC CLOSURE SALE STORE", "debit")["category"], "other")
+
     def test_google_pay_mandate_is_classified_as_transfer_not_loan(self):
         details = classify_transaction_text(
             "UPI-GOOGLE PAY INDIA PVT LTD-GPAY@AXISBANK 0000728141860925-UTIB0000553-MANDATEEXECUTE",
