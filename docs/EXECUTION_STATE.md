@@ -2,6 +2,17 @@
 
 ## Score sprint, day 2 — 2026-12-13 (owner "Yes, keep going"; local commits, not pushed)
 
+- Evening (owner "finish everything"; master `48ba6c48` CI #317 passed; the owner app was updated to it): 10 rows whose
+  owner acceptance note (2026-11-27 / 12-02) already covered them but whose Acceptance line still said PENDING are now
+  ACCEPTED (AI-17, OPENAI-02, SYNC-09/10, TRAVEL-04/09/18/20, CAREER-07, RUNTIME-08); AI-18 and SYNC-11 stay PENDING on
+  the gaps their notes name. FAMILY-03 and RUNTIME-10 accepted after checks on the isolated app. PENDING 63 → 51,
+  ACCEPTED 46 → 58. Found and fixed: the Career CV upload and the recruiter-match attachment stored an .exe
+  (`4f93b00b`, `169052dd`). Career + upload backend suites 320 OK.
+- Waiting for the AI engine (the audit session's training holds the card until about 1 am): AI-02..08/12/14, DOC-07,
+  COUNCIL-01/03 — saving a memory needs the engine to index it. Needs the owner or outside access: AI-18 (a real
+  microphone), SYNC-01..08/11, OPENAI-05/06, TRAVEL live rows, RUNTIME native rows, FIN-16, LOAN-08, INV-02 (real
+  documents), BIKE-03/05 and CAREER-08 (real outcomes or a parts/price source).
+
 - Acceptance: 12 more rows ACCEPTED with per-row evidence (LOAN-03/05, BIKE-06, DOC-01/04/08, AI-01/10, FAMILY-01/02/04,
   CAREER-01). Rows marked "Acceptance: PENDING" 75 → 63, ACCEPTED 34 → 46 (per-row lines in PROJECT_STATUS). FAMILY-03
   stays PENDING (throttling and two accounts racing one code not exercised). 115/143 COMPLETE_VERIFIED unchanged.
