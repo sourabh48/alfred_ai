@@ -2740,6 +2740,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.ask_history_question('Describe a synthetic fictional hobby')
         self.wait.until(lambda _: 'Local model is unavailable' in self.text('intelligenceFeedback'))
         self.assertNotIn('may already be saved', self.text('intelligenceAnswers'))
+        self.wait.until(lambda _: history.list(owner) == [])  # in-app check 2026-12-13: the failed first question left an empty chat
         local.reason.side_effect = None
         original = LocalChatStream.offer; lose = {'once':True}
         def lose_final(stream, event):

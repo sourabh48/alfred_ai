@@ -897,6 +897,19 @@ document.addEventListener("DOMContentLoaded", () => {
                     await refreshHistory().catch(() => { historyPolicy = null; });
                     if (active && !conversation) feedback.textContent = "Conversation no longer available. Displayed turns cleared; your draft is preserved for a new conversation.";
                 }
+                if (conversation?.revision === 0 && error.status !== 409 && error.code !== 'local_stream_stopped') {  // after Stop, Retry fills the same chat
+                    // A first question that failed may have saved nothing, and the chat made for it sat in history empty
+                    // (in-app check 2026-12-13). It goes only when the PC confirms it holds no turn.
+                    const empty = conversation;
+                    try {
+                        const saved = await Alfred.fetchJSON(`/api/ai/conversations/${empty.id}/`);
+                        if (!saved.turns?.length) {
+                            await Alfred.fetchJSON(`/api/ai/conversations/${empty.id}/`, {method:"DELETE"});
+                            if (conversation === empty) conversation = null;
+                            await refreshHistory();
+                        }
+                    } catch { /* kept; the next answer still uses it */ }
+                }
                 setLocalStatus(error.code === 'local_stream_stopped' ? 'Local generation stopped'
                     : error.code === "local_model_unavailable" ? "Ollama unavailable" : "Local request did not complete",
                     error.code === 'local_stream_stopped' ? 'ready' : 'unavailable');
