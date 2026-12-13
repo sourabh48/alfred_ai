@@ -4,7 +4,10 @@
 
 Branch `work/sprint-2026-12-10` on top of master `d3d3d92`: in-app acceptance fixes (loans, statements, documents, chat,
 answer guard, family, Career CV reading) and the CI fix for #315 (`03b39eb1`: the socket-refusal Chrome test asserted
-port 11434 after the class moved the engine to port 9). No migrations. Local receipts in EXECUTION_STATE. The push
+port 11434 after the class moved the engine to port 9). No migrations. Local receipts in EXECUTION_STATE. Master moved
+to `9a80bd82` meanwhile (another session: 4B nightly training, instant date answers, Decimal re-check of written sums);
+merged into the branch without conflicts (`c44cc19b`); on the merged head the AI/chat/training backend suites 285 OK
+(24 Chrome-only skips) and the chat/assistant Chrome tests 16/16 OK. The push
 waits for the owner's OK; CI on the pushed head decides CI_PASSED.
 
 ## Push of `d3d3d92` (score sprint) — 2026-12-12, CI_FAILED (#315: Chrome shard 1 only)
