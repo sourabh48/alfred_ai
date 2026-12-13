@@ -46,6 +46,12 @@ class CareerResumeUploadTests(TestCase):
                 self.assertEqual(response.status_code, 400)
                 self.assertIn("can't be a CV", response.json()["detail"])
         self.assertFalse(CareerResume.objects.filter(user=self.user).exists())
+        from apps.career.models import CareerJobAnalysis
+        upload = SimpleUploadedFile("jd.exe", b"MZ\x90\x00" + b"\x00" * 64, content_type="application/octet-stream")
+        response = self.client.post("/api/career/recruiter-match/", data={"attachment": upload})
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("can't be a job description", response.json()["detail"])
+        self.assertFalse(CareerJobAnalysis.objects.filter(user=self.user).exists())
 
     def test_weak_pdf_resume_is_stored_for_review(self):
         resume = SimpleUploadedFile(

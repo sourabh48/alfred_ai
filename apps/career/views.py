@@ -517,6 +517,10 @@ class CareerRecruiterMatchView(APIView):
             message_text, attachment = mail["text"], mail["attachment"]
         if not message_text and attachment is None:
             return Response({"detail": "Paste recruiter mail text or upload a JD attachment first."}, status=status.HTTP_400_BAD_REQUEST)
+        # The page's file picker list, enforced here: an .exe built a job match (2026-12-13).
+        if attachment is not None and not attachment.name.lower().endswith((".pdf", ".doc", ".docx", ".txt", ".html", ".htm", ".rtf", ".odt")):
+            return Response({"detail": "This file type can't be a job description. Upload a PDF, Word, text, HTML, RTF or ODT file."},
+                            status=status.HTTP_400_BAD_REQUEST)
 
         latest_resume = _selected_resume(request)
         try:
