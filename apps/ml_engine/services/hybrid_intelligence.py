@@ -235,7 +235,8 @@ class OllamaReasoner(OllamaEmbeddings):
                 or not message['content'].strip() or len(message['content'].encode())>max(8192,8*max_output_tokens)):
             raise EmbeddingUnavailable('Invalid local reasoning response.')
         if self._digest(deadline=deadline)!=before: raise EmbeddingUnavailable('Local reasoning model changed.')
-        return message['content']
+        from .step_check import correct
+        return correct(message['content'])[0]  # the small model's written sums are worked out again exactly (2026-12-13)
 
 
 def _iso_date(value):
