@@ -523,6 +523,12 @@ def detect_loans_from_expenses(request):
     """Auto-detect loans from expense transactions."""
     try:
         result = loan_intelligence_service.detect_loan_payments(request.user)
+        # A reviewed statement never closes a loan by itself, and the closure letter was not retried, so a payoff that
+        # arrived after the letter was never matched (in-app check 2026-12-13). This owner click checks it.
+        closed = loan_foreclosure_service.reconcile_pending_foreclosures(user=request.user)
+        message = f"Detected {result['detected_loans']} new loans and tracked {result['new_payments']} payments"
+        if closed:
+            message += f"; {len(closed)} foreclosure(s) confirmed by a matching payment"
 
         return Response({
             "success": True,
@@ -530,7 +536,8 @@ def detect_loans_from_expenses(request):
             "updated_loans": result['updated_loans'],
             "new_payments": result['new_payments'],
             "review_payments": result['review_payments'],
-            "message": f"Detected {result['detected_loans']} new loans and tracked {result['new_payments']} payments"
+            "foreclosures_confirmed": len(closed),
+            "message": message,
         })
 
     except Exception as e:

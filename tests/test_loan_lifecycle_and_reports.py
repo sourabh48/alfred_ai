@@ -1,5 +1,5 @@
 import json
-from datetime import timedelta
+from datetime import date, timedelta
 from decimal import Decimal
 from io import BytesIO
 from tempfile import TemporaryDirectory
@@ -719,6 +719,26 @@ class LoanLifecycleTests(TestCase):
         self.assertEqual(after_summary["balance_sheet"]["pending_foreclosure_excluded_balance"], 0.0)
         self.assertEqual(after_summary["balance_sheet"]["total_liabilities"], 0.0)
         self.assertEqual(after_summary["loan_portfolio"]["active_loans"], 0)
+
+    def test_detect_from_expenses_confirms_a_foreclosure_whose_payment_came_later(self):
+        # In-app check 2026-12-13: the payoff arrived in a reviewed statement after the letter, and nothing matched it.
+        loan = Loan.objects.create(user=self.user, loan_type="personal", lender="Axis Bank", loan_account_number="AXIS123456",
+                                   principal=100000, interest_rate=12, emi=5200, tenure_months=24, remaining_balance=14000,
+                                   start_date=timezone.localdate())
+        letter = SimpleUploadedFile("closure.txt", b"Axis Bank loan closure letter. Loan account number AXIS123456. "
+                                    b"Foreclosure amount 14000. Closure date 30/03/2026. No due certificate.", content_type="text/plain")
+        self.assertEqual(self.client.post(f"/api/loans/{loan.id}/payoff/", data={"file": letter, "final_payment_amount": "14000"}).status_code, 202)
+        Expense.objects.create(user=self.user, amount=14000, classification="loan", category="loan", merchant="Axis Bank",
+                               description="Axis Bank foreclosure payment AXIS123456", raw_description="AXIS BANK FORECLOSURE AXIS123456",
+                               transaction_date=date(2026, 3, 30), direction="debit", source="bank_statement", external_reference="TXN-CLOSE-LATE")
+        loan.refresh_from_db(); self.assertEqual(loan.status, "foreclosure_pending")
+        response = self.client.post("/api/loans/detect-from-expenses/")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["foreclosures_confirmed"], 1)
+        loan.refresh_from_db()
+        self.assertEqual((loan.status, loan.remaining_balance), ("foreclosed", 0))
+        self.assertEqual(LoanForeclosureSnapshot.objects.get(loan=loan).reconciliation_status, "full_match")
+        self.assertEqual(self.client.post("/api/loans/detect-from-expenses/").json()["foreclosures_confirmed"], 0)
 
     def test_foreclosure_reconciliation_allocates_exact_component_split(self):
         loan = Loan.objects.create(
