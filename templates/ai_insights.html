@@ -225,6 +225,23 @@
 </div>
 </details>
 
+<details class="surface-card mb-4 home-more" id="homeAssistant">
+<summary class="page-section-title">Smart home (Home Assistant)</summary>
+<p class="page-section-copy mt-2">Connect your own Home Assistant on your home network, then ask "turn off the hall light" or "is the fan on?". Every switch is a card you approve first. Locks, gates, alarms, cameras, heaters, geysers, gas and water are never switched. The token is kept encrypted on this PC.</p>
+<p id="homeStatus" class="small" role="status" aria-live="polite"></p>
+<form id="homeConnect" hidden>
+    <label class="form-label" for="homeUrl">Home Assistant address</label>
+    <input class="form-control mb-2" id="homeUrl" required placeholder="http://192.168.1.20:8123">
+    <label class="form-label" for="homeToken">Long-lived access token (Profile, Security, at the bottom)</label>
+    <input class="form-control mb-2" id="homeToken" type="password" autocomplete="off" required>
+    <button class="btn btn-primary btn-sm" type="submit">Connect</button>
+</form>
+<div id="homeConnected" hidden>
+    <ul id="homeDevices" class="home-attention-list"></ul>
+    <button class="btn btn-link btn-sm text-danger" type="button" id="homeDisconnect">Disconnect Home Assistant</button>
+</div>
+</details>
+
 <details class="surface-card mb-4 home-more">
 <summary class="page-section-title">Spending insights from your records</summary>
 <p class="page-section-copy mt-2">Patterns ALFRED sees in your recorded activity. Review the evidence before acting.</p>
@@ -306,4 +323,5 @@
 <script src="/static/js/chat_reminders.js?v=1"></script>
 <script src="/static/js/image_question.js?v=1"></script>
 <script src="/static/js/mcp_tools.js?v=1"></script>
+<script src="/static/js/home_control.js?v=1"></script>
 {% endblock %}

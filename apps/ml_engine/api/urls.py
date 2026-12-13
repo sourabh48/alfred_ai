@@ -3,6 +3,7 @@ from .assistant_actions import AssistantActionCancelAPI, AssistantActionConfirmA
 from .image_questions import ImageQuestionAPI, ReceiptCardAPI, TranslateAPI
 from .daily_digest import BriefingAPI, DailyDigestAPI, UpdateCheckAPI
 from .mcp_tools import MCPServersAPI
+from .home_control import HomeAssistantAPI
 from .assistant_tools import AssistantToolCatalogAPI
 from .corrections import CorrectionDetailAPI, CorrectionsAPI
 from .speech import SpeechSpeakAPI, SpeechStatusAPI, SpeechTranscribeAPI
@@ -66,6 +67,7 @@ urlpatterns = [
     path("briefing/", BriefingAPI.as_view()),
     path("update-check/", UpdateCheckAPI.as_view()),
     path("mcp-servers/", MCPServersAPI.as_view()),
+    path("home-assistant/", HomeAssistantAPI.as_view()),
     path("speech/status/", SpeechStatusAPI.as_view()),
     path("speech/transcribe/", SpeechTranscribeAPI.as_view()),
     path("speech/speak/", SpeechSpeakAPI.as_view()),

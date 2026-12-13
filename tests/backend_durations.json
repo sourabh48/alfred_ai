@@ -134,6 +134,7 @@
  "tests.test_brain_finetune": 1.0,
  "tests.test_step_check": 0.1,
  "tests.test_smart_actions": 0.3,
+ "tests.test_home_control": 0.6,
  "tests.test_brain_practice": 1.0,
  "tests.test_safe_cache": 7.88,
  "tests.test_salary_evidence": 59.75,

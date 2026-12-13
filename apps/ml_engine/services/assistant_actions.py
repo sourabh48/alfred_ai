@@ -38,7 +38,8 @@ UPDATE = re.compile(
 GOAL_ACTIONS = ("create_savings_goal", "update_savings_goal")
 REMINDER_ACTIONS = ("add_reminder", "add_watch", "set_value_alert")  # ASSIST2-010
 CARD_ACTIONS = ("add_expense", "plan_weekend", "draft_recruiter_reply")  # APP2-007, in action_cards
-ACTIONS = GOAL_ACTIONS + REMINDER_ACTIONS + CARD_ACTIONS
+HOME_ACTIONS = ("home_switch",)  # Home Assistant, moved into 2.0 by the owner 2026-12-13
+ACTIONS = GOAL_ACTIONS + REMINDER_ACTIONS + CARD_ACTIONS + HOME_ACTIONS
 MONEY_ACTIONS = GOAL_ACTIONS + ("add_expense",)  # these need a passkey in the last 5 minutes on the phone
 PROPOSAL_TTL = timedelta(minutes=10)
 SCOPE = "assistant_action"
@@ -144,6 +145,12 @@ def propose(user, text, today=None, *, smart=True):
         if found := card(user, text, today):
             return found
     except CardError as error:
+        raise ActionError(str(error)) from None
+    from .home_control import HomeError, propose as home
+    try:
+        if found := home(user, text):
+            return found
+    except HomeError as error:
         raise ActionError(str(error)) from None
     from .chat_reminders import ReminderError, propose as reminder
     try:
@@ -257,6 +264,16 @@ def confirm(user, identity, action, fields):
             raise ActionError(str(error)) from None
         payload.update(state="confirmed", receipt=receipt, confirmed_at=timezone.now().isoformat())
         record.payload, record.event_type, record.message = payload, "assistant_action_confirmed", "Owner-confirmed reminder or watch saved once."
+        record.save(update_fields=["payload", "event_type", "message"])
+        return _receipt(payload)
+    if action in HOME_ACTIONS:
+        from .home_control import HomeError, apply as apply_home
+        try:
+            receipt = apply_home(user, fields)
+        except HomeError as error:
+            raise ActionConflict(str(error)) from None
+        payload.update(state="confirmed", receipt=receipt, confirmed_at=timezone.now().isoformat())
+        record.payload, record.event_type, record.message = payload, "assistant_action_confirmed", "Owner-approved home switch run once."
         record.save(update_fields=["payload", "event_type", "message"])
         return _receipt(payload)
     if action in CARD_ACTIONS:

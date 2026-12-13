@@ -19,10 +19,10 @@ logger = logging.getLogger(__name__)
 LOOKS_LIKE_ACTION = re.compile(
     r"^(?:please\s+|can you\s+|could you\s+|pls\s+)?(?:i\s+)?(?:just\s+)?(?:paid|spent|bought|add|log|record|note|put|remind|ping|nudge|"
     r"alert|notify|warn|tell me (?:if|when)|let me know (?:if|when)|save|start|create|set up|make|update|set|plan|book|draft|"
-    r"write|reply)\b", re.I)
+    r"write|reply|turn|switch|it's|its|too)\b", re.I)
 SECONDS = 20
 SYSTEM = ("You are ALFRED's action reader. If the owner's message asks ALFRED to record, remind, alert, save towards a goal, "
-          "plan a weekend or draft a recruiter reply, call exactly one tool with the values written in the message. Never "
+          "plan a weekend, draft a recruiter reply or switch a home device, call exactly one tool with the values written in the message. Never "
           "invent an amount, date or name that is not in the message. If the message is a question or asks for anything "
           "else, reply with the single word: none. Today is {today}.")
 TOOLS = [
@@ -47,6 +47,10 @@ TOOLS = [
      "required": ["name", "target"]},
     {"name": "update_savings_goal", "description": "Set how much is saved so far in an existing goal.",
      "properties": {"name": {"type": "string"}, "saved": {"type": "number"}}, "required": ["name", "saved"]},
+    {"name": "home_switch", "description": "Turn a light, plug, switch or fan on or off, or start a scene, through Home Assistant.",
+     "properties": {"device": {"type": "string", "description": "The device or scene name as the owner said it, e.g. hall light"},
+                    "state": {"type": "string", "enum": ["on", "off", "scene"]}},
+     "required": ["device", "state"]},
     {"name": "plan_weekend", "description": "Start a weekend trip plan. Nothing is booked.",
      "properties": {"place": {"type": "string"}}, "required": ["place"]},
     {"name": "draft_recruiter_reply", "description": "Draft a reply to a recruiter. Nothing is sent.",
@@ -97,6 +101,11 @@ def wording(name, arguments):
     if name == "update_savings_goal":
         goal, saved = _text(args.get("name")), _number(args.get("saved"))
         return goal and saved and f"update {goal} saved to {saved}"
+    if name == "home_switch":
+        device, state = _text(args.get("device")), str(args.get("state", "")).lower()
+        if not device or state not in ("on", "off", "scene"):
+            return None
+        return f"start the {device.removesuffix(' scene')} scene" if state == "scene" else f"turn {state} the {device}"
     if name == "plan_weekend":
         place = _text(args.get("place"))
         return place and f"plan a weekend in {place}"
