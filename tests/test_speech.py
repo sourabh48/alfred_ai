@@ -38,6 +38,15 @@ class SpeechTests(TestCase):
             with self.subTest(size=len(data)), self.assertRaises(speech.SpeechError):
                 speech.read_wav(data)
 
+    def test_silence_and_whispers_own_hint_never_become_words(self):
+        # 2026-12-13: a silent clip from the wrong microphone came back as "Update Emergency fund saved to 25000.", the hint.
+        self.assertEqual(speech._not_the_hint("Update Emergency fund saved to 25000."), "")
+        self.assertEqual(speech._not_the_hint("Add a savings goal of 1 lakh by March 2027. Update Emergency fund saved to 25000."), "")
+        self.assertEqual(speech._not_the_hint("Update my car fund saved to 5000."), "Update my car fund saved to 5000.")
+        with patch.object(speech, "_load_whisper", return_value=(None, None, None)) as load:
+            self.assertEqual(speech.transcribe(wav_bytes()), "")  # a near-silent recording never reaches the model
+        load.assert_called_once()
+
     def test_missing_models_are_reported_not_downloaded(self):
         self.assertEqual(speech.status(), {"listen": False, "speak": False, "voices": []})
         self.assertEqual(self.client.get("/api/ai/speech/status/").json(), {"listen": False, "speak": False, "voices": []})

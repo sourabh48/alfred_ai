@@ -1,5 +1,17 @@
 // AI-18: offline voice for any page. Whisper hears and Piper speaks on this PC; the audio is never stored or sent anywhere.
 // The microphone is on only while listening, which ends by itself after a short pause, on stop(), or after 30 seconds.
+// The microphone and speakers picked in Settings (this browser only); a device that was unplugged falls back to the default.
+window.AlfredVoiceDevices = {
+    micConstraints() {
+        const id = localStorage.getItem("alfred.voice.mic");
+        return {...(id ? {deviceId: {exact: id}} : {}), channelCount: 1, noiseSuppression: true, echoCancellation: true, autoGainControl: true};
+    },
+    async useSpeaker(context) {
+        const id = localStorage.getItem("alfred.voice.speaker");
+        if (id && context.setSinkId) await context.setSinkId(id).catch(() => {});
+    },
+};
+
 window.AlfredVoice = (() => {
     // Browser noise suppression leaves a room near 0.005 RMS; quiet speech is above 0.015.
     const SPEECH_RMS = 0.015, CHUNK = 4096, PAUSE_CHUNKS = 5, NOTHING_HEARD_MS = 8000, MAX_MS = 30000, PIECE = 580;  // 5 chunks ≈ 1.3 s at 16 kHz
@@ -40,6 +52,7 @@ window.AlfredVoice = (() => {
         if (!parts.length) return;
         // Web Audio plays the WAV without a blob: URL, which the page's Content Security Policy blocks.
         const context = player = new AudioContext();
+        await AlfredVoiceDevices.useSpeaker(context);
         let next = audio(parts[0]);
         for (let index = 0; index < parts.length; index++) {
             const data = await next;
@@ -73,7 +86,12 @@ window.AlfredVoice = (() => {
     async function listen(onStage = () => {}, signal = null) {
         stopSpeaking();
         // The browser's own free noise suppression and echo cancellation clean the voice before Whisper hears it.
-        const stream = await navigator.mediaDevices.getUserMedia({audio: {channelCount: 1, noiseSuppression: true, echoCancellation: true, autoGainControl: true}});
+        let stream;
+        try { stream = await navigator.mediaDevices.getUserMedia({audio: AlfredVoiceDevices.micConstraints()}); }
+        catch (error) {  // the picked microphone is unplugged: use the default rather than fail
+            if (error.name !== "OverconstrainedError" && error.name !== "NotFoundError") throw error;
+            stream = await navigator.mediaDevices.getUserMedia({audio: {channelCount: 1, noiseSuppression: true, echoCancellation: true, autoGainControl: true}});
+        }
         if (signal?.aborted) { stream.getTracks().forEach(track => track.stop()); return ""; }
         // A 16 kHz context lets the browser resample with filtering; naive downsampling garbled words.
         let context; try { context = new AudioContext({sampleRate: 16000}); } catch { context = new AudioContext(); }

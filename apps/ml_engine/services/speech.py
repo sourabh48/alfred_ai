@@ -9,6 +9,7 @@ from __future__ import annotations
 import importlib.util
 import io
 import json
+import re
 import os
 import subprocess
 import sys
@@ -35,6 +36,7 @@ VOICES = {"en": (VOICE, SPEAKER), "hi": ("hi_IN-rohan-medium.onnx", None), "bn":
           "kn": ("kn_IN-google-medium.onnx", None), "ml": ("ml_IN-arjun-medium.onnx", None), "gu": ("gu_IN-google-medium.onnx", None),
           "ur": ("ur_PK-fasih-medium.onnx", None)}
 # Steers Whisper toward money words: without it, "1 lakh by March" came back as "1-Lac by much".
+SILENT_RMS = 0.001  # a silent or wrong microphone measured 0.0002-0.0009; the faintest real speech 0.0019 (2026-12-13)
 HINT = "Add a savings goal of 1 lakh by March 2027. Update Emergency fund saved to 25000."
 _lock = threading.Lock()
 _whisper = {}
@@ -117,10 +119,20 @@ def transcribe(data: bytes, language: str = "en") -> str:
 
     with _lock:
         processor, model, hint = _load_whisper(_whisper_folder(language))
+        if float(np.sqrt(np.mean(audio * audio))) < SILENT_RMS:
+            return ""  # a silent or wrong microphone: Whisper would only invent words
         features = processor(audio, sampling_rate=RATE, return_tensors="pt").input_features
         with torch.inference_mode():
             tokens = model.generate(features, language=language, task="transcribe", **({"prompt_ids": hint} if language == "en" else {}))
-    return processor.batch_decode(tokens, skip_special_tokens=True)[0].strip()
+    return _not_the_hint(processor.batch_decode(tokens, skip_special_tokens=True)[0].strip())
+
+
+def _not_the_hint(text: str) -> str:
+    """Whisper repeats its prompt on silence or a dead microphone ('Update Emergency fund saved to 25000.' from a silent
+    clip, 2026-12-13): a sentence of the hint is never the person's words, so it is dropped."""
+    hint = {" ".join(s.lower().split()) for s in re.split(r"(?<=[.!?])\s+", HINT)}
+    kept = [s for s in re.split(r"(?<=[.!?])\s+", text) if " ".join(s.lower().split()) not in hint]
+    return " ".join(kept).strip()
 
 
 def speak(text, language: str = "en") -> bytes:

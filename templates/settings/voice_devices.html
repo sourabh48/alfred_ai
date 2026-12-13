@@ -1,0 +1,18 @@
+<section class="surface-card mb-4" id="settingsVoiceDevices" aria-labelledby="settingsVoiceDevicesTitle">
+    <h2 id="settingsVoiceDevicesTitle" class="page-section-title mb-1">Microphone and speakers</h2>
+    <p class="muted mb-2">Which microphone ALFRED listens with and which speakers it talks through, for this PC and browser. The sound never leaves this PC.</p>
+    <p id="voiceDevicesStatus" class="small" role="status" aria-live="polite"></p>
+    <button class="btn btn-outline-primary btn-sm mb-2" type="button" id="voiceDevicesAllow" hidden>Show my microphones</button>
+    <label class="form-label" for="voiceMic">Microphone</label>
+    <div class="d-flex gap-2 mb-2 flex-wrap">
+        <select class="form-select" id="voiceMic" style="max-width: 28rem"></select>
+        <button class="btn btn-outline-secondary btn-sm" type="button" id="voiceMicTest">Test microphone</button>
+    </div>
+    <meter id="voiceMicLevel" min="0" max="1" value="0" class="w-100 mb-3" style="max-width: 28rem" hidden aria-label="Microphone level"></meter>
+    <label class="form-label" for="voiceSpeaker">Speakers</label>
+    <div class="d-flex gap-2 mb-1 flex-wrap">
+        <select class="form-select" id="voiceSpeaker" style="max-width: 28rem"></select>
+        <button class="btn btn-outline-secondary btn-sm" type="button" id="voiceSpeakerTest">Test speakers</button>
+    </div>
+    <p class="small muted mb-0" id="voiceSpeakerNote" hidden>This browser always uses the Windows default speakers.</p>
+</section>
