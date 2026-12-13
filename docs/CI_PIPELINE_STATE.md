@@ -1,5 +1,11 @@
 # Development CI and integration pipeline
 
+## Upload fixes and tracker — 2026-12-13 evening, COMMITTED_PUSHED → CI_PENDING (master `48ba6c48` → `f6da3f6b`)
+
+Pushed with the owner's OK ("Yes, push"), fast-forward, 5 commits: Career CV upload and recruiter-match attachment refuse file
+types the page would not offer (`4f93b00b`, `169052dd`), the tracker corrections and acceptances, pipeline notes. No migrations.
+Local: Career + upload backend suites 320 OK. CI on `f6da3f6b` decides CI_PASSED.
+
 ## Score sprint day 2 — 2026-12-13, CI_PASSED (master `9a80bd82` → `48ba6c48`, run #317)
 
 Branch `work/sprint-2026-12-10` on top of master `d3d3d92`: in-app acceptance fixes (loans, statements, documents, chat,
