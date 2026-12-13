@@ -574,7 +574,8 @@ function renderReviewQueue(items) {
         activeKeys.add(key);
         const state = reviewQueueState.get(key) || {};
         const formId = `review-form-${item.scope}-${item.id}`;
-        const retryState = item.background_retry?.state ? `Retry state: ${item.background_retry.state}` : "No queued retry state";
+        // An unavailable retry says what to do ("Upload the source again"); only the bare state was shown (in-app check 2026-12-12).
+        const retryState = item.background_retry?.state ? `Retry state: ${item.background_retry.state}${item.background_retry.resolution && item.background_retry.reason ? `. ${item.background_retry.reason}` : ""}` : "No queued retry state";
         const acceptedCorrections = formatAcceptedCorrections(item);
         const reviewArtifacts = renderReviewArtifacts(item.review_artifacts, formId, item.review_fields || []);
         return `

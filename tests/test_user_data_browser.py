@@ -1136,6 +1136,13 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         row.refresh_from_db()
         self.assertEqual(row.available_fit_score, 80)
         self.assertEqual(row.extracted_payload["fit"]["sources"][0], captured_source)
+        # A retry whose source is gone says what to do, not only its state (in-app check 2026-12-12).
+        missing = {**row.extracted_payload, "background_retry": {"state": "unavailable", "resolution": "source_file_missing",
+                   "reason": "Upload the source again to retry extraction. Saved fields and OCR evidence remain available for review."}}
+        CareerJobAnalysis.objects.filter(pk=row.pk).update(parser_status="needs_review", extracted_payload=missing, updated_at=timezone.now())
+        self.browser.refresh()
+        self.wait.until(lambda _: "Retry state: unavailable. Upload the source again" in self.text("documentReviewQueue"))
+        CareerJobAnalysis.objects.filter(pk=row.pk).update(extracted_payload=row.extracted_payload)
         CareerJobAnalysis.objects.filter(pk=row.pk).update(parser_status="needs_review", updated_at=timezone.now())
         self.browser.refresh()
         self.wait.until(lambda _: self.browser.find_elements(self.By.ID, form_id))
