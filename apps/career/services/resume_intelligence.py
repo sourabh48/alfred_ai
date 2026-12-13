@@ -535,6 +535,8 @@ class ResumeIntelligenceService:
             if not EXPERIENCE_HEADING_RE.match(line):
                 continue
             section = lines[index + 1:index + 40]
+            # The education line below is not an employer (a scanned CV gave "B.Tech, ..., Example Institute of Technology").
+            section = section[:next((at for at, entry in enumerate(section) if SECTION_END_RE.match(entry)), len(section))]
             for at, entry in enumerate(section):
                 if not CURRENT_DATES_RE.search(entry):
                     continue

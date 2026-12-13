@@ -197,6 +197,9 @@ class CvExperienceTests(TestCase):
             "Experience\nData Engineer, Northwind Analytics, Bengaluru - Mar 2022 - Present\n": "Northwind Analytics",
             "Work Experience\nTata Consultancy Services\nJune 2021 - Present\nSystem Engineer\n": "Tata Consultancy Services",
             "Ravi Synthetic\nBackend Engineer | Example Payments Platform\nravi@example.test\n": "Example Payments Platform",
+            # OCR runs the words together, so no employer can be read; the college below is not one.
+            "EXPERIENCE\nSeniorDataAnalyst,ExampleRetailPvtLtd,Pune-Jan2023topresent\nEDUCATION\n"
+            "B.Tech,Computer Science,Example Institute of Technology,2021\n": "",
         }
         for text, company in cases.items():
             self.assertEqual(resume_intelligence._extract_current_company(text), company, text)
