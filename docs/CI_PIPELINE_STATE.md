@@ -1,6 +1,6 @@
 # Development CI and integration pipeline
 
-## Push of `d3d3d92` (score sprint) — 2026-12-12, CI_PENDING
+## Push of `d3d3d92` (score sprint) — 2026-12-12, CI_FAILED (#315: Chrome shard 1 only)
 
 Branch `work/sprint-2026-12-10`, 18 commits ahead of master `ec6a5ed` (fast-forward; includes the merged
 `work/finish-2-0-2026-12-04` keeper and nightly-training commits). No migrations; `manage.py check` and
@@ -10,7 +10,7 @@ backend job prints failing tests; held-request Chrome tests keep one request at 
 flaky model-comparison test went from 3 fails in 5 to 13 of 13); travel Chrome waits retry a stale card. Local
 receipts: 378 backend tests for the changed files PASS at the head; acceptance backend 1017 PASS at `b463852`;
 acceptance Chrome 32/32 after the travel wait fix. A first push was refused by the session's permission check; pushed
-with the owner's OK ("Yes, push"): master `ec6a5ed` → `d3d3d92`, fast-forward. CI: run #315 running, result not read yet. #314's family/travel Chrome timeouts: root cause still UNKNOWN (untested idea:
+with the owner's OK ("Yes, push"): master `ec6a5ed` → `d3d3d92`, fast-forward. CI #315: every backend shard, linux-secure and Chrome shards 0 and 2 passed; Chrome shard 1 failed ("Run Selenium browser regressions", exit 1). The failing test is not read yet (logs need GitHub sign-in in the pane). Recovery: run shard 1 locally at `d3d3d92` with the CI shard plan; fix in a CI-fix commit; the 2026-12-13 local commits (11, not pushed) ride with it only with the owner's OK. #314's family/travel Chrome timeouts: root cause still UNKNOWN (untested idea:
 the family test reads the database while Settings requests run; the test passes 3 of 3 locally).
 
 ## Push of `ec6a5ed` — 2026-12-10
