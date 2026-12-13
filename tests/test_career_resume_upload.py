@@ -188,6 +188,19 @@ class CvExperienceTests(TestCase):
           "Infosys Limited\nJan 2020 – Mar 2021\nProject: payments, Feb 2020 - Jun 2020\n"
           "Education\nB.Tech, 2015 - 2019\n")
 
+    def test_the_contact_line_is_not_the_employer_and_a_title_company_city_line_names_the_company(self):
+        # In-app check 2026-12-13: "email | Pune, India" became the current company, which the cover letter would repeat.
+        from apps.career.services.resume_intelligence import resume_intelligence
+        cases = {
+            "Asha Synthetic\nasha.synthetic@example.test | Pune, India\nEXPERIENCE\n"
+            "Senior Data Analyst, Example Retail Pvt Ltd, Pune - Jan 2023 to present\n": "Example Retail Pvt Ltd",
+            "Experience\nData Engineer, Northwind Analytics, Bengaluru - Mar 2022 - Present\n": "Northwind Analytics",
+            "Work Experience\nTata Consultancy Services\nJune 2021 - Present\nSystem Engineer\n": "Tata Consultancy Services",
+            "Ravi Synthetic\nBackend Engineer | Example Payments Platform\nravi@example.test\n": "Example Payments Platform",
+        }
+        for text, company in cases.items():
+            self.assertEqual(resume_intelligence._extract_current_company(text), company, text)
+
     def test_job_dates_are_counted_once_and_education_is_left_out(self):
         from datetime import date
         from apps.career.services.resume_intelligence import experience_from_cv

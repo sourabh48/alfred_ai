@@ -68,6 +68,22 @@ YEARS_RE = re.compile(r"(\d+(?:\.\d+)?)\+?\s+(?:years?|yrs?)", re.IGNORECASE)
 EXPERIENCE_HEADING_RE = re.compile(r"^(?:work |professional )?(?:experience|employment(?: history)?)\s*:?$", re.IGNORECASE)
 CURRENT_DATES_RE = re.compile(r"\b(?:19|20)\d\d\b.*\b(?:present|current|till date|to date|now)\b", re.IGNORECASE)
 DATE_START_RE = re.compile(r"(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s*(?:19|20)\d\d|\b(?:19|20)\d\d", re.IGNORECASE)
+CONTACT_RE = re.compile(r"@|https?://|www\.|linkedin|\+?\d[\d ()-]{8,}\d", re.IGNORECASE)
+ROLE_WORDS = ("developer", "engineer", "analyst", "manager", "architect", "consultant")
+
+
+def _employer_part(entry: str) -> str:
+    """"Senior Data Analyst, Example Retail Pvt Ltd, Pune" names the employer in its middle: the part with a company word,
+    else the part after the job title (in-app check 2026-12-13). A line without commas is returned as it is."""
+    parts = [part.strip() for part in entry.split(",") if part.strip()]
+    if len(parts) < 2:
+        return entry
+    company = next((part for part in parts if ORGANISATION_RE.search(part)), "")
+    if company:
+        return company
+    return parts[1] if any(word in parts[0].lower() for word in ROLE_WORDS) else entry
+
+
 ORGANISATION_RE = re.compile(r"\b(?:services|technologies|technology|consultancy|consulting|solutions|systems|software|labs|limited|ltd|"
                              r"pvt|private|inc|llc|llp|corporation|corp|bank|group|industries|infotech|enterprises)\b", re.IGNORECASE)
 COMPANY_FIELD_RE = re.compile(
@@ -495,7 +511,8 @@ class ResumeIntelligenceService:
 
         lines = [line.strip() for line in text.splitlines() if line.strip()]
         for line in lines[:18]:
-            if "|" not in line:
+            # "email | City, Country" is a contact line, not "Role | Company" (in-app check 2026-12-13: "Pune, India" became the employer).
+            if "|" not in line or CONTACT_RE.search(line):
                 continue
             parts = [part.strip() for part in line.split("|") if part.strip()]
             if len(parts) < 2:
@@ -523,7 +540,7 @@ class ResumeIntelligenceService:
                     continue
                 before = tidy(entry[:DATE_START_RE.search(entry).start()])
                 if before:
-                    return before
+                    return _employer_part(before)
                 if at and not CURRENT_DATES_RE.search(section[at - 1]) and len(section[at - 1].split()) <= 8:
                     return tidy(section[at - 1])
             return next((tidy(entry) for entry in section[:8] if ORGANISATION_RE.search(entry) and len(entry.split()) <= 8), "")
