@@ -1,6 +1,6 @@
 # Development CI and integration pipeline
 
-## Score sprint day 2 — 2026-12-13, COMMITTED_PUSHED → CI_PENDING (master `9a80bd82` → `48ba6c48`)
+## Score sprint day 2 — 2026-12-13, CI_PASSED (master `9a80bd82` → `48ba6c48`, run #317)
 
 Branch `work/sprint-2026-12-10` on top of master `d3d3d92`: in-app acceptance fixes (loans, statements, documents, chat,
 answer guard, family, Career CV reading) and the CI fix for #315 (`03b39eb1`: the socket-refusal Chrome test asserted
@@ -8,7 +8,7 @@ port 11434 after the class moved the engine to port 9). No migrations. Local rec
 to `9a80bd82` meanwhile (another session: 4B nightly training, instant date answers, Decimal re-check of written sums);
 merged into the branch without conflicts (`c44cc19b`); on the merged head the AI/chat/training backend suites 285 OK
 (24 Chrome-only skips) and the chat/assistant Chrome tests 16/16 OK. Pushed with
-the owner's OK ("Yes, push"), fast-forward `9a80bd82` → `48ba6c48`; CI on `48ba6c48` decides CI_PASSED.
+the owner's OK ("Yes, push"), fast-forward `9a80bd82` → `48ba6c48`; CI #317 (49089185693) on `48ba6c48`: Success, 23 min 52 s, all 11 jobs (5 Windows backend shards, 3 Chrome shards, linux-secure and both gates), 10 artifacts; per-test skip counts not read (logs need GitHub sign-in). #316 on `9a80bd82` failed, as expected without the port fix.
 
 ## Push of `d3d3d92` (score sprint) — 2026-12-12, CI_FAILED (#315: Chrome shard 1 only)
 
