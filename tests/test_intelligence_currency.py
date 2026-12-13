@@ -61,6 +61,16 @@ class IntelligenceCurrencyTests(TestCase):
         self.assertTrue(result['narrative_withheld'])
         self.assertNotIn('500',result['answer'])
 
+    def test_list_numbering_is_not_a_figure_but_an_amount_on_a_numbered_line_is(self):
+        # In-app check 2026-12-13: tips numbered 1-3 with no amount were withheld whole for "spending" in the question.
+        query='Give me three ways to cut weekly grocery spending.'
+        self.local.reason.return_value='1. **Plan meals**: buy only what you need.\n2. Shop sales.\n3) Cook at home.'
+        result=hybrid_answer(self.store,self.user,query,local=self.local)
+        self.assertFalse(result['narrative_withheld']); self.assertIn('Plan meals',result['answer'])
+        self.local.reason.return_value='1. Plan meals.\n2. Keep it under 500 a week.'
+        result=hybrid_answer(self.store,self.user,query,local=self.local)
+        self.assertTrue(result['narrative_withheld']); self.assertNotIn('500',result['answer'])
+
     def test_financial_question_cannot_get_an_unlabelled_numeric_general_answer(self):
         self.local.reason.return_value='500.00'
         result=hybrid_answer(self.store,self.user,'Why is my bank balance so low?',local=self.local)  # plain 'my balance' is APP2-001's instant answer

@@ -471,7 +471,9 @@ def present_answer(result,scope,query='',asked=''):
     currency=any(category(char)=='Sc' for char in claims) or CURRENCY_LANGUAGE.search(claims)
     intent=claims+' '+(query if scope=='general' else '')
     financial=scope in ('finance','documents','bank_statements','financial_records','financial_document') or FINANCIAL_LANGUAGE.search(intent)
-    numbers=re.search(r'\d',claims)
+    # A list's own numbering ('1. Plan meals') is not a figure; the in-app 4B numbers its tips, and a grocery-tips answer
+    # with no amount in it was hidden whole (in-app check 2026-12-13). A figure later on the line still counts.
+    numbers=re.search(r'\d','\n'.join(LIST_MARK.sub('',line,count=1) for line in claims.split('\n')))
     withheld=bool((currency and (numbers or financial)) or (financial and numbers))
     # Owner decision 2026-11-12: figures copied from the owner's own records and cited to them may stay.
     if withheld and result.get('provider')=='ollama' and _cited_record_figures(result['answer'],result.get('sources',[])):
