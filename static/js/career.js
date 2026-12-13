@@ -401,7 +401,7 @@ function renderResumePanel(resume) {
             <div class="fw-semibold">${Alfred.escapeHtml(resume.file_name || "Latest resume")}</div>
             <div class="muted small">${Alfred.escapeHtml(resume.parser_status_label || "Parsed")} | confidence ${Alfred.formatNumber((resume.parse_confidence || 0) * 100, 0)}%</div>
             <div class="muted small mt-2">${Alfred.escapeHtml(resume.summary || "")}</div>
-            <div class="muted small mt-2">Role ${Alfred.escapeHtml(payload.role || "Unknown")} | Experience ${Alfred.formatNumber(payload.experience_years || 0, 1)} years</div>
+            <div class="muted small mt-2">Role ${Alfred.escapeHtml(payload.role || "Unknown")} | Experience ${payload.experience_years ? `${Alfred.formatNumber(payload.experience_years, 1)} years` : "not stated in the CV"}</div>
             <div class="muted small mt-2">Extraction path ${Alfred.escapeHtml(extractionMethod)}</div>
             ${skillChips}
             <div class="mt-3">

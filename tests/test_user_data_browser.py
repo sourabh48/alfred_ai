@@ -1217,8 +1217,15 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         owner = self.scenario['user']
         CareerResume.objects.create(user=owner, file_name='weak-synthetic.pdf', parser_status='needs_review', parse_confidence=0.4,
                                     extracted_payload={'skills': ['Kotlin'], 'experience_years': 3})
+        # A newer CV that states no years shows that as not stated, not 0 (in-app check 2026-12-13).
+        CareerResume.objects.create(user=owner, file_name='no-years-synthetic.pdf', parser_status='parsed', parse_confidence=0.7,
+                                    extracted_payload={'role': 'QA Engineer', 'skills': ['Java'], 'experience_years': 0})
         self.login(); self.browser.get(self.live_server_url + '/career/')
+        self.wait.until(lambda _: 'Experience not stated in the CV' in self.text('careerResumePanel'))
+        self.assertNotIn('Experience 0', self.text('careerResumePanel'))
+        CareerResume.objects.filter(file_name='no-years-synthetic.pdf').delete(); self.browser.refresh()
         self.wait.until(lambda _: self.browser.find_elements(self.By.ID, 'careerResumeUseDetails'))
+        self.assertIn('Experience 3 years', self.text('careerResumePanel'))
         self.assertNotIn('Kotlin', CareerProfile.objects.get(user=owner).skills or '')
         self.memory_click('#careerResumeUseDetails')
         # The dashboard reloads after the save; read the panel in one page script so an old node is never probed.
