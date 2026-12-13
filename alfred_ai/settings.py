@@ -540,6 +540,7 @@ ALFRED_MEMORY_OLLAMA_MODEL = env('ALFRED_MEMORY_OLLAMA_MODEL', default='qwen3.5:
 # Short everyday general questions go to this faster model (owner request 2026-11-20); empty sends every question to the one above.
 ALFRED_QUICK_OLLAMA_MODEL = env('ALFRED_QUICK_OLLAMA_MODEL', default='qwen3.5:9b')
 ALFRED_VISION_OLLAMA_MODEL = env('ALFRED_VISION_OLLAMA_MODEL', default='')  # ASSIST2-011; empty: the first installed model that can see
+ALFRED_SMART_ACTIONS = env.bool('ALFRED_SMART_ACTIONS', default=True)  # 2026-12-13: freely worded commands read by the local model
 # Local AI limits (owner decision 2026-11-12): configurable in config/local.env with generous defaults.
 # The host must be this PC or a private LAN address; a public or cloud host is refused.
 ALFRED_OLLAMA_HOST = env('ALFRED_OLLAMA_HOST', default='127.0.0.1')

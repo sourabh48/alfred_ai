@@ -106,8 +106,9 @@ def _money(value, currency):
     return money_text(value, currency)
 
 
-def propose(user, text, today=None):
-    """Return a proposal dict, or None when the text is not one of the supported actions."""
+def propose(user, text, today=None, *, smart=True):
+    """Return a proposal dict, or None when the text is not one of the supported actions. With smart, a freely worded
+    command the fixed wordings miss is read by the local model into one of them (smart_actions)."""
     today = today or date.today()
     if text is not None and (not isinstance(text, str) or len(text.encode()) > 1200):
         raise ActionError("Use a short text request for the savings goal.")
@@ -146,9 +147,14 @@ def propose(user, text, today=None):
         raise ActionError(str(error)) from None
     from .chat_reminders import ReminderError, propose as reminder
     try:
-        return reminder(user, text, today)
+        found = reminder(user, text, today)
     except ReminderError as error:
         raise ActionError(str(error)) from None
+    if found is None and smart:
+        from .smart_actions import understand
+        if (fixed := understand(text, today)) and fixed.lower() != text.lower():
+            return propose(user, fixed, today, smart=False)
+    return found
 
 
 def _same_name(user, name):
