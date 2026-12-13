@@ -71,6 +71,15 @@ class IntelligenceCurrencyTests(TestCase):
         result=hybrid_answer(self.store,self.user,query,local=self.local)
         self.assertTrue(result['narrative_withheld']); self.assertNotIn('500',result['answer'])
 
+    def test_an_uncited_money_rate_is_withheld_and_a_heart_rate_is_not(self):
+        # In-app check 2026-12-13: an invented repo-rate hike was shown because 'repo rate' was not money language.
+        self.local.reason.return_value='The RBI raised the repo rate by 25 basis points to 4.5%.'
+        result=hybrid_answer(self.store,self.user,'What is the latest RBI repo rate news?',local=self.local)
+        self.assertTrue(result['narrative_withheld']); self.assertNotIn('4.5',result['answer'])
+        self.local.reason.return_value='A normal resting heart rate is 60 to 100 beats a minute.'
+        result=hybrid_answer(self.store,self.user,'What is a normal resting heart rate?',local=self.local)
+        self.assertFalse(result['narrative_withheld']); self.assertIn('60 to 100',result['answer'])
+
     def test_financial_question_cannot_get_an_unlabelled_numeric_general_answer(self):
         self.local.reason.return_value='500.00'
         result=hybrid_answer(self.store,self.user,'Why is my bank balance so low?',local=self.local)  # plain 'my balance' is APP2-001's instant answer

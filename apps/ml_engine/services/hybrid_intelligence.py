@@ -16,7 +16,10 @@ from .persistent_memory import _owner, MemoryConflict
 from .memory_reasoning import SECTIONS, reason_with_memory, reasoning_provider
 from .law import INSTRUCTIONS as LAW_INSTRUCTIONS
 
-FINANCIAL_LANGUAGE = re.compile(r'\b(?:balance|income|salary|loan|debt|expense|investment|worth|savings|profit|payoff|cost|price|spending|payment|budget)\b',re.I)
+# Money rates too: alfred-4b answered a repo-rate question with an invented '25 basis point hike to 4.5%' that no web result
+# showed, and no word here made it checked (in-app check 2026-12-13). Bare 'rate' is left out ('heart rate').
+FINANCIAL_LANGUAGE = re.compile(r'\b(?:balance|income|salary|loan|debt|expense|investment|worth|savings|profit|payoff|cost|price|spending|payment|budget'
+                                r'|repo|inflation|tax(?:es)?|(?:interest|exchange|policy|lending|deposit|mortgage|fd|bank)\s+rates?)\b',re.I)
 CURRENCY_LANGUAGE = re.compile(r'\b(?:INR|USD|EUR|GBP|JPY|AUD|CAD|CNY|CHF|dollars?|rupees?|euros?|pounds?|yen)\b',re.I)
 
 ANSWER_STYLES = {
@@ -631,7 +634,10 @@ def hybrid_answer(store,user,query,*,scope='general',document_id=None,transactio
     from . import web_lookup
     web=web_lookup.search(query) if web_search else []
     searched=query  # the text sent to Wikipedia and Google News, shown with the answer (owner 2026-11-26)
-    auto_web=not web_search and scope=='general' and settings.ALFRED_ASSISTANT_AUTO_WEB
+    # A follow-up about this chat ('Which of those tips...') is not a public question: it searched the web for its own words,
+    # used a baseball glossary and Groundhog Day, and took 68 s (in-app check 2026-12-13). The tick still searches.
+    auto_web=(not web_search and scope=='general' and settings.ALFRED_ASSISTANT_AUTO_WEB
+              and (not conversation_context or not FOLLOW_UP.search(query)))
     if auto_web and provider=='gemini' and web_lookup.should_search(query): web=web_lookup.search(query)
     from . import law as law_lookup
     law=law_lookup.sections(query) if scope=='general' else []  # public statute text read on this PC (owner 2026-11-26)

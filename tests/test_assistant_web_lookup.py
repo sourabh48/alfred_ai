@@ -285,6 +285,19 @@ class HybridWebLookupTests(TestCase):
         self.assertEqual(web(offline), [])  # switched off
         self.assertNotIn("web_search_text", offline)
 
+    def test_a_follow_up_about_the_chat_is_not_looked_up_online_by_itself(self):
+        # In-app check 2026-12-13: "Which of those three tips is easiest to start this week?" searched the web for its own words.
+        self.local.reason.return_value = "Synthetic general answer."
+        web = lambda result: [s["ref"] for s in result["sources"] if s.get("classification") == "public_web_result"]
+        context = [{"role": "user", "content": "Three ways to cut grocery costs?"}, {"role": "assistant", "content": "Plan meals, shop sales, cook."}]
+        question = "Which of those three tips is easiest to start this week, and why?"
+        with override_settings(ALFRED_ASSISTANT_AUTO_WEB=True), \
+                patch("apps.ml_engine.services.web_lookup.public_http.request", side_effect=fake_request) as request:
+            self.assertEqual(web(self.ask(question, conversation_context=context)), [])
+            request.assert_not_called()
+            self.assertEqual(web(self.ask(question, conversation_context=context, web_search=True)), ["web-1", "web-2"])  # the tick still searches
+            self.assertEqual(web(self.ask("latest repo rate news", conversation_context=context)), ["web-1", "web-2"])  # a new public question still does
+
     def test_a_question_about_someone_else_is_looked_up_by_itself_and_the_owners_own_is_not(self):
         self.local.reason.return_value = "Synthetic general answer."
         question = "What should Anika do after her  HIV diagnosis?"
