@@ -170,6 +170,20 @@ class FamilyApiErrorTests(TestCase):
                 self.assertFalse(any("SIP" in line for line in payload["insights"]))
                 self.assertTrue(any("positive" in line for line in payload["insights"]))
 
+    def test_nothing_added_is_an_unknown_net_worth_not_zero(self):
+        # In-app check 2026-12-13: a new account showed family net worth 0.00 where Home said "Not added yet".
+        cache.clear()
+        self.baseline.update(total_assets=0, total_liabilities=0, net_worth=0,
+                             metric_states={"net_worth": {"status": "unavailable"}})
+        payload = self.client.get("/api/family/growth/").json()
+        self.assertIsNone(payload["current_net_worth"])
+        self.assertIsNone(payload["grounding"]["history"]["current_net_worth"])
+        self.assertEqual(payload["projections"], [])
+        self.assertTrue(any("not known yet" in line for line in payload["insights"]))
+        cache.clear()
+        self.baseline["metric_states"] = {"net_worth": {"status": "derived"}}  # a real zero stays zero
+        self.assertEqual(self.client.get("/api/family/growth/").json()["current_net_worth"], 0)
+
     def test_dependent_age_is_bounded_and_legacy_rows_stay_editable(self):
         for age in (-1, 131, 99999999999):
             response = self.client.post("/api/family/", json.dumps({"name": "Synthetic", "age": age, "relation": "Child"}), content_type="application/json")

@@ -1,4 +1,4 @@
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from django.core.exceptions import ValidationError
 from django.contrib.auth import get_user_model
 from rest_framework import status
@@ -163,6 +163,7 @@ def _family_growth_revision(user, baseline: dict) -> str:
         for value in [
             "family-growth-safe-errors-v1",
             "financial-consent-v1",
+            _net_worth_known(baseline),
             ",".join(str(item) for item in context_user_ids),
             ",".join(str(item) for item in financial_user_ids),
             dependent_meta["count"],
@@ -189,6 +190,9 @@ def _family_growth_payload(user, baseline: dict) -> dict:
     total_assets = float(family_baseline.get("total_assets", 0) or 0)
     total_liabilities = float(family_baseline.get("total_liabilities", 0) or 0)
     current_net_worth = float(family_baseline.get("net_worth", 0) or 0)
+    # An account with nothing added has an unknown net worth, not 0 (in-app check 2026-12-13: Family said 0.00 where Home
+    # said "Not added yet").
+    shown_net_worth = round(current_net_worth, 2) if family_baseline.get("net_worth_known", True) else None
     savings_capacity = float(family_baseline.get("savings_capacity", 0) or 0)
     evidence = []
     for result in (verified_intelligence.ppf_reference(), verified_intelligence.nps_tax_reference()):
@@ -200,15 +204,15 @@ def _family_growth_payload(user, baseline: dict) -> dict:
     # Compounding a debt position would present deeper debt as growth.
     if current_net_worth > 0:
         for year in range(1, 11):
-            projected_value = current_net_worth * (1.08 ** year)
+            projected_value = (Decimal(str(current_net_worth)) * Decimal("1.08") ** year).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
             projections.append({
                 "year": year,
-                "projected_net_worth": round(projected_value, 2),
+                "projected_net_worth": float(projected_value),
             })
 
     grounding = {
         "history": {
-            "current_net_worth": round(current_net_worth, 2),
+            "current_net_worth": shown_net_worth,
             "total_assets": round(total_assets, 2),
             "total_liabilities": round(total_liabilities, 2),
             "savings_capacity": round(savings_capacity, 2),
@@ -233,7 +237,7 @@ def _family_growth_payload(user, baseline: dict) -> dict:
     }
 
     return {
-        "current_net_worth": round(current_net_worth, 2),
+        "current_net_worth": shown_net_worth,
         "total_assets": round(total_assets, 2),
         "total_liabilities": round(total_liabilities, 2),
         "dependents_count": dependents.count(),
@@ -257,7 +261,8 @@ def _family_growth_payload(user, baseline: dict) -> dict:
         "grounding": grounding,
         "evidence_freshness": grounding["freshness"],
         "insights": [
-            f"Current family net worth from canonical balance sheet: INR {current_net_worth:,.0f}",
+            f"Current family net worth from canonical balance sheet: INR {current_net_worth:,.0f}" if shown_net_worth is not None
+            else "Family net worth is not known yet: add bank accounts, loans or investments",
             f"Supporting {dependents.count()} dependents",
             *(["Projection uses a simple 8% annual heuristic, not a guaranteed forecast",
                "Consider increasing SIP investments for faster growth"] if projections
@@ -278,6 +283,7 @@ def _family_financial_summary(user, *, own_baseline: dict) -> dict:
     members = []
     income_unverified_members = 0
 
+    known = False
     for user_id in family_financial_user_ids(user):
         member = users_by_id.get(user_id)
         if not member:
@@ -290,6 +296,7 @@ def _family_financial_summary(user, *, own_baseline: dict) -> dict:
         )
         members.append(member_summary)
         income_unverified_members += bool(member_baseline.get("income_basis_needs_confirmation"))
+        known = known or _net_worth_known(member_baseline)
         for key in totals:
             totals[key] += Decimal(str(member_summary.get(key, 0) or 0))
 
@@ -302,11 +309,17 @@ def _family_financial_summary(user, *, own_baseline: dict) -> dict:
         "total_assets": float(totals["total_assets"]),
         "total_liabilities": float(totals["total_liabilities"]),
         "net_worth": float(totals["total_assets"] - totals["total_liabilities"]),
+        "net_worth_known": known,
     }
     return {
         "family_financial_baseline": family_baseline,
         "members": members,
     }
+
+
+def _net_worth_known(baseline: dict) -> bool:
+    """False only when the canonical baseline marks net worth unavailable (nothing added); older baselines count as known."""
+    return ((baseline.get("metric_states") or {}).get("net_worth") or {}).get("status") != "unavailable"
 
 
 def _family_member_financial_summary(*, requesting_user, member, baseline: dict) -> dict:
