@@ -2,6 +2,9 @@
 
 ## Score sprint, day 3 — 2026-12-16 (owner "continue till finish"; local commits, not pushed)
 
+- Later the same day (owner "complete all"): AI-06 and AI-07 fixed (`d73ba530`: a line citing a correction must use its
+  figures; a question about your own fact with nothing saved says so) and rechecked in the app, now ACCEPTED: PENDING 44,
+  ACCEPTED 65. The owner checkout was fast-forwarded to `0b478518`; the audit session restarted the app on it at 20:27.
 - AI rows with the engine (isolated app, alfred-4b and its embeddings, synthetic accounts): AI-02, AI-03, AI-04, AI-05 and
   AI-08 ACCEPTED; AI-06 and AI-07 stay PENDING with what was missing (a fresh personal question with nothing saved gets a
   general explanation instead of "not saved"; an answer cited a feedback correction for the old memory's date). PENDING
