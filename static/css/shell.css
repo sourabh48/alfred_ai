@@ -126,3 +126,14 @@ html[data-theme="dark"] .btn-primary { --bs-btn-bg: #5b4ee6; --bs-btn-border-col
 * { transition-property: transform, box-shadow, border-color, opacity; }
 /* Bootstrap's red reaches only 3.96:1 on the soft blue panels; a deeper red keeps warnings readable (WCAG AA). */
 html:not([data-theme="dark"]) .text-danger { --bs-danger-rgb: 176, 42, 55; }
+/* Dark theme: Bootstrap's "-emphasis" text colours default to light-theme browns and reds (2.16:1 on dark cards). */
+html[data-theme="dark"] {
+    --bs-primary-text-emphasis: #c4bbff; --bs-secondary-text-emphasis: #c3c9d8; --bs-success-text-emphasis: #75b798;
+    --bs-info-text-emphasis: #6edff6; --bs-warning-text-emphasis: #ffda6a; --bs-danger-text-emphasis: #ea868f;
+    --bs-primary-bg-subtle: #1d1f4d; --bs-secondary-bg-subtle: #161a26; --bs-success-bg-subtle: #051b11;
+    --bs-info-bg-subtle: #032830; --bs-warning-bg-subtle: #332701; --bs-danger-bg-subtle: #2c0b0e;
+    --bs-primary-border-subtle: #3d3a8c; --bs-secondary-border-subtle: #33416b; --bs-success-border-subtle: #0f5132;
+    --bs-info-border-subtle: #087990; --bs-warning-border-subtle: #997404; --bs-danger-border-subtle: #842029;
+}
+/* The map credit box stays light in both themes, so its link keeps a dark blue (dark-theme link blue was 1.57:1). */
+html[data-theme="dark"] .leaflet-control-attribution a { color: #0b4fb3; }

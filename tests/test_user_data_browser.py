@@ -1891,6 +1891,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
                                transaction_date=timezone.localdate(), source='manual')
         cache.clear()
         self.login(); self.browser.get(self.live_server_url + '/expenses/')
+        self.browser.find_element(self.By.ID, 'expenseTimelineCard')  # opens the Transactions tab, as a person would
         note = lambda: ''.join(item.text for item in self.browser.find_elements(self.By.CSS_SELECTOR, '[data-expense-approximate]'))
         cell = lambda: self.browser.find_element(self.By.CSS_SELECTOR, '[data-expense-approximate]').find_element(self.By.XPATH, './ancestor::td').text
         self.wait.until(lambda _: 'at the' in note())
@@ -4447,7 +4448,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.assertEqual(self.browser.find_element(self.By.ID,'documentSourcesFrom').get_property('value'),'2026-10-21')
         requests=self.browser.execute_script('return window.documentFilterRequests')
         self.assertTrue(requests); self.assertTrue(all(item['method']=='POST' and '?' not in item['url'] for item in requests))
-        self.assertEqual(self.browser.current_url,self.live_server_url+'/documents/')
+        self.assertEqual(self.browser.current_url.split('#tab-')[0],self.live_server_url+'/documents/')  # no filter in the URL; the open tab may be
         self.memory_click('#documentSourcesClear')
         self.wait.until(lambda _: '7 supported entries' in self.text('documentSourcesStatus'))
         for identity in ('documentSourcesName','documentSourcesFrom','documentSourcesTo'):
