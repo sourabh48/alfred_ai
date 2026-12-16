@@ -1,5 +1,20 @@
 # ALFRED execution state
 
+## UI overhaul — 2026-12-16 (owner brief with three sample screens; branch `work/ui-overhaul-2026-12-16` from master `f6da3f6b`, worktree `F:/ALFRED_DEV/ui-1216`; local commits, not pushed)
+
+- UI2-007 calmer shell: one token set for light and dark (no leftover navy cards), flat compact cards, a search and
+  command palette (Ctrl+K or /) over pages, page sections and common actions. UI2-008: long pages show one part at a
+  time with keyboard tabs (Vehicles, Career, Settings, Loans, Investments, Documents, Risk, Spending, Travel); links, palette, search and
+  form errors open the right tab. UI2-009: Home's top cards in a two-column grid, test order kept. All three PARTIAL
+  until the owner reviews the look.
+- First-view height at 1440x900 on synthetic data, before → after: Vehicles 11,599 → 1,447; Career 13,139 → 1,817;
+  Settings 9,441 → 1,981; Investments 6,565 → 1,475; Loans 5,834 → 1,289; Documents 6,289 → 2,308; Risk 6,463 → 2,133;
+  Home 4,728 → 3,622. Screens in `F:/ALFRED_DEV/e/shots/before` and `after` (outside the repo).
+- Defects found on the way: dark mode faded text colour during a theme switch, so axe read light text on dark cards;
+  Bootstrap red on soft panels 3.96:1; the search button had no name on small screens. All fixed.
+- Not done in this pass: Ask ALFRED chat-list layout (sample 3), Budgets, Taxes and the "more"
+  pages, packaged-installer check, Narrator pass.
+
 ## Score sprint, day 3 — 2026-12-16 (owner "continue till finish"; local commits, not pushed)
 
 - Later the same day (owner "complete all"): AI-06 and AI-07 fixed (`d73ba530`: a line citing a correction must use its

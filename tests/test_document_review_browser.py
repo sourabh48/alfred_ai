@@ -85,6 +85,13 @@ class DocumentReviewBrowserTests(StaticLiveServerTestCase):
                 continue
             # CI machines run on UTC, and forms take "today" from the browser, so match the server.
             driver.execute_cdp_cmd("Emulation.setTimezoneOverride", {"timezoneId": settings.TIME_ZONE})
+            # Long pages show one part at a time (UI2-008): like a person, open the tab holding an element before using it.
+            find = driver.find_element
+            def find_element(by="id", value=None):
+                element = find(by, value)
+                driver.execute_script("const p=arguments[0].closest('[role=tabpanel][hidden]'); if(p) document.getElementById(p.getAttribute('aria-labelledby')).click();", element)
+                return element
+            driver.find_element = find_element
             return driver
         raise unittest.SkipTest(f"No Selenium browser driver available. Tried {'; '.join(errors)}")
 

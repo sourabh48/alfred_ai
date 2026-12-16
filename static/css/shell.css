@@ -1,0 +1,154 @@
+/* ALFRED 2.0 shell (owner brief 2026-12-16): calm light theme after the owner's finance sample, deep indigo dark
+   theme after the assistant sample, compact density, one page header, page tabs and a Ctrl+K command palette.
+   Loaded last, so it only re-tunes tokens and shared classes; page markup and ids stay as they were. */
+:root {
+    --alfred-canvas: #f4f6fa; --alfred-surface-strong: #ffffff; --alfred-surface: #ffffff; --alfred-surface-2: #f7f9fc;
+    --alfred-ink: #0f172a; --alfred-muted: #475569; --alfred-stroke: #e2e8f0; --alfred-stroke-strong: #cbd5e1;
+    --alfred-primary: #2557d6; --alfred-primary-soft: #eaf0fd; --alfred-accent: #2557d6;
+    --alfred-radius: 12px; --alfred-radius-sm: 8px; --alfred-shadow-soft: 0 1px 2px #0f172a0d; --alfred-shadow: 0 8px 24px #0f172a14;
+    --alfred-nav-height: 56px; --alfred-focus: 0 0 0 3px #2557d655;
+    --bs-primary: #2557d6; --bs-primary-rgb: 37, 87, 214; --bs-link-color: #2557d6; --bs-link-color-rgb: 37, 87, 214;
+}
+html[data-theme="dark"] {
+    --alfred-canvas: #0b1020; --alfred-surface-strong: #121a2e; --alfred-surface: #121a2e; --alfred-surface-2: #182241;
+    --alfred-ink: #e6e9f5; --alfred-muted: #a7b0c9; --alfred-stroke: #243054; --alfred-stroke-strong: #33416b;
+    --alfred-primary: #a99bff; --alfred-primary-soft: #262a5c; --alfred-accent: #8b7cf6;
+    --alfred-shadow-soft: 0 1px 2px #0006; --alfred-shadow: 0 12px 32px #0008; --alfred-focus: 0 0 0 3px #a99bff66;
+    --bs-primary: #5b4ee6; --bs-primary-rgb: 91, 78, 230; --bs-link-color: #b8adff; --bs-link-color-rgb: 184, 173, 255;
+    --bs-body-bg: #0b1020; --bs-body-color: #e6e9f5;
+}
+
+/* Canvas, top bar and sidebar */
+body.alfred-body, html[data-theme="dark"] .alfred-body { background: var(--alfred-canvas); color: var(--alfred-ink); }
+.alfred-navbar, html[data-theme="dark"] .alfred-navbar {
+    min-height: var(--alfred-nav-height); padding-block: .4rem; background: var(--alfred-surface-strong);
+    border-bottom: 1px solid var(--alfred-stroke); box-shadow: none;
+}
+.alfred-brand, .alfred-brand:hover { color: var(--alfred-ink); gap: .65rem; }
+.alfred-brand small { color: var(--alfred-muted); opacity: 1; letter-spacing: 0; }
+.alfred-brand-mark { width: 2rem; height: 2rem; border-radius: var(--alfred-radius-sm); border: 0; color: #fff;
+    background: linear-gradient(140deg, #2557d6, #6d5dfc); font-size: .95rem; }
+.alfred-nav-chip { color: var(--alfred-muted); background: var(--alfred-surface-2); border-color: var(--alfred-stroke); }
+.alfred-navbar .btn-outline-light {
+    --bs-btn-color: var(--alfred-ink); --bs-btn-border-color: var(--alfred-stroke-strong); --bs-btn-hover-color: var(--alfred-ink);
+    --bs-btn-hover-bg: var(--alfred-surface-2); --bs-btn-hover-border-color: var(--alfred-stroke-strong);
+    --bs-btn-active-color: var(--alfred-ink); --bs-btn-active-bg: var(--alfred-surface-2); min-height: 36px;
+}
+.alfred-navbar .btn-light { min-height: 36px; }
+.alfred-sidebar, html[data-theme="dark"] .alfred-sidebar { background: var(--alfred-surface-strong); border-right: 1px solid var(--alfred-stroke); padding: .75rem .5rem; }
+.alfred-nav-label { color: var(--alfred-muted); font-size: .7rem; letter-spacing: .06em; margin-top: .4rem; }
+.alfred-nav-list .nav-link { color: var(--alfred-ink); padding: .45rem .7rem; border-radius: var(--alfred-radius-sm); font-size: .875rem; box-shadow: none; }
+.alfred-nav-list .nav-link:hover { background: var(--alfred-surface-2); color: var(--alfred-ink); }
+.alfred-nav-list .nav-link.active, .alfred-nav-list .nav-link[aria-current="page"] {
+    background: var(--alfred-primary-soft); color: var(--alfred-primary); font-weight: 600; box-shadow: none;
+}
+
+/* Search and command palette trigger in the top bar */
+.shell-search { display: inline-flex; align-items: center; gap: .6rem; min-width: 18rem; min-height: 36px; padding: .3rem .65rem;
+    border: 1px solid var(--alfred-stroke-strong); border-radius: var(--alfred-radius-sm); background: var(--alfred-surface-2);
+    color: var(--alfred-muted); font-size: .875rem; }
+.shell-search:hover { border-color: var(--alfred-primary); color: var(--alfred-ink); }
+.shell-search kbd { margin-left: auto; padding: .05rem .4rem; border-radius: 5px; background: var(--alfred-surface-strong);
+    border: 1px solid var(--alfred-stroke); color: var(--alfred-muted); font-size: .72rem; }
+@media (max-width: 991.98px) { .shell-search { min-width: 0; } .shell-search span, .shell-search kbd { display: none; } }
+
+/* Cards and page header: flat, compact, one weight */
+.alfred-hero, .surface-card, .glass-card, .stats-card,
+html[data-theme="dark"] .alfred-hero, html[data-theme="dark"] .surface-card {
+    background: var(--alfred-surface-strong); border: 1px solid var(--alfred-stroke); border-radius: var(--alfred-radius);
+    box-shadow: var(--alfred-shadow-soft); backdrop-filter: none;
+}
+.alfred-hero::after, .surface-card::after { display: none; }
+.surface-card { padding: 1rem 1.1rem; }
+.alfred-hero { padding: 1.1rem 1.25rem; margin-bottom: 1rem; }
+.alfred-hero-title { font-size: clamp(1.35rem, 1.6vw, 1.7rem); line-height: 1.2; margin-bottom: .35rem; letter-spacing: -.01em; }
+.alfred-hero-copy { font-size: .925rem; margin-bottom: 0; }
+.alfred-hero .alfred-chip { display: none; }
+.alfred-main > *:not(script), .card, .surface-card { animation: none; }
+.page-section-title { font-size: 1rem; font-weight: 650; letter-spacing: 0; }
+.metric-kicker { font-size: .72rem; letter-spacing: .04em; color: var(--alfred-muted); }
+.metric-value { font-size: 1.35rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.soft-grid { gap: .75rem; }
+.mb-4 { margin-bottom: 1rem !important; }
+.btn { min-height: 38px; border-radius: var(--alfred-radius-sm); }
+.btn-sm { min-height: 32px; }
+.form-control, .form-select { border-radius: var(--alfred-radius-sm); }
+html[data-theme="dark"] .form-control, html[data-theme="dark"] .form-select { background-color: var(--alfred-surface-2); border-color: var(--alfred-stroke-strong); color: var(--alfred-ink); }
+:focus-visible { outline: none; box-shadow: var(--alfred-focus) !important; }
+.alfred-main { padding-top: 1.25rem !important; }
+.alfred-main > footer { font-size: .75rem; }
+
+/* Page tabs: a long page shows one group at a time (shell.js builds them from data-page-tab) */
+.page-tabs { position: sticky; top: -1.25rem; z-index: 20; display: flex; gap: .25rem; overflow-x: auto; margin: 0 0 1rem;
+    padding: .35rem; background: var(--alfred-canvas); border-bottom: 1px solid var(--alfred-stroke); scrollbar-width: thin; }
+.page-tabs [role="tab"] { flex: 0 0 auto; border: 0; background: transparent; color: var(--alfred-muted); font-weight: 600; font-size: .875rem;
+    padding: .45rem .8rem; border-radius: var(--alfred-radius-sm); min-height: 36px; }
+.page-tabs [role="tab"]:hover { color: var(--alfred-ink); background: var(--alfred-surface-2); }
+.page-tabs [role="tab"][aria-selected="true"] { color: var(--alfred-primary); background: var(--alfred-primary-soft); }
+.page-tabs [role="tab"] .page-tab-count { margin-left: .35rem; font-size: .72rem; padding: 0 .4rem; border-radius: 999px; background: var(--alfred-surface-2); }
+
+/* Command palette */
+.shell-palette { position: fixed; inset: 0; z-index: 2000; display: grid; place-items: start center; padding-top: 12vh; background: #0f172a66; }
+.shell-palette[hidden] { display: none; }
+.shell-palette-box { width: min(640px, 92vw); background: var(--alfred-surface-strong); color: var(--alfred-ink); border: 1px solid var(--alfred-stroke);
+    border-radius: var(--alfred-radius); box-shadow: var(--alfred-shadow); overflow: hidden; }
+.shell-palette-box input { width: 100%; border: 0; border-bottom: 1px solid var(--alfred-stroke); padding: .9rem 1rem; font-size: 1rem;
+    background: transparent; color: var(--alfred-ink); outline: none; box-shadow: none !important; }
+.shell-palette-list { max-height: 52vh; overflow-y: auto; margin: 0; padding: .35rem; list-style: none; }
+.shell-palette-list li { display: flex; align-items: center; gap: .6rem; padding: .5rem .7rem; border-radius: var(--alfred-radius-sm); cursor: pointer; font-size: .9rem; }
+.shell-palette-list li small { margin-left: auto; color: var(--alfred-muted); font-size: .75rem; }
+.shell-palette-list li[aria-selected="true"] { background: var(--alfred-primary-soft); color: var(--alfred-primary); }
+.shell-palette-list .shell-palette-empty { color: var(--alfred-muted); cursor: default; }
+.shell-palette-hint { padding: .45rem 1rem; border-top: 1px solid var(--alfred-stroke); color: var(--alfred-muted); font-size: .75rem; }
+@media (prefers-reduced-motion: reduce) { .alfred-main { scroll-behavior: auto; } }
+
+/* Home as a card grid in the UI2-003 reading order: what needs you and the money summary side by side, then what is
+   coming up, goals and reminders, then the briefing and ALFRED's checks. One column below 1200 px. */
+.home-grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 1rem; align-items: start; margin-bottom: 1rem; }
+.home-grid > * { grid-column: span 12; margin: 0 !important; min-width: 0; }
+@media (min-width: 1200px) {
+    .home-grid > #homeAttention { grid-column: span 7; }
+    .home-grid > .home-glance { grid-column: span 5; }
+    .home-grid > .home-glance .four-up { grid-template-columns: 1fr 1fr; }
+    .home-grid > #homeComingUp, .home-grid > #homeGoals, .home-grid > #homeReminders { grid-column: span 4; }
+    .home-grid > #homeBriefing, .home-grid > #homeDigest, .home-grid > #taskBots, .home-grid > .home-setup { grid-column: span 6; }
+}
+.home-glance .page-section-title { margin-top: 0; }
+.home-glance-tile .metric-value { font-size: 1.15rem; }
+.surface-card-accent::before { display: none; }
+main:has(.page-tabs) nav.page-index { display: none; }
+.btn-primary { --bs-btn-bg: #2557d6; --bs-btn-border-color: #2557d6; --bs-btn-hover-bg: #1d47b3; --bs-btn-hover-border-color: #1d47b3;
+    --bs-btn-active-bg: #193d9a; --bs-btn-active-border-color: #193d9a; --bs-btn-disabled-bg: #2557d6; --bs-btn-disabled-border-color: #2557d6; }
+html[data-theme="dark"] .btn-primary { --bs-btn-bg: #5b4ee6; --bs-btn-border-color: #5b4ee6; --bs-btn-hover-bg: #4c3fd6; --bs-btn-hover-border-color: #4c3fd6;
+    --bs-btn-active-bg: #4033b8; --bs-btn-active-border-color: #4033b8; --bs-btn-disabled-bg: #5b4ee6; --bs-btn-disabled-border-color: #5b4ee6; }
+/* Elements with no transition of their own must not fade text colour: with reduced motion the shared rule above gives
+   every element a tiny "all" transition, so a theme switch could be read mid-way. Components that set their own keep it. */
+* { transition-property: transform, box-shadow, border-color, opacity; }
+/* Bootstrap's red reaches only 3.96:1 on the soft blue panels; a deeper red keeps warnings readable (WCAG AA). */
+html:not([data-theme="dark"]) .text-danger { --bs-danger-rgb: 176, 42, 55; }
+/* Dark theme: Bootstrap's "-emphasis" text colours default to light-theme browns and reds (2.16:1 on dark cards). */
+html[data-theme="dark"] {
+    --bs-primary-text-emphasis: #c4bbff; --bs-secondary-text-emphasis: #c3c9d8; --bs-success-text-emphasis: #75b798;
+    --bs-info-text-emphasis: #6edff6; --bs-warning-text-emphasis: #ffda6a; --bs-danger-text-emphasis: #ea868f;
+    --bs-primary-bg-subtle: #1d1f4d; --bs-secondary-bg-subtle: #161a26; --bs-success-bg-subtle: #051b11;
+    --bs-info-bg-subtle: #032830; --bs-warning-bg-subtle: #332701; --bs-danger-bg-subtle: #2c0b0e;
+    --bs-primary-border-subtle: #3d3a8c; --bs-secondary-border-subtle: #33416b; --bs-success-border-subtle: #0f5132;
+    --bs-info-border-subtle: #087990; --bs-warning-border-subtle: #997404; --bs-danger-border-subtle: #842029;
+}
+/* The map credit box stays light in both themes, so its link keeps a dark blue (dark-theme link blue was 1.57:1). */
+html[data-theme="dark"] .leaflet-control-attribution a { color: #0b4fb3; }
+/* Ask ALFRED on wide screens: your chats sit in a column beside the conversation (owner's chat sample, 2026-12-16). */
+@media (min-width: 1200px) {
+    #intelligencePanel { display: grid; grid-template-columns: minmax(220px, 280px) minmax(0, 1fr); column-gap: 1.25rem; align-items: start; }
+    #intelligencePanel > * { grid-column: 2; }
+    #intelligencePanel > .ask-header { grid-column: 1 / -1; }
+    #intelligencePanel > #conversationHistoryPanel { grid-column: 1; grid-row: 2 / span 40; position: sticky; top: 1rem;
+        max-height: calc(100vh - 7rem); overflow: auto; margin: 0; }
+    #conversationHistoryList > li { display: grid !important; grid-template-columns: 1fr auto; align-items: center; gap: .1rem .5rem;
+        padding: .25rem; border-radius: var(--alfred-radius-sm); }
+    #conversationHistoryList > li:hover { background: var(--alfred-surface-2); }
+    #conversationHistoryList > li > .btn-outline-primary { grid-column: 1 / -1; order: 0; text-align: left; border-color: transparent;
+        color: var(--alfred-ink); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    #conversationHistoryList > li > span { order: 1; padding-left: .5rem; }
+    #conversationHistoryList > li > .btn-outline-danger { order: 2; padding: .05rem .45rem; font-size: .75rem; }
+}

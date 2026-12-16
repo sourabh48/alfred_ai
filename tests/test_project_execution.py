@@ -141,9 +141,9 @@ class ProjectExecutionTests(TestCase):
             synchronize(root, write=True)
         path.write_text(original.replace(old, '| UI2-001 | ACCEPTED | [Synthetic reviewed source receipt](synthetic.json) |'), encoding='utf-8')
         result = synchronize(root, write=True)
-        self.assertEqual((result['completion_accepted'], result['completion_defined']), (1, 12))
+        self.assertEqual((result['completion_accepted'], result['completion_defined']), (1, 15))
         self.assertEqual((result['extensions_defined'], sum(result['counts'].values())), (13, 143))
-        self.assertIn('1/12 accepted', (root / 'README.md').read_text(encoding='utf-8'))
+        self.assertIn('1/15 accepted', (root / 'README.md').read_text(encoding='utf-8'))
 
     def test_completion_story_waits_only_for_the_stories_it_names(self):
         root = self.unaccepted(self.fixture(), *STORIES)

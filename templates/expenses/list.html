@@ -4,7 +4,7 @@
 
 {% block content %}
 <div id="expenseRoot">
-<div class="d-flex justify-content-between align-items-start flex-wrap gap-3 mb-4">
+<div data-page-tabs="This month,Transactions,Statements,Bank accounts" class="d-flex justify-content-between align-items-start flex-wrap gap-3 mb-4">
     <div>
         <h1 class="h2 fw-bold mb-1">{{ ui_config.expenses.page.title }}</h1>
         <p class="text-muted mb-0">{{ ui_config.expenses.page.description }}</p>
@@ -24,7 +24,7 @@
     </div>
 </div>
 
-<div class="card shadow-sm border-0 mb-4" id="expenseStatements">
+<div data-page-tab="Statements" class="card shadow-sm border-0 mb-4" id="expenseStatements">
     <div class="card-body">
         <div class="row g-3 align-items-end">
             <div class="col-lg-4">
@@ -54,7 +54,7 @@
     </div>
 </div>
 
-<div class="card shadow-sm border-0 mb-4">
+<div data-page-tab="Statements" class="card shadow-sm border-0 mb-4">
     <div class="card-header bg-white border-0 pb-0">
         <h5 class="fw-bold mb-0">Statements you added</h5>
     </div>
@@ -65,9 +65,9 @@
     </div>
 </div>
 
-<div class="row g-3 mb-4" id="summaryCards"></div>
+<div data-page-tab="This month" class="row g-3 mb-4" id="summaryCards"></div>
 
-<div class="row g-4 mb-4" id="expenseThisMonth">
+<div data-page-tab="This month" class="row g-4 mb-4" id="expenseThisMonth">
     <div class="col-xl-7">
         <div class="surface-card surface-card-accent h-100">
             <div class="d-flex justify-content-between align-items-start flex-wrap gap-3 mb-3">
@@ -104,7 +104,7 @@
     </div>
 </div>
 
-<div class="card shadow-sm border-0 mb-4" id="expenseOwnOwe">
+<div data-page-tab="This month" class="card shadow-sm border-0 mb-4" id="expenseOwnOwe">
     <div class="card-header bg-white border-0 pb-0">
         <h5 class="fw-bold mb-0">What you own and what you owe</h5>
     </div>
@@ -120,7 +120,7 @@
     </div>
 </div>
 
-<div class="card shadow-sm border-0 mb-4">
+<div data-page-tab="Transactions" class="card shadow-sm border-0 mb-4">
     <div class="card-header bg-white border-0 pb-0 d-flex justify-content-between align-items-center flex-wrap gap-3">
         <div>
             <h5 class="fw-bold mb-0">Money in and out over time</h5>
@@ -140,7 +140,7 @@
     </div>
 </div>
 
-<div class="card shadow-sm border-0" id="expenseTimelineCard">
+<div data-page-tab="Transactions" class="card shadow-sm border-0" id="expenseTimelineCard">
     <div class="card-header bg-white d-flex justify-content-between align-items-center">
         <div>
             <h5 class="fw-bold mb-0">{{ ui_config.expenses.timeline.title }}</h5>
@@ -215,7 +215,7 @@
     </div>
 </div>
 
-<section class="surface-card mb-4" id="bankAccountsPanel">
+<section data-page-tab="Bank accounts" class="surface-card mb-4" id="bankAccountsPanel">
     <div class="conversation-header mb-3"><div><h2 class="page-section-title">Bank accounts</h2><p class="small text-muted mb-0">Your accounts and their recorded balances. A balance ALFRED has not seen shows as unknown, not zero.</p></div>
         <button id="bankAccountsRefresh" class="btn btn-outline-primary" type="button">Refresh accounts</button></div>
     <p id="bankAccountsStatus" role="status" aria-live="polite">Loading your accounts.</p>

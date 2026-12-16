@@ -20,7 +20,7 @@ PR/CI: master `4b89e52` CI_FAILED on Chrome shard 2 only (run 48278090867: Linux
 
 Extensions: **0/13 accepted**; separate source-bound story ledger.
 
-2.0 completion stories: **12/12 accepted**; all must be accepted before ALFRED 3.0 starts.
+2.0 completion stories: **12/15 accepted**; all must be accepted before ALFRED 3.0 starts.
 
 Assistant stories (assistant, ALFRED Link, AI speed and phone app): **20/50 accepted**, 1 owner-descoped; separate ledger.
 <!-- END STATUS DASHBOARD -->

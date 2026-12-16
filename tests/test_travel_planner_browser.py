@@ -98,6 +98,9 @@ class TravelPlannerBrowserTests(StaticLiveServerTestCase):
         self.wait.until(lambda _: self.pending == 0)
         super().tearDown()
 
+    def assert_hidden(self, by, value):
+        self.assertFalse(self.browser.find_element(by, value).is_displayed())
+
     def text(self, ident): return self.browser.find_element(self.By.ID,ident).text
 
     def test_automatic_shortlist_photo_on_each_card_and_mobile_review(self):
@@ -145,14 +148,14 @@ class TravelPlannerBrowserTests(StaticLiveServerTestCase):
         self.wait.until(lambda _: self.browser.find_elements(self.By.CSS_SELECTOR,'#memoryReasoningForm button .alfred-btn-icon.fa-floppy-disk'))
         self.assertEqual(self.browser.find_element(self.By.CSS_SELECTOR,'#memoryReasoningForm button').text.strip(),'Save Gemini settings')
         self.assertFalse(self.browser.find_elements(self.By.ID,'alfredSessionTimer'))
-        self.assertFalse(self.browser.find_element(self.By.ID,'travelPreferenceForm').is_displayed())
+        self.assert_hidden(self.By.ID, 'travelPreferenceForm')
         self.browser.get(self.live_server_url+'/settings/#memory-'+'a'*32)  # citations saved before the move still open the memory
         self.wait.until(lambda _: self.browser.current_url.endswith('/settings/diagnostics/#memory-'+'a'*32))
         self.assertTrue(self.browser.find_element(self.By.ID,'memoryHealth').get_attribute('open'))
         self.browser.get(self.live_server_url+'/ai/insights/')
         self.wait.until(lambda _: self.browser.find_elements(self.By.ID,'intelligenceQuery'))
         self.assertTrue(self.browser.find_element(self.By.ID,'intelligenceQuery').is_displayed())
-        self.assertFalse(self.browser.find_element(self.By.ID,'intelligenceAnswerStyle').is_displayed())
+        self.assert_hidden(self.By.ID, 'intelligenceAnswerStyle')
         self.browser.save_screenshot(str(self.artifacts/'assistant-minimal.png'))
 
     def test_research_search_history_and_optional_notes(self):
@@ -163,7 +166,7 @@ class TravelPlannerBrowserTests(StaticLiveServerTestCase):
         with patch('apps.investments.research_views._packet',return_value=(packet,None)):
             self.browser.get(self.live_server_url+'/investments/')
             self.wait.until(lambda _: self.browser.find_elements(self.By.ID,'researchPacketSymbol'))
-            self.assertFalse(self.browser.find_element(self.By.ID,'researchDecisionForm').is_displayed())
+            self.assert_hidden(self.By.ID, 'researchDecisionForm')
             self.browser.find_element(self.By.ID,'researchPacketSymbol').send_keys('SYNTH.NS')
             self.click('#researchPacketForm button[type=submit]')
             self.wait.until(lambda _: 'SYNTH.NS' in self.text('researchSearches'))
@@ -441,7 +444,7 @@ class TravelPlannerBrowserTests(StaticLiveServerTestCase):
         self.browser.set_window_size(1440,1100)
         self.browser.get(self.live_server_url+"/mobility/")
         self.wait.until(lambda _: "destination is optional" in self.text("plannerMessages"))
-        self.assertFalse(self.browser.find_element(self.By.ID,"travelPlanForm").is_displayed())
+        self.assert_hidden(self.By.ID, "travelPlanForm")
         self.assertEqual(self.browser.find_element(self.By.ID,"plannerInput").tag_name,"input")
         self.send("I have holiday from 2 October to 5 October. Budget is ₹15,000. Suggest me somewhere.")
         self.wait.until(lambda _: len(self.browser.find_elements(self.By.CSS_SELECTOR,".travel-candidate"))==3 and "Talakadu" in self.text("plannerCandidates"))

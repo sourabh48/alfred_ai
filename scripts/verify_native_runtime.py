@@ -181,7 +181,7 @@ def main():
                 amounts = {item["label"]: item["last"] for item in charts}
                 assert amounts["Investments"] == 5000 and amounts["Card payments"] == 2000
                 browser.save_screenshot(str(data / "dashboard.png"))
-                browser.get(base + "/settings/")
+                browser.get(base + "/settings/#tab-your-data")  # "Remove my data" lives in the Your data tab (UI2-008)
                 wait.until(lambda driver: "remove my data" in driver.find_element(By.TAG_NAME, "body").text.lower())
                 browser.save_screenshot(str(data / "settings.png"))
                 passed("chrome_browser_totals_charts_and_settings_without_cdn", amounts)

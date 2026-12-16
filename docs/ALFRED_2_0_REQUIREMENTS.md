@@ -248,6 +248,9 @@ first; LOAN-04 and LOAN-06 already cover foreclosure, prepayment and consolidati
 | UI2-004 | Finance pages modernised with one currency format and expandable calculations | FIN-01..07, LOAN-01..07 | Values match canonical services; accessibility checks |
 | UI2-005 | Assistant page: streaming, tool activity, citations, calculations, confirmations, history, recovery | AI-18, assistant tools | Works with Ollama down; confirmation and recovery tests |
 | UI2-006 | One accessible chart system for both themes | UI2-001 | Table view of values, reduced motion, scale tests |
+| UI2-007 | Calmer shell after the owner's samples (2026-12-16): light and dark tokens, compact density, top-bar search with a Ctrl+K command palette over pages, page tabs, sections and quick actions | UI2-001, UI2-002 | Keyboard-only palette; axe and contrast in both themes; existing navigation tests |
+| UI2-008 | Long pages show one part at a time: shared page tabs with hash links, keyboard arrows and in-page links that open the right tab | UI2-007 | Each converted page opens at about two screens or less; its Chrome tests pass |
+| UI2-009 | Home as a card grid in the UI2-003 reading order | UI2-003, UI2-007 | UI2-003 order test; height before and after |
 | FIN2-001 | Complete financial profile with actual, estimated and projected labels, debt-to-income, emergency months, runway | FIN-01..03, FIN-11, FIN-15, LOAN-01 | Independent fixtures; no double counting or currency mixing |
 | FIN2-002 | Loan record completeness: APR, rate type, fees, insurance, prepayment limits, lock-in | LOAN-01, LOAN-02, LOAN-05 | Evidence-reviewed fields; migration review |
 | FIN2-003 | Credit cards: dues, interest, fees, GST, interest-free period, payments, balance transfer | FIN-09, FIN-11, LOAN-01 | Minimum due never counted as full payment; fixture tests |

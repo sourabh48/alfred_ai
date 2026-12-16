@@ -2,7 +2,7 @@
 {% block title %}Investments{% endblock %}
 
 {% block content %}
-<section class="alfred-hero fade-in" id="investmentRoot">
+<section data-page-tabs="Holdings,Add,Guide,Watchlist,Research,Alerts" class="alfred-hero fade-in" id="investmentRoot">
     <div class="d-flex justify-content-between align-items-start flex-wrap gap-3">
         <div>
             <h1 class="alfred-hero-title">Your investments</h1>
@@ -20,7 +20,7 @@
 
 <section class="soft-grid four-up mb-4" id="investmentSummaryCards"></section>
 
-<section class="surface-card mb-4" id="investmentPositionsSection">
+<section data-page-tab="Holdings" class="surface-card mb-4" id="investmentPositionsSection">
     <div class="d-flex justify-content-between align-items-start mb-3">
         <div>
             <h2 class="page-section-title">Your holdings</h2>
@@ -45,7 +45,7 @@
     </div>
 </section>
 
-<section class="surface-card mb-4" id="beginnerGuideSection" aria-labelledby="beginnerGuideTitle">
+<section data-page-tab="Guide" class="surface-card mb-4" id="beginnerGuideSection" aria-labelledby="beginnerGuideTitle">
     <h2 id="beginnerGuideTitle" class="page-section-title mb-1">Start here: which fund to buy, hold or sell</h2>
     <p class="page-section-copy">New to investing? ALFRED checks official AMFI fund prices every day. Pick a fund below, buy it on your broker's or the fund house's site, then press "I bought this" so ALFRED tracks it and tells you when to hold or sell.</p>
     <div class="soft-grid three-up mb-3" id="beginnerPicks"><div class="empty-state">Loading today's picks…</div></div>
@@ -54,7 +54,7 @@
     <p class="metric-caption mb-0" id="beginnerNote"></p>
 </section>
 
-<section class="surface-card mb-4" aria-labelledby="investmentReviewTitle">
+<section data-page-tab="Alerts" class="surface-card mb-4" aria-labelledby="investmentReviewTitle">
     <h2 id="investmentReviewTitle" class="page-section-title">Local record-review reminders</h2>
     <p class="page-section-copy">Remind me when a holding's record has not been edited recently. An edit date does not verify its price, statement or market freshness.</p>
     <form id="investmentReviewForm" class="row g-3 align-items-end">
@@ -67,7 +67,7 @@
     <ul id="investmentReviewItems" class="list-unstyled"></ul>
 </section>
 
-<section class="surface-card mb-4" id="investmentValueAlerts" aria-labelledby="investmentValueAlertsTitle">
+<section data-page-tab="Alerts" class="surface-card mb-4" id="investmentValueAlerts" aria-labelledby="investmentValueAlertsTitle">
     <h2 id="investmentValueAlertsTitle" class="page-section-title">Value alerts</h2>
     <p class="page-section-copy">Tell me when a holding's value goes below or above a limit. Limits are in the holding's own currency; fund values follow AMFI's daily price and ALFRED checks every hour. A crossed limit shows on Home under ALFRED's checks. ALFRED never buys or sells.</p>
     <form id="investmentValueForm" class="row g-3 align-items-end">
@@ -80,8 +80,36 @@
     <ul id="investmentValueItems" class="list-unstyled mb-0"></ul>
 </section>
 
-<section class="row g-4 mb-4">
-    <div class="col-xl-5">
+<section data-page-tab="Holdings" class="mb-4">
+    <div class="surface-card h-100">
+        <div class="row g-4">
+            <div class="col-lg-5">
+                <h2 class="page-section-title">Allocation</h2>
+                <p class="page-section-copy mb-3">Current asset mix by market value.</p>
+                <div class="chart-box chart-box-round"><canvas id="allocationChart"></canvas></div>
+            </div>
+            <div class="col-lg-7">
+                <h2 class="page-section-title">Growth Outlook</h2>
+                <p class="page-section-copy mb-3" id="investmentGrowthAssumptions">Month 0 is your recorded current value. The next 12 months assume your monthly SIP is added at the beginning of each month, then grows at your entered annual return percentage divided by 12. Actual returns can differ; recorded values are not live market prices.</p>
+                <div class="chart-box"><canvas id="growthChart"></canvas></div>
+                <p id="investmentGrowthStatus" role="status" hidden></p>
+            </div>
+        </div>
+        <div class="mt-4">
+            <h3 class="h6 fw-bold mb-2">Portfolio guidance</h3>
+            <p class="page-section-copy mb-3" id="investmentGuidanceBasis">Rule-based checks of your recorded holdings using fixed asset-class risk weights. General information, not personalised or certified investment advice.</p>
+            <ul class="insight-list" id="investmentRecommendationList"></ul>
+        </div>
+        <div class="mt-4">
+            <h3 class="h6 fw-bold mb-3">Market grounding</h3>
+            <div class="soft-grid two-up mb-3" id="investmentGroundingCards"></div>
+            <ul class="insight-list" id="investmentGroundingEvidence"></ul>
+        </div>
+    </div>
+</section>
+
+<section data-page-tab="Add" class="row g-4 mb-4">
+    <div class="col-xl-8">
         <div class="surface-card h-100">
             <h2 class="page-section-title">Import portfolio PDF</h2>
             <p class="page-section-copy mb-3">Extract a portfolio PDF, review its values and currency, then explicitly confirm. Uploading does not change holdings.</p>
@@ -189,36 +217,9 @@
             </form>
         </div>
     </div>
-    <div class="col-xl-7">
-        <div class="surface-card h-100">
-            <div class="row g-4">
-                <div class="col-lg-5">
-                    <h2 class="page-section-title">Allocation</h2>
-                    <p class="page-section-copy mb-3">Current asset mix by market value.</p>
-                    <div class="chart-box chart-box-round"><canvas id="allocationChart"></canvas></div>
-                </div>
-                <div class="col-lg-7">
-                    <h2 class="page-section-title">Growth Outlook</h2>
-                    <p class="page-section-copy mb-3" id="investmentGrowthAssumptions">Month 0 is your recorded current value. The next 12 months assume your monthly SIP is added at the beginning of each month, then grows at your entered annual return percentage divided by 12. Actual returns can differ; recorded values are not live market prices.</p>
-                    <div class="chart-box"><canvas id="growthChart"></canvas></div>
-                    <p id="investmentGrowthStatus" role="status" hidden></p>
-                </div>
-            </div>
-            <div class="mt-4">
-                <h3 class="h6 fw-bold mb-2">Portfolio guidance</h3>
-                <p class="page-section-copy mb-3" id="investmentGuidanceBasis">Rule-based checks of your recorded holdings using fixed asset-class risk weights. General information, not personalised or certified investment advice.</p>
-                <ul class="insight-list" id="investmentRecommendationList"></ul>
-            </div>
-            <div class="mt-4">
-                <h3 class="h6 fw-bold mb-3">Market grounding</h3>
-                <div class="soft-grid two-up mb-3" id="investmentGroundingCards"></div>
-                <ul class="insight-list" id="investmentGroundingEvidence"></ul>
-            </div>
-        </div>
-    </div>
 </section>
 
-<section class="surface-card mb-4" id="investmentWatchlistSection">
+<section data-page-tab="Watchlist" class="surface-card mb-4" id="investmentWatchlistSection">
     <div class="d-flex justify-content-between align-items-start flex-wrap gap-3 mb-3">
         <div>
             <h2 class="page-section-title mb-1">Short-Horizon fund watchlist</h2>
@@ -249,7 +250,7 @@
     </div>
 </section>
 
-<section class="surface-card mb-4" id="lookThroughSection" aria-labelledby="lookThroughTitle">
+<section data-page-tab="Research" class="surface-card mb-4" id="lookThroughSection" aria-labelledby="lookThroughTitle">
     <h2 id="lookThroughTitle" class="page-section-title mb-1">What your funds own</h2>
     <p class="muted small mb-3">Download each fund's monthly portfolio file (.xlsx or .csv) from its fund house website, then pick the holding it belongs to. The files are read on this computer. Nothing is kept unless you tick Save, and then only the list of companies and weights, never the file.</p>
     <form id="lookThroughForm" data-live-refresh-hold="true" novalidate>
@@ -274,7 +275,7 @@
     <div id="lookThroughResult" class="mt-3"></div>
 </section>
 
-<section class="surface-card mb-4" id="researchDeskSection" aria-labelledby="researchDeskTitle">
+<section data-page-tab="Research" class="surface-card mb-4" id="researchDeskSection" aria-labelledby="researchDeskTitle">
     <div class="d-flex flex-wrap justify-content-between align-items-start gap-2">
         <div><h2 id="researchDeskTitle" class="page-section-title mb-1">Research desk</h2>
             <p class="page-section-copy mb-1">ALFRED researches these shares by itself every day; your local AI debates each call and decides what to buy, keep or sell. You only accept or reject. ALFRED never buys or sells real shares: if you agree, place the order with your broker, or try it first with pretend money in the paper account below.</p>
@@ -334,7 +335,7 @@
     </details>
 </section>
 
-<section class="surface-card mb-4" id="researchJournalSection" aria-labelledby="researchJournalTitle">
+<section data-page-tab="Research" class="surface-card mb-4" id="researchJournalSection" aria-labelledby="researchJournalTitle">
     <h2 id="researchJournalTitle" class="page-section-title mb-1">Research journal</h2>
     <p class="page-section-copy">Search stocks and market symbols. ALFRED saves your last 20 searches and checks up to three each day while the app is running. Personal notes are optional; holdings are never changed.</p>
     <details class="mb-3" open><summary>Recent searches & automatic reviews</summary><div id="researchSearches" class="data-stack mt-2" aria-live="polite"></div><button id="researchSearchClear" class="btn btn-sm btn-outline-secondary mt-2" type="button" disabled>Clear search history</button><p class="small mt-2">Clearing stops future reviews for these searches. Existing review notices can be dismissed on Home.</p></details>

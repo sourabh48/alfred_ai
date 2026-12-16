@@ -204,6 +204,10 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
               .then(async response=>done({status:response.status,data:await response.json(),cache:response.headers.get('Cache-Control')}));
         ''',path,payload,csrf)
 
+    def assert_hidden(self, by, value):
+        # find_element opens the page tab holding the element first, so this checks the page's own logic.
+        self.assertFalse(self.browser.find_element(by, value).is_displayed())
+
     def open_answer_options(self):
         panel=self.browser.find_element(self.By.ID,'intelligenceOptions')
         if not panel.get_attribute('open'):
@@ -1057,7 +1061,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.wait.until(lambda _: "Forecast unavailable" in self.text("budgetForecastEvidence"))
         self.memory_click('#budgetForecastEvidence summary')
         self.wait.until(lambda _: "Chronological backtest unavailable" in self.text("budgetForecastEvidence"))
-        self.assertFalse(self.browser.find_element(self.By.ID,"budgetForecastChart").is_displayed())
+        self.assert_hidden(self.By.ID, "budgetForecastChart")
         self.assertEqual(before, [list(model.objects.values()) for model in models])
         self.browser.execute_script("document.getElementById('budgetForecastEvidence').scrollIntoView({behavior:'instant',block:'start'});")
         self.capture("cashflow-forecast-unavailable-mobile")
@@ -1887,6 +1891,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
                                transaction_date=timezone.localdate(), source='manual')
         cache.clear()
         self.login(); self.browser.get(self.live_server_url + '/expenses/')
+        self.browser.find_element(self.By.ID, 'expenseTimelineCard')  # opens the Transactions tab, as a person would
         note = lambda: ''.join(item.text for item in self.browser.find_elements(self.By.CSS_SELECTOR, '[data-expense-approximate]'))
         cell = lambda: self.browser.find_element(self.By.CSS_SELECTOR, '[data-expense-approximate]').find_element(self.By.XPATH, './ancestor::td').text
         self.wait.until(lambda _: 'at the' in note())
@@ -2459,12 +2464,18 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
                         and "Unidentified payment" in self.text("timelineBody"))
         self.assertEqual(self.browser.find_element(self.By.ID, "timelineClassification").get_attribute("value"), "other")
         self.assertNotIn("Groceries", self.text("timelineBody"))  # an Expense-class row is filtered out
-        self.browser.get(self.live_server_url + "/loans/")
+        self.browser.get(self.live_server_url + "/recommendations/")  # a long page without tabs gets an "On this page" bar
         self.wait.until(lambda _: self.browser.find_elements(self.By.CSS_SELECTOR, "nav.page-index-auto a") and self.active_requests == 0)
         links = [a.text for a in self.browser.find_elements(self.By.CSS_SELECTOR, "nav.page-index-auto a")]
-        self.assertIn("Register Loan", links)
+        self.assertIn("Insurance coverage", links)
         self.assertEqual(len(self.browser.find_elements(self.By.CSS_SELECTOR, "nav.page-index")), 1)
-        self.browser.find_element(self.By.LINK_TEXT, "Prepayment what-if").click()
+        self.browser.find_element(self.By.LINK_TEXT, "Insurance coverage").click()
+        self.wait.until(lambda _: self.browser.execute_script(
+            "const r=document.getElementById('section-insurance-coverage').getBoundingClientRect();return r.top>=0&&r.top<innerHeight;"))
+        self.browser.get(self.live_server_url + "/loans/")  # a page split into tabs (UI2-008) needs no section bar
+        self.wait.until(lambda _: self.browser.find_elements(self.By.CSS_SELECTOR, ".page-tabs [role=tab]") and self.active_requests == 0)
+        self.assertEqual(self.browser.find_elements(self.By.CSS_SELECTOR, "nav.page-index-auto"), [])
+        self.browser.find_element(self.By.ID, "page-tab-plan-and-simulate").click()
         self.wait.until(lambda _: self.browser.execute_script(
             "const r=document.getElementById('loanPrepaymentTitle').getBoundingClientRect();return r.top>=0&&r.top<innerHeight;"))
         self.browser.get(self.live_server_url + "/expenses/")  # a page with its own index keeps it and gets no second one
@@ -2474,9 +2485,9 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.browser.set_window_size(390, 900)
         try:
             self.browser.get(self.live_server_url + "/investments/")
-            self.wait.until(lambda _: self.browser.find_elements(self.By.CSS_SELECTOR, "nav.page-index-auto a") and self.active_requests == 0)
+            self.wait.until(lambda _: self.browser.find_elements(self.By.CSS_SELECTOR, ".page-tabs [role=tab]") and self.active_requests == 0)
             self.assertTrue(self.browser.execute_script("return document.documentElement.scrollWidth <= innerWidth+1"))
-            self.assertLess(self.browser.find_element(self.By.CSS_SELECTOR, "nav.page-index-auto").size["height"], 60)
+            self.assertLess(self.browser.find_element(self.By.CSS_SELECTOR, ".page-tabs").size["height"], 60)
             self.capture("section-bar-phone")
         finally:
             self.browser.set_window_size(1440, 1200)
@@ -2811,7 +2822,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.assertEqual(query.get_property('value'),draft)
         self.assertEqual(self.browser.switch_to.active_element.get_attribute('id'),'intelligenceQuery')
         self.assertIn('Partial, unverified',self.text('intelligenceAnswers'))
-        self.assertFalse(self.browser.find_element(self.By.ID,'intelligenceStop').is_displayed())
+        self.assert_hidden(self.By.ID, 'intelligenceStop')
         self.assertFalse(history.policy(owner)['enabled'])
         self.capture('local-stream-stopped')
         mode['value'] = 'broken'; self.memory_click('#intelligenceRetry')
@@ -2859,7 +2870,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.assertEqual(self.text('intelligenceAnswers'),'')
         self.browser.execute_script("window.dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true}))")
         self.wait.until(lambda _: self.text('conversationHistoryStatus').startswith(HISTORY_OFF_OR_UNAVAILABLE))
-        self.assertFalse(self.browser.find_element(self.By.ID,'intelligenceStop').is_displayed())
+        self.assert_hidden(self.By.ID, 'intelligenceStop')
 
     def test_assistant_responsive_keyboard_retry_and_new_conversation(self):
         from unittest.mock import Mock
@@ -3205,7 +3216,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.wait.until(lambda _: local.reason.call_count > calls)
         self.wait.until(lambda _: 'Saved locally' in self.text('conversationHistoryCurrent'))
         self.assertEqual(local.reason.call_args.args[0]['history'][0]['content'], 'Synthetic private saved question')
-        self.assertFalse(self.browser.find_element(self.By.CSS_SELECTOR, '#intelligenceAnswers button').is_displayed())
+        self.assert_hidden(self.By.CSS_SELECTOR, '#intelligenceAnswers button')
         stored = self.browser.execute_script('return JSON.stringify(localStorage)+JSON.stringify(sessionStorage)')
         self.assertNotIn(title, stored); self.assertNotIn('Synthetic private saved question', stored)
         self.capture('history-reopened-desktop')
@@ -3444,7 +3455,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.wait.until(lambda _: 'Reopen this conversation' in self.text('intelligenceFeedback'))
         self.assertEqual(local.reason.call_count, calls)
         self.assertEqual(self.browser.find_element(self.By.ID, 'intelligenceQuery').get_property('value'), 'Synthetic stale draft')
-        self.assertFalse(self.browser.find_element(self.By.ID, 'intelligenceRetry').is_displayed())
+        self.assert_hidden(self.By.ID, 'intelligenceRetry')
         self.memory_click('#conversationHistoryList li button:first-child')
         self.wait.until(lambda _: 'Synthetic concurrent answer' in self.text('intelligenceAnswers'))
         self.assertEqual(self.browser.find_element(self.By.ID, 'intelligenceQuery').get_property('value'), 'Synthetic stale draft')
@@ -3894,7 +3905,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
             self.assertIn(f'{field}: {dict(choices)[getattr(row,field)]}',answer)
             self.assertIn('not independent bank authentication',answer)
             self.assertEqual(self.browser.find_element(self.By.ID,'intelligenceQuery').get_property('value'),'')
-            self.assertFalse(self.browser.find_element(self.By.ID,'intelligenceRetry').is_displayed())
+            self.assert_hidden(self.By.ID, 'intelligenceRetry')
             self.assertIn('no model used',self.text('intelligenceLocalStatus'))
             self.assertEqual(self.text('intelligenceCloudStatus'),'Gemini disabled')
         self.assertTrue(self.source_link(f'#intelligenceAnswers a[href="{item["citation_url"]}"]').is_displayed())
@@ -3939,7 +3950,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
             self.wait.until(lambda _: 'Recorded transaction dates ready' in self.text('intelligenceFeedback'))
             answer=self.browser.find_element(self.By.CSS_SELECTOR,'#intelligenceAnswers > article:last-child .conversation-message:not(.conversation-message--user) > p').text
             self.assertIn(expected,answer); self.assertIn('not independent bank authentication',answer)
-            self.assertEqual(draft.get_property('value'),''); self.assertFalse(self.browser.find_element(self.By.ID,'intelligenceRetry').is_displayed())
+            self.assertEqual(draft.get_property('value'),''); self.assert_hidden(self.By.ID, 'intelligenceRetry')
             self.assertIn('no model used',self.text('intelligenceLocalStatus'))
             self.assertEqual(self.text('intelligenceCloudStatus'),'Gemini disabled')
             self.assertTrue(self.source_link(f'#intelligenceAnswers a[href="{item["citation_url"]}"]').is_displayed())
@@ -4437,7 +4448,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.assertEqual(self.browser.find_element(self.By.ID,'documentSourcesFrom').get_property('value'),'2026-10-21')
         requests=self.browser.execute_script('return window.documentFilterRequests')
         self.assertTrue(requests); self.assertTrue(all(item['method']=='POST' and '?' not in item['url'] for item in requests))
-        self.assertEqual(self.browser.current_url,self.live_server_url+'/documents/')
+        self.assertEqual(self.browser.current_url.split('#tab-')[0],self.live_server_url+'/documents/')  # no filter in the URL; the open tab may be
         self.memory_click('#documentSourcesClear')
         self.wait.until(lambda _: '7 supported entries' in self.text('documentSourcesStatus'))
         for identity in ('documentSourcesName','documentSourcesFrom','documentSourcesTo'):
@@ -5626,7 +5637,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         link = self.browser.find_element(self.By.ID, 'googleSyncConnect')
         self.assertTrue(link.is_displayed())
         self.assertTrue(link.get_attribute('href').endswith('/auth/google/start/?purpose=sync'))
-        self.assertFalse(self.browser.find_element(self.By.ID, 'googleSyncNow').is_displayed())
+        self.assert_hidden(self.By.ID, 'googleSyncNow')
         self.browser.execute_script("document.getElementById('settingsGoogleSync').scrollIntoView({block:'start',behavior:'instant'})")
         self.capture('settings-google-sync')
         self.run_axe_light_dark('settings-google-sync')
@@ -5639,7 +5650,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.login()
         self.browser.get(self.live_server_url + '/settings/#settingsTelegram')
         self.wait.until(lambda _: 'No Telegram bot is set up yet' in self.text('telegramStatus'))
-        self.assertFalse(self.browser.find_element(self.By.ID, 'telegramCode').is_displayed())
+        self.assert_hidden(self.By.ID, 'telegramCode')
         self.browser.find_element(self.By.ID, 'skillsName').send_keys('Weekend ride plan')
         self.browser.find_element(self.By.ID, 'skillsDescription').send_keys('Plan a weekend motorcycle ride')
         self.browser.find_element(self.By.ID, 'skillsText').send_keys('List fuel stops every 150 km and a rain plan.')
@@ -5664,7 +5675,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.enterContext(patch.object(backup_key, 'SCRYPT_N', 2 ** 10))
         self.browser.get(self.live_server_url + '/settings/#settingsBackupKey')
         self.wait.until(lambda _: 'No backup key on this PC yet' in self.text('backupKeyStatus'))
-        self.assertFalse(self.browser.find_element(self.By.ID, 'backupKeySave').is_displayed())
+        self.assert_hidden(self.By.ID, 'backupKeySave')
         self.browser.find_element(self.By.ID, 'backupKeyPassphrase').send_keys('synthetic four word passphrase')
         self.browser.find_element(self.By.ID, 'backupKeyRepeat').send_keys('synthetic four word mistake')
         self.memory_click('#backupKeyMake')
@@ -5675,10 +5686,10 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.browser.find_element(self.By.ID, 'backupKeyRepeat').send_keys('synthetic four word passphrase')
         self.memory_click('#backupKeyMake')
         self.wait.until(lambda _: 'no copy is saved off this PC yet' in self.text('backupKeyStatus'))
-        self.assertFalse(self.browser.find_element(self.By.ID, 'backupKeySaveR2').is_displayed())  # no bucket connected
+        self.assert_hidden(self.By.ID, 'backupKeySaveR2')  # no bucket connected
         self.assertTrue(self.browser.find_element(self.By.ID, 'backupCloudForm').is_displayed())
         self.assertIn('Off. Connect', self.text('backupAutoStatus'))
-        self.assertFalse(self.browser.find_element(self.By.ID, 'backupNow').is_displayed())  # not before a copy is saved
+        self.assert_hidden(self.By.ID, 'backupNow')  # not before a copy is saved
         save = self.browser.find_element(self.By.ID, 'backupKeySave')
         self.assertTrue(save.is_displayed())
         self.assertTrue(save.get_attribute('href').endswith('/auth/google/start/?purpose=backupkey&mode=save'))
@@ -5706,7 +5717,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.login(); self.browser.execute_script("sessionStorage.clear()"); self.browser.get(self.live_server_url + '/mobility/')
         # The per-trip tools sit inside the open trip (owner, 2026-11-19): a fresh chat has none.
         self.wait.until(lambda _: 'destination is optional' in self.text('plannerMessages'))
-        self.assertFalse(self.browser.find_element(self.By.ID, 'tripToolsSection').is_displayed())
+        self.assert_hidden(self.By.ID, 'tripToolsSection')
         self.assertTrue(self.browser.find_element(self.By.ID, 'travelLookupSection').is_displayed())
         session = new_session(self.scenario['user'], plan)
         self.browser.get(self.live_server_url + f'/mobility/?session={session.pk}')
@@ -5981,7 +5992,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         due.extracted_payload = applied(1); due.save(update_fields=['extracted_payload'])
         self.browser.refresh()
         self.wait.until(lambda _: self.browser.find_element(self.By.ID, 'dashboardCareerFollowUps').get_attribute('data-checked-on') == today.isoformat())
-        self.assertFalse(self.browser.find_element(self.By.ID, 'dashboardCareerFollowUps').is_displayed())
+        self.assert_hidden(self.By.ID, 'dashboardCareerFollowUps')
 
     def wait_for_career_opportunity_list(self):
         # The page's first opportunity load re-renders the job panels and stops any mock interview (CI #278 race).
@@ -7176,7 +7187,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.memory_click("#loanSubmitButton")
         self.wait.until(lambda _: "2,50,000" in self.text("loanSummaryCards"))
         self.assertIn("19,000", self.text("loanSummaryCards"))
-        self.assertFalse(self.browser.find_element(self.By.ID, "loanVerificationNotice").is_displayed())
+        self.assert_hidden(self.By.ID, "loanVerificationNotice")
         loan.refresh_from_db()
         self.assertEqual(loan.verification_status, "confirmed")
         self.assertEqual(loan.remaining_balance, 150000)
@@ -7682,7 +7693,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.assertEqual(update_rate(1e308)["status"], 200)
         self.browser.execute_script("loadInvestmentDashboard();")
         self.wait.until(lambda _: "supported numeric range" in self.text("investmentGrowthStatus"))
-        self.assertFalse(self.browser.find_element(self.By.ID, "growthChart").is_displayed())
+        self.assert_hidden(self.By.ID, "growthChart")
         self.assertFalse(self.browser.execute_script("return Boolean(Chart.getChart(document.getElementById('growthChart')));"))
         self.assertNotIn("PRIVATE-PROJECTION", self.text("investmentRoot"))
         self.browser.execute_script("document.getElementById('investmentGrowthStatus').scrollIntoView({behavior:'instant',block:'center'});")
@@ -7699,7 +7710,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         values = self.browser.execute_script("return Chart.getChart(document.getElementById('growthChart')).data.datasets[0].data;")
         self.assertEqual(values[0], float(baseline[0]))
         self.assertEqual(values[12], float(baseline[0] + 12 * baseline[1]))
-        self.assertFalse(self.browser.find_element(self.By.ID, "investmentGrowthStatus").is_displayed())
+        self.assert_hidden(self.By.ID, "investmentGrowthStatus")
         position.refresh_from_db()
         self.assertEqual((position.current_value, position.monthly_sip, position.invested_amount), baseline)
         self.assertEqual(position.annual_return_rate, 0)
@@ -7775,7 +7786,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.assertIn("Rates below cover all recorded months", self.text("dashboardPeriodNote"))
         self.assertIn(month_start().strftime("%B %Y"), self.text("dashboardPeriodNote"))
         self.assertNotIn("PRIVATE-HEALTH-HISTORY", self.browser.find_element(self.By.TAG_NAME, "body").text)
-        self.assertFalse(self.browser.find_element(self.By.ID, "dashboardReviewNotice").is_displayed())
+        self.assert_hidden(self.By.ID, "dashboardReviewNotice")
         self.browser.execute_script("document.getElementById('healthScoreValue').scrollIntoView({behavior:'instant',block:'center'});")
         self.capture("financial-health-reviewed-owner")
         self.browser.set_window_size(390, 844)
@@ -8472,6 +8483,43 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
             return [...document.querySelectorAll('#alfredMainScroll, #alfredMainScroll *')].filter(e=>{const s=getComputedStyle(e);
             return long(s.transitionDuration)||(s.animationName!=='none'&&long(s.animationDuration));}).map(e=>e.className).slice(0,10);''')
         self.assertEqual(moving, [])
+
+    def test_ui2_shell_palette_and_page_tabs_from_the_keyboard(self):
+        """UI2-007/008: Ctrl+K opens the command palette from the keyboard and Enter opens a tab; a long page shows one part
+        at a time, arrows move between tabs, a link to a section in another tab opens that tab, and both themes pass axe."""
+        from selenium.webdriver.common.keys import Keys
+        from selenium.webdriver.common.action_chains import ActionChains
+        self.login()
+        self.browser.get(self.live_server_url + '/career/')
+        self.wait.until(lambda _: self.browser.find_elements(self.By.CSS_SELECTOR, '.page-tabs [role=tab]'))
+        tabs = [t.text for t in self.browser.find_elements(self.By.CSS_SELECTOR, '.page-tabs [role=tab]')]
+        self.assertEqual(tabs[0], 'Profile and CV')
+        self.assertTrue(self.browser.find_element(self.By.ID, 'careerProfileTitle').is_displayed())
+        self.assertFalse(self.browser.find_elements(self.By.ID, 'careerWhatIfTitle')[0].is_displayed())  # one part at a time; find_elements does not open its tab
+        self.assertEqual(self.browser.find_elements(self.By.CSS_SELECTOR, 'nav.page-index-auto'), [])
+        ActionChains(self.browser).key_down(Keys.CONTROL).send_keys('k').key_up(Keys.CONTROL).perform()
+        box = self.browser.find_element(self.By.CSS_SELECTOR, '#shellPalette input')
+        self.wait.until(lambda _: box.is_displayed() and self.browser.switch_to.active_element == box)
+        box.send_keys('what if')
+        self.wait.until(lambda _: 'What if' in self.browser.find_element(self.By.ID, 'shellPaletteList').text)
+        box.send_keys(Keys.ENTER)
+        self.wait.until(lambda _: self.browser.find_element(self.By.ID, 'careerWhatIfTitle').is_displayed())
+        self.assert_hidden(self.By.ID, 'shellPalette')
+        self.assertTrue(self.browser.current_url.endswith('#tab-what-if'))
+        selected = self.browser.find_element(self.By.CSS_SELECTOR, '.page-tabs [aria-selected=true]')
+        selected.send_keys(Keys.ARROW_RIGHT)
+        self.wait.until(lambda _: self.browser.switch_to.active_element.text == tabs[tabs.index('What if') + 1])
+        self.browser.get(self.live_server_url + '/settings/#settingsSignIn')  # Home's attention links point into a tab
+        self.wait.until(lambda _: self.browser.find_element(self.By.ID, 'settingsSignIn').is_displayed())
+        self.assertEqual(self.browser.find_element(self.By.CSS_SELECTOR, '.page-tabs [aria-selected=true]').text, 'Sign-in and phone')
+        self.browser.execute_script((Path(__file__).resolve().parents[1]/'artifacts/tools/package/axe.min.js').read_text(encoding='utf-8'))
+        for theme in ('light', 'dark'):
+            self.browser.execute_script('document.documentElement.dataset.theme=arguments[0]', theme)
+            axe = self.browser.execute_async_script(
+                "const done=arguments[0];axe.run({include:[['.alfred-navbar'],['.page-tabs'],['#page-panel-sign-in-and-phone']]},{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa']}}).then(r=>done(r.violations.map(v=>v.id)));")
+            self.assertEqual(axe, [], theme)
+            self.assertEqual(self.browser.execute_script(CONTRAST_AUDIT, ['shellSearch', 'page-tab-sign-in-and-phone'])['failures'], [], theme)
+            self.capture(f'ui2-shell-{theme}')
 
     def test_ui2_home_reads_attention_money_due_goals_reminders_in_order(self):
         """UI2-003: on the synthetic account Home shows, top to bottom, what needs attention, the money summary, what is due,
@@ -9506,9 +9554,9 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         owner = self.scenario['user']; loan = Loan.objects.get(user=owner)
         before = list(Loan.objects.order_by('id').values())
         self.login(); self.browser.get(self.live_server_url + '/loans/')
-        self.assertFalse(self.browser.find_element(self.By.ID, 'loanScenarioLoan').is_displayed())
+        self.assert_hidden(self.By.ID, 'loanScenarioLoan')
         self.browser.execute_script("const s=document.getElementById('loanScenarioKind');s.value='higher_emi_or_save';s.dispatchEvent(new Event('change'))")
-        self.assertFalse(self.browser.find_element(self.By.ID, 'loanScenarioAmount').is_displayed())
+        self.assert_hidden(self.By.ID, 'loanScenarioAmount')
         self.wait.until(lambda _: self.browser.execute_script("return document.getElementById('loanScenarioLoan').value") == str(loan.pk))
         self.browser.find_element(self.By.ID, 'loanScenarioExtra').send_keys('2000')
         self.memory_click('#loanScenarioForm button[type="submit"]')
@@ -9546,7 +9594,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.assertIn(money_text(expected['net_worth']['recorded']), self.text('financialProfileRatios'))
         for table in ('financialProfileIncome', 'financialProfileSpending', 'financialProfileAssets', 'financialProfileDebts'):
             self.assertTrue(self.browser.find_elements(self.By.CSS_SELECTOR, f'#{table} tbody tr'), table)
-        self.assertFalse(self.browser.find_element(self.By.ID, 'declaredPayment').is_displayed())
+        self.assert_hidden(self.By.ID, 'declaredPayment')
         self.browser.find_element(self.By.ID, 'declaredName').send_keys('Synthetic flat')
         self.browser.find_element(self.By.ID, 'declaredAmount').send_keys('15000')
         self.memory_click('#declaredItemForm button[type="submit"]')
@@ -10754,7 +10802,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.browser.execute_script("dispatchEvent(new PageTransitionEvent('pagehide',{persisted:true}));releasePrivateGPX();")
         self.wait.until(lambda _: self.browser.find_element(self.By.ID,'plannerSend').is_enabled())
         self.assertFalse(list(folder.glob('*.gpx')))
-        self.assertFalse(self.browser.find_element(self.By.ID,'plannerExport').is_displayed())
+        self.assert_hidden(self.By.ID, 'plannerExport')
         self.browser.execute_script("dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true}))")
         self.wait.until(lambda _: self.browser.find_element(self.By.ID,'plannerExportGPX').is_displayed())
         self.wait.until(lambda _: self.active_requests==0)
@@ -10804,7 +10852,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.browser.execute_script("dispatchEvent(new PageTransitionEvent('pagehide',{persisted:true}));releasePrivatePDF();")
         self.wait.until(lambda _: self.browser.find_element(self.By.ID,'plannerSend').is_enabled())
         self.assertFalse(list(folder.glob('*.pdf')))
-        self.assertFalse(self.browser.find_element(self.By.ID,'plannerExport').is_displayed())
+        self.assert_hidden(self.By.ID, 'plannerExport')
         self.browser.execute_script("dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true}))")
         self.wait.until(lambda _: self.browser.find_element(self.By.ID,'plannerExportPDF').is_displayed())
         self.wait.until(lambda _: self.active_requests==0)
@@ -11937,7 +11985,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         holdings = list(Investment.objects.filter(user=owner).values())
         self.login(); self.browser.get(self.live_server_url + '/investments/')
         self.wait.until(lambda _: 'Synthetic Beta holding' in self.text('lookThroughRows'))
-        self.assertFalse(self.browser.find_element(self.By.ID, 'lookThroughSavedBlock').is_displayed())
+        self.assert_hidden(self.By.ID, 'lookThroughSavedBlock')
         Select(self.browser.find_element(self.By.CSS_SELECTOR, '#lookThroughRows fieldset:nth-child(1) select')).select_by_value(str(beta.pk))
         self.browser.find_element(self.By.CSS_SELECTOR, '#lookThroughRows fieldset:nth-child(1) input[type=file]').send_keys(str(folder / 'beta.csv'))
         self.memory_click('#lookThroughSave')
