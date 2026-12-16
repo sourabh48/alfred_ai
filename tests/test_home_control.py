@@ -88,9 +88,21 @@ class HomeControlTests(TestCase):
         self.assertEqual(card["fields"], {"entity_id": "light.hall", "service": "turn_off"})
         self.assertEqual(FakeHomeAssistant.calls, [])
         body = {**{k: card[k] for k in ("proposal_id", "action", "fields")}, "confirmed": True}
-        self.assertEqual(self.client.post("/api/ai/actions/confirm/", body, content_type="application/json").status_code, 201)
+        done = self.client.post("/api/ai/actions/confirm/", body, content_type="application/json")
+        self.assertEqual(done.status_code, 201)
+        self.assertEqual((done.json()["message"], done.json()["link_text"]), ("Turned off Hall Light.", "Open Smart home"))
         self.client.post("/api/ai/actions/confirm/", body, content_type="application/json")  # a replay does not switch again
         self.assertEqual(FakeHomeAssistant.calls, [("/api/services/light/turn_off", {"entity_id": "light.hall"})])
+
+    def test_polite_forms_need_no_model(self):
+        # in-app check 2026-12-17: the model answered "none" to "can you switch the TV plug on"
+        for text, fields in (("can you switch the TV plug on", {"entity_id": "switch.tv_plug", "service": "turn_on"}),
+                             ("could you turn off the hall light please", {"entity_id": "light.hall", "service": "turn_off"}),
+                             ("please put the hall light off.", {"entity_id": "light.hall", "service": "turn_off"})):
+            with self.subTest(text=text):
+                self.assertEqual(assistant_actions.propose(self.owner, text, date(2026, 12, 13), smart=False)["fields"], fields)
+        with self.assertRaises(assistant_actions.ActionError):
+            assistant_actions.propose(self.owner, "can you switch on the geyser please", date(2026, 12, 13), smart=False)
 
     def test_dangerous_devices_and_scenes_holding_them_are_never_switched(self):
         for text in ("turn on the bathroom geyser", "switch off the front door", "start the morning scene"):

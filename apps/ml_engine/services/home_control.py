@@ -31,9 +31,11 @@ BLOCKED_WORDS = re.compile(r"(?i)\b(?:lock|locks|garage|gate|gates|alarm|camera|
 TIMEOUT = 8
 MAX_BYTES = 2_000_000
 _lock = threading.Lock()
-ON = re.compile(r"^(?:please\s+)?(?:turn|switch|put)\s+(?P<state>on|off)\s+(?:the\s+|my\s+)?(?P<name>.{1,80}?)\s*[.!]?$|"
-                r"^(?:please\s+)?(?:turn|switch|put)\s+(?:the\s+|my\s+)?(?P<name2>.{1,80}?)\s+(?P<state2>on|off)\s*[.!]?$|"
-                r"^(?:please\s+)?(?:activate|start|run|set)\s+(?:the\s+|my\s+)?(?P<scene>.{1,80}?)\s+(?:scene|mode)\s*[.!]?$", re.I)
+_ASKING = r"^(?:(?:please|pls|kindly|can you|could you|would you|alfred,?)\s+)*"  # "can you switch the TV plug on please"
+_PLEASE = r"(?:,?\s+please)?\s*[.!?]?$"
+ON = re.compile(_ASKING + r"(?:turn|switch|put)\s+(?P<state>on|off)\s+(?:the\s+|my\s+)?(?P<name>.{1,80}?)" + _PLEASE + "|" +
+                _ASKING + r"(?:turn|switch|put)\s+(?:the\s+|my\s+)?(?P<name2>.{1,80}?)\s+(?P<state2>on|off)" + _PLEASE + "|" +
+                _ASKING + r"(?:activate|start|run|set)\s+(?:the\s+|my\s+)?(?P<scene>.{1,80}?)\s+(?:scene|mode)" + _PLEASE, re.I)
 ASK = re.compile(r"^(?:is|are)\s+(?:the\s+|my\s+)?(?P<name>.{1,80}?)\s+(?:on|off|open|closed|running)\s*\??$|"
                  r"^what(?:'s| is)\s+the\s+(?P<name2>.{1,80}?)\s*\??$", re.I)
 
@@ -207,7 +209,11 @@ def apply(user, fields):
     if found is None or not allowed(found) or (entity.startswith("scene.") and (service != "turn_on" or not _scene_allowed(found, states))):
         raise HomeError("That device is no longer one ALFRED may switch.")
     _call(connection(user), "POST", f"/api/services/{entity.split('.')[0]}/{service}", {"entity_id": entity})
-    return {"entity_id": entity, "service": service}
+    label = (found.get("attributes") or {}).get("friendly_name") or entity
+    done = f"Started {label}." if entity.startswith("scene.") else f"Turned {'on' if service == 'turn_on' else 'off'} {label}."
+    # the chat shows message and link (it fell back to "Open Budgets" without them, in-app check 2026-12-17)
+    return {"entity_id": entity, "service": service, "message": done,
+            "url": "/ai/insights/#homeAssistant", "link_text": "Open Smart home"}
 
 
 def answer(user, text):
