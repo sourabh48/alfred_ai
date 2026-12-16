@@ -2,7 +2,7 @@
 {% block title %}AI Travel Planner · Alfred{% endblock %}
 
 {% block content %}
-<section class="alfred-hero fade-in" id="mobilityRoot">
+<section class="alfred-hero fade-in" id="mobilityRoot" data-page-tabs="Plan a trip,Past trips,Journal,Transport and holidays">
     <div class="d-flex justify-content-between align-items-start flex-wrap gap-3">
         <div>
             <div class="alfred-chip mb-3">ALFRED / AI Travel Planner</div>
@@ -18,13 +18,13 @@
     </div>
 </section>
 
-{% include "mobility/planner.html" %}
-<section class="soft-grid four-up mb-4" id="mobilitySummaryCards"></section>
 <div id="mobilityPageAlert" class="d-none mb-4"></div>
+<div data-page-tab="Plan a trip">{% include "mobility/planner.html" %}</div>
+<section data-page-tab="Plan a trip" class="soft-grid four-up mb-4" id="mobilitySummaryCards"></section>
 
-<details class="mb-4" id="planDetails" hidden>
+<details data-page-tab="Plan a trip" class="mb-4" id="planDetails" hidden>
     <summary class="page-section-title">Plan details · edit saved plan</summary>
-<section class="row g-4 mt-1">
+<section data-page-tab="Plan a trip" class="row g-4 mt-1">
     <div class="col-xl-12">
         <div class="surface-card h-100">
             <h2 class="page-section-title">Plan details</h2>
@@ -117,7 +117,7 @@
 </section>
 
  </details>
-<details class="mb-4"><summary class="page-section-title mb-3">Trip journal and photo upload</summary>
+<details data-page-tab="Journal" class="mb-4"><summary class="page-section-title mb-3">Trip journal and photo upload</summary>
 <section class="row g-4 mb-4">
     <div class="col-xl-6">
         <div class="surface-card h-100">
@@ -227,7 +227,7 @@
 </section>
 
  </details>
-<section class="row g-4 mb-4">
+<section data-page-tab="Plan a trip" class="row g-4 mb-4">
     <div class="col-xl-12">
         <div class="surface-card h-100">
             <h2 class="page-section-title">Plan board</h2>
@@ -237,7 +237,7 @@
     </div>
 </section>
 
-<section class="surface-card mb-4" id="travelLookupSection" aria-labelledby="travelLookupTitle">
+<section data-page-tab="Transport and holidays" class="surface-card mb-4" id="travelLookupSection" aria-labelledby="travelLookupTitle">
     <h2 class="page-section-title" id="travelLookupTitle">Public transport and holidays</h2>
     <div id="travelLookupFeedback" class="d-none alert mb-2" role="status"></div>
     <details class="mt-2" id="tripTransitTool"><summary>Public transport, door to door</summary>
@@ -266,7 +266,7 @@
     </details>
 </section>
 
-<section class="row g-4 mb-4">
+<section data-page-tab="Past trips" class="row g-4 mb-4">
     <div class="col-xl-7">
         <div class="surface-card h-100">
             <h2 class="page-section-title">Places you have been</h2>
@@ -290,7 +290,7 @@
     </div>
 </section>
 
-<section class="surface-card">
+<section data-page-tab="Past trips" class="surface-card">
     <div class="d-flex justify-content-between align-items-start mb-3">
         <div>
             <h2 class="page-section-title">Trip photos</h2>
@@ -300,7 +300,7 @@
     <div id="tripPhotoGallery" class="photo-gallery"></div>
 </section>
 
-<section class="surface-card mt-4" id="tripVideoSection">
+<section data-page-tab="Past trips" class="surface-card mt-4" id="tripVideoSection">
     <h2 class="page-section-title">Trip videos</h2>
     <p class="page-section-copy mb-3">Videos stay on this PC and only you can see them. They are never shared or published. MP4, MOV or WebM, up to the upload limit (25 MB unless you changed it).</p>
     <form id="tripVideoForm" class="soft-grid mb-3" enctype="multipart/form-data">
