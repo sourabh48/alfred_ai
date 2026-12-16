@@ -37,6 +37,7 @@ PACKAGES = ("transformers==5.23.0", "peft==0.22.0", "accelerate==1.16.0", "safet
 # GGUF converter: llama.cpp v1.0.0 (MIT) source archive sha256 b8d90ec2be080e8834d05e4449793160d68d62518f614be4248d380f3b7c118b;
 # keep convert_hf_to_gguf.py, conversion/ and gguf-py/ (pip install gguf-py, gguf 0.19.0) and name the script in
 # ALFRED_BRAIN_CONVERTER.
+NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)  # started detached, so a console child would open its own window
 MODEL_NAME = "alfred-brain"
 EPOCHS = 2
 MAX_TOKENS = 2048  # the travel reader's instructions and schema alone are about 900 tokens
@@ -192,11 +193,11 @@ def main(argv=None):
         # Ollama 0.40.16 refused Qwen2 safetensors ("unsupported MLX architecture"); llama.cpp's GGUF imports (2026-11-20).
         # 8-bit: half the size of 16-bit and as good on ALFRED's tests, and faster (4B: 4.3 GB, 2026-12-13).
         subprocess.run([sys.executable, args.converter, str(merged), "--outtype", "q8_0", "--outfile", str(gguf)],
-                       check=True, capture_output=True, encoding="utf-8", errors="replace", timeout=3600)
+                       check=True, capture_output=True, encoding="utf-8", errors="replace", timeout=3600, creationflags=NO_WINDOW)
         shutil.rmtree(merged, ignore_errors=True)  # the GGUF replaces it; about 3 GB
         (out / "Modelfile").write_text(f"FROM {gguf.resolve()}\n", encoding="utf-8")
         created = subprocess.run([args.ollama, "create", args.model, "-f", str(out / "Modelfile")],
-                                 capture_output=True, encoding="utf-8", errors="replace", timeout=3600)
+                                 capture_output=True, encoding="utf-8", errors="replace", timeout=3600, creationflags=NO_WINDOW)
         if created.returncode != 0:
             write_status(args.status, state="ollama_import_failed", examples=len(chats), loss=loss, detail=(created.stderr or "")[-300:])
             return 4

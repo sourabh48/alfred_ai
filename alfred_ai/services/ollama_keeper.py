@@ -149,7 +149,8 @@ def promote_brain():
     if better:
         engine = Path(settings.ALFRED_OLLAMA_ENGINE)
         copied = subprocess.run([str(engine) if engine.is_file() else "ollama", "cp", new, MAIN_COPY], capture_output=True, timeout=600,
-                                env={**os.environ, "OLLAMA_HOST": f"{settings.ALFRED_OLLAMA_HOST}:{settings.ALFRED_OLLAMA_PORT}"})
+                                env={**os.environ, "OLLAMA_HOST": f"{settings.ALFRED_OLLAMA_HOST}:{settings.ALFRED_OLLAMA_PORT}"},
+                                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))  # no console flashing up on the desktop
         better = copied.returncode == 0  # a failed copy keeps the model in use, and is not retried every half hour
     if better:
         chosen = {"ALFRED_MEMORY_OLLAMA_MODEL": MAIN_COPY + ":latest"}
