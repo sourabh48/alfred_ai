@@ -390,7 +390,9 @@ def instant_answer(user, query, today=None):
     """A cited answer from ALFRED's own figures, or None when the question needs the model."""
     kind = intent(query)
     if kind is None:
-        return None
+        from .home_control import answer as home  # "is the hall light on?": read from the person's own Home Assistant
+        said = home(user, query)
+        return _reply(said, [], "home") if said else None
     today = today or timezone.localdate()
     if kind in ("today", *DATED):
         return _calendar(kind, query, today)

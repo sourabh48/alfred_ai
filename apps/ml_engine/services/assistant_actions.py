@@ -38,7 +38,8 @@ UPDATE = re.compile(
 GOAL_ACTIONS = ("create_savings_goal", "update_savings_goal")
 REMINDER_ACTIONS = ("add_reminder", "add_watch", "set_value_alert")  # ASSIST2-010
 CARD_ACTIONS = ("add_expense", "plan_weekend", "draft_recruiter_reply")  # APP2-007, in action_cards
-ACTIONS = GOAL_ACTIONS + REMINDER_ACTIONS + CARD_ACTIONS
+HOME_ACTIONS = ("home_switch",)  # Home Assistant, moved into 2.0 by the owner 2026-12-13
+ACTIONS = GOAL_ACTIONS + REMINDER_ACTIONS + CARD_ACTIONS + HOME_ACTIONS
 MONEY_ACTIONS = GOAL_ACTIONS + ("add_expense",)  # these need a passkey in the last 5 minutes on the phone
 PROPOSAL_TTL = timedelta(minutes=10)
 SCOPE = "assistant_action"
@@ -106,8 +107,9 @@ def _money(value, currency):
     return money_text(value, currency)
 
 
-def propose(user, text, today=None):
-    """Return a proposal dict, or None when the text is not one of the supported actions."""
+def propose(user, text, today=None, *, smart=True):
+    """Return a proposal dict, or None when the text is not one of the supported actions. With smart, a freely worded
+    command the fixed wordings miss is read by the local model into one of them (smart_actions)."""
     today = today or date.today()
     if text is not None and (not isinstance(text, str) or len(text.encode()) > 1200):
         raise ActionError("Use a short text request for the savings goal.")
@@ -144,11 +146,22 @@ def propose(user, text, today=None):
             return found
     except CardError as error:
         raise ActionError(str(error)) from None
+    from .home_control import HomeError, propose as home
+    try:
+        if found := home(user, text):
+            return found
+    except HomeError as error:
+        raise ActionError(str(error)) from None
     from .chat_reminders import ReminderError, propose as reminder
     try:
-        return reminder(user, text, today)
+        found = reminder(user, text, today)
     except ReminderError as error:
         raise ActionError(str(error)) from None
+    if found is None and smart:
+        from .smart_actions import understand
+        if (fixed := understand(text, today)) and fixed.lower() != text.lower():
+            return propose(user, fixed, today, smart=False)
+    return found
 
 
 def _same_name(user, name):
@@ -251,6 +264,16 @@ def confirm(user, identity, action, fields):
             raise ActionError(str(error)) from None
         payload.update(state="confirmed", receipt=receipt, confirmed_at=timezone.now().isoformat())
         record.payload, record.event_type, record.message = payload, "assistant_action_confirmed", "Owner-confirmed reminder or watch saved once."
+        record.save(update_fields=["payload", "event_type", "message"])
+        return _receipt(payload)
+    if action in HOME_ACTIONS:
+        from .home_control import HomeError, apply as apply_home
+        try:
+            receipt = apply_home(user, fields)
+        except HomeError as error:
+            raise ActionConflict(str(error)) from None
+        payload.update(state="confirmed", receipt=receipt, confirmed_at=timezone.now().isoformat())
+        record.payload, record.event_type, record.message = payload, "assistant_action_confirmed", "Owner-approved home switch run once."
         record.save(update_fields=["payload", "event_type", "message"])
         return _receipt(payload)
     if action in CARD_ACTIONS:
