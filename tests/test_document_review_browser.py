@@ -718,7 +718,12 @@ class DocumentReviewBrowserTests(StaticLiveServerTestCase):
         quotas = dict(ALFRED_API_ACCOUNT_LIMIT=10 ** 6, ALFRED_API_GLOBAL_LIMIT=10 ** 6,
                       ALFRED_EXPENSIVE_ACCOUNT_LIMIT=10 ** 6, ALFRED_EXPENSIVE_GLOBAL_LIMIT=10 ** 6)
         unsafe, csp_refused, csp_report_only = [], [], {}
-        with override_settings(**quotas):
+        # Public market lookups would hit the internet and hold the one shared request turn for 15-30 seconds;
+        # this test is about markup staying inert, so every public source answers as unavailable.
+        from unittest.mock import patch
+        from alfred_ai.services.public_http import PublicHTTPError
+        offline = patch("alfred_ai.services.public_http.request", side_effect=PublicHTTPError("offline in this test"))
+        with override_settings(**quotas), offline:
             self._install_authenticated_session_cookie()
             self.selenium.get_log("browser")
             for path in pages:

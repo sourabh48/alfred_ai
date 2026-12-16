@@ -155,3 +155,6 @@ html[data-theme="dark"] .leaflet-control-attribution a { color: #0b4fb3; }
     #conversationHistoryList > li > .btn-outline-danger { order: 2; padding: .05rem .45rem; font-size: .75rem; }
     html:not([data-theme="dark"]) #conversationHistoryList > li > .btn-outline-danger { --bs-btn-color: #b02a37; --bs-btn-border-color: #b02a37; }
 }
+/* Dark outline-danger buttons keep readable text when hovered or pressed (workspace.css sets only the resting colour). */
+html[data-theme="dark"] .btn-outline-danger:hover, html[data-theme="dark"] .btn-outline-danger:focus-visible,
+html[data-theme="dark"] .btn-outline-danger:active, html[data-theme="dark"] .btn-outline-danger.active { color: #fff; background-color: #b02a37; border-color: #b02a37; }
