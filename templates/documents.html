@@ -3,7 +3,7 @@
 
 {% block content %}
 <div id="documentCenterRoot">
-<section class="alfred-hero fade-in">
+<section data-page-tabs="Overview,Search,Upload,Chats,Import log" class="alfred-hero fade-in">
     <div class="d-flex justify-content-between align-items-start flex-wrap gap-3">
         <div>
             <h1 class="alfred-hero-title">Your documents</h1>
@@ -28,7 +28,7 @@
 
 <section class="soft-grid four-up mb-4" id="documentCenterCards"></section>
 
-<section class="surface-card mb-4" aria-labelledby="documentSourcesTitle" data-live-refresh-hold="true">
+<section data-page-tab="Search" class="surface-card mb-4" aria-labelledby="documentSourcesTitle" data-live-refresh-hold="true">
     <h2 id="documentSourcesTitle" class="page-section-title">Check what ALFRED read</h2>
     <p>Browse your bank, loan and investment files and check the records ALFRED made from them. Ask ALFRED answers only from records you have checked. Checking a record does not prove the bank or broker sent it, and ALFRED never guesses a currency.</p>
     <label class="form-label" for="documentSourcesKind">Document type</label>
@@ -76,7 +76,7 @@
     </fieldset>
 </section>
 
-<section class="surface-card mb-4" aria-labelledby="documentCorpusTitle" data-live-refresh-hold="true">
+<section data-page-tab="Search" class="surface-card mb-4" aria-labelledby="documentCorpusTitle" data-live-refresh-hold="true">
     <h2 id="documentCorpusTitle" class="page-section-title">Documents ALFRED can search</h2>
     <p>Search the private copies you stored by whole words, or pick which copies to search. Each excerpt links to your original file. Your corrected records always win over what a file says. This finds text; it does not interpret or verify it.</p>
     <form id="documentCorpusUpload" method="post" enctype="multipart/form-data" class="mb-3" autocomplete="off">
@@ -117,7 +117,7 @@
     <div id="documentCorpusResults" class="data-stack" aria-busy="false"></div>
 </section>
 
-<section class="surface-card mb-4" id="whatsappChats" aria-labelledby="whatsappChatsTitle">
+<section data-page-tab="Chats" class="surface-card mb-4" id="whatsappChats" aria-labelledby="whatsappChatsTitle">
     <h2 id="whatsappChatsTitle" class="page-section-title">WhatsApp chats</h2>
     <p class="small">In WhatsApp open a chat, choose More, Export chat, Without media, and give ALFRED the .txt (or .zip) here. On an Android phone with ALFRED installed you can share it straight to ALFRED. The chat is read on this PC, stored encrypted for you only and summarised by the local AI; it never goes to Gemini. Importing the same chat again adds only new messages. ALFRED never connects to WhatsApp itself.</p>
     <div id="whatsappChatsFeedback" class="d-none alert mb-2" role="status"></div>
@@ -134,7 +134,7 @@
     <ul id="whatsappChatList" class="list-unstyled data-stack mb-0"></ul>
 </section>
 
-<section class="surface-card mb-4 d-none" id="driveImport" aria-labelledby="driveImportTitle">
+<section data-page-tab="Upload" class="surface-card mb-4 d-none" id="driveImport" aria-labelledby="driveImportTitle">
     <h2 id="driveImportTitle" class="page-section-title">Import from Google Drive</h2>
     <p class="small">Pick a file from your Google Drive and choose where it goes. ALFRED downloads it to this PC and puts it in that upload form; check it and press that form's upload button, so it gets the usual review. Google Docs come as PDF. Nothing is changed in your Drive.</p>
     <form id="driveImportSearch" class="d-flex flex-wrap gap-2 align-items-end mb-2" role="search">
@@ -146,7 +146,7 @@
     <ul id="driveImportList" class="list-unstyled small mb-0"></ul>
 </section>
 
-<section class="row g-4 mb-4">
+<section data-page-tab="Upload" class="row g-4 mb-4">
     <div class="col-xl-6">
         <div class="surface-card h-100">
             <h2 class="page-section-title" id="docUpload">Statements</h2>
@@ -192,7 +192,7 @@
     </div>
 </section>
 
-<section class="row g-4 mb-4">
+<section data-page-tab="Upload" class="row g-4 mb-4">
     <div class="col-xl-6">
         <div class="surface-card h-100">
             <h2 class="page-section-title">Vehicle documents</h2>
@@ -246,7 +246,7 @@
     </div>
 </section>
 
-<section class="row g-4 mb-4">
+<section data-page-tab="Upload" class="row g-4 mb-4">
     <div class="col-12">
         <div class="surface-card h-100">
             <h2 class="page-section-title">Career files</h2>
@@ -265,7 +265,7 @@
     </div>
 </section>
 
-<section class="row g-4 mb-4">
+<section data-page-tab="Chats" class="row g-4 mb-4">
     <div class="col-xl-7">
         <div class="surface-card h-100">
             <h2 class="page-section-title" id="docChats">Import your ChatGPT chats</h2>
@@ -306,7 +306,7 @@
     </div>
 </section>
 
-<section class="row g-4 mb-4">
+<section data-page-tab="Overview" class="row g-4 mb-4">
     <div class="col-12">
         <div class="surface-card h-100">
             <h2 class="page-section-title" id="docReview">Waiting for your review</h2>
@@ -316,7 +316,7 @@
     </div>
 </section>
 
-<section class="row g-4">
+<section data-page-tab="Import log" class="row g-4">
     <div class="col-12">
         <div class="surface-card h-100">
             <h2 class="page-section-title">Import log</h2>
@@ -326,26 +326,26 @@
     </div>
 </section>
 
-<section class="row g-4 mt-0">
-    <div class="col-xl-3">
+<section data-page-tab="Overview" class="row g-4 mt-0">
+    <div class="col-md-6">
         <div class="surface-card h-100">
             <h2 class="page-section-title" id="docRecent">Recent statements</h2>
             <div id="documentStatementList" class="data-stack stack-scroll stack-scroll-sm"></div>
         </div>
     </div>
-    <div class="col-xl-3">
+    <div class="col-md-6">
         <div class="surface-card h-100">
             <h2 class="page-section-title">Recent Loan Docs</h2>
             <div id="documentLoanList" class="data-stack stack-scroll stack-scroll-sm"></div>
         </div>
     </div>
-    <div class="col-xl-3">
+    <div class="col-md-6">
         <div class="surface-card h-100">
             <h2 class="page-section-title">Recent vehicle documents</h2>
             <div id="documentVehicleList" class="data-stack stack-scroll stack-scroll-sm"></div>
         </div>
     </div>
-    <div class="col-xl-3">
+    <div class="col-md-6">
         <div class="surface-card h-100">
             <h2 class="page-section-title">Recent career files</h2>
             <div id="documentResumeList" class="data-stack stack-scroll stack-scroll-sm"></div>

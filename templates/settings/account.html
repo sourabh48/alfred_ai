@@ -2,7 +2,7 @@
 {% block title %}Settings{% endblock %}
 
 {% block content %}
-<section class="alfred-hero fade-in" id="accountSettingsRoot">
+<section class="alfred-hero fade-in" id="accountSettingsRoot" data-page-tabs="Profile and family,Sign-in and phone,AI and keys,Mail and assistant,Travel and maps,Backup and startup,Your data">
     <div class="d-flex justify-content-between align-items-start flex-wrap gap-3">
         <div>
             <h1 class="alfred-hero-title">Settings</h1>
@@ -33,7 +33,7 @@
     </div>
 </section>
 
-<section class="row g-4 mb-4" id="settingsProfile">
+<section class="row g-4 mb-4" id="settingsProfile" data-page-tab="Profile and family">
     <div class="col-xl-7">
         <div class="surface-card h-100">
             <div class="d-flex justify-content-between align-items-start gap-3 flex-wrap mb-3">
@@ -176,29 +176,29 @@
     </div>
 </section>
 
-<section class="surface-card mb-4">
+<section class="surface-card mb-4" data-page-tab="Profile and family">
     <h2 class="page-section-title mb-1">Connected family members</h2>
     <p class="page-section-copy mb-3">Members appear here once a link code has been accepted.</p>
     <p class="page-section-copy">Connecting an account does not share finances. Each person must choose to share their own financial summary with each member. Existing financial sharing is turned off until you choose again; your connections remain. You can stop sharing at any time.</p>
     <div class="data-stack" id="settingsLinkedAccountsList" aria-live="polite"></div>
 </section>
 
-{% include "settings/sign_in.html" %}
-{% include "settings/google_sync.html" %}
-{% include "settings/telegram.html" %}
-{% include "settings/web_push.html" %}
-{% include "settings/remote_access.html" %}
-{% include "settings/mailbox.html" %}
-{% include "settings/skills.html" %}
-{% include "settings/agent_links.html" %}
-{% include "settings/backup_key.html" %}
-{% include "settings/startup.html" %}
-{% include "mobility/preferences.html" %}
-{% include "settings/online.html" %}
-{% include "settings/local_models.html" %}
-{% include "settings/ai_speed.html" %}
-{% include "settings/offline_maps.html" %}
-<section class="surface-card" id="settingsAccountData">
+<div data-page-tab="Sign-in and phone">{% include "settings/sign_in.html" %}</div>
+<div data-page-tab="Sign-in and phone">{% include "settings/google_sync.html" %}</div>
+<div data-page-tab="Sign-in and phone">{% include "settings/telegram.html" %}</div>
+<div data-page-tab="Sign-in and phone">{% include "settings/web_push.html" %}</div>
+<div data-page-tab="Sign-in and phone">{% include "settings/remote_access.html" %}</div>
+<div data-page-tab="Mail and assistant">{% include "settings/mailbox.html" %}</div>
+<div data-page-tab="Mail and assistant">{% include "settings/skills.html" %}</div>
+<div data-page-tab="Mail and assistant">{% include "settings/agent_links.html" %}</div>
+<div data-page-tab="Backup and startup">{% include "settings/backup_key.html" %}</div>
+<div data-page-tab="Backup and startup">{% include "settings/startup.html" %}</div>
+<div data-page-tab="Travel and maps">{% include "mobility/preferences.html" %}</div>
+<div data-page-tab="AI and keys">{% include "settings/online.html" %}</div>
+<div data-page-tab="AI and keys">{% include "settings/local_models.html" %}</div>
+<div data-page-tab="AI and keys">{% include "settings/ai_speed.html" %}</div>
+<div data-page-tab="Travel and maps">{% include "settings/offline_maps.html" %}</div>
+<section class="surface-card" id="settingsAccountData" data-page-tab="Your data">
     <h2 class="page-section-title mb-1">Delete my data</h2>
     <p class="page-section-copy mb-3">Remove your saved ALFRED data and uploaded documents to start fresh. Your account stays active. This cannot be undone.</p>
     <button id="settingsClearDataBtn" type="button" class="btn btn-outline-danger">{{ ui_config.navigation.remove_data_label }}</button>
@@ -221,6 +221,6 @@
 <script src="/static/js/agent_links.js?v=1"></script>
 <script src="/static/js/backup_key.js?v=3"></script>
 <script src="/static/js/windows_startup.js?v=1"></script>
-<link rel="stylesheet" href="/static/css/travel_planner.css?v=2">
+<link rel="stylesheet" href="/static/css/travel_planner.css?v=3">
 <script src="/static/js/travel_preferences.js?v=workflow-2"></script>
 {% endblock %}

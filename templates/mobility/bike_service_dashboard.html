@@ -2,7 +2,7 @@
 {% block title %}Vehicle Service{% endblock %}
 
 {% block content %}
-<section class="alfred-hero fade-in" id="bikeServiceRoot">
+<section class="alfred-hero fade-in" id="bikeServiceRoot" data-page-tabs="Overview,Service,Fuel,Documents,History,Trends,Setup">
     <div class="d-flex justify-content-between align-items-start flex-wrap gap-3">
         <div>
             <h1 class="alfred-hero-title">Your vehicles</h1>
@@ -30,7 +30,7 @@
 <section class="soft-grid four-up mb-4" id="bikeServiceSummaryCards"></section>
 <div id="bikeServicePageAlert" class="d-none mb-4"></div>
 
-<section id="vehicleSetup" class="row g-4 mb-4">
+<section id="vehicleSetup" class="row g-4 mb-4" data-page-tab="Setup">
     <div class="col-xl-5">
         <div class="surface-card surface-card-accent h-100">
             <h2 class="page-section-title">Vehicle setup</h2>
@@ -195,7 +195,7 @@
     </div>
 </section>
 
-<section id="vehicleFuel" class="row g-4 mb-4">
+<section id="vehicleFuel" class="row g-4 mb-4" data-page-tab="Fuel">
     <div class="col-xl-5">
         <div class="surface-card surface-card-accent h-100">
             <h2 class="page-section-title">Fuel refill and mileage tracker</h2>
@@ -271,7 +271,7 @@
     </div>
 </section>
 
-<section id="vehicleCompliance" class="row g-4 mb-4">
+<section id="vehicleCompliance" class="row g-4 mb-4" data-page-tab="Documents">
     <div class="col-xl-12">
         <div class="surface-card surface-card-accent h-100">
             <h2 class="page-section-title">Document compliance</h2>
@@ -281,7 +281,7 @@
     </div>
 </section>
 
-<section id="vehicleService" class="row g-4 mb-4">
+<section id="vehicleService" class="row g-4 mb-4" data-page-tab="Service">
     <div class="col-xl-5">
         <div class="surface-card surface-card-accent h-100">
             <h2 class="page-section-title">Service log entry</h2>
@@ -469,7 +469,7 @@
     </div>
 </section>
 
-<section id="vehicleDocuments" class="row g-4 mb-4">
+<section id="vehicleDocuments" class="row g-4 mb-4" data-page-tab="Documents">
     <div class="col-xl-6">
         <div class="surface-card surface-card-accent h-100">
             <h2 class="page-section-title">Vehicle documents</h2>
@@ -604,7 +604,7 @@
     </div>
 </section>
 
-<section id="vehicleInsights" class="row g-4 mb-4">
+<section id="vehicleInsights" class="row g-4 mb-4" data-page-tab="Overview">
     <div class="col-xl-4">
         <div class="surface-card surface-card-accent h-100">
             <h2 class="page-section-title">Service history intelligence</h2>
@@ -628,7 +628,7 @@
     </div>
 </section>
 
-<section id="vehicleTasks" class="row g-4 mb-4">
+<section id="vehicleTasks" class="row g-4 mb-4" data-page-tab="Overview">
     <div class="col-xl-4">
         <div class="surface-card surface-card-accent h-100">
             <h2 class="page-section-title">Pending tasks</h2>
@@ -652,7 +652,7 @@
     </div>
 </section>
 
-<section id="vehicleCharts" class="row g-4 mb-4">
+<section id="vehicleCharts" class="row g-4 mb-4" data-page-tab="Trends">
     <div class="col-xl-6 col-xxl-3">
         <div class="surface-card surface-card-accent h-100">
             <h2 class="page-section-title">Service Cost Trend</h2>
@@ -683,7 +683,7 @@
     </div>
 </section>
 
-<section id="vehicleHistory" class="row g-4">
+<section id="vehicleHistory" class="row g-4" data-page-tab="History">
     <div class="col-xl-3">
         <div class="surface-card surface-card-accent h-100">
             <h2 class="page-section-title">Recent service logs</h2>
@@ -714,7 +714,7 @@
     </div>
 </section>
 
-<section class="row g-4 mt-1">
+<section id="vehicleFaultBoard" class="row g-4" data-page-tab="Service">
     <div class="col-12">
         <div class="surface-card surface-card-accent h-100">
             <h2 class="page-section-title">Fault board</h2>
