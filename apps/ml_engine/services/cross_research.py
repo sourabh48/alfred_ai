@@ -1,7 +1,7 @@
 """ASSIST2-005: a question that spans ALFRED's own records, answered by reading several of them (OpenJarvis gap, independent).
 
 The local model picks, one step at a time, which reviewed read tool to use next; only the tools that need no record ID
-are offered (financial snapshot, travel, career). A loop guard caps the steps and stops at a repeated or unknown choice.
+are offered (financial snapshot, savings goals, travel, career). A loop guard caps the steps and stops at a repeated or unknown choice.
 Every read goes through assistant_tools.execute_tool, so owner isolation and its validation apply; nothing is written and
 nothing leaves this PC. The answer is held to the finance scope's money rule: figures stay only when copied from a cited
 source.
@@ -59,7 +59,7 @@ def research_answer(user, query, *, local=None) -> dict:
         return {**base, 'answer': 'The local AI is not answering, so ALFRED could not choose which of your records to read. Try again shortly.',
                 'model_unavailable': True, 'sources': [], 'research_steps': [], 'research_stopped': 'model_unavailable'}
     if not sources:
-        return {**base, 'answer': 'No records were read for this question. Ask about your money, trips or Career applications.',
+        return {**base, 'answer': 'No records were read for this question. Ask about your money, savings goals, trips or Career applications.',
                 'sources': [], 'research_steps': read, 'research_stopped': stopped}
     style, output_limit = answer_budget(query, 'finance')
     payload = {'query': query, 'sources': views, 'response_style': style}
