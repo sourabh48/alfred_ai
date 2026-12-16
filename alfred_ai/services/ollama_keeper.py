@@ -121,12 +121,19 @@ def start_brain_finetune():
     return "started"
 
 
+def _capabilities(model):
+    from apps.ml_engine.services.local_embeddings import OllamaEmbeddings
+    shown = OllamaEmbeddings()._request("POST", "/api/show", {"model": model}, deadline=time.monotonic() + 10)
+    return set(shown.get("capabilities") or [])
+
+
 MAIN_COPY = "alfred-main"  # the promoted copy: the next night's import replaces alfred-brain, never the model in use
 
 
 def promote_brain():
-    """After a nightly run, the new alfred-brain becomes the main and quick chat model only when it answers ALFRED's 100
-    synthetic scorecard questions at least as well as the model in use (owner 2026-12-13: switch only if it works better).
+    """After a nightly run, the new alfred-brain becomes the main and quick chat model only when it answers more of ALFRED's
+    100 synthetic scorecard questions than the model in use and keeps everything that model can do (photos, tools, thinking)
+    (owner 2026-12-13: switch only if it works better; 2026-12-17: a tie no longer swaps the model).
     It is copied to alfred-main first, so tonight's training never changes the model that answers."""
     from alfred_ai.services import local_models
     from apps.ml_engine.services import model_test_set
@@ -145,7 +152,8 @@ def promote_brain():
         reasoner.model = model
         scores[model] = model_test_set.run(reasoner, phone=True)
         model_test_set.save(scores[model])  # shown in Settings beside the model picker
-    better = scores[new]["passed"] >= scores[current]["passed"] and scores[new]["total"] == scores[current]["total"]
+    better = (scores[new]["passed"] > scores[current]["passed"] and scores[new]["total"] == scores[current]["total"]
+              and _capabilities(current) <= _capabilities(new))  # a text-only model never replaces one that reads photos
     if better:
         engine = Path(settings.ALFRED_OLLAMA_ENGINE)
         copied = subprocess.run([str(engine) if engine.is_file() else "ollama", "cp", new, MAIN_COPY], capture_output=True, timeout=600,

@@ -65,7 +65,8 @@ class StartTests(TestCase):
     def test_the_trainer_deletes_the_exported_examples_and_records_the_outcome(self):
         chats, status = self.root / "chats.jsonl", self.root / "status.json"
         chats.write_text(json.dumps({"messages": []}) + "\n", encoding="utf-8")
-        arguments = ["--chats", str(chats), "--base", "b", "--out", str(self.root), "--status", str(status), "--ollama", "ollama",
+        base = self.root / "base"  # setUp's text-only base
+        arguments = ["--chats", str(chats), "--base", str(base), "--out", str(self.root), "--status", str(status), "--ollama", "ollama",
                      "--converter", "convert_hf_to_gguf.py"]
         with patch.object(brain_finetune, "train", side_effect=ImportError("no torch")):
             self.assertEqual(brain_finetune.main(arguments), 5)
@@ -85,6 +86,18 @@ class StartTests(TestCase):
         self.assertIsNone(json.loads(status.read_text())["scores"])
         self.assertFalse(chats.exists())
 
+    def test_a_photo_reading_base_is_installed_with_its_photo_reader(self):
+        base = self.root / "alfred-q35b" / "master"
+        base.mkdir(parents=True)
+        (base / "config.json").write_text('{"model_type": "qwen3_5", "vision_config": {}}', encoding="utf-8")
+        gguf = self.root / "alfred-brain.gguf"
+        with self.assertRaises(FileNotFoundError):  # never installed without it: the new model could not read photos
+            brain_finetune.modelfile(gguf, base)
+        (base.parent / "mmproj-f16.gguf").write_bytes(b"")
+        recipe = brain_finetune.modelfile(gguf, base).splitlines()
+        self.assertEqual(recipe, [f"FROM {gguf.resolve()}", f"FROM {(base.parent / 'mmproj-f16.gguf').resolve()}",
+                                  "RENDERER qwen3.5", "PARSER qwen3.5", "PARAMETER temperature 0"])
+
     def test_held_back_examples_score_both_models_and_are_deleted(self):
         chats, status, held = self.root / "chats.jsonl", self.root / "status.json", self.root / "held_back.json"
         chats.write_text(json.dumps({"messages": []}) + "\n", encoding="utf-8")
@@ -96,7 +109,8 @@ class StartTests(TestCase):
 
         def fake_ask(url, model, messages, schema):
             return answers[model].pop(0)
-        arguments = ["--chats", str(chats), "--base", "b", "--out", str(self.root), "--status", str(status), "--ollama", "ollama",
+        base = self.root / "base"  # setUp's text-only base
+        arguments = ["--chats", str(chats), "--base", str(base), "--out", str(self.root), "--status", str(status), "--ollama", "ollama",
                      "--converter", "c.py", "--held-back", str(held), "--ollama-url", "http://127.0.0.1:11434"]
         with patch.object(brain_finetune, "train", return_value=0.5), patch("subprocess.run") as run, \
                 patch.object(brain_finetune, "ask", side_effect=fake_ask):
@@ -159,7 +173,7 @@ class PromotionTests(TestCase):
         (self.root / "artifacts" / "brain-training").mkdir(parents=True)
         self.status = self.root / "artifacts" / "brain-training" / "status.json"
 
-    def promote(self, new_passed, current_passed=90, copy_code=0):
+    def promote(self, new_passed, current_passed=90, copy_code=0, new_can=("completion", "vision", "tools")):
         self.status.write_text(json.dumps({"state": "ready", "model": "alfred-brain", "examples": 60}), encoding="utf-8")
         scored = {"alfred-4b:latest": current_passed, "alfred-brain:latest": new_passed}
 
@@ -173,11 +187,13 @@ class PromotionTests(TestCase):
                 patch("subprocess.run") as copy, patch.object(local_models, "choose") as choose, \
                 patch("apps.ml_engine.services.hybrid_intelligence.OllamaReasoner.__init__", lambda self, **kw: None):
             copy.return_value.returncode = copy_code
-            outcome = ollama_keeper.promote_brain()
+            can = {"alfred-4b:latest": {"completion", "vision", "tools"}, "alfred-brain:latest": set(new_can)}
+            with patch.object(ollama_keeper, "_capabilities", side_effect=can.get):
+                outcome = ollama_keeper.promote_brain()
         return outcome, copy, choose
 
-    def test_a_better_or_equal_nightly_model_becomes_the_chat_model_as_a_copy(self):
-        outcome, copy, choose = self.promote(new_passed=90)
+    def test_a_better_nightly_model_becomes_the_chat_model_as_a_copy(self):
+        outcome, copy, choose = self.promote(new_passed=91)
         self.assertEqual(outcome, "promoted")
         self.assertEqual(copy.call_args.args[0][1:], ["cp", "alfred-brain:latest", "alfred-main"])
         choose.assert_called_once_with({"ALFRED_MEMORY_OLLAMA_MODEL": "alfred-main:latest", "ALFRED_QUICK_OLLAMA_MODEL": "alfred-main:latest"})
@@ -185,10 +201,12 @@ class PromotionTests(TestCase):
         self.assertEqual(ollama_keeper.promote_brain(), "nothing_new")  # decided once per run
 
     def test_a_worse_model_or_a_failed_copy_keeps_the_model_in_use(self):
-        outcome, copy, choose = self.promote(new_passed=89)
-        self.assertEqual(outcome, "kept")
-        copy.assert_not_called()
-        choose.assert_not_called()
+        for worse in (dict(new_passed=89), dict(new_passed=90),  # a tie keeps the model in use (2026-12-17)
+                      dict(new_passed=95, new_can=("completion", "tools"))):  # it cannot read photos any more
+            outcome, copy, choose = self.promote(**worse)
+            self.assertEqual(outcome, "kept", worse)
+            copy.assert_not_called()
+            choose.assert_not_called()
         outcome, copy, choose = self.promote(new_passed=95, copy_code=1)
         self.assertEqual(outcome, "kept")
         choose.assert_not_called()

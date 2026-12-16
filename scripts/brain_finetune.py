@@ -6,6 +6,8 @@ PyTorch. AMD's ROCm build for the owner's RX 6700 XT (gfx1031, owner approval 20
 must already be on disk) and deletes the exported examples when it ends. The result is imported into the local Ollama
 as `alfred-brain`, and the Travel reader uses it only when it reads the held-back examples at least as well.
 Since 2026-12-13 the base is ALFRED's own trained 4B (alfred-4b's 16-bit master), so each night builds on it.
+Since 2026-12-17 it can be alfred-q35b's master (Qwen3.5-4B, which also reads photos): the night's adapter is merged into
+that full checkpoint, so the photo weights stay as they are, and the model is installed with its photo reader (mmproj).
 
 Setup, once, with the owner's approval (2026-11-20). The app never installs these; they live only in that Python:
     py -3.12 -m venv F:/ALFRED/brain/venv
@@ -99,21 +101,25 @@ def train(chats, base, out_dir, *, epochs=EPOCHS, vram_fraction=0.45):  # pragma
         # gradient checkpointing it peaked at 5 GB and ran beside a game.
         # The 4B base needs about 9.6 GB (0.92 of the card, measured 2026-12-12); the keeper frees the card first.
         torch.cuda.set_per_process_memory_fraction(vram_fraction)
-    model = AutoModelForCausalLM.from_pretrained(base, local_files_only=True, torch_dtype=torch.float16 if device == "cuda" else torch.float32).to(device)
+    # Straight to the card: staging a 9 GB Qwen3.5 in RAM first left 0.4 GB free on this 16 GB PC (2026-12-16).
+    model = AutoModelForCausalLM.from_pretrained(base, local_files_only=True, device_map=device,
+                                                 torch_dtype=torch.float16 if device == "cuda" else torch.float32)
     if device == "cuda":
         model.config.use_cache = False
         model.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
         model.enable_input_require_grads()
     model = get_peft_model(model, LoraConfig(r=8, lora_alpha=16, lora_dropout=0.05, task_type="CAUSAL_LM",
-                                             target_modules=["q_proj", "k_proj", "v_proj", "o_proj"]))
+                                             # Qwen3.5's linear-attention layers use out_proj and in_proj_*; Qwen3 has none
+                                             target_modules=["q_proj", "k_proj", "v_proj", "o_proj", "out_proj", "in_proj_qkv", "in_proj_z"]))
     optimizer = torch.optim.AdamW([p for p in model.parameters() if p.requires_grad], lr=2e-4)
     model.train()
     losses, use, steps = [], read_pc_use(), 0
     for _ in range(epochs):
         for chat in chats:
             started = time.monotonic()
-            text = tokenizer.apply_chat_template(chat["messages"], tokenize=False)
-            asked = tokenizer.apply_chat_template(chat["messages"][:-1], tokenize=False, add_generation_prompt=True)
+            thinks = bool(chat["messages"][-1].get("reasoning_content"))  # an empty think block otherwise, as the app asks
+            text = tokenizer.apply_chat_template(chat["messages"], tokenize=False, enable_thinking=thinks)
+            asked = tokenizer.apply_chat_template(chat["messages"][:-1], tokenize=False, add_generation_prompt=True, enable_thinking=thinks)
             batch = tokenizer(text, return_tensors="pt", truncation=True, max_length=MAX_TOKENS).to(device)
             labels, start = batch["input_ids"].clone(), len(tokenizer(asked).input_ids)
             if start >= labels.shape[1] - 1:
@@ -135,6 +141,15 @@ def train(chats, base, out_dir, *, epochs=EPOCHS, vram_fraction=0.45):  # pragma
                 use = read_pc_use()  # full speed when the PC is free, a share of the card while the owner uses it
             time.sleep(REST[use] * (time.monotonic() - started))
     del optimizer
+    if reads_photos(base):
+        adapter = Path(out_dir).parent / "adapter"
+        model.save_pretrained(adapter)  # a few MB
+        del model
+        if device == "cuda":
+            torch.cuda.empty_cache()
+        merge_into_checkpoint(base, adapter, out_dir)
+        shutil.rmtree(adapter, ignore_errors=True)
+        return round(sum(losses[-len(chats):]) / max(1, len(chats)), 4)
     # Merge on the processor: copying the merged model off the card hit "unspecified launch failure" (2026-12-09).
     # bfloat16, not float32: a 4B in float32 needs 16 GB, all of this PC's memory (merged in bfloat16 2026-12-12).
     model = model.to("cpu", torch.bfloat16)
@@ -144,6 +159,49 @@ def train(chats, base, out_dir, *, epochs=EPOCHS, vram_fraction=0.45):  # pragma
     merged.save_pretrained(out_dir, safe_serialization=True)
     tokenizer.save_pretrained(out_dir)
     return round(sum(losses[-len(chats):]) / max(1, len(chats)), 4)
+
+
+def reads_photos(base):
+    return "vision_config" in json.loads((Path(base) / "config.json").read_text(encoding="utf-8"))
+
+
+def merge_into_checkpoint(base, adapter, out):  # pragma: no cover - needs the separate PyTorch stack
+    """Add the adapter to the full Qwen3.5 checkpoint one shard at a time on the processor (16 GB RAM); the photo weights
+    and every config file are kept, so llama.cpp converts it as before (alfred-q35b, 2026-12-16)."""
+    from safetensors.torch import load_file, save_file
+    config = json.loads((Path(adapter) / "adapter_config.json").read_text(encoding="utf-8"))
+    scale, pairs = config["lora_alpha"] / config["r"], {}
+    for key, value in load_file(str(Path(adapter) / "adapter_model.safetensors")).items():
+        stem, part = key.rsplit(".lora_", 1)  # base_model.model.model.layers.3.self_attn.q_proj.lora_A.weight
+        name = stem.replace("base_model.model.model.", "model.language_model.", 1) + ".weight"
+        pairs.setdefault(name, {})[part.split(".")[0]] = value.float()
+    Path(out).mkdir(parents=True, exist_ok=True)
+    for item in Path(base).iterdir():
+        if item.is_file() and item.suffix != ".safetensors":
+            shutil.copy2(item, Path(out) / item.name)
+    done = set()
+    for shard_file in sorted(Path(base).glob("*.safetensors")):
+        shard = load_file(str(shard_file))
+        for name, ab in pairs.items():
+            if name in shard:
+                shard[name] = (shard[name].float() + scale * (ab["B"] @ ab["A"])).to(shard[name].dtype)
+                done.add(name)
+        save_file(shard, str(Path(out) / shard_file.name), metadata={"format": "pt"})
+        del shard
+    if set(pairs) - done:
+        raise RuntimeError(f"adapter weights with no base weight: {sorted(set(pairs) - done)[:3]}")
+
+
+def modelfile(gguf, base):
+    """The Ollama recipe: a photo-reading base keeps its photo reader (an mmproj*.gguf beside the base) and Qwen3.5's
+    own prompt format and tool parser, the way alfred-q35b was installed (2026-12-16)."""
+    if not reads_photos(base):
+        return f"FROM {Path(gguf).resolve()}\n"
+    reader = next(iter(sorted(Path(base).glob("mmproj*.gguf")) + sorted(Path(base).parent.glob("mmproj*.gguf"))), None)
+    if reader is None:
+        raise FileNotFoundError("no mmproj*.gguf photo reader beside the base model")
+    return (f"FROM {Path(gguf).resolve()}\nFROM {reader.resolve()}\nRENDERER qwen3.5\nPARSER qwen3.5\n"
+            "PARAMETER temperature 0\n")
 
 
 def _filled(answer):
@@ -195,7 +253,7 @@ def main(argv=None):
         subprocess.run([sys.executable, args.converter, str(merged), "--outtype", "q8_0", "--outfile", str(gguf)],
                        check=True, capture_output=True, encoding="utf-8", errors="replace", timeout=3600, creationflags=NO_WINDOW)
         shutil.rmtree(merged, ignore_errors=True)  # the GGUF replaces it; about 3 GB
-        (out / "Modelfile").write_text(f"FROM {gguf.resolve()}\n", encoding="utf-8")
+        (out / "Modelfile").write_text(modelfile(gguf, args.base), encoding="utf-8")
         created = subprocess.run([args.ollama, "create", args.model, "-f", str(out / "Modelfile")],
                                  capture_output=True, encoding="utf-8", errors="replace", timeout=3600, creationflags=NO_WINDOW)
         if created.returncode != 0:
