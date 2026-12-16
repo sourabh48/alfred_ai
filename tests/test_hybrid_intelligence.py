@@ -46,6 +46,15 @@ class HybridIntelligenceTests(TestCase):
         payload=self.local.reason.call_args.args[0]
         self.assertEqual(len(payload['sources']),1); self.assertNotIn(_owner(self.bob),str(payload))
 
+    def test_a_question_about_your_own_fact_with_nothing_saved_says_so(self):
+        # AI-06, in-app 2026-12-16: 'What is my passport number?' with nothing saved read as if it answered.
+        self.local.reason.return_value = 'A passport number is printed on the data page of a passport.'
+        result = self.answer('What is my passport number?')
+        self.assertTrue(result['answer'].startswith('ALFRED has nothing saved about this for you')); self.assertTrue(result['own_fact_not_saved'])
+        self.assertIn('data page', result['answer'])
+        self.assertNotIn('nothing saved', self.answer('How do I renew my passport?')['answer'])
+        self.save(); self.assertNotIn('nothing saved', self.answer('What is my mountain hobby?')['answer'])
+
     def test_unrelated_query_abstains_from_memory_and_bounds_context(self):
         self.save(); result=self.answer('coast')
         self.assertEqual(result['sources'],[])
@@ -411,6 +420,19 @@ class MemoryCitationTests(SimpleTestCase):
         self.assertTrue(alone['uncited_memory_lines_removed'])
         mixed = self.present(f'Your bike insurance renews on 5 March [{self.BIKE}].\nYour passport is X99 [{self.OTHER}].\nAnswer: X99', refs=[self.BIKE])
         self.assertIn('5 March', mixed['answer']); self.assertNotIn('X99', mixed['answer'])
+
+    def test_a_line_citing_a_correction_must_use_its_figures(self):
+        # In-app 2026-12-16: the correction said 15 July 2027; the answer gave the old memory's date with its citation.
+        from apps.ml_engine.services.hybrid_intelligence import present_answer
+        fix = {'ref': 'correction-1', 'classification': 'owner_correction',
+               'data': {'question': 'When is my PUC due?', 'right_answer': 'It now expires on 15 July 2027'}}
+        def present(answer):
+            return present_answer({'answer': answer, 'sources': [{'ref': self.BIKE}, fix], 'provider': 'ollama'}, 'general', 'q')['answer']
+        wrong = present('The certificate is due on 30 June 2027 [correction-1].\nAnswer: 30 June 2027')
+        self.assertNotIn('30 June', wrong); self.assertIn('You corrected this before: It now expires on 15 July 2027 [correction-1]', wrong)
+        right = present('The certificate is due on 15 July 2027 [correction-1].\nAnswer: 15 July 2027')
+        self.assertIn('due on 15 July 2027 [correction-1]', right); self.assertIn('Answer: 15 July 2027', right)
+        self.assertIn('renews on 5 March', present(f'Your bike insurance renews on 05 March [{self.BIKE}].\nIt now expires on 15 July 2027 [correction-1].').replace('05', '5'))
 
     def test_a_line_citing_its_own_memory_stays(self):
         result = self.present(f'Your bike insurance renews on 5 March [{self.BIKE}].', refs=[self.BIKE])

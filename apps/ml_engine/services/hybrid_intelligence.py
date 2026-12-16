@@ -470,20 +470,40 @@ def finance_view(source):
 
 MEMORY_REF = re.compile(r'\[([0-9a-f]{32})\]')
 FIGURE = re.compile(r'\b\w*\d\w*\b')
+OWN_FACT = re.compile(r"^\s*(?:what|when|where|which|who|how much|how many)(?:'s|\s+is|\s+are|\s+was|\s+were|\s+do|\s+does|\s+did)?\s+my\b", re.I)
+NOT_SAVED = "ALFRED has nothing saved about this for you, so this is general information, not your own detail."
 NOT_IN_MEMORY = "Your saved memories don't have that. Save it in Memory if you want ALFRED to know it."
+
+
+def _figures(text):
+    return {token.lstrip('0') or '0' for token in FIGURE.findall(text)}  # "05 March" and "5 March" are the same day
 
 
 def present_answer(result,scope,query='',asked=''):
     # A line citing a saved memory this answer was not given invents its evidence: in-app 2026-12-16 the 4B copied the
-    # bike-insurance memory's ref from the previous turn onto a made-up passport number.
+    # bike-insurance memory's ref from the previous turn onto a made-up passport number. A line citing a correction you
+    # gave must use that correction's figures: the same day it answered '30 June 2027 [correction-1]' (the old memory's
+    # date) when the correction said 15 July 2027.
     given={str(source.get('ref')) for source in result.get('sources',[])}
+    corrections={str(source['ref']):source['data'] for source in result.get('sources',[])
+                 if source.get('classification')=='owner_correction' and isinstance(source.get('data'),dict)}
+    def cited(line): return [ref for ref in corrections if '['+ref+']' in line]
+    def supported(line):
+        if not set(MEMORY_REF.findall(line))<=given: return False
+        refs=cited(line)
+        for ref in refs: line=line.replace('['+ref+']','')
+        return not refs or _figures(line)<=set().union(*(_figures(json.dumps(corrections[ref],ensure_ascii=False)) for ref in refs))
     lines=result['answer'].split('\n')
-    kept_lines=[line for line in lines if set(MEMORY_REF.findall(line))<=given]
+    kept_lines=[line for line in lines if supported(line)]
     if len(kept_lines)<len(lines):
-        # The 4B repeats the claim as a bare "Answer: 1234567890" line; a figure from a dropped line goes with it.
-        invented={token for line in lines if line not in kept_lines for token in FIGURE.findall(MEMORY_REF.sub('',line))}
-        kept_lines=[line for line in kept_lines if not invented & set(FIGURE.findall(line))]
-        result['answer']='\n'.join(kept_lines).strip() or NOT_IN_MEMORY
+        dropped=[line for line in lines if line not in kept_lines]
+        # The 4B repeats the claim as a bare "Answer: 1234567890" line; an uncited line repeating a dropped figure goes too.
+        invented=set().union(*(_figures(MEMORY_REF.sub('',line)) for line in dropped))
+        kept_lines=[line for line in kept_lines if MEMORY_REF.search(line) or cited(line) or not invented & _figures(line)]
+        fixes=[ref for line in dropped for ref in cited(line)]
+        fallback=(f"You corrected this before: {corrections[fixes[0]].get('right_answer')} [{fixes[0]}]"
+                  if fixes and corrections[fixes[0]].get('right_answer') else NOT_IN_MEMORY)
+        result['answer']='\n'.join(kept_lines).strip() or fallback
         result['uncited_memory_lines_removed']=True
     # Financial models currently have no currency column; never infer it from model prose or OCR.
     claims=result['answer']
@@ -749,7 +769,7 @@ def hybrid_answer(store,user,query,*,scope='general',document_id=None,transactio
             live={r[0] for r in db.execute('SELECT id FROM memories WHERE owner=?',(owner,))}
             if any(item['id'] not in live for item in included): raise MemoryConflict('Answer context changed during inference.')
     revalidate()
-    return present_answer({'answer':answer,'provider':'ollama','classification':'ai_generated_hypothesis','financial_authority':False,
+    result=present_answer({'answer':answer,'provider':'ollama','classification':'ai_generated_hypothesis','financial_authority':False,
         'answer_style':style, 'local_output_token_limit':output_limit,
         **({'web_search_text':searched_text(searched)} if web else {}),
         'local_thinking':getattr(used,'thought',False) is True,
@@ -761,3 +781,7 @@ def hybrid_answer(store,user,query,*,scope='general',document_id=None,transactio
             'url':f"/settings/#memory-{item['id']}",'verified_at':item['verified_at'],
             'score':item['score']} for item in included]+tools+law+web+corrected,'context_omitted':len(memories)-len(included),
         'conversation_context_turns':len(history)//2,'earlier_turns_summarised':len(dropped)//2 if 'earlier_summary' in payload else 0,'skill_used':skill['name'] if skill else None},scope,query+' '+ ' '.join(turn['content'] for turn in history),asked=query)
+    if scope=='general' and not result['sources'] and OWN_FACT.search(query) and result['answer']!=NOT_IN_MEMORY:
+        # AI-06, in-app 2026-12-16: 'What is my passport number?' with nothing saved got a general explanation as if it answered.
+        result['answer']=NOT_SAVED+'\n\n'+result['answer']; result['own_fact_not_saved']=True
+    return result
