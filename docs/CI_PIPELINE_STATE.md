@@ -1,11 +1,11 @@
 # Development CI and integration pipeline
 
-## AI rows and two chat fixes — 2026-12-16, COMMITTED_PUSHED → CI_PENDING (master `f6da3f6b` → `0b478518`)
+## AI rows and two chat fixes — 2026-12-16, CI_PASSED (master `f6da3f6b` → `0b478518`, run #319)
 
 `5010fdc8` (an answer line citing a memory it was not given is dropped), `57586f01` (a 429 leaves no partial card; new
 Chrome test with a measured duration in `tests/browser_durations.json`), tracker updates. No migrations. Receipts in
-EXECUTION_STATE. Pushed with the owner's OK ("Yes, push"), fast-forward, 4 commits; CI on `0b478518` also shows
-whether the #318 shard-1 failure repeats.
+EXECUTION_STATE. Pushed with the owner's OK ("Yes, push"), fast-forward, 4 commits; CI #319 on `0b478518`: success, all
+jobs; the #318 shard-1 failure did not repeat (per-test logs not read: they need a GitHub sign-in).
 
 ## Upload fixes and tracker — 2026-12-13 evening, CI_FAILED (master `48ba6c48` → `f6da3f6b`, run #318)
 
