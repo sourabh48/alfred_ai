@@ -98,11 +98,15 @@ class HomeControlTests(TestCase):
         # in-app check 2026-12-17: the model answered "none" to "can you switch the TV plug on"
         for text, fields in (("can you switch the TV plug on", {"entity_id": "switch.tv_plug", "service": "turn_on"}),
                              ("could you turn off the hall light please", {"entity_id": "light.hall", "service": "turn_off"}),
-                             ("please put the hall light off.", {"entity_id": "light.hall", "service": "turn_off"})):
+                             ("please put the hall light off.", {"entity_id": "light.hall", "service": "turn_off"}),
+                             ("kill the tv plug", {"entity_id": "switch.tv_plug", "service": "turn_off"}),
+                             ("shut off the hall light please", {"entity_id": "light.hall", "service": "turn_off"})):
             with self.subTest(text=text):
                 self.assertEqual(assistant_actions.propose(self.owner, text, date(2026, 12, 13), smart=False)["fields"], fields)
         with self.assertRaises(assistant_actions.ActionError):
             assistant_actions.propose(self.owner, "can you switch on the geyser please", date(2026, 12, 13), smart=False)
+        with self.assertRaises(assistant_actions.ActionError):  # "kill" only ever switches off, and never a locked-out device
+            assistant_actions.propose(self.owner, "kill the front door", date(2026, 12, 13), smart=False)
 
     def test_dangerous_devices_and_scenes_holding_them_are_never_switched(self):
         for text in ("turn on the bathroom geyser", "switch off the front door", "start the morning scene"):

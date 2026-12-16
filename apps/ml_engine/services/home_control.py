@@ -35,7 +35,8 @@ _ASKING = r"^(?:(?:please|pls|kindly|can you|could you|would you|alfred,?)\s+)*"
 _PLEASE = r"(?:,?\s+please)?\s*[.!?]?$"
 ON = re.compile(_ASKING + r"(?:turn|switch|put)\s+(?P<state>on|off)\s+(?:the\s+|my\s+)?(?P<name>.{1,80}?)" + _PLEASE + "|" +
                 _ASKING + r"(?:turn|switch|put)\s+(?:the\s+|my\s+)?(?P<name2>.{1,80}?)\s+(?P<state2>on|off)" + _PLEASE + "|" +
-                _ASKING + r"(?:activate|start|run|set)\s+(?:the\s+|my\s+)?(?P<scene>.{1,80}?)\s+(?:scene|mode)" + _PLEASE, re.I)
+                _ASKING + r"(?:activate|start|run|set)\s+(?:the\s+|my\s+)?(?P<scene>.{1,80}?)\s+(?:scene|mode)" + _PLEASE + "|" +
+                _ASKING + r"(?:kill|cut|shut(?:\s+(?:off|down))?)\s+(?:the\s+|my\s+)?(?P<off_name>.{1,80}?)" + _PLEASE, re.I)  # "kill the TV plug"
 ASK = re.compile(r"^(?:is|are)\s+(?:the\s+|my\s+)?(?P<name>.{1,80}?)\s+(?:on|off|open|closed|running)\s*\??$|"
                  r"^what(?:'s| is)\s+the\s+(?P<name2>.{1,80}?)\s*\??$", re.I)
 
@@ -177,7 +178,7 @@ def propose(user, text):
     if not match or not connection(user):
         return None
     scene = match.group("scene")
-    name = scene or match.group("name") or match.group("name2")
+    name = scene or match.group("name") or match.group("name2") or match.group("off_name")
     on = bool(scene) or (match.group("state") or match.group("state2") or "").lower() == "on"
     states = _states(user)
     found = _find(states, name, ("scene",) if scene else SWITCHABLE)
