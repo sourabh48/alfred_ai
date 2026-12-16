@@ -8,7 +8,7 @@ compare, forecast…) or matches nothing returns None and goes to the model as b
 import calendar
 import re
 from datetime import date, timedelta
-from decimal import Decimal
+from decimal import ROUND_CEILING, Decimal
 
 from django.utils import timezone
 
@@ -34,6 +34,11 @@ SPEND_AT = re.compile(r"\b(?:at|from)\s+(?P<name>[A-Za-z][\w&'.-]{1,40}(?:\s+[A-
 DATED = ("weekday", "days_until", "in_week", "age")
 EMIS_LEFT = re.compile(r"\b(?:months?|emis?|instal+ments?)\b.*\b(?:left|remaining|to go)\b|\bhow many emis\b", re.I)
 LOAN_WORD = re.compile(r"\b(?:loans?|emis?|instal+ments?)\b", re.I)
+# 2026-12-17: alfred-q35b got "weeks until I have ₹X" right 2-5 times in 8; ALFRED counts it instead.
+_RUPEES = r"(?:₹|rs\.?\s*|inr\s*)?(?P<{}>\d[\d,]*(?:\.\d+)?)"
+SAVE_TIME = re.compile(r"\bhave\s+" + _RUPEES.format("have") + r"\b.*?\b(?:add|save|put (?:aside|away)|deposit)\s+" +
+                       _RUPEES.format("per") + r"\s+(?:every|each|a|per)\s+(?P<unit>day|week|month)\b.*?\bhow (?:many|long)\b.*?"
+                       r"\b(?:until|till|before|to (?:reach|have|get))\b\D*?" + _RUPEES.format("need"), re.I | re.S)
 INTENTS = (  # first match wins: specific before general
     ("today", re.compile(r"\bwhat(?:'s| is) (?:the )?(?:date )?today\s*[?.!]*$|\btoday'?s date\b|\bwhat (?:is the )?date is it\b|"
                          r"\bwhat day is (?:it )?today\b", re.I)),
@@ -69,6 +74,8 @@ def intent(query):
         return None
     if MONTH_SPEND.search(query) and (SPEND_PERIOD.search(query) or SPEND_AT.search(query))             and not REASONING.search(SPEND_PERIOD.sub(" ", query)):
         return "spend_range"
+    if SAVE_TIME.search(query):  # before REASONING, which skips anything that says "save"
+        return "save_time"
     if REASONING.search(query):
         return None
     if MONTH_SPEND.search(query) and not re.search(r"\bthis month\b|\bso far\b|\bmonth\b|\btoday\b|\bthis week\b", query, re.I) \
@@ -159,6 +166,21 @@ def _age(query, days, today):
     when = "today" if on == today else f"on {on.day} {on:%B %Y}"
     return _reply(f"{years} years old {when} ({years} years, {months} month{'s' if months != 1 else ''} and {rest} "
                   f"day{'s' if rest != 1 else ''} after being born on {born.day} {born:%B %Y}).", [], "age")
+
+
+def _save_time(query):
+    """Whole days, weeks or months of saving a fixed amount until a target; None when the figures make no sense."""
+    found = SAVE_TIME.search(query)
+    have, per, need = (Decimal(found.group(k).replace(",", "")) for k in ("have", "per", "need"))
+    unit = found.group("unit").lower()
+    if per <= 0:
+        return None
+    if have >= need:
+        return _reply(f"No more {unit}s needed: you already have ₹{have:,} of the ₹{need:,}.", [], "save_time")
+    count = ((need - have) / per).to_integral_value(rounding=ROUND_CEILING)  # the last part-week still has to happen
+    plural = "s" if count != 1 else ""
+    return _reply(f"{count} {unit}{plural}: ₹{need - have:,} is still needed, and ₹{per:,} a {unit} for {count} {unit}{plural} "
+                  f"takes ₹{have:,} to ₹{have + count * per:,}, which reaches ₹{need:,}.", [], "save_time")
 
 
 def _income_tax(query, today):
@@ -398,6 +420,8 @@ def instant_answer(user, query, today=None):
         return _calendar(kind, query, today)
     if kind == "income_tax":
         return _income_tax(query, today)
+    if kind == "save_time":
+        return _save_time(query)
     if kind in BASELINE:
         return _baseline(user, kind)
     if kind == "briefing":

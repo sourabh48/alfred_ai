@@ -196,6 +196,15 @@ class CalendarAndTaxTests(SimpleTestCase):
         self.assertIsNone(self.answer("What day is 31 February 2027?"))  # impossible: the model explains
         self.assertEqual(intent("How many days until my EMI?"), "next_emi")  # no date written: the loans answer it
 
+    def test_time_to_a_savings_target_is_counted_not_guessed(self):
+        # alfred-q35b got these right 2-5 times in 8 (2026-12-17)
+        self.assertEqual(self.answer("I have ₹4,000 saved and add ₹1,500 every week. How many weeks until I have ₹50,000?"),
+                         "31 weeks: ₹46,000 is still needed, and ₹1,500 a week for 31 weeks takes ₹4,000 to ₹50,500, which reaches ₹50,000.")
+        self.assertTrue(self.answer("i have rs 10000 and save 5000 a month, how long before i have 25000?").startswith("3 months:"))
+        self.assertEqual(self.answer("I have ₹60,000 and add ₹500 each week. How many weeks to reach ₹50,000?"),
+                         "No more weeks needed: you already have ₹60,000 of the ₹50,000.")
+        self.assertIsNone(self.answer("I have ₹4,000 and add ₹0 every week. How many weeks until I have ₹5,000?"))
+
     def test_ages_and_spans_between_two_dates_are_counted_not_guessed(self):
         # The trained 4B answered "220 years" for someone born in 2007 (2026-12-13).
         self.assertEqual(self.answer("Someone was born on 05 July 2007. How old are they on 10 February 2026?"),
