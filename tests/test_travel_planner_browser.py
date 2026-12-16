@@ -99,10 +99,7 @@ class TravelPlannerBrowserTests(StaticLiveServerTestCase):
         super().tearDown()
 
     def assert_hidden(self, by, value):
-        # A part in a closed page tab is not "hidden" by the page's own logic: open its tab first, then check.
-        element = self.browser.find_element(by, value)
-        self.browser.execute_script("const p=arguments[0].closest('[role=tabpanel][hidden]'); if(p) document.getElementById(p.getAttribute('aria-labelledby')).click();", element)
-        self.assertFalse(element.is_displayed())
+        self.assertFalse(self.browser.find_element(by, value).is_displayed())
 
     def text(self, ident): return self.browser.find_element(self.By.ID,ident).text
 

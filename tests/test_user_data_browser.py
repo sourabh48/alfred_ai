@@ -173,9 +173,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         try:
             if element_id == 'intelligenceAnswers' and by is None:  # sources start collapsed (owner 2026-11-26); open them to read them
                 self.browser.execute_script("document.querySelectorAll('#intelligenceAnswers details.conversation-evidence').forEach(d=>{d.open=true})")
-            element = self.browser.find_element(by or self.By.ID, element_id)
-            self.open_tab_holding(element)
-            return element.text
+            return self.browser.find_element(by or self.By.ID, element_id).text
         except WebDriverException as error:
             # ChromeDriver can report a just-replaced element this way instead of as stale.
             if "does not belong to the document" in str(error):
@@ -207,14 +205,8 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         ''',path,payload,csrf)
 
     def assert_hidden(self, by, value):
-        # A part in a closed page tab is not "hidden" by the page's own logic: open its tab first, then check.
-        element = self.browser.find_element(by, value)
-        self.browser.execute_script("const p=arguments[0].closest('[role=tabpanel][hidden]'); if(p) document.getElementById(p.getAttribute('aria-labelledby')).click();", element)
-        self.assertFalse(element.is_displayed())
-
-    def open_tab_holding(self, element):
-        # Long pages show one part at a time (owner brief 2026-12-16): open the tab holding the element, as the owner would.
-        self.browser.execute_script("const p=arguments[0].closest('[role=tabpanel][hidden]'); if(p) document.getElementById(p.getAttribute('aria-labelledby')).click();", element)
+        # find_element opens the page tab holding the element first, so this checks the page's own logic.
+        self.assertFalse(self.browser.find_element(by, value).is_displayed())
 
     def open_answer_options(self):
         panel=self.browser.find_element(self.By.ID,'intelligenceOptions')
@@ -8488,7 +8480,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         tabs = [t.text for t in self.browser.find_elements(self.By.CSS_SELECTOR, '.page-tabs [role=tab]')]
         self.assertEqual(tabs[0], 'Profile and CV')
         self.assertTrue(self.browser.find_element(self.By.ID, 'careerProfileTitle').is_displayed())
-        self.assertFalse(self.browser.find_element(self.By.ID, 'careerWhatIfTitle').is_displayed())  # one part at a time: its tab is closed
+        self.assertFalse(self.browser.find_elements(self.By.ID, 'careerWhatIfTitle')[0].is_displayed())  # one part at a time; find_elements does not open its tab
         self.assertEqual(self.browser.find_elements(self.By.CSS_SELECTOR, 'nav.page-index-auto'), [])
         ActionChains(self.browser).key_down(Keys.CONTROL).send_keys('k').key_up(Keys.CONTROL).perform()
         box = self.browser.find_element(self.By.CSS_SELECTOR, '#shellPalette input')

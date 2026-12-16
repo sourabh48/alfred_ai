@@ -121,3 +121,8 @@ main:has(.page-tabs) nav.page-index { display: none; }
     --bs-btn-active-bg: #193d9a; --bs-btn-active-border-color: #193d9a; --bs-btn-disabled-bg: #2557d6; --bs-btn-disabled-border-color: #2557d6; }
 html[data-theme="dark"] .btn-primary { --bs-btn-bg: #5b4ee6; --bs-btn-border-color: #5b4ee6; --bs-btn-hover-bg: #4c3fd6; --bs-btn-hover-border-color: #4c3fd6;
     --bs-btn-active-bg: #4033b8; --bs-btn-active-border-color: #4033b8; --bs-btn-disabled-bg: #5b4ee6; --bs-btn-disabled-border-color: #5b4ee6; }
+/* Elements with no transition of their own must not fade text colour: with reduced motion the shared rule above gives
+   every element a tiny "all" transition, so a theme switch could be read mid-way. Components that set their own keep it. */
+* { transition-property: transform, box-shadow, border-color, opacity; }
+/* Bootstrap's red reaches only 3.96:1 on the soft blue panels; a deeper red keeps warnings readable (WCAG AA). */
+html:not([data-theme="dark"]) .text-danger { --bs-danger-rgb: 176, 42, 55; }
