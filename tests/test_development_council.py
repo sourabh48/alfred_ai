@@ -19,6 +19,13 @@ from apps.ml_engine.services.local_embeddings import EmbeddingUnavailable
 BRANCH = BRANCH_PREFIX + 'synthetic-council'
 
 
+class CouncilSourceBudgetTests(SimpleTestCase):
+    def test_the_project_tracker_every_task_includes_fits_the_per_file_budget(self):
+        from scripts.development_council import SOURCE_FILE_LIMIT
+        tracker = Path(__file__).resolve().parents[1] / 'docs/PROJECT_STATUS.md'
+        self.assertLess(tracker.stat().st_size, SOURCE_FILE_LIMIT, 'PROJECT_STATUS.md outgrew the Council source budget')
+
+
 class DevelopmentCouncilTests(SimpleTestCase):
     def setUp(self):
         self.repo=Path(self.enterContext(TemporaryDirectory(prefix='alfred-council-synthetic-')))

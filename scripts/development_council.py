@@ -23,6 +23,9 @@ from apps.ml_engine.services.local_embeddings import OllamaEmbeddings, Embedding
 # Owner flow since 2026-11-12: each scope is a work/* branch in a worktree from master (the former single
 # development/alfred-integrated branch is retired). master and other branches stay refused; each task also pins its base.
 BRANCH_PREFIX = 'work/'
+# Per-file source budget. Every task includes docs/PROJECT_STATUS.md, which passed 1 MiB in Dec 2026 and blocked all
+# tasks at the old 512 KiB (owner raised it to 2 MiB, 2026-12-17).
+SOURCE_FILE_LIMIT = 2*1024*1024
 
 
 def development_branch(repo):
@@ -175,7 +178,7 @@ class Council:
         content = {}
         for path in task['paths']:
             file = self._path(path)
-            if file.is_symlink() or not file.is_file() or file.stat().st_size > 512*1024:
+            if file.is_symlink() or not file.is_file() or file.stat().st_size > SOURCE_FILE_LIMIT:
                 raise CouncilError('source_missing_or_exceeds_budget')
             if commit:
                 mode=release.git(self.repo,'ls-tree',commit,'--',path).split()[0]
