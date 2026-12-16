@@ -2464,14 +2464,14 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
                         and "Unidentified payment" in self.text("timelineBody"))
         self.assertEqual(self.browser.find_element(self.By.ID, "timelineClassification").get_attribute("value"), "other")
         self.assertNotIn("Groceries", self.text("timelineBody"))  # an Expense-class row is filtered out
-        self.browser.get(self.live_server_url + "/budgets/")  # a long page without tabs gets an "On this page" bar
+        self.browser.get(self.live_server_url + "/recommendations/")  # a long page without tabs gets an "On this page" bar
         self.wait.until(lambda _: self.browser.find_elements(self.By.CSS_SELECTOR, "nav.page-index-auto a") and self.active_requests == 0)
         links = [a.text for a in self.browser.find_elements(self.By.CSS_SELECTOR, "nav.page-index-auto a")]
-        self.assertIn("Savings goals", links)
+        self.assertIn("Insurance coverage", links)
         self.assertEqual(len(self.browser.find_elements(self.By.CSS_SELECTOR, "nav.page-index")), 1)
-        self.browser.find_element(self.By.LINK_TEXT, "Savings goals").click()
+        self.browser.find_element(self.By.LINK_TEXT, "Insurance coverage").click()
         self.wait.until(lambda _: self.browser.execute_script(
-            "const r=document.getElementById('savingsGoalsTitle').getBoundingClientRect();return r.top>=0&&r.top<innerHeight;"))
+            "const r=document.getElementById('section-insurance-coverage').getBoundingClientRect();return r.top>=0&&r.top<innerHeight;"))
         self.browser.get(self.live_server_url + "/loans/")  # a page split into tabs (UI2-008) needs no section bar
         self.wait.until(lambda _: self.browser.find_elements(self.By.CSS_SELECTOR, ".page-tabs [role=tab]") and self.active_requests == 0)
         self.assertEqual(self.browser.find_elements(self.By.CSS_SELECTOR, "nav.page-index-auto"), [])

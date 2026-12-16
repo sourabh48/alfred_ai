@@ -137,3 +137,18 @@ html[data-theme="dark"] {
 }
 /* The map credit box stays light in both themes, so its link keeps a dark blue (dark-theme link blue was 1.57:1). */
 html[data-theme="dark"] .leaflet-control-attribution a { color: #0b4fb3; }
+/* Ask ALFRED on wide screens: your chats sit in a column beside the conversation (owner's chat sample, 2026-12-16). */
+@media (min-width: 1200px) {
+    #intelligencePanel { display: grid; grid-template-columns: minmax(220px, 280px) minmax(0, 1fr); column-gap: 1.25rem; align-items: start; }
+    #intelligencePanel > * { grid-column: 2; }
+    #intelligencePanel > .ask-header { grid-column: 1 / -1; }
+    #intelligencePanel > #conversationHistoryPanel { grid-column: 1; grid-row: 2 / span 40; position: sticky; top: 1rem;
+        max-height: calc(100vh - 7rem); overflow: auto; margin: 0; }
+    #conversationHistoryList > li { display: grid !important; grid-template-columns: 1fr auto; align-items: center; gap: .1rem .5rem;
+        padding: .25rem; border-radius: var(--alfred-radius-sm); }
+    #conversationHistoryList > li:hover { background: var(--alfred-surface-2); }
+    #conversationHistoryList > li > .btn-outline-primary { grid-column: 1 / -1; order: 0; text-align: left; border-color: transparent;
+        color: var(--alfred-ink); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    #conversationHistoryList > li > span { order: 1; padding-left: .5rem; }
+    #conversationHistoryList > li > .btn-outline-danger { order: 2; padding: .05rem .45rem; font-size: .75rem; }
+}

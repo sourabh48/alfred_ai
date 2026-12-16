@@ -2,7 +2,7 @@
 {% block title %}Budgets{% endblock %}
 
 {% block content %}
-<section class="alfred-hero fade-in" id="budgetRoot">
+<section class="alfred-hero fade-in" id="budgetRoot" data-page-tabs="Plan,Categories,Savings goals,Your profile">
     <div class="d-flex justify-content-between align-items-start flex-wrap gap-3">
         <div>
             <h1 class="alfred-hero-title">Budgets and goals</h1>
@@ -19,7 +19,7 @@
 
 <section class="soft-grid four-up mb-4" id="budgetSummaryCards"></section>
 
-<section class="row g-4 mb-4">
+<section data-page-tab="Plan" class="row g-4 mb-4">
     <div class="col-xl-5">
         <div class="surface-card h-100">
             <h2 class="page-section-title">Monthly plan</h2>
@@ -71,7 +71,7 @@
     </div>
 </section>
 
-<section class="row g-4">
+<section data-page-tab="Categories" class="row g-4">
     <div class="col-xl-7">
         <div class="surface-card h-100">
             <h2 class="page-section-title">Spending by category</h2>
@@ -105,7 +105,7 @@
     </div>
 </section>
 
-<section class="surface-card mt-4" id="savingsGoalsSection" aria-labelledby="savingsGoalsTitle">
+<section data-page-tab="Savings goals" class="surface-card mt-4" id="savingsGoalsSection" aria-labelledby="savingsGoalsTitle">
     <h2 class="page-section-title" id="savingsGoalsTitle">Savings goals</h2>
     <p class="page-section-copy mb-3">Set a target in its currency and update what you have saved. Progress is what you enter, not matched transactions; the monthly amount spreads what is left evenly until the target date.</p>
     <form id="savingsGoalForm" class="row g-3 align-items-end mb-3">
@@ -144,7 +144,7 @@
     <div id="savingsGoalList" class="mini-list"></div>
 </section>
 
-<section class="surface-card mt-4" id="financialProfileSection" aria-labelledby="financialProfileTitle">
+<section data-page-tab="Your profile" class="surface-card mt-4" id="financialProfileSection" aria-labelledby="financialProfileTitle">
     <h2 class="page-section-title" id="financialProfileTitle">Your financial profile</h2>
     <p class="page-section-copy mb-3">Income, spending, what you own and what you owe in one place. Each figure says whether it is actual (from your records), estimated (entered by you) or projected (worked forward). Recorded and declared amounts are kept apart so nothing is counted twice.</p>
     <div id="financialProfileResult" aria-live="polite"></div>
