@@ -85,6 +85,19 @@ class CrossResearchTests(TestCase):
         self.local.reason.side_effect = ["budgets.goals", "done", f"You still need 74999.50 for it [{goal['ref']}]."]
         result = research_answer(self.alice, "How far is my emergency fund?", local=self.local)
         self.assertIn("74999.50", result["answer"])  # a figure copied from a cited source stays
+        # Council cycle 7d8f4d01 (owner-approved 2026-12-17): the goal's own months left and percent saved, cited, stay too;
+        # a month count or percent the goal does not show is still withheld, each checked on its own. Today is fixed so
+        # months left (37) can never equal the percent (25.0).
+        with patch("django.utils.timezone.localdate", return_value=date(2026, 12, 17)):
+            def ask(text):
+                self.local.reason.side_effect = ["budgets.goals", "done", text]
+                return research_answer(self.alice, "How far is my emergency fund?", local=self.local)
+            kept = ask(f"You are 25.0% there with 37 months left [{goal['ref']}].")
+            self.assertFalse(kept["narrative_withheld"])
+            self.assertIn("25.0%", kept["answer"]); self.assertIn("37 months", kept["answer"])
+            for wrong in ("40.0% there with 37 months left", "25.0% there with 3 months left"):
+                with self.subTest(wrong=wrong):
+                    self.assertTrue(ask(f"You are {wrong} [{goal['ref']}].")["narrative_withheld"])
 
     def test_model_unavailable_or_nothing_read_says_so_without_inventing(self):
         self.local.reason.side_effect = EmbeddingUnavailable("synthetic offline")

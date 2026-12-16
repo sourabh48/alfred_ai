@@ -417,6 +417,11 @@ def _cited_record_figures(answer, sources):
         for key in RECORD_COUNTS:  # "17 months left" cites a recorded count, not an amount
             if type(data.get(key)) is int and source.get('available') is True:
                 amounts.setdefault(str(source['ref']), set()).add(Decimal(data[key]))
+        if source.get('classification') == 'owner_savings_goal':  # the goal's own recorded progress; no other source widens
+            for key in ('months_left', 'percent_saved'):
+                figure = _decimal(data.get(key)) if data.get(key) is not None else None
+                if figure is not None:
+                    amounts.setdefault(str(source['ref']), set()).add(figure)
         dates.update(v for v in data.values() if isinstance(v, str) and ISO_DATE.fullmatch(v))
     # A figure counts as cited only beside its exact bracketed ref: "loan-closure-1" never matches "[loan-closure-12]".
     cited = [ref for ref in amounts if '[' + ref + ']' in answer]
