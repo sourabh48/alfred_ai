@@ -4,7 +4,7 @@
 
 - UI2-007 calmer shell: one token set for light and dark (no leftover navy cards), flat compact cards, a search and
   command palette (Ctrl+K or /) over pages, page sections and common actions. UI2-008: long pages show one part at a
-  time with keyboard tabs (Vehicles, Career, Settings, Loans, Investments, Documents, Risk); links, palette, search and
+  time with keyboard tabs (Vehicles, Career, Settings, Loans, Investments, Documents, Risk, Spending, Travel); links, palette, search and
   form errors open the right tab. UI2-009: Home's top cards in a two-column grid, test order kept. All three PARTIAL
   until the owner reviews the look.
 - First-view height at 1440x900 on synthetic data, before → after: Vehicles 11,599 → 1,447; Career 13,139 → 1,817;
@@ -12,8 +12,22 @@
   Home 4,728 → 3,622. Screens in `F:/ALFRED_DEV/e/shots/before` and `after` (outside the repo).
 - Defects found on the way: dark mode faded text colour during a theme switch, so axe read light text on dark cards;
   Bootstrap red on soft panels 3.96:1; the search button had no name on small screens. All fixed.
-- Not done in this pass: Ask ALFRED chat-list layout (sample 3), Spending, Budgets, Travel, Taxes and the "more"
+- Not done in this pass: Ask ALFRED chat-list layout (sample 3), Budgets, Taxes and the "more"
   pages, packaged-installer check, Narrator pass.
+
+## Score sprint, day 3 — 2026-12-16 (owner "continue till finish"; local commits, not pushed)
+
+- AI rows with the engine (isolated app, alfred-4b and its embeddings, synthetic accounts): AI-02, AI-03, AI-04, AI-05 and
+  AI-08 ACCEPTED; AI-06 and AI-07 stay PENDING with what was missing (a fresh personal question with nothing saved gets a
+  general explanation instead of "not saved"; an answer cited a feedback correction for the old memory's date). PENDING
+  51 → 46, ACCEPTED 58 → 63.
+- Fixed: a follow-up copied the previous turn's memory citation onto an invented passport number (`5010fdc8`); a
+  rate-limited question left an empty "Partial, unverified preview" card (`57586f01`). Each has a test that fails without
+  it; AI backend suites 78 OK, the new and neighbouring Chrome tests OK, browser-runner and UI-contract suites 22 OK.
+- Kept PENDING, not testable here: AI-12 (the row itself says arbitrary cross-module Q&A is partial), AI-14 and COUNCIL-01
+  (need real outcomes), DOC-07 (partial; real long documents unseen), COUNCIL-03 (needs an owner-approved real cycle).
+- CI #318 on `f6da3f6b` failed in backend shard 1 (step ran 14.5 min, no timeout); the same 886 shard-1 tests pass
+  locally with no skips. Logs and artifacts need a GitHub sign-in, so the cause is not identified.
 
 ## Score sprint, day 2 — 2026-12-13 (owner "Yes, keep going"; local commits, not pushed)
 

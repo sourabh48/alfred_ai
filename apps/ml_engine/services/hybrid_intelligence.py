@@ -468,7 +468,23 @@ def finance_view(source):
                 for key,value in source['data']['amounts'].items()}}}
 
 
+MEMORY_REF = re.compile(r'\[([0-9a-f]{32})\]')
+FIGURE = re.compile(r'\b\w*\d\w*\b')
+NOT_IN_MEMORY = "Your saved memories don't have that. Save it in Memory if you want ALFRED to know it."
+
+
 def present_answer(result,scope,query='',asked=''):
+    # A line citing a saved memory this answer was not given invents its evidence: in-app 2026-12-16 the 4B copied the
+    # bike-insurance memory's ref from the previous turn onto a made-up passport number.
+    given={str(source.get('ref')) for source in result.get('sources',[])}
+    lines=result['answer'].split('\n')
+    kept_lines=[line for line in lines if set(MEMORY_REF.findall(line))<=given]
+    if len(kept_lines)<len(lines):
+        # The 4B repeats the claim as a bare "Answer: 1234567890" line; a figure from a dropped line goes with it.
+        invented={token for line in lines if line not in kept_lines for token in FIGURE.findall(MEMORY_REF.sub('',line))}
+        kept_lines=[line for line in kept_lines if not invented & set(FIGURE.findall(line))]
+        result['answer']='\n'.join(kept_lines).strip() or NOT_IN_MEMORY
+        result['uncited_memory_lines_removed']=True
     # Financial models currently have no currency column; never infer it from model prose or OCR.
     claims=result['answer']
     for source in result.get('sources',[]): claims=claims.replace(str(source['ref']),'')

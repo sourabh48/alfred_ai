@@ -1,5 +1,22 @@
 # Development CI and integration pipeline
 
+## AI rows and two chat fixes — 2026-12-16, LOCAL_ACCEPTED (branch `work/sprint-2026-12-10`, not pushed)
+
+`5010fdc8` (an answer line citing a memory it was not given is dropped), `57586f01` (a 429 leaves no partial card; new
+Chrome test with a measured duration in `tests/browser_durations.json`), tracker updates. No migrations. Receipts in
+EXECUTION_STATE. Push needs the owner's OK.
+
+## Upload fixes and tracker — 2026-12-13 evening, CI_FAILED (master `48ba6c48` → `f6da3f6b`, run #318)
+
+CI #318 (49131029387): only backend shard 1 (job 151133922182) failed, and the native-windows gate with it; its test step ran 14.5 min and
+exited 1; shard 0 took the same time, so not the 40-min timeout. Logs, artifacts and job annotations beyond "exit code 1"
+need a GitHub sign-in. Locally the same 84 shard-1 modules ran 886 tests, OK, no skips (the gate also fails a shard on
+any skip). Cause not identified; recovery: read the shard-1 log signed in, or see whether the next push's run repeats it.
+
+Pushed with the owner's OK ("Yes, push"), fast-forward, 5 commits: Career CV upload and recruiter-match attachment refuse file
+types the page would not offer (`4f93b00b`, `169052dd`), the tracker corrections and acceptances, pipeline notes. No migrations.
+Local: Career + upload backend suites 320 OK.
+
 ## Score sprint day 2 — 2026-12-13, CI_PASSED (master `9a80bd82` → `48ba6c48`, run #317)
 
 Branch `work/sprint-2026-12-10` on top of master `d3d3d92`: in-app acceptance fixes (loans, statements, documents, chat,
