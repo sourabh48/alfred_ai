@@ -813,9 +813,9 @@ owns deterministic selection. Work happens on `master` only; there is no open in
 - **PR/CI:** master `4b89e52` CI_FAILED on Chrome shard 2 only (run 48278090867: Linux, four Windows backend shards and native PASS; the one failing wait passes locally on the same commit; re-run pending). Last exact-head green: `8430b84` (run 47253583057). PR #16/#18/#19 closed by the owner 2026-10-27; PR #20/#21/#22 merged; no open PR. Master ruleset blocks deletion and force push since 2026-11-12 (RUNTIME-12). Pages rebuilds from master:/docs on every push.
 - **Current task:** finishing 2.0 (owner 2026-12-04): the 2026-12-09 audit's tracker corrections and small fixes (loan ask-before-close, loan DTI, memory deletion, golden fixture). See EXECUTION_STATE for the resume point. Preserve 143 original IDs and 13 extensions separately.
 <!-- BEGIN STATUS DASHBOARD -->
-**Baseline: 115/143 (80.4%) verified.**
+**Baseline: 116/143 (81.1%) verified.**
 
-IMPLEMENTED_NOT_ACCEPTED: 10 | PARTIALLY_IMPLEMENTED: 14 | BLOCKED_APPROVAL: 0 | BLOCKED_EXTERNAL: 2 | NOT_IMPLEMENTED: 1 | COMPLETE_VERIFIED: 115 | OWNER_DESCOPED: 1
+IMPLEMENTED_NOT_ACCEPTED: 9 | PARTIALLY_IMPLEMENTED: 14 | BLOCKED_APPROVAL: 0 | BLOCKED_EXTERNAL: 2 | NOT_IMPLEMENTED: 1 | COMPLETE_VERIFIED: 116 | OWNER_DESCOPED: 1
 
 PR/CI: master `4b89e52` CI_FAILED on Chrome shard 2 only (run 48278090867: Linux, four Windows backend shards and native PASS; the one failing wait passes locally on the same commit; re-run pending). Last exact-head green: `8430b84` (run 47253583057). PR #16/#18/#19 closed by the owner 2026-10-27; PR #20/#21/#22 merged; no open PR. Master ruleset blocks deletion and force push since 2026-11-12 (RUNTIME-12). Pages rebuilds from master:/docs on every push.
 
@@ -836,7 +836,7 @@ Assistant stories (assistant, ALFRED Link, AI speed and phone app): **20/50 acce
 | TRAVEL | 17 | 23 | 73.9 | 0 | 3 | 1 | 0 | 2 |
 | FAMILY | 7 | 7 | 100.0 | 0 | 0 | 0 | 0 | 0 |
 | BIKE | 4 | 6 | 66.7 | 0 | 2 | 0 | 0 | 0 |
-| COUNCIL | 0 | 5 | 0.0 | 2 | 3 | 0 | 0 | 0 |
+| COUNCIL | 1 | 5 | 20.0 | 1 | 3 | 0 | 0 | 0 |
 | OPENAI | 6 | 7 | 85.7 | 1 | 0 | 0 | 0 | 0 |
 | SYNC | 11 | 11 | 100.0 | 0 | 0 | 0 | 0 | 0 |
 | RUNTIME | 13 | 16 | 81.2 | 2 | 1 | 0 | 0 | 0 |
@@ -3329,15 +3329,16 @@ For unchanged rows the dated code/test scope is retained from the completed audi
 
 ### COUNCIL-03 — Experimental self-improvement engine
 
-**IMPLEMENTED_NOT_ACCEPTED** · AI Council and developer intelligence · P1.
+**COMPLETE_VERIFIED** · AI Council and developer intelligence · P1.
 
 - Source: [development Council](../scripts/development_council.py) (`plan --improvement`, `evaluate`, `complete`); the retired prototype [advanced_engine.py](https://github.com/sourabh48/alfred_ai/blob/3932f391aa4eed7b3200ad3b034f7991435e01e4/apps/ml_engine/self_improve/advanced_engine.py) stays retired.
 - APIs/UI/models: operator CLI only; no routed self-improvement API and no autonomous production code writes. An improvement task is proposed with `plan --improvement`, reviewed through the existing host reviews, compared by `evaluate` (the same pinned tests must be seen failing on the base and passing on the change) and completed only with the owner's authorization reference for the exact commit.
 - Tests: [Council contracts](../tests/test_development_council.py): `test_improvement_task_is_committed_only_after_an_observed_recovery`, `test_improvement_task_with_a_recovery_completes_and_keeps_the_comparison`, plus the existing recovery-experiment, budget and approval contracts.
-- Acceptance: PENDING. 2026-11-19 (sprint commit f153a39): proposal → reviewed change → test comparison → authorized commit flow is enforced; `complete` refuses an improvement task with `test_recovery_required` unless the comparison is RECOVERY_OBSERVED, and the accepted task keeps the comparison. Synthetic repositories only; no real improvement cycle has been run and accepted by the owner.
+- Acceptance: ACCEPTED by the owner 2026-12-17 (the owner-acceptance line below). PENDING. 2026-11-19 (sprint commit f153a39): proposal → reviewed change → test comparison → authorized commit flow is enforced; `complete` refuses an improvement task with `test_recovery_required` unless the comparison is RECOVERY_OBSERVED, and the accepted task keeps the comparison. Synthetic repositories only; superseded by the real cycle below.
 - Limitations/dependencies: depends on COUNCIL-05 (partial). The comparison proves the named tests moved from failing to passing on that exact commit, not that the change is a product improvement. Paid Council providers remain unapproved.
 - 2026-12-17 real cycle (owner: "Yes, approve the cycle"): task `7d8f4d01f77237d7`, AI-12 savings-goal citation defect, profile finance, labels `tests.test_cross_research` (+ the finance profile's baseline/money-identity suites). Independent reviews per source: correctness (independent-code-reviewer) and security (security-privacy-auditor) PASS on both the failing-test source and the fixed source; their findings (fixed date, separate wrong-percent and wrong-months checks, goal-only widening) were applied before recording. Tester: attempt 1 FAIL (29 tests, 0 skips; fails at the "answer kept" assertion), attempt 2 PASS (29, 0 skips); `evaluate` RECOVERY_OBSERVED (same_tests_failed_then_passed); `complete` on host commit `87283fe5` with authorization reference `owner-2026-12-17-approve-council-cycle`: stage COMPLETE, Guardian dependency, migration, privacy and fast-forward gates PASS. Running it exposed a defect: every task includes this tracker, which had grown to 1.05 MB, past the 512 KiB per-file budget, so no task could reach its tests; the owner raised the budget to 2 MiB (`bfb820d4`, with a test that keeps the tracker under it). Known limit both reviewers noted: a cited source's figures form one allowed set, so a goal's "37" could be repeated with another meaning; the same holds for loan counts. Awaiting owner acceptance.
-- Next: one owner-approved real improvement cycle through the CLI, then owner acceptance.
+- Owner acceptance 2026-12-17 ("Yes, accept it"): the owner accepted the real cycle `7d8f4d01f77237d7` above (failed then passed, completed at `87283fe5`) as COUNCIL-03 acceptance. This accepts the enforced proposal, review, test-comparison and authorized-commit flow, not any claim that the Council finds improvements by itself; paid providers stay unapproved.
+- Next: none for this row; COUNCIL-02/04/05 cover continued use.
 
 ### COUNCIL-04 — Persistent tasks, conflicts and usage-limit recovery
 
