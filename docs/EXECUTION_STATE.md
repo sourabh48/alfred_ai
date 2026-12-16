@@ -17,6 +17,10 @@
 
 ## Score sprint, day 3 — 2026-12-16 (owner "continue till finish"; local commits, not pushed)
 
+- Evening (owner "complete all" again): Travel rows checked in the isolated app with no Google key: TRAVEL-01, 05, 06,
+  21 and 22 ACCEPTED; TRAVEL-16 (live forecast) and TRAVEL-17 (tiles) stay PENDING because both need the owner's Google key.
+  Then TRAVEL-17 ACCEPTED with a downloaded offline map (Bhutan, owner OK); TRAVEL-16 still needs the owner's Google key.
+  PENDING 38, ACCEPTED 71. The other pending rows need real documents, outside accounts, the installed app or time.
 - Later the same day (owner "complete all"): AI-06 and AI-07 fixed (`d73ba530`: a line citing a correction must use its
   figures; a question about your own fact with nothing saved says so) and rechecked in the app, now ACCEPTED: PENDING 44,
   ACCEPTED 65. The owner checkout was fast-forwarded to `0b478518`; the audit session restarted the app on it at 20:27.

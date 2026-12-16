@@ -1,10 +1,15 @@
 # Development CI and integration pipeline
 
-## AI-06/07 fixes — 2026-12-16 evening, LOCAL_ACCEPTED (branch `work/sprint-2026-12-10`, not pushed)
+## Travel tracker — 2026-12-16 night, COMMITTED_PUSHED → CI_PENDING (master `a04ec85f` → `a0b7a836`)
+
+Docs only (PROJECT_STATUS, EXECUTION_STATE, CI_PIPELINE_STATE): TRAVEL-01/05/06/21/22 accepted, TRAVEL-16/17 kept pending.
+Pushed with the owner's OK ("Yes, push"), fast-forward, 2 commits, while run #320 on `a04ec85f` was still in progress.
+
+## AI-06/07 fixes — 2026-12-16 evening, COMMITTED_PUSHED → CI_PENDING (master `0b478518` → `a04ec85f`)
 
 `d73ba530` (a line citing a correction must use its figures; a question about your own fact with nothing saved says so),
 rechecked in the isolated app with the engine; tracker: AI-06/07 accepted. No migrations. Local: 554 AI, memory and chat
-backend tests OK (15 Chrome-only skips). Push needs the owner's OK.
+backend tests OK (15 Chrome-only skips). Pushed with the owner's OK ("Yes, push"), fast-forward, 4 commits.
 
 ## AI rows and two chat fixes — 2026-12-16, CI_PASSED (master `f6da3f6b` → `0b478518`, run #319)
 
