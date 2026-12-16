@@ -314,6 +314,27 @@ def _read_source_context(user,scope,document_id=None,transaction_id=None,record_
         loans=[record_source(user,'loan',pk) for pk in Loan.objects.filter(user=user,is_active=True).order_by('-pk')
                .values_list('pk',flat=True)[:TRIPS]]
         return [baseline_source(user)|{'ref':'canonical-finance','classification':'canonical_financial_baseline'},*loans]
+    if scope=='budgets':
+        from django.db.models import F
+        # AI-12 (owner 2026-12-17): the owner's own savings goals, nearest date first; progress comes from the canonical
+        # budgets service. One cited source per goal, so figures copied from it pass the cited-record money rule.
+        from apps.budgets.models import SavingsGoal
+        from apps.budgets.money import goal_progress
+        from django.utils import timezone
+        today=timezone.localdate()
+        sources=[]
+        for goal in SavingsGoal.objects.filter(user=user).order_by(F('target_date').asc(nulls_last=True),'pk')[:3]:
+            progress=goal_progress(goal.target_amount,goal.saved_amount,goal.target_date,today)
+            money={'target':goal.target_amount,'saved':goal.saved_amount,'remaining':progress['remaining'],
+                   'monthly_needed':progress['monthly_needed']}
+            sources.append({'ref':f'savings-goal-{goal.pk}','classification':'owner_savings_goal','url':'/budgets/',
+                'data':{'name':goal.name,'target_date':goal.target_date and goal.target_date.isoformat(),
+                    'percent_saved':str(progress['percent']),'months_left':progress['months_left'],'status':progress['status'],
+                    'amounts':{key:{'amount':None if value is None else str(value),'currency':goal.currency or None}
+                               for key,value in money.items()},
+                    'limitation':'Saved is what you entered, not a bank balance; three nearest goals at most. '
+                                 'A currency of None is your home currency.'}})
+        return sources
     if scope=='travel':
         from apps.mobility.models import TravelPlan, TravelPreferenceProfile
         profile=TravelPreferenceProfile.objects.filter(user=user).first()

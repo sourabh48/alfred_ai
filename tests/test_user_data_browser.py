@@ -1714,7 +1714,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.browser.get(self.live_server_url+'/loans/')
         self.wait.until(lambda _: 'Zebra Synthetic Loan' in self.text('loanTableBody'))
         search=self.browser.find_element(self.By.ID,'loanTableBodySearch'); search.send_keys('Zebra')
-        self.assertIn('1 matching',self.browser.find_element(self.By.CSS_SELECTOR,'[data-table-controls="loanTableBody"] [data-table-count]').text)
+        self.assertIn('1 record shown',self.browser.find_element(self.By.CSS_SELECTOR,'[data-table-controls="loanTableBody"] [data-table-count]').text)
         self.assertIn('Zebra',self.text('loanTableBody'))
         self.browser.execute_script("document.querySelector('[data-table-controls=loanTableBody]').scrollIntoView({block:'center',behavior:'instant'})")
         self.capture('ui-d-loan-filter')
@@ -1739,7 +1739,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.wait.until(lambda _: self.text('investmentPositionsBody'))
         search=self.browser.find_element(self.By.ID,'investmentPositionsBodySearch'); search.send_keys('NO-MATCH-SYNTHETIC')
         self.assertEqual(self.text('investmentPositionsBody'),'')
-        self.assertIn('0 matching',self.browser.find_element(self.By.CSS_SELECTOR,'[data-table-controls="investmentPositionsBody"] [data-table-count]').text)
+        self.assertIn('0 records shown',self.browser.find_element(self.By.CSS_SELECTOR,'[data-table-controls="investmentPositionsBody"] [data-table-count]').text)
         self.browser.execute_script("document.querySelector('[data-table-controls=investmentPositionsBody]').scrollIntoView({block:'center',behavior:'instant'})")
         self.capture('ui-d-investment-empty-filter')
         self.browser.get(self.live_server_url+'/mobility/')
@@ -1937,7 +1937,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.wait.until(lambda _: self.browser.execute_script('return window.loanRefreshFinished'))
         self.assertTrue(checkbox.get_property('isConnected'))
         self.assertEqual(search.get_attribute('value'), 'NO-MATCH-SYNTHETIC')
-        self.assertIn('0 matching', self.browser.find_element(self.By.CSS_SELECTOR,
+        self.assertIn('0 records shown', self.browser.find_element(self.By.CSS_SELECTOR,
             '[data-table-controls="loanTableBody"] [data-table-count]').text)
         # Unchanged rows now stay in place; change the data so this row must be redrawn.
         from apps.loans.models import Loan
