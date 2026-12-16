@@ -2419,6 +2419,7 @@ For unchanged rows the dated code/test scope is retained from the completed audi
 - Limitations/dependencies: Candidate extraction/evaluation and scheduled training paths exist; genuine outcome sufficiency is model dependent. Existing owner/session controls; canonical data availability; acceptance plan.
 - Next: Run sustained eligible training with consent and reviewed outcomes.
 - DUMMY CHECK 2026-11-27 (owner: "check with dummy"; synthetic data in an isolated runtime, not real documents or outcomes): 144 synthetic service records from a known cost rule trained to quality 96.9 (average-only baseline 66.7); the same records with shuffled costs scored 67.9 and passed every gate. Fixed in f8ca424: salary, relationship and service-cost models are kept only when they beat the training average by 5% on the holdout; the orchestrator test's salary fixture (3x worse than the average) had been marked ready. Real outcomes are still needed for any accuracy claim.
+- CHECK 2026-12-17 (training night; evidence for the local chat model, not acceptance): ALFRED's chat model was replaced by its own trained Qwen3.5-4B, `alfred-q35b`, only after it scored at least as well as the model in use on every local test: scorecard 91 vs 90 of 100, GSM8K 36 vs 34 of 40, finance 36 vs 35 of 40, held-out 177 vs 177 of 240, smart actions 16 vs 4 of 16. Both training rounds were run by hand on synthetic, teacher and replay data with the owner's go-ahead. The nightly path (`scripts/brain_finetune.py`, `promote_brain`) was changed so a Qwen3.5 base keeps its photo reader, and a tie or a lost capability no longer replaces the model in use; it was run end to end on 12 synthetic chats only. The nightly stays paused in the owner's runtime until that code is on master and in the owner's checkout. Still missing for this row: a sustained, consented nightly run on the owner's own examples, with its outcomes reviewed.
 
 ### AI-15 — Model registry and serving readiness
 
@@ -2431,6 +2432,7 @@ For unchanged rows the dated code/test scope is retained from the completed audi
 - Limitations/dependencies: Full capability remains unaccepted pending genuine per-model held-out outcomes. No model promotion, calibrated confidence, live provider, package, normal real-account or production acceptance claimed.
 - Next: Obtain an authorized reviewed outcome contract; validate each real model without weakening the newly accepted gates.
 - DUMMY CHECK 2026-11-27 (owner: "check with dummy"; synthetic data in an isolated runtime, not real documents or outcomes): serving readiness now depends on the baseline gate above (f8ca424): a fit that learned nothing is skipped with no artifact. Synthetic results do not establish real per-model accuracy.
+- CHECK 2026-12-17: the held-out scores from the training night measure the Ollama chat model, not the registry's specialist adapters. The chat model's own promotion gate now needs strictly more scorecard passes and every capability of the model in use. This row's per-model held-out outcomes are still missing.
 
 ### AI-16 — Retrieval/model quality and drift monitoring
 
@@ -3314,6 +3316,7 @@ For unchanged rows the dated code/test scope is retained from the completed audi
 - Next: Accept specialized inference role routing and genuine held-out outcomes; do not repeat the completed persistence regression or describe metadata receipts as planning/coding agents.
 - SCOPED INSPECTION 2026-11-06 at `2fb7431`: router, registry and artifact loader re-read. Each learned role serves only when its AdaptiveModelState is inference-ready and the artifact matches its recorded digest, role, schema and training version; `risk` stays off; `invest-rl` declines; failures return `unavailable`, never a server error; registry writes are atomic under an OS lock; the native runtime keeps the registry in its data folder; the Gemini diagnostic needs DEBUG, an explicit flag and a synthetic-only payload, and is not an HTTP route. No defect found. 71 ML routing, artifact-trust, readiness, orchestrator, registry and adaptive-learning tests PASS; 1 skip on this PC only (Windows refuses file-symlink creation without Developer Mode, which stays off; the folder-link case ran, CI runners run it).
 - BLOCKER: genuine held-out outcomes need a real local training run on the owner's own records, which waits for the owner's in-app **Approve Auto-Training** (startup training reports `awaiting_superuser_approval`). Synthetic tests cannot stand in for that, and the owner's data is not read for testing.
+- CHECK 2026-12-17: the training night trained and scored only the Ollama chat model; no specialist inference role was trained or routed, so nothing here changes. The blocker above still applies.
 
 ### COUNCIL-02 — Planning/coding/review/security multi-agent application
 
@@ -3391,6 +3394,7 @@ For unchanged rows the dated code/test scope is retained from the completed audi
 - Acceptance: PENDING; no normal existing-account visual acceptance performed by this audit. NOT_APPLICABLE for local logic; configured/live provider claims require separate evidence.
 - Limitations/dependencies: Startup registration and process tests exist; real sign-in and full sustained eligible cleanup/training still need evidence. Existing owner/session controls; canonical data availability; acceptance plan.
 - Next: Run operator acceptance separately without automatic production restart.
+- CHECK 2026-12-17: the owner's PC crashed and restarted on 2026-12-13 and on 2026-12-16 (~15:50). After the second crash the app was started by hand, so a start at Windows sign-in was not observed. Nightly training was paused, so no scheduled training ran. Still missing: an observed start at sign-in, plus scheduled cleanup and training over several nights.
 
 ### RUNTIME-04 — Portable package and static assets
 
