@@ -214,7 +214,7 @@ document.addEventListener("DOMContentLoaded", () => {
 // Long pages get an "On this page" bar so a section is one click away instead of a long scroll.
 document.addEventListener("DOMContentLoaded", () => {
     const main = document.getElementById("alfredMainScroll");
-    if (!main || main.querySelector("nav.page-index, [data-no-page-index]")) return;  // a hand-made index, or a page that opts out (Home is short)
+    if (!main || main.querySelector("nav.page-index, [data-no-page-index], .page-tabs")) return;  // a hand-made index, or a page that opts out (Home is short)
     const headings = [...main.querySelectorAll("h2")].filter(h => !h.closest(".alfred-hero, [hidden], .modal")
         && h.offsetParent !== null && /^[A-Za-z]/.test(h.textContent.trim())).slice(0, 14);
     if (headings.length < 4) return;

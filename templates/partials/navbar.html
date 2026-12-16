@@ -8,7 +8,12 @@
             </span>
         </a>
 
-        <div class="d-flex align-items-center gap-3">
+        {% if request.user.is_authenticated %}
+        <button id="shellSearch" class="shell-search mx-auto" type="button" aria-haspopup="dialog" aria-keyshortcuts="Control+K /" aria-label="Search or jump to (Ctrl K)">
+            <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i><span>Search or jump to…</span><kbd>Ctrl K</kbd>
+        </button>
+        {% endif %}
+        <div class="d-flex align-items-center gap-2">
             <button id="workspaceTheme" class="btn btn-outline-light btn-sm" type="button" aria-pressed="false" aria-label="Use dark appearance">Dark</button>
             {% if request.user.is_authenticated %}
             <button

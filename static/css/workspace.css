@@ -69,22 +69,22 @@ h1, h2, h3, h4, h5, h6, .metric-value, .alfred-brand strong { font-family: inher
 .dashboard-health-card .score-ring { width: 100px; height: 100px; }
 .score-ring-inner { background: var(--alfred-surface-strong); }
 html[data-theme="dark"] .stats-card, html[data-theme="dark"] .glass-card, html[data-theme="dark"] .metric-card,
-html[data-theme="dark"] .dashboard-focus-card { background: #182b44; color: var(--alfred-ink); border-color: var(--alfred-stroke); }
-html[data-theme="dark"] .alfred-chip { color: #c9dfff; background: #294977; }
-html[data-theme="dark"] .table { --bs-table-color: #e5edf8; --bs-table-bg: #182b44; --bs-table-border-color: #37506e; }
-html[data-theme="dark"] .modal-content, html[data-theme="dark"] .travel-session-list > * { background: #182b44; color: var(--alfred-ink); }
+html[data-theme="dark"] .dashboard-focus-card { background: var(--alfred-surface-strong); color: var(--alfred-ink); border-color: var(--alfred-stroke); }
+html[data-theme="dark"] .alfred-chip { color: #c9dfff; background: var(--alfred-primary-soft); }
+html[data-theme="dark"] .table { --bs-table-color: #e5edf8; --bs-table-bg: var(--alfred-surface-strong); --bs-table-border-color: var(--alfred-stroke); }
+html[data-theme="dark"] .modal-content, html[data-theme="dark"] .travel-session-list > * { background: var(--alfred-surface-strong); color: var(--alfred-ink); }
 html[data-theme="dark"] .text-dark { color: #e5edf8 !important; }
 html[data-theme="dark"] .text-success { color: #8de2b9 !important; }
 html[data-theme="dark"] .text-danger { color: #ffb8c1 !important; }
 html[data-theme="dark"] .text-primary { color: #a8caff !important; }
 html[data-theme="dark"] .text-warning { color: #ffcf8a !important; }
-html[data-theme="dark"] .bg-light { background: #203751 !important; color: #e5edf8 !important; }
+html[data-theme="dark"] .bg-light { background: var(--alfred-surface-2) !important; color: #e5edf8 !important; }
 html[data-theme="dark"] .card-header.bg-white { background: var(--alfred-surface-strong) !important; }
 html[data-theme="dark"] #summaryCards .text-primary { color: #a8caff !important; }
 html[data-theme="dark"] #summaryCards .text-secondary { color: var(--alfred-muted) !important; }
 html[data-theme="dark"] #summaryCards .text-warning { color: #ffe1a2 !important; }
-html[data-theme="dark"] .form-control::file-selector-button { background: #294977 !important; color: #fff !important; }
-html[data-theme="dark"] .detail-item { background: #203751; color: #e5edf8; }
+html[data-theme="dark"] .form-control::file-selector-button { background: var(--alfred-primary-soft) !important; color: #fff !important; }
+html[data-theme="dark"] .detail-item { background: var(--alfred-surface-2); color: #e5edf8; }
 .table-alfred th { font-size: .8rem; color: var(--alfred-muted); }
 .table-alfred td { vertical-align: middle; }
 /* The extra-payment note wraps instead of pushing the Edit buttons out of view. */
@@ -93,16 +93,16 @@ html[data-theme="dark"] .detail-item { background: #203751; color: #e5edf8; }
 tr[hidden] { display: none !important; }
 @media (max-width: 767.98px) { #memoryRetentionForm { flex-wrap: wrap; } }
 html[data-theme="dark"] { color-scheme: dark; --alfred-ink: #e5edf8; --alfred-muted: #b0bfd3; --alfred-surface-strong: #182b44; --alfred-surface: #182b44; --alfred-stroke: #37506e; --bs-body-color: #e5edf8; --bs-body-bg: #182b44; --bs-secondary-color: #b0bfd3; --bs-border-color: #37506e; }
-html[data-theme="dark"] .alfred-body, html[data-theme="dark"] .alfred-sidebar { background: #0f1e32; }
-html[data-theme="dark"] .alfred-hero, html[data-theme="dark"] .conversation-message, html[data-theme="dark"] .workspace-badge { background: #203751; color: var(--alfred-ink); }
-html[data-theme="dark"] .form-control, html[data-theme="dark"] .form-select, html[data-theme="dark"] .data-stack > *, html[data-theme="dark"] .mini-card, html[data-theme="dark"] .table { background: #182b44; color: var(--alfred-ink); }
+html[data-theme="dark"] .alfred-body, html[data-theme="dark"] .alfred-sidebar { background: var(--alfred-canvas); }
+html[data-theme="dark"] .alfred-hero, html[data-theme="dark"] .conversation-message, html[data-theme="dark"] .workspace-badge { background: var(--alfred-surface-2); color: var(--alfred-ink); }
+html[data-theme="dark"] .form-control, html[data-theme="dark"] .form-select, html[data-theme="dark"] .data-stack > *, html[data-theme="dark"] .mini-card, html[data-theme="dark"] .table { background: var(--alfred-surface-strong); color: var(--alfred-ink); }
 html[data-theme="dark"] a { color: #a8caff; }
 /* Alerts keep their light backgrounds in dark mode, so their links keep the alert's own dark text colour. */
 html[data-theme="dark"] .alert a { color: inherit; }
 html[data-theme="dark"] .alfred-nav-list .nav-link { color: #ceddf2; }
-html[data-theme="dark"] .alfred-nav-list .nav-link.active { background: #294977; color: #fff; }
+html[data-theme="dark"] .alfred-nav-list .nav-link.active { background: var(--alfred-primary-soft); color: #fff; }
 /* The light theme's white hover wash left #ceddf2 text at 1.2:1 in dark mode. */
-html[data-theme="dark"] .alfred-nav-list .nav-link:hover, html[data-theme="dark"] .alfred-nav-list .nav-link:focus { background: #294977; color: #fff; }
+html[data-theme="dark"] .alfred-nav-list .nav-link:hover, html[data-theme="dark"] .alfred-nav-list .nav-link:focus { background: var(--alfred-primary-soft); color: #fff; }
 html[data-theme="dark"] .btn-primary, html[data-theme="dark"] .btn-secondary { color: #fff; }
 html[data-theme="dark"] .btn-soft-primary { color: #a8caff; }
 html[data-theme="dark"] .btn-outline-primary, html[data-theme="dark"] .btn-outline-secondary { color: #a8caff; border-color: #789cc8; }
@@ -163,7 +163,7 @@ html[data-theme="dark"] { --series-1: #3987e5; --series-2: #d95926; --series-3: 
 html[data-theme="dark"] :is(.hero-signal, .insight-item, .insight-stat, .window-card, .timeline-card, .status-card, .surface-card-accent,
   .surface-inset-strong, .expense-filter-summary-card, .heatmap-board, .investment-watchlist-hero, .learning-track-card,
   .project-hero-signal, .family-link-code, .alfred-upload-progress, .travel-message.assistant, .travel-research, .auth-panel, .status-card) { background: #203751; color: var(--alfred-ink); border-color: var(--alfred-stroke); }
-html[data-theme="dark"] .table-light { --bs-table-bg: #203751; --bs-table-color: var(--alfred-ink); --bs-table-border-color: var(--alfred-stroke); }
+html[data-theme="dark"] .table-light { --bs-table-bg: var(--alfred-surface-2); --bs-table-color: var(--alfred-ink); --bs-table-border-color: var(--alfred-stroke); }
 html[data-theme="dark"] :is(.form-control, .form-select):not(.is-invalid, .is-valid, :focus) { border-color: #6f8bb0; }
 .forecast-fine-print p { margin-bottom: .35rem; }
 html[data-theme="dark"] .progress { --bs-progress-bg: #2b4462; }
@@ -213,7 +213,7 @@ html[data-theme="dark"] .panel-eyebrow { color: #8db8ff; }
 .offline-map-ring.is-paused { --ring: var(--alfred-muted); }
 .offline-map-ring.is-failed { --ring: var(--alfred-warn); }
 .offline-map-add .form-select { flex: 1 1 14rem; max-width: 24rem; }
-html[data-theme="dark"] .offline-map, html[data-theme="dark"] .offline-map-ring > span:not(.spinner-border) { background: #182b44; }
+html[data-theme="dark"] .offline-map, html[data-theme="dark"] .offline-map-ring > span:not(.spinner-border) { background: var(--alfred-surface-strong); }
 @media (max-width: 575px) { .offline-map { flex-wrap: wrap; } .offline-map-actions { width: 100%; } }
 
 /* Sign-in buttons: white with each provider's own logo, as the providers' brand guides ask (owner, 2026-11-19). */
@@ -266,7 +266,7 @@ html[data-theme="dark"] li > .provider-logo .fa-github { color: var(--alfred-ink
 .ask-tools { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: .75rem; align-items: start; margin-top: .75rem; }
 .ask-tools > details { margin-top: 0; }
 .ask-tools > details[open] { grid-column: 1 / -1; }
-html[data-theme="dark"] .ask-composer, html[data-theme="dark"] .ask-chip { background: #182b44; }
+html[data-theme="dark"] .ask-composer, html[data-theme="dark"] .ask-chip { background: var(--alfred-surface-strong); }
 @media (max-width: 575.98px) { .ask-panel { padding: 1rem; } .ask-keys { display: none; } .ask-suggestions { grid-template-columns: 1fr; } }
 /* Light theme sign-in: a card edge and button borders that stand out from white (owner 2026-11-19); dark mode unchanged. */
 html:not([data-theme="dark"]) .auth-panel { background: #fff; border-color: rgba(16, 37, 63, .18); box-shadow: 0 1px 3px rgba(16, 37, 63, .08), 0 24px 70px rgba(16, 37, 63, .12); }

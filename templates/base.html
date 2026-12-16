@@ -12,7 +12,8 @@
     <link href="/static/vendor/fontawesome/css/all.min.css?v=6.7.2" rel="stylesheet">
     <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
     <link rel="stylesheet" href="/static/css/style.css?v=2.9.8">
-    <link rel="stylesheet" href="/static/css/workspace.css?v=31">
+    <link rel="stylesheet" href="/static/css/workspace.css?v=32">
+    <link rel="stylesheet" href="/static/css/shell.css?v=1">
 
     <!-- PWA -->
     <link rel="manifest" href="/static/manifest.json">
@@ -60,7 +61,18 @@
 {{ ui_config|json_script:"alfred-ui-config" }}
 <script src="/static/js/app.js?v=3.3.8"></script>
 <script src="/static/js/icons.js?v=1"></script>
-<script src="/static/js/workspace.js?v=12"></script>
+<script src="/static/js/workspace.js?v=13"></script>
+{% if request.user.is_authenticated %}
+<div id="shellPalette" class="shell-palette" role="dialog" aria-modal="true" aria-label="Search ALFRED" hidden>
+    <div class="shell-palette-box">
+        <input type="text" role="combobox" aria-expanded="true" aria-controls="shellPaletteList" aria-autocomplete="list"
+               aria-label="Search pages, sections and actions" placeholder="Search pages, sections and actions…" autocomplete="off">
+        <ul id="shellPaletteList" class="shell-palette-list" role="listbox" aria-label="Results"></ul>
+        <div class="shell-palette-hint">↑ ↓ to move · Enter to open · Esc to close · Ctrl K or / to open</div>
+    </div>
+</div>
+{% endif %}
+<script src="/static/js/shell.js?v=1"></script>
 {% block extra_js %}{% endblock %}
 
 </body>
