@@ -397,6 +397,26 @@ class OllamaReasonerBoundaryTests(SimpleTestCase):
         connection.assert_not_called()
 
 
+class MemoryCitationTests(SimpleTestCase):
+    """In-app 2026-12-16: a follow-up copied the previous turn's memory ref onto an invented passport number."""
+    BIKE, OTHER = 'a' * 32, 'b' * 32
+
+    def present(self, answer, refs=()):
+        from apps.ml_engine.services.hybrid_intelligence import present_answer
+        return present_answer({'answer': answer, 'sources': [{'ref': ref} for ref in refs], 'provider': 'ollama'}, 'general', 'q')
+
+    def test_a_line_citing_a_memory_it_was_not_given_is_dropped(self):
+        alone = self.present(f'Your passport number is 1234567890 [{self.BIKE}].\nAnswer: 1234567890')
+        self.assertNotIn('1234567890', alone['answer']); self.assertIn("don't have that", alone['answer'])
+        self.assertTrue(alone['uncited_memory_lines_removed'])
+        mixed = self.present(f'Your bike insurance renews on 5 March [{self.BIKE}].\nYour passport is X99 [{self.OTHER}].\nAnswer: X99', refs=[self.BIKE])
+        self.assertIn('5 March', mixed['answer']); self.assertNotIn('X99', mixed['answer'])
+
+    def test_a_line_citing_its_own_memory_stays(self):
+        result = self.present(f'Your bike insurance renews on 5 March [{self.BIKE}].', refs=[self.BIKE])
+        self.assertIn('5 March', result['answer']); self.assertNotIn('uncited_memory_lines_removed', result)
+
+
 class GeneralAnswerFigureLineTests(SimpleTestCase):
     """Live 2026-11-26: a general answer loses only the lines that put a figure beside money words; owner-record scopes
     and money questions keep the stricter rule."""
