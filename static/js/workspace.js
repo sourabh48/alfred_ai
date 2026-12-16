@@ -157,7 +157,7 @@ document.addEventListener("DOMContentLoaded", () => {
                 const selected = Boolean(row.querySelector('input[type=checkbox]:checked'));
                 row.hidden = !match && !selected; matches += match; retained += !match && selected;
             });
-            controls.querySelector('[data-table-count]').textContent = `${matches} matching displayed records${retained ? ` · ${retained} selected records retained for review` : ''}`;
+            controls.querySelector('[data-table-count]').textContent = `${matches} ${matches === 1 ? 'record' : 'records'} shown${retained ? ` · ${retained} selected ${retained === 1 ? 'record' : 'records'} kept for review` : ''}`;
             focused?.focus({preventScroll:true});
             observer.observe(body,{childList:true});
         }

@@ -1734,7 +1734,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
                 return False
         self.wait.until(select_current_row)
         search.send_keys('NO-MATCH-SYNTHETIC')
-        self.assertIn('selected records retained',self.browser.find_element(self.By.CSS_SELECTOR,'[data-table-controls="loanTableBody"] [data-table-count]').text)
+        self.assertIn('kept for review',self.browser.find_element(self.By.CSS_SELECTOR,'[data-table-controls="loanTableBody"] [data-table-count]').text)
         self.browser.get(self.live_server_url+'/investments/')
         self.wait.until(lambda _: self.text('investmentPositionsBody'))
         search=self.browser.find_element(self.By.ID,'investmentPositionsBodySearch'); search.send_keys('NO-MATCH-SYNTHETIC')
