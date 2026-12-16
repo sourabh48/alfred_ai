@@ -373,7 +373,7 @@ ALFRED_ABUSE_THROTTLE_DIR = env('ALFRED_ABUSE_THROTTLE_DIR', default=str(
 for _scope, _count, _window in (
     ('LOGIN_ACCOUNT', 10, 600), ('LOGIN_IP', 30, 600), ('LOGIN_GLOBAL', 100, 600),
     ('SIGNUP_IP', 20, 3600), ('SIGNUP_GLOBAL', 50, 3600),
-    ('API_ACCOUNT', 120, 60), ('API_GLOBAL', 600, 60),
+    ('API_ACCOUNT', 600, 60), ('API_GLOBAL', 3000, 60),  # owner 2026-12-16: one Settings visit alone makes ~22 calls
     ('EXPENSIVE_ACCOUNT', 30, 3600), ('EXPENSIVE_GLOBAL', 120, 3600),
 ):
     globals()[f'ALFRED_{_scope}_LIMIT'] = env.int(f'ALFRED_{_scope}_LIMIT', default=_count)
