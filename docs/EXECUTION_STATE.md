@@ -1,5 +1,19 @@
 # ALFRED execution state
 
+## Score sprint, day 3 — 2026-12-16 (owner "continue till finish"; local commits, not pushed)
+
+- AI rows with the engine (isolated app, alfred-4b and its embeddings, synthetic accounts): AI-02, AI-03, AI-04, AI-05 and
+  AI-08 ACCEPTED; AI-06 and AI-07 stay PENDING with what was missing (a fresh personal question with nothing saved gets a
+  general explanation instead of "not saved"; an answer cited a feedback correction for the old memory's date). PENDING
+  51 → 46, ACCEPTED 58 → 63.
+- Fixed: a follow-up copied the previous turn's memory citation onto an invented passport number (`5010fdc8`); a
+  rate-limited question left an empty "Partial, unverified preview" card (`57586f01`). Each has a test that fails without
+  it; AI backend suites 78 OK, the new and neighbouring Chrome tests OK, browser-runner and UI-contract suites 22 OK.
+- Kept PENDING, not testable here: AI-12 (the row itself says arbitrary cross-module Q&A is partial), AI-14 and COUNCIL-01
+  (need real outcomes), DOC-07 (partial; real long documents unseen), COUNCIL-03 (needs an owner-approved real cycle).
+- CI #318 on `f6da3f6b` failed in backend shard 1 (step ran 14.5 min, no timeout); the same 886 shard-1 tests pass
+  locally with no skips. Logs and artifacts need a GitHub sign-in, so the cause is not identified.
+
 ## Score sprint, day 2 — 2026-12-13 (owner "Yes, keep going"; local commits, not pushed)
 
 - Evening (owner "finish everything"; master `48ba6c48` CI #317 passed; the owner app was updated to it): 10 rows whose
