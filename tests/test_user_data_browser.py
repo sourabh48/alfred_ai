@@ -3292,6 +3292,20 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.assertEqual(self.text('conversationHistoryMatches'), '')
         self.assertTrue(self.browser.find_element(self.By.ID,'conversationHistorySearchMessages').get_property('disabled'))
 
+    def test_a_rate_limited_follow_up_leaves_no_partial_card(self):
+        # In-app 2026-12-16: the request limiter's 429 left an empty 'Partial, unverified preview' card, though the model never ran.
+        from django.http import JsonResponse
+        from apps.ml_engine.api.chat_stream import LocalChatStreamAPI
+        history, local = self.private_history_fixture()
+        local.reason.return_value = 'Synthetic hypothesis about fictional glass foxes.'
+        self.enable_private_history_ui()
+        self.ask_history_question('Suggest a fictional hobby')
+        self.wait.until(lambda _: 'Saved locally' in self.text('conversationHistoryCurrent'))
+        with patch.object(LocalChatStreamAPI, 'post', side_effect=lambda *a, **k: JsonResponse({'detail': 'Too many requests. Please wait and try again.'}, status=429)):
+            self.ask_history_question('And another one?')
+            self.wait.until(lambda _: 'Too many requests' in self.text('intelligenceFeedback'))
+        self.assertEqual(self.browser.find_elements(self.By.CSS_SELECTOR, '#intelligenceAnswers [data-status="partial"]'), [])
+
     def test_private_message_search_outage_retry_stale_conflict_and_permission_loss(self):
         from django.db import OperationalError
         from django.core.exceptions import PermissionDenied
