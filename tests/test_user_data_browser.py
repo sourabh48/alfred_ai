@@ -132,6 +132,14 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
             lambda _: self.active_requests == 0)
         super().tearDown()
 
+    def clear_cookies(self):
+        # A request from the page just left (a keepalive client-log POST survives navigation) can answer after the cookies are
+        # cleared, and the session is saved on every request, so it put the old sign-in back (CI #340, #341). Drain first, on a
+        # same-site page with no scripts: cookies are deleted only for the site the browser is on, so not from about:blank.
+        self.browser.get(self.live_server_url + "/static/synthetic-no-scripts.txt")
+        self.settle_page()
+        self.browser.delete_all_cookies()
+
     def settle_page(self):
         # Hosted runners took up to 20 s for /documents/ load calls (run 42008167396); a click made
         # meanwhile queued behind them and missed the 20 s wait.
@@ -819,7 +827,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
 
         # Without other evidence the tax page says unavailable, not a real-looking zero.
         type(owner).objects.create_user('unconfirmed_tax_viewer', password=PASSWORD, monthly_income=amount, monthly_income_basis='unconfirmed')
-        self.browser.delete_all_cookies()
+        self.clear_cookies()
         self.login('unconfirmed_tax_viewer')
         self.browser.get(self.live_server_url + '/tax-optimizer/')
         self.wait.until(lambda _: self.text('taxRegimeValue').lower() == 'unavailable')
@@ -836,7 +844,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
 
         # No income at all reads the same way as an unconfirmed one.
         type(owner).objects.create_user('no_income_tax_viewer', password=PASSWORD, monthly_income=0, monthly_income_basis='monthly')
-        self.browser.delete_all_cookies()
+        self.clear_cookies()
         self.login('no_income_tax_viewer')
         self.browser.get(self.live_server_url + '/tax-optimizer/')
         self.wait.until(lambda _: self.text('taxRegimeValue').lower() == 'unavailable')
@@ -867,7 +875,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
                 description='SALARY CREDIT', raw_description='SALARY CREDIT', source='bank_statement',
                 transaction_date=timezone.localdate() - timedelta(days=days),
             )
-        self.browser.delete_all_cookies()
+        self.clear_cookies()
         self.login('income_conflict_viewer')
         self.browser.get(self.live_server_url + '/career/')
         self.wait.until(lambda _: 'confirmed income' in self.text('careerIncomeConflict'))
@@ -5758,7 +5766,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         from apps.users.models import EmailIdentity
         keys = {f"ALFRED_{p}_CLIENT_{k}": f"synthetic-{p.lower()}-{k.lower()}" for p in ("GOOGLE", "GITHUB", "MICROSOFT") for k in ("ID", "SECRET")}
         self.enterContext(patch.dict(os.environ, keys))
-        self.browser.delete_all_cookies()
+        self.clear_cookies()
         self.browser.get(self.live_server_url + '/login/')
         self.wait.until(lambda _: self.browser.find_elements(self.By.ID, 'signInPrivacy'))
         self.assertFalse(self.browser.find_elements(self.By.NAME, 'password'))
@@ -5781,8 +5789,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         # A request still in flight from Settings re-sent the session cookie (saved on every request) after the cookies
         # were cleared, so /phone/ went to Home (CI shard 2 on e1d489b). A same-site page with no scripts (a missing static
         # file) leaves nothing in flight and still lets the cookies be cleared.
-        self.browser.get(self.live_server_url + '/static/synthetic-no-scripts.txt')
-        self.browser.delete_all_cookies()
+        self.clear_cookies()
         self.browser.get(self.live_server_url + '/phone/')
         self.wait.until(lambda _: self.text('phoneCode'))
         self.browser.set_window_size(390, 900)
@@ -7101,12 +7108,12 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.browser.refresh()
         self.wait.until(lambda _: "Stop sharing my financial summary" in self.text("settingsLinkedAccountsList"))
         expected_net_worth = resolve_canonical_financial_baseline(owner)["net_worth"]
-        self.browser.delete_all_cookies()
+        self.clear_cookies()
         self.login("browser_family_member")
         self.browser.get(self.live_server_url + "/family/")
         expected_text = self.browser.execute_script("return Alfred.formatCurrency(arguments[0]);", float(expected_net_worth))
         self.wait.until(lambda _: self.text("familyNetWorthValue") == expected_text)
-        self.browser.delete_all_cookies()
+        self.clear_cookies()
         self.login()
         self.browser.get(self.live_server_url + "/settings/")
         self.wait.until(lambda _: "Stop sharing my financial summary" in self.text("settingsLinkedAccountsList"))
@@ -7115,7 +7122,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.assertEqual(family_financial_user_ids(member), [member.pk])
         self.assertIn("Connected", self.text("settingsLinkedAccountsList"))
         self.capture("family-financial-opt-in-revoked")
-        self.browser.delete_all_cookies()
+        self.clear_cookies()
         self.login("browser_family_member")
         self.browser.get(self.live_server_url + "/family/")
         # The member has added nothing, so their own net worth is unknown, not 0 (cd301554).
