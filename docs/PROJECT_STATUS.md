@@ -813,9 +813,9 @@ owns deterministic selection. Work happens on `master` only; there is no open in
 - **PR/CI:** master `4b89e52` CI_FAILED on Chrome shard 2 only (run 48278090867: Linux, four Windows backend shards and native PASS; the one failing wait passes locally on the same commit; re-run pending). Last exact-head green: `8430b84` (run 47253583057). PR #16/#18/#19 closed by the owner 2026-10-27; PR #20/#21/#22 merged; no open PR. Master ruleset blocks deletion and force push since 2026-11-12 (RUNTIME-12). Pages rebuilds from master:/docs on every push.
 - **Current task:** finishing 2.0 (owner 2026-12-04): the 2026-12-09 audit's tracker corrections and small fixes (loan ask-before-close, loan DTI, memory deletion, golden fixture). See EXECUTION_STATE for the resume point. Preserve 143 original IDs and 13 extensions separately.
 <!-- BEGIN STATUS DASHBOARD -->
-**Baseline: 119/143 (83.2%) verified.**
+**Baseline: 120/143 (83.9%) verified.**
 
-IMPLEMENTED_NOT_ACCEPTED: 9 | PARTIALLY_IMPLEMENTED: 10 | BLOCKED_APPROVAL: 0 | BLOCKED_EXTERNAL: 0 | NOT_IMPLEMENTED: 0 | COMPLETE_VERIFIED: 119 | OWNER_DESCOPED: 5
+IMPLEMENTED_NOT_ACCEPTED: 9 | PARTIALLY_IMPLEMENTED: 9 | BLOCKED_APPROVAL: 0 | BLOCKED_EXTERNAL: 0 | NOT_IMPLEMENTED: 0 | COMPLETE_VERIFIED: 120 | OWNER_DESCOPED: 5
 
 PR/CI: master `4b89e52` CI_FAILED on Chrome shard 2 only (run 48278090867: Linux, four Windows backend shards and native PASS; the one failing wait passes locally on the same commit; re-run pending). Last exact-head green: `8430b84` (run 47253583057). PR #16/#18/#19 closed by the owner 2026-10-27; PR #20/#21/#22 merged; no open PR. Master ruleset blocks deletion and force push since 2026-11-12 (RUNTIME-12). Pages rebuilds from master:/docs on every push.
 
@@ -839,7 +839,7 @@ Assistant stories (assistant, ALFRED Link, AI speed and phone app): **20/50 acce
 | COUNCIL | 4 | 5 | 80.0 | 1 | 0 | 0 | 0 | 0 |
 | OPENAI | 6 | 7 | 85.7 | 1 | 0 | 0 | 0 | 0 |
 | SYNC | 11 | 11 | 100.0 | 0 | 0 | 0 | 0 | 0 |
-| RUNTIME | 13 | 16 | 81.2 | 2 | 1 | 0 | 0 | 0 |
+| RUNTIME | 14 | 16 | 87.5 | 2 | 0 | 0 | 0 | 0 |
 <!-- END STATUS DASHBOARD -->
 
 ## Separate 2.0 acceptance ledger
@@ -3515,16 +3515,17 @@ For unchanged rows the dated code/test scope is retained from the completed audi
 
 ### RUNTIME-12 — GitHub CI and branch/source protection
 
-**PARTIALLY_IMPLEMENTED** · Windows, deployment and release · P1.
+**COMPLETE_VERIFIED** · Windows, deployment and release · P1.
 
 - 2026-12-17 (public GitHub API read): ruleset 27070437 "Protect master" is still active on the default branch with the deletion and non_fast_forward rules and no bypass actors; master reports protected. CI #333 (Browser Regression on `5f8b7448`) passed all four backend shards and all three Chrome shards; only the native job's extended verification step failed, and that step passes locally on `5f8b7448` and passed in #330 and #331 (its artifact report needs a GitHub sign-in to read). Required status checks stay unset by the owner's 2026-11-19 decision, so this row waits only for the owner's acceptance of that scope.
 - Owner decision 2026-11-19: keep direct pushes to master after local tests and the owner's OK; GitHub does not require status checks before a push (that would force every change through a pull request). The deletion and force-push ruleset stays. This item stays partial by that decision, not by missing work.
 - Source: [alfred_native.py](../alfred_native.py), [alfred_ai/durable_queue.py](../alfred_ai/durable_queue.py), [scripts/package_windows_release.py](../scripts/package_windows_release.py), [packaging/ALFRED.spec](../packaging/ALFRED.spec), [.github/workflows/browser-regression.yml](../.github/workflows/browser-regression.yml).
 - APIs/UI/models: /health/native/; local launcher/tray; operator CLI; Isolated data directory, SQLite queue, registry and native runtime metadata.
 - Tests: [tests/test_native_runtime.py](../tests/test_native_runtime.py), [tests/test_native_launcher.py](../tests/test_native_launcher.py), [tests/test_durable_queue.py](../tests/test_durable_queue.py). Source/test presence reviewed; full execution or product accuracy not newly established. See evidence ledger for any covered synthetic scope.
-- Acceptance: PENDING; no normal existing-account visual acceptance performed by this audit. NOT_APPLICABLE for local logic; configured/live provider claims require separate evidence.
+- Acceptance: ACCEPTED by the owner 2026-12-17 (the owner-acceptance line below). Scope: the Browser Regression workflow on every master push, the active deletion and force-push ruleset, and required status checks left unset by the owner's 2026-11-19 decision.
+- Owner acceptance 2026-12-17 ("you check and accept", after Claude read back through the public GitHub API: ruleset 27070437 active with deletion and non_fast_forward and no bypass actors; CI #335 (Browser Regression 49972882247 on `952bc360`) passed all 11 jobs). Accepts CI plus source protection as scoped above. Limitation kept: #334 on `d93992cf`, a tracker-only change, failed `selenium-shards (0)` and `native-windows-shards (1)` with only "exit code 1" visible; both groups passed locally on that code (95 and 896 tests) and in #333 and #335, so the cause is unknown (likely runner flakiness) and the job logs were not read because they need a GitHub sign-in. A green run applies only to its exact HEAD.
 - Limitations/dependencies: PR/manual browser workflow exists; Pages run is not backend acceptance. Fresh M15 backend CI/required checks not confirmed. Existing owner/session controls; canonical data availability; acceptance plan.
-- Next: M20 publish approved CI changes and verify actual remote checks.
+- Next: none for this row; read the logs of any future red run before calling it flaky.
 - SCOPED_INSPECTION 2026-11-06: the Browser Regression workflow runs on every master push (Linux secure-failure, four measured Windows backend shards, three measured Selenium shards); results are read through the public GitHub API, for example run 42141398727 at 1a36f53. Branch protection and rulesets need signed-in GitHub access, which this machine lacks (gh is not installed).
 - 2026-11-12 (owner approved): repository ruleset 27070437 "Protect master" is active on the default branch with two rules, deletion and non_fast_forward, and no bypass actors; read back through the public rulesets API. Before it, master had no classic protection and no ruleset. Actions settings read: default workflow token read-only, first-time contributor approval on, actions not SHA-pinned. Required status checks and pull requests are deliberately unset (direct pushes of finished work); adding them needs an owner decision. Workflow actions moved to their Node 24 releases in local commit 7c4f7a2, not yet run on GitHub.
 - 2026-11-19: CI_FAILED on `e6fa006` (Browser Regression 44388204965, started 20:10 UTC 2026-11-18): `native-windows-shards (native)` failed in its native verification step after about 4 minutes and `selenium-shards (1)` in its test step after about 19 minutes, both well under their timeouts; the two aggregate jobs failed with them; every other shard and Pages 44388200887 passed. Not reproduced locally: the extended native verification passed every check on `e6fa006` in India time and again with the clock in UTC (date 18 Nov, as in CI), and the exact 78-test CI shard 1 ran OK with 0 skips. The public API shows no failure detail and the job logs need a GitHub sign-in, so the cause is unknown; no fix is claimed. The next push gives a fresh run; if it fails again the logs are needed.
