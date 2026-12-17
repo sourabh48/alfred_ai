@@ -21,6 +21,7 @@ from .travel_discovery import budget_for, candidates_for, fact, learn, profile_f
 from .travel_itinerary import build_itinerary, build_multi_stop_itinerary, edit_itinerary, without_itinerary_commands
 from .travel_research import queue_research
 from .travel.answers import NOT_FOUND
+from .travel.understanding import CITY_CODES, stay_booked
 
 STYLE_WORDS = {
     "mountains": ["mountain", "hills"], "beaches": ["beach"], "forests": ["forest", "nature"],
@@ -91,6 +92,25 @@ def extract(state, text, reading=None):
         money = re.search(r"(?<![$\u20ac\u00a3])(?<![$\u20ac\u00a3]\s)(?<!\.)(?<!\d,)\b(\d+(?:\.\d+)?)\s*(k|thousand|lakh)\b", lower)
     if not money:
         money = re.search(r"(?<![$\u20ac\u00a3])(?<![$\u20ac\u00a3]\s)(?<!\.)(?<!\d,)\b(\d[\d,]*(?:\.\d+)?)()\s*(?:rupees?|inr|rs)\b", lower) or re.fullmatch(r"(\d[\d,]*(?:\.\d+)?)()\s*/-", lower)
+    booked = stay_booked(lower)
+    budget_said = re.search(r"\b(?:budget|under|around)\b", lower)
+    if booked:
+        put("stay_booked", True)
+        # "it costs 10000 for 4 people": the paid amount, never the head count
+        paid = re.search(r"(?:@|costs?|cost us|paid|for)\s*(?:\u20b9|rs\.?|inr)?\s*(\d[\d,]*(?:\.\d+)?)\s*(k|thousand|lakh)?\b"
+                         r"(?!\s*(?:people|persons|ppl|days?|nights?|travell?ers|adults|of us))", lower)
+        paid = paid if budget_said else money or paid
+        if paid:
+            amount = float(paid[1].replace(",", "")) * ({"k": 1000, "thousand": 1000, "lakh": 100000}.get(paid[2], 1))
+            if not 0 < amount <= 100000000:
+                raise ValidationError("Choose a positive amount up to \u20b910 crore.")
+            put("booked_stay_cost", amount)
+            notes.append(f"Noted: your stay is already booked for \u20b9{amount:,.0f}. I'll count it as paid, not as your trip budget.")
+        else:
+            notes.append("Noted: your stay is already booked. Tell me what it cost and I'll count it as paid.")
+        if not budget_said:
+            money = None
+            reading = {k: v for k, v in (reading or {}).items() if k not in ("budget", "budget_scope")}
     if money:
         amount = float(money[1].replace(",", "")) * ({"k": 1000, "thousand": 1000, "lakh": 100000}.get(money[2], 1))
         if not 0 < amount <= 100000000:
@@ -161,10 +181,10 @@ def extract(state, text, reading=None):
             put("available_end_date", (date.fromisoformat(value(state, "available_start_date"))+timedelta(days=duration-1)).isoformat())
     origin_match = re.search(r"(?:starting (?:from|in)|start (?:from|in)|origin(?: is)?|from)\s+([a-z][a-z .'-]{1,70}?)(?=[,.;!?]|\s+(?:for|on|with|under|and|to|home)\b|$)", lower)
     if origin_match and not re.match(MONTH_PATTERN, origin_match[1]):
-        put("origin", origin_match[1].strip().title())
+        put("origin", CITY_CODES.get(origin_match[1].strip(), origin_match[1].strip().title()))  # "from blr" is Bengaluru
     elif (lower in CITIES and (not value(state, "origin") or value(state, "pending_question") == "origin")) or (value(state, "pending_question") == "origin" and re.fullmatch(r"[a-z][a-z .'-]{1,70}", lower)
                               and lower not in {"surprise me", "change starting city"}):
-        put("origin", lower.title())
+        put("origin", CITY_CODES.get(lower.strip(), lower.title()))
     if lower in {"yes", "yes use that", "confirm starting city"} or lower.startswith("confirm "):
         if value(state, "origin"):
             state["origin"] = fact(value(state, "origin"), "user_confirmation", True)
@@ -255,7 +275,7 @@ def extract(state, text, reading=None):
 
 
 LABELS = {"requested_destination": "going to {}", "origin": "starting from {}", "available_start_date": "from {}",
-          "available_end_date": "to {}", "trip_duration": "{} days", "budget": "budget ₹{:,.0f}", "budget_scope": "budget is {}",
+          "available_end_date": "to {}", "trip_duration": "{} days", "budget": "budget ₹{:,.0f}", "booked_stay_cost": "stay already booked for ₹{:,.0f}", "budget_scope": "budget is {}",
           "number_of_travelers": "{} travellers", "transport_mode": "travelling by {}", "preferred_trip_style": "you like {}",
           "must_avoid": "avoid {}", "food_preferences": "{} food", "preferred_accommodation": "stay in a {}"}
 MODE_WORDS = {"ride": "motorbike", "roadtrip": "car", "train": "train", "bus": "bus", "flight": "flight"}
@@ -494,6 +514,15 @@ def _send_message(session, user, text, reading=None, answer=""):
             session.itinerary["edits"].append({"request":text,"day":None})
             session.save()
         say(session,"Applied the proposed indoor/rest alternatives; existing budget allowances are retained." if proposals else "No current weather alternatives are available. Recheck the trip first.")
+        return session
+    if session.candidates and any(value(session.state, k) != value(old_state, k) for k in ("stay_booked", "booked_stay_cost")):
+        for candidate in session.candidates:  # the estimate now counts the paid stay; no hotel search for it
+            candidate["budget"] = budget_for(session.state, candidate)
+        selected = next((c for c in session.candidates if c["name"] == value(session.state, "selected_destination")), None)
+        if session.itinerary and selected:  # shortcut: a multi-stop itinerary keeps its old estimate until rebuilt
+            session.itinerary["budget"] = selected["budget"]
+        say(session, prefix + "The budget estimate below now uses it.", ["Show attractions", "Find offbeat places", "Change dates"])
+        session.save()
         return session
     discovery_lower = discovery_text.lower()
     research_followup = bool(re.search(r"\b(?:check|find|show|compare|re-plan|replan|refresh|is|need)\b",discovery_lower) and re.search(r"\b(?:weather|rain|forecast|hotels?|attractions?|offbeat|availability|trains?|flights?|bus(?:es)?|permit|permission|open|unexplored|hidden|camping)\b",discovery_lower))

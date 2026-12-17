@@ -74,6 +74,9 @@ def calculate_budget(state, destination, *, relaxed_days=0, route_distance_km=No
                 "Tolls": toll_formula,
                 "Parking": f"INR 100 × {days} days" if riding else "No parking allowance",
                 "Local Transport": f"INR 350 × {days} days × {people}" if not riding else "Included in local fuel distance"}
+    paid_stay = rupees(value("booked_stay_cost") or 0)
+    if value("stay_booked") and paid_stay:  # what the traveller already paid replaces the estimate (owner, 2026-12-17)
+        amounts["Stay"], formulas["Stay"] = paid_stay, f"Already booked: INR {paid_stay:g} paid, as you told me"
     quotes = []
     for quote in destination.get("selected_price_snapshots", []) or []:
         if not isinstance(quote, dict):
@@ -93,11 +96,13 @@ def calculate_budget(state, destination, *, relaxed_days=0, route_distance_km=No
                 and total < 100_000_000):
             quotes.append({**quote, "total": total_text})
     # Quotes are displayed separately; budget assumptions never silently become bookings.
-    amounts["Emergency Buffer"] = rupees(sum(amounts.values())*decimal_amount("0.15"))
+    amounts["Emergency Buffer"] = rupees((sum(amounts.values()) - (amounts["Stay"] if paid_stay and value("stay_booked") else 0))*decimal_amount("0.15"))
     formulas["Emergency Buffer"] = "15% × sum of other budget allowances"
     expected = sum(amounts.values())
-    line_items = [{"category": k, "low": rupees(v*decimal_amount("0.8")), "expected": v, "high": rupees(v*decimal_amount("1.2")),
-                   "freshness": "ESTIMATED", "formula": formulas[k],
+    fixed = {"Stay"} if paid_stay and value("stay_booked") else set()  # a paid amount has no low/high range
+    line_items = [{"category": k, "low": v if k in fixed else rupees(v*decimal_amount("0.8")), "expected": v,
+                   "high": v if k in fixed else rupees(v*decimal_amount("1.2")),
+                   "freshness": "USER_PROVIDED" if k in fixed else "ESTIMATED", "formula": formulas[k],
                    "input_freshness": fuel_freshness if k == "Fuel" else "ESTIMATED"} for k, v in amounts.items()]
     low, high = sum(i["low"] for i in line_items), sum(i["high"] for i in line_items)
     assumptions = [f"{people} traveller(s), {days} days, {nights} nights; {rooms} shared room(s).",

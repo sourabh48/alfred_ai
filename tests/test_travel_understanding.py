@@ -45,6 +45,15 @@ class CleanTests(TestCase):
         self.assertNotIn("budget_scope", clean({"budget_rupees": 30000, "budget_scope": "per_person"}, message))
         self.assertEqual(clean({"budget_rupees": 3000, "budget_scope": "per_person"}, "3000 per head")["budget_scope"], "per_person")
 
+    def test_a_booked_stay_is_paid_money_and_an_amount_the_message_never_wrote_is_dropped(self):
+        message = "trip to Pondicherry from 25th to 27th Dec. we booked hotels @10k we are 4 people"  # owner, 2026-12-17
+        self.assertEqual(clean({"booked_stay_rupees": 10000, "budget_rupees": 10000, "travellers": 4}, message),
+                         {"booked_stay_cost": 10000.0, "number_of_travelers": 4})
+        self.assertNotIn("budget", clean({"budget_rupees": 40000}, message))  # live: 10k for 4 people read as 40000
+        self.assertEqual(clean({"budget_rupees": 150000}, "1.5 lakh budget")["budget"], 150000.0)
+        self.assertEqual(clean({"booked_stay_rupees": 5000}, "need to book a hotel, 5000 max"), {})  # not booked yet
+        self.assertEqual(clean({"booked_stay_rupees": 5000}, "is the hotel booked for 5000?"), {})
+
     def test_a_lone_place_after_the_starting_city_question_is_the_origin(self):
         self.assertEqual(clean({"destination": "Mysuru"}, "mysuru", pending="origin"), {"origin": "Mysuru"})
         self.assertEqual(clean({"destination": "Coorg"}, "can we do coorg instead?"), {"requested_destination": "Coorg"})
@@ -68,6 +77,25 @@ class MergeTests(TestCase):
         same, notes = extract({}, "4 days", None)
         self.assertEqual(value(same, "trip_duration"), 4)
         self.assertFalse(any("I understood" in n for n in notes))
+
+    def test_a_booked_hotel_amount_is_never_the_trip_budget(self):
+        state, notes = extract({}, "trip to Pondicherry from 25th to 27th Dec. we booked hotels @10k we are 4 people",
+                               {"budget": 10000.0, "budget_scope": "whole_trip"})
+        self.assertNotIn("budget", state)
+        self.assertEqual((value(state, "booked_stay_cost"), value(state, "stay_booked"), value(state, "number_of_travelers")),
+                         (10000.0, True, 4))
+        self.assertIn("already booked for \u20b910,000", " ".join(notes))
+        state, _ = extract({}, "hotel is already booked and it costs 10000 for 4 people", None)
+        self.assertEqual((value(state, "booked_stay_cost"), value(state, "number_of_travelers")), (10000.0, 4))
+        self.assertNotIn("budget", state)
+        state, _ = extract({}, "budget 20k, hotel booked for 8000", None)
+        self.assertEqual((value(state, "budget"), value(state, "booked_stay_cost")), (20000.0, 8000.0))
+        state, notes = extract({}, "hotel booked", None)
+        self.assertNotIn("booked_stay_cost", state)
+        self.assertIn("Tell me what it cost", " ".join(notes))
+        self.assertEqual(value(extract({}, "ride to coorg from blr, 2 days", None)[0], "origin"), "Bengaluru")
+        state, _ = extract({}, "need to book a hotel, 10k max", None)
+        self.assertNotIn("stay_booked", state)
 
     def test_styles_are_added_to_what_was_already_wanted(self):
         state, _ = extract({}, "mountains please", {"preferred_trip_style": ["cool weather"]})

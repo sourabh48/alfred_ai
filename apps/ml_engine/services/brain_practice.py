@@ -26,7 +26,8 @@ THEMES = ("a motorcycle ride with friends", "a family holiday with parents and k
           "a cheap backpacking trip by train or bus", "a weekend getaway from a big city", "a trek or camping trip",
           "a beach trip", "a hill station escape", "a pilgrimage or temple visit", "a road trip by car",
           "a solo trip", "an office team outing", "a wildlife or nature trip", "a food and culture trip",
-          "a short message that changes only one thing, like the place, the budget or the number of people")
+          "a short message that changes only one thing, like the place, the budget or the number of people",
+          "a trip whose hotel or stay is already booked, saying what it cost (hotel booked @10k, room paid 4500)")
 INSTRUCTION = (
     "Write made-up messages that people in India send to a trip-planning assistant, and for each one the fields it states. "
     "Write the messages the way people really type in chat apps: short, casual Indian English or Hinglish, abbreviations "
@@ -36,7 +37,8 @@ INSTRUCTION = (
     "and {last}, never relative words like this weekend, tomorrow or next month; a trip lasts at most 15 days. Fields: "
     "destination and origin (place names as written), start_date and end_date (YYYY-MM-DD; use the next such date after today), "
     "days (whole number; equals the dates' length when dates are given), budget_rupees (whole rupees: 15k = 15000, 1 lakh = "
-    "100000), budget_scope (per_person or whole_trip, only with a budget), travellers (everyone, including the writer: 'me n 3 "
+    "100000), booked_stay_rupees (money already paid for a booked hotel or stay; that money is never budget_rupees), budget_scope "
+    "(per_person or whole_trip, only with a budget), travellers (everyone, including the writer: 'me n 3 "
     "frnds' is 4, 'me and wife' is 2), transport (ride for bikes or motorcycles, roadtrip for a car, train, bus or flight; only "
     "when the message names one), trip_styles and avoid (lists using these words when the message says them: mountain, hills, "
     "beach, forest, nature, waterfall, wildlife, history, architecture, trek, camping, photography, food, culture, nightlife, "

@@ -220,6 +220,19 @@ class TravelPlannerTests(TestCase):
         self.assertGreater(b["comfortable"],b["expected"])
         self.assertTrue(b["adaptations"])
 
+    def test_a_booked_stay_counts_as_paid_and_gets_its_own_reply(self):
+        s = self.chosen(); hotel_search = s.itinerary["budget"]["categories"]["Stay"]
+        s = send_message(s.id, self.user, "hotel is already booked and it costs 10000 for 4 people")  # owner, 2026-12-17
+        reply = s.messages.last().text
+        self.assertIn("already booked for \u20b910,000", reply)
+        self.assertNotIn("update research", reply)  # it was answered as a hotel search before
+        self.assertEqual(s.itinerary["budget"]["categories"]["Stay"], 10000)
+        self.assertNotEqual(hotel_search, 10000)
+        stay = next(i for i in s.itinerary["budget"]["line_items"] if i["category"] == "Stay")
+        self.assertEqual((stay["low"], stay["high"], stay["freshness"]), (10000, 10000, "USER_PROVIDED"))
+        self.assertEqual(sum(s.itinerary["budget"]["categories"].values()), s.itinerary["budget"]["expected"])
+        self.assertNotEqual(value(s.state, "budget"), 10000)
+
     def test_budget_edit_decreases_cost(self):
         s=self.chosen(); before=s.itinerary["budget"]["expected"]
         s=send_message(s.id,self.user,"Reduce the budget")
