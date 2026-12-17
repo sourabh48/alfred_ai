@@ -14,7 +14,11 @@
                 </div>
             </div>
         </div>
-        <button id="intelligenceNew" class="btn btn-outline-primary btn-sm" type="button">New conversation</button>
+        <div class="d-flex flex-wrap gap-2">
+            <button id="intelligenceExport" class="btn btn-outline-secondary btn-sm" type="button" disabled
+                    title="Saves this conversation on this PC as a Markdown file"><i class="fa-solid fa-file-arrow-down me-1" aria-hidden="true"></i>Save conversation</button>
+            <button id="intelligenceNew" class="btn btn-outline-primary btn-sm" type="button">New conversation</button>
+        </div>
     </div>
     <details id="correctionsPanel" class="answer-how mb-3">
         <summary><i class="fa-solid fa-graduation-cap me-1" aria-hidden="true"></i>Learned from your corrections</summary>
@@ -319,7 +323,7 @@
 <script src="/static/js/answer_markdown.js?v=2"></script>
 <script src="/static/js/voice.js?v=3"></script>
 <script src="/static/js/translate.js?v=1"></script>
-<script src="/static/js/intelligence.js?v=66"></script>
+<script src="/static/js/intelligence.js?v=67"></script>
 <script src="/static/js/chat_reminders.js?v=1"></script>
 <script src="/static/js/image_question.js?v=1"></script>
 <script src="/static/js/mcp_tools.js?v=1"></script>

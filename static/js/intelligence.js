@@ -983,3 +983,26 @@ document.addEventListener("DOMContentLoaded", () => {  // APP2-015: the person's
     }
     panel.addEventListener("toggle", () => { if (panel.open) load(); });
 });
+
+// Save conversation: what is on screen becomes a Markdown file the browser saves on this PC; nothing is sent anywhere.
+document.addEventListener("DOMContentLoaded", () => {
+    const answers = document.getElementById("intelligenceAnswers"), button = document.getElementById("intelligenceExport");
+    if (!answers || !button) return;
+    const messages = () => [...answers.querySelectorAll(".conversation-message")];
+    const sync = () => { button.disabled = !messages().length; };
+    new MutationObserver(sync).observe(answers, { childList: true, subtree: true }); sync();
+    button.addEventListener("click", () => {
+        const parts = messages().map(message => {
+            const label = message.querySelector(".conversation-label")?.textContent.trim() || "ALFRED";
+            const copy = message.cloneNode(true);
+            copy.querySelectorAll(".conversation-label, details, form, button, .visually-hidden").forEach(node => node.remove());
+            return `### ${label}\n\n${copy.innerText.trim()}`;
+        }).filter(Boolean);
+        if (!parts.length) return;
+        const stamp = new Date(), pad = n => String(n).padStart(2, "0");
+        const name = `alfred-conversation-${stamp.getFullYear()}-${pad(stamp.getMonth() + 1)}-${pad(stamp.getDate())}-${pad(stamp.getHours())}${pad(stamp.getMinutes())}.md`;
+        const text = `# ALFRED conversation\n\nSaved ${stamp.toLocaleString()} on this PC. AI answers are hypotheses; check figures against your records.\n\n${parts.join("\n\n")}\n`;
+        const link = Object.assign(document.createElement("a"), { href: URL.createObjectURL(new Blob([text], { type: "text/markdown" })), download: name });
+        document.body.append(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+    });
+});

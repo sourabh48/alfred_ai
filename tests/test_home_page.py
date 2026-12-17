@@ -222,6 +222,20 @@ class ModulesAndNotificationsTests(TestCase):
         self.assertContains(page, 'data-module="loans"', count=2)  # body and breadcrumb
         self.assertNotContains(self.client.get("/"), 'class="module-bar"')
 
+    def test_finance_pages_say_when_your_own_records_last_changed_and_other_pages_do_not(self):
+        from apps.loans.models import Loan
+        self.assertContains(self.client.get("/loans/"), "No records yet")
+        other = get_user_model().objects.create_user("synthetic-other-fresh", password="synthetic-pass-123")
+        Loan.objects.create(user=other, loan_type="personal", lender="Synthetic Other", principal="1000.00", interest_rate=10,
+                            emi="100.00", tenure_months=12, start_date=timezone.localdate(), currency="INR")
+        self.assertContains(self.client.get("/loans/"), "No records yet")  # someone else's loan changes nothing here
+        loan = Loan.objects.create(user=self.user, loan_type="personal", lender="Synthetic Fresh", principal="1000.00",
+                                   interest_rate=10, emi="100.00", tenure_months=12, start_date=timezone.localdate(), currency="INR")
+        page = self.client.get("/loans/")
+        self.assertContains(page, "Your records last changed")
+        self.assertContains(page, f'datetime="{timezone.localtime(loan.updated_at).isoformat()}"')
+        self.assertNotContains(self.client.get("/career/"), "data-freshness")
+
     def test_notifications_list_attention_and_due_items_with_a_count_and_need_sign_in(self):
         from datetime import timedelta
         from apps.loans.models import Loan

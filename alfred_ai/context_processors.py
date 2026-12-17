@@ -40,8 +40,31 @@ def module_for(path: str):
     return {"key": key, "group": group, "label": label, "icon": icon, "url": prefix}
 
 
+# Finance pages say when the person's own records last changed (model, time field); edits, not market freshness.
+FRESHNESS = {
+    "finance": ("apps.expenses.models", "Expense", "timestamp"),
+    "loans": ("apps.loans.models", "Loan", "updated_at"),
+    "investments": ("apps.investments.models", "Investment", "updated_at"),
+    "goals": ("apps.budgets.models", "SavingsGoal", "updated_at"),
+}
+
+
+def record_freshness(user, key):
+    """Latest change to this person's own records for a finance module, or None where there is nothing to say."""
+    from importlib import import_module
+    from django.db.models import Max
+    if key not in FRESHNESS or not getattr(user, "is_authenticated", False):
+        return None
+    module, model, field = FRESHNESS[key]
+    latest = getattr(import_module(module), model).objects.filter(user=user).aggregate(at=Max(field))["at"]
+    return {"at": latest}
+
+
 def global_ui_config(request):
+    module = module_for(getattr(request, "path", "") or "")
+    if module:
+        module["freshness"] = record_freshness(getattr(request, "user", None), module["key"])
     return {
         "ui_config": load_ui_config(),
-        "alfred_module": module_for(getattr(request, "path", "") or ""),
+        "alfred_module": module,
     }

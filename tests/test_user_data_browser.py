@@ -8562,7 +8562,8 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
             if rail == 'open':
                 self.memory_click('#railToggle')
                 self.wait.until(lambda _: self.browser.find_element(self.By.ID, 'railToggle').get_attribute('aria-pressed') == 'true')
-                self.assertTrue(self.browser.find_element(self.By.CSS_SELECTOR, '#sidebarMenu a[href="/loans/"] .nav-text').is_displayed())
+                # the rail widens over ~200 ms with motion on, so the label shows once that ends
+                self.wait.until(lambda _: self.browser.find_element(self.By.CSS_SELECTOR, '#sidebarMenu a[href="/loans/"] .nav-text').is_displayed())
             for theme in ('light', 'dark'):
                 self.browser.execute_script('document.documentElement.dataset.theme=arguments[0]', theme)
                 self.wait.until(lambda _: self.browser.execute_script("return document.getAnimations().filter(a=>a.effect.getTiming().iterations!==Infinity).every(a=>['finished','idle'].includes(a.playState))"))
@@ -8655,6 +8656,26 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
                 "const done=arguments[0];axe.run({include:[['nav.module-bar'],['.alfred-hero']]},{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa']}}).then(r=>done(r.violations));")
             self.assertEqual(axe, [], theme)
             self.capture(f'module-loans-{theme}')
+        self.assertIn('Your records last changed', self.browser.find_element(self.By.CSS_SELECTOR, '[data-freshness]').text)  # the fixture has a loan
+        # Ask ALFRED: Save conversation stays off until there is a message, then saves what is on screen as Markdown.
+        self.browser.get(self.live_server_url + '/ai/insights/')
+        save = self.wait.until(lambda _: self.browser.find_element(self.By.ID, 'intelligenceExport'))
+        self.assertFalse(save.is_enabled())
+        saved = self.browser.execute_script("""
+            const log=document.getElementById('intelligenceAnswers'), row=document.createElement('article');
+            row.innerHTML='<div class="conversation-message conversation-message--user"><span class="conversation-label">You</span><p>Synthetic question?</p></div>'
+              +'<div class="conversation-message"><span class="conversation-label">AI hypothesis</span><p>Synthetic answer.</p><details><summary>How</summary>hidden</details></div>';
+            log.append(row); window.__saved=null;
+            URL.createObjectURL=blob=>{blob.text().then(t=>window.__saved=t);return 'blob:synthetic'};
+            return true;""")
+        self.wait.until(lambda _: save.is_enabled())
+        self.browser.execute_script("HTMLAnchorElement.prototype.click=function(){window.__name=this.download}")
+        save.click()
+        text = self.wait.until(lambda _: self.browser.execute_script('return window.__saved'))
+        self.assertIn('### You\n\nSynthetic question?', text)
+        self.assertIn('### AI hypothesis\n\nSynthetic answer.', text)
+        self.assertNotIn('hidden', text)
+        self.assertRegex(self.browser.execute_script('return window.__name'), r'^alfred-conversation-\d{4}-\d{2}-\d{2}-\d{4}\.md$')
 
     def test_assist2_home_briefing_lists_todays_items_with_links_after_reminders_and_reads_aloud(self):
         """ASSIST2-003: the Command Centre shows the first briefing lines with their links and "View full brief"; the Briefing

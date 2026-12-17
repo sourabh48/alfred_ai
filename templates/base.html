@@ -14,7 +14,7 @@
     <link rel="stylesheet" href="/static/css/style.css?v=2.9.8">
     <link rel="stylesheet" href="/static/css/workspace.css?v=32">
     <link rel="stylesheet" href="/static/css/shell.css?v=9">
-    <link rel="stylesheet" href="/static/css/alfred2.css?v=17">
+    <link rel="stylesheet" href="/static/css/alfred2.css?v=18">
     {% block extra_css %}{% endblock %}
     <meta name="color-scheme" content="light dark">
     <script>
@@ -66,6 +66,12 @@
                     <li><span class="module-chip"><i class="fa-solid fa-{{ alfred_module.icon }}" aria-hidden="true"></i></span>{{ alfred_module.group }}</li>
                     <li aria-current="page">{{ alfred_module.label }}</li>
                 </ol>
+                {% if alfred_module.freshness %}
+                <p class="module-fresh" data-freshness>
+                    <i class="fa-regular fa-clock" aria-hidden="true"></i>
+                    {% if alfred_module.freshness.at %}Your records last changed <time datetime="{{ alfred_module.freshness.at|date:'c' }}">{{ alfred_module.freshness.at|date:"j M Y, H:i" }}</time>{% else %}No records yet{% endif %}
+                </p>
+                {% endif %}
             </nav>
             {% endif %}
             {% block content %}{% endblock %}

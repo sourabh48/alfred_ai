@@ -605,3 +605,6 @@ html[data-theme="dark"] .alfred-nav-list .nav-link.active { color: #fff; }
 
 /* The meta tag lets the first paint follow Windows; once a theme is set, native controls follow it, not the OS */
 html[data-theme="light"] { color-scheme: light; }
+
+/* ---- Record freshness under the breadcrumb (finance pages): when your own records last changed ----------------- */
+.module-fresh { display: inline-flex; align-items: center; gap: .4rem; margin: .35rem 0 0; font-size: .76rem; color: var(--alfred-muted); }
