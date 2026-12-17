@@ -202,6 +202,15 @@ class CareerAshbyAndRobotsTests(SimpleTestCase):
         self.assertEqual((job.salary_min, job.salary_max, job.salary_currency, job.salary_period),
                          (70000.0, 85000.0, 'EUR', 'year'))
 
+    def test_ashby_and_lever_postings_carry_the_employers_own_name(self):
+        import json
+        self.add(200, 'application/json', json.dumps({'jobs': [{'id': self.POSTING, 'title': 'Linguist'}]}).encode())
+        job = job_intelligence.parse_job_page(f'https://jobs.ashbyhq.com/DeepL/{self.POSTING}')
+        self.assertEqual(job.company, 'DeepL')  # Career Ops registry name, not the title-cased board id "Deepl"
+        self.add(200, 'application/json', json.dumps({'jobs': [{'id': self.POSTING, 'title': 'Linguist'}]}).encode())
+        job = job_intelligence.parse_job_page(f'https://jobs.ashbyhq.com/unknown-synthetic/{self.POSTING}')
+        self.assertEqual(job.company, 'Unknown Synthetic')
+
     def test_ashby_missing_posting_is_reported(self):
         self.add(200, 'application/json', b'{"jobs": []}')
         with self.assertRaisesRegex(PublicHTTPError, 'posting_not_found'):

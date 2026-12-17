@@ -6367,6 +6367,59 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.capture('career-tools')
         self.run_axe_light_dark('career-tools')
 
+    def test_career_company_registry_search_watch_and_map_filters(self):
+        """Career Ops employer registry (CC BY 4.0): search a known company, watch it, filter open roles by remote and last 7 days."""
+        from datetime import timedelta
+        from unittest.mock import patch
+        from django.utils import timezone
+        from alfred_ai.services.public_http import PublicHTTPError
+        from apps.career.services import career_tools
+        from tests.test_career_matching_acceptance import offline_career
+        from tests.test_career_tools import _reply
+        offline_career(self)
+        import tempfile
+        self.enterContext(patch.dict('os.environ', {'ALFRED_DATA_DIR': self.enterContext(tempfile.TemporaryDirectory())}))
+        day = lambda n: (timezone.localdate() - timedelta(days=n)).isoformat() + 'T09:00:00Z'
+        board = {'jobs': [
+            {'title': 'Remote Backend Engineer', 'jobUrl': 'https://jobs.ashbyhq.com/DeepL/1', 'location': 'Cologne', 'isRemote': True, 'publishedAt': day(2)},
+            {'title': 'Office Backend Engineer', 'jobUrl': 'https://jobs.ashbyhq.com/DeepL/2', 'location': 'Cologne', 'workplaceType': 'OnSite', 'publishedAt': day(1)},
+            {'title': 'Old Remote <img src=x onerror="window.registryInjected=true"> Engineer', 'jobUrl': 'https://jobs.ashbyhq.com/DeepL/3',
+             'location': 'Remote', 'publishedAt': day(40)}]}
+
+        def reply(method, url, **kwargs):
+            if url == 'https://api.ashbyhq.com/posting-api/job-board/DeepL':
+                return _reply(board)
+            raise PublicHTTPError('upstream_status')
+        self.enterContext(patch.object(career_tools.public_http, 'request', side_effect=reply))
+        self.login(); self.browser.get(self.live_server_url + '/career/')
+        self.browser.execute_script("document.getElementById('careerCompaniesTool').open = true")
+        self.wait.until(lambda _: 'known company job boards' in self.text('careerRegistryCredit'))
+        self.assertIn('CC BY 4.0', self.text('careerRegistryCredit'))
+        self.browser.find_element(self.By.ID, 'careerCompanySearch').send_keys('deep')
+        self.memory_click('#careerCompanySearchForm button[type=submit]')
+        self.wait.until(lambda _: self.browser.find_elements(self.By.CSS_SELECTOR, '[data-company-watch="DeepL"]'))
+        self.memory_click('[data-company-watch="DeepL"]')
+        self.wait.until(lambda _: 'Watching DeepL.' in self.text('careerToolsFeedback'))
+        self.assertIn('DeepL (Ashby)', self.text('careerCompaniesBody'))
+        self.memory_click('#careerOpenRoles')
+        self.wait.until(lambda _: 'Old Remote <img' in self.text('careerCompaniesBody'))  # every role, as text, never run
+        self.assertFalse(self.browser.execute_script('return window.registryInjected === true'))
+        self.memory_click('#careerRolesRemote')
+        self.memory_click('#careerRolesRecent')
+        self.memory_click('#careerOpenRoles')
+        self.wait.until(lambda _: 'Old Remote' not in self.text('careerCompaniesBody'))
+        self.assertIn('Remote Backend Engineer', self.text('careerCompaniesBody'))
+        self.assertIn('Remote · posted', self.text('careerCompaniesBody'))
+        self.assertNotIn('Office Backend Engineer', self.text('careerCompaniesBody'))
+        self.capture('career-company-registry')
+        self.run_axe_light_dark('career-company-registry')
+        for theme in ('light', 'dark'):
+            self.browser.execute_script('document.documentElement.dataset.theme=arguments[0]', theme)
+            self.wait.until(lambda _: self.browser.execute_script("return document.getAnimations().filter(a=>a.effect.getTiming().iterations!==Infinity).every(a=>['finished','idle'].includes(a.playState))"))
+            colors = self.browser.execute_script(CONTRAST_AUDIT, ['careerCompaniesTool'])
+            self.assertTrue(colors['checked'], theme)
+            self.assertEqual(colors['failures'], [], theme)
+
     def test_career_evaluation_batch_triage_and_reviewed_send(self):
         from django.core import mail
         from selenium.webdriver.support.ui import Select

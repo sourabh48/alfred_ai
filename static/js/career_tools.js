@@ -36,6 +36,10 @@
         $("careerSponsorStatus").innerHTML = `Folder: <code>${e(s.imports_folder || "")}</code>. ${s.built_at
             ? `Read ${e(s.files.map(f => f.file).join(", "))} on ${e(new Date(s.built_at).toLocaleString())}: ${Alfred.formatNumber(s.employers)} employers.`
             : "No file read yet."}${s.waiting && s.waiting.length ? ` In the folder: ${e(s.waiting.join(", "))}.` : ""}`;
+        const registry = data.registry || {};
+        $("careerRegistryCredit").innerHTML = registry.boards
+            ? `${Alfred.formatNumber(registry.boards)} known company job boards. <a href="${e(registry.credit_url)}" target="_blank" rel="noopener noreferrer">${e(registry.credit)}</a>`
+            : "";
         const companies = data.companies || [];
         $("careerCompaniesBody").innerHTML = companies.length
             ? `<ul class="small mb-0">${companies.map(c => `<li>${e(c.name)} <span class="muted">(${e(c.board)})</span>
@@ -56,9 +60,9 @@
 
     function roles(result) {
         $("careerCompaniesBody").innerHTML = `${result.roles.length ? `<ul class="small mb-1">${result.roles.map(r => `<li><a href="${e(r.url)}" target="_blank" rel="noopener noreferrer">${e(r.title)}</a>
-            <span class="muted"> · ${e(r.company)}${r.location ? ` · ${e(r.location)}` : ""}</span>
+            <span class="muted"> · ${e(r.company)}${r.location ? ` · ${e(r.location)}` : ""}${r.remote ? " · Remote" : ""}${r.posted ? ` · posted ${e(r.posted)}` : ""}</span>
             <button type="button" class="btn btn-link btn-sm p-0 ms-1" data-role-check="${e(r.url)}">Check against my CV</button></li>`).join("")}</ul>`
-            : '<p class="small mb-1">No open roles match your target roles right now.</p>'}
+            : `<p class="small mb-1">No open roles match your target roles${result.filters && result.filters.remote ? ", remote only" : ""}${result.filters && result.filters.days ? `, posted in the last ${e(result.filters.days)} days` : ""} right now.</p>`}
             ${result.more ? `<p class="small muted mb-1">${e(result.more)} more not shown.</p>` : ""}
             ${result.failed.length ? `<p class="small muted mb-1">Could not read: ${e(result.failed.join(", "))}.</p>` : ""}
             <p class="small muted mb-0">${e(result.basis)}${result.targets.length ? ` Matching: ${e(result.targets.join(", "))}.` : " No target roles set, so every role is listed."}</p>`;
@@ -67,6 +71,11 @@
     document.addEventListener("click", event => {
         const save = event.target.closest("#careerProfileSave, #careerGithubSave");
         if (save) profileSave(save);
+        const watch = event.target.closest("[data-company-watch]");
+        if (watch) post({ operation: "companies_add", names: watch.dataset.companyWatch }, watch, r => {
+            const found = r.results.find(x => x.board);
+            say(found ? `Watching ${found.name}.` : `${watch.dataset.companyWatch} lists no open jobs on its board right now.`, found ? "success" : "warning");
+        });
         const remove = event.target.closest("[data-company-remove]");
         if (remove) post({ operation: "company_remove", name: remove.dataset.companyRemove }, remove, () => say("Removed."));
         const check = event.target.closest("[data-role-check]");
@@ -150,7 +159,18 @@
                 <p class="small muted mb-0">${e(r.basis)}</p>`;
         });
     });
-    $("careerOpenRoles").addEventListener("click", event => post({ operation: "open_roles" }, event.currentTarget, roles));
+    $("careerOpenRoles").addEventListener("click", event => post({ operation: "open_roles", remote: $("careerRolesRemote").checked,
+        recent: $("careerRolesRecent").checked }, event.currentTarget, roles));
+    $("careerCompanySearchForm").addEventListener("submit", event => {
+        event.preventDefault();
+        post({ operation: "companies_search", query: $("careerCompanySearch").value }, event.submitter, r => {
+            const found = r.companies;
+            $("careerCompanySearchBody").innerHTML = found.length
+                ? `<ul class="small mb-2">${found.map(c => `<li>${e(c.name)} <span class="muted">(${e(c.board)})</span>
+                    <button type="button" class="btn btn-link btn-sm p-0 ms-1" data-company-watch="${e(c.name)}" aria-label="Watch ${e(c.name)}">Watch</button></li>`).join("")}</ul>`
+                : `<p class="small mb-2">No known company matches "${e(r.query)}". Type its name below and ALFRED will look for its board.</p>`;
+        });
+    });
     $("careerGambitForm").addEventListener("submit", event => {
         event.preventDefault();
         say("Your local AI is writing a proposal. This takes up to a minute.", "info");
