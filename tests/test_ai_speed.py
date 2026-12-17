@@ -126,6 +126,18 @@ class SpeedLedgerTests(TestCase):
         with TemporaryDirectory() as empty, patch.dict(os.environ, {"ALFRED_DATA_DIR": empty}):
             self.assertIsNone(ai_speed.usual_start_hour())
 
+    def test_usual_start_hour_counts_only_the_owners_chats_not_background_jobs(self):
+        from apps.ml_engine.services.ai_lane import BACKGROUND, marked
+        with override_settings(TIME_ZONE="UTC"), patch.object(ai_speed, "gpu_share", return_value=None), patch.object(ai_speed, "datetime") as clock:
+            clock.fromisoformat = datetime.fromisoformat
+            for day in range(6):
+                clock.now = lambda zone, d=day: datetime(2026, 11, 1 + d, 3, tzinfo=tz.utc)
+                with marked(BACKGROUND):  # a nightly job runs first each day; it is not the owner starting their day
+                    ai_speed.record(OllamaEmbeddings(), {"model": "m"}, answer("m"), task="ChallengeReasoner")
+                clock.now = lambda zone, d=day: datetime(2026, 11, 1 + d, 9, tzinfo=tz.utc)
+                ai_speed.record(OllamaEmbeddings(), {"model": "m"}, answer("m"), task="chat")
+            self.assertEqual(ai_speed.usual_start_hour(), 9)
+
 
 @override_settings(ALFRED_LOCAL_AI_MAX_CONTEXT_TOKENS=32768, ALFRED_LOCAL_AI_CONTEXT_BY_MODEL="")
 class ModelFitAdvisorTests(TestCase):

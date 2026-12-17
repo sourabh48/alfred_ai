@@ -165,7 +165,7 @@ def usual_start_hour() -> int | None:
             moment = timezone.localtime(datetime.fromisoformat(item["at"]))
         except (KeyError, TypeError, ValueError):
             continue
-        if not str(item.get("task", "")).startswith("benchmark"):
+        if item.get("lane") == "chat" and not str(item.get("task", "")).startswith("benchmark"):  # the owner's asks, not jobs
             firsts.setdefault(moment.date(), moment.hour)
     if len(firsts) < 5:
         return None
