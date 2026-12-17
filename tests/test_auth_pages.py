@@ -36,7 +36,7 @@ class AuthPageTests(TestCase):
         response = self.client.get("/")
 
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, 'id="dashboardRoot"')
+        self.assertContains(response, 'id="homeGreeting"')  # the Command Centre; dashboardRoot now lives on /dashboard/
         self.assertContains(response, 'data-home-url="/"')
 
     def test_root_entry_login_returns_to_index(self):

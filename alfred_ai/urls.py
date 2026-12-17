@@ -16,7 +16,7 @@ from .views import canonical_evidence_view
 from .views import loan_closure_evidence_view
 from .views import (
     index_view,
-    dashboard_view, insights_view,
+    dashboard_view, briefing_view, automations_view, insights_view,
     expenses_view, budgets_view, loans_view,
     investments_view, family_view, career_view,
     behavioral_view, relationship_view, risk_view,
@@ -73,6 +73,8 @@ urlpatterns = [
     path("accounts/login/", RedirectView.as_view(pattern_name="login", permanent=False)),
 
     path("dashboard/", dashboard_view, name="dashboard"),
+    path("briefing/", briefing_view, name="briefing"),
+    path("automations/", automations_view, name="automations"),
     path("documents/", documents_view, name="documents"),
     path("data-sources/", data_sources_view, name="data_sources"),
     path("expenses/uploads/<int:pk>/review/", statement_review_view, name="statement_review"),

@@ -13,6 +13,9 @@ class DailyDigestAPI(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
+        # ?part=weather: the Command Centre's hero shows only the weather, so it asks Google News for nothing.
+        if request.query_params.get("part") == "weather":
+            return Response({"weather": daily_digest.weather(request.user)})
         return Response({"weather": daily_digest.weather(request.user), "news": daily_digest.news()})
 
 

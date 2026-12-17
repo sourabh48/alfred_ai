@@ -145,6 +145,11 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.browser.find_element(self.By.NAME, "password").send_keys(PASSWORD)
         self.wait.until(lambda driver: driver.execute_script("return !document.getAnimations().some(a => a.playState === 'running' && a.effect?.target?.closest('.auth-panel'))"))
         self.memory_click('form.row.g-3 button[type="submit"]')
+        self.wait.until(lambda driver: driver.find_elements(self.By.ID, "homeGreeting"))  # the Command Centre
+
+    def open_money(self):
+        """Money overview (/dashboard/): the charts, score and transactions that sat under Home until 2026-12-17."""
+        self.browser.get(self.live_server_url + "/dashboard/")
         self.wait.until(lambda driver: driver.find_elements(self.By.ID, "dashboardPeriodNote"))
         self.wait.until(lambda driver: self.text("dashboardPeriodNote") and "Loading" not in self.text("dashboardPeriodNote"))
         self.wait.until(lambda driver: self.text("dashboardSummaryCards"))
@@ -1755,6 +1760,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
     def test_dashboard_reloads_only_after_a_data_change_and_redraws_only_changed_cards(self):
         from apps.loans.models import Loan
         self.login()
+        self.open_money()
         cards = "document.querySelectorAll('#dashboardSummaryCards .metric-card')"
         self.wait.until(lambda _: self.browser.execute_script(f"return {cards}.length") >= 4)
         self.browser.execute_script(f'''
@@ -1988,9 +1994,9 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.assertIn('1,000,000.01 · Currency not recorded',self.text('intelligenceAnswers'))
         self.assertIn('verified',self.text('intelligenceAnswers'))
         self.capture('ui-c-canonical-currency-narrative-protection')
-        self.browser.get(self.live_server_url+'/')
-        self.wait.until(lambda _: self.text('dashboardSummaryCards'))
+        self.open_money()
         self.capture('ui-c-finance-overview')
+        self.browser.get(self.live_server_url+'/')  # the Command Centre's "Ask about my finances"
         self.memory_click('a[href="/ai/insights/?scope=finance#intelligencePanel"]')
         self.wait.until(lambda _: self.browser.find_element(self.By.ID,'intelligenceScope').get_attribute('value')=='finance')
 
@@ -2458,6 +2464,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
 
     def test_long_pages_get_a_section_bar_and_home_links_to_the_review(self):
         self.login()
+        self.open_money()
         self.wait.until(lambda _: "Review them now" in self.text("dashboardReviewNotice"))
         self.browser.find_element(self.By.LINK_TEXT, "Review them now").click()
         self.wait.until(lambda _: "/expenses/" in self.browser.current_url and self.active_requests == 0
@@ -5972,7 +5979,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
             company='<img src=x onerror="window.dashboardFollowUpInjected=true">', extracted_payload=applied(10))
         other = get_user_model().objects.create_user(username='synthetic-dashboard-followup-other')
         CareerJobAnalysis.objects.create(user=other, job_title='OTHER-OWNER-SECRET', extracted_payload=applied(10))
-        self.login(); self.browser.get(self.live_server_url+'/')
+        self.login(); self.browser.get(self.live_server_url+'/dashboard/')
         self.wait.until(lambda _: 'Synthetic Due Role' in self.text('dashboardCareerFollowUps'))
         notice = self.browser.find_element(self.By.ID, 'dashboardCareerFollowUps')
         self.assertEqual(notice.get_attribute('role'), 'status')
@@ -7718,6 +7725,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
 
     def test_sample_totals_and_explanations_on_real_pages(self):
         self.login()
+        self.open_money()
         summary = self.text("dashboardSummaryCards")
         for expected in ("30,000", "80,000", "47,000", "1,00,000", "Money out"):
             self.assertIn(expected.lower(), summary.lower())
@@ -7761,6 +7769,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
     def test_empty_account_displays_missing_history_instead_of_a_bad_score(self):
         get_user_model().objects.create_user(username="empty_acceptance", password=PASSWORD)
         self.login("empty_acceptance")
+        self.open_money()
         self.assertEqual(self.text("healthScoreValue"), "—")
         self.assertIn("No transactions yet", self.text("dashboardPeriodNote"))
         self.assertIn("—", self.text("dashboardFocusStrip"))
@@ -7779,6 +7788,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         expected = build_financial_intelligence(owner)["summary"]
         before = list(Expense.objects.filter(user=owner).values())
         self.login()
+        self.open_money()
         self.wait.until(lambda _: self.text("healthScoreValue") not in ("—", ""))
         self.assertEqual(int(self.text("healthScoreValue")), round(expected["financial_health_score"]))
         self.assertIn("estimated risk", self.text("healthRiskPill"))
@@ -8522,35 +8532,76 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
             self.capture(f'ui2-shell-{theme}')
 
     def test_ui2_home_reads_attention_money_due_goals_reminders_in_order(self):
-        """UI2-003: on the synthetic account Home shows, top to bottom, what needs attention, the money summary, what is due,
-        goals and reminders, before ALFRED's checks and the details; both themes pass axe and the contrast audit."""
+        """Command Centre (owner reference images 2026-12-17): hero figures, then focus, attention and the assistant, then
+        what is due, the briefing, mail, goals and automations; cards rise in, money is never counted up, and both themes
+        pass axe and the contrast audit with the rail closed and open."""
         from datetime import timedelta
         from django.utils import timezone
         from apps.budgets.models import SavingsGoal
         SavingsGoal.objects.create(user=self.scenario['user'], name='Synthetic Laptop', target_amount='60000.00', saved_amount='15000.00',
                                    target_date=timezone.localdate() + timedelta(days=150), currency='INR')
         self.login()
-        sections = ['homeAttention', 'homeComingUp', 'homeGoals', 'homeReminders']
-        tops = self.browser.execute_script("return arguments[0].map(id=>document.getElementById(id).getBoundingClientRect().top+scrollY)",
-                                           ['homeAttention', 'homeGlanceTitle', 'homeComingUp', 'homeGoals', 'homeReminders', 'taskBots', 'healthScoreRing'])
-        self.assertEqual(tops, sorted(tops))
+        sections = ['homeHero', 'homeFocus', 'homeAttention', 'homeAssistant', 'homeReminders', 'homeComingUp', 'homeBriefing',
+                    'homeMail', 'homeGoals', 'homeAutomations']
+        tops = self.browser.execute_script("return arguments[0].map(id=>{const r=document.getElementById(id).getBoundingClientRect();return [Math.round(r.top+scrollY),Math.round(r.left)]})", sections)
+        self.assertEqual(tops, sorted(tops, key=lambda t: (t[0], t[1])))  # reading order: row by row, left to right
         self.assertIn('Synthetic Laptop', self.text('homeGoals'))
         self.assertIn('25.0% saved', self.text('homeGoals'))
-        self.assertIn('₹', self.browser.find_element(self.By.CSS_SELECTOR, '.home-glance').text)
+        self.assertIn('₹', self.text('homeHero'))
+        self.assertEqual(self.browser.find_elements(self.By.ID, 'healthScoreRing'), [])  # the score moved to Money overview
+        self.assertIn('No mailbox connected', self.text('homeMail'))
+        self.assertIn('Not run yet', self.text('homeAutomations'))  # no background job has finished in this test
+        # Money values only fade in: the figure in the page is the real one from the first frame.
+        values = self.browser.execute_script("return [...document.querySelectorAll('.cc-stat-value[data-inr]')].map(e=>[e.dataset.inr, e.textContent])")
+        self.assertTrue(values and all(text.startswith('₹') and text != '₹0.00' for _, text in values), values)
+        self.browser.execute_cdp_cmd('Emulation.setEmulatedMedia', {'features': [{'name': 'prefers-reduced-motion', 'value': 'no-preference'}]})
+        self.addCleanup(self.browser.execute_cdp_cmd, 'Emulation.setEmulatedMedia', {'features': []})
+        self.assertEqual(self.browser.execute_script("return getComputedStyle(document.getElementById('homeFocus')).animationName"), 'cc-rise')
         self.browser.execute_script((Path(__file__).resolve().parents[1]/'artifacts/tools/package/axe.min.js').read_text(encoding='utf-8'))
-        for theme in ('light', 'dark'):
-            self.browser.execute_script('document.documentElement.dataset.theme=arguments[0]', theme)
-            self.wait.until(lambda _: self.browser.execute_script("return document.getAnimations().filter(a=>a.effect.getTiming().iterations!==Infinity).every(a=>['finished','idle'].includes(a.playState))"))
-            axe = self.browser.execute_async_script(
-                "const [ids,done]=arguments;axe.run({include:ids.map(id=>['#'+id])},{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa']}}).then(r=>done(r.violations));", sections)
-            self.assertEqual(axe, [], theme)
-            self.assertEqual(self.browser.execute_script(CONTRAST_AUDIT, sections)['failures'], [], theme)
-            self.capture(f'ui2-home-{theme}')
+        for rail in ('closed', 'open'):
+            if rail == 'open':
+                self.memory_click('#railToggle')
+                self.wait.until(lambda _: self.browser.find_element(self.By.ID, 'railToggle').get_attribute('aria-pressed') == 'true')
+                self.assertTrue(self.browser.find_element(self.By.CSS_SELECTOR, '#sidebarMenu a[href="/loans/"] .nav-text').is_displayed())
+            for theme in ('light', 'dark'):
+                self.browser.execute_script('document.documentElement.dataset.theme=arguments[0]', theme)
+                self.wait.until(lambda _: self.browser.execute_script("return document.getAnimations().filter(a=>a.effect.getTiming().iterations!==Infinity).every(a=>['finished','idle'].includes(a.playState))"))
+                axe = self.browser.execute_async_script(
+                    "const [ids,done]=arguments;axe.run({include:ids.map(id=>['#'+id])},{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa']}}).then(r=>done(r.violations));", sections + ['sidebarMenu'])
+                self.assertEqual(axe, [], (rail, theme))
+                self.assertEqual(self.browser.execute_script(CONTRAST_AUDIT, sections)['failures'], [], (rail, theme))
+                self.capture(f'command-centre-{theme}-rail-{rail}')
+        self.memory_click('#railToggle')  # closed again, and remembered
+        self.assertEqual(self.browser.execute_script("return localStorage.getItem('alfred.rail')"), 'closed')
+
+    def test_command_centre_rail_labels_ask_box_and_reduced_motion(self):
+        """The closed rail shows each label beside its icon on keyboard focus; the ask box opens Ask ALFRED filled in and
+        unsent; with reduced motion nothing on the Command Centre animates."""
+        from selenium.webdriver.common.keys import Keys
+        self.login()
+        self.browser.execute_script("localStorage.setItem('alfred.rail','closed'); document.documentElement.classList.remove('rail-open')")
+        link = self.browser.find_element(self.By.CSS_SELECTOR, '#sidebarMenu a[href="/loans/"]')
+        self.browser.execute_script('arguments[0].focus()', link)
+        self.wait.until(lambda _: self.browser.execute_script("return getComputedStyle(arguments[0].querySelector('.nav-text')).opacity==='1'", link))
+        beside = "const t=arguments[0].querySelector('.nav-text').getBoundingClientRect(), l=arguments[0].getBoundingClientRect(); return [t.left>=l.right, Math.abs((t.top+t.bottom)/2-(l.top+l.bottom)/2)<4]"
+        self.wait.until(lambda _: self.browser.execute_script(beside, link) == [True, True])  # beside its icon, at its height (placed on the next frame)
+        self.assertEqual(link.accessible_name, 'Loans')
+        field = self.browser.find_element(self.By.ID, 'homeAskInput')
+        field.send_keys('How much did I spend on groceries?', Keys.ENTER)
+        self.wait.until(lambda _: '/ai/insights/' in self.browser.current_url)
+        self.wait.until(lambda _: self.browser.find_element(self.By.ID, 'intelligenceQuery').get_attribute('value') == 'How much did I spend on groceries?')
+        self.assertEqual(self.text('intelligenceAnswers').strip(), '')  # filled in, not sent
+        self.browser.execute_cdp_cmd('Emulation.setEmulatedMedia', {'features': [{'name': 'prefers-reduced-motion', 'value': 'reduce'}]})
+        self.addCleanup(self.browser.execute_cdp_cmd, 'Emulation.setEmulatedMedia', {'features': []})
+        self.browser.get(self.live_server_url + '/')
+        self.wait.until(lambda _: self.browser.find_elements(self.By.ID, 'homeGreeting'))
+        running = self.browser.execute_script("return document.getAnimations().filter(a=>a.effect?.target?.closest?.('#alfredMainScroll')).length")
+        self.assertEqual(running, 0)
 
     def test_assist2_home_briefing_lists_todays_items_with_links_after_reminders_and_reads_aloud(self):
-        """ASSIST2-003: Home's briefing comes after the UI2-003 sections, opens from the keyboard, links each line to its page,
-        is the text read aloud, and passes axe and the contrast audit in both themes."""
-        from selenium.webdriver.common.keys import Keys
+        """ASSIST2-003: the Command Centre shows the first briefing lines with their links and "View full brief"; the Briefing
+        page lists every line linked to its page, carries the text read aloud, and passes axe and the contrast audit in
+        both themes."""
         from datetime import timedelta
         from django.utils import timezone
         from alfred_ai.services.briefing import build
@@ -8563,12 +8614,12 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         lines = build(self.scenario['user'])
         self.assertTrue(any('Synthetic Briefing Bank' in line['text'] for line in lines))
         tops = self.browser.execute_script("return arguments[0].map(id=>document.getElementById(id).getBoundingClientRect().top+scrollY)",
-                                           ['homeAttention', 'homeReminders', 'homeBriefing', 'taskBots'])
+                                           ['homeAttention', 'homeReminders', 'homeBriefing', 'homeAutomations'])
         self.assertEqual(tops, sorted(tops))
-        summary = self.browser.find_element(self.By.CSS_SELECTOR, '#homeBriefing summary')
-        self.browser.execute_script('arguments[0].scrollIntoView({block:"center"});arguments[0].focus()', summary)
-        self.browser.switch_to.active_element.send_keys(Keys.ENTER)
-        self.wait.until(lambda _: self.browser.execute_script("return document.querySelector('#homeBriefing details').open"))
+        shown = self.browser.execute_script("return [...document.querySelectorAll('#homeBriefing .cc-brief a')].map(a=>a.getAttribute('href'))")
+        self.assertEqual(shown, [line['url'] for line in lines[:3]])
+        self.memory_click('#homeBriefing a.cc-cta')
+        self.wait.until(lambda _: self.browser.current_url.endswith('/briefing/'))
         shown = self.browser.execute_script("return [...document.querySelectorAll('#homeBriefing li')].map(li=>[li.querySelector('span').textContent.replace(/\\s+/g,' ').trim(), li.querySelector('a').getAttribute('href')])")
         self.assertEqual(shown, [[f"{line['section']}: {line['text']}", line['url']] for line in lines])
         spoken = self.browser.execute_script("return JSON.parse(document.getElementById('homeBriefingText').textContent)")
@@ -9798,7 +9849,8 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.capture('assist2-fact-checker-skill')
 
     def test_assist2_home_weather_and_news_load_when_opened_with_sources_and_pass_axe(self):
-        """ASSIST2-015: Home reads weather (Profile city, Google) and Google News only when the section is opened."""
+        """ASSIST2-015: the Command Centre shows the weather (Profile city, Google); the Briefing page reads Google News only
+        when its section is opened."""
         from django.core.cache import cache
         from django.utils import timezone
         from tests.test_assistant_web_lookup import RSS
@@ -9811,7 +9863,10 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
             {'forecastDays': [google_day(timezone.localdate(), high=33, low=21, rain=4, condition='LIGHT_RAIN')]}, 'synthetic-hash')))
         news = self.enterContext(patch('alfred_ai.services.public_http.request', return_value=RSS))
         owner = self.scenario['user']; owner.city = 'Pune'; owner.country = 'India'; owner.save(update_fields=['city', 'country'])
-        self.login(); self.browser.get(self.live_server_url+'/')
+        self.login()  # the Command Centre's hero shows the weather by itself and asks Google News for nothing
+        self.wait.until(lambda _: self.browser.find_element(self.By.ID, 'homeWeather').is_displayed())
+        self.assertIn('Pune: 21–33 °C', self.text('homeWeather'))
+        self.browser.get(self.live_server_url+'/briefing/')
         self.wait.until(lambda _: self.browser.find_elements(self.By.ID, 'homeDigest'))
         news.assert_not_called()  # nothing is read until the section is opened
         self.memory_click('#homeDigest summary')
@@ -11625,6 +11680,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         Expense.objects.filter(user=self.scenario["user"]).update(transaction_date=month_start(-1))
         cache.clear()
         self.login()
+        self.open_money()
         self.assertIn(month_start(-1).strftime("%B %Y"), self.text("dashboardPeriodNote"))
         self.assertNotIn("Current Month", self.text("dashboardSummaryCards"))
         self.capture("older-history-dashboard")

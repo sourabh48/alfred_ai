@@ -19,7 +19,6 @@ import time
 import urllib.error
 import urllib.request
 import uuid
-import webbrowser
 from alfred_private_storage import private_directory
 
 
@@ -358,7 +357,8 @@ def start(data, port, open_browser):
     url = f"http://127.0.0.1:{state['port']}/"
     print(f"ALFRED is running: {url}\nData folder: {data}")
     if open_browser:
-        webbrowser.open(url)
+        from alfred_tray import open_app_window
+        open_app_window(url)
     return 0
 
 

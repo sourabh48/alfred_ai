@@ -1,7 +1,12 @@
 <nav class="navbar alfred-navbar">
     <div class="container-fluid px-3 px-lg-4">
+        {% if request.user.is_authenticated %}
+        <button id="railToggle" class="rail-toggle d-none d-md-inline-flex" type="button" aria-pressed="false" aria-label="Show menu labels" data-no-icon>
+            <i class="fa-solid fa-bars" aria-hidden="true"></i>
+        </button>
+        {% endif %}
         <a class="alfred-brand" href="{% url 'index' %}">
-            <span class="alfred-brand-mark" aria-hidden="true">A</span>
+            <span class="alfred-brand-mark" aria-hidden="true"><svg viewBox="0 0 32 32" width="20" height="20" focusable="false"><path d="M16 3 29 28h-6.2L16 14.6 9.2 28H3Z" fill="currentColor"/><path d="M12.4 23.2h7.2L16 16.4Z" fill="currentColor" opacity=".55"/></svg></span>
             <span>
                 <strong>{{ ui_config.brand.name }}</strong>
                 <small>{{ ui_config.brand.tagline }}</small>
@@ -27,7 +32,7 @@
             >
                 {{ ui_config.navigation.menu_label }}
             </button>
-            <div class="alfred-nav-chip d-none d-sm-inline-flex">{{ ui_config.navigation.signed_in_prefix }} {{ request.user.username }}</div>
+            <div class="alfred-nav-chip d-none d-sm-inline-flex"><span class="alfred-avatar" aria-hidden="true">{{ request.user.first_name|default:request.user.username|slice:":1"|upper }}</span>{{ ui_config.navigation.signed_in_prefix }} {{ request.user.username }}</div>
             <form action="{% url 'logout' %}" method="post" class="m-0">
                 {% csrf_token %}
                 <button type="submit" class="btn btn-outline-light btn-sm rounded-pill px-3">{{ ui_config.navigation.sign_out_label }}</button>

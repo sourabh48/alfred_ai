@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}Today's briefing{% endblock %}
+
+{% block content %}
+<section class="alfred-hero cc-enter" aria-labelledby="briefingTitle">
+    <p class="cc-crumb mb-1"><a href="/">Command Centre</a> <span aria-hidden="true">›</span> Briefing</p>
+    <h1 class="alfred-hero-title" id="briefingTitle">Today's briefing</h1>
+    <p class="alfred-hero-copy">{{ today|date:"l, j F Y" }}. Every line is copied from ALFRED's own records and links to its page; no model writes it.</p>
+    <div class="d-flex gap-2 flex-wrap mt-3"><button type="button" class="btn btn-outline-primary" id="homeBriefingRead" hidden>Read my briefing</button></div>
+    <p class="small mt-2 mb-0" id="homeBriefingStatus" role="status" aria-live="polite"></p>
+    {{ briefing|json_script:"homeBriefingText" }}
+</section>
+
+<section class="cc-card cc-enter mb-4" style="--i:1" id="homeBriefing" aria-labelledby="homeBriefingListTitle">
+    <header class="cc-card-head"><h2 class="cc-card-title" id="homeBriefingListTitle"><i class="fa-regular fa-file-lines" aria-hidden="true"></i>All items{% if briefing_lines %} ({{ briefing_lines|length }}){% endif %}</h2></header>
+    {% if briefing_lines %}
+    <ul class="home-attention-list mb-0">
+        {% for line in briefing_lines %}
+        <li><span><strong>{{ line.section }}:</strong> {{ line.text }}</span>
+            <a class="btn btn-sm btn-outline-primary ms-auto" href="{{ line.url }}" aria-label="Open {{ line.section }}: {{ line.text|truncatechars:60 }}">Open</a></li>
+        {% endfor %}
+    </ul>
+    {% else %}
+    <p class="cc-empty mb-0"><i class="fa-regular fa-sun" aria-hidden="true"></i>No reviews, bills, value alerts, follow-ups or trip steps today.</p>
+    {% endif %}
+</section>
+
+<section class="cc-card cc-enter mb-4" style="--i:2" id="homeDigest" aria-labelledby="homeDigestTitle">
+    <details>
+        <summary class="page-section-title" id="homeDigestTitle">Weather and news</summary>
+        <p class="small mt-2">Read when you open this: the weather for the city in your Profile (Google, with your own Maps key) and top stories from Google News. Only the city name is sent.</p>
+        <p id="homeDigestStatus" class="small" role="status" aria-live="polite"></p>
+        <p id="homeDigestWeather" class="mb-1"></p>
+        <ul id="homeDigestNews" class="home-attention-list mb-0"></ul>
+    </details>
+</section>
+{% endblock %}
+
+{% block extra_js %}
+<script src="/static/js/voice.js?v=3"></script>
+<script src="/static/js/command_centre.js?v=1"></script>
+<script src="/static/js/daily_digest.js?v=1"></script>
+{% endblock %}

@@ -26,7 +26,10 @@ class HomePageTests(TestCase):
         CareerProfile.objects.create(user=self.user, role="Profile pending", experience_years=0, skills="")  # Career's placeholder
         response = self.home()
         self.assertEqual([tile["amount"] for tile in response.context["glance"]], [None, None, None, None])
-        self.assertContains(response, "Not added yet", count=4)
+        # The Command Centre shows three of the four tiles (this month's spending lives on Money overview) and net worth.
+        self.assertContains(response, "Not added yet", count=3)
+        self.assertIsNone(response.context["net_worth"])
+        self.assertContains(response, "Not known yet")
         self.assertContains(response, "Get started: 0 of 6 done")
         self.assertEqual([item["action"] for item in response.context["attention"]], ["Add key", "Sign-in settings"])  # this account manages ALFRED
 
@@ -91,7 +94,7 @@ class HomePageTests(TestCase):
         Budget.objects.create(user=self.user, month=today.strftime("%b %Y"), base_budget="1.00", inflation_adjusted="1.00", currency="USD")
         self.assertEqual([item for item in self.home().context["attention"] if "spent" in item], [])
 
-    def test_ui2_003_home_is_ordered_attention_money_due_goals_reminders_and_the_score_sits_in_details(self):
+    def test_command_centre_reads_in_importance_order_and_the_score_moved_to_money_overview(self):
         from datetime import timedelta
         from apps.budgets.models import SavingsGoal
         from apps.loans.models import Loan
@@ -105,16 +108,86 @@ class HomePageTests(TestCase):
         BikeDocument.objects.create(user=self.user, bike_name="Synthetic Bike", document_type="puc", expiry_date=today + timedelta(days=10))
         page = self.home()
         html = page.content.decode()
-        order = ["homeAttentionTitle", "homeGlanceTitle", "homeComingUpTitle", "homeGoalsTitle", "homeRemindersTitle", "taskBotsTitle", "healthScoreRing"]
+        order = ["homeGreeting", "homeGlanceTitle", "homeFocusTitle", "homeAttentionTitle", "homeAssistantTitle", "homeRemindersTitle",
+                 "homeComingUpTitle", "homeBriefingTitle", "homeMailTitle", "homeGoalsTitle", "homeAutomationsTitle"]
         positions = [html.index(f'id="{name}"') for name in order]
         self.assertEqual(positions, sorted(positions))
-        self.assertGreater(html.index('id="healthScoreRing"'), html.index(">Details</h2>"))  # the score is detail, not the headline
+        self.assertNotIn('id="healthScoreRing"', html)  # detail, one click away
+        self.assertIn('href="/dashboard/"', html)
+        self.assertContains(self.client.get("/dashboard/"), 'id="healthScoreRing"')
         self.assertEqual(len(page.context["coming_up"]), 1)
         self.assertIn("EMI ₹10,000.00 to", page.context["coming_up"][0]["title"])
+        self.assertEqual(page.context["coming_up"][0]["kind"], "EMI")
         goal = page.context["goals"][0]
         self.assertEqual((goal["percent"], goal["saved"], goal["target"]), (25, "₹12,500.00", "₹50,000.00"))
         self.assertContains(page, "25.0% saved")
-        self.assertEqual([item["title"] for item in page.context["reminders"]], [f"Synthetic Bike PUC expires {today + timedelta(days=10):%d %b %Y}"])
+        reminder = page.context["reminders"][0]
+        self.assertEqual(reminder["title"], f"Synthetic Bike PUC expires {today + timedelta(days=10):%d %b %Y}")
+        self.assertEqual((reminder["kind"], reminder["day"]), ("Vehicle papers", today + timedelta(days=10)))
+        due = today + timedelta(days=10)
+        self.assertContains(page, f'<span class="cc-slot-when">{due.day} {due:%b}</span>')  # the real due day, never a guessed time
+
+    def test_net_worth_shows_only_when_assets_and_debts_are_known(self):
+        self.user.monthly_income, self.user.monthly_income_basis = 50000, "monthly"
+        self.user.save()
+        BankAccount.objects.create(user=self.user, account_number="SYNHOME03", account_type="savings", current_balance="90000.00", currency="INR")
+        BankAccount.objects.create(user=self.user, account_number="SYNHOME04", account_type="credit", current_balance="-15000.00", currency="INR")
+        response = self.home()
+        self.assertEqual(response.context["net_worth"], 75000.0)
+        self.assertContains(response, 'data-inr="75000.0"')
+
+    def test_focus_lists_open_reviews_and_counts_what_was_handled_today(self):
+        from apps.ml_engine.services import task_bots
+        page = self.home()
+        self.assertEqual((page.context["focus"], page.context["focus_total"], page.context["focus_percent"]), ([], 0, None))
+        self.assertContains(page, "Nothing to review.")
+        self.assertContains(page, "None prepared today yet")
+        items = [task_bots._item("dup:1", "Synthetic duplicate", "Two entries look the same.", "/expenses/")]
+        with patch.dict(task_bots.BOTS, {"duplicates": ("Possible duplicates", 1, lambda user, today: items, "test")}):
+            first = task_bots.run(self.user, "duplicates")
+            task_bots.dismiss(self.user, first["proposal_id"])
+            items.append(task_bots._item("dup:2", "Synthetic second", "Another pair.", "/expenses/"))
+            task_bots.run(self.user, "duplicates")
+            page = self.home()
+        self.assertEqual([item["title"] for item in page.context["focus"]], ["Possible duplicates: Synthetic duplicate"])
+        self.assertEqual((page.context["focus_handled"], page.context["focus_total"], page.context["focus_percent"]), (1, 2, 50))
+        self.assertContains(page, "1 of 2 prepared today")
+
+    def test_automations_show_last_finish_and_say_never_or_missed_honestly(self):
+        import time
+        from django.core.cache import cache
+        self.addCleanup(cache.clear)
+        cache.set("native:daily:task-bots:success", time.time() - 600, timeout=None)
+        cache.set("native:daily:nightly-training:success", time.time() - 30 * 3600, timeout=None)
+        cache.set("native:daily:cloud-backup:running", 1)
+        rows = {row["key"]: row["state"] for row in self.home().context["automations"]["rows"]}
+        self.assertEqual(rows, {"task-bots": "active", "nightly-training": "missed", "cloud-backup": "running",
+                                "research-desk": "never", "retrieval-quality": "never"})
+        page = self.client.get("/automations/")
+        self.assertContains(page, "Not finished on this PC yet")
+        self.assertContains(page, 'id="taskBotsList"')
+        self.assertContains(page, "Missed")
+
+    def test_mail_card_without_a_mailbox_explains_how_to_connect(self):
+        page = self.home()
+        self.assertEqual(page.context["mail"], [])
+        self.assertContains(page, "No mailbox connected.")
+        self.assertContains(page, 'href="/settings/#settingsMailbox"')
+
+    def test_briefing_page_lists_every_line_and_reads_the_same_text(self):
+        from datetime import timedelta
+        from apps.loans.models import Loan
+        today = timezone.localdate()
+        Loan.objects.create(user=self.user, loan_type="personal", lender="Synthetic Brief Bank", principal="50000.00", interest_rate=10,
+                            emi="4500.00", tenure_months=12, start_date=today - timedelta(days=363), currency="INR")
+        page = self.client.get("/briefing/")
+        self.assertEqual(page.status_code, 200)
+        lines = page.context["briefing_lines"]
+        self.assertTrue(any("Synthetic Brief Bank" in line["text"] for line in lines))
+        for line in lines:
+            self.assertContains(page, f'href="{line["url"]}"')
+        self.assertIn("Synthetic Brief Bank", page.context["briefing"])
+        self.assertContains(self.home(), 'href="/briefing/"')
 
     def test_ui2_003_empty_sections_say_so_instead_of_showing_zeros(self):
         page = self.home()

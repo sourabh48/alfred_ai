@@ -4,7 +4,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import Mock, patch
 
-from alfred_tray import NativeTray, start_tray
+from alfred_tray import NativeTray, open_app_window, start_tray
 
 
 class NativeTrayTests(unittest.TestCase):
@@ -21,6 +21,26 @@ class NativeTrayTests(unittest.TestCase):
             self.tray.open_workspace()
             self.assertEqual(thread.call_args.kwargs["args"], ("http://127.0.0.1:8013/",))
             thread.return_value.start.assert_called_once()
+
+    def test_workspace_opens_in_an_edge_app_window_and_falls_back_to_the_browser(self):
+        """Owner 2026-12-17: its own window without tabs or address bar; the default browser when Edge is missing or fails."""
+        edge = self.root / "Microsoft" / "Edge" / "Application" / "msedge.exe"
+        edge.parent.mkdir(parents=True)
+        edge.write_bytes(b"")
+        with patch("alfred_tray.os.name", "nt"), patch.dict("alfred_tray.os.environ", {"ProgramFiles(x86)": str(self.root)}, clear=True), \
+                patch("alfred_tray.subprocess.Popen") as popen, patch("alfred_tray.webbrowser.open") as browser:
+            self.assertTrue(open_app_window("http://127.0.0.1:8013/"))
+            popen.assert_called_once_with([str(edge), "--app=http://127.0.0.1:8013/"], close_fds=True)
+            browser.assert_not_called()
+            popen.side_effect = OSError("blocked")
+            with self.assertLogs(level="ERROR"):
+                self.assertFalse(open_app_window("http://127.0.0.1:8013/"))
+            browser.assert_called_once_with("http://127.0.0.1:8013/")
+        with patch("alfred_tray.os.name", "nt"), patch.dict("alfred_tray.os.environ", {}, clear=True), \
+                patch("alfred_tray.subprocess.Popen") as popen, patch("alfred_tray.webbrowser.open") as browser:
+            self.assertFalse(open_app_window("http://127.0.0.1:8013/"))
+            popen.assert_not_called()
+            browser.assert_called_once()
 
     def test_stop_requests_graceful_shutdown_once_and_keeps_icon_until_complete(self):
         self.tray.icon = Mock(visible=True)

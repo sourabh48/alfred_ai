@@ -14,6 +14,17 @@
     <link rel="stylesheet" href="/static/css/style.css?v=2.9.8">
     <link rel="stylesheet" href="/static/css/workspace.css?v=32">
     <link rel="stylesheet" href="/static/css/shell.css?v=9">
+    <link rel="stylesheet" href="/static/css/alfred2.css?v=4">
+    {% block extra_css %}{% endblock %}
+    <meta name="color-scheme" content="light dark">
+    <script>
+    /* Before first paint: the saved (or Windows) theme, accent colour and sidebar width, so a page never flashes light. */
+    (() => { const root = document.documentElement; let saved = {};
+        try { saved = {theme: localStorage.getItem("alfred.appearance"), accent: localStorage.getItem("alfred.accent"), rail: localStorage.getItem("alfred.rail")}; } catch (_) {}
+        root.dataset.theme = saved.theme === "dark" || saved.theme === "light" ? saved.theme : (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+        if (/^(violet|blue|teal|green|orange|pink)$/.test(saved.accent || "")) root.dataset.accent = saved.accent;
+        if (saved.rail === "open") root.classList.add("rail-open"); })();
+    </script>
 
     <!-- PWA -->
     <link rel="manifest" href="/static/manifest.json">
@@ -61,7 +72,7 @@
 {{ ui_config|json_script:"alfred-ui-config" }}
 <script src="/static/js/app.js?v=3.3.8"></script>
 <script src="/static/js/icons.js?v=1"></script>
-<script src="/static/js/workspace.js?v=14"></script>
+<script src="/static/js/workspace.js?v=16"></script>
 {% if request.user.is_authenticated %}
 <div id="shellPalette" class="shell-palette" role="dialog" aria-modal="true" aria-label="Search ALFRED" hidden>
     <div class="shell-palette-box">
@@ -72,7 +83,7 @@
     </div>
 </div>
 {% endif %}
-<script src="/static/js/shell.js?v=1"></script>
+<script src="/static/js/shell.js?v=2"></script>
 {% block extra_js %}{% endblock %}
 
 </body>

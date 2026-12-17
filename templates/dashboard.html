@@ -1,142 +1,230 @@
 {% extends "base.html" %}
-{% block title %}Dashboard{% endblock %}
+{% block title %}Command Centre{% endblock %}
+{% block body_class %}cc-page{% endblock %}
 
 {% block content %}
-<section class="alfred-hero fade-in" id="dashboardRoot" data-no-page-index>
-    <div class="d-flex justify-content-between align-items-start flex-wrap gap-3">
-        <div class="dashboard-heading-copy">
-            <div class="alfred-chip mb-3">Home</div>
-            <h1 class="alfred-hero-title">Hello{% if request.user.first_name %}, {{ request.user.first_name }}{% endif %}</h1>
-            <p class="alfred-hero-copy">Here is where your money stands. Every figure comes from what you have entered or imported.</p>
-            <div class="d-flex gap-2 flex-wrap mt-3"><a class="btn btn-primary" href="/ai/insights/?scope=finance#intelligencePanel">Ask about my finances</a><button type="button" class="btn btn-outline-primary" id="homeBriefingRead" hidden>Read my briefing</button></div>
+{# Command Centre (owner reference images 2026-12-17): ALFRED's own data only; anything missing says so instead of a number. #}
+<section class="cc-hero cc-enter" id="homeHero" aria-labelledby="homeGreeting" data-no-page-index>
+    <div class="cc-hero-art" aria-hidden="true">
+        <svg viewBox="0 0 1200 260" preserveAspectRatio="xMidYMax slice" focusable="false">
+            <path class="cc-ridge cc-ridge-far" d="M0 190 120 120 210 160 330 70 450 150 560 95 690 165 800 80 930 150 1050 105 1200 170V260H0Z"/>
+            <path class="cc-ridge cc-ridge-near" d="M0 225 150 165 260 205 400 140 520 200 660 150 790 210 930 160 1060 205 1200 175V260H0Z"/>
+        </svg>
+        <span class="cc-orb"></span>
+    </div>
+    <div class="cc-hero-top">
+        <div class="cc-hero-copy">
+            <p class="cc-date">{{ today|date:"l, j F Y" }}</p>
+            <h1 class="cc-greeting" id="homeGreeting">Good {{ greeting_part }}{% if request.user.first_name %}, {{ request.user.first_name }}{% endif %}</h1>
+            <p class="cc-sub">Here's your life at a glance. Every figure comes from what you have entered or imported.</p>
+            <div class="cc-hero-actions">
+                <a class="btn btn-primary" href="/ai/insights/?scope=finance#intelligencePanel">Ask about my finances</a>
+                <button type="button" class="btn btn-outline-primary" id="homeBriefingRead" hidden>Read my briefing</button>
+            </div>
             <p class="small mt-2 mb-0" id="homeBriefingStatus" role="status" aria-live="polite"></p>
             {{ briefing|json_script:"homeBriefingText" }}
+        </div>
+        <div class="cc-weather" id="homeWeather" hidden></div>
+    </div>
+    <h2 class="visually-hidden" id="homeGlanceTitle">At a glance</h2>
+    <div class="cc-stats home-glance">
+        <a class="cc-stat" href="/dashboard/">
+            <span class="cc-stat-label">Net worth</span>
+            {% if net_worth is not None %}
+            <span class="cc-stat-value" data-inr="{{ net_worth }}">₹{{ net_worth }}</span>
+            <span class="cc-stat-note">What you own minus what you owe</span>
+            {% else %}
+            <span class="cc-stat-value cc-stat-missing">Not known yet</span>
+            <span class="cc-stat-note">Add your accounts, loans and investments to see it</span>
+            {% endif %}
+        </a>
+        {% for tile in glance %}{% if forloop.counter != 3 %}
+        <a class="cc-stat" href="{{ tile.url }}">
+            <span class="cc-stat-label">{{ tile.label }}</span>
+            {% if tile.amount is not None %}
+            <span class="cc-stat-value" data-inr="{{ tile.amount }}">₹{{ tile.amount }}</span>
+            <span class="cc-stat-note">{{ tile.note }}</span>
+            {% else %}
+            <span class="cc-stat-value cc-stat-missing">Not added yet</span>
+            <span class="cc-stat-note">{{ tile.missing }}</span>
+            {% endif %}
+        </a>
+        {% endif %}{% endfor %}
+    </div>
+</section>
+
+<div class="cc-grid">
+<section class="cc-card cc-enter" style="--i:1" id="homeFocus" aria-labelledby="homeFocusTitle">
+    <header class="cc-card-head">
+        <h2 class="cc-card-title" id="homeFocusTitle"><i class="fa-solid fa-bullseye" aria-hidden="true"></i>Today's focus</h2>
+        <a class="cc-more" href="/automations/#taskBots">All reviews</a>
+    </header>
+    {% if focus is None %}
+    <p class="cc-empty">Today's reviews could not be read just now. <a href="/settings/diagnostics/">Open app health</a></p>
+    {% elif focus %}
+    <ul class="cc-checklist">
+        {% for item in focus %}
+        <li><span class="cc-check" aria-hidden="true"></span><span><a href="{{ item.url }}">{{ item.title }}</a><small>{{ item.detail }}</small></span></li>
+        {% endfor %}
+    </ul>
+    {% else %}
+    <p class="cc-empty"><i class="fa-regular fa-circle-check" aria-hidden="true"></i>Nothing to review. ALFRED's checks found nothing that needs you.</p>
+    {% endif %}
+    <div class="cc-score">
+        <div>
+            <p class="cc-score-title">Reviews handled today</p>
+            <p class="cc-score-note">{% if focus_total %}{{ focus_handled }} of {{ focus_total }} prepared today{% else %}None prepared today yet{% endif %}</p>
+        </div>
+        <div class="cc-ring{% if not focus_total %} cc-ring-empty{% endif %}" role="img" aria-label="{% if focus_total %}{{ focus_percent }}% of today's reviews handled{% else %}No reviews prepared today{% endif %}" style="--p: {{ focus_percent|default:0 }}">
+            <svg viewBox="0 0 44 44" aria-hidden="true" focusable="false"><circle class="cc-ring-track" cx="22" cy="22" r="18"/><circle class="cc-ring-bar" cx="22" cy="22" r="18" pathLength="100"/></svg>
+            <span aria-hidden="true">{% if focus_total %}<span data-count="{{ focus_percent }}">{{ focus_percent }}</span>%{% else %}—{% endif %}</span>
         </div>
     </div>
 </section>
 
-<div class="home-grid">
-<section class="surface-card mb-4" id="homeAttention" aria-labelledby="homeAttentionTitle">
-    <h2 class="page-section-title" id="homeAttentionTitle">Needs your attention</h2>
+<section class="cc-card cc-enter" style="--i:2" id="homeAttention" aria-labelledby="homeAttentionTitle">
+    <header class="cc-card-head">
+        <h2 class="cc-card-title" id="homeAttentionTitle"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i>Needs your attention</h2>
+        {% if attention %}<span class="cc-badge" data-count="{{ attention|length }}">{{ attention|length }}</span>{% endif %}
+    </header>
     {% if attention %}
-    <ul class="home-attention-list">
+    <ul class="cc-alerts home-attention-list">
         {% for item in attention %}
-        <li class="home-attention-{{ item.tone }}">
+        <li class="cc-alert-{{ item.tone }}">
             <span>{% if item.spent is not None %}You have spent <strong data-inr="{{ item.spent }}">₹{{ item.spent }}</strong> of <span data-inr="{{ item.limit }}">₹{{ item.limit }}</span>: {{ item.text }}.{% else %}{{ item.text }}{% endif %}</span>
-            <a class="btn btn-sm btn-outline-primary ms-auto" href="{{ item.url }}">{{ item.action }}</a>
+            <a class="btn btn-sm btn-outline-primary" href="{{ item.url }}">{{ item.action }}</a>
         </li>
         {% endfor %}
     </ul>
     {% else %}
-    <p class="mb-0" id="homeAttentionClear">Nothing needs you right now.</p>
+    <p class="cc-empty" id="homeAttentionClear"><i class="fa-regular fa-circle-check" aria-hidden="true"></i>Nothing needs you right now.</p>
     {% endif %}
 </section>
 
-<section class="home-glance mb-4" aria-labelledby="homeGlanceTitle">
-    <h2 class="page-section-title" id="homeGlanceTitle">At a glance</h2>
-    <div class="soft-grid four-up">
-        {% for tile in glance %}
-        <article class="surface-card home-glance-tile">
-            <p class="metric-kicker">{{ tile.label }}</p>
-            {% if tile.amount is not None %}
-            <p class="metric-value mb-1" data-inr="{{ tile.amount }}">₹{{ tile.amount }}</p>
-            <p class="metric-caption mb-0">{{ tile.note }}</p>
-            {% else %}
-            <p class="metric-value mb-1 text-muted">Not added yet</p>
-            <a class="btn btn-sm btn-outline-primary" href="{{ tile.url }}">{{ tile.missing }}</a>
-            {% endif %}
-        </article>
-        {% endfor %}
+<section class="cc-card cc-assistant cc-enter" style="--i:3" id="homeAssistant" aria-labelledby="homeAssistantTitle">
+    <header class="cc-card-head">
+        <h2 class="cc-card-title" id="homeAssistantTitle"><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i>ALFRED Assistant</h2>
+    </header>
+    <form class="cc-ask" id="homeAsk" action="/ai/insights/" method="get">
+        <label class="visually-hidden" for="homeAskInput">Ask ALFRED</label>
+        <input class="form-control" id="homeAskInput" type="text" maxlength="1024" autocomplete="off" placeholder="Ask anything or use voice…">
+        <button class="btn btn-primary cc-ask-send" type="submit" aria-label="Open in Ask ALFRED"><i class="fa-solid fa-arrow-up" aria-hidden="true"></i></button>
+    </form>
+    <div class="cc-voice">
+        <div class="cc-wave" aria-hidden="true">{% for n in "123456789012345678901234" %}<span style="--n:{{ forloop.counter }}"></span>{% endfor %}</div>
+        <a class="cc-mic" href="/ai/insights/" aria-label="Talk to ALFRED by voice (opens Ask ALFRED)"><i class="fa-solid fa-microphone" aria-hidden="true"></i></a>
     </div>
-    <p class="page-index mb-0"><a href="/expenses/#expenseOwnOwe">See everything you own and owe</a></p>
+    <p class="cc-card-note">Your question opens in Ask ALFRED, filled in; nothing is sent until you press Send there.</p>
 </section>
 
-<section class="surface-card mb-4" id="homeComingUp" aria-labelledby="homeComingUpTitle">
-    <h2 class="page-section-title" id="homeComingUpTitle">Coming up</h2>
-    <p class="page-section-copy">Loan instalments due in the next 30 days. ALFRED never pays for you.</p>
+<section class="cc-card cc-enter" style="--i:4" id="homeReminders" aria-labelledby="homeRemindersTitle">
+    <header class="cc-card-head">
+        <h2 class="cc-card-title" id="homeRemindersTitle"><i class="fa-regular fa-calendar" aria-hidden="true"></i>Today and coming up</h2>
+    </header>
+    <ol class="cc-timeline" id="homeTimeline">
+        {% for item in reminders %}
+        <li class="cc-slot">
+            <span class="cc-slot-when">{% if item.day == today %}Today{% elif item.day == tomorrow %}Tomorrow{% elif item.day %}{{ item.day|date:"j M" }}{% else %}Soon{% endif %}</span>
+            <a class="cc-slot-body" href="{{ item.url }}"><span class="cc-slot-kind"><i class="fa-solid fa-{{ item.icon }}" aria-hidden="true"></i>{{ item.kind }}</span><strong>{{ item.title }}</strong><small>{{ item.detail }}</small></a>
+        </li>
+        {% endfor %}
+    </ol>
+    {% if not reminders %}
+    <p class="cc-empty" id="homeTimelineEmpty"><i class="fa-regular fa-calendar-check" aria-hidden="true"></i>No vehicle papers, trip steps or job follow-ups due soon.</p>
+    {% endif %}
+    {% for box in mail %}{% if box.provider == "microsoft" %}<p class="cc-card-note mb-0" id="homeCalendarStatus" data-outlook role="status">Reading today's Outlook calendar…</p>{% endif %}{% endfor %}
+</section>
+
+<section class="cc-card cc-enter" style="--i:5" id="homeComingUp" aria-labelledby="homeComingUpTitle">
+    <header class="cc-card-head">
+        <h2 class="cc-card-title" id="homeComingUpTitle"><i class="fa-solid fa-indian-rupee-sign" aria-hidden="true"></i>EMIs and bills</h2>
+        <a class="cc-more" href="/loans/">Open loans</a>
+    </header>
+    <p class="cc-card-note">Loan instalments due in the next 30 days. ALFRED never pays for you.</p>
     {% if coming_up %}
-    <ul class="home-attention-list">
+    <ul class="cc-rows">
         {% for item in coming_up %}
-        <li><span>{{ item.title }}<br><small>{{ item.detail }}</small></span><a class="btn btn-sm btn-outline-primary ms-auto" href="{{ item.url }}">Open loans</a></li>
+        <li><span class="cc-date-chip">{% if item.day %}<strong>{{ item.day|date:"j" }}</strong>{{ item.day|date:"M" }}{% else %}Soon{% endif %}</span><span><a href="{{ item.url }}">{{ item.title }}</a><small>{{ item.detail }}</small></span></li>
         {% endfor %}
     </ul>
     {% else %}
-    <p class="mb-0">No loan instalments due in the next 30 days.</p>
+    <p class="cc-empty"><i class="fa-regular fa-circle-check" aria-hidden="true"></i>No loan instalments due in the next 30 days.</p>
     {% endif %}
 </section>
 
-<section class="surface-card mb-4" id="homeGoals" aria-labelledby="homeGoalsTitle">
-    <h2 class="page-section-title" id="homeGoalsTitle">Goals</h2>
+<section class="cc-card cc-enter" style="--i:6" id="homeBriefing" aria-labelledby="homeBriefingTitle">
+    <header class="cc-card-head">
+        <h2 class="cc-card-title" id="homeBriefingTitle"><i class="fa-regular fa-file-lines" aria-hidden="true"></i>Today's briefing</h2>
+        {% if briefing_lines %}<span class="cc-badge">{{ briefing_lines|length }}</span>{% endif %}
+    </header>
+    {% if briefing_lines %}
+    <ul class="cc-brief">
+        {% for line in briefing_lines|slice:":3" %}
+        <li><span class="cc-brief-tag">{{ line.section }}</span><a href="{{ line.url }}">{{ line.text|truncatechars:110 }}</a></li>
+        {% endfor %}
+    </ul>
+    {% else %}
+    <p class="cc-empty"><i class="fa-regular fa-sun" aria-hidden="true"></i>No reviews, bills, value alerts, follow-ups or trip steps today.</p>
+    {% endif %}
+    <a class="cc-cta" href="/briefing/">View full brief<i class="fa-solid fa-chevron-right" aria-hidden="true"></i></a>
+</section>
+
+<section class="cc-card cc-enter" style="--i:7" id="homeMail" aria-labelledby="homeMailTitle">
+    <header class="cc-card-head">
+        <h2 class="cc-card-title" id="homeMailTitle"><i class="fa-regular fa-envelope" aria-hidden="true"></i>Mail</h2>
+        <span class="cc-badge" id="homeMailUnread" hidden></span>
+    </header>
+    {% if mail %}
+    {% for box in mail %}
+    <div class="cc-mailbox" data-mail-provider="{{ box.provider }}" data-mail-label="{{ box.label }}" aria-busy="true">
+        <p class="cc-mail-name">{{ box.label }}</p>
+        <div class="cc-skeleton-group" aria-hidden="true"><span class="cc-skeleton"></span><span class="cc-skeleton"></span><span class="cc-skeleton cc-skeleton-short"></span></div>
+        <p class="cc-card-note mb-0" role="status">Reading your {{ box.label }} inbox…</p>
+    </div>
+    {% endfor %}
+    <a class="cc-cta" href="/settings/#settingsMailbox">Sort and tidy mail<i class="fa-solid fa-chevron-right" aria-hidden="true"></i></a>
+    {% else %}
+    <p class="cc-empty"><i class="fa-regular fa-envelope-open" aria-hidden="true"></i>No mailbox connected. Connect Gmail or Outlook to see unread mail sorted on this PC into needs a reply, bills and newsletters. Read-only; nothing is sent.</p>
+    <a class="cc-cta" href="/settings/#settingsMailbox">Connect a mailbox<i class="fa-solid fa-chevron-right" aria-hidden="true"></i></a>
+    {% endif %}
+</section>
+
+<section class="cc-card cc-enter" style="--i:8" id="homeGoals" aria-labelledby="homeGoalsTitle">
+    <header class="cc-card-head">
+        <h2 class="cc-card-title" id="homeGoalsTitle"><i class="fa-solid fa-flag-checkered" aria-hidden="true"></i>Goals</h2>
+        <a class="cc-more" href="/budgets/">Open goals</a>
+    </header>
     {% if goals %}
-    <ul class="list-unstyled">
+    <ul class="cc-goals">
         {% for goal in goals %}
-        <li class="mb-3">
-            <div class="d-flex flex-wrap justify-content-between gap-2"><strong>{{ goal.name }}</strong><span>{{ goal.saved }} of {{ goal.target }}</span></div>
-            <div class="progress my-1" role="progressbar" aria-label="{{ goal.name }} saved" aria-valuenow="{{ goal.percent }}" aria-valuemin="0" aria-valuemax="100"><div class="progress-bar" style="width: {{ goal.percent }}%"></div></div>
-            <small class="text-secondary">{{ goal.percent }}% saved{% if goal.status == "reached" %}: reached{% elif goal.status == "overdue" %}: the target date {{ goal.target_date|date:"j M Y" }} has passed{% elif goal.monthly %}: {{ goal.monthly }} a month reaches it by {{ goal.target_date|date:"j M Y" }}{% endif %}</small>
+        <li>
+            <div class="cc-goal-line"><strong>{{ goal.name }}</strong><span>{{ goal.saved }} of {{ goal.target }}</span></div>
+            <div class="progress cc-progress" role="progressbar" aria-label="{{ goal.name }} saved" aria-valuenow="{{ goal.percent }}" aria-valuemin="0" aria-valuemax="100"><div class="progress-bar" style="width: {{ goal.percent }}%"></div></div>
+            <small>{{ goal.percent }}% saved{% if goal.status == "reached" %}: reached{% elif goal.status == "overdue" %}: the target date {{ goal.target_date|date:"j M Y" }} has passed{% elif goal.monthly %}: {{ goal.monthly }} a month reaches it by {{ goal.target_date|date:"j M Y" }}{% endif %}</small>
         </li>
         {% endfor %}
     </ul>
-    <a class="btn btn-sm btn-outline-primary" href="/budgets/">Open goals</a>
     {% else %}
-    <p class="mb-2">No savings goals yet.</p>
-    <a class="btn btn-sm btn-outline-primary" href="/budgets/">Add a goal</a>
+    <p class="cc-empty"><i class="fa-solid fa-flag" aria-hidden="true"></i>No savings goals yet.</p>
+    <a class="cc-cta" href="/budgets/">Add a goal<i class="fa-solid fa-chevron-right" aria-hidden="true"></i></a>
     {% endif %}
 </section>
 
-<section class="surface-card mb-4" id="homeReminders" aria-labelledby="homeRemindersTitle">
-    <h2 class="page-section-title" id="homeRemindersTitle">Reminders</h2>
-    {% if reminders %}
-    <ul class="home-attention-list">
-        {% for item in reminders %}
-        <li><span>{{ item.title }}<br><small>{{ item.detail }}</small></span><a class="btn btn-sm btn-outline-primary ms-auto" href="{{ item.url }}">Open</a></li>
-        {% endfor %}
-    </ul>
-    {% else %}
-    <p class="mb-0">No vehicle papers, trip steps or job follow-ups due soon.</p>
-    {% endif %}
-</section>
-
-<section class="surface-card mb-4" id="homeBriefing" aria-labelledby="homeBriefingTitle">
-    <details>
-        <summary class="page-section-title" id="homeBriefingTitle">Today's briefing{% if briefing_lines %} ({{ briefing_lines|length }}){% endif %}</summary>
-        {% if briefing_lines %}
-        <ul class="home-attention-list mt-2 mb-0">
-            {% for line in briefing_lines %}
-            <li><span><strong>{{ line.section }}:</strong> {{ line.text }}</span>
-                <a class="btn btn-sm btn-outline-primary ms-auto" href="{{ line.url }}" aria-label="Open {{ line.section }}: {{ line.text|truncatechars:60 }}">Open</a></li>
-            {% endfor %}
-        </ul>
-        {% else %}
-        <p class="mt-2 mb-0">No reviews, bills, value alerts, follow-ups or trip steps today.</p>
-        {% endif %}
-    </details>
-</section>
-
-<section class="surface-card mb-4" id="homeDigest" aria-labelledby="homeDigestTitle">
-    <details>
-        <summary class="page-section-title" id="homeDigestTitle">Weather and news</summary>
-        <p class="small mt-2">Read when you open this: the weather for the city in your Profile (Google, with your own Maps key) and top stories from Google News. Only the city name is sent.</p>
-        <p id="homeDigestStatus" class="small" role="status" aria-live="polite"></p>
-        <p id="homeDigestWeather" class="mb-1"></p>
-        <ul id="homeDigestNews" class="home-attention-list mb-0"></ul>
-    </details>
-</section>
-
-
-<section class="surface-card mb-4" id="taskBots" aria-labelledby="taskBotsTitle">
-    <h2 class="page-section-title" id="taskBotsTitle">ALFRED's checks</h2>
-    <p class="small">ALFRED checks automatically while the app is running. Review suggested changes below. <a href="/settings/diagnostics/#botRecovery">Having an issue?</a></p>
-    <p class="page-section-copy">ALFRED's bots run by themselves every hour while ALFRED is on (fund prices once a day, weekly reviews once a week) and prepare a review when something needs you. Nothing changes until you confirm, and ALFRED never pays, books, trades or sends anything.</p>
-    <div class="d-flex flex-wrap gap-2" id="taskBotsRun" role="group" aria-label="Run a bot now"></div>
-    <p class="small mt-2" id="taskBotsStatus" role="status" aria-live="polite"></p>
-    <div id="taskBotsList"></div>
+<section class="cc-card cc-enter" style="--i:9" id="homeAutomations" aria-labelledby="homeAutomationsTitle">
+    <header class="cc-card-head">
+        <h2 class="cc-card-title" id="homeAutomationsTitle"><i class="fa-solid fa-bolt" aria-hidden="true"></i>Automations</h2>
+        <a class="cc-more" href="/automations/">Open</a>
+    </header>
+    {% include "partials/automation_rows.html" with rows=automations.rows %}
+    {% if automations.pending %}<a class="cc-cta" href="/automations/#taskBots">{{ automations.pending }} review{{ automations.pending|pluralize }} waiting<i class="fa-solid fa-chevron-right" aria-hidden="true"></i></a>{% endif %}
 </section>
 
 {% if setup_done < setup_steps|length %}
-<section class="surface-card mb-4 home-setup" aria-labelledby="homeSetupTitle">
-    <h2 class="page-section-title" id="homeSetupTitle">Get started: {{ setup_done }} of {{ setup_steps|length }} done</h2>
-    <p class="page-section-copy">Add what applies to you. Skip anything you don't use.</p>
+<section class="cc-card cc-enter home-setup" style="--i:10" aria-labelledby="homeSetupTitle">
+    <header class="cc-card-head">
+        <h2 class="cc-card-title" id="homeSetupTitle"><i class="fa-solid fa-list-check" aria-hidden="true"></i>Get started: {{ setup_done }} of {{ setup_steps|length }} done</h2>
+    </header>
+    <p class="cc-card-note">Add what applies to you. Skip anything you don't use.</p>
     <ol class="home-setup-list">
         {% for step in setup_steps %}
         <li class="{% if step.done %}is-done{% endif %}">
@@ -148,124 +236,16 @@
     </ol>
 </section>
 {% endif %}
+
+<a class="cc-card cc-link-card cc-enter" style="--i:11" href="/dashboard/">
+    <span class="cc-link-icon" aria-hidden="true"><i class="fa-solid fa-chart-pie"></i></span>
+    <span><strong>Money overview</strong><small>Financial health, money in and out, where it goes and recent transactions</small></span>
+    <i class="fa-solid fa-chevron-right ms-auto" aria-hidden="true"></i>
+</a>
 </div>
-
-<h2 class="page-section-title mt-2">Details</h2>
-<p class="page-section-copy mb-3" id="dashboardPeriodNote">Loading reporting period…</p>
-<p class="small text-muted">Amounts are shown in rupees.</p>
-<div class="alert alert-warning" id="dashboardReviewNotice" role="status" hidden></div>
-<div class="alert alert-info" id="dashboardCareerFollowUps" role="status" hidden></div>
-
-<div class="d-flex justify-content-center mb-4">
-        <div class="surface-card text-center dashboard-health-card">
-            <p class="metric-kicker">Estimated Financial Health</p>
-            <div class="score-ring" id="healthScoreRing" style="--score: 0;">
-                <div class="score-ring-inner">
-                    <div>
-                        <div class="metric-value mb-0" id="healthScoreValue">—</div>
-                        <small class="muted">/100</small>
-                    </div>
-                </div>
-            </div>
-            <div class="mt-3">
-                <span id="healthRiskPill" class="status-pill status-stable">No data</span>
-            </div>
-            <p class="metric-caption mt-3 mb-0" id="dashboardPersonality">Awaiting behavior profile</p>
-            <p class="metric-caption mt-2 mb-0">Rule-based indicator from recorded history; not a credit score.</p>
-        </div>
-</div>
-
-<section class="soft-grid four-up mb-4" id="dashboardSummaryCards"></section>
-
-<section class="dashboard-focus-strip mb-4" id="dashboardFocusStrip"></section>
-
-<section class="row g-4 mb-4">
-    <div class="col-xl-8">
-        <div class="surface-card h-100 chart-fill">
-            <div class="d-flex justify-content-between align-items-start mb-3">
-                <div>
-                    <h2 class="page-section-title">Money in and out each month</h2>
-                    <p class="page-section-copy">Income and confirmed outflows by month, including loan payments, investments and card payments. Own-account transfers and debits awaiting review are excluded.</p>
-                </div>
-                <div class="alfred-chip" id="dashboardReferenceMonth">Latest month</div>
-            </div>
-            <div class="chart-box chart-box-tall"><canvas id="dashboardMonthlyChart"></canvas></div>
-        </div>
-    </div>
-    <div class="col-xl-4">
-        <div class="surface-card h-100">
-            <h2 class="page-section-title">Where your money goes</h2>
-            <p class="page-section-copy mb-3">Debits by category, across every month you have recorded.</p>
-            <div class="chart-box chart-box-round"><canvas id="dashboardCategoryChart"></canvas></div>
-            <div class="mt-3" id="dashboardCategoryList"></div>
-        </div>
-    </div>
-</section>
-
-<details class="surface-card mb-4 home-more">
-<summary class="page-section-title">Spending habits and alerts</summary>
-<section class="row g-4 mt-1">
-    <div class="col-xl-4">
-        <div class="h-100">
-            <h2 class="page-section-title">Spending pattern</h2>
-            <p class="page-section-copy mb-3">How you tend to spend, from your recorded history.</p>
-            <div class="soft-grid" id="dashboardBehaviorCards"></div>
-            <div class="mt-4">
-                <h3 class="h6 fw-bold mb-3">Things to notice</h3>
-                <ul class="insight-list" id="dashboardPatternFlags"></ul>
-            </div>
-        </div>
-    </div>
-    <div class="col-xl-4">
-        <div class="h-100">
-            <h2 class="page-section-title">Regular payments</h2>
-            <p class="page-section-copy mb-3">Payments that repeat every month.</p>
-            <div id="dashboardRecurring"></div>
-        </div>
-    </div>
-    <div class="col-xl-4">
-        <div class="h-100">
-            <h2 class="page-section-title">Alerts</h2>
-            <p class="page-section-copy mb-3">What is putting pressure on your money.</p>
-            <ul class="insight-list mb-4" id="dashboardStressDrivers"></ul>
-            <div>
-                <h3 class="h6 fw-bold mb-3">Unusually high spending days</h3>
-                <div id="dashboardSpikeDays"></div>
-            </div>
-        </div>
-    </div>
-</section>
-</details>
-
-<section class="surface-card">
-    <div class="d-flex justify-content-between align-items-start mb-3">
-        <div>
-            <h2 class="page-section-title">Recent transactions</h2>
-            <p class="page-section-copy">Your latest transactions.</p>
-        </div>
-        <a class="btn btn-soft-primary" href="/expenses/">Open expense timeline</a>
-    </div>
-    <div class="table-responsive" tabindex="0" role="region" aria-label="Recent transactions">
-        <table class="table table-alfred align-middle mb-0">
-            <thead>
-                <tr>
-                    <th>Date</th>
-                    <th>Merchant</th>
-                    <th>Class</th>
-                    <th>Category</th>
-                    <th class="text-end">Amount</th>
-                    <th>Description</th>
-                </tr>
-            </thead>
-            <tbody id="dashboardRecentTransactions"></tbody>
-        </table>
-    </div>
-</section>
 {% endblock %}
 
 {% block extra_js %}
 <script src="/static/js/voice.js?v=3"></script>
-<script src="/static/js/dashboard.js?v=2.5.4"></script>
-<script src="/static/js/task_bots.js?v=6"></script>
-<script src="/static/js/daily_digest.js?v=1"></script>
+<script src="/static/js/command_centre.js?v=1"></script>
 {% endblock %}

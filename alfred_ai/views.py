@@ -172,12 +172,76 @@ def _home_context(user):
     attention = _attention_items(user, setup["sources"])
     from .services.briefing import build
     lines = build(user)
-    return {"glance": glance, "setup_steps": steps, "setup_done": sum(step["done"] for step in steps),
-            "attention": attention, "briefing_lines": lines, "briefing": _briefing(user, glance, attention, lines), **_home_plan(user)}
+    # Command Centre headline: net worth only when both sides are known, otherwise it says so (never a made-up zero).
+    worth = base["net_worth"] if known("net_worth") and known("total_assets") and known("total_liabilities") else None
+    return {"glance": glance, "net_worth": worth, "setup_steps": steps, "setup_done": sum(step["done"] for step in steps),
+            "attention": attention, "briefing_lines": lines, "briefing": _briefing(user, glance, attention, lines),
+            "automations": _home_automations(user), "mail": _home_mail(user), **_home_plan(user), **_home_focus(user)}
+
+
+def _home_focus(user):
+    """Today's focus: the three most pressing open reviews (the Daily review bot's own list) and how many of the reviews
+    prepared today the owner has already handled. Nothing is ticked here: handling happens on the review itself."""
+    from django.utils import timezone
+    from apps.ml_engine.services import task_bots
+
+    today = timezone.localdate()
+    try:
+        items = task_bots.daily_review(user, today)
+    except Exception:  # a broken bot list must not stop Home from opening
+        logging.getLogger(__name__).exception("Today's focus could not be read for Home")
+        items = None
+    prepared = task_bots._records(user).filter(payload__for_date=today.isoformat()).exclude(
+        event_type__in=(task_bots.SUPERSEDED, task_bots.SCHEDULE_ATTEMPT))
+    handled = prepared.filter(event_type__in=(task_bots.CONFIRMED, task_bots.DISMISSED)).count()
+    total = prepared.count()
+    return {"focus": items, "focus_handled": handled, "focus_total": total,
+            "focus_percent": round(handled * 100 / total) if total else None}
+
+
+# The background jobs Home lists as automations: cache key the native worker writes after each success
+# (alfred_ai.native_tasks._run_daily), label, what it does, and how old a success may be before it counts as missed.
+AUTOMATIONS = (
+    ("task-bots", "Hourly checks", "Checks your own records every hour while ALFRED is on and prepares reviews.", 2),
+    ("nightly-training", "Nightly training", "Trains ALFRED's own model on this PC overnight; it takes over only if it scores at least as well.", 25),
+    ("cloud-backup", "Encrypted backup", "Backs up your data, encrypted, once a day.", 25),
+    ("research-desk", "Research desk", "Daily buy, keep or sell research on your holdings; never trades.", 25),
+    ("retrieval-quality", "Answer quality check", "Checks that ALFRED still finds the right passages in your documents.", 25),
+)
+
+
+def _home_automations(user):
+    """What runs by itself, each with when it last finished on this PC. Never finished says so; a success older than its
+    slot says missed (usually because the PC was off). Reading imports no task module and changes nothing."""
+    import time
+    from datetime import datetime
+    from django.utils import timezone
+    from apps.ml_engine.services import task_bots
+
+    now, rows = time.time(), []
+    for key, label, text, hours in AUTOMATIONS:
+        success = cache.get(f"native:daily:{key}:success")
+        state = ("running" if cache.get(f"native:daily:{key}:running") else "never" if not success
+                 else "missed" if now - success > hours * 3600 else "active")
+        rows.append(dict(key=key, label=label, text=text, state=state,
+                         last=datetime.fromtimestamp(success, tz=timezone.get_current_timezone()) if success else None))
+    return {"rows": rows, "pending": len(task_bots.pending(user))}
+
+
+def _home_mail(user):
+    """Connected mailboxes only; the inbox itself is read by the page after it opens, so Home never waits on Gmail."""
+    from .services import mailbox
+    try:
+        found = mailbox.status(user)
+    except Exception:
+        logging.getLogger(__name__).exception("Mailbox status could not be read for Home")
+        return []
+    return [dict(provider=provider, label=mailbox.LABEL[provider]) for provider, box in found.items() if box["connected"]]
 
 
 def _home_plan(user):
     """UI2-003: what is due, the goals and the reminders, from the same read-only services ALFRED's checks use."""
+    from datetime import timedelta
     from django.utils import timezone
     from apps.budgets.models import SavingsGoal
     from apps.budgets.money import goal_progress
@@ -198,7 +262,26 @@ def _home_plan(user):
                       "detail": "The private memory vault on this PC is not available, so any reminders due today are not shown.",
                       "url": "/ai/insights/#chatReminders"}]
     reminders += task_bots.paperwork(user, today) + task_bots.travel_prep(user, today) + task_bots.career_follow_ups(user, today)
-    return {"coming_up": task_bots.bills_due(user, today, days=30), "goals": goals, "reminders": reminders[:6]}
+    hour = timezone.localtime().hour
+    return {"coming_up": [_dated(item) for item in task_bots.bills_due(user, today, days=30)], "goals": goals,
+            "reminders": [_dated(item) for item in reminders[:6]], "today": today, "tomorrow": today + timedelta(days=1),
+            "greeting_part": "morning" if hour < 12 else "afternoon" if hour < 17 else "evening"}
+
+
+# Item kinds by id prefix (task_bots ids end in the due date when there is one), for the Command Centre timeline.
+ITEM_KINDS = {"reminder": ("Reminder", "bell"), "doc": ("Vehicle papers", "file-shield"), "service": ("Service", "screwdriver-wrench"),
+              "career": ("Career", "briefcase"), "travel": ("Trip", "plane"), "loan": ("EMI", "indian-rupee-sign")}
+
+
+def _dated(item):
+    from datetime import date
+    prefix, _, rest = item["id"].partition(":")
+    try:
+        day = date.fromisoformat(rest.rsplit(":", 1)[-1])
+    except ValueError:
+        day = None  # no date in the id: shown as "Soon", never a guessed day
+    kind, icon = ITEM_KINDS.get(prefix, ("Due", "circle-dot"))
+    return {**item, "kind": kind, "icon": icon, "day": day}
 
 
 def _briefing(user, glance, attention, lines=()):
@@ -573,7 +656,24 @@ def server_error_view(request):
 
 @login_required
 def dashboard_view(request):
-    return render(request, "dashboard.html", _home_context(request.user))
+    """Money overview: the charts, score and transactions that used to sit under Home (owner 2026-12-17)."""
+    return render(request, "money_overview.html")
+
+
+@login_required
+def briefing_view(request):
+    """Today's briefing in full, read aloud on request, with weather and news (the Command Centre shows the first lines)."""
+    from django.utils import timezone
+    from .services.briefing import build
+    lines = build(request.user)
+    return render(request, "briefing.html", {"briefing_lines": lines, "today": timezone.localdate(),
+                                             "briefing": " ".join(f"{line['section']}: {line['text']}" for line in lines)})
+
+
+@login_required
+def automations_view(request):
+    """Everything ALFRED does by itself: the background jobs with their last run, and the task bots' reviews."""
+    return render(request, "automations.html", {"automations": _home_automations(request.user)})
 
 
 def _phone_open_context(request) -> dict:

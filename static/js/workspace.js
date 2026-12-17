@@ -115,6 +115,7 @@ document.addEventListener("DOMContentLoaded", () => {
         theme.setAttribute("aria-label", dark ? "Use light appearance" : "Use dark appearance");
         styleCharts(dark);
     }
+    window.alfredSetTheme = setTheme;  // the shell follows Windows with it until a theme is chosen
     let preference;
     try { preference = localStorage.getItem("alfred.appearance"); } catch (_) { /* Locked-down browser. */ }
     setTheme(preference ? preference === "dark" : matchMedia("(prefers-color-scheme: dark)").matches);
@@ -235,4 +236,63 @@ document.addEventListener("DOMContentLoaded", () => {
     });
     const hero = main.querySelector(".alfred-hero");
     (hero?.querySelector("h1")?.parentElement || main).append(nav);
+});
+
+// ALFRED 2.0 shell (owner 2026-12-17): a slim icon rail that the top-bar button widens to show labels (remembered on
+// this PC), each icon's label shown beside it on hover or keyboard focus, and the theme following Windows until the
+// person picks one.
+document.addEventListener("DOMContentLoaded", () => {
+    const root = document.documentElement, rail = document.getElementById("railToggle"), menu = document.getElementById("sidebarMenu");
+    function setRail(open, remember) {
+        root.classList.toggle("rail-open", open);
+        if (rail) { rail.setAttribute("aria-pressed", String(open)); rail.setAttribute("aria-label", open ? "Hide menu labels" : "Show menu labels"); }
+        if (remember) try { localStorage.setItem("alfred.rail", open ? "open" : "closed"); } catch (_) { /* Still applies now. */ }
+    }
+    setRail(root.classList.contains("rail-open"), false);
+    rail?.addEventListener("click", () => setRail(!root.classList.contains("rail-open"), true));
+    // The rail scrolls, so a label beside it is placed on screen (position: fixed) at its icon's height.
+    let shown = null;
+    menu?.addEventListener("pointerover", event => place(event.target.closest(".nav-link, summary")));
+    menu?.addEventListener("focusin", event => place(event.target.closest(".nav-link, summary")));
+    menu?.addEventListener("scroll", () => place(shown), {passive: true});
+    function place(item) {
+        if (!item || root.classList.contains("rail-open")) return;
+        shown = item;
+        // Measured on the next frame: focusing a link scrolls it into view only after the focus event.
+        requestAnimationFrame(() => {
+            const box = item.getBoundingClientRect();
+            item.style.setProperty("--tip-y", `${Math.round(box.top + box.height / 2)}px`);
+        });
+    }
+    matchMedia("(prefers-color-scheme: dark)").addEventListener("change", event => {
+        let chosen = null;
+        try { chosen = localStorage.getItem("alfred.appearance"); } catch (_) { /* No saved choice. */ }
+        if (!chosen) window.alfredSetTheme?.(event.matches);
+    });
+});
+
+// Settings > Appearance: theme (Windows, light or dark) and accent colour, kept on this PC like the top-bar switch.
+document.addEventListener("DOMContentLoaded", () => {
+    const box = document.getElementById("settingsAppearance");
+    if (!box) return;
+    const root = document.documentElement, status = document.getElementById("appearanceStatus");
+    const get = key => { try { return localStorage.getItem(key); } catch (_) { return null; } };
+    const put = (key, value) => { try { value === null ? localStorage.removeItem(key) : localStorage.setItem(key, value); } catch (_) { /* Applies until the page closes. */ } };
+    const tick = (name, value) => { const input = box.querySelector(`input[name="${name}"][value="${value}"]`); if (input) input.checked = true; };
+    tick("appearanceTheme", get("alfred.appearance") || "system");
+    tick("appearanceAccent", root.dataset.accent || "violet");
+    box.addEventListener("change", event => {
+        const {name, value} = event.target;
+        if (name === "appearanceTheme") {
+            put("alfred.appearance", value === "system" ? null : value);
+            window.alfredSetTheme?.(value === "system" ? matchMedia("(prefers-color-scheme: dark)").matches : value === "dark");
+            status.textContent = value === "system" ? "ALFRED now follows the Windows theme." : `${value === "dark" ? "Dark" : "Light"} theme saved on this PC.`;
+        } else if (name === "appearanceAccent") {
+            if (value === "violet") delete root.dataset.accent; else root.dataset.accent = value;
+            put("alfred.accent", value === "violet" ? null : value);
+            status.textContent = `${event.target.parentElement.textContent.trim()} accent saved on this PC.`;
+        }
+    });
+    // The top-bar switch also saves a theme; keep the radios in step with it.
+    document.getElementById("workspaceTheme")?.addEventListener("click", () => tick("appearanceTheme", root.dataset.theme));
 });
