@@ -1,6 +1,6 @@
 # Development CI and integration pipeline
 
-## Career Ops company registry — 2026-12-18, COMMITTED_PUSHED → CI_PENDING (master `44c45273` → this push)
+## Career Ops company registry — 2026-12-18, COMMITTED_PUSHED → CI_PENDING (master `44c45273` → `79e8ade4`, run #344)
 
 `440ae627`: 12,746 Greenhouse, Lever and Ashby boards from the Career Ops employer registry (CC BY 4.0), company
 search and watch, EU Lever boards, Remote / last 7 days filters. Master moved to `44c45273` (UI redesign) meanwhile;
