@@ -6616,7 +6616,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         before = list(Investment.objects.values())
         execute = self.enterContext(patch.object(assistant_tools, 'execute_tool', wraps=assistant_tools.execute_tool))
         self.login(); self.browser.get(self.live_server_url+'/ai/insights/')
-        self.wait.until(lambda _: len(self.browser.find_elements(self.By.CSS_SELECTOR,'#intelligenceToolsList li')) == 7)
+        self.wait.until(lambda _: len(self.browser.find_elements(self.By.CSS_SELECTOR,'#intelligenceToolsList li')) == len(assistant_tools.TOOLS))
         self.open_answer_options()
         panel = self.browser.find_element(self.By.CSS_SELECTOR,'#intelligenceToolsPanel summary')
         self.browser.execute_script('arguments[0].scrollIntoView({block:"center"})', panel); panel.send_keys(Keys.ENTER)
