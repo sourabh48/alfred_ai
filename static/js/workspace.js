@@ -30,10 +30,10 @@ function chartTable(chart) {
 }
 function styleCharts(dark) {
     if (!window.Chart) return;
-    const ink = dark ? "#c9dfff" : "#53647c", grid = dark ? "#2b4462" : "#e8eef6";
+    const ink = dark ? "#b9bcd8" : "#4c5170", grid = dark ? "#262849" : "#e6e8f2";
     const css = getComputedStyle(document.documentElement);
     Object.assign(chartTheme, {series: [1,2,3,4,5,6,7,8].map(n=>css.getPropertyValue(`--series-${n}`).trim()),
-        other: css.getPropertyValue("--series-other").trim(), surface: dark ? "#182b44" : "#ffffff"});
+        other: css.getPropertyValue("--series-other").trim(), surface: dark ? "#13142a" : "#ffffff"});
     const d = Chart.defaults;
     Object.assign(d, { color: ink, borderColor: grid, maintainAspectRatio: false, locale: "en-IN" });
     const isMoney = chart => MONEY_CHARTS.has(chart.canvas.id);
@@ -43,7 +43,7 @@ function styleCharts(dark) {
     Object.assign(d.plugins.legend.labels, { usePointStyle: true, pointStyle: "circle", boxWidth: 8, boxHeight: 8, padding: 14,
         // A series with nothing recorded is left out of the legend rather than shown as an empty promise.
         filter: (item, data) => item.datasetIndex === undefined || (data.datasets[item.datasetIndex]?.data || []).some(v => Number(v)) });
-    Object.assign(d.plugins.tooltip, { backgroundColor: dark ? "#0b1626" : "#10253f", padding: 10, cornerRadius: 8, boxPadding: 4,
+    Object.assign(d.plugins.tooltip, { backgroundColor: dark ? "#0c0d1f" : "#16183a", padding: 10, cornerRadius: 10, boxPadding: 4,
         usePointStyle: true, titleFont: { weight: "600" } });
     d.plugins.tooltip.callbacks.label = ctx => {
         const name = ctx.dataset.label || ctx.label || "";
@@ -115,6 +115,7 @@ document.addEventListener("DOMContentLoaded", () => {
         theme.setAttribute("aria-label", dark ? "Use light appearance" : "Use dark appearance");
         styleCharts(dark);
     }
+    window.alfredSetTheme = setTheme;  // the shell follows Windows with it until a theme is chosen
     let preference;
     try { preference = localStorage.getItem("alfred.appearance"); } catch (_) { /* Locked-down browser. */ }
     setTheme(preference ? preference === "dark" : matchMedia("(prefers-color-scheme: dark)").matches);
@@ -235,4 +236,116 @@ document.addEventListener("DOMContentLoaded", () => {
     });
     const hero = main.querySelector(".alfred-hero");
     (hero?.querySelector("h1")?.parentElement || main).append(nav);
+});
+
+// ALFRED 2.0 shell (owner 2026-12-17): a slim icon rail that the top-bar button widens to show labels (remembered on
+// this PC), each icon's label shown beside it on hover or keyboard focus, and the theme following Windows until the
+// person picks one.
+document.addEventListener("DOMContentLoaded", () => {
+    const root = document.documentElement, rail = document.getElementById("railToggle"), menu = document.getElementById("sidebarMenu");
+    function setRail(open, remember) {
+        root.classList.toggle("rail-open", open);
+        if (rail) { rail.setAttribute("aria-pressed", String(open)); rail.setAttribute("aria-label", open ? "Hide menu labels" : "Show menu labels"); }
+        if (remember) try { localStorage.setItem("alfred.rail", open ? "open" : "closed"); } catch (_) { /* Still applies now. */ }
+    }
+    setRail(root.classList.contains("rail-open"), false);
+    rail?.addEventListener("click", () => setRail(!root.classList.contains("rail-open"), true));
+    // The rail scrolls, so a label beside it is placed on screen (position: fixed) at its icon's height.
+    let shown = null;
+    menu?.addEventListener("pointerover", event => place(event.target.closest(".nav-link, summary")));
+    menu?.addEventListener("focusin", event => place(event.target.closest(".nav-link, summary")));
+    menu?.addEventListener("scroll", () => place(shown), {passive: true});
+    function place(item) {
+        if (!item || root.classList.contains("rail-open")) return;
+        shown = item;
+        // Measured on the next frame: focusing a link scrolls it into view only after the focus event.
+        requestAnimationFrame(() => {
+            const box = item.getBoundingClientRect();
+            item.style.setProperty("--tip-y", `${Math.round(box.top + box.height / 2)}px`);
+        });
+    }
+    matchMedia("(prefers-color-scheme: dark)").addEventListener("change", event => {
+        let chosen = null;
+        try { chosen = localStorage.getItem("alfred.appearance"); } catch (_) { /* No saved choice. */ }
+        if (!chosen) window.alfredSetTheme?.(event.matches);
+    });
+});
+
+// Settings > Appearance: theme (Windows, light or dark) and accent colour, kept on this PC like the top-bar switch.
+document.addEventListener("DOMContentLoaded", () => {
+    const box = document.getElementById("settingsAppearance");
+    if (!box) return;
+    const root = document.documentElement, status = document.getElementById("appearanceStatus");
+    const get = key => { try { return localStorage.getItem(key); } catch (_) { return null; } };
+    const put = (key, value) => { try { value === null ? localStorage.removeItem(key) : localStorage.setItem(key, value); } catch (_) { /* Applies until the page closes. */ } };
+    const tick = (name, value) => { const input = box.querySelector(`input[name="${name}"][value="${value}"]`); if (input) input.checked = true; };
+    tick("appearanceTheme", get("alfred.appearance") || "system");
+    tick("appearanceAccent", root.dataset.accent || "violet");
+    box.addEventListener("change", event => {
+        const {name, value} = event.target;
+        if (name === "appearanceTheme") {
+            put("alfred.appearance", value === "system" ? null : value);
+            window.alfredSetTheme?.(value === "system" ? matchMedia("(prefers-color-scheme: dark)").matches : value === "dark");
+            status.textContent = value === "system" ? "ALFRED now follows the Windows theme." : `${value === "dark" ? "Dark" : "Light"} theme saved on this PC.`;
+        } else if (name === "appearanceAccent") {
+            if (value === "violet") delete root.dataset.accent; else root.dataset.accent = value;
+            put("alfred.accent", value === "violet" ? null : value);
+            status.textContent = `${event.target.parentElement.textContent.trim()} accent saved on this PC.`;
+        }
+    });
+    // The top-bar switch also saves a theme; keep the radios in step with it.
+    document.getElementById("workspaceTheme")?.addEventListener("click", () => tick("appearanceTheme", root.dataset.theme));
+});
+
+// ALFRED 2.0 notifications (owner reference sheet 2026-12-17): the bell shows how many things need the owner; the drawer
+// lists them from /api/notifications/ (server-rendered, read-only). The count is re-read at most every five minutes, and when
+// the window comes back into view after that, so moving between pages does not recompute it each time.
+document.addEventListener("DOMContentLoaded", () => {
+    const bell = document.getElementById("notifyBell"), drawer = document.getElementById("notifyDrawer");
+    if (!bell || !drawer) return;
+    const body = document.getElementById("notifyBody"), badge = document.getElementById("notifyCount"), KEY = "alfred.notify", FRESH = 5 * 60 * 1000;
+    let loading = null;
+    function show(count) {
+        badge.hidden = !count;
+        badge.textContent = count > 9 ? "9+" : String(count);
+        bell.setAttribute("aria-label", count ? `Notifications, ${count} need${count === 1 ? "s" : ""} you` : "Notifications");
+    }
+    function load() {
+        loading ??= fetch("/api/notifications/", {credentials: "same-origin", headers: {"X-Requested-With": "fetch"}})
+            .then(response => { if (!response.ok) throw new Error(String(response.status)); return response.text().then(html => [html, Number(response.headers.get("X-Alfred-Count") || 0)]); })
+            .then(([html, count]) => {
+                try { sessionStorage.setItem(KEY, JSON.stringify({count, at: Date.now()})); } catch (_) { /* The badge still updates. */ }
+                show(count);
+                return html;
+            })
+            .finally(() => { loading = null; });
+        return loading;
+    }
+    function stale() {
+        try { const saved = JSON.parse(sessionStorage.getItem(KEY) || "null"); if (saved && Date.now() - saved.at < FRESH) { show(saved.count); return false; } } catch (_) { /* Read again. */ }
+        return true;
+    }
+    if (stale()) load().catch(() => {});
+    document.addEventListener("visibilitychange", () => { if (!document.hidden && drawer.hidden && stale()) load().catch(() => {}); });
+    function close(returnFocus) {
+        if (drawer.hidden) return;
+        drawer.classList.remove("is-open");
+        drawer.hidden = true;
+        bell.setAttribute("aria-expanded", "false");
+        if (returnFocus) bell.focus();
+    }
+    function open() {
+        drawer.hidden = false;
+        requestAnimationFrame(() => drawer.classList.add("is-open"));
+        bell.setAttribute("aria-expanded", "true");
+        drawer.focus();
+        body.setAttribute("aria-busy", "true");
+        load().then(html => { body.innerHTML = html; })
+            .catch(() => { body.innerHTML = '<p class="cc-empty notify-empty" role="alert">Notifications could not be read just now. Try again in a moment.</p>'; })
+            .finally(() => body.setAttribute("aria-busy", "false"));
+    }
+    bell.addEventListener("click", () => (drawer.hidden ? open() : close(true)));
+    document.getElementById("notifyClose")?.addEventListener("click", () => close(true));
+    drawer.addEventListener("keydown", event => { if (event.key === "Escape") { event.stopPropagation(); close(true); } });
+    document.addEventListener("pointerdown", event => { if (!drawer.hidden && !drawer.contains(event.target) && !bell.contains(event.target)) close(false); });
 });

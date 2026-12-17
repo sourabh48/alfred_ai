@@ -1,63 +1,65 @@
 <nav id="sidebarMenu" aria-label="Main navigation" class="col-12 col-md-3 col-lg-2 d-md-block alfred-sidebar collapse">
-    <div class="position-sticky pt-3">
+    <div class="position-sticky pt-2">
         {% with p=request.path %}
         <div class="alfred-nav-section px-2">
             <ul class="nav flex-column alfred-nav-list">
-                <li class="nav-item"><a class="nav-link {% if p == '/' or p == '/dashboard/' %}active{% endif %}" href="/">Home</a></li>
-                <li class="nav-item"><a class="nav-link {% if p == '/ai/insights/' %}active{% endif %}" href="/ai/insights/">Ask ALFRED</a></li>
-                <li class="nav-item"><a class="nav-link {% if p == '/data-sources/' %}active{% endif %}" href="/data-sources/">Add your data</a></li>
+                <li class="nav-item"><a class="nav-link {% if p == '/' %}active{% endif %}" href="/"><i class="fa-solid fa-house nav-icon" aria-hidden="true"></i><span class="nav-text">Command Centre</span></a></li>
+                <li class="nav-item"><a class="nav-link {% if p == '/ai/insights/' %}active{% endif %}" href="/ai/insights/"><i class="fa-solid fa-wand-magic-sparkles nav-icon" aria-hidden="true"></i><span class="nav-text">Ask ALFRED</span></a></li>
+                <li class="nav-item"><a class="nav-link {% if p == '/data-sources/' %}active{% endif %}" href="/data-sources/"><i class="fa-solid fa-cloud-arrow-up nav-icon" aria-hidden="true"></i><span class="nav-text">Add your data</span></a></li>
             </ul>
         </div>
 
         <div class="alfred-nav-section px-2">
-            <div class="alfred-nav-label px-2" id="navMoney">Money</div>
+            <div class="alfred-nav-label px-2" id="navMoney"><span class="nav-text">Money</span></div>
             <ul class="nav flex-column alfred-nav-list" aria-labelledby="navMoney">
-                <li class="nav-item"><a class="nav-link {% if p == '/expenses/' %}active{% endif %}" href="/expenses/">Spending</a></li>
-                <li class="nav-item"><a class="nav-link" href="/expenses/#bankAccountsPanel">Bank accounts</a></li>
-                <li class="nav-item"><a class="nav-link {% if p == '/budgets/' %}active{% endif %}" href="/budgets/">Budgets and goals</a></li>
-                <li class="nav-item"><a class="nav-link {% if p == '/loans/' %}active{% endif %}" href="/loans/">Loans</a></li>
-                <li class="nav-item"><a class="nav-link {% if p == '/investments/' %}active{% endif %}" href="/investments/">Investments</a></li>
+                <li class="nav-item"><a class="nav-link {% if p == '/dashboard/' %}active{% endif %}" href="/dashboard/"><i class="fa-solid fa-chart-pie nav-icon" aria-hidden="true"></i><span class="nav-text">Money overview</span></a></li>
+                <li class="nav-item"><a class="nav-link {% if p == '/expenses/' %}active{% endif %}" href="/expenses/"><i class="fa-solid fa-receipt nav-icon" aria-hidden="true"></i><span class="nav-text">Spending</span></a></li>
+                <li class="nav-item"><a class="nav-link" href="/expenses/#bankAccountsPanel"><i class="fa-solid fa-building-columns nav-icon" aria-hidden="true"></i><span class="nav-text">Bank accounts</span></a></li>
+                <li class="nav-item"><a class="nav-link {% if p == '/budgets/' %}active{% endif %}" href="/budgets/"><i class="fa-solid fa-bullseye nav-icon" aria-hidden="true"></i><span class="nav-text">Budgets and goals</span></a></li>
+                <li class="nav-item"><a class="nav-link {% if p == '/loans/' %}active{% endif %}" href="/loans/"><i class="fa-solid fa-hand-holding-dollar nav-icon" aria-hidden="true"></i><span class="nav-text">Loans</span></a></li>
+                <li class="nav-item"><a class="nav-link {% if p == '/investments/' %}active{% endif %}" href="/investments/"><i class="fa-solid fa-arrow-trend-up nav-icon" aria-hidden="true"></i><span class="nav-text">Investments</span></a></li>
             </ul>
         </div>
 
         <div class="alfred-nav-section px-2">
-            <div class="alfred-nav-label px-2" id="navLife">Life</div>
+            <div class="alfred-nav-label px-2" id="navLife"><span class="nav-text">Life</span></div>
             <ul class="nav flex-column alfred-nav-list" aria-labelledby="navLife">
-                <li class="nav-item"><a class="nav-link {% if p == '/mobility/' %}active{% endif %}" href="/mobility/">Travel</a></li>
-                <li class="nav-item"><a class="nav-link {% if p == '/bike-service/' %}active{% endif %}" href="/bike-service/">Vehicles</a></li>
-                <li class="nav-item"><a class="nav-link {% if p == '/career/' %}active{% endif %}" href="/career/">Career</a></li>
-                <li class="nav-item"><a class="nav-link {% if p == '/family/' %}active{% endif %}" href="/family/">Family</a></li>
+                <li class="nav-item"><a class="nav-link {% if p == '/mobility/' %}active{% endif %}" href="/mobility/"><i class="fa-solid fa-plane nav-icon" aria-hidden="true"></i><span class="nav-text">Travel</span></a></li>
+                <li class="nav-item"><a class="nav-link {% if p == '/bike-service/' %}active{% endif %}" href="/bike-service/"><i class="fa-solid fa-motorcycle nav-icon" aria-hidden="true"></i><span class="nav-text">Vehicles</span></a></li>
+                <li class="nav-item"><a class="nav-link {% if p == '/career/' %}active{% endif %}" href="/career/"><i class="fa-solid fa-briefcase nav-icon" aria-hidden="true"></i><span class="nav-text">Career</span></a></li>
+                <li class="nav-item"><a class="nav-link {% if p == '/family/' %}active{% endif %}" href="/family/"><i class="fa-solid fa-people-roof nav-icon" aria-hidden="true"></i><span class="nav-text">Family</span></a></li>
             </ul>
         </div>
 
         <div class="alfred-nav-section px-2">
-            <div class="alfred-nav-label px-2" id="navYou">Files and settings</div>
+            <div class="alfred-nav-label px-2" id="navYou"><span class="nav-text">Files and settings</span></div>
             <ul class="nav flex-column alfred-nav-list" aria-labelledby="navYou">
-                <li class="nav-item"><a class="nav-link {% if p == '/documents/' %}active{% endif %}" href="/documents/">Documents</a></li>
-                <li class="nav-item"><a class="nav-link {% if p == '/settings/' %}active{% endif %}" href="/settings/">Settings</a></li>
+                <li class="nav-item"><a class="nav-link {% if p == '/documents/' %}active{% endif %}" href="/documents/"><i class="fa-solid fa-folder-open nav-icon" aria-hidden="true"></i><span class="nav-text">Documents</span></a></li>
+                <li class="nav-item"><a class="nav-link {% if p == '/automations/' %}active{% endif %}" href="/automations/"><i class="fa-solid fa-bolt nav-icon" aria-hidden="true"></i><span class="nav-text">Automations</span></a></li>
+                <li class="nav-item"><a class="nav-link {% if p == '/settings/' %}active{% endif %}" href="/settings/"><i class="fa-solid fa-gear nav-icon" aria-hidden="true"></i><span class="nav-text">Settings</span></a></li>
             </ul>
         </div>
 
         <details class="workspace-extra-nav" {% if p == '/recommendations/' or p == '/tax-optimizer/' or p == '/behavioral/' or p == '/relationship/' or p == '/risk/' or p == '/settings/diagnostics/' %}open{% endif %}>
-        <summary title="Taxes, recommendations, mood and habits, relationship, risk radar and app health">Taxes, risk and more</summary>
+        <summary title="Taxes, recommendations, mood and habits, relationship, risk radar and app health"><i class="fa-solid fa-ellipsis nav-icon" aria-hidden="true"></i><span class="nav-text">Taxes, risk and more</span></summary>
         <div class="alfred-nav-section px-2">
             <ul class="nav flex-column alfred-nav-list">
-                <li class="nav-item"><a class="nav-link {% if p == '/tax-optimizer/' %}active{% endif %}" href="/tax-optimizer/">Taxes</a></li>
-                <li class="nav-item"><a class="nav-link {% if p == '/recommendations/' %}active{% endif %}" href="/recommendations/">Recommendations</a></li>
-                <li class="nav-item"><a class="nav-link {% if p == '/behavioral/' %}active{% endif %}" href="/behavioral/">Mood and habits</a></li>
-                <li class="nav-item"><a class="nav-link {% if p == '/relationship/' %}active{% endif %}" href="/relationship/">Relationship</a></li>
-                <li class="nav-item"><a class="nav-link {% if p == '/risk/' %}active{% endif %}" href="/risk/">Risk radar</a></li>
-                <li class="nav-item"><a class="nav-link {% if p == '/settings/diagnostics/' %}active{% endif %}" href="/settings/diagnostics/">App health</a></li>
+                <li class="nav-item"><a class="nav-link {% if p == '/tax-optimizer/' %}active{% endif %}" href="/tax-optimizer/"><i class="fa-solid fa-file-invoice nav-icon" aria-hidden="true"></i><span class="nav-text">Taxes</span></a></li>
+                <li class="nav-item"><a class="nav-link {% if p == '/recommendations/' %}active{% endif %}" href="/recommendations/"><i class="fa-solid fa-lightbulb nav-icon" aria-hidden="true"></i><span class="nav-text">Recommendations</span></a></li>
+                <li class="nav-item"><a class="nav-link {% if p == '/behavioral/' %}active{% endif %}" href="/behavioral/"><i class="fa-solid fa-face-smile nav-icon" aria-hidden="true"></i><span class="nav-text">Mood and habits</span></a></li>
+                <li class="nav-item"><a class="nav-link {% if p == '/relationship/' %}active{% endif %}" href="/relationship/"><i class="fa-solid fa-heart nav-icon" aria-hidden="true"></i><span class="nav-text">Relationship</span></a></li>
+                <li class="nav-item"><a class="nav-link {% if p == '/risk/' %}active{% endif %}" href="/risk/"><i class="fa-solid fa-shield-halved nav-icon" aria-hidden="true"></i><span class="nav-text">Risk radar</span></a></li>
+                <li class="nav-item"><a class="nav-link {% if p == '/settings/diagnostics/' %}active{% endif %}" href="/settings/diagnostics/"><i class="fa-solid fa-heart-pulse nav-icon" aria-hidden="true"></i><span class="nav-text">App health</span></a></li>
             </ul>
         </div>
         </details>
 
         {% if request.user.is_superuser %}
         <div class="alfred-nav-section px-2">
-            <div class="alfred-nav-label px-2" id="navSystem">System</div>
+            <div class="alfred-nav-label px-2" id="navSystem"><span class="nav-text">System</span></div>
             <ul class="nav flex-column alfred-nav-list" aria-labelledby="navSystem">
-                <li class="nav-item"><a class="nav-link {% if p == '/reports/' %}active{% endif %}" href="/reports/">Reports</a></li>
-                <li class="nav-item"><a class="nav-link {% if p == '/project-details/' %}active{% endif %}" href="/project-details/">Project details</a></li>
+                <li class="nav-item"><a class="nav-link {% if p == '/reports/' %}active{% endif %}" href="/reports/"><i class="fa-solid fa-chart-line nav-icon" aria-hidden="true"></i><span class="nav-text">Reports</span></a></li>
+                <li class="nav-item"><a class="nav-link {% if p == '/project-details/' %}active{% endif %}" href="/project-details/"><i class="fa-solid fa-diagram-project nav-icon" aria-hidden="true"></i><span class="nav-text">Project details</span></a></li>
             </ul>
         </div>
         {% endif %}
