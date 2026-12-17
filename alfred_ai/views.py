@@ -979,6 +979,27 @@ def map_tile_status_view(request):
 
 @login_required
 @require_http_methods(["GET", "POST"])
+def speech_models_api_view(request):
+    """Settings > Microphone and speakers: whether offline voices are here, and (for the PC's manager) download them."""
+    from apps.ml_engine.services import speech, speech_models
+    from .services.online_services import can_manage
+    if request.method == "POST":
+        if not can_manage(request.user):
+            return JsonResponse({"detail": "Only the person who manages ALFRED on this PC can download voices."}, status=403)
+        try:
+            action = json.loads(request.body or b"{}").get("action")
+        except (ValueError, AttributeError):
+            action = None
+        if action != "download":
+            return JsonResponse({"detail": "Send {\"action\": \"download\"}."}, status=400)
+        speech_models.start(settings.SPEECH_MODEL_DIR)
+    response = JsonResponse({**speech.status(), "job": speech_models.job(), "can_manage": can_manage(request.user)})
+    response["Cache-Control"] = "no-store, private"
+    return response
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
 def offline_maps_api_view(request):
     """Settings > Offline maps: download a country (size first, then the map), pause, resume or remove it."""
     from apps.mobility.services.travel import offline_maps

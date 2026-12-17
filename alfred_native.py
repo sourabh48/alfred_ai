@@ -112,6 +112,8 @@ def configure(data):
     import environ
     from alfred_ai.local_config import load_local_environment, native_secret_file
     load_local_environment(data)
+    if getattr(sys, "frozen", False):  # ASSIST2-008: the installed app keeps downloaded voices with its data, not in the bundle
+        os.environ.setdefault("ALFRED_SPEECH_MODEL_DIR", str(data / "ml_models" / "speech"))
     secret_file = native_secret_file(data)
     os.environ.pop("DJANGO_SECRET_KEY_FALLBACKS", None)
     environ.Env.read_env(secret_file, overwrite=True)

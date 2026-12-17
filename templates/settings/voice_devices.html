@@ -1,6 +1,10 @@
 <section class="surface-card mb-4" id="settingsVoiceDevices" aria-labelledby="settingsVoiceDevicesTitle">
     <h2 id="settingsVoiceDevicesTitle" class="page-section-title mb-1">Microphone and speakers</h2>
     <p class="muted mb-2">Which microphone ALFRED listens with and which speakers it talks through, for this PC and browser. The sound never leaves this PC.</p>
+    <div class="mb-3" id="voiceModels" hidden>
+        <p class="small mb-1" id="voiceModelsStatus" role="status" aria-live="polite"></p>
+        <button class="btn btn-outline-primary btn-sm" type="button" id="voiceModelsGet" hidden>Download offline voices (about 2 GB)</button>
+    </div>
     <p id="voiceDevicesStatus" class="small" role="status" aria-live="polite"></p>
     <button class="btn btn-outline-primary btn-sm mb-2" type="button" id="voiceDevicesAllow" hidden>Show my microphones</button>
     <label class="form-label d-block" for="voiceMic">Microphone</label>

@@ -55,8 +55,11 @@ def _root() -> Path:
 
 
 def _piper_command(voice: Path, speaker: str) -> list[str] | None:
-    """Piper stays a separate program: the standalone release beside the voice (used by the installed app, which
-    cannot run `python -m`), else the pip package from a checkout. ALFRED.exe never contains Piper's GPL code."""
+    """Piper stays a separate program: the downloaded Piper runtime (ASSIST2-008: the installed app cannot run
+    `python -m`), else a standalone piper.exe, else the pip package from a checkout. ALFRED.exe never contains Piper."""
+    runtime = _root() / "piper" / "runtime" / "python.exe"
+    if runtime.is_file():
+        return [str(runtime), "-m", "piper", "-m", str(voice), "-s", speaker, "--output-raw"]
     program = _root() / "piper" / "piper" / "piper.exe"
     if program.is_file():
         return [str(program), "--model", str(voice), "--speaker", speaker, "--output_raw"]

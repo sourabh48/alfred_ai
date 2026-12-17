@@ -1,4 +1,38 @@
 // Settings: pick the microphone and speakers ALFRED's voice uses on this PC (kept in this browser; voice.js reads them).
+// ASSIST2-008: whether the offline voices are on this PC, and a download for the person who manages ALFRED here.
+document.addEventListener("DOMContentLoaded", () => {
+    const box = document.getElementById("voiceModels"), say = document.getElementById("voiceModelsStatus"), get = document.getElementById("voiceModelsGet");
+    if (!box) return;
+    const url = "/api/settings/speech-models/";
+    let timer = null;
+    function show(data) {
+        const job = data.job || {}, ready = data.listen && data.speak;
+        box.hidden = false;
+        clearTimeout(timer);
+        if (job.state === "downloading") {
+            say.textContent = `Downloading offline voices: ${job.done} of ${job.total} files.`;
+            timer = setTimeout(load, 3000);
+        } else if (ready) {
+            say.textContent = "Offline voices are on this PC: ALFRED can listen and speak without the internet.";
+        } else if (job.state === "failed") {
+            say.textContent = job.detail || "The voice download stopped.";
+        } else {
+            say.textContent = data.can_manage ? "Offline voices are not on this PC yet." : "Offline voices are not on this PC yet. The person who manages ALFRED here can download them.";
+        }
+        get.hidden = !data.can_manage || ready || job.state === "downloading";
+        get.textContent = job.state === "failed" ? "Try the download again" : "Download offline voices (about 2 GB)";
+    }
+    async function load() {
+        try { show(await Alfred.fetchJSON(url)); } catch (error) { box.hidden = false; say.textContent = error.message || "Voice status could not be loaded."; }
+    }
+    get.addEventListener("click", async () => {
+        get.disabled = true;
+        try { show(await Alfred.fetchJSON(url, {method: "POST", body: JSON.stringify({action: "download"})})); }
+        catch (error) { say.textContent = error.message || "The download could not start."; }
+        finally { get.disabled = false; }
+    });
+    load();
+});
 document.addEventListener("DOMContentLoaded", () => {
     const $ = id => document.getElementById(id), mic = $("voiceMic"), speaker = $("voiceSpeaker"), status = $("voiceDevicesStatus");
     if (!mic || !navigator.mediaDevices?.enumerateDevices) { if (status) status.textContent = "This browser cannot list microphones."; return; }
