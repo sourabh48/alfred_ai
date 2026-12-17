@@ -14,11 +14,11 @@ Counts describe accepted scopes, not universal accuracy or production readiness.
 <!-- BEGIN STATUS DASHBOARD -->
 **Baseline: 116/143 (81.1%) verified.**
 
-IMPLEMENTED_NOT_ACCEPTED: 9 | PARTIALLY_IMPLEMENTED: 14 | BLOCKED_APPROVAL: 0 | BLOCKED_EXTERNAL: 2 | NOT_IMPLEMENTED: 1 | COMPLETE_VERIFIED: 116 | OWNER_DESCOPED: 1
+IMPLEMENTED_NOT_ACCEPTED: 9 | PARTIALLY_IMPLEMENTED: 13 | BLOCKED_APPROVAL: 0 | BLOCKED_EXTERNAL: 0 | NOT_IMPLEMENTED: 0 | COMPLETE_VERIFIED: 116 | OWNER_DESCOPED: 5
 
 PR/CI: master `4b89e52` CI_FAILED on Chrome shard 2 only (run 48278090867: Linux, four Windows backend shards and native PASS; the one failing wait passes locally on the same commit; re-run pending). Last exact-head green: `8430b84` (run 47253583057). PR #16/#18/#19 closed by the owner 2026-10-27; PR #20/#21/#22 merged; no open PR. Master ruleset blocks deletion and force push since 2026-11-12 (RUNTIME-12). Pages rebuilds from master:/docs on every push.
 
-Extensions: **0/13 accepted**; separate source-bound story ledger.
+Extensions: **13/13 accepted**; separate source-bound story ledger.
 
 2.0 completion stories: **12/15 accepted**; all must be accepted before ALFRED 3.0 starts.
 
