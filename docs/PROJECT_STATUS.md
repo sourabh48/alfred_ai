@@ -813,9 +813,9 @@ owns deterministic selection. Work happens on `master` only; there is no open in
 - **PR/CI:** master `4b89e52` CI_FAILED on Chrome shard 2 only (run 48278090867: Linux, four Windows backend shards and native PASS; the one failing wait passes locally on the same commit; re-run pending). Last exact-head green: `8430b84` (run 47253583057). PR #16/#18/#19 closed by the owner 2026-10-27; PR #20/#21/#22 merged; no open PR. Master ruleset blocks deletion and force push since 2026-11-12 (RUNTIME-12). Pages rebuilds from master:/docs on every push.
 - **Current task:** finishing 2.0 (owner 2026-12-04): the 2026-12-09 audit's tracker corrections and small fixes (loan ask-before-close, loan DTI, memory deletion, golden fixture). See EXECUTION_STATE for the resume point. Preserve 143 original IDs and 13 extensions separately.
 <!-- BEGIN STATUS DASHBOARD -->
-**Baseline: 116/143 (81.1%) verified.**
+**Baseline: 119/143 (83.2%) verified.**
 
-IMPLEMENTED_NOT_ACCEPTED: 9 | PARTIALLY_IMPLEMENTED: 13 | BLOCKED_APPROVAL: 0 | BLOCKED_EXTERNAL: 0 | NOT_IMPLEMENTED: 0 | COMPLETE_VERIFIED: 116 | OWNER_DESCOPED: 5
+IMPLEMENTED_NOT_ACCEPTED: 9 | PARTIALLY_IMPLEMENTED: 10 | BLOCKED_APPROVAL: 0 | BLOCKED_EXTERNAL: 0 | NOT_IMPLEMENTED: 0 | COMPLETE_VERIFIED: 119 | OWNER_DESCOPED: 5
 
 PR/CI: master `4b89e52` CI_FAILED on Chrome shard 2 only (run 48278090867: Linux, four Windows backend shards and native PASS; the one failing wait passes locally on the same commit; re-run pending). Last exact-head green: `8430b84` (run 47253583057). PR #16/#18/#19 closed by the owner 2026-10-27; PR #20/#21/#22 merged; no open PR. Master ruleset blocks deletion and force push since 2026-11-12 (RUNTIME-12). Pages rebuilds from master:/docs on every push.
 
@@ -836,7 +836,7 @@ Assistant stories (assistant, ALFRED Link, AI speed and phone app): **20/50 acce
 | TRAVEL | 17 | 23 | 73.9 | 0 | 3 | 0 | 0 | 0 |
 | FAMILY | 7 | 7 | 100.0 | 0 | 0 | 0 | 0 | 0 |
 | BIKE | 4 | 6 | 66.7 | 0 | 1 | 0 | 0 | 0 |
-| COUNCIL | 1 | 5 | 20.0 | 1 | 3 | 0 | 0 | 0 |
+| COUNCIL | 4 | 5 | 80.0 | 1 | 0 | 0 | 0 | 0 |
 | OPENAI | 6 | 7 | 85.7 | 1 | 0 | 0 | 0 | 0 |
 | SYNC | 11 | 11 | 100.0 | 0 | 0 | 0 | 0 | 0 |
 | RUNTIME | 13 | 16 | 81.2 | 2 | 1 | 0 | 0 | 0 |
@@ -3325,15 +3325,16 @@ For unchanged rows the dated code/test scope is retained from the completed audi
 
 ### COUNCIL-02 — Planning/coding/review/security multi-agent application
 
-**PARTIALLY_IMPLEMENTED** · AI Council and developer intelligence · P2.
+**COMPLETE_VERIFIED** · AI Council and developer intelligence · P2.
 
 - Source: [development Council](../scripts/development_council.py), [existing skills](../.agents/skills/alfred-project-context/SKILL.md), [reused local transport/digest checks](../apps/ml_engine/services/local_embeddings.py).
 - APIs/UI/models: development-only CLI and local escaped HTML status; owner-protected operational SQLite under ignored artifacts. No coding/production HTTP endpoint.
 - Tests: [Council contracts](../tests/test_development_council.py); actual focused counts/evidence above.
-- Acceptance: disposable contracts and five actual scoped host-mediated cycles PASS, including v2 independent actor/source/test/commit routing at d5078b9 (**30 backend + 1 status-browser flow**, overlaps combined evidence). Two later bounded local advisories produced signals/proposals only, never role approval; earlier blocked advice preserved. No unattended development/production or general model-review quality claim.
+- Acceptance: ACCEPTED by the owner 2026-12-17 (the owner-acceptance line below). disposable contracts and five actual scoped host-mediated cycles PASS, including v2 independent actor/source/test/commit routing at d5078b9 (**30 backend + 1 status-browser flow**, overlaps combined evidence). Two later bounded local advisories produced signals/proposals only, never role approval; earlier blocked advice preserved. No unattended development/production or general model-review quality claim.
 - Limitations/dependencies: deterministic Planner, Codex-host/human Developer/Reviewer/Security, isolated Tester and commit-verifying Coordinator. Optional local advice never approves a role. No autonomous patch execution, production operations, paid-provider routing or quota bypass.
 - 2026-12-17: the first real owner-approved cycle through the current seven-role contract completed (task `7d8f4d01f77237d7`, see COUNCIL-03): independent correctness and security reviewers, isolated tester failed-then-passed, Guardian dependency, migration, privacy and fast-forward gates, and a commit carrying the owner's authorization reference with reserved token budgets. Awaiting owner acceptance.
-- Next: Seven-role extension f649da6 and actual v3 DOC-07 backend/UI/field and DOC-06 filter cycles are complete. Continue subsequent approved local tasks using current-source independent reviews, tests and Guardian checks. Preserve legacy receipts/budgets; no rebuild, paid fallback, automatic patch/Git/production execution or deployment approval.
+- Owner acceptance 2026-12-17 ("you check and accept", after Claude re-checked the stored Council task: COMPLETE, 2 attempts with RECOVERY_OBSERVED, every role PASS with separate reviewer and security actors, Guardian gates PASS, authorization reference recorded, commit on master): accepts the seven-role planning, coding, independent correctness and security review, isolated testing and Guardian flow as used in the real cycle `7d8f4d01f77237d7` (committed at `87283fe5`, on master). It does not accept autonomous patching, production operations or paid providers.
+- Next: none for this row beyond continued owner-approved cycles.
 
 ### COUNCIL-03 — Experimental self-improvement engine
 
@@ -3350,27 +3351,29 @@ For unchanged rows the dated code/test scope is retained from the completed audi
 
 ### COUNCIL-04 — Persistent tasks, conflicts and usage-limit recovery
 
-**PARTIALLY_IMPLEMENTED** · AI Council and developer intelligence · P2.
+**COMPLETE_VERIFIED** · AI Council and developer intelligence · P2.
 
 - Source: [persistent Council task state](../scripts/development_council.py).
 - APIs/UI/models: transactional task revisions, duplicate objectives, current-source role receipts, two-attempt limits, interrupted-worker leases and resumable host-commit verification.
 - Tests: [Council contracts](../tests/test_development_council.py), including restart and stale-source failures.
-- Acceptance: disposable interruption/race/legacy-history contracts and five actual task/commit reloads PASS; context reuse verified without provider calls. Host usage limits remain blocked handoffs, not quota bypass or simulated success.
+- Acceptance: ACCEPTED by the owner 2026-12-17 (the owner-acceptance line below). disposable interruption/race/legacy-history contracts and five actual task/commit reloads PASS; context reuse verified without provider calls. Host usage limits remain blocked handoffs, not quota bypass or simulated success.
 - Limitations/dependencies: SQLite/HTML holds only safe operational metadata; PROJECT_STATUS remains the single tracker. No scheduler launching endless task loops; no cloud context export or replacement Codex authentication.
 - 2026-12-17: the real owner-approved cycle (task `7d8f4d01f77237d7`, see COUNCIL-03) used the persistent recovery path: the isolated tester's first attempt FAILED on the unfixed source (29 tests, 0 skips), the task kept its state and role receipts, the second and last allowed attempt PASSED on the fixed source, `evaluate` recorded RECOVERY_OBSERVED, and `complete` re-verified the exact host commit before COMPLETE. Not exercised for real: a worker killed mid-run or a host usage limit (both covered only by the disposable contracts). Awaiting owner acceptance.
-- Next: Retained structured decisions, idempotence, bounded overflow and current-source independence are complete at 97ed191 with actual seven-role acceptance. Finish the explicitly requested consolidation and release checks before selecting another safe task. Keep usage/cost uncertainty and operational approvals visible; no automatic production authority.
+- Owner acceptance 2026-12-17 ("you check and accept", after Claude re-checked the stored Council task: COMPLETE, 2 attempts with RECOVERY_OBSERVED, every role PASS with separate reviewer and security actors, Guardian gates PASS, authorization reference recorded, commit on master): accepts the persistent task state and the two-attempt recovery as used in that real cycle (failed, fixed, passed, RECOVERY_OBSERVED, exact commit re-verified). A worker killed mid-run and a host usage limit remain covered only by the disposable contracts.
+- Next: none for this row beyond continued owner-approved cycles.
 
 ### COUNCIL-05 — AI development budget and human Git approval
 
-**PARTIALLY_IMPLEMENTED** · AI Council and developer intelligence · P2.
+**COMPLETE_VERIFIED** · AI Council and developer intelligence · P2.
 
 - Source: [Council policy and evidence](../scripts/development_council.py), [existing release boundary](../scripts/release_gate.py).
 - APIs/UI/models: bounded contexts/reservations/output/iterations, shared execution deadline, explicit host reviews and authorization reference for exact immutable commit verification. No Council Git writes.
 - Tests: [Council budget/scope/approval contracts](../tests/test_development_council.py).
-- Acceptance: synthetic budget/failure/approval contracts and five authorized scoped source/commit cycles PASS. New-task reservations cap at 8192 tokens/two advisory attempts; existing task limits retained, interrupted reservations never refunded. Legacy BLOCKED and later ADVISORY_ONLY remain distinct and neither approves roles; paid Council providers remain unapproved/unimplemented.
+- Acceptance: ACCEPTED by the owner 2026-12-17 (the owner-acceptance line below). synthetic budget/failure/approval contracts and five authorized scoped source/commit cycles PASS. New-task reservations cap at 8192 tokens/two advisory attempts; existing task limits retained, interrupted reservations never refunded. Legacy BLOCKED and later ADVISORY_ONLY remain distinct and neither approves roles; paid Council providers remain unapproved/unimplemented.
 - Limitations/dependencies: host attestations are explicit operator/Codex evidence, not cryptographic proof of account quota. Token values are conservative reservations; no invented measured usage. Previous deployment/recovery approvals never authorize Council production changes.
 - 2026-12-17: the first real owner-approved cycle through the current seven-role contract completed (task `7d8f4d01f77237d7`, see COUNCIL-03): independent correctness and security reviewers, isolated tester failed-then-passed, Guardian dependency, migration, privacy and fast-forward gates, and a commit carrying the owner's authorization reference with reserved token budgets. Awaiting owner acceptance.
-- Next: Keep source verification, development commit authorization and production approval separate; no automatic fallback/spending/deployment.
+- Owner acceptance 2026-12-17 ("you check and accept", after Claude re-checked the stored Council task: COMPLETE, 2 attempts with RECOVERY_OBSERVED, every role PASS with separate reviewer and security actors, Guardian gates PASS, authorization reference recorded, commit on master): accepts the reserved token budgets, the two-attempt limit and the owner authorization reference (`owner-2026-12-17-approve-council-cycle`) on the exact commit, as used in that real cycle. Paid Council providers stay unapproved; no automatic spending, fallback or deployment.
+- Next: none for this row beyond continued owner-approved cycles.
 
 ### RUNTIME-01 — Native launcher, tray, worker and scheduler
 
