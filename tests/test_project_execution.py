@@ -88,6 +88,8 @@ class ProjectExecutionTests(TestCase):
 
     def test_extension_acceptance_requires_evidence_and_survives_regeneration(self):
         root = self.fixture()
+        self.unaccepted(root, 'CAREER2-001', 'CAREER2-002', *(f'TRAVEL2-00{n}' for n in range(1, 6)),
+                        'INVEST2-001', 'INVEST2-002', *(f'WEALTH2-00{n}' for n in range(1, 5)))  # the owner accepted all 13 on 2026-12-17
         path = root / 'docs/PROJECT_STATUS.md'
         original = path.read_text(encoding='utf-8')
         old = '| CAREER2-001 | UNACCEPTED | No full-story acceptance recorded. |'
