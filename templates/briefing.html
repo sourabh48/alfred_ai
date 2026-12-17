@@ -3,7 +3,6 @@
 
 {% block content %}
 <section class="alfred-hero cc-enter" aria-labelledby="briefingTitle">
-    <p class="cc-crumb mb-1"><a href="/">Command Centre</a> <span aria-hidden="true">›</span> Briefing</p>
     <h1 class="alfred-hero-title" id="briefingTitle">Today's briefing</h1>
     <p class="alfred-hero-copy">{{ today|date:"l, j F Y" }}. Every line is copied from ALFRED's own records and links to its page; no model writes it.</p>
     <div class="d-flex gap-2 flex-wrap mt-3"><button type="button" class="btn btn-outline-primary" id="homeBriefingRead" hidden>Read my briefing</button></div>

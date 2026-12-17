@@ -8598,6 +8598,64 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         running = self.browser.execute_script("return document.getAnimations().filter(a=>a.effect?.target?.closest?.('#alfredMainScroll')).length")
         self.assertEqual(running, 0)
 
+    def test_bell_drawer_customise_layout_and_module_breadcrumb_pass_axe(self):
+        """ALFRED 2.0 global parts (owner brief 2026-12-17): the bell opens a drawer of what needs the owner and Escape
+        returns focus to it; Customise shows, hides and reorders Command Centre cards, remembered on this PC, and resets;
+        a module page names its module in a breadcrumb. Both themes pass axe and the contrast audit."""
+        from selenium.webdriver.common.keys import Keys
+        self.login()
+        bell = self.browser.find_element(self.By.ID, 'notifyBell')
+        self.wait.until(lambda _: 'need' in bell.get_attribute('aria-label'))  # the count arrives after the page opens
+        bell.click()
+        self.wait.until(lambda _: self.browser.find_element(self.By.ID, 'notifyBody').get_attribute('aria-busy') == 'false')
+        self.assertIn('NEEDS YOUR ATTENTION', self.text('notifyBody'))  # a group label, shown in capitals
+        self.assertEqual(bell.get_attribute('aria-expanded'), 'true')
+        self.browser.execute_script((Path(__file__).resolve().parents[1]/'artifacts/tools/package/axe.min.js').read_text(encoding='utf-8'))
+        for theme in ('light', 'dark'):
+            self.browser.execute_script('document.documentElement.dataset.theme=arguments[0]', theme)
+            axe = self.browser.execute_async_script(
+                "const done=arguments[0];axe.run({include:[['.alfred-navbar'],['#notifyDrawer']]},{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa']}}).then(r=>done(r.violations));")
+            self.assertEqual(axe, [], theme)
+            self.assertEqual(self.browser.execute_script(CONTRAST_AUDIT, ['notifyDrawer'])['failures'], [], theme)
+        self.browser.switch_to.active_element.send_keys(Keys.ESCAPE)
+        self.wait.until(lambda _: not self.browser.find_element(self.By.ID, 'notifyDrawer').is_displayed())
+        self.assertEqual(self.browser.switch_to.active_element.get_attribute('id'), 'notifyBell')
+        # Customise: move the assistant up, hide Mail, reload, and reset.
+        self.browser.find_element(self.By.ID, 'homeCustomise').click()
+        self.wait.until(lambda _: self.browser.find_element(self.By.ID, 'homeLayoutDialog').is_displayed())
+        self.browser.find_element(self.By.CSS_SELECTOR, '[aria-label="Move ALFRED Assistant up"]').click()
+        self.assertEqual(self.browser.switch_to.active_element.get_attribute('aria-label'), 'Move ALFRED Assistant up')
+        self.browser.find_element(self.By.ID, 'layout-homeMail').send_keys(Keys.SPACE)
+        self.wait.until(lambda _: 'Mail hidden.' in self.browser.find_element(self.By.ID, 'homeLayoutStatus').get_attribute('textContent'))
+        for theme in ('light', 'dark'):
+            self.browser.execute_script('document.documentElement.dataset.theme=arguments[0]', theme)
+            axe = self.browser.execute_async_script(
+                "const done=arguments[0];axe.run({include:[['#homeLayoutDialog']]},{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa']}}).then(r=>done(r.violations));")
+            self.assertEqual(axe, [], theme)
+        self.browser.switch_to.active_element.send_keys(Keys.ESCAPE)
+        order = "return [...document.querySelectorAll('.cc-grid > [id]')].filter(e=>!e.hidden).map(e=>e.id).slice(0,3)"
+        self.browser.refresh()
+        self.wait.until(lambda _: self.browser.find_elements(self.By.ID, 'homeGreeting'))
+        self.assertEqual(self.browser.execute_script(order), ['homeFocus', 'homeAssistant', 'homeAttention'])
+        self.assertFalse(self.browser.find_element(self.By.ID, 'homeMail').is_displayed())
+        self.browser.find_element(self.By.ID, 'homeCustomise').click()
+        self.browser.find_element(self.By.ID, 'homeLayoutReset').click()
+        self.assertEqual(self.browser.execute_script(order), ['homeFocus', 'homeAttention', 'homeAssistant'])
+        self.assertIsNone(self.browser.execute_script("return localStorage.getItem('alfred.cc.layout')"))
+        # A module page: the breadcrumb names the group and the page.
+        self.browser.get(self.live_server_url + '/loans/')
+        crumb = self.browser.find_element(self.By.CSS_SELECTOR, 'nav.module-bar')
+        self.assertEqual(crumb.accessible_name, 'Breadcrumb')
+        self.assertIn('Money', crumb.text)
+        self.assertEqual(crumb.find_element(self.By.CSS_SELECTOR, '[aria-current="page"]').text, 'Loans and cards')
+        self.browser.execute_script((Path(__file__).resolve().parents[1]/'artifacts/tools/package/axe.min.js').read_text(encoding='utf-8'))
+        for theme in ('light', 'dark'):
+            self.browser.execute_script('document.documentElement.dataset.theme=arguments[0]', theme)
+            axe = self.browser.execute_async_script(
+                "const done=arguments[0];axe.run({include:[['nav.module-bar'],['.alfred-hero']]},{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa']}}).then(r=>done(r.violations));")
+            self.assertEqual(axe, [], theme)
+            self.capture(f'module-loans-{theme}')
+
     def test_assist2_home_briefing_lists_todays_items_with_links_after_reminders_and_reads_aloud(self):
         """ASSIST2-003: the Command Centre shows the first briefing lines with their links and "View full brief"; the Briefing
         page lists every line linked to its page, carries the text read aloud, and passes axe and the contrast audit in

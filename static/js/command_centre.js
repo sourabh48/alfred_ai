@@ -105,4 +105,70 @@
             calendar.textContent = todays.length ? `${todays.length} Outlook event${todays.length > 1 ? "s" : ""} today.` : "No Outlook events today.";
         }).catch(error => { calendar.textContent = error.message; });
     }
+    // Customise (owner brief 2026-12-17): which cards show and in what order, saved on this PC only. The page's own order
+    // is the default; a card added later appears in its default place until moved.
+    const grid = document.querySelector(".cc-grid"), dialog = $("homeLayoutDialog"), list = $("homeLayoutList");
+    if (grid && dialog && list) {
+        const KEY = "alfred.cc.layout";
+        const cards = [...grid.children].filter(card => card.id);
+        const defaults = cards.map(card => card.id);
+        const label = card => card.dataset.layoutLabel || card.querySelector("h2")?.textContent.trim().replace(/:.*$/, "") || card.id;
+        let layout = {order: defaults, hidden: []};
+        try {
+            const saved = JSON.parse(localStorage.getItem(KEY) || "null");
+            if (saved && Array.isArray(saved.order) && Array.isArray(saved.hidden)) {
+                const known = saved.order.filter(id => defaults.includes(id));
+                defaults.forEach((id, index) => { if (!known.includes(id)) known.splice(Math.min(index, known.length), 0, id); });
+                layout = {order: known, hidden: saved.hidden.filter(id => defaults.includes(id))};
+            }
+        } catch (_) { /* The default layout stays. */ }
+        const apply = () => {
+            layout.order.forEach(id => grid.appendChild($(id)));
+            cards.forEach(card => { card.hidden = layout.hidden.includes(card.id); });
+        };
+        const save = () => { try { localStorage.setItem(KEY, JSON.stringify(layout)); } catch (_) { /* Applies until the page closes. */ } };
+        const announce = text => { $("homeLayoutStatus").textContent = text; };
+        const render = focusId => {
+            list.replaceChildren(...layout.order.map((id, index) => {
+                const card = $(id), name = label(card), item = document.createElement("li");
+                item.className = "cc-layout-item";
+                const box = document.createElement("input");
+                box.type = "checkbox"; box.className = "form-check-input"; box.id = `layout-${id}`; box.checked = !layout.hidden.includes(id);
+                box.addEventListener("change", () => {
+                    layout.hidden = box.checked ? layout.hidden.filter(h => h !== id) : [...layout.hidden, id];
+                    apply(); save(); announce(`${name} ${box.checked ? "shown" : "hidden"}.`);
+                });
+                const text = document.createElement("label");
+                text.htmlFor = box.id; text.textContent = name;
+                item.append(box, text);
+                [["up", -1, "arrow-up"], ["down", 1, "arrow-down"]].forEach(([word, step, icon]) => {
+                    const button = document.createElement("button");
+                    button.type = "button"; button.className = "cc-layout-move"; button.dataset.noIcon = "";
+                    button.setAttribute("aria-label", `Move ${name} ${word}`);
+                    button.innerHTML = `<i class="fa-solid fa-${icon}" aria-hidden="true"></i>`;
+                    button.disabled = index + step < 0 || index + step >= layout.order.length;
+                    button.addEventListener("click", () => {
+                        const order = [...layout.order];
+                        [order[index], order[index + step]] = [order[index + step], order[index]];
+                        layout.order = order; apply(); save(); render(`${id}:${word}`);
+                        announce(`${name} moved to position ${index + step + 1} of ${order.length}.`);
+                    });
+                    button.dataset.focusKey = `${id}:${word}`;
+                    item.append(button);
+                });
+                return item;
+            }));
+            if (focusId) {
+                const again = list.querySelector(`[data-focus-key="${focusId}"]`);
+                (again && !again.disabled ? again : list.querySelector(`[data-focus-key^="${focusId.split(":")[0]}:"]:not(:disabled)`))?.focus();
+            }
+        };
+        apply();
+        $("homeCustomise")?.addEventListener("click", () => { render(); dialog.showModal(); });
+        $("homeLayoutReset")?.addEventListener("click", () => {
+            layout = {order: defaults, hidden: []}; apply();
+            try { localStorage.removeItem(KEY); } catch (_) { /* Nothing saved. */ }
+            render(); announce("Default layout restored.");
+        });
+    }
 })();

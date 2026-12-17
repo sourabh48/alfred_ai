@@ -202,3 +202,54 @@ class HomePageTests(TestCase):
             response = self.home()
         self.assertEqual(response.context["reminders"][0]["id"], "reminder:unreadable")
         self.assertContains(response, "Your chat reminders could not be read")
+
+
+class ModulesAndNotificationsTests(TestCase):
+    """Every module page names its module in a breadcrumb; the bell lists only the signed-in person's own items."""
+
+    def setUp(self):
+        self.user = get_user_model().objects.create_user("synthetic-modules", password="synthetic-pass-123")
+        self.client.force_login(self.user)
+
+    def test_module_breadcrumb_names_group_and_page_and_the_command_centre_has_none(self):
+        from alfred_ai.context_processors import module_for
+        self.assertEqual(module_for("/loans/")["label"], "Loans and cards")
+        self.assertEqual(module_for("/settings/diagnostics/")["label"], "App health")  # the longer prefix wins over /settings/
+        self.assertIsNone(module_for("/"))
+        page = self.client.get("/loans/")
+        self.assertContains(page, 'class="module-bar" aria-label="Breadcrumb" data-module="loans"')
+        self.assertContains(page, '<li aria-current="page">Loans and cards</li>', html=False)
+        self.assertContains(page, 'data-module="loans"', count=2)  # body and breadcrumb
+        self.assertNotContains(self.client.get("/"), 'class="module-bar"')
+
+    def test_notifications_list_attention_and_due_items_with_a_count_and_need_sign_in(self):
+        from datetime import timedelta
+        from apps.loans.models import Loan
+        due = timezone.localdate() + timedelta(days=1)
+        other = get_user_model().objects.create_user("synthetic-other", password="synthetic-pass-123")
+        with patch("apps.ml_engine.services.task_bots.bills_due", return_value=[
+                {"id": f"loan:1:{due.isoformat()}", "title": "EMI to Synthetic Bank", "detail": "Estimated", "url": "/loans/"}]):
+            response = self.client.get("/api/notifications/")
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Due soon")
+        self.assertContains(response, "EMI to Synthetic Bank")
+        self.assertContains(response, "Tomorrow")
+        self.assertEqual(int(response["X-Alfred-Count"]), len(response.context["attention"]) + 1)
+        self.client.logout()
+        self.assertEqual(self.client.get("/api/notifications/").status_code, 302)
+        self.client.force_login(other)
+        self.assertNotContains(self.client.get("/api/notifications/"), "EMI to Synthetic Bank")
+        self.assertFalse(Loan.objects.exists())  # reading writes nothing
+
+    def test_across_your_life_counts_own_records_only_and_shows_the_next_trip(self):
+        from datetime import timedelta
+        from apps.mobility.models import TravelPlan
+        other = get_user_model().objects.create_user("synthetic-traveller", password="synthetic-pass-123")
+        start = timezone.localdate() + timedelta(days=9)
+        TravelPlan.objects.create(user=self.user, title="Synthetic coast trip", destination="Synthetic Coast", start_date=start)
+        TravelPlan.objects.create(user=self.user, title="Old trip", destination="Gone", start_date=start, status="cancelled")
+        TravelPlan.objects.create(user=other, title="Not mine", destination="Elsewhere", start_date=timezone.localdate())
+        life = {row["key"]: row for row in self.client.get("/").context["life"]}
+        self.assertEqual((life["travel"]["value"], life["travel"]["note"]), ("Synthetic Coast", f"Starts {start:%d %b}"))
+        self.assertEqual(life["investments"]["value"], "None added")
+        self.assertEqual(life["system"]["value"], "0 of 5 jobs on time")  # nothing has run on this PC in a test

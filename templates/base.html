@@ -14,7 +14,7 @@
     <link rel="stylesheet" href="/static/css/style.css?v=2.9.8">
     <link rel="stylesheet" href="/static/css/workspace.css?v=32">
     <link rel="stylesheet" href="/static/css/shell.css?v=9">
-    <link rel="stylesheet" href="/static/css/alfred2.css?v=4">
+    <link rel="stylesheet" href="/static/css/alfred2.css?v=11">
     {% block extra_css %}{% endblock %}
     <meta name="color-scheme" content="light dark">
     <script>
@@ -31,7 +31,7 @@
 </head>
 
 <body
-    class="alfred-body {% block body_class %}{% endblock %}"
+    class="alfred-body {% block body_class %}{% endblock %}"{% if alfred_module %} data-module="{{ alfred_module.key }}"{% endif %}
     data-authenticated="{% if request.user.is_authenticated %}true{% else %}false{% endif %}"
     data-superuser="{% if request.user.is_superuser %}true{% else %}false{% endif %}"
     data-home-url="{{ ui_config.brand.home_path }}"
@@ -59,6 +59,15 @@
             {% if user.is_authenticated and user.income_basis_needs_confirmation %}
             <div class="alert alert-warning" role="status" id="incomeBasisNotice">Your entered income is unverified and is not used until you confirm whether it is per month or per year. <a href="/settings/" class="alert-link">Confirm in Settings</a></div>
             {% endif %}
+            {% if alfred_module and request.user.is_authenticated %}
+            <nav class="module-bar" aria-label="Breadcrumb" data-module="{{ alfred_module.key }}">
+                <ol>
+                    <li><a href="/"><i class="fa-solid fa-house" aria-hidden="true"></i><span class="visually-hidden">Command Centre</span></a></li>
+                    <li><span class="module-chip"><i class="fa-solid fa-{{ alfred_module.icon }}" aria-hidden="true"></i></span>{{ alfred_module.group }}</li>
+                    <li aria-current="page">{{ alfred_module.label }}</li>
+                </ol>
+            </nav>
+            {% endif %}
             {% block content %}{% endblock %}
             <footer class="mt-4 pt-3 border-top small text-muted">
                 ALFRED · © 2026 Life on our Trails. All rights reserved.
@@ -72,8 +81,18 @@
 {{ ui_config|json_script:"alfred-ui-config" }}
 <script src="/static/js/app.js?v=3.3.8"></script>
 <script src="/static/js/icons.js?v=1"></script>
-<script src="/static/js/workspace.js?v=16"></script>
+<script src="/static/js/workspace.js?v=18"></script>
 {% if request.user.is_authenticated %}
+<aside id="notifyDrawer" class="notify-drawer" role="dialog" aria-modal="false" aria-labelledby="notifyTitle" tabindex="-1" hidden>
+    <header class="notify-head">
+        <h2 id="notifyTitle"><i class="fa-regular fa-bell" aria-hidden="true"></i>Notifications</h2>
+        <button type="button" class="notify-close" id="notifyClose" aria-label="Close notifications" data-no-icon><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+    </header>
+    <div class="notify-body" id="notifyBody" aria-live="polite" aria-busy="true">
+        <div class="cc-skeleton-group" aria-hidden="true"><span class="cc-skeleton"></span><span class="cc-skeleton cc-skeleton-short"></span><span class="cc-skeleton"></span></div>
+    </div>
+    <footer class="notify-foot"><a href="/briefing/">Today's briefing</a><a href="/automations/">Automations</a></footer>
+</aside>
 <div id="shellPalette" class="shell-palette" role="dialog" aria-modal="true" aria-label="Search ALFRED" hidden>
     <div class="shell-palette-box">
         <input type="text" role="combobox" aria-expanded="true" aria-controls="shellPaletteList" aria-autocomplete="list"

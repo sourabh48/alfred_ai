@@ -20,6 +20,7 @@
             <div class="cc-hero-actions">
                 <a class="btn btn-primary" href="/ai/insights/?scope=finance#intelligencePanel">Ask about my finances</a>
                 <button type="button" class="btn btn-outline-primary" id="homeBriefingRead" hidden>Read my briefing</button>
+                <button type="button" class="btn btn-outline-secondary" id="homeCustomise" aria-haspopup="dialog" aria-controls="homeLayoutDialog"><i class="fa-solid fa-sliders" aria-hidden="true"></i> Customise</button>
             </div>
             <p class="small mt-2 mb-0" id="homeBriefingStatus" role="status" aria-live="polite"></p>
             {{ briefing|json_script:"homeBriefingText" }}
@@ -89,12 +90,7 @@
     </header>
     {% if attention %}
     <ul class="cc-alerts home-attention-list">
-        {% for item in attention %}
-        <li class="cc-alert-{{ item.tone }}">
-            <span>{% if item.spent is not None %}You have spent <strong data-inr="{{ item.spent }}">₹{{ item.spent }}</strong> of <span data-inr="{{ item.limit }}">₹{{ item.limit }}</span>: {{ item.text }}.{% else %}{{ item.text }}{% endif %}</span>
-            <a class="btn btn-sm btn-outline-primary" href="{{ item.url }}">{{ item.action }}</a>
-        </li>
-        {% endfor %}
+        {% include "partials/attention_items.html" %}
     </ul>
     {% else %}
     <p class="cc-empty" id="homeAttentionClear"><i class="fa-regular fa-circle-check" aria-hidden="true"></i>Nothing needs you right now.</p>
@@ -219,8 +215,21 @@
     {% if automations.pending %}<a class="cc-cta" href="/automations/#taskBots">{{ automations.pending }} review{{ automations.pending|pluralize }} waiting<i class="fa-solid fa-chevron-right" aria-hidden="true"></i></a>{% endif %}
 </section>
 
+<section class="cc-card cc-enter" style="--i:10" id="homeLife" aria-labelledby="homeLifeTitle">
+    <header class="cc-card-head">
+        <h2 class="cc-card-title" id="homeLifeTitle"><i class="fa-solid fa-layer-group" aria-hidden="true"></i>Across your life</h2>
+    </header>
+    <ul class="cc-life">
+        {% for row in life %}
+        <li><a href="{{ row.url }}" data-life="{{ row.key }}"><span class="cc-life-icon" aria-hidden="true"><i class="fa-solid fa-{{ row.icon }}"></i></span>
+            <span class="cc-life-text"><small>{{ row.label }}</small><strong>{{ row.value }}</strong><small>{{ row.note }}</small></span>
+            <i class="fa-solid fa-chevron-right cc-life-go" aria-hidden="true"></i></a></li>
+        {% endfor %}
+    </ul>
+</section>
+
 {% if setup_done < setup_steps|length %}
-<section class="cc-card cc-enter home-setup" style="--i:10" aria-labelledby="homeSetupTitle">
+<section class="cc-card cc-enter home-setup" style="--i:10" id="homeSetup" aria-labelledby="homeSetupTitle">
     <header class="cc-card-head">
         <h2 class="cc-card-title" id="homeSetupTitle"><i class="fa-solid fa-list-check" aria-hidden="true"></i>Get started: {{ setup_done }} of {{ setup_steps|length }} done</h2>
     </header>
@@ -237,15 +246,31 @@
 </section>
 {% endif %}
 
-<a class="cc-card cc-link-card cc-enter" style="--i:11" href="/dashboard/">
+<a class="cc-card cc-link-card cc-enter" style="--i:11" id="homeMoneyLink" data-layout-label="Money overview link" href="/dashboard/">
     <span class="cc-link-icon" aria-hidden="true"><i class="fa-solid fa-chart-pie"></i></span>
     <span><strong>Money overview</strong><small>Financial health, money in and out, where it goes and recent transactions</small></span>
     <i class="fa-solid fa-chevron-right ms-auto" aria-hidden="true"></i>
 </a>
 </div>
+
+<dialog class="cc-layout" id="homeLayoutDialog" aria-labelledby="homeLayoutTitle">
+    <form method="dialog">
+        <header class="cc-layout-head">
+            <h2 id="homeLayoutTitle">Customise your Command Centre</h2>
+            <button class="notify-close" value="close" aria-label="Close" data-no-icon><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+        </header>
+        <p class="cc-card-note">Choose which cards show and in what order. Saved on this PC; nothing else changes.</p>
+        <ol class="cc-layout-list" id="homeLayoutList"></ol>
+        <p class="visually-hidden" id="homeLayoutStatus" role="status" aria-live="polite"></p>
+        <footer class="cc-layout-foot">
+            <button type="button" class="btn btn-outline-secondary btn-sm" id="homeLayoutReset">Reset to default</button>
+            <button class="btn btn-primary btn-sm" value="done">Done</button>
+        </footer>
+    </form>
+</dialog>
 {% endblock %}
 
 {% block extra_js %}
 <script src="/static/js/voice.js?v=3"></script>
-<script src="/static/js/command_centre.js?v=1"></script>
+<script src="/static/js/command_centre.js?v=2"></script>
 {% endblock %}

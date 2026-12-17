@@ -176,7 +176,37 @@ def _home_context(user):
     worth = base["net_worth"] if known("net_worth") and known("total_assets") and known("total_liabilities") else None
     return {"glance": glance, "net_worth": worth, "setup_steps": steps, "setup_done": sum(step["done"] for step in steps),
             "attention": attention, "briefing_lines": lines, "briefing": _briefing(user, glance, attention, lines),
-            "automations": _home_automations(user), "mail": _home_mail(user), **_home_plan(user), **_home_focus(user)}
+            "automations": (automations := _home_automations(user)), "life": _home_life(user, automations), "mail": _home_mail(user),
+            **_home_plan(user), **_home_focus(user)}
+
+
+def _home_life(user, automations):
+    """Across your life: one plain fact per module (counts and dates only; money stays with each module's own service)."""
+    from django.utils import timezone
+    from apps.career.models import CareerJobAnalysis
+    from apps.investments.models import Investment
+    from apps.mobility.models import BikeProfile, TravelPlan
+
+    holdings = Investment.objects.filter(user=user).count()
+    trip = (TravelPlan.objects.filter(user=user, start_date__gte=timezone.localdate()).exclude(status__in=("cancelled", "completed"))
+            .order_by("start_date").first())
+    vehicles = BikeProfile.objects.filter(user=user).count()
+    jobs = CareerJobAnalysis.objects.filter(user=user).count()
+    rows = automations["rows"]
+    fine = sum(row["state"] in ("active", "running") for row in rows)
+    return [
+        dict(key="investments", icon="arrow-trend-up", label="Investments", url="/investments/",
+             value=f"{holdings} holding{'s' if holdings != 1 else ''}" if holdings else "None added", note="Values and returns on the Investments page"),
+        dict(key="travel", icon="plane", label="Travel", url="/mobility/",
+             value=(trip.destination or trip.title) if trip else "No trip planned",
+             note=f"Starts {trip.start_date:%d %b}" if trip else "Plan one when you like"),
+        dict(key="vehicle", icon="motorcycle", label="Vehicles", url="/bike-service/",
+             value=f"{vehicles} vehicle{'s' if vehicles != 1 else ''}" if vehicles else "None added", note="Service, papers and fuel"),
+        dict(key="career", icon="briefcase", label="Career", url="/career/",
+             value=f"{jobs} job{'s' if jobs != 1 else ''} compared" if jobs else "No jobs compared", note="Your CV against job posts"),
+        dict(key="system", icon="heart-pulse", label="System health", url="/settings/diagnostics/",
+             value=f"{fine} of {len(rows)} jobs on time", note="Background jobs on this PC"),
+    ]
 
 
 def _home_focus(user):
@@ -668,6 +698,26 @@ def briefing_view(request):
     lines = build(request.user)
     return render(request, "briefing.html", {"briefing_lines": lines, "today": timezone.localdate(),
                                              "briefing": " ".join(f"{line['section']}: {line['text']}" for line in lines)})
+
+
+@login_required
+def notifications_view(request):
+    """The title bar's bell: what needs the owner, reviews waiting and what is due within two days, as an HTML fragment
+    the drawer shows. Read-only, like Home, from the same services."""
+    from datetime import timedelta
+    from django.utils import timezone
+    from apps.ml_engine.services import task_bots
+    from .services.data_sources import data_sources_snapshot
+
+    plan = _home_plan(request.user)
+    soon_until = timezone.localdate() + timedelta(days=2)
+    soon = [item for item in plan["reminders"] + plan["coming_up"] if item["day"] and item["day"] <= soon_until]
+    context = {"attention": _attention_items(request.user, data_sources_snapshot(request.user)["sources"]), "soon": soon,
+               "pending": len(task_bots.pending(request.user)), "today": plan["today"], "tomorrow": plan["tomorrow"]}
+    context["count"] = len(context["attention"]) + len(soon) + (1 if context["pending"] else 0)
+    response = render(request, "partials/notifications.html", context)
+    response["X-Alfred-Count"] = str(context["count"])
+    return response
 
 
 @login_required

@@ -2,8 +2,46 @@ from __future__ import annotations
 
 from alfred_ai.services.ui_config import load_ui_config
 
+# ALFRED 2.0 modules (owner reference sheet 2026-12-17): path prefix -> (module key, group, page label, Font Awesome icon).
+# Longest prefix wins; the Command Centre ("/") shows no breadcrumb because it is the top.
+MODULES = (
+    ("/ai/insights/", "assistant", "Assistant", "Ask ALFRED", "wand-magic-sparkles"),
+    ("/data-sources/", "finance", "Money", "Add your data", "cloud-arrow-up"),
+    ("/dashboard/", "finance", "Money", "Money overview", "chart-pie"),
+    ("/expenses/", "finance", "Money", "Spending and accounts", "receipt"),
+    ("/budgets/", "goals", "Money", "Budgets and goals", "bullseye"),
+    ("/loans/", "loans", "Money", "Loans and cards", "hand-holding-dollar"),
+    ("/investments/", "investments", "Money", "Investments", "arrow-trend-up"),
+    ("/recommendations/", "wealth", "Money", "Recommendations", "lightbulb"),
+    ("/tax-optimizer/", "tax", "Money", "Taxes", "file-invoice"),
+    ("/risk/", "wealth", "Money", "Risk radar", "shield-halved"),
+    ("/reports/", "finance", "Money", "Reports", "chart-line"),
+    ("/mobility/", "travel", "Life", "Travel", "plane"),
+    ("/bike-service/", "vehicle", "Life", "Vehicles", "motorcycle"),
+    ("/career/", "career", "Life", "Career", "briefcase"),
+    ("/family/", "family", "Life", "Family", "people-roof"),
+    ("/behavioral/", "family", "Life", "Mood and habits", "face-smile"),
+    ("/relationship/", "family", "Life", "Relationship", "heart"),
+    ("/documents/", "documents", "Files", "Documents", "folder-open"),
+    ("/briefing/", "assistant", "Today", "Briefing", "newspaper"),
+    ("/automations/", "system", "System", "Automations", "bolt"),
+    ("/settings/diagnostics/", "system", "System", "App health", "heart-pulse"),
+    ("/settings/", "system", "System", "Settings", "gear"),
+    ("/project-details/", "system", "System", "Project details", "diagram-project"),
+    ("/design-system/", "system", "System", "Design system", "swatchbook"),
+)
 
-def global_ui_config(_request):
+
+def module_for(path: str):
+    found = max((row for row in MODULES if path.startswith(row[0])), key=lambda row: len(row[0]), default=None)
+    if not found:
+        return None
+    prefix, key, group, label, icon = found
+    return {"key": key, "group": group, "label": label, "icon": icon, "url": prefix}
+
+
+def global_ui_config(request):
     return {
         "ui_config": load_ui_config(),
+        "alfred_module": module_for(getattr(request, "path", "") or ""),
     }

@@ -117,7 +117,7 @@ def inspect_bundle(bundle):
     for name in ("career/list.html", "mobility/dashboard.html",
                  "mobility/planner.html", "mobility/preferences.html", "ai_insights.html", "settings/memory.html",
                  "base.html", "settings/account.html", "partials/navbar.html", "partials/sidebar.html", "partials/table_search.html",
-                 "dashboard.html", "money_overview.html", "briefing.html", "automations.html", "expenses/list.html", "loans/list.html", "investments/list.html"):
+                 "dashboard.html", "money_overview.html", "briefing.html", "automations.html", "partials/notifications.html", "partials/attention_items.html", "expenses/list.html", "loans/list.html", "investments/list.html"):
         if digest(bundle / "_internal/templates" / name) != digest(ROOT / "templates" / name):
             raise RuntimeError(f"Bundled template is stale: {name}")
     if digest(bundle / "_internal/static/alfred.ico") != digest(ROOT / "static/alfred.ico"):

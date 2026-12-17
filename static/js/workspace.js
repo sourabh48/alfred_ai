@@ -30,10 +30,10 @@ function chartTable(chart) {
 }
 function styleCharts(dark) {
     if (!window.Chart) return;
-    const ink = dark ? "#c9dfff" : "#53647c", grid = dark ? "#2b4462" : "#e8eef6";
+    const ink = dark ? "#b9bcd8" : "#4c5170", grid = dark ? "#262849" : "#e6e8f2";
     const css = getComputedStyle(document.documentElement);
     Object.assign(chartTheme, {series: [1,2,3,4,5,6,7,8].map(n=>css.getPropertyValue(`--series-${n}`).trim()),
-        other: css.getPropertyValue("--series-other").trim(), surface: dark ? "#182b44" : "#ffffff"});
+        other: css.getPropertyValue("--series-other").trim(), surface: dark ? "#13142a" : "#ffffff"});
     const d = Chart.defaults;
     Object.assign(d, { color: ink, borderColor: grid, maintainAspectRatio: false, locale: "en-IN" });
     const isMoney = chart => MONEY_CHARTS.has(chart.canvas.id);
@@ -43,7 +43,7 @@ function styleCharts(dark) {
     Object.assign(d.plugins.legend.labels, { usePointStyle: true, pointStyle: "circle", boxWidth: 8, boxHeight: 8, padding: 14,
         // A series with nothing recorded is left out of the legend rather than shown as an empty promise.
         filter: (item, data) => item.datasetIndex === undefined || (data.datasets[item.datasetIndex]?.data || []).some(v => Number(v)) });
-    Object.assign(d.plugins.tooltip, { backgroundColor: dark ? "#0b1626" : "#10253f", padding: 10, cornerRadius: 8, boxPadding: 4,
+    Object.assign(d.plugins.tooltip, { backgroundColor: dark ? "#0c0d1f" : "#16183a", padding: 10, cornerRadius: 10, boxPadding: 4,
         usePointStyle: true, titleFont: { weight: "600" } });
     d.plugins.tooltip.callbacks.label = ctx => {
         const name = ctx.dataset.label || ctx.label || "";
@@ -295,4 +295,57 @@ document.addEventListener("DOMContentLoaded", () => {
     });
     // The top-bar switch also saves a theme; keep the radios in step with it.
     document.getElementById("workspaceTheme")?.addEventListener("click", () => tick("appearanceTheme", root.dataset.theme));
+});
+
+// ALFRED 2.0 notifications (owner reference sheet 2026-12-17): the bell shows how many things need the owner; the drawer
+// lists them from /api/notifications/ (server-rendered, read-only). The count is re-read at most every five minutes, and when
+// the window comes back into view after that, so moving between pages does not recompute it each time.
+document.addEventListener("DOMContentLoaded", () => {
+    const bell = document.getElementById("notifyBell"), drawer = document.getElementById("notifyDrawer");
+    if (!bell || !drawer) return;
+    const body = document.getElementById("notifyBody"), badge = document.getElementById("notifyCount"), KEY = "alfred.notify", FRESH = 5 * 60 * 1000;
+    let loading = null;
+    function show(count) {
+        badge.hidden = !count;
+        badge.textContent = count > 9 ? "9+" : String(count);
+        bell.setAttribute("aria-label", count ? `Notifications, ${count} need${count === 1 ? "s" : ""} you` : "Notifications");
+    }
+    function load() {
+        loading ??= fetch("/api/notifications/", {credentials: "same-origin", headers: {"X-Requested-With": "fetch"}})
+            .then(response => { if (!response.ok) throw new Error(String(response.status)); return response.text().then(html => [html, Number(response.headers.get("X-Alfred-Count") || 0)]); })
+            .then(([html, count]) => {
+                try { sessionStorage.setItem(KEY, JSON.stringify({count, at: Date.now()})); } catch (_) { /* The badge still updates. */ }
+                show(count);
+                return html;
+            })
+            .finally(() => { loading = null; });
+        return loading;
+    }
+    function stale() {
+        try { const saved = JSON.parse(sessionStorage.getItem(KEY) || "null"); if (saved && Date.now() - saved.at < FRESH) { show(saved.count); return false; } } catch (_) { /* Read again. */ }
+        return true;
+    }
+    if (stale()) load().catch(() => {});
+    document.addEventListener("visibilitychange", () => { if (!document.hidden && drawer.hidden && stale()) load().catch(() => {}); });
+    function close(returnFocus) {
+        if (drawer.hidden) return;
+        drawer.classList.remove("is-open");
+        drawer.hidden = true;
+        bell.setAttribute("aria-expanded", "false");
+        if (returnFocus) bell.focus();
+    }
+    function open() {
+        drawer.hidden = false;
+        requestAnimationFrame(() => drawer.classList.add("is-open"));
+        bell.setAttribute("aria-expanded", "true");
+        drawer.focus();
+        body.setAttribute("aria-busy", "true");
+        load().then(html => { body.innerHTML = html; })
+            .catch(() => { body.innerHTML = '<p class="cc-empty notify-empty" role="alert">Notifications could not be read just now. Try again in a moment.</p>'; })
+            .finally(() => body.setAttribute("aria-busy", "false"));
+    }
+    bell.addEventListener("click", () => (drawer.hidden ? open() : close(true)));
+    document.getElementById("notifyClose")?.addEventListener("click", () => close(true));
+    drawer.addEventListener("keydown", event => { if (event.key === "Escape") { event.stopPropagation(); close(true); } });
+    document.addEventListener("pointerdown", event => { if (!drawer.hidden && !drawer.contains(event.target) && !bell.contains(event.target)) close(false); });
 });
