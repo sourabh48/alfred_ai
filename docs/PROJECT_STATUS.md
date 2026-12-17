@@ -3514,6 +3514,7 @@ For unchanged rows the dated code/test scope is retained from the completed audi
 
 **PARTIALLY_IMPLEMENTED** · Windows, deployment and release · P1.
 
+- 2026-12-17 (public GitHub API read): ruleset 27070437 "Protect master" is still active on the default branch with the deletion and non_fast_forward rules and no bypass actors; master reports protected. CI #333 (Browser Regression on `5f8b7448`) passed all four backend shards and all three Chrome shards; only the native job's extended verification step failed, and that step passes locally on `5f8b7448` and passed in #330 and #331 (its artifact report needs a GitHub sign-in to read). Required status checks stay unset by the owner's 2026-11-19 decision, so this row waits only for the owner's acceptance of that scope.
 - Owner decision 2026-11-19: keep direct pushes to master after local tests and the owner's OK; GitHub does not require status checks before a push (that would force every change through a pull request). The deletion and force-push ruleset stays. This item stays partial by that decision, not by missing work.
 - Source: [alfred_native.py](../alfred_native.py), [alfred_ai/durable_queue.py](../alfred_ai/durable_queue.py), [scripts/package_windows_release.py](../scripts/package_windows_release.py), [packaging/ALFRED.spec](../packaging/ALFRED.spec), [.github/workflows/browser-regression.yml](../.github/workflows/browser-regression.yml).
 - APIs/UI/models: /health/native/; local launcher/tray; operator CLI; Isolated data directory, SQLite queue, registry and native runtime metadata.
