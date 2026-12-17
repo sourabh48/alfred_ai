@@ -14,6 +14,7 @@ import os
 import subprocess
 import sys
 import threading
+import unicodedata
 import wave
 from pathlib import Path
 
@@ -37,6 +38,8 @@ VOICES = {"en": (VOICE, SPEAKER), "hi": ("hi_IN-rohan-medium.onnx", None), "bn":
           "ur": ("ur_PK-fasih-medium.onnx", None)}
 # Steers Whisper toward money words: without it, "1 lakh by March" came back as "1-Lac by much".
 SILENT_RMS = 0.001  # a silent or wrong microphone measured 0.0002-0.0009; the faintest real speech 0.0019 (2026-12-13)
+SCRIPT_BLOCK = {"bn": 0x0980, "pa": 0x0A00, "gu": 0x0A80, "te": 0x0C00, "kn": 0x0C80, "ml": 0x0D00}  # see _own_script
+FALLBACK = (0.0, 0.2, 0.4, 0.6)
 HINT = "Add a savings goal of 1 lakh by March 2027. Update Emergency fund saved to 25000."
 _lock = threading.Lock()
 _whisper = {}
@@ -126,8 +129,26 @@ def transcribe(data: bytes, language: str = "en") -> str:
             return ""  # a silent or wrong microphone: Whisper would only invent words
         features = processor(audio, sampling_rate=RATE, return_tensors="pt").input_features
         with torch.inference_mode():
-            tokens = model.generate(features, language=language, task="transcribe", **({"prompt_ids": hint} if language == "en" else {}))
-    return _not_the_hint(processor.batch_decode(tokens, skip_special_tokens=True)[0].strip())
+            if language == "en":
+                tokens = model.generate(features, language=language, task="transcribe", prompt_ids=hint)
+            else:  # whisper-small looped on a Kannada clip; retrying warmer when the text repeats itself ended that (2026-12-17)
+                tokens = model.generate(features, language=language, task="transcribe", do_sample=False, temperature=FALLBACK,
+                                        compression_ratio_threshold=1.8, logprob_threshold=-1.0)
+    return _own_script(_not_the_hint(processor.batch_decode(tokens, skip_special_tokens=True)[0].strip()), language)
+
+
+def _own_script(text: str, language: str) -> str:
+    """whisper-small writes Bengali, Gujarati, Telugu, Kannada, Malayalam and Punjabi speech in Devanagari (Hindi) letters
+    (2026-12-17: 0% match for those, right sounds). Their Unicode blocks follow Devanagari's layout, so each letter moves
+    to the same place in the language's own block; a place that block leaves empty keeps the Devanagari letter."""
+    base = SCRIPT_BLOCK.get(language)
+    if base is None:
+        return text
+    out = []
+    for c in text:
+        moved = chr(base + ord(c) - 0x0900) if 0x0900 <= ord(c) <= 0x097F and c not in "\u0964\u0965" else c
+        out.append(moved if unicodedata.name(moved, "") else c)
+    return "".join(out)
 
 
 def _not_the_hint(text: str) -> str:
