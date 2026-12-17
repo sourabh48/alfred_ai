@@ -6418,6 +6418,9 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.assertIn('Remote Backend Engineer', self.text('careerCompaniesBody'))
         self.assertIn('Remote · posted', self.text('careerCompaniesBody'))
         self.assertNotIn('Office Backend Engineer', self.text('careerCompaniesBody'))
+        search = self.browser.find_element(self.By.ID, 'careerCompanySearch'); search.clear(); search.send_keys('zzqx synthetic')
+        self.memory_click('#careerCompanySearchForm button[type=submit]')
+        self.wait.until(lambda _: self.browser.find_elements(self.By.CSS_SELECTOR, '#careerCompanySearchBody .empty-state'))  # audited below
         self.capture('career-company-registry')
         self.run_axe_light_dark('career-company-registry')
         for theme in ('light', 'dark'):

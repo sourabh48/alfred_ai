@@ -1,5 +1,14 @@
 # Development CI and integration pipeline
 
+## Career Ops company registry — 2026-12-18, COMMITTED_PUSHED → CI_PENDING (master `44c45273` → this push)
+
+`440ae627`: 12,746 Greenhouse, Lever and Ashby boards from the Career Ops employer registry (CC BY 4.0), company
+search and watch, EU Lever boards, Remote / last 7 days filters. Master moved to `44c45273` (UI redesign) meanwhile;
+merged without conflicts, the search results then use the redesign's badge and empty-state. No migrations. Local on the
+merged head: Career, browser-plan and data-source backend suites 332 OK; Career registry and Career tools Chrome tests OK
+with axe and contrast in both themes; all three Chrome shard plans build. Pushed with the owner's OK ("Push it"),
+fast-forward, while run #343 on `44c45273` was still in progress.
+
 ## Travel tracker — 2026-12-16 night, COMMITTED_PUSHED → CI_PENDING (master `a04ec85f` → `a0b7a836`)
 
 Docs only (PROJECT_STATUS, EXECUTION_STATE, CI_PIPELINE_STATE): TRAVEL-01/05/06/21/22 accepted, TRAVEL-16/17 kept pending.

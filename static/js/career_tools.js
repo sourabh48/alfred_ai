@@ -166,9 +166,9 @@
         post({ operation: "companies_search", query: $("careerCompanySearch").value }, event.submitter, r => {
             const found = r.companies;
             $("careerCompanySearchBody").innerHTML = found.length
-                ? `<ul class="small mb-2">${found.map(c => `<li>${e(c.name)} <span class="muted">(${e(c.board)})</span>
+                ? `<ul class="small mb-2">${found.map(c => `<li>${e(c.name)} <span class="badge text-bg-light">${e(c.board)}</span>
                     <button type="button" class="btn btn-link btn-sm p-0 ms-1" data-company-watch="${e(c.name)}" aria-label="Watch ${e(c.name)}">Watch</button></li>`).join("")}</ul>`
-                : `<p class="small mb-2">No known company matches "${e(r.query)}". Type its name below and ALFRED will look for its board.</p>`;
+                : `<p class="empty-state small p-3 mb-2 text-center">No known company matches "${e(r.query)}". Type its name below and ALFRED will look for its board.</p>`;
         });
     });
     $("careerGambitForm").addEventListener("submit", event => {
