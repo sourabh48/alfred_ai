@@ -163,14 +163,16 @@ def clean(answer, message, *, pending=None, alfred_said=""):
 
 
 def reading_model():
-    """The fine-tuned alfred-brain once it scored at least as well as the configured model on held-back examples, else that model."""
+    """The fine-tuned alfred-brain once it read more held-back examples right than the configured model without failing more
+    of them, else that model. 2026-12-17: a run that scored 10 vs 9 of 50 left the reader empty-handed on most real messages."""
     import json
     from pathlib import Path
     try:
         result = json.loads((Path(settings.ALFRED_MEMORY_DIR).parent / "brain-training" / "status.json").read_text(encoding="utf-8"))
         scores = result["scores"]
         if (result["state"] == "ready" and scores["current_model"] == settings.ALFRED_TRAVEL_READING_MODEL
-                and scores["held_back"] >= 20 and scores["new"] >= scores["current"]):
+                and scores["held_back"] >= 20 and scores["new"] > scores["current"]
+                and scores["new_failed"] <= scores["current_failed"]):  # older results without failure counts never switch
             # Ollama lists an untagged import as "name:latest", and the reader matches installed names exactly (2026-11-20).
             return result["model"] if ":" in result["model"] else result["model"] + ":latest"
     except (OSError, ValueError, KeyError, TypeError):

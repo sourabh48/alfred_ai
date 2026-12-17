@@ -222,14 +222,15 @@ def ask(url, model, messages, schema):
 
 
 def score(url, model, held_back):
-    """Share of held-back messages the model reads exactly right (every stated field, nothing extra)."""
-    right = 0
+    """Shares of held-back messages the model reads exactly right (every stated field, nothing extra) and fails to answer readably."""
+    right = failed = 0
     for item in held_back["items"]:
         try:
             right += _filled(ask(url, model, item["messages"], held_back["format"])) == _filled(item["expected"])
-        except Exception:  # a failed or unreadable answer counts as wrong
-            pass
-    return round(right / max(1, len(held_back["items"])), 4)
+        except Exception:  # a failed or unreadable answer counts as wrong, and the reader then has nothing at all
+            failed += 1
+    total = max(1, len(held_back["items"]))
+    return round(right / total, 4), round(failed / total, 4)
 
 
 def main(argv=None):
@@ -263,9 +264,10 @@ def main(argv=None):
         if args.held_back:
             held_back = json.loads(Path(args.held_back).read_text(encoding="utf-8"))
             write_status(args.status, state="scoring", examples=len(chats), loss=loss)
-            scores = {"current_model": held_back["current_model"], "held_back": len(held_back["items"]),
-                      "current": score(args.ollama_url, held_back["current_model"], held_back),
-                      "new": score(args.ollama_url, args.model, held_back)}
+            current, current_failed = score(args.ollama_url, held_back["current_model"], held_back)
+            new, new_failed = score(args.ollama_url, args.model, held_back)
+            scores = {"current_model": held_back["current_model"], "held_back": len(held_back["items"]), "current": current,
+                      "new": new, "current_failed": current_failed, "new_failed": new_failed}
         write_status(args.status, state="ready", examples=len(chats), loss=loss, model=args.model, scores=scores)
         return 0
     except Exception as exc:

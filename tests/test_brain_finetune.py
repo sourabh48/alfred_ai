@@ -117,7 +117,8 @@ class StartTests(TestCase):
             run.return_value.returncode, run.return_value.stderr = 0, ""
             self.assertEqual(brain_finetune.main(arguments), 0)
         result = json.loads(status.read_text())
-        self.assertEqual(result["scores"], {"current_model": "qwen3.5:9b", "held_back": 2, "current": 0.5, "new": 1.0})
+        self.assertEqual(result["scores"], {"current_model": "qwen3.5:9b", "held_back": 2, "current": 0.5, "new": 1.0,
+                                            "current_failed": 0.0, "new_failed": 0.0})
         self.assertFalse(held.exists())
 
 
@@ -131,13 +132,16 @@ class SwitchTests(TestCase):
     def outcome(self, **scores):
         (self.root / "artifacts" / "brain-training" / "status.json").write_text(json.dumps(
             {"state": "ready", "model": "alfred-brain",
-             "scores": {"current_model": "qwen3.5:9b", "held_back": 50, "current": 0.8, "new": 0.8, **scores}}))
+             "scores": {"current_model": "qwen3.5:9b", "held_back": 50, "current": 0.8, "new": 0.82, "current_failed": 0.0,
+                        "new_failed": 0.0, **scores}}))
         return understanding.reading_model()
 
-    def test_the_reader_switches_only_when_the_new_model_scores_at_least_as_well(self):
+    def test_the_reader_switches_only_when_the_new_model_scores_better_without_failing_more(self):
         self.assertEqual(understanding.reading_model(), "qwen3.5:9b")  # never trained
         self.assertEqual(self.outcome(), "alfred-brain:latest")  # the name Ollama lists for an untagged import
-        self.assertEqual(self.outcome(new=0.79), "qwen3.5:9b")
+        self.assertEqual(self.outcome(new=0.8), "qwen3.5:9b")  # a tie keeps the configured model
+        self.assertEqual(self.outcome(new_failed=0.3), "qwen3.5:9b")  # the 2026-12-17 run: more right, but often unreadable
+        self.assertEqual(self.outcome(new_failed=None), "qwen3.5:9b")  # results from before failures were counted
         self.assertEqual(self.outcome(held_back=5), "qwen3.5:9b")  # too few to tell
         self.assertEqual(self.outcome(current_model="qwen3.5:35b-a3b"), "qwen3.5:9b")  # compared with another model
 
