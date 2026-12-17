@@ -3822,8 +3822,7 @@
       "alfred_native.py",
       "alfred_ai/durable_queue.py",
       "scripts/package_windows_release.py",
-      "packaging/ALFRED.spec",
-      "artifacts/audit/ALFRED_MASTER_AUDIT_CONTINUATION.md"
+      "packaging/ALFRED.spec"
     ],
     "endpoints": "/health/native/; local launcher/tray; operator CLI",
     "models": "Isolated data directory, SQLite queue, registry and native runtime metadata",
@@ -3851,8 +3850,7 @@
       "alfred_native.py",
       "alfred_ai/durable_queue.py",
       "scripts/package_windows_release.py",
-      "packaging/ALFRED.spec",
-      "artifacts/audit/ALFRED_MASTER_AUDIT_CONTINUATION.md"
+      "packaging/ALFRED.spec"
     ],
     "endpoints": "/health/native/; local launcher/tray; operator CLI",
     "models": "Isolated data directory, SQLite queue, registry and native runtime metadata",

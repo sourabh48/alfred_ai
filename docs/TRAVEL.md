@@ -4,16 +4,9 @@ The Travel planner, its providers, data licensing, acceptance criteria and roadm
 
 ## Chat-first Travel Planner
 
-_Moved from `docs/TRAVEL_PLANNER.md` on 2026-12-03._
 
-M16 development update: bounded provider-request retention, source/native cleanup
-and category-specific refresh/date invalidation are implemented in the isolated
-worktree. Current validation is in [Project Status](PROJECT_STATUS.md); a new full
-integrated/package acceptance remains pending. See [retention policy](TRAVEL.md#travel-provider-policy-and-architecture)
-and [selective refresh](TRAVEL.md#travel-provider-policy-and-architecture).
-The dated deployed M15 scope below is unchanged.
-
-**Current integrated scope — 2026-10-15:** Structured Travel conversation/preferences, saved plans, source freshness, estimates, day edits and map geometry are in deployed M15 source. General LLM trip reasoning, broad candidate/show-more pools, true alternate/scenic routes, verified bike legality and road-network detours remain partial. Photos are not video/social publication. Hotels/flights are disabled without approved provider access; rail/bus/permit links are not live inventory. T09/M16 development progress is recorded above; it has not been deployed. [Feature matrix](PROJECT_STATUS.md), [provider register](INTEGRATIONS.md#alfred-external-integration-register).
+What is accepted is tracked in [Project Status](PROJECT_STATUS.md). Providers and their keys are listed in the
+[integration register](INTEGRATIONS.md#alfred-external-integration-register).
 
 Alfred now starts travel planning from dates, a budget, duration or a craving.
 Open **Travel Planner** and try:
@@ -43,8 +36,8 @@ the destination, dates and itinerary are established.
 - Background research with database progress, bounded source requests, cached
   public findings, duplicate-worker leases and restart recovery.
 - Recheck Trip and automatic stale-evidence refresh when reopening a saved trip
-  within 15 days of departure. Rechecks preserve itinerary edits. In M16 development,
-  narrow follow-ups reuse unrelated caches; date edits invalidate dated offers and
+  within 15 days of departure. Rechecks preserve itinerary edits. Narrow
+  follow-ups reuse unrelated caches; date edits invalidate dated offers and
   forecasts before rebuilding, without erasing independent route/place evidence.
 - Settings → Travel Preferences: edit/accept/remove preferences, choose Mostly
   New/Balanced/Mostly Familiar, turn learning on/off, reset learned signals.
@@ -85,7 +78,7 @@ require selection. Unknown origin distances remain unknown.
 The research panels show weather, stays, transport, permit/source leads, places,
 estimated cost formulas and provider freshness. One Google Maps Platform key
 covers place names, places, hotels, destinations, routes and weather; live flight
-prices come from Amadeus Travel Builder, or Skyscanner if a partner key is ever granted (a Google Flights link when neither is set). See [provider configuration and limits](TRAVEL.md#travel-provider-policy-and-architecture). Their
+prices come from Amadeus Travel Builder, or Skyscanner if a partner key is ever granted (a Google Flights link when neither is set). See [provider configuration and limits](#travel-provider-policy-and-architecture). Their
 implementation and fixture tests do not establish live-account acceptance.
 Missing credentials leave the affected category unavailable and retain the plan.
 
@@ -114,9 +107,9 @@ occupancy is included for stay/flight searches. Free-form conversations are not 
 ### Government sources and access
 
 Which Indian government and other travel sources ALFRED can use, and how an individual gets access, is in
-[research](TRAVEL.md#travel-intelligence-research-government-apis-access-and-repository-audit), the [access matrix](TRAVEL.md#travel-api-access-matrix),
-[licensing](TRAVEL.md#travel-data-licensing), the [roadmap](TRAVEL.md#travel-implementation-roadmap-p0p7) and the
-[acceptance criteria](TRAVEL.md#travel-intelligence-acceptance-criteria) (2026-11-25).
+[research](#travel-intelligence-research-government-apis-access-and-repository-audit), the [access matrix](#travel-api-access-matrix),
+[licensing](#travel-data-licensing), the [roadmap](#travel-implementation-roadmap-p0p7) and the
+[acceptance criteria](#travel-intelligence-acceptance-criteria) (2026-11-25).
 
 ### Run and configuration
 
@@ -175,7 +168,6 @@ python scripts/verify_travel_runtime.py --executable dist/ALFRED/ALFRED.exe --re
 
 ## Travel provider policy and architecture
 
-_Moved from `docs/TRAVEL_PROVIDERS.md` on 2026-12-03._
 
 ### Offline country maps
 
@@ -284,7 +276,6 @@ redBus). `www.apsrtconline.in` is left out because it redirected to plain HTTP.
 `online.keralartc.com` refused the connection. Add a site only after the same
 review.
 
-**Provider status — 2026-10-15:** Code/fixture success is separate from configured and real-live-tested. No new provider credentials/calls were used in this audit. Provider pricing is in the [current register](INTEGRATIONS.md#alfred-external-integration-register); contract-specific limits remain unverified. Keep old dated limits below as historical guidance. Never treat wiki/POIs/link-outs as booking or road-legality evidence.
 
 Policy review: 29 September 2026. ALFRED remains a local/LAN application. The
 planner sends public place/date/route search parameters, not conversations,
@@ -341,16 +332,11 @@ keys in `config/local.env` are ignored and can be deleted. One Open-Meteo use re
 same-dates climate for trips past Google's ten days (`weather.py::OpenMeteoClimate`). Its free tier is for
 non-commercial use only and the data is CC BY 4.0, which fits a personal app; a paid plan is needed if ALFRED is ever sold.
 
-#### Skyscanner, once the key is approved
+#### Skyscanner live fares (not available)
 
-1. Apply at the [Skyscanner Travel API](https://www.partners.skyscanner.net/product/travel-api) partner page.
-2. When approved, paste the key in Settings > Online services > Skyscanner. Nothing else changes: the
-   planner starts showing live fares on the next trip check.
-3. ALFRED sends only airport codes, dates, traveller count and cabin (`POST .../flights/live/search/create`,
-   then up to two `poll` calls), with the key in the `x-api-key` header. It shows the ten cheapest
-   itineraries in INR with the agent's own link. Prices are quotes to recheck; nothing is booked.
-4. The adapter (`providers/transport.py::SkyscannerFlights`) follows Skyscanner's v3 documentation and is
-   tested against fixtures; it is UNVERIFIED against a live key until the first real search.
+Skyscanner's Travel API is only for established businesses with large traffic, so ALFRED cannot get a key
+(checked 2026-11-26). Skyscanner stays a website link. The adapter (`providers/transport.py::SkyscannerFlights`)
+and the Settings > Online services > Skyscanner field remain, and are used only if a key is ever pasted there.
 
 #### Amadeus Travel Builder (free beta, added 2026-11-19)
 
@@ -455,9 +441,8 @@ agreement, schema, limits and credentials. Do not substitute unofficial scraping
 
 ## Travel intelligence acceptance criteria
 
-_Moved from `docs/TRAVEL_ACCEPTANCE_CRITERIA.md` on 2026-12-03._
 
-Criteria for the [roadmap](TRAVEL.md#travel-implementation-roadmap-p0p7) tasks. Passing them makes a task **locally accepted**,
+Criteria for the [roadmap](#travel-implementation-roadmap-p0p7) tasks. Passing them makes a task **locally accepted**,
 not owner accepted and not a promoted requirement. Every test uses synthetic fixtures; no test touches the owner's
 runtime at `F:\ALFRED` or a live key.
 
@@ -472,7 +457,7 @@ runtime at `F:\ALFRED` or a live key.
    documents, vehicle numbers or bookings.
 5. **Budgets:** every network call goes through the existing provider lease, backoff and minute/hour/day/month caps.
    A forced refresh is still budgeted.
-6. **Licence:** attribution is shown as listed in [TRAVEL_DATA_LICENSING.md](TRAVEL.md#travel-data-licensing). Data with an
+6. **Licence:** attribution is shown as listed in [Travel data licensing](#travel-data-licensing). Data with an
    unknown licence is not bundled in the installer.
 7. **Security:** untrusted XML and JSON are size-bounded and parsed without entity expansion. Links pass
    `normalized_link`. Every new view is owner-scoped and CSRF-protected.
@@ -503,7 +488,6 @@ Only then may the related PROJECT_STATUS row move, and only for the scope checke
 
 ## Travel data licensing
 
-_Moved from `docs/TRAVEL_DATA_LICENSING.md` on 2026-12-03._
 
 Checked 2026-11-25. This is not legal advice. Where an official page could not be read, the row says so, and that
 licence must be read by a person before the data is used.
@@ -514,7 +498,7 @@ licence must be read by a person before the data is used.
 | Protomaps builds | "ODbL Produced Work (OpenStreetMap attribution required)" | "© OpenStreetMap contributors, Protomaps" | Copy the tileset; hotlinking discouraged | Through ODbL terms | As OSM | Used; attribution present |
 | OSM tile server | OSMF tile usage policy | As OSM | **Offline and "download country" prohibited** | No | n/a | Not used, correctly |
 | dr5hn world dataset | ODbL-1.0 (`static/vendor/world/LICENSE`) | As listed in that LICENSE | Bundled | ODbL | n/a | Bundled |
-| Google Maps Platform (tiles, Places, Routes, Weather, Air Quality) | Google Maps Platform terms | "Powered by Google" / Google logo | Restricted. Coordinates up to 30 days; other content as the code TTLs set (1 hour for routes, 1 day for places) | No | Not allowed (Google terms; not re-read here) | Complies per TRAVEL_PROVIDERS |
+| Google Maps Platform (tiles, Places, Routes, Weather, Air Quality) | Google Maps Platform terms | "Powered by Google" / Google logo | Restricted. Coordinates up to 30 days; other content as the code TTLs set (1 hour for routes, 1 day for places) | No | Not allowed (Google terms; not re-read here) | Complies per the provider policy above |
 | Government Open Data License – India (data.gov.in, AIKOSH) | GODL-India, gazetted 13 Feb 2017 | Licensor's attribution string | Allowed | Allowed, commercial and non-commercial (secondary summaries) | Not stated | Unused. **Read the official page by hand (403 to automated reads)** |
 | IMD API | Not stated publicly; AWS data has a no-commercial-use rule | IMD as source (assumed; confirm in the grant) | Ask in the request | Assume no | Assume no | Unused |
 | NDMA SACHET CAP | Not stated | "Source: NDMA SACHET" plus the issuing agency in each CAP alert | Short cache until the alert's `expires` | Link to the alert, no bulk republishing | Not stated; keep out of training | Unused |
@@ -545,9 +529,8 @@ licence must be read by a person before the data is used.
 
 ## Travel API access matrix
 
-_Moved from `docs/TRAVEL_API_ACCESS_MATRIX.md` on 2026-12-03._
 
-Checked 2026-11-25. The evidence and source links are in [TRAVEL_INTELLIGENCE_RESEARCH.md](TRAVEL.md#travel-intelligence-research-government-apis-access-and-repository-audit).
+Checked 2026-11-25. The research notes and source links are in the [pinned earlier version](https://github.com/sourabh48/alfred_ai/blob/ef25bdcd26f231b9719b4daa7538d4073b543cdb/docs/TRAVEL.md#travel-intelligence-research-government-apis-access-and-repository-audit).
 "In ALFRED" refers to `master` 6a17def. Implemented is not accepted: this table promotes no requirement.
 
 Individual access means a person without a registered company can lawfully get it. Cost is what the official page
@@ -638,15 +621,14 @@ states. Where an official page states nothing, the cell says "not stated".
 
 ## Travel implementation roadmap (P0–P7)
 
-_Moved from `docs/TRAVEL_IMPLEMENTATION_ROADMAP.md` on 2026-12-03._
 
-**Owner approved P0, P1, P3 and P4 on 2026-11-25.** Status on branch `work/travel-intel-2026-11-25`:
+**Owner approved P0, P1, P3 and P4 on 2026-11-25.** This work is merged into `master`.
 P0 done; P1 built (implemented, not accepted); P4 built within what official pages could be read; P3 toll estimates
 built from Google Routes on 2026-11-26 (owner's choice), while plazas, road safety and monuments stay unbuilt (see its
 status line). P2, P5, P6 and P7 are not approved. Each task extends existing code on
 `master` 6a17def; none recreates working providers. Status rules apply: implemented is not accepted, and the 143
 original requirements and 13 extensions are tracked separately. Acceptance tests for each task are in
-[TRAVEL_ACCEPTANCE_CRITERIA.md](TRAVEL.md#travel-intelligence-acceptance-criteria).
+[Travel intelligence acceptance criteria](#travel-intelligence-acceptance-criteria).
 
 Order: P0 → P1 → P3 → P4 are free and need no outside approval. P2 waits for IMD. P5 waits for BMTC and BMRCL. P6
 needs an owner decision. P7 holds items that cannot be delivered.
@@ -655,16 +637,7 @@ needs an owner decision. P7 holds items that cannot be delivered.
 
 ### P0 — Fix the docs and tracker drift (no code)
 
-- **Scope:** correct `TRAVEL_PROVIDERS.md` (Open-Meteo archive is still called; non-commercial note);
-  `ALFRED_EXTERNAL_INTEGRATIONS.md` Google Maps and Open-Meteo rows; TRAVEL-12 next step (Skyscanner requires an
-  established business with over 100k monthly traffic, so Amadeus is the practical source); link the new research
-  docs from `TRAVEL_PLANNER.md`.
-- **Dependencies:** none. **Files:** the docs above, plus `docs/PROJECT_STATUS.md` TRAVEL-12 "Next" line only.
-- **Database changes:** none. **Access:** none.
-- **Risks:** editing PROJECT_STATUS by hand can break the tracker check.
-- **Tests:** `scripts/project_execution.py --check` passes; counts stay at 85/143 and 0/13.
-- **Acceptance:** A0 in the acceptance criteria.
-- **Status 2026-11-25:** done.
+Done 2026-11-25.
 
 ### P1 — Official disaster and weather warnings from NDMA SACHET (TRAVEL-16 gap, TRAVEL-15 partly)
 
@@ -676,7 +649,7 @@ needs an owner decision. P7 holds items that cannot be delivered.
 - **Dependencies:** person-confirmed feed URL and terms (see the licensing doc). The existing `Provider`, cache,
   budget and `public_http` code.
 - **Files:** `apps/mobility/services/travel/providers/sachet.py` (new), `proactive.py`, `research.py`,
-  `planner_views.py` (provider list), `static/js/travel_planner.js` (one warnings block), `docs/TRAVEL_PROVIDERS.md`,
+  `planner_views.py` (provider list), `static/js/travel_planner.js` (one warnings block), `docs/TRAVEL.md`,
   and `tests/test_travel_sachet.py` (new, fixture XML).
 - **Database changes:** none. Results go through the existing `VerifiedExternalInsight` cache and
   `TravelResearchEvidence`.
@@ -700,7 +673,7 @@ needs an owner decision. P7 holds items that cannot be delivered.
 - **Dependencies:** IMD whitelisting granted (the email in the research doc) and a **static public IP** on the PC.
   Without both, P2 stays BLOCKED_EXTERNAL.
 - **Files:** `providers/imd.py` (new), `research.py`, `proactive.py`, Settings > Online services (one on/off; no key
-  if IMD uses only the IP), `docs/TRAVEL_PROVIDERS.md`, and `tests/test_travel_imd.py` (fixtures from the public
+  if IMD uses only the IP), `docs/TRAVEL.md`, and `tests/test_travel_imd.py` (fixtures from the public
   reference samples).
 - **Database changes:** none.
 - **Access:** IMD approval, which is per IP. The IMD terms are unknown until the grant arrives.
@@ -755,7 +728,7 @@ needs an owner decision. P7 holds items that cannot be delivered.
   - Reviewed links for wildlife-safari booking pages.
 - **Dependencies:** a person reviews each official page and records `reviewed` dates. This needs no new provider.
 - **Files:** `providers/permits.py`, the `travel/understanding.py` keyword for drone, `tests/test_travel_providers.py`
-  (permit cases), and `docs/TRAVEL_PROVIDERS.md`.
+  (permit cases), and `docs/TRAVEL.md`.
 - **Database changes:** none, unless "traveller nationality" is new. Check the existing traveller fields first; if a
   column is needed, the migration needs owner approval.
 - **Access:** none.
@@ -792,7 +765,7 @@ needs an owner decision. P7 holds items that cannot be delivered.
   `TRAVEL_*_URL` pattern (removed 2026-11-14, recoverable from git).
 - **Files:** `providers/routing.py` (`LocalGraphHopper`), `routing_chain`, the native launcher and worker scripts,
   Settings > Offline maps (download the routing data per region, size shown first, as offline maps do),
-  `tests/test_travel_local_routing.py`, and `docs/TRAVEL_PROVIDERS.md`.
+  `tests/test_travel_local_routing.py`, and `docs/TRAVEL.md`.
 - **Database changes:** none.
 - **Access:** none (OSM data, ODbL).
 - **Risks:** installer size and RAM on a modest PC; graph build time (minutes to hours); the Smart App Control and
@@ -819,217 +792,10 @@ needs an owner decision. P7 holds items that cannot be delivered.
 
 ## Travel intelligence research: government APIs, access and repository audit
 
-_Moved from `docs/TRAVEL_INTELLIGENCE_RESEARCH.md` on 2026-12-03._
-
-Research and docs only, 2026-11-25. Nothing was implemented, no migration was changed, nothing was committed or
-pushed. No provider was called with a key, and the owner's runtime at `F:\ALFRED` was not touched.
-
-Companion files:
-[access matrix](TRAVEL.md#travel-api-access-matrix), [licensing](TRAVEL.md#travel-data-licensing),
-[roadmap](TRAVEL.md#travel-implementation-roadmap-p0p7) and [acceptance criteria](TRAVEL.md#travel-intelligence-acceptance-criteria).
-
-### How this was checked
-
-- **Source of truth:** the code audited is `master` at `6a17def` (2026-11-25), read with `git show` and `git grep`.
-  These files were first drafted in a stale worktree and then moved to `work/travel-intel-2026-11-25`, cut
-  from `master` `6a17def`.
-- **Graphify** was skipped (Windows Application Control blocks it), so Grep and Read were used instead.
-- **Web evidence:** official pages were preferred. Each claim is marked as checked against an official page,
-  official but only partly read, or secondary. Where an official page did not state a fact, it is called
-  **not stated**. No endpoint, price, quota or approval rule was invented. A website is never called an API.
-- **Constraints applied:** the owner decisions listed in memory (Google-only maps, places and hotels; Skyscanner then
-  Amadeus for flights; no API Setu; no live booking; TRAVEL-11/12/13 BLOCKED_EXTERNAL; offline-first retired; free
-  keys bundled encrypted; paid keys per person; no 3.0 code; finance, investments and family untouched).
-
-### Phase 1: repository audit (master 6a17def)
-
-#### What Travel already has
-
-| Area | Where | What works | Requirement |
-| --- | --- | --- | --- |
-| Models | `apps/mobility/models.py` (migrations up to `0015_vehicle_and_travel_currency`) | TravelPlan, planning, research and evidence sessions, provider state and request telemetry, destination history, preferences, feedback, trip logs, photos and videos, bike models | TRAVEL-01..23, BIKE-* |
-| Endpoints | `apps/mobility/urls.py`, `planner_views.py`, `views.py` | Planner sessions, affordability, savings, stay details, preferences, provider usage, feedback, media, plans, logs, bikes | |
-| Provider base | `services/travel/providers/base.py`, `cache.py` | Typed results, freshness labels (LIVE … UNKNOWN), leases, backoff, minute/hour/day/month budgets, safe HTTP through `public_http` | TRAVEL-21/22/23 COMPLETE_VERIFIED |
-| Map | `google_tiles.py` (same-origin proxy, key in header), `offline_maps.py` (Protomaps PMTiles per country, size shown first, resumable), `mapping.py` (GeoJSON) | Online Google tiles; offline OSM country map as fallback | TRAVEL-17 verified; TRAVEL-18 IMPLEMENTED_NOT_ACCEPTED |
-| Places and hotels | `providers/geocoding.py`, `places.py`, `photos.py` | Google Places text and nearby search, lodging, destination ideas, one photo on demand | TRAVEL-02/03/10 verified |
-| Routing | `providers/routing.py` | `GoogleRoutes` (two-wheeler, car, walk, three alternatives, avoid tolls and highways) and `GoogleTransit` | TRAVEL-07/08 partial, TRAVEL-09 not accepted |
-| Route order | `route_optimiser.py` | Stop ordering inside ride-hour limits | TRAVEL-04 |
-| Restrictions | `restrictions.py` | Owner-reviewed `.gov.in`/`.nic.in` reference per route; `motorcycle_legal` always UNKNOWN | TRAVEL-08 partial |
-| Weather | `providers/weather.py` | `GoogleWeather` 10-day forecast; `OpenMeteoClimate` (archive API) for same-dates climate | TRAVEL-16 verified |
-| Safety | `providers/safety.py`, `proactive.py` | USGS earthquakes near the destination, Google Air Quality, pre-trip steps | none |
-| Flights | `providers/transport.py`, `flight_status.py`, `short_keep.py` | `SkyscannerFlights` (waits for key), `AmadeusFlights` and `AmadeusAirports` (live-checked 2026-11-19), AeroDataBox status of a booked flight, 15-minute purge of offers | TRAVEL-12 BLOCKED_EXTERNAL |
-| Trains | `IndianRailProvider` | Unavailable boundary plus IRCTC and NTES links; never implies seats or fares | TRAVEL-13 BLOCKED_EXTERNAL |
-| Buses | `links.py` `BOOKING_SITES` | Reviewed KSRTC, Kerala RTC, TNSTC and TGSRTC home pages | TRAVEL-14 NOT_IMPLEMENTED |
-| Permits | `providers/permits.py` | Dated official references for Chembra, Kudremukh (Aranya Vihaara), Arunachal e-ILP, Nagaland, Manipur and Mizoram ILP, Lakshadweep | TRAVEL-15 partial |
-| Holidays | `providers/holidays.py` | Nager.Date public holidays and long weekends | |
-| Visited regions | `world.py` | Offline countries and states from the bundled dr5hn dataset (ODbL) | |
-| Exports, packing, reminders | `pdf_export.py`, `gpx_export.py`, `ics_export.py`, `packing.py`, `reminders.py` | Private exports and opt-in reminders | TRAVEL2-003/004 |
-| Tests | 46 Travel and mobility test modules on master, including `test_travel_google_maps`, `test_offline_maps`, `test_travel_short_keep`, `test_travel_route_optimiser` | | |
-
-Status rows on master (`docs/PROJECT_STATUS.md`): COMPLETE_VERIFIED TRAVEL-01, 02, 03, 05, 06, 10, 16, 17, 19, 21, 22
-and 23; IMPLEMENTED_NOT_ACCEPTED TRAVEL-04, 09, 18 and 20; PARTIALLY_IMPLEMENTED TRAVEL-07, 08 and 15; BLOCKED_EXTERNAL
-TRAVEL-11, 12 and 13; NOT_IMPLEMENTED TRAVEL-14. BIKE-01, 02, 04 and 06 COMPLETE_VERIFIED; BIKE-03 and 05 partial.
-Relevant RUNTIME rows: RUNTIME-06 (offline startup) and RUNTIME-10 (HTTP safeguards) are verified. Baseline 85/143,
-extensions 0/13. This research changes none of these.
-
-#### What is missing
-
-1. **Official Indian weather warnings.** TRAVEL_PROVIDERS says "official warnings unavailable". No IMD, NDMA SACHET or
-   CWC source is integrated (`git grep` finds no `imd.gov`, `sachet` or `ndma` in `apps/` or `alfred_ai/`).
-2. **Offline routing.** Google Routes is the only router, and Google's terms forbid drawing its line on the offline
-   map. With no network there is no route.
-3. **Motorcycle legality.** This is still UNKNOWN by design. No authoritative machine-readable source exists (see
-   Phase 2).
-4. **Tolls.** There is an avoid-tolls switch but no toll cost or plaza list.
-5. **Bus and train inventory.** Out of reach: deferred, blocked or restricted.
-6. **Permits beyond seven places.** Ladakh, Sikkim, Rohtang, wildlife safaris and drone zones are not covered.
-7. **Tourism data.** Destination ideas come from Google listings only. Official monument and tourism lists are unused.
-
-#### Duplicates and drift found (docs only, not fixed)
-
-- `docs/TRAVEL_PROVIDERS.md` says Open-Meteo was "removed on 2026-11-14 and no longer called", but `research.py`
-  calls `OpenMeteoClimate` (archive API). It is a real, separate use. The doc should say so, and it should note that
-  Open-Meteo's free tier is non-commercial only.
-- `docs/ALFRED_EXTERNAL_INTEGRATIONS.md` still lists Google Maps as "link-outs, not authenticated Maps APIs" and
-  Open-Meteo as the weather and geocoding provider. Both rows are stale.
-- **TRAVEL-12 depends on Skyscanner approval.** Skyscanner's own acceptance criteria require "an established business
-  with a large audience (over 100k monthly traffic)". A personal desktop app is unlikely to qualify, so Amadeus
-  Travel Builder is in practice the flight source, and the TRAVEL-12 next step should say so.
-- `world.json` (dr5hn) and `country_boxes.json` (Natural Earth) look like two country datasets, but they serve
-  different jobs: names and states versus tile bounding boxes. This is not a real duplicate.
-- **No recreation needed:** Google maps, places, routes and weather, offline country maps, Amadeus flights,
-  permits references, holidays, the earthquake and air-quality safety notes and the booking-site allow-list already
-  work. The roadmap below extends them and does not rebuild them.
-
-### Phase 2–3: research findings (checked 2026-11-25)
-
-Classification key: VERIFIED_PRODUCTION_API, VERIFIED_FREE_PUBLIC_DATASET, VERIFIED_FREE_PUBLIC_SERVICE,
-RESTRICTED_PRODUCTION_API, PAID_PRODUCTION_API, SANDBOX_ONLY, WEBSITE_ONLY, UNVERIFIED. The full table is in the
-[access matrix](TRAVEL.md#travel-api-access-matrix).
-
-#### Tourism
-
-- **data.tourism.gov.in** (Ministry of Tourism, Research & Analytics). Statistics only: foreign arrivals, domestic
-  visits and earnings. It has no places or opening hours. Search results describe it as free and open, with no
-  registration needed; the pages themselves were not opened. → VERIFIED_FREE_PUBLIC_DATASET (statistics), and of low
-  value for trip planning.
-- **data.gov.in (OGD platform).** A free API key comes from "My Account" after registering; an individual can
-  register. Data is under the Government Open Data License – India (gazetted 13 Feb 2017). Secondary summaries say
-  it allows commercial and non-commercial use with attribution. The official licence page returned 403 to automated
-  reads, so the exact exemptions must be read by a person. → VERIFIED_FREE_PUBLIC_SERVICE. Dataset quality varies:
-  the railway timetable listing showed "No Result Found", and flight schedule resources said the API "does not exist".
-- **ASI.** It publishes "Centrally Protected Monuments/Sites: State-wise and Circle-wise" as a PDF (asi.nic.in). A
-  Rajya Sabha answer counts 506 centrally protected sites in Karnataka, across the Bangalore, Hampi and Dharwad
-  circles. No API and no reuse licence is stated. → WEBSITE_ONLY (PDF list), with reuse terms UNVERIFIED.
-- **Incredible India, Karnataka Tourism (karnatakatourism.org), KSTDC, other state portals.** These are websites with
-  no documented API. → WEBSITE_ONLY. ALFRED already links KSTDC from its allow-list.
-
-#### Maps
-
-- **Bhuvan (ISRO NRSC).** The official API page (bhuvan-app1.nrsc.gov.in/api) lists proximity, village geocoding and
-  reverse geocoding, LULC statistics, shortest-path routing and geoid conversion. Registration and token rules come
-  only from non-official sources (one says a token lasts 24 hours). → UNVERIFIED for production use. It needs a
-  person to register and read the terms.
-- **Survey of India.** The online maps portal (onlinemaps.surveyofindia.gov.in) requires registration and agreement
-  to the Geospatial Data Guidelines (2021) and the National Geospatial Policy 2022. Its catalogue marks products
-  "G2G Free, G2P Paid". It is a download store, not an API. → WEBSITE_ONLY (paid and free downloads).
-- **OpenStreetMap.** Data is under ODbL: attribute "© OpenStreetMap contributors" and link openstreetmap.org/copyright.
-  An adapted database that is used publicly must be offered under ODbL. The OSMF tile policy bans offline and
-  "download country" use of tile.openstreetmap.org. ALFRED complies: it uses Protomaps builds, which are an "ODbL
-  Produced Work", and never the OSMF tile server for bulk downloads. → VERIFIED_FREE_PUBLIC_DATASET (Geofabrik extracts
-  and Protomaps builds).
-
-#### Local routing on Windows
-
-| Engine | Licence | Windows | Motorcycle | Fit |
-| --- | --- | --- | --- | --- |
-| OSRM | BSD-2-Clause (Debian packaging, CRAN copy) | Upstream has a Windows CI badge and wiki build notes. Docker images are Debian-based and reported to be over two years old | Profiles are Lua; no stock motorcycle profile | Fast but rigid; a heavy build on Windows |
-| Valhalla | MIT | The library and tools build through vcpkg, but "support for Windows is not yet fully exploited" | Has a `motorcycle` costing | Good features; a fragile Windows build |
-| GraphHopper | Apache-2.0 (core and server); the Maps UI uses an AGPL dependency, so do not ship that UI | Pure Java: `java -jar graphhopper-web-*.jar server config.yml` with JDK 17 or later runs natively | Stock `motorcycle` vehicle, a `curvature` preference, custom models | **Best Windows fit** |
-
-All three read OSM extracts (for example the Geofabrik southern-zone or India extract). Their routes are ODbL Produced
-Works and need OSM attribution. None of them makes a road legal for motorcycles: OSM tags such as
-`motorroad=yes` and `motorcycle=no` are crowd-sourced hints, not law. The owner decided on 2026-11-14 that Google is the
-only router, so a local router needs a new owner decision (roadmap P6).
-
-#### Transport
-
-- **MoRTH Data Sharing Policy (Aug 2025) for VAHAN and SARATHI.** It allows select verification fields for
-  authorised entities, through API keys and IP whitelisting under DPDP rules. It does not cover individuals, and it
-  concerns personal records that ALFRED does not need. → RESTRICTED_PRODUCTION_API. Parivahan services for
-  citizens are websites (WEBSITE_ONLY).
-- **API Setu.** Consumer registration needs an organisation PAN, a GST certificate, a certificate of incorporation
-  and a domain-registered email; access is granted "only after the publisher's approval". → RESTRICTED. **Not chosen**
-  (owner decision 2026-11-25, no GST). Documents arrive by DigiLocker download and upload instead.
-- **NHAI and tolls.** The Toll Information System (tis.nhai.gov.in) is a website; the JSON behind its map is
-  undocumented, so it is not an API and must not be scraped. NPCI publishes monthly "Plaza Master" PDFs with plaza
-  code, name, state, district, operator and coordinates, but no fees. NETC FASTag APIs serve issuer and acquirer
-  banks only. No public fee API was found. → NHAI: WEBSITE_ONLY; NPCI plaza list: VERIFIED_FREE_PUBLIC_DATASET
-  (locations, licence not stated); FASTag: RESTRICTED. The Google Routes API can return estimated tolls as an extra
-  computation, but whether it covers India was **not verified**.
-- **KSRTC and other state RTCs.** These are booking websites with no public API (verified on 2026-11-02 for the
-  allow-list). → WEBSITE_ONLY. TRAVEL-14 stays deferred.
-- **Bengaluru BMTC and BMRCL.** The June 2024 announcement of an open GTFS portal led to app integrations (Namma Yatri,
-  Tummoc), but no official public download page was found. Community feeds (Vonter, built from the app and timetable
-  images) are unofficial. → UNVERIFIED. Delhi's Open Transit Data (otd.delhi.gov.in) is the working model: static
-  GTFS, plus realtime "for authorised users" with a private key. Its terms PDF was not read. `GoogleTransit` already
-  covers Bengaluru transit trips where Google has the data.
-- **Indian Railways, CRIS and NTES.** NTES is a CRIS website and app with no public developer API. The data.gov.in
-  timetable listing is stale. → NTES: WEBSITE_ONLY; timetable dataset: UNVERIFIED.
-- **IRCTC.** Rail e-ticketing goes through Principal Service Providers and registered agents. Agent fees are set by
-  each PSP (one advertises ₹3,999 a year, a third-party figure). Tourism-package API integration is free for PSPs.
-  Every route needs a business identity and KYC. → RESTRICTED_PRODUCTION_API. TRAVEL-13 stays BLOCKED_EXTERNAL, and
-  trains stay as links.
-- **AAI and flight data.** No official AAI schedule API was found. AIKOSH lists a flight-schedule dataset under the
-  Open Government License (download only, not opened). Live flight data is commercial: AeroDataBox on RapidAPI is
-  already used, with each person's own key, and Aviation Edge and Cirium are alternatives. Skyscanner is
-  RESTRICTED (business, over 100k monthly traffic). Amadeus Travel Builder is a free personal beta that is
-  search-only, forbids AI training and limits caching. Its live check passed on 2026-11-19, per `TRAVEL_PROVIDERS.md`.
-  → Amadeus: VERIFIED_PRODUCTION_API (beta); Skyscanner: RESTRICTED.
-
-#### Weather and safety
-
-- **IMD API platform (api.imd.gov.in).** The official reference lists `cityforecast`, `cityforecastloc`,
-  `current_wx`, `districtnowcast`, `stationnowcast`, `districtwarning`, `subdivisionwarning`,
-  `state_district_rainfall_forecast`, `districtrainfall`, `aws_data`, cyclone, port and coastal bulletins, `sunmoon`,
-  and "NHAI Highway Nowcast Warning / Highway Warning – 5 Days". Access is by IP whitelisting: the
-  city.imd.gov.in request form asks for one public IP, internal or external status and purpose, then says "Kindly
-  contact through mail". The platform now shows Register and Login, but those pages returned 404. **Quotas, fees,
-  terms and the contact email are not stated.** IMD has restricted AWS data to designated users and bars commercial
-  use of it. → RESTRICTED_PRODUCTION_API. Risk: a home connection usually has a changing public IP, so an IP
-  whitelist suits a server and fits a desktop app poorly.
-- **NDMA SACHET (CAP).** A PIB release lists RSS among SACHET's official channels. Feeds are national and per state
-  (for example Karnataka), and each item links to a CAP 1.2 XML alert. The national feed URL
-  `https://sachet.ndma.gov.in/cap_public_website/rss/rss_india.xml` comes from an aggregator and still needs a check
-  by a person. Reuse terms are not stated. → VERIFIED_FREE_PUBLIC_SERVICE (with the URL and terms still to confirm).
-  It needs no key, so it is **the best free source of official warnings**.
-- **CWC.** ffs.india-water.gov.in gives flood monitoring and short-range forecasts. A 2026 CWC presentation mentions
-  an API mechanism for state nodal officers only. → WEBSITE_ONLY for individuals.
-- **KSNDMC (Karnataka).** The website, the Varuna Mitra helpdesk and the Megha Sandesha app give 24–72 hour forecasts.
-  No API was found. → WEBSITE_ONLY.
-- **Already in ALFRED:** Google Weather (10 days), Open-Meteo archive climate (non-commercial, CC BY 4.0), USGS
-  earthquakes and Google Air Quality.
-
-#### Road safety
-
-- **MoRTH "Road Accidents in India".** Annual PDFs from 2008 to 2023, with state counts of black spots (5,803 for
-  2016–18 and 9,733 across three series). Black-spot locations are not published. A data.gov.in resource gives the
-  state top-ten black spots for 2016–18. → VERIFIED_FREE_PUBLIC_DATASET (aggregate only; no locations).
-- The IMD NHAI highway warnings are listed under IMD above and are restricted.
-
-#### Permits
-
-- **Inner Line Permits:** Arunachal e-ILP, Nagaland, Manipur and Mizoram portals, plus the Lakshadweep e-permit. All
-  are WEBSITE_ONLY and already referenced in `permits.py` (reviewed 2026-11-25).
-- **PAP and RAP (MHA Foreigners Division).** Foreign nationals need them; inside India they apply through e-FRRO. →
-  WEBSITE_ONLY. This matters only when a traveller on the plan is a foreign national.
-- **Karnataka treks (Aranya Vihaara).** The official portal, aranyavihaara.karnataka.gov.in (launched October 2024),
-  takes bookings with a login and fees that vary by zone and group. Certified guides are mandatory, and slot booking
-  has been suspended during fire seasons. → WEBSITE_ONLY. Treks other than Kudremukh can be added as dated references.
-- **Wildlife and forest safaris.** No official API was found. → WEBSITE_ONLY / UNVERIFIED per park.
-- **Drones (DigitalSky, DGCA).** The airspace map shows green, yellow and red zones (Drone Rules 2021). A UIN is
-  needed for drones heavier than 250 g; one guidance excerpt gives the fee as ₹1,000; individuals are eligible ("Except
-  foreign entity all others are eligible"). No public API is documented. → WEBSITE_ONLY (map); API UNVERIFIED.
+The full research of 2026-11-25 (repository audit, findings per source and the source list) is in the
+[pinned earlier version](https://github.com/sourabh48/alfred_ai/blob/ef25bdcd26f231b9719b4daa7538d4073b543cdb/docs/TRAVEL.md#travel-intelligence-research-government-apis-access-and-repository-audit).
+The [access matrix](#travel-api-access-matrix) and the [roadmap](#travel-implementation-roadmap-p0p7) carry its results.
+What the owner may still need is below.
 
 ### Individual-developer access (no registered company)
 
@@ -1082,75 +848,10 @@ and metro.
 No draft is given for Skyscanner, IRCTC, VAHAN, API Setu or FASTag: each requires a business, which the owner has
 said they do not have.
 
-### Sources (opened or returned by search on 2026-11-25)
+## Hotel prices and availability
 
-- IMD API reference: https://api.imd.gov.in/public/api_reference.html · platform: https://api.imd.gov.in/ ·
-  whitelisting form: https://city.imd.gov.in/citywx/api_request.php · AWS restriction report:
-  https://www.downtoearth.org.in/amp/story/climate-change/imd-locking-up-its-awsarg-data-portal-hampers-public-weather-alerts-experts
-- NDMA SACHET: https://sachet.ndma.gov.in · PIB channels: https://pib.gov.in/PressReleasePage.aspx?PRID=1855808 ·
-  CAP note: https://thejeshgn.com/?p=34865
-- CWC: https://nidm.gov.in/pdf/acrc26/Preparatory%20Session/2.%20CWC.pdf · KSNDMC: https://ksndmc.org/en/Activities/Weather
-- data.gov.in licence: https://data.gov.in/government-open-data-license-india (403 to automated read) · summary:
-  https://www.wikipedia.org/wiki/Template:GODL-India-text
-- data.tourism.gov.in: https://data.tourism.gov.in/ · ASI list: https://asi.nic.in/pdf/CPM_List.pdf
-- Bhuvan API: https://bhuvan-app1.nrsc.gov.in/api · Survey of India portal: https://onlinemaps.surveyofindia.gov.in
-- OSM tiles: https://operations.osmfoundation.org/policies/tiles/ · ODbL summary:
-  https://opendatacommons.org/licenses/odbl/summary/ · attribution:
-  https://osmfoundation.org/wiki/Licence/Attribution_Guidelines · Protomaps: https://docs.protomaps.com/basemaps/downloads
-- GraphHopper: https://github.com/graphhopper/graphhopper · Valhalla: https://github.com/valhalla/valhalla · OSRM:
-  https://github.com/Project-OSRM/osrm-backend
-- Google India pricing: https://developers.google.com/maps/billing-and-pricing/pricing-categories ·
-  https://developers.google.com/maps/billing-and-pricing/india
-- MoRTH data sharing policy: https://morth.nic.in/sites/default/files/circulars_document/Data-Sharing-policy-20082025-merged.pdf
-- API Setu: https://docs.apisetu.gov.in/document-central/explore-apisetu/Overview.html · SOP:
-  https://cdn.apisetu.gov.in/portal/assets/sop-apisetu-v0.pdf
-- NPCI plaza master: https://www.npci.org.in/PDF/netc/Plaza-Master-May-2025.pdf · NETC FAQ:
-  https://npci.org.in/what-we-do/netc-fastag/faqs
-- IRCTC PSPs: https://irctctourism.com/TravelAgents/InternetTicketingAgents.html · rail timetable listing:
-  https://www.data.gov.in/catalog/indian-railways-train-time-table
-- Skyscanner criteria: https://skyscannerpartnersupport.zendesk.com/hc/en-us/articles/10881149122717-What-is-the-acceptance-criteria-for-the-Travel-API
-- AIKOSH flight schedule: https://aikosh.indiaai.gov.in/home/datasets/details/flight_schedule.html
-- Delhi OTD: https://otd.delhi.gov.in/documentation · BMTC/BMRCL announcement:
-  https://deccanherald.com/india/karnataka/bengaluru/in-historic-first-namma-metro-bmtc-open-up-their-data-to-help-public-transport-users-in-bengaluru-3160955
-- MHA PAP/RAP: https://www.mha.gov.in/en/divisionofmha/foreigners-division/protected-area-permit-pap-restricted-area-permit-rap
-- Aranya Vihaara: https://aranyavihaara.karnataka.gov.in/ · news:
-  https://newskarnataka.com/karnataka/aranya-vihaara-new-online-portal-for-regulated-trekking-in-karnataka/05102024/
-- DigitalSky map: https://www.inkl.com/news/govt-releases-drone-map-for-users · UTM framework:
-  https://www.civilaviation.gov.in/sites/default/files/migration/National-UTM-Policy-Framework-2021_24_Oct_2021.pdf
-- MoRTH accident reports: https://morth.nic.in/sites/default/files/Road-Accident-in-India-2023-Publications.pdf ·
-  black spots: https://data.gov.in/resource/states-wise-list-top-ten-black-spots-2016-2018
-- Open-Meteo terms: https://open-meteo.com/en/terms
-
-## Connecting current hotel prices and availability
-
-_Moved from `docs/LIVE_TRAVEL_SETUP_20261116.md` on 2026-12-03._
-
-Provider key, prebook and pricing documentation rechecked on 17 November 2026; alternative provider prerequisites checked on 16 November. No provider account was created, credentials inspected, subscription purchased or real booking attempted.
-
-### Recommended next step: evaluate Nuitée Connect
-
-Nuitée Connect (formerly LiteAPI) has a self-service sandbox and a Rates → Prebook → Book workflow. This is a practical candidate for ALFRED, subject to production eligibility, Indian destination coverage, payment/support needs and its usage terms. It is not connected in this branch.
-
-1. Create an account at [Nuitée Connect](https://connect.nuitee.com). The [official setup guide](https://docs.nuitee.com/docs/getting-a-sandbox-key) says a sandbox key requires no credit card.
-2. In Developer tools → API Keys, obtain a **sandbox** key. Keep it out of chat, source control and screenshots. Sandbox results are test data, never a real availability promise.
-3. Before enabling live service, review [usage conditions and pricing](https://docs.nuitee.com/reference/api-pricing-usage-costs). Core booking calls are subject to the documented 5000:1 search-to-book ratio; excess searches may be billed; location/index and optional dashboard services may cost money. Do not turn a personal research bot into frequent inventory polling.
-4. Production setup is separate. The setup guide currently requires attaching a credit card for a production key. Review eligibility and terms with the provider before doing that.
-5. Once account access is available, implement the adapter using ALFRED's private key storage, pinned HTTP boundary, request budgets and Health diagnostics. Do not paste its key into the Google Maps field. No Nuitée credential field or working booking adapter exists yet.
-
-### Required integration contract
-
-- Request rates only after hotel identity, check-in/out, rooms, adults, child ages if applicable, currency and guest nationality are known. Nationality cannot be inferred from a starting city.
-- Show provider identity, exact stay/occupancy, room and board type, currency, total/taxes/fees, payment and cancellation terms, and original fetch time. Match the response to those exact request inputs.
-- A successful HTTP status alone is insufficient: the [Rates guide](https://docs.nuitee.com/docs/step-2-requesting-room-rates) documents error objects inside HTTP 200 responses. An error or empty result means unavailable.
-- Recheck the selected offer using [Prebook](https://docs.nuitee.com/docs/step-3-pre-booking-a-room). If the price changes or inventory disappears, present the new result and request confirmation again. Do not reuse an expired offer.
-- Confirm the exact reservation before submitting it. Use hosted/tokenized payment, provider-supported idempotency and booking-status reconciliation after timeouts. A timeout is never proof that booking failed; avoid duplicate reservations.
-- Keep research, quote review, reservation confirmation, cancellation and refund states distinct. Only a verified provider booking identifier/confirmation establishes a booked stay.
-- Test rate changes, sold-out offers, changed dates/guests, session ownership, concurrent clicks, cancellation, payment failures, retries and outages before enabling production.
-
-### What this branch actually provides
-
-The Google Places integration supplies listings and attributed photos. It does not establish room prices or availability. The planner builds drafts automatically, shows attraction/stay/map research and dated external hotel searches, and offers a stay review with booking-site continuation. Expired hotel evidence does not display old prices or availability as current.
-
-The stock research flow refreshes public data when searching and keeps original fetch timestamps when cached. It uses daily Yahoo market observations, not an exchange real-time quote feed; stale evidence cannot produce a positive research summary. Executable trade prices need a separately authorized broker/exchange feed.
-
-Booking.com requires a managed affiliate account and contract: [prerequisites](https://developers.booking.com/demand/docs/getting-started/prerequisites). Expedia Rapid requires partner credentials and production enablement: [getting started](https://developers.expediagroup.com/docs/products/rapid/setup/getting-started). These are alternatives if an appropriate commercial relationship becomes available.
+Hotels come from Google only (owner decision). Google Places gives listings and attributed photos, but no room
+prices or availability. The planner shows dated hotel searches and hands over to the booking website; nothing is
+booked. Expired hotel evidence never shows old prices as current. Live hotel rates stay on hold (see P7 above).
+Earlier notes on Nuitée Connect, Booking.com and Expedia Rapid are in the
+[pinned earlier version](https://github.com/sourabh48/alfred_ai/blob/ef25bdcd26f231b9719b4daa7538d4073b543cdb/docs/TRAVEL.md#connecting-current-hotel-prices-and-availability).

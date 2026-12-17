@@ -219,16 +219,12 @@ as an ASSIST2 story in its own ledger (not the 143, the 13 or the 12).
 
 ## ALFRED reference migration matrix
 
-_Moved from `docs/ALFRED_REFERENCE_MIGRATION_MATRIX.md` on 2026-12-03._
 
 Owner request 2026-11-07 ("Build a better ALFRED 2.0"). This file records **how** each useful reference
-feature reaches ALFRED (method, phase, state). Inspection depth, test paths and detailed gaps stay in
-[UPSTREAM_REFERENCE_MATRIX.md](UPSTREAM_REFERENCE_MATRIX.md); slice evidence stays in
-[ALFRED_2_0_EXECUTION.md](ALFRED_2_0_REQUIREMENTS.md#alfred-20-execution) and [EXECUTION_STATE.md](EXECUTION_STATE.md).
+feature reaches ALFRED (method, phase, state). Inspection depth, test paths and detailed gaps are in the
+sections above; slice evidence is in [2.0 execution](ALFRED_2_0_REQUIREMENTS.md#alfred-20-execution) and
+[EXECUTION_STATE](EXECUTION_STATE.md).
 The 143 original IDs and 13 extensions are unchanged by this file. Implemented is not accepted.
-
-Workspace found: `F:\ALFRED\alfred_ai` on `master` (the brief's `F:\ALFRED_DEV\post-audit` does not exist;
-`F:\ALFRED_DEV\nightly-catchup` is a separate preserved worktree).
 
 ### Pinned references
 
@@ -238,7 +234,6 @@ Workspace found: `F:\ALFRED\alfred_ai` on `master` (the brief's `F:\ALFRED_DEV\p
 | T | [TauricResearch/TradingAgents](https://github.com/TauricResearch/TradingAgents) main | e8f5503e9b86d5c2710b0c76b1f686703968c9df | Apache-2.0 | Python 3.11, LangGraph, LangChain | Needs yfinance>=1.7 and pandas>=3.0.6; ALFRED pins yfinance 0.2.36, so no install |
 | R | [liketrek/TREK](https://github.com/liketrek/TREK) main | d4da05bbc93bcfa9668e7a8f4e5384b788452418 | AGPL-3.0 | TypeScript, NestJS, React | Ideas only; no source, bundle or asset copied |
 | C | [career-ops-hq/career-ops](https://github.com/career-ops-hq/career-ops) main | 4df3d0525a0a466f6b08928a7c3bd23946cb410f | MIT | Node 22+, optional Go dashboard | Workflows ported to Python; no Node runtime |
-| J | [open-jarvis/OpenJarvis](https://github.com/open-jarvis/OpenJarvis) main | f21d902f4d3bd7f0f3f138f1a4613019a394b549 (2026-11-06) | Apache-2.0 | Python | **3.0 only.** Repository metadata pinned; source, dependencies, telemetry and Windows behaviour not yet inspected (UNVERIFIED) |
 
 Methods: DIRECT_REUSE (install or vendor the upstream component), PYTHON_PORT (TS/JS logic rewritten in
 Python), DJANGO_ADAPT (Python logic re-homed onto Django models), JS_UI_ADAPT (browser interaction),
@@ -269,7 +264,7 @@ States: PLANNED, IMPLEMENTING, TESTED (local synthetic tests pass, not accepted)
 | M-R2 | R routing | Motorcycle restrictions, measured detours | `restrictions.py`, `providers/routing.py` | ORS routes cars only, so motorcycle legality stayed UNKNOWN | REBUILD: TREK's default is the free FOSSGIS Valhalla server, whose `motorcycle` profile follows OpenStreetMap motorcycle access tags and avoids motorways on request | `ValhallaRouting` (opt-in `TRAVEL_VALHALLA_URL`), chosen for motorcycle trips; reports which avoidances were actually met; `tests/test_travel_valhalla.py` 5 PASS. Owner's ORS key added 2026-11-07 to the private runtime config; one synthetic check (Bengaluru to Mysuru, 142.9 km road) returned 200 | P1 | TESTED; real trips in the owner's app not yet checked |
 | M-R3 | R collaboration, public share, PWA | — | — | Not wanted | REJECT | Owner exclusion | — | REJECT |
 
-### 3.0 features (not started; owner will share the 3.0 plan)
+### 3.0 features (wait for 2.0; plan in [ALFRED 3.0 prompt](ALFRED_3_0_PROMPT.md))
 
 | ID | Ref | Feature | Method | State |
 | --- | --- | --- | --- | --- |
@@ -283,12 +278,10 @@ No before/after benchmark was run for M-W1, M-W2, M-I1, M-C1, M-C2 or M-R2: they
 baseline is "not available". Their evidence is the known-answer tests named above. Ranking, forecasting and
 recommendation changes (M-C3, M-I2, M-I3) must record thresholds here before evaluation.
 
-### Provider order (owner 2026-11-07: "keep free one main and paid as fallback")
+### Provider order
 
-Routing: motorcycle trips try Valhalla, then openrouteservice, then Google Routes; other trips try openrouteservice, then
-Valhalla, then Google. Place lookup tries Open-Meteo, then Google Places only when Open-Meteo is unavailable or finds
-nothing. Google is capped in ALFRED at 40 calls a day and 400 a month per API, well under Google's free monthly use, and its
-routes carry no line because Google's terms forbid its content on a non-Google map. `tests/test_travel_valhalla.py` 9 PASS.
+Superseded on 2026-11-14: Google is the only Travel source for maps, places, routes and weather. Current caps and
+providers are in [Travel](TRAVEL.md) and [Integrations](INTEGRATIONS.md#alfred-external-integration-register).
 
 ### Blocked items rechecked against the references (2026-11-07)
 
@@ -299,4 +292,4 @@ routes carry no line because Google's terms forbid its content on a non-Google m
 | Stock fundamentals had no free source | TradingAgents reads yfinance statements | Source available for INVEST2-001 |
 | Live hotel, flight, train and bus availability | None of the four has free live inventory; TREK only stores bookings | Still blocked (paid or partner APIs) |
 | Fund look-through holdings | Aurelio's composition needs a holdings provider it does not ship for Indian funds | Still blocked |
-| OpenAI model choice | TradingAgents defaults to paid remote models | Not adopted; local Ollama stays the default |
+| Cloud model choice | TradingAgents defaults to paid remote models | Not adopted; local Ollama stays the default (OpenAI was later dropped for Gemini) |
