@@ -513,7 +513,7 @@ def social_start_view(request, provider):
     from .services import social_login
     connect = request.user.is_authenticated and request.GET.get("connect") == "1"
     purpose = request.GET.get("purpose") if request.user.is_authenticated and request.GET.get("purpose") in ("sync", "mail", "backupkey", "inbox", "organize", "library") else ""
-    hint = ""
+    hint = "read" if purpose == "sync" and request.GET.get("read") == "1" else ""
     if purpose == "backupkey":
         from .services.online_services import can_manage
         hint = request.GET.get("mode") if request.GET.get("mode") in ("save", "fetch") else ""
@@ -1090,9 +1090,9 @@ def speech_models_api_view(request):
             action = json.loads(request.body or b"{}").get("action")
         except (ValueError, AttributeError):
             action = None
-        if action != "download":
-            return JsonResponse({"detail": "Send {\"action\": \"download\"}."}, status=400)
-        speech_models.start(settings.SPEECH_MODEL_DIR)
+        if action not in ("download", "better_listening"):
+            return JsonResponse({"detail": "Send {\"action\": \"download\"} or {\"action\": \"better_listening\"}."}, status=400)
+        speech_models.start(settings.SPEECH_MODEL_DIR, better=action == "better_listening")
     response = JsonResponse({**speech.status(), "job": speech_models.job(), "can_manage": can_manage(request.user)})
     response["Cache-Control"] = "no-store, private"
     return response

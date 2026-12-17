@@ -54,6 +54,7 @@ def start(session, provider, redirect_uri, next_url="/", connect=False, purpose=
     """The provider's sign-in page; the state and PKCE verifier stay in this browser's session.
 
     purpose="sync" (Google only) also asks for the phone-sync permissions and lasting (offline) access; see google_sync.
+    With hint "read" it also asks to read the person's own calendar for the briefing.
     purpose="mail" (Google or Microsoft) asks to send, and read for reply watch, as the address in hint; see career_mail.
     purpose="backupkey" (Google only) asks for ALFRED's hidden Drive app folder once, to save ("save" in hint) or fetch
     ("fetch") the passphrase-locked backup key; see backup_key. No lasting access is kept.
@@ -82,8 +83,9 @@ def start(session, provider, redirect_uri, next_url="/", connect=False, purpose=
     if provider == "google":
         query["prompt"] = "select_account"
     if purpose == "sync":
-        from .google_sync import SCOPES
-        query.update(scope=f"{scope} {SCOPES}", access_type="offline", prompt="consent select_account")
+        from .google_sync import READ_SCOPE, SCOPES
+        query.update(scope=f"{scope} {SCOPES}" + (f" {READ_SCOPE}" if hint == "read" else ""), access_type="offline",
+                     prompt="consent select_account", **({"include_granted_scopes": "true"} if hint == "read" else {}))
     if purpose == "mail":
         from apps.career.services.career_mail import scope as mail_scope
         query.update(scope=f"{scope} {mail_scope(provider)}", login_hint=hint)

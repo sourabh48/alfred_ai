@@ -20,6 +20,10 @@ PIPER = ("rhasspy/piper-voices", "e7229f7d33a10e145e109b886d661984201ac3c4", "pi
 # voice for each Indian language Piper covers.
 WHISPER_SMALL = ("openai/whisper-small", "973afd24965f72e36ca33b3055d56a652f456b4d", "whisper-small")
 PIPER_IN = ("rhasspy/piper-voices", "670c4b326e8dfbdbbe6c14a9c5f56d4bb93dcd05", "piper")
+# Optional "better listening" (owner 2026-12-17, "build the missing pieces"; MIT): on 2026-12-17 it heard Indian speech far
+# better than whisper-small (Hindi 100%, Kannada 90%, Malayalam 52% against 28%) but took about 20 s a sentence on this
+# PC's processor, so it is a separate download the owner chooses.
+WHISPER_TURBO = ("openai/whisper-large-v3-turbo", "41f01f3fe87f28c78e2fbf8b568835947dd65ed9", "whisper-large-v3-turbo")
 # (source, path in repository, size, sha256 for large files or git blob sha1 for small ones)
 FILES = [
     (WHISPER, "added_tokens.json", 34604, "e3d256c988462aa153dcabe2aa38b8e9b436c06f"),
@@ -65,6 +69,20 @@ FILES = [
     (PIPER_IN, "gu/gu_IN/google/medium/gu_IN-google-medium.onnx.json", 7060, "7e2f1fddfa9f9ada72db02260590dfbba59b331e"),
     (PIPER_IN, "ur/ur_PK/fasih/medium/ur_PK-fasih-medium.onnx", 64832023, "dd90575d8729222b1a90b3fc7137118588f7e3c89c41e4b88dfc8e4194313522"),
     (PIPER_IN, "ur/ur_PK/fasih/medium/ur_PK-fasih-medium.onnx.json", 3237, "457e901eb0d55e50a564d11fcf5e2de04ac66601"),
+]
+
+BETTER = [
+    (WHISPER_TURBO, "added_tokens.json", 34648, "1b33526d33aaa60d79f78ae8651dae50b730185a"),
+    (WHISPER_TURBO, "config.json", 1256, "ad2f44ff1ed66e12765b2392dc041469db91a462"),
+    (WHISPER_TURBO, "generation_config.json", 3772, "cbe752958dc3e4671b0e0220aa1c545423a6d5f5"),
+    (WHISPER_TURBO, "merges.txt", 493869, "6038932a2a1f09a66991b1c2adae0d14066fa29e"),
+    (WHISPER_TURBO, "normalizer.json", 52666, "dd6ae819ad738ac1a546e9f9282ef325c33b9ea0"),
+    (WHISPER_TURBO, "preprocessor_config.json", 340, "931c77a740890c46365c7ae0c9d350ba3cca908f"),
+    (WHISPER_TURBO, "special_tokens_map.json", 2186, "312bc106291bb51bf2cc1648df070bef963a0639"),
+    (WHISPER_TURBO, "tokenizer.json", 2710337, "17456db595adc78a973f97d69d8cb50bc87c0b1c"),
+    (WHISPER_TURBO, "tokenizer_config.json", 282843, "06ffdc8308eae6bb7bd1fdd81e94b0a881a539ab"),
+    (WHISPER_TURBO, "vocab.json", 1036558, "0f3456460629e21d559c6daa23ab6ce3644e8271"),
+    (WHISPER_TURBO, "model.safetensors", 1617824864, "542566a422ae4f3fd23f1ba11add198fca01bbf82e66e6a2857b3f608b1eb9d1"),
 ]
 
 # ASSIST2-008 (owner 2026-12-17, "Bundle Piper"): the installed app cannot run `python -m piper`, and the last standalone
@@ -154,7 +172,13 @@ def install_runtime(target: Path, opener=urllib.request.urlopen) -> str:
     return "installed the Piper runtime"
 
 
-def download_all(target: Path, progress=lambda done, total: None, opener=urllib.request.urlopen) -> list[str]:
+def download_all(target: Path, progress=lambda done, total: None, opener=urllib.request.urlopen, better=False) -> list[str]:
+    if better:  # only the larger Whisper; the voices come from the main download
+        done = []
+        for row in BETTER:
+            done.append(fetch(target, *row, opener=opener))  # shortcut: holds the 1.6 GB file in memory once; stream it if that bites
+            progress(len(done), len(BETTER))
+        return done
     total, done = len(FILES) + 1, []
     for row in FILES:
         done.append(fetch(target, *row, opener=opener))
@@ -164,17 +188,17 @@ def download_all(target: Path, progress=lambda done, total: None, opener=urllib.
     return done
 
 
-def start(target: Path) -> dict:
+def start(target: Path, better=False) -> dict:
     """Settings > Microphone and speakers: one background download at a time; files already kept are skipped."""
     with _lock:
         if _job.get("state") == "downloading":
             return dict(_job)
         _job.clear()
-        _job.update(state="downloading", done=0, total=len(FILES) + 1)
+        _job.update(state="downloading", done=0, total=len(BETTER) if better else len(FILES) + 1, better=better)
 
     def run():
         try:
-            download_all(target, lambda done, total: _job.update(done=done, total=total))
+            download_all(target, lambda done, total: _job.update(done=done, total=total), better=better)
             _job.update(state="done")
         except Exception as exc:  # shown to the owner; a partial download is resumed by the next press
             _job.update(state="failed", detail=str(exc) if isinstance(exc, ValueError) else

@@ -92,8 +92,24 @@ class SpeechModelTests(TestCase):
         with patch.object(speech_models, "start") as start:
             self.assertEqual(self.client.post(url, json.dumps({"action": "nope"}), content_type="application/json").status_code, 400)
             response = self.client.post(url, json.dumps({"action": "download"}), content_type="application/json")
+            self.client.post(url, json.dumps({"action": "better_listening"}), content_type="application/json")
         self.assertEqual(response.status_code, 200)
-        start.assert_called_once_with(str(self.root))
+        self.assertEqual([c.kwargs.get("better") for c in start.call_args_list], [False, True])
+        self.assertEqual(start.call_args.args, (str(self.root),))
         self.assertEqual(response["Cache-Control"], "no-store, private")
         self.client.logout()
         self.assertIn(self.client.get(url).status_code, (302, 401, 403))
+
+
+    def test_better_listening_downloads_only_the_pinned_larger_whisper_and_indian_speech_uses_it(self):
+        body = b"synthetic whisper"
+        source = ("example/whisper", "rev", "whisper-large-v3-turbo")
+        row = (source, "model.safetensors", len(body), hashlib.sha256(body).hexdigest())
+        served = Served({"https://huggingface.co/example/whisper/resolve/rev/model.safetensors": body})
+        with patch.object(speech_models, "BETTER", [row]), patch.object(speech_models, "FILES", []) as _:
+            self.assertEqual(speech_models.download_all(self.root, opener=served, better=True), ["downloaded model.safetensors"])
+        self.assertEqual(len(served.asked), 1)  # no voices, no Piper runtime
+        self.assertEqual(speech._whisper_folder("ml"), "whisper-large-v3-turbo")
+        self.assertEqual(speech._whisper_folder("en"), "whisper-base")  # English keeps the small model and its money hint
+        self.assertTrue(speech.status()["better_listening"])
+        self.assertTrue(all(len(r[3]) in (40, 64) and r[2] > 0 for r in speech_models.BETTER))

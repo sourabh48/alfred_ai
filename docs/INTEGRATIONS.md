@@ -1,130 +1,122 @@
 # Integrations
 
-External services ALFRED can use and how each is set up.
+The outside services ALFRED can use, what each one receives, and how a new one is switched on.
 
 ## ALFRED external integration register
 
-_Moved from `docs/ALFRED_EXTERNAL_INTEGRATIONS.md` on 2026-12-03._
+The live list for each person is in **Settings > Diagnostics**, built by `alfred_ai/services/data_boundary.py`. It
+shows whether each service is on and what it may receive. The table below explains the same services for
+developers. Paths are under `apps/` unless they start with `alfred_ai/`.
 
-Reviewed 2026-10-15 against source 3932f391aa4eed7b3200ad3b034f7991435e01e4. This is a code/authorization/contract register, not proof that any credential is configured. No secret values, authenticated provider calls, paid requests or private uploads were inspected or executed.
+Words used in the table:
 
-**IMPLEMENTED** means source adapter; **CONFIGURED** requires a safe actual runtime configuration check; **REAL-LIVE-TESTED** requires a dated receipt with actual provider/account scope. Mock acceptance never becomes real acceptance. Account-specific limits, regions and contracts remain unverified unless explicitly stated.
+- **Implemented** means the adapter exists and has tests. It does not mean a key is set or a live call was checked.
+- **Live-checked** needs a dated receipt from a real call. Mock and fixture tests never count as live.
+- Free keys that can never charge (sign-in clients, FRED, Alpha Vantage, Reddit, OpenRouteService) ship encrypted
+  inside the installer. Paid or limited keys are each person's own, saved in **Settings > Online services**.
 
-Update 2026-11-12 (source e548d42): rows added for the free job-board APIs, reviewed SMTP sending and property
-websites; the rest of the register was not re-reviewed and keeps its 2026-10-15 status.
+### Local and private
 
-### Register
+| Service | Code | What it receives | Notes |
+| --- | --- | --- | --- |
+| Ollama | `ml_engine/services/local_embeddings.py`, `hybrid_intelligence.py` | Everything the assistant needs, but it runs on this PC or a private LAN address | No remote or cloud model. Model limits are set in `config/local.env`. |
+| Cloudflare R2 | `alfred_ai/services/auto_backup.py`, `ml_engine/services/memory_r2.py` | Encrypted backups and encrypted memory snapshots only | The owner's own bucket. R2 cannot read the data. See [R2 facts](#cloudflare-r2-facts). |
+| ALFRED Link (Tailscale) | `alfred_ai/services/alfred_link.py` | Traffic between the person's phone and this PC | Phone access from outside the home network. |
 
-| Provider | Feature / source | Code status | Authorization / actual verification | Credential / cost / free usage | Limits, cache, privacy and next action |
-| --- | --- | --- | --- | --- | --- |
-| Ollama, loopback only | Inference/embeddings; local_embeddings.py, hybrid_intelligence.py | IMPLEMENTED | Historical actual local restart/retrieval plus synthetic contracts; current live app unavailable | Installed local models; no paid API; device compute/storage cost | Fixed loopback, no remote/cloud model; context/response/digest validation. Accept model availability on each target PC |
-| Google Gemini (replaced OpenAI 2026-11-19) | memory_reasoning.py (`GeminiReasoner`) | IMPLEMENTED, synthetic tests only | Each person's own free key in Settings; owner opt-in plus per-question public consent | Free key from Google AI Studio; daily limits; on the free tier Google may keep and review prompts | Public questions only; the privacy filter keeps personal and financial text local; no tools or grounding; model set by ALFRED_GEMINI_MODEL, not yet checked with a live key |
-| AWS (all services) | Removed from runtime memory_cloud.py; historical fixture in tests only | DECOMMISSIONED by user, 2026-10-15 | No activation or provisioning permitted; old flags cannot reactivate it in development | Existing encrypted profiles retained without mutation; no credential prompts | Legacy wire fixture has no network transport. M15 production remains unchanged with cloud OFF |
-| Cloudflare R2 | Provider-neutral memory_sync.py to reuse; adapter not yet implemented | Selected implementation candidate | BLOCKED_APPROVAL for any account/private upload; mock development only | Bucket-scoped object token; distinct private bucket per owner recommended; published costs below | Atomic conditional writes verified in official contract; private-bucket proof, permission/recovery acceptance still required |
-| Mock cloud / local S3 wire fixture | memory_sync.py, tests/memory_s3_fixture.py | IMPLEMENTED / SYNTHETIC | Synthetic only; not off-device protection | No real credential/billing | Exercises corruption, conflicts, delete/retry/restart. Do not display as real sync |
-| Azure / Google Drive / OneDrive memory sync | No adapter demonstrated | NOT AVAILABLE | Not approved/selected | Unknown; requires product/provider choice | Existing manual recovery staging is not a sync adapter; do not add cloud wiring implicitly |
-| Open-Meteo (forecast and geocoding replaced by Google 2026-11-14; archive climate still used) | travel/providers/weather.py `OpenMeteoClimate`; verified_intelligence.py | IMPLEMENTED (archive only) | Public source historical/fixture evidence; new real requests NOT_RUN | Free noncommercial API; paid commercial plans; no key on basic free endpoint | Current published free limits below. Forecast horizon, cache and UNKNOWN guards; query locations leave device |
-| OpenRouteService | travel/providers/routing.py | IMPLEMENTED, REQUIRES CREDENTIALS | Current account/key/live acceptance not established | API key; account plan governs costs/quotas | Current plans page requires interactive rendering; quotas are UNVERIFIED here. Earlier 2,000/day and 40/min are dated guidance, not guaranteed current rights. Real alternate/bike-legal routes incomplete |
-| Duffel Stays | removed 2026-11-13; hotels come from Google Places (travel/providers/places.py) | REMOVED | Disabled without approved account/service access; NOT_REAL_LIVE_TESTED | Bearer token, commercial service/contract/search charges | Source result freshness/expiry and disabled states; no fake hotel availability. Accept private synthetic traveler searches only after approval |
-| Duffel Flights | travel/providers/transport.py | IMPLEMENTED, REQUIRES CREDENTIALS/CONTRACT | Disabled without authorization; NOT_REAL_LIVE_TESTED | Bearer token, commercial/search/booking charges | No automatic booking/payment; search-budget opt-in and freshness. Current excess-search policy below |
-| Indian Rail / IRCTC | IndianRailProvider | UNAVAILABLE for live inventory | REQUIRES CONTRACT; provider always reports unavailable | Authorized distribution/API contract; price/rate unverified | User-provided timetable ≠ available seat/fare/waitlist. No unauthorized scraping |
-| Bus operators / aggregators | travel/links.py | Link-outs only; no inventory adapter | NOT AVAILABLE / provider decision needed | Unknown contract/API | Link-outs cannot be advertised as live availability |
-| Permit authorities | travel/providers/permits.py | Dated reference lookup | No verified live permit-availability provider | Official authority-specific rights/fees | Cite effective date/URL; no invented permit/road closure availability |
-| Brave Search | travel/providers/web.py | IMPLEMENTED | Keyed contact/paid/storage opt-ins required; real acceptance not established | API key; published search pricing below | Query privacy and plan-specific storage rights. Third-party page rights are separate; do not train/cache unlawfully |
-| SearXNG | travel/providers/web.py | IMPLEMENTED | Operator-selected approved instance required; no blanket instance consent | Instance authentication/hosting costs as configured | Instance/upstream engine terms, destination allowlist and retention must be checked |
-| Wikivoyage / Wikimedia | travel/providers/web.py | IMPLEMENTED public research | Historical public discovery evidence; this audit made no new Travel query | Generally public read APIs, no purchased inventory | Attribution/license and current endpoint limits matter; travel prose is research, not real-time booking evidence |
-| Overpass / OpenStreetMap POIs | travel/providers/places.py | IMPLEMENTED | Optional queries; no booking inventory | Public fair-use endpoints; no quota/SLA promise | Bounded query, attribution, freshness; no verified camping availability from a POI |
-| OpenStreetMap tiles / Leaflet | travel/mapping.py; static UI | IMPLEMENTED opt-in tiles/local geometry | Actual current provider acceptance NOT_RUN | Public policy applies; not unrestricted free bulk map storage | No bulk offline prefetch; attribution. Geometry usable without external tiles |
-| Google Maps Platform (Map Tiles, Places, Routes, Weather, Air Quality) | travel/google_tiles.py, providers/geocoding.py, places.py, photos.py, routing.py, weather.py, safety.py; links.py for link-outs | IMPLEMENTED (owner decision 2026-11-14); TRAVEL-18 IMPLEMENTED_NOT_ACCEPTED | Owner key check pending | India pricing: free monthly usage per SKU (Essentials 70,000, Pro 35,000, Enterprise 7,000; Map Tiles 700,000), then per-1,000 rates | App caps 10/min, 60/h, 200/day, 3000/month per provider; Google route lines never drawn on the offline map |
-| AMFI NAV/history | investments/services/portfolio_intelligence.py | IMPLEMENTED bounded public fetch/cache | Historical/fixture evidence; current real check NOT_RUN | Public data; permission/terms/current throttles unverified | Eight-hour application cache and failure cache are implementation settings, not licensed redistribution rights |
-| Yahoo Finance / yfinance | verified_intelligence.py, portfolio_intelligence.py | IMPLEMENTED optional adapter | Current reliability/terms acceptance NOT_RUN | Public/third-party library behavior; no commercial entitlement inferred | Quotes/history may be cached/stale/unavailable; not broker execution or guaranteed live market feed |
-| World Bank | verified_intelligence.py | IMPLEMENTED public indicator | Current real provider check NOT_RUN | Public indicator API; no commercial rate assumed | Macro publication lag is not real-time finance; show source/year/freshness |
-| Google News RSS | verified_intelligence.py | IMPLEMENTED public news discovery | Current terms/reliability acceptance NOT_RUN | No account contract proven | Headlines/context are not licensed full-text training or proven forecasts |
-| Remotive / Arbeitnow / RemoteOK | verified_intelligence.py and career/job_intelligence.py | IMPLEMENTED feeds | Actual geography/coverage/current terms acceptance incomplete | Public feeds, terms/rates not currently verified | Role/geography filtering and source links; no automatic job applications or comprehensive local market |
-| JSON-LD / Greenhouse / Lever / Workday / Ashby job pages | career/job_intelligence.py | IMPLEMENTED parsing adapters | URL-specific permission/current layouts need acceptance | Public accessible page does not imply unrestricted automation rights | Shared safe HTTP, bounded parse and no login bypass/scraping escalation |
-| Greenhouse / Lever / Ashby public job-board APIs | career/job_intelligence.py (`_board_json`) | IMPLEMENTED, used before any page read | Synthetic tests only; current real responses NOT_RUN in this audit | Free public JSON, no key | One posting per owner request; an API failure never falls back to reading the page |
-| Direct job and property pages | job_intelligence.py, travel/providers/web.py (HotelWebsite), verified_intelligence.py Budget notice | IMPLEMENTED, owner request only; listed in data_sources.PUBLIC_PAGE_READS | Synthetic tests; 2026-11-12: robots.txt must be readable plain text (404/410 = no file), anything uncertain refuses | Free public pages | robots.txt permission is not permission under a site's terms. Sites that serve HTML at /robots.txt are now refused |
-| Each person's own mailbox (Gmail API / Microsoft Graph; SMTP removed 2026-11-19) | career/services/career_mail.py, application_send.py | IMPLEMENTED, per-email review and confirmation; the person grants gmail.send or Mail.Send on the provider's screen | SMTP path was LIVE_TESTED 2026-11-12; the Gmail/Graph path is synthetic-tested only (NOT_RUN live); CAREER2-002 acceptance rests with the owner | Encrypted per-person refresh token in artifacts/career-mail/; no app password | No automatic sending. 2026-11-12: a lost server answer is recorded as unconfirmed and blocks a resend until the owner checks the Sent folder |
-| Credit bureaus | none (removed 2026-11-06) | Dropped by the owner: no bureau access, no credit report uploads or scores | OWNER DROPPED | None | Credit score tables dropped by migration integrations 0007 (applied to the owner runtime 2026-11-13 after a backup); report files already uploaded stay on disk under media/credit_reports/ |
-| Gmail / Outlook / IMAP | EmailConnection (model only) | IMAP scanner and portfolio import removed 2026-11-12 (nothing called them); legacy interactive OAuth/token writer retired in post-audit development | Mocked acceptance only; automatic OAuth onboarding/live acceptance absent | Approved IMAP credentials; encrypted EmailConnection retained | Per-import connection isolation; attachments supplied by the scan. Standalone refetch unavailable. No token migration/deletion; future OAuth needs approved encrypted onboarding |
-| Google speech / gTTS | Historical unrouted voice_assistant.py prototype | Retired from post-audit development and automatic package collection | No supported voice workflow or approved live acceptance | No provider activation; cost/retention unverified | Future local speech/consented external voice is a separate implementation, not completed by retiring this prototype |
-| GitHub Actions / Pages | .github/workflows/browser-regression.yml; docs site | IMPLEMENTED PR/manual CI + documentation site | Fresh remote SHA matches M15; Pages run does not prove application CI | Account CI minutes/storage rules; current limits unverified | No runtime/private source upload; M20 CI publish/settings need authorization. Documentation hosting is not app hosting |
+### Sign-in, mail and calendars
 
-Paths abbreviated in the table resolve under apps/ unless otherwise stated; full verified source references are in the [feature matrix](PROJECT_STATUS.md).
+| Service | Code | What it receives | Notes |
+| --- | --- | --- | --- |
+| Google, GitHub, Microsoft sign-in | `alfred_ai/services/social_login.py` | The account's name and verified email | The only way to sign in. No passwords. |
+| Gmail | `alfred_ai/services/mailbox.py` | Recent inbox, read to sort it on this PC; approved label, archive, read, star and Trash changes | Never sends or deletes for good. |
+| Outlook mail and calendar | `alfred_ai/services/mailbox.py` | Recent inbox and the next two weeks of calendar; approved changes | Never sends or deletes for good. |
+| Google Contacts and Drive | `alfred_ai/services/google_library.py` | Contacts when opened; Drive files the person imports | Nothing is changed in Google. |
+| Google Calendar and Tasks | `alfred_ai/services/google_sync.py` | Events and tasks | No money records. |
+| Career mail (Gmail API, Microsoft Graph) | `career/services/career_mail.py`, `application_send.py` | One reviewed email at a time | Sent only after the person approves each item. A lost server answer blocks a resend until the Sent folder is checked. |
+| Telegram | `alfred_ai/services/telegram_bot.py` | Messages in chats the person linked: public answers and Home notices without amounts | Off by default. Telegram's servers see that text. |
 
-### Verified official pricing/lifecycle facts
+### AI
 
-(Historical, OpenAI removed 2026-11-19.) The pinned OpenAI model is gpt-4.1-mini-2025-04-14. Official documentation lists $0.40 uncached input and $1.60 output per million tokens, matching the current conservative reservation constants. It was deprecated on 2026-10-14 with removal scheduled for 2027-01-14. A replacement requires an explicit model/quality/rate decision; no adapter model was changed. [Model page](https://developers.openai.com/api/docs/models/gpt-4.1-mini), [deprecation schedule](https://developers.openai.com/api/docs/deprecations).
+| Service | Code | What it receives | Notes |
+| --- | --- | --- | --- |
+| Google Gemini | `ml_engine/services/memory_reasoning.py` | Public questions only, and public web results for them | Each person's own free key, and their opt-in. Never records, documents, memories or chat history. On the free tier Google may keep and review prompts. Model set by `ALFRED_GEMINI_MODEL`. |
+| PostHog usage counts | `alfred_ai/services/usage_analytics.py` | Page names and how local answers went (topic, model, seconds) | Off unless enabled. Never amounts, names, questions or answers. |
 
-(Historical, OpenAI removed 2026-11-19.) OpenAI store:false is not a guarantee of zero retention: default abuse-monitoring logs can retain content up to 30 days, with account-specific controls/exceptions. The public-only gate remains necessary. [Official data controls](https://developers.openai.com/api/docs/guides/your-data).
+### Travel
 
-Open-Meteo currently publishes free noncommercial limits of 600/minute, 5,000/hour, 10,000/day and 300,000/month, without an uptime guarantee. Paid commercial access is a separate plan/account. Request weights and actual account rights must be considered before activation. [Official pricing](https://open-meteo.com/en/pricing).
+| Service | Code | What it receives | Notes |
+| --- | --- | --- | --- |
+| Google Maps Platform (Map Tiles, Places, Routes, Weather, Air Quality) | `mobility/services/travel/google_tiles.py`, `providers/` | Places, routes, weather and air quality for planned trips; the Profile city for Home weather | Each person's own key. App caps: 10 a minute, 60 an hour, 200 a day, 3,000 a month. Hotels come from Google only. |
+| SerpApi (Google Flights) | `providers/transport.py` | Airports, dates and traveller counts | Used first when a key is saved. ALFRED keeps to 200 of the free 250 searches a month. |
+| Amadeus Travel Builder | `providers/transport.py` | Airports, dates and traveller counts | Free beta. Offers expire after 15 minutes (`travel/short_keep.py`). No AI training on its data. |
+| Skyscanner | `providers/transport.py` | Airports, dates and traveller counts | Not available: the partner API is only for large businesses. Stays a website link. |
+| AeroDataBox | `providers/flight_status.py` | Flight numbers and dates of booked flights | ALFRED keeps to 250 lookups a month. |
+| Open-Meteo archive | `providers/weather.py` (`OpenMeteoClimate`) | Place and dates | Same-dates climate for trips past Google's ten-day forecast. Free for non-commercial use; CC BY 4.0. |
+| OpenRouteService | `travel/restrictions.py`, `gpx_export.py` | Route points | Bundled free key. |
+| Nager.Date | `providers/holidays.py` | Country and year | Public holidays. No key. |
+| NDMA SACHET | `providers/safety.py` | Nothing personal | Official disaster and weather alerts (RSS). |
+| Indian Rail, buses, permits | `providers/`, `travel/links.py` | Nothing | Links to official or verified websites only. No live seats, fares or permit availability. |
 
-Brave advertises Search at $5 per 1,000 requests with $5 monthly credits and 50 queries/second. These are published plan facts, not a verified user entitlement or unrestricted content-storage right. Its privacy notice describes query logging for up to 90 days; storage/training rights require review of the applicable plan/terms. [Official Search pricing](https://brave.com/search/api/), [privacy notice](https://api-dashboard.search.brave.com/documentation/resources/privacy-notice).
+### Money and research
 
-Duffel's documented excess-search allowance is one booking per 1,500 searches, with $0.005 per excess search. Specific Stays/Flights services, fees and account eligibility need approved contract review; the application should not assume its requests are free. [Official excess-search policy](https://help.duffel.com/hc/en-gb/articles/4412912264466-What-is-Excess-Search), [pricing](https://duffel.com/pricing).
+| Service | Code | What it receives | Notes |
+| --- | --- | --- | --- |
+| AMFI NAV | `investments/services/portfolio_intelligence.py` | Nothing personal | Public mutual fund prices, cached. |
+| Yahoo Finance (yfinance) | `investments/services/portfolio_intelligence.py` | Public share symbols | Quotes may be stale or missing. Not a broker feed. |
+| FRED | `investments/services/research_sources.py` | Names of public economic series | Bundled free key. |
+| Alpha Vantage, Finnhub | `investments/services/research_sources.py` | Public share symbols | Shared free Alpha Vantage key; a person's own key gives their own quota. |
+| Reddit | `investments/services/research_social.py` | Public share symbols | Reads public posts for mood. |
+| SEC EDGAR | `investments/services/research_sources.py` | Public US symbols and the account email as the contact address the SEC asks for | |
+| Polymarket | `investments/services/research_sources.py` | Nothing personal | Public market odds. |
+| World Bank, Google News RSS, Frankfurter | `integrations/services/verified_intelligence.py` | Nothing personal | Indicators, headlines and display-only exchange rates. FX never enters canonical money maths. |
 
-The AWS implementation and acceptance proposal are superseded by the user's
-decommission decision. Historical test evidence is retained, not activation advice.
+### Career
 
-### Non-AWS intelligence storage decision
+| Service | Code | What it receives | Notes |
+| --- | --- | --- | --- |
+| Remotive, Arbeitnow, RemoteOK | `career/services/job_intelligence.py` | Role search terms | Public job feeds with source links. No automatic applications. |
+| Greenhouse, Lever, Ashby job boards | `career/services/job_intelligence.py` | One posting URL per request | Public JSON, no key. An API failure never falls back to reading the page. |
+| Job and property pages | `career/services/job_intelligence.py`, `providers/web.py` | One page URL per owner request | `robots.txt` must be readable plain text; anything uncertain is refused. |
 
-Reviewed official public contracts on 2026-10-15; no credentials or provider
-connections were tested. **Cloudflare R2 is the implementation candidate only.**
-Reuse MemorySynchronizer/encrypted packets/queues/checkpoints, not AWS runtime
-provisioning, IAM, bucket-owner checks or unsupported server-encryption headers.
+### Project hosting
 
-R2 documents atomic `If-Match`/`If-None-Match` object writes, suitable for the
-existing conditional head update. Its compatibility table explicitly does not
-support AWS bucket-owner and ordinary SSE request headers. Use the account-bound
-Cloudflare HTTPS endpoint, client-side authenticated encryption and bounded reads.
-[API contract](https://developers.cloudflare.com/r2/api/s3/api/),
-[storage security](https://developers.cloudflare.com/r2/reference/data-security/).
+| Service | Code | What it receives | Notes |
+| --- | --- | --- | --- |
+| GitHub update check | `alfred_ai/services/update_check.py` | A request for ALFRED's latest release | Only when the person checks for updates. |
+| GitHub Actions and Pages | `.github/workflows/`, `docs/` | Source code and public docs | Pages hosts the docs, not the app. |
 
-R2 object tokens can be limited to selected buckets. Plan one private bucket per
-owner; a client prefix alone is not a remote authorization boundary. Public
-`r2.dev` access and custom domains must be disabled and independently checked.
-Object credentials do not authorize Cloudflare's configuration REST API: determine
-the least-privilege configuration verification method before coding activation.
-Do not replace this check with an unverified checkbox or reuse AWS ACL APIs.
-[Authentication/permissions](https://developers.cloudflare.com/r2/api/tokens/),
-[public access controls](https://developers.cloudflare.com/r2/buckets/public-buckets/).
+### Removed
 
-Published Standard pricing: $0.015/GB-month, $4.50/million Class A operations and
-$0.36/million Class B; direct R2 egress is free. The monthly Standard free tier is
-10 GB-month, one million Class A and ten million Class B operations. Other
-services/account use may still cost money; no user entitlement or hard billing cap
-is established. Single-key concurrent writes are limited to one/second and can
-return 429. Retain local retry/backoff, CAS conflicts and bounded shutdown behavior.
-ALFRED's encrypted-object limits stay far below provider object limits.
-[Pricing](https://developers.cloudflare.com/r2/pricing/),
-[limits](https://developers.cloudflare.com/r2/platform/limits/).
-An approved account must accept the applicable
-[service-specific terms](https://www.cloudflare.com/service-specific-terms-application-services/)
-and jurisdiction/privacy/billing requirements before any live acceptance.
+AWS (decommissioned 2026-10-15), OpenAI (replaced by Gemini 2026-11-19), Duffel Stays and Flights, Brave Search,
+SearXNG, Wikivoyage and Overpass research, OpenStreetMap tiles, the IMAP scanner, SMTP sending, the gTTS voice
+prototype, credit bureaus (FIN-17 owner-descoped) and the WhatsApp Cloud API (owner-descoped 2026-12-03). The
+register as it stood before this tidy is in the
+[pinned earlier version](https://github.com/sourabh48/alfred_ai/blob/ef25bdcd26f231b9719b4daa7538d4073b543cdb/docs/INTEGRATIONS.md).
 
-| Alternative | Current disposition | Required proof before reconsideration |
-| --- | --- | --- |
-| Google Drive | Not implemented; retain as an alternative | OAuth least privilege, private app files, immutable revision handling and a proven atomic concurrent-head contract; revisions alone do not establish the current protocol's CAS guarantee. [Revisions](https://developers.google.com/workspace/drive/api/guides/manage-revisions), [usage/cost limits](https://developers.google.com/workspace/drive/api/guides/limits) |
-| Backblaze B2 | Not implemented; retain as an alternative | Restricted application keys, exact conditional-write semantics, deletion/version retention and approved request/egress budget. Compatibility is not acceptance. [API](https://www.backblaze.com/docs/cloud-storage-s3-compatible-api), [pricing](https://www.backblaze.com/cloud-storage/pricing) |
-| User-managed encrypted folder | Limited fallback, not cloud synchronization | Approved destination, private ACLs, single-writer discipline and independent key/restore proof; do not promise multi-device CAS from file copying |
+## Cloudflare R2 facts
 
-R2 implementation remains pending. Mock-first tests must cover two owners/devices,
-private-configuration rejection, interrupted publication, 429/412, tamper/replay,
-deletions, startup/periodic/shutdown retries and recovery checkpoints. Real account,
-billing, credentials, portable key recovery and private uploads remain approval
-gated. No database/document/media/key upload is part of intelligence sync.
+Checked against Cloudflare's public documentation on 2026-10-15.
 
-Current ORS plan numbers were not readable from the fetched interactive [official plans page](https://account.heigit.org/info/plans); keep them UNVERIFIED rather than recycling old limits.
+- R2 supports atomic `If-Match` and `If-None-Match` writes, which the encrypted sync uses for its head
+  compare-and-swap. It does not support AWS bucket-owner or server-side-encryption headers; ALFRED encrypts on the PC.
+  [API contract](https://developers.cloudflare.com/r2/api/s3/api/)
+- The endpoint is built from the R2 account id, never read from configuration, so sync cannot point elsewhere.
+- Object tokens can be limited to one bucket. Keep public `r2.dev` access and custom domains off.
+  [Tokens](https://developers.cloudflare.com/r2/api/tokens/)
+- The Standard free tier is 10 GB-month, one million Class A and ten million Class B operations a month. Egress is
+  free. ALFRED keeps the bucket inside the free allowance (owner, 2026-11-27).
+  [Pricing](https://developers.cloudflare.com/r2/pricing/)
+- One write a second per key; more can return 429. ALFRED retries with backoff.
+  [Limits](https://developers.cloudflare.com/r2/platform/limits/)
 
-### Safe activation procedure
+## Safe activation procedure
 
-1. User selects provider/account/location and explicitly approves the operation scope and cost.
-2. Review current model/contract/license, per-account quotas, data retention and cache/storage rights.
-3. Provision least-privilege credentials through masked/encrypted house tooling; never chat, Git, markup, process arguments or plaintext files.
-4. Prove owner namespace/consent, authenticated encryption, key/checkpoint recovery and deletion/retention behavior.
-5. Run capped synthetic-only real acceptance: timeouts, offline/retry, partial/corrupt response, conflicts, account isolation and source freshness.
-6. Record exact source, provider/account reference without secrets, date, costs and limitations.
-7. Keep activation separate from application release approval. Never export raw private SQLite/WAL/SHM or recovery keys through memory synchronization.
-
-No new external storage destination was invented and no cancelled key-sealing dialog was restarted.
+1. The owner picks the provider and account, and approves the scope and cost.
+2. Read the current terms, quotas, data retention and caching rights.
+3. Store credentials only through Settings or `config/local.env`. Never in chat, Git, page markup, process arguments
+   or plain-text files.
+4. Prove owner isolation, encryption, key recovery and deletion behaviour.
+5. Run a capped test with synthetic data only: timeouts, retries, bad or partial replies, conflicts and freshness.
+6. Record the date, provider, account reference (no secrets), cost and limits.
+7. Turning a provider on is separate from approving a release. Never send raw SQLite files or recovery keys through
+   memory sync.

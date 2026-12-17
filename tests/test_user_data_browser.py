@@ -9167,7 +9167,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
                                   start_date=today, end_date=today + timedelta(days=1), itinerary={'days': [
                                       {'day': 1, 'title': 'Arrive in Dirang', 'items': [{'title': 'Guwahati → Dirang', 'type': 'travel', 'duration': 'About 320 km'}]}]})
         self.enterContext(patch.object(GooglePlacesNearby, 'unavailable_reason', return_value=''))
-        self.enterContext(patch.object(GooglePlacesNearby, 'fetch', return_value=PLACES))
+        self.enterContext(patch.object(GooglePlacesNearby, 'fetch', return_value=(PLACES, 'hash')))  # request_json's (body, hash) pair
         self.addCleanup(trip_mode._on.clear)
         self.browser.execute_cdp_cmd('Browser.grantPermissions', {'origin': self.live_server_url, 'permissions': ['geolocation']})
         self.addCleanup(self.browser.execute_cdp_cmd, 'Browser.resetPermissions', {})

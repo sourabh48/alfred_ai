@@ -47,9 +47,17 @@ class SpeechTests(TestCase):
             self.assertEqual(speech.transcribe(wav_bytes()), "")  # a near-silent recording never reaches the model
         load.assert_called_once()
 
+    def test_indian_speech_comes_back_in_its_own_script(self):
+        # 2026-12-17: whisper-small wrote Piper's Bengali and Kannada in Devanagari; the letters move to their own blocks.
+        self.assertEqual(speech._own_script("आपनार भिल", "bn"), "আপনার ভিল")
+        self.assertEqual(speech._own_script("बिल।", "kn"), "ಬಿಲ।")  # the danda is shared by every Indian script
+        self.assertEqual(speech._own_script("बिल", "hi"), "बिल")
+        self.assertEqual(speech._own_script("ऴ", "bn"), "ऴ")  # Bengali has no letter at that place, so it stays
+        self.assertEqual(speech._own_script("bill", "ta"), "bill")
+
     def test_missing_models_are_reported_not_downloaded(self):
-        self.assertEqual(speech.status(), {"listen": False, "speak": False, "voices": []})
-        self.assertEqual(self.client.get("/api/ai/speech/status/").json(), {"listen": False, "speak": False, "voices": []})
+        self.assertEqual(speech.status(), {"listen": False, "speak": False, "voices": [], "better_listening": False})
+        self.assertEqual(self.client.get("/api/ai/speech/status/").json(), {"listen": False, "speak": False, "voices": [], "better_listening": False})
         response = self.client.post("/api/ai/speech/transcribe/", wav_bytes(), content_type="audio/wav")
         self.assertEqual(response.status_code, 503)
         self.assertEqual(self.client.post("/api/ai/speech/speak/", {"text": "Hello"}, content_type="application/json").status_code, 503)
