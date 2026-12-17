@@ -145,6 +145,37 @@ def routing_chain(mode):
     return [GoogleRoutes()]
 
 
+class GoogleRouteMatrix(Provider):
+    """APP2-010: road distance from the rider to a few nearby stops, one matrix call per stop refresh. Used only by trip
+    mode, which calls fetch directly so the position never reaches the travel cache or its request log."""
+    name = "google_route_matrix"
+    category = "routing"
+    source_url = "https://www.google.com/maps"
+    attribution = "Powered by Google"
+    ttl = timedelta(0)
+    limits = {"minute": 10, "hour": 60, "day": 200, "month": 3000}
+    allowed_parameters = {"start", "ends", "mode"}
+
+    def unavailable_reason(self):
+        return GoogleRoutes.unavailable_reason(self)
+
+    def fetch(self, p):
+        point = lambda lat, lon: {"waypoint": {"location": {"latLng": {"latitude": number(lat, low=-90, high=90),
+                                                                       "longitude": number(lon, low=-180, high=180)}}}}
+        body = {"origins": [point(*p["start"])], "destinations": [point(*end) for end in p["ends"][:10]],
+                "travelMode": GoogleRoutes.MODES.get(p.get("mode"), "TWO_WHEELER")}
+        return request_json("POST", "https://routes.googleapis.com/distanceMatrix/v2:computeRouteMatrix", json=body,
+            headers={"X-Goog-Api-Key": personal_keys.get(GOOGLE_KEY), "Content-Type": "application/json",
+                     "X-Goog-FieldMask": "originIndex,destinationIndex,distanceMeters,duration,condition"})
+
+    @staticmethod
+    def road_km(raw) -> dict:
+        """destination index -> road km, only for elements Google says have a route."""
+        rows = raw if isinstance(raw, list) else []
+        return {int(r["destinationIndex"]): round(int(r["distanceMeters"]) / 1000, 1) for r in rows
+                if isinstance(r, dict) and r.get("condition") == "ROUTE_EXISTS" and "distanceMeters" in r and "destinationIndex" in r}
+
+
 class GoogleTransit(Provider):
     """Public transport door to door from the Google Routes API, TRANSIT mode (owner approval 2026-11-18).
 

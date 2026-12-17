@@ -9,6 +9,7 @@ import logging
 
 PARTS = (  # (heading, task bot); the daily review comes first and the bots' own items that repeat it are left out
     ("Review", "daily_review"),
+    ("Calendar", "google_calendar"),
     ("Since yesterday", "since_yesterday"),
     ("Due this week", "bills_due"),
     ("Reminder", "chat_reminders"),
@@ -42,7 +43,13 @@ def _since_yesterday(user, today):
              "url": "/expenses/"}] if parts else []
 
 
+def _google_calendar(user, today):
+    from alfred_ai.services.google_sync import today_in_calendar
+    return today_in_calendar(user, today)
+
+
 OWN = {"trip_outlook": ("Trip weather and permits", _trip_outlook),  # briefing-only parts, not task bots
+       "google_calendar": ("Your Google Calendar", _google_calendar),
        "since_yesterday": ("Yesterday's records", _since_yesterday)}
 
 

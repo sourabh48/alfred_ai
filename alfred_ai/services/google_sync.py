@@ -7,6 +7,10 @@ PC. The refresh token is kept encrypted under ALFRED's data folder, and Disconne
 
 The same consent also asks to read public calendars (read-only), so a country Nager.Date does not cover, such as
 India, gets its public holidays from Google's holiday calendar (owner decision 2026-11-19). Only the country leaves.
+
+Reading the person's own calendar is a separate, later consent (ASSIST2-003; owner 2026-12-17, "build the missing pieces"):
+with calendar.events.readonly, today's events from their main calendar join the briefing. They are read when the briefing
+is built and never stored.
 """
 from __future__ import annotations
 
@@ -25,6 +29,7 @@ from alfred_ai.services.public_http import PublicHTTPError
 REQUIRED = "https://www.googleapis.com/auth/calendar.app.created https://www.googleapis.com/auth/tasks"
 HOLIDAY_SCOPE = "https://www.googleapis.com/auth/calendar.events.public.readonly"
 SCOPES = f"{REQUIRED} {HOLIDAY_SCOPE}"
+READ_SCOPE = "https://www.googleapis.com/auth/calendar.events.readonly"
 CALENDAR, TASKS = "https://www.googleapis.com/calendar/v3", "https://tasks.googleapis.com/tasks/v1"
 TOKEN_URL, REVOKE_URL = "https://oauth2.googleapis.com/token", "https://oauth2.googleapis.com/revoke"
 NAME, LIMIT, PAST_DAYS, AHEAD_DAYS = "ALFRED", 400, 30, 400
@@ -64,7 +69,8 @@ def status(user) -> dict:
     data = _load(user) or {}
     return {"available": "google" in {p["id"] for p in social_login.configured()}, "connected": bool(data.get("refresh")),
             "account": data.get("email", ""), "last_sync": data.get("last_sync"), "last_error": data.get("last_error", ""),
-            "events": len(data.get("events", {})), "tasks": len(data.get("tasks", {})), "holidays": bool(data.get("holidays"))}
+            "events": len(data.get("events", {})), "tasks": len(data.get("tasks", {})), "holidays": bool(data.get("holidays")),
+            "reads_calendar": bool(data.get("refresh") and data.get("reads"))}
 
 
 def connect(user, identity: dict, refresh_token: str | None, scope: str) -> None:
@@ -77,7 +83,7 @@ def connect(user, identity: dict, refresh_token: str | None, scope: str) -> None
         raise SyncError("Tick both Google Calendar and Google Tasks on Google's screen so ALFRED can sync them.")
     old = _load(user) or {}
     _store(user, {**old, "email": identity["email"], "refresh": _encrypt_token(refresh_token), "last_error": "",
-                  "holidays": HOLIDAY_SCOPE in granted})
+                  "holidays": HOLIDAY_SCOPE in granted, "reads": READ_SCOPE in granted})
 
 
 # shortcut: Google's older holiday calendar names are known here only for India; other countries use the two-letter name.
@@ -204,6 +210,38 @@ def events(user, today: date) -> dict:
     for decision in ResearchDecision.objects.filter(user=user, settled_on__isnull=True, review_on__gte=low, review_on__lte=high):
         found[f"review-{decision.pk}"] = {"summary": f"Research review: {decision.instrument}", **_all_day(decision.review_on)}
     return dict(list(found.items())[:LIMIT])
+
+
+def today_in_calendar(user, today: date) -> list[dict]:
+    """ASSIST2-003: today's events from the person's main Google Calendar, as briefing items; nothing is kept."""
+    from urllib.parse import urlencode
+    data = _load(user) or {}
+    if not data.get("refresh") or not data.get("reads"):
+        return []
+    zone = timezone.get_current_timezone()
+    start = timezone.make_aware(datetime.combine(today, datetime.min.time()), zone)
+    window = urlencode({"timeMin": start.isoformat(), "timeMax": (start + timedelta(days=1)).isoformat(), "singleEvents": "true",
+                        "orderBy": "startTime", "maxResults": 20, "fields": "items(id,status,summary,start,end)"})
+    try:
+        status_code, body = _call(_access(data), "GET", f"{CALENDAR}/calendars/primary/events?{window}")
+    except PublicHTTPError:
+        raise SyncError("Could not reach Google Calendar just now.") from None
+    if status_code != 200:
+        raise SyncError("Google Calendar did not answer; connect again in Settings if this repeats.")
+    items = []
+    for event in body.get("items") or []:
+        if not isinstance(event, dict) or event.get("status") == "cancelled":
+            continue
+        begins, ends = event.get("start") or {}, event.get("end") or {}
+        if begins.get("dateTime"):
+            first = timezone.localtime(datetime.fromisoformat(begins["dateTime"]), zone)
+            last = timezone.localtime(datetime.fromisoformat(ends["dateTime"]), zone) if ends.get("dateTime") else None
+            when = f"{first:%H:%M}" + (f" to {last:%H:%M}" if last and last.date() == first.date() else "")
+        else:
+            when = "All day"
+        items.append({"id": f"gcal:{str(event.get('id', ''))[:120]}", "title": str(event.get("summary") or "Busy")[:160],
+                      "detail": when, "url": "/settings/#settingsGoogleSync"})
+    return items
 
 
 def tasks(user, today: date) -> dict:

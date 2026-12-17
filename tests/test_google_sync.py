@@ -167,3 +167,41 @@ class GoogleHolidayTests(ConnectedGoogle):
         self.assertEqual(self.client.get("/api/settings/google-sync/").json()["holidays"], False)
         with self.assertRaisesRegex(google_sync.SyncError, "Connect Google"):
             google_sync.public_holidays(self.owner, "IN", 2027)
+
+
+class OwnCalendar(Google):
+    """Also answers the person's main calendar for today."""
+    def __call__(self, method, url, **kwargs):
+        if "/calendars/primary/events" in url:
+            self.calls.append((method, url, kwargs))
+            return SimpleNamespace(status=200, json=lambda: {"items": [
+                {"id": "e1", "summary": "Synthetic dentist", "start": {"dateTime": "2027-02-10T09:00:00Z"}, "end": {"dateTime": "2027-02-10T09:30:00Z"}},
+                {"id": "e2", "summary": "Synthetic cousin's birthday", "start": {"date": "2027-02-10"}, "end": {"date": "2027-02-11"}},
+                {"id": "e3", "status": "cancelled", "summary": "Synthetic cancelled call", "start": {"dateTime": "2027-02-10T11:00:00Z"}}]})
+        return super().__call__(method, url, **kwargs)
+
+
+class OwnCalendarTests(ConnectedGoogle):
+    def test_reading_the_own_calendar_is_a_separate_consent_and_today_joins_the_briefing_unstored(self):
+        from alfred_ai.services import briefing
+        self.connect()  # phone sync alone: the person's own calendar is never read
+        google = OwnCalendar()
+        with patch.object(google_sync.public_http, "request", google):
+            self.assertEqual(google_sync.today_in_calendar(self.owner, date(2027, 2, 10)), [])
+        self.assertEqual(google.calls, [])
+        self.assertFalse(self.client.get("/api/settings/google-sync/").json()["reads_calendar"])
+
+        start = self.client.get("/auth/google/start/?purpose=sync&read=1")
+        query = parse_qs(urlsplit(start["Location"]).query)
+        self.assertIn(google_sync.READ_SCOPE, query["scope"][0])
+        self.assertEqual(query["include_granted_scopes"], ["true"])
+        google = OwnCalendar(scope=f"openid email {google_sync.SCOPES} {google_sync.READ_SCOPE}")
+        with patch.object(social_login.public_http, "request", google):
+            self.client.get("/auth/google/callback/", {"code": "c", "state": query["state"][0]})
+        self.assertTrue(self.client.get("/api/settings/google-sync/").json()["reads_calendar"])
+        with patch.object(google_sync.public_http, "request", google), timezone.override("UTC"):
+            lines = [line for line in briefing.build(self.owner, date(2027, 2, 10)) if line["section"] == "Calendar"]
+        self.assertEqual([line["text"] for line in lines], ["Synthetic dentist. 09:00 to 09:30", "Synthetic cousin's birthday. All day"])
+        read, = [u for m, u, _ in google.calls if "/calendars/primary/events" in u]
+        self.assertIn("timeMin=2027-02-10T00%3A00%3A00%2B00%3A00", read)
+        self.assertNotIn("dentist", google_sync._path(self.owner).read_text(encoding="utf-8"))  # read, never kept

@@ -2,6 +2,7 @@
 // ASSIST2-008: whether the offline voices are on this PC, and a download for the person who manages ALFRED here.
 document.addEventListener("DOMContentLoaded", () => {
     const box = document.getElementById("voiceModels"), say = document.getElementById("voiceModelsStatus"), get = document.getElementById("voiceModelsGet");
+    const better = document.getElementById("voiceModelsBetter"), betterHelp = document.getElementById("voiceModelsBetterHelp");
     if (!box) return;
     const url = "/api/settings/speech-models/";
     let timer = null;
@@ -10,10 +11,11 @@ document.addEventListener("DOMContentLoaded", () => {
         box.hidden = false;
         clearTimeout(timer);
         if (job.state === "downloading") {
-            say.textContent = `Downloading offline voices: ${job.done} of ${job.total} files.`;
+            say.textContent = `Downloading ${job.better ? "better listening" : "offline voices"}: ${job.done} of ${job.total} files.`;
             timer = setTimeout(load, 3000);
         } else if (ready) {
-            say.textContent = "Offline voices are on this PC: ALFRED can listen and speak without the internet.";
+            say.textContent = "Offline voices are on this PC: ALFRED can listen and speak without the internet."
+                + (data.better_listening ? " Better listening for Indian languages is on." : "");
         } else if (job.state === "failed") {
             say.textContent = job.detail || "The voice download stopped.";
         } else {
@@ -21,16 +23,19 @@ document.addEventListener("DOMContentLoaded", () => {
         }
         get.hidden = !data.can_manage || ready || job.state === "downloading";
         get.textContent = job.state === "failed" ? "Try the download again" : "Download offline voices (about 2 GB)";
+        better.hidden = betterHelp.hidden = !data.can_manage || !ready || data.better_listening || job.state === "downloading";
     }
     async function load() {
         try { show(await Alfred.fetchJSON(url)); } catch (error) { box.hidden = false; say.textContent = error.message || "Voice status could not be loaded."; }
     }
-    get.addEventListener("click", async () => {
-        get.disabled = true;
-        try { show(await Alfred.fetchJSON(url, {method: "POST", body: JSON.stringify({action: "download"})})); }
+    const startDownload = (button, action) => button.addEventListener("click", async () => {
+        button.disabled = true;
+        try { show(await Alfred.fetchJSON(url, {method: "POST", body: JSON.stringify({action})})); }
         catch (error) { say.textContent = error.message || "The download could not start."; }
-        finally { get.disabled = false; }
+        finally { button.disabled = false; }
     });
+    startDownload(get, "download");
+    startDownload(better, "better_listening");
     load();
 });
 document.addEventListener("DOMContentLoaded", () => {

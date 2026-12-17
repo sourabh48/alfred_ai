@@ -77,8 +77,13 @@ def _voice_ready(language: str) -> bool:
 
 
 def _whisper_folder(language: str) -> str:
-    """English keeps Whisper base with the money hint; other languages use the larger multilingual Whisper when installed."""
-    return "whisper-small" if language != "en" and (_root() / "whisper-small" / "model.safetensors").is_file() else "whisper-base"
+    """English keeps Whisper base with the money hint; other languages use the best multilingual Whisper installed: the
+    optional large-v3-turbo ("better listening"), then whisper-small."""
+    if language != "en":
+        for folder in ("whisper-large-v3-turbo", "whisper-small"):
+            if (_root() / folder / "model.safetensors").is_file():
+                return folder
+    return "whisper-base"
 
 
 def status() -> dict:
@@ -86,6 +91,7 @@ def status() -> dict:
         "listen": (_root() / "whisper-base" / "model.safetensors").is_file(),
         "speak": _voice_ready("en"),
         "voices": [code for code in VOICES if code != "en" and _voice_ready(code)],  # APP2-014
+        "better_listening": (_root() / "whisper-large-v3-turbo" / "model.safetensors").is_file(),
     }
 
 
@@ -112,7 +118,8 @@ def _load_whisper(folder: str = "whisper-base"):
         from transformers import WhisperForConditionalGeneration, WhisperProcessor
 
         processor = WhisperProcessor.from_pretrained(path, local_files_only=True)
-        model = WhisperForConditionalGeneration.from_pretrained(path, local_files_only=True, use_safetensors=True)
+        # large-v3-turbo ships half-precision weights; the processor gives float32 features, so load every model in float32
+        model = WhisperForConditionalGeneration.from_pretrained(path, local_files_only=True, use_safetensors=True, torch_dtype="float32")
         _whisper[folder] = (processor, model.eval(), processor.get_prompt_ids(HINT, return_tensors="pt"))
     return _whisper[folder]
 

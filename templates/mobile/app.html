@@ -159,7 +159,7 @@
         document.getElementById("appTripWeather").textContent = `Weather: ${card.weather}`;
         document.getElementById("appTripStops").replaceChildren(...card.stops.map(stop => {
             const item = document.createElement("li");
-            item.append(`${stop.kind}: `, Object.assign(document.createElement("a"), { href: stop.url, target: "_blank", rel: "noopener", textContent: stop.name }), ` · ${stop.km} km`);
+            item.append(`${stop.kind}: `, Object.assign(document.createElement("a"), { href: stop.url, target: "_blank", rel: "noopener", textContent: stop.name }), ` · ${stop.km} km${stop.road ? " by road" : " straight-line"}`);
             return item;
         }));
         document.getElementById("appTripNote").textContent = card.stops_note;
