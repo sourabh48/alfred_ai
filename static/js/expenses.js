@@ -38,6 +38,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const linked = new URLSearchParams(location.search);
     ["q", "classification", "source", "transaction_id"].forEach(key => { if (linked.get(key)) currentTimelineFilters[key] = linked.get(key).slice(0, 120); });
     ["date_from", "date_to"].forEach(key => { if (/^\d{4}-\d{2}-\d{2}$/.test(linked.get(key) || "")) currentTimelineFilters[key] = linked.get(key); });
+    document.getElementById("timelineMoreBtn")?.addEventListener("click", showMoreTimeline);
     document.querySelectorAll("[data-date-preset]").forEach(button => button.addEventListener("click", () => applyDatePreset(button.dataset.datePreset)));
     document.getElementById("timelineDateFrom").addEventListener("change", event => { document.getElementById("timelineDateTo").min = event.currentTarget.value; });
     syncTimelineFilterForm();
@@ -59,9 +60,16 @@ function loadTimeline(options = {}) {
             params.set(key, value);
         }
     });
+    if (options.offset) {
+        params.set("offset", String(options.offset));
+    }
     const queryString = params.toString();
     return apiFetch(`/api/expenses/timeline/${queryString ? `?${queryString}` : ""}`)
         .then(data => {
+            if (options.offset) {
+                renderTimeline(data.timeline, data.timeline_meta || {}, { append: true });
+                return;
+            }
             renderSummary(data.summary);
             renderLatestUpload(data.latest_upload);
             renderMonthlyWindow(data.monthly_window || {});
@@ -577,13 +585,15 @@ function ensureBalanceSheetPanel(target, rows) {
     `).join(""));
 }
 
-function renderTimeline(timeline, meta = {}) {
-    expenseIndex = new Map();
+function renderTimeline(timeline, meta = {}, options = {}) {
+    if (!options.append) {
+        expenseIndex = new Map();
+    }
     const body = document.getElementById("timelineBody");
     const metaBar = document.getElementById("timelineMetaBar");
     const summaryCard = document.getElementById("timelineFilteredSummary");
     const matchingCount = Number(meta.total_matching_count || 0);
-    const visibleCount = Number(meta.visible_count || 0);
+    const visibleCount = Number(meta.next_offset ?? meta.visible_count ?? 0);
     const filteredExpenseTotal = Number(meta.filtered_expense_total || 0);
     const filteredLoanTotal = Number(meta.filtered_loan_total || 0);
     const filteredOtherTotal = Number(meta.filtered_other_total || 0);
@@ -643,7 +653,7 @@ function renderTimeline(timeline, meta = {}) {
             `${Alfred.formatNumber(visibleCount, 0)} visible`,
         ];
         if (hasMore) {
-            pieces.push(`showing latest ${Alfred.formatNumber(Number(meta.limit || visibleCount), 0)}`);
+            pieces.push(`newest ${Alfred.formatNumber(visibleCount, 0)} shown`);
         }
         if (meta.query) {
             pieces.push(`search "${meta.query}"`);
@@ -663,6 +673,17 @@ function renderTimeline(timeline, meta = {}) {
         }
     }
 
+    const moreButton = document.getElementById("timelineMoreBtn");
+    if (moreButton) {
+        moreButton.hidden = !hasMore;
+        moreButton.disabled = false;
+        moreButton.dataset.nextOffset = String(meta.next_offset || 0);
+        moreButton.textContent = `Show more (${Alfred.formatNumber(Math.max(0, matchingCount - visibleCount), 0)} left)`;
+    }
+
+    if (!timeline.length && options.append) {
+        return;
+    }
     if (!timeline.length) {
         const uploadHint = latestStatementUpload
             ? `
@@ -684,7 +705,9 @@ function renderTimeline(timeline, meta = {}) {
         return;
     }
 
-    Alfred.setHTML(body, timeline.map(group => {
+    const lastShownDay = options.append ? body.dataset.lastDay : "";
+    body.dataset.lastDay = timeline[timeline.length - 1].date;
+    const html = timeline.map(group => {
         const rows = group.items.map(item => {
             expenseIndex.set(item.id, item);
             const amountClass = item.direction === "credit" ? "text-success" : "text-dark";
@@ -712,15 +735,31 @@ function renderTimeline(timeline, meta = {}) {
             `;
         }).join("");
 
+        // A day that continues from the previous page already has its header (with the whole day's total).
         return `
-            <tr class="table-light">
+            ${group.date === lastShownDay ? "" : `<tr class="table-light">
                 <td colspan="9" class="fw-semibold">
                     ${formatDate(group.date)}<span class="text-muted fw-normal"> | Outflow ${formatCurrency(group.day_total)}</span>
                 </td>
-            </tr>
+            </tr>`}
             ${rows}
         `;
-    }).join(""));
+    }).join("");
+    if (options.append) {
+        body.insertAdjacentHTML("beforeend", html);
+    } else {
+        Alfred.setHTML(body, html);
+    }
+}
+
+function showMoreTimeline(event) {
+    const button = event.currentTarget;
+    button.disabled = true;
+    button.textContent = "Loading more...";
+    loadTimeline({ offset: Number(button.dataset.nextOffset || 0) }).catch(() => {
+        button.disabled = false;
+        button.textContent = "Show more (try again)";
+    });
 }
 
 function applyTimelineFilters(event) {

@@ -228,6 +228,9 @@
             <tbody id="timelineBody"></tbody>
         </table>
     </div>
+    <div class="timeline-more text-center mt-3">
+        <button id="timelineMoreBtn" type="button" class="btn btn-outline-primary rounded-pill px-4" hidden>Show more</button>
+    </div>
 </div>
 
 <section data-page-tab="Bank accounts" class="surface-card mb-4" id="bankAccountsPanel">
@@ -238,6 +241,6 @@
     <div class="d-flex gap-2"><button id="bankAccountsPrevious" class="btn btn-outline-secondary" type="button" disabled>Previous page</button><button id="bankAccountsNext" class="btn btn-outline-secondary" type="button" disabled>Next page</button></div>
 </section>
 {% include "expenses/modal_add.html" %}
-<script src="/static/js/expenses.js?v=3.11.0"></script>
+<script src="/static/js/expenses.js?v=3.12.0"></script>
 </div>
 {% endblock %}

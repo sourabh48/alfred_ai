@@ -135,6 +135,7 @@
                       "tests.test_user_data_browser.UserDataBrowserTests.test_long_pages_get_a_section_bar_and_home_links_to_the_review":  12.0,
                       "tests.test_user_data_browser.UserDataBrowserTests.test_spending_date_range_filters_server_totals_csv_link_and_quick_ranges":  7.969,
                       "tests.test_user_data_browser.UserDataBrowserTests.test_finance_terms_explain_themselves_on_hover_and_keyboard_focus":  6.64,
+                      "tests.test_user_data_browser.UserDataBrowserTests.test_spending_show_more_appends_the_next_page_without_repeating_the_day":  7.375,
                       "tests.test_user_data_browser.UserDataBrowserTests.test_account_balance_rolls_forward_from_the_last_statement":  7.5,
                       "tests.test_user_data_browser.UserDataBrowserTests.test_account_transaction_and_budget_currencies_stay_in_their_own_totals":  14.0,
                       "tests.test_user_data_browser.UserDataBrowserTests.test_an_answer_from_the_records_is_not_labelled_insufficient_evidence":  11.236,

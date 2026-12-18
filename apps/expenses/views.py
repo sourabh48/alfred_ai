@@ -207,6 +207,14 @@ def _parse_timeline_limit(raw_value) -> int:
     return max(10, min(limit, 200))
 
 
+def _parse_timeline_offset(raw_value) -> int:
+    """Rows already shown, for "Show more"; a malformed or negative value is refused, not read as zero."""
+    raw = str(raw_value or "0").strip()
+    if not raw.isdigit():
+        raise ValidationError({"offset": "Use a whole number of rows, such as 60."})
+    return int(raw)
+
+
 def _parse_date_range(request):
     """Optional inclusive From/To transaction dates (YYYY-MM-DD); a malformed or reversed range is refused, not ignored."""
     parsed = {}
@@ -467,7 +475,8 @@ class ExpenseTimelineView(APIView):
         filtered_queryset, applied_filters = _apply_timeline_filters(base_queryset, request)
         filtered_expenses = list(filtered_queryset)
         limit = _parse_timeline_limit(request.query_params.get("limit"))
-        visible_expenses = filtered_expenses[:limit]
+        offset = _parse_timeline_offset(request.query_params.get("offset"))
+        visible_expenses = filtered_expenses[offset:offset + limit]
 
         serializer = ExpenseSerializer(visible_expenses, many=True)
         # Every transaction is listed; only rupee ones are added together (FIN-15, no conversion).
@@ -499,23 +508,15 @@ class ExpenseTimelineView(APIView):
         for payload in rows:
             grouped[payload["transaction_date"]].append(payload)
 
-        visible_treatments = {
-            expense.id: classify_cashflow(expense)
-            for expense in visible_expenses
-        }
+        # A day's outflow counts every matching row of that day, so a day split across "Show more" pages keeps its full total.
+        shown_days = {expense.transaction_date for expense in visible_expenses}
+        day_totals: dict[str, Decimal] = defaultdict(Decimal)
+        for expense in filtered_expenses:
+            if (expense.transaction_date in shown_days and counts_in_rupees(expense.currency)
+                    and classify_cashflow(expense).counts_cashflow_outflow):
+                day_totals[expense.transaction_date.isoformat()] += expense.amount
         timeline = [
-            {
-                "date": date_value,
-                "items": items,
-                "day_total": money_float(
-                    sum(
-                        Decimal(str(item["amount"]))
-                        for item in items
-                        if visible_treatments.get(item["id"]) and visible_treatments[item["id"]].counts_cashflow_outflow
-                        and counts_in_rupees(item.get("currency"))
-                    ),
-                ),
-            }
+            {"date": date_value, "items": items, "day_total": money_float(day_totals.get(date_value, Decimal("0")))}
             for date_value, items in grouped.items()
         ]
 
@@ -533,9 +534,11 @@ class ExpenseTimelineView(APIView):
                 "timeline_meta": {
                     **applied_filters,
                     "limit": limit,
+                    "offset": offset,
+                    "next_offset": offset + len(visible_expenses),
                     "total_matching_count": len(filtered_expenses),
                     "visible_count": len(visible_expenses),
-                    "has_more": len(filtered_expenses) > len(visible_expenses),
+                    "has_more": len(filtered_expenses) > offset + len(visible_expenses),
                     "filtered_expense_total": filtered_cashflow["expense_total"],
                     "filtered_loan_total": filtered_cashflow["loan_total"],
                     "filtered_other_total": filtered_cashflow["other_total"],

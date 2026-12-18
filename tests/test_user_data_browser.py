@@ -2576,6 +2576,36 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
             "const p=document.createElement('p');p.className='metric-kicker';p.textContent='Navigation';document.querySelector('main').append(p);"
             "return new Promise(r=>setTimeout(()=>r(!!p.querySelector('.term-tip')),300));"))
 
+    def test_spending_show_more_appends_the_next_page_without_repeating_the_day(self):
+        """Long lists (owner brief 2026-12-18): the server sends one page at a time; Show more appends the next page,
+        a day split across pages keeps one header with the whole day's total, and the button hides at the end."""
+        from datetime import date
+        from decimal import Decimal
+        from apps.expenses.models import Expense
+        owner = self.scenario['user']
+        Expense.objects.filter(user=owner, transaction_date__gte=date(2023, 6, 1), transaction_date__lte=date(2023, 6, 30)).delete()
+        for index in range(35):
+            Expense.objects.create(user=owner, amount=Decimal('10.00'), direction='debit', classification='expense', category='food',
+                                   merchant=f'Synthetic Long List {index:02d}', transaction_date=date(2023, 6, 15), currency='INR')
+        self.login(); self.browser.get(self.live_server_url + '/expenses/?date_from=2023-06-01&date_to=2023-06-30#timelineFilterForm')
+        self.wait.until(lambda _: 'Synthetic Long List' in self.text('timelineBody') and self.active_requests == 0)
+        self.browser.find_element(self.By.ID, 'timelineLimit').send_keys('30')
+        self.memory_click('#timelineFilterForm button[type="submit"]')
+        rows = lambda: len(self.browser.find_elements(self.By.CSS_SELECTOR, '#timelineBody tr:not(.table-light)'))
+        self.wait.until(lambda _: self.active_requests == 0 and rows() == 30)
+        more = self.browser.find_element(self.By.ID, 'timelineMoreBtn')
+        self.assertTrue(more.is_displayed())
+        self.assertEqual(more.text, 'Show more (5 left)')
+        headers = lambda: [cell.text for cell in self.browser.find_elements(self.By.CSS_SELECTOR, '#timelineBody tr.table-light')]
+        self.assertEqual(len(headers()), 1)
+        self.assertIn('350.00', headers()[0])  # the whole day's outflow, though only 30 of its 35 rows are shown
+        self.memory_click('#timelineMoreBtn')
+        self.wait.until(lambda _: self.active_requests == 0 and rows() == 35)
+        self.assertEqual(len(headers()), 1)
+        self.assertFalse(more.is_displayed())
+        self.assertIn('35 matching | 35 visible', self.text('timelineMetaBar'))
+        self.assertEqual(len(set(cell.text for cell in self.browser.find_elements(self.By.CSS_SELECTOR, '#timelineBody tr:not(.table-light) td:nth-child(2) .fw-semibold'))), 35)
+
     def test_account_balance_rolls_forward_from_the_last_statement(self):
         from datetime import timedelta
         from decimal import Decimal
