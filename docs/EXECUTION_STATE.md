@@ -1,5 +1,15 @@
 # ALFRED execution state
 
+## Career Ops company gap — 2026-12-18 (branch `claude/upbeat-cray-812c0c` from master `f53fa969`; local commit, not pushed)
+
+- Owner: many companies missing from Career. Career Ops `fc4f62aa` employer registry (CC BY 4.0) ported: 12,746 Greenhouse,
+  Lever and Ashby boards in `apps/career/data/`, packaged with the installer. Companies to watch now searches that list,
+  resolves known boards before guessing, reads EU Lever boards, shows the employer's own name, and filters open roles by
+  remote and last 7 days. Gap table: `docs/UPSTREAM_REFERENCE_MATRIX.md` "Career Ops gap review".
+- Tests: all Career backend suites, browser plan/runner and data-source tests; Chrome career registry and career tools
+  tests with axe and contrast in both themes. Built on master: the UI redesign branch had not merged.
+- Push waits for the owner's OK (touches `docs/`, so the public site too).
+
 ## Documentation tidy — 2026-12-17 (branch `work/docs-tidy-1217` from master `ef25bdcd`, worktree `F:/ALFRED_DEV/docs-tidy-1217`; local commit, not pushed)
 
 - Every Markdown file reviewed. Eight closed history files removed (four under `docs/`, which changes the public

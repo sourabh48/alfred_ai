@@ -21,6 +21,7 @@ from alfred_ai.services.upload_limits import document_source
 from alfred_ai.services import public_http
 from apps.integrations.services import verified_intelligence
 from apps.integrations.services.verified_intelligence import InsightResult, freshness_snapshot
+from apps.career.services import employer_registry
 from apps.expenses.money import expense_money, money_float
 from apps.users.money import profile_money
 from .resume_intelligence import SKILL_CATALOG, extract_skill_terms, skill_label
@@ -330,7 +331,7 @@ class JobIntelligenceService:
             return JobPostingSnapshot(
                 source_name="Greenhouse", job_url=safe,
                 apply_url=public_http.normalized_link(str(data.get("absolute_url") or "")) or safe,
-                company=str(data.get("company_name") or "") or match[1].replace("-", " ").title(),
+                company=str(data.get("company_name") or "") or employer_registry.name_for("Greenhouse", match[1]) or match[1].replace("-", " ").title(),
                 title=str(data.get("title") or ""), location=str(location.get("name") or ""),
                 # Greenhouse returns the description as entity-escaped HTML.
                 description=text(html.unescape(str(data.get("content") or ""))),
@@ -361,7 +362,8 @@ class JobIntelligenceService:
             return JobPostingSnapshot(
                 source_name="Ashby", job_url=safe,
                 apply_url=public_http.normalized_link(str(data.get("applyUrl") or "")) or safe,
-                company=match[1].replace("-", " ").title(), title=str(data.get("title") or ""),
+                # The employer's own name ("DeepL", not "Deepl") when the Career Ops registry knows the board.
+                company=employer_registry.name_for("Ashby", match[1]) or match[1].replace("-", " ").title(), title=str(data.get("title") or ""),
                 location=str(data.get("location") or ""), description=str(data.get("descriptionPlain") or ""),
                 required_skills=[], experience_years=0.0), ld_json
         api_host = LEVER_API_HOSTS.get(host)
@@ -385,7 +387,8 @@ class JobIntelligenceService:
         return JobPostingSnapshot(
             source_name="Lever", job_url=safe,
             apply_url=public_http.normalized_link(str(data.get("applyUrl") or "")) or safe,
-            company=match[1].replace("-", " ").title(), title=str(data.get("text") or ""),
+            company=employer_registry.name_for("Lever", match[1], "eu" if host == "jobs.eu.lever.co" else "") or match[1].replace("-", " ").title(),
+            title=str(data.get("text") or ""),
             location=str(categories.get("location") or ""), description=" ".join(s for s in sections if s),
             required_skills=[], experience_years=0.0), ld_json
 

@@ -14,7 +14,11 @@
                 </div>
             </div>
         </div>
-        <button id="intelligenceNew" class="btn btn-outline-primary btn-sm" type="button">New conversation</button>
+        <div class="d-flex flex-wrap gap-2">
+            <button id="intelligenceExport" class="btn btn-outline-secondary btn-sm" type="button" disabled
+                    title="Saves this conversation on this PC as a Markdown file"><i class="fa-solid fa-file-arrow-down me-1" aria-hidden="true"></i>Save conversation</button>
+            <button id="intelligenceNew" class="btn btn-outline-primary btn-sm" type="button">New conversation</button>
+        </div>
     </div>
     <details id="correctionsPanel" class="answer-how mb-3">
         <summary><i class="fa-solid fa-graduation-cap me-1" aria-hidden="true"></i>Learned from your corrections</summary>
@@ -72,7 +76,7 @@
         <div class="ask-shortcuts">
             <a href="/mobility/"><i class="fa-solid fa-route" aria-hidden="true"></i>Plan a trip</a>
             <a href="/investments/#researchJournalSection"><i class="fa-solid fa-magnifying-glass-chart" aria-hidden="true"></i>Research a stock</a>
-            <a href="/dashboard/#taskBots"><i class="fa-solid fa-bell" aria-hidden="true"></i>See what needs attention</a>
+            <a href="/automations/#taskBots"><i class="fa-solid fa-bell" aria-hidden="true"></i>See what needs attention</a>
         </div>
     </div>
     <div id="intelligenceAnswers" role="log" aria-live="polite" aria-label="Current conversation" class="conversation-messages"></div>

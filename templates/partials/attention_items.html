@@ -1,0 +1,6 @@
+{% for item in attention %}
+<li class="cc-alert-{{ item.tone }}">
+    <span>{% if item.spent is not None %}You have spent <strong data-inr="{{ item.spent }}">₹{{ item.spent }}</strong> of <span data-inr="{{ item.limit }}">₹{{ item.limit }}</span>: {{ item.text }}.{% else %}{{ item.text }}{% endif %}</span>
+    <a class="btn btn-sm btn-outline-primary" href="{{ item.url }}">{{ item.action }}</a>
+</li>
+{% endfor %}

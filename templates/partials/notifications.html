@@ -1,0 +1,19 @@
+<div data-count="{{ count }}">
+{% if attention %}
+<h3 class="notify-group">Needs your attention</h3>
+<ul class="cc-alerts">{% include "partials/attention_items.html" %}</ul>
+{% endif %}
+{% if pending %}
+<h3 class="notify-group">Reviews</h3>
+<a class="notify-row" href="/automations/#taskBots"><i class="fa-solid fa-list-check" aria-hidden="true"></i><span><strong>{{ pending }} review{{ pending|pluralize }} waiting</strong><small>Prepared by ALFRED's checks; nothing happens until you confirm.</small></span></a>
+{% endif %}
+{% if soon %}
+<h3 class="notify-group">Due soon</h3>
+{% for item in soon %}
+<a class="notify-row" href="{{ item.url }}"><i class="fa-solid fa-{{ item.icon }}" aria-hidden="true"></i><span><strong>{{ item.title }}</strong><small>{% if item.day == today %}Today{% elif item.day == tomorrow %}Tomorrow{% else %}{{ item.day|date:"j M" }}{% endif %} · {{ item.detail }}</small></span></a>
+{% endfor %}
+{% endif %}
+{% if not count %}
+<p class="cc-empty notify-empty"><i class="fa-regular fa-circle-check" aria-hidden="true"></i>You're all caught up. Nothing needs you right now.</p>
+{% endif %}
+</div>

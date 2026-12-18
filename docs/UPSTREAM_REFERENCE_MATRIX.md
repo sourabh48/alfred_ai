@@ -159,6 +159,28 @@ Local synthetic tests only; no hosted CI on these commits yet; live accuracy unv
 | Transit and holiday/vacation planner (R) | TRAVEL; `GoogleTransit`, `NagerHolidays` | Google only for transit; Nager.Date for holidays (no India coverage) | IMPLEMENT_INDEPENDENTLY | Owner approval 2026-11-18; Nager live check PASS; Google transit faked in tests |
 | Collaboration, cost splitting, public share, photo book (R) | none | Out of scope | EXCLUDE | Not approved |
 
+## Career Ops gap review — 2026-12-18
+
+Owner: "lots of company names seem to be missing". Inspected career-ops main `fc4f62aa` (code MIT; `employers/` data CC BY 4.0,
+with third-party notices) and https://career-ops.org/map. Local synthetic tests only; live boards not read.
+
+| Feature / upstream source at pin | ALFRED equivalent / target IDs | Gap / intended refinement | Disposition | Status, dependencies and validation |
+| --- | --- | --- | --- | --- |
+| Employer registry, Greenhouse/Lever/Ashby rows; `employers/boards/` (C, CC BY 4.0) | CAREER-03; `employer_registry.py`, `apps/career/data/career_ops_employers.tsv` | ALFRED only guessed a board id from the name, so companies such as Razorpay (`razorpaysoftwareprivatelimited`) were never found. 12,746 boards, retired rows dropped; credit line and upstream notices shipped with the data and the installer | ADOPT | `scripts/import_career_ops_employers.py`; `tests.test_career_tools` PASS |
+| Registry rows on 23 other systems (Workday, SmartRecruiters, Workable, Paylocity, JOIN, Personio, Teamtailor and others, about 46,000) | CAREER-03 | Each needs its own list reader and a public-API check; Workday needs a POST session | DEFER | Next candidates: the keyless JSON boards (SmartRecruiters, Workable, Recruitee) |
+| Search companies, follow a company (map `/map/companies`, Save/Saved) | `career_tools.search_companies`, Companies to watch | Search the known list and watch with one click; resolve tries known boards first, then guesses | ADAPT | Chrome `test_career_company_registry_search_watch_and_map_filters` PASS, axe and contrast both themes |
+| Employer's own name on a posting (registry `name`) | `job_intelligence._public_board_posting` | Ashby and Lever postings showed the title-cased board id ("Deepl") | ADAPT | `tests.test_career_job_http` PASS |
+| EU Lever boards (`api.eu.lever.co`; `providers/lever.mjs`) | `career_tools._board_jobs` | Watched EU Lever boards were read from the US API | ADOPT | `tests.test_career_tools` PASS |
+| Map filters Remote and Posted 7d; workplace type over the remote flag (`providers/ashby.mjs`) | `career_tools.open_roles` | Open roles had no remote or date filter and no posting date | ADAPT | Undated jobs are left out when the date filter is on; newest first |
+| Map globe, cities, countries, compare cities, job counts per company | none | Needs the hosted map index of 2.44 million postings; ALFRED keeps no job index | SKIP | Cloud service |
+| Map MCP server and "search from your AI agent" | none | Hosted service | SKIP | Not local |
+| Fit score 1-5 with evidence and verdict | `application_kit.triage`, `evaluation.evaluation_report` | Already ported (PASS/MARGINAL/FAIL wording) | ALREADY_PORTED | M-C3 |
+| Tracker states (`templates/states.yml`) | `application_tracker.STAGES` | Already ported | ALREADY_PORTED | M-C1 |
+| Block H draft form answers at score 4.5+ | CAREER2-002 | Needs model drafting with invention checks | DEFER | Separate slice |
+| Other scanners (HN, Seek, TopDev, Arbeitsagentur, Himalayas, 4dayweek and others) | Remotive, Arbeitnow, Remote OK feeds | Regional or page reads; none India-specific | SKIP | Owner rule: page reads only where no free API |
+| Contributing a company back to the registry (`employers/inbox/`) | none | Needs a GitHub account and a public pull request | SKIP | Publishing |
+| Go dashboard | Career page | Owner rule: no Go backend | SKIP | — |
+
 ## Local assistant — J (OpenJarvis) — 2026-11-25
 
 Owner request (session of 2026-11-25): scan OpenJarvis in depth and add what helps, keeping security in mind; no crypto mining;

@@ -82,6 +82,7 @@
         const add = (label, hint, run, key) => { if (!label || seen.has(key || label + hint)) return; seen.add(key || label + hint); out.push({label, hint, run}); };
         document.querySelectorAll("#sidebarMenu a.nav-link").forEach(a => add(a.textContent.trim(), "Page", () => { location.href = a.href; }, a.getAttribute("href")));
         add("Ask ALFRED a question", "Action", () => { location.href = "/ai/insights/"; });
+        add("Today's briefing", "Page", () => { location.href = "/briefing/"; }, "/briefing/");
         add("Add a spend or upload a statement", "Action", () => { location.href = "/expenses/"; });
         add("Upload a document", "Action", () => { location.href = "/documents/"; });
         add("Switch light or dark appearance", "Action", () => document.getElementById("workspaceTheme")?.click());

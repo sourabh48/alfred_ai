@@ -1405,9 +1405,11 @@ class CareerToolsView(APIView):
     parser_classes = [JSONParser]
 
     def _state(self, user, resume):
-        from .services import career_tools
+        from .services import career_tools, employer_registry
         from .services import h1b_sponsor, reply_watch
         return {"profile": career_tools.master_profile(user, resume), "companies": career_tools.watched(user),
+                "registry": {"boards": len(employer_registry.boards()), "credit": employer_registry.CREDIT,
+                             "credit_url": employer_registry.CREDIT_URL},
                 "github": career_tools.github_username(resume), "replies_ready": reply_watch.configured(user),
                 "sponsor": h1b_sponsor.status()}
 
@@ -1431,13 +1433,15 @@ class CareerToolsView(APIView):
                 result = {"suggestions": career_tools.github_suggestions(data.get("username"), resume)}
             elif operation == "companies_add":
                 result = career_tools.add_companies(user, data.get("names"))
+            elif operation == "companies_search":
+                result = career_tools.search_companies(data.get("query"))
             elif operation == "company_remove":
                 result = career_tools.remove_company(user, data.get("name"))
             elif operation == "open_roles":
                 brief = career_tools.saved_brief(user, analyses) or {}
                 role = getattr(profile, "role", "") or ""
                 targets = brief.get("target_roles") or ([role] if role and role.casefold() != "profile pending" else [])
-                result = career_tools.open_roles(user, targets)
+                result = career_tools.open_roles(user, targets, remote=data.get("remote") is True, days=7 if data.get("recent") is True else 0)
             elif operation == "gambit":
                 result = career_tools.gambit(resume, company=data.get("company"), notes=data.get("notes"), role=data.get("role"))
             elif operation == "retro":

@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}Automations{% endblock %}
+
+{% block content %}
+<section class="alfred-hero cc-enter" aria-labelledby="automationsTitle">
+    <h1 class="alfred-hero-title" id="automationsTitle">Automations</h1>
+    <p class="alfred-hero-copy">What ALFRED does by itself while it is running on this PC. Nothing changes your money, bookings or messages until you confirm.</p>
+</section>
+
+<section class="cc-card cc-enter mb-4" style="--i:1" id="automationJobs" aria-labelledby="automationJobsTitle">
+    <header class="cc-card-head"><h2 class="cc-card-title" id="automationJobsTitle"><i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i>Background jobs</h2></header>
+    <p class="cc-card-note">When each job last finished on this PC. Missed usually means the PC was off at that time; ALFRED catches up within the hour after it starts.</p>
+    {% include "partials/automation_rows.html" with rows=automations.rows detail=True %}
+</section>
+
+<section class="surface-card cc-enter mb-4" style="--i:2" id="taskBots" aria-labelledby="taskBotsTitle">
+    <h2 class="page-section-title" id="taskBotsTitle">ALFRED's checks</h2>
+    <p class="small">ALFRED checks automatically while the app is running. Review suggested changes below. <a href="/settings/diagnostics/#botRecovery">Having an issue?</a></p>
+    <p class="page-section-copy">ALFRED's bots run by themselves every hour while ALFRED is on (fund prices once a day, weekly reviews once a week) and prepare a review when something needs you. Nothing changes until you confirm, and ALFRED never pays, books, trades or sends anything.</p>
+    <div class="d-flex flex-wrap gap-2" id="taskBotsRun" role="group" aria-label="Run a bot now"></div>
+    <p class="small mt-2" id="taskBotsStatus" role="status" aria-live="polite"></p>
+    <div id="taskBotsList"></div>
+</section>
+{% endblock %}
+
+{% block extra_js %}
+<script src="/static/js/task_bots.js?v=6"></script>
+{% endblock %}

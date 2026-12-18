@@ -270,13 +270,28 @@
         </details>
         <details class="mt-2" id="careerCompaniesTool"><summary>Companies to watch</summary>
             <p class="small muted mt-2 mb-2">ALFRED finds each company's public job board (Greenhouse, Lever or Ashby) and lists open roles that match your target roles.</p>
+            <form id="careerCompanySearchForm" class="d-flex flex-wrap gap-2 align-items-end mb-2" role="search">
+                <div class="flex-grow-1"><label class="form-label small mb-1" for="careerCompanySearch">Search known companies</label>
+                    <input class="form-control form-control-sm" id="careerCompanySearch" type="search" minlength="2" maxlength="80" required
+                           aria-describedby="careerRegistryCredit"></div>
+                <button class="btn btn-outline-secondary btn-sm" type="submit">Search</button>
+            </form>
+            <div id="careerCompanySearchBody" aria-live="polite"></div>
             <form id="careerCompaniesForm" class="d-flex flex-wrap gap-2 align-items-end">
                 <div class="flex-grow-1"><label class="form-label small mb-1" for="careerCompanyNames">Company names, separated by commas</label>
                     <input class="form-control form-control-sm" id="careerCompanyNames" maxlength="1000" required></div>
                 <button class="btn btn-outline-secondary btn-sm" type="submit">Find their job boards</button>
-                <button class="btn btn-outline-secondary btn-sm" type="button" id="careerOpenRoles">Show open roles</button>
             </form>
+            <fieldset class="d-flex flex-wrap gap-3 align-items-center mt-2">
+                <legend class="visually-hidden">Open role filters</legend>
+                <div class="form-check mb-0"><input class="form-check-input" type="checkbox" id="careerRolesRemote">
+                    <label class="form-check-label small" for="careerRolesRemote">Remote only</label></div>
+                <div class="form-check mb-0"><input class="form-check-input" type="checkbox" id="careerRolesRecent">
+                    <label class="form-check-label small" for="careerRolesRecent">Posted in the last 7 days</label></div>
+                <button class="btn btn-outline-secondary btn-sm" type="button" id="careerOpenRoles">Show open roles</button>
+            </fieldset>
             <div id="careerCompaniesBody" class="mt-2"></div>
+            <p class="small muted mt-2 mb-0" id="careerRegistryCredit"></p>
         </details>
         <details class="mt-2" id="careerGambitTool"><summary>Pitch a role nobody has posted</summary>
             <p class="small muted mt-2 mb-2">Your local AI proposes a role from what you know about the company and from your CV. Lines with numbers you did not give are dropped. Takes up to a minute.</p>
