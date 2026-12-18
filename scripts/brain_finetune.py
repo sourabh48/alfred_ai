@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import argparse
 from datetime import datetime, timezone
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -45,6 +46,7 @@ EPOCHS = 2
 MAX_TOKENS = 2048  # the travel reader's instructions and schema alone are about 900 tokens
 IDLE_AFTER_MS = 2 * 60 * 1000  # no keyboard or mouse for 2 minutes: the PC is free (owner 2026-12-10)
 REST = {"idle": 0.0, "active": 0.5, "fullscreen": 2.0}  # rest after each step, as a multiple of the step's own time
+SAVE_SECONDS = 15 * 60  # a crash or restart loses at most this much training (two runs died mid-way on 2026-12-18)
 
 
 def pc_use(idle_ms, fullscreen):
@@ -81,11 +83,37 @@ def read_pc_use():  # pragma: no cover - reads the live Windows desktop
     return pc_use(idle_ms, fullscreen)
 
 
+def fingerprint(chats_file, base, epochs):
+    """Saved progress fits only the same examples, base model and settings; anything else starts again."""
+    digest = hashlib.sha256(Path(chats_file).read_bytes())
+    digest.update(json.dumps([str(Path(base).resolve()), epochs, MAX_TOKENS]).encode())
+    return digest.hexdigest()
+
+
+def resume_point(resume, mark):
+    """(epoch, index, steps, losses) to carry on from, or None. A save is complete once progress.json is written
+    (last), so a crash while replacing the previous save leaves the new one in its .part folder. Other progress is deleted."""
+    part = Path(resume).with_name(Path(resume).name + ".part")
+    for folder in (Path(resume), part):
+        try:
+            saved = json.loads((folder / "progress.json").read_text(encoding="utf-8"))
+            if saved["fingerprint"] == mark:
+                if folder == part:
+                    shutil.rmtree(resume, ignore_errors=True)
+                    part.rename(resume)
+                return saved["epoch"], saved["index"], saved["steps"], saved["losses"]
+        except (OSError, ValueError, KeyError, TypeError):
+            pass
+    shutil.rmtree(resume, ignore_errors=True)
+    shutil.rmtree(part, ignore_errors=True)
+    return None
+
+
 def write_status(path, **values):
     Path(path).write_text(json.dumps({"at": datetime.now(timezone.utc).isoformat(), **values}, indent=1), encoding="utf-8")
 
 
-def train(chats, base, out_dir, *, epochs=EPOCHS, vram_fraction=0.45):  # pragma: no cover - needs the separate PyTorch stack
+def train(chats, base, out_dir, *, epochs=EPOCHS, vram_fraction=0.45, resume=None, mark=None, progress=None):  # pragma: no cover - needs the separate PyTorch stack
     import torch
     from peft import LoraConfig, get_peft_model
     from transformers import AutoModelForCausalLM, AutoTokenizer
@@ -112,10 +140,37 @@ def train(chats, base, out_dir, *, epochs=EPOCHS, vram_fraction=0.45):  # pragma
                                              # Qwen3.5's linear-attention layers use out_proj and in_proj_*; Qwen3 has none
                                              target_modules=["q_proj", "k_proj", "v_proj", "o_proj", "out_proj", "in_proj_qkv", "in_proj_z"]))
     optimizer = torch.optim.AdamW([p for p in model.parameters() if p.requires_grad], lr=2e-4)
+    losses, use, steps, at = [], read_pc_use(), 0, (0, 0)
+    found = resume_point(resume, mark) if resume else None
+    if found:
+        from peft import set_peft_model_state_dict
+        from safetensors.torch import load_file
+        epoch, index, steps, losses = found
+        set_peft_model_state_dict(model, load_file(str(Path(resume) / "adapter" / "adapter_model.safetensors"), device=device))
+        optimizer.load_state_dict(torch.load(Path(resume) / "optimizer.pt", map_location=device, weights_only=True))
+        at = (epoch, index)
     model.train()
-    losses, use, steps = [], read_pc_use(), 0
-    for _ in range(epochs):
-        for chat in chats:
+    saved = time.monotonic()
+
+    def save(epoch, index):
+        part = Path(resume).with_name(Path(resume).name + ".part")
+        shutil.rmtree(part, ignore_errors=True)
+        model.save_pretrained(part / "adapter")  # the LoRA weights only, a few MB
+        torch.save(optimizer.state_dict(), part / "optimizer.pt")
+        (part / "progress.json").write_text(json.dumps({"fingerprint": mark, "epoch": epoch, "index": index, "steps": steps,
+                                                        "losses": losses}), encoding="utf-8")
+        shutil.rmtree(resume, ignore_errors=True)
+        part.rename(resume)
+        if progress:
+            progress(epoch * len(chats) + index, epochs * len(chats))
+
+    for epoch in range(epochs):
+        for index, chat in enumerate(chats):
+            if (epoch, index) < at:
+                continue  # done before the last stop
+            if resume and time.monotonic() - saved > SAVE_SECONDS:
+                save(epoch, index)
+                saved = time.monotonic()
             started = time.monotonic()
             thinks = bool(chat["messages"][-1].get("reasoning_content"))  # an empty think block otherwise, as the app asks
             text = tokenizer.apply_chat_template(chat["messages"], tokenize=False, enable_thinking=thinks)
@@ -141,6 +196,9 @@ def train(chats, base, out_dir, *, epochs=EPOCHS, vram_fraction=0.45):  # pragma
                 use = read_pc_use()  # full speed when the PC is free, a share of the card while the owner uses it
             time.sleep(REST[use] * (time.monotonic() - started))
     del optimizer
+    if resume:
+        shutil.rmtree(resume, ignore_errors=True)  # finished: the next run starts from the merged model
+        shutil.rmtree(Path(resume).with_name(Path(resume).name + ".part"), ignore_errors=True)
     if reads_photos(base):
         adapter = Path(out_dir).parent / "adapter"
         model.save_pretrained(adapter)  # a few MB
@@ -248,7 +306,9 @@ def main(argv=None):
     try:
         chats = [json.loads(line) for line in chats_file.read_text(encoding="utf-8").splitlines() if line.strip()]
         write_status(args.status, state="training", examples=len(chats))
-        loss = train(chats, args.base, merged, epochs=args.epochs, vram_fraction=args.vram_fraction)
+        loss = train(chats, args.base, merged, epochs=args.epochs, vram_fraction=args.vram_fraction, resume=out / "resume",
+                     mark=fingerprint(chats_file, args.base, args.epochs),
+                     progress=lambda done, total: write_status(args.status, state="training", examples=len(chats), done=done, total=total))
         # Ollama 0.40.16 refused Qwen2 safetensors ("unsupported MLX architecture"); llama.cpp's GGUF imports (2026-11-20).
         # 8-bit: half the size of 16-bit and as good on ALFRED's tests, and faster (4B: 4.3 GB, 2026-12-13).
         subprocess.run([sys.executable, args.converter, str(merged), "--outtype", "q8_0", "--outfile", str(gguf)],

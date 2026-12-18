@@ -171,6 +171,9 @@ def main():
                 browser.find_element(By.NAME, "password").send_keys(PASSWORD)
                 browser.find_element(By.CSS_SELECTOR, "button[type=submit]").click()
                 wait = WebDriverWait(browser, 60)
+                # Home is the Command Centre (2026-12-18 redesign); the totals and charts live on Money overview.
+                wait.until(lambda driver: driver.find_elements(By.ID, "homeGreeting"))
+                browser.get(base + "/dashboard/")
                 wait.until(lambda driver: "80,000" in driver.find_element(By.ID, "dashboardSummaryCards").text)
                 text = browser.find_element(By.ID, "dashboardSummaryCards").text
                 browser.save_screenshot(str(data / "dashboard.png"))

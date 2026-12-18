@@ -29,8 +29,8 @@ class MoneyAlertTests(TestCase):
         self.user, self.other = users.create_user("alerts-synthetic"), users.create_user("alerts-other")
         self.today = timezone.localdate()
 
-    def spend(self, amount, days_ago=0, merchant="Synthetic Grocer", category="food", user=None):
-        return Expense.objects.create(user=user or self.user, amount=Decimal(amount), category=category, currency="INR", merchant=merchant,
+    def spend(self, amount, days_ago=0, merchant="Synthetic Grocer", category="food", user=None, currency="INR"):
+        return Expense.objects.create(user=user or self.user, amount=Decimal(amount), category=category, currency=currency, merchant=merchant,
                                       transaction_date=self.today - timedelta(days=days_ago), description="Synthetic spend")
 
     def kinds(self, user=None):
@@ -61,6 +61,16 @@ class MoneyAlertTests(TestCase):
         self.assertIn("estimate", alerts["shortfall"]["title"])
         self.assertEqual(self.kinds(self.other), [])  # never another person's records
         self.assertEqual(Expense.objects.count(), before + 3)  # alerts change no record
+
+    def test_unusual_spend_minimum_follows_each_currency(self):
+        for days in (10, 20, 40):
+            self.spend("10.00", days, "Synthetic Diner", currency="USD")
+            self.spend("1.00", days, "Synthetic Kiosk", "shopping", currency="USD")
+        self.spend("50.00", 0, "Synthetic Diner", currency="USD")  # five times usual, over the dollar minimum
+        self.spend("5.00", 0, "Synthetic Kiosk", "shopping", currency="USD")  # five times usual, but under it
+        alerts = money_alerts.unusual(self.user, self.today)
+        self.assertEqual(len(alerts), 1)
+        self.assertIn("Synthetic Diner", alerts[0]["body"])
 
     def test_unknown_cash_is_not_a_shortfall(self):
         Loan.objects.create(user=self.user, lender="Synthetic Bank", principal=Decimal("100000"), interest_rate=9.5, emi=Decimal("40000.00"),

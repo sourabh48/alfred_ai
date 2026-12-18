@@ -357,7 +357,7 @@ document.addEventListener("DOMContentLoaded", () => {
         const tool = active ? registeredTools.find(item => item.scope === scope.value) : null;
         toolPolicy.textContent = !active ? 'Tool access is unavailable. Sign in or reload to check your session.' : scope.value === 'general'
             ? "Choose local records to include a module's evidence for this question."
-            : scope.value === 'research' ? 'ALFRED picks, step by step, which of your money, savings-goal, trip and Career records to read (at most four reads). Reads only; nothing is changed or sent off this PC.'
+            : scope.value === 'research' ? 'ALFRED picks, step by step, which of your money, savings-goal, family, trip and Career records to read (at most five reads). Reads only; nothing is changed or sent off this PC.'
             : tool ? `Selected data tool: ${tool.title}. Reads only your records; does not change them or contact external providers.`
             : 'Tool permission details are unavailable. Source reads still require server checks; reload to recheck permissions.';
         toolPolicy.dataset.tool = tool?.name || '';
