@@ -115,7 +115,9 @@ def start_brain_finetune():
     subprocess.Popen([python, str(Path(getattr(settings, "ASSET_DIR", settings.BASE_DIR)) / "scripts" / "brain_finetune.py"), "--chats", str(exported),
                       "--base", str(base), "--out", str(work.parent / "brain-model"), "--status", str(status),
                       "--ollama", str(ollama) if ollama.is_file() else "ollama", "--converter", str(converter),
-                      "--held-back", str(scoring), "--vram-fraction", str(settings.ALFRED_BRAIN_VRAM_FRACTION), "--ollama-url", f"http://{settings.ALFRED_OLLAMA_HOST}:{settings.ALFRED_OLLAMA_PORT}"],
+                      "--held-back", str(scoring), "--vram-fraction", str(settings.ALFRED_BRAIN_VRAM_FRACTION), "--ollama-url", f"http://{settings.ALFRED_OLLAMA_HOST}:{settings.ALFRED_OLLAMA_PORT}"]
+                     + (["--replay", settings.ALFRED_BRAIN_REPLAY, "--replay-count", str(settings.ALFRED_BRAIN_REPLAY_COUNT)]
+                        if settings.ALFRED_BRAIN_REPLAY and Path(settings.ALFRED_BRAIN_REPLAY).is_file() else []),
                      cwd=work, creationflags=flags, close_fds=True,
                      env={**os.environ, "OLLAMA_HOST": f"{settings.ALFRED_OLLAMA_HOST}:{settings.ALFRED_OLLAMA_PORT}"})  # `ollama create` talks to this engine
     return "started"

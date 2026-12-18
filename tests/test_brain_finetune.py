@@ -86,6 +86,23 @@ class StartTests(TestCase):
         self.assertIsNone(json.loads(status.read_text())["scores"])
         self.assertFalse(chats.exists())
 
+    def test_general_examples_are_mixed_in_the_same_way_every_run(self):
+        chats, status, replay = self.root / "chats.jsonl", self.root / "status.json", self.root / "general.jsonl"
+        replay.write_text("".join(json.dumps({"source": "synthetic", "messages": [{"role": "user", "content": f"q{n}"}]}) + "\n"
+                                  for n in range(10)) + json.dumps({"source": "empty"}) + "\n", encoding="utf-8")
+        arguments = ["--chats", str(chats), "--base", str(self.root / "base"), "--out", str(self.root), "--status", str(status),
+                     "--ollama", "ollama", "--converter", "c.py", "--replay", str(replay), "--replay-count", "4"]
+        seen = []
+        for _ in range(2):
+            chats.write_text(json.dumps({"messages": [{"role": "user", "content": "trip"}]}) + "\n", encoding="utf-8")
+            with patch.object(brain_finetune, "train", return_value=0.5) as train, patch("subprocess.run") as run:
+                run.return_value.returncode, run.return_value.stderr = 0, ""
+                self.assertEqual(brain_finetune.main(arguments), 0)
+            seen.append((train.call_args.args[0], train.call_args.kwargs["mark"]))
+        self.assertEqual(len(seen[0][0]), 5)  # the owner's one example and four general ones, never the row without messages
+        self.assertEqual(seen[0], seen[1])  # same order and fingerprint, so a resumed run continues the same training
+        self.assertEqual(json.loads(status.read_text())["examples"], 1)  # the nightly 'nothing new' check counts the owner's only
+
     def test_a_photo_reading_base_is_installed_with_its_photo_reader(self):
         base = self.root / "alfred-q35b" / "master"
         base.mkdir(parents=True)
