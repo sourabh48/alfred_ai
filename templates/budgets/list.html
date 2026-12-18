@@ -7,6 +7,7 @@
         <div>
             <h1 class="alfred-hero-title">Budgets and goals</h1>
             <p class="alfred-hero-copy">Plan everyday spending and see what is left this month. Loan payments and rent up to your housing amount are already reserved; rent above that still counts. Transfers, investments, card bill payments and debits still to review are not counted as spending.</p>
+            <div class="d-flex flex-wrap gap-2 mt-2"><a id="budgetMonthTransactions" class="btn btn-sm btn-outline-primary" href="/expenses/#timelineFilterForm">This month's transactions</a><a class="btn btn-sm btn-outline-primary financial-export-link" href="/api/expenses/export/financial/" download="alfred-financial-data.zip" title="Bank accounts, transactions, loans, investments and budgets as CSV files in one ZIP. Account numbers show only their last 4 digits.">Export financial data (ZIP)</a></div>
         </div>
         <div class="surface-card" style="min-width: 260px;">
             <p class="metric-kicker">Current Plan</p>
@@ -174,5 +175,5 @@
 {% endblock %}
 
 {% block extra_js %}
-<script src="/static/js/budgets.js?v=2.7.0"></script>
+<script src="/static/js/budgets.js?v=2.7.1"></script>
 {% endblock %}

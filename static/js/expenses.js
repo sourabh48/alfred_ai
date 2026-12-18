@@ -777,13 +777,10 @@ function applyTimelineFilters(event) {
     refreshExpenseWorkspace();
 }
 
-// Quick ranges only fill From and To from today's date; every total for the range is still worked out on the server.
 function applyDatePreset(preset) {
-    const today = new Date(), iso = value => `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, "0")}-${String(value.getDate()).padStart(2, "0")}`;
-    const starts = { month: new Date(today.getFullYear(), today.getMonth(), 1), quarter: new Date(today.getFullYear(), today.getMonth() - 2, 1), year: new Date(today.getFullYear(), 0, 1) };
-    const form = document.getElementById("timelineFilterForm");
-    form.elements.date_from.value = starts[preset] ? iso(starts[preset]) : "";
-    form.elements.date_to.value = starts[preset] ? iso(today) : "";
+    const form = document.getElementById("timelineFilterForm"), range = Alfred.dateRangePreset(preset);
+    form.elements.date_from.value = range.date_from;
+    form.elements.date_to.value = range.date_to;
     form.requestSubmit();
 }
 

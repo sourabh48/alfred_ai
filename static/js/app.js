@@ -1232,7 +1232,16 @@ installNavAnchorPersistence();
 document.querySelectorAll("[data-inr]").forEach(element => { element.textContent = formatCurrency(element.dataset.inr); });
 window.addEventListener("resize", syncShellOffsets);
 
+// Quick date ranges for finance filters: only fills From/To (YYYY-MM-DD) from today's date; totals always come from the server.
+function dateRangePreset(preset, today = new Date()) {
+    const iso = value => `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, "0")}-${String(value.getDate()).padStart(2, "0")}`;
+    const starts = { month: new Date(today.getFullYear(), today.getMonth(), 1), quarter: new Date(today.getFullYear(), today.getMonth() - 2, 1),
+        year: new Date(today.getFullYear(), 0, 1) };
+    return starts[preset] ? { date_from: iso(starts[preset]), date_to: iso(today) } : { date_from: "", date_to: "" };
+}
+
 window.Alfred = {
+    dateRangePreset,
     setHTML,
     renderChart,
     checkLiveVersion: pollLiveVersion,

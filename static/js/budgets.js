@@ -1,6 +1,9 @@
 let budgetForecastChart;
 
 document.addEventListener("DOMContentLoaded", () => {
+    const thisMonth = new URLSearchParams(Alfred.dateRangePreset("month"));
+    const monthLink = document.getElementById("budgetMonthTransactions");
+    if (monthLink) monthLink.href = `/expenses/?${thisMonth}#timelineFilterForm`;
     if (!document.getElementById("budgetRoot")) {
         return;
     }

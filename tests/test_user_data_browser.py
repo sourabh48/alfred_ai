@@ -2606,6 +2606,46 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.assertIn('35 matching | 35 visible', self.text('timelineMetaBar'))
         self.assertEqual(len(set(cell.text for cell in self.browser.find_elements(self.By.CSS_SELECTOR, '#timelineBody tr:not(.table-light) td:nth-child(2) .fw-semibold'))), 35)
 
+    def test_money_overview_totals_for_chosen_dates_come_from_the_server(self):
+        """Money overview date totals (owner brief 2026-12-18): a From/To range shows the server's income and money-out totals
+        for those dates, links to the same transactions and CSV, and quick ranges refill the dates; axe in both themes."""
+        from datetime import date
+        from decimal import Decimal
+        from apps.expenses.models import Expense
+        owner = self.scenario['user']
+        Expense.objects.filter(user=owner, transaction_date__gte=date(2022, 5, 1), transaction_date__lte=date(2022, 5, 31)).delete()
+        Expense.objects.create(user=owner, amount=Decimal('700.25'), direction='debit', classification='expense', category='food',
+                               merchant='Synthetic May Grocer', transaction_date=date(2022, 5, 9), currency='INR')
+        Expense.objects.create(user=owner, amount=Decimal('50000.00'), direction='credit', classification='other', category='income',
+                               merchant='Synthetic May Salary', transaction_date=date(2022, 5, 1), currency='INR')
+        self.login(); self.open_money()
+        self.wait.until(lambda _: 'transactions from' in self.text('dateTotalsStatus') or 'No transactions' in self.text('dateTotalsStatus'))
+        self.browser.execute_script("const f=document.getElementById('dateTotalsForm');f.elements.date_from.value='2022-05-01';f.elements.date_to.value='2022-05-31'")
+        self.memory_click('#dateTotalsForm button[type="submit"]')
+        self.wait.until(lambda _: '2 transactions from 01 May 2022 to 31 May 2022' in self.text('dateTotalsStatus'))
+        totals = self.text('dateTotalsCards')
+        self.assertIn('50,000.00', totals)
+        self.assertIn('700.25', totals)
+        self.assertTrue(self.browser.find_element(self.By.ID, 'dateTotalsCsv').get_attribute('href').endswith('/api/expenses/export/?date_from=2022-05-01&date_to=2022-05-31'))
+        self.assertTrue(self.browser.find_element(self.By.ID, 'dateTotalsList').get_attribute('href').endswith('/expenses/?date_from=2022-05-01&date_to=2022-05-31#timelineFilterForm'))
+        self.browser.execute_script((Path(__file__).resolve().parents[1]/'artifacts/tools/package/axe.min.js').read_text(encoding='utf-8'))
+        for theme in ('light', 'dark'):
+            self.browser.execute_script('document.documentElement.dataset.theme=arguments[0]', theme)
+            axe = self.browser.execute_async_script(
+                "const done=arguments[0];axe.run({include:[['#dateTotals']]},{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa']}}).then(r=>done(r.violations.map(v=>[v.id,v.nodes.map(n=>n.target.join(' '))])));")
+            self.assertEqual(axe, [], theme)
+            self.capture(f'money-date-totals-{theme}')
+        self.memory_click('#dateTotalsForm [data-date-preset="all"]')
+        self.wait.until(lambda _: 'your first record to today' in self.text('dateTotalsStatus'))
+        self.assertEqual(self.browser.find_element(self.By.ID, 'dateTotalsFrom').get_attribute('value'), '')
+        # Loans, Investments and Budgets link the same financial export; Budgets also opens this month's transactions.
+        for page in ('/loans/', '/investments/', '/budgets/'):
+            self.browser.get(self.live_server_url + page)
+            self.assertTrue(self.browser.find_element(self.By.CSS_SELECTOR, 'a.financial-export-link').get_attribute('href').endswith('/api/expenses/export/financial/'), page)
+        self.wait.until(lambda _: 'date_from=' in self.browser.find_element(self.By.ID, 'budgetMonthTransactions').get_attribute('href'))
+        self.assertRegex(self.browser.find_element(self.By.ID, 'budgetMonthTransactions').get_attribute('href'),
+                         r'/expenses/\?date_from=\d{4}-\d{2}-01&date_to=\d{4}-\d{2}-\d{2}#timelineFilterForm$')
+
     def test_account_balance_rolls_forward_from_the_last_statement(self):
         from datetime import timedelta
         from decimal import Decimal

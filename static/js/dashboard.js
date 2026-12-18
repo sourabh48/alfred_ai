@@ -355,3 +355,49 @@ function statusClass(level) {
     }
     return "status-stable";
 }
+
+// Money overview > Totals for dates you choose: every figure is the server's (the Spending list's filtered totals for the range).
+document.addEventListener("DOMContentLoaded", () => {
+    const form = document.getElementById("dateTotalsForm");
+    if (!form) return;
+    const status = document.getElementById("dateTotalsStatus"), cards = document.getElementById("dateTotalsCards");
+    const rangeQuery = () => new URLSearchParams(Object.entries({ date_from: form.elements.date_from.value, date_to: form.elements.date_to.value })
+        .filter(([, value]) => value));
+    async function show(quiet = false) {
+        const range = rangeQuery();
+        if (!quiet) status.textContent = "Working out the totals…";
+        cards.setAttribute("aria-busy", "true");
+        try {
+            const data = await Alfred.fetchJSON(`/api/expenses/timeline/?limit=10${range.toString() ? `&${range}` : ""}`);
+            const meta = data.timeline_meta || {}, money = value => Alfred.formatCurrency(Number(value || 0));
+            const tiles = [["Income", meta.filtered_income_total], ["All money in", meta.filtered_credit_total], ["Money out", meta.filtered_outflow_total], ["Spending", meta.filtered_expense_total],
+                ["Loan payments", meta.filtered_loan_total], ["Investments", meta.filtered_investment_total], ["Card bills", meta.filtered_card_payment_total]];
+            Alfred.setHTML(cards, tiles.map(([label, value]) => `<div class="date-total"><p class="metric-kicker mb-1">${label}</p>
+                <p class="date-total-value mb-0">${money(value)}</p></div>`).join(""));
+            const count = Number(meta.total_matching_count || 0);
+            const span = `${meta.date_from ? Alfred.formatDate(meta.date_from) : "your first record"} to ${meta.date_to ? Alfred.formatDate(meta.date_to) : "today"}`;
+            status.textContent = count ? `${Alfred.formatNumber(count, 0)} transactions from ${span}. Other currencies are kept out of these rupee totals.`
+                : `No transactions from ${span}.`;
+            document.getElementById("dateTotalsList").href = `/expenses/${range.toString() ? `?${range}` : ""}#timelineFilterForm`;
+            document.getElementById("dateTotalsCsv").href = `/api/expenses/export/${range.toString() ? `?${range}` : ""}`;
+        } catch (error) {
+            cards.replaceChildren();
+            status.textContent = error.message || "The totals could not be worked out. Nothing was changed.";
+        } finally {
+            cards.removeAttribute("aria-busy");
+        }
+    }
+    form.addEventListener("submit", event => { event.preventDefault(); show(); });
+    form.elements.date_from.addEventListener("change", () => { form.elements.date_to.min = form.elements.date_from.value; });
+    form.querySelectorAll("[data-date-preset]").forEach(button => button.addEventListener("click", () => {
+        const range = Alfred.dateRangePreset(button.dataset.datePreset);
+        form.elements.date_from.value = range.date_from;
+        form.elements.date_to.value = range.date_to;
+        show();
+    }));
+    const start = Alfred.dateRangePreset("month");
+    form.elements.date_from.value = start.date_from;
+    form.elements.date_to.value = start.date_to;
+    show();
+    Alfred.enableLiveRefresh("date-totals-live", () => show(true), { rootId: "dateTotals" });  // a background import updates them quietly
+});
