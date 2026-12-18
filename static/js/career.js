@@ -772,6 +772,7 @@ function renderCareerApplicationKit(item) {
                 <button class="btn btn-outline-secondary btn-sm" type="button" id="careerKitCv">Tailored CV</button>
                 <button class="btn btn-outline-secondary btn-sm" type="button" id="careerKitBullets">Improve CV bullets (local AI)</button>
                 <button class="btn btn-outline-secondary btn-sm" type="button" id="careerKitCover">Cover letter</button>
+                <button class="btn btn-outline-secondary btn-sm" type="button" id="careerKitForm" aria-controls="careerKitFormPanel" aria-expanded="false">Form answers (local AI)</button>
                 <div><label class="form-label small mb-0" for="careerKitEmailKind">Email type</label>
                     <select class="form-select form-select-sm" id="careerKitEmailKind">
                         <option value="hr_application">Application to HR or a recruiter</option><option value="referral_request">Referral request</option>
@@ -780,6 +781,12 @@ function renderCareerApplicationKit(item) {
                         <option value="recruiter_reply">Reply to a recruiter's message</option></select></div>
                 <button class="btn btn-outline-secondary btn-sm" type="button" id="careerKitEmail">Email draft</button>
             </div>
+            <form id="careerKitFormPanel" class="mb-2" hidden>
+                <label class="form-label small" for="careerKitQuestions">The form's questions, one per line (optional)</label>
+                <textarea class="form-control form-control-sm" id="careerKitQuestions" rows="3" maxlength="2400" aria-describedby="careerKitQuestionsHelp"></textarea>
+                <div class="form-text" id="careerKitQuestionsHelp">Leave empty for the usual questions: why this role, why this company, a relevant achievement, why you fit. Only for jobs that score 4.5 or more.</div>
+                <button class="btn btn-outline-primary btn-sm mt-1" type="submit" id="careerKitFormDraft">Draft answers</button>
+            </form>
             <div id="careerKitDraft" aria-live="polite"></div>
             <h4 class="h6 mt-3">Offer reading</h4>
             <form id="careerOfferForm" class="row g-2">
@@ -865,6 +872,28 @@ function renderCareerApplicationKit(item) {
                 <div><span class="muted">Your bullet:</span> ${Alfred.escapeHtml(row.original)}</div>
                 ${row.accepted ? `<div><strong>Suggestion:</strong> ${Alfred.escapeHtml(row.suggestion)}</div>`
                     : `<div><strong>Kept your bullet.</strong> ${Alfred.escapeHtml(row.issues.join(" "))}</div>`}</li>`).join("")}</ol></div>`;
+        }).catch(error => { host.replaceChildren(); fail(error); }).finally(() => { button.disabled = false; });
+    });
+    document.getElementById("careerKitForm").addEventListener("click", event => {
+        const panel = document.getElementById("careerKitFormPanel");
+        panel.hidden = !panel.hidden;
+        event.currentTarget.setAttribute("aria-expanded", String(!panel.hidden));
+        if (!panel.hidden) document.getElementById("careerKitQuestions").focus();
+    });
+    document.getElementById("careerKitFormPanel").addEventListener("submit", event => {
+        event.preventDefault();
+        const button = document.getElementById("careerKitFormDraft"), host = document.getElementById("careerKitDraft");
+        button.disabled = true;
+        host.innerHTML = '<p class="small" role="status">Asking your local model. This can take a minute or two.</p>';
+        Alfred.fetchJSON(`/api/career/job-analyses/${item.id}/form-answers/`, {method: "POST",
+            body: JSON.stringify({questions: document.getElementById("careerKitQuestions").value})}).then(data => {
+            if (!data.available) { host.innerHTML = `<p class="small" role="status">${Alfred.escapeHtml(data.reason)}</p>`; return; }
+            host.innerHTML = `<div id="careerFormAnswers"><p class="small muted">${Alfred.escapeHtml(data.basis)}</p><ol class="small">${data.results.map((row, i) => `<li class="mb-2">
+                <div class="fw-semibold">${Alfred.escapeHtml(row.question)}</div>
+                ${row.accepted ? `<label class="visually-hidden" for="careerFormAnswer${i}">Draft answer</label>
+                    <textarea class="form-control form-control-sm" id="careerFormAnswer${i}" rows="4" readonly></textarea>`
+                    : `<div><strong>Withheld.</strong> ${Alfred.escapeHtml(row.issues.join(" "))} Write this one yourself.</div>`}</li>`).join("")}</ol></div>`;
+            data.results.forEach((row, i) => { if (row.accepted) document.getElementById(`careerFormAnswer${i}`).value = row.answer; });
         }).catch(error => { host.replaceChildren(); fail(error); }).finally(() => { button.disabled = false; });
     });
     document.getElementById("careerOfferForm").addEventListener("submit", event => {

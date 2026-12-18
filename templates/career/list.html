@@ -269,7 +269,7 @@
             <div id="careerGithubBody" class="mt-2"></div>
         </details>
         <details class="mt-2" id="careerCompaniesTool"><summary>Companies to watch</summary>
-            <p class="small muted mt-2 mb-2">ALFRED finds each company's public job board (Greenhouse, Lever or Ashby) and lists open roles that match your target roles.</p>
+            <p class="small muted mt-2 mb-2">ALFRED finds each company's own job board on 26 job systems and lists open roles that match your target roles. Workday boards come as a link.</p>
             <form id="careerCompanySearchForm" class="d-flex flex-wrap gap-2 align-items-end mb-2" role="search">
                 <div class="flex-grow-1"><label class="form-label small mb-1" for="careerCompanySearch">Search known companies</label>
                     <input class="form-control form-control-sm" id="careerCompanySearch" type="search" minlength="2" maxlength="80" required
@@ -292,6 +292,21 @@
             </fieldset>
             <div id="careerCompaniesBody" class="mt-2"></div>
             <p class="small muted mt-2 mb-0" id="careerRegistryCredit"></p>
+        </details>
+        <details class="mt-2" id="careerSitesTool"><summary>Search job sites</summary>
+            <p class="small muted mt-2 mb-2">Hacker News "Who is hiring", Himalayas, Jobicy, Working Nomads, We Work Remotely, 4 Day Week,
+                MyCareersFuture and Python.org, read through their free public feeds. Only the role words are sent.</p>
+            <form id="careerSitesForm" class="d-flex flex-wrap gap-2 align-items-end" role="search">
+                <div class="flex-grow-1"><label class="form-label small mb-1" for="careerSitesQuery">Role to search for</label>
+                    <input class="form-control form-control-sm" id="careerSitesQuery" type="search" maxlength="80" aria-describedby="careerSitesHelp"></div>
+                <div class="form-check mb-1"><input class="form-check-input" type="checkbox" id="careerSitesRemote">
+                    <label class="form-check-label small" for="careerSitesRemote">Remote only</label></div>
+                <div class="form-check mb-1"><input class="form-check-input" type="checkbox" id="careerSitesRecent">
+                    <label class="form-check-label small" for="careerSitesRecent">Posted in the last 7 days</label></div>
+                <button class="btn btn-outline-secondary btn-sm" type="submit" id="careerSitesSearch">Search job sites</button>
+            </form>
+            <div class="form-text" id="careerSitesHelp">Leave empty to search for your first target role.</div>
+            <div id="careerSitesBody" class="mt-2" aria-live="polite"></div>
         </details>
         <details class="mt-2" id="careerGambitTool"><summary>Pitch a role nobody has posted</summary>
             <p class="small muted mt-2 mb-2">Your local AI proposes a role from what you know about the company and from your CV. Lines with numbers you did not give are dropped. Takes up to a minute.</p>

@@ -58,13 +58,31 @@
         });
     }
 
+    const placesLine = result => (result.places || []).length
+        ? `<p class="small mb-1"><span class="fw-semibold">Where they are:</span> ${result.places.map(p => `${e(p.place)} ${e(p.count)}`).join(" · ")}</p>` : "";
+
+    function sites(result) {
+        $("careerSitesBody").innerHTML = `${placesLine(result)}${result.roles.length ? `<ul class="small mb-1">${result.roles.map(r => `<li><a href="${e(r.url)}" target="_blank" rel="noopener noreferrer">${e(r.title)}</a>
+            <span class="muted"> · ${r.company ? `${e(r.company)} · ` : ""}${r.location ? `${e(r.location)} · ` : ""}${r.remote ? "Remote · " : ""}${r.posted ? `posted ${e(r.posted)} · ` : ""}${e(r.source)}</span>
+            <button type="button" class="btn btn-link btn-sm p-0 ms-1" data-role-check="${e(r.url)}">Check against my CV</button></li>`).join("")}</ul>`
+            : `<p class="empty-state small p-3 mb-2 text-center">No job on these sites matches "${e(result.query)}"${result.filters.remote ? ", remote only" : ""}${result.filters.days ? `, posted in the last ${e(result.filters.days)} days` : ""} right now.</p>`}
+            ${result.more ? `<p class="small muted mb-1">${e(result.more)} more not shown.</p>` : ""}
+            ${result.failed.length ? `<p class="small muted mb-1">Could not read: ${e(result.failed.join(", "))}.</p>` : ""}
+            <p class="small mb-1">These sites refuse automated readers; search them yourself:
+                ${result.links.map(l => `<a href="${e(l.url)}" target="_blank" rel="noopener noreferrer">${e(l.site)}</a>`).join(" · ")}</p>
+            <p class="small muted mb-0">${e(result.basis)}</p>`;
+    }
+
     function roles(result) {
-        $("careerCompaniesBody").innerHTML = `${result.roles.length ? `<ul class="small mb-1">${result.roles.map(r => `<li><a href="${e(r.url)}" target="_blank" rel="noopener noreferrer">${e(r.title)}</a>
+        $("careerCompaniesBody").innerHTML = `${placesLine(result)}${result.roles.length ? `<ul class="small mb-1">${result.roles.map(r => `<li><a href="${e(r.url)}" target="_blank" rel="noopener noreferrer">${e(r.title)}</a>
             <span class="muted"> · ${e(r.company)}${r.location ? ` · ${e(r.location)}` : ""}${r.remote ? " · Remote" : ""}${r.posted ? ` · posted ${e(r.posted)}` : ""}</span>
             <button type="button" class="btn btn-link btn-sm p-0 ms-1" data-role-check="${e(r.url)}">Check against my CV</button></li>`).join("")}</ul>`
             : `<p class="small mb-1">No open roles match your target roles${result.filters && result.filters.remote ? ", remote only" : ""}${result.filters && result.filters.days ? `, posted in the last ${e(result.filters.days)} days` : ""} right now.</p>`}
             ${result.more ? `<p class="small muted mb-1">${e(result.more)} more not shown.</p>` : ""}
             ${result.failed.length ? `<p class="small muted mb-1">Could not read: ${e(result.failed.join(", "))}.</p>` : ""}
+            ${(result.links || []).filter(l => l.url).length ? `<p class="small mb-1">Open these careers pages yourself:</p>
+            <ul class="small mb-1">${result.links.filter(l => l.url).map(l => `<li><a href="${e(l.url)}" target="_blank" rel="noopener noreferrer">${e(l.company)}</a>
+                <span class="muted">(${e(l.board)}${l.board === "Workday" ? ": its bot check refuses automated readers" : ""})</span></li>`).join("")}</ul>` : ""}
             <p class="small muted mb-0">${e(result.basis)}${result.targets.length ? ` Matching: ${e(result.targets.join(", "))}.` : " No target roles set, so every role is listed."}</p>`;
     }
 
@@ -130,8 +148,11 @@
         event.preventDefault();
         post({ operation: "companies_add", names: $("careerCompanyNames").value }, event.submitter, r => {
             const missed = r.results.filter(x => !x.board).map(x => x.name);
+            const unlisted = r.results.filter(x => x.board && x.in_registry === false).map(x => x.name);
             $("careerCompanyNames").value = "";
-            say(missed.length ? `No public Greenhouse, Lever or Ashby board found for: ${missed.join(", ")}.` : "Job boards found.", missed.length ? "warning" : "success");
+            say(missed.length ? `No job board with open jobs found for: ${missed.join(", ")}. Try the company search above.`
+                : `Job boards found.${unlisted.length ? ` ${unlisted.join(", ")} ${unlisted.length > 1 ? "are" : "is"} not in the Career Ops company list yet; you can suggest ${unlisted.length > 1 ? "them" : "it"} on its GitHub page (linked below).` : ""}`,
+                missed.length ? "warning" : "success");
         });
     });
     $("careerRepliesCheck").addEventListener("click", event => post({ operation: "replies" }, event.currentTarget, r => {
@@ -161,6 +182,11 @@
     });
     $("careerOpenRoles").addEventListener("click", event => post({ operation: "open_roles", remote: $("careerRolesRemote").checked,
         recent: $("careerRolesRecent").checked }, event.currentTarget, roles));
+    $("careerSitesForm").addEventListener("submit", event => {
+        event.preventDefault();
+        post({ operation: "job_sites", query: $("careerSitesQuery").value, remote: $("careerSitesRemote").checked,
+               recent: $("careerSitesRecent").checked }, event.submitter, sites);
+    });
     $("careerCompanySearchForm").addEventListener("submit", event => {
         event.preventDefault();
         post({ operation: "companies_search", query: $("careerCompanySearch").value }, event.submitter, r => {
