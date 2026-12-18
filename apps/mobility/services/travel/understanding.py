@@ -170,7 +170,8 @@ def reading_model():
     try:
         result = json.loads((Path(settings.ALFRED_MEMORY_DIR).parent / "brain-training" / "status.json").read_text(encoding="utf-8"))
         scores = result["scores"]
-        if (result["state"] == "ready" and scores["current_model"] == settings.ALFRED_TRAVEL_READING_MODEL
+        if (settings.ALFRED_TRAVEL_READING_MODEL != settings.ALFRED_MEMORY_OLLAMA_MODEL  # one model: promotion decides (2026-12-18)
+                and result["state"] == "ready" and scores["current_model"] == settings.ALFRED_TRAVEL_READING_MODEL
                 and scores["held_back"] >= 20 and scores["new"] > scores["current"]
                 and scores["new_failed"] <= scores["current_failed"]):  # older results without failure counts never switch
             # Ollama lists an untagged import as "name:latest", and the reader matches installed names exactly (2026-11-20).
