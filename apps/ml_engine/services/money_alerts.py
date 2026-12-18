@@ -7,7 +7,8 @@ from statistics import median
 from alfred_ai.services.currency import money_text
 
 RECENT_DAYS, UNUSUAL_TIMES = 3, Decimal("3")
-UNUSUAL_FLOOR = Decimal("1000")  # shortcut: one floor for every currency; give each currency its own if non-rupee spend grows
+# The smallest spend worth an alert, about a thousand rupees in each FIN-15 currency; a fixed table, never an FX conversion.
+UNUSUAL_FLOORS = {"INR": Decimal("1000"), "USD": Decimal("12"), "EUR": Decimal("10"), "GBP": Decimal("10")}
 
 
 def _alert(key, title, body, ask):
@@ -28,8 +29,14 @@ def unusual(user, today):
     from apps.expenses.models import Expense
     spend = Expense.objects.filter(user=user, direction="debit", classification="expense")
     before = spend.filter(transaction_date__range=(today - timedelta(days=90), today - timedelta(days=RECENT_DAYS)))
+    from django.db.models import Q
+    from alfred_ai.services.exchange_rates import home_currency
+    home = UNUSUAL_FLOORS.get(home_currency(user)[0] or "INR", UNUSUAL_FLOORS["INR"])  # no currency is read as home currency
+    big = (Q(currency="") | Q(currency__isnull=True)) & Q(amount__gte=home)
+    for code, floor in UNUSUAL_FLOORS.items():
+        big |= Q(currency=code, amount__gte=floor)
     alerts = []
-    for row in spend.filter(transaction_date__gt=today - timedelta(days=RECENT_DAYS), amount__gte=UNUSUAL_FLOOR).order_by("id"):
+    for row in spend.filter(big, transaction_date__gt=today - timedelta(days=RECENT_DAYS)).order_by("id"):
         for label, past in ((row.merchant, before.filter(merchant__iexact=row.merchant.strip()) if row.merchant.strip() else None),
                             (row.get_category_display(), before.filter(category=row.category))):
             amounts = list(past.filter(currency=row.currency).values_list("amount", flat=True)) if past is not None else []

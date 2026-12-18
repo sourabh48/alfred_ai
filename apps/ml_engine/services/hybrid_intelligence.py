@@ -76,6 +76,7 @@ def answer_budget(query, scope, style='auto'):
 
 
 TRIPS = 20
+FAMILY = 12  # dependents read for one question
 RECORD_COUNTS = ('tenure_months', 'months_remaining_by_schedule', 'missed_payments')  # recorded counts a cited answer may repeat
 THINKING_SCOPES = ('general', 'travel')  # owner-record scopes copy recorded values; reasoning adds delay, not accuracy
 HARD_QUESTION = re.compile(
@@ -335,6 +336,15 @@ def _read_source_context(user,scope,document_id=None,transaction_id=None,record_
                     'limitation':'Saved is what you entered, not a bank balance; three nearest goals at most. '
                                  'A currency of None is your home currency.'}})
         return sources
+    if scope=='family':
+        # AI-12 (owner 2026-12-18): the owner's own dependents, so "can I afford my daughter's college" knows who is meant.
+        # Never a linked account's people: family sharing stays its own opt-in.
+        from apps.family.models import Dependent
+        members=[{'name':item.name,'relation':item.relation,'age':item.age}
+                 for item in Dependent.objects.filter(user=user).order_by('pk')[:FAMILY]]
+        return [] if not members else [{'ref':'family-members','classification':'owner_family_members','url':'/family/',
+            'data':{'members':members,'limitation':'Ages are as you entered them and are not updated by date; '
+                                                   f'{FAMILY} people at most.'}}]
     if scope=='travel':
         from apps.mobility.models import TravelPlan, TravelPreferenceProfile
         profile=TravelPreferenceProfile.objects.filter(user=user).first()
