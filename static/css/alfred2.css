@@ -608,3 +608,13 @@ html[data-theme="light"] { color-scheme: light; }
 
 /* ---- Record freshness under the breadcrumb (finance pages): when your own records last changed ----------------- */
 .module-fresh { display: inline-flex; align-items: center; gap: .4rem; margin: .35rem 0 0; font-size: .76rem; color: var(--alfred-muted); }
+
+/* ---- Narrow phones (360 px): the theme button shows only its icon (aria-label keeps the name), pills tighten ---- */
+@media (max-width: 399.98px) {
+    .alfred-navbar > .container-fluid { padding-inline: .35rem !important; gap: .2rem; }
+    .alfred-navbar > .container-fluid > .d-flex { gap: .2rem !important; }
+    #workspaceTheme { font-size: 0; padding-inline: .5rem; }
+    #workspaceTheme .alfred-btn-icon { font-size: .875rem; margin: 0; }
+    .alfred-navbar .btn.rounded-pill.px-3 { padding-inline: .6rem !important; white-space: nowrap; }
+    .alfred-navbar form[action="/logout/"] .btn i { display: none; }
+}
