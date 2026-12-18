@@ -1,15 +1,18 @@
 """More Career Ops modes (career-ops fe9cb888, MIT): profile, GitHub, discover, gambit, retro, reply watch. Synthetic, no network."""
 import json
+import re
+from datetime import timedelta
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase
+from django.utils import timezone
 
 from alfred_ai.services.public_http import PublicHTTPError
 from apps.career.models import CareerJobAnalysis, CareerResume
-from apps.career.services import career_tools
+from apps.career.services import career_tools, employer_registry
 from tests.test_career_application_kit import CV
 
 URL = "/api/career/tools/"
@@ -92,6 +95,87 @@ class CareerToolsTests(TestCase):
         self.assertEqual([(r["title"], r["company"]) for r in roles["roles"]], [("Senior Backend Engineer", "SyntheticPay Technologies")])
         self.assertEqual(career_tools.slugs("SyntheticPay Technologies Pvt Ltd"), ["syntheticpay"])
         self.assertEqual(self.post(operation="company_remove", name="syntheticpay technologies").json()["companies"], [])
+
+    def test_registry_data_is_credited_and_well_formed(self):
+        text = employer_registry.FILE.read_text(encoding="utf-8")
+        self.assertIn("career-ops contributors, CC BY 4.0", text.splitlines()[0])
+        self.assertTrue((employer_registry.FILE.parent / "career_ops_employers_NOTICES.md").exists())
+        rows = employer_registry.boards()
+        self.assertGreater(len(rows), 12000)
+        self.assertEqual({r["board"] for r in rows}, {"Greenhouse", "Lever", "Ashby"})
+        self.assertTrue(all(re.fullmatch(r"[A-Za-z0-9._-]{1,100}", r["slug"]) and r["region"] in ("", "eu") and 0 < len(r["name"]) <= 80
+                            for r in rows))
+        self.assertEqual(employer_registry.search("d"), [])  # one letter is too broad
+        found = [r["name"] for r in employer_registry.search("deep")]
+        self.assertIn("DeepL", found)
+        self.assertTrue(all("deep" in name.casefold() for name in found))
+        starts = [n.casefold().startswith("deep") for n in found]
+        self.assertEqual(starts, sorted(starts, reverse=True))  # names that start with the query come first
+        self.assertEqual(employer_registry.name_for("Ashby", "deepl"), "DeepL")
+        self.assertEqual(employer_registry.name_for("Ashby", "no-such-board-synthetic"), "")
+
+    def test_known_board_id_is_found_when_guessing_never_could(self):
+        # The registry's Razorpay board id is not a guess from the name, so before it the company was "not found".
+        board = employer_registry.find("Razorpay Software Pvt. Ltd.")[0]
+        self.assertNotIn(board["slug"], career_tools.slugs("Razorpay Software Pvt. Ltd."))
+        urls = []
+
+        def reply(method, url, **kwargs):
+            urls.append(url)
+            if url == f"https://boards-api.greenhouse.io/v1/boards/{board['slug']}/jobs":
+                return _reply({"jobs": [{"title": "Backend Engineer", "absolute_url": f"https://job-boards.greenhouse.io/{board['slug']}/jobs/7",
+                                         "location": {"name": "Bengaluru"}, "first_published": "2026-12-01T10:00:00Z"}]})
+            raise PublicHTTPError("upstream_status")
+
+        with patch.object(career_tools.public_http, "request", side_effect=reply):
+            added = self.post(operation="companies_add", names="razorpay").json()
+        self.assertEqual(urls[0], f"https://boards-api.greenhouse.io/v1/boards/{board['slug']}/jobs")  # registry first, no guessing
+        self.assertEqual(added["companies"], [{"name": "Razorpay", "board": "Greenhouse", "slug": board["slug"]}])
+        state = self.client.get(URL).json()
+        self.assertEqual(state["registry"]["boards"], len(employer_registry.boards()))
+        self.assertIn("CC BY 4.0", state["registry"]["credit"])
+        search = self.post(operation="companies_search", query="  razor ").json()["result"]
+        self.assertEqual(search["query"], "razor")
+        self.assertIn("Razorpay", [c["name"] for c in search["companies"]])
+
+    def test_eu_lever_board_is_read_from_the_eu_api(self):
+        board = next(r for r in employer_registry.boards() if r["board"] == "Lever" and r["region"] == "eu"
+                     and len(employer_registry.find(r["name"])) == 1)
+
+        def reply(method, url, **kwargs):
+            if url == f"https://api.eu.lever.co/v0/postings/{board['slug']}?mode=json":
+                return _reply([{"text": "Data Engineer", "hostedUrl": f"https://jobs.eu.lever.co/{board['slug']}/1",
+                                "categories": {"location": "Berlin"}, "workplaceType": "remote", "createdAt": 1765000000000}])
+            raise PublicHTTPError("upstream_status")
+
+        with patch.object(career_tools.public_http, "request", side_effect=reply):
+            added = self.post(operation="companies_add", names=board["name"]).json()
+            self.assertEqual(added["companies"][0]["region"], "eu")
+            roles = self.post(operation="open_roles").json()["result"]["roles"]
+        self.assertEqual([(r["title"], r["remote"], r["posted"]) for r in roles], [("Data Engineer", True, "2025-12-06")])
+
+    def test_open_roles_filters_remote_and_last_seven_days_newest_first(self):
+        today = timezone.localdate()
+        day = lambda n: (today - timedelta(days=n)).isoformat()
+        career_tools._save(self.owner, career_tools.COMPANIES, "watch", {"companies": [{"name": "Synthetic Ashby", "board": "Ashby", "slug": "synthetic"}]})
+        jobs = {"jobs": [
+            {"title": "Office Remote Engineer", "jobUrl": "https://jobs.ashbyhq.com/synthetic/1", "location": "Remote, India",
+             "workplaceType": "Hybrid", "isRemote": True, "publishedAt": day(1) + "T09:00:00Z"},  # stated hybrid wins over the flag
+            {"title": "Remote Engineer", "jobUrl": "https://jobs.ashbyhq.com/synthetic/2", "location": "Pune", "isRemote": True,
+             "publishedAt": day(3) + "T09:00:00Z"},
+            {"title": "Old Remote Engineer", "jobUrl": "https://jobs.ashbyhq.com/synthetic/3", "location": "Remote",
+             "publishedAt": day(30) + "T09:00:00Z"},
+            {"title": "Undated Engineer", "jobUrl": "https://jobs.ashbyhq.com/synthetic/4", "location": "Remote"}]}
+        with patch.object(career_tools.public_http, "request", return_value=_reply(jobs)):
+            every = self.post(operation="open_roles").json()["result"]
+            remote = self.post(operation="open_roles", remote=True).json()["result"]
+            recent = self.post(operation="open_roles", remote=True, recent=True).json()["result"]
+            loose = self.post(operation="open_roles", remote="yes", recent=1).json()["result"]  # only real booleans turn a filter on
+        self.assertEqual([r["title"] for r in every["roles"]], ["Office Remote Engineer", "Remote Engineer", "Old Remote Engineer", "Undated Engineer"])
+        self.assertEqual([r["title"] for r in remote["roles"]], ["Remote Engineer", "Old Remote Engineer", "Undated Engineer"])
+        self.assertEqual([r["title"] for r in recent["roles"]], ["Remote Engineer"])
+        self.assertEqual(recent["filters"], {"remote": True, "days": 7})
+        self.assertEqual(len(loose["roles"]), 4)
 
     def test_gambit_drops_invented_numbers_and_saves_nothing(self):
         answer = ('{"title": "Payments Reliability Engineer", "why_they_need_it": ["Checkout failures hurt sales.", "Outages cost 9 crore."], '

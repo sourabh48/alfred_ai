@@ -12,11 +12,12 @@
     function render(data) {
         const show = (id, on) => $(id).classList.toggle("d-none", !on);
         show("googleSyncConnect", data.available && !data.connected);
+        show("googleSyncRead", data.connected && !data.reads_calendar);
         show("googleSyncNow", data.connected);
         show("googleSyncDisconnect", data.connected);
         $("googleSyncStatus").textContent = !data.available ? "Google sign-in is not set up yet. Add its client id and secret under Online services first."
             : !data.connected ? "Not connected."
-            : `Connected to ${data.account}. ${data.last_sync ? `Last sync ${new Date(data.last_sync).toLocaleString()}: ${data.events} events and ${data.tasks} tasks.` : "Not synced yet."}`;
+            : `Connected to ${data.account}. ${data.last_sync ? `Last sync ${new Date(data.last_sync).toLocaleString()}: ${data.events} events and ${data.tasks} tasks.` : "Not synced yet."}${data.reads_calendar ? " Today's events from your Google Calendar appear in the briefing (read when it is built, never kept)." : ""}`;
         if (data.error || data.last_error) say(data.error || data.last_error, "danger");
     }
 

@@ -1,6 +1,7 @@
 """APP2-010: trip mode on the phone, only while a saved trip is under way and only when the owner turns it on.
 
-- The card: today's plan, the next ride leg, the trip's saved forecast and fuel or food stops near the phone.
+- The card: today's plan, the next ride leg, the trip's saved forecast and fuel, rest or food stops near the phone, with
+  road distances from Google Routes when it answers (straight-line otherwise, and said so).
 - The phone's position goes only to this PC. Only the latest one is kept, in this process's memory, and it is dropped when
   trip mode is turned off; it is never written to the database, a cache or a log.
 - Stops come from Google Places only, called directly rather than through the travel cache, because that cache and its
@@ -19,6 +20,7 @@ from .mobile_devices import MobileError
 _lock = threading.Lock()
 _on: dict[int, dict] = {}  # user id -> {"position": (lat, lon) | None, "stops": [...], "stops_from": (lat, lon), "stops_at": t}
 STOPS_EVERY, STOPS_MOVE_KM, RADIUS_M, EACH = 600, 5.0, 10000, 3
+KINDS = (("fuel", "Fuel"), ("rest", "Rest stop or toilet"), ("restaurant", "Food"))
 
 
 def _plan(user, today):
@@ -34,30 +36,47 @@ def _km(a, b) -> float:
     return 6371.0 * 2 * math.asin(math.sqrt(h))
 
 
-def _stops(position) -> tuple[list, str]:
+def _call(provider, run):
+    """One Google call recorded against its budget without the position; None when it is unavailable, spent or failed."""
     from apps.mobility.models import TravelProviderRequest
     from apps.mobility.services.travel.cache import budget_status
-    from apps.mobility.services.travel.providers.places import GooglePlacesNearby
-    provider = GooglePlacesNearby()
-    if provider.unavailable_reason():
-        return [], "Google Places is not set up on this PC, so no stops are shown."
-    if any(period["exhausted"] for period in budget_status(provider).values()):
-        return [], "ALFRED's Google Places limit for now is used up; stops show again later."
-    started, places, status = monotonic(), [], "ok"
+    if provider.unavailable_reason() or any(period["exhausted"] for period in budget_status(provider).values()):
+        return None
+    started, result, status = monotonic(), None, "ok"
     try:
-        parameters = provider.parameters({"latitude": position[0], "longitude": position[1], "radius_m": RADIUS_M, "categories": ["fuel", "restaurant"]})
-        places = provider.normalize(provider.fetch(parameters), parameters)["places"]
-    except Exception:  # an outage or refusal shows no stops; nothing about it names where the phone is
+        result = run()
+    except Exception:  # an outage or refusal; nothing about it names where the phone is
         status = "failed"
     TravelProviderRequest.objects.create(provider=provider.name, category=provider.category, cache_key="trip-mode", parameters={},
                                          status=status, network_call=True, latency_ms=int((monotonic() - started) * 1000))
-    if status != "ok":
-        return [], "Google Places did not answer; try again in a few minutes."
-    found = []
-    for kind, label in (("fuel", "Fuel"), ("restaurant", "Food and rest")):
-        near = sorted((p for p in places if p["category"] == kind), key=lambda p: _km(position, (float(p["lat"]), float(p["lon"]))))[:EACH]
-        found += [{"kind": label, "name": p["name"], "km": round(_km(position, (float(p["lat"]), float(p["lon"]))), 1), "url": p["source_url"]}
-                  for p in near]
+    return result
+
+
+def _stops(position, mode="ride") -> tuple[list, str]:
+    from apps.mobility.services.travel.providers.places import GooglePlacesNearby
+    from apps.mobility.services.travel.providers.routing import GoogleRouteMatrix
+    places_api = GooglePlacesNearby()
+    if places_api.unavailable_reason():
+        return [], "Google Places is not set up on this PC, so no stops are shown."
+    parameters = places_api.parameters({"latitude": position[0], "longitude": position[1], "radius_m": RADIUS_M,
+                                        "categories": [kind for kind, _ in KINDS]})
+    places = _call(places_api, lambda: places_api.normalize(places_api.fetch(parameters)[0], parameters)["places"])
+    if places is None:
+        return [], "Google Places did not answer or ALFRED's limit for now is used up; stops show again later."
+    near = []
+    for kind, label in KINDS:
+        of_kind = sorted((p for p in places if p["category"] == kind), key=lambda p: _km(position, (float(p["lat"]), float(p["lon"]))))
+        near += [(label, p) for p in of_kind[:EACH]]
+    matrix = GoogleRouteMatrix()
+    raw = _call(matrix, lambda: matrix.fetch({"start": position, "mode": mode,
+                                              "ends": [(float(p["lat"]), float(p["lon"])) for _, p in near]})[0]) if near else None
+    road = GoogleRouteMatrix.road_km(raw) if raw is not None else {}
+    found = [{"kind": label, "name": p["name"], "url": p["source_url"], "road": i in road,
+              "km": road.get(i, round(_km(position, (float(p["lat"]), float(p["lon"]))), 1))} for i, (label, p) in enumerate(near)]
+    if near and len(road) == len(near):
+        return found, "Powered by Google. Road distances; opening hours not checked."
+    if road:
+        return found, "Powered by Google. Road distance where Google found a route, straight-line otherwise; opening hours not checked."
     return found, "Powered by Google. Straight-line distance; opening hours not checked."
 
 
@@ -91,7 +110,7 @@ def card(user, today=None) -> dict:
         stale = state and position and (not state.get("stops_from") or monotonic() - state["stops_at"] > STOPS_EVERY
                                         or _km(position, state["stops_from"]) > STOPS_MOVE_KM)
     if stale:
-        stops, note = _stops(position)
+        stops, note = _stops(position, plan.transport_mode)
         with _lock:
             if user.pk in _on:
                 _on[user.pk].update(stops=stops, note=note, stops_from=position, stops_at=monotonic())

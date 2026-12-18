@@ -8,8 +8,33 @@ from __future__ import annotations
 import logging
 import os
 from pathlib import Path
+import subprocess
 import threading
 import webbrowser
+
+
+def _edge():
+    """Microsoft Edge ships with Windows 10 and 11; per-machine first, then a per-user install."""
+    if os.name != "nt":
+        return None
+    for base in (os.environ.get("ProgramFiles(x86)"), os.environ.get("ProgramFiles"), os.environ.get("LOCALAPPDATA")):
+        if base and (Path(base) / "Microsoft" / "Edge" / "Application" / "msedge.exe").is_file():
+            return Path(base) / "Microsoft" / "Edge" / "Application" / "msedge.exe"
+    return None
+
+
+def open_app_window(url):
+    """Owner 2026-12-17: ALFRED opens in its own window (Edge app mode: no tabs or address bar, its own taskbar icon).
+    Without Edge, or if it will not start, the default browser opens it as before."""
+    edge = _edge()
+    if edge:
+        try:
+            subprocess.Popen([str(edge), f"--app={url}"], close_fds=True)
+            return True
+        except OSError:
+            logging.exception("Edge app window could not start; opening the default browser")
+    webbrowser.open(url)
+    return False
 
 
 class NativeTray:
@@ -35,7 +60,7 @@ class NativeTray:
 
     def open_workspace(self, *_):
         if not self.stopping:
-            threading.Thread(target=webbrowser.open, args=(self.url,), daemon=True).start()
+            threading.Thread(target=open_app_window, args=(self.url,), daemon=True).start()
 
     def open_data(self, *_):
         os.startfile(str(self.data))

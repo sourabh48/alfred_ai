@@ -5,8 +5,9 @@
     <p class="small mb-2" id="googleSyncStatus">Checking…</p>
     <div class="d-flex flex-wrap gap-2">
         <a class="btn btn-outline-primary btn-sm rounded-pill d-none" id="googleSyncConnect" href="/auth/google/start/?purpose=sync">Connect Google Calendar and Tasks</a>
+        <a class="btn btn-outline-secondary btn-sm rounded-pill d-none" id="googleSyncRead" href="/auth/google/start/?purpose=sync&amp;read=1">Show my Google Calendar in the briefing</a>
         <button class="btn btn-outline-primary btn-sm rounded-pill d-none" type="button" id="googleSyncNow">Sync now</button>
         <button class="btn btn-outline-danger btn-sm rounded-pill d-none" type="button" id="googleSyncDisconnect">Disconnect</button>
     </div>
-    <p class="small muted mt-2 mb-0">Uses the Google sign-in set up under Online services. In your Google Cloud project, turn on the Google Calendar API and Google Tasks API, and add the Calendar (app-created and public read-only) and Tasks permissions to the consent screen. Disconnecting keeps the ALFRED calendar in your Google account; delete it there if you want it gone.</p>
+    <p class="small muted mt-2 mb-0">Uses the Google sign-in set up under Online services. In your Google Cloud project, turn on the Google Calendar API and Google Tasks API, and add the Calendar (app-created and public read-only) and Tasks permissions to the consent screen; for the briefing, also add Calendar events read-only (calendar.events.readonly). Disconnecting keeps the ALFRED calendar in your Google account; delete it there if you want it gone.</p>
 </section>

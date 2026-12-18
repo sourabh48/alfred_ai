@@ -88,6 +88,8 @@ def browser_acceptance(port, output):
         browser.find_element(By.NAME, "username").send_keys("acceptance_demo")
         browser.find_element(By.NAME, "password").send_keys(PASSWORD)
         browser.find_element(By.CSS_SELECTOR, "button[type=submit]").click()
+        wait.until(lambda d: d.find_elements(By.ID, "homeGreeting"))  # home is the Command Centre; totals are on Money overview
+        browser.get(base + "/dashboard/")
         wait.until(lambda d: "80,000" in d.find_element(By.ID, "dashboardSummaryCards").text)
         checks.append("synthetic_login_canonical_dashboard")
         for name, path, selector in (

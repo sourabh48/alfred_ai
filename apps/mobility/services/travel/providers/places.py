@@ -7,7 +7,8 @@ from .geocoding import google_headers, google_unavailable
 
 
 GOOGLE_TYPES = {"attraction": ["tourist_attraction", "museum"], "camping": ["campground"], "fuel": ["gas_station"],
-                "hospital": ["hospital"], "restaurant": ["restaurant"], "service": ["car_repair"]}
+                "hospital": ["hospital"], "restaurant": ["restaurant"], "service": ["car_repair"],
+                "rest": ["rest_stop", "public_bathroom"]}  # APP2-010 rider rest stops
 
 
 class GooglePlacesNearby(Provider):

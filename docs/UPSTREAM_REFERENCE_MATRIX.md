@@ -159,6 +159,28 @@ Local synthetic tests only; no hosted CI on these commits yet; live accuracy unv
 | Transit and holiday/vacation planner (R) | TRAVEL; `GoogleTransit`, `NagerHolidays` | Google only for transit; Nager.Date for holidays (no India coverage) | IMPLEMENT_INDEPENDENTLY | Owner approval 2026-11-18; Nager live check PASS; Google transit faked in tests |
 | Collaboration, cost splitting, public share, photo book (R) | none | Out of scope | EXCLUDE | Not approved |
 
+## Career Ops gap review — 2026-12-18
+
+Owner: "lots of company names seem to be missing". Inspected career-ops main `fc4f62aa` (code MIT; `employers/` data CC BY 4.0,
+with third-party notices) and https://career-ops.org/map. Local synthetic tests only; live boards not read.
+
+| Feature / upstream source at pin | ALFRED equivalent / target IDs | Gap / intended refinement | Disposition | Status, dependencies and validation |
+| --- | --- | --- | --- | --- |
+| Employer registry, Greenhouse/Lever/Ashby rows; `employers/boards/` (C, CC BY 4.0) | CAREER-03; `employer_registry.py`, `apps/career/data/career_ops_employers.tsv` | ALFRED only guessed a board id from the name, so companies such as Razorpay (`razorpaysoftwareprivatelimited`) were never found. 12,746 boards, retired rows dropped; credit line and upstream notices shipped with the data and the installer | ADOPT | `scripts/import_career_ops_employers.py`; `tests.test_career_tools` PASS |
+| Registry rows on 23 other systems (Workday, SmartRecruiters, Workable, Paylocity, JOIN, Personio, Teamtailor and others, about 46,000) | CAREER-03 | Each needs its own list reader and a public-API check; Workday needs a POST session | DEFER | Next candidates: the keyless JSON boards (SmartRecruiters, Workable, Recruitee) |
+| Search companies, follow a company (map `/map/companies`, Save/Saved) | `career_tools.search_companies`, Companies to watch | Search the known list and watch with one click; resolve tries known boards first, then guesses | ADAPT | Chrome `test_career_company_registry_search_watch_and_map_filters` PASS, axe and contrast both themes |
+| Employer's own name on a posting (registry `name`) | `job_intelligence._public_board_posting` | Ashby and Lever postings showed the title-cased board id ("Deepl") | ADAPT | `tests.test_career_job_http` PASS |
+| EU Lever boards (`api.eu.lever.co`; `providers/lever.mjs`) | `career_tools._board_jobs` | Watched EU Lever boards were read from the US API | ADOPT | `tests.test_career_tools` PASS |
+| Map filters Remote and Posted 7d; workplace type over the remote flag (`providers/ashby.mjs`) | `career_tools.open_roles` | Open roles had no remote or date filter and no posting date | ADAPT | Undated jobs are left out when the date filter is on; newest first |
+| Map globe, cities, countries, compare cities, job counts per company | none | Needs the hosted map index of 2.44 million postings; ALFRED keeps no job index | SKIP | Cloud service |
+| Map MCP server and "search from your AI agent" | none | Hosted service | SKIP | Not local |
+| Fit score 1-5 with evidence and verdict | `application_kit.triage`, `evaluation.evaluation_report` | Already ported (PASS/MARGINAL/FAIL wording) | ALREADY_PORTED | M-C3 |
+| Tracker states (`templates/states.yml`) | `application_tracker.STAGES` | Already ported | ALREADY_PORTED | M-C1 |
+| Block H draft form answers at score 4.5+ | CAREER2-002 | Needs model drafting with invention checks | DEFER | Separate slice |
+| Other scanners (HN, Seek, TopDev, Arbeitsagentur, Himalayas, 4dayweek and others) | Remotive, Arbeitnow, Remote OK feeds | Regional or page reads; none India-specific | SKIP | Owner rule: page reads only where no free API |
+| Contributing a company back to the registry (`employers/inbox/`) | none | Needs a GitHub account and a public pull request | SKIP | Publishing |
+| Go dashboard | Career page | Owner rule: no Go backend | SKIP | — |
+
 ## Local assistant — J (OpenJarvis) — 2026-11-25
 
 Owner request (session of 2026-11-25): scan OpenJarvis in depth and add what helps, keeping security in mind; no crypto mining;
@@ -219,16 +241,12 @@ as an ASSIST2 story in its own ledger (not the 143, the 13 or the 12).
 
 ## ALFRED reference migration matrix
 
-_Moved from `docs/ALFRED_REFERENCE_MIGRATION_MATRIX.md` on 2026-12-03._
 
 Owner request 2026-11-07 ("Build a better ALFRED 2.0"). This file records **how** each useful reference
-feature reaches ALFRED (method, phase, state). Inspection depth, test paths and detailed gaps stay in
-[UPSTREAM_REFERENCE_MATRIX.md](UPSTREAM_REFERENCE_MATRIX.md); slice evidence stays in
-[ALFRED_2_0_EXECUTION.md](ALFRED_2_0_REQUIREMENTS.md#alfred-20-execution) and [EXECUTION_STATE.md](EXECUTION_STATE.md).
+feature reaches ALFRED (method, phase, state). Inspection depth, test paths and detailed gaps are in the
+sections above; slice evidence is in [2.0 execution](ALFRED_2_0_REQUIREMENTS.md#alfred-20-execution) and
+[EXECUTION_STATE](EXECUTION_STATE.md).
 The 143 original IDs and 13 extensions are unchanged by this file. Implemented is not accepted.
-
-Workspace found: `F:\ALFRED\alfred_ai` on `master` (the brief's `F:\ALFRED_DEV\post-audit` does not exist;
-`F:\ALFRED_DEV\nightly-catchup` is a separate preserved worktree).
 
 ### Pinned references
 
@@ -238,7 +256,6 @@ Workspace found: `F:\ALFRED\alfred_ai` on `master` (the brief's `F:\ALFRED_DEV\p
 | T | [TauricResearch/TradingAgents](https://github.com/TauricResearch/TradingAgents) main | e8f5503e9b86d5c2710b0c76b1f686703968c9df | Apache-2.0 | Python 3.11, LangGraph, LangChain | Needs yfinance>=1.7 and pandas>=3.0.6; ALFRED pins yfinance 0.2.36, so no install |
 | R | [liketrek/TREK](https://github.com/liketrek/TREK) main | d4da05bbc93bcfa9668e7a8f4e5384b788452418 | AGPL-3.0 | TypeScript, NestJS, React | Ideas only; no source, bundle or asset copied |
 | C | [career-ops-hq/career-ops](https://github.com/career-ops-hq/career-ops) main | 4df3d0525a0a466f6b08928a7c3bd23946cb410f | MIT | Node 22+, optional Go dashboard | Workflows ported to Python; no Node runtime |
-| J | [open-jarvis/OpenJarvis](https://github.com/open-jarvis/OpenJarvis) main | f21d902f4d3bd7f0f3f138f1a4613019a394b549 (2026-11-06) | Apache-2.0 | Python | **3.0 only.** Repository metadata pinned; source, dependencies, telemetry and Windows behaviour not yet inspected (UNVERIFIED) |
 
 Methods: DIRECT_REUSE (install or vendor the upstream component), PYTHON_PORT (TS/JS logic rewritten in
 Python), DJANGO_ADAPT (Python logic re-homed onto Django models), JS_UI_ADAPT (browser interaction),
@@ -269,7 +286,7 @@ States: PLANNED, IMPLEMENTING, TESTED (local synthetic tests pass, not accepted)
 | M-R2 | R routing | Motorcycle restrictions, measured detours | `restrictions.py`, `providers/routing.py` | ORS routes cars only, so motorcycle legality stayed UNKNOWN | REBUILD: TREK's default is the free FOSSGIS Valhalla server, whose `motorcycle` profile follows OpenStreetMap motorcycle access tags and avoids motorways on request | `ValhallaRouting` (opt-in `TRAVEL_VALHALLA_URL`), chosen for motorcycle trips; reports which avoidances were actually met; `tests/test_travel_valhalla.py` 5 PASS. Owner's ORS key added 2026-11-07 to the private runtime config; one synthetic check (Bengaluru to Mysuru, 142.9 km road) returned 200 | P1 | TESTED; real trips in the owner's app not yet checked |
 | M-R3 | R collaboration, public share, PWA | — | — | Not wanted | REJECT | Owner exclusion | — | REJECT |
 
-### 3.0 features (not started; owner will share the 3.0 plan)
+### 3.0 features (wait for 2.0; plan in [ALFRED 3.0 prompt](ALFRED_3_0_PROMPT.md))
 
 | ID | Ref | Feature | Method | State |
 | --- | --- | --- | --- | --- |
@@ -283,12 +300,10 @@ No before/after benchmark was run for M-W1, M-W2, M-I1, M-C1, M-C2 or M-R2: they
 baseline is "not available". Their evidence is the known-answer tests named above. Ranking, forecasting and
 recommendation changes (M-C3, M-I2, M-I3) must record thresholds here before evaluation.
 
-### Provider order (owner 2026-11-07: "keep free one main and paid as fallback")
+### Provider order
 
-Routing: motorcycle trips try Valhalla, then openrouteservice, then Google Routes; other trips try openrouteservice, then
-Valhalla, then Google. Place lookup tries Open-Meteo, then Google Places only when Open-Meteo is unavailable or finds
-nothing. Google is capped in ALFRED at 40 calls a day and 400 a month per API, well under Google's free monthly use, and its
-routes carry no line because Google's terms forbid its content on a non-Google map. `tests/test_travel_valhalla.py` 9 PASS.
+Superseded on 2026-11-14: Google is the only Travel source for maps, places, routes and weather. Current caps and
+providers are in [Travel](TRAVEL.md) and [Integrations](INTEGRATIONS.md#alfred-external-integration-register).
 
 ### Blocked items rechecked against the references (2026-11-07)
 
@@ -299,4 +314,4 @@ routes carry no line because Google's terms forbid its content on a non-Google m
 | Stock fundamentals had no free source | TradingAgents reads yfinance statements | Source available for INVEST2-001 |
 | Live hotel, flight, train and bus availability | None of the four has free live inventory; TREK only stores bookings | Still blocked (paid or partner APIs) |
 | Fund look-through holdings | Aurelio's composition needs a holdings provider it does not ship for Indian funds | Still blocked |
-| OpenAI model choice | TradingAgents defaults to paid remote models | Not adopted; local Ollama stays the default |
+| Cloud model choice | TradingAgents defaults to paid remote models | Not adopted; local Ollama stays the default (OpenAI was later dropped for Gemini) |

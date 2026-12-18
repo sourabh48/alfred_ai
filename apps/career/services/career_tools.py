@@ -11,6 +11,7 @@ import hashlib
 import json
 import re
 import time
+from datetime import datetime, timedelta, timezone as dt_timezone
 
 from django.core.cache import cache
 from django.utils import timezone
@@ -19,6 +20,7 @@ from alfred_ai.services import public_http
 from apps.reports.models import OperationalLog
 from apps.reports.services import operational_logging_service
 
+from . import employer_registry
 from .application_kit import BRIEF_LISTS, _role_tokens, achievement_lines, clean_brief, cv_sections
 
 SCOPE = "career-tools"
@@ -145,13 +147,39 @@ def github_suggestions(username: str, resume) -> list:
 
 # ---- company discover ----------------------------------------------------------------------------------------------
 
+def _day(value) -> str:
+    """A posting date as YYYY-MM-DD: Lever gives epoch milliseconds, Greenhouse and Ashby ISO text."""
+    if isinstance(value, (int, float)) and not isinstance(value, bool) and value > 0:
+        try:
+            return datetime.fromtimestamp(value / 1000, tz=dt_timezone.utc).date().isoformat()
+        except (OverflowError, OSError, ValueError):
+            return ""
+    text = str(value or "")[:10]
+    return text if re.fullmatch(r"\d{4}-\d{2}-\d{2}", text) else ""
+
+
+def _remote(workplace, place) -> bool:
+    """As Career Ops' Ashby provider: a stated workplace type wins over a remote flag or the word in the location."""
+    workplace = str(workplace or "").casefold()
+    return workplace == "remote" if workplace else bool(re.search(r"\bremote\b", str(place or ""), re.I))
+
+
+def _place(value) -> str:
+    return str(value.get("name") or "") if isinstance(value, dict) else str(value or "")
+
+
+# (board, list URL, jobs in the reply, job -> (title, link, location, posted, remote)). Lever EU boards have their own API host;
+# Greenhouse serves EU boards from the same API (Career Ops providers/greenhouse.mjs and lever.mjs, pin fc4f62aa).
 BOARDS = (
     ("Greenhouse", "https://boards-api.greenhouse.io/v1/boards/{slug}/jobs", lambda d: d.get("jobs") if isinstance(d, dict) else None,
-     lambda j: (j.get("title"), j.get("absolute_url"), (j.get("location") or {}).get("name") if isinstance(j.get("location"), dict) else "")),
-    ("Lever", "https://api.lever.co/v0/postings/{slug}?mode=json", lambda d: d if isinstance(d, list) else None,
-     lambda j: (j.get("text"), j.get("hostedUrl"), (j.get("categories") or {}).get("location") if isinstance(j.get("categories"), dict) else "")),
+     lambda j: (j.get("title"), j.get("absolute_url"), _place(j.get("location")), _day(j.get("first_published") or j.get("updated_at")),
+                _remote("", _place(j.get("location"))))),
+    ("Lever", "https://api.{eu}lever.co/v0/postings/{slug}?mode=json", lambda d: d if isinstance(d, list) else None,
+     lambda j: (j.get("text"), j.get("hostedUrl"), _place((j.get("categories") or {}).get("location") if isinstance(j.get("categories"), dict) else ""),
+                _day(j.get("createdAt")), _remote(j.get("workplaceType"), (j.get("categories") or {}).get("location") if isinstance(j.get("categories"), dict) else ""))),
     ("Ashby", "https://api.ashbyhq.com/posting-api/job-board/{slug}", lambda d: d.get("jobs") if isinstance(d, dict) else None,
-     lambda j: (j.get("title"), j.get("jobUrl"), j.get("location"))),
+     lambda j: (j.get("title"), j.get("jobUrl"), _place(j.get("location")), _day(j.get("publishedAt")),
+                _remote(j.get("workplaceType"), "Remote" if j.get("isRemote") is True else j.get("location")))),
 )
 
 
@@ -161,9 +189,9 @@ def slugs(name: str) -> list:
     return list(dict.fromkeys(item for item in ("".join(words), "-".join(words)) if item)) if words else []
 
 
-def _board_jobs(board: str, slug: str) -> list:
+def _board_jobs(board: str, slug: str, region: str = "") -> list:
     url, listing, row = next((u, l, r) for b, u, l, r in BOARDS if b == board)
-    payload = public_http.request("GET", url.format(slug=slug), headers={"User-Agent": USER_AGENT},
+    payload = public_http.request("GET", url.format(slug=slug, eu="eu." if region == "eu" else ""), headers={"User-Agent": USER_AGENT},
                                   content_types=("application/json",), max_bytes=16_000_000).json()
     jobs = listing(payload)
     if not isinstance(jobs, list):
@@ -171,24 +199,32 @@ def _board_jobs(board: str, slug: str) -> list:
     found = []
     for job in jobs:
         if isinstance(job, dict):
-            title, link, place = row(job)
+            title, link, place, posted, remote = row(job)
             link = public_http.normalized_link(str(link or ""))
             if title and link:
-                found.append({"title": str(title)[:200], "url": link, "location": str(place or "")[:120]})
+                found.append({"title": str(title)[:200], "url": link, "location": str(place or "")[:120], "posted": posted, "remote": remote})
     return found
 
 
 def resolve(name: str) -> dict:
-    """discover.md: a company resolves when one of its public job boards exists and lists at least one job."""
-    for slug in slugs(name):
-        for board, *_rest in BOARDS:
-            try:
-                jobs = _board_jobs(board, slug)
-            except (public_http.PublicHTTPError, ValueError):
-                continue
-            if jobs:
-                return {"name": name, "board": board, "slug": slug, "jobs": len(jobs)}
-    return {"name": name, "board": None, "slug": None, "jobs": 0}
+    """discover.md: a company resolves when one of its public job boards exists and lists at least one job.
+
+    Boards the Career Ops employer registry knows are tried first, under the employer's own name; then guessed board ids.
+    """
+    known = [(row["board"], row["slug"], row["region"], row["name"]) for row in employer_registry.find(name)]
+    guessed = [(board, slug, "", name) for slug in slugs(name) for board, *_rest in BOARDS]
+    for board, slug, region, label in dict.fromkeys(known + guessed):
+        try:
+            jobs = _board_jobs(board, slug, region)
+        except (public_http.PublicHTTPError, ValueError):
+            continue
+        if jobs:
+            return {"name": label, "board": board, "slug": slug, "region": region, "jobs": len(jobs)}
+    return {"name": name, "board": None, "slug": None, "region": "", "jobs": 0}
+
+
+def search_companies(query: str) -> dict:
+    return {"companies": employer_registry.search(query), "query": " ".join(str(query or "").split())[:80]}
 
 
 def watched(user) -> list:
@@ -207,7 +243,9 @@ def add_companies(user, text) -> dict:
         found = resolve(name)
         results.append(found)
         if found["board"]:
-            current[name.casefold()] = {"name": name, "board": found["board"], "slug": found["slug"]}
+            entry = {"name": found["name"], "board": found["board"], "slug": found["slug"]}
+            current.pop(name.casefold(), None)
+            current[found["name"].casefold()] = {**entry, "region": found["region"]} if found["region"] else entry
     _save(user, COMPANIES, "Watched companies saved.", {"companies": list(current.values())})
     return {"companies": list(current.values()), "results": results}
 
@@ -218,18 +256,25 @@ def remove_company(user, name) -> dict:
     return {"companies": companies}
 
 
-def open_roles(user, targets: list) -> dict:
-    """Open jobs on the watched boards whose title shares a word with a target role; every job when no target is set."""
+def open_roles(user, targets: list, *, remote: bool = False, days: int = 0) -> dict:
+    """Open jobs on the watched boards whose title shares a word with a target role; every job when no target is set.
+
+    The Career Ops map's filters: remote only, and posted in the last `days` days (a job with no posting date is left out then).
+    """
     wanted = set().union(*[_role_tokens(t) for t in targets]) if targets else set()
+    since = (timezone.localdate() - timedelta(days=days)).isoformat() if days else ""
     roles, failed = [], []
     for company in watched(user):
         try:
-            jobs = _board_jobs(company["board"], company["slug"])
+            jobs = _board_jobs(company["board"], company["slug"], company.get("region", ""))
         except (public_http.PublicHTTPError, ValueError):
             failed.append(company["name"])
             continue
-        roles += [{**job, "company": company["name"]} for job in jobs if not wanted or _role_tokens(job["title"]) & wanted]
+        roles += [{**job, "company": company["name"]} for job in jobs if (not wanted or _role_tokens(job["title"]) & wanted)
+                  and (not remote or job["remote"]) and (not since or job["posted"] >= since)]
+    roles.sort(key=lambda job: job["posted"], reverse=True)
     return {"roles": roles[:60], "more": max(0, len(roles) - 60), "failed": failed, "targets": targets,
+            "filters": {"remote": remote, "days": days},
             "basis": "Read now from each company's own public job board (Greenhouse, Lever or Ashby)."}
 
 

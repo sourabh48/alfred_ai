@@ -488,7 +488,7 @@ Generated titles only; exact acceptance and evidence remain with each canonical 
 
 ## ALFRED 2.0 execution
 
-_Moved from `docs/ALFRED_2_0_EXECUTION.md` on 2026-12-03 (the current parts; the rest is under [History](ACCEPTANCE.md#history))._
+Older 2.0 execution notes are listed under [History](ACCEPTANCE.md#history).
 ### Reference capability adoption plan (owner request 2026-11-07)
 
 Owner: "See the capabilities of reference projects and implement in ALFRED if it makes it smarter", then
@@ -733,21 +733,20 @@ the register or repeat passing scopes merely to recover context.
 
 ## Future Scope
 
-_Moved from `docs/FUTURE_SCOPE.md` on 2026-12-03._
 
-**Execution order — 2026-10-15:** Use the [completion roadmap](PROJECT_STATUS.md) and [feature matrix](PROJECT_STATUS.md). Prioritize confirmed finite-income/Windows privacy/dependency issues, complete existing M20 gates and M21 acceptance, then T09/M16, M17 and scoped financial/AI/Travel gaps. M14/M15 development must not be restarted. Items below are proposals unless original approval is independently recorded; they do not authorize providers, currency migrations, cloud hosting or autonomous actions.
+These are ideas, not approved work. The [execution queue](EXECUTION_QUEUE.md) alone selects work. Nothing here
+authorizes providers, currency migrations, cloud hosting or autonomous actions.
 
 ### Highest-Value Next Steps
 
 1. Validate the implemented OCR overlays and field corrections against more real document layouts and additional browser workflows.
 2. Maintain the implemented relationship/investment evidence contracts and add source-backed signals where actual product gaps remain.
 3. Introduce a generalized `VehicleProfile` naming refactor once backward compatibility is planned.
-4. Extend the existing upload, parsing, deduplication, calculation, cache and browser regressions with real failure cases; see the completion audit for current evidence.
+4. Extend the existing upload, parsing, deduplication, calculation, cache and browser regressions with real failure cases.
 5. Expand career intelligence to more live job sources, richer recruiter attachment persistence, and more geography-aware compensation benchmarks.
 6. Replace the current lightweight career-timing heuristic with a calibrated evidence model once enough reviewed history exists.
 7. Verify the implemented circuit-breaker telemetry, refresh observability and operations console under sustained local-stack use.
 8. Replace project progress estimates with formal release acceptance; the implemented model registry still needs enough genuine validation outcomes for serving readiness.
-9. Add bureau-approved official credit integrations with explicit consent and authentication flow instead of internal-only credit estimates.
 
 ### Improvements Worth Considering
 
