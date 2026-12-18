@@ -92,6 +92,15 @@ def reading_messages(message, today):
             {"role": "user", "content": json.dumps({"message": message, "alfred_last_asked": None}, ensure_ascii=False)}]
 
 
+def reading_answer(meant):
+    """Every reader field in the schema's order, null or [] when unstated, the way the base model answers: the reader's
+    JSON grammar keeps that order, so an answer learned in another order skipped the destination (2026-12-17)."""
+    import json
+    from apps.mobility.services.travel.understanding import SCHEMA
+    return json.dumps({key: meant.get(key, [] if spec.get("type") == "array" else None)
+                       for key, spec in SCHEMA["properties"].items()}, ensure_ascii=False)
+
+
 def _readings(user, store):
     """(message, meant, held back) for corrections and practice, oldest first; every tenth practice example is held back."""
     for kind in ("travel_reading", "travel_practice"):
@@ -109,7 +118,7 @@ def training_chats(user, *, store=None, today=None):
     for message, meant, held_back in _readings(user, store):
         if not held_back:
             out.append({"messages": [*reading_messages(message, today),
-                                     {"role": "assistant", "content": json.dumps(meant, ensure_ascii=False)}]})
+                                     {"role": "assistant", "content": reading_answer(meant)}]})
     for item in reversed(examples(user, "public_answer", store=store)):
         if isinstance(item.get("question"), str) and isinstance(item.get("answer"), str):
             out.append({"messages": [{"role": "user", "content": item["question"]},

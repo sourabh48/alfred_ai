@@ -101,10 +101,10 @@ class CareerToolsTests(TestCase):
         self.assertIn("career-ops contributors, CC BY 4.0", text.splitlines()[0])
         self.assertTrue((employer_registry.FILE.parent / "career_ops_employers_NOTICES.md").exists())
         rows = employer_registry.boards()
-        self.assertGreater(len(rows), 12000)
-        self.assertEqual({r["board"] for r in rows}, {"Greenhouse", "Lever", "Ashby"})
-        self.assertTrue(all(re.fullmatch(r"[A-Za-z0-9._-]{1,100}", r["slug"]) and r["region"] in ("", "eu") and 0 < len(r["name"]) <= 80
-                            for r in rows))
+        self.assertGreater(len(rows), 59000)
+        self.assertEqual(len({r["board"] for r in rows}), 26)  # every system in the Career Ops registry
+        self.assertTrue(all(re.fullmatch(r"[A-Za-z0-9._/-]{1,200}", r["slug"]) and ".." not in r["slug"] and not r["slug"].startswith("/")
+                            and r["region"] in ("", "eu", "com", "jobs", "site") and 0 < len(r["name"]) <= 80 for r in rows))
         self.assertEqual(employer_registry.search("d"), [])  # one letter is too broad
         found = [r["name"] for r in employer_registry.search("deep")]
         self.assertIn("DeepL", found)
@@ -176,6 +176,52 @@ class CareerToolsTests(TestCase):
         self.assertEqual([r["title"] for r in recent["roles"]], ["Remote Engineer"])
         self.assertEqual(recent["filters"], {"remote": True, "days": 7})
         self.assertEqual(len(loose["roles"]), 4)
+
+    def test_workday_company_is_watched_as_a_link_and_unreadable_boards_get_one(self):
+        board = next(r for r in employer_registry.boards() if r["board"] == "Workday" and r["region"] == "jobs"
+                     and all(other["board"] == "Workday" for other in employer_registry.find(r["name"])))
+        with patch.object(career_tools.public_http, "request", side_effect=PublicHTTPError("upstream_status")) as web:
+            added = self.post(operation="companies_add", names=board["name"]).json()
+            self.assertEqual(web.call_count, 0)  # its bot check refuses readers, so ALFRED does not try
+            self.assertEqual(added["result"]["results"][0]["jobs"], None)
+            self.assertTrue(added["result"]["results"][0]["link"].endswith(".myworkdayjobs.com/" + board["slug"].split("/")[2]))
+            career_tools._save(self.owner, career_tools.COMPANIES, "watch", {"companies": [
+                *added["companies"], {"name": "Down Synthetic", "board": "Ashby", "slug": "down-synthetic"}]})
+            roles = self.post(operation="open_roles").json()["result"]
+        self.assertEqual(roles["failed"], ["Down Synthetic"])
+        self.assertEqual([(l["company"], l["board"]) for l in roles["links"]], [(board["name"], "Workday"), ("Down Synthetic", "Ashby")])
+        self.assertEqual(roles["links"][1]["url"], "https://jobs.ashbyhq.com/down-synthetic")
+
+    def test_board_found_by_guessing_is_flagged_as_missing_from_the_registry(self):
+        self.assertEqual(employer_registry.find("Zzqx Synthetic Robotics"), [])
+        reply = {"jobs": [{"title": "Robot Engineer", "jobUrl": "https://jobs.ashbyhq.com/zzqxsyntheticrobotics/1", "location": "Pune"}]}
+
+        def answer(method, url, **kwargs):
+            if url == "https://api.ashbyhq.com/posting-api/job-board/zzqxsyntheticrobotics":
+                return _reply(reply)
+            raise PublicHTTPError("upstream_status")
+
+        with patch.object(career_tools.public_http, "request", side_effect=answer):
+            found = self.post(operation="companies_add", names="Zzqx Synthetic Robotics").json()["result"]["results"][0]
+        self.assertEqual((found["board"], found["in_registry"]), ("Ashby", False))
+
+    def test_job_sites_search_uses_the_target_role_or_typed_words(self):
+        seen = []
+
+        def fake(targets, typed="", *, remote_only=False, days=0):
+            seen.append((targets, typed, remote_only, days))
+            return {"query": typed or targets[0], "roles": [], "places": [], "failed": [], "links": [], "filters": {}, "more": 0, "basis": ""}
+
+        no_role = self.post(operation="job_sites")
+        self.assertEqual(no_role.status_code, 400)  # no saved target role and nothing typed
+        self.assertIn("Type a role", no_role.json()["detail"])
+        career_tools._save(self.owner, career_tools.BRIEF, "brief", {"brief": {"target_roles": ["Backend Engineer"]}})
+        with patch("apps.career.services.job_scanners.search", side_effect=fake):
+            self.assertEqual(self.post(operation="job_sites").status_code, 200)
+            self.post(operation="job_sites", query="Data Engineer", remote=True, recent=True)
+            self.post(operation="job_sites", query=["not text"], remote="yes")
+        self.assertEqual(seen, [(["Backend Engineer"], "", False, 0), (["Backend Engineer"], "Data Engineer", True, 7),
+                                (["Backend Engineer"], "", False, 0)])
 
     def test_gambit_drops_invented_numbers_and_saves_nothing(self):
         answer = ('{"title": "Payments Reliability Engineer", "why_they_need_it": ["Checkout failures hurt sales.", "Outages cost 9 crore."], '

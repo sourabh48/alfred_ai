@@ -97,3 +97,85 @@ class RewriteApiTests(TestCase):
         self.assertTrue(any("REDUCED SQL QUERY TIME" in item["suggestion"] for item in response.json()["results"]))
         with mock.patch.object(bullet_rewrite.BulletRewriter, "__init__", side_effect=EmbeddingUnavailable("no model")):
             self.assertEqual(self.client.post(self.url).status_code, 503)
+
+
+SOURCES = f"{CV}\n{JD}\nSenior Backend Engineer Synthetic Corp Pune, India"
+
+
+class FormAnswerCheckTests(SimpleTestCase):
+    """Career Ops block H (oferta.md, auto-pipeline.md step 4): drafted form answers must not say what the CV and job do not."""
+
+    def test_grounded_answer_passes_and_invented_facts_are_withheld(self):
+        good = "I built Django APIs serving 2 million requests a day, and your Pune role asks for Python and Django. I cut SQL query time by 40%."
+        self.assertEqual(bullet_rewrite.answer_issues(good, SOURCES), [])
+        self.assertIn("Numbers not in your CV", bullet_rewrite.answer_issues("I cut SQL query time by 70%.", SOURCES)[0])
+        self.assertTrue(any("Names or tools" in issue for issue in bullet_rewrite.answer_issues("I scaled Kafka at Google.", SOURCES)))
+        self.assertTrue(any("bigger scope" in issue for issue in bullet_rewrite.answer_issues("I led the payments team.", SOURCES)))
+        self.assertEqual(bullet_rewrite.answer_issues("", SOURCES), ["The model gave no answer."])
+
+    def test_form_questions_are_the_pasted_ones_or_the_generic_set(self):
+        self.assertEqual(bullet_rewrite.form_questions(" Why  us?\n\n Notice period? ", "Synthetic Corp"), ["Why us?", "Notice period?"])
+        generic = bullet_rewrite.form_questions("", "Synthetic Corp")
+        self.assertEqual(len(generic), 4)
+        self.assertIn("Why do you want to work at Synthetic Corp?", generic)
+        with self.assertRaises(ValueError):
+            bullet_rewrite.form_questions("\n".join(f"Q{n}?" for n in range(9)), "")
+
+    def test_each_answer_is_checked_on_its_own(self):
+        class Writer:
+            answers = ["I built Django APIs serving 2 million requests a day.", "I grew revenue by 300%."]
+
+            def write(self, question, facts, *, deadline):
+                return self.answers.pop(0)
+
+        results = bullet_rewrite.form_answers(["Why this role?", "A relevant achievement?"], {}, SOURCES, writer=Writer())
+        self.assertEqual([(r["accepted"], bool(r["answer"])) for r in results], [(True, True), (False, False)])
+        self.assertIn("300", results[1]["issues"][0])
+
+
+class FormAnswerApiTests(TestCase):
+    def setUp(self):
+        users = get_user_model()
+        self.owner, self.other = users.objects.create_user("fa-owner"), users.objects.create_user("fa-other")
+        payload = {**analysis().extracted_payload, "triage": {"score": 4.6, "verdict": "PASS"}}
+        self.item = CareerJobAnalysis.objects.create(user=self.owner, job_url="https://jobs.example.test/1", job_title="Senior Backend Engineer",
+                                                     extracted_text=JD, extracted_payload=payload)
+        self.url = f"/api/career/job-analyses/{self.item.pk}/form-answers/"
+
+    def post(self, **body):
+        return self.client.post(self.url, body, content_type="application/json")
+
+    def test_gated_by_triage_score_owner_scoped_and_needs_a_cv(self):
+        self.client.force_login(self.other)
+        self.assertEqual(self.post().status_code, 404)
+        self.client.force_login(self.owner)
+        self.assertEqual(self.post().status_code, 400)  # no CV yet
+        CareerJobAnalysis.objects.filter(pk=self.item.pk).update(extracted_payload={**self.item.extracted_payload, "triage": {"score": 4.0}})
+        low = self.post().json()
+        self.assertFalse(low["available"])
+        self.assertIn("scored 4.0", low["reason"])
+
+    def test_drafts_from_the_cv_and_job_sends_nothing_and_reports_local_ai_down(self):
+        CareerResume.objects.create(user=self.owner, uploaded_file=SimpleUploadedFile("cv.txt", b"cv"), file_name="cv.txt", parser_status="parsed",
+                                    extracted_text=CV, extracted_payload={"skills": ["Python", "Django", "SQL"]})
+        self.client.force_login(self.owner)
+        seen = []
+
+        def write(self, question, facts, *, deadline):
+            seen.append((question, facts))
+            return "I built Django APIs serving 2 million requests a day." if "achievement" in question else "Your Python and Django role in Pune fits my work."
+
+        with mock.patch.object(bullet_rewrite.FormAnswerWriter, "__init__", return_value=None), \
+                mock.patch.object(bullet_rewrite.FormAnswerWriter, "write", write), \
+                mock.patch("apps.career.services.application_send.send") as send:
+            response = self.post(questions="Tell us about a relevant achievement.\nWhy this role?")
+        self.assertEqual(response.status_code, 200, response.content)
+        data = response.json()
+        self.assertEqual([r["accepted"] for r in data["results"]], [True, True])
+        self.assertEqual(seen[0][1]["job"]["company"], "Synthetic Corp")
+        self.assertIn("Built Django APIs serving 2 million requests a day", seen[0][1]["candidate"]["results_from_cv"])
+        self.assertIn("Nothing was saved or sent", data["basis"])
+        send.assert_not_called()
+        self.assertEqual(response["Cache-Control"], "no-store, private")
+        with mock.patch.object(bullet_rewrite.FormAnswerWriter, "__init__", side_effect=EmbeddingUnavailable("no model")):
+            self.assertEqual(self.post().status_code, 503)

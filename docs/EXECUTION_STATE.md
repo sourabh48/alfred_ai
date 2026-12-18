@@ -1,6 +1,6 @@
 # ALFRED execution state
 
-## Career Ops company gap — 2026-12-18 (branch `claude/upbeat-cray-812c0c` from master `f53fa969`; local commit, not pushed)
+## Career Ops company gap — 2026-12-18 (branch `claude/upbeat-cray-812c0c`; pushed to master `79e8ade4` with the owner OK, CI run #344 pending)
 
 - Owner: many companies missing from Career. Career Ops `fc4f62aa` employer registry (CC BY 4.0) ported: 12,746 Greenhouse,
   Lever and Ashby boards in `apps/career/data/`, packaged with the installer. Companies to watch now searches that list,
@@ -8,7 +8,14 @@
   remote and last 7 days. Gap table: `docs/UPSTREAM_REFERENCE_MATRIX.md` "Career Ops gap review".
 - Tests: all Career backend suites, browser plan/runner and data-source tests; Chrome career registry and career tools
   tests with axe and contrast in both themes. Built on master: the UI redesign branch had not merged.
-- Push waits for the owner's OK (touches `docs/`, so the public site too).
+- Pushed 2026-12-18 ("Push it"), fast-forward `44c45273` → `79e8ade4` after merging the UI redesign; read run #344 next.
+- Second pass, same day (owner: readers for the 23 other systems, draft form answers, other job scanners, and a better way for
+  each skipped row): `job_sources.py` reads all 26 registry systems (59,528 boards; Workday only as a careers link because its
+  bot check refuses readers), `job_scanners.py` adds "Search job sites" (HN Who is hiring, Himalayas, Jobicy, Working Nomads,
+  We Work Remotely, 4 Day Week, MyCareersFuture, Python.org; SEEK, Jobstreet, The Muse, Instahyre and Naukri as links), the
+  application kit drafts form answers through the local model at triage 4.5+ with invention checks, and open roles show
+  "Where they are". New `tests/test_career_job_sources.py` (in the CI backend list); Chrome registry test re-measured, new
+  form-answers Chrome test measured. Local commit only, not pushed; it changes `docs/`, so a push needs the publishing OK.
 
 ## Documentation tidy — 2026-12-17 (branch `work/docs-tidy-1217` from master `ef25bdcd`, worktree `F:/ALFRED_DEV/docs-tidy-1217`; local commit, not pushed)
 

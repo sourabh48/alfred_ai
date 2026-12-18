@@ -1,16 +1,17 @@
 """Known company job boards, from the Career Ops employer registry (owner 2026-12-18: many companies were missing).
 
 Data: "Employer registry by the career-ops contributors", CC BY 4.0, https://github.com/career-ops-hq/career-ops
-(employers/boards/, commit fc4f62aa), Greenhouse, Lever and Ashby rows only; built by
-scripts/import_career_ops_employers.py. Board addresses carry the third-party notices in
+(employers/boards/, commit fc4f62aa), every system's rows (59,528 boards on 26 systems); built by
+scripts/import_career_ops_employers.py. job_sources.py reads each system. Board addresses carry the third-party notices in
 apps/career/data/career_ops_employers_NOTICES.md. Nothing here reads the network.
 """
 import re
 from functools import lru_cache
 from pathlib import Path
 
+from .job_sources import READERS
+
 FILE = Path(__file__).resolve().parents[1] / "data" / "career_ops_employers.tsv"
-ATS_LABELS = {"greenhouse": "Greenhouse", "lever": "Lever", "ashby": "Ashby"}
 CREDIT = "Company list: Employer registry by the career-ops contributors (CC BY 4.0)."
 CREDIT_URL = "https://github.com/career-ops-hq/career-ops/tree/main/employers"
 SUFFIXES = re.compile(r"\b(inc|incorporated|llc|ltd|limited|pvt|private|corp|corporation|co|company|technologies|technology|"
@@ -28,7 +29,8 @@ def boards() -> tuple:
     for line in FILE.read_text(encoding="utf-8").splitlines():
         if line and not line.startswith("#"):
             name, ats, board, region = line.split("\t")
-            found.append({"name": name, "board": ATS_LABELS[ats], "slug": board, "region": region})
+            if ats in READERS:
+                found.append({"name": name, "board": READERS[ats][0], "slug": board, "region": region})
     return tuple(found)
 
 
@@ -56,7 +58,8 @@ def name_for(board: str, slug: str, region: str = "") -> str:
 
 
 def search(query: str, limit: int = 12) -> list:
-    """Companies whose name starts with the query come first, then names that contain it; one row per company."""
+    """Companies whose name starts with the query come first, then names that contain it, shorter (closer) names first in
+    each group; one row per company."""
     wanted = " ".join(str(query or "").casefold().split())
     if len(wanted) < 2:
         return []
@@ -66,4 +69,5 @@ def search(query: str, limit: int = 12) -> list:
         if wanted in name and name not in seen:
             seen.add(name)
             (starts if name.startswith(wanted) else contains).append(row)
-    return (starts + contains)[:limit]
+    closest = lambda row: (len(row["name"]), row["name"].casefold())
+    return (sorted(starts, key=closest) + sorted(contains, key=closest))[:limit]

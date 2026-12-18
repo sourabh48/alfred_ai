@@ -1209,6 +1209,49 @@ class CareerBulletRewriteView(APIView):
                          "number, name, tool, job keyword or bigger scope. Nothing was saved; copy what you want."})
 
 
+class CareerFormAnswersView(APIView):
+    """Draft answers to an application form's questions through local Ollama only (Career Ops block H). Nothing is stored or sent."""
+    permission_classes = [IsAuthenticated]
+    parser_classes = [JSONParser]
+
+    def post(self, request, pk):
+        from apps.ml_engine.services.local_embeddings import EmbeddingUnavailable
+        from .services import bullet_rewrite
+        analysis = _owned_analysis(request, pk)
+        if analysis is None:
+            return Response({"detail": "Job analysis not found."}, status=status.HTTP_404_NOT_FOUND)
+        triage = analysis.extracted_payload.get("triage") if isinstance(analysis.extracted_payload, dict) else None
+        score = (triage or {}).get("score") if isinstance(triage, dict) else None
+        if not isinstance(score, (int, float)) or score < bullet_rewrite.FORM_SCORE:
+            return Response({"available": False, "reason": "Form answers are drafted only for a job that scores 4.5 or more in triage"
+                             + (f"; this one scored {score}." if isinstance(score, (int, float)) else ". Score this opportunity first.")})
+        resume, _ = _draft_sources(request.user)
+        cv_text = (resume.extracted_text or "").strip() if resume else ""
+        if not cv_text:
+            return Response({"detail": "Upload your CV first; answers are drawn from it."}, status=status.HTTP_400_BAD_REQUEST)
+        data = request.data if isinstance(request.data, dict) else {}
+        facts = application_kit._facts(analysis, resume.extracted_payload if isinstance(resume.extracted_payload, dict) else {})
+        jd = " ".join(str(analysis.extracted_text or "").split())[:6000]
+        try:
+            questions = bullet_rewrite.form_questions(data.get("questions"), facts["company"])
+            results = bullet_rewrite.form_answers(questions, {
+                "job": {"title": facts["title"], "company": facts["company"], "location": facts["location"], "description": jd},
+                "candidate": {"current_role": facts["role"], "skills": facts["skills"][:30], "skills_this_job_asks_for": facts["matched"][:15],
+                              "results_from_cv": application_kit.ranked_achievements(cv_text, facts["terms"], 8)}},
+                f"{cv_text}\n{jd}\n{facts['title']} {facts['company']} {facts['location']}")
+        except EmbeddingUnavailable:
+            return Response({"detail": "Local AI is not available. Start Ollama on this computer and try again."},
+                            status=status.HTTP_503_SERVICE_UNAVAILABLE)
+        except ValueError as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+        response = Response({"available": True, "score": score, "results": results,
+                             "basis": "Drafted by your local model from your CV and this job. An answer with a number, name, tool or "
+                                      "scope your CV and the job do not state is withheld. Nothing was saved or sent; check every "
+                                      "word, then copy what is true into the form yourself."})
+        response["Cache-Control"] = "no-store, private"
+        return response
+
+
 class CareerPracticeFeedbackView(APIView):
     """Comments on one typed practice answer from the local model only. Nothing is stored or sent elsewhere."""
     permission_classes = [IsAuthenticated]
@@ -1442,6 +1485,13 @@ class CareerToolsView(APIView):
                 role = getattr(profile, "role", "") or ""
                 targets = brief.get("target_roles") or ([role] if role and role.casefold() != "profile pending" else [])
                 result = career_tools.open_roles(user, targets, remote=data.get("remote") is True, days=7 if data.get("recent") is True else 0)
+            elif operation == "job_sites":
+                from .services import job_scanners
+                brief = career_tools.saved_brief(user, analyses) or {}
+                role = getattr(profile, "role", "") or ""
+                targets = brief.get("target_roles") or ([role] if role and role.casefold() != "profile pending" else [])
+                result = job_scanners.search(targets, data.get("query") if isinstance(data.get("query"), str) else "",
+                                             remote_only=data.get("remote") is True, days=7 if data.get("recent") is True else 0)
             elif operation == "gambit":
                 result = career_tools.gambit(resume, company=data.get("company"), notes=data.get("notes"), role=data.get("role"))
             elif operation == "retro":

@@ -6492,9 +6492,14 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
             {'title': 'Old Remote <img src=x onerror="window.registryInjected=true"> Engineer', 'jobUrl': 'https://jobs.ashbyhq.com/DeepL/3',
              'location': 'Remote', 'publishedAt': day(40)}]}
 
+        himalayas = {'jobs': [{'title': 'Backend Engineer <b onmouseover="window.registryInjected=true">x</b>', 'companyName': 'Synthetic Himalaya',
+                               'guid': 'https://himalayas.app/companies/synthetic/jobs/backend', 'locationRestrictions': ['India'], 'pubDate': 1797094378}]}
+
         def reply(method, url, **kwargs):
             if url == 'https://api.ashbyhq.com/posting-api/job-board/DeepL':
                 return _reply(board)
+            if url == 'https://himalayas.app/jobs/api/search?q=backend+engineer':
+                return _reply(himalayas)
             raise PublicHTTPError('upstream_status')
         self.enterContext(patch.object(career_tools.public_http, 'request', side_effect=reply))
         self.login(); self.browser.get(self.live_server_url + '/career/')
@@ -6508,7 +6513,8 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.wait.until(lambda _: 'Watching DeepL.' in self.text('careerToolsFeedback'))
         self.assertIn('DeepL (Ashby)', self.text('careerCompaniesBody'))
         self.memory_click('#careerOpenRoles')
-        self.wait.until(lambda _: 'Old Remote <img' in self.text('careerCompaniesBody'))  # every role, as text, never run
+        self.wait.until(lambda _: 'Old Remote Engineer' in self.text('careerCompaniesBody'))  # every role; tags in titles are dropped
+        self.assertFalse(self.browser.find_elements(self.By.CSS_SELECTOR, '#careerCompaniesBody img'))
         self.assertFalse(self.browser.execute_script('return window.registryInjected === true'))
         self.memory_click('#careerRolesRemote')
         self.memory_click('#careerRolesRecent')
@@ -6516,16 +6522,72 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.wait.until(lambda _: 'Old Remote' not in self.text('careerCompaniesBody'))
         self.assertIn('Remote Backend Engineer', self.text('careerCompaniesBody'))
         self.assertIn('Remote · posted', self.text('careerCompaniesBody'))
+        self.assertIn('Where they are: Remote 1', self.text('careerCompaniesBody'))  # in place of the Career Ops map
         self.assertNotIn('Office Backend Engineer', self.text('careerCompaniesBody'))
         search = self.browser.find_element(self.By.ID, 'careerCompanySearch'); search.clear(); search.send_keys('zzqx synthetic')
         self.memory_click('#careerCompanySearchForm button[type=submit]')
         self.wait.until(lambda _: self.browser.find_elements(self.By.CSS_SELECTOR, '#careerCompanySearchBody .empty-state'))  # audited below
+        self.browser.execute_script("document.getElementById('careerSitesTool').open = true")  # job-site scanners (Career Ops)
+        self.browser.find_element(self.By.ID, 'careerSitesQuery').send_keys('backend engineer')
+        self.memory_click('#careerSitesSearch')
+        self.wait.until(lambda _: 'Synthetic Himalaya' in self.text('careerSitesBody'))
+        sites = self.text('careerSitesBody')
+        self.assertIn('Backend Engineer x', sites)  # tags in titles are dropped, never run
+        self.assertFalse(self.browser.find_elements(self.By.CSS_SELECTOR, '#careerSitesBody b'))
+        self.assertIn('Where they are: Remote 1', sites)
+        self.assertIn('Could not read: Hacker News: Who is hiring', sites)
+        self.assertIn('SEEK (Australia)', sites)
+        self.assertFalse(self.browser.execute_script('return window.registryInjected === true'))
         self.capture('career-company-registry')
         self.run_axe_light_dark('career-company-registry')
         for theme in ('light', 'dark'):
             self.browser.execute_script('document.documentElement.dataset.theme=arguments[0]', theme)
             self.wait.until(lambda _: self.browser.execute_script("return document.getAnimations().filter(a=>a.effect.getTiming().iterations!==Infinity).every(a=>['finished','idle'].includes(a.playState))"))
-            colors = self.browser.execute_script(CONTRAST_AUDIT, ['careerCompaniesTool'])
+            colors = self.browser.execute_script(CONTRAST_AUDIT, ['careerCompaniesTool', 'careerSitesTool'])
+            self.assertTrue(colors['checked'], theme)
+            self.assertEqual(colors['failures'], [], theme)
+
+    def test_career_form_answers_drafted_only_for_a_strong_match_and_never_sent(self):
+        """Career Ops block H: the local model (faked; CI has no engine) drafts form answers; invented facts are withheld."""
+        from unittest import mock
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from selenium.webdriver.support.ui import Select
+        from apps.career.models import CareerJobAnalysis, CareerResume
+        from apps.career.services import bullet_rewrite
+        from tests.test_career_application_kit import CV, JD, analysis
+        from tests.test_career_matching_acceptance import offline_career
+        offline_career(self)
+        owner = self.scenario['user']
+        CareerResume.objects.create(user=owner, uploaded_file=SimpleUploadedFile('form-cv.pdf', b'%PDF-synthetic'), file_name='form-cv.pdf',
+            parser_status='parsed', extracted_text=CV, extracted_payload={'role': 'Backend Engineer', 'skills': ['Python', 'Django', 'SQL']})
+        item = CareerJobAnalysis.objects.create(user=owner, job_url='https://jobs.example.test/form', job_title='Senior Backend Engineer',
+            company='Synthetic Form Corp', location='Pune', extracted_text=JD,
+            extracted_payload={**analysis().extracted_payload, 'triage': {'score': 4.6, 'verdict': 'PASS'}})
+        answers = {'Why this role?': 'Your Python and Django role in Pune <img src=x onerror="window.formInjected=true"> fits my work.',
+                   'A relevant achievement?': 'I grew revenue by 300% at Google.'}
+        self.enterContext(mock.patch.object(bullet_rewrite.FormAnswerWriter, '__init__', return_value=None))
+        self.enterContext(mock.patch.object(bullet_rewrite.FormAnswerWriter, 'write', lambda self, question, facts, deadline: answers[question]))
+        self.login(); self.browser.get(self.live_server_url + '/career/')
+        self.wait.until(lambda _: self.browser.find_elements(self.By.CSS_SELECTOR, f'#careerOutcomeAnalysis option[value="{item.pk}"]'))
+        Select(self.browser.find_element(self.By.ID, 'careerOutcomeAnalysis')).select_by_value(str(item.pk))
+        self.wait.until(lambda _: self.browser.find_elements(self.By.ID, 'careerKit'))
+        self.browser.execute_script("document.getElementById('careerKit').open = true")
+        self.memory_click('#careerKitForm')
+        self.assertEqual(self.browser.find_element(self.By.ID, 'careerKitForm').get_attribute('aria-expanded'), 'true')
+        self.browser.find_element(self.By.ID, 'careerKitQuestions').send_keys('Why this role?\nA relevant achievement?')
+        self.memory_click('#careerKitFormDraft')
+        self.wait.until(lambda _: self.browser.find_elements(self.By.ID, 'careerFormAnswers'))
+        self.assertIn('fits my work', self.browser.find_element(self.By.ID, 'careerFormAnswer0').get_attribute('value'))  # a textarea value: text only
+        self.assertIn('Withheld.', self.text('careerFormAnswers'))
+        self.assertIn('Nothing was saved or sent', self.text('careerFormAnswers'))
+        self.assertFalse(self.browser.execute_script('return Boolean(window.formInjected)'))
+        self.browser.execute_script("document.getElementById('careerKit').scrollIntoView({block:'start'})")
+        self.capture('career-form-answers')
+        self.run_axe_light_dark('career-form-answers')
+        for theme in ('light', 'dark'):
+            self.browser.execute_script('document.documentElement.dataset.theme=arguments[0]', theme)
+            self.wait.until(lambda _: self.browser.execute_script("return document.getAnimations().filter(a=>a.effect.getTiming().iterations!==Infinity).every(a=>['finished','idle'].includes(a.playState))"))
+            colors = self.browser.execute_script(CONTRAST_AUDIT, ['careerKitFormPanel', 'careerKitDraft'])
             self.assertTrue(colors['checked'], theme)
             self.assertEqual(colors['failures'], [], theme)
 
