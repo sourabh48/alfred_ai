@@ -627,12 +627,14 @@ function disableLiveRefresh(key) {
 // Replace only the child nodes whose markup changed, so unchanged cards and values are not rebuilt.
 // Use only where the caller does not attach listeners to the children afterwards (kept nodes would get them twice).
 // icons.js adds decorative button icons; compare pages without them so a refresh with the same content changes nothing.
+// Parts other scripts add after rendering (button icons, glossary.js term help) do not count as a change of content.
 function withoutButtonIcons(node) {
-    if (node.nodeType !== 1 || !node.querySelector(".alfred-btn-icon")) {
+    if (node.nodeType !== 1 || !(node.matches("[data-term-checked]") || node.querySelector(".alfred-btn-icon, [data-term-checked]"))) {
         return node;
     }
     const copy = node.cloneNode(true);
-    copy.querySelectorAll(".alfred-btn-icon").forEach(icon => icon.remove());
+    copy.querySelectorAll(".alfred-btn-icon, .term-tip").forEach(part => part.remove());
+    [copy, ...copy.querySelectorAll("[data-term-checked]")].forEach(item => item.removeAttribute("data-term-checked"));
     return copy;
 }
 
