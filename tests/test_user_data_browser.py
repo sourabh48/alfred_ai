@@ -2546,6 +2546,36 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.browser.get(self.live_server_url + '/loans/')
         self.assertTrue(self.browser.find_elements(self.By.CSS_SELECTOR, 'a[href="/expenses/?classification=loan#timelineFilterForm"]'))
 
+    def test_finance_terms_explain_themselves_on_hover_and_keyboard_focus(self):
+        """Term help (owner brief 2026-12-18): a "?" after a finance label such as Planned EMI explains the term on focus,
+        Escape closes it, words that only contain a term are left alone, and it passes axe in both themes."""
+        self.login(); self.browser.get(self.live_server_url + '/loans/')
+        self.wait.until(lambda _: self.browser.find_elements(self.By.CSS_SELECTOR, '.metric-kicker .term-tip') and self.active_requests == 0)
+        kicker = next(item for item in self.browser.find_elements(self.By.CSS_SELECTOR, '.metric-kicker') if 'EMI' in item.text.upper())
+        button = kicker.find_element(self.By.CSS_SELECTOR, '.term-tip')
+        self.assertTrue(button.get_attribute('aria-label').startswith('What does'))
+        self.assertEqual(kicker.text.strip().upper(), 'PLANNED EMI')  # the label text itself is unchanged
+        self.browser.execute_script('arguments[0].focus()', button)
+        tip = self.wait.until(lambda _: (lambda el: el if el.is_displayed() else None)(self.browser.find_element(self.By.ID, 'termTip')))
+        self.assertIn('equated monthly instalment', tip.text)
+        self.assertEqual(tip.get_attribute('role'), 'tooltip')
+        self.assertEqual(button.get_attribute('aria-describedby'), 'termTip')
+        self.browser.execute_script((Path(__file__).resolve().parents[1]/'artifacts/tools/package/axe.min.js').read_text(encoding='utf-8'))
+        for theme in ('light', 'dark'):
+            self.browser.execute_script('document.documentElement.dataset.theme=arguments[0]', theme)
+            axe = self.browser.execute_async_script(
+                "const done=arguments[0];axe.run({include:[['main'],['#termTip']]},{runOnly:{type:'rule',values:['button-name','aria-tooltip-name','color-contrast','nested-interactive']}}).then(r=>done(r.violations.map(v=>[v.id,v.nodes.map(n=>n.target.join(' '))])));")
+            self.assertEqual(axe, [], theme)
+            self.capture(f'term-help-{theme}')
+        from selenium.webdriver.common.keys import Keys
+        button.send_keys(Keys.ESCAPE)
+        self.wait.until(lambda _: not self.browser.find_element(self.By.ID, 'termTip').is_displayed())
+        self.assertIsNone(button.get_attribute('aria-describedby'))
+        # A word that only contains a term ("Navigation" holds NAV) gets no help button.
+        self.assertFalse(self.browser.execute_script(
+            "const p=document.createElement('p');p.className='metric-kicker';p.textContent='Navigation';document.querySelector('main').append(p);"
+            "return new Promise(r=>setTimeout(()=>r(!!p.querySelector('.term-tip')),300));"))
+
     def test_account_balance_rolls_forward_from_the_last_statement(self):
         from datetime import timedelta
         from decimal import Decimal
