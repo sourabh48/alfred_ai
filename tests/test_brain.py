@@ -1,4 +1,5 @@
 """The central brain keeps what ALFRED learns, encrypted in the private vault (owner decisions 2026-11-20 and 2026-11-26)."""
+import json
 from datetime import date
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -9,6 +10,7 @@ from django.test import TestCase, override_settings
 
 from apps.ml_engine.services import brain
 from apps.ml_engine.services.persistent_memory import MemoryStore
+from apps.mobility.services.travel import understanding
 from apps.mobility.services.travel_conversation import new_session
 
 
@@ -43,7 +45,15 @@ class BrainTests(TestCase):
         brain.remember(self.alice, "travel_practice", {"message": "ooty", "meant": {"destination": "ooty"}, "held_back": True})
         chats = brain.training_chats(self.alice, today=date(2026, 11, 20))
         self.assertEqual([chat["messages"][-1]["content"] for chat in chats],
-                         ['{"travellers": 5}', '{"destination": "goa"}', "A rice and lentil crepe.", "Bob's answer."])
+                         [brain.reading_answer({"travellers": 5}), brain.reading_answer({"destination": "goa"}),
+                          "A rice and lentil crepe.", "Bob's answer."])
+        # Every field in the schema's order: the reader's grammar keeps that order (2026-12-17)
+        self.assertEqual(json.loads(brain.reading_answer({"travellers": 4, "destination": "Goa"})),
+                         {"destination": "Goa", "origin": None, "start_date": None, "end_date": None, "days": None,
+                          "budget_rupees": None, "booked_stay_rupees": None, "budget_scope": None, "travellers": 4,
+                          "transport": None, "trip_styles": [], "avoid": [], "food": None, "stay": None})
+        self.assertEqual(list(json.loads(brain.reading_answer({"stay": "hotel", "destination": "Goa"}))),
+                         list(understanding.SCHEMA["properties"]))
         self.assertEqual(chats[0]["messages"][1]["content"], '{"message": "me n the gang", "alfred_last_asked": null}')
         self.assertIn("Today is Friday 2026-11-20.", chats[0]["messages"][0]["content"])
         self.assertIn("Output schema:", chats[0]["messages"][0]["content"])
