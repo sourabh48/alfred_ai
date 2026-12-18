@@ -168,6 +168,30 @@ class PcUseTests(TestCase):
         self.assertLess(brain_finetune.REST["active"], brain_finetune.REST["fullscreen"])
 
 
+class ResumeTests(TestCase):
+    """A run stopped by a crash or restart carries on from its last save, but only for the same examples (2026-12-18)."""
+    def test_saved_progress_resumes_only_for_the_same_examples_and_a_half_replaced_save_still_counts(self):
+        with TemporaryDirectory(prefix="alfred-brain-resume-synthetic-") as folder:
+            folder = Path(folder)
+            chats = folder / "chats.jsonl"
+            chats.write_text('{"messages": []}\n', encoding="utf-8")
+            mark = brain_finetune.fingerprint(chats, folder, 2)
+            resume = folder / "resume"
+            self.assertIsNone(brain_finetune.resume_point(resume, mark))  # nothing saved: start at the beginning
+            part = folder / "resume.part"
+            part.mkdir()
+            (part / "progress.json").write_text(json.dumps({"fingerprint": mark, "epoch": 1, "index": 7, "steps": 30, "losses": [0.5]}))
+            resume.mkdir()  # the older save, half deleted when the PC stopped
+            self.assertEqual(brain_finetune.resume_point(resume, mark), (1, 7, 30, [0.5]))
+            self.assertTrue((resume / "progress.json").is_file())
+            self.assertFalse(part.exists())
+            self.assertEqual(brain_finetune.resume_point(resume, mark), (1, 7, 30, [0.5]))
+            chats.write_text('{"messages": []}\n{"messages": []}\n', encoding="utf-8")  # new examples since the stop
+            self.assertNotEqual(brain_finetune.fingerprint(chats, folder, 2), mark)
+            self.assertIsNone(brain_finetune.resume_point(resume, brain_finetune.fingerprint(chats, folder, 2)))
+            self.assertFalse(resume.exists())  # old progress is removed, never mixed in
+
+
 class PromotionTests(TestCase):
     """The nightly model answers chats only after it scores at least as well on the synthetic scorecard (owner 2026-12-13)."""
     def setUp(self):
