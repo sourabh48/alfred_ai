@@ -103,6 +103,7 @@ window.AlfredVoice = (() => {
             chunks.push(samples);
             const level = Math.sqrt(samples.reduce((sum, value) => sum + value * value, 0) / samples.length);
             if (level > SPEECH_RMS) { heard = true; quiet = 0; } else if (heard && ++quiet >= PAUSE_CHUNKS) finish("pause");
+            document.dispatchEvent(new CustomEvent("alfred:voice-level", {detail: {level}}));  // drives .voice-wave; only a loudness number
         };
         source.connect(processor); processor.connect(context.destination); await context.resume();
         const current = recording = {finish};
@@ -110,6 +111,7 @@ window.AlfredVoice = (() => {
         const limits = [setTimeout(() => finish("limit"), MAX_MS), setTimeout(() => { if (!heard) finish("silence"); }, NOTHING_HEARD_MS)];
         onStage("listening");
         const reason = await done;
+        document.dispatchEvent(new CustomEvent("alfred:voice-level", {detail: {level: 0, done: true}}));
         limits.forEach(clearTimeout);
         if (recording === current) recording = null;
         stream.getTracks().forEach(track => track.stop());
@@ -126,3 +128,14 @@ window.AlfredVoice = (() => {
         stop() { if (recording) recording.finish("stopped"); },
     };
 })();
+
+// Live waveform beside a Speak button: each .voice-wave shows the last few loudness readings while the microphone is on.
+document.addEventListener("alfred:voice-level", event => {
+    document.querySelectorAll(".voice-wave").forEach(wave => {
+        const bars = [...wave.children];
+        wave.hidden = Boolean(event.detail.done);
+        if (event.detail.done) { bars.forEach(bar => bar.style.setProperty("--level", "0.15")); return; }
+        bars.slice(0, -1).forEach((bar, index) => bar.style.setProperty("--level", bars[index + 1].style.getPropertyValue("--level") || "0.15"));
+        bars.at(-1).style.setProperty("--level", String(Math.max(0.15, Math.min(1, Math.sqrt(event.detail.level) * 3))));
+    });
+});

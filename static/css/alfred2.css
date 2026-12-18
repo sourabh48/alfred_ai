@@ -665,3 +665,10 @@ html[data-theme="light"] .term-tip-bubble { background: #ffffff; color: #1a1b2e;
 .date-totals-grid { display: grid; gap: .75rem; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
 .date-total { padding: .8rem .9rem; border: 1px solid var(--alfred-stroke); border-radius: var(--alfred-radius-sm); }
 .date-total-value { font-size: 1.15rem; font-weight: 700; color: var(--alfred-ink); font-variant-numeric: tabular-nums; }
+
+/* ---- Live voice waveform (voice.js): bar heights follow the microphone's loudness while listening ---------------- */
+.voice-wave { display: inline-flex; align-items: center; gap: 3px; height: 28px; padding: 0 .25rem; }
+.voice-wave[hidden] { display: none; }
+.voice-wave > i { width: 4px; height: 100%; border-radius: 2px; background: var(--accent); transform: scaleY(var(--level, .15));
+    transition: transform 120ms ease-out; }
+@media (prefers-reduced-motion: reduce) { .voice-wave > i { transform: scaleY(.5); transition: none; } }

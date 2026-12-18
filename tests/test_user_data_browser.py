@@ -2646,6 +2646,21 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.assertRegex(self.browser.find_element(self.By.ID, 'budgetMonthTransactions').get_attribute('href'),
                          r'/expenses/\?date_from=\d{4}-\d{2}-01&date_to=\d{4}-\d{2}-\d{2}#timelineFilterForm$')
 
+    def test_voice_waveform_follows_microphone_loudness_and_hides_when_listening_ends(self):
+        """Voice waveform (owner brief 2026-12-18): the bars beside Speak follow the loudness readings voice.js sends while
+        the microphone is on and hide when it stops; with reduced motion the bars stay still. No microphone is used here."""
+        self.login(); self.browser.get(self.live_server_url + '/ai/insights/')
+        wave = self.wait.until(lambda _: self.browser.find_element(self.By.CSS_SELECTOR, '.ask-composer .voice-wave'))
+        self.assertFalse(wave.is_displayed())
+        levels = self.browser.execute_script("""
+            for (const level of [0.0004, 0.01, 0.09]) document.dispatchEvent(new CustomEvent('alfred:voice-level', {detail: {level}}));
+            return [...document.querySelectorAll('.ask-composer .voice-wave > i')].map(bar => bar.style.getPropertyValue('--level'));""")
+        self.assertTrue(wave.is_displayed())
+        self.assertEqual([round(float(value), 3) for value in levels[-3:]], [0.15, 0.3, 0.9])  # sqrt(level) x 3, never below 0.15
+        self.assertEqual(self.browser.execute_script("return getComputedStyle(document.querySelector('.voice-wave > i')).transform"), 'matrix(1, 0, 0, 0.5, 0, 0)')
+        self.browser.execute_script("document.dispatchEvent(new CustomEvent('alfred:voice-level', {detail: {level: 0, done: true}}))")
+        self.assertFalse(wave.is_displayed())
+
     def test_account_balance_rolls_forward_from_the_last_statement(self):
         from datetime import timedelta
         from decimal import Decimal
