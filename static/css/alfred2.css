@@ -639,3 +639,25 @@ html[data-theme="light"] { color-scheme: light; }
 html[data-theme="light"] .term-tip-bubble { background: #ffffff; color: #1a1b2e; border-color: #d4d6e8; box-shadow: 0 10px 30px rgba(20, 22, 60, .15); }
 @keyframes term-tip-in { from { opacity: 0; transform: translateY(-3px); } }
 @media (prefers-reduced-motion: reduce) { .term-tip-bubble { animation: none; } }
+
+/* ---- Settings > Local AI models: one card per installed model for each role ----------------------------------- */
+.model-roles { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); }
+.model-role { border: 1px solid var(--alfred-stroke); border-radius: var(--alfred-radius); padding: 1rem; margin: 0; min-width: 0; }
+.model-role-title { float: none; width: auto; font-size: 1rem; font-weight: 600; margin-bottom: .25rem; padding: 0; }
+.model-cards { display: grid; gap: .5rem; }
+.model-card { display: flex; align-items: flex-start; gap: .7rem; padding: .7rem .8rem; border: 1px solid var(--alfred-stroke-strong);
+    border-radius: var(--alfred-radius-sm); cursor: pointer; transition: border-color var(--t-hover) var(--ease), background-color var(--t-hover) var(--ease); }
+.model-card:hover { border-color: var(--accent); }
+.model-card:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); }
+.model-card:has(input:focus-visible) { outline: 2px solid var(--accent-ink); outline-offset: 2px; }
+.model-card:has(input:disabled) { cursor: default; }
+.model-card .form-check-input { margin-top: .2rem; flex: none; }
+.model-card-body { display: grid; gap: .3rem; min-width: 0; flex: 1; }
+.model-card-name { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-weight: 600; color: var(--alfred-ink); overflow-wrap: anywhere; }
+.model-card-tags { display: flex; flex-wrap: wrap; gap: .3rem; }
+.model-tag { font-size: .75rem; padding: .05rem .5rem; border-radius: 999px; border: 1px solid var(--alfred-stroke-strong); color: var(--alfred-muted); }
+.model-tag-on { border-color: var(--ok); color: var(--alfred-ink); }
+.model-tag-warn { border-color: var(--warn); color: var(--alfred-ink); }
+.model-card-score { display: flex; align-items: center; gap: .5rem; font-size: .85rem; color: var(--alfred-ink); }
+.model-score-bar { flex: 1; max-width: 160px; height: 6px; border-radius: 999px; background: var(--alfred-stroke); overflow: hidden; }
+.model-score-bar > span { display: block; height: 100%; background: var(--accent); }
