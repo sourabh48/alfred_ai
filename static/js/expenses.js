@@ -9,6 +9,8 @@ let currentTimelineFilters = {
     transaction_id: "",
     classification: "",
     source: "",
+    date_from: "",
+    date_to: "",
     limit: "60",
 };
 
@@ -35,6 +37,9 @@ document.addEventListener("DOMContentLoaded", () => {
     // Spending opens with the filter a link asks for, so Home can land on exactly the rows to review.
     const linked = new URLSearchParams(location.search);
     ["q", "classification", "source", "transaction_id"].forEach(key => { if (linked.get(key)) currentTimelineFilters[key] = linked.get(key).slice(0, 120); });
+    ["date_from", "date_to"].forEach(key => { if (/^\d{4}-\d{2}-\d{2}$/.test(linked.get(key) || "")) currentTimelineFilters[key] = linked.get(key); });
+    document.querySelectorAll("[data-date-preset]").forEach(button => button.addEventListener("click", () => applyDatePreset(button.dataset.datePreset)));
+    document.getElementById("timelineDateFrom").addEventListener("change", event => { document.getElementById("timelineDateTo").min = event.currentTarget.value; });
     syncTimelineFilterForm();
     refreshExpenseWorkspace().then(() => {
         // The list grows after load, so land on it once its rows are in.
@@ -646,7 +651,16 @@ function renderTimeline(timeline, meta = {}) {
         if (meta.transaction_id) {
             pieces.push(`ID ${meta.transaction_id}`);
         }
+        if (meta.date_from || meta.date_to) {
+            pieces.push(`${meta.date_from ? Alfred.formatDate(meta.date_from) : "earliest"} to ${meta.date_to ? Alfred.formatDate(meta.date_to) : "latest"}`);
+        }
         metaBar.textContent = pieces.join(" | ");
+        const exportLink = document.getElementById("timelineExportBtn");
+        if (exportLink) {
+            const range = new URLSearchParams(Object.entries({ date_from: meta.date_from || "", date_to: meta.date_to || "" }).filter(([, value]) => value));
+            exportLink.href = `/api/expenses/export/${range.toString() ? `?${range}` : ""}`;
+            exportLink.textContent = range.toString() ? "Download these dates (CSV)" : "Download all (CSV)";
+        }
     }
 
     if (!timeline.length) {
@@ -717,9 +731,21 @@ function applyTimelineFilters(event) {
         transaction_id: String(form.elements.transaction_id.value || "").trim(),
         classification: String(form.elements.classification.value || "").trim(),
         source: String(form.elements.source.value || "").trim(),
+        date_from: String(form.elements.date_from.value || "").trim(),
+        date_to: String(form.elements.date_to.value || "").trim(),
         limit: String(form.elements.limit.value || "60").trim(),
     };
     refreshExpenseWorkspace();
+}
+
+// Quick ranges only fill From and To from today's date; every total for the range is still worked out on the server.
+function applyDatePreset(preset) {
+    const today = new Date(), iso = value => `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, "0")}-${String(value.getDate()).padStart(2, "0")}`;
+    const starts = { month: new Date(today.getFullYear(), today.getMonth(), 1), quarter: new Date(today.getFullYear(), today.getMonth() - 2, 1), year: new Date(today.getFullYear(), 0, 1) };
+    const form = document.getElementById("timelineFilterForm");
+    form.elements.date_from.value = starts[preset] ? iso(starts[preset]) : "";
+    form.elements.date_to.value = starts[preset] ? iso(today) : "";
+    form.requestSubmit();
 }
 
 function resetTimelineFilters() {
@@ -728,6 +754,8 @@ function resetTimelineFilters() {
         transaction_id: "",
         classification: "",
         source: "",
+        date_from: "",
+        date_to: "",
         limit: "60",
     };
     syncTimelineFilterForm();
@@ -743,6 +771,8 @@ function syncTimelineFilterForm() {
     form.elements.transaction_id.value = currentTimelineFilters.transaction_id || "";
     form.elements.classification.value = currentTimelineFilters.classification || "";
     form.elements.source.value = currentTimelineFilters.source || "";
+    form.elements.date_from.value = currentTimelineFilters.date_from || "";
+    form.elements.date_to.value = currentTimelineFilters.date_to || "";
     form.elements.limit.value = currentTimelineFilters.limit || "60";
 }
 

@@ -618,3 +618,11 @@ html[data-theme="light"] { color-scheme: light; }
     .alfred-navbar .btn.rounded-pill.px-3 { padding-inline: .6rem !important; white-space: nowrap; }
     .alfred-navbar form[action="/logout/"] .btn i { display: none; }
 }
+
+/* ---- Date filters (finance pages): From / To plus quick ranges; totals for the range come from the server ------ */
+#timelineFilterForm.timeline-filter-grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+#timelineFilterForm .date-presets, #timelineFilterForm .timeline-filter-actions { grid-column: 1 / -1; }
+.date-presets { display: flex; flex-wrap: wrap; gap: .4rem; }
+.timeline-filter-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+.date-range-bar { display: flex; flex-wrap: wrap; align-items: end; gap: .6rem; margin-bottom: .9rem; }
+.date-range-bar .form-control { width: auto; min-width: 150px; }

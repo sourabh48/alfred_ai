@@ -2507,6 +2507,45 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         finally:
             self.browser.set_window_size(1440, 1200)
 
+    def test_spending_date_range_filters_server_totals_csv_link_and_quick_ranges(self):
+        """Finance date filters (owner 2026-12-18): a linked From/To range fills the form, lists only those dates with the
+        server's totals, points the CSV link at the same dates, and quick ranges refill both dates; axe in both themes."""
+        from datetime import date
+        from decimal import Decimal
+        from apps.expenses.models import Expense
+        owner = self.scenario['user']
+        for day, amount, merchant in ((date(2024, 3, 4), '1200.00', 'Synthetic March Cafe'), (date(2024, 3, 20), '300.50', 'Synthetic March Books'),
+                                      (date(2024, 4, 2), '999.00', 'Synthetic April Shop')):
+            Expense.objects.create(user=owner, amount=Decimal(amount), direction='debit', classification='expense', category='food',
+                                   merchant=merchant, transaction_date=day, currency='INR')
+        self.login(); self.browser.get(self.live_server_url + '/expenses/?date_from=2024-03-01&date_to=2024-03-31#timelineFilterForm')
+        self.wait.until(lambda _: 'Synthetic March Cafe' in self.text('timelineBody') and self.active_requests == 0)
+        self.assertIn('Synthetic March Books', self.text('timelineBody'))
+        self.assertNotIn('Synthetic April Shop', self.text('timelineBody'))
+        self.assertEqual(self.browser.find_element(self.By.ID, 'timelineDateFrom').get_attribute('value'), '2024-03-01')
+        self.assertIn('1,500.5', self.text('timelineFilteredSummary'))  # the server's total for the two March rows
+        self.assertIn('2 matching', self.text('timelineMetaBar'))
+        link = self.browser.find_element(self.By.ID, 'timelineExportBtn')
+        self.assertTrue(link.get_attribute('href').endswith('/api/expenses/export/?date_from=2024-03-01&date_to=2024-03-31'), link.get_attribute('href'))
+        self.assertEqual(link.text, 'Download these dates (CSV)')
+        self.browser.execute_script((Path(__file__).resolve().parents[1]/'artifacts/tools/package/axe.min.js').read_text(encoding='utf-8'))
+        for theme in ('light', 'dark'):
+            self.browser.execute_script('document.documentElement.dataset.theme=arguments[0]', theme)
+            axe = self.browser.execute_async_script(
+                "const done=arguments[0];axe.run({include:[['#timelineFilterForm']]},{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa']}}).then(r=>done(r.violations));")
+            self.assertEqual(axe, [], theme)
+            self.capture(f'spending-date-range-{theme}')
+        self.memory_click('[data-date-preset="all"]')
+        self.wait.until(lambda _: 'Synthetic April Shop' in self.text('timelineBody') and self.active_requests == 0)
+        self.assertEqual(self.browser.find_element(self.By.ID, 'timelineDateFrom').get_attribute('value'), '')
+        self.assertEqual(link.text, 'Download all (CSV)')
+        self.memory_click('[data-date-preset="month"]')
+        self.wait.until(lambda _: self.active_requests == 0 and 'Synthetic March Cafe' not in self.text('timelineBody'))
+        self.assertTrue(self.browser.find_element(self.By.ID, 'timelineDateFrom').get_attribute('value').endswith('-01'))
+        # Loans sends its short repayment list to every dated loan payment here.
+        self.browser.get(self.live_server_url + '/loans/')
+        self.assertTrue(self.browser.find_elements(self.By.CSS_SELECTOR, 'a[href="/expenses/?classification=loan#timelineFilterForm"]'))
+
     def test_account_balance_rolls_forward_from_the_last_statement(self):
         from datetime import timedelta
         from decimal import Decimal

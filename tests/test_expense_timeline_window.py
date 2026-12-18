@@ -246,3 +246,25 @@ class ExpenseTimelineWindowTests(TestCase):
         unwanted = self.client.get("/api/expenses/timeline/").json()["unwanted_expenses"]
         self.assertEqual((unwanted["overall_total"], unwanted["count"]), (5000.0, 2))
         self.assertNotIn("Synthetic Grocer", [item["merchant"] for item in unwanted["items"]])
+
+    def test_date_range_limits_rows_and_server_totals_and_refuses_bad_ranges(self):
+        march = self.client.get("/api/expenses/timeline/?date_from=2026-03-01&date_to=2026-03-31").json()["timeline_meta"]
+        self.assertEqual((march["date_from"], march["date_to"]), ("2026-03-01", "2026-03-31"))
+        self.assertEqual(march["filtered_expense_total"], 4000.0)  # the February dinner is outside the range
+        february = self.client.get("/api/expenses/timeline/?date_to=2026-02-28").json()["timeline_meta"]
+        self.assertEqual((february["total_matching_count"], february["filtered_expense_total"]), (1, 1000.0))
+        everything = self.client.get("/api/expenses/timeline/").json()["timeline_meta"]
+        self.assertEqual(everything["filtered_expense_total"], 5000.0)
+        for query, field in (("date_from=2026-13-01", "date_from"), ("date_from=2026-03-31&date_to=2026-03-01", "date_to")):
+            response = self.client.get(f"/api/expenses/timeline/?{query}")
+            self.assertEqual(response.status_code, 400, query)
+            self.assertIn(field, response.json())
+
+    def test_csv_export_keeps_only_the_chosen_dates_and_names_them(self):
+        response = self.client.get("/api/expenses/export/?date_from=2026-03-01&date_to=2026-03-31")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn('filename="alfred-expenses-2026-03-01-2026-03-31.csv"', response["Content-Disposition"])
+        rows = b"".join(response.streaming_content).decode().strip().splitlines()[1:]
+        self.assertTrue(rows and all(",2026-03-" in row for row in rows), rows)
+        self.assertFalse(any("Swiggy" in row for row in rows))
+        self.assertEqual(self.client.get("/api/expenses/export/?date_to=nope").status_code, 400)

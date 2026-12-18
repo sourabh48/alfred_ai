@@ -12,6 +12,7 @@ from django.db.models import Q
 from django.http import HttpResponse, StreamingHttpResponse
 from django.utils import timezone
 from rest_framework import status
+from rest_framework.exceptions import ValidationError
 from rest_framework.generics import ListAPIView, ListCreateAPIView, RetrieveUpdateDestroyAPIView
 from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.permissions import IsAuthenticated
@@ -206,7 +207,34 @@ def _parse_timeline_limit(raw_value) -> int:
     return max(10, min(limit, 200))
 
 
+def _parse_date_range(request):
+    """Optional inclusive From/To transaction dates (YYYY-MM-DD); a malformed or reversed range is refused, not ignored."""
+    parsed = {}
+    for key in ("date_from", "date_to"):
+        raw = str(request.query_params.get(key) or "").strip()
+        if not raw:
+            parsed[key] = None
+            continue
+        try:
+            parsed[key] = date.fromisoformat(raw)
+        except ValueError:
+            raise ValidationError({key: "Use a date like 2026-12-31."})
+    if parsed["date_from"] and parsed["date_to"] and parsed["date_from"] > parsed["date_to"]:
+        raise ValidationError({"date_to": "The To date is before the From date."})
+    return parsed["date_from"], parsed["date_to"]
+
+
+def _apply_date_range(queryset, request):
+    date_from, date_to = _parse_date_range(request)
+    if date_from:
+        queryset = queryset.filter(transaction_date__gte=date_from)
+    if date_to:
+        queryset = queryset.filter(transaction_date__lte=date_to)
+    return queryset, date_from, date_to
+
+
 def _apply_timeline_filters(queryset, request):
+    queryset, date_from, date_to = _apply_date_range(queryset, request)
     search = str(request.query_params.get("q") or "").strip()
     transaction_id = str(request.query_params.get("transaction_id") or "").strip()
     classification = str(request.query_params.get("classification") or "").strip()
@@ -240,6 +268,8 @@ def _apply_timeline_filters(queryset, request):
         "transaction_id": transaction_id,
         "classification": classification,
         "source": source,
+        "date_from": date_from.isoformat() if date_from else "",
+        "date_to": date_to.isoformat() if date_to else "",
     }
 
 
@@ -334,7 +364,10 @@ class ExpenseExportView(APIView):
 
     def get(self, request):
         columns = EXPENSE_EXPORT_COLUMNS
-        queryset = Expense.objects.filter(user=request.user).order_by("-transaction_date", "-id").values_list(*columns)
+        queryset, date_from, date_to = _apply_date_range(Expense.objects.filter(user=request.user), request)
+        queryset = queryset.order_by("-transaction_date", "-id").values_list(*columns)
+        span = "-".join(value.isoformat() for value in (date_from, date_to) if value)
+        filename = f"alfred-expenses-{span}.csv" if span else "alfred-expenses.csv"
 
         def rows():
             with StringIO(newline="") as buffer:
@@ -348,7 +381,7 @@ class ExpenseExportView(APIView):
                     yield buffer.getvalue()
 
         response = StreamingHttpResponse(rows(), content_type="text/csv; charset=utf-8")
-        response["Content-Disposition"] = 'attachment; filename="alfred-expenses.csv"'
+        response["Content-Disposition"] = f'attachment; filename="{filename}"'
         response["Cache-Control"] = "private, no-store"
         return response
 
