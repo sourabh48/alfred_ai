@@ -189,6 +189,11 @@
                         <input id="investmentCurrent" name="current_value" type="number" step="0.01" class="form-control" required>
                     </div>
                     <div class="col-md-6">
+                        <label class="form-label" for="investmentValueDate">Value as of (optional)</label>
+                        <input id="investmentValueDate" name="value_date" type="date" class="form-control" aria-describedby="investmentValueDateHelp">
+                        <div id="investmentValueDateHelp" class="form-text">The date on the statement you read the value from. Blank means today.</div>
+                    </div>
+                    <div class="col-md-6">
                         <label class="form-label" for="investmentCurrency">Currency of these amounts</label>
                         <select id="investmentCurrency" name="currency" class="form-select" aria-describedby="investmentCurrencyHelp">
                             <option value="INR" selected>Indian rupee (INR)</option>
@@ -415,7 +420,7 @@
 {% endblock %}
 
 {% block extra_js %}
-<script src="/static/js/investments.js?v=2.20.11"></script>
+<script src="/static/js/investments.js?v=2.20.12"></script>
 <script src="/static/js/research_history.js?v=1"></script>
 <script src="/static/js/research_desk.js?v=7"></script>
 {% endblock %}

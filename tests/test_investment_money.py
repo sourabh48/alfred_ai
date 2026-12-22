@@ -206,3 +206,28 @@ class OtherCurrencyOnlyTests(TestCase):
         self.assertEqual(portfolio_intelligence_service.analyze_portfolio_risk(user)["recommendations"], ["No investments recorded yet."])
         Investment.objects.create(user=user, asset_type="equity", asset_name="Synthetic", currency="USD", current_value="500.00")
         self.assertIn("in USD", portfolio_intelligence_service.analyze_portfolio_risk(user)["recommendations"][0])
+
+
+class HoldingValueDateTests(TestCase):
+    def test_every_value_carries_its_date_or_says_none_is_recorded(self):
+        """Audit 2026-12-22: a value typed in months ago counted as current, with no date to show."""
+        from datetime import date, timedelta
+        from django.utils import timezone
+        self.client.force_login(get_user_model().objects.create_user("synthetic-value-date"))
+        today, base = timezone.localdate(), {"asset_type": "debt", "asset_name": "Synthetic FD", "invested_amount": 100, "current_value": 100}
+        send = lambda method, url, data: getattr(self.client, method)(url, data, content_type="application/json")
+        made = send("post", "/api/investments/", base).json()
+        self.assertEqual(made["valued_on"], today.isoformat())
+        dated = send("post", "/api/investments/", base | {"asset_name": "Old statement", "value_date": "2026-03-31"}).json()
+        self.assertEqual(dated["valued_on"], "2026-03-31")
+        url = f"/api/investments/{dated['id']}/"
+        self.assertEqual(send("patch", url, {"notes": "no new value"}).json()["valued_on"], "2026-03-31")
+        self.assertEqual(send("patch", url, {"current_value": 120}).json()["valued_on"], today.isoformat())
+        self.assertEqual(send("patch", url, {"value_date": (today + timedelta(days=1)).isoformat()}).status_code, 400)
+        from apps.investments.services.import_review import FIELDS, _new_investment
+        row = {field: made.get(field) or 0 for field in FIELDS} | {"asset_name": "Imported", "asset_type": "debt", "currency": "INR", "field_status": {}}
+        serializer, errors = _new_investment(row)
+        self.assertEqual(errors, {})
+        self.assertIsNone(serializer.save(user=Investment.objects.first().user).valued_on)
+        priced = Investment(nav_date=date(2026, 12, 21), value_date=date(2026, 1, 1))
+        self.assertEqual(priced.valued_on, date(2026, 12, 21))

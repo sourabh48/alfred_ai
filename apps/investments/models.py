@@ -61,6 +61,10 @@ class Investment(models.Model):
         return f"{self.user.username} - {self.asset_name}"
 
     @property
+    def valued_on(self):
+        return self.nav_date or self.value_date
+
+    @property
     def gain_loss(self) -> float:
         return investment_total_float(investment_money(self.current_value) - investment_money(self.invested_amount))
 

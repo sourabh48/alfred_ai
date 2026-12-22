@@ -1051,6 +1051,7 @@ class PortfolioIntelligenceService:
                 "asset_type": inv_data.get("asset_type", "equity"),
                 "invested_amount": investment_money(inv_data.get("invested_amount", 0)),
                 "current_value": investment_money(inv_data.get("current_value", 0)),
+                "value_date": None,
                 "annual_return_rate": inv_data.get("annual_return_rate", 0),
             },
         )

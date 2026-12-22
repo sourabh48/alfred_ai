@@ -1,6 +1,7 @@
 from math import isfinite
 
 from django.db import transaction
+from django.utils import timezone
 from rest_framework import serializers
 from alfred_ai.services.currency import CURRENCY_CHOICES, currency_status
 from .money import investment_money, investment_total_float
@@ -58,6 +59,8 @@ class InvestmentSerializer(serializers.ModelSerializer):
             "nav",
             "nav_date",
             "value_before_nav",
+            "value_date",
+            "valued_on",
             "nav_state",
             "currency",
             "currency_status",
@@ -68,7 +71,7 @@ class InvestmentSerializer(serializers.ModelSerializer):
             "created_at",
             "updated_at",
         )
-        read_only_fields = ["user", "gain_loss", "nav", "nav_date", "value_before_nav", "created_at", "updated_at"]
+        read_only_fields = ["user", "gain_loss", "nav", "nav_date", "value_before_nav", "valued_on", "created_at", "updated_at"]
 
     def validate_amfi_scheme_code(self, value):
         value = (value or "").strip()
@@ -88,6 +91,11 @@ class InvestmentSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError("Units must be more than zero.")
         return value
 
+    def validate_value_date(self, value):
+        if value and value > timezone.localdate():
+            raise serializers.ValidationError("The date of a value cannot be in the future.")
+        return value
+
     def get_currency_status(self, obj):
         return currency_status(obj.currency)
 
@@ -95,8 +103,16 @@ class InvestmentSerializer(serializers.ModelSerializer):
         from .services.fund_prices import nav_state
         return nav_state(obj)
 
+    def create(self, validated_data):
+        validated_data.setdefault("value_date", timezone.localdate())  # typed in now; an import passes its own, or none
+        return super().create(validated_data)
+
     def update(self, instance, validated_data):
         """Keep units, fund identity, the retained NAV and the value consistent when a priced fund is edited."""
+        if validated_data.get("current_value", instance.current_value) != instance.current_value:
+            validated_data.setdefault("value_date", timezone.localdate())
+        elif instance.nav_date:  # if the price is dropped below, the unchanged value still belongs to its date
+            validated_data.setdefault("value_date", instance.nav_date)
         before = (instance.amfi_scheme_code, instance.coingecko_id, instance.currency, instance.units)
         with transaction.atomic():
             instance = super().update(instance, validated_data)

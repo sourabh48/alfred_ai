@@ -429,6 +429,7 @@ function renderInvestmentPositions(items) {
                 ${item.nav_state === "stale" ? `<div class="small text-danger" data-nav-state="stale">Value uses the ${item.coingecko_id ? "CoinGecko" : "AMFI"} price of ${Alfred.escapeHtml(item.nav_date)}. No newer price has arrived, so it may be out of date.</div>`
                     : item.nav_state === "waiting" ? `<div class="muted small" data-nav-state="waiting">Waiting for a fresh ${item.coingecko_id ? "CoinGecko" : "AMFI"} price. The value shown is the one you entered.</div>`
                     : item.nav_state === "current" ? `<div class="muted small" data-nav-state="current">Valued at the ${item.coingecko_id ? "CoinGecko" : "AMFI"} price of ${Alfred.escapeHtml(item.nav_date)}.</div>` : ""}
+                ${["current", "stale"].includes(item.nav_state) ? "" : `<div class="muted small" data-value-date>${item.valued_on ? `Value as of ${Alfred.formatDate(item.valued_on)}` : "Date of this value: not recorded"}</div>`}
             </td>
             <td class="text-end">${Alfred.formatCurrency(item.invested_amount, item.currency)}</td>
             <td class="text-end">${Alfred.formatCurrency(item.current_value, item.currency)}</td>
@@ -477,6 +478,7 @@ function submitInvestmentForm(event) {
     ["invested_amount", "monthly_sip", "current_value", "annual_return_rate"].forEach(key => {
         payload[key] = Number(payload[key] || 0);
     });
+    if (!payload.value_date) delete payload.value_date;  // empty means today
     if (!payload.units) delete payload.units;  // units are a decimal string; empty means not recorded
 
     Alfred.fetchJSON("/api/investments/", {

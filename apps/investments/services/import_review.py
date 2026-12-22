@@ -161,7 +161,8 @@ def _new_investment(row):
         for field in MONEY: data[field] = investment_money(data[field])
     except ValueError:
         return None, {'amounts': 'Enter finite currency amounts within the supported range.'}
-    data.update(institution=data['institution'] or '', account_number=data['account_number'] or '')
+    # The source's date is not read, so the value's date stays unrecorded instead of looking like today's.
+    data.update(institution=data['institution'] or '', account_number=data['account_number'] or '', value_date=None)
     serializer = InvestmentSerializer(data=data)
     return (serializer, {}) if serializer.is_valid() else (None, serializer.errors)
 

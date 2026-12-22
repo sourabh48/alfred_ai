@@ -1381,6 +1381,8 @@ def _upsert_retry_investments(
                 if preserve_existing and value == 0 and not (index == 0 and key in (primary_corrections or {})):
                     continue
                 defaults[key] = value
+            if "current_value" in defaults:
+                defaults["value_date"] = None  # the document's date is not read
             investment, _ = Investment.objects.update_or_create(
                 user=user,
                 asset_name=asset_name,

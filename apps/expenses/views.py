@@ -374,7 +374,7 @@ class FinancialExportView(APIView):
                                  "verification_status", "verification_source", "verified_at", "last_payment_date",
                                  "total_paid", "missed_payments", "notes", "created_at", "updated_at"), ("id",)),
             ("investments.csv", Investment, ("id", "asset_type", "asset_name", "institution", "account_number",
-                                             "invested_amount", "monthly_sip", "current_value", "currency", "annual_return_rate",
+                                             "invested_amount", "monthly_sip", "current_value", "nav_date", "value_date", "currency", "annual_return_rate",
                                              "risk_level", "notes", "created_at", "updated_at"), ("id",)),
             ("budgets.csv", Budget, ("id", "month", "base_budget", "inflation_adjusted", "spent", "currency"), ("month", "id")),
         )

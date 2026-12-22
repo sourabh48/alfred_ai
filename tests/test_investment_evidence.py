@@ -1,5 +1,6 @@
 """Synthetic original extraction, owner attestation and unchanged financial authority."""
 from copy import deepcopy
+from datetime import date
 import json
 from pathlib import Path
 from unittest.mock import patch
@@ -52,6 +53,14 @@ class InvestmentEvidenceTests(TestCase):
         self.assertEqual(resolve_canonical_financial_baseline(self.owner,fresh=True)['decimal_amounts'],baseline)
         self.assertFalse(Path(settings.ALFRED_MEMORY_DIR).exists())
         self.assertIn('no-store',response['Cache-Control'])
+
+    def test_a_holding_confirmed_before_value_dates_existed_stays_confirmed(self):
+        """Audit 2026-12-22: the saved fingerprint covers every column, so a new blank one would undo each confirmation."""
+        for recorded in (None,date(2026,3,31)):
+            Investment.objects.filter(pk=self.investment.pk).update(value_date=recorded)
+            with patch.object(service,'_digest',wraps=service._digest) as digest: self.current()
+            record=next(call.args[0]['record'] for call in digest.call_args_list if isinstance(call.args[0],dict) and 'record' in call.args[0])
+            self.assertEqual('value_date' in record,recorded is not None)
 
     def test_invalid_or_implicit_confirmation_is_rejected_without_any_receipt_mutation(self):
         before=list(InvestmentDocumentEvidence.objects.values())

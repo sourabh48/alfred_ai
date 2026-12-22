@@ -510,7 +510,8 @@ def record_source(user, kind, identity, *, selected_documents=None, source_catal
             available=False; data['verification']='conflicting_loan_records'
     else:
         fields=('invested_amount','monthly_sip','current_value'); helper=investment_money
-        data.update(applicable_date=row.updated_at.isoformat(),asset_type=row.asset_type,market_price_as_of=None)
+        data.update(applicable_date=row.updated_at.isoformat(),asset_type=row.asset_type,market_price_as_of=None,
+            value_as_of=row.valued_on.isoformat() if row.valued_on else None)
         data['limitations'].append('Portfolio values are recorded positions, not live market quotes. Original import text never overrides a current corrected register value.')
     if kind in ('loan','investment'):
         documents=row.source_documents.all()
