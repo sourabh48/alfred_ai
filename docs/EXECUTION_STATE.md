@@ -1,5 +1,13 @@
 # ALFRED execution state
 
+## Research Intelligence Engine, phase 1 audit — 2026-12-22 (branch `work/research-intel-1222` from master `c794d6a8`, worktree `F:/ALFRED_DEV/research-intel-1222`; local commit, not pushed)
+
+- Read-only audit written: `docs/research_intelligence/REPOSITORY_AUDIT.md`. No code changed; `project_execution.py --check`
+  passes with no generated view changed.
+- Waiting for the owner: OK to build R1-R7 as the audit orders them, the choice of a general web search provider, and the
+  cost OK for Google Places opening-hours fields. R1 (claim/evidence model) and R2 (page reader, provider registry) need
+  neither. A push changes `docs/`, so it needs the publishing OK.
+
 ## Career Ops company gap — 2026-12-18 (branch `claude/upbeat-cray-812c0c`; pushed to master `79e8ade4` with the owner OK, CI run #344 pending)
 
 - Owner: many companies missing from Career. Career Ops `fc4f62aa` employer registry (CC BY 4.0) ported: 12,746 Greenhouse,
