@@ -11,6 +11,7 @@ import re
 from datetime import date
 
 from .application_kit import (INJECTION_RE, _evidence, _facts, _payload, annual_posted_pay, ranked_achievements)
+from . import posting_checks
 
 BANDS = ("critical", "high", "meaningful", "preferred", "low_signal")
 ROW_BUDGET = 12
@@ -131,7 +132,8 @@ def _candidate_rank(years):
     return 1 if years < 2 else 2 if years < 5 else 3 if years < 9 else 4
 
 
-def evaluation_report(analysis, resume, profile, *, today: date) -> dict:
+def evaluation_report(analysis, resume, profile, *, today: date, others=()) -> dict:
+    """others: the owner's other saved jobs, for the repost and already-applied checks."""
     payload, cv_text, source = _evidence(resume, profile)
     data = _payload(analysis)
     snapshot = data.get("job_snapshot") if isinstance(data.get("job_snapshot"), dict) else {}
@@ -227,6 +229,22 @@ def evaluation_report(analysis, resume, profile, *, today: date) -> dict:
         concerns.append(f'Contains text aimed at automated tools ("{injected.group(0)}"). ALFRED ignored it.')
     more, notes = posting_notes(jd, posted)
     concerns += more
+    if sponsor := posting_checks.no_sponsorship(jd):
+        concerns.append(f'Says it will not sponsor a work visa: "{_quote(sponsor)}". A blocker if you need sponsorship.')
+    earlier, record = posting_checks.earlier_matches(analysis, others), posting_checks.company_record(analysis, others)
+    notes += [record] if record else []
+    concerns += [f"You saved this role at this company from another link on {r['on']} ({r['url']}): it may have been reposted, "
+                 "a possible sign of a slow or ghost hire." for r in earlier["reposts"]]
+    concerns += [f"You already applied here: {a['title']} (stage: {a['stage']}). Check it is not the same role before applying again."
+                 for a in earlier["applied"]]
+    closing = posting_checks.closing_date(jd, today=today)
+    if closing:
+        notes.append(f"Applications close on {closing['on']} ({closing['days_left']} days from today)." if closing["days_left"] >= 0
+                     else f"The posting said applications closed on {closing['on']}; check it is still open.")
+    clarity = posting_checks.role_clarity(jd)
+    missing = [p["label"].casefold() for p in clarity["points"] if not p["stated"]]
+    notes.append(f"Role clarity: the posting states {clarity['stated']} of {clarity['of']} basics"
+                 + (f"; ask about {', '.join(missing)}." if missing else "."))
     legitimacy = "caution" if concerns else "no concerns found" if signals else "not enough information"
 
     verdict = ({"score": triage.get("score"), "verdict": triage.get("verdict"), "reason": triage.get("reason")}
@@ -240,7 +258,8 @@ def evaluation_report(analysis, resume, profile, *, today: date) -> dict:
         "D": {"title": "Pay", "lines": pay_lines},
         "E": {"title": "CV changes for this job", **block_e},
         "F": {"title": "Interview plan", "stories": stories},
-        "G": {"title": "Posting legitimacy", "assessment": legitimacy, "signals": signals, "concerns": concerns, "notes": notes},
+        "G": {"title": "Posting legitimacy", "assessment": legitimacy, "signals": signals, "concerns": concerns, "notes": notes,
+              "clarity": clarity, "closing": closing},
         "basis": "Career Ops A-G evaluation, built from the saved posting, your CV and your triage. No AI wrote it; "
                  "nothing was looked up online. Importance comes from the posting alone, before your CV is read.",
     }

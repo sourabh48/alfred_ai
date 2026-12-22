@@ -6528,6 +6528,99 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.capture('career-tools')
         self.run_axe_light_dark('career-tools')
 
+    def test_career_ops_extras_leads_and_bulk_discard(self):
+        """Career Ops 7e3cf45b: the kit's checks and plans, pasted alert, connections file, funding news, area search, stale applications."""
+        import json, tempfile
+        from datetime import timedelta
+        from pathlib import Path
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from django.utils import timezone
+        from selenium.webdriver.support.ui import Select
+        from apps.career.models import CareerJobAnalysis, CareerResume
+        from apps.career.services import career_leads, career_tools, job_scanners, job_sources
+        from tests.test_career_application_kit import CV, JD, analysis
+        from tests.test_career_matching_acceptance import offline_career
+        from tests.test_career_ops_parity import ALERT, CONNECTIONS
+        from tests.test_career_tools import FakeReasoner
+        offline_career(self)
+        owner, evil = self.scenario['user'], '<img src=x onerror="window.extrasInjected=true">'
+        CareerResume.objects.create(user=owner, uploaded_file=SimpleUploadedFile('extras-cv.txt', b'cv'), file_name='extras-cv.txt', parser_status='parsed',
+            extracted_text=CV, extracted_payload={'role': 'Backend Engineer', 'experience_years': 5, 'skills': ['Python', 'Django', 'SQL']})
+        item = CareerJobAnalysis.objects.create(user=owner, job_url='https://jobs.example.test/extras', job_title='Senior Backend Engineer',
+            company='Synth Corp', location='Pune', extracted_text=JD, extracted_payload=analysis().extracted_payload)
+        old = (timezone.localdate() - timedelta(days=75)).isoformat()
+        stale = CareerJobAnalysis.objects.create(user=owner, job_title=f'Quiet role {evil}', company='Silent Synth',
+            extracted_payload={'application': {'stage': 'applied', 'history': [{'stage': 'applied', 'on': old}]}})
+        idea = {'skill': 'Kafka', 'name': f'Order stream {evil}', 'pitch': 'A small order event stream.', 'weeks': 1, 'uniqueness': 3, 'demo': 4, 'metrics': 3, 'story': 3}
+        news = SimpleNamespace(payload={'items': [{'title': 'PaySynth raises $12 million in Series A - News', 'source': 'News', 'link': 'https://news.example.test/1'}]})
+        areas = []
+
+        def site(targets, typed='', *, remote_only=False, days=0, area='world'):
+            areas.append(area)
+            return {'query': typed, 'roles': [], 'places': [], 'failed': [], 'links': [], 'filters': {}, 'more': 0, 'basis': 'Synthetic search.'}
+        self.enterContext(patch.object(job_sources, 'still_open', return_value={'status': 'open', 'reason': 'The page is live.', 'changed': [f'Pay {evil}'], 'changed_count': 1}))
+        self.enterContext(patch.object(career_tools, '_reasoner', return_value=FakeReasoner([json.dumps({'ideas': [idea]})])))
+        self.enterContext(patch.object(career_leads, 'funded', side_effect=lambda area, search, real=career_leads.funded: real(area, lambda query: news)))
+        self.enterContext(patch.object(job_scanners, 'search', side_effect=site))
+        self.login(); self.browser.get(self.live_server_url + '/career/')
+        self.wait.until(lambda _: self.browser.find_elements(self.By.CSS_SELECTOR, f'#careerOutcomeAnalysis option[value="{item.pk}"]'))
+        Select(self.browser.find_element(self.By.ID, 'careerOutcomeAnalysis')).select_by_value(str(item.pk))
+        self.wait.until(lambda _: self.browser.find_elements(self.By.ID, 'careerKit'))
+        self.browser.execute_script("document.getElementById('careerKit').open = true")
+        for button, words in (('careerKitStillOpen', 'Still open. The page is live.'), ('careerKitAts', 'ATS score: 60/100'),
+                              ('careerKitNegotiation', 'They ask for your number first'), ('careerKitIdeas', 'Order stream')):
+            self.memory_click(f'#{button}')
+            self.wait.until(lambda _: words in self.text('careerKitDraft'), button)
+        self.browser.find_element(self.By.ID, 'careerKitNoteName').send_keys('Ravi')
+        self.memory_click('#careerKitNote')
+        self.wait.until(lambda _: 'of 200 characters' in self.text('careerKitDraft'))
+        self.assertIn('Hi Ravi,', self.browser.find_element(self.By.ID, 'careerKitText').get_property('value'))
+        self.memory_click('#careerKitPlan')
+        self.assertEqual(self.browser.find_element(self.By.ID, 'careerKitPlan').get_attribute('aria-expanded'), 'true')
+        at = (timezone.localtime() + timedelta(days=4)).strftime('%Y-%m-%dT11:00')
+        self.browser.execute_script("document.getElementById('careerKitPlanAt').value = arguments[0]", at)
+        self.memory_click('#careerKitPlanMake')
+        self.wait.until(lambda _: 'Warm-up' in self.text('careerKitDraft'))
+        self.assertTrue(self.browser.find_elements(self.By.ID, 'careerPrepPlanIcs'))
+        self.browser.execute_script("let d = document.getElementById('careerPayForm').closest('details'); while (d) { d.open = true; d = d.parentElement.closest('details'); }")
+        for field, value in (('careerPayOffer_base', '3000000'), ('careerPayCurrent_base', '2400000')):
+            self.browser.find_element(self.By.ID, field).send_keys(value)
+        currency = self.browser.find_element(self.By.ID, 'careerPayCurrency'); currency.clear(); currency.send_keys('INR')
+        self.memory_click('#careerPayForm button[type="submit"]')
+        self.wait.until(lambda _: 'INR 600000.00 (25.0%)' in self.text('careerPayResult'))
+        # Leads
+        self.browser.execute_script("['Alert', 'Intros', 'Funded', 'Sites'].forEach(name => { document.getElementById(`career${name}Tool`).open = true; })")
+        self.browser.execute_script("document.getElementById('careerAlertText').value = arguments[0]", ALERT)
+        self.memory_click('#careerAlertForm button[type="submit"]')
+        self.wait.until(lambda _: 'Analytics Engineer' in self.text('careerAlertBody'))
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'Connections.csv'
+            path.write_text(CONNECTIONS, encoding='utf-8')
+            self.browser.find_element(self.By.ID, 'careerIntrosFile').send_keys(str(path))
+            self.memory_click('#careerIntrosForm button[type="submit"]')
+            self.wait.until(lambda _: 'Asha Rao' in self.text('careerIntrosBody'))
+        self.assertFalse(self.browser.find_elements(self.By.CSS_SELECTOR, '#careerIntrosBody a[href^="javascript:"]'))
+        self.browser.find_element(self.By.ID, 'careerFundedArea').send_keys('fintech India')
+        self.memory_click('#careerFundedForm button[type="submit"]')
+        self.wait.until(lambda _: self.browser.find_elements(self.By.CSS_SELECTOR, '#careerFundedBody [data-company-watch="PaySynth"]'))
+        Select(self.browser.find_element(self.By.ID, 'careerSitesArea')).select_by_value('europe')
+        self.browser.find_element(self.By.ID, 'careerSitesQuery').send_keys('Data Engineer')
+        self.memory_click('#careerSitesSearch')
+        self.wait.until(lambda _: areas == ['europe'])
+        # Bulk discard changes only the ticked application
+        self.memory_click('#careerPatternsLoad')
+        self.wait.until(lambda _: self.browser.find_elements(self.By.ID, f'careerStale-{stale.pk}'))
+        self.assertIn('quiet for 75 days', self.text('careerStale'))
+        self.memory_click(f'#careerStale-{stale.pk}')
+        self.memory_click('#careerStaleForm button[type="submit"]')
+        self.wait.until(lambda _: '1 marked as discarded.' in self.text('careerStaleDone'))
+        stale.refresh_from_db(); item.refresh_from_db()
+        self.assertEqual(stale.extracted_payload['application']['stage'], 'discarded')
+        self.assertNotIn('application', item.extracted_payload)
+        self.assertFalse(self.browser.execute_script('return Boolean(window.extrasInjected)'))
+
     def test_career_company_registry_search_watch_and_map_filters(self):
         """Career Ops employer registry (CC BY 4.0): search a known company, watch it, filter open roles by remote and last 7 days."""
         from datetime import timedelta

@@ -184,6 +184,71 @@ nothing about the owner sent).
 | Contributing a company back to the registry (`employers/inbox/`) | `career_tools.resolve` `in_registry` | ALFRED never publishes. When a board is found by guessing, Career says it is not in the Career Ops list yet and links the registry, so the owner can suggest it themselves | ADAPT | `tests.test_career_tools` PASS |
 | Go dashboard | Career page | Owner rule: no Go backend. The Career page already shows the pipeline, open roles and job-site results | SKIP | Nothing to build |
 
+## Career Ops full parity review — 2026-12-22
+
+Owner: "compare and add whats left until all functionality is 100%". career-ops main `7e3cf45b813541a64d15e983a37fbce767be85eb`
+(code MIT, `employers/` data CC BY 4.0), read as untrusted data and never run. Every root tool (204), mode (60), job
+provider (208) and plugin (4) at that pin has one line below. No upstream code is copied; attribution is in each source file.
+Tests use synthetic data: `tests.test_career_ops_parity`, `tests.test_career_job_sources`, `tests.test_career_tools` and the Chrome
+test `test_career_ops_extras_leads_and_bulk_discard`.
+
+### Tools and modes
+
+| Upstream tools (`*.mjs`) | Upstream modes | ALFRED | Disposition |
+| --- | --- | --- | --- |
+| closing-soon, role-clarity, detect-reposts, precheck-duplicate, company-history | - | `posting_checks.py`, evaluation block G: closing date, no-sponsorship words, six role-clarity points, reposts, already applied, your record with the company | PORT_PYTHON |
+| check-liveness, liveness-api, liveness-browser, liveness-core, role-change-radar, himalayas-posting | - | `job_sources.still_open`, "Still open?": closed, open or unsure, and saved lines that have gone | PORT_PYTHON |
+| verify-ats, ats-payload, negotiation-roi, all-in-comp | ats, contacto | `application_extras.py`: ATS check of the CV's text (layout is not judged), LinkedIn note, negotiation points, all-in pay (Decimal, one currency) | PORT_PYTHON |
+| plan-ics, ics-interview, panelist-roles | interview/plan | `application_extras.py`: prep plan, .ics export and invite reading, what each named interviewer usually asks. Nothing stored | PORT_PYTHON |
+| match-star, weekly-digest | - | `interview_notes.py`: stories matched to a question, weekly digest | PORT_PYTHON |
+| funnel-velocity, rejection-latency, close-stale, skip-blockers | - | `application_tracker.pace`: median days per step, silence after interviews, stale list with owner-ticked bulk discard, skills missing in discarded jobs | PORT_PYTHON |
+| linkedin-import, linkedin-watch, linkedin-join, company-funded | ideas | `career_leads.py`: pasted LinkedIn alert, Connections.csv match (uploaded, never kept), funding headlines, project ideas from the local model | PORT_PYTHON |
+| application-answers | proposal, apply | `bullet_rewrite.form_answers`: the posting's own questions; an ungrounded answer is withheld; never sent | PORT_PYTHON |
+| discover-ats, ats-vendor, branded-successfactors, url-key, provider-id-cache, scan, scan-ats-full, scan-hn, role-matcher, title-keywords | scan | `job_sources.from_url`: a pasted careers link names its job system; `job_scanners.py` areas; registry refreshed at this pin (59,668 boards) | PORT_PYTHON |
+| classify-tier, prescore, keyword-match, jd-years, jd-skill-gap, skill-extract, skill-proof, skill-proof-core, calibrate, analyze-patterns, upskill, salary-gap, stats, funnel-stages, interview-jd-terms, rank-pipeline, batch-tailor, evaluation-cache, evidence-freshness, reeval-candidates | _shared, oferta, ofertas, triage, calibrate, patterns, upskill, training, project, titles, batch, auto-pipeline, deep | Triage, A-G evaluation, calibration, patterns, upskilling, title and plan checks (`application_kit.py`, `evaluation.py`) | ALREADY_PORTED |
+| build-cv-html, build-cv-latex, generate-cover-letter, generate-latex, generate-pdf, extract-latex-content, patch-latex-content, cv-experience-order, cv-title-check, cv-sections-core, cv-lexicons, cv-templates, cv-sync-check, verify-cv-facts, verify-cv-structure, story-provenance-check, theme-style | pdf, latex, text, cover, email, _writing | Tailored CV, cover letter, email drafts, printable and LaTeX CV; every number and skill must be in the CV | ALREADY_PORTED |
+| tracker, tracker-links, tracker-parse, tracker-utils, set-status, outcome, followup-cadence, followup-seed, assessment-log, add-entry, dedup-tracker, merge-tracker, normalize-statuses, find, debrief-sync, process-quality, invite-match | tracker, followup, outcome, offer-prep, interview, interview-prep, interview-redflag, interview/debrief, interview/practice, add, pipeline, _offer-verification, _tracker-tsv | Tracker stages, follow-ups, outcomes, interview notes, practice, offer reading, red flags | ALREADY_PORTED |
+| career-profile, intake, github-evidence, discover-new-companies, reply-watch, reply-matcher, paste-reply, dead-boards, empty-boards | master-profile, intake, expand, discover, gambit, retro, reply-watch | Master profile, GitHub facts the owner ticks, company discovery, unposted-role pitch, retro rules, employer replies (read-only Gmail or Outlook, or a pasted email) | ALREADY_PORTED |
+| sponsor-check | - | US visa sponsor history from an owner-downloaded Department of Labor file | ALREADY_PORTED |
+| contacts, contact-extract, contact-lookup | - | Contacts: the owner's Google Contacts search (read-only) plus the Connections.csv match. ALFRED keeps no second list of other people's details | ALREADY_PORTED |
+| fetch-jd, capture-jd, jd-capture, read-known-jd, archive-posting, check-jd-archive, posting-guard, robots-check, user-agent, privacy-status, pii-workspace, validate-untrusted-content-coverage | - | Reading a posting and keeping its text with the job; injection guard; robots.txt; privacy | ALREADY_PORTED |
+| scan-dayforce, scan-topdev, scan-seek, scan-interamt | - | No reader: a cookie-bound session (Dayforce), a Cloudflare check (TopDev), refused readers (SEEK), no public API (Interamt) | LINK |
+| prepare-application, browser-extract, capture-server, playwright.cv.config, apply-scope, confirm-at-employer, attach-pdf | capture | Fills the employer's form in a browser. ALFRED drafts, the owner submits; sending needs approval per item | NOT_APPLICABLE |
+| filter-audit, discard-analytics, coverage-check, audit-portals, validate-portals, verify-portals, portal-health-lock, inbox-skip, fingerprint-core, jd-similarity, employers-gap, employers-pick, harvest-buildlist, history-ats-seeds | - | Tuning reports for upstream's keyword filter files and board list. ALFRED has a target-role list and lists every failed site instead | NOT_APPLICABLE |
+| writing-profile, cv-voice | - | Writing-style measuring. Covered in another way: retro rules the owner ticks | NOT_APPLICABLE |
+| hired-wall-build, hired-share, manifesto, community-asks | _community-asks | Public Hired Wall, manifesto, community asks and registry sharing. ALFRED publishes nothing | NOT_APPLICABLE |
+| agent-inbox, application-artifacts, backup, batch-evaluate-gemini, build-dashboard, check-output-names, check-table-freshness, clean-markers, doctor, eval-golden, fix-report-links, fix-slugs, gemini-eval, i18n-drift, img-to-pdf, import-tracker, install-latex-engine, jsonc-parse, learn, listing-fingerprint, mark-pdf-ready, migrate-scan-runs, ollama-eval, onboard-write, openai-eval, openai-tailor, openrouter-runner, path-resolver, persist-evaluation-report, pipeline-lock, plugin-audit, plugin-install, plugins, profile-language, reconcile-pipeline, remember-cli, reserve-report-num, scan-local-lib, seed-fixture, session-activity, sync-batch-input, sync-pdf-flags, test-all, tracker-sync-check, update-system, updater-migration-tests, upgrade-tests, validate-plugin-registry, validate-profile, validate-system-paths-coverage, validate-template-pack, validate-template-registry, verify-all, verify-pipeline, verify-tracker-url-match | README, _brief.template, _custom.template, _files, _headless, _markets, _onboarding, _profile.template, agent-inbox, update, latex-tex, interview/README | Command-line plumbing, file formats, other AI providers, installers, updaters, checks of upstream's own files. ALFRED has its own database, local model, installer and tests | NOT_APPLICABLE |
+
+Translated modes, market notes and the A-G signal files under `modes/` are upstream's own language and region packs. ALFRED is in
+English, and the jurisdiction signals stay out because there are no verified law tables (see 2026-11-18).
+
+### Job providers
+
+Checked once on 2026-12-22 against public job lists or upstream's own sample links; only role words were sent.
+
+| Providers | How ALFRED treats them |
+| --- | --- |
+| 4dayweek, a16z-speedrun-talent, adp-myjobs, amazon, applicantpro, arbeitsagentur, ashby, avature, bamboohr, breezy, careerpuck, clearcompany, cryptocurrencyjobs, csod, eightfold, epam, gem, getonbrd, google, greenhouse, hackernews, harri, hibob, higheredjobs, himalayas, hirehive, homerun, ibm, internshala, itjobs, jazzhr, jobicy, jobspresso, join, justjoin, kalibrr, keka, landingjobs, lever, manatal, mycareersfuture, nodesk, nofluffjobs, oraclecloud, pageup, paylocity, personio, phenom, pinpoint, platsbanken, polymer, pythonorg, recruitee, remote-com, remotli, ripplehire, rippling, smartrecruiters, startup-jobs, successfactors, taleez, teamtailor, thehub, tiktok, traffit, trakstar, turbohire, ukg-ready, ultipro, weworkremotely, workable, workingnomads, yourator, zoho-recruit | Read by name (74): registry boards, a pasted careers link, or "Search job sites". In the live check Working Nomads and Platsbanken timed out, and RippleHire, TurboHire and Polymer had no public sample to try, so those three rest on synthetic tests |
+| arbeitnow, remotive, remoteok | Already read as job-market evidence |
+| atlassian, builtin, bulldogjob, ethz, hrlab, odoo, wellfound | Read by the general careers-page reader from a pasted link: published job data (JSON-LD) first, else links to single postings |
+| workday, darwinbox, apple, instahyre, jobstreet, themuse, jobbankca | A link the owner opens: the site refuses automated readers, sends its robots.txt elsewhere, or did not answer. Darwinbox answered HTTP 403 |
+| bite, candidateportal, computrabajo, glints, goldman, hireclick, itviec, jobscz, kariyer, occ, softgarden, talentlink, techinasia, tenstreet, vdab | Refused ALFRED's reader (HTTP 401 or 403, or robots.txt). ALFRED does not get around this |
+| adp-workforcenow, agentic-jobs, aldi-nord, alibaba, applicantstack, applitrack, appone, beesite, bizneo, bolt, bwi, careerplug, careerviet, collage, comeet, consider, cvwarehouse, dassault, deel, deutschebahn, dover, dvinci, empfehlungsbund, factorial, feishu-jobs, flatchr, garena, generalist-world, germantechjobs, getro, gupy, hecklerkoch, higherme, hiringroom, hrmanager, icims, inhire, itjobbank, jobindex, jobvite, jobylon, joinup, kula, larajobs, level, lucca, magneto, manfred, meituan, mokahr, neogov, netempregos, onlyfy, paycom, pracecz, prospective, reachmee, redrover, refline, rheinmetall, schoolspring, senjob, solidjobs, successfactors-classic, talentech, talents-connect, talentsoft, taleo, telegram-channel, tencent, tes, torre, umantis, varbi, velorahr, werecruit, workstream, wttj, yobber | NOT_READ (79): the general reader found no job on upstream's sample link (loaded by script, redirected, timed out or answered with something else). A pasted link gets a plain "could not read" answer. A reader is worth adding when the owner names a company there |
+| concludis, easycruit, echojobs, emply, eploy, flowxtra, hiringthing, inrecruiting, jibeapply, peoplesoft, prevueaps, radancy, recman, rexx, taleobe, tkms, verismo, viterbit, wp-job-manager | UNVERIFIED (19): upstream gives no public sample link; a pasted link goes to the general reader |
+| notion, local-parser, career-ops-index, sitemap | Not a job site: a Notion page, a local file parser, upstream's hosted index and a sitemap helper |
+
+### Plugins and other parts
+
+| Upstream | ALFRED | Disposition |
+| --- | --- | --- |
+| `plugins/gmail` | Employer replies through the person's own Gmail or Outlook | ALREADY_PORTED |
+| `plugins/h1b-sponsor` | US visa sponsor history | ALREADY_PORTED |
+| `plugins/notion`, `plugins/apify` | None. They send career data to an outside account | NOT_APPLICABLE |
+| `web/`, `dashboard/` (Go), `batch/`, `scaffolder/`, editor packs | The Career page. Owner rule: no Node or Go backend | NOT_APPLICABLE |
+
+Fixed on the way: ALFRED's robots.txt check now follows RFC 9309 (the longest matching rule decides, `*` and `$` work). Before, a
+file that said "Disallow: /" and then "Allow: /careers" was read as a refusal, and a wildcard refusal was missed.
+
 ## Local assistant — J (OpenJarvis) — 2026-11-25
 
 Owner request (session of 2026-11-25): scan OpenJarvis in depth and add what helps, keeping security in mind; no crypto mining;

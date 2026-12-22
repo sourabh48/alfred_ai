@@ -781,10 +781,33 @@ function renderCareerApplicationKit(item) {
                         <option value="recruiter_reply">Reply to a recruiter's message</option></select></div>
                 <button class="btn btn-outline-secondary btn-sm" type="button" id="careerKitEmail">Email draft</button>
             </div>
+            <div class="d-flex flex-wrap gap-2 align-items-end mb-2">
+                <button class="btn btn-outline-secondary btn-sm" type="button" id="careerKitStillOpen">Still open?</button>
+                <button class="btn btn-outline-secondary btn-sm" type="button" id="careerKitAts">ATS check of my CV</button>
+                <button class="btn btn-outline-secondary btn-sm" type="button" id="careerKitNegotiation">Negotiation points</button>
+                <button class="btn btn-outline-secondary btn-sm" type="button" id="careerKitIdeas">Project ideas for my gaps</button>
+                <button class="btn btn-outline-secondary btn-sm" type="button" id="careerKitPlan" aria-controls="careerKitPlanPanel" aria-expanded="false">Interview prep plan</button>
+                <div><label class="form-label small mb-0" for="careerKitNoteKind">LinkedIn note for</label>
+                    <select class="form-select form-select-sm" id="careerKitNoteKind">
+                        <option value="recruiter">Recruiter</option><option value="hiring_manager">Hiring manager</option><option value="peer">Someone on the team</option>
+                        <option value="interviewer">Your interviewer</option><option value="former_colleague">A former colleague</option></select></div>
+                <div><label class="form-label small mb-0" for="careerKitNoteName">Their first name</label>
+                    <input class="form-control form-control-sm" id="careerKitNoteName" maxlength="40" autocomplete="off"></div>
+                <div class="form-check mb-1"><input class="form-check-input" type="checkbox" id="careerKitNotePremium"><label class="form-check-label small" for="careerKitNotePremium">I have LinkedIn Premium</label></div>
+                <button class="btn btn-outline-secondary btn-sm" type="button" id="careerKitNote">LinkedIn note</button>
+            </div>
+            <form id="careerKitPlanPanel" class="row g-2 mb-2" hidden>
+                <div class="col-md-4"><label class="form-label small" for="careerKitPlanAt">Interview date and time</label>
+                    <input class="form-control form-control-sm" type="datetime-local" id="careerKitPlanAt"></div>
+                <div class="col-md-8"><label class="form-label small" for="careerKitPlanIcs">Or paste the invite's .ics text (optional)</label>
+                    <textarea class="form-control form-control-sm font-monospace" id="careerKitPlanIcs" rows="2" maxlength="200000" aria-describedby="careerKitPlanIcsHelp"></textarea>
+                    <div class="form-text" id="careerKitPlanIcsHelp">Open the invite's .ics file in Notepad and paste it here. It is read once and not stored.</div></div>
+                <div class="col-12"><button class="btn btn-outline-primary btn-sm" type="submit" id="careerKitPlanMake">Make my plan</button></div>
+            </form>
             <form id="careerKitFormPanel" class="mb-2" hidden>
                 <label class="form-label small" for="careerKitQuestions">The form's questions, one per line (optional)</label>
                 <textarea class="form-control form-control-sm" id="careerKitQuestions" rows="3" maxlength="2400" aria-describedby="careerKitQuestionsHelp"></textarea>
-                <div class="form-text" id="careerKitQuestionsHelp">Leave empty for the usual questions: why this role, why this company, a relevant achievement, why you fit. Only for jobs that score 4.5 or more.</div>
+                <div class="form-text" id="careerKitQuestionsHelp">Leave empty to answer the questions the posting itself asks, or else the usual ones: why this role, why this company, a relevant achievement, why you fit. Only for jobs that score 4.5 or more.</div>
                 <button class="btn btn-outline-primary btn-sm mt-1" type="submit" id="careerKitFormDraft">Draft answers</button>
             </form>
             <div id="careerKitDraft" aria-live="polite"></div>
@@ -799,6 +822,19 @@ function renderCareerApplicationKit(item) {
                 <div class="col-12"><button class="btn btn-outline-secondary btn-sm" type="submit" id="careerOfferRead">Read offer</button></div>
             </form>
             <div id="careerOfferResult" class="mt-2" aria-live="polite"></div>
+            <h4 class="h6 mt-3">All-in pay</h4>
+            <form id="careerPayForm" aria-describedby="careerPayHelp">
+                <p class="small muted mb-1" id="careerPayHelp">Yearly amounts in one currency. Leave a box empty for none. Not stored.</p>
+                <table class="table table-sm small mb-1"><thead><tr><th scope="col">Part</th><th scope="col">This offer</th><th scope="col">Your current job</th></tr></thead><tbody>
+                ${CAREER_PAY_PARTS.map(([key, label]) => `<tr><th scope="row" class="fw-normal">${label}</th>
+                    <td><input class="form-control form-control-sm" id="careerPayOffer_${key}" inputmode="decimal" aria-label="${label}, this offer"></td>
+                    <td><input class="form-control form-control-sm" id="careerPayCurrent_${key}" inputmode="decimal" aria-label="${label}, your current job"></td></tr>`).join("")}
+                </tbody></table>
+                <div class="d-flex gap-2 align-items-end"><div><label class="form-label small mb-0" for="careerPayCurrency">Currency</label>
+                    <input class="form-control form-control-sm" id="careerPayCurrency" value="INR" maxlength="3"></div>
+                    <button class="btn btn-outline-secondary btn-sm" type="submit" id="careerPayCompare">Compare</button></div>
+            </form>
+            <div id="careerPayResult" class="mt-2" aria-live="polite"></div>
             <div id="careerKitFeedback" class="d-none alert mt-2 mb-0" role="status" aria-live="polite"></div>
         </details>`;
     const setBrief = brief => {
@@ -896,6 +932,88 @@ function renderCareerApplicationKit(item) {
             data.results.forEach((row, i) => { if (row.accepted) document.getElementById(`careerFormAnswer${i}`).value = row.answer; });
         }).catch(error => { host.replaceChildren(); fail(error); }).finally(() => { button.disabled = false; });
     });
+    const kitHost = () => document.getElementById("careerKitDraft");
+    const e = Alfred.escapeHtml;
+    document.getElementById("careerKitStillOpen").addEventListener("click", event => {
+        const button = event.currentTarget;
+        button.disabled = true;
+        Alfred.fetchJSON(`/api/career/job-analyses/${item.id}/still-open/`, {method: "POST", body: "{}"}).then(data => {
+            const label = {open: "Still open", closed: "Closed", unsure: "Not sure"}[data.status] || "Not sure";
+            kitHost().innerHTML = `<div id="careerStillOpen" class="small" role="status"><strong>${label}.</strong> ${e(data.reason)}${data.quote ? ` <q>${e(data.quote)}</q>` : ""}
+                ${data.changed_count ? `<p class="mb-1 mt-1">The posting has changed: ${data.changed_count} line${data.changed_count === 1 ? "" : "s"} you saved ${data.changed_count === 1 ? "is" : "are"} no longer there.</p><ul class="mb-0">${data.changed.map(line => `<li>${e(line)}</li>`).join("")}</ul>` : ""}</div>`;
+        }).catch(fail).finally(() => { button.disabled = false; });
+    });
+    document.getElementById("careerKitAts").addEventListener("click", () => {
+        Alfred.fetchJSON(`/api/career/job-analyses/${item.id}/kit/?type=ats`).then(data => {
+            if (!data.available) { kitHost().innerHTML = `<p class="small" role="status">${e(data.reason)}</p>`; return; }
+            kitHost().innerHTML = `<div id="careerAtsCheck" class="small"><p><strong>ATS score: ${data.score}/100</strong> on what your CV's text can show.</p>
+                <ul>${data.checks.map(c => `<li>${c.ok ? "Pass" : "Fix"}: ${e(c.detail)}</li>`).join("")}${data.issues.map(text => `<li>Check: ${e(text)}</li>`).join("")}</ul>
+                <p class="mb-1">This job's keywords on your CV: ${e(data.keywords.covered.join(", ") || "none")}.</p>
+                ${data.keywords.missing.length ? `<p class="mb-1">Not on your CV (add only if true): ${e(data.keywords.missing.join(", "))}.</p>` : ""}
+                <p class="muted mb-0">${e(data.not_checked)} ${e(data.basis)}</p></div>`;
+        }).catch(fail);
+    });
+    document.getElementById("careerKitNegotiation").addEventListener("click", () => {
+        Alfred.fetchJSON(`/api/career/job-analyses/${item.id}/kit/?type=negotiation`).then(data => {
+            if (!data.available) { kitHost().innerHTML = `<p class="small" role="status">${e(data.reason)}</p>`; return; }
+            kitHost().innerHTML = `<div id="careerNegotiation" class="small"><ul>${data.points.map(p => `<li class="mb-1"><strong>${e(p.when)}:</strong> “${e(p.say)}”</li>`).join("")}</ul>
+                <p class="muted mb-0">${e(data.basis)}</p></div>`;
+        }).catch(fail);
+    });
+    document.getElementById("careerKitIdeas").addEventListener("click", event => {
+        const button = event.currentTarget;
+        button.disabled = true;
+        kitHost().innerHTML = '<p class="small" role="status">Your local AI is thinking of projects. This takes up to a minute.</p>';
+        Alfred.fetchJSON("/api/career/tools/", {method: "POST", body: JSON.stringify({operation: "ideas", job: item.id})}).then(({result}) => {
+            if (!result.available) { kitHost().innerHTML = `<p class="small" role="status">${e(result.reason)}</p>`; return; }
+            kitHost().innerHTML = `<div id="careerIdeas" class="small"><ul>${result.ideas.map(i => `<li class="mb-1"><strong>${e(i.name)}</strong> (${e(i.skill)}, ${e(i.weeks)} week${i.weeks === 1 ? "" : "s"}, score ${e(i.score)} of 5): ${e(i.pitch)}</li>`).join("")}</ul>
+                ${result.left_out.length ? `<p class="mb-1">No idea yet for: ${e(result.left_out.join(", "))}.</p>` : ""}<p class="muted mb-0">${e(result.basis)}</p></div>`;
+        }).catch(error => { kitHost().innerHTML = ""; fail(error); }).finally(() => { button.disabled = false; });
+    });
+    document.getElementById("careerKitNote").addEventListener("click", () => {
+        const query = new URLSearchParams({type: "linkedin", kind: document.getElementById("careerKitNoteKind").value,
+            name: document.getElementById("careerKitNoteName").value, premium: document.getElementById("careerKitNotePremium").checked ? "1" : "0"});
+        draft(query.toString());
+    });
+    document.getElementById("careerKitPlan").addEventListener("click", event => {
+        const panel = document.getElementById("careerKitPlanPanel");
+        panel.hidden = !panel.hidden;
+        event.currentTarget.setAttribute("aria-expanded", String(!panel.hidden));
+        if (!panel.hidden) document.getElementById("careerKitPlanAt").focus();
+    });
+    document.getElementById("careerKitPlanPanel").addEventListener("submit", event => {
+        event.preventDefault();
+        Alfred.fetchJSON(`/api/career/job-analyses/${item.id}/prep-plan/`, {method: "POST", body: JSON.stringify({
+            interview_at: document.getElementById("careerKitPlanAt").value, ics: document.getElementById("careerKitPlanIcs").value})}).then(data => {
+            const when = iso => new Date(iso).toLocaleString([], {weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit"});
+            const invite = data.invite;
+            kitHost().innerHTML = `<div id="careerPrepPlan" class="small">
+                ${invite ? `<p class="mb-1"><strong>From the invite:</strong> ${e(invite.title || "Interview")}, ${e(when(invite.start))}${invite.minutes ? ` (${invite.minutes} minutes)` : ""}${invite.location ? `, ${e(invite.location)}` : ""}.
+                    ${invite.attendees.length ? `With: ${e(invite.attendees.map(a => a.name + (a.optional ? " (optional)" : "")).join(", "))}.` : ""}</p>
+                    ${invite.panel.length ? `<ul class="mb-1">${invite.panel.map(p => `<li><strong>${e(p.name)}</strong> (${e(p.title)}): expect ${e(p.asks)}.</li>`).join("")}</ul>` : ""}` : ""}
+                <ol>${data.blocks.map(b => `<li><strong>${e(when(b.start))}, ${b.minutes} min:</strong> ${e(b.title)}. ${e(b.detail)}</li>`).join("")}</ol>
+                <button class="btn btn-outline-secondary btn-sm" type="button" id="careerPrepPlanIcs">Download calendar file (.ics)</button>
+                <p class="muted mb-0 mt-1">${e(data.basis)}</p></div>`;
+            document.getElementById("careerPrepPlanIcs").addEventListener("click", () => {
+                const link = document.createElement("a");
+                link.href = URL.createObjectURL(new Blob([data.ics], {type: "text/calendar"}));
+                link.download = "interview-prep.ics";
+                link.click();
+                setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+            });
+        }).catch(fail);
+    });
+    document.getElementById("careerPayForm").addEventListener("submit", event => {
+        event.preventDefault();
+        const side = prefix => Object.fromEntries(CAREER_PAY_PARTS.map(([key]) => [key, document.getElementById(`${prefix}_${key}`).value.trim()]));
+        Alfred.fetchJSON(`/api/career/job-analyses/${item.id}/all-in-pay/`, {method: "POST", body: JSON.stringify({
+            offer: side("careerPayOffer"), current: side("careerPayCurrent"), currency: document.getElementById("careerPayCurrency").value})}).then(data => {
+            document.getElementById("careerPayResult").innerHTML = `<div id="careerPayTotals" class="small" role="status">
+                <p class="mb-1"><strong>This offer:</strong> ${e(data.currency)} ${e(data.offer.total)} a year · <strong>Current job:</strong> ${e(data.currency)} ${e(data.current.total)} a year ·
+                <strong>Difference:</strong> ${e(data.currency)} ${e(data.gap)}${data.gap_percent === null ? "" : ` (${e(data.gap_percent)}%)`}</p>
+                <p class="muted mb-0">${e(data.basis)}</p></div>`;
+        }).catch(fail);
+    });
     document.getElementById("careerOfferForm").addEventListener("submit", event => {
         event.preventDefault();
         const amount = document.getElementById("careerOfferAmount").value.trim();
@@ -916,6 +1034,8 @@ function renderCareerApplicationKit(item) {
 }
 
 const CAREER_MATCH_LABEL = {strong: "Strong", partial: "Partial", missing: "Missing"};
+const CAREER_PAY_PARTS = [["base", "Base pay"], ["bonus", "Bonus"], ["retirement", "Employer retirement contribution"], ["health", "Employer health cover"],
+    ["equity", "Equity per year"], ["other", "Other cash benefits"], ["commute", "Yearly commuting cost (taken away)"]];
 
 function renderCareerEvaluation(report) {
     const host = document.getElementById("careerKitDraft");
@@ -1020,7 +1140,7 @@ function loadCareerPatterns() {
     let place = "";
     try { place = localStorage.getItem("careerJurisdiction") || ""; } catch (_) { /* storage blocked: no place chosen */ }
     return Alfred.fetchJSON(`/api/career/patterns/?jurisdiction=${encodeURIComponent(place)}`).then(data => {
-        const calibration = careerCalibrationHtml(data.calibration) + careerGapsHtml(data.skill_gaps) + careerPlanCheckHtml() + careerTitlesHtml(data.titles) + careerRedFlagsHtml(data.red_flags);
+        const calibration = careerPaceHtml(data.pace) + careerCalibrationHtml(data.calibration) + careerGapsHtml(data.skill_gaps) + careerPlanCheckHtml() + careerTitlesHtml(data.titles) + careerRedFlagsHtml(data.red_flags);
         if (!data.available) { target.innerHTML = `<p class="small" id="careerPatternsUnavailable" role="status">${Alfred.escapeHtml(data.reason)}</p>${calibration}`; return; }
         const rows = (items, render) => items.map(render).join("");
         target.innerHTML = `<div class="surface-card p-3" id="careerPatterns">
@@ -1039,6 +1159,33 @@ function loadCareerPatterns() {
             loadCareerPatterns();
         });
     }).catch(() => { target.innerHTML = '<p class="small" role="status">Patterns could not load. Try again.</p>'; });
+}
+
+document.addEventListener("submit", event => {
+    if (event.target.id !== "careerStaleForm") return;
+    event.preventDefault();
+    const ids = [...event.target.querySelectorAll("input:checked")].map(box => box.value), status = document.getElementById("careerStaleStatus");
+    if (!ids.length) { status.textContent = "Tick at least one."; return; }
+    event.submitter.disabled = true;
+    Promise.allSettled(ids.map(id => Alfred.fetchJSON(`/api/career/job-analyses/${id}/application/`, {method: "POST", body: JSON.stringify({stage: "discarded"})}))).then(results => {
+        const failed = results.filter(r => r.status === "rejected").length;
+        return loadCareerPatterns().then(() => document.getElementById("careerPace")?.insertAdjacentHTML("afterbegin",
+            `<p class="small mb-2" id="careerStaleDone" role="status">${failed ? `${failed} could not be changed. Try again.` : `${ids.length} marked as discarded.`}</p>`));
+    });
+});
+
+function careerPaceHtml(pace) {
+    if (!pace) return "";
+    const e = Alfred.escapeHtml, row = r => `<li>${e(r.title)}${r.company ? ` at ${e(r.company)}` : ""}: quiet for ${r.days} days (since ${e(r.since)})</li>`;
+    return `<div class="surface-card p-3 mt-2" id="careerPace"><h4 class="h6">How fast employers answer</h4>
+        <ul class="small">${pace.hops.map(h => `<li>${e(h.label)}: ${h.median_days === null ? "no finished steps yet" : `median ${h.median_days} days over ${h.count}`}${h.still_waiting ? `; ${h.still_waiting} still waiting` : ""}</li>`).join("")}</ul>
+        ${pace.silent_after_interview.length ? `<p class="small mb-1">No word for over ${pace.courtesy_days} days after an interview:</p><ul class="small">${pace.silent_after_interview.map(row).join("")}</ul>` : ""}
+        ${pace.stale.length ? `<form id="careerStaleForm"><p class="small mb-1">Applied with no reply for over ${pace.stale_days} days. Tick the ones you have given up on:</p>
+            <ul class="list-unstyled small mb-2" id="careerStale">${pace.stale.map(r => `<li class="form-check"><input class="form-check-input" type="checkbox" id="careerStale-${r.id}" value="${r.id}">
+                <label class="form-check-label" for="careerStale-${r.id}">${e(r.title)}${r.company ? ` at ${e(r.company)}` : ""}: quiet for ${r.days} days</label></li>`).join("")}</ul>
+            <button class="btn btn-outline-secondary btn-sm mb-2" type="submit">Mark ticked as discarded</button> <span class="small" id="careerStaleStatus" role="status"></span></form>` : ""}
+        ${pace.skipped_for.length ? `<p class="small mb-2" id="careerSkippedFor">Of your last ${pace.skipped} discarded jobs, these skills were missing most: ${pace.skipped_for.map(s => `${e(s.skill)} (${s.jobs})`).join(", ")}.</p>` : ""}
+        <p class="small muted mb-0">Medians use only finished steps; still-waiting ones are counted, not guessed. Only the ones you tick are changed.</p></div>`;
 }
 
 function careerCalibrationHtml(cal) {
@@ -1162,8 +1309,25 @@ function careerQuestionFindingsHtml(companies) {
 function loadCareerStoryBank() {
     const target = document.getElementById("careerStoriesPanel");
     return Alfred.fetchJSON("/api/career/stories/").then(data => {
-        if (!data.stories.length) { target.innerHTML = '<p class="small" id="careerStoriesEmpty" role="status">No stories yet. Add them under Interview preparation for a saved job.</p>'; return; }
-        target.innerHTML = `<div class="surface-card p-3" id="careerStoryBank"><p class="small muted">${Alfred.escapeHtml(data.basis)}</p>${data.stories.map(careerStoryHtml).join("")}</div>`;
+        const e = Alfred.escapeHtml, digest = data.digest;
+        const week = digest && digest.rounds.length ? `<div class="surface-card p-3 mb-2" id="careerWeekDigest"><h4 class="h6">This week (${e(digest.from)} to ${e(digest.to)})</h4>
+            <p class="small mb-1">${digest.interviews} interview round${digest.interviews === 1 ? "" : "s"} and ${digest.practice} practice round${digest.practice === 1 ? "" : "s"}.</p>
+            <ul class="small mb-0">${digest.rounds.map(r => `<li>${e(r.on)} · ${e(r.kind)} (${e(r.round_type)}) · ${e(r.job)}${r.outcome ? ` · ${e(r.outcome)}` : ""}${r.gaps ? `<br><span class="muted">Gap noted: ${e(r.gaps)}</span>` : ""}</li>`).join("")}</ul></div>` : "";
+        if (!data.stories.length) { target.innerHTML = `${week}<p class="small" id="careerStoriesEmpty" role="status">No stories yet. Add them under Interview preparation for a saved job.</p>`; return; }
+        target.innerHTML = `${week}<div class="surface-card p-3" id="careerStoryBank"><p class="small muted">${e(data.basis)}</p>
+            <form id="careerStoryMatchForm" class="d-flex flex-wrap gap-2 align-items-end mb-2">
+                <div class="flex-grow-1"><label class="form-label small mb-0" for="careerStoryQuestion">Which story fits this question?</label>
+                    <input class="form-control form-control-sm" id="careerStoryQuestion" maxlength="500" placeholder="Tell me about a time you handled a conflict"></div>
+                <button class="btn btn-outline-secondary btn-sm" type="submit" id="careerStoryMatch">Find stories</button></form>
+            <div id="careerStoryMatches" aria-live="polite"></div>${data.stories.map(careerStoryHtml).join("")}</div>`;
+        document.getElementById("careerStoryMatchForm").addEventListener("submit", event => {
+            event.preventDefault();
+            const host = document.getElementById("careerStoryMatches");
+            Alfred.fetchJSON(`/api/career/stories/?question=${encodeURIComponent(document.getElementById("careerStoryQuestion").value)}`).then(found => {
+                host.innerHTML = found.matches.length ? `<ol class="small" id="careerStoryMatchList">${found.matches.map(m => `<li><strong>${e(m.title)}</strong> (${e(m.source)}) · shares: ${e(m.shared.join(", "))}</li>`).join("")}</ol>`
+                    : '<p class="small" role="status">No story shares words with that question. Write one for it.</p>';
+            }).catch(error => { host.innerHTML = `<p class="small" role="status">${e(error.message)}</p>`; });
+        });
     }).catch(() => { target.innerHTML = '<p class="small" role="status">Stories could not load. Try again.</p>'; });
 }
 
