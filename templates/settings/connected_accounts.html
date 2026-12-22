@@ -1,0 +1,24 @@
+<section class="surface-card mb-4" id="settingsConnectedAccounts" aria-labelledby="settingsConnectedAccountsTitle">
+    <h2 class="page-section-title mb-1" id="settingsConnectedAccountsTitle"><i class="fa-solid fa-link me-1" aria-hidden="true"></i>Connected accounts</h2>
+    <p class="page-section-copy mb-3">Connect an account once and tick what ALFRED may use it for. You can add or remove a use later. ALFRED never sends an email you have not approved.</p>
+    {% for problem in connected_accounts_problems %}<div class="alert alert-warning mb-2" role="alert">{{ problem }}</div>{% endfor %}
+    <div class="row g-3">
+    {% for account in connected_accounts %}
+        <form class="col-lg-6" method="get" action="/auth/{{ account.id }}/start/" id="connect-{{ account.id }}" data-live-refresh-hold="true">
+            <input type="hidden" name="purpose" value="accounts">
+            <fieldset {% if not account.available %}disabled{% endif %}>
+                <legend class="h6 d-flex align-items-center gap-2">{% include "registration/provider_logo.html" with id=account.id %}{{ account.label }}</legend>
+                {% for use in account.uses %}
+                <div class="form-check mb-1">
+                    <input class="form-check-input" type="checkbox" name="use" value="{{ use.id }}" id="use-{{ account.id }}-{{ use.id }}" {% if use.account %}checked{% endif %}>
+                    <label class="form-check-label" for="use-{{ account.id }}-{{ use.id }}">{{ use.label }}{% if use.account %} <span class="small muted">On, {{ use.account }}</span>{% endif %}</label>
+                </div>
+                {% endfor %}
+                <button class="btn btn-primary btn-sm mt-2" type="submit">Connect {{ account.label }} for the ticked uses</button>
+            </fieldset>
+            {% if not account.available %}<p class="small muted mt-2 mb-0">{{ account.label }} sign-in is not set up on this PC yet. Add it under <a href="#settingsOnline">Online services</a>.</p>{% endif %}
+        </form>
+    {% endfor %}
+    </div>
+    <p class="small muted mt-3 mb-0">To stop one use, press Disconnect in its own section: <a href="#settingsMailbox">Mailbox</a>, <a href="#settingsLibrary">Contacts and Drive</a>, <a href="#settingsGoogleSync">Phone calendar and tasks</a> or <a href="#settingsCareerMail">Career email</a>.</p>
+</section>

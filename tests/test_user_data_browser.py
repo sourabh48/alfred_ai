@@ -5845,7 +5845,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.wait.until(lambda _: 'Not connected.' in self.text('googleSyncStatus'))
         link = self.browser.find_element(self.By.ID, 'googleSyncConnect')
         self.assertTrue(link.is_displayed())
-        self.assertTrue(link.get_attribute('href').endswith('/auth/google/start/?purpose=sync'))
+        self.assertTrue(link.get_attribute('href').endswith('#settingsConnectedAccounts'))
         self.assert_hidden(self.By.ID, 'googleSyncNow')
         self.browser.execute_script("document.getElementById('settingsGoogleSync').scrollIntoView({block:'start',behavior:'instant'})")
         self.capture('settings-google-sync')
