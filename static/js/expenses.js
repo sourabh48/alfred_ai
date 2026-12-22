@@ -9,6 +9,8 @@ let currentTimelineFilters = {
     transaction_id: "",
     classification: "",
     source: "",
+    date_from: "",
+    date_to: "",
     limit: "60",
 };
 
@@ -35,6 +37,10 @@ document.addEventListener("DOMContentLoaded", () => {
     // Spending opens with the filter a link asks for, so Home can land on exactly the rows to review.
     const linked = new URLSearchParams(location.search);
     ["q", "classification", "source", "transaction_id"].forEach(key => { if (linked.get(key)) currentTimelineFilters[key] = linked.get(key).slice(0, 120); });
+    ["date_from", "date_to"].forEach(key => { if (/^\d{4}-\d{2}-\d{2}$/.test(linked.get(key) || "")) currentTimelineFilters[key] = linked.get(key); });
+    document.getElementById("timelineMoreBtn")?.addEventListener("click", showMoreTimeline);
+    document.querySelectorAll("[data-date-preset]").forEach(button => button.addEventListener("click", () => applyDatePreset(button.dataset.datePreset)));
+    document.getElementById("timelineDateFrom").addEventListener("change", event => { document.getElementById("timelineDateTo").min = event.currentTarget.value; });
     syncTimelineFilterForm();
     refreshExpenseWorkspace().then(() => {
         // The list grows after load, so land on it once its rows are in.
@@ -54,9 +60,16 @@ function loadTimeline(options = {}) {
             params.set(key, value);
         }
     });
+    if (options.offset) {
+        params.set("offset", String(options.offset));
+    }
     const queryString = params.toString();
     return apiFetch(`/api/expenses/timeline/${queryString ? `?${queryString}` : ""}`)
         .then(data => {
+            if (options.offset) {
+                renderTimeline(data.timeline, data.timeline_meta || {}, { append: true });
+                return;
+            }
             renderSummary(data.summary);
             renderLatestUpload(data.latest_upload);
             renderMonthlyWindow(data.monthly_window || {});
@@ -572,13 +585,15 @@ function ensureBalanceSheetPanel(target, rows) {
     `).join(""));
 }
 
-function renderTimeline(timeline, meta = {}) {
-    expenseIndex = new Map();
+function renderTimeline(timeline, meta = {}, options = {}) {
+    if (!options.append) {
+        expenseIndex = new Map();
+    }
     const body = document.getElementById("timelineBody");
     const metaBar = document.getElementById("timelineMetaBar");
     const summaryCard = document.getElementById("timelineFilteredSummary");
     const matchingCount = Number(meta.total_matching_count || 0);
-    const visibleCount = Number(meta.visible_count || 0);
+    const visibleCount = Number(meta.next_offset ?? meta.visible_count ?? 0);
     const filteredExpenseTotal = Number(meta.filtered_expense_total || 0);
     const filteredLoanTotal = Number(meta.filtered_loan_total || 0);
     const filteredOtherTotal = Number(meta.filtered_other_total || 0);
@@ -638,7 +653,7 @@ function renderTimeline(timeline, meta = {}) {
             `${Alfred.formatNumber(visibleCount, 0)} visible`,
         ];
         if (hasMore) {
-            pieces.push(`showing latest ${Alfred.formatNumber(Number(meta.limit || visibleCount), 0)}`);
+            pieces.push(`newest ${Alfred.formatNumber(visibleCount, 0)} shown`);
         }
         if (meta.query) {
             pieces.push(`search "${meta.query}"`);
@@ -646,9 +661,29 @@ function renderTimeline(timeline, meta = {}) {
         if (meta.transaction_id) {
             pieces.push(`ID ${meta.transaction_id}`);
         }
+        if (meta.date_from || meta.date_to) {
+            pieces.push(`${meta.date_from ? Alfred.formatDate(meta.date_from) : "earliest"} to ${meta.date_to ? Alfred.formatDate(meta.date_to) : "latest"}`);
+        }
         metaBar.textContent = pieces.join(" | ");
+        const exportLink = document.getElementById("timelineExportBtn");
+        if (exportLink) {
+            const range = new URLSearchParams(Object.entries({ date_from: meta.date_from || "", date_to: meta.date_to || "" }).filter(([, value]) => value));
+            exportLink.href = `/api/expenses/export/${range.toString() ? `?${range}` : ""}`;
+            exportLink.textContent = range.toString() ? "Download these dates (CSV)" : "Download all (CSV)";
+        }
     }
 
+    const moreButton = document.getElementById("timelineMoreBtn");
+    if (moreButton) {
+        moreButton.hidden = !hasMore;
+        moreButton.disabled = false;
+        moreButton.dataset.nextOffset = String(meta.next_offset || 0);
+        moreButton.textContent = `Show more (${Alfred.formatNumber(Math.max(0, matchingCount - visibleCount), 0)} left)`;
+    }
+
+    if (!timeline.length && options.append) {
+        return;
+    }
     if (!timeline.length) {
         const uploadHint = latestStatementUpload
             ? `
@@ -670,7 +705,9 @@ function renderTimeline(timeline, meta = {}) {
         return;
     }
 
-    Alfred.setHTML(body, timeline.map(group => {
+    const lastShownDay = options.append ? body.dataset.lastDay : "";
+    body.dataset.lastDay = timeline[timeline.length - 1].date;
+    const html = timeline.map(group => {
         const rows = group.items.map(item => {
             expenseIndex.set(item.id, item);
             const amountClass = item.direction === "credit" ? "text-success" : "text-dark";
@@ -698,15 +735,31 @@ function renderTimeline(timeline, meta = {}) {
             `;
         }).join("");
 
+        // A day that continues from the previous page already has its header (with the whole day's total).
         return `
-            <tr class="table-light">
+            ${group.date === lastShownDay ? "" : `<tr class="table-light">
                 <td colspan="9" class="fw-semibold">
                     ${formatDate(group.date)}<span class="text-muted fw-normal"> | Outflow ${formatCurrency(group.day_total)}</span>
                 </td>
-            </tr>
+            </tr>`}
             ${rows}
         `;
-    }).join(""));
+    }).join("");
+    if (options.append) {
+        body.insertAdjacentHTML("beforeend", html);
+    } else {
+        Alfred.setHTML(body, html);
+    }
+}
+
+function showMoreTimeline(event) {
+    const button = event.currentTarget;
+    button.disabled = true;
+    button.textContent = "Loading more...";
+    loadTimeline({ offset: Number(button.dataset.nextOffset || 0) }).catch(() => {
+        button.disabled = false;
+        button.textContent = "Show more (try again)";
+    });
 }
 
 function applyTimelineFilters(event) {
@@ -717,9 +770,18 @@ function applyTimelineFilters(event) {
         transaction_id: String(form.elements.transaction_id.value || "").trim(),
         classification: String(form.elements.classification.value || "").trim(),
         source: String(form.elements.source.value || "").trim(),
+        date_from: String(form.elements.date_from.value || "").trim(),
+        date_to: String(form.elements.date_to.value || "").trim(),
         limit: String(form.elements.limit.value || "60").trim(),
     };
     refreshExpenseWorkspace();
+}
+
+function applyDatePreset(preset) {
+    const form = document.getElementById("timelineFilterForm"), range = Alfred.dateRangePreset(preset);
+    form.elements.date_from.value = range.date_from;
+    form.elements.date_to.value = range.date_to;
+    form.requestSubmit();
 }
 
 function resetTimelineFilters() {
@@ -728,6 +790,8 @@ function resetTimelineFilters() {
         transaction_id: "",
         classification: "",
         source: "",
+        date_from: "",
+        date_to: "",
         limit: "60",
     };
     syncTimelineFilterForm();
@@ -743,6 +807,8 @@ function syncTimelineFilterForm() {
     form.elements.transaction_id.value = currentTimelineFilters.transaction_id || "";
     form.elements.classification.value = currentTimelineFilters.classification || "";
     form.elements.source.value = currentTimelineFilters.source || "";
+    form.elements.date_from.value = currentTimelineFilters.date_from || "";
+    form.elements.date_to.value = currentTimelineFilters.date_to || "";
     form.elements.limit.value = currentTimelineFilters.limit || "60";
 }
 

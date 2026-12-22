@@ -3,6 +3,7 @@
 document.addEventListener("DOMContentLoaded", () => {
     const box = document.getElementById("voiceModels"), say = document.getElementById("voiceModelsStatus"), get = document.getElementById("voiceModelsGet");
     const better = document.getElementById("voiceModelsBetter"), betterHelp = document.getElementById("voiceModelsBetterHelp");
+    const wake = document.getElementById("voiceModelsWake");
     if (!box) return;
     const url = "/api/settings/speech-models/";
     let timer = null;
@@ -11,11 +12,11 @@ document.addEventListener("DOMContentLoaded", () => {
         box.hidden = false;
         clearTimeout(timer);
         if (job.state === "downloading") {
-            say.textContent = `Downloading ${job.better ? "better listening" : "offline voices"}: ${job.done} of ${job.total} files.`;
+            say.textContent = `Downloading ${job.wake ? '"Hey ALFRED"' : job.better ? "better listening" : "offline voices"}: ${job.done} of ${job.total} files.`;
             timer = setTimeout(load, 3000);
         } else if (ready) {
             say.textContent = "Offline voices are on this PC: ALFRED can listen and speak without the internet."
-                + (data.better_listening ? " Better listening for Indian languages is on." : "");
+                + (data.better_listening ? " Better listening for Indian languages is on." : "") + (data.wake ? ' "Hey ALFRED" can be switched on below.' : "");
         } else if (job.state === "failed") {
             say.textContent = job.detail || "The voice download stopped.";
         } else {
@@ -24,6 +25,8 @@ document.addEventListener("DOMContentLoaded", () => {
         get.hidden = !data.can_manage || ready || job.state === "downloading";
         get.textContent = job.state === "failed" ? "Try the download again" : "Download offline voices (about 2 GB)";
         better.hidden = betterHelp.hidden = !data.can_manage || !ready || data.better_listening || job.state === "downloading";
+        wake.hidden = !data.can_manage || !data.listen || data.wake || job.state === "downloading";
+        if (job.state === "done" && job.wake) document.dispatchEvent(new CustomEvent("alfred:wake-model"));
     }
     async function load() {
         try { show(await Alfred.fetchJSON(url)); } catch (error) { box.hidden = false; say.textContent = error.message || "Voice status could not be loaded."; }
@@ -36,6 +39,7 @@ document.addEventListener("DOMContentLoaded", () => {
     });
     startDownload(get, "download");
     startDownload(better, "better_listening");
+    startDownload(wake, "wake_word");
     load();
 });
 document.addEventListener("DOMContentLoaded", () => {
@@ -87,6 +91,23 @@ document.addEventListener("DOMContentLoaded", () => {
         if (window.AlfredVoice) { say("Playing a test…"); try { await AlfredVoice.speak("Hello, this is ALFRED. You should hear me on these speakers."); say(""); } catch (error) { say(error.message); } return; }
         const context = new AudioContext(); await AlfredVoiceDevices.useSpeaker(context);
         const tone = context.createOscillator(); tone.connect(context.destination); tone.start(); setTimeout(() => { tone.stop(); context.close(); }, 600);
+    });
+    // L3-WAKE: "Hey ALFRED" for this PC and browser, off until switched on; static/js/wake_word.js does the listening.
+    const wake = $("wakeWordSwitch");
+    wake.checked = localStorage.getItem("alfred.wakeWord") === "on";
+    const help = $("wakeWordHelp").textContent;
+    const ready = ok => { wake.disabled = !ok && !wake.checked; if (!wake.disabled) $("wakeWordHelp").textContent = help; };
+    window.AlfredVoice?.status().then(state => {
+        ready(state.wake);
+        if (!wake.disabled) return;
+        $("wakeWordHelp").textContent = state.listen ? '"Hey ALFRED" needs its small offline model: press Download "Hey ALFRED" above.'
+            : '"Hey ALFRED" needs the offline voices above first.';
+    });
+    document.addEventListener("alfred:wake-model", () => ready(true));
+    wake.addEventListener("change", () => {
+        localStorage.setItem("alfred.wakeWord", wake.checked ? "on" : "off"); localStorage.removeItem("alfred.wakeWord.muted");
+        document.dispatchEvent(new CustomEvent("alfred:wake-word"));
+        say(wake.checked ? 'Listening for "Hey ALFRED" on this PC. The indicator at the bottom left shows it, with Mute.' : '"Hey ALFRED" is off.');
     });
     navigator.mediaDevices.addEventListener?.("devicechange", load);
     load().catch(() => say("This browser cannot list microphones."));

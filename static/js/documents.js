@@ -372,11 +372,12 @@ function renderDocumentSummary(statementUploads, loanUploads, vehicleDocuments, 
         ...vehicleDocuments.map(item => Number(item.parse_confidence || 0)),
         ...resumes.map(item => Number(item.parse_confidence || 0)),
     ].filter(value => value > 0);
+    // With nothing read yet there is no confidence to show: a dash, not a made-up 0%.
     const avgConfidence = recentConfidence.length
-        ? Math.round((recentConfidence.reduce((sum, value) => sum + value, 0) / recentConfidence.length) * 100)
-        : 0;
+        ? `${Math.round((recentConfidence.reduce((sum, value) => sum + value, 0) / recentConfidence.length) * 100)}%`
+        : "—";
 
-    Alfred.setTextIfChanged("documentConfidenceValue", `${avgConfidence}%`);
+    Alfred.setTextIfChanged("documentConfidenceValue", avgConfidence);
     Alfred.setTextIfChanged("documentCenterMeta", statementUploads.length || loanUploads.length || vehicleDocuments.length || resumes.length || chatgptImports.length
         ? `${statementUploads.length} statements | ${loanUploads.length} loan docs | ${vehicleDocuments.length} vehicle docs | ${resumes.length} career files | ${chatgptImports.length} chat imports tracked`
         : "No recent uploads yet.");

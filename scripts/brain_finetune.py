@@ -118,7 +118,7 @@ def resume_point(resume, mark):
 
 
 def write_status(path, **values):
-    Path(path).write_text(json.dumps({"at": datetime.now(timezone.utc).isoformat(), **values}, indent=1), encoding="utf-8")
+    Path(path).write_text(json.dumps({"at": datetime.now(timezone.utc).isoformat(), "pid": os.getpid(), **values}, indent=1), encoding="utf-8")
 
 
 def train(chats, base, out_dir, *, epochs=EPOCHS, vram_fraction=0.45, resume=None, mark=None, progress=None):  # pragma: no cover - needs the separate PyTorch stack

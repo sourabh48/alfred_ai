@@ -38,7 +38,7 @@ function loadDashboard() {
 
 function renderDashboard(data) {
     renderHero(data.summary, data.behavior);
-    renderSummaryCards(data.summary, data.loan_portfolio);
+    renderSummaryCards(data.summary, data.loan_portfolio, data.charts.trends || {});
     renderFocusStrip(data.summary, data.loan_portfolio, data.behavior);
     renderMonthlyChart(data.charts);
     renderCategoryChart(data.charts);
@@ -128,22 +128,25 @@ function renderHero(summary, behavior) {
     review.append(fix);
 }
 
-function renderSummaryCards(summary, loanPortfolio) {
+function renderSummaryCards(summary, loanPortfolio, trends) {
     const cards = [
         {
             kicker: "Living costs",
             value: Alfred.formatCurrency(summary.current_month_expense),
             caption: `${summary.reference_month}; day-to-day spending, including rent`,
+            trend: Alfred.trendRow(trends.expense, "Living costs"),
         },
         {
             kicker: "Money received",
             value: Alfred.formatCurrency(summary.current_month_income),
             caption: `${summary.reference_month}; salary and other credits in your transactions (not your stated income)`,
+            trend: Alfred.trendRow(trends.income, "Money received"),
         },
         {
             kicker: "Money out",
             value: Alfred.formatCurrency(summary.current_month_outflow || 0),
             caption: "Spending, EMIs, investments and card payments you confirmed",
+            trend: Alfred.trendRow(trends.outflow, "Money out"),
         },
         {
             kicker: "Loan balance",
@@ -165,6 +168,7 @@ function renderSummaryCards(summary, loanPortfolio) {
             <p class="metric-kicker">${card.kicker}</p>
             <h2 class="metric-value">${card.value}</h2>
             <p class="metric-caption">${card.caption}</p>
+            ${card.trend || ""}
         </article>
     `).join(""));
 }
@@ -225,26 +229,31 @@ function renderMonthlyChart(charts) {
 
 function renderCategoryChart(charts) {
     const ctx = document.getElementById("dashboardCategoryChart");
+    // The server sends the six biggest categories, what the rest add up to, and every share of the full total.
+    const rest = Number(charts.category_rest || 0) > 0;
+    const labels = rest ? [...charts.category_labels, "Everything else"] : charts.category_labels;
+    const values = rest ? [...charts.category_values, charts.category_rest] : charts.category_values;
+    const shares = [...(charts.category_shares || []), charts.category_rest_share];
     dashboardCategoryChart = Alfred.renderChart(dashboardCategoryChart, ctx, {
         type: "doughnut",
         data: {
-            labels: charts.category_labels,
+            labels,
             datasets: [{
-                data: charts.category_values,
+                data: values,
                 borderWidth: 0,
+                alfredCentre: values.length && charts.category_total != null ? { text: Alfred.formatCurrency(charts.category_total), label: "all recorded" } : null,
             }],
         },
         options: {
             plugins: { legend: { display: false } },  // the list below is the legend, with amounts and shares
-            cutout: "68%",
+            cutout: "76%",
         },
     });
-    const total = charts.category_values.reduce((sum, value) => sum + Number(value || 0), 0);
 
-    Alfred.setHTML(document.getElementById("dashboardCategoryList"), charts.category_labels.map((label, index) => `
+    Alfred.setHTML(document.getElementById("dashboardCategoryList"), labels.map((label, index) => `
         <div class="d-flex justify-content-between align-items-center py-2 border-top">
-            <span class="d-flex align-items-center"><span class="legend-dot legend-dot-${index < 8 ? index + 1 : "other"}"></span>${Alfred.escapeHtml(label)}</span>
-            <strong>${Alfred.formatCurrency(charts.category_values[index])}<span class="category-share">${total ? Math.round(charts.category_values[index] / total * 100) : 0}%</span></strong>
+            <span class="d-flex align-items-center"><span class="${Alfred.sliceDotClass(label, index)}"></span>${Alfred.escapeHtml(label)}</span>
+            <strong>${Alfred.formatCurrency(values[index])}<span class="category-share">${shares[index] == null ? "—" : `${Math.round(shares[index])}%`}</span></strong>
         </div>
     `).join(""));
 }
@@ -355,3 +364,49 @@ function statusClass(level) {
     }
     return "status-stable";
 }
+
+// Money overview > Totals for dates you choose: every figure is the server's (the Spending list's filtered totals for the range).
+document.addEventListener("DOMContentLoaded", () => {
+    const form = document.getElementById("dateTotalsForm");
+    if (!form) return;
+    const status = document.getElementById("dateTotalsStatus"), cards = document.getElementById("dateTotalsCards");
+    const rangeQuery = () => new URLSearchParams(Object.entries({ date_from: form.elements.date_from.value, date_to: form.elements.date_to.value })
+        .filter(([, value]) => value));
+    async function show(quiet = false) {
+        const range = rangeQuery();
+        if (!quiet) status.textContent = "Working out the totals…";
+        cards.setAttribute("aria-busy", "true");
+        try {
+            const data = await Alfred.fetchJSON(`/api/expenses/timeline/?limit=10${range.toString() ? `&${range}` : ""}`);
+            const meta = data.timeline_meta || {}, money = value => Alfred.formatCurrency(Number(value || 0));
+            const tiles = [["Income", meta.filtered_income_total], ["All money in", meta.filtered_credit_total], ["Money out", meta.filtered_outflow_total], ["Spending", meta.filtered_expense_total],
+                ["Loan payments", meta.filtered_loan_total], ["Investments", meta.filtered_investment_total], ["Card bills", meta.filtered_card_payment_total]];
+            Alfred.setHTML(cards, tiles.map(([label, value]) => `<div class="date-total"><p class="metric-kicker mb-1">${label}</p>
+                <p class="date-total-value mb-0">${money(value)}</p></div>`).join(""));
+            const count = Number(meta.total_matching_count || 0);
+            const span = `${meta.date_from ? Alfred.formatDate(meta.date_from) : "your first record"} to ${meta.date_to ? Alfred.formatDate(meta.date_to) : "today"}`;
+            status.textContent = count ? `${Alfred.formatNumber(count, 0)} transactions from ${span}. Other currencies are kept out of these rupee totals.`
+                : `No transactions from ${span}.`;
+            document.getElementById("dateTotalsList").href = `/expenses/${range.toString() ? `?${range}` : ""}#timelineFilterForm`;
+            document.getElementById("dateTotalsCsv").href = `/api/expenses/export/${range.toString() ? `?${range}` : ""}`;
+        } catch (error) {
+            cards.replaceChildren();
+            status.textContent = error.message || "The totals could not be worked out. Nothing was changed.";
+        } finally {
+            cards.removeAttribute("aria-busy");
+        }
+    }
+    form.addEventListener("submit", event => { event.preventDefault(); show(); });
+    form.elements.date_from.addEventListener("change", () => { form.elements.date_to.min = form.elements.date_from.value; });
+    form.querySelectorAll("[data-date-preset]").forEach(button => button.addEventListener("click", () => {
+        const range = Alfred.dateRangePreset(button.dataset.datePreset);
+        form.elements.date_from.value = range.date_from;
+        form.elements.date_to.value = range.date_to;
+        show();
+    }));
+    const start = Alfred.dateRangePreset("month");
+    form.elements.date_from.value = start.date_from;
+    form.elements.date_to.value = start.date_to;
+    show();
+    Alfred.enableLiveRefresh("date-totals-live", () => show(true), { rootId: "dateTotals" });  // a background import updates them quietly
+});

@@ -137,9 +137,12 @@ class LoanSerializer(serializers.ModelSerializer):
             "prepayment_restrictions",
             "lock_in_months",
             "terms_source",
+            "transferred_balance",
+            "top_up_amount",
             "created_at",
         )
-        read_only_fields = ("user", "created_at", "verification_status", "verification_source", "verified_at", "terms_source")
+        read_only_fields = ("user", "created_at", "verification_status", "verification_source", "verified_at", "terms_source",
+                            "transferred_balance", "top_up_amount")
 
     TERM_FIELDS = ("apr", "rate_type", "processing_fee", "insurance_charges", "prepayment_restrictions", "lock_in_months")
 
@@ -235,7 +238,11 @@ class LoanSerializer(serializers.ModelSerializer):
             if not self.instance.closure_documents.filter(verification_status="verified").exists() and not attrs.get("consolidated_into"):
                 raise serializers.ValidationError("A verified foreclosure or closure document is required before manually closing a loan.")
 
-        if loan_type == "home" and home_purchase_price > 0:
+        moved = getattr(self.instance, "transferred_balance", None) is not None
+        if moved and loan_money(principal) < self.instance.transferred_balance + self.instance.top_up_amount:
+            raise serializers.ValidationError("The principal cannot be less than the balance moved from your old loan plus the top-up.")
+        # A moved loan can be larger or smaller than the home's price, and says nothing about the down payment.
+        if loan_type == "home" and home_purchase_price > 0 and not moved:
             if home_purchase_price < loan_money(principal):
                 raise serializers.ValidationError(
                     "Property purchase price cannot be lower than the financed home-loan amount. Clear the price field if the loan also covered non-property costs."
@@ -255,7 +262,8 @@ class LoanSerializer(serializers.ModelSerializer):
 
     def to_representation(self, instance):
         data = super().to_representation(instance)
-        for field in ("principal", "emi", "remaining_balance", "home_purchase_price", "home_down_payment", "home_other_upfront_payments"):
+        for field in ("principal", "emi", "remaining_balance", "home_purchase_price", "home_down_payment", "home_other_upfront_payments",
+                      "transferred_balance", "top_up_amount"):
             if data[field] is not None:
                 data[field] = loan_money_float(data[field])
         data["home_down_payment"] = instance.resolved_home_down_payment

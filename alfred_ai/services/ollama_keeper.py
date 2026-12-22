@@ -49,12 +49,28 @@ def _training_status():
 
 
 def _busy(last, states=("training", "scoring")):
-    """The status file says a run is in progress, and is recent enough to be true."""
+    """The status file says a run is in progress, and its process is still alive. A status with no process ID (written by
+    an older trainer) is believed for TRAINING_STALE."""
+    from alfred_native import parent_is_running
     try:
         at = datetime.fromisoformat(last["at"]).timestamp()
     except (KeyError, TypeError, ValueError):
         return False
-    return last.get("state") in states and time.time() - at < TRAINING_STALE
+    alive = not isinstance(last.get("pid"), int) or parent_is_running(last["pid"])
+    return last.get("state") in states and time.time() - at < TRAINING_STALE and alive
+
+
+def training_outcome():
+    """("running" | "ready" | "failed" | None, when a finished run ended) for Home. A run whose process is gone failed."""
+    last = _training_status()
+    if _busy(last):
+        return "running", None
+    if last.get("state") != "ready":
+        return ("failed" if last.get("state") else None), None
+    try:
+        return "ready", datetime.fromisoformat(last["at"]).timestamp()
+    except (KeyError, TypeError, ValueError):
+        return "ready", None
 
 
 def brain_training_running():

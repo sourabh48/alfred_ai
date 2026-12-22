@@ -16,6 +16,7 @@ from apps.integrations.tasks import (
 from alfred_ai.services.auto_backup import backup_now  # noqa: F401  register Settings' Back up now
 from apps.ml_engine.continual.tasks import run_global_training_cycle
 from apps.mobility.tasks import research_travel, resume_travel_research, cleanup_travel_request_history
+from apps.ml_engine.tasks import research_run, resume_research_runs  # noqa: F401  register the research worker
 
 logger = logging.getLogger(__name__)
 
@@ -51,11 +52,15 @@ def native_travel_research_recovery():
     return resume_travel_research()
 
 
+@db_periodic_task(crontab(minute="*/2"))
+def native_research_recovery():
+    return resume_research_runs()
+
+
 @db_periodic_task(crontab(hour="2", minute="30"))
 def native_brain_finetune():
     """Owner approval 2026-11-20: fine-tune a small local model overnight from the central brain, on this PC only."""
-    from alfred_ai.services.ollama_keeper import start_brain_finetune
-    return start_brain_finetune()
+    return _run_daily("brain-finetune")
 
 
 @db_periodic_task(crontab(minute="15,45"))
@@ -177,7 +182,14 @@ def _cloud_backup():
     return run()
 
 
+def _brain_finetune():
+    # Starts the trainer in its own process; Home reads how that run ended from the trainer's status file.
+    from alfred_ai.services.ollama_keeper import start_brain_finetune
+    return {"status": start_brain_finetune()}
+
+
 DAILY_JOBS = {
+    "brain-finetune": _brain_finetune,
     "cloud-backup": _cloud_backup,
     "budget-publication-check": _budget_publication_check,
     "intelligence-cleanup": lambda: cleanup_verified_external_intelligence(retention_days=90),
@@ -189,17 +201,29 @@ DAILY_JOBS = {
 }
 MISSED_AFTER = 25 * 3600  # A daily job with no success for this long missed its slot, usually because the PC was off.
 RETRY_AFTER = 3600
+NOT_DONE = {"not_set_up", "monthly_limit", "off", "python_missing", "base_model_missing", "converter_missing", "no_such_user",
+            "too_few_examples"}  # the job ran but did nothing: never a success, and Home says why
 
 
 def _run_daily(name):
-    """Run one daily job at a time and record when it last succeeded."""
+    """Run one daily job at a time and record when it last succeeded, or why it last did not (audit 2026-12-22: a backup
+    that saved nothing was shown as active)."""
     if not cache.add(f"native:daily:{name}:running", 1, timeout=2 * 3600):
         return {"status": "busy"}
     try:
         # timeout=None keeps these across restarts; if the cache evicts one, the job just runs again.
         cache.set(f"native:daily:{name}:attempt", time.time(), timeout=None)
-        result = DAILY_JOBS[name]()
-        cache.set(f"native:daily:{name}:success", time.time(), timeout=None)
+        try:
+            result = DAILY_JOBS[name]()
+        except Exception:
+            cache.set(f"native:daily:{name}:problem", "failed", timeout=None)
+            raise
+        status = result.get("status") if isinstance(result, dict) else None
+        if status in NOT_DONE:
+            cache.set(f"native:daily:{name}:problem", status, timeout=None)
+        elif status != "busy":  # the same work already running elsewhere (Back up now) decides nothing here
+            cache.set(f"native:daily:{name}:success", time.time(), timeout=None)
+            cache.delete(f"native:daily:{name}:problem")
         return result
     finally:
         cache.delete(f"native:daily:{name}:running")

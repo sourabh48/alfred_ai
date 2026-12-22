@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}Research{% endblock %}
+
+{% block content %}
+<section class="alfred-hero cc-enter" aria-labelledby="researchTitle">
+    <h1 class="alfred-hero-title" id="researchTitle">Research</h1>
+    <p class="alfred-hero-copy">ALFRED reads public sources and shows what each one says, how far they agree and what it could not check. Only your question's words leave this PC, never your records. Ride and hospital questions also use a few paid Google lookups on your own key.</p>
+</section>
+
+<section class="surface-card cc-enter mb-4" style="--i:1" aria-labelledby="researchAskTitle">
+    <h2 class="page-section-title" id="researchAskTitle">Ask a research question</h2>
+    <form id="researchForm">
+        <label class="form-label" for="researchQuestion">Public question (no names, amounts or account details)</label>
+        <textarea class="form-control mb-2" id="researchQuestion" rows="2" maxlength="300" required></textarea>
+        <button type="submit" class="btn btn-primary">Start research</button>
+        <p class="small mt-2 mb-0" id="researchStatus" role="status" aria-live="polite"></p>
+    </form>
+</section>
+
+<section class="surface-card cc-enter mb-4" style="--i:2" id="researchReport" aria-labelledby="researchReportTitle" hidden>
+    <h2 class="page-section-title" id="researchReportTitle">Report</h2>
+    <div id="researchBody"></div>
+</section>
+
+<section class="surface-card cc-enter mb-4" style="--i:3" aria-labelledby="researchHistoryTitle">
+    <h2 class="page-section-title" id="researchHistoryTitle">Earlier research</h2>
+    <ul class="list-unstyled mb-0" id="researchHistory"></ul>
+</section>
+{% endblock %}
+
+{% block extra_js %}
+<script src="/static/js/research.js?v=2"></script>
+{% endblock %}

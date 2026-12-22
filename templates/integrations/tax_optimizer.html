@@ -13,7 +13,7 @@
         <div class="surface-card" style="min-width: 280px;">
             <p class="metric-kicker">Recommended Regime</p>
             <div class="metric-value" id="taxRegimeValue">Unknown</div>
-            <p class="metric-caption mb-1">Estimated annual tax: <span id="taxAnnualValue">INR 0</span></p>
+            <p class="metric-caption mb-1">Estimated annual tax: <span id="taxAnnualValue">—</span></p>
             <p class="metric-caption mb-0" id="taxHeroCopy">Adjust income and rent assumptions to recompute.</p>
         </div>
     </div>
@@ -70,9 +70,9 @@
             </form>
         </div>
     </div>
-    <div class="col-xl-8">
+    <div class="col-xl-8 d-flex flex-column">
         <section class="soft-grid four-up" id="taxSummaryCards"></section>
-        <div class="surface-card h-100 mt-4">
+        <div class="surface-card flex-grow-1 mt-4">
             <h2 class="page-section-title">Regime comparison</h2>
             <p class="page-section-copy mb-3">Tax outgo comparison between old and new regime under the current assumptions.</p>
             <div class="chart-box"><canvas id="taxComparisonChart"></canvas></div>

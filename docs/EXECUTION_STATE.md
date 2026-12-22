@@ -1,5 +1,45 @@
 # ALFRED execution state
 
+## Research Intelligence Engine, R1 to R7 — 2026-12-22 (branch `work/research-intel-1222`, master merged; worktree `F:/ALFRED_DEV/research-intel-1222`; pushed to master at `88b5e479`, CI #354 passed)
+
+- Built: evidence statuses, page reader, source adapters, durable budgeted runs (`ResearchRun`, migration
+  `ml_engine/0006_research_run`), quoted claims, workflows, `/research/` page with export, benchmarks and docs.
+  State per component: `docs/research_intelligence/IMPLEMENTATION_STATUS.md`.
+- Also changed outside research: Google Places returns opening hours and website (owner 2026-12-22), shown in trip mode.
+- Ran: full backend suite in four shards (3,890 tests; the ten failures were load or are fixed, rechecked alone), the
+  new Chrome test, 39 existing navigation and travel browser tests, two live public questions. Not run: full browser
+  suite, hosted CI, any live Google call.
+- CI reviewed-source pin moved for the migration.
+- Pushed 2026-12-23 with the owner's OK. Web search: owner chose Tavily's free tier (2026-12-23); built locally, not pushed,
+  not run live: the owner creates the key and saves it in Settings. Next: a live ride run with the owner's Google key, after the app is restarted and migrated.
+
+## Career Ops full parity — 2026-12-22 (CAREER-03/05, CAREER2-001/002; branch `claude/career-ops-parity-1222`; local commits, not pushed)
+
+- Owner: "compare and add whats left until all functionality is 100%". Compared with career-ops `7e3cf45b`; one disposition per
+  upstream tool, mode, provider and plugin in `docs/UPSTREAM_REFERENCE_MATRIX.md` "Career Ops full parity review".
+- Added: posting checks, "Still open?" with changed lines, ATS check, LinkedIn note, negotiation points, all-in pay, prep plan with
+  calendar file and interview panel, story match, weekly digest, pace with bulk discard, LinkedIn alert paste, people you
+  know, funding news, project ideas; 59,668 registry boards on 29 systems, 14 more job systems and a general careers-page reader from
+  a pasted link; 34 job sites in five areas, read side by side. The robots.txt check now follows RFC 9309.
+- Not read: 79 regional providers (listed in the matrix) and every site that refuses automated readers. Workday, Dayforce and Darwinbox
+  are links. RippleHire, TurboHire and Polymer rest on synthetic tests only.
+- Local evidence on `fd130a71` (master `07e0d09c` merged in): 440 backend tests (all Career suites, data sources, release validation,
+  platform hardening, tax policy) and 22 Career Chrome tests OK, no skips. No CI run yet.
+- Push waits for the owner's OK (it changes `docs/`, so the public site too).
+
+## "Hey ALFRED" wake word — 2026-12-22 (ASSIST2-024 / L3-WAKE; branch `work/wake-word-1218` from master `c794d6a8`, worktree `F:/ALFRED_DEV/wake-1218`; local commit, not pushed)
+
+- Settings > Microphone and speakers: a switch (off by default, per browser) and a manager-only download of the pinned
+  sherpa-onnx keyword model. `sherpa-onnx==2.0.4` added to requirements, constraints and the installer (owner approved
+  the package and the model 2026-12-22). `voice.js` now loads once from `base.html` for signed-in pages.
+- Flow: the browser sends sound only while it is louder than the room to `/api/ai/speech/wake/` (in memory); after a
+  wake the question is transcribed by the local Whisper and asked on Ask ALFRED only when the text holds the
+  phrase; the answer is spoken with one follow-up; "stop"/"cancel", "Hey ALFRED, stop" and Mute; pauses for full-screen
+  games; voice never confirms.
+- Measured on synthetic Piper voices only (held-out: 19/20 wakes, 0 questions from 10 min of ordinary speech, 2/20
+  deliberate near-misses asked). Still to do with the owner: a real microphone and voices, the 24-hour false-wake
+  target, and the installed Edge app window. Push waits for the owner's OK (touches `docs/`, so the public site too).
+
 ## Career Ops company gap — 2026-12-18 (branch `claude/upbeat-cray-812c0c`; pushed to master `79e8ade4` with the owner OK, CI run #344 pending)
 
 - Owner: many companies missing from Career. Career Ops `fc4f62aa` employer registry (CC BY 4.0) ported: 12,746 Greenhouse,

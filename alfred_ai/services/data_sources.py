@@ -22,9 +22,14 @@ PUBLIC_PAGE_READS = (
          sent='The link you pasted', safeguard="Only on your request, and only if the site's robots.txt allows it."),
     dict(module='Career', file='apps/career/services/job_sources.py',
          what="A watched company's careers page on Paylocity, JazzHR, SAP SuccessFactors, Avature or PageUp, and the first "
-              'page of a JOIN, ApplicantPro or Cornerstone board, because those job systems have no free list API. The other '
-              'job systems are read through their free public APIs and feeds.',
+              'page of a JOIN, ApplicantPro, Cornerstone or Keka board, because those job systems have no free list API. A careers '
+              'page you paste is read the same way when it is on no system ALFRED knows. The other job systems are read '
+              'through their free public APIs and feeds.',
          sent='Nothing about you', safeguard="Only for companies you watch, and only if the site's robots.txt allows it."),
+    dict(module='Research', file='apps/ml_engine/services/research/pages.py',
+         what='Official pages for your research question (for example Spring Boot or vehicle registration), pages a search '
+              'result links to, and the website of a fuel or food stop to check its hours. These have no free data API.',
+         sent='The page address', safeguard="Only while a research run you started is working, and only if the site's robots.txt allows it."),
     dict(module='Tax', file='apps/integrations/services/verified_intelligence.py',
          what='The official Union Budget website (indiabudget.gov.in), to notice a new Budget year.',
          sent='Nothing about you', safeguard='It has no API; robots.txt is checked first. A notice only: tax rules are not changed from it.'),

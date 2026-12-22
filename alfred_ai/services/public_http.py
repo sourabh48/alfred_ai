@@ -12,7 +12,7 @@ import ssl
 from time import monotonic
 from threading import BoundedSemaphore, Thread
 from queue import Queue, Empty
-from urllib.parse import urlencode, urlsplit, urlunsplit
+from urllib.parse import unquote, urlencode, urlsplit, urlunsplit
 
 import urllib3
 
@@ -96,7 +96,7 @@ Server fetches additionally validate DNS and pin the socket target below.
 
 def request(method, url, *, params=None, headers=None, json_body=None, data=None,
             content_types=("application/json", "application/geo+json", "application/sparql-results+json"),
-            max_bytes=4_000_000, accepted_statuses=(200, 201), deadline=None, max_seconds=None):
+            max_bytes=4_000_000, accepted_statuses=(200, 201), deadline=None, max_seconds=None, redirect_response=False):
     started = monotonic()
     # max_seconds: only background jobs pass a longer limit (AMFI's price history takes minutes); pages keep the default.
     limit = started + (max_seconds or DEFAULT_SECONDS)
@@ -152,7 +152,10 @@ def request(method, url, *, params=None, headers=None, json_body=None, data=None
         if response.status in (401, 403):
             raise PublicHTTPError("authorization_failed", 3600)
         if 300 <= response.status < 400:
-            # No second request, even for same-origin redirects. Never forward a key.
+            # No second request, even for same-origin redirects. Never forward a key. redirect_response: the research page
+            # reader gets the target to check and request itself (research/pages.py); its requests carry no keys.
+            if redirect_response and response.status in (301, 302, 303, 307, 308):
+                return PublicResponse(b"", "", response.status, {"Location": str(response.headers.get("Location", ""))[:2048]})
             raise PublicHTTPError("redirect_blocked")
         if response.status not in accepted_statuses:
             raise PublicHTTPError("api_error")
@@ -195,15 +198,45 @@ def request(method, url, *, params=None, headers=None, json_body=None, data=None
         pool.close()
 
 
+def _robots_rule_covers(rule, path):
+    """One Allow/Disallow path against a URL path: a prefix, where * is any text and a final $ is the end."""
+    ends = rule.endswith("$")
+    first, *rest = (rule[:-1] if ends else rule).split("*")
+    if not path.startswith(first):
+        return False
+    at = len(first)
+    if not rest:
+        return not ends or at == len(path)
+    for part in rest[:-1]:
+        found = path.find(part, at)
+        if found < 0:
+            return False
+        at = found + len(part)
+    return len(path) - len(rest[-1]) >= at and path.endswith(rest[-1]) if ends else path.find(rest[-1], at) >= 0
+
+
 def robots_allows(url, fetch_text, agent):
-    """RFC 9309: a missing robots.txt allows; fetch_text(url) -> (status, text) raises when unreadable."""
-    from urllib.robotparser import RobotFileParser
+    """RFC 9309: a missing robots.txt allows; fetch_text(url) -> (status, text) raises when unreadable.
+    The longest matching rule decides (urllib.robotparser takes the first one and ignores * and $)."""
     status, text = fetch_text(f"https://{urlsplit(url).hostname}/robots.txt")
     if status in (404, 410):
         return True
-    parser = RobotFileParser()
-    parser.parse(text.splitlines())
-    return parser.can_fetch(agent, url)
+    groups, names, naming = {}, [], False
+    for line in text.splitlines():
+        key, _, value = (part.strip() for part in line.split("#", 1)[0].partition(":"))
+        if key.casefold() == "user-agent":
+            names = [*names, value.casefold()] if naming else [value.casefold()]
+            groups.setdefault(value.casefold(), [])
+            naming = True
+        elif key.casefold() in {"allow", "disallow"}:
+            naming = False
+            for name in names if value else ():
+                groups[name].append((len(value), key.casefold() == "allow", unquote(value)))
+    own = [rules for name, rules in groups.items() if name and name != "*" and name in agent.casefold()]
+    parts = urlsplit(url)
+    path = unquote((parts.path or "/") + (f"?{parts.query}" if parts.query else ""))
+    matched = [(size, allow) for rules in (own or [groups.get("*", [])]) for size, allow, rule in rules if _robots_rule_covers(rule, path)]
+    return max(matched)[1] if matched else True  # equal length: allow wins
 
 
 def robots_text(response):

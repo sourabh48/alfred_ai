@@ -108,7 +108,7 @@ class HomePageTests(TestCase):
         BikeDocument.objects.create(user=self.user, bike_name="Synthetic Bike", document_type="puc", expiry_date=today + timedelta(days=10))
         page = self.home()
         html = page.content.decode()
-        order = ["homeGreeting", "homeGlanceTitle", "homeFocusTitle", "homeAttentionTitle", "homeAssistantTitle", "homeRemindersTitle",
+        order = ["homeGreeting", "homeGlanceTitle", "homeFocusTitle", "homeAttentionTitle", "homeRemindersTitle",
                  "homeComingUpTitle", "homeBriefingTitle", "homeMailTitle", "homeGoalsTitle", "homeAutomationsTitle"]
         positions = [html.index(f'id="{name}"') for name in order]
         self.assertEqual(positions, sorted(positions))
@@ -161,12 +161,41 @@ class HomePageTests(TestCase):
         cache.set("native:daily:nightly-training:success", time.time() - 30 * 3600, timeout=None)
         cache.set("native:daily:cloud-backup:running", 1)
         rows = {row["key"]: row["state"] for row in self.home().context["automations"]["rows"]}
-        self.assertEqual(rows, {"task-bots": "active", "nightly-training": "missed", "cloud-backup": "running",
+        self.assertEqual(rows, {"task-bots": "active", "brain-finetune": "never", "nightly-training": "missed", "cloud-backup": "running",
                                 "research-desk": "never", "retrieval-quality": "never"})
         page = self.client.get("/automations/")
         self.assertContains(page, "Not finished on this PC yet")
         self.assertContains(page, 'id="taskBotsList"')
         self.assertContains(page, "Missed")
+
+    def test_a_job_that_failed_or_did_nothing_is_not_shown_as_active(self):
+        import time
+        from django.core.cache import cache
+        self.addCleanup(cache.clear)
+        for problem, state, text in (("not_set_up", "setup", "Not set up"), ("monthly_limit", "waiting", "Waiting"), ("failed", "failed", "Failed")):
+            with self.subTest(problem=problem):
+                cache.set("native:daily:cloud-backup:success", time.time() - 600, timeout=None)  # yesterday's good run stays as the date
+                cache.set("native:daily:cloud-backup:problem", problem, timeout=None)
+                page = self.client.get("/automations/")
+                row = next(row for row in page.context["automations"]["rows"] if row["key"] == "cloud-backup")
+                self.assertEqual(row["state"], state)
+                self.assertContains(page, f'<span class="cc-pill cc-pill-{state}">{text}</span>', html=True)
+
+    def test_nightly_training_row_follows_the_trainers_own_status(self):
+        """Audit 2026-12-22: the row said Active while the training of ALFRED's own model had stopped for days."""
+        import os
+        import time
+        from django.core.cache import cache
+        from alfred_ai.services import ollama_keeper
+        self.addCleanup(cache.clear)
+        cache.set("native:daily:brain-finetune:success", time.time() - 600, timeout=None)
+        now = timezone.now().isoformat()
+        for status, state, finished in (({"state": "ready", "at": now}, "active", True), ({"state": "failed", "at": now}, "failed", False),
+                                        ({"state": "training", "at": now, "pid": os.getpid()}, "running", False),
+                                        ({"state": "training", "at": now, "pid": 2147483647}, "failed", False)):
+            with self.subTest(status=status), patch.object(ollama_keeper, "_training_status", return_value=status):
+                row = next(row for row in self.client.get("/automations/").context["automations"]["rows"] if row["key"] == "brain-finetune")
+                self.assertEqual((row["state"], row["last"] is not None), (state, finished))
 
     def test_mail_card_without_a_mailbox_explains_how_to_connect(self):
         page = self.home()
@@ -236,6 +265,14 @@ class ModulesAndNotificationsTests(TestCase):
         self.assertContains(page, f'datetime="{timezone.localtime(loan.updated_at).isoformat()}"')
         self.assertNotContains(self.client.get("/career/"), "data-freshness")
 
+    def test_budgets_never_say_no_records_when_a_plan_exists_without_a_change_time(self):
+        from apps.budgets.models import Budget
+        self.assertContains(self.client.get("/budgets/"), "No records yet")
+        Budget.objects.create(user=self.user, month="Dec 2026", base_budget=30000, inflation_adjusted=30000)
+        response = self.client.get("/budgets/")
+        self.assertNotContains(response, "No records yet")
+        self.assertNotContains(response, "data-freshness")
+
     def test_notifications_list_attention_and_due_items_with_a_count_and_need_sign_in(self):
         from datetime import timedelta
         from apps.loans.models import Loan
@@ -266,4 +303,235 @@ class ModulesAndNotificationsTests(TestCase):
         life = {row["key"]: row for row in self.client.get("/").context["life"]}
         self.assertEqual((life["travel"]["value"], life["travel"]["note"]), ("Synthetic Coast", f"Starts {start:%d %b}"))
         self.assertEqual(life["investments"]["value"], "None added")
-        self.assertEqual(life["system"]["value"], "0 of 5 jobs on time")  # nothing has run on this PC in a test
+        self.assertEqual(life["system"]["value"], "0 of 6 jobs on time")  # nothing has run on this PC in a test
+
+
+class CommandCentreHudTests(TestCase):
+    def setUp(self):
+        self.user = get_user_model().objects.create_user("synthetic-hud", password="synthetic-pass-123")
+
+    def test_hud_reads_meters_and_own_activity_only_and_needs_sign_in(self):
+        import time
+        from django.core.cache import cache
+        from apps.expenses.models import StatementUpload
+        from alfred_ai.services import hud
+        self.assertEqual(self.client.get("/api/home/hud/").status_code, 302)
+        other = get_user_model().objects.create_user("synthetic-hud-other", password="synthetic-pass-123")
+        StatementUpload.objects.create(user=other, file_name="other.pdf", parser_status="parsed")
+        StatementUpload.objects.create(user=self.user, file_name="own.pdf", parser_status="needs_review")
+        cache.set("native:daily:research-desk:success", time.time() - 120, 600)
+        self.addCleanup(cache.delete, "native:daily:research-desk:success")
+        self.client.force_login(self.user)
+        with patch("alfred_ai.services.hud._engine", return_value=(False, None, [])):
+            data = self.client.get("/api/home/hud/?activity=1").json()
+        self.assertEqual((data["pc"]["engine"], data["pc"]["gpu_gb"]), (False, None))  # engine down: no GPU figure at all
+        self.assertTrue(data["pc"]["disk"] is None or 0 <= data["pc"]["disk"] <= 100)
+        texts = [row["text"] for row in data["activity"]]
+        self.assertEqual(texts, ["Bank statement read, waiting for your check", "Research desk finished"])  # newest first, own files only
+        self.assertNotIn("activity", self.client.get("/api/home/hud/").json())  # the log is read only when asked for
+        self.assertEqual(hud.cpu_percent((100, 300, 100), (150, 400, 150)), 67)  # 150 ticks passed, 50 of them idle
+        self.assertIsNone(hud.cpu_percent((1, 2, 3), (1, 2, 3)))  # no time passed: a dash, not 0%
+
+
+class ChartFigureTests(TestCase):
+    """The figures behind the charts are the server's: shares of the full total and changes between complete months."""
+
+    def buckets(self, **months):
+        from decimal import Decimal
+        return {tuple(map(int, key[1:].split("_"))): {name: Decimal(str(value)) for name in ("income", "expense", "loan", "outflow")}
+                for key, value in months.items()}
+
+    def test_trends_leave_out_the_running_month_and_compare_neighbouring_months_only(self):
+        from datetime import date
+        from apps.expenses.services.financial_intelligence import month_trends
+        trends = month_trends(self.buckets(m2026_10=100, m2026_11=150, m2026_12=5), date(2026, 12, 22))
+        self.assertEqual(trends["labels"], ["Oct 2026", "Nov 2026"])
+        self.assertEqual(trends["expense"], {"values": [100.0, 150.0], "change": {"percent": 50.0, "month": "Nov 2026", "against": "Oct 2026"}})
+        self.assertIsNone(month_trends(self.buckets(m2026_8=100, m2026_11=150), date(2026, 12, 22))["expense"]["change"])  # a gap
+        self.assertIsNone(month_trends(self.buckets(m2026_10=0, m2026_11=150), date(2026, 12, 22))["income"]["change"])  # nothing to compare with
+        self.assertEqual(month_trends({}, date(2026, 12, 22))["income"], {"values": [], "change": None})
+        self.assertEqual(month_trends(self.buckets(m2025_12=200, m2026_1=100), date(2026, 2, 1))["loan"]["change"]["percent"], -50.0)  # across a year
+
+    def test_category_shares_are_of_every_debit_not_only_the_listed_ones(self):
+        from decimal import Decimal
+        from apps.expenses.services.financial_intelligence import _category_shares
+        got = _category_shares([{"amount": 60.0}, {"amount": 20.0}], Decimal("100"))
+        self.assertEqual(got, {"category_total": 100.0, "category_rest": 20.0, "category_shares": [60.0, 20.0], "category_rest_share": 20.0})
+        self.assertEqual(_category_shares([], 0)["category_rest_share"], 0.0)
+
+    def test_gain_percent_is_of_the_amount_invested_and_unknown_without_one(self):
+        from decimal import Decimal
+        from apps.investments.models import Investment
+        from apps.investments.serializers import InvestmentSerializer
+        read = lambda put, worth: InvestmentSerializer(Investment(invested_amount=Decimal(put), current_value=Decimal(worth))).data["gain_loss_percent"]
+        self.assertEqual((read("8000", "6000"), read("0", "500")), (Decimal("-25.0"), None))
+
+
+class HomeBriefTests(TestCase):
+    """Home brief (owner 2026-12-22): reconciled money, honest engine and PC readings, a private activity log."""
+
+    def setUp(self):
+        from django.core.cache import cache
+        cache.clear(); self.addCleanup(cache.clear)
+        self.user = get_user_model().objects.create_user("synthetic-brief", password="synthetic-pass-123", monthly_income=100000, monthly_income_basis="monthly")
+        self.client.force_login(self.user)
+
+    def records(self):
+        from datetime import timedelta
+        from apps.loans.models import Loan
+        today = timezone.localdate()
+        account = BankAccount.objects.create(user=self.user, account_number="SYNBRIEF1", account_type="savings", current_balance="150000.00", currency="INR")
+        BankAccount.objects.create(user=self.user, account_number="SYNBRIEF2", account_type="credit", current_balance="-30000.00", currency="INR")
+        Expense.objects.create(user=self.user, bank_account=account, amount="12000.50", category="Groceries", merchant="Synthetic Secret Shop",
+                               transaction_date=today, direction="debit", currency="INR")
+        Loan.objects.create(user=self.user, loan_type="personal", lender="Synthetic Secret Lender", principal="120000.00", interest_rate=10, emi="10000.00",
+                            tenure_months=12, start_date=today - timedelta(days=50), currency="INR")
+
+    def test_net_worth_is_what_you_own_minus_what_you_owe_row_by_row(self):
+        from decimal import Decimal
+        self.records()
+        page = self.client.get("/")
+        money = page.context["money"]
+        total = lambda rows: sum(Decimal(str(row["amount"])) for row in rows)
+        self.assertTrue(money["adds_up"])
+        self.assertEqual(total(money["assets"]) - total(money["liabilities"]), Decimal(str(money["net_worth"])))
+        self.assertEqual(page.context["net_worth"], money["net_worth"])  # the headline and the breakdown are one figure
+        figures = {item["label"]: item for item in money["figures"]}
+        self.assertEqual((figures["Income a month"]["amount"], figures["EMIs a month"]["amount"], figures["Credit card dues"]["amount"]), (100000.0, 10000.0, 30000.0))
+        self.assertEqual(figures["Money out"]["period"], f"{timezone.localdate():%B %Y}, so far")
+        self.assertIsNone(figures["Investments"]["amount"])  # none recorded: said in words, never a zero
+        self.assertContains(page, "Add your investments")
+        self.assertIsNone(money["chart"])  # one running month is no trend
+        self.assertContains(page, "after two complete months")
+
+    def test_running_loans_left_out_of_what_you_owe_are_named_not_shown_as_nothing_owed(self):
+        """Owner screenshot 2026-12-22: "What you owe" said zero beside two loan EMIs."""
+        from apps.loans.models import Loan
+        today = timezone.localdate()
+        base = dict(user=self.user, loan_type="personal", principal="120000.00", interest_rate=10, emi="10000.00", tenure_months=12, start_date=today, currency="INR")
+        zero = Loan.objects.create(lender="Synthetic zero balance", remaining_balance="0.00", **base)
+        Loan.objects.create(lender="Synthetic unconfirmed", auto_detected=True, verification_status="needs_review", **base)
+        page = self.client.get("/")
+        self.assertEqual(page.context["money"]["uncounted"], 2)
+        owed = page.context["glance"][1]
+        self.assertIsNone(owed["amount"])
+        self.assertIn("2 running loans are not counted yet", owed["missing"])
+        self.assertContains(page, "2 running loans are not counted in what you owe")
+        zero.remaining_balance = "50000.00"; zero.save()
+        page = self.client.get("/")
+        owed = page.context["glance"][1]
+        self.assertEqual((page.context["money"]["uncounted"], float(owed["amount"]), owed["note"]), (1, 50000.0, "1 running loan is not counted yet"))
+        for loan in Loan.objects.all():
+            loan.status, loan.is_active = "closed", False
+            loan.save()
+        self.assertNotContains(self.client.get("/"), "not counted")
+
+    def test_figures_that_do_not_add_up_show_no_total(self):
+        self.records()
+        with patch("alfred_ai.services.home_money.adds_up", return_value=False), self.assertLogs("alfred_ai.services.home_money", "ERROR"):
+            page = self.client.get("/")
+        self.assertIsNone(page.context["net_worth"])
+        self.assertContains(page, "These figures do not add up")
+        self.assertNotContains(page, 'id="homeSheet"')
+        from alfred_ai.services.home_money import adds_up
+        sheet = {"assets": [{"amount": 10.1}, {"amount": 0.2}], "liabilities": [{"amount": 0.3}], "total_assets": 10.3, "total_liabilities": 0.3, "net_worth": 10.0}
+        self.assertTrue(adds_up(sheet))
+        for wrong in ({"net_worth": 10.01}, {"total_assets": 11.3, "net_worth": 11.0}, {"liabilities": []}):
+            self.assertFalse(adds_up({**sheet, **wrong}), wrong)
+
+    def test_a_failing_finance_service_shows_no_figures_and_home_still_opens(self):
+        self.records()
+        with patch("apps.expenses.services.financial_intelligence.build_financial_intelligence", side_effect=RuntimeError("synthetic")), \
+                self.assertLogs("alfred_ai.services.home_money", "ERROR"):
+            page = self.client.get("/")
+        self.assertContains(page, "could not be read just now, so none are shown")
+        self.assertNotContains(page, 'class="home-figures"')
+
+    def test_old_records_are_called_old(self):
+        from datetime import timedelta
+        account = BankAccount.objects.create(user=self.user, account_number="SYNBRIEF3", account_type="savings", current_balance="5000.00", currency="INR")
+        for back in (100, 135, 170):
+            Expense.objects.create(user=self.user, bank_account=account, amount="1000.00", category="Rent", direction="debit", currency="INR",
+                                   transaction_date=timezone.localdate() - timedelta(days=back))
+        page = self.client.get("/")
+        self.assertTrue(page.context["money"]["old"])
+        self.assertContains(page, f"Your newest transactions are from {page.context['money']['month']}")
+        self.assertNotIn("so far", {item["label"]: item for item in page.context["money"]["figures"]}["Money out"]["period"])
+        self.assertGreater(len(page.context["money"]["chart"]["labels"]), 1)
+
+    def test_notes_carry_their_reason_and_only_speak_of_known_figures(self):
+        from alfred_ai.services.home_money import noticed
+        base = {"metric_states": {key: {"status": "observed"} for key in ("liquid_runway_months", "liquid_cash", "loan_dti")}, "liquid_runway_months": 2.0,
+                "liquid_cash": 20000.0, "essential_monthly_outflow": 10000.0, "loan_dti": 45.0, "recurring_emi_burden": 45000.0, "monthly_income": 100000.0}
+        charts = {"trends": {"outflow": {"values": [100.0, 150.0], "change": {"percent": 50.0, "month": "Nov 2026", "against": "Oct 2026"}}},
+                  "category_labels": ["Rent"], "category_shares": [60.0], "category_values": [60.0], "category_total": 100.0}
+        found = noticed({"baseline": base, "charts": charts, "summary": {"history_review_required": 500}})
+        self.assertEqual(len(found), 5)
+        self.assertTrue(all(item["why"] and item["url"] and "₹" in item["why"] for item in found))
+        self.assertIn("50% higher in Nov 2026 than in Oct 2026", found[2]["text"])
+        base["metric_states"] = {}
+        self.assertEqual(noticed({"baseline": base, "charts": {"category_labels": []}, "summary": {}}), [])
+
+    def test_a_dead_engine_and_unread_meters_are_unknown_never_zero_or_working(self):
+        with patch("apps.ml_engine.services.hybrid_intelligence.OllamaReasoner._request", side_effect=OSError("synthetic")), \
+                patch("alfred_ai.services.gpu_meter.read", return_value={"use": None, "used_gb": None, "total_gb": None}):
+            data = self.client.get("/api/home/hud/").json()
+        self.assertEqual({key: data["pc"][key] for key in ("engine", "gpu_gb", "loaded", "gpu", "vram_used_gb")},
+                         {"engine": False, "gpu_gb": None, "loaded": [], "gpu": None, "vram_used_gb": None})
+        self.assertNotIn("activity", data); self.assertNotIn("chats", data)  # read only when asked for
+        with patch("apps.ml_engine.services.hybrid_intelligence.OllamaReasoner._request", return_value={"models": [{"name": "synthetic:4b", "size_vram": 3 * 2**30}]}):
+            pc = self.client.get("/api/home/hud/").json()["pc"]
+        self.assertEqual((pc["engine"], pc["gpu_gb"], pc["loaded"]), (True, 3.0, ["synthetic:4b"]))
+
+    def test_graphics_use_is_the_busiest_engine_of_a_card(self):
+        from alfred_ai.services import gpu_meter
+        name = "pid_{}_luid_0x00000000_0x00010e5e_phys_0_eng_{}_engtype_3D"
+        self.assertEqual(gpu_meter.busiest([(name.format(1, 0), 30.0), (name.format(2, 0), 25.0), (name.format(1, 3), 40.0)]), ("luid_0x00000000_0x00010e5e_phys_0", 55))
+        self.assertEqual(gpu_meter.busiest([]), (None, None))
+        with patch.object(gpu_meter.sys, "platform", "linux"):
+            self.assertEqual(gpu_meter.read(), {"use": None, "used_gb": None, "total_gb": None})
+
+    def test_answer_speed_is_the_middle_of_real_calls_or_unknown(self):
+        from django.conf import settings
+        from alfred_ai.services import hud
+        from apps.ml_engine.services import ai_speed
+        with patch.object(ai_speed, "calls", return_value=[]):
+            empty = hud.ai_health()
+        self.assertEqual((empty["first_answer_s"], empty["words_speed"], empty["jobs_never"]), (None, None, empty["jobs"]))
+        rows = [{"model": settings.ALFRED_MEMORY_OLLAMA_MODEL, "first_token_ms": ms} for ms in (500, 1500, 9000)] + [{"model": "another:1b", "first_token_ms": 1}]
+        with patch.object(ai_speed, "calls", return_value=rows), patch.object(ai_speed, "speed", return_value=20.0):
+            self.assertEqual((hud.ai_health()["first_answer_s"], hud.ai_health()["words_speed"]), (1.5, 20.0))
+
+    def test_activity_names_no_amount_shop_or_lender_and_is_the_owners_own(self):
+        import json
+        from apps.reports.services import operational_logging_service
+        self.records()
+        operational_logging_service.log(user=self.user, module="travel", event_type="synthetic", severity="error", message="Synthetic Secret Failure")
+        rows = self.client.get("/api/home/hud/?activity=1").json()["activity"]
+        self.assertEqual({row["text"] for row in rows}, {"1 transaction added", "Loan added", "Something failed in travel"})
+        self.assertNotRegex(json.dumps(rows, ensure_ascii=False), r"Secret|₹|12000|10000")
+        self.client.force_login(get_user_model().objects.create_user("synthetic-brief-2", password="synthetic-pass-123"))
+        self.assertEqual(self.client.get("/api/home/hud/?activity=1").json()["activity"], [])
+
+    def test_a_missed_background_job_is_a_system_warning(self):
+        import time
+        from django.core.cache import cache
+        from alfred_ai.views import AUTOMATIONS
+        cache.set(f"native:daily:{AUTOMATIONS[0][0]}:success", time.time() - 30 * 86400, 3600)
+        warning = [item for item in self.client.get("/").context["attention"] if item.get("area") == "System"]
+        self.assertEqual([item["text"] for item in warning], ["1 background job missed the last run, usually because the PC was off."])
+
+    def test_a_failed_job_is_named_and_training_that_only_started_is_not_called_finished(self):
+        import os
+        import time
+        from django.core.cache import cache
+        from alfred_ai.services import hud, ollama_keeper
+        cache.set("native:daily:cloud-backup:problem", "failed", 3600)
+        cache.set("native:daily:brain-finetune:success", time.time(), 3600)  # the daily job has started the trainer, no more than that
+        with patch.object(ollama_keeper, "_training_status", return_value={"state": "training", "at": timezone.now().isoformat(), "pid": os.getpid()}):
+            warning = [item["text"] for item in self.client.get("/").context["attention"] if item.get("area") == "System"]
+            texts = [row["text"] for row in hud.activity(self.user)]
+            self.assertEqual(hud.ai_health()["jobs_failed"], 1)
+        self.assertEqual(warning, ["1 background job failed on the last run."])
+        self.assertIn("Nightly training is running now", texts)
+        self.assertNotIn("Nightly training finished", texts)

@@ -717,6 +717,30 @@ def _json_money(value):
         float(value) if hasattr(value, "quantize") else value)
 
 
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def move_loan_to_another_lender(request, pk):
+    """The owner confirms that a loan was closed by a new lender, with an optional top-up."""
+    from .services.balance_transfer import move_loan, top_up_marked_as_income
+
+    try:
+        moved_on = date.fromisoformat(str(request.data.get("moved_on") or ""))
+        new_id = int(request.data.get("new_loan_id") or 0)
+    except (TypeError, ValueError):
+        return Response({"detail": "Choose the new loan and the date the old one was closed."}, status=status.HTTP_400_BAD_REQUEST)
+    try:
+        loan = move_loan(request.user, pk, new_id=new_id, paid_to_old=request.data.get("paid_to_old"), moved_on=moved_on,
+                         other_costs=request.data.get("other_costs") or 0, home_purchase_price=request.data.get("home_purchase_price") or 0)
+    except ValueError as exc:
+        return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+    message = "Loan moved. The old loan is closed and no longer counts in your EMIs or what you owe."
+    credits = top_up_marked_as_income(loan)
+    if credits:
+        dates = ", ".join(f"{row.transaction_date:%d %b %Y}" for row in credits)
+        message += f" A credit on {dates} looks like your top-up but is filed as income. Change its category under Spending."
+    return Response({"message": message, "loan": LoanSerializer(loan, context={"request": request}).data})
+
+
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
 def loan_prepayment(request, pk):

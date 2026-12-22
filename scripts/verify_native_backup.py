@@ -74,6 +74,8 @@ def child(args):
         command('stop'); wait_for(locks_free)
         if connections is not None:
             connections.close_all()
+            from django.core.cache import caches
+            caches.close_all()  # Windows cannot rename the runtime while this process has its cache files open.
     stage('startup')
     try:
         command('start')
@@ -120,6 +122,8 @@ def child(args):
         assert vault.resolve().is_relative_to(data)
         vault_key = (vault/'journal.key').read_bytes()
         assert vault_key.startswith(b'M15DPAPI1\0')
+        opened_key = recovery.portable_key(vault/'journal.key')
+        assert opened_key
         key = folder/'synthetic-backup.key'
         key.write_bytes(b'M15DPAPI1\0'+protect_key(Fernet.generate_key()))
         backup = folder/'encrypted-backup'
@@ -196,9 +200,9 @@ r.restore(*map(Path,sys.argv[1:4]))
         for name,snapshot in metadata['database_snapshots'].items():
             assert recovery.database_snapshot(destination/name)==snapshot
         for row in metadata['files']:
-            assert recovery.release.sha256(destination/row['backup_path'])==row['sha256']
+            assert recovery.archived_sha256(destination/row['backup_path'])==row['sha256']
             assert verify_private(destination/row['backup_path'])
-        assert (destination/vault.relative_to(data)/'journal.key').read_bytes()==vault_key
+        assert recovery.portable_key(destination/vault.relative_to(data)/'journal.key')==opened_key
         mark('restored_databases_keys_originals_and_permissions',dict(databases=len(metadata['database_snapshots']),files=len(metadata['files'])))
         from scripts.release_promotion import canonical_snapshot
         canonical = canonical_snapshot(data/'db.sqlite3')
@@ -247,10 +251,10 @@ r.restore(*map(Path,sys.argv[1:4]))
                 assert db.execute('PRAGMA foreign_key_check').fetchall()==[]
         with closing(sqlite3.connect(vault/'verified.sqlite3')) as db:
             assert db.execute('SELECT COUNT(*) FROM document_corpus').fetchone()[0]==1
-        assert (vault/'journal.key').read_bytes()==vault_key
+        assert recovery.portable_key(vault/'journal.key')==opened_key
         assert canonical_snapshot(data/'db.sqlite3')==canonical
         for log in folder.rglob('*.log'):
-            assert canary not in log.read_bytes() and vault_key not in log.read_bytes()
+            assert canary not in log.read_bytes() and vault_key not in log.read_bytes() and opened_key[-32:] not in log.read_bytes()
         assert recovery.release.sha256(backup/'recovery.zip')==archive_hash
         mark('privacy_and_no_duplicate_records')
         report['journey_passed']=True

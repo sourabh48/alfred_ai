@@ -51,7 +51,7 @@ BASELINE_FORMULAS = {
     "rent_burden": "User-reported monthly rent or housing obligation.",
     "fixed_obligations": "rent_burden + recurring_emi_burden",
     "disposable_cash_flow": "monthly_income - fixed_obligations",
-    "observed_average_monthly_variable_spend": "Average living spend across the latest three recorded months, excluding housing already reserved in fixed obligations.",
+    "observed_average_monthly_variable_spend": "Average living spend across the latest three completed months with records (the running month only when there is no completed one), excluding housing already reserved in fixed obligations.",
     "savings_capacity": "monthly_income - fixed_obligations - observed_average_monthly_variable_spend",
     "liquid_cash": "Positive active non-credit bank balances.",
     "essential_monthly_outflow": "fixed_obligations + observed_average_monthly_variable_spend",
@@ -258,6 +258,8 @@ def _build_financial_intelligence_uncached(user) -> dict:
                 "monthly_review_required_values": [round(bucket["review_required"], 2) for _, bucket in sorted(monthly_buckets.items())],
                 "category_labels": [item["label"] for item in category_distribution],
                 "category_values": [item["amount"] for item in category_distribution],
+                **_category_shares(category_distribution, debit_total),
+                "trends": month_trends(monthly_buckets, today),
                 "debt_labels": debt_trend["labels"],
                 "debt_values": debt_trend["values"],
             },
@@ -626,7 +628,11 @@ def _build_canonical_financial_baseline_uncached(
     income_as_of = income_as_of or reference_date or today
     resolved_reference_date = reference_date or max([item.transaction_date for item in expenses], default=today)
     monthly_buckets = monthly_buckets or _build_monthly_buckets(expenses)
-    recent_month_keys = sorted(monthly_buckets.keys())[-3:]
+    # Averages use completed months: the month still running would count a few days as a whole month (audit 2026-12-22).
+    # With no completed month yet, the running month is all there is.
+    as_of = reference_date or today
+    completed_month_keys = [key for key in sorted(monthly_buckets.keys()) if key < (as_of.year, as_of.month)]
+    recent_month_keys = completed_month_keys[-3:] or sorted(monthly_buckets.keys())[-3:]
     recent_buckets = [monthly_buckets[key] for key in recent_month_keys]
     current_key = (resolved_reference_date.year, resolved_reference_date.month)
     current_bucket = monthly_buckets.get(current_key, _empty_month_bucket())
@@ -972,6 +978,30 @@ def _build_category_distribution(expenses: list[Expense]) -> list[dict]:
     ]
 
 
+def _category_shares(distribution: list[dict], total) -> dict:
+    """Each listed category's share of all debits, and what the categories past the listed ones add up to."""
+    total = _decimal_amount(total)
+    rest = total - sum((_decimal_amount(item["amount"]) for item in distribution), Decimal("0"))
+    share = lambda amount: _percent_float(_decimal_amount(amount) * 100 / total) if total else 0.0
+    return {"category_total": _money_float(total), "category_rest": _money_float(max(rest, Decimal("0"))),
+            "category_shares": [share(item["amount"]) for item in distribution], "category_rest_share": share(max(rest, Decimal("0")))}
+
+
+def month_trends(monthly_buckets: dict[tuple[int, int], dict], today: date, months: int = 12) -> dict:
+    """The last complete months for small trend lines. The running month is left out, so a half-finished month never
+    reads as a fall, and a change is given only between two neighbouring months that both have records."""
+    done = [(key, bucket) for key, bucket in sorted(monthly_buckets.items()) if key < (today.year, today.month)][-months:]
+    trends = {"labels": [f"{_month_name(*key)} {key[0]}" for key, _ in done]}
+    pair = done[-2:] if len(done) > 1 and _shift_month(date(*done[-1][0], 1), -1).timetuple()[:2] == done[-2][0] else None
+    for name in ("income", "expense", "loan", "outflow"):
+        change = None
+        if pair and pair[0][1][name] > 0:
+            before, after = _decimal_amount(pair[0][1][name]), _decimal_amount(pair[1][1][name])
+            change = {"percent": _percent_float((after - before) * 100 / before), "month": trends["labels"][-1], "against": trends["labels"][-2]}
+        trends[name] = {"values": [_money_float(bucket[name]) for _, bucket in done], "change": change}
+    return trends
+
+
 def _build_recurring_commitments(expenses: list[Expense]) -> list[dict]:
     grouped: dict[tuple[str, str], dict] = defaultdict(
         lambda: {"count": 0, "total": Decimal("0"), "months": set(), "category": "other", "merchant": "Unspecified"}
@@ -1237,6 +1267,8 @@ def _serialize_loans(loans: list[Loan], today: date) -> list[dict]:
                 "prepayment_restrictions": loan.prepayment_restrictions,
                 "lock_in_months": loan.lock_in_months,
                 "terms_source": loan.terms_source,
+                "transferred_balance": _money_float(loan.transferred_balance) if loan.transferred_balance is not None else None,
+                "top_up_amount": _money_float(loan.top_up_amount) if loan.top_up_amount is not None else None,
                 "is_active": loan.is_active and estimated_balance > 0,
                 "counts_toward_liabilities": _loan_counts_toward_liabilities(loan, estimated_balance),
                 "counts_toward_recurring_emi": _loan_counts_toward_recurring_emi(loan, estimated_balance),
@@ -1553,7 +1585,9 @@ def _build_home_ownership_positions(*, loans: list[Loan], payment_rows: list[dic
             continue
         current_loan_balance = _decimal_amount(_loan_reporting_balance(loan, today=today))
         estimated_principal_repaid = round(max(financed_asset_value - current_loan_balance, 0), 2)
-        equity_built = round(max(upfront_cash_invested + estimated_principal_repaid, 0), 2)
+        # A moved loan may hold a top-up and hides what the old loan repaid, so what is owned is the cost minus what is still owed.
+        equity_built = round(max(property_acquisition_cost - current_loan_balance if loan.transferred_balance is not None
+                                 else upfront_cash_invested + estimated_principal_repaid, 0), 2)
         recorded = payment_totals_by_loan.get(loan.id, {})
         principal_paid_recorded = recorded.get("principal_paid", Decimal("0"))
         interest_and_cost_paid_recorded = recorded.get("interest_and_cost_paid", Decimal("0"))

@@ -8,6 +8,9 @@ from decimal import Decimal
 
 from django.utils import timezone
 
+from apps.expenses.services.financial_intelligence import resolve_canonical_financial_baseline
+from apps.loans.services.prepayment import SAFE_RUNWAY_MONTHS, liquidity_after
+
 from ..models import Investment
 from .fund_prices import nav_is_fresh
 from .portfolio_intelligence import WATCHLIST_HISTORY_DAYS, WATCHLIST_MIN_OBSERVATIONS, portfolio_intelligence_service
@@ -15,7 +18,9 @@ from .portfolio_intelligence import WATCHLIST_HISTORY_DAYS, WATCHLIST_MIN_OBSERV
 PICKS = 3
 SELL_DROP_PCT = Decimal("15")    # this far below its recent high: think about selling or switching
 REVIEW_DROP_PCT = Decimal("8")   # this far below: keep an eye on it
-NOTE = ("A guide built from official AMFI prices, not financial advice. Past prices do not promise future returns. "
+MAX_LOAN_DTI = 40  # EMIs above this share of income: the same line the loan scenarios and budget advice draw
+NOTE = ("A guide built from official AMFI prices, not financial advice. Past prices do not promise future returns, and "
+        "ALFRED has not tested these picks or the Hold, Review and Sell rules against past results. "
         "ALFRED never buys or sells for you.")
 
 
@@ -73,8 +78,26 @@ def dated_navs(rows, today):
     return [by_day[day] for day in days], days[-1], ""
 
 
+def _not_ready(user):
+    """(why new money should not go into funds yet, what could not be checked), from the owner's canonical figures."""
+    baseline = resolve_canonical_financial_baseline(user)
+    known = lambda name: (baseline["metric_states"].get(name) or {}).get("status") not in (None, "unavailable")
+    cash = liquidity_after(baseline, Decimal("0")) if known("liquid_cash") else {"status": "unknown"}
+    if known("loan_dti") and baseline["loan_dti"] > MAX_LOAN_DTI:
+        return (f"Bring your loans down first: EMIs take {baseline['loan_dti']:.0f}% of your income, over the {MAX_LOAN_DTI}% limit "
+                "ALFRED uses. New fund picks wait until then."), ""
+    if cash["status"] == "thin":
+        return (f"Build your emergency fund first: your bank balances cover {cash['runway_months_after']} months of essential spending, "
+                f"under the {SAFE_RUNWAY_MONTHS}-month target. New fund picks wait until then."), ""
+    missing = [label for label, ok in (("emergency savings", cash["status"] != "unknown"), ("EMIs against income", known("loan_dti"))) if not ok]
+    return "", f" ALFRED could not check your {' or '.join(missing)}: add your bank balance, spending and income." if missing else ""
+
+
 def beginner_guide(user, watchlist):
-    picks = [_pick(item) for item in (watchlist.get("items") or [])[:PICKS]] if watchlist.get("available") else []
+    picks, wait, unchecked = [], "", ""
+    if watchlist.get("available"):
+        wait, unchecked = _not_ready(user)
+        picks = [] if wait else [_pick(item) for item in (watchlist.get("items") or [])[:PICKS]]
     owned = list(Investment.objects.filter(user=user, currency="INR").exclude(amfi_scheme_code="").only("id", "asset_name", "amfi_scheme_code"))
     holdings = []
     if owned:
@@ -97,5 +120,5 @@ def beginner_guide(user, watchlist):
                 action, text = "unknown", f"ALFRED cannot judge this fund now: {reason or 'its prices are incomplete'}. No signal is given."
             holdings.append({"id": item.id, "name": item.asset_name, "action": action, "text": text,
                              "as_of": as_of.isoformat() if as_of else None})
-    return {"picks": picks, "holdings": holdings, "note": NOTE,
-            "picks_reason": "" if watchlist.get("available") else watchlist.get("summary") or ""}
+    return {"picks": picks, "holdings": holdings, "note": NOTE + (unchecked if picks else ""),
+            "picks_reason": wait if watchlist.get("available") else watchlist.get("summary") or ""}

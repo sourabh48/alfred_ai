@@ -16,6 +16,8 @@ window.AlfredVoice = (() => {
     // Browser noise suppression leaves a room near 0.005 RMS; quiet speech is above 0.015.
     const SPEECH_RMS = 0.015, CHUNK = 4096, PAUSE_CHUNKS = 5, NOTHING_HEARD_MS = 8000, MAX_MS = 30000, PIECE = 580;  // 5 chunks ≈ 1.3 s at 16 kHz
     let state = null, player = null, recording = null;
+    // The ALFRED core (alfred_core.js) follows this: idle, listening, thinking or speaking, with a loudness number only.
+    const announce = (name, level) => document.dispatchEvent(new CustomEvent("alfred:voice-state", {detail: {state: name, level}}));
 
     function status() {
         state = state || Alfred.fetchJSON("/api/ai/speech/status/").catch(() => ({listen: false, speak: false}));
@@ -42,7 +44,7 @@ window.AlfredVoice = (() => {
     }
 
     function stopSpeaking() {
-        if (player) { player.close().catch(() => {}); player = null; }
+        if (player) { player.close().catch(() => {}); player = null; announce("idle"); }
     }
 
     // Resolves when everything was read, or early when stopped. The next piece is made while the current one plays.
@@ -53,6 +55,15 @@ window.AlfredVoice = (() => {
         // Web Audio plays the WAV without a blob: URL, which the page's Content Security Policy blocks.
         const context = player = new AudioContext();
         await AlfredVoiceDevices.useSpeaker(context);
+        // ALFRED's own voice goes through an analyser so the core can pulse with it; read ~15 times a second, not every frame.
+        const analyser = context.createAnalyser(), wave = new Float32Array(512);
+        analyser.fftSize = 512; analyser.connect(context.destination);
+        announce("speaking", 0);
+        const meter = setInterval(() => {
+            if (player !== context) { clearInterval(meter); return; }
+            analyser.getFloatTimeDomainData(wave);
+            announce("speaking", Math.sqrt(wave.reduce((sum, value) => sum + value * value, 0) / wave.length));
+        }, 66);
         let next = audio(parts[0]);
         for (let index = 0; index < parts.length; index++) {
             const data = await next;
@@ -60,7 +71,7 @@ window.AlfredVoice = (() => {
             if (player !== context) return;
             const sound = context.createBufferSource();
             sound.buffer = await context.decodeAudioData(data);
-            sound.connect(context.destination);
+            sound.connect(analyser);
             await new Promise(resolve => { sound.onended = resolve; sound.start(); });
             if (player !== context) return;
         }
@@ -103,26 +114,42 @@ window.AlfredVoice = (() => {
             chunks.push(samples);
             const level = Math.sqrt(samples.reduce((sum, value) => sum + value * value, 0) / samples.length);
             if (level > SPEECH_RMS) { heard = true; quiet = 0; } else if (heard && ++quiet >= PAUSE_CHUNKS) finish("pause");
+            document.dispatchEvent(new CustomEvent("alfred:voice-level", {detail: {level}}));  // drives .voice-wave; only a loudness number
         };
         source.connect(processor); processor.connect(context.destination); await context.resume();
         const current = recording = {finish};
         signal?.addEventListener("abort", () => finish("cancelled"), {once: true});
         const limits = [setTimeout(() => finish("limit"), MAX_MS), setTimeout(() => { if (!heard) finish("silence"); }, NOTHING_HEARD_MS)];
-        onStage("listening");
+        onStage("listening"); announce("listening", 0);
         const reason = await done;
+        document.dispatchEvent(new CustomEvent("alfred:voice-level", {detail: {level: 0, done: true}}));
         limits.forEach(clearTimeout);
         if (recording === current) recording = null;
         stream.getTracks().forEach(track => track.stop());
         const rate = context.sampleRate; await context.close();
-        if (reason === "silence" || reason === "cancelled") return "";
-        onStage("transcribing");
-        const result = await Alfred.fetchJSON("/api/ai/speech/transcribe/", {method: "POST", headers: {"Content-Type": "audio/wav"}, body: wav16k(chunks, rate)});
-        return (result.text || "").trim();
+        if (reason === "silence" || reason === "cancelled") { announce("idle"); return ""; }
+        onStage("transcribing"); announce("thinking");
+        try {
+            const result = await Alfred.fetchJSON("/api/ai/speech/transcribe/", {method: "POST", headers: {"Content-Type": "audio/wav"}, body: wav16k(chunks, rate)});
+            return (result.text || "").trim();
+        } finally { announce("idle"); }
     }
 
     return {
-        status, speak, stopSpeaking, listen,
+        status, speak, stopSpeaking, listen, wav16k,
         get listening() { return Boolean(recording); },
+        get speaking() { return Boolean(player); },
         stop() { if (recording) recording.finish("stopped"); },
     };
 })();
+
+// Live waveform beside a Speak button: each .voice-wave shows the last few loudness readings while the microphone is on.
+document.addEventListener("alfred:voice-level", event => {
+    document.querySelectorAll(".voice-wave").forEach(wave => {
+        const bars = [...wave.children];
+        wave.hidden = Boolean(event.detail.done);
+        if (event.detail.done) { bars.forEach(bar => bar.style.setProperty("--level", "0.15")); return; }
+        bars.slice(0, -1).forEach((bar, index) => bar.style.setProperty("--level", bars[index + 1].style.getPropertyValue("--level") || "0.15"));
+        bars.at(-1).style.setProperty("--level", String(Math.max(0.15, Math.min(1, Math.sqrt(event.detail.level) * 3))));
+    });
+});

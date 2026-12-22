@@ -1,9 +1,9 @@
 <ul class="cc-auto">
     {% for row in rows %}
     <li>
-        <span class="cc-auto-icon" aria-hidden="true"><i class="fa-solid {% if row.key == 'task-bots' %}fa-list-check{% elif row.key == 'nightly-training' %}fa-brain{% elif row.key == 'cloud-backup' %}fa-cloud-arrow-up{% elif row.key == 'research-desk' %}fa-magnifying-glass-chart{% else %}fa-gauge-high{% endif %}"></i></span>
+        <span class="cc-auto-icon" aria-hidden="true"><i class="fa-solid {% if row.key == 'task-bots' %}fa-list-check{% elif row.key == 'brain-finetune' %}fa-brain{% elif row.key == 'nightly-training' %}fa-chart-line{% elif row.key == 'cloud-backup' %}fa-cloud-arrow-up{% elif row.key == 'research-desk' %}fa-magnifying-glass-chart{% else %}fa-gauge-high{% endif %}"></i></span>
         <span class="cc-auto-text"><strong>{{ row.label }}</strong><small>{% if row.last %}Last finished {{ row.last|date:"j M, H:i" }}{% else %}Not finished on this PC yet{% endif %}{% if detail %} · {{ row.text }}{% endif %}</small></span>
-        <span class="cc-pill cc-pill-{{ row.state }}">{% if row.state == "active" %}Active{% elif row.state == "running" %}Running{% elif row.state == "missed" %}Missed{% else %}Not run yet{% endif %}</span>
+        <span class="cc-pill cc-pill-{{ row.state }}">{% if row.state == "active" %}Active{% elif row.state == "running" %}Running{% elif row.state == "missed" %}Missed{% elif row.state == "failed" %}Failed{% elif row.state == "waiting" %}Waiting{% elif row.state == "setup" %}Not set up{% else %}Not run yet{% endif %}</span>
     </li>
     {% endfor %}
 </ul>

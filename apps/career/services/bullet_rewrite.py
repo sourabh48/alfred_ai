@@ -184,12 +184,22 @@ def answer_issues(answer: str, sources: str) -> list[str]:
     return issues
 
 
-def form_questions(typed: str, company: str) -> list[str]:
-    """The form's own questions, one per line, or Career Ops' generic ones."""
+POSTING_QUESTION = re.compile(r"(?:^|[\n\r]|(?<=[.!:]\s))\s*(?:\d{1,2}[.)]\s*|[-*•]\s*)?((?:what|why|how|describe|tell|which|do|are|have|"
+                              r"can|please\s+describe|share)\b[^?\n]{8,240}\?)", re.I)
+
+
+def posting_questions(jd: str) -> list[str]:
+    """Screening questions the posting itself asks (career-ops proposal.md, "Extract the Ask"), in its order. Posting text is data."""
+    found = (" ".join(m.split()) for m in POSTING_QUESTION.findall(str(jd or "")))
+    return list(dict.fromkeys(q for q in found if len(q.split()) >= 6))[:8]  # shorter ones are usually headings ("What will you do?")
+
+
+def form_questions(typed: str, company: str, jd: str = "") -> list[str]:
+    """The form's own questions, one per line; else the posting's own screening questions; else Career Ops' generic ones."""
     lines = [" ".join(line.split())[:300] for line in str(typed or "").splitlines() if line.strip()]
     if len(lines) > 8:
         raise ValueError("Paste at most 8 questions, one per line.")
-    return lines or [q.format(company=company or "this company") for q in GENERIC_QUESTIONS]
+    return lines or posting_questions(jd) or [q.format(company=company or "this company") for q in GENERIC_QUESTIONS]
 
 
 def form_answers(questions: list[str], facts: dict, sources: str, *, writer=None, seconds=150) -> list[dict]:

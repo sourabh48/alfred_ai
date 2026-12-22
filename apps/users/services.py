@@ -18,6 +18,7 @@ from apps.integrations.models import EmailConnection, VerifiedExternalInsight
 from apps.investments.models import FundPortfolioSnapshot, Investment, InvestmentImportDocument, InvestmentMoneySnapshot, ResearchDecision, ResearchSearch
 from apps.loans.models import Loan, LoanClosureDocument, LoanForeclosureSnapshot, LoanImportDocument, LoanMoneySnapshot, LoanPaymentHistory, LoanRelatedMoneySnapshot
 from apps.ml_engine.models.parser_memory import DocumentParserLearningMemory
+from apps.ml_engine.models.research import ResearchRun
 from apps.mobility.models import (
     BikeConditionSnapshot,
     BikeDocument,
@@ -126,6 +127,7 @@ def clear_user_fed_data(user) -> dict:
         "investment_import_documents": investment_doc_qs.count(),
         "research_decisions": ResearchDecision.objects.filter(user=user).count(),
         "research_searches": ResearchSearch.objects.filter(user=user).count(),
+        "research_runs": ResearchRun.objects.filter(user=user).count(),
         "fund_portfolio_snapshots": FundPortfolioSnapshot.objects.filter(user=user).count(),
         "vehicle_profiles": BikeProfile.objects.filter(user=user).count(),
         "vehicle_documents": bike_document_qs.count(),
@@ -167,6 +169,7 @@ def clear_user_fed_data(user) -> dict:
         Investment.objects.filter(user=user).delete()
         ResearchDecision.objects.filter(user=user).delete()
         ResearchSearch.objects.filter(user=user).delete()
+        ResearchRun.objects.filter(user=user).delete()
 
         MobilityMoneySnapshot.objects.filter(user=user).delete()
         BikeIssueReport.objects.filter(user=user).delete()

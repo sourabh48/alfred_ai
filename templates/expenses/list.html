@@ -181,6 +181,14 @@
                 </select>
             </div>
             <div>
+                <label class="form-label fw-semibold" for="timelineDateFrom">From</label>
+                <input id="timelineDateFrom" name="date_from" type="date" class="form-control">
+            </div>
+            <div>
+                <label class="form-label fw-semibold" for="timelineDateTo">To</label>
+                <input id="timelineDateTo" name="date_to" type="date" class="form-control">
+            </div>
+            <div>
                 <label class="form-label fw-semibold" for="timelineLimit">{{ ui_config.expenses.timeline.limit_label }}</label>
                 <select id="timelineLimit" name="limit" class="form-select">
                     <option value="30">30</option>
@@ -188,9 +196,16 @@
                     <option value="120">120</option>
                 </select>
             </div>
+            <div class="date-presets" role="group" aria-label="Quick date ranges">
+                <button type="button" class="btn btn-sm btn-outline-secondary" data-date-preset="month">This month</button>
+                <button type="button" class="btn btn-sm btn-outline-secondary" data-date-preset="quarter">Last 3 months</button>
+                <button type="button" class="btn btn-sm btn-outline-secondary" data-date-preset="year">This year</button>
+                <button type="button" class="btn btn-sm btn-outline-secondary" data-date-preset="all">All dates</button>
+            </div>
             <div class="timeline-filter-actions">
                 <button type="submit" class="btn btn-dark rounded-pill px-4">Apply filters</button>
                 <button id="timelineFilterResetBtn" type="button" class="btn btn-outline-secondary rounded-pill px-4">{{ ui_config.expenses.timeline.clear_label }}</button>
+                <a id="timelineExportBtn" class="btn btn-outline-primary rounded-pill px-4" href="/api/expenses/export/" download>Download these dates (CSV)</a>
             </div>
         </form>
         <div id="timelineMetaBar" class="timeline-meta-bar mt-3 text-muted small">Showing recent transactions.</div>
@@ -213,6 +228,9 @@
             <tbody id="timelineBody"></tbody>
         </table>
     </div>
+    <div class="timeline-more text-center mt-3">
+        <button id="timelineMoreBtn" type="button" class="btn btn-outline-primary rounded-pill px-4" hidden>Show more</button>
+    </div>
 </div>
 
 <section data-page-tab="Bank accounts" class="surface-card mb-4" id="bankAccountsPanel">
@@ -223,6 +241,6 @@
     <div class="d-flex gap-2"><button id="bankAccountsPrevious" class="btn btn-outline-secondary" type="button" disabled>Previous page</button><button id="bankAccountsNext" class="btn btn-outline-secondary" type="button" disabled>Next page</button></div>
 </section>
 {% include "expenses/modal_add.html" %}
-<script src="/static/js/expenses.js?v=3.10.9"></script>
+<script src="/static/js/expenses.js?v=3.12.1"></script>
 </div>
 {% endblock %}

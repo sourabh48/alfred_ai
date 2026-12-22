@@ -243,6 +243,11 @@ document.addEventListener("DOMContentLoaded", () => {
         });
         filterHistory();
         updateHistoryControls();
+        if (requestedChat && historyEnabled()) {  // a recent conversation chosen on Home; opened once, after this load ends
+            const row = [...historyList.children].find(item => item.dataset.conversationId === requestedChat);
+            requestedChat = "";
+            if (row) setTimeout(() => row.querySelector("button").click()); else historyFeedback.textContent = "That conversation is no longer saved.";
+        }
     }
     function filterHistory() {
         const term = historySearch.value.trim().toLocaleLowerCase();
@@ -461,6 +466,8 @@ document.addEventListener("DOMContentLoaded", () => {
     const documentKind = new URLSearchParams(location.search).get("record_type"), documentId = new URLSearchParams(location.search).get("document_id");
     const requestedDocumentKey = /^(expense|loan|investment)$/.test(documentKind || "") && /^[1-9]\d*$/.test(documentId || "") && Number.isSafeInteger(Number(documentId)) ? `${documentKind}:${documentId}` : "";
     if (["finance","travel","career","bank_statements","financial_records","financial_document","documents","research"].includes(requestedScope)) scope.value = requestedScope;
+    let requestedChat = new URLSearchParams(location.hash.slice(1)).get("chat") || "";
+    if (requestedChat) history.replaceState(null, "", location.pathname + location.search);
     const requestedAsk = new URLSearchParams(location.hash.slice(1)).get("ask");  // APP2-012: a money alert's question, filled in, not sent
     if (requestedAsk) { query.value = requestedAsk.slice(0, 1024); history.replaceState(null, "", location.pathname + location.search); query.focus(); }
     query.addEventListener("keydown", event => {
@@ -643,6 +650,11 @@ document.addEventListener("DOMContentLoaded", () => {
     // reads the answer aloud and listens again, like a smart speaker, until nothing is said. Changes still need Confirm.
     const handsFree = document.getElementById("intelligenceHandsFree");
     let speakNext = false;
+    // L3-WAKE (static/js/wake_word.js): a question asked with "Hey ALFRED" is answered aloud with one short follow-up,
+    // like hands-free. Saying "stop" or "cancel" ends it; voice never presses Confirm.
+    let voiceTurn = false, wakeHeld = false, listening = null, voiceWaiting = null;
+    const handsOn = () => handsFree.checked || voiceTurn;
+    const STOP_WORDS = /^\W*(?:stop|cancel|never ?mind|that'?s all|no thanks?|be quiet|quiet)\W*$/i;
     try { handsFree.checked = localStorage.getItem("alfred.handsFree") === "on"; } catch {}
     handsFree.addEventListener("change", () => { try { localStorage.setItem("alfred.handsFree", handsFree.checked ? "on" : "off"); } catch {} });
     function readAloudButton(text) {
@@ -659,30 +671,46 @@ document.addEventListener("DOMContentLoaded", () => {
     async function converse(text) {
         try { if (speech.speak) await AlfredVoice.speak(text); } catch (error) { feedback.textContent = error.message; return; }
         while (pending) await new Promise(resolve => setTimeout(resolve, 100));
-        if (handsFree.checked && speech.listen && active) listenOnce();
+        if (handsOn() && speech.listen && active && !wakeHeld) listenOnce();
     }
     async function listenOnce() {
         if (AlfredVoice.listening) { AlfredVoice.stop(); return; }
         const idle = () => { mic.textContent = "Speak"; mic.setAttribute("aria-pressed", "false"); };
         mic.textContent = "Stop listening"; mic.setAttribute("aria-pressed", "true");
+        const capture = listening = new AbortController();
         try {
             const text = await AlfredVoice.listen(stage => {
-                if (stage === "listening") feedback.textContent = handsFree.checked ? "Listening. Ask your question; ALFRED asks it when you pause." : "Listening. Pause or press Stop listening when you finish.";
+                if (stage === "listening") feedback.textContent = handsOn() ? "Listening. Ask your question; ALFRED asks it when you pause." : "Listening. Pause or press Stop listening when you finish.";
                 else { idle(); mic.disabled = true; feedback.textContent = "Turning your speech into text on this PC."; }
-            });
+            }, capture.signal);
+            if (capture.signal.aborted) return;  // "Hey ALFRED" was said over the follow-up: wake_word.js takes the question
+            if (STOP_WORDS.test(text) && handsOn()) { voiceTurn = false; feedback.textContent = "Stopped. Nothing was asked."; return; }
+            if (!text) voiceTurn = false;
             // ASSIST2-014: a hands-free "Good morning" (or afternoon/evening) reads today's briefing instead of asking the model.
-            if (text && handsFree.checked && /^\s*(?:hi |hello |ok )?(?:alfred,? )?good (?:morning|afternoon|evening)\b[\s,.!]*(?:alfred)?[\s.!]*$/i.test(text)) {
+            if (text && handsOn() && /^\s*(?:hi |hello |ok )?(?:alfred,? )?good (?:morning|afternoon|evening)\b[\s,.!]*(?:alfred)?[\s.!]*$/i.test(text)) {
                 readBriefing(); return;  // not awaited: like a hands-free question, it goes on after this listen has closed
             }
             if (text && !query.readOnly) query.value = [query.value.trim(), text].filter(Boolean).join(" ");
-            if (text && handsFree.checked) form.requestSubmit();
+            if (text && handsOn()) form.requestSubmit();
             else feedback.textContent = text ? "Check the text, then press Ask ALFRED. Nothing has been asked yet."
                 : handsFree.checked ? "Nothing was heard, so hands-free is waiting. Press Speak to go on." : "No speech was heard.";
             query.focus();
         } catch (error) {
             feedback.textContent = error.name === "NotAllowedError" ? "Microphone access was not allowed."
                 : error instanceof DOMException ? "The microphone could not start." : error.message;
-        } finally { idle(); mic.disabled = false; }
+        } finally { if (listening === capture) listening = null; idle(); mic.disabled = false; }
+    }
+    document.addEventListener("alfred:wake", () => { wakeHeld = true; listening?.abort(); });
+    document.addEventListener("alfred:voice-question", event => askByVoice(event.detail?.text || ""));
+    try { voiceWaiting = sessionStorage.getItem("alfred.voiceQuestion"); sessionStorage.removeItem("alfred.voiceQuestion"); } catch {}
+    async function askByVoice(text) {
+        wakeHeld = false;
+        if (!text) return;
+        if (STOP_WORDS.test(text)) { voiceTurn = false; AlfredVoice.stopSpeaking(); feedback.textContent = "Stopped. Nothing was asked."; return; }
+        if (controlsLoading) { voiceWaiting = text; return; }  // asked again once this page has loaded its history rules
+        if (pending) { feedback.textContent = "ALFRED is still answering the last question. Ask again when it finishes."; return; }
+        speech = await AlfredVoice.status();
+        voiceTurn = true; query.value = text; form.requestSubmit();
     }
     async function readBriefing() {
         let text;
@@ -745,6 +773,7 @@ document.addEventListener("DOMContentLoaded", () => {
                         if (new TextEncoder().encode(preview).length > 8192) throw new Error('Local preview exceeded its limit.');
                         text.textContent = preview;
                     } else if (event.type === 'thinking') {
+                        if (speakNext) document.dispatchEvent(new CustomEvent("alfred:voice-state", {detail: {state: "thinking"}}));
                         label.textContent = 'Thinking through this step by step on your PC. Hard questions can take a few minutes.';
                     } else if (event.type === 'buffering') {
                         preview = ''; text.textContent = ''; label.textContent = 'Validating full local output. Figures and sources are buffered.';
@@ -793,7 +822,8 @@ document.addEventListener("DOMContentLoaded", () => {
         }
         const ticket = generation, button = event.target.querySelector('button[type="submit"]');
         pending = true; button.disabled = true; newConversation.disabled = true; query.readOnly = true; retry.hidden = true;
-        speakNext = handsFree.checked;  // hands-free reads this answer aloud, then listens again
+        speakNext = handsOn();  // hands-free reads this answer aloud, then listens again
+        if (speakNext) document.dispatchEvent(new CustomEvent("alfred:voice-state", {detail: {state: scope.value === "general" ? "thinking" : "retrieving"}}));  // the ALFRED core
         updateHistoryControls();
         answers.setAttribute("aria-busy", "true");
         setLocalStatus("Local model processing", "processing");
@@ -918,7 +948,8 @@ document.addEventListener("DOMContentLoaded", () => {
                 if ([401,403].includes(error.status)) { forgetPrivatePage(); feedback.textContent = "Session or history permission is no longer available. Sign in or reload before continuing."; }
             }
         }
-        finally { pending = false; button.disabled = !active; button.textContent = "Ask ALFRED"; newConversation.disabled = !active; query.readOnly = false; answers.setAttribute("aria-busy", "false"); updateHistoryControls(); }
+        finally { if (speakNext) document.dispatchEvent(new CustomEvent("alfred:voice-state", {detail: {state: "idle"}}));
+            pending = false; button.disabled = !active; button.textContent = "Ask ALFRED"; newConversation.disabled = !active; query.readOnly = false; answers.setAttribute("aria-busy", "false"); updateHistoryControls(); }
     });
     document.getElementById("intelligenceMemoryForm").addEventListener("submit", async event => {
         event.preventDefault();
@@ -934,7 +965,7 @@ document.addEventListener("DOMContentLoaded", () => {
         finally { button.disabled = false; }
     });
     refreshControls().catch(error => { if (active) feedback.textContent = error.message; })
-        .finally(() => { controlsLoading = false; updateHistoryControls(); });
+        .finally(() => { controlsLoading = false; updateHistoryControls(); if (voiceWaiting) { askByVoice(voiceWaiting); voiceWaiting = null; } });
     window.addEventListener("pagehide", () => {
         forgetPrivatePage();
         document.getElementById("intelligenceMemorySensitivity").value = "sensitive";

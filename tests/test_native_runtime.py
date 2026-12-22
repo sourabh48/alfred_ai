@@ -15,6 +15,7 @@ from django.core.management import call_command
 from django.test import SimpleTestCase, TestCase, override_settings
 from alfred_ai.services.ocr_process import ocr_command
 from apps.integrations.models import _encrypt_token, _decrypt_token
+import alfred_native
 from alfred_native import InstanceLock, data_directory, parent_is_running, stop, write_json
 from alfred_ai.services.native_web import create_native_server
 from scripts.verify_native_runtime import runtime_dashboard
@@ -55,6 +56,78 @@ class OfflineStartupTests(TestCase):
             for model in (OllamaEmbeddings.model, settings.ALFRED_MEMORY_OLLAMA_MODEL):
                 with self.subTest(guide=guide, model=model):
                     self.assertIn(f'ollama pull {model}', text)
+
+
+class UpgradeSafetyTests(TestCase):
+    """Audit 2026-12-22: an update had no way back, and an older ALFRED could open newer data."""
+    def upgrade_folder(self):
+        """A synthetic data folder whose database says every migration of this ALFRED is applied."""
+        import sqlite3
+        from django.db.migrations.loader import MigrationLoader
+        from django.db.migrations.recorder import MigrationRecorder
+        from django.db.utils import ConnectionHandler
+        data = Path(self.enterContext(TemporaryDirectory(prefix="alfred-upgrade-synthetic-")))
+        connection = ConnectionHandler({"default": {"ENGINE": "django.db.backends.sqlite3", "NAME": str(data / "db.sqlite3")}})["default"]
+        self.addCleanup(connection.close)
+        recorder = MigrationRecorder(connection)
+        recorder.ensure_schema()
+        for app, name in MigrationLoader(None).disk_migrations:
+            recorder.record_applied(app, name)
+        with connection.cursor() as cursor:
+            cursor.execute("CREATE TABLE ledger (amount TEXT)"); cursor.execute("INSERT INTO ledger VALUES ('123.45')")
+        def amount(path):
+            opened = sqlite3.connect(path)
+            try:
+                return opened.execute("SELECT amount FROM ledger").fetchone()[0]
+            finally:
+                opened.close()
+        return data, connection, recorder, amount
+
+    def test_an_older_alfred_refuses_data_a_newer_one_changed(self):
+        data, connection, recorder, _ = self.upgrade_folder()
+        alfred_native.before_upgrade(data, connection)  # the same version opens it
+        recorder.record_applied("expenses", "9999_from_a_newer_alfred")
+        with self.assertRaisesRegex(alfred_native.StartRefused, "newer ALFRED"):
+            alfred_native.before_upgrade(data, connection)
+        recorder.record_unapplied("expenses", "9999_from_a_newer_alfred")
+        recorder.record_applied("an_app_removed_since", "9999_old")  # not a newer version
+        alfred_native.before_upgrade(data, connection)
+
+    def test_the_database_is_copied_before_an_upgrade_and_a_retry_keeps_the_original(self):
+        data, connection, recorder, amount = self.upgrade_folder()
+        folder = data / "artifacts" / "native" / "before-upgrade"
+        alfred_native.before_upgrade(data, connection); alfred_native.after_upgrade(data)
+        self.assertFalse(folder.exists())  # nothing to upgrade, nothing copied
+        last = max(name for app, name in recorder.applied_migrations() if app == "expenses")
+        recorder.record_unapplied("expenses", last)
+        alfred_native.before_upgrade(data, connection)
+        with connection.cursor() as cursor:
+            cursor.execute("UPDATE ledger SET amount = 'half upgraded'")
+        alfred_native.before_upgrade(data, connection)  # the upgrade failed and ALFRED was started again
+        pending, = folder.iterdir()
+        self.assertEqual((amount(pending), pending.name.endswith(".pending.sqlite3")), ("123.45", True))
+        for day in (1, 2):
+            (folder / f"db-2026010{day}T000000Z.sqlite3").write_bytes(b"synthetic older copy")
+        alfred_native.after_upgrade(data)
+        self.assertEqual(sorted(path.name for path in folder.iterdir()), ["db-20260102T000000Z.sqlite3", pending.name.replace(".pending", "")])
+
+    def test_no_copy_means_no_upgrade(self):
+        data, connection, recorder, _ = self.upgrade_folder()
+        recorder.record_unapplied("expenses", max(name for app, name in recorder.applied_migrations() if app == "expenses"))
+        with patch.object(alfred_native.os, "replace", side_effect=OSError("disk full")), \
+                self.assertRaisesRegex(alfred_native.StartRefused, "changed nothing"):
+            alfred_native.before_upgrade(data, connection)
+        self.assertEqual(list((data / "artifacts" / "native" / "before-upgrade").iterdir()), [])
+
+    def test_a_refused_start_says_why(self):
+        with TemporaryDirectory() as directory:
+            data = Path(directory)
+            child = Mock(); child.poll.return_value = 1
+            def refused(*_):
+                write_json(alfred_native.runtime_directory(data) / "runtime.json", {"status": "stopped", "error": "Synthetic reason."})
+                return child
+            with patch.object(alfred_native, "spawn", side_effect=refused), self.assertRaisesRegex(RuntimeError, "Synthetic reason."):
+                alfred_native.start(data, 49124, False)
 
 
 class NativeRuntimeBoundaryTests(SimpleTestCase):

@@ -62,6 +62,20 @@ class StartTests(TestCase):
                 self.assertEqual(ollama_keeper.start_brain_finetune(), "converter_missing")
         self.assertEqual(start.call_count, 1)
 
+    def test_a_crashed_run_frees_the_chat_model_at_once(self):
+        """Audit 2026-12-22: "training" left by a crash kept unloading the chat model for up to 12 hours."""
+        import os
+        status = self.root / "status.json"
+        brain_finetune.write_status(status, state="training", examples=2)
+        written = json.loads(status.read_text(encoding="utf-8"))
+        self.assertEqual(written["pid"], os.getpid())
+        with patch.object(ollama_keeper, "_training_status", return_value=written):
+            self.assertTrue(ollama_keeper.brain_training_running())
+        with patch.object(ollama_keeper, "_training_status", return_value=written | {"pid": 2147483647}):
+            self.assertFalse(ollama_keeper.brain_training_running())
+        with patch.object(ollama_keeper, "_training_status", return_value={key: written[key] for key in ("at", "state")}):
+            self.assertTrue(ollama_keeper.brain_training_running())  # an older trainer's status has no process ID
+
     def test_the_trainer_deletes_the_exported_examples_and_records_the_outcome(self):
         chats, status = self.root / "chats.jsonl", self.root / "status.json"
         chats.write_text(json.dumps({"messages": []}) + "\n", encoding="utf-8")

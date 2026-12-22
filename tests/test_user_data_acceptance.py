@@ -64,9 +64,11 @@ class UserDataAcceptanceTests(TestCase):
         expected_baseline = {
             "monthly_income": 80000, "fixed_obligations": 30000,
             "disposable_cash_flow": 50000, "current_month_variable_spend": 10000,
-            "observed_average_monthly_variable_spend": 8666.67,
-            "savings_capacity": 41333.33, "essential_monthly_outflow": 38666.67,
-            "liquid_runway_months": 3.88, "net_worth": 160000,
+            # Completed months only (audit 2026-12-22): groceries 5000 + utilities 3000 in each of the last two months, the
+            # same 8000 the forecast uses. The running month (10000 so far) used to be averaged in as a whole month.
+            "observed_average_monthly_variable_spend": 8000,
+            "savings_capacity": 42000, "essential_monthly_outflow": 38000,  # 80000-30000-8000; 30000+8000
+            "liquid_runway_months": 3.95, "net_worth": 160000,  # 150000/38000
             "total_assets": 260000, "total_liabilities": 100000,
         }
         for key, value in expected_baseline.items():
@@ -84,7 +86,7 @@ class UserDataAcceptanceTests(TestCase):
         self.assertEqual(budget["summary"]["total_remaining"], 20000)
         self.assertEqual(sum(item["spent"] for item in budget["budgets"]), 10000)
         self.assertEqual(budget["daily_affordability"]["remaining_budget"], 20000)
-        # The current partial month remains in the baseline, not forecast training.
+        # The running month is left out of both the baseline averages and forecast training.
         self.assertEqual(budget["forecast"][0]["predicted_expense"], 8000)
         self.assertEqual(budget["forecast"][0]["predicted_savings"], 42000)
         self.assertNotIn(month_start().strftime("%Y-%m"), [row["month"] for row in budget["forecast_evidence"]["observations"]])

@@ -57,6 +57,10 @@ class GoogleWeather(Provider):
                    "min_temp_c": number(item["minTemperature"]["degrees"], low=-100, high=65),
                    "rain_mm": round(rain, 1), "wind_kmh": wind, "condition": condition,
                    "sunrise": str(sun.get("sunriseTime") or "")[11:16], "sunset": str(sun.get("sunsetTime") or "")[11:16]}
+            # For Home's weather (owner 2026-12-22): night has its own condition and humidity; the sun's times keep their date and zone.
+            row.update(condition_night=str(((parts[1].get("weatherCondition") or {}).get("type")) or ""),
+                       humidity_day=_percent(parts[0].get("relativeHumidity")), humidity_night=_percent(parts[1].get("relativeHumidity")),
+                       sunrise_at=_moment(sun.get("sunriseTime")), sunset_at=_moment(sun.get("sunsetTime")))
             row["risks"] = weather_risks(row)
             rows[row["date"]] = row
         days = [rows.get((start+timedelta(days=i)).isoformat()) for i in range((end-start).days+1)]
@@ -69,6 +73,16 @@ class GoogleWeather(Provider):
                 "wind_max": max(d["wind_kmh"] for d in days),
                 "official_alerts": "UNKNOWN", "mountain_conditions": "UNKNOWN",
                 "summary": "Forecast, not observed conditions or an official severe-weather warning."}
+
+
+def _percent(value):
+    return value if type(value) is int and 0 <= value <= 100 else None
+
+
+def _moment(value):
+    """Google's UTC time without its nanoseconds, or "" (some places have no sunrise on some days)."""
+    value = str(value or "")
+    return value[:19] + "Z" if value.endswith("Z") and len(value) >= 20 else ""
 
 
 CLIMATE_YEARS = 5
