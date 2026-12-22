@@ -217,11 +217,13 @@ class PortfolioIntelligenceService:
         investments = list(Investment.objects.filter(user=user).in_rupee_totals())
 
         if not investments:
+            others = sorted(set(Investment.objects.filter(user=user).values_list("currency", flat=True)))
             return {
                 "risk_score": 0,
                 "risk_level": "UNKNOWN",
                 "diversification_score": 0,
-                "recommendations": ["No investments found. Start investing to build wealth."],
+                "recommendations": [f"Your holdings are in {', '.join(others)}. These checks add up rupee values and never convert, so they were not run."
+                                    if others else "No investments recorded yet."],
             }
 
         total_value = sum(item.current_value for item in investments)

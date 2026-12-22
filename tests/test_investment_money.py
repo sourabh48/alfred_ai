@@ -197,3 +197,12 @@ class PortfolioAdviceTests(SimpleTestCase):
         cautious, clear = advise({}, 10, 80), advise({}, 50, 80)
         self.assertNotIn("young", " ".join(cautious).lower())
         self.assertIn("not your loans", clear[0])
+
+
+class OtherCurrencyOnlyTests(TestCase):
+    def test_holdings_only_in_another_currency_are_not_reported_as_none(self):
+        """Audit 2026-12-22: a person holding only dollar investments was told "No investments found"."""
+        user = get_user_model().objects.create_user("synthetic-dollar-holder")
+        self.assertEqual(portfolio_intelligence_service.analyze_portfolio_risk(user)["recommendations"], ["No investments recorded yet."])
+        Investment.objects.create(user=user, asset_type="equity", asset_name="Synthetic", currency="USD", current_value="500.00")
+        self.assertIn("in USD", portfolio_intelligence_service.analyze_portfolio_risk(user)["recommendations"][0])
