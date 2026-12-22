@@ -250,6 +250,7 @@ window.TravelPlanner = (() => {
         ['plannerStepPlan','plannerStepChoose','plannerStepReview'].forEach((id,i)=>{if(i===(ready?2:session.candidates.length?1:0))$(id).setAttribute('aria-current','step');else $(id).removeAttribute('aria-current');});
         if(documentActive)window.TravelPacking.render(session);
         if(documentActive)window.TravelReminders.render(session);
+        if(!tripStarted())['plannerPacking','plannerReminders'].forEach(id=>{$(id).hidden=true;});
         if(documentActive)window.TravelAffordability.sync(session);
         $('plannerExport').hidden=!documentActive || !session.plan_id;
         window.TravelResearchPanels.render(session);
@@ -297,8 +298,12 @@ window.TravelPlanner = (() => {
         const rows = [["Expected budget",d=>money(d.budget.expected)],["One-way distance",d=>d.distance_km ? `~${d.distance_km} km (estimate)` : "Unknown"],["Weather",d=>d.weather.summary],["Photography",d=>d.factors.Photography],["Crowds",()=>"Unverified"],["Ride difficulty",()=>"Needs route verification"],["Novelty",d=>d.novelty],["Stay availability",()=>"Unverified"]];
         Alfred.setHTMLIfChanged("plannerComparison", `<h3 class="h5">Compare your options</h3><div class="travel-comparison" tabindex="0" role="region" aria-label="Scrollable destination comparison"><table class="table"><caption>Estimates and unknowns are labelled. No live availability guarantee.</caption><thead><tr><th scope="col">Factor</th>${options.map(d=>`<th scope="col">${esc(d.name)}</th>`).join("")}</tr></thead><tbody>${rows.map(([label,fn])=>`<tr><th scope="row">${label}</th>${options.map(d=>`<td>${esc(fn(d))}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`);
     }
+    // Papers, packing and reminders belong to a trip, so a new chat does not open with three empty boxes (UI2-008).
+    function tripStarted() {
+        const s=state.session;return Boolean(s.plan_id || s.itinerary?.days?.length || s.trip_documents?.length);
+    }
     function documents() {
-        $('plannerDocuments').hidden=!documentActive;
+        $('plannerDocuments').hidden=!documentActive || !tripStarted();
         if (!documentActive) return;
         const linked=state.session.trip_documents || [], choices=state.session.document_choices;
         Alfred.setHTMLIfChanged('plannerDocuments',`<h2 class="h5">Private trip documents</h2><p>Link an existing private PDF/text copy from <a href="/documents/">Document Center</a>. Originals stay in their current encrypted store and expire under their retention settings. A document link does not confirm a booking or permit.</p><button type="button" class="btn btn-outline-primary" data-trip-document-list>Review available private copies</button><ul class="mt-3">${linked.map(row=>`<li class="mb-2">${row.status==='available'?`<a href="${esc(row.original_path)}" target="_blank" rel="noopener noreferrer">${esc(row.name)}</a> · copy expires ${esc(new Date(row.expires_at).toLocaleString())}`:`<span>${esc(row.name)}</span>`} <button type="button" class="btn btn-sm btn-outline-secondary" data-trip-document-unlink="${esc(row.id)}">Unlink reference</button></li>`).join('') || '<li>No private documents linked to this trip.</li>'}</ul>${choices?`<div role="group" aria-label="Available private documents">${choices.map(row=>`<p>${esc(row.name)} · expires ${esc(new Date(row.expires_at).toLocaleString())} <button type="button" class="btn btn-sm btn-outline-primary" data-trip-document-link="${esc(row.id)}" data-trip-document-fingerprint="${esc(row.fingerprint)}">Link to this trip</button></p>`).join('') || '<p>No current uploaded private copies. Add one in Document Center with explicit consent and retention first.</p>'}</div>`:''}`);

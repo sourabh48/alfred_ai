@@ -8943,6 +8943,24 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
             self.assertEqual(self.browser.execute_script(CONTRAST_AUDIT, ['shellSearch', 'page-tab-sign-in-and-phone'])['failures'], [], theme)
             self.capture(f'ui2-shell-{theme}')
 
+    def test_ui2_long_pages_open_at_about_two_screens(self):
+        """UI2-008: every page with tabs opens at about two screens (1440x900), and the parts moved out are one tab away."""
+        self.login()
+        self.browser.execute_cdp_cmd('Emulation.setDeviceMetricsOverride', dict(width=1440, height=900, deviceScaleFactor=1, mobile=False))
+        self.addCleanup(self.browser.execute_cdp_cmd, 'Emulation.clearDeviceMetricsOverride', {})
+        heights = {}
+        for page in ('bike-service', 'budgets', 'career', 'documents', 'expenses', 'investments', 'loans', 'mobility', 'risk', 'settings'):
+            self.browser.get(f'{self.live_server_url}/{page}/')
+            self.wait.until(lambda _: self.browser.find_elements(self.By.CSS_SELECTOR, '.page-tabs [role=tab]') and self.active_requests == 0)
+            heights[page] = self.browser.execute_script("const m=document.getElementById('alfredMainScroll');return Math.round(m.scrollHeight+m.getBoundingClientRect().top)")
+            if page == 'mobility':  # a new chat has no trip yet, so no empty papers, packing or reminder boxes
+                for panel in ('plannerDocuments', 'plannerPacking', 'plannerReminders'):
+                    self.assert_hidden(self.By.ID, panel)
+            if page == 'risk':
+                self.browser.get(f'{self.live_server_url}/risk/#riskActions')  # a link to a moved part opens its tab
+                self.wait.until(lambda _: self.browser.find_elements(self.By.ID, 'riskActions')[0].is_displayed())
+        self.assertEqual({page: height for page, height in heights.items() if height > 2000}, {}, heights)
+
     def test_ui2_home_reads_attention_money_due_goals_reminders_in_order(self):
         """Command Centre (owner reference images 2026-12-17): hero figures, then focus, attention and the assistant, then
         what is due, the briefing, mail, goals and automations; cards rise in, money is never counted up, and both themes
