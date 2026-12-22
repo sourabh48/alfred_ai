@@ -1,6 +1,6 @@
 # Research Intelligence: implementation status
 
-As of 2026-12-22, branch `work/research-intel-1222`, not pushed.
+As of 2026-12-23, on master at `88b5e479`; CI run #354 passed (all jobs, full browser suite included).
 
 | Component | Status | What is missing or true |
 | --- | --- | --- |
@@ -41,4 +41,5 @@ python manage.py test tests.test_user_data_browser.UserDataBrowserTests.test_res
   shards at once), one was the missing page-reader listing (fixed), one was already fixed on master (merged).
 - Two public questions run live on a throwaway database ([BENCHMARKS](BENCHMARKS.md)).
 - The 21 Chrome tests touching navigation, trips and the phone page, plus the travel planner ones: 39 tests OK, 2 skipped.
-- Not run: the full browser suite, hosted CI, any live Google call.
+- Hosted CI run #354 on `88b5e479`: all 11 jobs passed.
+- Not run: any live Google call.
