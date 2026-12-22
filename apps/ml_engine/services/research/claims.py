@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import re
 
+from ..prompt_injection import finding
 from .evidence import AUTHORITY, Claim, Source, assess
 
 PER_SOURCE = 2
@@ -36,7 +37,7 @@ def sentences(source: dict, question_terms: set) -> list:
     for position, line in enumerate(_SENTENCE.split(source.get("excerpt") or "")):
         line = " ".join(line.split())
         shared = len(question_terms & terms(line))
-        if 30 <= len(line) <= 300 and line[-1] in ".!" and shared >= need:  # a question is not a finding
+        if 30 <= len(line) <= 300 and line[-1] in ".!" and shared >= need and not finding(line):  # not a question, not an instruction to an AI
             scored.append((-shared, position, line))
     return [line for _, _, line in sorted(scored)[:PER_SOURCE]]
 
