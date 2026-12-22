@@ -28,6 +28,8 @@ class LoanTransferTests(TestCase):
                                                                     "moved_on": "2026-03-12", **body}, content_type="application/json")
 
     def test_the_old_loan_closes_and_the_new_one_records_the_top_up(self):
+        self.assertEqual(bills_due(self.user, date(2026, 3, 30)), [])  # a loan still waiting for review is no bill (audit F8)
+        Loan.objects.filter(pk=self.old.pk).update(verification_status="confirmed")
         self.assertEqual(len(bills_due(self.user, date(2026, 3, 30))), 1)
         response = self.move()
         self.assertEqual(response.status_code, 200, response.content)
