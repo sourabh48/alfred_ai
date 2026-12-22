@@ -128,6 +128,12 @@ def portable_key(path):
     return None
 
 
+def archived_sha256(path):
+    """A runtime file's hash in the form the archive holds it: a restore seals keys again, so their bytes always differ."""
+    sealed = portable_key(path)
+    return release.sha256(path) if sealed is None else hashlib.sha256(sealed).hexdigest()
+
+
 def rebind_key(path):
     """Seal a restored portable key to the Windows user doing the restore."""
     blob = path.read_bytes()
