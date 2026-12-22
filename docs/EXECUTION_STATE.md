@@ -10,6 +10,8 @@
   a pasted link; 34 job sites in five areas, read side by side. The robots.txt check now follows RFC 9309.
 - Not read: 79 regional providers (listed in the matrix) and every site that refuses automated readers. Workday, Dayforce and Darwinbox
   are links. RippleHire, TurboHire and Polymer rest on synthetic tests only.
+- Local evidence on `fd130a71` (master `07e0d09c` merged in): 440 backend tests (all Career suites, data sources, release validation,
+  platform hardening, tax policy) and 22 Career Chrome tests OK, no skips. No CI run yet.
 - Push waits for the owner's OK (it changes `docs/`, so the public site too).
 
 ## "Hey ALFRED" wake word — 2026-12-22 (ASSIST2-024 / L3-WAKE; branch `work/wake-word-1218` from master `c794d6a8`, worktree `F:/ALFRED_DEV/wake-1218`; local commit, not pushed)
