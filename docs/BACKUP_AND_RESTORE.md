@@ -84,6 +84,13 @@ A manual backup (stop ALFRED first):
 From a source checkout, use `.venv\Scripts\python.exe scripts\cloud_backup.py` and `scripts\release_recovery.py` with the
 same options.
 
+### The copy made before an update
+
+When a new version has to change the database, ALFRED first copies it to `artifacts/native/before-upgrade/` in the data
+folder and keeps the newest two copies. If the copy cannot be made, nothing is changed and ALFRED says so. An older
+version refuses data that a newer one has already changed. To go back, stop ALFRED, keep the current `db.sqlite3`
+somewhere safe, put the copy in its place and install the older version. Anything recorded after the update is not in the copy.
+
 ### What the restore tool checks
 
 `scripts/release_recovery.py` verifies the authenticated archive, restores into a new private staging folder and

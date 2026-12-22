@@ -226,6 +226,52 @@ def consume(data, instance, parent_pid):
         stop.unlink(missing_ok=True)
 
 
+class StartRefused(RuntimeError):
+    """ALFRED must not open this data; the message is shown to the person."""
+
+
+UPGRADE_COPIES = 2
+
+
+def before_upgrade(data, connection=None):
+    """Refuse data a newer ALFRED has already changed, and copy the database before this ALFRED changes it (audit
+    2026-12-22). A copy stays ".pending" until the upgrade finishes, so retries of a failed one keep the original."""
+    from django.db.migrations.executor import MigrationExecutor
+    if connection is None:
+        from django.db import connection
+    executor = MigrationExecutor(connection)
+    newest, applied = {}, executor.loader.applied_migrations
+    for app, name in executor.loader.disk_migrations:
+        newest[app] = max(newest.get(app, ""), name[:4])
+    if any(app in newest and name[:4].isdigit() and name[:4] > newest[app] for app, name in applied):
+        raise StartRefused("A newer ALFRED has already updated this data, so this older one did not open it. Nothing was changed. "
+                           "Install the newer ALFRED again.")
+    folder = data / "artifacts" / "native" / "before-upgrade"
+    if not applied or not executor.migration_plan(executor.loader.graph.leaf_nodes()) or list(folder.glob("*.pending.sqlite3")):
+        return
+    private_directory(folder)
+    made = folder / time.strftime("db-%Y%m%dT%H%M%SZ.pending.sqlite3", time.gmtime())
+    part = made.with_suffix(".part")
+    try:
+        with closing(sqlite3.connect(data / "db.sqlite3", timeout=30)) as source, closing(sqlite3.connect(part)) as copy:
+            source.backup(copy)
+            if copy.execute("PRAGMA quick_check").fetchone()[0] != "ok":
+                raise sqlite3.DatabaseError("the copy did not pass its check")
+        os.replace(part, made)
+    except (OSError, sqlite3.Error) as error:
+        part.unlink(missing_ok=True)
+        raise StartRefused(f"ALFRED could not copy your data before updating it, so it changed nothing ({error}). "
+                           "Free some disk space and start ALFRED again.") from error
+
+
+def after_upgrade(data):
+    folder = data / "artifacts" / "native" / "before-upgrade"
+    for made in folder.glob("*.pending.sqlite3"):
+        os.replace(made, made.with_name(made.name.replace(".pending", "")))
+    for old in sorted(folder.glob("db-*Z.sqlite3"))[:-UPGRADE_COPIES]:
+        old.unlink()
+
+
 def serve(data, port):
     try:
         lock = InstanceLock(data)
@@ -242,6 +288,7 @@ def serve(data, port):
     configured = False
     try:
         configure(data)
+        before_upgrade(data)
         configured = True
         from django.core.management import call_command
         from django.core.wsgi import get_wsgi_application
@@ -251,6 +298,7 @@ def serve(data, port):
         with closing(sqlite3.connect(data / "db.sqlite3", timeout=30)) as connection:
             connection.execute("PRAGMA journal_mode=WAL")
         call_command("migrate", interactive=False, verbosity=1)
+        after_upgrade(data)
         call_command("prune_private_memory", verbosity=0)
         call_command("sync_private_memory", seconds=5, verbosity=0)
         call_command("checkpoint_knowledge_hub", seconds=2, verbosity=0)
@@ -311,6 +359,9 @@ def serve(data, port):
                 state["worker_pid"] = child.pid
                 write_json(runtime / "runtime.json", state)
             time.sleep(0.5)
+    except StartRefused as error:
+        state["error"] = str(error)
+        raise
     finally:
         state["status"] = "stopping"
         write_json(runtime / "runtime.json", state)
@@ -350,7 +401,7 @@ def start(data, port, open_browser):
             if state:
                 break
             if child.poll() not in (None, 0):
-                raise RuntimeError(f"ALFRED could not start. See {runtime_directory(data) / 'server.log'}")
+                raise RuntimeError(read_state(data).get("error") or f"ALFRED could not start. See {runtime_directory(data) / 'server.log'}")
             time.sleep(0.5)
         if state is None:
             raise RuntimeError(f"ALFRED is still starting or failed. See {runtime_directory(data) / 'server.log'}")
