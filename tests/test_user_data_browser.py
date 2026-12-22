@@ -17,6 +17,7 @@ from django.core.handlers.base import BaseHandler
 from django.db import connection
 from django.test import override_settings
 
+from apps.career.services import bullet_rewrite  # noqa: F401  loaded before any test fakes its base class OllamaReasoner; a first import under that patch leaves mocks behind
 from apps.expenses.models import Expense
 from scripts.exercise_materialized_cache_traffic import _offline_fixture_patches
 from tests import test_document_review_browser as browser_support
@@ -10884,12 +10885,13 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         visited = []
         for _ in range(60):
             ActionChains(self.browser).send_keys(Keys.TAB).perform()
-            here = self.browser.execute_script("const e=document.activeElement; return e.closest('#sidebarMenu') ? (e.getAttribute('href')||e.tagName) : null")
+            here = self.browser.execute_script("const e=document.activeElement; return e.closest('#sidebarMenu') ? (e.getAttribute('href')||e.id||e.tagName) : null")
             if here:
                 visited.append(here)
             elif visited:
                 break
-        self.assertEqual([v for v in visited if v != 'SUMMARY'], links)
+        self.assertEqual(visited[0], 'navSearch')  # the sidebar search button comes first
+        self.assertEqual([v for v in visited[1:] if v != 'SUMMARY'], links)
         self.assertEqual(visited[-1], 'SUMMARY')  # the folded group comes last for a normal account
         ActionChains(self.browser).key_down(Keys.SHIFT).send_keys(Keys.TAB).key_up(Keys.SHIFT).perform()  # the loop stepped one past it
         self.assertEqual(self.browser.execute_script("return document.activeElement.tagName"), 'SUMMARY')
