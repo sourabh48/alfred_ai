@@ -1,3 +1,4 @@
+import logging
 from collections import defaultdict
 from datetime import date
 from hashlib import sha256
@@ -331,11 +332,21 @@ def import_investment_pdf(request):
         return Response({'error': PDF_PASSWORD_MESSAGE}, status=status.HTTP_400_BAD_REQUEST)
 
     from alfred_ai.services.api_errors import safe_error_details
-    from alfred_ai.services.upload_limits import UploadLimitExceeded, UploadFormatError, UploadStorageUnavailable, UploadProtectionUnavailable
+    from alfred_ai.services.upload_limits import UploadLimitExceeded, UploadFormatError, UploadStorageUnavailable, UploadProtectionUnavailable, UploadTimeout
     from .services.import_review import stage_investment_document
+    from .tasks import read_investment_document
     try:
         parsed = portfolio_intelligence_service.parse_portfolio_pdf(upload, request.user, filename=upload.name)
         document = InvestmentImportDocument.objects.get(pk=parsed['upload_id'], user=request.user)
+    except UploadTimeout:
+        # A scan on a busy PC: keep the file and read it in the background instead of refusing it.
+        document = stage_investment_document(user=request.user, parsed={}, upload_file=upload)
+        document.summary = 'This scanned file takes a few minutes to read. ALFRED keeps reading it in the background; open its review again later.'
+        document.save(update_fields=['summary'])
+        try:
+            read_investment_document.delay(document.pk)
+        except Exception:  # the file is kept; without the background worker it can still be retried from Documents
+            logging.getLogger(__name__).warning('Background read of investment document %s could not be queued.', document.pk, exc_info=True)
     except (UploadLimitExceeded, UploadFormatError, UploadStorageUnavailable, UploadProtectionUnavailable) as exc:
         return Response(safe_error_details(exc, type(exc).default_detail, logger_name=__name__), status=exc.status_code)
     except Exception as exc:

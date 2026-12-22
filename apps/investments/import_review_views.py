@@ -75,9 +75,9 @@ def _form_rows(preview):
                 try: value = str(investment_money(value))
                 except ValueError: pass
             choices = Investment.ASSET_TYPES if name == 'asset_type' else CURRENCY_CHOICES if name == 'currency' else []
-            fields.append(dict(name=name, label=name.replace('_', ' ').capitalize(), value='' if value is None else str(value),
+            fields.append(dict(name=name, label=name.replace('_', ' ').capitalize().replace('Amfi', 'AMFI'), value='' if value is None else str(value),
                 original=row['original'].get(name), status=(row.get('field_status') or {}).get(name, 'missing').replace('_', ' '),
-                choices=choices, kind='number' if name in (*MONEY, 'annual_return_rate') else 'text'))
+                choices=choices, kind='number' if name in (*MONEY, 'annual_return_rate', 'units') else 'date' if name == 'value_date' else 'text'))
         row['form_fields'] = fields
 
 

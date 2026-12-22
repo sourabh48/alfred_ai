@@ -36,10 +36,16 @@ def begin_upload_writes():
         scope["active"] = True
 
 
-def parser_budget(function):
+BACKGROUND_PARSER_SECONDS = 900  # a scan takes 10 to 45 seconds a page on a busy PC; nobody waits for a background read
+
+
+def parser_budget(function=None, *, seconds=None):
+    if function is None:
+        return lambda wrapped: parser_budget(wrapped, seconds=seconds)
+
     @wraps(function)
     def bounded(*args, **kwargs):
-        token = upload_deadline.set(upload_deadline.get() or time.monotonic() + limit("ALFRED_UPLOAD_PARSER_SECONDS"))
+        token = upload_deadline.set(upload_deadline.get() or time.monotonic() + (seconds or limit("ALFRED_UPLOAD_PARSER_SECONDS")))
         try:
             return function(*args, **kwargs)
         finally:
@@ -69,6 +75,11 @@ class UploadLimitExceeded(APIException):
     status_code = 413
     default_detail = "Upload exceeds the configured size or processing limits. Use a smaller document."
     default_code = "upload_limit"
+
+
+class UploadTimeout(UploadLimitExceeded):
+    """The local reader ran out of time; the file itself is fine and can be read in the background."""
+    default_detail = "This file takes longer to read than one upload allows. Use a smaller document."
 
 
 class UploadStorageUnavailable(APIException):

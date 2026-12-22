@@ -5,6 +5,7 @@ from io import BytesIO
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import tempfile
 import time
@@ -14,7 +15,7 @@ from django.conf import settings
 from alfred_private_storage import private_directory
 
 from .ocr_process import hidden_process_options, ocr_command
-from .upload_limits import DEFAULTS, UploadFormatError, UploadLimitExceeded, UploadProtectionUnavailable, check_document_resources, check_text_budget, limit, upload_deadline
+from .upload_limits import DEFAULTS, UploadFormatError, UploadLimitExceeded, UploadProtectionUnavailable, UploadTimeout, check_document_resources, check_text_budget, limit, upload_deadline
 from .api_errors import safe_error_details
 from .upload_limits import begin_upload_writes
 
@@ -30,9 +31,11 @@ run_worker(sys.argv[1])
 
 
 def run_bounded_parser(kind, raw_bytes, filename, *, seconds=None, **options):
-    timeout = min(seconds or limit("ALFRED_UPLOAD_PARSER_SECONDS"), (upload_deadline.get() or float("inf")) - time.monotonic())
+    # An upload's or background read's own deadline decides; the plain limit is for a parse that runs outside both.
+    left = upload_deadline.get() - time.monotonic() if upload_deadline.get() else limit("ALFRED_UPLOAD_PARSER_SECONDS")
+    timeout = min(seconds or left, left)
     if timeout <= 0:
-        raise UploadLimitExceeded()
+        raise UploadTimeout()
     with tempfile.TemporaryDirectory(prefix="alfred-parser-", dir=settings.FILE_UPLOAD_TEMP_DIR) as directory:
         root = private_directory(Path(directory))
         source = BytesIO(raw_bytes) if isinstance(raw_bytes, bytes) else raw_bytes
@@ -56,7 +59,14 @@ def run_bounded_parser(kind, raw_bytes, filename, *, seconds=None, **options):
                                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                                        timeout=timeout, **hidden_process_options())
         except subprocess.TimeoutExpired:
-            raise UploadLimitExceeded() from None
+            # The worker's own OCR process lets go of the private copy a moment later; deleting it at once failed on Windows.
+            for _ in range(50):
+                try:
+                    shutil.rmtree(root)
+                    break
+                except OSError:
+                    time.sleep(0.1)
+            raise UploadTimeout() from None
         output = root / "output.json"
         if not output.exists():
             # Includes hard memory-limit termination; never ingest partial extraction.
@@ -138,7 +148,7 @@ def run_worker(directory):
             from .document_extraction import _extract_pdf_with_fitz
             if not raw_bytes.startswith(b"%PDF"):
                 raise UploadFormatError()
-            text = _extract_pdf_with_fitz(raw_bytes)
+            text = _extract_pdf_with_fitz(raw_bytes, **job["options"])
             check_text_budget(text)
             result = {"text": text, "method": "pymupdf_text_only"}
         elif job["kind"] == "credit_metadata":

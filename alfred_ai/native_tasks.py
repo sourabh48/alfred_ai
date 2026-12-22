@@ -9,7 +9,7 @@ from django.utils import timezone
 
 from alfred_ai.tasks import production_probe_task  # register the end-to-end probe
 from apps.expenses.tasks import retry_low_confidence_statement_uploads, retry_statement_upload_task
-from apps.investments.tasks import download_amfi_history  # noqa: F401  register the Investments page's background download
+from apps.investments.tasks import download_amfi_history, read_investment_document  # noqa: F401  register the Investments page's background work
 from apps.integrations.tasks import (
     cleanup_verified_external_intelligence, refresh_verified_external_intelligence,
 )

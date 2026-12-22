@@ -17,7 +17,7 @@ from apps.reports.services import operational_logging_service, reporting_service
 from ..models import Expense, StatementUpload
 from ..money import expense_money, identity_amount, identity_values
 from .statement_import import clean_statement_file_name, clean_statement_text, StatementParseResult, parse_bank_statement, summarize_transactions
-from alfred_ai.services.upload_limits import parser_budget
+from alfred_ai.services.upload_limits import BACKGROUND_PARSER_SECONDS, parser_budget
 from .transaction_intelligence import (
     build_user_merchant_profiles,
     build_reference_signature,
@@ -98,6 +98,7 @@ def _post_reviewed_statement_upload(*, user, parsed: StatementParseResult, state
             parsed=parsed,
         )
         sync_account_balance(bank_account, latest_closing)
+        _record_card_dues(user, bank_account, (parsed.loan_hints or {}).get("card_statement"))
         upload.imported_count = Expense.objects.filter(statement_upload=upload).count()
         upload.save(update_fields=["imported_count"])
         # Keep the reviewed upload and receipt even when every row is a duplicate.
@@ -174,6 +175,15 @@ def _post_reviewed_statement_upload(*, user, parsed: StatementParseResult, state
     )
 
 
+def _record_card_dues(user, card, printed) -> None:
+    """The reviewed card statement's own due date and totals, so ALFRED can remind the owner; one already recorded stays as it is."""
+    from apps.loans.models import CreditCardStatement
+    if not printed or card is None or card.account_type != "credit":
+        return
+    CreditCardStatement.objects.get_or_create(card=card, statement_date=printed["statement_date"], defaults={
+        "user": user, **{field: printed[field] for field in ("due_date", "statement_balance", "minimum_due", "apr")}})
+
+
 def queue_statement_retry(upload: StatementUpload, *, reason: str = "") -> StatementUpload:
     from .statement_review import StatementReviewConflict
     payload = dict(upload.extracted_payload or {})
@@ -199,7 +209,7 @@ def queue_statement_retry(upload: StatementUpload, *, reason: str = "") -> State
     return upload
 
 
-@parser_budget
+@parser_budget(seconds=BACKGROUND_PARSER_SECONDS)
 def retry_statement_upload(upload: StatementUpload, *, ocr_page_limit: int = 8) -> StatementLifecycleResult | None:
     from .statement_review import StatementReviewConflict
     if not upload.original_file:
@@ -234,7 +244,8 @@ def retry_statement_upload(upload: StatementUpload, *, ocr_page_limit: int = 8) 
     result = apply_parsed_statement_upload(
         user=upload.user,
         parsed=parsed,
-        statement_kind=(upload.source or parsed.statement_kind or "bank_statement"),
+        # A file that was still unread got "other_statement"; the text that is now read says what it is.
+        statement_kind=(parsed.statement_kind if upload.source == "other_statement" else upload.source) or "bank_statement",
         existing_upload=upload,
     )
 

@@ -204,6 +204,12 @@ class BikeDocumentAI:
 
         document_type, confidence = self._guess_document_type(normalized_text, name)
         invoice_fields = self._extract_invoice_fields(text) if document_type == "invoice" else {}
+        if document_type == "invoice" and name.lower().endswith(".pdf") and "ocr" not in extraction.method:
+            # A bill's boxes side by side read as one long line; the same page one box per line often reads better.
+            boxes = self._clean_extracted_text(self._text_by_box(raw_bytes, name))
+            other = self._extract_invoice_fields(boxes) if boxes.strip() else {}
+            if self._invoice_difference(other) < self._invoice_difference(invoice_fields):
+                text, invoice_fields = boxes, other
         fields = self._extract_common_fields(text)
         if invoice_fields:
             fields.update(invoice_fields)
@@ -270,6 +276,21 @@ class BikeDocumentAI:
                 "invoice_review": self._invoice_review_payload(invoice_fields, service_payload),
             },
         )
+
+    def _text_by_box(self, raw_bytes: bytes, name: str) -> str:
+        if upload_deadline.get() is not None:
+            from alfred_ai.services.bounded_parser import run_bounded_parser
+            return run_bounded_parser("document_text_layer", raw_bytes, name, sort=False)["text"]
+        from alfred_ai.services.document_extraction import _extract_pdf_with_fitz
+        return _extract_pdf_with_fitz(raw_bytes, sort=False)
+
+    @staticmethod
+    def _invoice_difference(fields: dict) -> Decimal:
+        """How far the bill's own lines are from its total; infinite when either is missing."""
+        lines = [*(fields.get("parts_items") or []), *(fields.get("labour_items") or [])]
+        if not lines or not fields.get("total_customer_amount"):
+            return Decimal("Infinity")
+        return abs(sum(Decimal(str(line.get("customer_amount") or 0)) for line in lines) - Decimal(str(fields["total_customer_amount"])))
 
     def _invoice_review_gaps(self, fields: dict, service_payload: dict) -> list[str]:
         gaps = []
@@ -660,7 +681,7 @@ class BikeDocumentAI:
 
     def _infer_service_type(self, summary: str) -> str:
         lowered = (summary or "").lower()
-        if any(token in lowered for token in ["scheduled", "paid service", "periodic service", "routine service"]):
+        if any(token in lowered for token in ["scheduled", "paid service", "periodic service", "routine service", "engine oil"]):
             return "routine"
         if "tyre" in lowered or "wheel" in lowered:
             return "tyres"
@@ -681,6 +702,8 @@ class BikeDocumentAI:
         service_center_name = self._extract_label_value(lines, ["service centre", "service center", "dealer", "workshop"], max_lines=2)
         job_card_number = self._extract_label_value(lines, ["job card number", "job card no", "invoice no", "bill no"], max_lines=1)
         registration_number = self._extract_label_value(lines, ["registration number", "registration no", "regn. no", "regn no"], max_lines=1)
+        # The next box can follow on the same line; only the number itself identifies the vehicle.
+        registration_number = self._find_first(VEHICLE_NUMBER_RE, registration_number or "") or registration_number
         invoice_enrichment = self._derive_invoice_enrichment(parts_items, labour_items, customer_voice_items)
 
         return self._drop_empty_values(
