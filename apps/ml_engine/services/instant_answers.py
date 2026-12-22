@@ -362,8 +362,9 @@ def _emis_left(user):
              if loan.current_status == "active"]
     # The same rows the Loans table reads, so the chat's months left equal the page's (balance, rate and EMI).
     rows = [f"{'Loan' if row['loan_type'] == 'other' else row['loan_type_label']}"
-            f"{' from ' + row['lender'] if row['lender'] else ''}: {row['months_remaining']} "
-            f"EMIs left, {money_text(row['emi'], row['currency'])} a month"
+            f"{' from ' + row['lender'] if row['lender'] else ''}: "
+            + (f"{row['months_remaining']} EMIs left, " if row['months_remaining'] is not None else "the EMI never repays it at this rate, ")
+            + f"{money_text(row['emi'], row['currency'])} a month"
             for row in _serialize_loans([loan for loan in loans if loan.is_confirmed], timezone.localdate())]
     source = _source("loans", "/loans/", {"loans": rows})
     waiting = len(loans) - len(rows)

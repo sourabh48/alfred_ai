@@ -1022,6 +1022,26 @@ class ProjectedEndDateTests(TestCase):
         self.assertEqual(row["projected_end_date"], "2027-02-15")  # was 2027-03-10: today's day, a month late
 
 
+class NeverRepaidLoanTests(TestCase):
+    def test_a_loan_whose_emi_never_repays_it_has_no_payoff_month_or_date(self):
+        """Audit 2026-12-22: it was shown as 600 months with an end date fifty years away."""
+        from datetime import date
+        from apps.expenses.services import financial_intelligence as fi
+        user = get_user_model().objects.create_user(username="never-repaid", password="x")
+        # 24% on 1,00,000 is 2,000 of interest a month, so 1,500 (or a blank EMI) never repays it.
+        for emi in (1500, 0):
+            with self.subTest(emi=emi):
+                loan = Loan.objects.create(user=user, loan_type="personal", lender="Synthetic Bank", principal=100000, interest_rate=24,
+                                           emi=emi, tenure_months=12, remaining_balance=100000, start_date=date(2026, 1, 15))
+                row = fi._serialize_loans([loan], date(2026, 12, 10))[0]
+                self.assertEqual((row["months_remaining"], row["interest_remaining"], row["projected_end_date"]), (None, None, None))
+        self.assertEqual(fi._forecast_payoff_months(balance=3000, annual_rate=0, emi=1000), (3, 0.0))
+        self.client.force_login(user)
+        portfolio = fi.build_financial_intelligence(user)["loan_portfolio"]
+        self.assertIsNone(portfolio["projected_payoff_months"])
+        self.assertIsNone(portfolio["manual_interest_remaining"])
+
+
 class SystemTicketTests(TestCase):
     def setUp(self):
         user_model = get_user_model()

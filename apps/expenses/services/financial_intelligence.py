@@ -1083,7 +1083,8 @@ def _build_loan_portfolio(loans: list[Loan], debt_entries: list[Expense], curren
     pending_manual_loans = [item for item in liability_manual_loans if item["status"] == "foreclosure_pending"]
     total_outstanding = sum(item["estimated_balance"] for item in liability_manual_loans)
     total_emi = sum(item["emi"] for item in active_manual_loans)
-    interest_remaining = sum(item["interest_remaining"] for item in active_manual_loans)
+    never_repaid = any(item["months_remaining"] is None for item in active_manual_loans)
+    interest_remaining = None if never_repaid else round(sum(item["interest_remaining"] for item in active_manual_loans), 2)
     pending_foreclosure_balance = round(sum(item["estimated_balance"] for item in pending_manual_loans), 2)
     current_month_repayment = current_bucket["loan"]
     payment_rows = list(payment_rows or [])
@@ -1131,7 +1132,7 @@ def _build_loan_portfolio(loans: list[Loan], debt_entries: list[Expense], curren
         for item in sorted(debt_entries, key=lambda value: (value.transaction_date, value.id), reverse=True)[:8]
     ]
 
-    projected_months = max([loan["months_remaining"] for loan in active_manual_loans], default=0)
+    projected_months = None if never_repaid else max([loan["months_remaining"] for loan in active_manual_loans], default=0)
     snapshots = list(
         LoanForeclosureSnapshot.objects.select_related("loan")
         .filter(loan__in=[loan.id for loan in loans])
@@ -1157,7 +1158,7 @@ def _build_loan_portfolio(loans: list[Loan], debt_entries: list[Expense], curren
         "unconfirmed_loan_count": sum(1 for item in manual_loans if item["verification_status"] != "confirmed"),
         "manual_total_outstanding": round(total_outstanding, 2),
         "manual_total_emi": round(total_emi, 2),
-        "manual_interest_remaining": round(interest_remaining, 2),
+        "manual_interest_remaining": interest_remaining,
         "pending_foreclosure_balance": pending_foreclosure_balance,
         "pending_foreclosure_excluded_balance": pending_foreclosure_balance,
         "payment_component_totals": payment_component_totals,
@@ -1193,7 +1194,7 @@ def _serialize_loans(loans: list[Loan], today: date) -> list[dict]:
         home_upfront_cash_invested = loan.resolved_home_upfront_cash_invested
         home_property_acquisition_cost = loan.resolved_home_property_acquisition_cost
         months_remaining = months_to_close
-        projected_end_date = _shift_month(loan.start_date, months_elapsed + months_remaining)  # the last EMI, on the EMI day
+        projected_end_date = None if months_remaining is None else _shift_month(loan.start_date, months_elapsed + months_remaining)  # the last EMI, on the EMI day
         result.append(
             {
                 "id": loan.id,
@@ -1226,9 +1227,9 @@ def _serialize_loans(loans: list[Loan], today: date) -> list[dict]:
                 "consolidation_group": loan.consolidation_group,
                 "consolidated_into_id": loan.consolidated_into_id,
                 "months_elapsed": months_elapsed,
-                "months_remaining": max(months_remaining, 0),
-                "interest_remaining": round(interest_remaining, 2),
-                "projected_end_date": projected_end_date.isoformat(),
+                "months_remaining": months_remaining,
+                "interest_remaining": None if interest_remaining is None else round(interest_remaining, 2),
+                "projected_end_date": projected_end_date and projected_end_date.isoformat(),
                 "recommended_prepayment": _money_float(min(max(_decimal_amount(loan.emi) * 2, 0), _decimal_amount(estimated_balance) * Decimal("0.1"))),
                 "notes": loan.notes,
                 # FIN2-002: contract terms as recorded; null or blank is not recorded.
@@ -1744,9 +1745,12 @@ def _amortized_balance(*, principal: float, annual_rate: float, emi: float, mont
     return float(balance)
 
 
-def _forecast_payoff_months(*, balance: float, annual_rate: float, emi: float) -> tuple[int, float]:
-    if balance <= 0 or emi <= 0:
+def _forecast_payoff_months(*, balance: float, annual_rate: float, emi: float) -> tuple[int | None, float | None]:
+    """Months and interest left, or (None, None) when this EMI never repays the balance (audit 2026-12-22: shown as 600)."""
+    if balance <= 0:
         return 0, 0.0
+    if emi <= 0:
+        return None, None
 
     monthly_rate = _decimal_amount(annual_rate) / Decimal("1200")
     payment = _decimal_amount(emi)
@@ -1758,12 +1762,12 @@ def _forecast_payoff_months(*, balance: float, annual_rate: float, emi: float) -
         interest = current_balance * monthly_rate
         principal_component = payment - interest if payment > interest else 0
         if principal_component <= 0:
-            return 600, float(interest_total)
+            return None, None
         current_balance = max(current_balance - principal_component, 0)
         interest_total += interest
         months += 1
 
-    return months, float(interest_total)
+    return (None, None) if current_balance > 0 else (months, float(interest_total))
 
 
 def _shift_month(target: date, delta_months: int) -> date:

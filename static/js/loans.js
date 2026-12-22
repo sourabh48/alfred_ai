@@ -84,7 +84,7 @@ function renderLoanSummary(payload) {
         {
             kicker: "Repayments found in statements",
             value: Alfred.formatCurrency(summary.detected_repayment_total),
-            caption: `${summary.projected_payoff_months} estimated months to repay registered loans.`,
+            caption: summary.projected_payoff_months == null ? "At least one loan's EMI never repays it at its recorded rate." : `${summary.projected_payoff_months} estimated months to repay registered loans.`,
         },
         {
             kicker: "Loans being closed early",
@@ -253,11 +253,11 @@ function renderLoanTable(loans) {
                 </td>
                 <td class="text-end">${money(item.emi)}</td>
                 <td class="text-end">${money(item.estimated_balance)}${item.balance_label ? `<div class="muted small" data-balance-basis="estimated">${Alfred.escapeHtml(item.balance_label)}</div>` : ""}</td>
-                <td class="text-end">${confirmed ? item.months_remaining : `<span class="muted" title="Worked out from guessed terms">-</span>`}</td>
+                <td class="text-end">${confirmed ? item.months_remaining ?? `<span class="text-warning-emphasis" title="The EMI does not cover the interest">Never at this EMI</span>` : `<span class="muted" title="Worked out from guessed terms">-</span>`}</td>
                 <td class="small loan-extra-cell">
                     ${confirmed ? `<div>${money(item.recommended_prepayment)}</div>
                     <div class="muted">An example, not advice: check it in Prepayment what-if, which also shows the cash it leaves you.</div>
-                    <div class="muted">Projected end: ${Alfred.formatDate(item.projected_end_date)}</div>` : "Review loan terms first"}
+                    <div class="muted">Projected end: ${item.projected_end_date ? Alfred.formatDate(item.projected_end_date) : "none; the EMI does not repay this loan"}</div>` : "Review loan terms first"}
                 </td>
                 <td class="text-end">
                     <button class="btn btn-sm btn-outline-primary me-2" type="button" onclick="editLoan(${item.id})" aria-label="Edit ${Alfred.escapeHtml(item.lender || "loan")} ${Alfred.escapeHtml(item.loan_type || "")}">Edit</button>
