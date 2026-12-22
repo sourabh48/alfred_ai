@@ -588,6 +588,10 @@ ALFRED_BRAIN_FINETUNE_PYTHON = env('ALFRED_BRAIN_FINETUNE_PYTHON', default='')
 ALFRED_BRAIN_CONVERTER = env('ALFRED_BRAIN_CONVERTER', default='')  # llama.cpp convert_hf_to_gguf.py
 ALFRED_BRAIN_BASE_MODEL_DIR = env('ALFRED_BRAIN_BASE_MODEL_DIR', default=str(BASE_DIR / 'ml_models' / 'brain-base'))
 ALFRED_BRAIN_FINETUNE_MIN_EXAMPLES = env.int('ALFRED_BRAIN_FINETUNE_MIN_EXAMPLES', default=50)
+# General examples mixed into each nightly run so learning the owner's trips does not cost chat skills (2026-12-18: trained
+# on 450 trip and 19 other examples it fell from 90 to 86 on the scorecard). Empty turns this off.
+ALFRED_BRAIN_REPLAY = env.str('ALFRED_BRAIN_REPLAY', default='')
+ALFRED_BRAIN_REPLAY_COUNT = env.int('ALFRED_BRAIN_REPLAY_COUNT', default=600)
 ALFRED_BRAIN_VRAM_FRACTION = env.float('ALFRED_BRAIN_VRAM_FRACTION', default=0.45)  # 0.92 for the 4B base (needs ~9.6 GB of 12)
 
 
