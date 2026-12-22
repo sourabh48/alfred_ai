@@ -145,6 +145,12 @@ def status() -> dict:
     return {name: adapter.blocked() or "available" for name, adapter in _registry().items()}
 
 
+def blocked(name: str) -> str:
+    """"" when the source can be used now, else why it is BLOCKED."""
+    adapter = _registry().get(name)
+    return "unknown_provider" if adapter is None else adapter.blocked()
+
+
 def run(name: str, params: dict, *, deadline=None) -> list:
     adapter = _registry().get(name)
     if adapter is None:

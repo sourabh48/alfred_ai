@@ -68,6 +68,19 @@ class Source:
     def as_of(self):
         return self.published_at or self.retrieved_at
 
+    def as_dict(self) -> dict:
+        data = {name: getattr(self, name) for name in self.__dataclass_fields__}
+        for name in ("retrieved_at", "published_at"):
+            data[name] = data[name].isoformat() if data[name] else None
+        return {**data, "domain": self.domain}
+
+    @classmethod
+    def from_dict(cls, data: dict) -> "Source":
+        values = {name: data.get(name) for name in cls.__dataclass_fields__ if name in data}
+        for name in ("retrieved_at", "published_at"):
+            values[name] = datetime.fromisoformat(values[name]) if values.get(name) else None
+        return cls(**values)
+
 
 @dataclass
 class Claim:
