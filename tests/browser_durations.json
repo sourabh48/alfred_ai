@@ -65,6 +65,7 @@
                       "tests.test_user_data_browser.UserDataBrowserTests.test_diagnostics_explicit_inference_retry_mobile_and_accessibility": 8.625,
                       "tests.test_user_data_browser.UserDataBrowserTests.test_data_sources_guides_review_confirmation_and_updates_readiness": 8.078,
                       "tests.test_user_data_browser.UserDataBrowserTests.test_data_sources_owned_counts_and_navigation": 4.265,
+                      "tests.test_user_data_browser.UserDataBrowserTests.test_research_workspace_progress_citations_memory_export_and_accessibility":  10.329,
                       "tests.test_user_data_browser.UserDataBrowserTests.test_research_journal_saves_settles_and_recalls_a_lesson_without_touching_holdings":  8.0,
                       "tests.test_user_data_browser.UserDataBrowserTests.test_research_packet_shows_dated_case_for_and_against_without_writing":  6.0,
                       "tests.test_user_data_browser.UserDataBrowserTests.test_research_desk_suggests_with_charts_and_the_owner_only_accepts":  14.0,

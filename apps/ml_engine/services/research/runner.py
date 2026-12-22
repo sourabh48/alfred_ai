@@ -269,3 +269,27 @@ def payload(item: ResearchRun, *, full=True) -> dict:
                     tasks=[{k: t[k] for k in ("id", "provider", "params", "depth", "status", "attempts", "error", "found")} for t in item.tasks],
                     sources=item.sources, claims=claims.judged(item.claims, item.sources), earlier=recall(item), blocked=sorted({t["error"] for t in item.tasks if t["status"] == "blocked"}))
     return data
+
+
+def _plain(text) -> str:
+    """Source text inside the export: one line, with the characters Markdown or HTML would act on escaped."""
+    return re.sub(r"([\\`*_\[\]<>|#])", r"\\\1", " ".join(str(text or "").split()))
+
+
+def markdown(item: ResearchRun) -> str:
+    data = payload(item)
+    lines = [f"# Research: {_plain(item.question)}", "", f"{data['kind_label']} · {item.status} · {data['completed_at'] or 'not finished'}",
+             "Statuses are judged on the day this file was made.", ""]
+    if data["blocked"]:
+        lines += ["Not available: " + ", ".join(data["blocked"]).replace("_", " ") + ".", ""]
+    lines += ["## Findings", ""]
+    for claim in data["claims"]:
+        cites = "".join(f" [{c['n']}]" for c in claim["support"])
+        lines.append(f"- **{claim['status'].replace('_', ' ')}**{' (gap)' if claim['gap'] else ''}: {_plain(claim['text'])}{cites}")
+        lines += [f"  - Disagrees [{c['n']}]: {_plain(c['quote'])}" for c in claim["against"]]
+        lines.append(f"  - {_plain(' '.join(claim['reasons']))}")
+    lines += ["", "## Sources", ""]
+    lines += [f"{n}. {_plain(s['title'])} ({s['category']}, read {(s['retrieved_at'] or '')[:10] or 'date unknown'}) <{s['url']}>"
+              for n, s in enumerate(item.sources, 1) if re.fullmatch(r"https://[^\s<>]+", s["url"])
+              ]
+    return "\n".join(lines) + "\n"

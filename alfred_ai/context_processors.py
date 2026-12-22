@@ -24,6 +24,7 @@ MODULES = (
     ("/relationship/", "family", "Life", "Relationship", "heart"),
     ("/documents/", "documents", "Files", "Documents", "folder-open"),
     ("/briefing/", "assistant", "Today", "Briefing", "newspaper"),
+    ("/research/", "assistant", "Today", "Research", "magnifying-glass"),
     ("/automations/", "system", "System", "Automations", "bolt"),
     ("/settings/diagnostics/", "system", "System", "App health", "heart-pulse"),
     ("/settings/", "system", "System", "Settings", "gear"),

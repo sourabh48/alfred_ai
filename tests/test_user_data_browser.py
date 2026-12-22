@@ -12376,3 +12376,50 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.memory_click(f'[data-goal-invest="{goal.pk}"]')  # INV-06: the scenario's holdings grown to the goal's date
         self.wait.until(lambda _: 'investments could be about' in self.text(f'savingsGoalInvestResult{goal.pk}'))
         self.capture('savings-goal-investments-by-then')
+
+    def test_research_workspace_progress_citations_memory_export_and_accessibility(self):
+        from django.utils import timezone
+        from apps.ml_engine.models import ResearchRun
+        from apps.ml_engine.services.research import pages, runner
+        official = 'Spring Boot requires Java 17 and is compatible with later Java versions.'
+        found = [{'ref': 'web-1', 'classification': 'public_web_result', 'url': 'https://news.example/spring', 'data': {
+            'title': 'Synthetic <img src=x onerror=alert(1)> article', 'snippet': official, 'text': 'Spring Boot requires Java 17 and is compatible with newer Java versions.',
+            'source': 'Synthetic Times', 'published': timezone.now().strftime('%a, %d %b %Y %H:%M:%S GMT')}}]
+
+        def read(url, **kwargs):
+            if 'news.example' in url:
+                raise pages.PageError('no_readable_text')
+            return pages.Page(url, 'Synthetic official page', official, timezone.now(), timezone.now(), 'hash', ())
+        from tests.test_memory_evaluation import synthetic_embedding
+        from unittest.mock import Mock
+        embedder = Mock(); embedder.embed.side_effect = synthetic_embedding  # no model engine in CI
+        self.enterContext(patch('apps.ml_engine.services.persistent_memory.OllamaEmbeddings', return_value=embedder))
+        self.login()
+        with patch.object(runner, 'dispatch'), patch('apps.ml_engine.services.web_lookup.search', return_value=found), \
+                patch.object(pages, 'read_page', side_effect=read):
+            self.browser.get(self.live_server_url + '/research/')
+            self.browser.find_element(self.By.ID, 'researchQuestion').send_keys('Which Java version does Spring Boot need?')
+            self.memory_click('#researchForm button[type=submit]')
+            self.wait.until(lambda _: 'Stop research' in self.text('researchBody'))
+            runner.run(ResearchRun.objects.get(user=self.scenario['user']).pk, reasoner=None)
+            self.wait.until(lambda _: 'Export report' in self.text('researchBody'))
+        body = self.text('researchBody')
+        self.assertIn('Not available: search provider not chosen', body)
+        self.assertIn('[1]', body)
+        self.assertFalse(self.browser.find_elements(self.By.CSS_SELECTOR, '#researchBody img'))  # source titles are text, never markup
+        self.memory_click('[data-remember]')
+        self.wait.until(lambda _: self.text('researchStatus') == 'Saved to your memories with its source.')
+        export = self.browser.execute_async_script("const done=arguments[0];fetch(document.querySelector('#researchBody a[download], #researchBody a[href$=\\'/export/\\']').href).then(r=>r.text()).then(done)")
+        self.assertIn('## Findings', export)
+        self.assertNotRegex(export, r'(?<!\\)<img')  # escaped, so it shows as text
+        self.browser.execute_script((Path(__file__).resolve().parents[1]/'artifacts/tools/package/axe.min.js').read_text(encoding='utf-8'))
+        self.addCleanup(self.browser.execute_cdp_cmd, 'Emulation.clearDeviceMetricsOverride', {})
+        for width in (1440, 390):
+            self.browser.execute_cdp_cmd('Emulation.setDeviceMetricsOverride', dict(width=width, height=1100, deviceScaleFactor=1, mobile=False))
+            for theme in ('light', 'dark'):
+                self.browser.execute_script('document.documentElement.dataset.theme=arguments[0]', theme)
+                self.wait.until(lambda _: self.browser.execute_script("return document.getAnimations().filter(a=>a.effect.getTiming().iterations!==Infinity).every(a=>['finished','idle'].includes(a.playState))"))
+                audit = self.browser.execute_async_script("const done=arguments[0];axe.run(document,{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa']}}).then(r=>done({violations:r.violations}));")
+                self.assertEqual(audit['violations'], [], (width, theme))
+                self.assertFalse(self.browser.execute_script('return document.documentElement.scrollWidth > innerWidth'), (width, theme))
+                self.browser.save_screenshot(str(self.artifacts/f'research-{width}-{theme}.png'))
