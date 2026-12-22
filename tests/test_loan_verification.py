@@ -52,6 +52,22 @@ class LoanVerificationTests(TestCase):
         values.update(changes)
         return values
 
+    def test_a_confirmed_loan_with_no_recorded_balance_never_gets_one_from_its_principal(self):
+        """Audit 2026-12-22: a matched EMI on a confirmed loan with a blank balance stored principal minus one EMI's principal."""
+        loan = self.loan(principal=1000000, remaining_balance=None, interest_rate=9, emi=10000,
+                         auto_detected=False, verification_status="confirmed", verification_source="")
+        self.assertTrue(loan.is_confirmed)
+        self.expense()
+        loan_intelligence_service.detect_loan_payments(self.user)
+        payment = loan.payment_history.get()
+        self.assertEqual((payment.match_status, payment.remaining_balance, payment.loan_effect_applied), ("review", None, False))
+        loan.refresh_from_db()
+        self.assertIsNone(loan.remaining_balance)
+        review_loan_payment_match(user=self.user, payment_id=payment.pk, decision="accept")
+        loan.refresh_from_db()
+        self.assertIsNone(loan.remaining_balance)  # still unknown after the owner accepts the payment
+        self.assertEqual(loan.total_paid, 10000)
+
     def test_repeated_detection_retains_estimate_without_debt_or_payment_effects(self):
         first = self.expense(transaction_date=timezone.localdate() - timedelta(days=30))
         second = self.expense()

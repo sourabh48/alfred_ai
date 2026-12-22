@@ -12,6 +12,15 @@ POWERSHELL = shutil.which("powershell.exe") or shutil.which("pwsh")
 SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "setup_windows.ps1"
 
 
+class InstallerScriptTests(unittest.TestCase):
+    def test_an_update_removes_the_old_program_files_first_and_never_the_data(self):
+        """Audit 2026-12-22: a migration dropped from a new version stayed in _internal and was still loaded."""
+        text = (SCRIPT.parents[1] / "packaging" / "ALFRED.iss").read_text(encoding="utf-8")
+        section = text.split("[InstallDelete]", 1)[1].split("[Files]", 1)[0]
+        self.assertEqual([line for line in section.splitlines() if line and not line.startswith(";")],
+                         ['Type: filesandordirs; Name: "{app}\\_internal"'])
+
+
 @unittest.skipUnless(POWERSHELL, "PowerShell is required")
 class WindowsSetupTests(unittest.TestCase):
     def test_setup_holds_native_locks_through_install_and_validation(self):

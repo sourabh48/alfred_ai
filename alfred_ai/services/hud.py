@@ -10,11 +10,10 @@ import shutil
 import statistics
 import sys
 import time
-from datetime import datetime, timedelta
+from datetime import timedelta
 from pathlib import Path
 
 from django.conf import settings
-from django.core.cache import cache
 from django.db import connection
 from django.utils import timezone
 
@@ -100,7 +99,7 @@ def ai_health():
     states = [row["state"] for row in automation_rows()]
     return {"first_answer_s": round(first / 1000, 1) if first is not None else None, "words_speed": round(speed, 1) if speed is not None else None,
             "answers": len(recent), "jobs_ok": sum(state in ("active", "running") for state in states), "jobs": len(states),
-            "jobs_missed": states.count("missed"), "jobs_never": states.count("never")}
+            "jobs_missed": states.count("missed"), "jobs_failed": states.count("failed"), "jobs_never": states.count("never")}
 
 
 def recent_chats(user, limit=3):
@@ -133,15 +132,15 @@ def activity(user, limit=10):
     from apps.ml_engine.services import task_bots
     from apps.mobility.models import TravelPlan
     from apps.reports.models import OperationalLog
-    from alfred_ai.views import AUTOMATIONS
+    from alfred_ai.views import automation_rows
 
-    zone, now, rows = timezone.get_current_timezone(), timezone.now(), []
+    now, rows = timezone.now(), []
     add = lambda at, kind, text, url: rows.append(dict(at=at, kind=kind, text=text, url=url))
-    for key, label, _text, _hours in AUTOMATIONS:
-        if cache.get(f"native:daily:{key}:running"):
-            add(now, "job", f"{label} is running now", "/automations/")
-        elif success := cache.get(f"native:daily:{key}:success"):
-            add(datetime.fromtimestamp(success, tz=zone), "job", f"{label} finished", "/automations/")
+    for job in automation_rows():
+        if job["state"] == "running":
+            add(now, "job", f"{job['label']} is running now", "/automations/")
+        elif job["last"]:
+            add(job["last"], "job", f"{job['label']} finished", "/automations/")
     reads = {"parsed": "read", "needs_review": "read, waiting for your check", "failed": "could not be read", "pending": "waiting to be read"}
     for model, field, what, url in ((StatementUpload, "uploaded_at", "Bank statement", "/expenses/#expenseStatements"),
                                     (LoanImportDocument, "created_at", "Loan document", "/loans/"),

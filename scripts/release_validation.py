@@ -55,7 +55,7 @@ BACKEND = tuple("tests." + name for name in (
     "test_statement_layouts", "test_statement_upload_cleanup", "test_tax_policy", "test_capital_gains","test_travel_continuation", "test_travel_discovery_acceptance", "test_travel_media_acceptance",
     "test_travel_places_acceptance", "test_travel_planner", "test_travel_providers", "test_untrusted_link_rendering",
     "test_user_data_acceptance", "test_user_profile_api", "test_vehicle_accounting", "test_windows_setup",
-    "test_home_page", "test_assistant_web_lookup", "test_task_bots", "test_usage_analytics", "test_telegram_bot", "test_skills", "test_agent_link"))
+    "test_home_page", "test_ml_artifact_trust", "test_assistant_web_lookup", "test_task_bots", "test_usage_analytics", "test_telegram_bot", "test_skills", "test_agent_link"))
 
 BACKEND_DURATIONS = Path(__file__).resolve().parents[1] / "tests" / "backend_durations.json"
 # Backend-style test files this job cannot run without skips, and why. Every other tests/test_*.py file that is
@@ -66,7 +66,7 @@ BACKEND_NOT_IN_CI = {
     "tests.test_local_conversation_acceptance": "needs a real local Ollama model (ALFRED_RUN_LOCAL_AI_ACCEPTANCE=true)",
     "tests.test_local_stream_acceptance": "needs a real local Ollama model (ALFRED_RUN_LOCAL_AI_ACCEPTANCE=true)",
     "tests.test_memory_evaluation_ollama": "needs a real local Ollama model (ALFRED_RUN_OLLAMA_GROUNDING=true)",
-    "tests.test_ml_artifact_trust": "one test skips when the Windows account may not create file symlinks",
+    "tests.test_ml_artifact_symlink": "skips when the Windows account may not create file symlinks",
     "tests.test_retrieval_quality_ollama": "needs a real local Ollama model (ALFRED_RUN_OLLAMA_GROUNDING=true)",
     "tests.test_windows_signing": "three tests need signtool, Inno Setup or ALFRED_SIGNING_E2E and skip without them",
 }

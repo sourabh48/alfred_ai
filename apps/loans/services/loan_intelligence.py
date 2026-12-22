@@ -218,14 +218,15 @@ class LoanIntelligenceService:
         principal_component = loan_money(expense.amount) - interest_component
         confidence = float((match or {}).get("confidence", 0) or 0)
         reason = (match or {}).get("reason", "")
-        current_terms = loan.is_confirmed and not (
+        # A blank balance is unknown, never the original principal: such a payment waits for review (audit 2026-12-22).
+        current_terms = loan.is_confirmed and loan.remaining_balance is not None and not (
             loan.verified_at and expense.transaction_date <= timezone.localtime(loan.verified_at).date()
         )
         match_status = "matched" if current_terms and confidence >= 70 else "review"
         if not current_terms:
             # Only the payment amount is observed; its allocation is unknown.
             principal_component = interest_component = loan_money(0)
-            reason = f"Loan terms are unconfirmed or the payment predates the confirmed balance. {reason}"
+            reason = f"Loan terms are unconfirmed, no balance is recorded, or the payment predates the confirmed balance. {reason}"
 
         payment = LoanPaymentHistory.objects.create(
             loan=loan,

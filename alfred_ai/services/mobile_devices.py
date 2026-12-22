@@ -16,6 +16,7 @@ import hmac
 import json
 import logging
 import os
+import re
 import secrets
 import threading
 import time
@@ -99,8 +100,17 @@ def origin() -> str:
 
 # ---- audit and alerts ----------------------------------------------------------------------------------------------
 
+DEVICE_ID = re.compile(r"[A-Za-z0-9_-]{16}")  # secrets.token_urlsafe(12)
+
+
+def _known_shape(device_id):
+    """A device id as ALFRED makes them, else None: an unauthenticated caller's text never reaches the log or a cache key."""
+    return device_id if isinstance(device_id, str) and DEVICE_ID.fullmatch(device_id) else None
+
+
 def audit(device_id: str | None, user_id: int | None, action: str, status: int) -> None:
     from alfred_private_storage import private_directory
+    device_id = _known_shape(device_id)
     entry = {"at": datetime.now(tz.utc).isoformat(timespec="seconds"), "device": device_id, "user": user_id,
              "action": str(action)[:120], "status": int(status)}
     try:
@@ -151,6 +161,7 @@ def alert(user, text: str) -> None:
 
 def failed(user, device_id: str | None, client: str, action: str) -> None:
     """Count a failed phone sign-in; at 10 within 5 minutes the owner is alerted (at most once an hour)."""
+    device_id = _known_shape(device_id)
     audit(device_id, getattr(user, "pk", None), f"refused: {action}", 401)
     key = "mobile-fail:" + _hash(f"{device_id or ''}|{client}")
     count = cache.get(key, 0) + 1

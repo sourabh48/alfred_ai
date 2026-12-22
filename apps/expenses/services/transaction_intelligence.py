@@ -522,8 +522,13 @@ def build_reference_signature(
     )
 
 
+def holds_loan_statements(bank_account: BankAccount) -> bool:
+    """A loan statement's closing balance is the amount owed, never cash in the account (audit 2026-12-22)."""
+    return bool(bank_account.pk) and bank_account.statement_uploads.filter(source="loan_statement").exists()
+
+
 def sync_account_balance(bank_account: BankAccount | None, closing_balance: float | None) -> None:
-    if bank_account is None or closing_balance is None:
+    if bank_account is None or closing_balance is None or holds_loan_statements(bank_account):
         return
     bank_account.current_balance = expense_money(closing_balance)
     bank_account.last_synced_at = timezone.now()

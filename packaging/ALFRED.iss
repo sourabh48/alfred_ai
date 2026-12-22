@@ -39,6 +39,11 @@ AppVerName=ALFRED {#SetupSetting("AppVersion")} (UNSIGNED DEVELOPMENT BUILD)
 VersionInfoDescription=ALFRED Setup - UNSIGNED DEVELOPMENT BUILD
 #endif
 
+[InstallDelete]
+; An update replaces the program files completely: a migration or module dropped from this version must not stay and load.
+; Personal data is never here; it is in the separate data folder.
+Type: filesandordirs; Name: "{app}\_internal"
+
 [Files]
 #ifdef AlfredReleaseSigned
 ; The pipeline signs these before embedding; signcheck stops an unsigned copy being stored.

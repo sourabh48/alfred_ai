@@ -128,6 +128,12 @@ def portable_key(path):
     return None
 
 
+def archived_sha256(path):
+    """A runtime file's hash in the form the archive holds it: a restore seals keys again, so their bytes always differ."""
+    sealed = portable_key(path)
+    return release.sha256(path) if sealed is None else hashlib.sha256(sealed).hexdigest()
+
+
 def rebind_key(path):
     """Seal a restored portable key to the Windows user doing the restore."""
     blob = path.read_bytes()
@@ -263,7 +269,7 @@ def create(runtime, destination, key_file, release_id, candidate, baseline, sour
     write_json(destination / "backup.json", public)
     # Independent process: decrypt and restore with the supplied existing key, not capture's in-memory cipher.
     restored = destination / "independent-local-restore"
-    if live:
+    if live or getattr(sys, "frozen", False):  # ALFRED.exe is not a Python that can run this file
         return _finish(scratch, destination, restore(destination, key_file, restored))
     process = subprocess.run([sys.executable, str(Path(__file__)), "--backup", str(destination),
                               "--key-file", str(key_file), "--restore", str(restored)], capture_output=True, timeout=300)
@@ -362,15 +368,19 @@ def restore(backup, key_file, destination):
             "restore_scope": "fresh_process_same_device_only"}
 
 
-if __name__ == "__main__":
+def main(arguments=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--backup", type=Path, required=True)
     parser.add_argument("--key-file", type=Path, required=True)
     parser.add_argument("--restore", type=Path, required=True)
-    args = parser.parse_args()
+    args = parser.parse_args(arguments)
     try:
         print(json.dumps(restore(args.backup, args.key_file, args.restore)))
     except Exception as exc:
         print(json.dumps({"status": "FAIL", "code": str(exc) if isinstance(exc, release.GateError) else "recovery_failed",
                           "exception_type": type(exc).__name__}))
         raise SystemExit(1)
+
+
+if __name__ == "__main__":
+    main()

@@ -245,6 +245,15 @@ class MobileDeviceTests(PhoneCase):
         self.alert.assert_called_once()
         self.assertEqual(self.alert.call_args.args[0], self.owner)
 
+    def test_an_unsigned_callers_device_text_never_grows_the_audit_log(self):
+        """Audit 2026-12-22: a 200 KB "device" from the internet was written whole to the phone audit log on each refusal."""
+        for _ in range(3):
+            refused = self.edge("POST", "/api/m/token/", {"action": "refresh", "device": "x" * 200_000})
+            self.assertEqual(refused.status_code, 401)
+        lines = (mobile_devices.folder() / "audit.jsonl").read_text(encoding="utf-8").splitlines()
+        self.assertTrue(lines)
+        self.assertLessEqual(max(map(len, lines)), 300)
+
     def test_pairing_needs_remote_access_set_up_and_the_phone_pages_load(self):
         with patch("alfred_ai.services.alfred_link.status", return_value={"address": ""}):
             mobile_devices._rp.update(at=0.0, id="")

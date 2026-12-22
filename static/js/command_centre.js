@@ -267,7 +267,7 @@
         const showAI = ai => {
             put("first", ai.first_answer_s == null ? "Not measured yet" : `${ai.first_answer_s} s`);
             put("speed", ai.words_speed == null ? "Not measured yet" : `${ai.words_speed} tokens a second`);
-            put("jobs", ai.jobs_never === ai.jobs ? "None has run yet" : `${ai.jobs_ok} of ${ai.jobs}${ai.jobs_missed ? `, ${ai.jobs_missed} missed` : ""}`, null, ai.jobs_missed ? "mid" : "");
+            put("jobs", ai.jobs_never === ai.jobs ? "None has run yet" : `${ai.jobs_ok} of ${ai.jobs}${ai.jobs_missed ? `, ${ai.jobs_missed} missed` : ""}${ai.jobs_failed ? `, ${ai.jobs_failed} failed` : ""}`, null, ai.jobs_missed || ai.jobs_failed ? "mid" : "");
         };
         const chats = $("homeChats");
         const showChats = rows => {
