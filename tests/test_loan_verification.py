@@ -89,6 +89,18 @@ class LoanVerificationTests(TestCase):
         self.assertEqual(intelligence["loan_portfolio"]["unconfirmed_loan_count"], 1)
         self.assertEqual(intelligence["loan_portfolio"]["detected_repayment_total"], 20000)
 
+    def test_detection_says_what_it_changed(self):
+        """Audit 2026-12-22: a click could lower a loan balance or add a guessed loan, and the message did not say so."""
+        self.expense(transaction_date=timezone.localdate() - timedelta(days=30)); self.expense()
+        message = self.client.post("/api/loans/detect-from-expenses/", {}, content_type="application/json").json()["message"]
+        self.assertIn("a new loan is an estimate", message)
+        self.assertNotIn("changed a loan balance", message)
+        self.loan(lender="Second Lender", loan_account_number="CAR999888", loan_type="car", auto_detected=False,
+                  verification_status="confirmed", verification_source="user")
+        self.expense(merchant="Second Lender", company_name="Second Lender", description="Second Lender EMI CAR999888", external_reference="CAR999888")
+        message = self.client.post("/api/loans/detect-from-expenses/", {}, content_type="application/json").json()["message"]
+        self.assertIn("1 payment(s) changed a loan balance", message)
+
     def test_unconfirmed_states_are_excluded_across_canonical_apis(self):
         for state in ("estimated", "needs_review"):
             self.loan(verification_status=state)

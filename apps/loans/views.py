@@ -527,6 +527,10 @@ def detect_loans_from_expenses(request):
         # arrived after the letter was never matched (in-app check 2026-12-13). This owner click checks it.
         closed = loan_foreclosure_service.reconcile_pending_foreclosures(user=request.user)
         message = f"Detected {result['detected_loans']} new loans and tracked {result['new_payments']} payments"
+        if result["detected_loans"]:
+            message += "; a new loan is an estimate and stays out of your totals until you confirm its terms"
+        if result["balances_changed"]:
+            message += f"; {result['balances_changed']} payment(s) changed a loan balance; check it against your lender's statement"
         if closed:
             message += f"; {len(closed)} foreclosure(s) confirmed by a matching payment"
 

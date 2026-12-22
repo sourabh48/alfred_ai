@@ -134,6 +134,7 @@ class LoanIntelligenceService:
             "updated_loans": len(updated_loans),
             "new_payments": len(new_payments),
             "review_payments": len(review_payments),
+            "balances_changed": sum(1 for item in new_payments if item.loan_effect_applied),
             "loans": detected_loans,
         }
 
