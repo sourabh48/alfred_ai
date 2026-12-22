@@ -21,6 +21,22 @@ from apps.risk.services.risk_intelligence import risk_intelligence
 
 
 class FinancialBaselineAlignmentTests(TestCase):
+    def test_averages_leave_out_the_month_still_running(self):
+        """Audit 2026-12-22: on 5 December, 5 days of spending counted as a whole month: 21,666.67 instead of 30,000."""
+        user = get_user_model().objects.create_user(username="running-month")
+        def spend(day, amount):
+            Expense.objects.create(user=user, transaction_date=day, amount=amount, direction="debit",
+                                   classification="expense", category="food", merchant="Synthetic Shop")
+        spend(date(2026, 12, 3), 5000)
+        only_running = resolve_canonical_financial_baseline(user, reference_date=date(2026, 12, 5))
+        self.assertEqual(only_running["observed_average_monthly_variable_spend"], 5000)  # nothing completed to use yet
+        spend(date(2026, 10, 10), 30000); spend(date(2026, 11, 10), 30000)
+        baseline = resolve_canonical_financial_baseline(user, reference_date=date(2026, 12, 5))
+        self.assertEqual(baseline["observed_average_monthly_variable_spend"], 30000)
+        self.assertEqual(baseline["current_month_variable_spend"], 5000)
+        january = resolve_canonical_financial_baseline(user, reference_date=date(2027, 1, 2))
+        self.assertEqual(january["observed_average_monthly_variable_spend"], 21666.67)  # December is complete by then
+
     def test_travel_capacity_does_not_spend_cash_already_needed_for_living_costs(self):
         from apps.mobility.services.travel_advisor import travel_advisor
         before = (list(Expense.objects.values()), list(Investment.objects.values()), list(Loan.objects.values()))
