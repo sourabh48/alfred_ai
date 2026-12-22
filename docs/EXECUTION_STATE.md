@@ -1,5 +1,17 @@
 # ALFRED execution state
 
+## Career Ops full parity — 2026-12-22 (CAREER-03/05, CAREER2-001/002; branch `claude/career-ops-parity-1222`; local commits, not pushed)
+
+- Owner: "compare and add whats left until all functionality is 100%". Compared with career-ops `7e3cf45b`; one disposition per
+  upstream tool, mode, provider and plugin in `docs/UPSTREAM_REFERENCE_MATRIX.md` "Career Ops full parity review".
+- Added: posting checks, "Still open?" with changed lines, ATS check, LinkedIn note, negotiation points, all-in pay, prep plan with
+  calendar file and interview panel, story match, weekly digest, pace with bulk discard, LinkedIn alert paste, people you
+  know, funding news, project ideas; 59,668 registry boards on 29 systems, 14 more job systems and a general careers-page reader from
+  a pasted link; 34 job sites in five areas, read side by side. The robots.txt check now follows RFC 9309.
+- Not read: 79 regional providers (listed in the matrix) and every site that refuses automated readers. Workday, Dayforce and Darwinbox
+  are links. RippleHire, TurboHire and Polymer rest on synthetic tests only.
+- Push waits for the owner's OK (it changes `docs/`, so the public site too).
+
 ## "Hey ALFRED" wake word — 2026-12-22 (ASSIST2-024 / L3-WAKE; branch `work/wake-word-1218` from master `c794d6a8`, worktree `F:/ALFRED_DEV/wake-1218`; local commit, not pushed)
 
 - Settings > Microphone and speakers: a switch (off by default, per browser) and a manager-only download of the pinned
