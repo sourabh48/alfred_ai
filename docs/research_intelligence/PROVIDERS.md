@@ -20,7 +20,7 @@ The Gemini API terms (effective 2026-03-23, "Grounding with Google Search") forb
 programmatically or using them to find pages to fetch, and limit storing the results. Searching and then opening the
 pages, which this engine does, is therefore not allowed, so it was not built.
 
-To add search: choose a provider whose terms allow it (a self-hosted SearXNG, or a search API such as Brave) and
+To add search: choose a provider whose terms allow storing and opening results (Brave's standard terms forbid storing them) and
 replace the `web_search` adapter. Nothing else changes.
 
 ## Opening hours
