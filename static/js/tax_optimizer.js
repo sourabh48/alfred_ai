@@ -201,9 +201,9 @@ function renderTaxInputs(inputs) {
     const form = document.getElementById("taxInputForm");
     form.financial_year.value = inputs.financial_year;
     form.annual_income.value = inputs.annual_income;
-    form.basic_salary.value = inputs.basic_salary;
-    form.hra_received.value = inputs.hra_received;
-    form.rent_paid.value = inputs.rent_paid;
+    form.basic_salary.value = inputs.basic_salary ?? "";
+    form.hra_received.value = inputs.hra_received ?? "";
+    form.rent_paid.value = inputs.rent_paid ?? "";
     form.metro.value = String(inputs.metro);
     form.qualified_80c.value = inputs.qualified_80c ?? "";
     form.qualified_home_loan_interest.value = inputs.qualified_home_loan_interest ?? "";
@@ -214,15 +214,16 @@ function renderTaxInputs(inputs) {
 function renderTaxActions(items, incomeUnavailable) {
     const target = document.getElementById("taxActionList");
     Alfred.setHTML(target, items.length
-        ? items.map(item => `<li class="insight-item">${Alfred.escapeHtml(`${item.action} • ${Alfred.formatCurrency(item.amount)} • tax benefit ${Alfred.formatCurrency(item.tax_benefit)}`)}</li>`).join("")
+        ? items.map(item => `<li class="insight-item">${Alfred.escapeHtml(`${item.action} • ${Alfred.formatCurrency(item.amount)} • old-regime tax saving ${Alfred.formatCurrency(item.tax_benefit)}`)}</li>`).join("")
         : `<li class="insight-item">${incomeUnavailable ? "Tax benefits need a confirmed income." : "No tax-saving action items available."}</li>`);
 }
 
 function renderTaxBenefits(hra, homeLoan, incomeUnavailable) {
     const panel = document.getElementById("taxBenefitPanel");
-    const rows = incomeUnavailable ? [["HRA estimate", "Unavailable"]] : [
+    const rows = incomeUnavailable ? [["HRA estimate", "Unavailable"]] : hra.status === "unavailable"
+        ? [["HRA estimate", `Unavailable. Enter your ${hra.missing.join(", ")}.`]] : [
         ["HRA exemption", Alfred.formatCurrency(hra.hra_exemption || 0)],
-        ["HRA tax saved", Alfred.formatCurrency(hra.tax_saved || 0)],
+        ["HRA tax saved (old regime)", Alfred.formatCurrency(hra.tax_saved || 0)],
         ["Monthly HRA shield", Alfred.formatCurrency(hra.monthly_exemption || 0)],
     ];
 

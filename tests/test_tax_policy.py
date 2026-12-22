@@ -270,6 +270,22 @@ class TaxOverviewTests(TestCase):
         self.assertTrue(cached["_materialized"]["cached"])
         self.assertEqual(cached["regime_comparison"], data["regime_comparison"])
 
+    def test_savings_use_the_persons_own_slab_and_hra_needs_their_own_figures(self):
+        """Audit 2026-12-22: every step claimed 30%, even for someone who pays no tax, and HRA came from invented salary parts."""
+        year = {"financial_year": "2025-26"}
+        low = self.client.get(self.url, {"annual_income": "450000", **year}).json()  # the rebate already takes this tax to zero
+        self.assertEqual(low["tax_savings"]["current_tax"], 0)
+        self.assertEqual([(s["tax_benefit"]) for s in low["tax_savings"]["suggestions"]], [0, 0, 0])
+        self.assertEqual({a["tax_benefit"] for a in low["tax_savings"]["action_plan"]}, {0})
+        self.assertEqual(low["hra"], {"status": "unavailable", "missing": ["monthly basic", "monthly HRA", "monthly rent"]})
+        self.assertIsNone(low["inputs"]["basic_salary"])
+        # Taxable 8,50,000 is in the 20% slab: 20% plus 4% cess of 1,50,000 is 31,200.
+        middle = self.client.get(self.url, {"annual_income": "900000", **year, "basic_salary": "30000", "hra_received": "12000", "rent_paid": "13000"}).json()
+        self.assertEqual({s["section"]: s["tax_benefit"] for s in middle["tax_savings"]["suggestions"]}["80C"], 31200)
+        # HRA: least of 1,44,000 received, 1,80,000 (half of basic), and 1,56,000 - 36,000 = 1,20,000. 20.8% of that is 24,960.
+        self.assertEqual((middle["hra"]["hra_exemption"], middle["hra"]["tax_saved"]), (120000, 24960))
+        self.assertEqual(self.client.get(self.url, {"annual_income": "900000", "basic_salary": "", "hra_received": "", "rent_paid": ""}).status_code, 200)
+
     def test_invalid_requests_return_400_even_after_valid_cached_request(self):
         self.assertEqual(self.client.get(self.url).status_code, 200)
         for params in ({"annual_income": "NaN"}, {"annual_income": "-1"}, {"annual_income": "bad"},

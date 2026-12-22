@@ -132,6 +132,11 @@ class TaxOptimizerService:
         # Calculate current tax
         current_tax = self.calculate_tax(annual_income, 'old', current_deductions, **policy_options)
 
+        def saved(section, extra):
+            """Tax without this step minus tax with it, at this income (was a flat 30%, audit 2026-12-22)."""
+            more = {**current_deductions, section: Decimal(str(current_deductions.get(section) or 0)) + Decimal(str(extra))}
+            return float(current_tax['final_tax'] - self.calculate_tax(annual_income, 'old', more, **policy_options)['final_tax'])
+
         # Suggest additional investments
         suggestions = []
 
@@ -145,7 +150,7 @@ class TaxOptimizerService:
                 'current_investment': current_80c,
                 'max_limit': 150000,
                 'available_limit': available_80c,
-                'tax_benefit': available_80c * 0.3,  # Assuming 30% tax bracket
+                'tax_benefit': saved('80C', available_80c),
                 'instruments': [
                     {
                         'name': 'ELSS Mutual Fund',
@@ -181,7 +186,7 @@ class TaxOptimizerService:
                 'current_investment': current_nps_additional,
                 'max_limit': 50000,
                 'available_limit': available_nps,
-                'tax_benefit': available_nps * 0.3,
+                'tax_benefit': saved('80CCD(1B)', available_nps),
                 'instruments': [{
                     'name': 'NPS Additional Contribution',
                     'recommended_amount': available_nps,
@@ -202,7 +207,7 @@ class TaxOptimizerService:
                 'current_investment': current_80d,
                 'max_limit': 75000,
                 'available_limit': available_80d,
-                'tax_benefit': available_80d * 0.3,
+                'tax_benefit': saved('80D', available_80d),
                 'instruments': [{
                     'name': 'Health Insurance Premium',
                     'recommended_amount': 25000,  # For self
@@ -214,7 +219,6 @@ class TaxOptimizerService:
 
         # Calculate total potential savings
         total_additional_investment = sum(s['available_limit'] for s in suggestions)
-        total_tax_benefit = sum(s['tax_benefit'] for s in suggestions)
 
         # New tax with suggested investments
         new_deductions = current_deductions.copy()
@@ -224,26 +228,29 @@ class TaxOptimizerService:
 
         optimized_tax = self.calculate_tax(annual_income, 'old', new_deductions, **policy_options)
 
+        potential_savings = current_tax['final_tax'] - optimized_tax['final_tax']
+
         return {
             'calculation_status': 'ESTIMATED',
             'financial_year': policy.financial_year,
             'assumptions': [
                 'Only deductions confirmed for the selected financial year are used for the current tax estimate.',
-                'Action-level benefits assume a 30% slab; actual overall savings use the selected tax policy.',
+                'Each benefit is old-regime tax without that step minus tax with it, one step at a time, so they do not add up exactly. The new regime does not allow these deductions.',
                 'The 80D scenario assumes eligible self/family and senior-parent premiums.',
                 'Investment returns and lock-in descriptions are planning references, not verified offers.',
             ],
             'current_tax': current_tax['final_tax'],
             'optimized_tax': optimized_tax['final_tax'],
-            'potential_savings': current_tax['final_tax'] - optimized_tax['final_tax'],
+            'potential_savings': potential_savings,
             'required_investment': total_additional_investment,
-            'roi_on_tax_savings': (total_tax_benefit / total_additional_investment * 100) if total_additional_investment > 0 else 0,
+            'roi_on_tax_savings': (float(potential_savings) / total_additional_investment * 100) if total_additional_investment > 0 else 0,
             'suggestions': suggestions,
-            'action_plan': self._create_investment_action_plan(suggestions)
+            'action_plan': self._create_investment_action_plan(suggestions, saved)
         }
 
     def calculate_hra_exemption(self, basic_salary: float, hra_received: float,
-                                rent_paid: float, metro_city: bool = True) -> Dict:
+                                rent_paid: float, metro_city: bool = True, *,
+                                annual_income=None, deductions=None, **policy_options) -> Dict:
         """
         Calculate HRA exemption as per IT rules.
 
@@ -273,15 +280,22 @@ class TaxOptimizerService:
         exemption = max(0, min(condition_1, condition_2, condition_3))
 
         taxable_hra = annual_hra - exemption
+        tax_saved = None  # needs the income: the saving depends on the slab
+        if annual_income:
+            others = {section: value for section, value in (deductions or {}).items() if section != 'HRA'}
+            without, with_hra = (self.calculate_tax(annual_income, 'old', used, **policy_options)['final_tax']
+                                 for used in (others, {**others, 'HRA': exemption}))
+            tax_saved = float(without - with_hra)
 
         return {
+            'status': 'estimated',
             'annual_hra_received': annual_hra,
             'condition_1_actual_hra': condition_1,
             'condition_2_percent_basic': condition_2,
             'condition_3_rent_minus_10pct': condition_3,
             'hra_exemption': exemption,
             'taxable_hra': taxable_hra,
-            'tax_saved': exemption * 0.3,  # Assuming 30% bracket
+            'tax_saved': tax_saved,
             'monthly_exemption': exemption / 12,
             'recommendation': self._hra_recommendation(basic_salary, hra_received, rent_paid, metro_city)
         }
@@ -334,7 +348,7 @@ class TaxOptimizerService:
 
         return points
 
-    def _create_investment_action_plan(self, suggestions: List[Dict]) -> List[Dict]:
+    def _create_investment_action_plan(self, suggestions: List[Dict], saved) -> List[Dict]:
         """Create prioritized action plan for tax-saving investments."""
         actions = []
 
@@ -346,8 +360,8 @@ class TaxOptimizerService:
                 actions.append({
                     'priority': 1,
                     'action': 'Buy Health Insurance',
-                    'amount': 25000,
-                    'tax_benefit': 7500,
+                    'amount': min(25000, available),
+                    'tax_benefit': saved('80D', min(25000, available)),
                     'urgency': 'High - Essential for health protection'
                 })
 
@@ -356,7 +370,7 @@ class TaxOptimizerService:
                     'priority': 2,
                     'action': 'Invest in ELSS Mutual Funds',
                     'amount': min(50000, available),
-                    'tax_benefit': min(50000, available) * 0.3,
+                    'tax_benefit': saved('80C', min(50000, available)),
                     'urgency': 'High - Best returns with 3-year lock-in'
                 })
 
@@ -364,8 +378,8 @@ class TaxOptimizerService:
                 actions.append({
                     'priority': 3,
                     'action': 'Additional NPS Contribution',
-                    'amount': 50000,
-                    'tax_benefit': 15000,
+                    'amount': available,
+                    'tax_benefit': saved('80CCD(1B)', available),
                     'urgency': 'Medium - Good for retirement planning'
                 })
 

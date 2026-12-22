@@ -39,15 +39,15 @@
                     </div>
                     <div class="col-md-6">
                         <label class="form-label" for="taxBasicSalary">Monthly basic</label>
-                        <input id="taxBasicSalary" name="basic_salary" type="number" step="0.01" class="form-control" required>
+                        <input id="taxBasicSalary" name="basic_salary" type="number" step="0.01" class="form-control">
                     </div>
                     <div class="col-md-6">
                         <label class="form-label" for="taxHraReceived">Monthly HRA</label>
-                        <input id="taxHraReceived" name="hra_received" type="number" step="0.01" class="form-control" required>
+                        <input id="taxHraReceived" name="hra_received" type="number" step="0.01" class="form-control">
                     </div>
                     <div class="col-md-6">
                         <label class="form-label" for="taxRentPaid">Monthly rent</label>
-                        <input id="taxRentPaid" name="rent_paid" type="number" step="0.01" class="form-control" required>
+                        <input id="taxRentPaid" name="rent_paid" type="number" step="0.01" class="form-control">
                     </div>
                     <div class="col-md-6">
                         <label class="form-label" for="taxMetro">Metro city</label>
@@ -91,7 +91,7 @@
     <div class="col-xl-4">
         <div class="surface-card h-100">
             <h2 class="page-section-title">HRA and Home Loan</h2>
-            <p class="page-section-copy mb-3">The HRA estimate assumes a 30% slab. Recorded loan payments show the selected year’s split. Use your tax documents to confirm which amounts qualify.</p>
+            <p class="page-section-copy mb-3">The HRA estimate needs your own salary details and uses your tax slab. Recorded loan payments show the selected year’s split. Use your tax documents to confirm which amounts qualify.</p>
             <div id="taxBenefitPanel" class="data-stack"></div>
         </div>
     </div>
@@ -152,5 +152,5 @@
 {% endblock %}
 
 {% block extra_js %}
-<script src="/static/js/tax_optimizer.js?v=3.6.0"></script>
+<script src="/static/js/tax_optimizer.js?v=3.6.1"></script>
 {% endblock %}
