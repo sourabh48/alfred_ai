@@ -1396,7 +1396,7 @@ class CareerStillOpenView(APIView):
         analysis = _owned_analysis(request, pk)
         if analysis is None:
             return Response({"detail": "Job analysis not found."}, status=status.HTTP_404_NOT_FOUND)
-        return Response(job_sources.still_open(analysis.job_url))
+        return Response(job_sources.still_open(analysis.job_url, analysis.extracted_text))
 
 
 class CareerInterviewNotesView(APIView):
@@ -1547,7 +1547,7 @@ class CareerToolsView(APIView):
         return response
 
     def post(self, request):
-        from .services import career_tools
+        from .services import career_leads, career_tools
         user, data = request.user, request.data if isinstance(request.data, dict) else {}
         resume, profile = _draft_sources(user)
         analyses = CareerJobAnalysis.objects.filter(user=user).order_by("-updated_at", "-id")[:300]
@@ -1575,7 +1575,8 @@ class CareerToolsView(APIView):
                 role = getattr(profile, "role", "") or ""
                 targets = brief.get("target_roles") or ([role] if role and role.casefold() != "profile pending" else [])
                 result = job_scanners.search(targets, data.get("query") if isinstance(data.get("query"), str) else "",
-                                             remote_only=data.get("remote") is True, days=7 if data.get("recent") is True else 0)
+                                             remote_only=data.get("remote") is True, days=7 if data.get("recent") is True else 0,
+                                             area=data.get("area") or "world")
             elif operation == "gambit":
                 result = career_tools.gambit(resume, company=data.get("company"), notes=data.get("notes"), role=data.get("role"))
             elif operation == "retro":
@@ -1586,6 +1587,19 @@ class CareerToolsView(APIView):
             elif operation in {"sponsor_import", "sponsor_check"}:
                 from .services import h1b_sponsor
                 result = h1b_sponsor.build_index() if operation == "sponsor_import" else h1b_sponsor.check(data.get("company"))
+            elif operation == "linkedin_alert":
+                result = career_leads.linkedin_alert(data.get("text"), analyses)
+            elif operation == "warm_intros":
+                companies = [*analyses.values_list("company", flat=True), *(c["name"] for c in career_tools.watched(user))]
+                result = career_leads.warm_intros(data.get("csv"), companies)
+            elif operation == "funded":
+                result = career_leads.funded(data.get("area"), verified_intelligence.google_news_search)
+            elif operation == "ideas":
+                analysis = CareerJobAnalysis.objects.filter(user=user, id=data["job"]).first() if isinstance(data["job"], int) else None
+                if analysis is None:
+                    return Response({"detail": "Job analysis not found."}, status=status.HTTP_404_NOT_FOUND)
+                result = career_leads.ideas(analysis, analyses, resume, profile,
+                                            lambda payload: career_tools._ask(career_tools._reasoner(), payload, tokens=900))
             elif operation == "retro_apply":
                 result = career_tools.apply_rules(user, data.get("corrections"), data.get("rules"), analyses=analyses)
             else:

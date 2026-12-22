@@ -151,7 +151,7 @@
             const links = r.results.filter(x => x.unknown_link).length;
             const unlisted = r.results.filter(x => x.board && x.in_registry === false).map(x => x.name);
             $("careerCompanyNames").value = "";
-            say(links ? `${links > 1 ? "Those links are" : "That link is"} not on a job system ALFRED reads. Paste the company's name instead.`
+            say(links ? `ALFRED could not read any jobs at ${links > 1 ? "those links" : "that link"}. Paste the page that lists the jobs, or the company's name.`
                 : missed.length ? `No job board with open jobs found for: ${missed.join(", ")}. Try the company search above.`
                 : `Job boards found.${unlisted.length ? ` ${unlisted.join(", ")} ${unlisted.length > 1 ? "are" : "is"} not in the Career Ops company list yet; you can suggest ${unlisted.length > 1 ? "them" : "it"} on its GitHub page (linked below).` : ""}`,
                 missed.length || links ? "warning" : "success");
@@ -186,7 +186,7 @@
         recent: $("careerRolesRecent").checked }, event.currentTarget, roles));
     $("careerSitesForm").addEventListener("submit", event => {
         event.preventDefault();
-        post({ operation: "job_sites", query: $("careerSitesQuery").value, remote: $("careerSitesRemote").checked,
+        post({ operation: "job_sites", query: $("careerSitesQuery").value, remote: $("careerSitesRemote").checked, area: $("careerSitesArea").value,
                recent: $("careerSitesRecent").checked }, event.submitter, sites);
     });
     $("careerCompanySearchForm").addEventListener("submit", event => {
@@ -197,6 +197,34 @@
                 ? `<ul class="small mb-2">${found.map(c => `<li>${e(c.name)} <span class="badge text-bg-light">${e(c.board)}</span>
                     <button type="button" class="btn btn-link btn-sm p-0 ms-1" data-company-watch="${e(c.name)}" aria-label="Watch ${e(c.name)}">Watch</button></li>`).join("")}</ul>`
                 : `<p class="empty-state small p-3 mb-2 text-center">No known company matches "${e(r.query)}". Type its name below and ALFRED will look for its board.</p>`;
+        });
+    });
+    $("careerAlertForm").addEventListener("submit", event => {
+        event.preventDefault();
+        post({ operation: "linkedin_alert", text: $("careerAlertText").value }, event.submitter, r => {
+            $("careerAlertBody").innerHTML = `<ul class="small mb-1">${r.jobs.map(j => `<li><a href="${e(j.url)}" target="_blank" rel="noopener noreferrer">${e(j.title || "LinkedIn job")}</a>
+                <span class="muted">${[j.company, j.location].filter(Boolean).map(x => ` · ${e(x)}`).join("")}${j.saved ? " · already saved" : ""}</span></li>`).join("")}</ul>
+                <p class="small muted mb-0">${e(r.basis)}</p>`;
+        });
+    });
+    $("careerIntrosForm").addEventListener("submit", event => {
+        event.preventDefault();
+        const button = event.submitter;
+        $("careerIntrosFile").files[0].text().then(csv => post({ operation: "warm_intros", csv }, button, r => {
+            const label = { exact: "same company", strong: "same company", maybe: "maybe: check the company" };
+            $("careerIntrosBody").innerHTML = `${r.people.length ? `<ul class="small mb-1">${r.people.map(p => `<li>${p.url ? `<a href="${e(p.url)}" target="_blank" rel="noopener noreferrer">${e(p.name)}</a>` : e(p.name)}
+                <span class="muted"> · ${p.position ? `${e(p.position)}, ` : ""}${e(p.works_at)} · for ${e(p.company)} (${e(label[p.match])})</span></li>`).join("")}</ul>`
+                : `<p class="small mb-1">None of your ${Alfred.formatNumber(r.read, 0)} connections works at your ${e(r.companies)} saved or watched companies.</p>`}
+                ${r.more ? `<p class="small muted mb-1">${e(r.more)} more not shown.</p>` : ""}<p class="small muted mb-0">${e(r.basis)}</p>`;
+        })).catch(() => say("That file could not be read.", "danger"));
+    });
+    $("careerFundedForm").addEventListener("submit", event => {
+        event.preventDefault();
+        post({ operation: "funded", area: $("careerFundedArea").value }, event.submitter, r => {
+            $("careerFundedBody").innerHTML = `${r.companies.length ? `<ul class="small mb-1">${r.companies.map(c => `<li><span class="fw-semibold">${e(c.company)}</span>${[c.amount, c.round].filter(Boolean).map(x => ` · ${e(x)}`).join("")}
+                <a href="${e(c.url)}" target="_blank" rel="noopener noreferrer">${e(c.headline)}</a> <span class="muted">(${e(c.source)}, ${e(c.published)})</span>
+                <button type="button" class="btn btn-link btn-sm p-0 ms-1" data-company-watch="${e(c.company)}" aria-label="Watch ${e(c.company)}">Watch</button></li>`).join("")}</ul>`
+                : `<p class="small mb-1">No funding headline found for "${e(r.area)}". Try a broader word.</p>`}<p class="small muted mb-0">${e(r.basis)}</p>`;
         });
     });
     $("careerGambitForm").addEventListener("submit", event => {

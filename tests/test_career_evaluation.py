@@ -98,7 +98,7 @@ class ReportTests(SimpleTestCase):
         self.assertIn("600,000 to 1,500,000", g["notes"][0])
         self.assertIn("- Good to know: A time-limited role", report["markdown"])
         plain = evaluation.evaluation_report(job(), resume(), None, today=TODAY)["G"]  # 2.4M-3.0M is not wide; none of the words
-        self.assertEqual(plain["notes"], [])
+        self.assertEqual([line.split(":")[0] for line in plain["notes"]], ["Role clarity"])
 
     def test_without_a_posting_it_abstains(self):
         report = evaluation.evaluation_report(analysis(extracted_text="", extracted_payload={}), resume(), None, today=TODAY)

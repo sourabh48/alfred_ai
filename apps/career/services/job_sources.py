@@ -2,11 +2,12 @@
 
 Adapted from career-ops (https://github.com/career-ops-hq/career-ops, commits fc4f62aa and 7e3cf45b, MIT License,
 Copyright (c) 2026 Santiago Fernández de Valderrama): the endpoints, fields and quirks of providers/*.mjs for the 29 systems the
-registry names, plus Dayforce. No upstream code is copied. Each reader returns the board's first pages only (ALFRED lists
+registry names, plus Dayforce, 15 more whose link the owner can paste (Keka, Darwinbox, RippleHire, TurboHire, Gem, Eightfold, UKG
+and others) and a general careers-page reader (sitemap.mjs, _json-ld.mjs). No upstream code is copied. Each reader returns the board's first pages only (ALFRED lists
 roles, it does not mirror boards). Free public JSON, RSS, Atom and XML come first; where a system has no free list API
 (Paylocity, JazzHR, SAP SuccessFactors, Avature, PageUp, Zoho Recruit, and the first step of JOIN, ApplicantPro and
 Cornerstone) the page is read only if its robots.txt allows ALFRED (listed in alfred_ai.services.data_sources.PUBLIC_PAGE_READS).
-Workday (a bot check) and Dayforce (a cookie-bound session) come as links.
+Workday (a bot check), Dayforce (a cookie-bound session) and Darwinbox (it refuses readers) come as links.
 """
 from __future__ import annotations
 
@@ -82,9 +83,9 @@ def rows(items) -> list:
     return [item for item in items if item]
 
 
-def get(url, *, kinds=JSON, method="GET", **kwargs):
+def get(url, *, kinds=JSON, method="GET", max_bytes=BIG, **kwargs):
     headers = {"User-Agent": USER_AGENT, **kwargs.pop("headers", {})}
-    return public_http.request(method, url, headers=headers, content_types=kinds, max_bytes=BIG, **kwargs)
+    return public_http.request(method, url, headers=headers, content_types=kinds, max_bytes=max_bytes, **kwargs)
 
 
 def get_json(url, **kwargs):
@@ -94,8 +95,8 @@ def get_json(url, **kwargs):
         raise BoardUnavailable("api_error") from None
 
 
-def get_xml(url):
-    body = get(url, kinds=XML).content
+def get_xml(url, **kwargs):
+    body = get(url, kinds=XML, **kwargs).content
     if b"<!DOCTYPE" in body[:2000].upper() or b"<!ENTITY" in body.upper():
         raise BoardUnavailable("api_error")  # no DTDs, so no entity expansion
     try:
@@ -559,8 +560,11 @@ CLOSED = re.compile(
 APPLY = re.compile(r"\b(?:apply(?:\s+now|\s+for\s+this\s+(?:job|role|position))?|submit\s+(?:your\s+)?application)\b", re.I)
 
 
-def still_open(url: str) -> dict:
-    """Read a saved posting's own page once: closed (gone, or it says so), open (live with an apply control) or unsure."""
+def still_open(url: str, saved: str = "") -> dict:
+    """Read a saved posting's own page once: closed (gone, or it says so), open (live with an apply control) or unsure.
+
+    `changed` lists saved sentences the live page no longer has (role-change-radar.mjs), only when most of them are still there:
+    otherwise the page is a different layout, not an edited posting."""
     link = public_http.normalized_link(str(url or ""))
     if not link:
         return {"status": "unsure", "reason": "This job has no web link to check."}
@@ -579,9 +583,13 @@ def still_open(url: str) -> dict:
     closed = CLOSED.search(words)
     if closed:
         return {"status": "closed", "reason": "The page says the job is closed.", "quote": words[max(0, closed.start() - 40):closed.end() + 20]}
+    flat = lambda value: re.sub(r"\W+", " ", value.casefold()).strip()
+    live, lines = flat(words), [line.strip() for line in re.split(r"(?<=[.!?])\s+|\n+", str(saved or "")) if len(line.strip()) >= 40]
+    gone = [line for line in lines if flat(line) not in live]
+    changed = {"changed": [line[:200] for line in gone[:3]], "changed_count": len(gone)} if gone and len(gone) * 2 < len(lines) else {}
     if APPLY.search(words):
-        return {"status": "open", "reason": "The page is live and shows a way to apply."}
-    return {"status": "unsure", "reason": "The page is live but shows no apply button ALFRED can read. Open it to check."}
+        return {"status": "open", "reason": "The page is live and shows a way to apply.", **changed}
+    return {"status": "unsure", "reason": "The page is live but shows no apply button ALFRED can read. Open it to check.", **changed}
 
 
 # ---- page reads (no free list API) -----------------------------------------------------------------------------------
@@ -590,7 +598,7 @@ def _anchors(page_html, base, pattern):
     soup = BeautifulSoup(page_html, "html.parser")
     seen, out = set(), []
     for anchor in soup.find_all("a", href=True):
-        url = urljoin(base, anchor["href"])
+        url = urljoin(base, anchor["href"]).split("#", 1)[0]
         if re.search(pattern, urlparse(url).path) and url not in seen and urlparse(url).hostname == urlparse(base).hostname:
             seen.add(url)
             out.append((anchor, url))
@@ -666,6 +674,218 @@ def pageup(board, extra=""):
     return rows(out)
 
 
+# ---- systems outside the registry, read when their link is pasted (career-ops 7e3cf45b) ---------------------------------
+
+def dicts(value) -> list:
+    return [item for item in value if isinstance(item, dict)] if isinstance(value, list) else []
+
+
+def sub(value) -> dict:
+    return value if isinstance(value, dict) else {}
+
+
+def ids(value) -> str:
+    return quote(str(value), safe="")
+
+
+def keka(board, extra=""):
+    origin = f"https://{label(board)}.keka.com"
+    portal = re.search(r"/ats/documents/([0-9a-fA-F-]{36})/careerportal/", get_page(f"{origin}/careers"))  # the page names the job list's id
+    if not portal:
+        raise BoardUnavailable("api_error")
+    return rows(row(j.get("title"), f"{origin}/careers/jobdetails/{ids(j.get('id'))}",
+                    "; ".join(place(loc.get("city"), loc.get("countryName")) or text(loc.get("name")) for loc in dicts(j.get("jobLocations"))),
+                    day(j.get("publishedOn"))) for j in dicts(get_json(f"{origin}/careers/api/embedjobs/default/active/{portal[1]}")))
+
+
+def darwinbox(board, extra=""):
+    """Darwinbox refuses automated readers (HTTP 403 from its job list), so its boards come as a link."""
+    raise BoardUnavailable("link_only")
+
+
+def ripplehire(board, extra=""):
+    tenant, _, token = str(board).partition("/")
+    origin, token = f"https://{label(tenant)}.ripplehire.com", label(token)
+
+    def page(n):
+        params = json.dumps({"page": n, "search": "*:*", "token": token, "source": "CAREERSITE", "pagesize": 50})
+        return dicts(get_json(f"{origin}/candidate/candidatejobsearch", method="POST",
+                              data={"careerSiteUrlParams": params, "lang": "en"}).get("jobVoList"))
+    return rows(row(j.get("jobTitle"), f"{origin}/candidate/?token={token}&lang=en&source=CAREERSITE#detail/job/{ids(j.get('jobSeq'))}",
+                    j.get("locations") if isinstance(j.get("locations"), str) else j.get("jobLocation")) for j in paged(page, 50))
+
+
+def turbohire(board, extra=""):
+    origin, api = f"https://{label(board)}.turbohire.co", "https://thapi.azurewebsites.net/api"
+    token = sub(get_json(f"{api}/token/noauth", headers={"Origin": origin, "Referer": origin + "/"})).get("access_token")  # anonymous
+    if not isinstance(token, str) or not re.fullmatch(r"[A-Za-z0-9._-]+", token):
+        raise BoardUnavailable("api_error")
+    auth = {"Authorization": f"Bearer {token}"}
+    org = str(sub(get_json(f"{api}/publicorganizations?accountName={board}", headers=auth)).get("OrgID"))
+    found = get_json(f"{api}/careerpagev2/filteredjobs?orgId={label(org)}&pageType=0", method="POST", headers=auth, json_body={})
+    out = []
+    for j in dicts(sub(found).get("Result")):
+        try:
+            sites = json.loads(j.get("Location") or "[]")
+        except (TypeError, ValueError):
+            sites = [{"Address": j.get("Location")}]
+        out.append(row(j.get("JobTitle") or j.get("Title"), f"{origin}/job/publicjobs/{ids(j.get('JobId') or j.get('Id'))}",
+                       "; ".join(text(site.get("Address")) for site in dicts(sites)), day(j.get("PublishedDate"))))
+    return rows(out)
+
+
+def gem(board, extra=""):
+    found = get_json(f"https://api.gem.com/job_board/v0/{label(board)}/job_posts/")
+    return rows(row(j.get("title"), j.get("absolute_url"), sub(j.get("location")).get("name"), day(j.get("first_published_at")),
+                    remote(j.get("location_type"))) for j in dicts(found))
+
+
+def hirehive(board, extra=""):
+    found = paged(lambda n: dicts(get_json(f"https://{label(board)}.hirehive.com/api/v2/jobs?page={n + 1}").get("items")), 30)
+    return rows(row(j.get("title"), j.get("hosted_url"), place(j.get("location"), sub(j.get("country")).get("name")), day(j.get("published_date")),
+                    remote("", j.get("location"))) for j in found)
+
+
+def manatal(board, extra=""):
+    found = paged(lambda n: dicts(get_json(
+        f"https://api.manatal.com/open/v3/career-page/{label(board)}/jobs/?page={n + 1}&page_size=50").get("results")), 50)
+    return rows(row(j.get("position_name"), f"https://www.careers-page.com/{board}/job/{ids(j.get('hash'))}",
+                    j.get("location_display") or place(j.get("city"), j.get("country")), "", j.get("is_remote") is True) for j in found if j.get("hash"))
+
+
+def traffit(board, extra=""):
+    found = paged(lambda n: dicts(get_json(f"https://{label(board)}.traffit.com/public/an/list/?limit=50&offset={n * 50}").get("items")), 50)
+    return rows(row(j.get("title") or j.get("name"), j.get("url"), place(sub(j.get("job_location")).get("locality"), sub(j.get("job_location")).get("country")),
+                    day(j["validStart"] * 1000) if isinstance(j.get("validStart"), (int, float)) else "", str(j.get("remote")) == "1") for j in found)
+
+
+def trakstar(board, extra=""):
+    found = paged(lambda n: dicts(get_json(
+        f"https://jsapi.recruiterbox.com/v1/openings?client_name={label(board)}&limit=50&offset={n * 50}").get("objects")), 50)
+    return rows(row(j.get("title"), j.get("hosted_url"), place(*(sub(j.get("location")).get(k) for k in ("city", "state", "country"))), "",
+                    j.get("allows_remote") is True) for j in found)
+
+
+def polymer(board, extra=""):
+    found = paged(lambda n: dicts(get_json(f"https://api.polymer.co/v1/hire/organizations/{label(board)}/jobs?page={n + 1}").get("items")), 50)
+    return rows(row(j.get("title"), j.get("job_post_url") or f"https://jobs.polymer.co/{board}/{ids(j.get('id'))}",
+                    j.get("display_location") or place(j.get("city"), j.get("country")), day(j.get("published_at")),
+                    bool(re.match(r"(?!no\b).*\bremote\b", str(j.get("remoteness_pretty") or ""), re.I))) for j in found)
+
+
+def careerpuck(board, extra=""):
+    return rows(row(j.get("title"), j.get("publicUrl") or j.get("applyUrl"), j.get("location"), day(j.get("postedAt")), remote("", j.get("location")))
+                for j in dicts(get_json(f"https://api.careerpuck.com/v1/public/job-boards/{label(board)}").get("jobs")))
+
+
+def harri(board, extra=""):
+    api = "https://gateway.harri.com/core/api/v1"
+    brand = sub(get_json(f"{api}/profile/slug/{label(board)}").get("data")).get("id")
+    if not isinstance(brand, int):
+        raise BoardUnavailable("api_error")
+    found = get_json(f"{api}/harri_search/search_jobs", method="POST", json_body={
+        "start": 0, "size": 100, "source": "web", "brand_level_ids": [brand], "sort": ["publish_date"], "sort_type": "desc"})
+    return rows(row(j.get("aliasPosition") or sub(j.get("position")).get("name"), f"https://harri.com/{board}/job/{ids(j.get('id'))}",
+                    " | ".join(place(loc.get("city"), loc.get("state"), loc.get("country")) for loc in dicts(j.get("locations"))[:3]),
+                    day(j.get("publishTime"))) for j in dicts(sub(found.get("data")).get("results")))
+
+
+def eightfold(board, extra="", query=""):
+    """Eightfold's own search, 10 a page. A site moved to its newer search answers 403 on the old one, so the newer one is asked."""
+    host, _, domain = str(board).partition("/")
+    host, domain = label(host), label(domain or f"{str(board).split('.')[0]}.com")
+    params = f"domain={domain}" + (f"&query={quote(query, safe='')}" if query else "")
+
+    def page(n, newer):
+        if newer:
+            return dicts(sub(get_json(f"https://{host}/api/pcsx/search?{params}&start={n * 10}").get("data")).get("positions"))
+        return dicts(get_json(f"https://{host}/api/apply/v2/jobs?{params}&start={n * 10}&num=10").get("positions"))
+    try:
+        found = paged(lambda n: page(n, False), 10)
+    except public_http.PublicHTTPError as exc:
+        if exc.code != "authorization_failed":
+            raise
+        found = paged(lambda n: page(n, True), 10)
+    out = []
+    for j in found:
+        made = j.get("postedTs") or j.get("t_create")
+        out.append(row(j.get("name"), j.get("canonicalPositionUrl") or f"https://{host}/careers/job/{ids(j.get('id'))}",
+                       "; ".join(text(x) for x in (j.get("locations") or [])[:3] if isinstance(x, str)) or j.get("location"),
+                       day(made * 1000) if isinstance(made, (int, float)) else "", remote(j.get("work_location_option") or j.get("workLocationOption"))))
+    return rows(out)
+
+
+def ultipro(board, extra=""):
+    host, _, path = str(board).partition("/")
+    if not re.fullmatch(r"recruiting\d?\.ultipro\.(?:com|ca)", host) or not re.fullmatch(r"[A-Za-z0-9]{4,20}/JobBoard/[0-9a-fA-F-]{36}", path):
+        raise BoardUnavailable("api_error")
+    base = f"https://{host}/{path}"
+    found = paged(lambda n: dicts(get_json(f"{base}/JobBoardView/LoadSearchResults", method="POST", json_body={
+        "opportunitySearch": {"Top": 50, "Skip": n * 50, "QueryString": "", "OrderBy": [], "Filters": []}, "matchCriteria": {}}).get("opportunities")), 50)
+    out = []
+    for j in found:
+        spots = [sub(loc.get("Address")) for loc in dicts(j.get("Locations"))]
+        out.append(row(j.get("Title"), f"{base}/OpportunityDetail?opportunityId={ids(j.get('Id'))}",
+                       "; ".join(place(a.get("City"), sub(a.get("State")).get("Name"), sub(a.get("Country")).get("Name")) for a in spots[:3]), day(j.get("PostedDate"))))
+    return rows(out)
+
+
+def ukg_ready(board, extra=""):
+    host, _, company = str(board).partition("/")
+    if not re.fullmatch(r"secure\d{0,2}\.saashr\.com", host):
+        raise BoardUnavailable("api_error")
+    found = get_json(f"https://{host}/ta/rest/ui/recruitment/companies/%7C{label(company)}/job-requisitions?offset=1&size=100")
+    return rows(row(j.get("job_title"), f"https://{host}/ta/{company}.careers?ShowJob={ids(j.get('id'))}",
+                    place(*(sub(j.get("location")).get(k) for k in ("city", "state", "country"))), "", j.get("is_remote_job") is True)
+                for j in dicts(found.get("job_requisitions")))
+
+
+# A link that looks like one posting: a jobs-like folder, then a name or number of its own.
+POSTING_PATH = re.compile(r"/(?:jobs?|job-?details?|careers?|vacanc(?:y|ies)|vacatures?|positions?|openings?|opportunit(?:y|ies)|offers?|offres?|"
+                          r"postings?|roles?|stellen\w*|empleos?|vagas?|details|o|p)/(?:[^?#]*/)?(?=[^/?#]*(?:\d|-))[^/?#]{4,}/?$", re.I)
+NOT_A_TITLE = re.compile(r"^(?:apply|view|see|read|learn|more|all|search|browse|back|home|login|sign|share|save|skip|to the|faq|how|why|our|meet|about|life at|job alerts?|privacy|cookies?|terms|"
+                         r"spontaneous|en|de|fr|es)\b(?!.*\b(?:engineer|manager|analyst|developer|designer|specialist|lead)\b)", re.I)
+
+
+def _postings(node) -> list:
+    """Every schema.org JobPosting inside one JSON-LD block."""
+    if isinstance(node, list):
+        return [found for item in node for found in _postings(item)]
+    if not isinstance(node, dict):
+        return []
+    kind = node.get("@type")
+    if kind == "JobPosting" or isinstance(kind, list) and "JobPosting" in kind:
+        return [node]
+    return [found for key in ("@graph", "itemListElement", "item", "mainEntity") for found in _postings(node.get(key))]
+
+
+def careers_page(board, extra=""):
+    """Any other company's careers page: the job data it publishes for search engines, else its links to single postings."""
+    host, _, path = str(board).partition("/")
+    if not re.fullmatch(r"[a-z0-9-]+(\.[a-z0-9-]+)+", host) or not re.fullmatch(r"[\w.~%/@+-]{0,200}", path):
+        raise BoardUnavailable("api_error")
+    base = f"https://{host}/{path}"
+    page_html, out = get_page(base), []
+    soup = BeautifulSoup(page_html, "html.parser")
+    for script in soup.find_all("script", type="application/ld+json"):
+        try:
+            found = _postings(json.loads(script.string or ""))
+        except (ValueError, RecursionError):
+            continue
+        for j in found:
+            where = j.get("jobLocation")
+            address = sub(sub(where[0] if isinstance(where, list) and where else where).get("address"))
+            country = address.get("addressCountry")
+            out.append(row(j.get("title"), urljoin(base, str(j.get("url") or "")), place(address.get("addressLocality"), address.get("addressRegion"),
+                           country.get("name") if isinstance(country, dict) else country), day(j.get("datePosted")), j.get("jobLocationType") == "TELECOMMUTE"))
+    if not rows(out):
+        for anchor, url in _anchors(page_html, base, POSTING_PATH):
+            title = text((anchor.find(re.compile(r"^h[1-6]$")) or anchor).get_text(" "))
+            if 4 <= len(title) <= 160 and not NOT_A_TITLE.match(title) and url.rstrip("/") != base.rstrip("/"):
+                out.append(row(title, url, "", "", remote("", title)))
+    return rows(out)[:300]
+
+
 def careers_url(board_label: str, slug: str, extra: str = "") -> str:
     """The company's careers page on its job system, for a person to open themselves."""
     slug, parts = str(slug or ""), str(slug or "").split("/")
@@ -701,11 +921,27 @@ def careers_url(board_label: str, slug: str, extra: str = "") -> str:
         "HiBob": lambda: f"https://{slug}.careers.hibob.com/jobs",
         "Zoho Recruit": lambda: f"https://{slug}.zohorecruit.{ZOHO_DOMAINS.get(extra, 'com')}/jobs/Careers",
         "Dayforce": lambda: f"https://jobs.dayforcehcm.com/{extra or 'en-US'}/{slug}" if len(parts) == 2 else "",
+        "Keka": lambda: f"https://{slug}.keka.com/careers",
+        "Darwinbox": lambda: f"https://{parts[0]}.darwinbox.{'com' if extra == 'com' else 'in'}/ms/candidatev2/{parts[1]}/careers/allJobs" if len(parts) == 2 else "",
+        "RippleHire": lambda: f"https://{parts[0]}.ripplehire.com/candidate/?token={parts[1]}&source=CAREERSITE" if len(parts) == 2 else "",
+        "TurboHire": lambda: f"https://{slug}.turbohire.co/",
+        "Gem": lambda: f"https://jobs.gem.com/{slug}",
+        "HireHive": lambda: f"https://{slug}.hirehive.com/",
+        "Manatal": lambda: f"https://www.careers-page.com/{slug}",
+        "Traffit": lambda: f"https://{slug}.traffit.com/career/",
+        "Trakstar Hire": lambda: f"https://{slug}.hire.trakstar.com/",
+        "Polymer": lambda: f"https://jobs.polymer.co/{slug}",
+        "CareerPuck": lambda: f"https://app.careerpuck.com/job-board/{slug}",
+        "Harri": lambda: f"https://harri.com/{slug}",
+        "Eightfold": lambda: f"https://{parts[0]}/careers",
+        "UKG Pro": lambda: f"https://{slug}/",
+        "UKG Ready": lambda: f"https://{parts[0]}/ta/{parts[1]}.careers?CareersSearch" if len(parts) == 2 else "",
+        "Careers page": lambda: f"https://{slug}",
     }
     return public_http.normalized_link(pages.get(board_label, lambda: "")()) if board_label in pages else ""
 
 
-LINK_ONLY = {"Workday", "Dayforce"}
+LINK_ONLY = {"Workday", "Dayforce", "Darwinbox"}
 
 # key in the registry -> (label shown, reader)
 READERS = {
@@ -719,6 +955,12 @@ READERS = {
     "successfactors": ("SAP SuccessFactors", successfactors), "avature": ("Avature", avature), "pageup": ("PageUp", pageup),
     "bamboohr": ("BambooHR", bamboohr), "hibob": ("HiBob", hibob), "zoho-recruit": ("Zoho Recruit", zoho_recruit),
     "dayforce": ("Dayforce", dayforce),
+    # not in the registry: found by pasting the careers-page link
+    "keka": ("Keka", keka), "darwinbox": ("Darwinbox", darwinbox), "ripplehire": ("RippleHire", ripplehire), "turbohire": ("TurboHire", turbohire),
+    "gem": ("Gem", gem), "hirehive": ("HireHive", hirehive), "manatal": ("Manatal", manatal), "traffit": ("Traffit", traffit),
+    "trakstar": ("Trakstar Hire", trakstar), "polymer": ("Polymer", polymer), "careerpuck": ("CareerPuck", careerpuck), "harri": ("Harri", harri),
+    "eightfold": ("Eightfold", eightfold), "ultipro": ("UKG Pro", ultipro), "ukg-ready": ("UKG Ready", ukg_ready),
+    "careers-page": ("Careers page", careers_page),
 }
 BY_LABEL = {name: reader for name, reader in READERS.values()}
 
@@ -740,23 +982,35 @@ LINKS = (
     (rf"{SUB}\.bamboohr\.com", "BambooHR", ""), (rf"{SUB}\.careers\.hibob\.com", "HiBob", ""),
     (rf"{SUB}\.zohorecruit\.com", "Zoho Recruit", ""), (rf"{SUB}\.zohorecruit\.eu", "Zoho Recruit", "eu"),
     (rf"{SUB}\.zohorecruit\.in", "Zoho Recruit", "in"),
-    (r"jobs\.dayforcehcm\.com/([a-z]{2}-[A-Z]{2})/([A-Za-z0-9_-]{1,60})/([A-Za-z0-9_-]{1,60})", "Dayforce", None),
+    (r"jobs\.dayforcehcm\.com/([a-z]{2}-[A-Z]{2})/([A-Za-z0-9_-]{1,60})/([A-Za-z0-9_-]{1,60})", "Dayforce",
+     lambda f: (f"{f[2]}/{f[3]}", f[1])),
+    (rf"{SUB}\.keka\.com", "Keka", ""), (rf"{SUB}\.turbohire\.co", "TurboHire", ""), (rf"{SUB}\.hirehive\.com", "HireHive", ""),
+    (rf"{SUB}\.darwinbox\.(in|com)(?:/ms/candidatev2/([a-z0-9_-]{{1,60}})/careers)?", "Darwinbox", lambda f: (f"{f[1]}/{f[3] or 'main'}", f[2])),
+    (rf"{SUB}\.ripplehire\.com/candidate/?\?(?:[^#]*&)?token=([A-Za-z0-9]{{8,64}})", "RippleHire", lambda f: (f"{f[1]}/{f[2]}", "")),
+    (r"jobs\.gem\.com/([A-Za-z0-9_-]{1,80})", "Gem", ""), (rf"www\.careers-page\.com/{SUB}", "Manatal", ""),
+    (rf"{SUB}\.traffit\.com", "Traffit", ""), (rf"{SUB}\.hire\.trakstar\.com", "Trakstar Hire", ""),
+    (rf"jobs\.polymer\.co/{SUB}", "Polymer", ""), (rf"app\.careerpuck\.com/job-board/{SUB}", "CareerPuck", ""),
+    (r"harri\.com/([A-Za-z0-9_-]{1,80})", "Harri", ""),
+    (r"([a-z0-9.-]+)/careers/?\?(?:[^#]*&)?domain=([a-z0-9.-]{3,80})", "Eightfold", lambda f: (f"{f[1]}/{f[2]}", "")),
+    (rf"{SUB}\.eightfold\.ai", "Eightfold", lambda f: (f"{f[1]}.eightfold.ai/{f[1]}.com", "")),
+    (r"(recruiting\d?\.ultipro\.(?:com|ca)/[A-Za-z0-9]{4,20}/JobBoard/[0-9a-fA-F-]{36})", "UKG Pro", ""),
+    (r"(secure\d{0,2}\.saashr\.com)/ta/([A-Za-z0-9_-]{1,40})\.careers", "UKG Ready", lambda f: (f"{f[1]}/{f[2]}", "")),
 )
 
 
 def from_url(url: str) -> tuple | None:
-    """(label, board id, region) for a careers-page link on a system ALFRED reads, else None."""
+    """(label, board id, region) for a careers-page link on a system ALFRED knows, else the general reader; None when not a web page."""
     parsed = urlparse(str(url or "").strip())
     if parsed.scheme != "https" or not parsed.hostname:
         return None
-    where = f"{parsed.hostname}{parsed.path}"
+    where = f"{parsed.hostname}{parsed.path}" + (f"?{parsed.query}" if parsed.query else "")
     for pattern, board, region in LINKS:
         found = re.match(pattern + r"(?:[/?#]|$)", where)
-        if found and region is None:  # Dayforce: culture/tenant/board
-            return board, f"{found[2]}/{found[3]}", found[1]
+        if found and callable(region):  # the board id has more than one part
+            return (board, *region(found))
         if found and found[1].casefold() not in {"www", "api", "app", "jobs", "careers"}:
             return board, found[1], region
-    return None
+    return "Careers page", f"{parsed.hostname}{parsed.path}".rstrip("/")[:300], ""
 
 
 def board_jobs(board_label: str, slug: str, extra: str = "") -> list:

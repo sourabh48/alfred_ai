@@ -10,6 +10,7 @@ from __future__ import annotations
 import re
 from datetime import date, datetime, time, timedelta, timezone as dt_timezone
 from decimal import Decimal, InvalidOperation
+from textwrap import shorten
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from .application_kit import _evidence, _facts, _years, ats_text, ranked_achievements
@@ -83,11 +84,11 @@ def linkedin_note(analysis, resume, profile, *, kind: str, name: str = "", premi
     role, at = facts["title"], f" at {facts['company']}" if facts["company"] else ""
     skills = ", ".join(facts["matched"][:2]) or "[the main skill it asks for]"
     win = next(iter(ranked_achievements(text, facts["terms"], 1)), "")
-    proof = win.rstrip(".")[:110] if win else f"{_years(facts)} with {skills}"
+    proof = shorten(win.rstrip("."), 110, placeholder="") if win else f"{_years(facts)} with {skills}"
     sentences = {
         "recruiter": [f"Hi {first}, I'm interested in the {role} role{at}.", f"I bring {_years(facts)} with {skills}.",
                       "Happy to share my CV if this fits what you need."],
-        "hiring_manager": [f"Hi {first}, I saw your team is hiring a {role}.", f"Recently: {proof}.",
+        "hiring_manager": [f"Hi {first}, I saw your team is hiring a {role}.", f"One result of mine: {proof}.",
                            "Would love to hear how your team is approaching [a challenge from the posting]."],
         "peer": [f"Hi {first}, I liked [their post, talk or project].", f"I work on similar things with {skills}.",
                  "Would love to hear your take on [topic]."],
@@ -125,7 +126,7 @@ def negotiation_points(analysis, resume, profile, brief: dict) -> dict:
         {"when": "Base pay cannot move",
          "say": "If base is fixed, can we look at a joining bonus, an earlier review date, more leave or learning budget?"},
     ]
-    points += [{"when": "Showing your value", "say": f"In my last role: {line.rstrip('.')}. I'd bring that same impact here."} for line in proof]
+    points += [{"when": "Showing your value", "say": f"One result from my work: {line.rstrip('.')}. I'd aim for the same impact here."} for line in proof]
     return {"available": True, "points": points,
             "basis": "Career Ops negotiation scripts. Value lines are copied from your CV and only those with a number are used. "
                      "Your target comes from your triage brief's pay floor. Nothing here is a salary estimate."}

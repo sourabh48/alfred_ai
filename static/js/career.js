@@ -785,6 +785,7 @@ function renderCareerApplicationKit(item) {
                 <button class="btn btn-outline-secondary btn-sm" type="button" id="careerKitStillOpen">Still open?</button>
                 <button class="btn btn-outline-secondary btn-sm" type="button" id="careerKitAts">ATS check of my CV</button>
                 <button class="btn btn-outline-secondary btn-sm" type="button" id="careerKitNegotiation">Negotiation points</button>
+                <button class="btn btn-outline-secondary btn-sm" type="button" id="careerKitIdeas">Project ideas for my gaps</button>
                 <button class="btn btn-outline-secondary btn-sm" type="button" id="careerKitPlan" aria-controls="careerKitPlanPanel" aria-expanded="false">Interview prep plan</button>
                 <div><label class="form-label small mb-0" for="careerKitNoteKind">LinkedIn note for</label>
                     <select class="form-select form-select-sm" id="careerKitNoteKind">
@@ -938,7 +939,8 @@ function renderCareerApplicationKit(item) {
         button.disabled = true;
         Alfred.fetchJSON(`/api/career/job-analyses/${item.id}/still-open/`, {method: "POST", body: "{}"}).then(data => {
             const label = {open: "Still open", closed: "Closed", unsure: "Not sure"}[data.status] || "Not sure";
-            kitHost().innerHTML = `<div id="careerStillOpen" class="small" role="status"><strong>${label}.</strong> ${e(data.reason)}${data.quote ? ` <q>${e(data.quote)}</q>` : ""}</div>`;
+            kitHost().innerHTML = `<div id="careerStillOpen" class="small" role="status"><strong>${label}.</strong> ${e(data.reason)}${data.quote ? ` <q>${e(data.quote)}</q>` : ""}
+                ${data.changed_count ? `<p class="mb-1 mt-1">The posting has changed: ${data.changed_count} line${data.changed_count === 1 ? "" : "s"} you saved ${data.changed_count === 1 ? "is" : "are"} no longer there.</p><ul class="mb-0">${data.changed.map(line => `<li>${e(line)}</li>`).join("")}</ul>` : ""}</div>`;
         }).catch(fail).finally(() => { button.disabled = false; });
     });
     document.getElementById("careerKitAts").addEventListener("click", () => {
@@ -957,6 +959,16 @@ function renderCareerApplicationKit(item) {
             kitHost().innerHTML = `<div id="careerNegotiation" class="small"><ul>${data.points.map(p => `<li class="mb-1"><strong>${e(p.when)}:</strong> “${e(p.say)}”</li>`).join("")}</ul>
                 <p class="muted mb-0">${e(data.basis)}</p></div>`;
         }).catch(fail);
+    });
+    document.getElementById("careerKitIdeas").addEventListener("click", event => {
+        const button = event.currentTarget;
+        button.disabled = true;
+        kitHost().innerHTML = '<p class="small" role="status">Your local AI is thinking of projects. This takes up to a minute.</p>';
+        Alfred.fetchJSON("/api/career/tools/", {method: "POST", body: JSON.stringify({operation: "ideas", job: item.id})}).then(({result}) => {
+            if (!result.available) { kitHost().innerHTML = `<p class="small" role="status">${e(result.reason)}</p>`; return; }
+            kitHost().innerHTML = `<div id="careerIdeas" class="small"><ul>${result.ideas.map(i => `<li class="mb-1"><strong>${e(i.name)}</strong> (${e(i.skill)}, ${e(i.weeks)} week${i.weeks === 1 ? "" : "s"}, score ${e(i.score)} of 5): ${e(i.pitch)}</li>`).join("")}</ul>
+                ${result.left_out.length ? `<p class="mb-1">No idea yet for: ${e(result.left_out.join(", "))}.</p>` : ""}<p class="muted mb-0">${e(result.basis)}</p></div>`;
+        }).catch(error => { kitHost().innerHTML = ""; fail(error); }).finally(() => { button.disabled = false; });
     });
     document.getElementById("careerKitNote").addEventListener("click", () => {
         const query = new URLSearchParams({type: "linkedin", kind: document.getElementById("careerKitNoteKind").value,
@@ -1150,14 +1162,30 @@ function loadCareerPatterns() {
     }).catch(() => { target.innerHTML = '<p class="small" role="status">Patterns could not load. Try again.</p>'; });
 }
 
+document.addEventListener("submit", event => {
+    if (event.target.id !== "careerStaleForm") return;
+    event.preventDefault();
+    const ids = [...event.target.querySelectorAll("input:checked")].map(box => box.value), status = document.getElementById("careerStaleStatus");
+    if (!ids.length) { status.textContent = "Tick at least one."; return; }
+    event.submitter.disabled = true;
+    Promise.allSettled(ids.map(id => Alfred.fetchJSON(`/api/career/job-analyses/${id}/application/`, {method: "POST", body: JSON.stringify({stage: "discarded"})}))).then(results => {
+        const failed = results.filter(r => r.status === "rejected").length;
+        return loadCareerPatterns().then(() => document.getElementById("careerPace")?.insertAdjacentHTML("afterbegin",
+            `<p class="small mb-2" id="careerStaleDone" role="status">${failed ? `${failed} could not be changed. Try again.` : `${ids.length} marked as discarded.`}</p>`));
+    });
+});
+
 function careerPaceHtml(pace) {
     if (!pace) return "";
     const e = Alfred.escapeHtml, row = r => `<li>${e(r.title)}${r.company ? ` at ${e(r.company)}` : ""}: quiet for ${r.days} days (since ${e(r.since)})</li>`;
     return `<div class="surface-card p-3 mt-2" id="careerPace"><h4 class="h6">How fast employers answer</h4>
         <ul class="small">${pace.hops.map(h => `<li>${e(h.label)}: ${h.median_days === null ? "no finished steps yet" : `median ${h.median_days} days over ${h.count}`}${h.still_waiting ? `; ${h.still_waiting} still waiting` : ""}</li>`).join("")}</ul>
         ${pace.silent_after_interview.length ? `<p class="small mb-1">No word for over ${pace.courtesy_days} days after an interview:</p><ul class="small">${pace.silent_after_interview.map(row).join("")}</ul>` : ""}
-        ${pace.stale.length ? `<p class="small mb-1">Applied with no reply for over ${pace.stale_days} days. Mark them discarded yourself in each opportunity's stage if you have given up on them:</p><ul class="small" id="careerStale">${pace.stale.map(row).join("")}</ul>` : ""}
-        <p class="small muted mb-0">Medians use only finished steps; still-waiting ones are counted, not guessed. Nothing is changed for you.</p></div>`;
+        ${pace.stale.length ? `<form id="careerStaleForm"><p class="small mb-1">Applied with no reply for over ${pace.stale_days} days. Tick the ones you have given up on:</p>
+            <ul class="list-unstyled small mb-2" id="careerStale">${pace.stale.map(r => `<li class="form-check"><input class="form-check-input" type="checkbox" id="careerStale-${r.id}" value="${r.id}">
+                <label class="form-check-label" for="careerStale-${r.id}">${e(r.title)}${r.company ? ` at ${e(r.company)}` : ""}: quiet for ${r.days} days</label></li>`).join("")}</ul>
+            <button class="btn btn-outline-secondary btn-sm mb-2" type="submit">Mark ticked as discarded</button> <span class="small" id="careerStaleStatus" role="status"></span></form>` : ""}
+        <p class="small muted mb-0">Medians use only finished steps; still-waiting ones are counted, not guessed. Only the ones you tick are changed.</p></div>`;
 }
 
 function careerCalibrationHtml(cal) {

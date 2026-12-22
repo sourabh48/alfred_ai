@@ -171,7 +171,10 @@ def resolve(name: str) -> dict:
         return {"name": name, "board": None, "slug": None, "region": "", "jobs": 0, "unknown_link": True}
     if linked:  # a pasted careers-page link: read exactly that board
         board, slug, region = linked
-        name = slug.split("/")[0].replace("-", " ").title()
+        parts = slug.split("/")
+        words = {"Careers page": next((x for x in parts[0].split(".") if x not in {"www", "careers", "career", "jobs", "job", "apply", "work"}), parts[0]),
+                 "Eightfold": parts[-1].split(".")[0], "UKG Pro": parts[min(1, len(parts) - 1)], "UKG Ready": parts[-1]}.get(board, parts[0])
+        name = words.replace("-", " ").title()
     known = [(row["board"], row["slug"], row["region"], row["name"]) for row in employer_registry.find(name)] if not linked else \
         [(board, slug, region, name)]
     guessed = [] if linked else [(board, slug, "", name) for slug in slugs(name) for board in GUESSED_BOARDS]
@@ -186,7 +189,7 @@ def resolve(name: str) -> dict:
         if jobs:
             return {"name": label, "board": board, "slug": slug, "region": region, "jobs": len(jobs),
                     "in_registry": (board, slug, region, label) in known}
-    return {"name": name, "board": None, "slug": None, "region": "", "jobs": 0}
+    return {"name": name, "board": None, "slug": None, "region": "", "jobs": 0, **({"unknown_link": True} if linked else {})}
 
 
 def search_companies(query: str) -> dict:
