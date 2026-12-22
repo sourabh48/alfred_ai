@@ -15,7 +15,7 @@ from django.utils import timezone
 from ..models import BankAccount, Expense, StatementUpload
 from ..money import expense_money, identity_amount
 from .statement_import import ParsedTransaction, StatementParseResult, clean_statement_text
-from .transaction_intelligence import _normalize_account_number, build_transaction_fingerprint, build_reference_signature
+from .transaction_intelligence import _normalize_account_number, statement_row_fingerprints, build_reference_signature
 from .statement_evidence import file_reference
 
 SALT = 'alfred.statement-review.v1'
@@ -124,12 +124,12 @@ def statement_preview(upload, *, page=1):
     preview = []
     duplicates = 0
     for index, item in enumerate(_parsed(snapshot).transactions):
-        fingerprint = build_transaction_fingerprint(bank_account=virtual_account, **{
+        fingerprint, *older_forms = statement_row_fingerprints(bank_account=virtual_account, **{
             field: getattr(item, field) for field in ('transaction_date', 'amount', 'direction',
                                                      'external_reference', 'raw_description', 'closing_balance')})
         signature = build_reference_signature(**{field: getattr(item, field) for field in (
             'transaction_date', 'amount', 'direction', 'external_reference', 'raw_description')})
-        duplicate = fingerprint in fingerprints or (bool(signature[3]) and signature in signatures)
+        duplicate = not fingerprints.isdisjoint([fingerprint, *older_forms]) or (bool(signature[3]) and signature in signatures)
         duplicates += int(duplicate)
         fingerprints.add(fingerprint); signatures.add(signature)
         preview.append(dict(index=index, duplicate=bool(duplicate), **snapshot['transactions'][index],

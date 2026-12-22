@@ -236,6 +236,32 @@ class StatementReviewTests(TestCase):
         self.assertEqual(row.amount, Decimal('2.68'))
         self.assertEqual(row.bank_account.current_balance, Decimal('10.01'))
 
+    def test_a_card_statement_without_a_balance_keeps_the_cards_debt_and_still_finds_old_duplicates(self):
+        """Audit 2026-12-22 (F17): the import saved 0 as the card's balance, so its debt left net worth."""
+        from apps.expenses.services.financial_intelligence import build_financial_intelligence
+        from apps.expenses.services.statement_import import _parse_credit_card_transactions
+        def card(rows):
+            parsed = parsed_fixture()
+            parsed.transactions, parsed.statement_kind = rows, 'credit_card_statement'
+            return apply_parsed_statement_upload(user=self.owner, parsed=parsed, statement_kind='credit_card_statement',
+                statement_file=SimpleUploadedFile('synthetic.pdf', b'%PDF synthetic card')).upload
+        account = BankAccount.objects.create(user=self.owner, bank_name='Synthetic', account_type='credit',
+            account_number=parsed_fixture().account_number, current_balance=Decimal('-30000'))
+        lines = ['01/03/2026| 10:15 SYNTHETIC GROCER 250.00', '02/03/2026| 11:15 SYNTHETIC FUEL 900.00']
+        old_form = _parse_credit_card_transactions(lines[:1])
+        for row in old_form: row.closing_balance = Decimal('0')  # how imports before this fix saved the first purchase
+        self.assertEqual(self.confirm(card(old_form)).status_code, 200)
+        BankAccount.objects.filter(pk=account.pk).update(current_balance=Decimal('-30000'))
+
+        upload = card(_parse_credit_card_transactions(lines))
+        preview = statement_preview(upload)
+        self.assertEqual((preview['duplicate_count'], preview['new_count'], preview['proposed_closing_balance']), (1, 1, None))
+        self.assertEqual(self.confirm(upload).status_code, 200)
+        account.refresh_from_db()
+        self.assertEqual(account.current_balance, Decimal('-30000'))
+        self.assertEqual(sorted(Expense.objects.values_list('amount', 'closing_balance')), [(Decimal('250.00'), Decimal('0.00')), (Decimal('900.00'), None)])
+        self.assertEqual(build_financial_intelligence(self.owner)['balance_sheet']['total_liabilities'], 30000)
+
     def test_retry_cannot_overwrite_confirmation_during_parsing(self):
         upload = self.stage()
         def finish_parsing(*args, **kwargs):

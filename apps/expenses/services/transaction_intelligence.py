@@ -505,6 +505,12 @@ def build_transaction_fingerprint(
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
+def statement_row_fingerprints(*, closing_balance, **row) -> list[str]:
+    """The row's fingerprint first. Card rows saved before 2026-12-23 hold 0 for "no balance printed", so that form is a duplicate too."""
+    forms = [closing_balance] if closing_balance is not None else [None, 0]
+    return [build_transaction_fingerprint(closing_balance=value, **row) for value in forms]
+
+
 def build_reference_signature(
     *,
     transaction_date,

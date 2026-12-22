@@ -21,7 +21,7 @@ from alfred_ai.services.upload_limits import parser_budget
 from .transaction_intelligence import (
     build_user_merchant_profiles,
     build_reference_signature,
-    build_transaction_fingerprint,
+    statement_row_fingerprints,
     enrich_imported_expense,
     remember_transaction_profile,
     resolve_bank_account,
@@ -578,7 +578,7 @@ def _import_statement_transactions(*, user, upload: StatementUpload, bank_accoun
     merchant_profiles = build_user_merchant_profiles(user=user)
 
     for item in parsed.transactions:
-        fingerprint = build_transaction_fingerprint(
+        fingerprint, *older_forms = statement_row_fingerprints(
             bank_account=bank_account,
             transaction_date=item.transaction_date,
             amount=item.amount,
@@ -594,7 +594,7 @@ def _import_statement_transactions(*, user, upload: StatementUpload, bank_accoun
             external_reference=item.external_reference,
             raw_description=item.raw_description,
         )
-        if fingerprint in existing_fingerprints or (reference_signature[3] and reference_signature in existing_reference_signatures):
+        if not existing_fingerprints.isdisjoint([fingerprint, *older_forms]) or (reference_signature[3] and reference_signature in existing_reference_signatures):
             skipped_count += 1
             continue
         existing_fingerprints.add(fingerprint)

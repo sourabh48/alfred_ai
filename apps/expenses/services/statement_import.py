@@ -1059,7 +1059,7 @@ def _parse_credit_card_transactions(lines: list[str]) -> list[ParsedTransaction]
                 ParsedTransaction(
                     transaction_date=datetime.strptime(match.group("txn_date"), "%d/%m/%Y").date(),
                     amount=amount,
-                    closing_balance=Decimal("0"),
+                    closing_balance=None,  # this layout prints no running balance; 0 would wipe the card's debt
                     direction=details["direction"],
                     classification=details["classification"],
                     category=details["category"],
