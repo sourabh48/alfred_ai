@@ -29,7 +29,7 @@ class CorrectionTests(TestCase):
     def post(self, body):
         return self.client.post("/api/ai/corrections/", body, content_type="application/json")
 
-    def test_a_correction_is_listed_changes_the_next_answer_and_training_and_undo_removes_it(self):
+    def test_a_correction_is_listed_changes_the_next_answer_never_trains_the_shared_model_and_undo_removes_it(self):
         reply = self.post({"question": QUESTION, "answer": "Every 3,000 km.", "verdict": "down", "correction": "Every 5,000 km or 6 months."})
         self.assertEqual((reply.status_code, reply.json()["saved"]), (200, True))
         items = self.client.get("/api/ai/corrections/").json()["items"]
@@ -40,16 +40,13 @@ class CorrectionTests(TestCase):
         self.assertIn({"ref": "correction-1", "classification": "owner_correction",
                        "data": {"question": QUESTION, "right_answer": "Every 5,000 km or 6 months."}}, sent)
         self.assertIn("correction-1", [source["ref"] for source in result["sources"]])
-        self.assertIn([{"role": "user", "content": QUESTION}, {"role": "assistant", "content": "Every 5,000 km or 6 months."}],
-                      [chat["messages"] for chat in brain.training_chats(self.owner, store=self.store)])
-        self.assertEqual(brain.training_chats(self.other, store=self.store), [])  # never another person's
+        self.assertEqual(brain.training_chats(self.owner, store=self.store), [])  # every account uses the trained model
         self.client.force_login(self.other)
         self.assertEqual(self.client.get("/api/ai/corrections/").json()["items"], [])
         self.assertEqual(self.client.delete(f"/api/ai/corrections/{items[0]['id']}/").status_code, 404)
         self.client.force_login(self.owner)
         self.assertEqual(self.client.delete(f"/api/ai/corrections/{items[0]['id']}/").status_code, 200)
         self.assertEqual(self.client.get("/api/ai/corrections/").json()["items"], [])
-        self.assertEqual(brain.training_chats(self.owner, store=self.store), [])
 
     def test_thumbs_up_teaches_the_answer_and_bad_feedback_is_refused(self):
         self.assertTrue(self.post({"question": QUESTION, "answer": "Every 5,000 km.", "verdict": "up"}).json()["saved"])

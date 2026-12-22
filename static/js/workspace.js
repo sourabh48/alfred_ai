@@ -332,6 +332,23 @@ document.addEventListener("DOMContentLoaded", () => {
             });
             return select;
         }
+        function balanceFix(account) {
+            // Audit 2026-12-22: old imports saved some balances wrongly; the owner sees why and saves the right figure.
+            const form = document.createElement('form'), input = document.createElement('input'), save = document.createElement('button');
+            const name = account.nickname || account.bank_name || 'this account'; form.className = 'd-flex flex-wrap gap-2 mt-1';
+            const note = document.createElement('p'); note.className = 'small text-warning-emphasis w-100 mb-0'; note.textContent = account.balance_check;
+            input.type = 'number'; input.step = '0.01'; input.className = 'form-control form-control-sm w-auto'; input.setAttribute('aria-label', `Correct balance of ${name}`);
+            save.className = 'btn btn-sm btn-outline-primary'; save.textContent = 'Save balance'; save.setAttribute('aria-label', `Save balance of ${name}`);
+            form.append(note, input, save);
+            form.addEventListener('submit', async event => {
+                event.preventDefault();
+                if (!window.confirm(input.value === '' ? `Mark the balance of ${name} as unavailable?` : `Save ${Alfred.formatCurrency(input.value, account.currency || 'INR')} as the balance of ${name}?`)) return;
+                save.disabled = true;
+                try { await Alfred.fetchJSON(`/api/expenses/accounts/${account.id}/`,{method:'PATCH',body:JSON.stringify({current_balance:input.value === '' ? null : input.value})}); await loadAccounts(); status.textContent = `Balance saved. ${status.textContent}`; }
+                catch (error) { status.textContent = error.message; save.disabled = false; }
+            });
+            return form;
+        }
         async function loadAccounts() {
             const ticket = ++generation; refresh.disabled = true; previous.disabled = true; next.disabled = true;
             bankBody.setAttribute('aria-busy','true'); status.textContent = 'Loading your recorded accounts.';
@@ -347,6 +364,7 @@ document.addEventListener("DOMContentLoaded", () => {
                     const since = account.balance_since_statement || {};
                     const rolled = since.status === 'estimated' ? ` · about ${Alfred.formatCurrency(since.estimated_balance, account.currency || 'INR')} now, from the ${since.anchor_date} statement plus ${since.entries} later ${since.entries === 1 ? 'entry' : 'entries'} (estimate, not a bank quote${since.same_day_not_counted ? `; ${since.same_day_not_counted} same-day ${since.same_day_not_counted === 1 ? 'entry' : 'entries'} not counted` : ''})` : '';
                     [account.nickname || account.bank_name || 'Bank account',reference,account.account_type,balance + rolled,account.currency || currencyPicker(account),account.is_active?'Active':'Inactive'].forEach(value=>{const cell=document.createElement('td');cell.append(value);row.append(cell)});
+                    if (account.balance_check) row.children[3].append(balanceFix(account));
                     bankBody.append(row);
                 });
                 status.textContent = accounts.length ? `${pagination.count ?? accounts.length} owned accounts · page ${page} · latest recorded balances, not live bank quotes` : 'No bank accounts recorded. Imported statements can create owned accounts.';

@@ -4,7 +4,7 @@ from decimal import Decimal
 from django.contrib.auth import get_user_model
 from django.test import TestCase
 
-from apps.expenses.models import BankAccount, Expense
+from apps.expenses.models import BankAccount, Expense, StatementUpload
 from apps.expenses.services.balance_roll_forward import balance_roll_forward
 
 
@@ -61,3 +61,21 @@ class BalanceRollForwardTests(TestCase):
         self.assertEqual(before, (Expense.objects.count(), BankAccount.objects.get(pk=self.account.pk).current_balance))
         self.client.force_login(self.other)
         self.assertEqual(self.client.get(f"/api/expenses/accounts/{self.account.pk}/").status_code, 404)
+
+    def test_balances_saved_by_the_old_imports_are_flagged_until_the_owner_corrects_them(self):
+        def account(number, kind, source, saved):
+            made = BankAccount.objects.create(user=self.owner, account_number=number, account_type=kind, current_balance=saved)
+            row = self.row(date(2026, 11, 1), "250.00", "debit", closing=saved, account=made)
+            row.statement_upload = StatementUpload.objects.create(user=self.owner, bank_account=made, source=source, file_name="synthetic.pdf")
+            row.save()
+            return f"/api/expenses/accounts/{made.pk}/"
+        self.client.force_login(self.owner)
+        card, loan = account("CARD1", "credit", "credit_card_statement", "0.00"), account("LOAN1", "savings", "loan_statement", "400000.00")
+        fine = account("BANK1", "savings", "bank_statement", "0.00")
+        self.assertIn("older card import", self.client.get(card).json()["balance_check"])
+        self.assertIn("amount owed on a loan", self.client.get(loan).json()["balance_check"])
+        self.assertEqual(self.client.get(card).json()["current_balance"], 0)  # only flagged, never changed
+        self.assertEqual([self.client.get(url).json()["balance_check"] for url in (fine, f"/api/expenses/accounts/{self.account.pk}/")], ["", ""])
+        for url, value in ((card, "30000"), (loan, None)):
+            reply = self.client.patch(url, {"current_balance": value}, content_type="application/json")
+            self.assertEqual((reply.status_code, reply.json()["balance_check"]), (200, ""))

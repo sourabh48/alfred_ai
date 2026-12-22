@@ -35,8 +35,9 @@ class BrainTests(TestCase):
         MemoryStore(self.vault).reset_owner(self.alice)
         self.assertEqual(brain.examples(self.alice, "travel_reading"), [])
 
-    def test_fine_tuning_gets_this_owners_corrections_and_everyones_shared_examples(self):
-        # Owner 2026-11-26, "like Claude and Codex": public answers and practice are shared; real messages are not.
+    def test_fine_tuning_gets_only_the_shared_examples(self):
+        # Owner 2026-11-26, "like Claude and Codex": public answers and practice are shared; real messages are not,
+        # and since 2026-12-23 not the training account's own either: every account talks to the trained model.
         brain.remember(self.bob, "travel_reading", {"message": "bob's real trip", "meant": {"travellers": 2}})
         brain.remember(self.alice, "travel_reading", {"message": "me n the gang", "meant": {"travellers": 5}})
         brain.remember(self.alice, "public_answer", {"question": "What is a dosa?", "answer": "A rice and lentil crepe."})
@@ -45,7 +46,7 @@ class BrainTests(TestCase):
         brain.remember(self.alice, "travel_practice", {"message": "ooty", "meant": {"destination": "ooty"}, "held_back": True})
         chats = brain.training_chats(self.alice, today=date(2026, 11, 20))
         self.assertEqual([chat["messages"][-1]["content"] for chat in chats],
-                         [brain.reading_answer({"travellers": 5}), brain.reading_answer({"destination": "goa"}),
+                         [brain.reading_answer({"destination": "goa"}),
                           "A rice and lentil crepe.", "Bob's answer."])
         # Every field in the schema's order: the reader's grammar keeps that order (2026-12-17)
         self.assertEqual(json.loads(brain.reading_answer({"travellers": 4, "destination": "Goa"})),
@@ -54,14 +55,14 @@ class BrainTests(TestCase):
                           "transport": None, "trip_styles": [], "avoid": [], "food": None, "stay": None})
         self.assertEqual(list(json.loads(brain.reading_answer({"stay": "hotel", "destination": "Goa"}))),
                          list(understanding.SCHEMA["properties"]))
-        self.assertEqual(chats[0]["messages"][1]["content"], '{"message": "me n the gang", "alfred_last_asked": null}')
+        self.assertEqual(chats[0]["messages"][1]["content"], '{"message": "goa 3 ppl", "alfred_last_asked": null}')
         self.assertIn("Today is Friday 2026-11-20.", chats[0]["messages"][0]["content"])
         self.assertIn("Output schema:", chats[0]["messages"][0]["content"])
         held = brain.held_back(self.alice, today=date(2026, 11, 20))
         self.assertEqual([(item["messages"][1]["content"], item["expected"]) for item in held],
                          [('{"message": "ooty", "alfred_last_asked": null}', {"destination": "ooty"})])
         self.assertEqual(len(brain.held_back(self.bob)), 1)  # shared practice, never Alice's own messages
-        self.assertNotIn("bob's real trip", str(chats)); self.assertNotIn("the gang", str(brain.training_chats(self.bob)))
+        self.assertNotIn("bob's real trip", str(chats)); self.assertNotIn("the gang", str(chats))
         MemoryStore(self.vault).reset_owner(self.bob)
         self.assertNotIn("Bob's answer.", str(brain.examples(self.alice, "public_answer")))  # a reset takes back shared ones too
 

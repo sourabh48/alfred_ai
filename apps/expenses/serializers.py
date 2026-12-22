@@ -3,7 +3,7 @@ from rest_framework import serializers
 from alfred_ai.services.currency import CURRENCY_CHOICES, currency_status
 from .models import BankAccount, Expense, StatementUpload
 from .money import NumericMoneySerializerField, money_float
-from .services.balance_roll_forward import balance_roll_forward
+from .services.balance_roll_forward import balance_check, balance_roll_forward
 from .services.transaction_intelligence import hydrate_expense_data
 
 
@@ -12,6 +12,7 @@ class BankAccountSerializer(serializers.ModelSerializer):
     currency = serializers.ChoiceField(choices=CURRENCY_CHOICES, required=False, allow_null=True, allow_blank=True)
     currency_status = serializers.SerializerMethodField()
     balance_since_statement = serializers.SerializerMethodField()
+    balance_check = serializers.SerializerMethodField()
     masked_account_number = serializers.CharField(read_only=True)
     display_name = serializers.CharField(read_only=True)
 
@@ -31,6 +32,7 @@ class BankAccountSerializer(serializers.ModelSerializer):
             "currency",
             "currency_status",
             "balance_since_statement",
+            "balance_check",
             "is_primary",
             "is_active",
             "last_synced_at",
@@ -45,6 +47,9 @@ class BankAccountSerializer(serializers.ModelSerializer):
         # shortcut: two queries per account on the 25-per-page list; batch them if owners hold many accounts.
         result = balance_roll_forward(obj)
         return {k: money_float(v) if k in {"anchor_balance", "credits", "debits", "estimated_balance"} else v for k, v in result.items()}
+
+    def get_balance_check(self, obj):
+        return balance_check(obj)
 
     def validate_currency(self, value):
         value = value or None  # blank means not recorded, never a guessed INR
