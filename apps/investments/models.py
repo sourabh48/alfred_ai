@@ -42,6 +42,8 @@ class Investment(models.Model):
     nav = models.DecimalField(max_digits=18, decimal_places=4, null=True, blank=True)
     nav_date = models.DateField(null=True, blank=True)
     value_before_nav = InvestmentMoneyField(max_digits=14, decimal_places=2, null=True, blank=True)
+    # The day current_value belongs to when no daily price sets it; null means not recorded and is never guessed.
+    value_date = models.DateField(null=True, blank=True)
     # Denomination of the three amounts above; null means not recorded and is never guessed (FIN-15).
     currency = models.CharField(max_length=3, choices=CURRENCY_CHOICES, null=True, blank=True, default=None)
     annual_return_rate = models.FloatField(default=0)
