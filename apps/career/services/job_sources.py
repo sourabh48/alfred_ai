@@ -548,6 +548,42 @@ def dayforce(board, extra=""):
     So a Dayforce board comes as a link to its careers page, as Workday does."""
     raise BoardUnavailable("link_only")
 
+# ---- is a saved posting still open? (career-ops liveness-core.mjs, independently written) -------------------------------
+
+CLOSED = re.compile(
+    r"\b(?:job|position|posting|role|vacancy|opening|requisition)\b[^.!?\n]{0,80}?\b(?:is|was|has|have)(?:\s+been)?\s+(?:now\s+)?"
+    r"(?:closed|filled|removed|withdrawn|expired)\b(?!-)(?!\s+(?:to|from|for)\b)"
+    r"|\bno\s+longer\s+(?:available|accepting\s+(?:applications|candidates)|open)\b(?!\s+(?:in|to|for|on|via|through|remotely)\b)"
+    r"|\bapplications?\s+(?:are\s+|is\s+)?(?:now\s+)?closed\b(?!\s+(?:to|for)\b)"
+    r"|\bthis\s+(?:job|position|posting|vacancy)\s+(?:has\s+)?expired\b", re.I)
+APPLY = re.compile(r"\b(?:apply(?:\s+now|\s+for\s+this\s+(?:job|role|position))?|submit\s+(?:your\s+)?application)\b", re.I)
+
+
+def still_open(url: str) -> dict:
+    """Read a saved posting's own page once: closed (gone, or it says so), open (live with an apply control) or unsure."""
+    link = public_http.normalized_link(str(url or ""))
+    if not link:
+        return {"status": "unsure", "reason": "This job has no web link to check."}
+    try:
+        if not public_http.robots_txt_allows(link, ROBOTS_AGENT, headers={"User-Agent": USER_AGENT}):
+            return {"status": "unsure", "reason": "This site does not allow automated reading. Open the link to check."}
+        reply = get(link, kinds=PAGE, accepted_statuses=(200, 404, 410))
+    except public_http.PublicHTTPError as exc:
+        reason = {"redirect_blocked": "The link now sends you elsewhere, often a sign the posting closed. Open it to check.",
+                  "authorization_failed": "The site refused automated reading. Open the link to check."}.get(
+            exc.code, "The page could not be read just now. Try again later or open the link.")
+        return {"status": "unsure", "reason": reason}
+    if reply.status in (404, 410):
+        return {"status": "closed", "reason": f"The page is gone (the site answered {reply.status})."}
+    words = " ".join(BeautifulSoup(reply.content.decode("utf-8", "replace"), "html.parser").get_text(" ").split())
+    closed = CLOSED.search(words)
+    if closed:
+        return {"status": "closed", "reason": "The page says the job is closed.", "quote": words[max(0, closed.start() - 40):closed.end() + 20]}
+    if APPLY.search(words):
+        return {"status": "open", "reason": "The page is live and shows a way to apply."}
+    return {"status": "unsure", "reason": "The page is live but shows no apply button ALFRED can read. Open it to check."}
+
+
 # ---- page reads (no free list API) -----------------------------------------------------------------------------------
 
 def _anchors(page_html, base, pattern):

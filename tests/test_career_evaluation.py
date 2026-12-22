@@ -94,7 +94,7 @@ class ReportTests(SimpleTestCase):
         self.assertTrue(any('Asks for money: "buy your own laptop"' in line for line in g["concerns"]))
         self.assertEqual([line.split(":")[0] for line in g["notes"]],
                          ["The pay range is wide", "A time-limited role", "Applications are screened with automated or AI tools",
-                          "This may not be a current opening"])
+                          "This may not be a current opening", "Role clarity"])  # role-clarity.mjs note, always added
         self.assertIn("600,000 to 1,500,000", g["notes"][0])
         self.assertIn("- Good to know: A time-limited role", report["markdown"])
         plain = evaluation.evaluation_report(job(), resume(), None, today=TODAY)["G"]  # 2.4M-3.0M is not wide; none of the words

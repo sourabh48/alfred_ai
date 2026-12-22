@@ -1168,7 +1168,10 @@ class CareerApplicationKitView(APIView):
         if kind == "cv":
             return Response(application_kit.tailored_cv(analysis, resume, profile))
         if kind == "evaluation":
-            return Response(evaluation.evaluation_report(analysis, resume, profile, today=timezone.localdate()))
+            others = CareerJobAnalysis.objects.filter(user=request.user, company__iexact=analysis.company).exclude(pk=analysis.pk) \
+                if analysis.company else CareerJobAnalysis.objects.none()
+            return Response(evaluation.evaluation_report(analysis, resume, profile, today=timezone.localdate(),
+                                                         others=list(others.order_by("-id")[:100])))
         if kind == "cover":
             return Response(application_kit.cover_letter(analysis, resume, profile, today=timezone.localdate()))
         if kind == "email":
@@ -1178,7 +1181,20 @@ class CareerApplicationKitView(APIView):
                                                             triage_score=(triage or {}).get("score")))
             except ValueError as exc:
                 return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
-        return Response({"detail": "Choose cv, cover, email or evaluation."}, status=status.HTTP_400_BAD_REQUEST)
+        from .services import application_extras, career_tools
+        if kind == "ats":
+            return Response(application_extras.ats_check(analysis, resume, profile))
+        if kind == "linkedin":
+            try:
+                return Response(application_extras.linkedin_note(analysis, resume, profile, kind=request.query_params.get("kind", ""),
+                                                                 name=request.query_params.get("name", ""),
+                                                                 premium=request.query_params.get("premium") == "1"))
+            except ValueError as exc:
+                return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+        if kind == "negotiation":
+            analyses = CareerJobAnalysis.objects.filter(user=request.user).order_by("-updated_at", "-id")[:300]
+            return Response(application_extras.negotiation_points(analysis, resume, profile, career_tools.saved_brief(request.user, analyses)))
+        return Response({"detail": "Choose cv, cover, email, evaluation, ats, linkedin or negotiation."}, status=status.HTTP_400_BAD_REQUEST)
 
 
 class CareerBulletRewriteView(APIView):
@@ -1233,7 +1249,7 @@ class CareerFormAnswersView(APIView):
         facts = application_kit._facts(analysis, resume.extracted_payload if isinstance(resume.extracted_payload, dict) else {})
         jd = " ".join(str(analysis.extracted_text or "").split())[:6000]
         try:
-            questions = bullet_rewrite.form_questions(data.get("questions"), facts["company"])
+            questions = bullet_rewrite.form_questions(data.get("questions"), facts["company"], analysis.extracted_text)
             results = bullet_rewrite.form_answers(questions, {
                 "job": {"title": facts["title"], "company": facts["company"], "location": facts["location"], "description": jd},
                 "candidate": {"current_role": facts["role"], "skills": facts["skills"][:30], "skills_this_job_asks_for": facts["matched"][:15],
@@ -1323,6 +1339,66 @@ class CareerOfferPrepView(APIView):
             return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
 
 
+class CareerAllInPayView(APIView):
+    """All-in yearly pay for an offer and the current job, on one basis (career-ops all-in-comp.mjs). Nothing is stored."""
+    permission_classes = [IsAuthenticated]
+    parser_classes = [JSONParser]
+
+    def post(self, request, pk):
+        from .services import application_extras
+        if _owned_analysis(request, pk) is None:
+            return Response({"detail": "Job analysis not found."}, status=status.HTTP_404_NOT_FOUND)
+        data = request.data if isinstance(request.data, dict) else {}
+        try:
+            return Response(application_extras.all_in_pay(data.get("offer"), data.get("current"), data.get("currency")))
+        except ValueError as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+
+
+class CareerPrepPlanView(APIView):
+    """A time-blocked interview prep plan and its calendar file, from a chosen time or a pasted .ics invite. Nothing is stored."""
+    permission_classes = [IsAuthenticated]
+    parser_classes = [JSONParser]
+
+    def post(self, request, pk):
+        from datetime import datetime
+        from .services import application_extras
+        analysis = _owned_analysis(request, pk)
+        if analysis is None:
+            return Response({"detail": "Job analysis not found."}, status=status.HTTP_404_NOT_FOUND)
+        data = request.data if isinstance(request.data, dict) else {}
+        zone, now = timezone.get_current_timezone(), timezone.localtime()
+        try:
+            invite = application_extras.read_invite(data["ics"], zone) if isinstance(data.get("ics"), str) and data["ics"].strip() else None
+            if invite:
+                when = datetime.fromisoformat(invite["start"]).astimezone(zone)
+            else:
+                try:
+                    when = datetime.fromisoformat(str(data.get("interview_at") or "")).replace(tzinfo=zone)
+                except ValueError:
+                    raise ValueError("Choose the interview's date and time, or paste the invite.") from None
+            plan = application_extras.prep_plan(when, now)
+        except ValueError as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+        response = Response({**plan, "invite": invite, "ics": application_extras.plan_ics(plan, analysis.job_title or "Interview", analysis.company, now),
+                             "basis": "Career Ops prep plan: one study block a day at 19:00, logistics the evening before and a warm-up an hour "
+                                      "before. Download the calendar file to add every block at once; ALFRED does not change your calendar."})
+        response["Cache-Control"] = "no-store, private"
+        return response
+
+
+class CareerStillOpenView(APIView):
+    """Read a saved posting's page once to see if it is still open (career-ops liveness). Nothing is stored."""
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, pk):
+        from .services import job_sources
+        analysis = _owned_analysis(request, pk)
+        if analysis is None:
+            return Response({"detail": "Job analysis not found."}, status=status.HTTP_404_NOT_FOUND)
+        return Response(job_sources.still_open(analysis.job_url))
+
+
 class CareerInterviewNotesView(APIView):
     """The owner's interview notes on one saved job: stories, debriefs, research, transcripts and practice rounds."""
     permission_classes = [IsAuthenticated]
@@ -1375,7 +1451,14 @@ def career_story_bank(request):
     from .services import interview_notes
     resume, _ = _draft_sources(request.user)
     analyses = CareerJobAnalysis.objects.filter(user=request.user).order_by("-updated_at", "-id")[:300]
-    response = Response({"stories": interview_notes.story_bank(analyses, resume.extracted_text if resume else ""),
+    bank = interview_notes.story_bank(analyses, resume.extracted_text if resume else "")
+    question = request.query_params.get("question", "")
+    if question:
+        try:
+            return Response({"matches": interview_notes.story_match(question, bank)}, headers={"Cache-Control": "no-store, private"})
+        except ValueError as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+    response = Response({"stories": bank, "digest": interview_notes.weekly_digest(analyses, today=timezone.localdate()),
                          "basis": "Your own stories. A number your current CV does not contain is listed as not in your CV: "
                                   "say it only if you can stand behind it."})
     response["Cache-Control"] = "no-store, private"
@@ -1394,6 +1477,7 @@ def career_patterns(request):
     role = getattr(profile, "role", "") or ""
     targets = brief.get("target_roles") or ([role] if role and role.casefold() != "profile pending" else [])
     response = Response({**application_kit.patterns(analyses), "calibration": application_kit.calibration(analyses),
+                         "pace": application_tracker.pace(analyses, today=timezone.localdate()),
                          "skill_gaps": application_kit.skill_gaps(analyses, cv_text),
                          "titles": application_kit.title_suggestions(analyses, targets, cv_text),
                          "red_flags": interview_notes.red_flags(analyses, request.query_params.get("jurisdiction", ""))})

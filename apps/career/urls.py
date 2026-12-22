@@ -1,7 +1,7 @@
 from django.urls import path
 from .history_review_api import CareerHistoryReviewAPI
 from .views import CareerJobAnalysisDetailView
-from .views import CareerApplicationKitView, CareerToolsView, CareerPlanCheckView, CareerPracticeFeedbackView, CareerBatchTriageView, CareerBulletRewriteView, CareerFormAnswersView, CareerInterviewNotesView, career_story_bank, CareerSendEmailView, CareerOfferPrepView, CareerTriageView, career_patterns, career_triage_brief, CareerApplicationView, CareerJobMatchView, CareerMatchRecheckView, CareerJobOutcomeView, CareerResumeCompareView, career_follow_ups, CareerOpportunityListView, CareerProfileView, CareerProjectionSimulationView, CareerRecruiterMatchView, CareerResumeListView, CareerResumeUploadView, CareerResumeUseDetailsView, career_dashboard, career_projection
+from .views import CareerAllInPayView, CareerPrepPlanView, CareerStillOpenView, CareerApplicationKitView, CareerToolsView, CareerPlanCheckView, CareerPracticeFeedbackView, CareerBatchTriageView, CareerBulletRewriteView, CareerFormAnswersView, CareerInterviewNotesView, career_story_bank, CareerSendEmailView, CareerOfferPrepView, CareerTriageView, career_patterns, career_triage_brief, CareerApplicationView, CareerJobMatchView, CareerMatchRecheckView, CareerJobOutcomeView, CareerResumeCompareView, career_follow_ups, CareerOpportunityListView, CareerProfileView, CareerProjectionSimulationView, CareerRecruiterMatchView, CareerResumeListView, CareerResumeUploadView, CareerResumeUseDetailsView, career_dashboard, career_projection
 
 urlpatterns = [
     path('job-analyses/<int:pk>/history-review/', CareerHistoryReviewAPI.as_view()),
@@ -27,6 +27,9 @@ urlpatterns = [
     path("job-analyses/<int:pk>/form-answers/", CareerFormAnswersView.as_view(), name="career_job_form_answers"),
     path("job-analyses/<int:pk>/email/<str:action>/", CareerSendEmailView.as_view(), name="career_job_email"),
     path("job-analyses/<int:pk>/offer-prep/", CareerOfferPrepView.as_view(), name="career_job_offer_prep"),
+    path("job-analyses/<int:pk>/all-in-pay/", CareerAllInPayView.as_view(), name="career_job_all_in_pay"),
+    path("job-analyses/<int:pk>/prep-plan/", CareerPrepPlanView.as_view(), name="career_job_prep_plan"),
+    path("job-analyses/<int:pk>/still-open/", CareerStillOpenView.as_view(), name="career_job_still_open"),
     path("triage/batch/", CareerBatchTriageView.as_view(), name="career_batch_triage"),
     path("triage-brief/", career_triage_brief, name="career_triage_brief"),
     path("patterns/", career_patterns, name="career_patterns"),
