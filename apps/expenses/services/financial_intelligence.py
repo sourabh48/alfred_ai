@@ -39,8 +39,6 @@ DISCRETIONARY_CATEGORIES = {
 RECURRING_CATEGORIES = {"loan", "utilities", "subscription", "rent", "bills", "credit_card"}
 MONEY_QUANT = Decimal("0.01")
 PERCENT_QUANT = Decimal("0.01")
-# Credit cards are debt and investment-type accounts are holdings; neither is spendable cash.
-NON_CASH_ACCOUNT_TYPES = {"credit", "investment"}
 SCHEDULE_ESTIMATE_LABEL = "Estimated from schedule (assumes on-time EMIs)"
 CLOSED_LOAN_STATUSES = {"foreclosed", "closed", "prepaid"}
 
@@ -716,7 +714,7 @@ def _build_canonical_financial_baseline_uncached(
         (
             max(_decimal_amount(account.current_balance or 0), Decimal("0"))
             for account in accounts
-            if account.account_type not in NON_CASH_ACCOUNT_TYPES
+            if account.is_cash_account
         ),
         Decimal("0"),
     ).quantize(MONEY_QUANT, rounding=ROUND_HALF_UP)
@@ -746,7 +744,7 @@ def _build_canonical_financial_baseline_uncached(
     observed_status = "observed" if recent_buckets else "unavailable"
     balance_status = "derived" if total_assets_amount or total_liabilities_amount else "unavailable"
     # Liquid cash is known only from a non-credit account whose balance was entered; otherwise its 0 is not a measurement.
-    liquid_known = any(account.account_type not in NON_CASH_ACCOUNT_TYPES and account.current_balance is not None for account in accounts)
+    liquid_known = any(account.is_cash_account and account.current_balance is not None for account in accounts)
     liquid_status = "observed" if liquid_known else "unavailable"
     metric_states = {
         "monthly_income": _baseline_metric_state(
@@ -1271,7 +1269,7 @@ def _build_balance_sheet(*, user, loans: list[Loan], payment_rows: list[dict] | 
     if loans and not payment_rows:
         payment_rows = fetch_payment_history_rows(user=user)
 
-    cash_balances = [_decimal_amount(account.current_balance or 0) for account in accounts if account.account_type not in NON_CASH_ACCOUNT_TYPES]
+    cash_balances = [_decimal_amount(account.current_balance or 0) for account in accounts if account.is_cash_account]
     liquid_cash = _money_float(sum((max(value, Decimal("0")) for value in cash_balances), Decimal("0")))
     # An overdraft is money owed, not zero cash.
     overdrawn_liability = _money_float(sum(

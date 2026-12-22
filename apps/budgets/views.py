@@ -47,8 +47,7 @@ class SavingsGoalCashView(APIView):
 
     def get(self, request):
         from alfred_ai.services.currency import CURRENCIES
-        from apps.expenses.models import BankAccount
-        from apps.expenses.services.financial_intelligence import NON_CASH_ACCOUNT_TYPES
+        from apps.expenses.models import NON_CASH_ACCOUNT_TYPES, BankAccount
         currency = request.query_params.get("currency") or "INR"
         if currency not in CURRENCIES:
             return Response({"detail": "Choose a supported currency."}, status=status.HTTP_400_BAD_REQUEST)

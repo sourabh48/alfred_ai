@@ -22,6 +22,10 @@ class LoanQuerySet(models.QuerySet):
     def in_other_currencies(self):
         return self.exclude(currency__isnull=True).exclude(currency=RUPEE)
 
+    def confirmed(self):
+        """Loans whose terms the owner confirmed; the queryset form of Loan.is_confirmed. An estimate is never a figure."""
+        return self.filter(verification_status="confirmed")
+
 
 class Loan(models.Model):
     VERIFICATION_CHOICES = [

@@ -13,6 +13,10 @@ def mask_account_number(value: str) -> str:
     return f"****{digits[-4:]}"
 
 
+# Credit cards are debt and investment-type accounts are holdings; neither is spendable cash.
+NON_CASH_ACCOUNT_TYPES = {"credit", "investment"}
+
+
 class BankAccount(models.Model):
     ACCOUNT_TYPE_CHOICES = [
         ("savings", "Savings"),
@@ -38,6 +42,10 @@ class BankAccount(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
 
     objects = CurrencyQuerySet.as_manager()
+
+    @property
+    def is_cash_account(self) -> bool:
+        return self.account_type not in NON_CASH_ACCOUNT_TYPES
 
     class Meta:
         ordering = ["bank_name", "account_number"]
