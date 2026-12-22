@@ -44,6 +44,20 @@ class NativeTrayTests(unittest.TestCase):
             popen.assert_not_called()
             browser.assert_called_once()
 
+    def test_an_installed_app_is_opened_instead_of_a_plain_window(self):
+        """The id is Edge's own for http://localhost:8000/; another port is another app, so it stays a plain window."""
+        edge = self.root / "Microsoft" / "Edge" / "Application" / "msedge.exe"
+        edge.parent.mkdir(parents=True)
+        edge.write_bytes(b"")
+        app = "fkjkjjjmlkjnchecijdkfolgdhilkejl"
+        (self.root / "Microsoft" / "Edge" / "User Data" / "Profile 1" / "Web Applications" / f"_crx_{app}").mkdir(parents=True)
+        with patch("alfred_tray.os.name", "nt"), patch.dict("alfred_tray.os.environ", {"LOCALAPPDATA": str(self.root)}, clear=True), \
+                patch("alfred_tray._focus_open_window", return_value=False), patch("alfred_tray.subprocess.Popen") as popen:
+            self.assertTrue(open_app_window("http://127.0.0.1:8000/"))
+            self.assertTrue(open_app_window("http://127.0.0.1:8013/"))
+        self.assertEqual([call.args[0][1:] for call in popen.call_args_list],
+                         [["--profile-directory=Profile 1", f"--app-id={app}"], ["--app=http://127.0.0.1:8013/"]])
+
     def test_opening_again_brings_the_open_window_forward_instead_of_a_second_copy(self):
         """Owner 2026-12-22: two ALFRED windows opened side by side; an open one is reused."""
         with patch("alfred_tray._focus_open_window", return_value=True), \
