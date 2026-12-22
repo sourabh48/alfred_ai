@@ -28,7 +28,7 @@
         return `<p><strong>${esc(run.question)}</strong><br><span class="small">${esc(run.kind_label)} · ${esc(run.status)} · ${esc(run.stage)}${run.error ? ` · ${esc(words(run.error))}` : ""}</span></p>
             <p class="d-flex flex-wrap gap-2">${busy ? '<button type="button" class="btn btn-sm btn-outline-secondary" data-cancel>Stop research</button>'
                 : `<button type="button" class="btn btn-sm btn-outline-primary" data-recheck>Check again now</button><a class="btn btn-sm btn-outline-secondary" href="${API}${run.id}/export/">Export report</a>`}</p>
-            ${run.blocked.length ? `<div class="alert alert-warning">Not available: ${esc(run.blocked.map(words).join(", "))}. The findings below leave these out.</div>` : ""}
+            ${run.blocked.length ? `<div class="alert alert-warning">Not available: ${esc(run.blocked.map(words).join(", "))}. The findings below leave these out.${run.blocked.includes("no_tavily_key") ? ' <a href="/settings/">Add your free Tavily key in Settings</a> to search the web.' : ""}</div>` : ""}
             ${run.earlier.length ? `<p class="small">You researched something like this before: ${run.earlier.map(e => `<button type="button" class="btn btn-link btn-sm p-0 align-baseline" data-open="${e.id}">${esc(e.question)} (${esc((e.completed_at || "").slice(0, 10))}${e.outdated ? `, ${e.outdated} now outdated` : ""})</button>`).join(" ")}</p>` : ""}
             <h3 class="h5">Findings${conflicts ? ` · ${conflicts} in dispute` : ""}</h3>
             <ol>${run.claims.map(claim).join("") || `<li>${busy ? "Findings appear when the research finishes." : "No finding could be drawn from the sources."}</li>`}</ol>

@@ -12,7 +12,7 @@ import re
 from ..web_lookup import PrivateQuestion, check_public
 from . import workflows
 
-PAID = {"web_search", "google_geocode", "google_places_nearby", "google_routes"}  # calls that may bill a key the owner pays for
+PAID = {"google_geocode", "google_places_nearby", "google_routes"}  # calls that may bill a key the owner pays for
 LINE_MARK = re.compile(r"^\s*(?:[-*•]+|\d{1,2}[.)])\s*")
 SUB_ASK = ("Write up to three short web search queries that together research the question below. One per line, no "
            "numbering, no explanation. Do not answer it.\nQuestion: ")
@@ -77,7 +77,7 @@ def plan(question, *, reasoner=None, deadline=None, kind="", user_email="") -> l
     question = check_public(question)
     kind = kind or workflows.detect(question)
     queries = [question, *sub_queries(question, reasoner, deadline)]
-    tasks = [task(1, "web_search", {"query": question})]  # BLOCKED until a permitted search provider is chosen; shown, not hidden
+    tasks = [task(1, "web_search", {"query": question})]  # BLOCKED without a Tavily key; shown, not hidden
     tasks += [task(len(tasks) + 1, "wikipedia_news", {"query": q}) for q in queries]
     if is_legal(question):
         tasks.append(task(len(tasks) + 1, "law_bns", {"query": question}))
