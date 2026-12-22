@@ -233,14 +233,15 @@ def _home_focus(user):
 # (alfred_ai.native_tasks._run_daily), label, what it does, and how old a success may be before it counts as missed.
 AUTOMATIONS = (
     ("task-bots", "Hourly checks", "Checks your own records every hour while ALFRED is on and prepares reviews.", 2),
-    ("nightly-training", "Nightly training", "Trains ALFRED's own model on this PC overnight; it takes over only if it scores at least as well.", 25),
+    ("brain-finetune", "Nightly training", "Trains ALFRED's own model on this PC once a day; it takes over only if it scores better.", 25),
+    ("nightly-training", "Prediction models", "Refreshes the small models behind ALFRED's estimates once a day.", 25),
     ("cloud-backup", "Encrypted backup", "Backs up your data, encrypted, once a day.", 25),
     ("research-desk", "Research desk", "Daily buy, keep or sell research on your holdings; never trades.", 25),
     ("retrieval-quality", "Answer quality check", "Checks that ALFRED still finds the right passages in your documents.", 25),
 )
 
 
-PROBLEMS = {"failed": "failed", "monthly_limit": "waiting"}  # what the worker recorded -> what Home says; the rest are not set up
+PROBLEMS = {"failed": "failed", "monthly_limit": "waiting", "too_few_examples": "waiting"}  # what the worker recorded -> what Home says; the rest are not set up
 
 
 def _home_automations(user):
@@ -249,6 +250,7 @@ def _home_automations(user):
     import time
     from datetime import datetime
     from django.utils import timezone
+    from alfred_ai.services.ollama_keeper import training_outcome
     from apps.ml_engine.services import task_bots
 
     now, rows = time.time(), []
@@ -257,6 +259,10 @@ def _home_automations(user):
         problem = cache.get(f"native:daily:{key}:problem")
         state = ("running" if cache.get(f"native:daily:{key}:running") else PROBLEMS.get(problem, "setup") if problem else "never" if not success
                  else "missed" if now - success > hours * 3600 else "active")
+        if key == "brain-finetune":  # the daily job only starts the trainer: its own status says how the run went
+            outcome, success = training_outcome()
+            if outcome in ("running", "failed") and state != "setup":
+                state = outcome
         rows.append(dict(key=key, label=label, text=text, state=state,
                          last=datetime.fromtimestamp(success, tz=timezone.get_current_timezone()) if success else None))
     return {"rows": rows, "pending": len(task_bots.pending(user))}

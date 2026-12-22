@@ -161,7 +161,7 @@ class HomePageTests(TestCase):
         cache.set("native:daily:nightly-training:success", time.time() - 30 * 3600, timeout=None)
         cache.set("native:daily:cloud-backup:running", 1)
         rows = {row["key"]: row["state"] for row in self.home().context["automations"]["rows"]}
-        self.assertEqual(rows, {"task-bots": "active", "nightly-training": "missed", "cloud-backup": "running",
+        self.assertEqual(rows, {"task-bots": "active", "brain-finetune": "never", "nightly-training": "missed", "cloud-backup": "running",
                                 "research-desk": "never", "retrieval-quality": "never"})
         page = self.client.get("/automations/")
         self.assertContains(page, "Not finished on this PC yet")
@@ -180,6 +180,22 @@ class HomePageTests(TestCase):
                 row = next(row for row in page.context["automations"]["rows"] if row["key"] == "cloud-backup")
                 self.assertEqual(row["state"], state)
                 self.assertContains(page, f'<span class="cc-pill cc-pill-{state}">{text}</span>', html=True)
+
+    def test_nightly_training_row_follows_the_trainers_own_status(self):
+        """Audit 2026-12-22: the row said Active while the training of ALFRED's own model had stopped for days."""
+        import os
+        import time
+        from django.core.cache import cache
+        from alfred_ai.services import ollama_keeper
+        self.addCleanup(cache.clear)
+        cache.set("native:daily:brain-finetune:success", time.time() - 600, timeout=None)
+        now = timezone.now().isoformat()
+        for status, state, finished in (({"state": "ready", "at": now}, "active", True), ({"state": "failed", "at": now}, "failed", False),
+                                        ({"state": "training", "at": now, "pid": os.getpid()}, "running", False),
+                                        ({"state": "training", "at": now, "pid": 2147483647}, "failed", False)):
+            with self.subTest(status=status), patch.object(ollama_keeper, "_training_status", return_value=status):
+                row = next(row for row in self.client.get("/automations/").context["automations"]["rows"] if row["key"] == "brain-finetune")
+                self.assertEqual((row["state"], row["last"] is not None), (state, finished))
 
     def test_mail_card_without_a_mailbox_explains_how_to_connect(self):
         page = self.home()
@@ -279,4 +295,4 @@ class ModulesAndNotificationsTests(TestCase):
         life = {row["key"]: row for row in self.client.get("/").context["life"]}
         self.assertEqual((life["travel"]["value"], life["travel"]["note"]), ("Synthetic Coast", f"Starts {start:%d %b}"))
         self.assertEqual(life["investments"]["value"], "None added")
-        self.assertEqual(life["system"]["value"], "0 of 5 jobs on time")  # nothing has run on this PC in a test
+        self.assertEqual(life["system"]["value"], "0 of 6 jobs on time")  # nothing has run on this PC in a test

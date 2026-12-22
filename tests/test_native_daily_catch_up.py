@@ -89,6 +89,19 @@ class DailyCatchUpTests(SimpleTestCase):
             tasks.native_cloud_backup.call_local()
         self.assertEqual(cache.get("native:daily:cloud-backup:problem"), "failed")
 
+    def test_a_missed_training_night_is_caught_up_and_a_missing_setup_is_no_success(self):
+        """Audit 2026-12-22: training had one fixed slot, so a PC that was off then skipped it without a word."""
+        with patch.dict(tasks.DAILY_JOBS, {"brain-finetune": self.real_jobs["brain-finetune"]}), \
+                patch("alfred_ai.services.ollama_keeper.start_brain_finetune", return_value="started") as start:
+            tasks.native_daily_catch_up.call_local()
+            tasks.native_brain_finetune.call_local()
+            self.assertEqual(start.call_count, 2)
+            self.assertIsNotNone(cache.get("native:daily:brain-finetune:success"))
+            cache.clear(); start.return_value = "python_missing"
+            tasks.native_brain_finetune.call_local()
+        self.assertIsNone(cache.get("native:daily:brain-finetune:success"))
+        self.assertEqual(cache.get("native:daily:brain-finetune:problem"), "python_missing")
+
     def test_real_job_bindings_are_unchanged(self):
         with patch.object(tasks, "cleanup_verified_external_intelligence", return_value={"status": "ok"}) as cleanup, \
                 patch.object(tasks, "run_global_training_cycle", return_value={"status": "completed"}) as train, \
