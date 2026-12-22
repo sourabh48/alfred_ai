@@ -1890,6 +1890,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         old.refresh_from_db(); self.assertEqual(old.status, 'active')
         paid = self.browser.find_element(self.By.ID, 'loanMovePaid'); paid.clear(); paid.send_keys('1200000')
         self.wait.until(lambda _: '4,50,000' in self.text('loanMoveTopUp'))
+        self.assertFalse(self.browser.find_element(self.By.ID, 'loanMoveFeedback').is_displayed())
         self.browser.execute_script((Path(__file__).resolve().parents[1]/'artifacts/tools/package/axe.min.js').read_text(encoding='utf-8'))
         for theme in ('light', 'dark'):
             self.browser.execute_script('document.documentElement.dataset.theme=arguments[0]', theme)

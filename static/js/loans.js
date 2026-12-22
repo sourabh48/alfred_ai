@@ -256,6 +256,7 @@ function renderLoanTable(loans) {
                     ${statusCopy}
                     ${nearlyPaidCopy}
                     ${consolidationCopy}
+                    ${item.is_active ? `<button class="btn btn-sm btn-soft-primary mt-2" type="button" onclick="openLoanMove(${item.id})" aria-label="${Alfred.escapeHtml(item.lender || "Loan")} ${Alfred.escapeHtml(item.loan_type || "")}: moved to another bank">Moved to another bank</button>` : ""}
                 </td>
                 <td class="text-end">${money(item.emi)}</td>
                 <td class="text-end">${money(item.estimated_balance)}${item.balance_label ? `<div class="muted small" data-balance-basis="estimated">${Alfred.escapeHtml(item.balance_label)}</div>` : ""}</td>
@@ -268,7 +269,6 @@ function renderLoanTable(loans) {
                 <td class="text-end">
                     <button class="btn btn-sm btn-outline-primary me-2" type="button" onclick="editLoan(${item.id})" aria-label="Edit ${Alfred.escapeHtml(item.lender || "loan")} ${Alfred.escapeHtml(item.loan_type || "")}">Edit</button>
                     ${item.is_active && confirmed ? `<button class="btn btn-sm btn-soft-primary me-2" type="button" onclick="prepareForeclosure(${item.id})">Foreclose</button>` : ""}
-                    ${item.is_active ? `<button class="btn btn-sm btn-soft-primary me-2" type="button" onclick="openLoanMove(${item.id})" aria-label="${Alfred.escapeHtml(item.lender || "Loan")} ${Alfred.escapeHtml(item.loan_type || "")}: moved to another bank">Moved to another bank</button>` : ""}
                     <button class="btn btn-sm btn-outline-danger" type="button" onclick="deleteLoan(${item.id})" aria-label="Delete ${Alfred.escapeHtml(item.lender || "loan")} ${Alfred.escapeHtml(item.loan_type || "")}">Delete</button>
                 </td>
             </tr>
@@ -631,6 +631,7 @@ function closeLoanMove() {
 }
 
 function renderLoanMoveTopUp() {
+    document.getElementById("loanMoveFeedback").classList.add("d-none");  // a corrected amount clears the old error
     const form = document.getElementById("loanMoveForm").elements;
     const loan = loanIndex.get(Number(form.new_loan_id.value));
     document.getElementById("loanMovePriceField").classList.toggle("d-none", loan?.loan_type !== "home");
