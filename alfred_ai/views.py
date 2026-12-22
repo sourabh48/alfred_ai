@@ -174,9 +174,22 @@ def _home_context(user):
     lines = build(user)
     # Command Centre headline: net worth only when both sides are known, otherwise it says so (never a made-up zero).
     worth = base["net_worth"] if known("net_worth") and known("total_assets") and known("total_liabilities") else None
-    return {"glance": glance, "net_worth": worth, "setup_steps": steps, "setup_done": sum(step["done"] for step in steps),
+    from .services import home_money
+    automations = _home_automations(user)
+    life, panel = _home_life(user, automations), home_money.money_panel(user)
+    if not panel.get("error") and not panel["adds_up"]:
+        worth = None  # a total that does not add up is not shown as a headline
+    if left_out := panel["uncounted"]:
+        words = f"{left_out} running loan{'s are' if left_out > 1 else ' is'}"
+        attention.append(dict(area="Money", tone="warning", action="Check loans", url="/loans/",
+                              text=f"{words} not counted in what you owe, your net worth or your monthly EMIs: not confirmed yet, or the balance is zero although EMIs are still set."))
+        owed = glance[1]
+        owed["note"] = f"{words} not counted yet"
+        if not owed["amount"]:
+            owed.update(amount=None, missing=f"{words} not counted yet: confirm or add the balance")
+    return {"money": panel, "questions": home_money.questions(user, panel, life), "glance": glance, "net_worth": worth, "setup_steps": steps, "setup_done": sum(step["done"] for step in steps),
             "attention": attention, "briefing_lines": lines, "briefing": _briefing(user, glance, attention, lines),
-            "automations": (automations := _home_automations(user)), "life": _home_life(user, automations), "mail": _home_mail(user),
+            "automations": automations, "life": life, "mail": _home_mail(user),
             **_home_plan(user), **_home_focus(user)}
 
 
@@ -244,14 +257,13 @@ AUTOMATIONS = (
 PROBLEMS = {"failed": "failed", "monthly_limit": "waiting", "too_few_examples": "waiting"}  # what the worker recorded -> what Home says; the rest are not set up
 
 
-def _home_automations(user):
+def automation_rows():
     """What runs by itself, each with when it last finished on this PC. Never finished says so; a success older than its
     slot says missed (usually because the PC was off); a last run that failed or did nothing says that instead. Reading imports no task module and changes nothing."""
     import time
     from datetime import datetime
     from django.utils import timezone
     from alfred_ai.services.ollama_keeper import training_outcome
-    from apps.ml_engine.services import task_bots
 
     now, rows = time.time(), []
     for key, label, text, hours in AUTOMATIONS:
@@ -265,7 +277,12 @@ def _home_automations(user):
                 state = outcome
         rows.append(dict(key=key, label=label, text=text, state=state,
                          last=datetime.fromtimestamp(success, tz=timezone.get_current_timezone()) if success else None))
-    return {"rows": rows, "pending": len(task_bots.pending(user))}
+    return rows
+
+
+def _home_automations(user):
+    from apps.ml_engine.services import task_bots
+    return {"rows": automation_rows(), "pending": len(task_bots.pending(user))}
 
 
 def _home_mail(user):
@@ -353,22 +370,22 @@ def _attention_items(user, sources):
     items = []
     # Each person may add their own Google Maps key; asked only when neither theirs nor a PC-wide one exists (owner 2026-11-14, 2026-11-19).
     if not personal_keys.own(user, "TRAVEL_GOOGLE_MAPS_API_KEY") and not os.environ.get("TRAVEL_GOOGLE_MAPS_API_KEY"):
-        items.append(dict(tone="warning", text="Add your Google Maps Platform key so Travel can show maps, places, hotels, routes and weather.",
+        items.append(dict(area="Set-up", tone="warning", text="Add your Google Maps Platform key so Travel can show maps, places, hotels, routes and weather.",
                           action="Add key", url="/settings/#settingsOnline"))
     if online_services.can_manage(user):
         if not social_login.configured():
-            items.append(dict(tone="warning", text="Sign-in is not set up: add the Google client ID and secret to config/local.env in ALFRED's data folder and restart ALFRED, so everyone signs in with a confirmed email.",
+            items.append(dict(area="Set-up", tone="warning", text="Sign-in is not set up: add the Google client ID and secret to config/local.env in ALFRED's data folder and restart ALFRED, so everyone signs in with a confirmed email.",
                               action="Sign-in settings", url="/settings/#settingsSignIn"))
     for source in sources:
         if source["state"] in ("Review needed", "Import needs attention", "Unavailable") and source.get("next_action"):
-            items.append(dict(tone="warning", text=f"{source['label']}: {source['state'].lower()}.",
+            items.append(dict(area="Your data", tone="warning", text=f"{source['label']}: {source['state'].lower()}.",
                               action=source["next_action"]["label"], url=source["next_action"]["url"]))
     plan = current_budget_plan(user)
     # The figures are shown in rupees, so only a rupee plan is compared here (FIN-15: nothing is converted).
     spent = budget_spent(plan) if plan and plan.currency in (None, "", "INR") else None
     if spent is not None and plan.inflation_adjusted and spent >= plan.inflation_adjusted * Decimal("0.8"):
         over = spent > plan.inflation_adjusted
-        items.append(dict(tone="danger" if over else "warning", spent=spent, limit=plan.inflation_adjusted,
+        items.append(dict(area="Money", tone="danger" if over else "warning", spent=spent, limit=plan.inflation_adjusted,
                           text="over this month's budget" if over else "used 80% or more of this month's budget",
                           action="Open budgets", url="/budgets/"))
     from datetime import timedelta
@@ -379,13 +396,20 @@ def _attention_items(user, sources):
     if revalued:
         change = sum(item.current_value - item.value_before_nav for item in revalued)
         latest = max(item.nav_date for item in revalued)
-        items.append(dict(tone="info", text=(f"{len(revalued)} fund{'s' if len(revalued) > 1 else ''} revalued from AMFI prices of "
+        items.append(dict(area="Money", tone="info", text=(f"{len(revalued)} fund{'s' if len(revalued) > 1 else ''} revalued from AMFI prices of "
                           f"{latest:%d %b}: {'up' if change >= 0 else 'down'} {money_text(abs(change))} since the last update."),
                           action="Open investments", url="/investments/"))
     vehicles = bike_service_intelligence.risk_snapshot(user).get("summary", {})
     for key, tone, words in (("expired_documents", "danger", "expired"), ("expiring_documents", "warning", "expiring soon")):
         if vehicles.get(key):
-            items.append(dict(tone=tone, text=f"Vehicle documents {words}: {vehicles[key]}.", action="Open vehicles", url="/bike-service/"))
+            items.append(dict(area="Documents", tone=tone, text=f"Vehicle documents {words}: {vehicles[key]}.", action="Open vehicles", url="/bike-service/"))
+    states = [row["state"] for row in automation_rows()]
+    if missed := states.count("missed"):
+        items.append(dict(area="System", tone="warning", text=f"{missed} background job{'s' if missed > 1 else ''} missed the last run, usually because the PC was off.",
+                          action="Open automations", url="/automations/"))
+    if failed := states.count("failed"):
+        items.append(dict(area="System", tone="warning", text=f"{failed} background job{'s' if failed > 1 else ''} failed on the last run.",
+                          action="Open automations", url="/automations/"))
     return items
 
 
@@ -708,6 +732,19 @@ def briefing_view(request):
     lines = build(request.user)
     return render(request, "briefing.html", {"briefing_lines": lines, "today": timezone.localdate(),
                                              "briefing": " ".join(f"{line['section']}: {line['text']}" for line in lines)})
+
+
+@login_required
+def hud_view(request):
+    """Command Centre HUD: PC meters (every call); the activity log, AI speed and job health (?activity=1, once a minute);
+    recent chat titles (?chats=1, when Home opens). Read-only."""
+    from .services import hud
+    data = {"pc": hud.meters()}
+    if request.GET.get("activity") == "1":
+        data.update(activity=hud.activity(request.user), ai=hud.ai_health())
+    if request.GET.get("chats") == "1":
+        data["chats"] = hud.recent_chats(request.user)
+    return JsonResponse(data)
 
 
 @login_required

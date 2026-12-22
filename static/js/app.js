@@ -627,12 +627,14 @@ function disableLiveRefresh(key) {
 // Replace only the child nodes whose markup changed, so unchanged cards and values are not rebuilt.
 // Use only where the caller does not attach listeners to the children afterwards (kept nodes would get them twice).
 // icons.js adds decorative button icons; compare pages without them so a refresh with the same content changes nothing.
+// Parts other scripts add after rendering (button icons, glossary.js term help) do not count as a change of content.
 function withoutButtonIcons(node) {
-    if (node.nodeType !== 1 || !node.querySelector(".alfred-btn-icon")) {
+    if (node.nodeType !== 1 || !(node.matches("[data-term-checked]") || node.querySelector(".alfred-btn-icon, [data-term-checked]"))) {
         return node;
     }
     const copy = node.cloneNode(true);
-    copy.querySelectorAll(".alfred-btn-icon").forEach(icon => icon.remove());
+    copy.querySelectorAll(".alfred-btn-icon, .term-tip").forEach(part => part.remove());
+    [copy, ...copy.querySelectorAll("[data-term-checked]")].forEach(item => item.removeAttribute("data-term-checked"));
     return copy;
 }
 
@@ -1230,7 +1232,16 @@ installNavAnchorPersistence();
 document.querySelectorAll("[data-inr]").forEach(element => { element.textContent = formatCurrency(element.dataset.inr); });
 window.addEventListener("resize", syncShellOffsets);
 
+// Quick date ranges for finance filters: only fills From/To (YYYY-MM-DD) from today's date; totals always come from the server.
+function dateRangePreset(preset, today = new Date()) {
+    const iso = value => `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, "0")}-${String(value.getDate()).padStart(2, "0")}`;
+    const starts = { month: new Date(today.getFullYear(), today.getMonth(), 1), quarter: new Date(today.getFullYear(), today.getMonth() - 2, 1),
+        year: new Date(today.getFullYear(), 0, 1) };
+    return starts[preset] ? { date_from: iso(starts[preset]), date_to: iso(today) } : { date_from: "", date_to: "" };
+}
+
 window.Alfred = {
+    dateRangePreset,
     setHTML,
     renderChart,
     checkLiveVersion: pollLiveVersion,

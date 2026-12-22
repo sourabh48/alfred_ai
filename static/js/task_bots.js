@@ -22,6 +22,7 @@
     async function load() {
         const data = await Alfred.fetchJSON("/api/ai/bots/");
         proposals = data.proposals;
+        document.dispatchEvent(new CustomEvent("alfred:reviews", {detail: {waiting: proposals.length}}));  // the ALFRED core on Home
         if ($("taskBots").dataset.recovery === "true" && !$("taskBotsRun").childElementCount) Alfred.setHTMLIfChanged("taskBotsRun", '<button type="button" class="btn btn-sm btn-primary" data-bot-run-all="1">Run all bots</button>'
             + `<details class="mt-2"><summary>Run one bot</summary><div class="d-flex flex-wrap gap-2 mt-2">${data.bots.map(b => `<button type="button" class="btn btn-sm btn-outline-primary" data-bot-run="${esc(b.name)}" title="${esc(b.description)}">Run ${esc(b.label)}</button>`).join("")}</div></details>`);
         // The daily review already shows the first item of each review; a notice-only review it repeats is folded, not shown twice.

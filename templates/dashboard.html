@@ -6,11 +6,13 @@
 {# Command Centre (owner reference images 2026-12-17): ALFRED's own data only; anything missing says so instead of a number. #}
 <section class="cc-hero cc-enter" id="homeHero" aria-labelledby="homeGreeting" data-no-page-index>
     <div class="cc-hero-art" aria-hidden="true">
+        <span class="sky-stars"></span><span class="cc-orb"></span>
+        <span class="sky-clouds"><i></i><i></i><i></i></span>
         <svg viewBox="0 0 1200 260" preserveAspectRatio="xMidYMax slice" focusable="false">
             <path class="cc-ridge cc-ridge-far" d="M0 190 120 120 210 160 330 70 450 150 560 95 690 165 800 80 930 150 1050 105 1200 170V260H0Z"/>
             <path class="cc-ridge cc-ridge-near" d="M0 225 150 165 260 205 400 140 520 200 660 150 790 210 930 160 1060 205 1200 175V260H0Z"/>
         </svg>
-        <span class="cc-orb"></span>
+        <span class="sky-fall"></span>
     </div>
     <div class="cc-hero-top">
         <div class="cc-hero-copy">
@@ -33,7 +35,7 @@
             <span class="cc-stat-label">Net worth</span>
             {% if net_worth is not None %}
             <span class="cc-stat-value" data-inr="{{ net_worth }}">₹{{ net_worth }}</span>
-            <span class="cc-stat-note">What you own minus what you owe</span>
+            <span class="cc-stat-note">What you own minus what you owe{% if money.uncounted %}, without {{ money.uncounted }} loan{{ money.uncounted|pluralize }} not counted yet{% endif %}</span>
             {% else %}
             <span class="cc-stat-value cc-stat-missing">Not known yet</span>
             <span class="cc-stat-note">Add your accounts, loans and investments to see it</span>
@@ -52,6 +54,79 @@
         </a>
         {% endif %}{% endfor %}
     </div>
+</section>
+
+<section class="hud cc-enter" id="homeHud" aria-label="ALFRED, this PC and today">
+    <div class="hud-grid">
+        <section class="hud-panel hud-centre" id="homeAssistant" aria-labelledby="homeAssistantTitle">
+            <h2 class="hud-title" id="homeAssistantTitle"><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i>ALFRED</h2>
+            <div class="hud-hello">
+                <div class="alfred-core alfred-core-lg" id="homeCore" data-alfred-core data-status-id="homeCoreState" data-state="idle"></div>
+                <div>
+                    <p class="core-status" id="homeCoreState" role="status" aria-live="polite">ALFRED is ready</p>
+                    <p class="hud-note mt-0" id="homeEngine">Checking the local AI engine…</p>
+                </div>
+            </div>
+            <form class="hud-command" id="homeAsk" action="/ai/insights/" method="get">
+                <label class="visually-hidden" for="homeAskInput">Ask ALFRED</label>
+                <input class="form-control" id="homeAskInput" type="text" maxlength="1024" autocomplete="off" placeholder="Ask anything…">
+                <button type="button" class="btn btn-outline-primary" id="hudSpeak" aria-pressed="false" hidden><i class="fa-solid fa-microphone" aria-hidden="true"></i> <span>Speak</span></button>
+                <button type="button" class="btn btn-outline-secondary" id="hudWake" aria-pressed="false" hidden><i class="fa-solid fa-ear-listen" aria-hidden="true"></i> Hey ALFRED</button>
+                <button class="btn btn-primary" type="submit" aria-label="Open in Ask ALFRED"><i class="fa-solid fa-arrow-up" aria-hidden="true"></i></button>
+            </form>
+            <p class="hud-note" id="hudCommandNote" role="status" aria-live="polite">Your question opens in Ask ALFRED, filled in; nothing is sent until you press Send there.</p>
+            <div class="home-questions" id="homeQuestions" role="group" aria-label="Questions you could ask">
+                {% for question in questions %}<button type="button" class="cc-chip" data-home-question data-no-icon>{{ question }}</button>{% endfor %}
+            </div>
+            <section class="home-chats" aria-labelledby="homeChatsTitle">
+                <h2 class="home-sub" id="homeChatsTitle">Recent conversations</h2>
+                <ul id="homeChats" aria-busy="true"><li class="hud-empty">Reading saved conversations…</li></ul>
+            </section>
+        </section>
+        <div class="hud-col hud-left">
+            <section class="hud-panel" id="hudMeters" aria-labelledby="hudMetersTitle">
+                <h2 class="hud-title" id="hudMetersTitle"><i class="fa-solid fa-microchip" aria-hidden="true"></i>This PC and local AI</h2>
+                <ul class="hud-meters">
+                    <li data-meter="cpu"><span class="hud-meter-label">Processor</span><span class="hud-meter-value">—</span><span class="hud-bar" aria-hidden="true"><i></i></span></li>
+                    <li data-meter="memory"><span class="hud-meter-label">Memory</span><span class="hud-meter-value">—</span><span class="hud-bar" aria-hidden="true"><i></i></span></li>
+                    <li data-meter="gpu"><span class="hud-meter-label">Graphics card</span><span class="hud-meter-value">—</span><span class="hud-bar" aria-hidden="true"><i></i></span></li>
+                    <li data-meter="vram"><span class="hud-meter-label">Graphics memory</span><span class="hud-meter-value">—</span><span class="hud-bar" aria-hidden="true"><i></i></span></li>
+                    <li data-meter="disk"><span class="hud-meter-label">Disk with your data</span><span class="hud-meter-value">—</span><span class="hud-bar" aria-hidden="true"><i></i></span></li>
+                    <li data-meter="engine"><span class="hud-meter-label">Local AI engine</span><span class="hud-meter-value">—</span></li>
+                    <li data-meter="model"><span class="hud-meter-label">Models in memory</span><span class="hud-meter-value">—</span></li>
+                    <li data-meter="first"><span class="hud-meter-label">Usual wait for an answer to start</span><span class="hud-meter-value">—</span></li>
+                    <li data-meter="speed"><span class="hud-meter-label">Usual answer speed</span><span class="hud-meter-value">—</span></li>
+                    <li data-meter="jobs"><span class="hud-meter-label">Background jobs on time</span><span class="hud-meter-value">—</span></li>
+                </ul>
+                <p class="hud-note" id="hudMetersNote">Read from this PC every few seconds while Home is open.</p>
+                <p class="hud-note" id="hudDiagnose" hidden>Answers that need the AI model are unavailable. Your records and pages still work. <a href="/settings/diagnostics/">Check it in App health</a></p>
+            </section>
+        </div>
+        <div class="hud-col hud-right">
+            <section class="hud-panel" id="hudToday" aria-labelledby="hudTodayTitle">
+                <h2 class="hud-title" id="hudTodayTitle"><i class="fa-regular fa-clock" aria-hidden="true"></i>Today</h2>
+                <p class="hud-clock" id="hudClock">{% now "H:i" %}</p>
+                <ul class="hud-plan">
+                    {% for item in reminders %}{% if item.day == today %}<li><a href="{{ item.url }}"><i class="fa-solid fa-{{ item.icon|default:'bell' }}" aria-hidden="true"></i>{{ item.title }}</a></li>{% endif %}{% endfor %}
+                    {% for item in coming_up %}{% if item.day == today %}<li><a href="{{ item.url }}"><i class="fa-solid fa-indian-rupee-sign" aria-hidden="true"></i>{{ item.title }}</a></li>{% endif %}{% endfor %}
+                    <li class="hud-empty">{% if focus %}{{ focus|length }} review{{ focus|length|pluralize }} in Today's focus below.{% else %}No reviews are due today.{% endif %}</li>
+                </ul>
+            </section>
+            <section class="hud-panel" id="hudApprovals" aria-labelledby="hudApprovalsTitle">
+                <h2 class="hud-title" id="hudApprovalsTitle"><i class="fa-solid fa-user-check" aria-hidden="true"></i>Waiting for your OK</h2>
+                <div id="taskBots" data-recovery="false">
+                    <div id="taskBotsRun" hidden></div>
+                    <div id="taskBotsList" class="hud-approvals"><p class="hud-empty">Reading reviews…</p></div>
+                    <p class="hud-note mb-0" id="taskBotsStatus" role="status" aria-live="polite">Confirm does only the ticked steps. Voice never confirms.</p>
+                </div>
+            </section>
+            <section class="hud-panel" id="hudActivity" aria-labelledby="hudActivityTitle">
+                <h2 class="hud-title" id="hudActivityTitle"><i class="fa-solid fa-wave-square" aria-hidden="true"></i>Activity</h2>
+                <ol class="hud-log" id="hudActivityList" aria-busy="true"><li class="hud-empty">Reading activity…</li></ol>
+            </section>
+        </div>
+    </div>
+    {% include "partials/home_money.html" %}
 </section>
 
 <div class="cc-grid">
@@ -96,23 +171,25 @@
     <p class="cc-empty" id="homeAttentionClear"><i class="fa-regular fa-circle-check" aria-hidden="true"></i>Nothing needs you right now.</p>
     {% endif %}
 </section>
-
-<section class="cc-card cc-assistant cc-enter" style="--i:3" id="homeAssistant" aria-labelledby="homeAssistantTitle">
+<section class="cc-card cc-enter" style="--i:3" id="homeNoticed" aria-labelledby="homeNoticedTitle">
     <header class="cc-card-head">
-        <h2 class="cc-card-title" id="homeAssistantTitle"><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i>ALFRED Assistant</h2>
+        <h2 class="cc-card-title" id="homeNoticedTitle"><i class="fa-solid fa-lightbulb" aria-hidden="true"></i>What ALFRED noticed</h2>
+        {% if money.noticed|length > 1 %}<span class="cc-badge" id="homeNoticedCount">1 of {{ money.noticed|length }}</span>{% endif %}
     </header>
-    <form class="cc-ask" id="homeAsk" action="/ai/insights/" method="get">
-        <label class="visually-hidden" for="homeAskInput">Ask ALFRED</label>
-        <input class="form-control" id="homeAskInput" type="text" maxlength="1024" autocomplete="off" placeholder="Ask anything or use voice…">
-        <button class="btn btn-primary cc-ask-send" type="submit" aria-label="Open in Ask ALFRED"><i class="fa-solid fa-arrow-up" aria-hidden="true"></i></button>
-    </form>
-    <div class="cc-voice">
-        <div class="cc-wave" aria-hidden="true">{% for n in "123456789012345678901234" %}<span style="--n:{{ forloop.counter }}"></span>{% endfor %}</div>
-        <a class="cc-mic" href="/ai/insights/" aria-label="Talk to ALFRED by voice (opens Ask ALFRED)"><i class="fa-solid fa-microphone" aria-hidden="true"></i></a>
-    </div>
-    <p class="cc-card-note">Your question opens in Ask ALFRED, filled in; nothing is sent until you press Send there.</p>
+    {% if money.error %}
+    <p class="cc-empty">Your figures could not be read just now.</p>
+    {% elif money.noticed %}
+    <ul class="home-noticed" id="homeNoticedList">
+        {% for item in money.noticed %}
+        <li><strong>{{ item.text }}</strong><p><span>Why:</span> {{ item.why }}</p><a href="{{ item.url }}">{{ item.link }}</a></li>
+        {% endfor %}
+    </ul>
+    {% if money.noticed|length > 1 %}<div class="home-pager" id="homeNoticedPager" role="group" aria-label="Choose a note" hidden></div>{% endif %}
+    <p class="cc-card-note mb-0 mt-auto">Worked out by fixed rules from your own records. Not financial advice; nothing is changed.</p>
+    {% else %}
+    <p class="cc-empty"><i class="fa-regular fa-circle-check" aria-hidden="true"></i>Nothing stands out in your records.</p>
+    {% endif %}
 </section>
-
 <section class="cc-card cc-enter" style="--i:4" id="homeReminders" aria-labelledby="homeRemindersTitle">
     <header class="cc-card-head">
         <h2 class="cc-card-title" id="homeRemindersTitle"><i class="fa-regular fa-calendar" aria-hidden="true"></i>Today and coming up</h2>
@@ -271,5 +348,6 @@
 {% endblock %}
 
 {% block extra_js %}
-<script src="/static/js/command_centre.js?v=2"></script>
+<script src="/static/js/task_bots.js?v=7"></script>
+<script src="/static/js/command_centre.js?v=6"></script>
 {% endblock %}

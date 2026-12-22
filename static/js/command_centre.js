@@ -40,18 +40,77 @@
         location.href = "/ai/insights/" + (question ? "#ask=" + encodeURIComponent(question.slice(0, 1024)) : "");
     });
 
-    // Hero weather: only the city name leaves this PC (the person's own Google key); hidden when it cannot be read.
-    const weather = $("homeWeather");
-    if (weather) {
-        Alfred.fetchJSON("/api/ai/digest/?part=weather").then(data => {
-            const w = data.weather;
-            if (!w || !w.ok) return;
-            const icon = document.createElement("i");
-            icon.className = "fa-solid fa-cloud-sun"; icon.setAttribute("aria-hidden", "true");
-            const text = document.createElement("span"); text.textContent = w.text.replace(/ Watch for:.*$/, "");
-            const note = document.createElement("small"); note.textContent = `${w.source}${w.stale ? ", earlier reading" : ""}. ${w.note}`;
-            weather.replaceChildren(icon, text, note); weather.hidden = false;
-        }).catch(() => {});
+    // A suggested question only fills the box in; the arrow opens it in Ask ALFRED.
+    document.querySelectorAll("[data-home-question]").forEach(button => button.addEventListener("click", () => {
+        $("homeAskInput").value = button.textContent.trim(); $("homeAskInput").focus();
+    }));
+
+    // Money panel: the server's figures as a chart and small trend lines; nothing is worked out here.
+    const json = id => JSON.parse($(id)?.textContent || "null");
+    document.querySelectorAll("[data-home-trend]").forEach(place => {
+        const trend = json("homeTrendData")[Number(place.dataset.homeTrend)];
+        place.innerHTML = Alfred.trendRow(trend, trend.name);
+    });
+    const money = json("homeMoneyData");
+    if (money && $("homeMoneyChart")) document.addEventListener("DOMContentLoaded", () => {  // after workspace.js has set the chart look
+        Alfred.renderChart(null, $("homeMoneyChart"), {type: "line", data: {labels: money.labels, datasets: [
+            {label: "Income", data: money.income, fill: true}, {label: "Money out", data: money.outflow, fill: true}]},
+            options: {responsive: true, maintainAspectRatio: false}});
+    });
+
+    // What ALFRED noticed: one note at a time, chosen with the dots; without this script every note is listed.
+    const notes = [...document.querySelectorAll("#homeNoticedList > li")], pager = $("homeNoticedPager");
+    if (pager && notes.length > 1) {
+        const pick = chosen => {
+            notes.forEach((note, index) => { note.hidden = index !== chosen; });
+            [...pager.children].forEach((dot, index) => dot.setAttribute("aria-pressed", String(index === chosen)));
+            $("homeNoticedCount").textContent = `${chosen + 1} of ${notes.length}`;
+        };
+        pager.append(...notes.map((note, index) => {
+            const dot = document.createElement("button");
+            dot.type = "button"; dot.className = "home-dot"; dot.dataset.noIcon = "";
+            dot.setAttribute("aria-label", `Note ${index + 1}: ${note.querySelector("strong").textContent}`);
+            dot.addEventListener("click", () => pick(index));
+            return dot;
+        }));
+        $("homeNoticedList").setAttribute("aria-live", "polite");
+        pager.hidden = false; pick(0);
+    }
+
+    // Hero weather (owner 2026-12-22): today's high, low, humidity and condition, and a banner sky that follows them. Night
+    // starts at the city's own sunset, so the sky changes while Home stays open. Only the city name leaves this PC (the
+    // person's own Google key); when it cannot be read, the usual banner stays and no weather is shown.
+    const weather = $("homeWeather"), hero = $("homeHero");
+    if (weather && hero) {
+        const ICONS = {clear: ["sun", "moon"], partly: ["cloud-sun", "cloud-moon"], cloudy: ["cloud", "cloud"], rain: ["cloud-showers-heavy", "cloud-moon-rain"],
+            thunder: ["cloud-bolt", "cloud-bolt"], snow: ["snowflake", "snowflake"], fog: ["smog", "smog"]};
+        let latest = null, drawn = "";
+        const isDay = w => {
+            const now = Date.now(), up = Date.parse(w.sunrise), down = Date.parse(w.sunset), hour = new Date().getHours();
+            return up && down ? now >= up && now < down : hour >= 6 && hour < 18;
+        };
+        const drawWeather = () => {
+            if (!latest) return;
+            const w = latest, day = isDay(w), part = day ? w.day : w.night, key = JSON.stringify([w, day]);
+            if (key === drawn) return;
+            drawn = key;
+            if (part.sky) { hero.dataset.sky = part.sky; hero.dataset.time = day ? "day" : "night"; }
+            const make = (tag, text, className = "") => Object.assign(document.createElement(tag), {textContent: text, className});
+            const icon = make("i", "", `fa-solid fa-${(ICONS[part.sky] || ["cloud-sun", "cloud-moon"])[day ? 0 : 1]}`);
+            icon.setAttribute("aria-hidden", "true");
+            const facts = document.createElement("dl");
+            [["High", `${w.high} °C`], ["Low", `${w.low} °C`], ["Humidity", part.humidity == null ? "Unknown" : `${part.humidity}%`], ["Rain", `${w.rain_mm} mm`]].forEach(([name, value]) => {
+                const cell = document.createElement("div"); cell.append(make("dt", name), make("dd", value)); facts.append(cell);
+            });
+            weather.replaceChildren(icon, make("strong", w.city), make("span", `${day ? "Day" : "Night"}${part.label ? `, ${part.label}` : ""}`), facts,
+                ...(w.risks.length ? [make("p", `Watch for ${w.risks.join(" and ")}.`)] : []),
+                make("small", `${w.source}${w.stale ? ", earlier reading" : ""}. ${w.note}`));
+            weather.hidden = false;
+        };
+        const readWeather = () => Alfred.fetchJSON("/api/ai/digest/?part=weather").then(({weather: w}) => { if (w?.ok) { latest = w; drawWeather(); } }).catch(() => {});
+        readWeather();
+        setInterval(drawWeather, 60000);
+        setInterval(() => { if (!document.hidden) readWeather(); }, 3600000);
     }
 
     // Mail: unread mail sorted on this PC by plain rules (ASSIST2-019); subjects stay on the page, nothing is stored.
@@ -169,6 +228,131 @@
             layout = {order: defaults, hidden: []}; apply();
             try { localStorage.removeItem(KEY); } catch (_) { /* Nothing saved. */ }
             render(); announce("Default layout restored.");
+        });
+    }
+    // Pack the cards: each takes only the rows its own height needs, in the same reading order as before.
+    if (grid && window.ResizeObserver) {
+        const pack = card => { card.style.gridRowEnd = `span ${Math.ceil(card.offsetHeight) + 16}`; };
+        const watcher = new ResizeObserver(entries => entries.forEach(entry => { if (!entry.target.hidden) pack(entry.target); }));
+        grid.classList.add("is-packed");
+        [...grid.children].forEach(card => { pack(card); watcher.observe(card, {box: "border-box"}); });
+    }
+
+    // HUD (owner briefs 2026-12-18 and 2026-12-22). PC meters every 5 s; activity, AI speed and job health every minute;
+    // recent conversations once. Only while Home is visible, one request at a time. What cannot be read says Unknown.
+    const meters = $("hudMeters");
+    if (meters) {
+        const UNKNOWN = "Unknown";
+        const put = (key, text, percent = null, level = null) => {
+            const row = meters.querySelector(`[data-meter="${key}"]`), bar = row.querySelector(".hud-bar i");
+            row.querySelector(".hud-meter-value").textContent = text ?? UNKNOWN;
+            if (bar) { bar.parentElement.hidden = percent == null; bar.style.transform = `scaleX(${Math.min(percent ?? 0, 100) / 100})`; }
+            row.dataset.level = level ?? (percent == null ? "" : percent >= 90 ? "high" : percent >= 75 ? "mid" : "low");
+        };
+        const showPC = pc => {
+            put("cpu", pc.cpu == null ? null : `${pc.cpu}%`, pc.cpu);
+            put("memory", pc.memory == null ? null : `${pc.memory}% of ${pc.memory_total_gb} GB`, pc.memory);
+            put("gpu", pc.gpu == null ? null : `${pc.gpu}%`, pc.gpu);
+            put("vram", pc.vram_used_gb == null ? null : pc.vram_total_gb ? `${pc.vram_used_gb} of ${pc.vram_total_gb} GB` : `${pc.vram_used_gb} GB used`,
+                pc.vram_used_gb != null && pc.vram_total_gb ? 100 * pc.vram_used_gb / pc.vram_total_gb : null);
+            put("disk", pc.disk == null ? null : `${pc.disk}% used, ${pc.disk_free_gb} GB free`, pc.disk);
+            put("engine", pc.engine ? "Online" : "Not answering", null, pc.engine ? "low" : "high");
+            put("model", !pc.engine ? null : pc.loaded.length ? `${pc.loaded.join(", ")}${pc.gpu_gb ? ` (${pc.gpu_gb} GB)` : ""}` : "None right now");
+            $("hudDiagnose").hidden = pc.engine;
+            const line = pc.engine ? `Main model: ${pc.model}, ${pc.loaded.includes(pc.model) ? "in memory" : "not in memory now; it loads when you ask"}`
+                : `Main model: ${pc.model}, unavailable while the engine is down`;
+            if ($("homeEngine").textContent !== line) $("homeEngine").textContent = line;
+            document.dispatchEvent(new CustomEvent("alfred:engine", {detail: {online: pc.engine}}));
+        };
+        const showAI = ai => {
+            put("first", ai.first_answer_s == null ? "Not measured yet" : `${ai.first_answer_s} s`);
+            put("speed", ai.words_speed == null ? "Not measured yet" : `${ai.words_speed} tokens a second`);
+            put("jobs", ai.jobs_never === ai.jobs ? "None has run yet" : `${ai.jobs_ok} of ${ai.jobs}${ai.jobs_missed ? `, ${ai.jobs_missed} missed` : ""}${ai.jobs_failed ? `, ${ai.jobs_failed} failed` : ""}`, null, ai.jobs_missed || ai.jobs_failed ? "mid" : "");
+        };
+        const chats = $("homeChats");
+        const showChats = rows => {
+            const say = text => Object.assign(document.createElement("li"), {className: "hud-empty", textContent: text});
+            chats.replaceChildren(...(!rows ? [say("Chat history is off or could not be read.")] : rows.length ? rows.map(row => {
+                const item = document.createElement("li"), link = document.createElement("a"), time = document.createElement("time");
+                link.href = `/ai/insights/#chat=${encodeURIComponent(row.id)}`; link.textContent = row.title;
+                time.dateTime = row.at; time.textContent = when(row.at);
+                item.append(link, time);
+                return item;
+            }) : [say("No saved conversations yet.")]));
+            chats.setAttribute("aria-busy", "false");
+        };
+        const when = iso => {
+            const at = new Date(iso), today = new Date().toDateString() === at.toDateString();
+            return today ? at.toLocaleTimeString([], {hour: "2-digit", minute: "2-digit", hourCycle: "h23"}) : at.toLocaleDateString([], {day: "numeric", month: "short"});
+        };
+        const log = $("hudActivityList");
+        const showActivity = rows => {
+            log.replaceChildren(...(rows.length ? rows.map(row => {
+                const item = document.createElement("li"), link = document.createElement("a"), time = document.createElement("time");
+                item.dataset.kind = row.kind; time.dateTime = row.at; time.textContent = when(row.at);
+                link.href = row.url; link.textContent = row.text;
+                item.append(time, link);
+                return item;
+            }) : [Object.assign(document.createElement("li"), {className: "hud-empty", textContent: "Nothing has happened yet."})]));
+            log.setAttribute("aria-busy", "false");
+        };
+        let activityAt = 0, chatsDone = false, busy = false;
+        const poll = async () => {
+            if (document.hidden || busy) return;
+            busy = true;
+            const parts = new URLSearchParams();
+            if (Date.now() - activityAt > 60000) parts.set("activity", "1");
+            if (!chatsDone) parts.set("chats", "1");
+            try {
+                const data = await Alfred.fetchJSON(`/api/home/hud/${parts.size ? `?${parts}` : ""}`);
+                showPC(data.pc);
+                $("hudMetersNote").textContent = "Read from this PC every few seconds while Home is open.";
+                if (data.activity) { activityAt = Date.now(); showActivity(data.activity); showAI(data.ai); }
+                if ("chats" in data) { chatsDone = true; showChats(data.chats); }
+            } catch (error) {  // old readings are not left standing as if they were current
+                meters.querySelectorAll("[data-meter]").forEach(row => put(row.dataset.meter, null));
+                $("hudMetersNote").textContent = "This PC's figures could not be read just now. ALFRED tries again every few seconds.";
+                $("homeEngine").textContent = "The local AI engine's state is unknown.";
+                if (log.getAttribute("aria-busy") === "true") {
+                    log.replaceChildren(Object.assign(document.createElement("li"), {className: "hud-empty", textContent: "Activity could not be read just now."}));
+                    showChats(null);
+                }
+            } finally { busy = false; }
+        };
+        poll(); setInterval(poll, 5000);
+        document.addEventListener("visibilitychange", () => { if (!document.hidden) poll(); });
+        const clock = $("hudClock");
+        setInterval(() => { clock.textContent = new Date().toLocaleTimeString([], {hour: "2-digit", minute: "2-digit", hourCycle: "h23"}); }, 15000);
+    }
+
+    // Command bar: Speak fills the question in (never asks it); the Hey ALFRED switch is the same one as in Settings.
+    const speakButton = $("hudSpeak"), wakeButton = $("hudWake"), note = $("hudCommandNote");
+    if (speakButton && window.AlfredVoice) {
+        const wakeOn = () => { try { return localStorage.getItem("alfred.wakeWord") === "on"; } catch { return false; } };
+        AlfredVoice.status().then(voice => {
+            speakButton.hidden = !voice.listen;
+            wakeButton.hidden = !voice.wake;
+            wakeButton.setAttribute("aria-pressed", String(wakeOn()));
+        }).catch(() => {});
+        speakButton.addEventListener("click", async () => {
+            if (AlfredVoice.listening) { AlfredVoice.stop(); return; }
+            speakButton.setAttribute("aria-pressed", "true"); speakButton.querySelector("span").textContent = "Stop";
+            try {
+                const text = await AlfredVoice.listen(stage => {
+                    note.textContent = stage === "listening" ? "Listening. Pause or press Stop when you finish." : "Turning your speech into text on this PC.";
+                });
+                if (text) $("homeAskInput").value = text;
+                note.textContent = text ? "Check the text, then press the arrow to open it in Ask ALFRED. Nothing has been asked yet." : "No speech was heard.";
+            } catch (error) {
+                note.textContent = error.name === "NotAllowedError" ? "Microphone access was not allowed." : error.message;
+            } finally { speakButton.setAttribute("aria-pressed", "false"); speakButton.querySelector("span").textContent = "Speak"; }
+        });
+        wakeButton.addEventListener("click", () => {
+            const on = !wakeOn();
+            try { localStorage.setItem("alfred.wakeWord", on ? "on" : "off"); localStorage.removeItem("alfred.wakeWord.muted"); } catch {}
+            document.dispatchEvent(new CustomEvent("alfred:wake-word"));
+            wakeButton.setAttribute("aria-pressed", String(on));
+            note.textContent = on ? 'Hey ALFRED is on for this PC: say it, then your question.' : "Hey ALFRED is off.";
         });
     }
 })();

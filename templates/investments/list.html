@@ -8,10 +8,11 @@
             <h1 class="alfred-hero-title">Your investments</h1>
             <p class="alfred-hero-copy">What you hold, how it is split, and how it could grow. Funds on the watchlist show why they were picked.</p>
             <div data-currency-toggle class="mt-2"></div>
+            <div class="d-flex flex-wrap gap-2 mt-2"><a class="btn btn-sm btn-outline-primary financial-export-link" href="/api/expenses/export/financial/" download="alfred-financial-data.zip" title="Bank accounts, transactions, loans, investments and budgets as CSV files in one ZIP. Account numbers show only their last 4 digits.">Export financial data (ZIP)</a></div>
         </div>
         <div class="surface-card" style="min-width: 260px;">
             <p class="metric-kicker">Portfolio Value</p>
-            <div class="metric-value" id="investmentHeroValue">INR 0</div>
+            <div class="metric-value" id="investmentHeroValue">—</div>
             <p class="metric-caption mb-1">Risk state: <span id="investmentHeroRisk">No data</span></p>
             <p class="metric-caption mb-0" id="investmentHeroCopy">Add your holdings to unlock allocation and growth analysis.</p>
         </div>
@@ -94,6 +95,12 @@
                 <div class="chart-box"><canvas id="growthChart"></canvas></div>
                 <p id="investmentGrowthStatus" role="status" hidden></p>
             </div>
+        </div>
+        <div class="mt-4">
+            <h2 class="page-section-title">Gain or loss by holding</h2>
+            <p class="page-section-copy mb-3">Latest recorded value minus what you invested, for your 12 largest rupee holdings. The percentage is of the amount invested.</p>
+            <div class="chart-box" hidden><canvas id="gainsChart" aria-label="Gain or loss by holding (chart; its values are in the table below it)" role="img"></canvas></div>
+            <p class="cc-empty" id="gainsEmpty" hidden>Add a holding with the amount you invested to see what it gained or lost.</p>
         </div>
         <div class="mt-4">
             <h3 class="h6 fw-bold mb-2">Portfolio guidance</h3>
@@ -415,7 +422,7 @@
 {% endblock %}
 
 {% block extra_js %}
-<script src="/static/js/investments.js?v=2.20.11"></script>
+<script src="/static/js/investments.js?v=2.21.0"></script>
 <script src="/static/js/research_history.js?v=1"></script>
 <script src="/static/js/research_desk.js?v=7"></script>
 {% endblock %}
