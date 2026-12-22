@@ -99,7 +99,7 @@ class SpeechLanguageTests(PhoneCase):
         voice.write_bytes(b"synthetic")
         voice.with_suffix(".onnx.json").write_text(json.dumps({"audio": {"sample_rate": 22050}, "speaker_id_map": {}}))
         with patch.object(speech.importlib.util, "find_spec", return_value=object()):
-            self.assertEqual(speech.status(), {"listen": False, "speak": False, "voices": ["hi"], "better_listening": False})
+            self.assertEqual(speech.status(), {"listen": False, "wake": False, "speak": False, "voices": ["hi"], "better_listening": False})
             done = subprocess.CompletedProcess([], 0, stdout=b"\x00\x01" * 10, stderr=b"")
             with patch.object(speech.subprocess, "run", return_value=done) as run:
                 speech.speak(HINDI_ANSWER, "hi")

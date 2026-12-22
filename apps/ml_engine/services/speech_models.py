@@ -9,6 +9,7 @@ from __future__ import annotations
 import hashlib
 import io
 import shutil
+import tarfile
 import threading
 import urllib.request
 import zipfile
@@ -103,6 +104,17 @@ RUNTIME = [  # (url, file name, size, sha256)
      "pathvalidate-3.3.1-py3-none-any.whl", "pathvalidate-3.3.1-py3-none-any.whl",
      24305, "5263baab691f8e1af96092fa5137ee17df5bdfbd6cff1fcac4d6ef4bc2e1735f"),
 ]
+# L3-WAKE "Hey ALFRED" (owner approved 2026-12-22): the official sherpa-onnx keyword model (Apache-2.0, README inside),
+# from the project's GitHub release. Only the int8 model and its tokens are kept.
+WAKE = ("https://github.com/k2-fsa/sherpa-onnx/releases/download/kws-models/sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01.tar.bz2",
+        17626723, "f170013b4716e41b62b9bfd809687c207cef798ef9bc6534d524e17af9b6561a")
+WAKE_FILES = {  # name: (size, sha256)
+    "tokens.txt": (5006, "fd2ded4050a55d2b1578870ba8697d02371980217806b7558bd0a5cc60f3ba53"),
+    "encoder-epoch-12-avg-2-chunk-16-left-64.int8.onnx": (4807159, "1e721676515bcd42a186979733981213c66c80db680e1cc582dfedf3be76e678"),
+    "decoder-epoch-12-avg-2-chunk-16-left-64.int8.onnx": (277985, "e40ff43297abe815e8898494c17e71bba2152d9d40fa3eb803f75d0f7533329a"),
+    "joiner-epoch-12-avg-2-chunk-16-left-64.int8.onnx": (163380, "eae9da0c7e1e6c6a3f4cc42d167899c388f6c6701b94cb96320e4f55df79624c"),
+    "README.md": (726, "74e42d37d63acd2366b042151d576fcc0c4917a41de339414a37f1e79f4e80e2"),
+}
 PTH = "python312.zip\n.\nLib\\site-packages\n"  # the embeddable Python ignores PYTHONPATH once this file exists
 _lock = threading.Lock()
 _job: dict = {}
@@ -172,7 +184,36 @@ def install_runtime(target: Path, opener=urllib.request.urlopen) -> str:
     return "installed the Piper runtime"
 
 
-def download_all(target: Path, progress=lambda done, total: None, opener=urllib.request.urlopen, better=False) -> list[str]:
+def _kept(path: Path, size: int, expected: str) -> bool:
+    return path.is_file() and path.stat().st_size == size and digest(path.read_bytes(), expected) == expected
+
+
+def install_wake(target: Path, opener=urllib.request.urlopen) -> str:
+    folder = Path(target) / "wake-word"
+    if all(_kept(folder / name, *pin) for name, pin in WAKE_FILES.items()):
+        return "kept the wake-word model"
+    found = {}
+    with tarfile.open(fileobj=io.BytesIO(_get(*WAKE, opener)), mode="r:bz2") as archive:
+        for member in archive.getmembers():  # read by name only: nothing in the archive chooses where a file goes
+            name = member.name.rsplit("/", 1)[-1]
+            if name in WAKE_FILES and member.isfile():
+                found[name] = archive.extractfile(member).read()
+    for name, (size, expected) in WAKE_FILES.items():
+        if len(found.get(name, b"")) != size or digest(found[name], expected) != expected:
+            raise ValueError(f"{name}: size or hash mismatch; nothing kept")
+    folder.mkdir(parents=True, exist_ok=True)
+    for name, data in found.items():
+        part = folder / (name + ".part")
+        part.write_bytes(data)
+        part.replace(folder / name)
+    return "installed the wake-word model"
+
+
+def download_all(target: Path, progress=lambda done, total: None, opener=urllib.request.urlopen, better=False, wake=False) -> list[str]:
+    if wake:
+        done = [install_wake(target, opener)]
+        progress(1, 1)
+        return done
     if better:  # only the larger Whisper; the voices come from the main download
         done = []
         for row in BETTER:
@@ -188,17 +229,17 @@ def download_all(target: Path, progress=lambda done, total: None, opener=urllib.
     return done
 
 
-def start(target: Path, better=False) -> dict:
+def start(target: Path, better=False, wake=False) -> dict:
     """Settings > Microphone and speakers: one background download at a time; files already kept are skipped."""
     with _lock:
         if _job.get("state") == "downloading":
             return dict(_job)
         _job.clear()
-        _job.update(state="downloading", done=0, total=len(BETTER) if better else len(FILES) + 1, better=better)
+        _job.update(state="downloading", done=0, total=1 if wake else len(BETTER) if better else len(FILES) + 1, better=better, wake=wake)
 
     def run():
         try:
-            download_all(target, lambda done, total: _job.update(done=done, total=total), better=better)
+            download_all(target, lambda done, total: _job.update(done=done, total=total), better=better, wake=wake)
             _job.update(state="done")
         except Exception as exc:  # shown to the owner; a partial download is resumed by the next press
             _job.update(state="failed", detail=str(exc) if isinstance(exc, ValueError) else

@@ -6,7 +6,7 @@ from .mcp_tools import MCPServersAPI
 from .home_control import HomeAssistantAPI
 from .assistant_tools import AssistantToolCatalogAPI
 from .corrections import CorrectionDetailAPI, CorrectionsAPI
-from .speech import SpeechSpeakAPI, SpeechStatusAPI, SpeechTranscribeAPI
+from .speech import SpeechSpeakAPI, SpeechStatusAPI, SpeechTranscribeAPI, SpeechWakeAPI
 from .chat_stream import LocalChatStreamAPI
 from .statements import StatementEvidenceAPI
 from .investment_evidence import InvestmentEvidenceAPI
@@ -71,6 +71,7 @@ urlpatterns = [
     path("speech/status/", SpeechStatusAPI.as_view()),
     path("speech/transcribe/", SpeechTranscribeAPI.as_view()),
     path("speech/speak/", SpeechSpeakAPI.as_view()),
+    path("speech/wake/", SpeechWakeAPI.as_view()),
     path("emotion/", EmotionalSpendAPI.as_view()),
     path("explain/", AlfredExplainAPI.as_view()),
     path("personal-insights/", AlfredPersonalInsightsAPI.as_view()),

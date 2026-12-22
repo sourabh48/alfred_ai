@@ -5,7 +5,13 @@
         <p class="small mb-1" id="voiceModelsStatus" role="status" aria-live="polite"></p>
         <button class="btn btn-outline-primary btn-sm" type="button" id="voiceModelsGet" hidden>Download offline voices (about 2 GB)</button>
         <button class="btn btn-outline-secondary btn-sm" type="button" id="voiceModelsBetter" hidden aria-describedby="voiceModelsBetterHelp">Better listening for Indian languages (1.6 GB)</button>
+        <button class="btn btn-outline-secondary btn-sm" type="button" id="voiceModelsWake" hidden>Download "Hey ALFRED" (18 MB)</button>
         <p class="small text-body-secondary mb-0" id="voiceModelsBetterHelp" hidden>Hears Hindi, Bengali, Tamil, Telugu, Kannada, Malayalam, Gujarati, Marathi and Urdu much better, but takes about 20 seconds a sentence on this PC. English is not affected.</p>
+    </div>
+    <div class="form-check form-switch mb-3">
+        <input class="form-check-input" type="checkbox" role="switch" id="wakeWordSwitch" aria-describedby="wakeWordHelp">
+        <label class="form-check-label" for="wakeWordSwitch">Listen for "Hey ALFRED" on this PC</label>
+        <p class="small muted mb-0" id="wakeWordHelp">Say "Hey ALFRED", then your question: ALFRED answers aloud and listens once more for a follow-up. Say "Hey ALFRED, stop" to interrupt, "stop" or "cancel" during a follow-up, or press Mute on the indicator at the bottom left. The sound is checked on this PC, never stored or sent, and listening pauses while a full-screen game runs. Voice never confirms a payment, booking, message or money change.</p>
     </div>
     <p id="voiceDevicesStatus" class="small" role="status" aria-live="polite"></p>
     <button class="btn btn-outline-primary btn-sm mb-2" type="button" id="voiceDevicesAllow" hidden>Show my microphones</button>

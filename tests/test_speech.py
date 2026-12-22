@@ -56,8 +56,9 @@ class SpeechTests(TestCase):
         self.assertEqual(speech._own_script("bill", "ta"), "bill")
 
     def test_missing_models_are_reported_not_downloaded(self):
-        self.assertEqual(speech.status(), {"listen": False, "speak": False, "voices": [], "better_listening": False})
-        self.assertEqual(self.client.get("/api/ai/speech/status/").json(), {"listen": False, "speak": False, "voices": [], "better_listening": False})
+        self.assertEqual(speech.status(), {"listen": False, "wake": False, "speak": False, "voices": [], "better_listening": False})
+        self.assertEqual(self.client.get("/api/ai/speech/status/").json(), {"listen": False, "wake": False, "speak": False, "voices": [], "better_listening": False})
+        self.assertEqual(self.client.post("/api/ai/speech/wake/", wav_bytes(), content_type="audio/wav").status_code, 503)
         response = self.client.post("/api/ai/speech/transcribe/", wav_bytes(), content_type="audio/wav")
         self.assertEqual(response.status_code, 503)
         self.assertEqual(self.client.post("/api/ai/speech/speak/", {"text": "Hello"}, content_type="application/json").status_code, 503)
@@ -112,6 +113,93 @@ class SpeechTests(TestCase):
 
     def test_speech_needs_a_signed_in_owner(self):
         self.client.logout()
-        for method, url in (("get", "/api/ai/speech/status/"), ("post", "/api/ai/speech/transcribe/"), ("post", "/api/ai/speech/speak/")):
+        for method, url in (("get", "/api/ai/speech/status/"), ("post", "/api/ai/speech/transcribe/"), ("post", "/api/ai/speech/speak/"),
+                            ("get", "/api/ai/speech/wake/"), ("post", "/api/ai/speech/wake/")):
             with self.subTest(url=url):
                 self.assertIn(getattr(self.client, method)(url).status_code, (401, 403))
+
+
+class FakeSpotter:
+    """Stands in for sherpa-onnx's KeywordSpotter (CI has no wake-word model): hears `keyword` once `at` seconds have arrived."""
+
+    def __init__(self, keyword="", at=0.0):
+        self.keyword, self.at, self.fed = keyword, at, []
+
+    def create_stream(self):
+        stream = type("Stream", (), {})()
+        stream.heard, stream.ready = 0, False
+        stream.accept_waveform = lambda rate, samples: (self.fed.append((rate, len(samples))), setattr(stream, "heard", stream.heard + len(samples)),
+                                                        setattr(stream, "ready", True))
+        return stream
+
+    def is_ready(self, stream):
+        return stream.ready
+
+    def decode_stream(self, stream):
+        stream.ready = False
+
+    def get_result(self, stream):
+        return self.keyword if self.keyword and stream.heard >= self.at * speech.RATE else ""
+
+
+class WakeWordTests(TestCase):
+    """L3-WAKE: "Hey ALFRED" is spotted on this PC, the clip is checked in memory only, and listening pauses for games."""
+
+    def setUp(self):
+        self.models = tempfile.TemporaryDirectory()
+        self.addCleanup(self.models.cleanup)
+        self.settings_override = override_settings(SPEECH_MODEL_DIR=self.models.name)
+        self.settings_override.enable()
+        self.addCleanup(self.settings_override.disable)
+        self.addCleanup(speech._spotter.clear)
+        self.client.force_login(get_user_model().objects.create_user(username="synthetic-wake-owner"))
+
+    def install(self, spotter):
+        folder = Path(self.models.name) / speech.WAKE_FOLDER
+        folder.mkdir()
+        for name in speech.WAKE_FILES:
+            (folder / name).write_bytes(b"synthetic")
+        speech._spotter[:] = [spotter]
+        return folder
+
+    def test_hey_alfred_is_spotted_in_memory_without_whisper(self):
+        folder = self.install(FakeSpotter("HEY_ALFRED", at=1.2))
+        with patch.object(speech.importlib.util, "find_spec", return_value=object()), \
+                patch.object(speech, "_load_whisper", side_effect=AssertionError("the spotter alone decides a wake")):
+            self.assertTrue(speech.wake_ready())
+            self.assertTrue(speech.heard_wake(wav_bytes(3)))
+            self.assertFalse(speech.heard_wake(wav_bytes(0.5)))  # a short burst without the phrase
+            with self.assertRaises(speech.SpeechError):
+                speech.heard_wake(wav_bytes(speech.WAKE_MAX_SECONDS + 1))
+        self.assertTrue(all(rate == speech.RATE for rate, _ in speech._spotter[0].fed))
+        self.assertEqual(sorted(path.name for path in folder.iterdir()), sorted(speech.WAKE_FILES))  # no sound written to disk
+        self.assertEqual(speech.WAKE_KEYWORDS, "\u2581HE Y \u2581A L F RE D @HEY_ALFRED\n")  # "ALFRED" alone never wakes
+
+    def test_the_wake_api_is_owner_only_and_reports_a_full_screen_pause(self):
+        self.install(FakeSpotter("HEY_ALFRED", at=0.5))
+        with patch.object(speech.importlib.util, "find_spec", return_value=object()), patch.object(speech, "wake_paused", return_value=False):
+            self.assertTrue(self.client.get("/api/ai/speech/status/").json()["wake"] is False)  # no Whisper yet: nothing to ask with
+            response = self.client.post("/api/ai/speech/wake/", wav_bytes(1.5), content_type="audio/wav")
+            self.assertEqual(response.json(), {"wake": True, "paused": False})
+            self.assertEqual(self.client.post("/api/ai/speech/wake/", wav_bytes(5), content_type="audio/wav").status_code, 400)
+            self.assertEqual(self.client.post("/api/ai/speech/wake/", b"noise", content_type="audio/wav").status_code, 400)
+        with patch.object(speech, "wake_paused", return_value=True):
+            self.assertEqual(self.client.get("/api/ai/speech/wake/").json(), {"paused": True})
+
+    def test_full_screen_games_pause_listening(self):
+        class Shell:
+            def __init__(self, state):
+                self.state = state
+
+            def SHQueryUserNotificationState(self, pointer):
+                pointer._obj.value = self.state
+                return 0
+
+        import ctypes
+
+        with patch.object(speech.sys, "platform", "win32"):
+            for state, paused in ((1, False), (2, True), (3, True), (4, True), (5, False)):  # 3 = a Direct3D full-screen game
+                with self.subTest(state=state), patch.object(ctypes, "windll", type("W", (), {"shell32": Shell(state)})(), create=True):
+                    self.assertEqual(speech.wake_paused(), paused)
+        with patch.object(speech.sys, "platform", "linux"):
+            self.assertFalse(speech.wake_paused())

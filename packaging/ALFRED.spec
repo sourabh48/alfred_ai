@@ -45,8 +45,8 @@ for package in ("apps", "alfred_ai"):
         hiddenimports.append(module.removesuffix(".__init__"))
         if "migrations" in relative.parts:
             datas.append((str(file), str(relative.parent)))
-# These engines are imported dynamically or by the isolated OCR worker.
-for package in ("rapidocr_onnxruntime", "onnxruntime"):
+# These engines are imported dynamically or by the isolated OCR worker; sherpa_onnx is the "Hey ALFRED" spotter (L3-WAKE).
+for package in ("rapidocr_onnxruntime", "onnxruntime", "sherpa_onnx"):
     package_data, package_binaries, package_imports = collect_all(package)
     datas += package_data
     binaries += package_binaries

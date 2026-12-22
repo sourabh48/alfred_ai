@@ -158,3 +158,14 @@ html[data-theme="dark"] .leaflet-control-attribution a { color: #0b4fb3; }
 /* Dark outline-danger buttons keep readable text when hovered or pressed (workspace.css sets only the resting colour). */
 html[data-theme="dark"] .btn-outline-danger:hover, html[data-theme="dark"] .btn-outline-danger:focus-visible,
 html[data-theme="dark"] .btn-outline-danger:active, html[data-theme="dark"] .btn-outline-danger.active { color: #fff; background-color: #b02a37; border-color: #b02a37; }
+/* L3-WAKE: the "Hey ALFRED" indicator, on every page while the switch in Settings is on. */
+.wake-pill { position: fixed; left: 1rem; bottom: 1rem; z-index: 1060; display: flex; align-items: center; gap: .5rem; max-width: calc(100vw - 2rem);
+    padding: .35rem .5rem .35rem .75rem; border: 1px solid var(--alfred-stroke-strong); border-radius: 999px;
+    background: var(--alfred-surface-strong); color: var(--alfred-ink); box-shadow: var(--alfred-shadow); font-size: .85rem; }
+.wake-dot { width: .6rem; height: .6rem; border-radius: 50%; flex: none; background: var(--alfred-muted); }
+.wake-pill[data-state="listening"] .wake-dot { background: #15803d; }
+.wake-pill[data-state="awake"] .wake-dot, .wake-pill[data-state="thinking"] .wake-dot { background: #b91c1c; }
+@media (prefers-reduced-motion: no-preference) { .wake-pill[data-state="awake"] .wake-dot { animation: wake-pulse 1s ease-in-out infinite; } }
+@keyframes wake-pulse { 50% { opacity: .35; } }
+.wake-pill-mute { border: 1px solid var(--alfred-stroke-strong); border-radius: 999px; background: transparent; color: var(--alfred-ink); padding: .1rem .6rem; }
+.wake-pill-mute:focus-visible { outline: none; box-shadow: var(--alfred-focus); }
