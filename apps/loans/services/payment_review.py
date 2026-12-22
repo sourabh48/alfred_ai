@@ -252,9 +252,8 @@ def _apply_payment_to_loan(loan: Loan, payment: LoanPaymentHistory) -> None:
     loan.total_paid = loan_money(loan.total_paid) + loan_money(payment.amount)
     if payment.remaining_balance is not None:
         loan.remaining_balance = loan_money(max(loan_money(payment.remaining_balance), 0))
-    else:
-        current_balance = loan_money(loan.remaining_balance if loan.remaining_balance is not None else loan.principal)
-        loan.remaining_balance = loan_money(max(current_balance - principal_paid, 0))
+    elif loan.remaining_balance is not None:  # a blank balance stays unknown, never the original principal
+        loan.remaining_balance = loan_money(max(loan_money(loan.remaining_balance) - principal_paid, 0))
 
     loan.save(
         update_fields=[
@@ -271,8 +270,8 @@ def _apply_payment_to_loan(loan: Loan, payment: LoanPaymentHistory) -> None:
 
 def _reverse_payment_from_loan(loan: Loan, payment: LoanPaymentHistory) -> None:
     principal_paid = _principal_paid(payment)
-    current_balance = loan_money(loan.remaining_balance)
-    loan.remaining_balance = loan_money(max(current_balance + principal_paid, 0))
+    if loan.remaining_balance is not None:
+        loan.remaining_balance = loan_money(max(loan_money(loan.remaining_balance) + principal_paid, 0))
     loan.total_paid = loan_money(max(loan_money(loan.total_paid) - loan_money(payment.amount), 0))
     remaining_applied_count = (
         LoanPaymentHistory.objects.filter(loan=loan, loan_effect_applied=True).exclude(id=payment.id).count()
