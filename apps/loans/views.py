@@ -730,6 +730,9 @@ def loan_prepayment(request, pk):
         return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
     if loan.current_status != "active":
         return Response({"detail": "Prepayment what-ifs are for active loans only."}, status=status.HTTP_400_BAD_REQUEST)
+    if not loan.is_confirmed:
+        return Response({"detail": "This loan is an estimate from your payments. Confirm its terms first; savings are never worked out from guesses."},
+                        status=status.HTTP_400_BAD_REQUEST)
     if loan.remaining_balance is None:
         return Response({"detail": "Record the outstanding balance first; it is never guessed from the original principal."},
                         status=status.HTTP_400_BAD_REQUEST)

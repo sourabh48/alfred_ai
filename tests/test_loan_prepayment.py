@@ -91,6 +91,13 @@ class PrepaymentApiTests(TestCase):
         self.assertEqual(len(data["assumptions"]), 3)
         self.assertEqual(Loan.objects.values().get(pk=self.loan.pk), before)
 
+    def test_an_estimated_loan_gets_no_savings_figure(self):
+        """Audit 2026-12-22: savings were worked out from a loan ALFRED had only guessed."""
+        Loan.objects.filter(pk=self.loan.pk).update(verification_status="estimated")
+        response = self.ask(self.loan, amount="10000")
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("Confirm its terms first", response.json()["detail"])
+
     def test_refusals(self):
         for params in ({"amount": ""}, {"amount": "abc"}, {"amount": "-5"}, {"amount": "10", "expected_return": "45"},
                        {"amount": "10", "expected_return": "NaN"}, {"amount": "10", "mode": "x"}):
