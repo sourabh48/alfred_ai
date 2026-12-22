@@ -21,7 +21,7 @@ As of 2026-12-22, branch `work/research-intel-1222`, not pushed.
 | Workflow: career | PARTIAL | Lists job-site results; no market summary; mocked only |
 | Workspace page | COMPLETE | Export is Markdown only |
 | Security | COMPLETE | Known limits in [SECURITY](SECURITY.md) |
-| Tests | COMPLETE | One Chrome test; the full browser suite was not run |
+| Tests | COMPLETE | One new Chrome test; only part of the browser suite was rerun |
 | Benchmarks | PARTIAL | Synthetic cases pass; live ride and hospital cases not run |
 | Documentation | COMPLETE | |
 | Research from Ask ALFRED chat | NOT STARTED | The Research page is the only entry |
@@ -40,4 +40,5 @@ python manage.py test tests.test_user_data_browser.UserDataBrowserTests.test_res
 - Full backend suite in four shards: 3,890 tests, 10 failing. Eight passed when run alone (load from running four
   shards at once), one was the missing page-reader listing (fixed), one was already fixed on master (merged).
 - Two public questions run live on a throwaway database ([BENCHMARKS](BENCHMARKS.md)).
+- The 21 Chrome tests touching navigation, trips and the phone page, plus the travel planner ones: 39 tests OK, 2 skipped.
 - Not run: the full browser suite, hosted CI, any live Google call.

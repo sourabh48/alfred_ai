@@ -7,7 +7,8 @@
   State per component: `docs/research_intelligence/IMPLEMENTATION_STATUS.md`.
 - Also changed outside research: Google Places returns opening hours and website (owner 2026-12-22), shown in trip mode.
 - Ran: full backend suite in four shards (3,890 tests; the ten failures were load or are fixed, rechecked alone), the
-  new Chrome test, two live public questions. Not run: full browser suite, hosted CI, any live Google call.
+  new Chrome test, 39 existing navigation and travel browser tests, two live public questions. Not run: full browser
+  suite, hosted CI, any live Google call.
 - CI reviewed-source pin moved for the migration.
 - Waiting for the owner: choose a web search provider (Gemini grounding's terms forbid this use); OK to push, which
   also publishes `docs/research_intelligence/` and this file on the public site.
