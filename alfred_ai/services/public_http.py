@@ -96,7 +96,7 @@ Server fetches additionally validate DNS and pin the socket target below.
 
 def request(method, url, *, params=None, headers=None, json_body=None, data=None,
             content_types=("application/json", "application/geo+json", "application/sparql-results+json"),
-            max_bytes=4_000_000, accepted_statuses=(200, 201), deadline=None, max_seconds=None):
+            max_bytes=4_000_000, accepted_statuses=(200, 201), deadline=None, max_seconds=None, redirect_response=False):
     started = monotonic()
     # max_seconds: only background jobs pass a longer limit (AMFI's price history takes minutes); pages keep the default.
     limit = started + (max_seconds or DEFAULT_SECONDS)
@@ -152,7 +152,10 @@ def request(method, url, *, params=None, headers=None, json_body=None, data=None
         if response.status in (401, 403):
             raise PublicHTTPError("authorization_failed", 3600)
         if 300 <= response.status < 400:
-            # No second request, even for same-origin redirects. Never forward a key.
+            # No second request, even for same-origin redirects. Never forward a key. redirect_response: the research page
+            # reader gets the target to check and request itself (research/pages.py); its requests carry no keys.
+            if redirect_response and response.status in (301, 302, 303, 307, 308):
+                return PublicResponse(b"", "", response.status, {"Location": str(response.headers.get("Location", ""))[:2048]})
             raise PublicHTTPError("redirect_blocked")
         if response.status not in accepted_statuses:
             raise PublicHTTPError("api_error")

@@ -1,12 +1,23 @@
 # ALFRED execution state
 
-## Research Intelligence Engine, phase 1 audit — 2026-12-22 (branch `work/research-intel-1222` from master `c794d6a8`, worktree `F:/ALFRED_DEV/research-intel-1222`; local commit, not pushed)
+## Research Intelligence Engine, R1 and R2 — 2026-12-22 (branch `work/research-intel-1222` from master `c794d6a8`, merged with master `b5dc2496`; worktree `F:/ALFRED_DEV/research-intel-1222`; local commits, not pushed)
 
-- Read-only audit written: `docs/research_intelligence/REPOSITORY_AUDIT.md`. No code changed; `project_execution.py --check`
-  passes with no generated view changed.
-- Waiting for the owner: OK to build R1-R7 as the audit orders them, the choice of a general web search provider, and the
-  cost OK for Google Places opening-hours fields. R1 (claim/evidence model) and R2 (page reader, provider registry) need
-  neither. A push changes `docs/`, so it needs the publishing OK.
+- Phase 1 read-only audit: `docs/research_intelligence/REPOSITORY_AUDIT.md`. Owner OK 2026-12-22 to build R1 and R2.
+- R1 `apps/ml_engine/services/research/evidence.py`: Source, Claim, the seven statuses, independent-source grouping (same
+  site, organisation or copied text count once), freshness limits per kind of fact, official-source rule, reasons in
+  words (no percentage). `tests/test_research_evidence.py` (9).
+- R2 `research/pages.py`: page reader through `public_http` with at most 3 redirects, each re-checked (address, port,
+  robots.txt); script, forms, frames and hidden text dropped; lines that read as instructions to an AI removed and
+  counted. `public_http.request(redirect_response=True)` is the only transport change (opt-in; default still refuses).
+  `research/providers.py`: one registry over web_lookup (Wikipedia, News), the BNS corpus, Career job sites, SEC filings,
+  Google Places and Routes (through `travel/cache.query`); free text passes `web_lookup.check_public`; `web_search` is
+  BLOCKED (`search_provider_not_chosen`) and Google without a key is BLOCKED. `tests/test_research_pages.py` (15). Both
+  suites added to the CI backend list with durations.
+- Ran: the two new suites plus public_http, travel HTTP/providers, Career job HTTP, web lookup, cross research and
+  release-validation suites, 187 tests OK. Not run: the full backend or browser suites; nothing live.
+- Next: R3 (planner and durable run; needs a migration and the CI review pin move). Still waiting for the owner: the
+  general web search provider and the cost OK for Google Places opening hours. A push changes `docs/`, so it needs the
+  publishing OK.
 
 ## "Hey ALFRED" wake word — 2026-12-22 (ASSIST2-024 / L3-WAKE; branch `work/wake-word-1218` from master `c794d6a8`, worktree `F:/ALFRED_DEV/wake-1218`; local commit, not pushed)
 
