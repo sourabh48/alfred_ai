@@ -185,6 +185,10 @@ class LoanIntelligenceService:
         emi = expense.amount
         first_payment = similar_expenses.first()
         lender = full_lender_name(expense.company_name or expense.merchant) or "Unknown Lender"
+        # An older statement imported later must not bring a loan that moved to another bank back to life.
+        if Loan.objects.filter(user=user, closure_reason="balance_transfer", lender__iexact=lender[:120],
+                               closed_on__gte=expense.transaction_date).exists():
+            return None
 
         # Estimate principal (rough approximation)
         estimated_principal = emi * 24  # Assume 2-year tenure initially
