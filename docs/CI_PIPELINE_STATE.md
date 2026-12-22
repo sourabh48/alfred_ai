@@ -1,5 +1,12 @@
 # Development CI and integration pipeline
 
+## Career Ops full parity — 2026-12-22, COMMITTED_PUSHED → CI_PENDING (master `07e0d09c` → `aa83063e`, run #353)
+
+Seven commits: the remaining Career Ops features, 59,668 registry boards, more job sites and careers-page readers, the shared
+robots.txt check on RFC 9309, and one disposition per upstream feature. No migrations or new dependencies. Local on the merged
+head: 440 backend and 22 Career Chrome tests OK, no skips. Pushed with the owner's OK ("Push it"), fast-forward, while run #352 on
+`07e0d09c` was still in progress. Runs #348 to #351 on earlier commits failed.
+
 ## Career Ops company registry — 2026-12-18, COMMITTED_PUSHED → CI_PENDING (master `44c45273` → `79e8ade4`, run #344)
 
 `440ae627`: 12,746 Greenhouse, Lever and Ashby boards from the Career Ops employer registry (CC BY 4.0), company

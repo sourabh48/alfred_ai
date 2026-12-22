@@ -1,6 +1,6 @@
 # ALFRED execution state
 
-## Career Ops full parity — 2026-12-22 (CAREER-03/05, CAREER2-001/002; branch `claude/career-ops-parity-1222`; local commits, not pushed)
+## Career Ops full parity — 2026-12-22 (CAREER-03/05, CAREER2-001/002; branch `claude/career-ops-parity-1222`; pushed to master `aa83063e` with the owner's OK, CI run #353 pending)
 
 - Owner: "compare and add whats left until all functionality is 100%". Compared with career-ops `7e3cf45b`; one disposition per
   upstream tool, mode, provider and plugin in `docs/UPSTREAM_REFERENCE_MATRIX.md` "Career Ops full parity review".
@@ -11,8 +11,8 @@
 - Not read: 79 regional providers (listed in the matrix) and every site that refuses automated readers. Workday, Dayforce and Darwinbox
   are links. RippleHire, TurboHire and Polymer rest on synthetic tests only.
 - Local evidence on `fd130a71` (master `07e0d09c` merged in): 440 backend tests (all Career suites, data sources, release validation,
-  platform hardening, tax policy) and 22 Career Chrome tests OK, no skips. No CI run yet.
-- Push waits for the owner's OK (it changes `docs/`, so the public site too).
+  platform hardening, tax policy) and 22 Career Chrome tests OK, no skips.
+- Pushed 2026-12-22 ("Push it"), fast-forward `07e0d09c` → `aa83063e`. Next: read run #353 on that exact commit.
 
 ## "Hey ALFRED" wake word — 2026-12-22 (ASSIST2-024 / L3-WAKE; branch `work/wake-word-1218` from master `c794d6a8`, worktree `F:/ALFRED_DEV/wake-1218`; local commit, not pushed)
 
