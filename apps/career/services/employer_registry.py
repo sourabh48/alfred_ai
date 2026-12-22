@@ -1,7 +1,7 @@
 """Known company job boards, from the Career Ops employer registry (owner 2026-12-18: many companies were missing).
 
 Data: "Employer registry by the career-ops contributors", CC BY 4.0, https://github.com/career-ops-hq/career-ops
-(employers/boards/, commit fc4f62aa), every system's rows (59,528 boards on 26 systems); built by
+(employers/boards/, commit 7e3cf45b), every system's rows (59,668 boards on 29 systems); built by
 scripts/import_career_ops_employers.py. job_sources.py reads each system. Board addresses carry the third-party notices in
 apps/career/data/career_ops_employers_NOTICES.md. Nothing here reads the network.
 """

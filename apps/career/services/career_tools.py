@@ -166,8 +166,15 @@ def resolve(name: str) -> dict:
 
     Boards the Career Ops employer registry knows are tried first, under the employer's own name; then guessed board ids.
     """
-    known = [(row["board"], row["slug"], row["region"], row["name"]) for row in employer_registry.find(name)]
-    guessed = [(board, slug, "", name) for slug in slugs(name) for board in GUESSED_BOARDS]
+    linked = job_sources.from_url(name) if name.startswith("https://") else None
+    if name.startswith("https://") and not linked:
+        return {"name": name, "board": None, "slug": None, "region": "", "jobs": 0, "unknown_link": True}
+    if linked:  # a pasted careers-page link: read exactly that board
+        board, slug, region = linked
+        name = slug.split("/")[0].replace("-", " ").title()
+    known = [(row["board"], row["slug"], row["region"], row["name"]) for row in employer_registry.find(name)] if not linked else \
+        [(board, slug, region, name)]
+    guessed = [] if linked else [(board, slug, "", name) for slug in slugs(name) for board in GUESSED_BOARDS]
     for board, slug, region, label in dict.fromkeys(known + guessed):
         if board in job_sources.LINK_ONLY:  # ALFRED cannot read this system; the owner opens the careers page
             return {"name": label, "board": board, "slug": slug, "region": region, "jobs": None,
@@ -191,7 +198,8 @@ def watched(user) -> list:
 
 
 def add_companies(user, text) -> dict:
-    names = [" ".join(part.split())[:80] for part in re.split(r"[,\n;]", str(text or "")) if part.strip()]
+    names = [part.strip()[:300] if part.strip().startswith("https://") else " ".join(part.split())[:80]
+             for part in re.split(r"[,\n;]", str(text or "")) if part.strip()]
     if not names:
         raise ValueError("Type one or more company names, separated by commas.")
     current = {c["name"].casefold(): c for c in watched(user)}

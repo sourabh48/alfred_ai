@@ -147,12 +147,14 @@
     $("careerCompaniesForm").addEventListener("submit", event => {
         event.preventDefault();
         post({ operation: "companies_add", names: $("careerCompanyNames").value }, event.submitter, r => {
-            const missed = r.results.filter(x => !x.board).map(x => x.name);
+            const missed = r.results.filter(x => !x.board && !x.unknown_link).map(x => x.name);
+            const links = r.results.filter(x => x.unknown_link).length;
             const unlisted = r.results.filter(x => x.board && x.in_registry === false).map(x => x.name);
             $("careerCompanyNames").value = "";
-            say(missed.length ? `No job board with open jobs found for: ${missed.join(", ")}. Try the company search above.`
+            say(links ? `${links > 1 ? "Those links are" : "That link is"} not on a job system ALFRED reads. Paste the company's name instead.`
+                : missed.length ? `No job board with open jobs found for: ${missed.join(", ")}. Try the company search above.`
                 : `Job boards found.${unlisted.length ? ` ${unlisted.join(", ")} ${unlisted.length > 1 ? "are" : "is"} not in the Career Ops company list yet; you can suggest ${unlisted.length > 1 ? "them" : "it"} on its GitHub page (linked below).` : ""}`,
-                missed.length ? "warning" : "success");
+                missed.length || links ? "warning" : "success");
         });
     });
     $("careerRepliesCheck").addEventListener("click", event => post({ operation: "replies" }, event.currentTarget, r => {

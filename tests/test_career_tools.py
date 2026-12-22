@@ -102,7 +102,7 @@ class CareerToolsTests(TestCase):
         self.assertTrue((employer_registry.FILE.parent / "career_ops_employers_NOTICES.md").exists())
         rows = employer_registry.boards()
         self.assertGreater(len(rows), 59000)
-        self.assertEqual(len({r["board"] for r in rows}), 26)  # every system in the Career Ops registry
+        self.assertEqual(len({r["board"] for r in rows}), 29)  # every system in the Career Ops registry
         self.assertTrue(all(re.fullmatch(r"[A-Za-z0-9._/-]{1,200}", r["slug"]) and ".." not in r["slug"] and not r["slug"].startswith("/")
                             and r["region"] in ("", "eu", "com", "jobs", "site") and 0 < len(r["name"]) <= 80 for r in rows))
         self.assertEqual(employer_registry.search("d"), [])  # one letter is too broad
@@ -204,6 +204,26 @@ class CareerToolsTests(TestCase):
         with patch.object(career_tools.public_http, "request", side_effect=answer):
             found = self.post(operation="companies_add", names="Zzqx Synthetic Robotics").json()["result"]["results"][0]
         self.assertEqual((found["board"], found["in_registry"]), ("Ashby", False))
+
+    def test_a_pasted_careers_link_reads_exactly_that_board(self):
+        asked = []
+
+        def answer(method, url, **kwargs):
+            asked.append(url)
+            if url == "https://synth-co.bamboohr.com/careers/list":
+                return _reply({"result": [{"id": "7", "jobOpeningName": "Support Engineer", "atsLocation": {"city": "Pune"}}]})
+            raise PublicHTTPError("upstream_status")
+
+        with patch.object(career_tools.public_http, "request", side_effect=answer):
+            added = self.post(operation="companies_add",
+                              names="https://synth-co.bamboohr.com/careers, https://www.synthetic-elsewhere.test/jobs").json()["result"]
+        self.assertEqual(asked, ["https://synth-co.bamboohr.com/careers/list"])  # the unknown link is never fetched
+        self.assertEqual([(r["name"], r["board"], r.get("unknown_link")) for r in added["results"]],
+                         [("Synth Co", "BambooHR", None), ("https://www.synthetic-elsewhere.test/jobs", None, True)])
+        self.assertEqual(added["companies"], [{"name": "Synth Co", "board": "BambooHR", "slug": "synth-co"}])
+        dayforce = career_tools.resolve("https://jobs.dayforcehcm.com/en-US/synthco/CANDIDATEPORTAL")
+        self.assertEqual((dayforce["board"], dayforce["jobs"], dayforce["link"]),
+                         ("Dayforce", None, "https://jobs.dayforcehcm.com/en-US/synthco/CANDIDATEPORTAL"))
 
     def test_job_sites_search_uses_the_target_role_or_typed_words(self):
         seen = []

@@ -157,21 +157,38 @@ CASES = [
         "https://careers.pageuppeople.com/621/cw/en/listing/": H(
             '<table><tr><td><a href="/621/cw/en/job/526009/cyber-specialist">Cyber Specialist</a></td><td class="location">Melbourne</td></tr></table>')},
      ("Cyber Specialist", "https://careers.pageuppeople.com/621/cw/en/job/526009/cyber-specialist", "Melbourne", "", False)),
+    ("BambooHR", "synthco", "", {
+        "https://synthco.bamboohr.com/careers/list": J({"result": [
+            {"id": "168", "jobOpeningName": "Field Technician", "location": {"city": None, "state": None},
+             "atsLocation": {"country": "Canada", "state": "British Columbia", "city": "Vancouver"}, "isRemote": None, "locationType": "1"},
+            {"jobOpeningName": "No id"}]})},
+     ("Field Technician", "https://synthco.bamboohr.com/careers/168", "Vancouver, British Columbia, Canada", "", True)),
+    ("HiBob", "synthco", "", {
+        "https://synthco.careers.hibob.com/api/job-ad": J({"jobAdDetails": [
+            {"id": "3f0a9627", "title": "Trainer", "site": "Lisboa", "country": "Portugal", "workspaceTypeId": "office"}]})},
+     ("Trainer", "https://synthco.careers.hibob.com/jobs/3f0a9627", "Lisboa, Portugal", "", False)),
+    ("Zoho Recruit", "synthco", "eu", {
+        "https://synthco.zohorecruit.eu/jobs/Careers": H(
+            '<input type="hidden" id="jobs" value="[{&quot;id&quot;:&quot;4122&quot;,&quot;Posting_Title&quot;:&quot;Sales Executive&quot;,'
+            '&quot;City&quot;:&quot;Lisboa&quot;,&quot;Country&quot;:&quot;Portugal&quot;,&quot;Date_Opened&quot;:&quot;2026-08-17&quot;,'
+            '&quot;Remote_Job&quot;:true,&quot;Publish&quot;:true},{&quot;id&quot;:&quot;9&quot;,&quot;Posting_Title&quot;:&quot;Filled&quot;,'
+            '&quot;Is_Locked&quot;:true}]">')},
+     ("Sales Executive", "https://synthco.zohorecruit.eu/jobs/Careers/4122", "Lisboa, Portugal", "2026-08-17", True)),
 ]
 
 
 class BoardReaderTests(SimpleTestCase):
     def test_every_registry_system_has_a_reader_and_a_careers_link(self):
-        self.assertEqual(len(job_sources.READERS), 26)
+        self.assertEqual(len(job_sources.READERS), 30)
         systems = {row["board"] for row in employer_registry.boards()}
-        self.assertEqual(systems, set(job_sources.BY_LABEL))
+        self.assertEqual(systems | {"Dayforce"}, set(job_sources.BY_LABEL))  # Dayforce: careers links only, none in the registry
         self.assertGreater(len(employer_registry.boards()), 59000)
-        for label in job_sources.BY_LABEL:
+        for label in set(job_sources.BY_LABEL) - {"Dayforce"}:
             sample = next(row for row in employer_registry.boards() if row["board"] == label)
             self.assertTrue(label == "ClearCompany" or job_sources.careers_url(label, sample["slug"], sample["region"]).startswith("https://"), label)
 
     def test_each_system_reads_title_link_place_date_and_remote(self):
-        tested = {case[0] for case in CASES} | {"Greenhouse", "Lever", "Ashby", "Workday"}  # first three: test_career_tools
+        tested = {case[0] for case in CASES} | {"Greenhouse", "Lever", "Ashby", "Workday", "Dayforce"}  # first three: test_career_tools
         self.assertEqual(tested, set(job_sources.BY_LABEL))
         for label, board, extra, table, expected in CASES:
             with self.subTest(label), Web(table):
@@ -191,7 +208,7 @@ class BoardReaderTests(SimpleTestCase):
             job_sources.board_jobs(label, board, extra)
         search = web.calls[1][2]
         self.assertEqual(search["headers"]["Authorization"], "Bearer eyJsyntheticsyntheticsynthetic.abc")
-        self.assertEqual(search["headers"]["Cookie"], "cscx=abc")
+        self.assertNotIn("Cookie", search["headers"])  # public_http drops caller cookies; the bearer token is enough
         self.assertEqual((search["json_body"]["careerSiteId"], search["json_body"]["pageNumber"]), (4, 1))
 
     def test_unsafe_board_ids_and_xml_entities_are_refused(self):
@@ -212,6 +229,28 @@ class BoardReaderTests(SimpleTestCase):
         self.assertEqual((link.exception.code, web.calls), ("link_only", []))
         self.assertEqual(job_sources.careers_url("Workday", "osv-chegg/wd5/External", "jobs"), "https://osv-chegg.wd5.myworkdayjobs.com/External")
         self.assertEqual(job_sources.careers_url("Workday", "acme/wd3/Careers", "site"), "https://wd3.myworkdaysite.com/recruiting/acme/Careers")
+
+    def test_dayforce_is_a_link_because_its_search_needs_a_session_cookie(self):
+        with Web({}) as web, self.assertRaises(job_sources.BoardUnavailable) as link:
+            job_sources.board_jobs("Dayforce", "synthco/CANDIDATEPORTAL", "en-US")
+        self.assertEqual((link.exception.code, web.calls), ("link_only", []))
+        self.assertEqual(job_sources.careers_url("Dayforce", "synthco/CANDIDATEPORTAL", "en-US"),
+                         "https://jobs.dayforcehcm.com/en-US/synthco/CANDIDATEPORTAL")
+
+    def test_careers_page_links_name_their_board(self):
+        for url, expected in (
+                ("https://job-boards.greenhouse.io/synthco/jobs/1", ("Greenhouse", "synthco", "")),
+                ("https://job-boards.eu.greenhouse.io/synthco", ("Greenhouse", "synthco", "eu")),
+                ("https://jobs.eu.lever.co/synthco", ("Lever", "synthco", "eu")),
+                ("https://synthco.bamboohr.com/careers", ("BambooHR", "synthco", "")),
+                ("https://synthco.careers.hibob.com/jobs", ("HiBob", "synthco", "")),
+                ("https://synthco.zohorecruit.in/jobs/Careers", ("Zoho Recruit", "synthco", "in")),
+                ("https://synthco.jobs.personio.com/", ("Personio", "synthco", "com")),
+                ("https://jobs.dayforcehcm.com/en-US/synthco/CANDIDATEPORTAL", ("Dayforce", "synthco/CANDIDATEPORTAL", "en-US")),
+                ("https://jobs.lever.co/jobs", None), ("http://synthco.bamboohr.com/", None), ("https://synthco.bamboohr.com.evil.test/", None),
+                ("https://www.synthco.test/careers", None), ("not a link", None)):
+            with self.subTest(url):
+                self.assertEqual(job_sources.from_url(url), expected)
 
     def test_dates_and_places(self):
         self.assertEqual(job_sources.day(1765000000000), "2025-12-06")

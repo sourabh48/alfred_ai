@@ -1,11 +1,12 @@
 """Open jobs on a company's own job board, for every system in the Career Ops employer registry (owner 2026-12-18).
 
-Adapted from career-ops (https://github.com/career-ops-hq/career-ops, commit fc4f62aa, MIT License, Copyright (c) 2026
-Santiago Fernández de Valderrama): the endpoints, fields and quirks of providers/*.mjs for the 26 systems the registry
-names. No upstream code is copied. Each reader returns the board's first pages only (ALFRED lists roles, it does not
-mirror boards). Free public JSON, RSS, Atom and XML come first; where a system has no free list API (Paylocity, JazzHR,
-SAP SuccessFactors, Avature, PageUp, and the first step of JOIN, ApplicantPro and Cornerstone) the page is read only if
-its robots.txt allows ALFRED (listed in alfred_ai.services.data_sources.PUBLIC_PAGE_READS).
+Adapted from career-ops (https://github.com/career-ops-hq/career-ops, commits fc4f62aa and 7e3cf45b, MIT License,
+Copyright (c) 2026 Santiago Fernández de Valderrama): the endpoints, fields and quirks of providers/*.mjs for the 29 systems the
+registry names, plus Dayforce. No upstream code is copied. Each reader returns the board's first pages only (ALFRED lists
+roles, it does not mirror boards). Free public JSON, RSS, Atom and XML come first; where a system has no free list API
+(Paylocity, JazzHR, SAP SuccessFactors, Avature, PageUp, Zoho Recruit, and the first step of JOIN, ApplicantPro and
+Cornerstone) the page is read only if its robots.txt allows ALFRED (listed in alfred_ai.services.data_sources.PUBLIC_PAGE_READS).
+Workday (a bot check) and Dayforce (a cookie-bound session) come as links.
 """
 from __future__ import annotations
 
@@ -472,9 +473,7 @@ def csod(board, extra=""):
     token = re.search(r'"token"\s*:\s*"([A-Za-z0-9._-]{20,4000})"', reply.content.decode("utf-8", "replace"))
     if not token:
         raise BoardUnavailable("api_error")
-    cookies = "; ".join(part.split(";", 1)[0] for part in str(reply.headers.get("Set-Cookie") or reply.headers.get("set-cookie") or "").split(", ")
-                        if "=" in part.split(";", 1)[0])
-    headers = {"Authorization": f"Bearer {token[1]}", **({"Cookie": cookies} if cookies else {})}
+    headers = {"Authorization": f"Bearer {token[1]}"}
 
     def page(n):
         data = get_json(f"{origin}/services/x/career-site/v1/search", method="POST", headers=headers, json_body={
@@ -492,6 +491,62 @@ def csod(board, extra=""):
         return rows(out)
     return paged(page, 100)
 
+
+def bamboohr(board, extra=""):
+    origin = f"https://{label(board)}.bamboohr.com"
+    data = get_json(f"{origin}/careers/list")
+    items = data.get("result") if isinstance(data, dict) else None
+    if not isinstance(items, list):
+        raise BoardUnavailable("api_error")
+    out = []
+    for j in (j for j in items if isinstance(j, dict) and j.get("id") is not None):
+        loc = j.get("atsLocation") if isinstance(j.get("atsLocation"), dict) else {}
+        old = j.get("location") if isinstance(j.get("location"), dict) else {}
+        where = place(loc.get("city") or old.get("city"), loc.get("state") or loc.get("province") or old.get("state"), loc.get("country"))
+        out.append(row(j.get("jobOpeningName"), f"{origin}/careers/{quote(str(j['id']), safe='')}", where, "",
+                       bool(j.get("isRemote")) or str(j.get("locationType")) == "1"))  # locationType "1" is remote
+    return rows(out)
+
+
+def hibob(board, extra=""):
+    tenant = label(board)
+    origin = f"https://{tenant}.careers.hibob.com"
+    data = get_json(f"{origin}/api/job-ad", headers={"Accept": "application/json", "companyidentifier": tenant})
+    items = data.get("jobAdDetails") if isinstance(data, dict) else None
+    if not isinstance(items, list):
+        raise BoardUnavailable("api_error")
+    return rows(row(j.get("title"), f"{origin}/jobs/{quote(str(j['id']), safe='')}", place(j.get("site"), j.get("country")), "",
+                    str(j.get("workspaceTypeId")) == "remote")
+                for j in items if isinstance(j, dict) and j.get("id"))
+
+
+ZOHO_DOMAINS = {"": "com", "com": "com", "eu": "eu", "in": "in", "ca": "ca", "au": "com.au", "jp": "jp", "sa": "sa"}
+
+
+def zoho_recruit(board, extra=""):
+    if extra not in ZOHO_DOMAINS:
+        raise BoardUnavailable("api_error")
+    origin = f"https://{label(board)}.zohorecruit.{ZOHO_DOMAINS[extra]}"
+    page_html = get_page(f"{origin}/jobs/Careers")
+    tag = next((t for t in re.findall(r"<input\b[^>]*>", page_html, re.I) if re.search(r"\sid\s*=\s*[\"']?jobs[\"'\s/>]", t, re.I)), "")
+    value = re.search(r"\svalue\s*=\s*(?:\"([^\"]*)\"|'([^']*)')", tag, re.I)
+    try:
+        items = json.loads(html.unescape(value[1] or value[2])) if value else None
+    except ValueError:
+        items = None
+    if not isinstance(items, list):
+        raise BoardUnavailable("api_error")
+    out = []
+    for j in (j for j in items if isinstance(j, dict) and j.get("id") and j.get("Is_Locked") is not True and j.get("Publish") is not False):
+        out.append(row(j.get("Posting_Title") or j.get("Job_Opening_Name"), f"{origin}/jobs/Careers/{quote(str(j['id']), safe='')}",
+                       place(j.get("City"), j.get("State"), j.get("Country")), day(j.get("Date_Opened")), j.get("Remote_Job") is True))
+    return rows(out)
+
+
+def dayforce(board, extra=""):
+    """Dayforce's job search needs a session cookie bound to a CSRF token, and ALFRED's public reader never sends cookies.
+    So a Dayforce board comes as a link to its careers page, as Workday does."""
+    raise BoardUnavailable("link_only")
 
 # ---- page reads (no free list API) -----------------------------------------------------------------------------------
 
@@ -606,11 +661,15 @@ def careers_url(board_label: str, slug: str, extra: str = "") -> str:
         "SAP SuccessFactors": lambda: f"https://{slug}/",
         "Avature": lambda: f"https://{slug}.avature.net/careers",
         "PageUp": lambda: f"https://careers.pageuppeople.com/{slug}/listing/",
+        "BambooHR": lambda: f"https://{slug}.bamboohr.com/careers",
+        "HiBob": lambda: f"https://{slug}.careers.hibob.com/jobs",
+        "Zoho Recruit": lambda: f"https://{slug}.zohorecruit.{ZOHO_DOMAINS.get(extra, 'com')}/jobs/Careers",
+        "Dayforce": lambda: f"https://jobs.dayforcehcm.com/{extra or 'en-US'}/{slug}" if len(parts) == 2 else "",
     }
     return public_http.normalized_link(pages.get(board_label, lambda: "")()) if board_label in pages else ""
 
 
-LINK_ONLY = {"Workday"}
+LINK_ONLY = {"Workday", "Dayforce"}
 
 # key in the registry -> (label shown, reader)
 READERS = {
@@ -622,8 +681,46 @@ READERS = {
     "workday": ("Workday", workday), "phenom": ("Phenom", phenom), "join": ("JOIN", join), "applicantpro": ("ApplicantPro", applicantpro),
     "csod": ("Cornerstone", csod), "paylocity": ("Paylocity", paylocity), "jazzhr": ("JazzHR", jazzhr),
     "successfactors": ("SAP SuccessFactors", successfactors), "avature": ("Avature", avature), "pageup": ("PageUp", pageup),
+    "bamboohr": ("BambooHR", bamboohr), "hibob": ("HiBob", hibob), "zoho-recruit": ("Zoho Recruit", zoho_recruit),
+    "dayforce": ("Dayforce", dayforce),
 }
 BY_LABEL = {name: reader for name, reader in READERS.values()}
+
+
+# Careers-page links a person can paste, to the (label, board id, region) a reader takes (career-ops providers' detect()).
+SUB = r"([a-z0-9][a-z0-9-]{0,62})"
+LINKS = (
+    (rf"(?:boards|job-boards)\.greenhouse\.io/{SUB}", "Greenhouse", ""), (rf"job-boards\.eu\.greenhouse\.io/{SUB}", "Greenhouse", "eu"),
+    (rf"jobs\.lever\.co/{SUB}", "Lever", ""), (rf"jobs\.eu\.lever\.co/{SUB}", "Lever", "eu"),
+    (rf"jobs\.ashbyhq\.com/([A-Za-z0-9._-]{{1,80}})", "Ashby", ""),
+    (rf"(?:careers|jobs)\.smartrecruiters\.com/([A-Za-z0-9-]{{1,80}})", "SmartRecruiters", ""),
+    (rf"apply\.workable\.com/{SUB}", "Workable", ""), (rf"{SUB}\.recruitee\.com", "Recruitee", ""),
+    (rf"{SUB}\.breezy\.hr", "Breezy HR", ""), (rf"{SUB}\.pinpointhq\.com", "Pinpoint", ""),
+    (rf"ats\.rippling\.com/{SUB}", "Rippling", ""), (rf"{SUB}\.taleez\.com", "Taleez", ""),
+    (rf"{SUB}\.teamtailor\.com", "Teamtailor", ""), (rf"{SUB}\.homerun\.co", "Homerun", ""),
+    (rf"{SUB}\.jobs\.personio\.de", "Personio", ""), (rf"{SUB}\.jobs\.personio\.com", "Personio", "com"),
+    (rf"join\.com/companies/{SUB}", "JOIN", ""), (rf"{SUB}\.applicantpro\.com", "ApplicantPro", ""),
+    (rf"{SUB}\.applytojob\.com", "JazzHR", ""), (rf"{SUB}\.avature\.net", "Avature", ""),
+    (rf"{SUB}\.bamboohr\.com", "BambooHR", ""), (rf"{SUB}\.careers\.hibob\.com", "HiBob", ""),
+    (rf"{SUB}\.zohorecruit\.com", "Zoho Recruit", ""), (rf"{SUB}\.zohorecruit\.eu", "Zoho Recruit", "eu"),
+    (rf"{SUB}\.zohorecruit\.in", "Zoho Recruit", "in"),
+    (r"jobs\.dayforcehcm\.com/([a-z]{2}-[A-Z]{2})/([A-Za-z0-9_-]{1,60})/([A-Za-z0-9_-]{1,60})", "Dayforce", None),
+)
+
+
+def from_url(url: str) -> tuple | None:
+    """(label, board id, region) for a careers-page link on a system ALFRED reads, else None."""
+    parsed = urlparse(str(url or "").strip())
+    if parsed.scheme != "https" or not parsed.hostname:
+        return None
+    where = f"{parsed.hostname}{parsed.path}"
+    for pattern, board, region in LINKS:
+        found = re.match(pattern + r"(?:[/?#]|$)", where)
+        if found and region is None:  # Dayforce: culture/tenant/board
+            return board, f"{found[2]}/{found[3]}", found[1]
+        if found and found[1].casefold() not in {"www", "api", "app", "jobs", "careers"}:
+            return board, found[1], region
+    return None
 
 
 def board_jobs(board_label: str, slug: str, extra: str = "") -> list:
