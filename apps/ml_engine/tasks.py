@@ -14,3 +14,16 @@ def read_scan_task(user_id: int, identity: str):
     if user is None:
         return {"state": "missing"}
     return {"state": DocumentCorpus(memory_store()).read_scan(user, identity)["state"]}
+
+
+@shared_task
+def research_run(run_id: int):
+    """Research Intelligence R3: one research question, worked through within its limits."""
+    from apps.ml_engine.services.research.runner import run
+    return run(run_id)
+
+
+@shared_task
+def resume_research_runs():
+    from apps.ml_engine.services.research.runner import resume_due
+    return {"resumed": resume_due()}

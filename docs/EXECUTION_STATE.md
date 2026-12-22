@@ -1,5 +1,18 @@
 # ALFRED execution state
 
+## Research Intelligence Engine, R1 to R7 — 2026-12-22 (branch `work/research-intel-1222`, master `07e0d09c` merged; worktree `F:/ALFRED_DEV/research-intel-1222`; local commits, not pushed)
+
+- Built: evidence statuses, page reader, source adapters, durable budgeted runs (`ResearchRun`, migration
+  `ml_engine/0006_research_run`), quoted claims, workflows, `/research/` page with export, benchmarks and docs.
+  State per component: `docs/research_intelligence/IMPLEMENTATION_STATUS.md`.
+- Also changed outside research: Google Places returns opening hours and website (owner 2026-12-22), shown in trip mode.
+- Ran: full backend suite in four shards (3,890 tests; the ten failures were load or are fixed, rechecked alone), the
+  new Chrome test, 39 existing navigation and travel browser tests, two live public questions. Not run: full browser
+  suite, hosted CI, any live Google call.
+- CI reviewed-source pin moved for the migration.
+- Waiting for the owner: choose a web search provider (Gemini grounding's terms forbid this use); OK to push, which
+  also publishes `docs/research_intelligence/` and this file on the public site.
+
 ## Career Ops full parity — 2026-12-22 (CAREER-03/05, CAREER2-001/002; branch `claude/career-ops-parity-1222`; local commits, not pushed)
 
 - Owner: "compare and add whats left until all functionality is 100%". Compared with career-ops `7e3cf45b`; one disposition per
