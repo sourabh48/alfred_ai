@@ -405,7 +405,14 @@ def main():
     if len(sys.argv) > 1 and sys.argv[1] == "--ocr-worker":
         from alfred_ai.services.ocr_process import run_frozen_worker
         return run_frozen_worker(sys.argv[2:])
-    parser = argparse.ArgumentParser(description="ALFRED local Windows application")
+    if sys.argv[1:2] == ["backup"]:  # an installed ALFRED has no scripts folder or Python: ALFRED.exe backup list / download / upload
+        from scripts.cloud_backup import main as backup_main
+        return backup_main(sys.argv[2:])
+    if sys.argv[1:2] == ["restore"]:
+        from scripts.release_recovery import main as restore_main
+        return restore_main(sys.argv[2:])
+    parser = argparse.ArgumentParser(description="ALFRED local Windows application",
+                                     epilog="Backups: 'backup --help' and 'restore --help' (see docs/BACKUP_AND_RESTORE.md)")
     parser.add_argument("command", nargs="?", default="start", choices=("start", "stop", "status", "serve", "worker", "jobs", "retry-job"))
     parser.add_argument("--job-id", help="Interrupted job ID shown by the jobs command")
     parser.add_argument("--data-dir")

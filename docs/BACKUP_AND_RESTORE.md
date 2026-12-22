@@ -62,19 +62,27 @@ A manual backup (stop ALFRED first):
 1. Install ALFRED and start it with a new, empty data folder.
 2. Sign in with Google, open Settings > Backup key, press "New PC: fetch the locked copy from Google Drive" and type
    the passphrase.
-3. Download the archive into another new folder:
+3. Open PowerShell in the ALFRED program folder. Put the R2 settings from the one-time setup in the new data folder's
+   `config/local.env`, list the archives and download the newest into another new folder:
 
    ```powershell
-   .venv\Scripts\python.exe scripts\cloud_backup.py --data-dir <new data folder> download --archive <sha256 from list> --key-file <new data folder>\artifacts\backup-key\backup.key --to <download folder>
+   .\ALFRED.exe backup --data-dir <new data folder> list
+   ```
+
+   ```powershell
+   .\ALFRED.exe backup --data-dir <new data folder> download --archive <sha256 from list> --key-file <new data folder>\artifacts\backup-key\backup.key --to <download folder>
    ```
 
 4. Restore it into a third new folder:
 
    ```powershell
-   .venv\Scripts\python.exe scripts\release_recovery.py --backup <download folder> --key-file <key file> --restore <restored data folder>
+   .\ALFRED.exe restore --backup <download folder> --key-file <key file> --restore <restored data folder>
    ```
 
 5. Start ALFRED with `--data-dir <restored data folder>`, sign in and check your totals before you adopt it.
+
+From a source checkout, use `.venv\Scripts\python.exe scripts\cloud_backup.py` and `scripts\release_recovery.py` with the
+same options.
 
 ### What the restore tool checks
 
