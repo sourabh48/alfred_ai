@@ -102,16 +102,16 @@ def reading_answer(meant):
 
 
 def _readings(user, store):
-    """(message, meant, held back) for corrections and practice, oldest first; every tenth practice example is held back."""
-    for kind in ("travel_reading", "travel_practice"):
-        for item in reversed(examples(user, kind, store=store)):
-            if isinstance(item.get("message"), str) and isinstance(item.get("meant"), dict):
-                yield item["message"], item["meant"], item.get("held_back") is True
+    """(message, meant, held back) for the made-up practice, oldest first; every tenth example is held back."""
+    for item in reversed(examples(user, "travel_practice", store=store)):
+        if isinstance(item.get("message"), str) and isinstance(item.get("meant"), dict):
+            yield item["message"], item["meant"], item.get("held_back") is True
 
 
 def training_chats(user, *, store=None, today=None):
-    """This owner's corrections and everyone's shared examples as chat records for fine-tuning, oldest first; held-back
-    practice examples are left out."""
+    """The SHARED examples as chat records for fine-tuning, oldest first; held-back practice is left out. Every account on
+    this PC talks to the trained model, so a person's own trip messages and corrections never train it (owner 2026-12-23);
+    they still guide that person's own answers."""
     import json
     from django.utils import timezone
     today, out = today or timezone.localdate(), []
@@ -123,10 +123,6 @@ def training_chats(user, *, store=None, today=None):
         if isinstance(item.get("question"), str) and isinstance(item.get("answer"), str):
             out.append({"messages": [{"role": "user", "content": item["question"]},
                                      {"role": "assistant", "content": item["answer"]}]})
-    for item in reversed(examples(user, "correction", store=store)):  # APP2-015: only this person's own corrections
-        right = item.get("correction") or (item.get("answer") if item.get("verdict") == "up" else None)
-        if isinstance(item.get("question"), str) and isinstance(right, str):
-            out.append({"messages": [{"role": "user", "content": item["question"]}, {"role": "assistant", "content": right}]})
     return out
 
 
