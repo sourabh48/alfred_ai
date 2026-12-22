@@ -23,9 +23,59 @@ def _edge():
     return None
 
 
+def _focus_open_window():
+    """Bring an ALFRED Edge app window to the front if one is open. App windows show the bare page title, which
+    base.html ends with " · ALFRED"; a normal Edge window adds " - Microsoft Edge", so an ALFRED tab there is not reused."""
+    if os.name != "nt":
+        return False
+    import ctypes
+    from ctypes import wintypes
+    user32, kernel32 = ctypes.windll.user32, ctypes.windll.kernel32
+    found = []
+
+    def edge_owned(hwnd):
+        pid = wintypes.DWORD()
+        user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+        handle = kernel32.OpenProcess(0x1000, False, pid.value)  # PROCESS_QUERY_LIMITED_INFORMATION
+        if not handle:
+            return False
+        try:
+            size = wintypes.DWORD(1024)
+            path = ctypes.create_unicode_buffer(size.value)
+            return bool(kernel32.QueryFullProcessImageNameW(handle, 0, path, ctypes.byref(size))) and \
+                path.value.lower().endswith("\\msedge.exe")
+        finally:
+            kernel32.CloseHandle(handle)
+
+    @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    def visit(hwnd, _):
+        length = user32.GetWindowTextLengthW(hwnd)
+        if length and user32.IsWindowVisible(hwnd):
+            title = ctypes.create_unicode_buffer(length + 1)
+            user32.GetWindowTextW(hwnd, title, length + 1)
+            if title.value.endswith(" · ALFRED") and edge_owned(hwnd):
+                found.append(hwnd)
+                return False
+        return True
+
+    user32.EnumWindows(visit, 0)
+    if not found:
+        return False
+    if user32.IsIconic(found[0]):
+        user32.ShowWindow(found[0], 9)  # SW_RESTORE
+    user32.SetForegroundWindow(found[0])
+    return True
+
+
 def open_app_window(url):
     """Owner 2026-12-17: ALFRED opens in its own window (Edge app mode: no tabs or address bar, its own taskbar icon).
+    Owner 2026-12-22: opening ALFRED again brings that window forward instead of a second copy.
     Without Edge, or if it will not start, the default browser opens it as before."""
+    try:
+        if _focus_open_window():
+            return True
+    except (OSError, AttributeError):
+        logging.exception("Could not look for an open ALFRED window; opening a new one")
     edge = _edge()
     if edge:
         try:

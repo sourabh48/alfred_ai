@@ -28,6 +28,7 @@ class NativeTrayTests(unittest.TestCase):
         edge.parent.mkdir(parents=True)
         edge.write_bytes(b"")
         with patch("alfred_tray.os.name", "nt"), patch.dict("alfred_tray.os.environ", {"ProgramFiles(x86)": str(self.root)}, clear=True), \
+                patch("alfred_tray._focus_open_window", return_value=False), \
                 patch("alfred_tray.subprocess.Popen") as popen, patch("alfred_tray.webbrowser.open") as browser:
             self.assertTrue(open_app_window("http://127.0.0.1:8013/"))
             popen.assert_called_once_with([str(edge), "--app=http://127.0.0.1:8013/"], close_fds=True)
@@ -37,10 +38,19 @@ class NativeTrayTests(unittest.TestCase):
                 self.assertFalse(open_app_window("http://127.0.0.1:8013/"))
             browser.assert_called_once_with("http://127.0.0.1:8013/")
         with patch("alfred_tray.os.name", "nt"), patch.dict("alfred_tray.os.environ", {}, clear=True), \
+                patch("alfred_tray._focus_open_window", return_value=False), \
                 patch("alfred_tray.subprocess.Popen") as popen, patch("alfred_tray.webbrowser.open") as browser:
             self.assertFalse(open_app_window("http://127.0.0.1:8013/"))
             popen.assert_not_called()
             browser.assert_called_once()
+
+    def test_opening_again_brings_the_open_window_forward_instead_of_a_second_copy(self):
+        """Owner 2026-12-22: two ALFRED windows opened side by side; an open one is reused."""
+        with patch("alfred_tray._focus_open_window", return_value=True), \
+                patch("alfred_tray.subprocess.Popen") as popen, patch("alfred_tray.webbrowser.open") as browser:
+            self.assertTrue(open_app_window("http://127.0.0.1:8013/"))
+        popen.assert_not_called()
+        browser.assert_not_called()
 
     def test_stop_requests_graceful_shutdown_once_and_keeps_icon_until_complete(self):
         self.tray.icon = Mock(visible=True)
