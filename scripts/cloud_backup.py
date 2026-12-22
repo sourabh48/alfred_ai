@@ -237,7 +237,7 @@ def new_key(path):
     return {"key_file": str(path), "key_kind": "PORTABLE_FORMAT_UNVERIFIED"}
 
 
-def main():
+def main(arguments=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--data-dir", type=Path, help="the ALFRED data folder whose config/local.env holds the R2 settings")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -254,7 +254,7 @@ def main():
     fetch.add_argument("--archive", required=True)
     fetch.add_argument("--key-file", type=Path, required=True)
     fetch.add_argument("--to", type=Path, required=True)
-    args = parser.parse_args()
+    args = parser.parse_args(arguments)
     for name in ("data_dir", "key_file", "backup_dir", "to"):  # configure() changes the working directory
         if getattr(args, name, None):
             setattr(args, name, args.__dict__[name].absolute())

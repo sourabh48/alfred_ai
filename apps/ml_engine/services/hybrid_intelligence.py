@@ -710,7 +710,8 @@ def hybrid_answer(store,user,query,*,scope='general',document_id=None,transactio
     # A follow-up about this chat ('Which of those tips...') is not a public question: it searched the web for its own words,
     # used a baseball glossary and Groundhog Day, and took 68 s (in-app check 2026-12-13). The tick still searches.
     auto_web=(not web_search and scope=='general' and settings.ALFRED_ASSISTANT_AUTO_WEB
-              and (not conversation_context or not FOLLOW_UP.search(query)))
+              and (not conversation_context or not FOLLOW_UP.search(query))
+              and not web_lookup.about_someone(user,query))  # a saved person or an ID request never goes out by itself (audit B6b)
     if auto_web and provider=='gemini' and web_lookup.should_search(query): web=web_lookup.search(query)
     from . import law as law_lookup
     law=law_lookup.sections(query) if scope=='general' else []  # public statute text read on this PC (owner 2026-11-26)
@@ -718,7 +719,9 @@ def hybrid_answer(store,user,query,*,scope='general',document_id=None,transactio
         result=present_answer(reason_with_memory(store,user,query,consent=True,query_sensitivity='public',provider=reasoning_provider(store,user),
             daily_tokens=settings.ALFRED_MEMORY_REASONING_DAILY_TOKENS,daily_microusd=settings.ALFRED_MEMORY_REASONING_DAILY_MICROUSD,web_results=law+web,searched=searched_text(searched) if web else None),scope,query,asked=query)
         if web: result['web_search_text']=searched_text(searched)
-        shared=(web_lookup.clearly_public(query) and not web_lookup.about_someone(user,query)
+        # Only an answer built from the question alone is shared: one grounded in this person's memories stays theirs.
+        shared=(result.get('grounding')=='public_query_only'
+                and web_lookup.clearly_public(query) and not web_lookup.about_someone(user,query)
                 and not web_lookup.PRIVATE_LIFE.search(query))  # public answers teach every account's model
         if shared and isinstance(result.get('answer'),str) and result['answer'].strip():
             from .brain import try_remember  # Gemini teaches the local model (owner decision 2026-11-20); kept encrypted on this PC

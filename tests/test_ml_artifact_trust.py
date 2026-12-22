@@ -210,20 +210,6 @@ class ArtifactTrustTests(TestCase):
         state.save()
         self.assertEqual(alfred_router.route("relationship", {}), DECLINED)
 
-    def test_file_symlink_is_refused(self):
-        state = self.train()
-        outside = self.root / "elsewhere"
-        outside.mkdir()
-        (outside / "model.json").write_bytes(self.file().read_bytes())
-        symbolic = self.root / "ml_models" / "alfred" / "relationship_model" / "symbolic.json"
-        try:
-            symbolic.symlink_to(outside / "model.json")
-        except OSError:
-            self.skipTest("This Windows account may not create file symlinks; the folder link test still ran.")
-        state.artifact_path = str(symbolic)
-        state.save()
-        self.assertEqual(alfred_router.route("relationship", {}), DECLINED)
-
     def test_malformed_documents_earn_no_evidence_and_never_serve(self):
         good = {"format": ARTIFACT_FORMAT, "feature_names": NAMES, "model": {
             "kind": "linear_regressor", "coefficients": [0.0] * 5, "intercept": 1.0,

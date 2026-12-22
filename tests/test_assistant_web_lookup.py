@@ -412,6 +412,33 @@ class HybridWebLookupTests(TestCase):
         self.assertFalse(web_lookup.about_someone(self.user, "What is pan India coverage?"))
         self.assertEqual(examples(self.user, "public_answer", store=self.store), [])
 
+    def test_automatic_web_search_never_sends_a_saved_persons_name_or_an_id_request(self):
+        """Audit 2026-12-22: the automatic local-route search skipped about_someone, so these went to Wikipedia and Google News."""
+        from apps.family.models import Dependent
+        Dependent.objects.create(user=self.user, name="Ravi", age=7, relation="son")
+        self.local.reason.return_value = "Synthetic local answer."
+        with override_settings(ALFRED_ASSISTANT_AUTO_WEB=True), \
+                patch("apps.ml_engine.services.web_lookup.public_http.request", side_effect=fake_request) as request:
+            for question in ("Does Ravi have cancer?", "What is the passport number of Asha Demo?"):
+                with self.subTest(question=question):
+                    self.ask(question)
+                    request.assert_not_called()
+            self.ask("latest repo rate news")
+            request.assert_called()  # a plainly public question still searches by itself
+
+    def test_a_gemini_answer_grounded_in_saved_memories_is_not_shared_with_other_accounts(self):
+        """Audit 2026-12-22: the shared-answer check looked only at the question, not at the memories Gemini was given."""
+        from apps.ml_engine.services.brain import examples
+        grounded = {"answer": "Synthetic answer quoting a saved note.", "provider": "gemini", "sources": [],
+                    "grounding": "user_verified_public_context", "classification": "general"}
+        with patch("apps.ml_engine.services.hybrid_intelligence.reason_with_memory", return_value=dict(grounded)):
+            self.ask("What is the capital of France?", provider="gemini", cloud_consent=True, query_sensitivity="public")
+        self.assertEqual(examples(self.user, "public_answer", store=self.store), [])
+        with patch("apps.ml_engine.services.hybrid_intelligence.reason_with_memory",
+                   return_value=dict(grounded, grounding="public_query_only")):
+            self.ask("What is the capital of France?", provider="gemini", cloud_consent=True, query_sensitivity="public")
+        self.assertEqual(len(examples(self.user, "public_answer", store=self.store)), 1)
+
 
 @override_settings(ALFRED_MEMORY_MOCK_REASONING=False)
 class WebLookupAPITests(TestCase):

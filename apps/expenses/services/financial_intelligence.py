@@ -51,7 +51,7 @@ BASELINE_FORMULAS = {
     "rent_burden": "User-reported monthly rent or housing obligation.",
     "fixed_obligations": "rent_burden + recurring_emi_burden",
     "disposable_cash_flow": "monthly_income - fixed_obligations",
-    "observed_average_monthly_variable_spend": "Average living spend across the latest three recorded months, excluding housing already reserved in fixed obligations.",
+    "observed_average_monthly_variable_spend": "Average living spend across the latest three completed months with records (the running month only when there is no completed one), excluding housing already reserved in fixed obligations.",
     "savings_capacity": "monthly_income - fixed_obligations - observed_average_monthly_variable_spend",
     "liquid_cash": "Positive active non-credit bank balances.",
     "essential_monthly_outflow": "fixed_obligations + observed_average_monthly_variable_spend",
@@ -626,7 +626,11 @@ def _build_canonical_financial_baseline_uncached(
     income_as_of = income_as_of or reference_date or today
     resolved_reference_date = reference_date or max([item.transaction_date for item in expenses], default=today)
     monthly_buckets = monthly_buckets or _build_monthly_buckets(expenses)
-    recent_month_keys = sorted(monthly_buckets.keys())[-3:]
+    # Averages use completed months: the month still running would count a few days as a whole month (audit 2026-12-22).
+    # With no completed month yet, the running month is all there is.
+    as_of = reference_date or today
+    completed_month_keys = [key for key in sorted(monthly_buckets.keys()) if key < (as_of.year, as_of.month)]
+    recent_month_keys = completed_month_keys[-3:] or sorted(monthly_buckets.keys())[-3:]
     recent_buckets = [monthly_buckets[key] for key in recent_month_keys]
     current_key = (resolved_reference_date.year, resolved_reference_date.month)
     current_bucket = monthly_buckets.get(current_key, _empty_month_bucket())

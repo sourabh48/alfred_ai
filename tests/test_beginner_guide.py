@@ -49,6 +49,27 @@ class BeginnerGuideTests(TestCase):
         self.assertIn("never buys or sells", result["note"])
         self.assertEqual(guide.beginner_guide(owner, {"available": False, "items": watchlist["items"]})["picks"], [])  # stale proof: no picks
 
+    def test_picks_wait_for_the_emergency_fund_and_heavy_emis(self):
+        """Audit 2026-12-22: picks ignored the person's loans and savings."""
+        user = get_user_model().objects.create_user("synthetic-not-ready")
+        watchlist = {"available": True, "items": [watch_item("1", "Synthetic Fund - Direct Plan - Growth")]}
+        observed = {"liquid_cash": {"status": "observed"}, "loan_dti": {"status": "derived"}}
+        def result(**figures):
+            baseline = {"liquid_cash": 600000, "essential_monthly_outflow": 100000, "loan_dti": 40.0, "metric_states": observed} | figures
+            with patch.object(guide, "resolve_canonical_financial_baseline", return_value=baseline):
+                return guide.beginner_guide(user, watchlist)
+        ready = result()  # exactly six months and exactly 40% are fine
+        self.assertEqual((len(ready["picks"]), ready["picks_reason"], ready["note"]), (1, "", guide.NOTE))
+        thin = result(liquid_cash=500000)
+        self.assertEqual(thin["picks"], []); self.assertIn("cover 5.0 months", thin["picks_reason"])
+        heavy = result(loan_dti=55.0)
+        self.assertEqual(heavy["picks"], []); self.assertIn("55% of your income", heavy["picks_reason"])
+        unknown = result(liquid_cash=0, loan_dti=0.0, metric_states={"liquid_cash": {"status": "unavailable"}, "loan_dti": {"status": "unavailable"}})
+        self.assertEqual(len(unknown["picks"]), 1)  # no bank account recorded is unknown, not zero
+        self.assertIn("could not check your emergency savings or EMIs against income", unknown["note"])
+        self.assertIn("not tested", guide.NOTE)
+        self.assertEqual(len(guide.beginner_guide(user, watchlist)["picks"]), 1)  # the real baseline of an empty account
+
 
 class HoldingEvidenceTests(TestCase):
     """No hold, review or sell without dated, fresh, agreed and complete AMFI evidence; the page and the bot share the rule."""

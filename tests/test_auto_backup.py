@@ -1,6 +1,7 @@
 """SYNC-09/RUNTIME-08 (owner 2026-11-26): the locked key copy in R2 and the nightly encrypted backup, on synthetic data only."""
 from contextlib import closing
 from datetime import datetime, timedelta, timezone
+import hashlib
 import hmac
 import json
 import os
@@ -269,6 +270,8 @@ class PortableRestoreTests(R2Setup):
         (self.runtime / "artifacts/personal-keys").mkdir(parents=True)
         (self.runtime / "artifacts/personal-keys/user-1.json").write_text('{"TRAVEL_GOOGLE_MAPS_API_KEY": "sealed-synthetic"}')
         self.assertEqual(recovery.portable_key(vault / "journal.key"), recovery.PORTABLE + b"M15DPAPI1" + bytes(1) + raw)
+        self.assertEqual(recovery.archived_sha256(vault / "journal.key"),  # how the backup proof compares a key that is sealed again
+                         hashlib.sha256(recovery.PORTABLE + b"M15DPAPI1" + bytes(1) + raw).hexdigest())
         self.assertIsNone(recovery.portable_key(vault / "sync-owner.key"))  # not this user's: left sealed
         key = self.root / "portable.key"; key.write_bytes(Fernet.generate_key())
         recovery.create(self.runtime, self.root / "backup", key, "synthetic-portable", "a" * 40, "b" * 40)
