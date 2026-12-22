@@ -256,6 +256,8 @@ def _build_financial_intelligence_uncached(user) -> dict:
                 "monthly_review_required_values": [round(bucket["review_required"], 2) for _, bucket in sorted(monthly_buckets.items())],
                 "category_labels": [item["label"] for item in category_distribution],
                 "category_values": [item["amount"] for item in category_distribution],
+                **_category_shares(category_distribution, debit_total),
+                "trends": month_trends(monthly_buckets, today),
                 "debt_labels": debt_trend["labels"],
                 "debt_values": debt_trend["values"],
             },
@@ -972,6 +974,30 @@ def _build_category_distribution(expenses: list[Expense]) -> list[dict]:
         {"key": key, "label": labels.get(key, key.replace("_", " ").title()), "amount": _money_float(amount)}
         for key, amount in totals.most_common(6)
     ]
+
+
+def _category_shares(distribution: list[dict], total) -> dict:
+    """Each listed category's share of all debits, and what the categories past the listed ones add up to."""
+    total = _decimal_amount(total)
+    rest = total - sum((_decimal_amount(item["amount"]) for item in distribution), Decimal("0"))
+    share = lambda amount: _percent_float(_decimal_amount(amount) * 100 / total) if total else 0.0
+    return {"category_total": _money_float(total), "category_rest": _money_float(max(rest, Decimal("0"))),
+            "category_shares": [share(item["amount"]) for item in distribution], "category_rest_share": share(max(rest, Decimal("0")))}
+
+
+def month_trends(monthly_buckets: dict[tuple[int, int], dict], today: date, months: int = 12) -> dict:
+    """The last complete months for small trend lines. The running month is left out, so a half-finished month never
+    reads as a fall, and a change is given only between two neighbouring months that both have records."""
+    done = [(key, bucket) for key, bucket in sorted(monthly_buckets.items()) if key < (today.year, today.month)][-months:]
+    trends = {"labels": [f"{_month_name(*key)} {key[0]}" for key, _ in done]}
+    pair = done[-2:] if len(done) > 1 and _shift_month(date(*done[-1][0], 1), -1).timetuple()[:2] == done[-2][0] else None
+    for name in ("income", "expense", "loan", "outflow"):
+        change = None
+        if pair and pair[0][1][name] > 0:
+            before, after = _decimal_amount(pair[0][1][name]), _decimal_amount(pair[1][1][name])
+            change = {"percent": _percent_float((after - before) * 100 / before), "month": trends["labels"][-1], "against": trends["labels"][-2]}
+        trends[name] = {"values": [_money_float(bucket[name]) for _, bucket in done], "change": change}
+    return trends
 
 
 def _build_recurring_commitments(expenses: list[Expense]) -> list[dict]:

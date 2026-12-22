@@ -60,7 +60,7 @@ def ride_google(provider, p):
 class Benchmarks(TestCase):
     def setUp(self):
         self.user = get_user_model().objects.create_user(username="benchmark", email="bench@example.com", password="x-synthetic-5")
-        self.env = patch.dict("os.environ", {"TRAVEL_GOOGLE_MAPS_API_KEY": "synthetic-key"})
+        self.env = patch.dict("os.environ", {"TRAVEL_GOOGLE_MAPS_API_KEY": "synthetic-key", "ALFRED_TAVILY_API_KEY": ""})
         self.env.start()
         self.addCleanup(self.env.stop)
 

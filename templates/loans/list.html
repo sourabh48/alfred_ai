@@ -9,10 +9,11 @@
             <h1 class="alfred-hero-title">Loans</h1>
             <p class="alfred-hero-copy">Your loans and the repayments ALFRED found in your statements, with when each could be paid off and whether paying early helps.</p>
             <div data-currency-toggle class="mt-2"></div>
+            <div class="d-flex flex-wrap gap-2 mt-2"><a class="btn btn-sm btn-outline-primary" href="/expenses/?classification=loan#timelineFilterForm">Loan payments by date</a><a class="btn btn-sm btn-outline-primary financial-export-link" href="/api/expenses/export/financial/" download="alfred-financial-data.zip" title="Bank accounts, transactions, loans, investments and budgets as CSV files in one ZIP. Account numbers show only their last 4 digits.">Export financial data (ZIP)</a></div>
         </div>
         <div class="surface-card" style="min-width: 260px;">
             <p class="metric-kicker">Share of income going to debt</p>
-            <div class="metric-value" id="loanDebtRatio">0%</div>
+            <div class="metric-value" id="loanDebtRatio">—</div>
             <p class="metric-caption mb-0">Loan and card payments as a share of income across all recorded months.</p>
         </div>
     </div>
@@ -183,7 +184,8 @@
     <div class="col-xl-5">
         <div class="surface-card h-100">
                 <h2 class="page-section-title">Detected repayments</h2>
-                <p class="page-section-copy mb-3">Loan and debt repayments inferred directly from your statement imports.</p>
+                <p class="page-section-copy mb-3">The latest loan and debt repayments found in your statement imports.
+                    <a href="/expenses/?classification=loan#timelineFilterForm">See every loan payment by date</a>, with totals for the dates you pick.</p>
                 <div id="loanDetectedRepayments"></div>
             </div>
     </div>
@@ -435,5 +437,5 @@
 {% endblock %}
 
 {% block extra_js %}
-<script src="/static/js/loans.js?v=2.19.2"></script>
+<script src="/static/js/loans.js?v=2.19.4"></script>
 {% endblock %}

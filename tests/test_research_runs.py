@@ -67,6 +67,7 @@ class PlannerTests(SimpleTestCase):
 
 class RunnerTests(TestCase):
     def setUp(self):
+        self.enterContext(patch.dict("os.environ", {"ALFRED_TAVILY_API_KEY": ""}))  # never a real search from a test
         self.user = get_user_model().objects.create_user(username="research-owner", email="owner@example.com", password="x-synthetic-1")
         self.calls = []
 
@@ -111,13 +112,13 @@ class RunnerTests(TestCase):
 
     def test_blocked_source_is_reported_and_spends_nothing(self):
         run = self.make(self.tasks("web_search", "wikipedia_news"), max_depth=1)
-        with self.provider({"web_search": providers.ProviderBlocked("search_provider_not_chosen"),
+        with self.provider({"web_search": providers.ProviderBlocked("no_tavily_key"),
                             "wikipedia_news": [[found("https://news.example/a")]]}):
             run = self.go(run)
         self.assertEqual(run.status, "partial")
         self.assertEqual(run.tasks[0]["status"], "blocked")
         self.assertEqual(run.usage["queries"], 1)
-        self.assertEqual(runner.payload(run)["blocked"], ["search_provider_not_chosen"])
+        self.assertEqual(runner.payload(run)["blocked"], ["no_tavily_key"])
 
     def test_temporary_failure_is_retried_and_permanent_is_not(self):
         run = self.make(self.tasks("wikipedia_news", "job_sites"), max_depth=1, max_retries=2)
@@ -221,7 +222,7 @@ class RunnerTests(TestCase):
 
     def test_planning_happens_in_the_worker(self):
         run = self.make()
-        with self.provider({"web_search": providers.ProviderBlocked("search_provider_not_chosen"), "wikipedia_news": [[]]}):
+        with self.provider({"web_search": providers.ProviderBlocked("no_tavily_key"), "wikipedia_news": [[]]}):
             run = self.go(run)
         self.assertEqual([t["provider"] for t in run.tasks], ["web_search", "wikipedia_news"])
         self.assertEqual((run.status, run.error), ("failed", "no_sources"))
@@ -233,6 +234,7 @@ class RunnerTests(TestCase):
 
 class ResearchAPITests(TestCase):
     def setUp(self):
+        self.enterContext(patch.dict("os.environ", {"ALFRED_TAVILY_API_KEY": ""}))  # never a real search from a test
         users = get_user_model().objects
         self.owner = users.create_user(username="research-api-owner", email="api-owner@example.com", password="x-synthetic-3")
         self.other = users.create_user(username="research-api-other", email="api-other@example.com", password="x-synthetic-4")

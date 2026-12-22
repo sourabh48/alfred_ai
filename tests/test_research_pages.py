@@ -1,5 +1,6 @@
 """Research Intelligence R2: the page reader and the source registry, with every network call mocked (synthetic pages)."""
 import ipaddress
+import json
 from unittest.mock import Mock, patch
 
 from django.test import SimpleTestCase, TestCase
@@ -145,7 +146,7 @@ class SourceRegistryTests(TestCase):
     def test_missing_keys_and_undecided_search_are_blocked_not_faked(self):
         with patch.dict("os.environ", {"TRAVEL_GOOGLE_MAPS_API_KEY": ""}):
             state = providers.status()
-            self.assertEqual(state["web_search"], "search_provider_not_chosen")
+            self.assertEqual(state["web_search"], "no_tavily_key")
             self.assertEqual(state["google_places_nearby"], "missing_TRAVEL_GOOGLE_MAPS_API_KEY")
             self.assertEqual(state["law_bns"], "available")
             for name in ("web_search", "google_routes", "no_such_source"):
@@ -211,3 +212,33 @@ class PageLineTests(SimpleTestCase):
         html = b"<main><p>Spring Boot requires at least\n  <a href=x>Java 17</a>\n and is compatible with <b>Java 27</b>.</p><ul><li>One</li><li>Two</li></ul></main>"
         text = pages.page_text(html, "text/html")[2]
         self.assertEqual(text.splitlines(), ["Spring Boot requires at least Java 17 and is compatible with Java 27.", "One", "Two"])
+
+
+@patch.dict("os.environ", {"ALFRED_TAVILY_API_KEY": "tvly-synthetic"})
+class TavilySearchTests(SimpleTestCase):
+    def reply(self, status, body):
+        return PublicResponse(json.dumps(body).encode(), "application/json", status, {})
+
+    def test_results_become_sources_and_the_key_goes_only_in_the_header(self):
+        body = {"results": [{"title": "Synthetic", "url": "https://a.example/x", "content": "First line. [...] Second line.",
+                             "published_date": "Tue, 11 Mar 2025 17:00:00 GMT"},
+                            {"title": "Plain http is dropped", "url": "http://b.example/", "content": "x"}]}
+        with patch.object(providers.public_http, "request", return_value=self.reply(200, body)) as call:
+            found = providers.run("web_search", {"query": "What is a repo rate?"})
+        self.assertEqual([(s.url, s.excerpt, s.published_at.year, s.provider) for s in found],
+                         [("https://a.example/x", "First line.\nSecond line.", 2025, "web_search")])
+        args, kwargs = call.call_args
+        self.assertEqual(args, ("POST", "https://api.tavily.com/search"))
+        self.assertEqual(kwargs["headers"], {"Authorization": "Bearer tvly-synthetic"})
+        self.assertEqual((kwargs["json_body"]["query"], kwargs["json_body"]["search_depth"]), ("What is a repo rate?", "basic"))
+        self.assertNotIn("tvly", json.dumps(kwargs["json_body"]))
+
+    def test_used_up_credits_and_private_questions_are_named(self):
+        with patch.object(providers.public_http, "request", return_value=self.reply(432, {"detail": {}})):
+            with self.assertRaises(providers.ProviderFailed) as failed:
+                providers.run("web_search", {"query": "What is a repo rate?"})
+        self.assertEqual(failed.exception.code, "monthly_search_limit")
+        with patch.object(providers.public_http, "request") as call:
+            with self.assertRaises(providers.ProviderBlocked):
+                providers.run("web_search", {"query": "mail me at someone@example.com"})
+        call.assert_not_called()

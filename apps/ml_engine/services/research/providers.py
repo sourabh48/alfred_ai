@@ -10,9 +10,11 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
+import json
 import re
 from typing import Callable
 
+from alfred_ai.services import personal_keys, public_http
 from alfred_ai.services.public_http import PublicHTTPError
 from .evidence import Source
 from .pages import EXCERPT_CHARS, parse_when
@@ -49,6 +51,9 @@ def _usable():
     return ""
 
 
+TAVILY_KEY = "ALFRED_TAVILY_API_KEY"
+
+
 def _rfc822(value):
     try:
         parsed = parsedate_to_datetime(str(value))
@@ -68,6 +73,23 @@ def _web(params, deadline):
                               excerpt=(data.get("text") or data.get("snippet") or "")[:EXCERPT_CHARS],
                               organisation="Wikimedia" if wiki else data.get("source", ""), provider="wikipedia_news"))
     return sources
+
+
+def _tavily(params, deadline):
+    """Tavily web search on the person's own free key (owner 2026-12-23). One basic search is one of 1,000 a month."""
+    response = public_http.request("POST", "https://api.tavily.com/search", deadline=deadline,
+                                   headers={"Authorization": f"Bearer {personal_keys.get(TAVILY_KEY)}"},
+                                   json_body={"query": params["query"], "max_results": 6, "search_depth": "basic",
+                                              "include_published_date": True},
+                                   accepted_statuses=(200, 432, 433))
+    if response.status != 200:  # 432 the plan's credits are used up, 433 the pay-as-you-go limit
+        raise ProviderFailed("monthly_search_limit")
+    now = _now()
+    return [Source(title=str(item["title"])[:300], url=url, category="unknown", retrieved_at=now,
+                   published_at=_rfc822(item["published_date"]) if item.get("published_date") else None,
+                   excerpt=str(item.get("content") or "").replace(" [...] ", "\n")[:EXCERPT_CHARS], provider="web_search")
+            for item in json.loads(response.content)["results"]
+            if (url := public_http.normalized_link(str(item.get("url") or "")))]
 
 
 def _law(params, deadline):
@@ -164,8 +186,8 @@ def _registry():
     from apps.mobility.services.travel.providers.places import GooglePlacesNearby
     from apps.mobility.services.travel.providers.routing import GoogleRoutes
     return {adapter.name: adapter for adapter in (
-        # Owner decision pending (REPOSITORY_AUDIT section 6): no general web search until a provider is chosen.
-        Adapter("web_search", "General web search", "", lambda: "search_provider_not_chosen", lambda p, d: [], sends_text=True),
+        Adapter("web_search", "Web search (Tavily)", "Tavily", lambda: "" if personal_keys.get(TAVILY_KEY) else "no_tavily_key",
+                _tavily, sends_text=True),
         Adapter("wikipedia_news", "Wikipedia and Google News", "Wikipedia (CC BY-SA); Google News", _usable, _web, sends_text=True),
         Adapter("law_bns", "Bharatiya Nyaya Sanhita, 2023 (on this PC)", "NCRB official compilation", _usable, _law),
         Adapter("job_sites", "Public job sites", "Each job site's own listing", _usable, _jobs, sends_text=True),

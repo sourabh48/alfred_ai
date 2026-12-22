@@ -2,8 +2,110 @@
 // The palette lives in workspace.css (--series-1..8 per theme) so charts and legend dots share one source.
 // Charts whose values are rupees: their tooltips and axes carry ₹ in Indian digit grouping.
 const MONEY_CHARTS = new Set(["dashboardMonthlyChart", "dashboardCategoryChart", "expenseTrend", "budgetForecastChart", "loanTrendChart",
-    "allocationChart", "growthChart", "familyNetChart", "taxComparisonChart", "bikeServiceCostChart", "bikeServiceMixChart", "salaryChart"]);
-const chartTheme = {series: [], other: "", surface: ""};
+    "allocationChart", "growthChart", "gainsChart", "homeMoneyChart", "familyNetChart", "taxComparisonChart", "bikeServiceCostChart", "bikeServiceMixChart", "salaryChart"]);
+const chartTheme = {series: [], other: "", surface: "", gain: "", loss: "", ink: "", dark: false};
+// Colour follows the thing, not its position or rank, on every chart. The slots carry no red or green: those two mean
+// gain and loss only. A category past the eighth takes a lighter step of a slot, and its name is always written beside it.
+const SERIES_SLOT = {Expenses: 0, Spending: 0, Loans: 1, "Loan payments": 1, "Detected loan repayments": 1, Income: 2, "Income left before investments": 2, Investments: 3, "Card payments": 5, "Money out": 6, Other: -1};
+const SLICE_SLOT = {};
+["Rent", "Loan / EMI", "Groceries", "Investment", "Food", "Credit Card Payment", "Travel", "Shopping", "Bills", "Fuel", "Utilities",
+    "Subscription", "Entertainment", "Transfer", "Health", "Income / Refund"].forEach((name, i) => { SLICE_SLOT[name] = i; });
+["Equity", "Gold", "Debt", "Mutual Fund", "Crypto", "REIT", "Cash / Liquid"].forEach((name, i) => { SLICE_SLOT[name] = [0, 3, 2, 5, 4, 7, 6][i]; });
+Object.assign(SLICE_SLOT, {Other: -1, "Everything else": -1});
+const sliceSlot = (label, index) => SLICE_SLOT[label] ?? index;
+const slotColor = slot => slot < 0 || slot > 15 ? chartTheme.other : chartTheme.series[slot % 8] + (slot > 7 ? "99" : "");
+// The dot beside a name in a list that stands in for a chart's legend.
+const sliceDotClass = (label, index) => {
+    const slot = sliceSlot(label, index);
+    return slot < 0 || slot > 15 ? "legend-dot legend-dot-other" : `legend-dot legend-dot-${slot % 8 + 1}${slot > 7 ? " legend-dot-light" : ""}`;
+};
+// A colour that fades down the plot: soft under a line, nearly solid in a bar.
+const fade = (color, from, to) => context => {
+    const area = context.chart.chartArea;
+    if (!area) return color + from;
+    const paint = context.chart.ctx.createLinearGradient(0, area.top, 0, area.bottom);
+    paint.addColorStop(0, color + from); paint.addColorStop(1, color + to);
+    return paint;
+};
+const chartValue = (chart, value) => MONEY_CHARTS.has(chart.canvas.id) ? Alfred.formatCurrency(value) : Alfred.formatNumber(value, 2);
+const isCartesian = chart => Boolean(chart.scales.x && chart.scales.y);
+function bubble(chart, x, y, text) {  // a small value label pointing at the latest point or a ring's figure
+    const {ctx} = chart, pad = 8, height = 22;
+    ctx.save();
+    ctx.font = `600 12px ${Chart.defaults.font.family}`;
+    const width = ctx.measureText(text).width + pad * 2;
+    const left = Math.max(2, Math.min(x - width / 2, chart.width - width - 2));
+    const above = y - height - 12 >= 0, top = above ? y - height - 12 : y + 12;
+    ctx.fillStyle = chartTheme.dark ? "#2b2e57" : "#16183a";
+    ctx.beginPath(); ctx.roundRect(left, top, width, height, 7); ctx.fill();
+    ctx.beginPath();
+    if (above) { ctx.moveTo(x - 5, top + height); ctx.lineTo(x + 5, top + height); ctx.lineTo(x, top + height + 5); }
+    else { ctx.moveTo(x - 5, top); ctx.lineTo(x + 5, top); ctx.lineTo(x, top - 5); }
+    ctx.fill();
+    ctx.fillStyle = "#ffffff"; ctx.textBaseline = "middle"; ctx.textAlign = "left";
+    ctx.fillText(text, left + pad, top + height / 2 + 1);
+    ctx.restore();
+}
+// Arrow keys read a chart one point at a time, with the same tooltip a mouse gets and the values spoken.
+function chartKeys(canvas) {
+    if (canvas.dataset.chartKeys) return;
+    canvas.dataset.chartKeys = "on"; canvas.tabIndex = 0;
+    const say = text => {
+        let live = document.getElementById("chartLive");
+        if (!live) {
+            live = Object.assign(document.createElement("p"), {id: "chartLive", className: "visually-hidden"});
+            live.setAttribute("role", "status"); document.body.append(live);
+        }
+        live.textContent = text;
+    };
+    const point = (chart, index) => {
+        const sets = chart.data.datasets.map((_, i) => i).filter(i => index !== null && chart.isDatasetVisible(i) && chart.getDatasetMeta(i).data[index]);
+        const active = sets.map(datasetIndex => ({datasetIndex, index}));
+        const at = active.length ? chart.getDatasetMeta(sets[0]).data[index].getCenterPoint() : {x: 0, y: 0};
+        chart.setActiveElements(active); chart.tooltip?.setActiveElements(active, at); chart.update("none");
+        if (active.length) say([].concat(chart.data.labels[index]).join(" ") + ": " + sets.map(i => {
+            const value = chart.data.datasets[i].data[index], name = chart.data.datasets[i].label;
+            return (name ? name + " " : "") + (typeof value === "number" ? chartValue(chart, value) : "not recorded");
+        }).join(", "));
+    };
+    canvas.addEventListener("keydown", event => {
+        const chart = Chart.getChart(canvas), last = (chart?.data.labels || []).length - 1;
+        if (!chart || last < 0) return;
+        const now = chart.getActiveElements()[0]?.index;
+        const next = {ArrowRight: now === undefined ? 0 : Math.min(now + 1, last), ArrowLeft: now === undefined ? last : Math.max(now - 1, 0),
+            Home: 0, End: last, Escape: null}[event.key];
+        if (next === undefined) return;
+        event.preventDefault(); point(chart, next);
+    });
+    canvas.addEventListener("blur", () => { const chart = Chart.getChart(canvas); if (chart) point(chart, null); });
+}
+// A row-sized trend line. Real values only: fewer than two gives nothing, so the caller shows no line at all.
+function sparkline(values, label) {
+    const points = (values || []).map(Number).filter(Number.isFinite);
+    if (points.length < 2) return "";
+    const low = Math.min(...points), span = Math.max(...points) - low;
+    const at = points.map((v, i) => [(i * 92 / (points.length - 1) + 4).toFixed(1), (span ? 26 - (v - low) * 20 / span : 16).toFixed(1)]);
+    const line = at.map(p => p.join(",")).join(" "), end = at.at(-1);
+    return `<svg class="spark" viewBox="0 0 100 32" preserveAspectRatio="none" role="img" aria-label="${Alfred.escapeHtml(label)}">
+        <polygon class="spark-fill" points="4,32 ${line} 96,32"/><polyline class="spark-line" points="${line}"/>
+        <line class="spark-end" x1="${end[0]}" y1="${end[1]}" x2="${end[0]}" y2="${end[1]}"/></svg>`;
+}
+// How much something moved: an arrow and words as well as the colour. Green and red only for gains and losses;
+// spending or income going up is neither good nor bad by itself, so it stays plain.
+function changeChip(percent, {gain = false, words = ""} = {}) {
+    if (percent === null || percent === undefined || !Number.isFinite(Number(percent))) return "";
+    const value = Number(percent), way = value > 0 ? "up" : value < 0 ? "down" : "same";
+    const tone = gain && value ? (value > 0 ? "gain" : "loss") : "plain";
+    return `<span class="change-chip change-${tone}"><i class="fa-solid fa-${{up: "arrow-up", down: "arrow-down", same: "minus"}[way]}" aria-hidden="true"></i><span class="visually-hidden">${{up: "up ", down: "down ", same: "no change "}[way]}</span>${Alfred.formatNumber(Math.abs(value), 1)}%</span>${words ? ` <span class="change-words">${Alfred.escapeHtml(words)}</span>` : ""}`;
+}
+// A server trend ({values, change}) as a line and a chip; months are named so the comparison is plain.
+function trendRow(trend, name) {
+    if (!trend) return "";
+    const line = sparkline(trend.values, `${name}, last ${trend.values.length} complete months`);
+    const chip = trend.change ? changeChip(trend.change.percent, {words: `${trend.change.month} against ${trend.change.against}`}) : "";
+    return line || chip ? `<div class="trend-row">${line}<span>${chip}</span></div>` : "";
+}
+Object.assign(Alfred, {sparkline, sliceDotClass, changeChip, trendRow});
 let chartTables = 0;
 // UI2-006: every chart also gives its numbers as a table under it, for screen readers, print and anyone who prefers figures.
 function chartTable(chart) {
@@ -33,7 +135,8 @@ function styleCharts(dark) {
     const ink = dark ? "#b9bcd8" : "#4c5170", grid = dark ? "#262849" : "#e6e8f2";
     const css = getComputedStyle(document.documentElement);
     Object.assign(chartTheme, {series: [1,2,3,4,5,6,7,8].map(n=>css.getPropertyValue(`--series-${n}`).trim()),
-        other: css.getPropertyValue("--series-other").trim(), surface: dark ? "#13142a" : "#ffffff"});
+        other: css.getPropertyValue("--series-other").trim(), surface: dark ? "#13142a" : "#ffffff", dark,
+        gain: css.getPropertyValue("--ok").trim(), loss: css.getPropertyValue("--bad").trim(), ink: css.getPropertyValue("--alfred-ink").trim()});
     const d = Chart.defaults;
     Object.assign(d, { color: ink, borderColor: grid, maintainAspectRatio: false, locale: "en-IN" });
     const isMoney = chart => MONEY_CHARTS.has(chart.canvas.id);
@@ -45,6 +148,9 @@ function styleCharts(dark) {
         filter: (item, data) => item.datasetIndex === undefined || (data.datasets[item.datasetIndex]?.data || []).some(v => Number(v)) });
     Object.assign(d.plugins.tooltip, { backgroundColor: dark ? "#0c0d1f" : "#16183a", padding: 10, cornerRadius: 10, boxPadding: 4,
         usePointStyle: true, titleFont: { weight: "600" } });
+    // Hover anywhere above a month to read it; rings still need the pointer on a slice.
+    Object.assign(d.interaction, { mode: "index", intersect: false });
+    ["doughnut", "pie", "polarArea", "radar"].forEach(type => { Chart.overrides[type].interaction = { mode: "nearest", intersect: type !== "radar" }; });
     d.plugins.tooltip.callbacks.label = ctx => {
         const name = ctx.dataset.label || ctx.label || "";
         const value = isMoney(ctx.chart) && typeof ctx.raw === "number" ? Alfred.formatCurrency(ctx.raw) : ctx.formattedValue;
@@ -54,7 +160,7 @@ function styleCharts(dark) {
     // Per-type scale defaults hold only what they override, so whole objects are assigned.
     d.scales.category.grid = { display: false };
     const compact = new Intl.NumberFormat("en-IN", { notation: "compact", maximumFractionDigits: 1 });
-    d.scales.linear.ticks = { maxTicksLimit: 6, callback(value) { return (isMoney(this.chart) ? "₹" : "") + compact.format(value); } };
+    d.scales.linear.ticks = { maxTicksLimit: 6, callback(value) { return (value < 0 ? "−" : "") + (isMoney(this.chart) ? "₹" : "") + compact.format(Math.abs(value)); } };
     Object.assign(d.scales.radialLinear, { grid: { color: grid }, angleLines: { color: grid },
         pointLabels: { color: ink, font: { size: 12 } }, ticks: { display: false, maxTicksLimit: 5 } });
     if (!Chart.registry.plugins.get("alfredLook")) Chart.register({
@@ -66,28 +172,72 @@ function styleCharts(dark) {
                 canvas.setAttribute("role", "img");
                 canvas.setAttribute("aria-label", `${heading ? heading.textContent.trim() : "Chart"} (chart; its values are in the table below it)`);
             }
+            chartKeys(canvas);
         },
         afterUpdate(chart) { chartTable(chart); },
         beforeUpdate(chart) {
-            const surface=chartTheme.surface, color=i=>chartTheme.series[i] || chartTheme.other;
+            const surface=chartTheme.surface;
             if(matchMedia("(prefers-reduced-motion: reduce)").matches) chart.options.animation=false;
-            // Colour follows the thing, not its position: Income is the same green on every chart.
-            const entity = { Expenses: 0, Spending: 0, Loans: 1, "Loan payments": 1, Investments: 3, Other: 4, Income: 5, "Card payments": 6 };
+            const stacked = Boolean(chart.options.scales?.y?.stacked), many = (chart.data.labels || []).length > 24;
             chart.data.datasets.forEach((ds, index) => {
-                const i = entity[ds.label] ?? index;
+                const c = slotColor(SERIES_SLOT[ds.label] ?? index).slice(0, 7);
                 if (ds.alfredKeepColors) return;  // e.g. severity, which keeps its status colours
                 const type = ds.type || chart.config.type;
                 if (["doughnut", "pie", "polarArea"].includes(type) || ds.alfredByPoint) {
-                    ds.backgroundColor = (ds.data || []).map((_, j) => color(j));
-                    Object.assign(ds, { borderColor: surface, borderWidth: 2, hoverOffset: 4, borderRadius: type === "bar" ? 4 : 0 });
+                    ds.backgroundColor = (ds.data || []).map((_, j) => slotColor(sliceSlot([].concat(chart.data.labels[j]).join(" "), j)));
+                    Object.assign(ds, { borderColor: surface, borderWidth: 2, hoverOffset: 4, borderRadius: type === "polarArea" ? 0 : 6 });
+                    if (type === "bar") Object.assign(ds, { borderWidth: 0, maxBarThickness: 24 });
+                } else if (ds.alfredGains) {  // above the line is a gain, below it a loss; the signed amount is written on the bar
+                    Object.assign(ds, { backgroundColor: (ds.data || []).map(v => Number(v) < 0 ? chartTheme.loss : chartTheme.gain), borderRadius: 4, borderWidth: 0, maxBarThickness: 24 });
                 } else if (type === "bar") {
-                    Object.assign(ds, { backgroundColor: color(i), borderColor: surface, borderWidth: 0, borderRadius: 4, maxBarThickness: 44 });
+                    Object.assign(ds, { backgroundColor: fade(c, "ff", "b3"), hoverBackgroundColor: c, borderColor: surface, borderRadius: 4, maxBarThickness: 24,
+                        borderWidth: stacked ? { top: 2 } : 0 });  // the 2px surface gap between stacked parts
                 } else {
-                    const c = color(i);
-                    Object.assign(ds, { borderColor: c, backgroundColor: c + "26", pointBackgroundColor: c, pointBorderColor: surface,
-                        pointBorderWidth: 2, pointRadius: ds.pointRadius ?? 4, pointHoverRadius: 7, borderWidth: 2, tension: ds.tension ?? 0.3 });
+                    Object.assign(ds, { borderColor: c, backgroundColor: type === "radar" ? c + "26" : fade(c, "59", "00"), pointBackgroundColor: c, pointBorderColor: surface,
+                        pointBorderWidth: 2, pointRadius: many ? 0 : ds.pointRadius ?? 4, pointHoverRadius: 7, borderWidth: 2.5, borderCapStyle: "round", borderJoinStyle: "round",
+                        tension: ds.tension ?? 0.3, cubicInterpolationMode: "monotone" });  // monotone: the curve never rises above or dips below the real values
                 }
             });
+        },
+        beforeDatasetDraw(chart, {index}) {  // a glowing line in the dark theme only
+            chart.ctx.save();
+            const ds = chart.data.datasets[index];
+            if (chartTheme.dark && chart.getDatasetMeta(index).type === "line" && !ds.alfredKeepColors) { chart.ctx.shadowColor = ds.borderColor; chart.ctx.shadowBlur = 12; }
+        },
+        afterDatasetDraw(chart) { chart.ctx.restore(); },
+        beforeDatasetsDraw(chart) {  // a hairline through the point being read
+            const active = chart.getActiveElements()[0];
+            if (!active || !isCartesian(chart) || chart.options.indexAxis === "y") return;
+            const {ctx, chartArea} = chart;
+            ctx.save(); ctx.strokeStyle = Chart.defaults.color; ctx.globalAlpha = .45; ctx.lineWidth = 1;
+            ctx.beginPath(); ctx.moveTo(active.element.x, chartArea.top); ctx.lineTo(active.element.x, chartArea.bottom); ctx.stroke(); ctx.restore();
+        },
+        afterDatasetsDraw(chart) {
+            const sets = chart.data.datasets, {ctx} = chart;
+            const ring = sets[0]?.alfredCentre;
+            if (ring && chartTheme.ink) {  // the ring's total, given by the server, never added up here
+                const {x, y} = chart.getDatasetMeta(0).data[0]?.getProps(["x", "y"], true) || {};
+                if (x === undefined) return;
+                ctx.save(); ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillStyle = chartTheme.ink;
+                ctx.font = `700 18px ${Chart.defaults.font.family}`; ctx.fillText(ring.text, x, y - 7);
+                ctx.fillStyle = Chart.defaults.color; ctx.font = `12px ${Chart.defaults.font.family}`; ctx.fillText(ring.label, x, y + 13);
+                ctx.restore();
+                return;
+            }
+            if (!isCartesian(chart) || sets.length !== 1 || chart.getActiveElements().length || !chart.isDatasetVisible(0)) return;
+            const points = chart.getDatasetMeta(0).data, data = sets[0].data || [];
+            if (sets[0].alfredGains) {
+                ctx.save(); ctx.fillStyle = chartTheme.ink; ctx.textAlign = "center"; ctx.font = `600 11px ${Chart.defaults.font.family}`;
+                points.forEach((bar, i) => {
+                    const text = sets[0].alfredGains[i];
+                    if (!text || ctx.measureText(text).width > chart.chartArea.width / points.length - 4) return;  // no room: the tooltip and table carry it
+                    ctx.textBaseline = data[i] < 0 ? "top" : "bottom"; ctx.fillText(text, bar.x, bar.y + (data[i] < 0 ? 4 : -4));
+                });
+                ctx.restore();
+            } else if (chart.getDatasetMeta(0).type === "line") {
+                const last = data.findLastIndex(v => typeof v === "number");
+                if (last >= 0 && points[last]) bubble(chart, points[last].x, points[last].y, chartValue(chart, data[last]));
+            }
         },
     });
     // Charts already drawn keep their resolved axis colours, so repaint them for the new theme.
@@ -126,7 +276,7 @@ document.addEventListener("DOMContentLoaded", () => {
     });
     function markNavigation() {
         const banking = location.pathname === "/expenses/" && location.hash === "#bankAccountsPanel";
-        document.querySelectorAll("#sidebarMenu .nav-link").forEach(link => {
+        document.querySelectorAll("#sidebarMenu a.nav-link").forEach(link => {  // not the Search button
             if (location.pathname === "/settings/" && link.getAttribute("href").startsWith("/settings/")) link.classList.toggle("active", link.getAttribute("href") === "/settings/");
             if (location.pathname === "/expenses/" && link.getAttribute("href").startsWith("/expenses/")) link.classList.toggle("active", banking ? link.hash === "#bankAccountsPanel" : !link.hash);
             if (link.classList.contains("active")) link.setAttribute("aria-current", "page"); else link.removeAttribute("aria-current");

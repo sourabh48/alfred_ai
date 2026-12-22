@@ -41,6 +41,22 @@ class DailyDigestTests(TestCase):
             self.client.get(URL)
         self.assertEqual((self.places.call_count, self.weather.call_count, self.news.call_count), (1, 1, 1))  # cached
 
+    def test_weather_carries_high_low_humidity_sun_times_and_a_sky_for_day_and_night(self):
+        day = google_day(timezone.localdate(), high=33, low=21, rain=4, condition="LIGHT_RAIN")
+        day["daytimeForecast"] = {**day["daytimeForecast"], "relativeHumidity": 62}
+        day["nighttimeForecast"] = {**day["nighttimeForecast"], "relativeHumidity": 140, "weatherCondition": {"type": "MOSTLY_CLEAR"}}
+        day["sunEvents"] = {"sunriseTime": "2026-12-22T01:22:35.703929582Z"}  # no sunset, as in the far north
+        self.weather.return_value = ({"forecastDays": [day]}, "synthetic-hash")
+        with patch.dict("os.environ", GOOGLE):
+            weather = self.client.get(URL + "?part=weather").json()["weather"]
+        self.assertEqual((weather["city"], weather["high"], weather["low"], weather["rain_mm"]), ("Pune", 33, 21, 4))
+        self.assertEqual(weather["day"], {"sky": "rain", "label": "light rain", "humidity": 62})
+        self.assertEqual(weather["night"], {"sky": "clear", "label": "mostly clear", "humidity": None})  # 140% is not a reading
+        self.assertEqual((weather["sunrise"], weather["sunset"]), ("2026-12-22T01:22:35Z", ""))
+        from alfred_ai.services.daily_digest import sky
+        self.assertEqual([sky(kind) for kind in ("SCATTERED_THUNDERSTORMS", "HAIL_SHOWERS", "CHANCE_OF_SHOWERS", "MOSTLY_CLOUDY", "PARTLY_CLOUDY", "WINDY", "FOG", "CLEAR", "")],
+                         ["thunder", "snow", "rain", "cloudy", "partly", "partly", "fog", "clear", ""])
+
     def test_each_part_fails_on_its_own_with_a_reason_and_nothing_is_invented(self):
         with patch.dict("os.environ", {"TRAVEL_GOOGLE_MAPS_API_KEY": ""}):
             weather = self.client.get(URL).json()["weather"]

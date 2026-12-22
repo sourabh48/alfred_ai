@@ -127,7 +127,8 @@ function loadInvestmentDashboard() {
         .then(([summaryData, allocationData, growthData, importUploads]) => {
             renderInvestmentHero(summaryData);
             renderInvestmentSummary(summaryData);
-            renderAllocationChart(allocationData);
+            renderAllocationChart(allocationData, summaryData.summary || {});
+            renderGainsChart(summaryData.positions || []);
             renderGrowthChart(growthData);
             renderInvestmentRecommendations(summaryData.analysis?.recommendations || [], summaryData.market_context?.suggestions || []);
             if (summaryData.analysis?.risk_basis) document.getElementById("investmentGuidanceBasis").textContent = summaryData.analysis.risk_basis;
@@ -198,7 +199,36 @@ function renderInvestmentSummary(data) {
     `).join(""));
 }
 
-function renderAllocationChart(data) {
+let gainsChart;
+// Gain or loss of each rupee holding: both figures and the sign are the server's. Bars above the line gained, below it lost.
+function renderGainsChart(positions) {
+    const canvas = document.getElementById("gainsChart"), empty = document.getElementById("gainsEmpty");
+    if (!canvas) return;
+    const rows = positions.filter(item => !item.currency || item.currency === "INR").filter(item => Number(item.invested_amount) > 0).slice(0, 12);
+    canvas.parentElement.hidden = !rows.length; empty.hidden = Boolean(rows.length);
+    const table = document.querySelector('details.chart-table[data-chart="gainsChart"]');
+    if (table) table.hidden = !rows.length;
+    if (!rows.length) { gainsChart?.destroy(); gainsChart = null; return; }
+    const short = name => name.length > 16 ? `${name.slice(0, 15)}…` : name;
+    gainsChart = Alfred.renderChart(gainsChart, canvas, {
+        type: "bar",
+        data: {
+            labels: rows.map(item => item.asset_name),
+            datasets: [{
+                label: "Gain or loss",
+                data: rows.map(item => Number(item.gain_loss)),
+                alfredGains: rows.map(item => item.gain_loss_percent == null ? "" : `${Number(item.gain_loss_percent) > 0 ? "+" : Number(item.gain_loss_percent) < 0 ? "−" : ""}${Alfred.formatNumber(Math.abs(item.gain_loss_percent), 1)}%`),
+            }],
+        },
+        options: {
+            layout: { padding: { top: 18, bottom: 4 } },
+            plugins: { legend: { display: false } },
+            scales: { x: { ticks: { callback(value) { return short(this.getLabelForValue(value)); } } }, y: { beginAtZero: true, grace: "12%" } },
+        },
+    });
+}
+
+function renderAllocationChart(data, summary) {
     const canvas = document.getElementById("allocationChart");
     allocationChart = Alfred.renderChart(allocationChart, canvas, {
         type: "doughnut",
@@ -207,11 +237,12 @@ function renderAllocationChart(data) {
             datasets: [{
                 data: data.values,
                 borderWidth: 0,
+                alfredCentre: data.values.length ? { text: Alfred.formatCurrency(summary.total_value), label: "total value" } : null,
             }],
         },
         options: {
             plugins: { legend: { position: "bottom" } },
-            cutout: "68%",
+            cutout: "76%",
         },
     });
 }
@@ -237,6 +268,7 @@ function renderGrowthChart(data) {
                 label: "Projected Value",
                 data: data.values,
                 fill: true,
+                borderDash: [7, 5],  // dashed: worked out from your assumptions, not recorded
                 tension: 0.3,
             }],
         },
@@ -433,7 +465,7 @@ function renderInvestmentPositions(items) {
             </td>
             <td class="text-end">${Alfred.formatCurrency(item.invested_amount, item.currency)}</td>
             <td class="text-end">${Alfred.formatCurrency(item.current_value, item.currency)}</td>
-            <td class="text-end ${Number(item.gain_loss) < 0 ? "text-danger" : "text-success"}">${Alfred.formatCurrency(item.gain_loss, item.currency)}</td>
+            <td class="text-end ${Number(item.gain_loss) < 0 ? "text-danger" : "text-success"}">${Alfred.formatCurrency(item.gain_loss, item.currency)}${item.gain_loss_percent == null ? "" : `<div class="small">${Alfred.changeChip(item.gain_loss_percent, {gain: true})}</div>`}</td>
             <td class="text-end">${Alfred.formatCurrency(item.monthly_sip, item.currency)}</td>
             <td>${Alfred.escapeHtml(item.risk_level || "Not set")}</td>
         </tr>

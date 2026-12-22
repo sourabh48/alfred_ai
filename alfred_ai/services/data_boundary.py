@@ -43,6 +43,7 @@ def report(user) -> list[dict]:
         ("Amadeus Travel Builder", _key(user, "TRAVEL_AMADEUS_API_KEY"), "Airports, dates and traveller counts of flight searches."),
         ("AeroDataBox", _key(user, "ALFRED_AERODATABOX_API_KEY"), "Flight numbers and dates of flights you booked."),
         ("FRED", _key(user, "ALFRED_FRED_API_KEY"), "Names of public economic series."),
+        ("Tavily web search", _key(user, "ALFRED_TAVILY_API_KEY"), "The public question of a research run."),
         ("Alpha Vantage", _key(user, "ALFRED_ALPHA_VANTAGE_API_KEY"), "Public share symbols."),
         ("Finnhub", _key(user, "ALFRED_FINNHUB_API_KEY"), "Public share symbols."),
         ("Reddit", _key(user, "ALFRED_REDDIT_CLIENT_ID"), "Public share symbols whose posts are read."),
