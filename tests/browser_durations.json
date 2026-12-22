@@ -252,6 +252,7 @@
                       "tests.test_user_data_browser.UserDataBrowserTests.test_assist2_google_contacts_show_and_a_drive_file_lands_in_the_chosen_upload_form":  16.0,
                       "tests.test_user_data_browser.UserDataBrowserTests.test_assist2_mailbox_summarises_gmail_and_applies_only_ticked_rule_changes_with_undo":  16.0,
                       "tests.test_user_data_browser.UserDataBrowserTests.test_assist2_hands_free_good_morning_reads_todays_briefing_without_asking_the_model":  20.0,
+                      "tests.test_user_data_browser.UserDataBrowserTests.test_l3_wake_word_asks_from_another_page_speaks_and_never_confirms":  21.0,
                       "tests.test_user_data_browser.UserDataBrowserTests.test_assist2_document_excerpt_is_translated_locally_beside_its_original_text":  20.0,
                       "tests.test_user_data_browser.UserDataBrowserTests.test_assist2_answer_is_translated_on_this_pc_with_the_original_kept_and_passes_axe":  16.0,
                       "tests.test_user_data_browser.UserDataBrowserTests.test_assist2_update_check_says_a_newer_release_exists_and_installs_nothing":  22.0,

@@ -1140,9 +1140,9 @@ def speech_models_api_view(request):
             action = json.loads(request.body or b"{}").get("action")
         except (ValueError, AttributeError):
             action = None
-        if action not in ("download", "better_listening"):
-            return JsonResponse({"detail": "Send {\"action\": \"download\"} or {\"action\": \"better_listening\"}."}, status=400)
-        speech_models.start(settings.SPEECH_MODEL_DIR, better=action == "better_listening")
+        if action not in ("download", "better_listening", "wake_word"):
+            return JsonResponse({"detail": "Send {\"action\": \"download\"}, {\"action\": \"better_listening\"} or {\"action\": \"wake_word\"}."}, status=400)
+        speech_models.start(settings.SPEECH_MODEL_DIR, better=action == "better_listening", wake=action == "wake_word")
     response = JsonResponse({**speech.status(), "job": speech_models.job(), "can_manage": can_manage(request.user)})
     response["Cache-Control"] = "no-store, private"
     return response

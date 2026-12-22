@@ -643,6 +643,11 @@ document.addEventListener("DOMContentLoaded", () => {
     // reads the answer aloud and listens again, like a smart speaker, until nothing is said. Changes still need Confirm.
     const handsFree = document.getElementById("intelligenceHandsFree");
     let speakNext = false;
+    // L3-WAKE (static/js/wake_word.js): a question asked with "Hey ALFRED" is answered aloud with one short follow-up,
+    // like hands-free. Saying "stop" or "cancel" ends it; voice never presses Confirm.
+    let voiceTurn = false, wakeHeld = false, listening = null, voiceWaiting = null;
+    const handsOn = () => handsFree.checked || voiceTurn;
+    const STOP_WORDS = /^\W*(?:stop|cancel|never ?mind|that'?s all|no thanks?|be quiet|quiet)\W*$/i;
     try { handsFree.checked = localStorage.getItem("alfred.handsFree") === "on"; } catch {}
     handsFree.addEventListener("change", () => { try { localStorage.setItem("alfred.handsFree", handsFree.checked ? "on" : "off"); } catch {} });
     function readAloudButton(text) {
@@ -659,30 +664,46 @@ document.addEventListener("DOMContentLoaded", () => {
     async function converse(text) {
         try { if (speech.speak) await AlfredVoice.speak(text); } catch (error) { feedback.textContent = error.message; return; }
         while (pending) await new Promise(resolve => setTimeout(resolve, 100));
-        if (handsFree.checked && speech.listen && active) listenOnce();
+        if (handsOn() && speech.listen && active && !wakeHeld) listenOnce();
     }
     async function listenOnce() {
         if (AlfredVoice.listening) { AlfredVoice.stop(); return; }
         const idle = () => { mic.textContent = "Speak"; mic.setAttribute("aria-pressed", "false"); };
         mic.textContent = "Stop listening"; mic.setAttribute("aria-pressed", "true");
+        const capture = listening = new AbortController();
         try {
             const text = await AlfredVoice.listen(stage => {
-                if (stage === "listening") feedback.textContent = handsFree.checked ? "Listening. Ask your question; ALFRED asks it when you pause." : "Listening. Pause or press Stop listening when you finish.";
+                if (stage === "listening") feedback.textContent = handsOn() ? "Listening. Ask your question; ALFRED asks it when you pause." : "Listening. Pause or press Stop listening when you finish.";
                 else { idle(); mic.disabled = true; feedback.textContent = "Turning your speech into text on this PC."; }
-            });
+            }, capture.signal);
+            if (capture.signal.aborted) return;  // "Hey ALFRED" was said over the follow-up: wake_word.js takes the question
+            if (STOP_WORDS.test(text) && handsOn()) { voiceTurn = false; feedback.textContent = "Stopped. Nothing was asked."; return; }
+            if (!text) voiceTurn = false;
             // ASSIST2-014: a hands-free "Good morning" (or afternoon/evening) reads today's briefing instead of asking the model.
-            if (text && handsFree.checked && /^\s*(?:hi |hello |ok )?(?:alfred,? )?good (?:morning|afternoon|evening)\b[\s,.!]*(?:alfred)?[\s.!]*$/i.test(text)) {
+            if (text && handsOn() && /^\s*(?:hi |hello |ok )?(?:alfred,? )?good (?:morning|afternoon|evening)\b[\s,.!]*(?:alfred)?[\s.!]*$/i.test(text)) {
                 readBriefing(); return;  // not awaited: like a hands-free question, it goes on after this listen has closed
             }
             if (text && !query.readOnly) query.value = [query.value.trim(), text].filter(Boolean).join(" ");
-            if (text && handsFree.checked) form.requestSubmit();
+            if (text && handsOn()) form.requestSubmit();
             else feedback.textContent = text ? "Check the text, then press Ask ALFRED. Nothing has been asked yet."
                 : handsFree.checked ? "Nothing was heard, so hands-free is waiting. Press Speak to go on." : "No speech was heard.";
             query.focus();
         } catch (error) {
             feedback.textContent = error.name === "NotAllowedError" ? "Microphone access was not allowed."
                 : error instanceof DOMException ? "The microphone could not start." : error.message;
-        } finally { idle(); mic.disabled = false; }
+        } finally { if (listening === capture) listening = null; idle(); mic.disabled = false; }
+    }
+    document.addEventListener("alfred:wake", () => { wakeHeld = true; listening?.abort(); });
+    document.addEventListener("alfred:voice-question", event => askByVoice(event.detail?.text || ""));
+    try { voiceWaiting = sessionStorage.getItem("alfred.voiceQuestion"); sessionStorage.removeItem("alfred.voiceQuestion"); } catch {}
+    async function askByVoice(text) {
+        wakeHeld = false;
+        if (!text) return;
+        if (STOP_WORDS.test(text)) { voiceTurn = false; AlfredVoice.stopSpeaking(); feedback.textContent = "Stopped. Nothing was asked."; return; }
+        if (controlsLoading) { voiceWaiting = text; return; }  // asked again once this page has loaded its history rules
+        if (pending) { feedback.textContent = "ALFRED is still answering the last question. Ask again when it finishes."; return; }
+        speech = await AlfredVoice.status();
+        voiceTurn = true; query.value = text; form.requestSubmit();
     }
     async function readBriefing() {
         let text;
@@ -793,7 +814,7 @@ document.addEventListener("DOMContentLoaded", () => {
         }
         const ticket = generation, button = event.target.querySelector('button[type="submit"]');
         pending = true; button.disabled = true; newConversation.disabled = true; query.readOnly = true; retry.hidden = true;
-        speakNext = handsFree.checked;  // hands-free reads this answer aloud, then listens again
+        speakNext = handsOn();  // hands-free reads this answer aloud, then listens again
         updateHistoryControls();
         answers.setAttribute("aria-busy", "true");
         setLocalStatus("Local model processing", "processing");
@@ -934,7 +955,7 @@ document.addEventListener("DOMContentLoaded", () => {
         finally { button.disabled = false; }
     });
     refreshControls().catch(error => { if (active) feedback.textContent = error.message; })
-        .finally(() => { controlsLoading = false; updateHistoryControls(); });
+        .finally(() => { controlsLoading = false; updateHistoryControls(); if (voiceWaiting) { askByVoice(voiceWaiting); voiceWaiting = null; } });
     window.addEventListener("pagehide", () => {
         forgetPrivatePage();
         document.getElementById("intelligenceMemorySensitivity").value = "sensitive";

@@ -43,6 +43,18 @@ FALLBACK = (0.0, 0.2, 0.4, 0.6)
 HINT = "Add a savings goal of 1 lakh by March 2027. Update Emergency fund saved to 25000."
 _lock = threading.Lock()
 _whisper = {}
+# L3-WAKE "Hey ALFRED" (sherpa-onnx keyword spotting, Apache-2.0; owner decision 7, 2026-11-27). The keyword is the
+# GigaSpeech model's own BPE pieces for "HEY ALFRED", so nothing is trained. A bare "ALFRED" is not a keyword: on
+# 2026-12-18 it fired about three times a minute on ordinary synthetic speech ("Alfie", "All first", "Add two cups").
+# The spotter only opens the microphone to a question; the question's own transcript must still start with the phrase
+# (static/js/wake_word.js), so a wrong wake asks nothing.
+WAKE_FOLDER = "wake-word"
+WAKE_FILES = ("tokens.txt", "encoder-epoch-12-avg-2-chunk-16-left-64.int8.onnx",
+              "decoder-epoch-12-avg-2-chunk-16-left-64.int8.onnx", "joiner-epoch-12-avg-2-chunk-16-left-64.int8.onnx")
+WAKE_KEYWORDS = "\u2581HE Y \u2581A L F RE D @HEY_ALFRED\n"
+WAKE_MAX_SECONDS = 4
+_wake_lock = threading.Lock()
+_spotter = []
 
 
 class SpeechError(ValueError):
@@ -86,9 +98,16 @@ def _whisper_folder(language: str) -> str:
     return "whisper-base"
 
 
+def wake_ready() -> bool:
+    folder = _root() / WAKE_FOLDER
+    return all((folder / name).is_file() for name in WAKE_FILES) and importlib.util.find_spec("sherpa_onnx") is not None
+
+
 def status() -> dict:
+    listen = (_root() / "whisper-base" / "model.safetensors").is_file()
     return {
-        "listen": (_root() / "whisper-base" / "model.safetensors").is_file(),
+        "listen": listen,
+        "wake": listen and wake_ready(),
         "speak": _voice_ready("en"),
         "voices": [code for code in VOICES if code != "en" and _voice_ready(code)],  # APP2-014
         "better_listening": (_root() / "whisper-large-v3-turbo" / "model.safetensors").is_file(),
@@ -142,6 +161,55 @@ def transcribe(data: bytes, language: str = "en") -> str:
                 tokens = model.generate(features, language=language, task="transcribe", do_sample=False, temperature=FALLBACK,
                                         compression_ratio_threshold=1.8, logprob_threshold=-1.0)
     return _own_script(_not_the_hint(processor.batch_decode(tokens, skip_special_tokens=True)[0].strip()), language)
+
+
+def _load_spotter():
+    if not _spotter:
+        import sherpa_onnx
+
+        folder = _root() / WAKE_FOLDER
+        keywords = folder / "alfred_keywords.txt"
+        if not keywords.is_file() or keywords.read_text(encoding="utf-8") != WAKE_KEYWORDS:
+            keywords.write_text(WAKE_KEYWORDS, encoding="utf-8")
+        tokens, encoder, decoder, joiner = (str(folder / name) for name in WAKE_FILES)
+        # Measured 2026-12-18 on synthetic voices: 8 search paths and a 5.0 boost hear far more than the defaults (4, 1.0).
+        _spotter.append(sherpa_onnx.KeywordSpotter(tokens=tokens, encoder=encoder, decoder=decoder, joiner=joiner,
+                                                   keywords_file=str(keywords), num_threads=1, max_active_paths=8,
+                                                   keywords_score=5.0, keywords_threshold=0.02))
+    return _spotter[0]
+
+
+def heard_wake(data: bytes) -> bool:
+    """Whether a short clip holds "Hey ALFRED". Runs on this PC's processor; the clip is only held in memory."""
+    audio = read_wav(data)
+    if len(audio) > RATE * WAKE_MAX_SECONDS:
+        raise SpeechError(f"Wake checks take at most {WAKE_MAX_SECONDS} seconds of sound.")
+    if not wake_ready():
+        raise SpeechUnavailable("The offline wake-word model is not installed.")
+    with _wake_lock:
+        spotter = _load_spotter()
+        stream = spotter.create_stream()
+        stream.accept_waveform(RATE, np.concatenate([audio, np.zeros(RATE // 2, np.float32)]))  # quiet lets the last word end
+        while spotter.is_ready(stream):
+            spotter.decode_stream(stream)
+            if spotter.get_result(stream):
+                return True
+    return False
+
+
+def wake_paused() -> bool:
+    """True while a full-screen game, video or presentation has the screen (Windows' own "do not disturb" state)."""
+    if sys.platform != "win32":
+        return False
+    import ctypes
+
+    state = ctypes.c_int(0)
+    try:
+        if ctypes.windll.shell32.SHQueryUserNotificationState(ctypes.byref(state)) != 0:
+            return False
+    except (AttributeError, OSError):
+        return False
+    return state.value in (2, 3, 4)  # QUNS_BUSY, QUNS_RUNNING_D3D_FULL_SCREEN, QUNS_PRESENTATION_MODE
 
 
 def _own_script(text: str, language: str) -> str:

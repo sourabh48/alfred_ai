@@ -74,6 +74,8 @@ rapidocr-onnxruntime==1.4.4
 onnxruntime==1.24.4
 # AI-18 offline voice. GPL-3.0: run only as a separate program (python -m piper), never imported.
 piper-tts==1.8.0
+# L3-WAKE "Hey ALFRED" keyword spotting on the processor (Apache-2.0; owner approved 2026-12-22). Pulls sherpa-onnx-core 2.0.4.
+sherpa-onnx==2.0.4
 pathvalidate==3.3.1
 
 ###########################################

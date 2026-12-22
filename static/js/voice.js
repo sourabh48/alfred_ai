@@ -123,8 +123,9 @@ window.AlfredVoice = (() => {
     }
 
     return {
-        status, speak, stopSpeaking, listen,
+        status, speak, stopSpeaking, listen, wav16k,
         get listening() { return Boolean(recording); },
+        get speaking() { return Boolean(player); },
         stop() { if (recording) recording.finish("stopped"); },
     };
 })();
