@@ -112,7 +112,7 @@ def _travel(provider_class):
                       organisation="Google" if provider.name.startswith("google") else provider.name, provider=provider.name)
         items = []
         for place in result.payload.get("places", []):
-            items.append(Source(title=place["name"], url=place["source_url"], excerpt=f"{place['name']}, {place['address']} ({place['category']})", **common))
+            items.append(Source(title=place["name"], url=place["source_url"], excerpt=f"{place['name']}, {place['address']} ({place['category']}; opening hours not checked)", **common))
         for route in result.payload.get("routes", []):
             items.append(Source(title=f"Route via {route['via'] or 'the main road'}", url=provider.source_url,
                                 excerpt=f"{route['distance_km']} km, about {route['duration_hours']} hours ({route['profile']}).", **common))

@@ -185,6 +185,7 @@ class SourceRegistryTests(TestCase):
             found = providers.run("google_places_nearby", {"latitude": 12.97, "longitude": 77.75, "categories": ["fuel"]})
         self.assertEqual([s.title for s in found], ["Synthetic Fuel A", "Synthetic Fuel B"])
         self.assertEqual({s.organisation for s in found}, {"Google"})
+        self.assertTrue(all("opening hours not checked" in s.excerpt for s in found))  # paid hours fields not requested (owner undecided)
         self.assertNotIn("query", query.call_args.args[1])
         self.assertEqual(assess(Claim("Two fuel stops", supporting=found)).independent_sources, 1)
 
