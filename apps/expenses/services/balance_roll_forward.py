@@ -41,3 +41,16 @@ def balance_roll_forward(account):
         "estimated_balance": anchor_balance + credits - debits,  # virtual figure, never stored
         "same_day_not_counted": same_day,
     }
+
+
+def balance_check(account):
+    """Why a saved balance may come from an import fixed in the 2026-12-22 audit, or "". Nothing is written: the owner decides."""
+    if account.current_balance is None:
+        return ""
+    rows = Expense.objects.filter(user_id=account.user_id, bank_account=account, closing_balance=account.current_balance)
+    if account.account_type == "credit":
+        if account.current_balance == 0 and rows.filter(statement_upload__source="credit_card_statement").exists():
+            return "An older card import may have saved this 0. If you owe money on this card, enter the amount from your latest statement."
+    elif rows.filter(statement_upload__source="loan_statement").exists():
+        return "This looks like the amount owed on a loan statement, not money in this account. Enter the real balance, or leave it empty."
+    return ""
