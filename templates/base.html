@@ -14,7 +14,7 @@
     <link rel="stylesheet" href="/static/css/style.css?v=2.9.8">
     <link rel="stylesheet" href="/static/css/workspace.css?v=33">
     <link rel="stylesheet" href="/static/css/shell.css?v=10">
-    <link rel="stylesheet" href="/static/css/alfred2.css?v=32">
+    <link rel="stylesheet" href="/static/css/alfred2.css?v=33">
     {% block extra_css %}{% endblock %}
     <meta name="color-scheme" content="light dark">
     <script>
@@ -87,7 +87,7 @@
 {{ ui_config|json_script:"alfred-ui-config" }}
 <script src="/static/js/app.js?v=3.4.0"></script>
 <script src="/static/js/icons.js?v=1"></script>
-<script src="/static/js/workspace.js?v=19"></script>
+<script src="/static/js/workspace.js?v=20"></script>
 <script src="/static/js/glossary.js?v=1"></script>
 {% if request.user.is_authenticated %}
 <aside id="notifyDrawer" class="notify-drawer" role="dialog" aria-modal="false" aria-labelledby="notifyTitle" tabindex="-1" hidden>
@@ -108,11 +108,11 @@
         <div class="shell-palette-hint">↑ ↓ to move · Enter to open · Esc to close · Ctrl K or / to open</div>
     </div>
 </div>
-<script src="/static/js/alfred_core.js?v=1"></script>
+<script src="/static/js/alfred_core.js?v=2"></script>
 <script src="/static/js/voice.js?v=5"></script>
-<script src="/static/js/wake_word.js?v=1"></script>
+<script src="/static/js/wake_word.js?v=2"></script>
 {% endif %}
-<script src="/static/js/shell.js?v=2"></script>
+<script src="/static/js/shell.js?v=3"></script>
 {% block extra_js %}{% endblock %}
 
 </body>

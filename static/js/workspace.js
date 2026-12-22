@@ -2,11 +2,11 @@
 // The palette lives in workspace.css (--series-1..8 per theme) so charts and legend dots share one source.
 // Charts whose values are rupees: their tooltips and axes carry ₹ in Indian digit grouping.
 const MONEY_CHARTS = new Set(["dashboardMonthlyChart", "dashboardCategoryChart", "expenseTrend", "budgetForecastChart", "loanTrendChart",
-    "allocationChart", "growthChart", "gainsChart", "familyNetChart", "taxComparisonChart", "bikeServiceCostChart", "bikeServiceMixChart", "salaryChart"]);
+    "allocationChart", "growthChart", "gainsChart", "homeMoneyChart", "familyNetChart", "taxComparisonChart", "bikeServiceCostChart", "bikeServiceMixChart", "salaryChart"]);
 const chartTheme = {series: [], other: "", surface: "", gain: "", loss: "", ink: "", dark: false};
 // Colour follows the thing, not its position or rank, on every chart. The slots carry no red or green: those two mean
 // gain and loss only. A category past the eighth takes a lighter step of a slot, and its name is always written beside it.
-const SERIES_SLOT = {Expenses: 0, Spending: 0, Loans: 1, "Loan payments": 1, "Detected loan repayments": 1, Income: 2, "Income left before investments": 2, Investments: 3, "Card payments": 5, Other: -1};
+const SERIES_SLOT = {Expenses: 0, Spending: 0, Loans: 1, "Loan payments": 1, "Detected loan repayments": 1, Income: 2, "Income left before investments": 2, Investments: 3, "Card payments": 5, "Money out": 6, Other: -1};
 const SLICE_SLOT = {};
 ["Rent", "Loan / EMI", "Groceries", "Investment", "Food", "Credit Card Payment", "Travel", "Shopping", "Bills", "Fuel", "Utilities",
     "Subscription", "Entertainment", "Transfer", "Health", "Income / Refund"].forEach((name, i) => { SLICE_SLOT[name] = i; });

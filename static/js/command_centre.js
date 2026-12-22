@@ -40,6 +40,43 @@
         location.href = "/ai/insights/" + (question ? "#ask=" + encodeURIComponent(question.slice(0, 1024)) : "");
     });
 
+    // A suggested question only fills the box in; the arrow opens it in Ask ALFRED.
+    document.querySelectorAll("[data-home-question]").forEach(button => button.addEventListener("click", () => {
+        $("homeAskInput").value = button.textContent.trim(); $("homeAskInput").focus();
+    }));
+
+    // Money panel: the server's figures as a chart and small trend lines; nothing is worked out here.
+    const json = id => JSON.parse($(id)?.textContent || "null");
+    document.querySelectorAll("[data-home-trend]").forEach(place => {
+        const trend = json("homeTrendData")[Number(place.dataset.homeTrend)];
+        place.innerHTML = Alfred.trendRow(trend, trend.name);
+    });
+    const money = json("homeMoneyData");
+    if (money && $("homeMoneyChart")) document.addEventListener("DOMContentLoaded", () => {  // after workspace.js has set the chart look
+        Alfred.renderChart(null, $("homeMoneyChart"), {type: "line", data: {labels: money.labels, datasets: [
+            {label: "Income", data: money.income, fill: true}, {label: "Money out", data: money.outflow, fill: true}]},
+            options: {responsive: true, maintainAspectRatio: false}});
+    });
+
+    // What ALFRED noticed: one note at a time, chosen with the dots; without this script every note is listed.
+    const notes = [...document.querySelectorAll("#homeNoticedList > li")], pager = $("homeNoticedPager");
+    if (pager && notes.length > 1) {
+        const pick = chosen => {
+            notes.forEach((note, index) => { note.hidden = index !== chosen; });
+            [...pager.children].forEach((dot, index) => dot.setAttribute("aria-pressed", String(index === chosen)));
+            $("homeNoticedCount").textContent = `${chosen + 1} of ${notes.length}`;
+        };
+        pager.append(...notes.map((note, index) => {
+            const dot = document.createElement("button");
+            dot.type = "button"; dot.className = "home-dot"; dot.dataset.noIcon = "";
+            dot.setAttribute("aria-label", `Note ${index + 1}: ${note.querySelector("strong").textContent}`);
+            dot.addEventListener("click", () => pick(index));
+            return dot;
+        }));
+        $("homeNoticedList").setAttribute("aria-live", "polite");
+        pager.hidden = false; pick(0);
+    }
+
     // Hero weather: only the city name leaves this PC (the person's own Google key); hidden when it cannot be read.
     const weather = $("homeWeather");
     if (weather) {
@@ -171,15 +208,48 @@
             render(); announce("Default layout restored.");
         });
     }
-    // HUD (owner brief 2026-12-18). PC meters every 5 s and the activity log every minute, only while Home is visible;
-    // a figure that cannot be read stays a dash.
+    // HUD (owner briefs 2026-12-18 and 2026-12-22). PC meters every 5 s; activity, AI speed and job health every minute;
+    // recent conversations once. Only while Home is visible, one request at a time. What cannot be read says Unknown.
     const meters = $("hudMeters");
     if (meters) {
-        const put = (key, text, percent) => {
-            const row = meters.querySelector(`[data-meter="${key}"]`);
-            row.querySelector(".hud-meter-value").textContent = text;
-            row.querySelector(".hud-bar i").style.transform = `scaleX(${percent == null ? 0 : Math.min(percent, 100) / 100})`;
-            row.dataset.level = percent == null ? "" : percent >= 90 ? "high" : percent >= 75 ? "mid" : "low";
+        const UNKNOWN = "Unknown";
+        const put = (key, text, percent = null, level = null) => {
+            const row = meters.querySelector(`[data-meter="${key}"]`), bar = row.querySelector(".hud-bar i");
+            row.querySelector(".hud-meter-value").textContent = text ?? UNKNOWN;
+            if (bar) { bar.parentElement.hidden = percent == null; bar.style.transform = `scaleX(${Math.min(percent ?? 0, 100) / 100})`; }
+            row.dataset.level = level ?? (percent == null ? "" : percent >= 90 ? "high" : percent >= 75 ? "mid" : "low");
+        };
+        const showPC = pc => {
+            put("cpu", pc.cpu == null ? null : `${pc.cpu}%`, pc.cpu);
+            put("memory", pc.memory == null ? null : `${pc.memory}% of ${pc.memory_total_gb} GB`, pc.memory);
+            put("gpu", pc.gpu == null ? null : `${pc.gpu}%`, pc.gpu);
+            put("vram", pc.vram_used_gb == null ? null : pc.vram_total_gb ? `${pc.vram_used_gb} of ${pc.vram_total_gb} GB` : `${pc.vram_used_gb} GB used`,
+                pc.vram_used_gb != null && pc.vram_total_gb ? 100 * pc.vram_used_gb / pc.vram_total_gb : null);
+            put("disk", pc.disk == null ? null : `${pc.disk}% used, ${pc.disk_free_gb} GB free`, pc.disk);
+            put("engine", pc.engine ? "Online" : "Not answering", null, pc.engine ? "low" : "high");
+            put("model", !pc.engine ? null : pc.loaded.length ? `${pc.loaded.join(", ")}${pc.gpu_gb ? ` (${pc.gpu_gb} GB)` : ""}` : "None right now");
+            $("hudDiagnose").hidden = pc.engine;
+            const line = pc.engine ? `Main model: ${pc.model}, ${pc.loaded.includes(pc.model) ? "in memory" : "not in memory now; it loads when you ask"}`
+                : `Main model: ${pc.model}, unavailable while the engine is down`;
+            if ($("homeEngine").textContent !== line) $("homeEngine").textContent = line;
+            document.dispatchEvent(new CustomEvent("alfred:engine", {detail: {online: pc.engine}}));
+        };
+        const showAI = ai => {
+            put("first", ai.first_answer_s == null ? "Not measured yet" : `${ai.first_answer_s} s`);
+            put("speed", ai.words_speed == null ? "Not measured yet" : `${ai.words_speed} tokens a second`);
+            put("jobs", ai.jobs_never === ai.jobs ? "None has run yet" : `${ai.jobs_ok} of ${ai.jobs}${ai.jobs_missed ? `, ${ai.jobs_missed} missed` : ""}`, null, ai.jobs_missed ? "mid" : "");
+        };
+        const chats = $("homeChats");
+        const showChats = rows => {
+            const say = text => Object.assign(document.createElement("li"), {className: "hud-empty", textContent: text});
+            chats.replaceChildren(...(!rows ? [say("Chat history is off or could not be read.")] : rows.length ? rows.map(row => {
+                const item = document.createElement("li"), link = document.createElement("a"), time = document.createElement("time");
+                link.href = `/ai/insights/#chat=${encodeURIComponent(row.id)}`; link.textContent = row.title;
+                time.dateTime = row.at; time.textContent = when(row.at);
+                item.append(link, time);
+                return item;
+            }) : [say("No saved conversations yet.")]));
+            chats.setAttribute("aria-busy", "false");
         };
         const when = iso => {
             const at = new Date(iso), today = new Date().toDateString() === at.toDateString();
@@ -196,24 +266,28 @@
             }) : [Object.assign(document.createElement("li"), {className: "hud-empty", textContent: "Nothing has happened yet."})]));
             log.setAttribute("aria-busy", "false");
         };
-        let activityAt = 0;
+        let activityAt = 0, chatsDone = false, busy = false;
         const poll = async () => {
-            if (document.hidden) return;
-            const withActivity = Date.now() - activityAt > 60000;
+            if (document.hidden || busy) return;
+            busy = true;
+            const parts = new URLSearchParams();
+            if (Date.now() - activityAt > 60000) parts.set("activity", "1");
+            if (!chatsDone) parts.set("chats", "1");
             try {
-                const data = await Alfred.fetchJSON("/api/home/hud/" + (withActivity ? "?activity=1" : ""));
-                const pc = data.pc;
-                put("cpu", pc.cpu == null ? "—" : `${pc.cpu}%`, pc.cpu);
-                put("memory", pc.memory == null ? "—" : `${pc.memory}% of ${pc.memory_total_gb} GB`, pc.memory);
-                put("gpu", pc.gpu_gb == null ? "—" : pc.gpu_gb ? `${pc.gpu_gb} GB` : "No model loaded", null);
-                put("disk", pc.disk == null ? "—" : `${pc.disk}% used, ${pc.disk_free_gb} GB free`, pc.disk);
-                put("engine", pc.engine ? "Online" : "Not answering", null);
-                meters.querySelector('[data-meter="engine"]').dataset.level = pc.engine ? "low" : "high";
-                if (data.activity) { activityAt = Date.now(); showActivity(data.activity); }
-            } catch (error) {
-                $("hudMetersNote").textContent = "This PC's figures could not be read just now.";
-                if (log.getAttribute("aria-busy") === "true") showActivity([]);
-            }
+                const data = await Alfred.fetchJSON(`/api/home/hud/${parts.size ? `?${parts}` : ""}`);
+                showPC(data.pc);
+                $("hudMetersNote").textContent = "Read from this PC every few seconds while Home is open.";
+                if (data.activity) { activityAt = Date.now(); showActivity(data.activity); showAI(data.ai); }
+                if ("chats" in data) { chatsDone = true; showChats(data.chats); }
+            } catch (error) {  // old readings are not left standing as if they were current
+                meters.querySelectorAll("[data-meter]").forEach(row => put(row.dataset.meter, null));
+                $("hudMetersNote").textContent = "This PC's figures could not be read just now. ALFRED tries again every few seconds.";
+                $("homeEngine").textContent = "The local AI engine's state is unknown.";
+                if (log.getAttribute("aria-busy") === "true") {
+                    log.replaceChildren(Object.assign(document.createElement("li"), {className: "hud-empty", textContent: "Activity could not be read just now."}));
+                    showChats(null);
+                }
+            } finally { busy = false; }
         };
         poll(); setInterval(poll, 5000);
         document.addEventListener("visibilitychange", () => { if (!document.hidden) poll(); });

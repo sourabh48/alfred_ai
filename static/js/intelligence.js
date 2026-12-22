@@ -243,6 +243,11 @@ document.addEventListener("DOMContentLoaded", () => {
         });
         filterHistory();
         updateHistoryControls();
+        if (requestedChat && historyEnabled()) {  // a recent conversation chosen on Home; opened once, after this load ends
+            const row = [...historyList.children].find(item => item.dataset.conversationId === requestedChat);
+            requestedChat = "";
+            if (row) setTimeout(() => row.querySelector("button").click()); else historyFeedback.textContent = "That conversation is no longer saved.";
+        }
     }
     function filterHistory() {
         const term = historySearch.value.trim().toLocaleLowerCase();
@@ -461,6 +466,8 @@ document.addEventListener("DOMContentLoaded", () => {
     const documentKind = new URLSearchParams(location.search).get("record_type"), documentId = new URLSearchParams(location.search).get("document_id");
     const requestedDocumentKey = /^(expense|loan|investment)$/.test(documentKind || "") && /^[1-9]\d*$/.test(documentId || "") && Number.isSafeInteger(Number(documentId)) ? `${documentKind}:${documentId}` : "";
     if (["finance","travel","career","bank_statements","financial_records","financial_document","documents","research"].includes(requestedScope)) scope.value = requestedScope;
+    let requestedChat = new URLSearchParams(location.hash.slice(1)).get("chat") || "";
+    if (requestedChat) history.replaceState(null, "", location.pathname + location.search);
     const requestedAsk = new URLSearchParams(location.hash.slice(1)).get("ask");  // APP2-012: a money alert's question, filled in, not sent
     if (requestedAsk) { query.value = requestedAsk.slice(0, 1024); history.replaceState(null, "", location.pathname + location.search); query.focus(); }
     query.addEventListener("keydown", event => {
@@ -766,6 +773,7 @@ document.addEventListener("DOMContentLoaded", () => {
                         if (new TextEncoder().encode(preview).length > 8192) throw new Error('Local preview exceeded its limit.');
                         text.textContent = preview;
                     } else if (event.type === 'thinking') {
+                        if (speakNext) document.dispatchEvent(new CustomEvent("alfred:voice-state", {detail: {state: "thinking"}}));
                         label.textContent = 'Thinking through this step by step on your PC. Hard questions can take a few minutes.';
                     } else if (event.type === 'buffering') {
                         preview = ''; text.textContent = ''; label.textContent = 'Validating full local output. Figures and sources are buffered.';
@@ -815,7 +823,7 @@ document.addEventListener("DOMContentLoaded", () => {
         const ticket = generation, button = event.target.querySelector('button[type="submit"]');
         pending = true; button.disabled = true; newConversation.disabled = true; query.readOnly = true; retry.hidden = true;
         speakNext = handsOn();  // hands-free reads this answer aloud, then listens again
-        if (speakNext) document.dispatchEvent(new CustomEvent("alfred:voice-state", {detail: {state: "thinking"}}));  // the ALFRED core
+        if (speakNext) document.dispatchEvent(new CustomEvent("alfred:voice-state", {detail: {state: scope.value === "general" ? "thinking" : "retrieving"}}));  // the ALFRED core
         updateHistoryControls();
         answers.setAttribute("aria-busy", "true");
         setLocalStatus("Local model processing", "processing");

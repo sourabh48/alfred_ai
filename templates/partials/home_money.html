@@ -1,0 +1,53 @@
+{# Home's money panel: every figure is the finance service's own (alfred_ai/services/home_money.py); nothing is worked out here. #}
+<section class="hud-panel home-money" id="homeMoney" aria-labelledby="homeMoneyTitle">
+    <header class="cc-card-head">
+        <h2 class="hud-title mb-0" id="homeMoneyTitle"><i class="fa-solid fa-indian-rupee-sign" aria-hidden="true"></i>Your money</h2>
+        <a class="cc-more" href="/dashboard/">Money overview</a>
+    </header>
+    {% if money.error %}
+    <p class="cc-empty" id="homeMoneyError"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i>Your money figures could not be read just now, so none are shown. Your records are unchanged. <a href="/settings/diagnostics/">Open app health</a></p>
+    {% else %}
+    <p class="hud-note mt-0" id="homeMoneyFreshness">{% if money.changed %}Newest record saved {{ money.changed|date:"j M Y, H:i" }}.{% else %}No money records yet.{% endif %} Read from your records on this PC.{% if money.old %} <strong>Your newest transactions are from {{ money.month }}</strong>, so monthly figures may be old. <a href="/expenses/">Add a statement</a>{% endif %}</p>
+    <ul class="home-figures">
+        {% for item in money.figures %}
+        <li>
+            <a href="{{ item.url }}">{{ item.label }}</a>
+            {% if item.amount is not None %}<strong data-inr="{{ item.amount }}">₹{{ item.amount }}</strong>
+            {% elif item.text %}<strong>{{ item.text }}</strong>
+            {% else %}<strong class="is-missing">Not known</strong><small>{{ item.missing }}</small>{% endif %}
+            {% if item.period %}<small>{{ item.period }}</small><small>{{ item.basis }}</small>{% endif %}
+            {% if item.trend %}<div data-home-trend="{{ forloop.counter0 }}"></div>{% endif %}
+        </li>
+        {% endfor %}
+    </ul>
+    <div class="home-money-parts">
+        <section aria-labelledby="homeSheetTitle">
+            <h3 class="home-sub" id="homeSheetTitle">What makes up your net worth</h3>
+            {% if not money.adds_up %}
+            <p class="cc-empty" id="homeSheetMismatch"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i>These figures do not add up, so no total is shown. <a href="/dashboard/">Check them on Money overview</a></p>
+            {% elif money.has_sheet %}
+            <dl class="home-sheet" id="homeSheet">
+                {% for row in money.assets %}<div><dt>{{ row.label }}</dt><dd data-inr="{{ row.amount }}">₹{{ row.amount }}</dd></div>{% endfor %}
+                <div class="is-total"><dt>What you own</dt><dd data-inr="{{ money.total_assets }}">₹{{ money.total_assets }}</dd></div>
+                {% for row in money.liabilities %}<div><dt>{{ row.label }}</dt><dd data-inr="{{ row.amount }}">₹{{ row.amount }}</dd></div>{% endfor %}
+                <div class="is-total"><dt>What you owe</dt><dd data-inr="{{ money.total_liabilities }}">₹{{ money.total_liabilities }}</dd></div>
+                {% if net_worth is not None %}<div class="is-total is-net"><dt>Net worth (own minus owe)</dt><dd data-inr="{{ money.net_worth }}">₹{{ money.net_worth }}</dd></div>
+                {% else %}<div class="is-total"><dt>Net worth</dt><dd class="is-missing">Needs both sides</dd></div>{% endif %}
+            </dl>
+            {% else %}
+            <p class="cc-empty">Add an account, investment, loan or card to see this.</p>
+            {% endif %}
+        </section>
+        <section aria-labelledby="homeChartTitle">
+            <h3 class="home-sub" id="homeChartTitle">Income and money out, complete months</h3>
+            {% if money.chart %}
+            <div class="chart-box home-chart"><canvas id="homeMoneyChart" aria-label="Income and money out for each complete month" role="img"></canvas></div>
+            {% else %}
+            <p class="cc-empty" id="homeChartEmpty"><i class="fa-solid fa-chart-line" aria-hidden="true"></i>The chart appears after two complete months of transactions.</p>
+            {% endif %}
+        </section>
+    </div>
+    {{ money.chart|json_script:"homeMoneyData" }}
+    {{ money.trends|json_script:"homeTrendData" }}
+    {% endif %}
+</section>

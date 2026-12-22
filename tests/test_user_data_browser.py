@@ -8887,13 +8887,13 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         from django.core.cache import cache
         cache.set('native:daily:nightly-training:success', clock.time() - 60, 3600)
         self.addCleanup(cache.delete, 'native:daily:nightly-training:success')
-        with patch('alfred_ai.services.hud._engine', return_value=(True, 3.2)):
+        with patch('alfred_ai.services.hud._engine', return_value=(True, 3.2, ['synthetic:4b'])), patch('alfred_ai.services.gpu_meter.read', return_value={'use': 41, 'used_gb': 4.0, 'total_gb': 12.0}):
             self.login()
             self.wait.until(lambda _: self.browser.find_element(self.By.ID, 'hudActivityList').get_attribute('aria-busy') == 'false')
             meters = self.browser.execute_script("return Object.fromEntries([...document.querySelectorAll('#hudMeters [data-meter]')].map(r=>[r.dataset.meter, r.querySelector('.hud-meter-value').textContent]))")
-            self.assertEqual((meters['engine'], meters['gpu']), ('Online', '3.2 GB'))
-            for key in ('cpu', 'memory', 'disk'):  # a reading from Windows, or a dash where it cannot be read; never a made-up 0
-                self.assertRegex(meters[key], r'^(—|\d{1,3}%.*)$', key)
+            self.assertEqual((meters['engine'], meters['model'], meters['gpu'], meters['vram']), ('Online', 'synthetic:4b (3.2 GB)', '41%', '4 of 12 GB'))
+            for key in ('cpu', 'memory', 'disk'):  # a reading from Windows, or Unknown where it cannot be read; never a made-up 0
+                self.assertRegex(meters[key], r'^(Unknown|\d{1,3}%.*)$', key)
             self.assertIn('Nightly training finished', self.text('hudActivityList'))
             self.wait.until(lambda _: 'No reviews waiting' in self.text('taskBotsList'))
             core = self.browser.find_element(self.By.ID, 'homeCore')
@@ -8936,6 +8936,74 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.assertEqual(self.browser.execute_script("return coreSeen.at(-1)[0]"), 'idle')
         self.assertFalse(self.browser.find_element(self.By.CSS_SELECTOR, '.alfred-core-float').is_displayed())
 
+    def test_home_brief_engine_down_reviews_notes_chart_chats_and_favourites(self):
+        """Home brief (owner 2026-12-22): a dead engine is never shown as ready, a waiting review shows on the core, a failed
+        reading says Unknown, suggestions only fill the box, notes page with their reasons, the money chart reads in rupees,
+        a recent conversation reopens, and pages can be pinned from the sidebar by keyboard. Fits a narrow window."""
+        from selenium.webdriver.common.keys import Keys
+        core = lambda: (self.browser.find_element(self.By.ID, 'homeCore').get_attribute('data-state'), self.text('homeCoreState'))
+        review = dict(proposal_id='a' * 32, bot='bills_due', label='Bills and EMIs due', for_date='2026-12-22', fingerprint='x', items=[dict(id='1', title='Synthetic bill', detail='Due soon', action=None)])
+        chat = [dict(id='b' * 32, title='Synthetic saved chat', at='2026-12-20T10:00:00+00:00')]
+        with patch('alfred_ai.services.hud._engine', return_value=(False, None, [])), patch('alfred_ai.services.hud.recent_chats', return_value=chat):
+            self.login()
+            self.wait.until(lambda _: core() == ('down', 'The local AI engine is not answering'))
+            self.assertTrue(self.browser.find_element(self.By.ID, 'hudDiagnose').is_displayed())
+            self.assertIn('unavailable while the engine is down', self.text('homeEngine'))
+            self.assertEqual(self.browser.find_element(self.By.CSS_SELECTOR, '#homeChats a').get_attribute('href').split('/ai/')[1], 'insights/#chat=' + 'b' * 32)
+        with patch('alfred_ai.services.hud._engine', return_value=(True, 0.0, [])), patch('apps.ml_engine.services.task_bots.pending', return_value=[review]):
+            self.browser.refresh()
+            self.wait.until(lambda _: core() == ('confirm', '1 review waiting for your OK'))
+            question = self.browser.find_element(self.By.CSS_SELECTOR, '[data-home-question]')
+            words = question.text
+            question.click()
+            self.assertEqual(self.browser.find_element(self.By.ID, 'homeAskInput').get_attribute('value'), words)
+            self.assertNotIn('/ai/', self.browser.current_url)
+            axis = self.browser.execute_script("const c=Chart.getChart('homeMoneyChart');return c&&[c.scales.y.ticks.map(t=>t.label).join(' '), c.data.datasets.map(d=>d.label)]")
+            if axis:
+                self.assertIn('₹', axis[0]); self.assertEqual(axis[1], ['Income', 'Money out'])
+            else:
+                self.assertTrue(self.browser.find_element(self.By.ID, 'homeChartEmpty').is_displayed())
+            notes = "return [...document.querySelectorAll('#homeNoticedList > li')].map(n=>!n.hidden)"
+            shown = self.browser.execute_script(notes)
+            self.assertGreater(len(shown), 1); self.assertEqual(shown, [True] + [False] * (len(shown) - 1))
+            dot = self.browser.find_elements(self.By.CSS_SELECTOR, '#homeNoticedPager button')[1]
+            self.browser.execute_script("arguments[0].scrollIntoView({block:'center',behavior:'instant'})", dot)
+            dot.send_keys(Keys.ENTER)
+            self.assertTrue(self.browser.execute_script(notes)[1]); self.assertEqual(dot.get_attribute('aria-pressed'), 'true')
+            self.assertIn('Why:', self.text('homeNoticedList'))
+            # Pin a page from the open sidebar by keyboard; it stays after a reload and unpins again.
+            self.browser.execute_script("localStorage.setItem('alfred.rail','open')")
+            self.browser.refresh()
+            star = lambda: self.browser.find_element(self.By.CSS_SELECTOR, '#sidebarMenu li:has(> a[href="/loans/"]) > .nav-star[data-href="/loans/"]')
+            star().send_keys(Keys.ENTER)
+            self.assertEqual(self.browser.switch_to.active_element.accessible_name, 'Favourite: Loans')
+            self.browser.refresh()
+            pinned = self.browser.find_elements(self.By.CSS_SELECTOR, '#navFavouritesList a')
+            self.assertEqual([link.get_attribute('href').split('/')[-2] for link in pinned], ['loans'])
+            self.browser.execute_script((Path(__file__).resolve().parents[1]/'artifacts/tools/package/axe.min.js').read_text(encoding='utf-8'))
+            for theme in ('light', 'dark'):
+                self.browser.execute_script("window.alfredSetTheme(arguments[0]==='dark')", theme)
+                self.wait.until(lambda _: self.browser.execute_script("return document.getAnimations().filter(a=>a.effect.getTiming().iterations!==Infinity).every(a=>['finished','idle'].includes(a.playState))"))
+                axe = self.browser.execute_async_script(
+                    "const done=arguments[0];axe.run({include:[['#homeHero'],['#homeNoticed'],['#homeAttention'],['#sidebarMenu']]},{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa']}}).then(r=>done(r.violations));")
+                self.assertEqual(axe, [], theme)
+                self.assertEqual(self.browser.execute_script(CONTRAST_AUDIT, ['homeHero', 'homeNoticed', 'homeAttention'])['failures'], [], theme)
+                self.capture(f'home-brief-{theme}')
+            self.browser.find_element(self.By.CSS_SELECTOR, '#navFavouritesList .nav-star').click()
+            self.assertFalse(self.browser.find_element(self.By.ID, 'navFavouritesSection').is_displayed())
+            self.browser.find_element(self.By.ID, 'navSearch').click()
+            self.assertTrue(self.browser.find_element(self.By.ID, 'shellPalette').is_displayed())
+            self.browser.switch_to.active_element.send_keys(Keys.ESCAPE)
+            self.browser.execute_script("localStorage.setItem('alfred.rail','closed')")
+        self.browser.execute_cdp_cmd('Emulation.setDeviceMetricsOverride', {'width': 420, 'height': 900, 'deviceScaleFactor': 1, 'mobile': False})
+        self.addCleanup(self.browser.execute_cdp_cmd, 'Emulation.clearDeviceMetricsOverride', {})
+        with patch('alfred_ai.services.hud.meters', side_effect=RuntimeError('synthetic')):
+            self.browser.get(self.live_server_url + '/')
+            self.wait.until(lambda _: 'could not be read just now' in self.text('hudMetersNote'))
+            self.assertEqual(set(self.browser.execute_script("return [...document.querySelectorAll('.hud-meter-value')].map(e=>e.textContent)")), {'Unknown'})
+            self.assertIn('Activity could not be read', self.text('hudActivityList'))
+            self.assertLessEqual(self.browser.execute_script('return document.documentElement.scrollWidth-innerWidth'), 0)
+
     def test_bell_drawer_customise_layout_and_module_breadcrumb_pass_axe(self):
         """ALFRED 2.0 global parts (owner brief 2026-12-17): the bell opens a drawer of what needs the owner and Escape
         returns focus to it; Customise shows, hides and reorders Command Centre cards, remembered on this PC, and resets;
@@ -8974,11 +9042,11 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         order = "return [...document.querySelectorAll('.cc-grid > [id]')].filter(e=>!e.hidden).map(e=>e.id).slice(0,3)"
         self.browser.refresh()
         self.wait.until(lambda _: self.browser.find_elements(self.By.ID, 'homeGreeting'))
-        self.assertEqual(self.browser.execute_script(order), ['homeFocus', 'homeReminders', 'homeAttention'])
+        self.assertEqual(self.browser.execute_script(order), ['homeFocus', 'homeAttention', 'homeReminders'])  # one place up, past What ALFRED noticed
         self.assertFalse(self.browser.find_element(self.By.ID, 'homeMail').is_displayed())
         self.browser.find_element(self.By.ID, 'homeCustomise').click()
         self.browser.find_element(self.By.ID, 'homeLayoutReset').click()
-        self.assertEqual(self.browser.execute_script(order), ['homeFocus', 'homeAttention', 'homeReminders'])
+        self.assertEqual(self.browser.execute_script(order), ['homeFocus', 'homeAttention', 'homeNoticed'])
         self.assertIsNone(self.browser.execute_script("return localStorage.getItem('alfred.cc.layout')"))
         # A module page: the breadcrumb names the group and the page.
         self.browser.get(self.live_server_url + '/loans/')
