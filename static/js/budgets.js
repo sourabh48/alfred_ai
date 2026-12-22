@@ -1,6 +1,9 @@
 let budgetForecastChart;
 
 document.addEventListener("DOMContentLoaded", () => {
+    const thisMonth = new URLSearchParams(Alfred.dateRangePreset("month"));
+    const monthLink = document.getElementById("budgetMonthTransactions");
+    if (monthLink) monthLink.href = `/expenses/?${thisMonth}#timelineFilterForm`;
     if (!document.getElementById("budgetRoot")) {
         return;
     }
@@ -105,6 +108,7 @@ function renderBudgetForecast(items, evidence) {
                     type: "line",
                     label: "Income left before investments",
                     data: items.map(item => item.predicted_savings || 0),
+                    borderDash: [7, 5],  // dashed: an estimate, not recorded
                     fill: true,
                     tension: 0.3,
                 },

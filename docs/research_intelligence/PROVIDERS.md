@@ -2,7 +2,7 @@
 
 | Source | Needs | Sends out | Paid | State |
 | --- | --- | --- | --- | --- |
-| General web search | a provider | question | — | **BLOCKED**: none chosen |
+| Web search (Tavily) | your free Tavily key | question | no: 1,000 a month, then it stops | Built 2026-12-23; not run live |
 | Wikipedia and Google News | nothing | question | no | Available; checked live 2026-12-22 |
 | Official pages | nothing | the page address | no | Available; checked live 2026-12-22 |
 | Bharatiya Nyaya Sanhita | on this PC | nothing | no | Available |
@@ -14,14 +14,17 @@
 Every call returns the same `Source` shape (title, address, category, times, excerpt, organisation, provider) or a
 stable error code. Google calls go through the travel cache, so travel budgets, caching and the request log apply.
 
-## Why there is no Google-grounded search
+## Web search: Tavily
 
-The Gemini API terms (effective 2026-03-23, "Grounding with Google Search") forbid collecting the returned links
-programmatically or using them to find pages to fetch, and limit storing the results. Searching and then opening the
-pages, which this engine does, is therefore not allowed, so it was not built.
+Chosen by the owner 2026-12-23. Create a free account at app.tavily.com and save the key in Settings (no card; leave
+pay-as-you-go off and it never charges). A research run uses one search. Without a key the step shows as blocked.
 
-To add search: choose a provider whose terms allow it (a self-hosted SearXNG, or a search API such as Brave) and
-replace the `web_search` adapter. Nothing else changes.
+Its terms grant use for "internal business purposes" and its use policy bars automated harvesting "except as expressly
+permitted". Neither mentions personal use. Keeping a few results in your own research history was judged ordinary use;
+that is a judgement, not something Tavily has confirmed.
+
+Not used: Google grounding (the Gemini terms forbid collecting its links or fetching those pages), Brave (standard terms
+forbid storing results), Google Custom Search (closed to new customers).
 
 ## Opening hours
 

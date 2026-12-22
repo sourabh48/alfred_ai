@@ -19,5 +19,4 @@ Every source in these cases is synthetic. They measure what ALFRED does with evi
 | Hospitals and emergency | Listed with hours, "phone ahead" gap | Pass | BLOCKED: not run; needs the Google key |
 | Old research | OUTDATED later; recalled only to its owner | Pass | — |
 
-Without a general web search, live answers lean on Wikipedia, news headlines and the fixed official pages. Questions
-outside those often end with few or no findings. That is the main gap.
+The live runs above were made before web search existed. They have not been repeated with a Tavily key.

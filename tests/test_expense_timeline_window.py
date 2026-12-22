@@ -246,3 +246,49 @@ class ExpenseTimelineWindowTests(TestCase):
         unwanted = self.client.get("/api/expenses/timeline/").json()["unwanted_expenses"]
         self.assertEqual((unwanted["overall_total"], unwanted["count"]), (5000.0, 2))
         self.assertNotIn("Synthetic Grocer", [item["merchant"] for item in unwanted["items"]])
+
+    def test_date_range_limits_rows_and_server_totals_and_refuses_bad_ranges(self):
+        march = self.client.get("/api/expenses/timeline/?date_from=2026-03-01&date_to=2026-03-31").json()["timeline_meta"]
+        self.assertEqual((march["date_from"], march["date_to"]), ("2026-03-01", "2026-03-31"))
+        self.assertEqual(march["filtered_expense_total"], 4000.0)  # the February dinner is outside the range
+        february = self.client.get("/api/expenses/timeline/?date_to=2026-02-28").json()["timeline_meta"]
+        self.assertEqual((february["total_matching_count"], february["filtered_expense_total"]), (1, 1000.0))
+        everything = self.client.get("/api/expenses/timeline/").json()["timeline_meta"]
+        self.assertEqual(everything["filtered_expense_total"], 5000.0)
+        for query, field in (("date_from=2026-13-01", "date_from"), ("date_from=2026-03-31&date_to=2026-03-01", "date_to")):
+            response = self.client.get(f"/api/expenses/timeline/?{query}")
+            self.assertEqual(response.status_code, 400, query)
+            self.assertIn(field, response.json())
+
+    def test_csv_export_keeps_only_the_chosen_dates_and_names_them(self):
+        response = self.client.get("/api/expenses/export/?date_from=2026-03-01&date_to=2026-03-31")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn('filename="alfred-expenses-2026-03-01-2026-03-31.csv"', response["Content-Disposition"])
+        rows = b"".join(response.streaming_content).decode().strip().splitlines()[1:]
+        self.assertTrue(rows and all(",2026-03-" in row for row in rows), rows)
+        self.assertFalse(any("Swiggy" in row for row in rows))
+        self.assertEqual(self.client.get("/api/expenses/export/?date_to=nope").status_code, 400)
+
+    def test_show_more_pages_continue_and_a_split_day_keeps_its_whole_total(self):
+        for index in range(12):
+            Expense.objects.create(user=self.user, amount=100, classification="expense", category="food", payment_mode="UPI",
+                                   merchant=f"Synthetic Page Shop {index}", transaction_date=date(2026, 4, 1), direction="debit", source="manual")
+        first = self.client.get("/api/expenses/timeline/?limit=10").json()
+        meta = first["timeline_meta"]
+        self.assertEqual((meta["offset"], meta["next_offset"], meta["visible_count"], meta["has_more"]), (0, 10, 10, True))
+        self.assertEqual(first["timeline"][0]["date"], "2026-04-01")
+        self.assertEqual(len(first["timeline"][0]["items"]), 10)
+        self.assertEqual(first["timeline"][0]["day_total"], 1200.0)  # all 12 rows of the day, not only the 10 shown
+        second = self.client.get("/api/expenses/timeline/?limit=10&offset=10").json()
+        first_ids = {item["id"] for group in first["timeline"] for item in group["items"]}
+        second_ids = {item["id"] for group in second["timeline"] for item in group["items"]}
+        self.assertFalse(first_ids & second_ids)
+        self.assertEqual(second["timeline"][0]["date"], "2026-04-01")
+        self.assertEqual(second["timeline"][0]["day_total"], 1200.0)
+        total = second["timeline_meta"]["total_matching_count"]
+        self.assertEqual(len(first_ids | second_ids), min(total, 20))
+        self.assertEqual(second["timeline_meta"]["has_more"], total > 20)
+        for bad in ("-5", "abc", "1.5"):
+            response = self.client.get(f"/api/expenses/timeline/?offset={bad}")
+            self.assertEqual(response.status_code, 400, bad)
+            self.assertIn("offset", response.json())

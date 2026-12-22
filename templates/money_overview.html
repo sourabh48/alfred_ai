@@ -34,6 +34,32 @@
 
 <section class="dashboard-focus-strip mb-4" id="dashboardFocusStrip"></section>
 
+<section class="surface-card mb-4" id="dateTotals" aria-labelledby="dateTotalsTitle">
+    <div class="conversation-header mb-3">
+        <div>
+            <h2 id="dateTotalsTitle" class="page-section-title mb-1">Totals for dates you choose</h2>
+            <p class="small muted mb-0">Money in and out between two dates, worked out by ALFRED from your transactions. Moves between your own accounts are left out.</p>
+        </div>
+    </div>
+    <form id="dateTotalsForm" class="date-range-bar" novalidate>
+        <div><label class="form-label small mb-1" for="dateTotalsFrom">From</label>
+            <input id="dateTotalsFrom" name="date_from" type="date" class="form-control"></div>
+        <div><label class="form-label small mb-1" for="dateTotalsTo">To</label>
+            <input id="dateTotalsTo" name="date_to" type="date" class="form-control"></div>
+        <button type="submit" class="btn btn-primary">Show totals</button>
+        <div class="date-presets" role="group" aria-label="Quick date ranges">
+            <button type="button" class="btn btn-sm btn-outline-secondary" data-date-preset="month">This month</button>
+            <button type="button" class="btn btn-sm btn-outline-secondary" data-date-preset="quarter">Last 3 months</button>
+            <button type="button" class="btn btn-sm btn-outline-secondary" data-date-preset="year">This year</button>
+            <button type="button" class="btn btn-sm btn-outline-secondary" data-date-preset="all">All dates</button>
+        </div>
+    </form>
+    <p id="dateTotalsStatus" class="small mb-2" role="status" aria-live="polite"></p>
+    <div id="dateTotalsCards" class="date-totals-grid"></div>
+    <p class="small mb-0 mt-3"><a id="dateTotalsList" href="/expenses/#timelineFilterForm">See these transactions</a>
+        · <a id="dateTotalsCsv" href="/api/expenses/export/" download>Download them (CSV)</a></p>
+</section>
+
 <section class="row g-4 mb-4">
     <div class="col-xl-8">
         <div class="surface-card h-100 chart-fill">
@@ -119,5 +145,5 @@
 {% endblock %}
 
 {% block extra_js %}
-<script src="/static/js/dashboard.js?v=2.6.0"></script>
+<script src="/static/js/dashboard.js?v=2.8.0"></script>
 {% endblock %}

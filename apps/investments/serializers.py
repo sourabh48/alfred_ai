@@ -39,6 +39,7 @@ class InvestmentSerializer(serializers.ModelSerializer):
     currency = serializers.ChoiceField(choices=CURRENCY_CHOICES, required=False, allow_null=True, allow_blank=True)
     currency_status = serializers.SerializerMethodField()
     nav_state = serializers.SerializerMethodField()
+    gain_loss_percent = serializers.SerializerMethodField()
 
     class Meta:
         model = Investment
@@ -65,6 +66,7 @@ class InvestmentSerializer(serializers.ModelSerializer):
             "risk_level",
             "notes",
             "gain_loss",
+            "gain_loss_percent",
             "created_at",
             "updated_at",
         )
@@ -90,6 +92,10 @@ class InvestmentSerializer(serializers.ModelSerializer):
 
     def get_currency_status(self, obj):
         return currency_status(obj.currency)
+
+    def get_gain_loss_percent(self, obj):
+        """Gain or loss as a share of what was invested; None when nothing invested is recorded."""
+        return round((obj.current_value - obj.invested_amount) * 100 / obj.invested_amount, 1) if obj.invested_amount else None
 
     def get_nav_state(self, obj):
         from .services.fund_prices import nav_state

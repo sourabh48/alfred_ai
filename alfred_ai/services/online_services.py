@@ -41,6 +41,9 @@ KEYS = {
     "ALFRED_AERODATABOX_API_KEY": ("AeroDataBox (RapidAPI)", "Travel: live status of flights you booked (delays, gate, terminal), shown on the trip the day "
                                    "before and the day it leaves. Subscribe to AeroDataBox's free Basic plan on RapidAPI and paste your RapidAPI key; "
                                    "ALFRED keeps to 250 lookups a month.", "https://rapidapi.com/aedbx-aedbx/api/aerodatabox/pricing"),
+    "ALFRED_TAVILY_API_KEY": ("Tavily", "Research: web search for your research questions; only the public question is sent. The free plan "
+                              "gives 1,000 searches a month and needs no card. Leave pay-as-you-go off and it never charges.",
+                              "https://app.tavily.com/"),
     # ASSIST2-018 WhatsApp keys are not offered: the channel is owner-descoped (2026-12-03).
 }
 # name: (value written when on, what the switch means). Google is the only travel source (owner decision 2026-11-14).
