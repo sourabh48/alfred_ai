@@ -168,6 +168,19 @@ class HomePageTests(TestCase):
         self.assertContains(page, 'id="taskBotsList"')
         self.assertContains(page, "Missed")
 
+    def test_a_job_that_failed_or_did_nothing_is_not_shown_as_active(self):
+        import time
+        from django.core.cache import cache
+        self.addCleanup(cache.clear)
+        for problem, state, text in (("not_set_up", "setup", "Not set up"), ("monthly_limit", "waiting", "Waiting"), ("failed", "failed", "Failed")):
+            with self.subTest(problem=problem):
+                cache.set("native:daily:cloud-backup:success", time.time() - 600, timeout=None)  # yesterday's good run stays as the date
+                cache.set("native:daily:cloud-backup:problem", problem, timeout=None)
+                page = self.client.get("/automations/")
+                row = next(row for row in page.context["automations"]["rows"] if row["key"] == "cloud-backup")
+                self.assertEqual(row["state"], state)
+                self.assertContains(page, f'<span class="cc-pill cc-pill-{state}">{text}</span>', html=True)
+
     def test_mail_card_without_a_mailbox_explains_how_to_connect(self):
         page = self.home()
         self.assertEqual(page.context["mail"], [])

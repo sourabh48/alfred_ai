@@ -189,17 +189,28 @@ DAILY_JOBS = {
 }
 MISSED_AFTER = 25 * 3600  # A daily job with no success for this long missed its slot, usually because the PC was off.
 RETRY_AFTER = 3600
+NOT_DONE = {"not_set_up", "monthly_limit"}  # the job ran but did nothing: never a success, and Home says why
 
 
 def _run_daily(name):
-    """Run one daily job at a time and record when it last succeeded."""
+    """Run one daily job at a time and record when it last succeeded, or why it last did not (audit 2026-12-22: a backup
+    that saved nothing was shown as active)."""
     if not cache.add(f"native:daily:{name}:running", 1, timeout=2 * 3600):
         return {"status": "busy"}
     try:
         # timeout=None keeps these across restarts; if the cache evicts one, the job just runs again.
         cache.set(f"native:daily:{name}:attempt", time.time(), timeout=None)
-        result = DAILY_JOBS[name]()
-        cache.set(f"native:daily:{name}:success", time.time(), timeout=None)
+        try:
+            result = DAILY_JOBS[name]()
+        except Exception:
+            cache.set(f"native:daily:{name}:problem", "failed", timeout=None)
+            raise
+        status = result.get("status") if isinstance(result, dict) else None
+        if status in NOT_DONE:
+            cache.set(f"native:daily:{name}:problem", status, timeout=None)
+        elif status != "busy":  # the same work already running elsewhere (Back up now) decides nothing here
+            cache.set(f"native:daily:{name}:success", time.time(), timeout=None)
+            cache.delete(f"native:daily:{name}:problem")
         return result
     finally:
         cache.delete(f"native:daily:{name}:running")

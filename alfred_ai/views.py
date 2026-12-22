@@ -240,9 +240,12 @@ AUTOMATIONS = (
 )
 
 
+PROBLEMS = {"failed": "failed", "monthly_limit": "waiting"}  # what the worker recorded -> what Home says; the rest are not set up
+
+
 def _home_automations(user):
     """What runs by itself, each with when it last finished on this PC. Never finished says so; a success older than its
-    slot says missed (usually because the PC was off). Reading imports no task module and changes nothing."""
+    slot says missed (usually because the PC was off); a last run that failed or did nothing says that instead. Reading imports no task module and changes nothing."""
     import time
     from datetime import datetime
     from django.utils import timezone
@@ -251,7 +254,8 @@ def _home_automations(user):
     now, rows = time.time(), []
     for key, label, text, hours in AUTOMATIONS:
         success = cache.get(f"native:daily:{key}:success")
-        state = ("running" if cache.get(f"native:daily:{key}:running") else "never" if not success
+        problem = cache.get(f"native:daily:{key}:problem")
+        state = ("running" if cache.get(f"native:daily:{key}:running") else PROBLEMS.get(problem, "setup") if problem else "never" if not success
                  else "missed" if now - success > hours * 3600 else "active")
         rows.append(dict(key=key, label=label, text=text, state=state,
                          last=datetime.fromtimestamp(success, tz=timezone.get_current_timezone()) if success else None))

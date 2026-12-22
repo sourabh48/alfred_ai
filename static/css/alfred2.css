@@ -280,8 +280,8 @@ a.cc-slot-body:hover { color: var(--alfred-ink); transform: translateX(2px); }
 .cc-pill-active { color: var(--ok); background: var(--ok-soft); }
 .cc-pill-running { color: var(--info); background: var(--info-soft); }
 .cc-pill-running::before { animation: cc-pulse 1.2s ease-in-out infinite; }
-.cc-pill-missed { color: var(--warn); background: var(--warn-soft); }
-.cc-pill-never { color: var(--alfred-muted); background: var(--alfred-surface-2); border: 1px solid var(--alfred-stroke); }
+.cc-pill-missed, .cc-pill-failed, .cc-pill-waiting { color: var(--warn); background: var(--warn-soft); }
+.cc-pill-never, .cc-pill-setup { color: var(--alfred-muted); background: var(--alfred-surface-2); border: 1px solid var(--alfred-stroke); }
 
 .cc-link-card { flex-direction: row; align-items: center; gap: .9rem; color: var(--alfred-ink); }
 .cc-link-card:hover { color: var(--alfred-ink); border-color: color-mix(in srgb, var(--accent-ink) 40%, transparent); }

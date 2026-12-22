@@ -70,6 +70,25 @@ class DailyCatchUpTests(SimpleTestCase):
         self.assertIsNone(cache.get("native:daily:intelligence-cleanup:running"))
         self.assertIsNone(cache.get("native:daily:intelligence-cleanup:success"))
 
+    def test_a_backup_that_saved_nothing_is_never_a_success(self):
+        """Audit 2026-12-22: Home showed the encrypted backup as active on a PC where none was ever made."""
+        for status, problem in (("not_set_up", "not_set_up"), ("monthly_limit", "monthly_limit"), ("busy", None)):
+            with self.subTest(status=status):
+                cache.clear()
+                self.jobs["cloud-backup"].return_value = {"status": status}
+                tasks.native_cloud_backup.call_local()
+                self.assertIsNone(cache.get("native:daily:cloud-backup:success"))
+                self.assertEqual(cache.get("native:daily:cloud-backup:problem"), problem)
+        cache.set("native:daily:cloud-backup:problem", "not_set_up", timeout=None)
+        self.jobs["cloud-backup"].return_value = {"status": "saved"}
+        tasks.native_cloud_backup.call_local()
+        self.assertIsNotNone(cache.get("native:daily:cloud-backup:success"))
+        self.assertIsNone(cache.get("native:daily:cloud-backup:problem"))
+        self.jobs["cloud-backup"].side_effect = RuntimeError("offline")
+        with self.assertRaises(RuntimeError):
+            tasks.native_cloud_backup.call_local()
+        self.assertEqual(cache.get("native:daily:cloud-backup:problem"), "failed")
+
     def test_real_job_bindings_are_unchanged(self):
         with patch.object(tasks, "cleanup_verified_external_intelligence", return_value={"status": "ok"}) as cleanup, \
                 patch.object(tasks, "run_global_training_cycle", return_value={"status": "completed"}) as train, \
