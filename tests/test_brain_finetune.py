@@ -100,6 +100,23 @@ class StartTests(TestCase):
         self.assertIsNone(json.loads(status.read_text())["scores"])
         self.assertFalse(chats.exists())
 
+    def test_general_examples_are_mixed_in_the_same_way_every_run(self):
+        chats, status, replay = self.root / "chats.jsonl", self.root / "status.json", self.root / "general.jsonl"
+        replay.write_text("".join(json.dumps({"source": "synthetic", "messages": [{"role": "user", "content": f"q{n}"}]}) + "\n"
+                                  for n in range(10)) + json.dumps({"source": "empty"}) + "\n", encoding="utf-8")
+        arguments = ["--chats", str(chats), "--base", str(self.root / "base"), "--out", str(self.root), "--status", str(status),
+                     "--ollama", "ollama", "--converter", "c.py", "--replay", str(replay), "--replay-count", "4"]
+        seen = []
+        for _ in range(2):
+            chats.write_text(json.dumps({"messages": [{"role": "user", "content": "trip"}]}) + "\n", encoding="utf-8")
+            with patch.object(brain_finetune, "train", return_value=0.5) as train, patch("subprocess.run") as run:
+                run.return_value.returncode, run.return_value.stderr = 0, ""
+                self.assertEqual(brain_finetune.main(arguments), 0)
+            seen.append((train.call_args.args[0], train.call_args.kwargs["mark"]))
+        self.assertEqual(len(seen[0][0]), 5)  # the owner's one example and four general ones, never the row without messages
+        self.assertEqual(seen[0], seen[1])  # same order and fingerprint, so a resumed run continues the same training
+        self.assertEqual(json.loads(status.read_text())["examples"], 1)  # the nightly 'nothing new' check counts the owner's only
+
     def test_a_photo_reading_base_is_installed_with_its_photo_reader(self):
         base = self.root / "alfred-q35b" / "master"
         base.mkdir(parents=True)
@@ -158,6 +175,8 @@ class SwitchTests(TestCase):
         self.assertEqual(self.outcome(new_failed=None), "qwen3.5:9b")  # results from before failures were counted
         self.assertEqual(self.outcome(held_back=5), "qwen3.5:9b")  # too few to tell
         self.assertEqual(self.outcome(current_model="qwen3.5:35b-a3b"), "qwen3.5:9b")  # compared with another model
+        with override_settings(ALFRED_MEMORY_OLLAMA_MODEL="qwen3.5:9b"):  # one model for everything: promotion decides
+            self.assertEqual(self.outcome(new=0.9), "qwen3.5:9b")
 
 
 class AssetPathTests(__import__("django.test").test.SimpleTestCase):
@@ -211,12 +230,16 @@ class PromotionTests(TestCase):
     def setUp(self):
         self.root = Path(self.enterContext(TemporaryDirectory(prefix="alfred-promote-synthetic-")))
         self.enterContext(override_settings(ALFRED_MEMORY_DIR=str(self.root / "artifacts" / "private-memory-v2"),
-                                            ALFRED_MEMORY_OLLAMA_MODEL="alfred-4b:latest", ALFRED_QUICK_OLLAMA_MODEL="alfred-4b:latest"))
+                                            ALFRED_MEMORY_OLLAMA_MODEL="alfred-4b:latest", ALFRED_QUICK_OLLAMA_MODEL="alfred-4b:latest",
+                                            ALFRED_TRAVEL_READING_MODEL="alfred-4b:latest", ALFRED_VISION_OLLAMA_MODEL="qwen3.5:9b"))
         (self.root / "artifacts" / "brain-training").mkdir(parents=True)
         self.status = self.root / "artifacts" / "brain-training" / "status.json"
 
-    def promote(self, new_passed, current_passed=90, copy_code=0, new_can=("completion", "vision", "tools")):
-        self.status.write_text(json.dumps({"state": "ready", "model": "alfred-brain", "examples": 60}), encoding="utf-8")
+    def promote(self, new_passed, current_passed=90, copy_code=0, new_can=("completion", "vision", "tools"), trips=None):
+        self.status.write_text(json.dumps({"state": "ready", "model": "alfred-brain", "examples": 60,
+                                           **({"scores": {"current_model": "alfred-4b:latest", "held_back": 50, "current": 0.5,
+                                                          "new": 0.5, "current_failed": 0.0, "new_failed": 0.0, **trips}}
+                                              if trips is not None else {})}), encoding="utf-8")
         scored = {"alfred-4b:latest": current_passed, "alfred-brain:latest": new_passed}
 
         def fake_run(reasoner, phone):
@@ -238,12 +261,21 @@ class PromotionTests(TestCase):
         outcome, copy, choose = self.promote(new_passed=91)
         self.assertEqual(outcome, "promoted")
         self.assertEqual(copy.call_args.args[0][1:], ["cp", "alfred-brain:latest", "alfred-main"])
-        choose.assert_called_once_with({"ALFRED_MEMORY_OLLAMA_MODEL": "alfred-main:latest", "ALFRED_QUICK_OLLAMA_MODEL": "alfred-main:latest"})
+        choose.assert_called_once_with({"ALFRED_MEMORY_OLLAMA_MODEL": "alfred-main:latest", "ALFRED_QUICK_OLLAMA_MODEL": "alfred-main:latest",
+                                        "ALFRED_TRAVEL_READING_MODEL": "alfred-main:latest"})  # photos stay on their own model
         self.assertTrue(json.loads(self.status.read_text())["promotion"]["promoted"])
         self.assertEqual(ollama_keeper.promote_brain(), "nothing_new")  # decided once per run
 
+    def test_one_model_moves_only_when_better_overall_at_chat_and_trips(self):
+        self.assertEqual(self.promote(new_passed=90, trips={"new": 0.62})[0], "promoted")  # same chat, reads trips better
+        self.assertEqual(self.promote(new_passed=95, trips={"new": 0.4})[0], "kept")  # better chat, worse trips
+        self.assertEqual(self.promote(new_passed=95, trips={"new": 0.9, "new_failed": 0.1})[0], "kept")  # unreadable answers
+        self.assertEqual(self.promote(new_passed=89, trips={"new": 0.9})[0], "kept")  # better trips, worse chat
+        self.assertEqual(self.promote(new_passed=90, trips={"current_model": "qwen3.5:9b", "new": 0.9})[0], "kept")  # another reader
+
     def test_a_worse_model_or_a_failed_copy_keeps_the_model_in_use(self):
         for worse in (dict(new_passed=89), dict(new_passed=90),  # a tie keeps the model in use (2026-12-17)
+                      dict(new_passed=90, trips={}),  # a tie on both
                       dict(new_passed=95, new_can=("completion", "tools"))):  # it cannot read photos any more
             outcome, copy, choose = self.promote(**worse)
             self.assertEqual(outcome, "kept", worse)

@@ -131,7 +131,9 @@ def start_brain_finetune():
     subprocess.Popen([python, str(Path(getattr(settings, "ASSET_DIR", settings.BASE_DIR)) / "scripts" / "brain_finetune.py"), "--chats", str(exported),
                       "--base", str(base), "--out", str(work.parent / "brain-model"), "--status", str(status),
                       "--ollama", str(ollama) if ollama.is_file() else "ollama", "--converter", str(converter),
-                      "--held-back", str(scoring), "--vram-fraction", str(settings.ALFRED_BRAIN_VRAM_FRACTION), "--ollama-url", f"http://{settings.ALFRED_OLLAMA_HOST}:{settings.ALFRED_OLLAMA_PORT}"],
+                      "--held-back", str(scoring), "--vram-fraction", str(settings.ALFRED_BRAIN_VRAM_FRACTION), "--ollama-url", f"http://{settings.ALFRED_OLLAMA_HOST}:{settings.ALFRED_OLLAMA_PORT}"]
+                     + (["--replay", settings.ALFRED_BRAIN_REPLAY, "--replay-count", str(settings.ALFRED_BRAIN_REPLAY_COUNT)]
+                        if settings.ALFRED_BRAIN_REPLAY and Path(settings.ALFRED_BRAIN_REPLAY).is_file() else []),
                      cwd=work, creationflags=flags, close_fds=True,
                      env={**os.environ, "OLLAMA_HOST": f"{settings.ALFRED_OLLAMA_HOST}:{settings.ALFRED_OLLAMA_PORT}"})  # `ollama create` talks to this engine
     return "started"
@@ -147,9 +149,10 @@ MAIN_COPY = "alfred-main"  # the promoted copy: the next night's import replaces
 
 
 def promote_brain():
-    """After a nightly run, the new alfred-brain becomes the main and quick chat model only when it answers more of ALFRED's
-    100 synthetic scorecard questions than the model in use and keeps everything that model can do (photos, tools, thinking)
-    (owner 2026-12-13: switch only if it works better; 2026-12-17: a tie no longer swaps the model).
+    """After a nightly run, the new alfred-brain becomes the model in use only when it does better overall: no fewer of
+    ALFRED's 100 synthetic scorecard questions, no worse at the held-back trip messages, better at one of them, and it keeps
+    everything that model can do (photos, tools, thinking) (owner 2026-12-13: switch only if it works better; 2026-12-17: a
+    tie no longer swaps the model; 2026-12-18: one model for chat, trips and photos).
     It is copied to alfred-main first, so tonight's training never changes the model that answers."""
     from alfred_ai.services import local_models
     from apps.ml_engine.services import model_test_set
@@ -168,7 +171,14 @@ def promote_brain():
         reasoner.model = model
         scores[model] = model_test_set.run(reasoner, phone=True)
         model_test_set.save(scores[model])  # shown in Settings beside the model picker
-    better = (scores[new]["passed"] > scores[current]["passed"] and scores[new]["total"] == scores[current]["total"]
+    trips = last.get("scores") or {}  # held-back trip messages, scored against the configured reader
+    if trips.get("current_model") == current:  # one model runs chat and trips: it must not read trips worse
+        trips_ok = trips["new"] >= trips["current"] and trips["new_failed"] <= trips["current_failed"]
+        trips_better = trips_ok and trips["new"] > trips["current"]
+    else:
+        trips_ok, trips_better = True, False
+    better = (scores[new]["total"] == scores[current]["total"] and scores[new]["passed"] >= scores[current]["passed"]
+              and trips_ok and (scores[new]["passed"] > scores[current]["passed"] or trips_better)
               and _capabilities(current) <= _capabilities(new))  # a text-only model never replaces one that reads photos
     if better:
         engine = Path(settings.ALFRED_OLLAMA_ENGINE)
@@ -178,8 +188,9 @@ def promote_brain():
         better = copied.returncode == 0  # a failed copy keeps the model in use, and is not retried every half hour
     if better:
         chosen = {"ALFRED_MEMORY_OLLAMA_MODEL": MAIN_COPY + ":latest"}
-        if settings.ALFRED_QUICK_OLLAMA_MODEL == current:
-            chosen["ALFRED_QUICK_OLLAMA_MODEL"] = MAIN_COPY + ":latest"
+        for job in ("ALFRED_QUICK_OLLAMA_MODEL", "ALFRED_TRAVEL_READING_MODEL", "ALFRED_VISION_OLLAMA_MODEL"):
+            if getattr(settings, job) == current:  # one model for everything (owner 2026-12-18) stays one model
+                chosen[job] = MAIN_COPY + ":latest"
         local_models.choose(chosen)
     last["promotion"] = {"current": current, "current_passed": scores[current]["passed"], "new_passed": scores[new]["passed"],
                          "total": scores[new]["total"], "promoted": better}

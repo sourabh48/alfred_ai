@@ -83,11 +83,19 @@ def read_pc_use():  # pragma: no cover - reads the live Windows desktop
     return pc_use(idle_ms, fullscreen)
 
 
-def fingerprint(chats_file, base, epochs):
+def fingerprint(chats_file, base, epochs, replay=()):
     """Saved progress fits only the same examples, base model and settings; anything else starts again."""
     digest = hashlib.sha256(Path(chats_file).read_bytes())
-    digest.update(json.dumps([str(Path(base).resolve()), epochs, MAX_TOKENS]).encode())
+    digest.update(json.dumps([str(Path(base).resolve()), epochs, MAX_TOKENS, list(replay)]).encode())
     return digest.hexdigest()
+
+
+def replay_sample(path, count):
+    """The same `count` general examples every run (fixed seed), so a resumed run trains on exactly what it started with."""
+    import random
+    rows = [json.loads(line) for line in Path(path).read_text(encoding="utf-8").splitlines() if line.strip()]
+    rows = [{"messages": row["messages"]} for row in rows if row.get("messages")]
+    return random.Random(0).sample(rows, min(count, len(rows)))
 
 
 def resume_point(resume, mark):
@@ -300,14 +308,19 @@ def main(argv=None):
     parser.add_argument("--vram-fraction", type=float, default=0.45, help="Share of the graphics card training may use")
     parser.add_argument("--held-back", help="Held-back examples; the switch needs the new model to score at least as well")
     parser.add_argument("--ollama-url", default="http://127.0.0.1:11434")
+    parser.add_argument("--replay", help="General examples mixed in so chat skills are not forgotten")
+    parser.add_argument("--replay-count", type=int, default=600)
     args = parser.parse_args(argv)
     chats_file, out = Path(args.chats), Path(args.out)
     merged, gguf = out / "merged", out / f"{args.model}.gguf"
     try:
         chats = [json.loads(line) for line in chats_file.read_text(encoding="utf-8").splitlines() if line.strip()]
-        write_status(args.status, state="training", examples=len(chats))
-        loss = train(chats, args.base, merged, epochs=args.epochs, vram_fraction=args.vram_fraction, resume=out / "resume",
-                     mark=fingerprint(chats_file, args.base, args.epochs),
+        write_status(args.status, state="training", examples=len(chats))  # the owner's count: the keeper compares it nightly
+        replay = replay_sample(args.replay, args.replay_count) if args.replay else []
+        mixed = chats + replay
+        __import__("random").Random(1).shuffle(mixed)  # interleaved, not all trips first; fixed so a resume matches
+        loss = train(mixed, args.base, merged, epochs=args.epochs, vram_fraction=args.vram_fraction, resume=out / "resume",
+                     mark=fingerprint(chats_file, args.base, args.epochs, (args.replay or "", len(replay))),
                      progress=lambda done, total: write_status(args.status, state="training", examples=len(chats), done=done, total=total))
         # Ollama 0.40.16 refused Qwen2 safetensors ("unsupported MLX architecture"); llama.cpp's GGUF imports (2026-11-20).
         # 8-bit: half the size of 16-bit and as good on ALFRED's tests, and faster (4B: 4.3 GB, 2026-12-13).
