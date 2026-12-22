@@ -8,7 +8,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.ml_engine.models import ResearchRun
-from ..services.research import runner
+from ..services.research import own_index, runner
 from ..services.web_lookup import PrivateQuestion
 
 
@@ -62,6 +62,35 @@ class ResearchRunAPI(APIView):
         if not stopped and not ResearchRun.objects.filter(pk=run_id, user=request.user).exists():
             return Response({"detail": "Research run not found."}, status=404)
         return Response({"run": runner.payload(ResearchRun.objects.get(pk=run_id)), "cancel_requested": stopped})
+
+
+@method_decorator(never_cache, name="dispatch")
+class ResearchSitesAPI(APIView):
+    """The signed-in person's own list of sites for ALFRED's on-PC search."""
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        return Response({"sites": own_index.sites(request.user.pk)})
+
+    def post(self, request):
+        data = request.data if isinstance(request.data, dict) else {}
+        if set(data) == {"url"}:
+            try:
+                own_index.add(request.user.pk, data["url"])
+            except ValueError as error:
+                return Response({"detail": str(error)}, status=400)
+        elif set(data) == {"starter"}:
+            for url in own_index.STARTER:
+                try:
+                    own_index.add(request.user.pk, url)
+                except ValueError:
+                    break  # the list is full
+        elif set(data) == {"remove"} and type(data["remove"]) is int:
+            if not own_index.remove(request.user.pk, data["remove"]):
+                return Response({"detail": "Site not found."}, status=404)
+        else:
+            return Response({"detail": "Send an address to add, the starter list, or a site to remove."}, status=400)
+        return self.get(request)
 
 
 @method_decorator(never_cache, name="dispatch")

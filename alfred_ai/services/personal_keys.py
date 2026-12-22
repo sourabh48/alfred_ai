@@ -25,6 +25,12 @@ _person = contextvars.ContextVar("alfred_key_person", default=None)
 _cache: dict[int, tuple[int, dict]] = {}
 
 
+def person():
+    """The id of the person the current page or background job works for, or None."""
+    who = _person.get()
+    return getattr(who, "pk", who)
+
+
 def _folder() -> Path:
     return Path(os.environ.get("ALFRED_DATA_DIR") or settings.BASE_DIR) / "artifacts" / "personal-keys"
 

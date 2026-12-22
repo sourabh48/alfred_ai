@@ -24,6 +24,13 @@ def research_run(run_id: int):
 
 
 @shared_task
+def read_research_sites():
+    """Own-site search: read a few waiting or month-old pages of the sites people listed."""
+    from apps.ml_engine.services.research.own_index import crawl
+    return {"pages": crawl()}
+
+
+@shared_task
 def resume_research_runs():
     from apps.ml_engine.services.research.runner import resume_due
     return {"resumed": resume_due()}

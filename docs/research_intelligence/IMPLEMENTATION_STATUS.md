@@ -7,6 +7,7 @@ As of 2026-12-23, on master at `88b5e479`; CI run #354 passed (all jobs, full br
 | Repository audit | COMPLETE | |
 | Planner and runner with limits | COMPLETE | Spend is limited by number of paid calls, not money. No browser operations are used |
 | Source adapters | COMPLETE | Over existing services; Google uses travel budgets and cache |
+| Own-site search on this PC | COMPLETE | Only the sites you list; no PDFs or script-only pages |
 | General web search | PARTIAL | Tavily built and mocked; needs your free key; not run live |
 | Page reader | COMPLETE | Pages that need scripts give no text |
 | Evidence model and statuses | COMPLETE | |

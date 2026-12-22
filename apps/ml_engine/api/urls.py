@@ -1,4 +1,4 @@
-from .research import ResearchExportAPI, ResearchRunAPI, ResearchRunsAPI
+from .research import ResearchExportAPI, ResearchRunAPI, ResearchRunsAPI, ResearchSitesAPI
 from django.urls import path
 from .assistant_actions import AssistantActionCancelAPI, AssistantActionConfirmAPI, AssistantActionProposeAPI, ChatRemindersAPI, TaskBotsAPI
 from .image_questions import ImageQuestionAPI, ReceiptCardAPI, TranslateAPI
@@ -62,6 +62,7 @@ urlpatterns = [
     path("actions/cancel/", AssistantActionCancelAPI.as_view()),
     path("bots/", TaskBotsAPI.as_view()),
     path("research/", ResearchRunsAPI.as_view()),
+    path("research/sites/", ResearchSitesAPI.as_view()),
     path("research/<int:run_id>/", ResearchRunAPI.as_view()),
     path("research/<int:run_id>/export/", ResearchExportAPI.as_view()),
     path("reminders/", ChatRemindersAPI.as_view()),

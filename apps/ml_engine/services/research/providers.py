@@ -16,9 +16,10 @@ from typing import Callable
 
 from alfred_ai.services import personal_keys, public_http
 from alfred_ai.services.public_http import PublicHTTPError
+from . import own_index
 from .evidence import Source
 from .pages import EXCERPT_CHARS, parse_when
-from .workflows import map_link
+from .workflows import category, map_link
 
 
 class ProviderBlocked(Exception):
@@ -90,6 +91,15 @@ def _tavily(params, deadline):
                    excerpt=str(item.get("content") or "").replace(" [...] ", "\n")[:EXCERPT_CHARS], provider="web_search")
             for item in json.loads(response.content)["results"]
             if (url := public_http.normalized_link(str(item.get("url") or "")))]
+
+
+def _own_sites(params, deadline):
+    """This person's own site index on this PC (own_index); nothing leaves the PC."""
+    from .runner import best_passage
+    return [Source(title=page["title"] or page["url"], url=page["url"], category=category(page["url"]), retrieved_at=parse_when(page["read_at"]),
+                   published_at=parse_when(page["published"]), excerpt=best_passage(page["body"], params["query"])[:EXCERPT_CHARS],
+                   provider="own_sites", data={"strong": page["share"] >= 0.8})
+            for page in own_index.search(personal_keys.person(), params["query"])]
 
 
 def _law(params, deadline):
@@ -186,6 +196,7 @@ def _registry():
     from apps.mobility.services.travel.providers.places import GooglePlacesNearby
     from apps.mobility.services.travel.providers.routing import GoogleRoutes
     return {adapter.name: adapter for adapter in (
+        Adapter("own_sites", "Your own sites (on this PC)", "The sites you listed", _usable, _own_sites),
         Adapter("web_search", "Web search (Tavily)", "Tavily", lambda: "" if personal_keys.get(TAVILY_KEY) else "no_tavily_key",
                 _tavily, sends_text=True),
         Adapter("wikipedia_news", "Wikipedia and Google News", "Wikipedia (CC BY-SA); Google News", _usable, _web, sends_text=True),

@@ -28,8 +28,9 @@ PUBLIC_PAGE_READS = (
          sent='Nothing about you', safeguard="Only for companies you watch, and only if the site's robots.txt allows it."),
     dict(module='Research', file='apps/ml_engine/services/research/pages.py',
          what='Official pages for your research question (for example Spring Boot or vehicle registration), pages a search '
-              'result links to, and the website of a fuel or food stop to check its hours. These have no free data API.',
-         sent='The page address', safeguard="Only while a research run you started is working, and only if the site's robots.txt allows it."),
+              'result links to, the website of a fuel or food stop to check its hours, and the sites you listed on the Research page. '
+              'These have no free data API.',
+         sent='The page address', safeguard="Only during a research run you started, or for sites you listed (re-read monthly), and only if robots.txt allows it."),
     dict(module='Tax', file='apps/integrations/services/verified_intelligence.py',
          what='The official Union Budget website (indiabudget.gov.in), to notice a new Budget year.',
          sent='Nothing about you', safeguard='It has no API; robots.txt is checked first. A notice only: tax rules are not changed from it.'),

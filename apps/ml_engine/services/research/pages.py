@@ -53,6 +53,7 @@ class Page:
     response_hash: str
     redirects: tuple = ()
     injection_lines_removed: int = 0
+    links: tuple = ()  # only when asked for: the own-site search follows them
 
     def source(self, excerpt="", *, category="unknown", organisation="", provider="page_reader"):
         return Source(title=self.title or self.url, url=self.url, category=category, retrieved_at=self.retrieved_at,
@@ -148,24 +149,31 @@ def _get(url, deadline, content_types, *, accepted=(200,), max_bytes=MAX_BYTES, 
     raise PageError("too_many_redirects")
 
 
-def robots_allow(url, deadline=None) -> bool:
-    """RFC 9309 through the same checked hops; an unreadable robots.txt counts as a refusal."""
+def robots_allow(url, deadline=None, cache=None) -> bool:
+    """RFC 9309 through the same checked hops; an unreadable robots.txt counts as a refusal. A crawl passes a cache."""
     def fetch(robots_url):
+        if cache is not None and robots_url in cache:
+            return cache[robots_url]
         _, response, _ = _get(robots_url, deadline, ("text/plain", "text/html"), accepted=(200, 404, 410), max_bytes=500_000)
-        return response.status, public_http.robots_text(response)
+        found = response.status, public_http.robots_text(response)
+        if cache is not None:
+            cache[robots_url] = found
+        return found
     try:
         return public_http.robots_allows(url, fetch, AGENT)
     except (public_http.PublicHTTPError, PageError):
         return False
 
 
-def read_page(url: str, *, deadline=None) -> Page:
+def read_page(url: str, *, deadline=None, links=False, robots=None) -> Page:
     """The page's readable text, or PageError with a stable code."""
     def allowed(safe):
-        if not robots_allow(safe, deadline):
+        if not robots_allow(safe, deadline, robots):
             raise PageError("robots_refused")
     safe, response, hops = _get(url, deadline, PAGE_TYPES, check=allowed)
     title, published, text, removed = page_text(response.content, response.content_type)
     if not text:
         raise PageError("no_readable_text")
-    return Page(safe, title, text, datetime.now(timezone.utc), published, response.response_hash, hops, removed)
+    found = () if not links or response.content_type == "text/plain" else tuple(
+        urljoin(safe, a["href"]) for a in BeautifulSoup(response.content, "lxml").find_all("a", href=True))
+    return Page(safe, title, text, datetime.now(timezone.utc), published, response.response_hash, hops, removed, found)
