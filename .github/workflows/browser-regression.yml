@@ -103,7 +103,7 @@ jobs:
           # Exact contents are pinned; later changes still fail closed. Personal runtime migration is separate.
           # sherpa-onnx==2.0.4 for the "Hey ALFRED" wake word (owner OK 2026-12-22) was reviewed at b5dc2496.
           # ml_engine 0006 research runs: additive table only, reversible by dropping it (pinned 2026-12-22).
-          python scripts/release_gate.py preflight --release-id "ci-$env:GITHUB_RUN_ID" --candidate $env:GITHUB_SHA --baseline $baseline --reviewed-source f44a406f539f8eb493f76c1b80546949611cfa1b --output artifacts/release-ci
+          python scripts/release_gate.py preflight --release-id "ci-$env:GITHUB_RUN_ID" --candidate $env:GITHUB_SHA --baseline $baseline --reviewed-source 3b32e184cc1436a7f3756619901e313438c127ba --output artifacts/release-ci
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python scripts/release_gate.py validate --output artifacts/release-ci --profile backend --shard-index ${{ matrix.part }} --shard-count 4
           if ($LASTEXITCODE -ne 0) {
