@@ -2410,7 +2410,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
     def test_investment_in_another_currency_stays_out_of_rupee_totals(self):
         from apps.investments.models import Investment
         self.login(); self.browser.get(self.live_server_url + '/investments/')
-        self.wait.until(lambda _: self.text('investmentHeroValue') != 'INR 0' and self.active_requests == 0)
+        self.wait.until(lambda _: self.text('investmentHeroValue') not in ('INR 0', '—') and self.active_requests == 0)
         rupee_total = self.text('investmentHeroValue')
         fields = dict(investmentName='Synthetic dollar ETF', investmentInvested='250', investmentCurrent='300.25')
         for element, value in fields.items():

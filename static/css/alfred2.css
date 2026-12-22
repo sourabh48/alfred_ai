@@ -437,8 +437,10 @@ html[data-theme="dark"] .form-control::placeholder { color: #8d90ad; }
 
 /* ---- Empty, loading and error states ------------------------------------------------------------------------- */
 .empty-state { border: 1px dashed var(--alfred-stroke-strong); border-radius: 14px; background: var(--alfred-surface-2); color: var(--alfred-muted); }
-.empty-state::before { content: ""; display: block; width: 2.2rem; height: 2.2rem; margin: 0 auto .5rem; border-radius: 12px;
-    background: radial-gradient(circle at 30% 30%, color-mix(in srgb, var(--module-hue) 60%, #fff), var(--module-hue)); opacity: .35; }
+/* An inbox icon in the page's colour, not a blank square (the earlier blob read as a missing icon). */
+.empty-state::before { content: "\f01c"; font-family: "Font Awesome 6 Free"; font-weight: 900; font-size: 1.05rem; display: grid; place-items: center;
+    width: 2.4rem; height: 2.4rem; margin: 0 auto .5rem; border-radius: 50%; color: var(--module-hue);
+    background: color-mix(in srgb, var(--module-hue) 14%, transparent); }
 .skeleton, [aria-busy="true"] > .skeleton-line { display: block; height: .8rem; border-radius: 6px;
     background: linear-gradient(90deg, var(--alfred-surface-2) 25%, color-mix(in srgb, var(--alfred-surface-2) 60%, var(--alfred-stroke-strong)) 50%, var(--alfred-surface-2) 75%);
     background-size: 200% 100%; animation: cc-shimmer 1.3s linear infinite; }
@@ -672,3 +674,15 @@ html[data-theme="light"] .term-tip-bubble { background: #ffffff; color: #1a1b2e;
 .voice-wave > i { width: 4px; height: 100%; border-radius: 2px; background: var(--accent); transform: scaleY(var(--level, .15));
     transition: transform 120ms ease-out; }
 @media (prefers-reduced-motion: reduce) { .voice-wave > i { transform: scaleY(.5); transition: none; } }
+
+/* Taxes > Capital gains: a full sale row (with its Remove button) fits a desktop card; narrower windows scroll the table. */
+#capitalGainsTable td > .form-control { min-width: 7.5rem; }
+#capitalGainsTable td > input[type="date"] { min-width: 9.25rem; }
+#capitalGainsTable td > [name="asset_type"] { min-width: 13rem; }
+
+/* Legacy Bootstrap cards still in page markup (Spending) look like the redesign's cards, in both themes. */
+main .card { border-radius: var(--alfred-radius); border: 1px solid var(--alfred-stroke) !important; box-shadow: var(--alfred-shadow-soft) !important;
+    background-color: var(--alfred-surface-strong); color: var(--alfred-ink); }
+html[data-theme="dark"] main .card { background-color: #14152d; border-color: #ffffff10 !important; }
+main .card > .card-header, main .card > .card-header.bg-white { background: transparent !important; border: 0; padding: 1.1rem 1.25rem 0; }
+main .card > .card-header h5 { font-size: 1.05rem; font-weight: 650; color: var(--alfred-ink); }

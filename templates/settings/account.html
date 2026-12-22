@@ -27,7 +27,7 @@
         </div>
         <div class="surface-card" style="min-width: 260px;">
             <p class="metric-kicker">Connected Members</p>
-            <div class="metric-value" id="settingsLinkedAccountCount">0</div>
+            <div class="metric-value" id="settingsLinkedAccountCount">—</div>
             <p class="metric-caption mb-0">Accounts connected by link code.</p>
         </div>
     </div>
@@ -66,7 +66,7 @@
                         <label class="form-label" for="settingsCountry">Country</label>
                         <input id="settingsCountry" name="country" class="form-control" autocomplete="country-name">
                     </div>
-                    <div class="col-md-3">
+                    <div class="col-sm-6">
                         <label class="form-label" for="settingsMonthlyIncome">Income</label>
                         <input id="settingsMonthlyIncome" name="monthly_income" type="number" min="0" step="0.01" class="form-control">
                         <label class="form-label mt-2" for="settingsIncomeCurrency">Income currency</label>
@@ -79,7 +79,7 @@
                         </select>
                         {% if income_conflict %}<div class="form-text text-warning" id="settingsIncomeConflict" role="status">{{ income_conflict.message }}</div>{% endif %}
                     </div>
-                    <div class="col-md-3">
+                    <div class="col-sm-6">
                         <label class="form-label" for="settingsMonthlyIncomeBasis">Income period</label>
                         <select id="settingsMonthlyIncomeBasis" name="monthly_income_basis" class="form-select">
                             <option value="">Choose a period</option>
@@ -88,14 +88,14 @@
                         </select>
                         {% if career_income %}<div class="form-text" id="settingsCareerIncomeHint">Also applies to your career income of &#8377;{{ career_income|floatformat:2 }}, used because no income is entered here.</div>{% endif %}
                     </div>
-                    <div class="col-md-3">
+                    <div class="col-sm-6">
                         <label class="form-label" for="settingsTakeHome">In-hand pay per month</label>
                         <input id="settingsTakeHome" name="take_home_monthly" type="number" min="0" step="0.01" class="form-control" aria-describedby="settingsTakeHomeHelp">
                         <label class="form-label mt-2" for="settingsAnnualBonus">Bonus per year (part of CTC)</label>
                         <input id="settingsAnnualBonus" name="annual_bonus" type="number" min="0" step="0.01" class="form-control">
                         <div class="form-text" id="settingsTakeHomeHelp">With a yearly CTC and no in-hand pay, ALFRED estimates it after PF, gratuity, professional tax and income tax, leaving out the bonus. Same currency as your income.</div>
                     </div>
-                    <div class="col-md-3">
+                    <div class="col-sm-6">
                         <label class="form-label" for="settingsVariableIncome">Variable income</label>
                         <input id="settingsVariableIncome" name="variable_income" type="number" min="0" step="0.01" class="form-control">
                         <label class="form-label mt-2" for="settingsVariableIncomeCurrency">Variable income currency</label>
@@ -107,7 +107,7 @@
                             <option value="GBP">Pound sterling (GBP)</option>
                         </select>
                     </div>
-                    <div class="col-md-3">
+                    <div class="col-sm-6">
                         <label class="form-label" for="settingsRentOrEmi">Monthly housing cost</label>
                         <input id="settingsRentOrEmi" name="rent_or_emi" type="number" min="0" step="0.01" class="form-control">
                         <div class="form-text">Exclude EMIs already recorded under Loans; those are counted separately.</div>
@@ -123,7 +123,7 @@
                 </div>
                 <div id="settingsCurrencyHelp" class="form-text">Only INR (or not recorded) amounts count in rupee totals. Other currencies are kept as entered.</div>
                 <div class="row g-3">
-                    <div class="col-md-4">
+                    <div class="col-md-8">
                         <label class="form-label" for="settingsDisplayCurrency">Show approximate totals in</label>
                         <select id="settingsDisplayCurrency" name="display_currency" class="form-select" aria-describedby="settingsDisplayCurrencyHelp">
                             <option value="">Automatic (country, then browser language)</option>

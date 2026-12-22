@@ -236,6 +236,14 @@ class ModulesAndNotificationsTests(TestCase):
         self.assertContains(page, f'datetime="{timezone.localtime(loan.updated_at).isoformat()}"')
         self.assertNotContains(self.client.get("/career/"), "data-freshness")
 
+    def test_budgets_never_say_no_records_when_a_plan_exists_without_a_change_time(self):
+        from apps.budgets.models import Budget
+        self.assertContains(self.client.get("/budgets/"), "No records yet")
+        Budget.objects.create(user=self.user, month="Dec 2026", base_budget=30000, inflation_adjusted=30000)
+        response = self.client.get("/budgets/")
+        self.assertNotContains(response, "No records yet")
+        self.assertNotContains(response, "data-freshness")
+
     def test_notifications_list_attention_and_due_items_with_a_count_and_need_sign_in(self):
         from datetime import timedelta
         from apps.loans.models import Loan

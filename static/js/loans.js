@@ -261,7 +261,7 @@ function renderLoanTable(loans) {
                 </td>
                 <td class="text-end">
                     <button class="btn btn-sm btn-outline-primary me-2" type="button" onclick="editLoan(${item.id})" aria-label="Edit ${Alfred.escapeHtml(item.lender || "loan")} ${Alfred.escapeHtml(item.loan_type || "")}">Edit</button>
-                    ${item.is_active && confirmed ? `<button class="btn btn-sm btn-soft-primary me-2" type="button" onclick="prepareForeclosure(${item.id})">Foreclose</button>` : ""}
+                    ${item.is_active && confirmed ? `<button class="btn btn-sm btn-outline-secondary me-2" type="button" onclick="prepareForeclosure(${item.id})">Foreclose</button>` : ""}
                     <button class="btn btn-sm btn-outline-danger" type="button" onclick="deleteLoan(${item.id})" aria-label="Delete ${Alfred.escapeHtml(item.lender || "loan")} ${Alfred.escapeHtml(item.loan_type || "")}">Delete</button>
                 </td>
             </tr>
