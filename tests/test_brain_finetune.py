@@ -207,8 +207,11 @@ class ResumeTests(TestCase):
         with TemporaryDirectory(prefix="alfred-brain-resume-synthetic-") as folder:
             folder = Path(folder)
             chats = folder / "chats.jsonl"
-            chats.write_text('{"messages": []}\n', encoding="utf-8")
+            example = lambda day, text: json.dumps({"messages": [{"role": "system", "content": f"Today is {day}."}, {"role": "user", "content": text}]}) + "\n"
+            chats.write_text(example("2026-12-22", "Goa for 3 days"), encoding="utf-8")
             mark = brain_finetune.fingerprint(chats, folder, 2)
+            chats.write_text(example("2026-12-23", "Goa for 3 days"), encoding="utf-8")  # exported again after midnight
+            self.assertEqual(brain_finetune.fingerprint(chats, folder, 2), mark)
             resume = folder / "resume"
             self.assertIsNone(brain_finetune.resume_point(resume, mark))  # nothing saved: start at the beginning
             part = folder / "resume.part"
@@ -219,7 +222,7 @@ class ResumeTests(TestCase):
             self.assertTrue((resume / "progress.json").is_file())
             self.assertFalse(part.exists())
             self.assertEqual(brain_finetune.resume_point(resume, mark), (1, 7, 30, [0.5]))
-            chats.write_text('{"messages": []}\n{"messages": []}\n', encoding="utf-8")  # new examples since the stop
+            chats.write_text(example("2026-12-23", "Goa for 3 days") + example("2026-12-23", "Hampi"), encoding="utf-8")  # new examples since the stop
             self.assertNotEqual(brain_finetune.fingerprint(chats, folder, 2), mark)
             self.assertIsNone(brain_finetune.resume_point(resume, brain_finetune.fingerprint(chats, folder, 2)))
             self.assertFalse(resume.exists())  # old progress is removed, never mixed in

@@ -6,6 +6,12 @@ R1 to R7 and Google Places opening hours, 19 commits, fast-forward, with the own
 published `docs/research_intelligence/`. All 11 jobs succeeded in 28 minutes; CI reviewed-source pin moved for
 migration `ml_engine/0006_research_run`. The published status page answers on the public site. Acceptance is separate:
 web search is BLOCKED and no live Google lookup has run.
+## Career Ops full parity — 2026-12-22, COMMITTED_PUSHED → CI_PASSED (master `07e0d09c` → `aa83063e`, run #353)
+
+Seven commits: the remaining Career Ops features, 59,668 registry boards, more job sites and careers-page readers, the shared
+robots.txt check on RFC 9309, and one disposition per upstream feature. No migrations or new dependencies. Local on the merged
+head: 440 backend and 22 Career Chrome tests OK, no skips. Pushed with the owner's OK ("Push it"), fast-forward, while run #352 on
+`07e0d09c` was still in progress. Runs #348 to #351 on earlier commits failed.
 
 ## Career Ops company registry — 2026-12-18, COMMITTED_PUSHED → CI_PENDING (master `44c45273` → `79e8ade4`, run #344)
 

@@ -84,8 +84,10 @@ def read_pc_use():  # pragma: no cover - reads the live Windows desktop
 
 
 def fingerprint(chats_file, base, epochs, replay=()):
-    """Saved progress fits only the same examples, base model and settings; anything else starts again."""
-    digest = hashlib.sha256(Path(chats_file).read_bytes())
+    """Saved progress fits only the same examples, base model and settings; anything else starts again. System prompts are
+    left out: they carry today's date, so a run that crossed midnight lost its save (2026-12-23)."""
+    rows = [json.loads(line) for line in Path(chats_file).read_text(encoding="utf-8").splitlines() if line.strip()]
+    digest = hashlib.sha256(json.dumps([[m for m in row["messages"] if m["role"] != "system"] for row in rows]).encode())
     digest.update(json.dumps([str(Path(base).resolve()), epochs, MAX_TOKENS, list(replay)]).encode())
     return digest.hexdigest()
 
