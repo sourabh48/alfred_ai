@@ -754,6 +754,12 @@ def notifications_view(request):
 
 
 @login_required
+def research_view(request):
+    """Research Intelligence workspace; the page reads and writes only the signed-in person's runs through /api/ai/research/."""
+    return render(request, "research.html")
+
+
+@login_required
 def automations_view(request):
     """Everything ALFRED does by itself: the background jobs with their last run, and the task bots' reviews."""
     return render(request, "automations.html", {"automations": _home_automations(request.user)})

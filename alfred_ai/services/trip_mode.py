@@ -52,6 +52,11 @@ def _call(provider, run):
     return result
 
 
+def _hours_today(place) -> str:
+    week = place.get("hours_week") or []  # Google lists Monday first
+    return week[timezone.localdate().weekday()] if len(week) == 7 else "Hours not listed"
+
+
 def _stops(position, mode="ride") -> tuple[list, str]:
     from apps.mobility.services.travel.providers.places import GooglePlacesNearby
     from apps.mobility.services.travel.providers.routing import GoogleRouteMatrix
@@ -72,12 +77,13 @@ def _stops(position, mode="ride") -> tuple[list, str]:
                                               "ends": [(float(p["lat"]), float(p["lon"])) for _, p in near]})[0]) if near else None
     road = GoogleRouteMatrix.road_km(raw) if raw is not None else {}
     found = [{"kind": label, "name": p["name"], "url": p["source_url"], "road": i in road,
-              "km": road.get(i, round(_km(position, (float(p["lat"]), float(p["lon"]))), 1))} for i, (label, p) in enumerate(near)]
+              "km": road.get(i, round(_km(position, (float(p["lat"]), float(p["lon"]))), 1)),
+              "hours": _hours_today(p)} for i, (label, p) in enumerate(near)]
     if near and len(road) == len(near):
-        return found, "Powered by Google. Road distances; opening hours not checked."
+        return found, "Powered by Google. Road distances; hours as listed on Google Maps."
     if road:
-        return found, "Powered by Google. Road distance where Google found a route, straight-line otherwise; opening hours not checked."
-    return found, "Powered by Google. Straight-line distance; opening hours not checked."
+        return found, "Powered by Google. Road distance where Google found a route, straight-line otherwise; hours as listed on Google Maps."
+    return found, "Powered by Google. Straight-line distance; hours as listed on Google Maps."
 
 
 def card(user, today=None) -> dict:
