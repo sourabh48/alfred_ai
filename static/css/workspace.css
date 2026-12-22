@@ -240,8 +240,6 @@ html[data-theme="dark"] li > .provider-logo .fa-github { color: var(--alfred-ink
 .ask-panel { padding: 1.25rem 1.5rem; }
 .ask-header { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; padding-bottom: 1rem; border-bottom: 1px solid var(--alfred-stroke); }
 .ask-title { display: flex; align-items: center; gap: .85rem; min-width: 0; }
-.ask-avatar { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; border-radius: 14px; flex: none; color: #fff;
-    background: linear-gradient(135deg, #3b6fe0, #6a4fd8); font-size: 1.15rem; }
 .ask-heading { font-size: 1.35rem; font-weight: 700; margin: 0 0 .3rem; color: var(--alfred-ink); }
 .ask-health-link { text-decoration: none; }
 .ask-panel #conversationHistoryPanel { margin-top: 1rem; }

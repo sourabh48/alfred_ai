@@ -12,7 +12,7 @@
     --ok: #15803d; --ok-soft: #e4f5e9; --warn: #a16207; --warn-soft: #fdf3dc; --bad: #b91c1c; --bad-soft: #fde8e8;
     --info: #1d4ed8; --info-soft: #e6edfd;
     --rail-w: 76px; --rail-open-w: 236px;
-    --t-micro: 150ms; --t-hover: 200ms; --t-modal: 220ms; --t-page: 260ms; --t-chart: 600ms;
+    --t-micro: 150ms; --t-hover: 200ms; --t-modal: 220ms; --t-page: 260ms; --t-change: 400ms; --t-chart: 600ms;
     --ease: cubic-bezier(.2, .7, .2, 1);
 }
 html[data-accent="blue"] { --accent: #1f5ed8; --accent-ink: #1a52c2; --accent-soft: #e8effd; --accent-glow: #3b82f6; }
@@ -346,6 +346,17 @@ a.cc-slot-body:hover { color: var(--alfred-ink); transform: translateX(2px); }
 @keyframes cc-shimmer { to { background-position: -200% 0; } }
 @keyframes cc-pulse { 50% { opacity: .35; } }
 .alfred-main .cc-enter, .cc-enter { animation: cc-rise var(--t-page) var(--ease) both; animation-delay: calc(var(--i, 0) * 45ms); }
+/* Behind another window nothing drifts: the moving sky holds still until ALFRED is in front again. */
+html.is-behind .cc-hero, html.is-behind .cc-hero *, html.is-behind .cc-hero *::before, html.is-behind .cc-hero *::after { animation-play-state: paused !important; }
+.hud-panel { animation: cc-rise var(--t-page) var(--ease) both; } .hud-left .hud-panel { animation-delay: 60ms; } .hud-right .hud-panel { animation-delay: 120ms; }
+[data-alfred-page-alert], dialog[open] { animation: cc-rise var(--t-modal) var(--ease) both; }
+dialog[open]::backdrop { animation: cc-fade var(--t-modal) var(--ease) both; }
+.alfred-main details[open] > :not(summary) { animation: cc-fade var(--t-hover) var(--ease) both; }
+/* Small trend lines uncover themselves from the left; the money ring sweeps to its score. */
+.spark { animation: cc-uncover var(--t-chart) var(--ease) both; }
+@keyframes cc-uncover { from { clip-path: inset(-8px 100% -8px 0); } to { clip-path: inset(-8px); } }
+@property --score { syntax: "<number>"; inherits: true; initial-value: 0; }
+.score-ring { transition: --score var(--t-chart) var(--ease); }
 .btn { transition: background-color var(--t-micro) var(--ease), border-color var(--t-micro), color var(--t-micro), box-shadow var(--t-micro), transform var(--t-micro) var(--ease); }
 .btn:active { transform: scale(.97); }
 .modal.fade .modal-dialog { transition: transform var(--t-modal) var(--ease), opacity var(--t-modal) var(--ease); }
@@ -357,7 +368,8 @@ a.cc-slot-body:hover { color: var(--alfred-ink); transform: translateX(2px); }
 .alfred-sidebar { view-transition-name: alfred-sidebar; }
 @media (prefers-reduced-motion: reduce) {
     .alfred-main .cc-enter, .cc-enter, .cc-stat-value, .cc-ring-bar, .cc-progress .progress-bar, .cc-skeleton, .cc-pill-running::before,
-    .shell-palette-box, html.rail-open .alfred-sidebar .nav-text { animation: none !important; }
+    .shell-palette-box, html.rail-open .alfred-sidebar .nav-text, .hud-panel, .spark, [data-alfred-page-alert], dialog[open], .alfred-main details[open] > :not(summary) { animation: none !important; }
+    .score-ring { transition: none !important; }
     .cc-card, .cc-stat, .cc-slot-body, .btn, .alfred-workspace-row > .alfred-sidebar { transition: none !important; }
     .cc-card:hover, .cc-stat:hover, a.cc-slot-body:hover, .btn:active { transform: none; }
     ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
@@ -583,7 +595,6 @@ html[data-theme="dark"] .btn-dark { --bs-btn-bg: var(--accent); --bs-btn-border-
 .ask-panel { border-radius: 20px; }
 html[data-theme="dark"] .ask-panel { background: radial-gradient(700px 300px at 100% 0%, color-mix(in srgb, var(--accent-glow) 14%, transparent), transparent 70%),
     linear-gradient(180deg, #16173a, #111228); }
-.ask-avatar { background: linear-gradient(145deg, var(--accent-glow), #3b82f6) !important; box-shadow: 0 8px 22px color-mix(in srgb, var(--accent-glow) 40%, transparent); }
 .ask-chip { border-radius: 14px; transition: border-color var(--t-hover) var(--ease), transform var(--t-hover) var(--ease), background-color var(--t-hover) var(--ease); }
 .ask-chip:hover { border-color: var(--accent-ink); background: var(--accent-soft); transform: translateY(-2px); }
 .ask-chip > i { color: var(--accent-ink); }
@@ -768,31 +779,18 @@ html[data-theme="dark"] .hud { --hud-line: #22d3ee33; --hud-ink: #67e8f9; --hud-
 
 .alfred-core { --core-a: var(--accent); --core-b: #0891b2; --level: 0; position: relative; }
 html[data-theme="dark"] .alfred-core { --core-b: #22d3ee; }
-.alfred-core-lg { width: 112px; aspect-ratio: 1; flex: none; }
+.alfred-core-lg { width: min(100%, 270px); aspect-ratio: 1; flex: none; }
+.alfred-core-md { width: 64px; aspect-ratio: 1; flex: none; }
 .core-art { position: absolute; inset: 0; }
 .core-art > * { position: absolute; inset: 0; }
-.core-ring svg { display: block; width: 100%; height: 100%; overflow: visible; }
-.core-ring circle { fill: none; }
-.core-ticks circle { stroke: var(--core-b); stroke-width: 2; stroke-dasharray: 1.5 7.1; opacity: .55; }
-.core-arcs circle { stroke: var(--core-a); stroke-width: 3; stroke-linecap: round; stroke-dasharray: 64 18 10 18 96 34 28 210; opacity: .85; }
-.core-track circle { stroke: color-mix(in srgb, var(--core-b) 40%, transparent); stroke-width: 1.5; }
+.core-canvas { display: block; width: 100%; height: 100%; }
 .core-halo { border-radius: 50%; background: radial-gradient(circle, color-mix(in srgb, var(--core-b) 28%, transparent), transparent 68%); opacity: .45; transition: opacity .3s var(--ease); }
-.core-heart { inset: 27% !important; border-radius: 50%; transform: scale(calc(1 + var(--level) * .22)); transition: transform 90ms linear; }
-.core-glow { position: absolute; inset: 0; border-radius: 50%; opacity: .3; transition: opacity .25s var(--ease);
-    background: radial-gradient(circle at 50% 42%, color-mix(in srgb, var(--core-b) 50%, #fff), var(--core-b) 40%, var(--core-a) 78%, transparent); }
-.core-mark { position: absolute; inset: 28%; color: var(--core-a); }
-html[data-theme="dark"] .core-mark { color: #e0faff; }
+.core-heart { inset: 36% !important; border-radius: 50%; transform: scale(calc(1 + var(--level) * .22)); transition: transform 90ms linear;
+    background: radial-gradient(circle closest-side, color-mix(in srgb, var(--core-b) 46%, transparent), color-mix(in srgb, var(--core-a) 20%, transparent) 62%, transparent); }
+.core-mark { position: absolute; inset: 22%; color: var(--core-b); }
+html[data-theme="dark"] .core-mark { color: #e0faff; filter: drop-shadow(0 0 6px var(--core-b)); }
 .core-mark svg { display: block; width: 100%; height: 100%; fill: currentColor; }
 .alfred-core:is([data-state="listening"], [data-state="thinking"], [data-state="speaking"]) .core-halo { opacity: .9; }
-.alfred-core:is([data-state="listening"], [data-state="speaking"]) .core-glow { opacity: calc(.55 + var(--level) * .45); }
-.alfred-core[data-state="thinking"] .core-glow { opacity: .6; }
-.alfred-core:is([data-state="listening"], [data-state="thinking"], [data-state="speaking"]) .core-mark { color: #fff; }
-.alfred-core[data-state="standby"] .core-ticks { animation: core-spin 60s linear infinite; }
-.alfred-core[data-state="listening"] .core-ticks { animation: core-spin 20s linear infinite; }
-.alfred-core[data-state="thinking"] .core-arcs { animation: core-spin 1.6s linear infinite; }
-.alfred-core[data-state="thinking"] .core-ticks { animation: core-spin 12s linear infinite reverse; }
-.alfred-core[data-state="speaking"] .core-arcs { animation: core-spin 9s linear infinite reverse; }
-@keyframes core-spin { to { transform: rotate(1turn); } }
 .alfred-core-float { position: fixed; right: 1rem; bottom: 1rem; z-index: 1060; display: flex; align-items: center; gap: .6rem;
     padding: .4rem .95rem .4rem .4rem; border-radius: 999px; background: var(--alfred-surface-strong); border: 1px solid var(--alfred-stroke-strong); box-shadow: var(--alfred-shadow); }
 .alfred-core-float[hidden] { display: none; }
@@ -801,8 +799,7 @@ html[data-theme="dark"] .core-mark { color: #e0faff; }
 @media (max-width: 1199.98px) { .hud-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-areas: "centre centre" "left right"; } }
 @media (max-width: 767.98px) { .hud-grid { grid-template-columns: minmax(0, 1fr); grid-template-areas: "centre" "left" "right"; } .hud-command { flex-wrap: wrap; } }
 @media (prefers-reduced-motion: reduce) {
-    .alfred-core .core-ring { animation: none !important; }
-    .core-heart, .core-halo, .core-glow, .hud-bar i { transition: none !important; }
+    .core-heart, .core-halo, .hud-bar i { transition: none !important; }
     .core-heart { transform: none; }
 }
 
@@ -822,11 +819,10 @@ canvas[data-chart-keys]:focus { outline: none; }
 canvas[data-chart-keys]:focus-visible { outline: 3px solid var(--accent-glow); outline-offset: 3px; border-radius: 8px; }
 
 /* ---- Home brief (owner 2026-12-22): smaller core beside the greeting, money panel, notes, favourites ------------- */
-.hud-hello { display: flex; align-items: center; gap: 1rem; text-align: left; }
-.alfred-core[data-state="retrieving"] :is(.core-halo) { opacity: .9; } .alfred-core[data-state="retrieving"] .core-glow { opacity: .6; }
-.alfred-core[data-state="retrieving"] .core-mark { color: #fff; }
-.alfred-core[data-state="retrieving"] .core-ticks { animation: core-spin 6s linear infinite; }
-.alfred-core[data-state="confirm"] { --core-a: var(--warn); }
+.hud-hello { display: flex; flex: 1 1 auto; flex-direction: column; align-items: center; justify-content: center; gap: .4rem; text-align: center; }
+.hud-hello .core-status { font-size: 1rem; }
+.alfred-core[data-state="retrieving"] .core-halo { opacity: .9; }
+.alfred-core[data-state="confirm"], html[data-theme="dark"] .alfred-core[data-state="confirm"] { --core-b: var(--warn); }
 .alfred-core[data-state="down"] .core-art { filter: grayscale(1); opacity: .55; }
 .home-sub { margin: 0 0 .5rem; font-size: .85rem; font-weight: 650; color: var(--alfred-ink); text-align: left; }
 .home-questions { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .5rem; }

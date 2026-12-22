@@ -278,6 +278,7 @@
                       "tests.test_user_data_browser.UserDataBrowserTests.test_command_centre_rail_labels_ask_box_and_reduced_motion":  12.453,
                       "tests.test_user_data_browser.UserDataBrowserTests.test_bell_drawer_customise_layout_and_module_breadcrumb_pass_axe":  10.86,
                       "tests.test_user_data_browser.UserDataBrowserTests.test_command_centre_hud_core_meters_activity_and_voice_states":  7.704,
+                      "tests.test_user_data_browser.UserDataBrowserTests.test_charts_move_once_glide_to_new_figures_and_the_core_rests_behind_other_windows":  18.853,
                       "tests.test_user_data_browser.UserDataBrowserTests.test_home_brief_engine_down_reviews_notes_chart_chats_and_favourites":  10.921,
                       "tests.test_user_data_browser.UserDataBrowserTests.test_charts_keep_colours_per_item_read_from_the_keyboard_and_mark_gains_and_losses":  10.047,
                       "tests.test_user_data_browser.UserDataBrowserTests.test_ui2_shell_palette_and_page_tabs_from_the_keyboard":  11.592,

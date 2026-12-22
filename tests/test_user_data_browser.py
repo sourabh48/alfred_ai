@@ -9036,11 +9036,13 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
             self.assertEqual(self.browser.execute_script(state, {'state': 'listening', 'level': 0.04, 'source': 'wake'}), ['listening', 'ALFRED is listening', '0.50'])
             self.browser.execute_cdp_cmd('Emulation.setEmulatedMedia', {'features': [{'name': 'prefers-reduced-motion', 'value': 'no-preference'}]})
             self.assertEqual(self.browser.execute_script(state, {'state': 'thinking'})[:2], ['thinking', 'ALFRED is thinking'])
-            spinning = "return document.getAnimations().filter(a=>a.effect?.target?.closest?.('#homeCore') && a.playState==='running').length"
-            self.assertGreater(self.browser.execute_script(spinning), 0)
+            picture = "return document.querySelector('#homeCore canvas').toDataURL()"
+            before = self.browser.execute_script(picture)
+            self.wait.until(lambda _: self.browser.execute_script(picture) != before)  # the rings turn
             self.browser.execute_cdp_cmd('Emulation.setEmulatedMedia', {'features': [{'name': 'prefers-reduced-motion', 'value': 'reduce'}]})
             self.addCleanup(self.browser.execute_cdp_cmd, 'Emulation.setEmulatedMedia', {'features': []})
-            self.assertEqual(self.browser.execute_script(spinning), 0)
+            still = self.browser.execute_async_script("const done=arguments[0], c=document.querySelector('#homeCore canvas');setTimeout(()=>{const a=c.toDataURL();setTimeout(()=>done([a.length>2000, a===c.toDataURL()]),400)},300)")
+            self.assertEqual(still, [True, True])  # one still picture, not an empty space
             self.assertEqual(self.browser.execute_script(state, {'state': 'idle', 'source': 'wake'})[:2], ['idle', 'ALFRED is ready'])
             self.browser.execute_script((Path(__file__).resolve().parents[1]/'artifacts/tools/package/axe.min.js').read_text(encoding='utf-8'))
             for theme in ('light', 'dark'):
@@ -9068,6 +9070,53 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.assertTrue(self.browser.execute_script("return coreSeen.some(([s, level]) => s === 'speaking' && level > 0.05)"))  # the clip's own loudness
         self.assertEqual(self.browser.execute_script("return coreSeen.at(-1)[0]"), 'idle')
         self.assertFalse(self.browser.find_element(self.By.CSS_SELECTOR, '.alfred-core-float').is_displayed())
+
+    def test_charts_move_once_glide_to_new_figures_and_the_core_rests_behind_other_windows(self):
+        """Owner 2026-12-23: lines draw in and bars grow once per visit; changed figures glide and end exact; the same figures or a
+        rebuilt canvas move nothing; reduced motion draws at once. The core pauses while another window is in front, and on Ask
+        ALFRED it never says ready while the engine is down."""
+        self.login()
+        motion = lambda value: self.browser.execute_cdp_cmd('Emulation.setEmulatedMedia', {'features': [{'name': 'prefers-reduced-motion', 'value': value}]})
+        self.addCleanup(self.browser.execute_cdp_cmd, 'Emulation.setEmulatedMedia', {'features': []})
+        self.browser.set_script_timeout(30)
+        run = """const done = arguments[1], id = arguments[0], wait = ms => new Promise(r => setTimeout(r, ms)), out = {};
+            const until = async check => { for (let i = 0; i < 200 && !check(); i++) await wait(25); return check(); };
+            const box = document.createElement('div'); box.style.cssText = 'position:fixed;left:0;top:0;width:600px;height:300px;z-index:2000'; document.body.append(box);
+            const canvas = name => { box.innerHTML = `<canvas id="${name}"></canvas>`; return box.firstChild; };
+            const config = (type, data) => ({type, data: {labels: ['a', 'b', 'c'], datasets: [{label: 'Expenses', data}]}, options: {scales: {y: {min: 0, max: 100}}}});
+            const at = chart => JSON.stringify(chart.getDatasetMeta(0).data.map(p => Math.round(p.y)));
+            const goal = chart => JSON.stringify(chart.data.datasets[0].data.map(v => Math.round(chart.scales.y.getPixelForValue(v))));
+            (async () => {
+                let chart = Alfred.renderChart(null, canvas(id), config('line', [10, 80, 30]));
+                await until(() => chart.width > 0);
+                out.drawsIn = chart.$drawn !== undefined; out.exactWhileDrawing = at(chart) === goal(chart);
+                out.drawn = await until(() => chart.$drawn === undefined);
+                Alfred.renderChart(chart, chart.canvas, config('line', [10, 80, 30])); out.sameStays = at(chart) === goal(chart) && chart.$drawn === undefined;
+                Alfred.renderChart(chart, chart.canvas, config('line', [90, 20, 60])); out.glides = at(chart) !== goal(chart);
+                out.endsExact = await until(() => at(chart) === goal(chart)); out.values = chart.data.datasets[0].data;
+                chart.destroy(); chart = Alfred.renderChart(null, canvas(id), config('line', [90, 20, 60])); await wait(60);
+                out.noReplay = chart.$drawn === undefined && at(chart) === goal(chart); chart.destroy();
+                chart = Alfred.renderChart(null, canvas(id + 'Bars'), config('bar', [10, 80, 30])); out.barsGrow = at(chart) !== goal(chart);
+                out.barsExact = await until(() => at(chart) === goal(chart)); chart.destroy(); box.remove(); done(out);
+            })().catch(error => done(String(error)));"""
+        motion('no-preference')
+        self.browser.get(self.live_server_url + '/dashboard/')
+        moving = self.browser.execute_async_script(run, 'motionTry')
+        self.assertEqual(moving, dict(drawsIn=True, exactWhileDrawing=True, drawn=True, sameStays=True, glides=True, endsExact=True, values=[90, 20, 60], noReplay=True, barsGrow=True, barsExact=True))
+        motion('reduce')
+        self.browser.get(self.live_server_url + '/dashboard/')
+        still = self.browser.execute_async_script(run, 'motionTry')
+        self.assertEqual((still['drawsIn'], still['glides'], still['barsGrow'], still['values']), (False, False, False, [90, 20, 60]))
+        motion('no-preference')
+        self.browser.get(self.live_server_url + '/')
+        behind = self.browser.execute_async_script("""const done = arguments[0], c = document.querySelector('#homeCore canvas');
+            window.dispatchEvent(new Event('blur')); setTimeout(() => { const a = c.toDataURL(); setTimeout(() => { const rests = a === c.toDataURL();
+            window.dispatchEvent(new Event('focus')); setTimeout(() => done([rests, a !== c.toDataURL(), document.documentElement.classList.contains('is-behind')]), 600); }, 400); }, 300);""")
+        self.assertEqual(behind, [True, True, False])
+        self.browser.get(self.live_server_url + '/ai/insights/')
+        engine = "document.dispatchEvent(new CustomEvent('alfred:engine', {detail: {online: arguments[0]}})); return document.getElementById('askCoreState').textContent"
+        self.assertEqual([self.browser.execute_script(engine, online) for online in (False, True)], ['The local AI engine is not answering', 'ALFRED is ready'])
+        self.assertEqual(self.browser.find_elements(self.By.CSS_SELECTOR, '.alfred-core-float'), [])
 
     def test_home_brief_engine_down_reviews_notes_chart_chats_and_favourites(self):
         """Home brief (owner 2026-12-22): a dead engine is never shown as ready, a waiting review shows on the core, a failed

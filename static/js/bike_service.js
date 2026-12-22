@@ -1181,10 +1181,7 @@ function renderBikeCharts(charts, benchmarkIsEstimate = false) {
 }
 
 function drawChart(existing, elementId, type, data, extraOptions = {}) {
-    if (existing) {
-        existing.destroy();
-    }
-    return new Chart(document.getElementById(elementId), {
+    return Alfred.renderChart(existing, document.getElementById(elementId), {
         type,
         data,
         options: {

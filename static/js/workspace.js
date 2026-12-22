@@ -27,6 +27,23 @@ const fade = (color, from, to) => context => {
     paint.addColorStop(0, color + from); paint.addColorStop(1, color + to);
     return paint;
 };
+// Motion lengths come from the design tokens in alfred2.css, so charts and the rest of the page keep one rhythm.
+const motionMs = token => matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : parseFloat(getComputedStyle(document.documentElement).getPropertyValue(token)) || 0;
+const chartMotion = () => ({duration: motionMs("--t-chart"), easing: "easeOutQuart",
+    delay: ctx => ctx.type === "data" && ctx.mode === "default" ? Math.min(ctx.dataIndex * 20, 160) : 0});  // bars follow each other on the first draw
+// Lines draw themselves from left to right once. The picture is only uncovered: every point is at its real value throughout.
+function drawIn(chart) {
+    const started = performance.now(), length = motionMs("--t-chart");
+    const step = now => {
+        if (!chart.ctx) return;  // the page removed this chart meanwhile
+        chart.$drawn = length ? Math.min((now - started) / length, 1.3) : 1.3;  // the last part brings in the value label
+        if (chart.$drawn >= 1.3) delete chart.$drawn;
+        chart.draw();
+        if (chart.$drawn !== undefined) requestAnimationFrame(step);
+    };
+    chart.$drawn = 0;
+    requestAnimationFrame(step);
+}
 const chartValue = (chart, value) => MONEY_CHARTS.has(chart.canvas.id) ? Alfred.formatCurrency(value) : Alfred.formatNumber(value, 2);
 const isCartesian = chart => Boolean(chart.scales.x && chart.scales.y);
 function bubble(chart, x, y, text) {  // a small value label pointing at the latest point or a ring's figure
@@ -141,8 +158,10 @@ function styleCharts(dark) {
     Object.assign(d, { color: ink, borderColor: grid, maintainAspectRatio: false, locale: "en-IN" });
     const isMoney = chart => MONEY_CHARTS.has(chart.canvas.id);
     d.font.family = getComputedStyle(document.body).fontFamily; d.font.size = 12;
-    d.animation.duration = matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 650;
-    d.animation.easing = "easeOutQuart";
+    Object.assign(d.animation, chartMotion());
+    d.transitions.change = {animation: {duration: motionMs("--t-change"), easing: "easeOutQuart", delay: 0}};  // old figures glide to new ones
+    d.transitions.active = {animation: {duration: motionMs("--t-hover")}};
+    d.plugins.tooltip.animation = {duration: motionMs("--t-hover"), easing: "easeOutQuart"};
     Object.assign(d.plugins.legend.labels, { usePointStyle: true, pointStyle: "circle", boxWidth: 8, boxHeight: 8, padding: 14,
         // A series with nothing recorded is left out of the legend rather than shown as an empty promise.
         filter: (item, data) => item.datasetIndex === undefined || (data.datasets[item.datasetIndex]?.data || []).some(v => Number(v)) });
@@ -165,6 +184,11 @@ function styleCharts(dark) {
         pointLabels: { color: ink, font: { size: 12 } }, ticks: { display: false, maxTicksLimit: 5 } });
     if (!Chart.registry.plugins.get("alfredLook")) Chart.register({
         id: "alfredLook",
+        beforeInit(chart) {
+            const lines = chart.config.data.datasets.every(ds => (ds.type || chart.config.type) === "line"), still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+            chart.$entrance = !still && lines && !chart.options.alfredSeen;
+            if (still || lines || chart.options.alfredSeen) chart.options.animation = false;  // for the first drawing only
+        },
         afterInit(chart) {  // a chart is an image to a screen reader: name it after its card heading
             const canvas = chart.canvas;
             if (!canvas.getAttribute("aria-label")) {
@@ -174,7 +198,11 @@ function styleCharts(dark) {
             }
             chartKeys(canvas);
         },
-        afterUpdate(chart) { chartTable(chart); },
+        afterUpdate(chart) {
+            chartTable(chart);
+            if (chart.$entrance && chart.width) { chart.$entrance = false; drawIn(chart); }  // a chart in a closed tab waits until it is seen
+            if (!chart.$settled && chart.width) { chart.$settled = true; if (chart.options.animation === false) chart.options.animation = chartMotion(); }
+        },
         beforeUpdate(chart) {
             const surface=chartTheme.surface;
             if(matchMedia("(prefers-reduced-motion: reduce)").matches) chart.options.animation=false;
@@ -205,7 +233,12 @@ function styleCharts(dark) {
             if (chartTheme.dark && chart.getDatasetMeta(index).type === "line" && !ds.alfredKeepColors) { chart.ctx.shadowColor = ds.borderColor; chart.ctx.shadowBlur = 12; }
         },
         afterDatasetDraw(chart) { chart.ctx.restore(); },
-        beforeDatasetsDraw(chart) {  // a hairline through the point being read
+        beforeDatasetsDraw(chart) {  // a line drawing itself in, then a hairline through the point being read
+            if (chart.$drawn !== undefined) {
+                const {left, top, width, height} = chart.chartArea, part = 1 - (1 - Math.min(chart.$drawn, 1)) ** 3;
+                chart.$covered = true;
+                chart.ctx.save(); chart.ctx.beginPath(); chart.ctx.rect(left - 14, top - 20, (width + 28) * part, height + 40); chart.ctx.clip();
+            }
             const active = chart.getActiveElements()[0];
             if (!active || !isCartesian(chart) || chart.options.indexAxis === "y") return;
             const {ctx, chartArea} = chart;
@@ -214,6 +247,7 @@ function styleCharts(dark) {
         },
         afterDatasetsDraw(chart) {
             const sets = chart.data.datasets, {ctx} = chart;
+            if (chart.$covered) { chart.$covered = false; ctx.restore(); }
             const ring = sets[0]?.alfredCentre;
             if (ring && chartTheme.ink) {  // the ring's total, given by the server, never added up here
                 const {x, y} = chart.getDatasetMeta(0).data[0]?.getProps(["x", "y"], true) || {};
@@ -236,7 +270,10 @@ function styleCharts(dark) {
                 ctx.restore();
             } else if (chart.getDatasetMeta(0).type === "line") {
                 const last = data.findLastIndex(v => typeof v === "number");
+                if (chart.$drawn < 1) return;  // the label joins when the line has reached its point
+                ctx.save(); ctx.globalAlpha = chart.$drawn === undefined ? 1 : (chart.$drawn - 1) / .3;
                 if (last >= 0 && points[last]) bubble(chart, points[last].x, points[last].y, chartValue(chart, data[last]));
+                ctx.restore();
             }
         },
     });
@@ -254,7 +291,7 @@ function styleCharts(dark) {
 document.addEventListener("DOMContentLoaded", () => {
     matchMedia("(prefers-reduced-motion: reduce)").addEventListener("change",()=>{
         if(!window.Chart)return;
-        Object.values(Chart.instances).forEach(chart=>{chart.stop();chart.options.animation={duration:matchMedia("(prefers-reduced-motion: reduce)").matches?0:650,easing:"easeOutQuart"};});
+        Object.values(Chart.instances).forEach(chart=>{chart.stop();chart.options.animation=chartMotion();});
         styleCharts(document.documentElement.dataset.theme==="dark");
     });
     const theme = document.getElementById("workspaceTheme");
