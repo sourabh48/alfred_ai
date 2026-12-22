@@ -106,7 +106,7 @@ def fund_review(user, today):
     except Exception as error:  # AMFI prices may be unreachable offline; the bot reports that rather than guessing.
         raise BotUnavailable("Fund prices from AMFI are not available right now. Try again later.") from error
     return [_item(f"fund:{row['id']}:{row['action']}", f"{row['name']}: {row['action'].title()}", row["text"]
-                  + " A guide from AMFI prices, not financial advice; ALFRED never buys or sells.", "/investments/")
+                  + " A guide from AMFI prices, not tested on past results and not financial advice; ALFRED never buys or sells.", "/investments/")
             for row in holdings if row["action"] in ("review", "sell")]
 
 

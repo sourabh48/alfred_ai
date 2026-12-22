@@ -24,6 +24,7 @@ MODULES = (
     ("/relationship/", "family", "Life", "Relationship", "heart"),
     ("/documents/", "documents", "Files", "Documents", "folder-open"),
     ("/briefing/", "assistant", "Today", "Briefing", "newspaper"),
+    ("/research/", "assistant", "Today", "Research", "magnifying-glass"),
     ("/automations/", "system", "System", "Automations", "bolt"),
     ("/settings/diagnostics/", "system", "System", "App health", "heart-pulse"),
     ("/settings/", "system", "System", "Settings", "gear"),
@@ -45,7 +46,7 @@ FRESHNESS = {
     "finance": ("apps.expenses.models", "Expense", "timestamp"),
     "loans": ("apps.loans.models", "Loan", "updated_at"),
     "investments": ("apps.investments.models", "Investment", "updated_at"),
-    "goals": ("apps.budgets.models", "SavingsGoal", "updated_at"),
+    "goals": ("apps.budgets.models", "SavingsGoal", "updated_at", "Budget"),  # plans have no change time: hide the label, never "No records"
 }
 
 
@@ -55,8 +56,11 @@ def record_freshness(user, key):
     from django.db.models import Max
     if key not in FRESHNESS or not getattr(user, "is_authenticated", False):
         return None
-    module, model, field = FRESHNESS[key]
-    latest = getattr(import_module(module), model).objects.filter(user=user).aggregate(at=Max(field))["at"]
+    module, model, field, *undated = FRESHNESS[key]
+    models = import_module(module)
+    latest = getattr(models, model).objects.filter(user=user).aggregate(at=Max(field))["at"]
+    if latest is None and any(getattr(models, name).objects.filter(user=user).exists() for name in undated):
+        return None
     return {"at": latest}
 
 

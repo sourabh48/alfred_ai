@@ -71,6 +71,46 @@
         });
     }
 
+    // ---- Sidebar favourites (owner brief 2026-12-22): a star beside each page pins it at the top, on this PC only.
+    const FAVOURITES = "alfred.nav.favourites", menu = document.getElementById("sidebarMenu"), pinned = document.getElementById("navFavouritesList");
+    const links = menu ? [...menu.querySelectorAll("a.nav-link")] : [];
+    let favourites = [];
+    try { const saved = JSON.parse(localStorage.getItem(FAVOURITES) || "[]"); if (Array.isArray(saved)) favourites = saved; } catch { /* none kept */ }
+    const linkFor = href => links.find(link => link.getAttribute("href") === href);
+    favourites = favourites.filter(linkFor);
+    function star(href) {
+        const on = favourites.includes(href), button = document.createElement("button"), name = linkFor(href).textContent.trim();
+        button.type = "button"; button.className = "nav-star"; button.dataset.noIcon = ""; button.dataset.href = href;
+        button.setAttribute("aria-pressed", String(on)); button.setAttribute("aria-label", `Favourite: ${name}`);
+        button.innerHTML = `<i class="fa-${on ? "solid" : "regular"} fa-star" aria-hidden="true"></i>`;
+        return button;
+    }
+    function drawFavourites() {
+        links.forEach(link => { link.parentElement.querySelector(".nav-star")?.remove(); link.after(star(link.getAttribute("href"))); });
+        pinned.replaceChildren(...favourites.map(href => {
+            const item = document.createElement("li"); item.className = "nav-item";
+            item.append(linkFor(href).cloneNode(true), star(href));
+            return item;
+        }));
+        document.getElementById("navFavouritesSection").hidden = !favourites.length;
+    }
+    function toggleFavourite(href) {
+        const on = favourites.includes(href);
+        favourites = on ? favourites.filter(item => item !== href) : [...favourites, href];
+        try { localStorage.setItem(FAVOURITES, JSON.stringify(favourites)); } catch { /* applies until the page closes */ }
+        drawFavourites();
+        document.getElementById("navFavouritesStatus").textContent = `${linkFor(href).textContent.trim()} ${on ? "removed from" : "added to"} favourites.`;
+    }
+    if (pinned) {
+        drawFavourites();
+        menu.addEventListener("click", event => {
+            const button = event.target.closest(".nav-star");
+            if (!button) return;
+            toggleFavourite(button.dataset.href);
+            linkFor(button.dataset.href).parentElement.querySelector(".nav-star").focus({preventScroll: true});
+        });
+    }
+
     // ---- Command palette
     const palette = document.getElementById("shellPalette");
     const trigger = document.getElementById("shellSearch");
@@ -86,6 +126,7 @@
         add("Add a spend or upload a statement", "Action", () => { location.href = "/expenses/"; });
         add("Upload a document", "Action", () => { location.href = "/documents/"; });
         add("Switch light or dark appearance", "Action", () => document.getElementById("workspaceTheme")?.click());
+        if (pinned && linkFor(location.pathname)) add(favourites.includes(location.pathname) ? "Remove this page from favourites" : "Add this page to favourites", "Action", () => toggleFavourite(location.pathname));
         tabs.forEach(t => add(t.label, "Tab on this page", () => select(t), "tab:" + t.id));
         main?.querySelectorAll("h2").forEach(h => {
             const label = h.textContent.trim().replace(/\s+/g, " ");
@@ -116,6 +157,7 @@
     function close() { palette.hidden = true; opener?.focus?.(); }
     function run(index) { const item = shown[index]; if (!item) return; close(); item.run(); }
     trigger.addEventListener("click", open);
+    document.getElementById("navSearch")?.addEventListener("click", open);
     input.addEventListener("input", () => { active = 0; render(); });
     input.addEventListener("keydown", event => {
         if (event.key === "ArrowDown" || event.key === "ArrowUp") { event.preventDefault(); active = (active + (event.key === "ArrowDown" ? 1 : -1) + shown.length) % Math.max(shown.length, 1); render(); }

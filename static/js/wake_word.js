@@ -27,8 +27,11 @@
         muted: '"Hey ALFRED" is muted', paused: '"Hey ALFRED" paused for a full-screen app', blocked: "Microphone not allowed for ALFRED",
         missing: '"Hey ALFRED" needs the wake-word model: see Settings > Microphone and speakers',
     };
+    // The ALFRED core: "listening" for "Hey ALFRED" is standby; after it, listening to the question and turning it into text.
+    const CORE = {listening: "standby", awake: "listening", thinking: "thinking"};
     function show(state) {
         pill.dataset.state = state; text.textContent = SAY[state];
+        document.dispatchEvent(new CustomEvent("alfred:voice-state", {detail: {state: CORE[state] || "idle", source: "wake"}}));
         mute.hidden = state === "missing" || state === "blocked";
         mute.textContent = state === "muted" ? "Unmute" : "Mute";
     }
@@ -76,7 +79,10 @@
 
     function hear(chunk) {
         const loud = level(chunk) > LOUD, length = chunk.length / rate;
-        if (mode === "question") return collect(chunk, loud, length);
+        if (mode === "question") {  // the core pulses with your voice while it hears the question
+            document.dispatchEvent(new CustomEvent("alfred:voice-state", {detail: {state: "listening", level: level(chunk), source: "wake"}}));
+            return collect(chunk, loud, length);
+        }
         recent = tail([...recent, chunk], PRE_ROLL);
         if (after) after.push(chunk);  // a check is on its way: keep what follows, it may be the question
         if (mode !== "listening" || checking || AlfredVoice.listening) return;  // Ask ALFRED's own listening has the microphone

@@ -17,6 +17,7 @@ from django.core.handlers.base import BaseHandler
 from django.db import connection
 from django.test import override_settings
 
+from apps.career.services import bullet_rewrite  # noqa: F401  loaded before any test fakes its base class OllamaReasoner; a first import under that patch leaves mocks behind
 from apps.expenses.models import Expense
 from scripts.exercise_materialized_cache_traffic import _offline_fixture_patches
 from tests import test_document_review_browser as browser_support
@@ -1866,6 +1867,45 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         nearly.refresh_from_db()
         self.assertEqual(nearly.current_status, 'active')
 
+    def test_a_loan_moved_to_another_bank_closes_the_old_one_and_shows_the_top_up(self):
+        """Owner 2026-12-23: a home loan foreclosed by the new bank with a top-up. Axe and contrast pass in both themes."""
+        from datetime import date
+        from apps.loans.models import Loan
+        owner = self.scenario['user']
+        Loan.objects.filter(user=owner).delete()
+        terms = dict(user=owner, loan_type='home', interest_rate=8, tenure_months=120)
+        old = Loan.objects.create(lender='Synthetic Old Housing', principal=600000, remaining_balance=400000, emi=20000, start_date=date(2025, 4, 2),
+                                  verification_status='needs_review', **terms)
+        Loan.objects.create(lender='Synthetic New Bank', principal=1650000, remaining_balance=1573236, emi=19457, start_date=date(2026, 3, 9), **terms)
+        cache.clear()
+        self.login(); self.browser.get(self.live_server_url + '/loans/')
+        self.wait.until(lambda _: 'Synthetic New Bank' in self.text('loanTableBody'))
+        self.memory_click('button[aria-label="Synthetic Old Housing home: moved to another bank"]')
+        self.wait.until(lambda _: self.browser.find_element(self.By.ID, 'loanMovePaid').is_displayed())
+        self.assertIn('Synthetic New Bank', self.text('loanMoveNew'))
+        self.browser.execute_script("document.getElementById('loanMoveDate').value='2026-03-12'")
+        self.browser.find_element(self.By.ID, 'loanMovePaid').send_keys('1700000')
+        self.wait.until(lambda _: 'more than the new loan' in self.text('loanMoveTopUp'))
+        self.memory_click('#loanMoveForm button[type="submit"]')
+        self.wait.until(lambda _: 'no more than the new loan' in self.text('loanMoveFeedback'))
+        old.refresh_from_db(); self.assertEqual(old.status, 'active')
+        paid = self.browser.find_element(self.By.ID, 'loanMovePaid'); paid.clear(); paid.send_keys('1200000')
+        self.wait.until(lambda _: '4,50,000' in self.text('loanMoveTopUp'))
+        self.assertFalse(self.browser.find_element(self.By.ID, 'loanMoveFeedback').is_displayed())
+        self.browser.execute_script((Path(__file__).resolve().parents[1]/'artifacts/tools/package/axe.min.js').read_text(encoding='utf-8'))
+        for theme in ('light', 'dark'):
+            self.browser.execute_script('document.documentElement.dataset.theme=arguments[0]', theme)
+            self.wait.until(lambda _: self.browser.execute_script("return document.getAnimations().filter(a=>a.effect.getTiming().iterations!==Infinity).every(a=>['finished','idle'].includes(a.playState))"))
+            axe = self.browser.execute_async_script(
+                "const [ids,done]=arguments;axe.run({include:ids.map(id=>['#'+id])},{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa']}}).then(r=>done(r.violations));", ['loanMoveSection'])
+            self.assertEqual(axe, [], theme)
+            self.assertEqual(self.browser.execute_script(CONTRAST_AUDIT, ['loanMoveSection'])['failures'], [], theme)
+            self.capture(f'loan-move-{theme}')
+        self.memory_click('#loanMoveForm button[type="submit"]')
+        self.wait.until(lambda _: 'closed your old loan' in self.text('loanTableBody') and 'Moved into loan' in self.text('loanTableBody'))
+        old.refresh_from_db(); self.assertEqual((old.status, old.remaining_balance), ('foreclosed', 0))
+        self.assertFalse(self.browser.find_element(self.By.ID, 'loanMoveSection').is_displayed())
+
     def test_loan_payment_review_sends_one_decision_per_click(self):
         # LOAN-03 in-app check 2026-12-12: after one decision the list reloads, and every reload added another click
         # listener to the rows that did not change, so the next click sent its decision two or three times.
@@ -2410,7 +2450,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
     def test_investment_in_another_currency_stays_out_of_rupee_totals(self):
         from apps.investments.models import Investment
         self.login(); self.browser.get(self.live_server_url + '/investments/')
-        self.wait.until(lambda _: self.text('investmentHeroValue') != 'INR 0' and self.active_requests == 0)
+        self.wait.until(lambda _: self.text('investmentHeroValue') not in ('INR 0', '—') and self.active_requests == 0)
         rupee_total = self.text('investmentHeroValue')
         fields = dict(investmentName='Synthetic dollar ETF', investmentInvested='250', investmentCurrent='300.25')
         for element, value in fields.items():
@@ -2506,6 +2546,160 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
             self.capture("section-bar-phone")
         finally:
             self.browser.set_window_size(1440, 1200)
+
+    def test_spending_date_range_filters_server_totals_csv_link_and_quick_ranges(self):
+        """Finance date filters (owner 2026-12-18): a linked From/To range fills the form, lists only those dates with the
+        server's totals, points the CSV link at the same dates, and quick ranges refill both dates; axe in both themes."""
+        from datetime import date
+        from decimal import Decimal
+        from apps.expenses.models import Expense
+        owner = self.scenario['user']
+        for day, amount, merchant in ((date(2024, 3, 4), '1200.00', 'Synthetic March Cafe'), (date(2024, 3, 20), '300.50', 'Synthetic March Books'),
+                                      (date(2024, 4, 2), '999.00', 'Synthetic April Shop')):
+            Expense.objects.create(user=owner, amount=Decimal(amount), direction='debit', classification='expense', category='food',
+                                   merchant=merchant, transaction_date=day, currency='INR')
+        self.login(); self.browser.get(self.live_server_url + '/expenses/?date_from=2024-03-01&date_to=2024-03-31#timelineFilterForm')
+        self.wait.until(lambda _: 'Synthetic March Cafe' in self.text('timelineBody') and self.active_requests == 0)
+        self.assertIn('Synthetic March Books', self.text('timelineBody'))
+        self.assertNotIn('Synthetic April Shop', self.text('timelineBody'))
+        self.assertEqual(self.browser.find_element(self.By.ID, 'timelineDateFrom').get_attribute('value'), '2024-03-01')
+        self.assertIn('1,500.5', self.text('timelineFilteredSummary'))  # the server's total for the two March rows
+        self.assertIn('2 matching', self.text('timelineMetaBar'))
+        link = self.browser.find_element(self.By.ID, 'timelineExportBtn')
+        self.assertTrue(link.get_attribute('href').endswith('/api/expenses/export/?date_from=2024-03-01&date_to=2024-03-31'), link.get_attribute('href'))
+        self.assertEqual(link.text, 'Download these dates (CSV)')
+        self.browser.execute_script((Path(__file__).resolve().parents[1]/'artifacts/tools/package/axe.min.js').read_text(encoding='utf-8'))
+        for theme in ('light', 'dark'):
+            self.browser.execute_script('document.documentElement.dataset.theme=arguments[0]', theme)
+            axe = self.browser.execute_async_script(
+                "const done=arguments[0];axe.run({include:[['#timelineFilterForm']]},{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa']}}).then(r=>done(r.violations));")
+            self.assertEqual(axe, [], theme)
+            self.capture(f'spending-date-range-{theme}')
+        self.memory_click('[data-date-preset="all"]')
+        self.wait.until(lambda _: 'Synthetic April Shop' in self.text('timelineBody') and self.active_requests == 0)
+        self.assertEqual(self.browser.find_element(self.By.ID, 'timelineDateFrom').get_attribute('value'), '')
+        self.assertEqual(link.text, 'Download all (CSV)')
+        self.memory_click('[data-date-preset="month"]')
+        self.wait.until(lambda _: self.active_requests == 0 and 'Synthetic March Cafe' not in self.text('timelineBody'))
+        self.assertTrue(self.browser.find_element(self.By.ID, 'timelineDateFrom').get_attribute('value').endswith('-01'))
+        # Loans sends its short repayment list to every dated loan payment here.
+        self.browser.get(self.live_server_url + '/loans/')
+        self.assertTrue(self.browser.find_elements(self.By.CSS_SELECTOR, 'a[href="/expenses/?classification=loan#timelineFilterForm"]'))
+
+    def test_finance_terms_explain_themselves_on_hover_and_keyboard_focus(self):
+        """Term help (owner brief 2026-12-18): a "?" after a finance label such as Planned EMI explains the term on focus,
+        Escape closes it, words that only contain a term are left alone, and it passes axe in both themes."""
+        self.login(); self.browser.get(self.live_server_url + '/loans/')
+        self.wait.until(lambda _: self.browser.find_elements(self.By.CSS_SELECTOR, '.metric-kicker .term-tip') and self.active_requests == 0)
+        kicker = next(item for item in self.browser.find_elements(self.By.CSS_SELECTOR, '.metric-kicker') if 'EMI' in item.text.upper())
+        button = kicker.find_element(self.By.CSS_SELECTOR, '.term-tip')
+        self.assertTrue(button.get_attribute('aria-label').startswith('What does'))
+        self.assertEqual(kicker.text.strip().upper(), 'PLANNED EMI')  # the label text itself is unchanged
+        self.browser.execute_script('arguments[0].focus()', button)
+        tip = self.wait.until(lambda _: (lambda el: el if el.is_displayed() else None)(self.browser.find_element(self.By.ID, 'termTip')))
+        self.assertIn('equated monthly instalment', tip.text)
+        self.assertEqual(tip.get_attribute('role'), 'tooltip')
+        self.assertEqual(button.get_attribute('aria-describedby'), 'termTip')
+        self.browser.execute_script((Path(__file__).resolve().parents[1]/'artifacts/tools/package/axe.min.js').read_text(encoding='utf-8'))
+        for theme in ('light', 'dark'):
+            self.browser.execute_script('document.documentElement.dataset.theme=arguments[0]', theme)
+            axe = self.browser.execute_async_script(
+                "const done=arguments[0];axe.run({include:[['main'],['#termTip']]},{runOnly:{type:'rule',values:['button-name','aria-tooltip-name','color-contrast','nested-interactive']}}).then(r=>done(r.violations.map(v=>[v.id,v.nodes.map(n=>n.target.join(' '))])));")
+            self.assertEqual(axe, [], theme)
+            self.capture(f'term-help-{theme}')
+        from selenium.webdriver.common.keys import Keys
+        button.send_keys(Keys.ESCAPE)
+        self.wait.until(lambda _: not self.browser.find_element(self.By.ID, 'termTip').is_displayed())
+        self.assertIsNone(button.get_attribute('aria-describedby'))
+        # A word that only contains a term ("Navigation" holds NAV) gets no help button.
+        self.assertFalse(self.browser.execute_script(
+            "const p=document.createElement('p');p.className='metric-kicker';p.textContent='Navigation';document.querySelector('main').append(p);"
+            "return new Promise(r=>setTimeout(()=>r(!!p.querySelector('.term-tip')),300));"))
+
+    def test_spending_show_more_appends_the_next_page_without_repeating_the_day(self):
+        """Long lists (owner brief 2026-12-18): the server sends one page at a time; Show more appends the next page,
+        a day split across pages keeps one header with the whole day's total, and the button hides at the end."""
+        from datetime import date
+        from decimal import Decimal
+        from apps.expenses.models import Expense
+        owner = self.scenario['user']
+        Expense.objects.filter(user=owner, transaction_date__gte=date(2023, 6, 1), transaction_date__lte=date(2023, 6, 30)).delete()
+        for index in range(35):
+            Expense.objects.create(user=owner, amount=Decimal('10.00'), direction='debit', classification='expense', category='food',
+                                   merchant=f'Synthetic Long List {index:02d}', transaction_date=date(2023, 6, 15), currency='INR')
+        self.login(); self.browser.get(self.live_server_url + '/expenses/?date_from=2023-06-01&date_to=2023-06-30#timelineFilterForm')
+        self.wait.until(lambda _: 'Synthetic Long List' in self.text('timelineBody') and self.active_requests == 0)
+        self.browser.find_element(self.By.ID, 'timelineLimit').send_keys('30')
+        self.memory_click('#timelineFilterForm button[type="submit"]')
+        rows = lambda: len(self.browser.find_elements(self.By.CSS_SELECTOR, '#timelineBody tr:not(.table-light)'))
+        self.wait.until(lambda _: self.active_requests == 0 and rows() == 30)
+        more = self.browser.find_element(self.By.ID, 'timelineMoreBtn')
+        self.assertTrue(more.is_displayed())
+        self.assertEqual(more.text, 'Show more (5 left)')
+        headers = lambda: [cell.text for cell in self.browser.find_elements(self.By.CSS_SELECTOR, '#timelineBody tr.table-light')]
+        self.assertEqual(len(headers()), 1)
+        self.assertIn('350.00', headers()[0])  # the whole day's outflow, though only 30 of its 35 rows are shown
+        self.memory_click('#timelineMoreBtn')
+        self.wait.until(lambda _: self.active_requests == 0 and rows() == 35)
+        self.assertEqual(len(headers()), 1)
+        self.assertFalse(more.is_displayed())
+        self.assertIn('35 matching | 35 visible', self.text('timelineMetaBar'))
+        self.assertEqual(len(set(cell.text for cell in self.browser.find_elements(self.By.CSS_SELECTOR, '#timelineBody tr:not(.table-light) td:nth-child(2) .fw-semibold'))), 35)
+
+    def test_money_overview_totals_for_chosen_dates_come_from_the_server(self):
+        """Money overview date totals (owner brief 2026-12-18): a From/To range shows the server's income and money-out totals
+        for those dates, links to the same transactions and CSV, and quick ranges refill the dates; axe in both themes."""
+        from datetime import date
+        from decimal import Decimal
+        from apps.expenses.models import Expense
+        owner = self.scenario['user']
+        Expense.objects.filter(user=owner, transaction_date__gte=date(2022, 5, 1), transaction_date__lte=date(2022, 5, 31)).delete()
+        Expense.objects.create(user=owner, amount=Decimal('700.25'), direction='debit', classification='expense', category='food',
+                               merchant='Synthetic May Grocer', transaction_date=date(2022, 5, 9), currency='INR')
+        Expense.objects.create(user=owner, amount=Decimal('50000.00'), direction='credit', classification='other', category='income',
+                               merchant='Synthetic May Salary', transaction_date=date(2022, 5, 1), currency='INR')
+        self.login(); self.open_money()
+        self.wait.until(lambda _: 'transactions from' in self.text('dateTotalsStatus') or 'No transactions' in self.text('dateTotalsStatus'))
+        self.browser.execute_script("const f=document.getElementById('dateTotalsForm');f.elements.date_from.value='2022-05-01';f.elements.date_to.value='2022-05-31'")
+        self.memory_click('#dateTotalsForm button[type="submit"]')
+        self.wait.until(lambda _: '2 transactions from 01 May 2022 to 31 May 2022' in self.text('dateTotalsStatus'))
+        totals = self.text('dateTotalsCards')
+        self.assertIn('50,000.00', totals)
+        self.assertIn('700.25', totals)
+        self.assertTrue(self.browser.find_element(self.By.ID, 'dateTotalsCsv').get_attribute('href').endswith('/api/expenses/export/?date_from=2022-05-01&date_to=2022-05-31'))
+        self.assertTrue(self.browser.find_element(self.By.ID, 'dateTotalsList').get_attribute('href').endswith('/expenses/?date_from=2022-05-01&date_to=2022-05-31#timelineFilterForm'))
+        self.browser.execute_script((Path(__file__).resolve().parents[1]/'artifacts/tools/package/axe.min.js').read_text(encoding='utf-8'))
+        for theme in ('light', 'dark'):
+            self.browser.execute_script('document.documentElement.dataset.theme=arguments[0]', theme)
+            axe = self.browser.execute_async_script(
+                "const done=arguments[0];axe.run({include:[['#dateTotals']]},{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa']}}).then(r=>done(r.violations.map(v=>[v.id,v.nodes.map(n=>n.target.join(' '))])));")
+            self.assertEqual(axe, [], theme)
+            self.capture(f'money-date-totals-{theme}')
+        self.memory_click('#dateTotalsForm [data-date-preset="all"]')
+        self.wait.until(lambda _: 'your first record to today' in self.text('dateTotalsStatus'))
+        self.assertEqual(self.browser.find_element(self.By.ID, 'dateTotalsFrom').get_attribute('value'), '')
+        # Loans, Investments and Budgets link the same financial export; Budgets also opens this month's transactions.
+        for page in ('/loans/', '/investments/', '/budgets/'):
+            self.browser.get(self.live_server_url + page)
+            self.assertTrue(self.browser.find_element(self.By.CSS_SELECTOR, 'a.financial-export-link').get_attribute('href').endswith('/api/expenses/export/financial/'), page)
+        self.wait.until(lambda _: 'date_from=' in self.browser.find_element(self.By.ID, 'budgetMonthTransactions').get_attribute('href'))
+        self.assertRegex(self.browser.find_element(self.By.ID, 'budgetMonthTransactions').get_attribute('href'),
+                         r'/expenses/\?date_from=\d{4}-\d{2}-01&date_to=\d{4}-\d{2}-\d{2}#timelineFilterForm$')
+
+    def test_voice_waveform_follows_microphone_loudness_and_hides_when_listening_ends(self):
+        """Voice waveform (owner brief 2026-12-18): the bars beside Speak follow the loudness readings voice.js sends while
+        the microphone is on and hide when it stops; with reduced motion the bars stay still. No microphone is used here."""
+        self.login(); self.browser.get(self.live_server_url + '/ai/insights/')
+        wave = self.wait.until(lambda _: self.browser.find_element(self.By.CSS_SELECTOR, '.ask-composer .voice-wave'))
+        self.assertFalse(wave.is_displayed())
+        levels = self.browser.execute_script("""
+            for (const level of [0.0004, 0.01, 0.09]) document.dispatchEvent(new CustomEvent('alfred:voice-level', {detail: {level}}));
+            return [...document.querySelectorAll('.ask-composer .voice-wave > i')].map(bar => bar.style.getPropertyValue('--level'));""")
+        self.assertTrue(wave.is_displayed())
+        self.assertEqual([round(float(value), 3) for value in levels[-3:]], [0.15, 0.3, 0.9])  # sqrt(level) x 3, never below 0.15
+        self.assertEqual(self.browser.execute_script("return getComputedStyle(document.querySelector('.voice-wave > i')).transform"), 'matrix(1, 0, 0, 0.5, 0, 0)')
+        self.browser.execute_script("document.dispatchEvent(new CustomEvent('alfred:voice-level', {detail: {level: 0, done: true}}))")
+        self.assertFalse(wave.is_displayed())
 
     def test_account_balance_rolls_forward_from_the_last_statement(self):
         from datetime import timedelta
@@ -5809,13 +6003,13 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.login()  # Google sign-in is set up only after the synthetic password login, so Career email can offer the Gmail address
         self.enterContext(patch.dict(os.environ, {'ALFRED_GOOGLE_CLIENT_ID': 'synthetic-google-id', 'ALFRED_GOOGLE_CLIENT_SECRET': 'synthetic-google-secret'}))
         self.browser.get(self.live_server_url + '/settings/')
-        self.wait.until(lambda _: '0 of 7 of your own keys saved' in self.text('onlineServicesStatus'))
+        self.wait.until(lambda _: '0 of 8 of your own keys saved' in self.text('onlineServicesStatus'))
         self.assertIn('0 of 1 free services on', self.text('onlineServicesStatus'))  # Alpha Vantage prices first (2026-11-18)
         self.browser.find_element(self.By.CSS_SELECTOR, '[data-switch="ALFRED_PRICES_ALPHA_VANTAGE_FIRST"]').click()
         self.browser.find_element(self.By.ID, 'online-TRAVEL_GOOGLE_MAPS_API_KEY').send_keys('synthetic-google-key-9876')
         self.memory_click('#onlineServicesForm button[type=submit]')
         self.wait.until(lambda _: 'using these settings now' in self.text('onlineServicesFeedback'))
-        self.assertIn('1 of 1 free services on · 1 of 7 of your own keys saved · Career email off', self.text('onlineServicesStatus'))
+        self.assertIn('1 of 1 free services on · 1 of 8 of your own keys saved · Career email off', self.text('onlineServicesStatus'))
         # Career email: tick one of your own sign-in addresses; a GitHub-only address that no mail service sends from is shown but cannot be ticked.
         gmail, github = self.browser.find_elements(self.By.CSS_SELECTOR, '#careerMailChoices input[type=radio]')
         self.assertEqual((gmail.get_attribute('value'), gmail.is_enabled(), github.is_enabled()), ('synthetic.owner@gmail.com', True, False))
@@ -8759,7 +8953,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         SavingsGoal.objects.create(user=self.scenario['user'], name='Synthetic Laptop', target_amount='60000.00', saved_amount='15000.00',
                                    target_date=timezone.localdate() + timedelta(days=150), currency='INR')
         self.login()
-        sections = ['homeHero', 'homeFocus', 'homeAttention', 'homeAssistant', 'homeReminders', 'homeComingUp', 'homeBriefing',
+        sections = ['homeHero', 'homeFocus', 'homeAttention', 'homeReminders', 'homeComingUp', 'homeBriefing',
                     'homeMail', 'homeGoals', 'homeAutomations']
         tops = self.browser.execute_script("return arguments[0].map(id=>{const r=document.getElementById(id).getBoundingClientRect();return [Math.round(r.top+scrollY),Math.round(r.left)]})", sections)
         self.assertEqual(tops, sorted(tops, key=lambda t: (t[0], t[1])))  # reading order: row by row, left to right
@@ -8817,6 +9011,132 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         running = self.browser.execute_script("return document.getAnimations().filter(a=>a.effect?.target?.closest?.('#alfredMainScroll')).length")
         self.assertEqual(running, 0)
 
+    def test_command_centre_hud_core_meters_activity_and_voice_states(self):
+        """Command Centre HUD (owner brief 2026-12-18): PC meters from this PC and the local AI engine (faked here: CI has no
+        engine), the activity log from finished jobs, the reviews queue, and the ALFRED core following voice states: the
+        loudness of ALFRED's own voice (a made-up clip, played after a click) on another page shows a small core that hides
+        when speaking ends. Nothing moves with reduced motion; both themes pass axe and the contrast audit."""
+        import time as clock
+        from django.core.cache import cache
+        cache.set('native:daily:nightly-training:success', clock.time() - 60, 3600)
+        self.addCleanup(cache.delete, 'native:daily:nightly-training:success')
+        with patch('alfred_ai.services.hud._engine', return_value=(True, 3.2, ['synthetic:4b'])), patch('alfred_ai.services.gpu_meter.read', return_value={'use': 41, 'used_gb': 4.0, 'total_gb': 12.0}):
+            self.login()
+            self.wait.until(lambda _: self.browser.find_element(self.By.ID, 'hudActivityList').get_attribute('aria-busy') == 'false')
+            meters = self.browser.execute_script("return Object.fromEntries([...document.querySelectorAll('#hudMeters [data-meter]')].map(r=>[r.dataset.meter, r.querySelector('.hud-meter-value').textContent]))")
+            self.assertEqual((meters['engine'], meters['model'], meters['gpu'], meters['vram']), ('Online', 'synthetic:4b (3.2 GB)', '41%', '4 of 12 GB'))
+            for key in ('cpu', 'memory', 'disk'):  # a reading from Windows, or Unknown where it cannot be read; never a made-up 0
+                self.assertRegex(meters[key], r'^(Unknown|\d{1,3}%.*)$', key)
+            self.assertIn('Prediction models finished', self.text('hudActivityList'))
+            self.wait.until(lambda _: 'No reviews waiting' in self.text('taskBotsList'))
+            core = self.browser.find_element(self.By.ID, 'homeCore')
+            self.assertEqual((core.get_attribute('data-state'), self.text('homeCoreState')), ('idle', 'ALFRED is ready'))
+            state = "document.dispatchEvent(new CustomEvent('alfred:voice-state',{detail:arguments[0]}));const c=document.getElementById('homeCore');return [c.dataset.state, document.getElementById('homeCoreState').textContent, c.style.getPropertyValue('--level')]"
+            self.assertEqual(self.browser.execute_script(state, {'state': 'standby', 'source': 'wake'}), ['standby', 'Waiting for "Hey ALFRED"', '0'])
+            self.assertEqual(self.browser.execute_script(state, {'state': 'listening', 'level': 0.04, 'source': 'wake'}), ['listening', 'ALFRED is listening', '0.50'])
+            self.browser.execute_cdp_cmd('Emulation.setEmulatedMedia', {'features': [{'name': 'prefers-reduced-motion', 'value': 'no-preference'}]})
+            self.assertEqual(self.browser.execute_script(state, {'state': 'thinking'})[:2], ['thinking', 'ALFRED is thinking'])
+            spinning = "return document.getAnimations().filter(a=>a.effect?.target?.closest?.('#homeCore') && a.playState==='running').length"
+            self.assertGreater(self.browser.execute_script(spinning), 0)
+            self.browser.execute_cdp_cmd('Emulation.setEmulatedMedia', {'features': [{'name': 'prefers-reduced-motion', 'value': 'reduce'}]})
+            self.addCleanup(self.browser.execute_cdp_cmd, 'Emulation.setEmulatedMedia', {'features': []})
+            self.assertEqual(self.browser.execute_script(spinning), 0)
+            self.assertEqual(self.browser.execute_script(state, {'state': 'idle', 'source': 'wake'})[:2], ['idle', 'ALFRED is ready'])
+            self.browser.execute_script((Path(__file__).resolve().parents[1]/'artifacts/tools/package/axe.min.js').read_text(encoding='utf-8'))
+            for theme in ('light', 'dark'):
+                self.browser.execute_script('document.documentElement.dataset.theme=arguments[0]', theme)
+                axe = self.browser.execute_async_script(
+                    "const done=arguments[0];axe.run({include:[['#homeHero'],['#homeHud']]},{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa']}}).then(r=>done(r.violations));")
+                self.assertEqual(axe, [], theme)
+                self.assertEqual(self.browser.execute_script(CONTRAST_AUDIT, ['homeHero', 'homeHud'])['failures'], [], theme)
+                self.capture(f'command-centre-hud-{theme}')
+        # Another page: ALFRED's own voice (a made-up clip instead of the offline voice) shows the small core while it speaks.
+        self.browser.get(self.live_server_url + '/loans/')
+        self.assertEqual(self.browser.find_elements(self.By.CSS_SELECTOR, '.alfred-core-float:not([hidden])'), [])
+        self.browser.execute_script("""
+            window.coreSeen = []; window.spoken = 'waiting';
+            document.addEventListener('alfred:voice-state', e => coreSeen.push([e.detail.state, e.detail.level || 0]));
+            const tone = new Float32Array(48000).map((_, i) => Math.sin(i / 3) * 0.4), wav = AlfredVoice.wav16k([tone], 16000), real = window.fetch;
+            window.fetch = (url, options) => String(url).includes('/api/ai/speech/speak/') ? Promise.resolve(new Response(wav)) : real(url, options);
+            const button = Object.assign(document.createElement('button'), {id: 'syntheticSpeak', textContent: 'Speak a test clip'});
+            button.addEventListener('click', () => AlfredVoice.speak('Synthetic').then(() => { window.spoken = 'done'; }));
+            document.querySelector('main').prepend(button);""")
+        self.browser.find_element(self.By.ID, 'syntheticSpeak').click()  # audio may start only after a click
+        # State and words in one read, from a three-second clip: a busy PC must not finish speaking between two reads.
+        self.wait.until(lambda _: self.browser.execute_script("const c=document.querySelector('.alfred-core-float');return c && !c.hidden ? [c.dataset.state, c.querySelector('.core-status').innerText] : null") == ['speaking', 'ALFRED is speaking'])
+        self.wait.until(lambda _: self.browser.execute_script('return window.spoken') == 'done')
+        self.assertTrue(self.browser.execute_script("return coreSeen.some(([s, level]) => s === 'speaking' && level > 0.05)"))  # the clip's own loudness
+        self.assertEqual(self.browser.execute_script("return coreSeen.at(-1)[0]"), 'idle')
+        self.assertFalse(self.browser.find_element(self.By.CSS_SELECTOR, '.alfred-core-float').is_displayed())
+
+    def test_home_brief_engine_down_reviews_notes_chart_chats_and_favourites(self):
+        """Home brief (owner 2026-12-22): a dead engine is never shown as ready, a waiting review shows on the core, a failed
+        reading says Unknown, suggestions only fill the box, notes page with their reasons, the money chart reads in rupees,
+        a recent conversation reopens, and pages can be pinned from the sidebar by keyboard. Fits a narrow window."""
+        from selenium.webdriver.common.keys import Keys
+        core = lambda: (self.browser.find_element(self.By.ID, 'homeCore').get_attribute('data-state'), self.text('homeCoreState'))
+        review = dict(proposal_id='a' * 32, bot='bills_due', label='Bills and EMIs due', for_date='2026-12-22', fingerprint='x', items=[dict(id='1', title='Synthetic bill', detail='Due soon', action=None)])
+        chat = [dict(id='b' * 32, title='Synthetic saved chat', at='2026-12-20T10:00:00+00:00')]
+        with patch('alfred_ai.services.hud._engine', return_value=(False, None, [])), patch('alfred_ai.services.hud.recent_chats', return_value=chat):
+            self.login()
+            self.wait.until(lambda _: core() == ('down', 'The local AI engine is not answering'))
+            self.assertTrue(self.browser.find_element(self.By.ID, 'hudDiagnose').is_displayed())
+            self.assertIn('unavailable while the engine is down', self.text('homeEngine'))
+            self.assertEqual(self.browser.find_element(self.By.CSS_SELECTOR, '#homeChats a').get_attribute('href').split('/ai/')[1], 'insights/#chat=' + 'b' * 32)
+        with patch('alfred_ai.services.hud._engine', return_value=(True, 0.0, [])), patch('apps.ml_engine.services.task_bots.pending', return_value=[review]):
+            self.browser.refresh()
+            self.wait.until(lambda _: core() == ('confirm', '1 review waiting for your OK'))
+            question = self.browser.find_element(self.By.CSS_SELECTOR, '[data-home-question]')
+            words = question.text
+            question.click()
+            self.assertEqual(self.browser.find_element(self.By.ID, 'homeAskInput').get_attribute('value'), words)
+            self.assertNotIn('/ai/', self.browser.current_url)
+            axis = self.browser.execute_script("const c=Chart.getChart('homeMoneyChart');return c&&[c.scales.y.ticks.map(t=>t.label).join(' '), c.data.datasets.map(d=>d.label)]")
+            if axis:
+                self.assertIn('₹', axis[0]); self.assertEqual(axis[1], ['Income', 'Money out'])
+            else:
+                self.assertTrue(self.browser.find_element(self.By.ID, 'homeChartEmpty').is_displayed())
+            notes = "return [...document.querySelectorAll('#homeNoticedList > li')].map(n=>!n.hidden)"
+            shown = self.browser.execute_script(notes)
+            self.assertGreater(len(shown), 1); self.assertEqual(shown, [True] + [False] * (len(shown) - 1))
+            dot = self.browser.find_elements(self.By.CSS_SELECTOR, '#homeNoticedPager button')[1]
+            self.browser.execute_script("arguments[0].scrollIntoView({block:'center',behavior:'instant'})", dot)
+            dot.send_keys(Keys.ENTER)
+            self.assertTrue(self.browser.execute_script(notes)[1]); self.assertEqual(dot.get_attribute('aria-pressed'), 'true')
+            self.assertIn('Why:', self.text('homeNoticedList'))
+            # Pin a page from the open sidebar by keyboard; it stays after a reload and unpins again.
+            self.browser.execute_script("localStorage.setItem('alfred.rail','open')")
+            self.browser.refresh()
+            star = lambda: self.browser.find_element(self.By.CSS_SELECTOR, '#sidebarMenu li:has(> a[href="/loans/"]) > .nav-star[data-href="/loans/"]')
+            star().send_keys(Keys.ENTER)
+            self.assertEqual(self.browser.switch_to.active_element.accessible_name, 'Favourite: Loans')
+            self.browser.refresh()
+            pinned = self.browser.find_elements(self.By.CSS_SELECTOR, '#navFavouritesList a')
+            self.assertEqual([link.get_attribute('href').split('/')[-2] for link in pinned], ['loans'])
+            self.browser.execute_script((Path(__file__).resolve().parents[1]/'artifacts/tools/package/axe.min.js').read_text(encoding='utf-8'))
+            for theme in ('light', 'dark'):
+                self.browser.execute_script("window.alfredSetTheme(arguments[0]==='dark')", theme)
+                self.wait.until(lambda _: self.browser.execute_script("return document.getAnimations().filter(a=>a.effect.getTiming().iterations!==Infinity).every(a=>['finished','idle'].includes(a.playState))"))
+                axe = self.browser.execute_async_script(
+                    "const done=arguments[0];axe.run({include:[['#homeHero'],['#homeHud'],['#homeNoticed'],['#homeAttention'],['#sidebarMenu']]},{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa']}}).then(r=>done(r.violations));")
+                self.assertEqual(axe, [], theme)
+                self.assertEqual(self.browser.execute_script(CONTRAST_AUDIT, ['homeHero', 'homeHud', 'homeNoticed', 'homeAttention'])['failures'], [], theme)
+                self.capture(f'home-brief-{theme}')
+            self.browser.find_element(self.By.CSS_SELECTOR, '#navFavouritesList .nav-star').click()
+            self.assertFalse(self.browser.find_element(self.By.ID, 'navFavouritesSection').is_displayed())
+            self.browser.find_element(self.By.ID, 'navSearch').click()
+            self.assertTrue(self.browser.find_element(self.By.ID, 'shellPalette').is_displayed())
+            self.browser.switch_to.active_element.send_keys(Keys.ESCAPE)
+            self.browser.execute_script("localStorage.setItem('alfred.rail','closed')")
+        self.browser.execute_cdp_cmd('Emulation.setDeviceMetricsOverride', {'width': 420, 'height': 900, 'deviceScaleFactor': 1, 'mobile': False})
+        self.addCleanup(self.browser.execute_cdp_cmd, 'Emulation.clearDeviceMetricsOverride', {})
+        with patch('alfred_ai.services.hud.meters', side_effect=RuntimeError('synthetic')):
+            self.browser.get(self.live_server_url + '/')
+            self.wait.until(lambda _: 'could not be read just now' in self.text('hudMetersNote'))
+            self.assertEqual(set(self.browser.execute_script("return [...document.querySelectorAll('.hud-meter-value')].map(e=>e.textContent)")), {'Unknown'})
+            self.assertIn('Activity could not be read', self.text('hudActivityList'))
+            self.assertLessEqual(self.browser.execute_script('return document.documentElement.scrollWidth-innerWidth'), 0)
+
     def test_bell_drawer_customise_layout_and_module_breadcrumb_pass_axe(self):
         """ALFRED 2.0 global parts (owner brief 2026-12-17): the bell opens a drawer of what needs the owner and Escape
         returns focus to it; Customise shows, hides and reorders Command Centre cards, remembered on this PC, and resets;
@@ -8839,11 +9159,11 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.browser.switch_to.active_element.send_keys(Keys.ESCAPE)
         self.wait.until(lambda _: not self.browser.find_element(self.By.ID, 'notifyDrawer').is_displayed())
         self.assertEqual(self.browser.switch_to.active_element.get_attribute('id'), 'notifyBell')
-        # Customise: move the assistant up, hide Mail, reload, and reset.
+        # Customise: move Today and coming up, hide Mail, reload, and reset.
         self.browser.find_element(self.By.ID, 'homeCustomise').click()
         self.wait.until(lambda _: self.browser.find_element(self.By.ID, 'homeLayoutDialog').is_displayed())
-        self.browser.find_element(self.By.CSS_SELECTOR, '[aria-label="Move ALFRED Assistant up"]').click()
-        self.assertEqual(self.browser.switch_to.active_element.get_attribute('aria-label'), 'Move ALFRED Assistant up')
+        self.browser.find_element(self.By.CSS_SELECTOR, '[aria-label="Move Today and coming up up"]').click()
+        self.assertEqual(self.browser.switch_to.active_element.get_attribute('aria-label'), 'Move Today and coming up up')
         self.browser.find_element(self.By.ID, 'layout-homeMail').send_keys(Keys.SPACE)
         self.wait.until(lambda _: 'Mail hidden.' in self.browser.find_element(self.By.ID, 'homeLayoutStatus').get_attribute('textContent'))
         for theme in ('light', 'dark'):
@@ -8855,11 +9175,11 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         order = "return [...document.querySelectorAll('.cc-grid > [id]')].filter(e=>!e.hidden).map(e=>e.id).slice(0,3)"
         self.browser.refresh()
         self.wait.until(lambda _: self.browser.find_elements(self.By.ID, 'homeGreeting'))
-        self.assertEqual(self.browser.execute_script(order), ['homeFocus', 'homeAssistant', 'homeAttention'])
+        self.assertEqual(self.browser.execute_script(order), ['homeFocus', 'homeAttention', 'homeReminders'])  # one place up, past What ALFRED noticed
         self.assertFalse(self.browser.find_element(self.By.ID, 'homeMail').is_displayed())
         self.browser.find_element(self.By.ID, 'homeCustomise').click()
         self.browser.find_element(self.By.ID, 'homeLayoutReset').click()
-        self.assertEqual(self.browser.execute_script(order), ['homeFocus', 'homeAttention', 'homeAssistant'])
+        self.assertEqual(self.browser.execute_script(order), ['homeFocus', 'homeAttention', 'homeNoticed'])
         self.assertIsNone(self.browser.execute_script("return localStorage.getItem('alfred.cc.layout')"))
         # A module page: the breadcrumb names the group and the page.
         self.browser.get(self.live_server_url + '/loans/')
@@ -9759,6 +10079,66 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
                     self.assertEqual(self.browser.execute_script(CONTRAST_AUDIT, [box])['failures'], [], (path, theme))
                     self.capture(f'ui2-finance{path.strip("/")}-{theme}')
 
+    def test_charts_keep_colours_per_item_read_from_the_keyboard_and_mark_gains_and_losses(self):
+        """Owner chart references 2026-12-22: colour follows the item, green and red mean gain and loss only and carry a sign,
+        arrow keys read a chart, shares are of the full total, and a small trend line covers complete months only."""
+        import re
+        from datetime import date
+        from apps.investments.models import Investment
+        from django.contrib.auth import get_user_model
+        from selenium.webdriver.common.keys import Keys
+        user = get_user_model().objects.get(username="acceptance_demo")
+        Expense.objects.filter(user=user).delete(); Investment.objects.filter(user=user).delete()
+        today = date.today()
+        month = lambda back: date((today.year * 12 + today.month - 1 - back) // 12, (today.year * 12 + today.month - 1 - back) % 12 + 1, 1)
+        names = ("rent", "groceries", "fuel", "utilities", "health", "travel", "food", "shopping")
+        for back in (0, 1, 2):
+            for i, category in enumerate(names):
+                Expense.objects.create(user=user, transaction_date=month(back), category=category, amount=(9 - i) * 1000 + back * 100,
+                                       direction="debit", classification="expense", merchant=f"Synthetic {category}", description=f"synthetic {category}")
+        for name, kind, put, worth in (("Synthetic Up Fund", "mutual_fund", 10000, 12500), ("Synthetic Down Share", "equity", 8000, 6000)):
+            Investment.objects.create(user=user, asset_name=name, asset_type=kind, invested_amount=put, current_value=worth, currency="INR")
+        self.login()
+        self.browser.get(self.live_server_url + "/dashboard/")
+        self.wait.until(lambda _: self.browser.execute_script("return Boolean(Chart.getChart('dashboardCategoryChart'))"))
+        ring = self.browser.execute_script("const c=Chart.getChart('dashboardCategoryChart').data;return {labels:c.labels,values:c.datasets[0].data,colours:c.datasets[0].backgroundColor,centre:c.datasets[0].alfredCentre.text}")
+        self.assertEqual(ring["labels"][-1], "Everything else")
+        self.assertEqual(sum(ring["values"]), 3 * 44000 + 8 * 300)
+        self.assertEqual(ring["centre"], self.browser.execute_script("return Alfred.formatCurrency(arguments[0])", 3 * 44000 + 8 * 300))
+        shares = [int(re.sub(r"\D", "", e.text)) for e in self.browser.find_elements(self.By.CSS_SELECTOR, "#dashboardCategoryList .category-share")]
+        self.assertAlmostEqual(sum(shares), 100, delta=4)
+        # The same category keeps its colour wherever it ranks.
+        again = self.browser.execute_script("""const h=document.createElement('div');h.style.height='200px';h.innerHTML='<canvas id="rankCheck"></canvas>';document.querySelector('main').append(h);
+            const c=new Chart(document.getElementById('rankCheck'),{type:'doughnut',data:{labels:['Fuel','Rent'],datasets:[{data:[5,1]}]}});return c.data.datasets[0].backgroundColor""")
+        self.assertEqual(again, [ring["colours"][ring["labels"].index("Fuel")], ring["colours"][ring["labels"].index("Rent")]])
+        self.assertEqual(len(self.browser.find_elements(self.By.CSS_SELECTOR, "#dashboardSummaryCards svg.spark")), 3)
+        chip = self.browser.find_element(self.By.CSS_SELECTOR, "#dashboardSummaryCards .change-chip")
+        self.assertIn("change-plain", chip.get_attribute("class"))  # spending is neither a gain nor a loss
+        self.assertNotIn(f"{today:%b %Y}", self.browser.find_element(self.By.CSS_SELECTOR, "#dashboardSummaryCards .change-words").text)
+        canvas = self.browser.find_element(self.By.ID, "dashboardMonthlyChart")
+        self.browser.execute_script("arguments[0].scrollIntoView({block:'center',behavior:'instant'});arguments[0].focus()", canvas)
+        canvas.send_keys(Keys.END)
+        live = self.browser.find_element(self.By.ID, "chartLive").get_attribute("textContent")
+        self.assertIn(f"{today:%b %Y}: Expenses", live)
+        self.assertEqual(self.browser.execute_script("return Chart.getChart('dashboardMonthlyChart').tooltip.opacity"), 1)
+        canvas.send_keys(Keys.ESCAPE)
+        self.assertEqual(self.browser.execute_script("return Chart.getChart('dashboardMonthlyChart').getActiveElements().length"), 0)
+        self.browser.get(self.live_server_url + "/investments/#tab-holdings")
+        self.wait.until(lambda _: self.browser.execute_script("return Boolean(Chart.getChart('gainsChart'))"))
+        for theme in ("light", "dark"):
+            self.browser.execute_script("window.alfredSetTheme(arguments[0]==='dark')", theme)
+            gains = self.browser.execute_script("const s=Chart.getChart('gainsChart').data.datasets[0],c=getComputedStyle(document.documentElement);return {data:s.data,text:s.alfredGains,colours:s.backgroundColor,ok:c.getPropertyValue('--ok').trim(),bad:c.getPropertyValue('--bad').trim()}")
+            self.assertEqual(gains["data"], [2500, -2000]); self.assertEqual(gains["text"], ["+25%", "−25%"])
+            self.assertEqual(gains["colours"], [gains["ok"], gains["bad"]])
+            slots = self.browser.execute_script("const c=getComputedStyle(document.documentElement);return [1,2,3,4,5,6,7,8].map(n=>c.getPropertyValue('--series-'+n).trim())")
+            self.assertFalse({gains["ok"], gains["bad"]} & set(slots))
+            self.browser.execute_script("document.getElementById('gainsChart').scrollIntoView({block:'center',behavior:'instant'})")
+            self.capture(f"charts-gains-{theme}")
+        Investment.objects.filter(user=user).delete()
+        self.browser.refresh()
+        self.wait.until(lambda _: self.browser.find_element(self.By.ID, "gainsEmpty").is_displayed())
+        self.assertFalse(self.browser.execute_script("return Boolean(Chart.getChart('gainsChart'))"))
+
     def test_ui2_charts_give_a_table_of_their_values_respect_reduced_motion_and_scale(self):
         """UI2-006: every chart on the finance pages has a table of the same values under it; the tables pass axe and the
         contrast audit in both themes; reduced motion switches animation off; a 600-point chart with huge, tiny and missing
@@ -9769,7 +10149,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
                   "const first=c.data.datasets[0].data[0];"
                   "return {id:c.canvas.id,label:c.canvas.getAttribute('aria-label'),rows:box?box.querySelectorAll('tbody tr').length:-1,"
                   "labels:c.data.labels.length,cols:box?box.querySelectorAll('thead th').length:-1,sets:c.data.datasets.length,first:money,"
-                  "expected:first==null?'Not recorded':(['expenseTrend','budgetForecastChart','loanTrendChart','allocationChart','growthChart'].includes(c.canvas.id)?Alfred.formatCurrency(first?.y??first):Alfred.formatNumber(first?.y??first,2)),"
+                  "expected:first==null?'Not recorded':(['expenseTrend','budgetForecastChart','loanTrendChart','allocationChart','growthChart','gainsChart'].includes(c.canvas.id)?Alfred.formatCurrency(first?.y??first):Alfred.formatNumber(first?.y??first,2)),"
                   "animation:c.options.animation}})")
         self.login()
         seen = []
@@ -10162,7 +10542,23 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         owner = self.scenario['user']; owner.city = 'Pune'; owner.country = 'India'; owner.save(update_fields=['city', 'country'])
         self.login()  # the Command Centre's hero shows the weather by itself and asks Google News for nothing
         self.wait.until(lambda _: self.browser.find_element(self.By.ID, 'homeWeather').is_displayed())
-        self.assertIn('Pune: 21–33 °C', self.text('homeWeather'))
+        # High, low, humidity and rain are named; the banner's sky follows the real condition, day or night by the city's sun.
+        for words in ('Pune', 'High\n33 °C', 'Low\n21 °C', 'Humidity\nUnknown', 'Rain\n4 mm', 'light rain', 'Weather by Google'):
+            self.assertIn(words, self.text('homeWeather'))
+        hero = self.browser.find_element(self.By.ID, 'homeHero')
+        self.assertEqual(hero.get_attribute('data-sky'), 'rain')
+        self.assertIn('Day' if hero.get_attribute('data-time') == 'day' else 'Night', self.text('homeWeather'))
+        self.browser.execute_script((Path(__file__).resolve().parents[1]/'artifacts/tools/package/axe.min.js').read_text(encoding='utf-8'))
+        for theme in ('light', 'dark'):
+            self.browser.execute_script("window.alfredSetTheme(arguments[0]==='dark')", theme)
+            for part in ('day', 'night'):
+                self.browser.execute_script("document.getElementById('homeHero').dataset.time=arguments[0]", part)
+                self.wait.until(lambda _: self.browser.execute_script("return document.getAnimations().filter(a=>a.effect.getTiming().iterations!==Infinity).every(a=>['finished','idle'].includes(a.playState))"))
+                self.assertEqual(self.browser.execute_script(CONTRAST_AUDIT, ['homeHero'])['failures'], [], (theme, part))
+        # Cards pack upwards: under each card, the next one in its column starts a normal gap away.
+        gaps = self.browser.execute_script("const c=[...document.querySelectorAll('.cc-grid > *')].filter(e=>e.offsetHeight).map(e=>e.getBoundingClientRect());"
+            "return c.flatMap(a=>{const below=c.filter(b=>b.top>=a.bottom-1&&b.left<a.right&&b.right>a.left).map(b=>b.top-a.bottom);return below.length?[Math.min(...below)]:[]})")
+        self.assertTrue(gaps); self.assertGreaterEqual(min(gaps), 12)
         self.browser.get(self.live_server_url+'/briefing/')
         self.wait.until(lambda _: self.browser.find_elements(self.By.ID, 'homeDigest'))
         news.assert_not_called()  # nothing is read until the section is opened
@@ -10489,9 +10885,14 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.enterContext(patch.object(OllamaEmbeddings, '_request', return_value=tags))
         self.login(); self.browser.get(self.live_server_url + '/settings/')
         self.wait.until(lambda _: self.browser.find_elements(self.By.ID, 'model-ALFRED_QUICK_OLLAMA_MODEL'))
-        options = self.browser.execute_script("return [...document.querySelectorAll('#model-ALFRED_QUICK_OLLAMA_MODEL option')].map(o=>o.value)")
+        options = self.browser.execute_script("return [...document.querySelectorAll('#model-ALFRED_QUICK_OLLAMA_MODEL input[type=radio]')].map(o=>o.value)")
         self.assertEqual(options, ['llama3.2:3b', 'qwen3.5:4b', 'qwen3.5:9b'])
-        self.browser.execute_script("const s=document.getElementById('model-ALFRED_QUICK_OLLAMA_MODEL');s.value='llama3.2:3b'")
+        quick = self.text('model-ALFRED_QUICK_OLLAMA_MODEL')
+        self.assertIn('Quick model', quick)
+        self.assertIn('9B size', quick)
+        self.assertIn('In use', self.browser.find_element(self.By.CSS_SELECTOR, '#model-ALFRED_QUICK_OLLAMA_MODEL label:has(input:checked)').text)
+        self.memory_click('#model-ALFRED_QUICK_OLLAMA_MODEL label[for="model-ALFRED_QUICK_OLLAMA_MODEL-0"]')
+        self.assertTrue(self.browser.find_element(self.By.ID, 'model-ALFRED_QUICK_OLLAMA_MODEL-0').is_selected())
         self.memory_click('#localModelsSave')
         self.wait.until(lambda _: 'Saved' in self.text('localModelsFeedback'))
         self.assertEqual(settings.ALFRED_QUICK_OLLAMA_MODEL, 'llama3.2:3b')
@@ -10523,12 +10924,13 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         visited = []
         for _ in range(60):
             ActionChains(self.browser).send_keys(Keys.TAB).perform()
-            here = self.browser.execute_script("const e=document.activeElement; return e.closest('#sidebarMenu') ? (e.getAttribute('href')||e.tagName) : null")
+            here = self.browser.execute_script("const e=document.activeElement; return e.closest('#sidebarMenu') ? (e.getAttribute('href')||e.id||e.tagName) : null")
             if here:
                 visited.append(here)
             elif visited:
                 break
-        self.assertEqual([v for v in visited if v != 'SUMMARY'], links)
+        self.assertEqual(visited[0], 'navSearch')  # the sidebar search button comes first
+        self.assertEqual([v for v in visited[1:] if v != 'SUMMARY'], links)
         self.assertEqual(visited[-1], 'SUMMARY')  # the folded group comes last for a normal account
         ActionChains(self.browser).key_down(Keys.SHIFT).send_keys(Keys.TAB).key_up(Keys.SHIFT).perform()  # the loop stepped one past it
         self.assertEqual(self.browser.execute_script("return document.activeElement.tagName"), 'SUMMARY')
@@ -11904,8 +12306,10 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
             const v=rgb.match(/[\d.]+/g).slice(0,3).map(n=>{n=Number(n)/255;return n<=.04045?n/12.92:((n+.055)/1.055)**2.4});
             return .2126*v[0]+.7152*v[1]+.0722*v[2];
         }
+        // The colour really behind the text: a see-through header shows its card.
+        const solid=e=>{while(!/^rgb\(/.test(getComputedStyle(e).backgroundColor))e=e.parentElement;return e;};
         return [...document.querySelectorAll('#expenseRoot .card-header h5, #summaryCards [data-role="label"]')].map(e=>{
-            const a=luminance(getComputedStyle(e).color), b=luminance(getComputedStyle(e.closest('.card-header, .card')).backgroundColor);
+            const a=luminance(getComputedStyle(e).color), b=luminance(getComputedStyle(solid(e)).backgroundColor);
             return {heading:e.textContent,ratio:(Math.max(a,b)+.05)/(Math.min(a,b)+.05)};
         });"""
         for width in (1440, 390):
@@ -12469,3 +12873,53 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.memory_click(f'[data-goal-invest="{goal.pk}"]')  # INV-06: the scenario's holdings grown to the goal's date
         self.wait.until(lambda _: 'investments could be about' in self.text(f'savingsGoalInvestResult{goal.pk}'))
         self.capture('savings-goal-investments-by-then')
+
+    def test_research_workspace_progress_citations_memory_export_and_accessibility(self):
+        from django.utils import timezone
+        from apps.ml_engine.models import ResearchRun
+        from apps.ml_engine.services.research import pages, runner
+        official = 'Spring Boot requires Java 17 and is compatible with later Java versions.'
+        found = [{'ref': 'web-1', 'classification': 'public_web_result', 'url': 'https://news.example/spring', 'data': {
+            'title': 'Synthetic <img src=x onerror=alert(1)> article', 'snippet': official, 'text': 'Spring Boot requires Java 17 and is compatible with newer Java versions.',
+            'source': 'Synthetic Times', 'published': timezone.now().strftime('%a, %d %b %Y %H:%M:%S GMT')}}]
+
+        self.enterContext(patch.dict(os.environ, {'ALFRED_TAVILY_API_KEY': ''}))
+
+        def read(url, **kwargs):
+            if 'news.example' in url:
+                raise pages.PageError('no_readable_text')
+            return pages.Page(url, 'Synthetic official page', official, timezone.now(), timezone.now(), 'hash', ())
+        from tests.test_memory_evaluation import synthetic_embedding
+        from unittest.mock import Mock
+        embedder = Mock(); embedder.embed.side_effect = synthetic_embedding  # no model engine in CI
+        self.enterContext(patch('apps.ml_engine.services.persistent_memory.OllamaEmbeddings', return_value=embedder))
+        self.login()
+        with patch.object(runner, 'dispatch'), patch('apps.ml_engine.services.web_lookup.search', return_value=found), \
+                patch.object(pages, 'read_page', side_effect=read):
+            self.browser.get(self.live_server_url + '/research/')
+            self.browser.find_element(self.By.ID, 'researchQuestion').send_keys('Which Java version does Spring Boot need?')
+            self.memory_click('#researchForm button[type=submit]')
+            self.wait.until(lambda _: 'Stop research' in self.text('researchBody'))
+            runner.run(ResearchRun.objects.get(user=self.scenario['user']).pk, reasoner=None)
+            self.wait.until(lambda _: 'Export report' in self.text('researchBody'))
+        body = self.text('researchBody')
+        self.assertIn('Not available: no tavily key', body)
+        self.assertIn('Add your free Tavily key in Settings', body)
+        self.assertIn('[1]', body)
+        self.assertFalse(self.browser.find_elements(self.By.CSS_SELECTOR, '#researchBody img'))  # source titles are text, never markup
+        self.memory_click('[data-remember]')
+        self.wait.until(lambda _: self.text('researchStatus') == 'Saved to your memories with its source.')
+        export = self.browser.execute_async_script("const done=arguments[0];fetch(document.querySelector('#researchBody a[download], #researchBody a[href$=\\'/export/\\']').href).then(r=>r.text()).then(done)")
+        self.assertIn('## Findings', export)
+        self.assertNotRegex(export, r'(?<!\\)<img')  # escaped, so it shows as text
+        self.browser.execute_script((Path(__file__).resolve().parents[1]/'artifacts/tools/package/axe.min.js').read_text(encoding='utf-8'))
+        self.addCleanup(self.browser.execute_cdp_cmd, 'Emulation.clearDeviceMetricsOverride', {})
+        for width in (1440, 390):
+            self.browser.execute_cdp_cmd('Emulation.setDeviceMetricsOverride', dict(width=width, height=1100, deviceScaleFactor=1, mobile=False))
+            for theme in ('light', 'dark'):
+                self.browser.execute_script('document.documentElement.dataset.theme=arguments[0]', theme)
+                self.wait.until(lambda _: self.browser.execute_script("return document.getAnimations().filter(a=>a.effect.getTiming().iterations!==Infinity).every(a=>['finished','idle'].includes(a.playState))"))
+                audit = self.browser.execute_async_script("const done=arguments[0];axe.run(document,{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa']}}).then(r=>done({violations:r.violations}));")
+                self.assertEqual(audit['violations'], [], (width, theme))
+                self.assertFalse(self.browser.execute_script('return document.documentElement.scrollWidth > innerWidth'), (width, theme))
+                self.browser.save_screenshot(str(self.artifacts/f'research-{width}-{theme}.png'))

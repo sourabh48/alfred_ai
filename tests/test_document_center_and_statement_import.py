@@ -379,6 +379,28 @@ class DocumentCenterAndStatementImportTests(TestCase):
         self.assertEqual(enriched["merchant"], "Adobe India")
         self.assertEqual(enriched["company_name"], "Adobe India")
 
+    def test_a_loan_statements_outstanding_balance_is_never_counted_as_cash(self):
+        """Audit 2026-12-22: a confirmed loan statement made a cash account holding the amount owed."""
+        from apps.expenses.services.financial_intelligence import resolve_canonical_financial_baseline
+        parsed = StatementParseResult(
+            bank_name="Example Finance", account_holder="Doc User", account_number="LN0099887766",
+            statement_start=date(2026, 11, 1), statement_end=date(2026, 11, 30),
+            transactions=[ParsedTransaction(
+                transaction_date=date(2026, 11, 5), amount=12668.0, closing_balance=450000.0, direction="credit",
+                classification="loan", category="loan", payment_mode="NACH", merchant="Example Finance",
+                description="EMI received", raw_description="EMI RECEIVED", external_reference="LNEMI0001",
+                counterparty="Example Finance", company_name="Example Finance")],
+            statement_kind="loan_statement", parser_status="parsed", confidence=0.9, source_text="Synthetic loan statement",
+            loan_hints={}, parser_notes="",
+        )
+        statement_file = SimpleUploadedFile("loan-statement.pdf", b"%PDF-1.4 fake", content_type="application/pdf")
+        with patch("apps.expenses.views.parse_bank_statement", return_value=parsed):
+            self.confirm_preview(self.client.post("/api/expenses/import-statement/", data={"statement": statement_file}))
+        self.assertEqual(StatementUpload.objects.get(file_name="loan-statement.pdf").source, "loan_statement")
+        account = BankAccount.objects.get(user=self.user)
+        self.assertIsNone(account.current_balance)
+        self.assertEqual(resolve_canonical_financial_baseline(self.user)["liquid_cash"], 0)
+
     def test_partial_ocr_statement_upload_imports_preview_rows_and_tracks_progress(self):
         parsed = StatementParseResult(
             bank_name="HDFC Bank",

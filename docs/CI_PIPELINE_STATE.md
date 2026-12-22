@@ -1,5 +1,11 @@
 # Development CI and integration pipeline
 
+## Research Intelligence Engine — 2026-12-23, MERGED, CI_PASSED (master `aa83063e` → `88b5e479`, run #354)
+
+R1 to R7 and Google Places opening hours, 19 commits, fast-forward, with the owner's OK ("Push to master"), which also
+published `docs/research_intelligence/`. All 11 jobs succeeded in 28 minutes; CI reviewed-source pin moved for
+migration `ml_engine/0006_research_run`. The published status page answers on the public site. Acceptance is separate:
+web search is BLOCKED and no live Google lookup has run.
 ## Career Ops full parity — 2026-12-22, COMMITTED_PUSHED → CI_PASSED (master `07e0d09c` → `aa83063e`, run #353)
 
 Seven commits: the remaining Career Ops features, 59,668 registry boards, more job sites and careers-page readers, the shared

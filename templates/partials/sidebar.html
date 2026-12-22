@@ -3,8 +3,19 @@
         {% with p=request.path %}
         <div class="alfred-nav-section px-2">
             <ul class="nav flex-column alfred-nav-list">
+                <li class="nav-item"><button type="button" class="nav-link w-100" id="navSearch" data-no-icon aria-haspopup="dialog" aria-keyshortcuts="Control+K"><i class="fa-solid fa-magnifying-glass nav-icon" aria-hidden="true"></i><span class="nav-text">Search</span></button></li>
+            </ul>
+        </div>
+        <div class="alfred-nav-section px-2" id="navFavouritesSection" hidden>
+            <div class="alfred-nav-label px-2" id="navFavourites"><span class="nav-text">Favourites</span></div>
+            <ul class="nav flex-column alfred-nav-list" id="navFavouritesList" aria-labelledby="navFavourites"></ul>
+        </div>
+        <p class="visually-hidden" id="navFavouritesStatus" role="status" aria-live="polite"></p>
+        <div class="alfred-nav-section px-2">
+            <ul class="nav flex-column alfred-nav-list">
                 <li class="nav-item"><a class="nav-link {% if p == '/' %}active{% endif %}" href="/"><i class="fa-solid fa-house nav-icon" aria-hidden="true"></i><span class="nav-text">Command Centre</span></a></li>
                 <li class="nav-item"><a class="nav-link {% if p == '/ai/insights/' %}active{% endif %}" href="/ai/insights/"><i class="fa-solid fa-wand-magic-sparkles nav-icon" aria-hidden="true"></i><span class="nav-text">Ask ALFRED</span></a></li>
+                <li class="nav-item"><a class="nav-link {% if p == '/research/' %}active{% endif %}" href="/research/"><i class="fa-solid fa-magnifying-glass nav-icon" aria-hidden="true"></i><span class="nav-text">Research</span></a></li>
                 <li class="nav-item"><a class="nav-link {% if p == '/data-sources/' %}active{% endif %}" href="/data-sources/"><i class="fa-solid fa-cloud-arrow-up nav-icon" aria-hidden="true"></i><span class="nav-text">Add your data</span></a></li>
             </ul>
         </div>

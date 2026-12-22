@@ -1,10 +1,13 @@
 """SYNC-11: encrypted backup archives copied to Cloudflare R2, proven against a synthetic signed wire (no network)."""
-from contextlib import closing
+from contextlib import closing, redirect_stdout
 from datetime import datetime, timezone
 from hashlib import sha256
 import hmac
+import io
+import json
 from pathlib import Path
 import sqlite3
+import sys
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 from urllib.parse import parse_qs, urlsplit
@@ -109,6 +112,23 @@ class CloudBackupTests(SimpleTestCase):
         self.assertEqual(recovery.restore(self.root / 'downloaded-1', self.key, restored)['financial_reconciliation'], 'PASS')
         self.assertEqual(recovery.database_snapshot(restored / 'db.sqlite3'), recovery.database_snapshot(self.runtime / 'db.sqlite3'))
         self.assertEqual((restored / 'media/synthetic.txt').read_bytes(), (self.runtime / 'media/synthetic.txt').read_bytes())
+
+    def test_the_installed_app_runs_the_restore_without_a_scripts_folder(self):
+        """Audit 2026-12-22: the documented new-PC restore needed Python files an installed ALFRED does not have."""
+        import alfred_native
+        self.upload()
+        frozen, made = self.root / 'frozen-backup', self.root / 'frozen-restored'
+        with patch.object(sys, 'frozen', True, create=True), patch.object(recovery.subprocess, 'run', side_effect=AssertionError('no Python to start')):
+            recovery.create(self.runtime, frozen, self.key, 'synthetic-frozen', '0' * 40, '0' * 40)
+        with patch.object(sys, 'argv', ['ALFRED.exe', 'restore', '--backup', str(frozen), '--key-file', str(self.key), '--restore', str(made)]), \
+                redirect_stdout(io.StringIO()) as output:
+            self.assertFalse(alfred_native.main())
+        self.assertEqual(json.loads(output.getvalue())['financial_reconciliation'], 'PASS')
+        self.assertEqual(recovery.database_snapshot(made / 'db.sqlite3'), recovery.database_snapshot(self.runtime / 'db.sqlite3'))
+        with patch.object(sys, 'argv', ['ALFRED.exe', 'backup', '--data-dir', str(self.runtime), 'list']), patch('alfred_native.configure'), \
+                patch.object(cloud_backup, 'bucket', return_value=self.client), redirect_stdout(io.StringIO()) as output:
+            self.assertFalse(alfred_native.main())
+        self.assertIn(self.digest, json.loads(output.getvalue()))
 
     def test_upload_needs_a_confirmed_portable_key_that_opens_the_backup(self):
         with self.assertRaisesMessage(recovery.release.GateError, 'key_recovery_copy_unconfirmed'):

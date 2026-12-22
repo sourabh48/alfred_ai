@@ -1,5 +1,18 @@
 # ALFRED execution state
 
+## Research Intelligence Engine, R1 to R7 — 2026-12-22 (branch `work/research-intel-1222`, master merged; worktree `F:/ALFRED_DEV/research-intel-1222`; pushed to master at `88b5e479`, CI #354 passed)
+
+- Built: evidence statuses, page reader, source adapters, durable budgeted runs (`ResearchRun`, migration
+  `ml_engine/0006_research_run`), quoted claims, workflows, `/research/` page with export, benchmarks and docs.
+  State per component: `docs/research_intelligence/IMPLEMENTATION_STATUS.md`.
+- Also changed outside research: Google Places returns opening hours and website (owner 2026-12-22), shown in trip mode.
+- Ran: full backend suite in four shards (3,890 tests; the ten failures were load or are fixed, rechecked alone), the
+  new Chrome test, 39 existing navigation and travel browser tests, two live public questions. Not run: full browser
+  suite, hosted CI, any live Google call.
+- CI reviewed-source pin moved for the migration.
+- Pushed 2026-12-23 with the owner's OK. Web search: owner chose Tavily's free tier (2026-12-23); built locally, not pushed,
+  not run live: the owner creates the key and saves it in Settings. Next: a live ride run with the owner's Google key, after the app is restarted and migrated.
+
 ## Career Ops full parity — 2026-12-22 (CAREER-03/05, CAREER2-001/002; branch `claude/career-ops-parity-1222`; pushed to master `aa83063e` with the owner's OK, CI run #353 passed)
 
 - Owner: "compare and add whats left until all functionality is 100%". Compared with career-ops `7e3cf45b`; one disposition per

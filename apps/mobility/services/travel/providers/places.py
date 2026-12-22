@@ -8,7 +8,17 @@ from .geocoding import google_headers, google_unavailable
 
 GOOGLE_TYPES = {"attraction": ["tourist_attraction", "museum"], "camping": ["campground"], "fuel": ["gas_station"],
                 "hospital": ["hospital"], "restaurant": ["restaurant"], "service": ["car_repair"],
-                "rest": ["rest_stop", "public_bathroom"]}  # APP2-010 rider rest stops
+                "rest": ["rest_stop", "public_bathroom"],  # APP2-010 rider rest stops
+                "shop": ["convenience_store"]}  # research: night-ride shop stops
+
+
+def opening_hours(item) -> dict:
+    """Google's listed week (this week's if given, so holidays show) and the place's own website; None when not listed."""
+    block = item.get("currentOpeningHours") or item.get("regularOpeningHours") or {}
+    week = [str(line)[:80] for line in (block.get("weekdayDescriptions") or [])[:7]]
+    return {"opening_hours": "; ".join(week) or None, "hours_week": week,
+            "periods": (item.get("regularOpeningHours") or block).get("periods") or [],
+            "website": normalized_link(str(item.get("websiteUri") or ""))}
 
 
 class GooglePlacesNearby(Provider):
@@ -16,7 +26,8 @@ class GooglePlacesNearby(Provider):
     name = "google_places_nearby"
     category = "places"
     source_url = "https://www.google.com/maps"
-    attribution = "Powered by Google; opening hours and access not checked"
+    attribution = "Powered by Google; opening hours as listed on Google Maps, access not checked"
+    version = 2  # 2 added opening hours and the place's own website
     ttl = timedelta(days=1)  # Google limits keeping its place content; a day spares repeat calls while you plan
     limits = {"minute": 10, "hour": 60, "day": 200, "month": 3000}
     allowed_parameters = {"latitude", "longitude", "radius_m", "categories"}
@@ -35,7 +46,9 @@ class GooglePlacesNearby(Provider):
         body = {"includedTypes": self.types(p), "maxResultCount": 20,
                 "locationRestriction": {"circle": {"center": center, "radius": float(number(p.get("radius_m", 15000), low=100, high=25000))}}}
         return request_json("POST", "https://places.googleapis.com/v1/places:searchNearby", json=body,
-            headers=google_headers("places.id,places.displayName,places.formattedAddress,places.location,places.primaryType,places.types,places.googleMapsUri"))
+            headers=google_headers("places.id,places.displayName,places.formattedAddress,places.location,places.primaryType,places.types,places.googleMapsUri"
+                                   # Owner 2026-12-22: always read hours; Google bills these fields at its higher rate on this key.
+                                   ",places.currentOpeningHours,places.regularOpeningHours,places.websiteUri"))
 
     @staticmethod
     def listings(raw):
@@ -46,7 +59,7 @@ class GooglePlacesNearby(Provider):
                 yield {"id": f"google:{place_id}", "name": name, "address": str(item.get("formattedAddress") or "")[:200],
                        "lat": number(item["location"]["latitude"], low=-90, high=90), "lon": number(item["location"]["longitude"], low=-180, high=180),
                        "source_url": normalized_link(str(item.get("googleMapsUri") or "")) or f"https://www.google.com/maps/place/?q=place_id:{place_id}",
-                       "types": [item.get("primaryType"), *(item.get("types") or [])]}
+                       "types": [item.get("primaryType"), *(item.get("types") or [])], **opening_hours(item)}
 
     def normalize(self, raw, p):
         category_of = {t: c for c, types in GOOGLE_TYPES.items() for t in types}
@@ -54,10 +67,10 @@ class GooglePlacesNearby(Provider):
         for place in self.listings(raw):
             category = next((category_of[t] for t in place.pop("types") if t in category_of), None)
             if category:
-                places.append({**place, "category": category, "opening_hours": None, "access": "unknown", "wheelchair": "unknown",
+                places.append({**place, "category": category, "access": "unknown", "wheelchair": "unknown",
                                "fee": "unknown", "wikidata": None, "wikipedia": None, "availability": "UNKNOWN",
                                "permit_status": "unverified", "season": "unknown", "review_density": None})
-        return {"places": places, "coverage": "Google Maps listings near the destination. Open each place on Google Maps for hours and access."}
+        return {"places": places, "coverage": "Google Maps listings near the destination. Hours are as listed on Google Maps; confirm access."}
 
 
 class GoogleLodging(GooglePlacesNearby):

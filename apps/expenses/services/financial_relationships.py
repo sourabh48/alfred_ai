@@ -226,6 +226,9 @@ def _detect_loan_disbursements(*, expenses, loans, excluded_transaction_ids: set
             if loan.principal and float(expense.amount or 0) >= float(loan.principal) * 0.4 and float(expense.amount or 0) <= float(loan.principal) * 1.05:
                 score += 0.26
                 evidence.append("Credit amount fits the recorded loan principal band.")
+            elif loan.top_up_amount and loan.top_up_amount * 9 / 10 <= expense.amount <= loan.top_up_amount:
+                score += 0.26
+                evidence.append("Credit amount fits the top-up recorded when the loan was moved.")
             if _expense_mentions_loan(expense, loan):
                 score += 0.24
                 evidence.append("Transaction text references the lender or loan account.")
