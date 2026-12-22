@@ -231,7 +231,8 @@ def evaluation_report(analysis, resume, profile, *, today: date, others=()) -> d
     concerns += more
     if sponsor := posting_checks.no_sponsorship(jd):
         concerns.append(f'Says it will not sponsor a work visa: "{_quote(sponsor)}". A blocker if you need sponsorship.')
-    earlier = posting_checks.earlier_matches(analysis, others)
+    earlier, record = posting_checks.earlier_matches(analysis, others), posting_checks.company_record(analysis, others)
+    notes += [record] if record else []
     concerns += [f"You saved this role at this company from another link on {r['on']} ({r['url']}): it may have been reposted, "
                  "a possible sign of a slow or ghost hire." for r in earlier["reposts"]]
     concerns += [f"You already applied here: {a['title']} (stage: {a['stage']}). Check it is not the same role before applying again."

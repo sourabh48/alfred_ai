@@ -42,7 +42,7 @@ def _alert_text(raw: str) -> str:
 def linkedin_alert(raw, analyses) -> dict:
     """The jobs in one pasted alert email, marked when already saved. LinkedIn's own pages are never read."""
     raw = str(raw or "")
-    if len(raw) > 2_000_000:
+    if len(raw) > 200_000:
         raise ValueError("That paste is too large. Paste one alert email.")
     saved = {found[1] or found[2] for a in analyses if (found := JOB_ID.search(a.job_url or ""))}
     jobs, block = {}, []

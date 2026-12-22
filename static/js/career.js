@@ -973,9 +973,7 @@ function renderCareerApplicationKit(item) {
     document.getElementById("careerKitNote").addEventListener("click", () => {
         const query = new URLSearchParams({type: "linkedin", kind: document.getElementById("careerKitNoteKind").value,
             name: document.getElementById("careerKitNoteName").value, premium: document.getElementById("careerKitNotePremium").checked ? "1" : "0"});
-        draft(query.toString(), "", data => {
-            document.querySelector("#careerKitDraft ul").innerHTML = `<li id="careerNoteLength">${data.length} of ${data.limit} characters${data.fits ? "" : ": too long, shorten it"}.</li><li>${e(data.basis)}</li>`;
-        });
+        draft(query.toString());
     });
     document.getElementById("careerKitPlan").addEventListener("click", event => {
         const panel = document.getElementById("careerKitPlanPanel");
@@ -991,7 +989,8 @@ function renderCareerApplicationKit(item) {
             const invite = data.invite;
             kitHost().innerHTML = `<div id="careerPrepPlan" class="small">
                 ${invite ? `<p class="mb-1"><strong>From the invite:</strong> ${e(invite.title || "Interview")}, ${e(when(invite.start))}${invite.minutes ? ` (${invite.minutes} minutes)` : ""}${invite.location ? `, ${e(invite.location)}` : ""}.
-                    ${invite.attendees.length ? `With: ${e(invite.attendees.map(a => a.name + (a.optional ? " (optional)" : "")).join(", "))}.` : ""}</p>` : ""}
+                    ${invite.attendees.length ? `With: ${e(invite.attendees.map(a => a.name + (a.optional ? " (optional)" : "")).join(", "))}.` : ""}</p>
+                    ${invite.panel.length ? `<ul class="mb-1">${invite.panel.map(p => `<li><strong>${e(p.name)}</strong> (${e(p.title)}): expect ${e(p.asks)}.</li>`).join("")}</ul>` : ""}` : ""}
                 <ol>${data.blocks.map(b => `<li><strong>${e(when(b.start))}, ${b.minutes} min:</strong> ${e(b.title)}. ${e(b.detail)}</li>`).join("")}</ol>
                 <button class="btn btn-outline-secondary btn-sm" type="button" id="careerPrepPlanIcs">Download calendar file (.ics)</button>
                 <p class="muted mb-0 mt-1">${e(data.basis)}</p></div>`;
@@ -1185,6 +1184,7 @@ function careerPaceHtml(pace) {
             <ul class="list-unstyled small mb-2" id="careerStale">${pace.stale.map(r => `<li class="form-check"><input class="form-check-input" type="checkbox" id="careerStale-${r.id}" value="${r.id}">
                 <label class="form-check-label" for="careerStale-${r.id}">${e(r.title)}${r.company ? ` at ${e(r.company)}` : ""}: quiet for ${r.days} days</label></li>`).join("")}</ul>
             <button class="btn btn-outline-secondary btn-sm mb-2" type="submit">Mark ticked as discarded</button> <span class="small" id="careerStaleStatus" role="status"></span></form>` : ""}
+        ${pace.skipped_for.length ? `<p class="small mb-2" id="careerSkippedFor">Of your last ${pace.skipped} discarded jobs, these skills were missing most: ${pace.skipped_for.map(s => `${e(s.skill)} (${s.jobs})`).join(", ")}.</p>` : ""}
         <p class="small muted mb-0">Medians use only finished steps; still-waiting ones are counted, not guessed. Only the ones you tick are changed.</p></div>`;
 }
 

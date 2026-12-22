@@ -842,7 +842,7 @@ def ukg_ready(board, extra=""):
 
 # A link that looks like one posting: a jobs-like folder, then a name or number of its own.
 POSTING_PATH = re.compile(r"/(?:jobs?|job-?details?|careers?|vacanc(?:y|ies)|vacatures?|positions?|openings?|opportunit(?:y|ies)|offers?|offres?|"
-                          r"postings?|roles?|stellen\w*|empleos?|vagas?|details|o|p)/(?:[^?#]*/)?(?=[^/?#]*(?:\d|-))[^/?#]{4,}/?$", re.I)
+                          r"postings?|roles?|stellen\w*|empleos?|vagas?|details|o|p)/(?:[^?#]*/)?(?=[^/?#]*(?:\d|-))(?![^/?#]*\.(?:xml|pdf|json|jpe?g|png)$)[^/?#]{4,}/?$", re.I)
 NOT_A_TITLE = re.compile(r"^(?:apply|view|see|read|learn|more|all|search|browse|back|home|login|sign|share|save|skip|to the|faq|how|why|our|meet|about|life at|job alerts?|privacy|cookies?|terms|"
                          r"spontaneous|en|de|fr|es)\b(?!.*\b(?:engineer|manager|analyst|developer|designer|specialist|lead)\b)", re.I)
 
@@ -1005,7 +1005,7 @@ def from_url(url: str) -> tuple | None:
         return None
     where = f"{parsed.hostname}{parsed.path}" + (f"?{parsed.query}" if parsed.query else "")
     for pattern, board, region in LINKS:
-        found = re.match(pattern + r"(?:[/?#]|$)", where)
+        found = re.match(pattern + r"(?:[/?#&]|$)", where)
         if found and callable(region):  # the board id has more than one part
             return (board, *region(found))
         if found and found[1].casefold() not in {"www", "api", "app", "jobs", "careers"}:

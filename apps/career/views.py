@@ -1529,7 +1529,7 @@ def career_tailored_cv_print(request, pk):
 class CareerToolsView(APIView):
     """More Career Ops modes: master profile, GitHub expand, company discover, gambit and retro (owner approval 2026-11-18)."""
     permission_classes = [IsAuthenticated]
-    parser_classes = [JSONParser]
+    parser_classes = [JSONParser, MultiPartParser]  # multipart only carries LinkedIn's Connections.csv
 
     def _state(self, user, resume):
         from .services import career_tools, employer_registry
@@ -1547,6 +1547,7 @@ class CareerToolsView(APIView):
         return response
 
     def post(self, request):
+        from alfred_ai.services.upload_limits import read_upload_bytes
         from .services import career_leads, career_tools
         user, data = request.user, request.data if isinstance(request.data, dict) else {}
         resume, profile = _draft_sources(user)
@@ -1591,7 +1592,9 @@ class CareerToolsView(APIView):
                 result = career_leads.linkedin_alert(data.get("text"), analyses)
             elif operation == "warm_intros":
                 companies = [*analyses.values_list("company", flat=True), *(c["name"] for c in career_tools.watched(user))]
-                result = career_leads.warm_intros(data.get("csv"), companies)
+                upload = request.FILES.get("file")
+                csv = read_upload_bytes(upload).decode("utf-8-sig", "replace") if upload else ""
+                result = career_leads.warm_intros(csv, companies)
             elif operation == "funded":
                 result = career_leads.funded(data.get("area"), verified_intelligence.google_news_search)
             elif operation == "ideas":

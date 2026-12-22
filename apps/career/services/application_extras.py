@@ -102,9 +102,10 @@ def linkedin_note(analysis, resume, profile, *, kind: str, name: str = "", premi
     if len(note) > limit:  # drop the middle sentence before cutting anything the person must fill in
         note = " ".join([sentences[0], sentences[2]])
     return {"available": True, "kind": kind, "label": NOTE_KINDS[kind], "text": note, "length": len(note), "limit": limit,
-            "fits": len(note) <= limit,
-            "basis": "Career Ops outreach note: fit, proof, then one ask. Fill in the brackets, then send it yourself on LinkedIn. "
-                     "LinkedIn allows 200 characters on a free account and 300 on Premium. ALFRED never looks people up or sends anything."}
+            "fits": len(note) <= limit, "notes": [
+                f"{len(note)} of {limit} characters{'' if len(note) <= limit else ': too long, shorten it'}.",
+                "Career Ops outreach note: fit, proof, then one ask. Fill in the brackets, then send it yourself on LinkedIn. "
+                     "LinkedIn allows 200 characters on a free account and 300 on Premium. ALFRED never looks people up or sends anything."]}
 
 
 # ---- Negotiation points (negotiation scripts, negotiation-roi.mjs) -------------------------------------------------------
@@ -113,7 +114,7 @@ def negotiation_points(analysis, resume, profile, brief: dict) -> dict:
     payload, text, _ = _evidence(resume, profile)
     if payload is None:
         return {"available": False, "reason": "Upload your CV or save a career profile first."}
-    facts = _facts(analysis, payload)
+    facts, brief = _facts(analysis, payload), brief or {}  # no triage brief saved yet
     proof = [line for line in ranked_achievements(text, facts["terms"], 6) if re.search(r"\d", line)][:3]
     floor = f"{brief.get('pay_currency')} {brief.get('pay_floor')}" if brief.get("pay_floor") else "[your target]"
     points = [
@@ -241,6 +242,26 @@ def _when(name_params: str, value: str, default_zone) -> datetime | None:
     return None
 
 
+# panelist-roles.mjs: what each kind of interviewer usually asks about. The first match wins.
+PANEL = (("Recruiter or HR", "fit, pay, notice period and logistics", re.compile(r"\b(?:recruit\w*|talent|hr|human resources|people (?:partner|operations))\b", re.I)),
+         ("Privacy, legal or security", "how you protect data and follow rules", re.compile(r"\b(?:privacy|legal|counsel|compliance|risk|security)\b", re.I)),
+         ("Manager", "what you delivered, priorities and how you work with people",
+          re.compile(r"\b(?:head|director|manager|lead|vp|vice president|chief|founder|c[efpt]o)\b", re.I)),
+         ("Peer", "depth in the craft: trade-offs, failures and how you decide",
+          re.compile(r"\b(?:engineer|developer|analyst|scientist|designer|architect|specialist|consultant)\b", re.I)))
+NAMED = re.compile(r"\b([A-Z][\w'’.-]+(?:[ \t]+[A-Z][\w'’.-]+){1,3})[ \t]*(?:[-–—|(]|,)[ \t]*([^\n,;|()]{2,60})")
+
+
+def panel(text: str) -> list:
+    """People an invite names with a job title, and what that kind of interviewer usually asks. No lookup of anyone."""
+    found = {}
+    for name, title in NAMED.findall(str(text or "")):
+        role = next(((label, asks) for label, asks, pattern in PANEL if pattern.search(title)), None)
+        if role and name not in found and not any(pattern.search(name) for _, _, pattern in PANEL):
+            found[name] = {"name": name[:80], "title": " ".join(title.split()), "role": role[0], "asks": role[1]}
+    return list(found.values())[:8]
+
+
 def read_invite(ics: str, default_zone) -> dict:
     """The first event in a pasted .ics invite: start, end, title, place, meeting link and who is invited. Nothing is stored."""
     if len(str(ics or "")) > 200_000 or "BEGIN:VEVENT" not in str(ics or ""):
@@ -269,4 +290,5 @@ def read_invite(ics: str, default_zone) -> dict:
     end = event.get("DTEND")
     return {"start": start.isoformat(), "end": end.isoformat() if end else "", "minutes": int((end - start).total_seconds() // 60) if end else None,
             "title": ats_text(event.get("SUMMARY", ""))[:200], "location": ats_text(event.get("LOCATION", ""))[:200],
-            "link": link[:500], "attendees": attendees[:20]}
+            "link": link[:500], "attendees": attendees[:20],
+            "panel": panel("\n".join([event.get("SUMMARY", ""), event.get("DESCRIPTION", ""), *(a["name"] for a in attendees)]))}

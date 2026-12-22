@@ -240,9 +240,14 @@ def pace(analyses, *, today: date) -> dict:
     longer than STALE_DAYS. Advisory: nothing is changed here."""
     waits = {label: [] for _, _, label in HOPS}
     waiting = {label: 0 for _, _, label in HOPS}
-    silent, stale = [], []
+    silent, stale, skipped, lacked = [], [], 0, {}
     for analysis in analyses:
         payload = analysis.extracted_payload if isinstance(analysis.extracted_payload, dict) else {}
+        fit, app = payload.get("fit"), payload.get("application")
+        if skipped < 20 and isinstance(app, dict) and app.get("stage") == "discarded" and isinstance(fit, dict):  # skip-blockers.mjs: last 20
+            skipped += 1
+            for skill in {str(s).strip().casefold(): str(s).strip() for s in fit.get("missing_skills") or [] if str(s).strip()}.values():
+                lacked[skill] = lacked.get(skill, 0) + 1
         try:
             app = _validated(payload.get("application"), today=today)
         except ValueError:
@@ -268,4 +273,5 @@ def pace(analyses, *, today: date) -> dict:
     return {"hops": [{"label": label, "median_days": _median(waits[label]), "count": len(waits[label]), "still_waiting": waiting[label]}
                      for _, _, label in HOPS],
             "silent_after_interview": sorted(silent, key=lambda r: -r["days"]), "stale": sorted(stale, key=lambda r: -r["days"]),
+            "skipped": skipped, "skipped_for": [{"skill": s, "jobs": n} for s, n in sorted(lacked.items(), key=lambda kv: (-kv[1], kv[0].casefold())) if n > 1][:5],
             "stale_days": STALE_DAYS, "courtesy_days": COURTESY_DAYS}

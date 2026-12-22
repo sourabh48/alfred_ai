@@ -315,7 +315,7 @@
             <p class="small muted mt-2 mb-2">Open a LinkedIn job alert, select all, copy, and paste it here. ALFRED lists the jobs and marks the ones you already saved. Nothing is stored.</p>
             <form id="careerAlertForm">
                 <label class="form-label small mb-1" for="careerAlertText">Alert email text</label>
-                <textarea class="form-control form-control-sm mb-2" id="careerAlertText" rows="3" required></textarea>
+                <textarea class="form-control form-control-sm mb-2" id="careerAlertText" maxlength="200000" rows="3" required></textarea>
                 <button class="btn btn-outline-secondary btn-sm" type="submit">List the jobs</button>
             </form>
             <div id="careerAlertBody" class="mt-2" aria-live="polite"></div>

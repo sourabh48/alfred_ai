@@ -123,3 +123,17 @@ def earlier_matches(analysis, others) -> dict:
         if stage in APPLIED:
             applied.append({"id": other.pk, "title": other.job_title or "Role", "stage": stage})
     return {"reposts": reposts, "applied": applied}
+
+
+def company_record(analysis, others) -> str:
+    """What happened before at this company (company-history.mjs): facts from the owner's own tracker, never a verdict."""
+    company, sent, answered = _key(analysis.company), 0, 0
+    for other in others:
+        payload = other.extracted_payload if isinstance(other.extracted_payload, dict) else {}
+        application = payload.get("application") if isinstance(payload.get("application"), dict) else {}
+        history = application.get("history") if isinstance(application.get("history"), list) else []
+        stages = {step.get("stage") for step in history if isinstance(step, dict)}
+        if company and other.pk != analysis.pk and _key(other.company) == company and "applied" in stages:
+            sent += 1
+            answered += bool(stages & {"responded", "assessment", "interview", "offer", "rejected", "hired"})
+    return f"Your record with this company: {sent} earlier application{'' if sent == 1 else 's'}, {answered} answered (a rejection counts as an answer)." if sent else ""

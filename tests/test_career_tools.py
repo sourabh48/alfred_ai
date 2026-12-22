@@ -217,9 +217,9 @@ class CareerToolsTests(TestCase):
         with patch.object(career_tools.public_http, "request", side_effect=answer):
             added = self.post(operation="companies_add",
                               names="https://synth-co.bamboohr.com/careers, https://www.synthetic-elsewhere.test/jobs").json()["result"]
-        self.assertEqual(asked, ["https://synth-co.bamboohr.com/careers/list"])  # the unknown link is never fetched
+        self.assertEqual(asked, ["https://synth-co.bamboohr.com/careers/list", "https://www.synthetic-elsewhere.test/robots.txt"])
         self.assertEqual([(r["name"], r["board"], r.get("unknown_link")) for r in added["results"]],
-                         [("Synth Co", "BambooHR", None), ("https://www.synthetic-elsewhere.test/jobs", None, True)])
+                         [("Synth Co", "BambooHR", None), ("Synthetic Elsewhere", None, True)])  # robots.txt unreadable: the page is not read
         self.assertEqual(added["companies"], [{"name": "Synth Co", "board": "BambooHR", "slug": "synth-co"}])
         dayforce = career_tools.resolve("https://jobs.dayforcehcm.com/en-US/synthco/CANDIDATEPORTAL")
         self.assertEqual((dayforce["board"], dayforce["jobs"], dayforce["link"]),
@@ -228,8 +228,8 @@ class CareerToolsTests(TestCase):
     def test_job_sites_search_uses_the_target_role_or_typed_words(self):
         seen = []
 
-        def fake(targets, typed="", *, remote_only=False, days=0):
-            seen.append((targets, typed, remote_only, days))
+        def fake(targets, typed="", *, remote_only=False, days=0, area="world"):
+            seen.append((targets, typed, remote_only, days, area))
             return {"query": typed or targets[0], "roles": [], "places": [], "failed": [], "links": [], "filters": {}, "more": 0, "basis": ""}
 
         no_role = self.post(operation="job_sites")
@@ -238,10 +238,10 @@ class CareerToolsTests(TestCase):
         career_tools._save(self.owner, career_tools.BRIEF, "brief", {"brief": {"target_roles": ["Backend Engineer"]}})
         with patch("apps.career.services.job_scanners.search", side_effect=fake):
             self.assertEqual(self.post(operation="job_sites").status_code, 200)
-            self.post(operation="job_sites", query="Data Engineer", remote=True, recent=True)
+            self.post(operation="job_sites", query="Data Engineer", remote=True, recent=True, area="europe")
             self.post(operation="job_sites", query=["not text"], remote="yes")
-        self.assertEqual(seen, [(["Backend Engineer"], "", False, 0), (["Backend Engineer"], "Data Engineer", True, 7),
-                                (["Backend Engineer"], "", False, 0)])
+        self.assertEqual(seen, [(["Backend Engineer"], "", False, 0, "world"), (["Backend Engineer"], "Data Engineer", True, 7, "europe"),
+                                (["Backend Engineer"], "", False, 0, "world")])
 
     def test_gambit_drops_invented_numbers_and_saves_nothing(self):
         answer = ('{"title": "Payments Reliability Engineer", "why_they_need_it": ["Checkout failures hurt sales.", "Outages cost 9 crore."], '

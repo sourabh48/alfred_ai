@@ -1,0 +1,358 @@
+"""Career Ops parity, second pass (career-ops 7e3cf45b, MIT): posting checks, application extras, leads, pace. Synthetic, no network."""
+import json
+from datetime import date, datetime, timedelta, timezone as dt_timezone
+from decimal import Decimal
+from types import SimpleNamespace
+from unittest.mock import patch
+from zoneinfo import ZoneInfo
+
+from django.contrib.auth import get_user_model
+from django.core.cache import cache
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import SimpleTestCase, TestCase
+from django.utils import timezone
+
+from alfred_ai.services.public_http import PublicHTTPError, PublicResponse, robots_allows
+from apps.career.models import CareerJobAnalysis, CareerResume
+from apps.career.services import application_extras as extras
+from apps.career.services import application_tracker, bullet_rewrite, career_leads, career_tools, interview_notes, job_sources, posting_checks
+from tests.test_career_application_kit import CV, analysis
+from tests.test_career_evaluation import resume
+from tests.test_career_tools import FakeReasoner
+
+TODAY, IST = date(2026, 12, 22), ZoneInfo("Asia/Kolkata")
+ALERT = """Your job alert for data engineer
+2 new jobs in India
+
+Data Engineer
+Synth Corp
+Pune, Maharashtra, India
+This company is actively hiring
+View job: https://www.linkedin.com/comm/jobs/view/4012345678/?trackingId=abc
+---------------------------------------------------------
+Analytics Engineer
+Other Synth
+Remote
+View job: https://www.linkedin.com/jobs/view/4099999999/
+"""
+CONNECTIONS = """Notes:
+"When exporting your connection data, some emails may be missing."
+
+First Name,Last Name,URL,Email Address,Company,Position,Connected On
+Asha,Rao,https://www.linkedin.com/in/asha-synthetic,asha@private.test,Synth Corp Pvt Ltd,Engineer,01 Jan 2024
+Ben,Lee,javascript:alert(1),,Synth Games,Artist,01 Jan 2024
+Cy,Oh,https://www.linkedin.com/in/cy,,Nowhere,Chef,01 Jan 2024
+"""
+
+
+class RobotsTests(SimpleTestCase):
+    def allows(self, rules, path, agent="AlfredAI"):
+        return robots_allows(f"https://site.test{path}", lambda url: (200, rules), agent)
+
+    def test_the_longest_rule_decides_whatever_its_order(self):
+        self.assertTrue(self.allows("User-agent: *\nDisallow: /\nAllow: /careers", "/careers/1"))
+        self.assertFalse(self.allows("User-agent: *\nDisallow: /\nAllow: /careers", "/admin"))
+        self.assertFalse(self.allows("User-agent: *\nAllow: /\nDisallow: /private", "/private/x"))
+        self.assertTrue(self.allows("User-agent: *\nDisallow: /jobs\nAllow: /jobs", "/jobs"))  # a tie allows
+
+    def test_wildcards_ends_queries_and_named_agents(self):
+        self.assertFalse(self.allows("User-agent: *\nDisallow: /*?q=", "/jobs?q=x"))
+        self.assertFalse(self.allows("User-agent: *\nDisallow: /*.pdf$", "/a/b.pdf"))
+        self.assertTrue(self.allows("User-agent: *\nDisallow: /*.pdf$", "/a/b.pdf?x=1"))
+        self.assertTrue(self.allows("User-agent: *\nDisallow: /jobs$", "/jobs/1"))
+        self.assertFalse(self.allows("User-agent: other\nUser-agent: alfredai # us\nDisallow: /\n\nUser-agent: *\nAllow: /", "/jobs"))
+        self.assertTrue(self.allows("User-agent: *\nDisallow:\n", "/jobs"))
+        self.assertTrue(self.allows("", "/jobs"))
+
+
+class PostingCheckTests(SimpleTestCase):
+    def test_role_clarity_quotes_what_the_posting_states(self):
+        found = posting_checks.role_clarity("You report to the Head of Data. You will own the billing pipeline. We release weekly. Fun office!")
+        stated = {p["key"]: p["quote"] for p in found["points"] if p["stated"]}
+        self.assertEqual((set(stated), found["stated"]), ({"supervisor", "scope", "cadence"}, 3))
+        self.assertEqual(stated["supervisor"], "You report to the Head of Data.")
+        self.assertEqual(posting_checks.role_clarity("")["stated"], 0)
+
+    def test_closing_date_needs_a_marker_and_reads_the_next_january(self):
+        for jd, on in (("Apply by 5 January 2027.", "2027-01-05"), ("Closing date: Jan 4", "2027-01-04"), ("Deadline 2026-12-20", "2026-12-20"),
+                       ("Deadline 10/11/2026", None), ("Founded 5 January 2010", None), ("Apply by 31 February 2027", None)):
+            with self.subTest(jd):
+                found = posting_checks.closing_date(jd, today=TODAY)
+                self.assertEqual(found and found["on"], on)
+        self.assertEqual(posting_checks.closing_date("Deadline 2026-12-20", today=TODAY)["days_left"], -2)
+
+    def test_no_sponsorship_only_when_the_posting_says_so(self):
+        for jd in ("We do not offer visa sponsorship.", "We cannot sponsor visas.", "No sponsorship.", "Sponsorship is not available."):
+            self.assertTrue(posting_checks.no_sponsorship(jd), jd)
+        self.assertEqual(posting_checks.no_sponsorship("Visa sponsorship is available. Executive sponsor."), "")
+
+    def test_reposts_and_earlier_applications_at_the_same_company(self):
+        def saved(pk, days, **values):
+            return SimpleNamespace(**{"pk": pk, "company": "Synth Corp", "job_title": "Data Engineer", "job_url": f"https://s.test/{pk}", "extracted_payload": {},
+                                      "created_at": datetime(2026, 12, 20, tzinfo=dt_timezone.utc) - timedelta(days=days), **values})
+        found = posting_checks.earlier_matches(saved(1, 0), [
+            saved(1, 0), saved(2, 30), saved(3, 200), saved(4, 5, company="Elsewhere"),
+            saved(5, 10, job_title="Analyst", extracted_payload={"application": {"stage": "applied"}})])
+        self.assertEqual(([r["id"] for r in found["reposts"]], [(a["id"], a["stage"]) for a in found["applied"]]), ([2], [(5, "applied")]))
+
+    def test_the_forms_own_questions_come_from_the_posting_when_none_are_typed(self):
+        jd = "About us.\n1. What is your experience with large SQL warehouses?\nWhy us?\nWe are nice."
+        self.assertEqual(bullet_rewrite.form_questions("", "Synth", jd), ["What is your experience with large SQL warehouses?"])
+        self.assertEqual(bullet_rewrite.form_questions("Notice period?", "Synth", jd), ["Notice period?"])
+
+
+class StillOpenTests(SimpleTestCase):
+    SAVED = ("You will build data pipelines for the billing team in Pune. You will be paid INR 30 lakh every year for this role. "
+             "You will work with a team of six engineers and one manager. Short line.")
+
+    def check(self, body, status=200, saved="", robots=True):
+        with patch.object(job_sources.public_http, "robots_txt_allows", return_value=robots), \
+                patch.object(job_sources.public_http, "request", return_value=PublicResponse(body.encode(), "text/html", status=status)):
+            return job_sources.still_open("https://jobs.test/1", saved)
+
+    def test_open_closed_gone_and_unsure(self):
+        self.assertEqual(self.check("<button>Apply now</button>")["status"], "open")
+        self.assertEqual(self.check("<p>This job is no longer accepting applications</p><a>Apply now</a>")["status"], "closed")
+        self.assertEqual(self.check("", status=404)["status"], "closed")
+        self.assertEqual(self.check("<p>Data Engineer</p>")["status"], "unsure")
+        self.assertEqual(self.check("<button>Apply now</button>", robots=False)["status"], "unsure")
+        self.assertEqual(job_sources.still_open("")["status"], "unsure")
+
+    def test_an_edited_posting_lists_the_sentences_that_went(self):
+        found = self.check("<p>You will build data pipelines for the billing team in Pune.</p><p>You will work with a team of six engineers and one manager.</p>"
+                           "<button>Apply now</button>", saved=self.SAVED)
+        self.assertEqual((found["changed"], found["changed_count"]), (["You will be paid INR 30 lakh every year for this role."], 1))
+        self.assertNotIn("changed", self.check("<button>Apply now</button>", saved=self.SAVED))  # another layout, not an edit
+
+
+class ApplicationExtrasTests(SimpleTestCase):
+    def test_ats_check_scores_the_text_and_lists_missing_keywords(self):
+        found = extras.ats_check(analysis(), resume(), None)
+        checks = {c["key"]: c["ok"] for c in found["checks"]}
+        self.assertEqual(checks, {"text": True, "headings": False, "email": True})  # the synthetic CV has no Skills heading
+        self.assertEqual(found["score"], 60)
+        self.assertIn("Kafka", found["keywords"]["missing"])
+        self.assertIn("Skills", next(c["detail"] for c in found["checks"] if c["key"] == "headings"))
+        messy = extras.ats_check(analysis(), resume(CV + "\n☎ 1234\nAcme 2019 - 2020, Beta 2021 - 2022\nJan 2020, 03/2021"), None)
+        self.assertEqual(len(messy["issues"]), 3)
+        self.assertFalse(extras.ats_check(analysis(), None, None)["available"])
+
+    def test_linkedin_note_fits_the_limit_and_leaves_unknowns_in_brackets(self):
+        for kind in extras.NOTE_KINDS:
+            for premium in (False, True):
+                note = extras.linkedin_note(analysis(), resume(), None, kind=kind, premium=premium)
+                self.assertTrue(note["fits"], (kind, premium, note["text"]))
+                self.assertIn("[name]", note["text"])
+        self.assertIn("Hi Ravi,", extras.linkedin_note(analysis(), resume(), None, kind="recruiter", name=" Ravi ")["text"])
+        with self.assertRaises(ValueError):
+            extras.linkedin_note(analysis(), resume(), None, kind="stranger")
+
+    def test_negotiation_lines_use_only_cv_results_with_numbers(self):
+        said = [p["say"] for p in extras.negotiation_points(analysis(), resume(), None, {"pay_floor": "2500000", "pay_currency": "INR"})["points"]]
+        self.assertIn("INR 2500000", said[0])
+        value = [s for s in said if s.startswith("One result")]
+        self.assertTrue(value and all(any(c.isdigit() for c in s) for s in value))
+        self.assertIn("[your target]", extras.negotiation_points(analysis(), resume(), None, {})["points"][0]["say"])
+
+    def test_all_in_pay_is_exact_decimal_and_refuses_bad_amounts(self):
+        found = extras.all_in_pay({"base": "30,00,000.10", "bonus": "0.20", "commute": "50000"}, {"base": "2400000"}, "inr")
+        self.assertEqual((found["offer"]["total"], found["gap"], found["gap_percent"]), ("2950000.30", "550000.30", "22.9"))
+        self.assertEqual(Decimal(found["offer"]["total"]) - Decimal(found["current"]["total"]), Decimal(found["gap"]))
+        self.assertIsNone(extras.all_in_pay({"base": 1}, None, "INR")["gap_percent"])
+        for offer, currency in (({}, "INR"), ({"base": "-1"}, "INR"), ({"base": "NaN"}, "INR"), ({"base": "1e30"}, "INR"), ({"base": "1"}, "rupees")):
+            with self.subTest(offer=offer), self.assertRaises(ValueError):
+                extras.all_in_pay(offer, None, currency)
+
+    def test_prep_plan_covers_every_step_before_the_interview(self):
+        now, at = datetime(2026, 12, 22, 10, tzinfo=IST), datetime(2026, 12, 25, 11, tzinfo=IST)
+        plan = extras.prep_plan(at, now)
+        text = " ".join(b["title"] for b in plan["blocks"])
+        self.assertTrue(all(step in text for step, _ in extras.PLAN_STEPS), text)
+        self.assertTrue(all(now < datetime.fromisoformat(b["start"]) < at for b in plan["blocks"]))
+        self.assertEqual(plan["blocks"][-1]["title"], "Warm-up")
+        self.assertTrue(extras.prep_plan(now + timedelta(hours=3), now)["blocks"])  # the same day still gets a warm-up
+        for bad in (now, now + timedelta(days=61)):
+            with self.assertRaises(ValueError):
+                extras.prep_plan(bad, now)
+
+    def test_the_panel_says_what_each_named_interviewer_usually_asks(self):
+        found = extras.panel("Hi,\nAsha Rao - Engineering Manager\nBen Lee, Senior Data Engineer\nCy de Oh (Talent Partner)\nKind Regards, the team\nDi Fo - Privacy Officer")
+        self.assertEqual([(p["name"], p["role"]) for p in found], [("Asha Rao", "Manager"), ("Ben Lee", "Peer"), ("Di Fo", "Privacy, legal or security")])
+
+    def test_calendar_file_escapes_text_and_reads_back(self):
+        plan = extras.prep_plan(datetime(2026, 12, 23, 11, tzinfo=IST), datetime(2026, 12, 22, 10, tzinfo=IST))
+        ics = extras.plan_ics(plan, "Engineer, Data; Lead", "Synth", datetime(2026, 12, 22, 10, tzinfo=IST))
+        self.assertIn("Engineer\\, Data\\; Lead at Synth", ics)
+        self.assertEqual(ics.count("BEGIN:VEVENT"), len(plan["blocks"]))
+        self.assertEqual(datetime.fromisoformat(extras.read_invite(ics, IST)["start"]), datetime.fromisoformat(plan["blocks"][0]["start"]))
+
+    def test_an_invite_gives_time_link_and_people(self):
+        ics = ("BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nDTSTART;TZID=Asia/Kolkata:20261225T110000\r\nDTEND;TZID=Asia/Kolkata:20261225T114500\r\n"
+               "SUMMARY:Interview\\, round 2\r\nDESCRIPTION:Join https://meet.test/a\r\n bc\r\nATTENDEE;CN=Ravi;ROLE=OPT-PARTICIPANT:mailto:r@x.test\r\n"
+               "END:VEVENT\r\nEND:VCALENDAR")
+        found = extras.read_invite(ics, IST)
+        self.assertEqual((found["start"], found["minutes"], found["title"], found["link"]),
+                         ("2026-12-25T11:00:00+05:30", 45, "Interview, round 2", "https://meet.test/abc"))
+        self.assertEqual(found["attendees"], [{"name": "Ravi", "optional": True}])
+        for bad in ("", "hello", "BEGIN:VEVENT\nDTSTART:soon\nEND:VEVENT"):
+            with self.assertRaises(ValueError):
+                extras.read_invite(bad, IST)
+
+
+class StoriesAndPaceTests(SimpleTestCase):
+    def test_a_question_finds_the_story_that_shares_its_words(self):
+        bank = [{"title": "Billing outage", "situation": "The payment system failed", "result": "Fixed in one hour"}, {"title": "Mentoring juniors", "result": "Two promoted"}]
+        self.assertEqual([m["title"] for m in interview_notes.story_match("Tell me about a payment outage you handled", bank)], ["Billing outage"])
+        self.assertEqual(interview_notes.story_match("What is your favourite colour?", bank), [])
+        with self.assertRaises(ValueError):
+            interview_notes.story_match("?", bank)
+
+    def test_weekly_digest_counts_only_the_last_seven_days(self):
+        rows = [analysis(pk=1, extracted_payload={})]
+        notes = {"debriefs": [{"on": "2026-12-20", "round_type": "screen", "outcome": "passed", "gaps": "SQL"},
+                              {"on": "2026-12-01", "round_type": "screen", "outcome": "passed"}], "sessions": []}
+        with patch.object(interview_notes, "clean", return_value=notes):
+            digest = interview_notes.weekly_digest(rows, today=TODAY)
+        self.assertEqual((digest["interviews"], digest["practice"], digest["rounds"][0]["on"]), (1, 0, "2026-12-20"))
+
+    def test_pace_medians_silence_and_stale_rows(self):
+        def row(pk, stage, *history):
+            return SimpleNamespace(pk=pk, job_title="Role", company="Synth", extracted_payload={"application": {
+                "stage": stage, "history": [{"stage": s, "on": on} for s, on in history]}})
+        dropped = [row(5, "discarded", ("discarded", "2026-12-01")), row(6, "discarded", ("discarded", "2026-12-02"))]
+        dropped[0].extracted_payload["fit"], dropped[1].extracted_payload["fit"] = {"missing_skills": ["Kafka", "Go"]}, {"missing_skills": ["Kafka"]}
+        found = application_tracker.pace([
+            row(1, "responded", ("applied", "2026-11-01"), ("responded", "2026-11-11")), row(2, "applied", ("applied", "2026-09-01")),
+            row(3, "interview", ("applied", "2026-10-01"), ("interview", "2026-10-21")), row(4, "applied", ("applied", "2026-12-20")), *dropped], today=TODAY)
+        self.assertEqual((found["skipped"], found["skipped_for"]), (2, [{"skill": "Kafka", "jobs": 2}]))
+        first = found["hops"][0]
+        self.assertEqual((first["median_days"], first["count"], first["still_waiting"]), (15.0, 2, 2))
+        self.assertEqual(([r["id"] for r in found["stale"]], [r["id"] for r in found["silent_after_interview"]]), ([2], [3]))
+
+
+class LeadTests(SimpleTestCase):
+    def test_a_pasted_alert_becomes_jobs_marked_when_saved(self):
+        saved = [SimpleNamespace(job_url="https://www.linkedin.com/jobs/view/data-engineer-at-synth-4012345678")]
+        jobs = career_leads.linkedin_alert(ALERT, saved)["jobs"]
+        self.assertEqual([(j["title"], j["company"], j["location"], j["saved"]) for j in jobs],
+                         [("Data Engineer", "Synth Corp", "Pune, Maharashtra, India", True), ("Analytics Engineer", "Other Synth", "Remote", False)])
+        self.assertEqual(jobs[0]["url"], "https://www.linkedin.com/jobs/view/4012345678")
+        for bad in ("", "no jobs here", "x" * 200_001):
+            with self.assertRaises(ValueError):
+                career_leads.linkedin_alert(bad, [])
+
+    def test_a_saved_email_file_with_html_links_is_read_too(self):
+        eml = ("Subject: jobs\nMIME-Version: 1.0\nContent-Type: text/html; charset=utf-8\n\n<table><tr><td>Data Engineer</td></tr><tr><td>Synth</td></tr><tr><td>Pune</td></tr>"
+               "<tr><td><a href='https://www.linkedin.com/comm/jobs/view/4012345678?x=1'>View job</a></td></tr></table>")
+        job = career_leads.linkedin_alert(eml, [])["jobs"][0]
+        self.assertEqual((job["title"], job["company"], job["location"]), ("Data Engineer", "Synth", "Pune"))
+
+    def test_connections_match_by_strength_and_never_return_emails_or_unsafe_links(self):
+        found = career_leads.warm_intros(CONNECTIONS, ["Synth Corp", "Synth Corp", ""])
+        self.assertEqual([(p["name"], p["match"], p["url"]) for p in found["people"]],
+                         [("Asha Rao", "strong", "https://www.linkedin.com/in/asha-synthetic"), ("Ben Lee", "maybe", "")])
+        self.assertNotIn("private.test", str(found))
+        with self.assertRaises(ValueError):
+            career_leads.warm_intros("a,b\n1,2", ["Synth"])
+
+    def test_funding_news_gives_company_amount_and_round(self):
+        asked = []
+
+        def search(query):
+            asked.append(query)
+            return SimpleNamespace(payload={"items": [
+                {"title": "Fintech startup PaySynth raises $12 million in Series A - Synth News", "source": "Synth News", "link": "https://news.test/1"},
+                {"title": "PaySynth raises $12 million - Other", "source": "Other", "link": "https://news.test/2"},
+                {"title": "How to raise funding - Blog", "source": "Blog", "link": "https://news.test/3"}]})
+        found = career_leads.funded("fintech India", search)["companies"]
+        self.assertEqual([(c["company"], c["amount"], c["round"]) for c in found], [("PaySynth", "$12 million", "Series A")])
+        self.assertTrue(all(q.startswith("fintech India") for q in asked))
+        with self.assertRaises(ValueError):
+            career_leads.funded("x", search)
+
+    def test_ideas_only_for_real_gaps_and_short_projects(self):
+        idea = {"skill": "Kafka", "name": "Order stream", "pitch": "A small order event stream.", "weeks": 1, "uniqueness": 3, "demo": 4, "metrics": 3, "story": 3}
+        asked = []
+
+        def ask(payload):
+            asked.append(payload)
+            return {"ideas": [idea, {**idea, "skill": "Cooking"}, {**idea, "weeks": 9}, "junk"]}
+        found = career_leads.ideas(analysis(), [analysis()], resume(), None, ask)
+        self.assertEqual([i["name"] for i in found["ideas"]], ["Order stream"])
+        self.assertEqual(asked[0]["facts"]["gaps"], ["Kafka"])
+        self.assertNotIn("asha@example.test", str(asked))
+        with self.assertRaises(ValueError):
+            career_leads.ideas(analysis(), [], resume(), None, lambda payload: {"ideas": []})
+
+
+class EndpointTests(TestCase):
+    def setUp(self):
+        cache.clear()
+        users = get_user_model().objects
+        self.owner, self.other = users.create_user("synthetic-parity-owner", password="Test12345!"), users.create_user("synthetic-parity-other", password="Test12345!")
+        CareerResume.objects.create(user=self.owner, uploaded_file=SimpleUploadedFile("cv.txt", b"cv"), file_name="cv.txt", parser_status="parsed", extracted_text=CV,
+                                    extracted_payload={"role": "Backend Engineer", "experience_years": 5, "skills": ["Python", "Django"]})
+        self.job = CareerJobAnalysis.objects.create(user=self.owner, company="Synth Corp", job_title="Backend Engineer", job_url="https://jobs.test/1",
+                                                    extracted_text="Python and Kafka in Pune.", extracted_payload=analysis().extracted_payload)
+        self.client.force_login(self.owner)
+
+    def post(self, url, **body):
+        return self.client.post(url, body, content_type="application/json")
+
+    def test_every_new_job_action_belongs_to_its_owner(self):
+        base = f"/api/career/job-analyses/{self.job.pk}"
+        soon = (timezone.localtime() + timedelta(days=3)).strftime("%Y-%m-%dT%H:%M")
+        with patch.object(job_sources, "still_open", return_value={"status": "open", "reason": "synthetic"}):
+            calls = [lambda: self.client.get(f"{base}/kit/?type=ats"), lambda: self.client.get(f"{base}/kit/?type=linkedin&kind=recruiter"),
+                     lambda: self.client.get(f"{base}/kit/?type=negotiation"), lambda: self.post(f"{base}/all-in-pay/", offer={"base": "10"}, currency="INR"),
+                     lambda: self.post(f"{base}/prep-plan/", interview_at=soon), lambda: self.post(f"{base}/still-open/")]
+            self.assertEqual([call().status_code for call in calls], [200] * 6)
+            self.client.force_login(self.other)
+            self.assertEqual([call().status_code for call in calls], [404] * 6)
+            self.assertEqual(self.post("/api/career/tools/", operation="ideas", job=self.job.pk).status_code, 404)
+
+    def test_bad_requests_are_explained(self):
+        base = f"/api/career/job-analyses/{self.job.pk}"
+        for reply in (self.post(f"{base}/all-in-pay/", offer={}, currency="INR"), self.post(f"{base}/prep-plan/", interview_at="soon"),
+                      self.post(f"{base}/prep-plan/", ics="hello"), self.client.get(f"{base}/kit/?type=linkedin&kind=x"),
+                      self.post("/api/career/tools/", operation="linkedin_alert", text="nothing"), self.post("/api/career/tools/", operation="warm_intros"),
+                      self.client.get("/api/career/stories/?question=?")):
+            self.assertEqual(reply.status_code, 400)
+            self.assertTrue(reply.json()["detail"])
+
+    def test_prep_plan_downloads_a_calendar_file_for_this_job(self):
+        soon = (timezone.localtime() + timedelta(days=3)).strftime("%Y-%m-%dT%H:%M")
+        reply = self.post(f"/api/career/job-analyses/{self.job.pk}/prep-plan/", interview_at=soon)
+        self.assertIn("Backend Engineer at Synth Corp", reply.json()["ics"].replace("\r\n ", ""))
+        self.assertIn("no-store", reply["Cache-Control"])
+
+    def test_a_large_connections_file_is_read_and_nothing_is_stored(self):
+        from apps.reports.models import OperationalLog
+        rows = "".join(f"P{n},Q,https://www.linkedin.com/in/p{n},p{n}@private.test,Company {n},Engineer,01 Jan 2024\n" for n in range(12_000))
+        self.assertGreater(len(CONNECTIONS + rows), 1_000_000)
+        before = OperationalLog.objects.count()
+        reply = self.client.post("/api/career/tools/", {"operation": "warm_intros", "file": SimpleUploadedFile("Connections.csv", (CONNECTIONS + rows).encode())})
+        self.assertEqual(reply.status_code, 200, reply.content[:300])
+        result = reply.json()["result"]
+        self.assertEqual((result["read"], result["people"][0]["name"]), (12_003, "Asha Rao"))
+        self.assertEqual(OperationalLog.objects.count(), before)
+
+    def test_ideas_ask_only_the_local_model(self):
+        answer = {"ideas": [{"skill": "Kafka", "name": "Order stream", "pitch": "A small stream.", "weeks": 1, "uniqueness": 3, "demo": 3, "metrics": 3, "story": 3}]}
+        with patch.object(career_tools, "_reasoner", return_value=FakeReasoner([json.dumps(answer)])):
+            result = self.post("/api/career/tools/", operation="ideas", job=self.job.pk).json()
+        self.assertIn("result", result, result)
+        result = result["result"]
+        self.assertEqual(result["ideas"][0]["skill"], "Kafka")
+
+    def test_evaluation_shows_the_new_posting_checks(self):
+        CareerJobAnalysis.objects.create(user=self.owner, company="Synth Corp", job_title="Analyst", extracted_payload={"application": {
+            "stage": "applied", "history": [{"stage": "applied", "on": "2026-10-01"}]}})
+        CareerJobAnalysis.objects.create(user=self.other, company="Synth Corp", job_title="Someone else's", extracted_payload={"application": {"stage": "offer"}})
+        self.job.extracted_text += " We do not offer visa sponsorship."
+        self.job.save()
+        block = str(self.client.get(f"/api/career/job-analyses/{self.job.pk}/kit/?type=evaluation").json()["G"])
+        self.assertIn("sponsor", block)
+        self.assertIn("Analyst", block)
+        self.assertIn("1 earlier application, 0 answered", block)
+        self.assertNotIn("Someone else's", block)

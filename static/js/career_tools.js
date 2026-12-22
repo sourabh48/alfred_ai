@@ -12,7 +12,7 @@
 
     function post(body, button, done) {
         if (button) button.disabled = true;
-        return Alfred.fetchJSON(URL, { method: "POST", body: JSON.stringify(body) })
+        return Alfred.fetchJSON(URL, { method: "POST", body: body instanceof FormData ? body : JSON.stringify(body) })
             .then(data => { render(data); if (done) done(data.result); return data; })
             .catch(error => say(error.message, "danger"))
             .finally(() => { if (button) button.disabled = false; });
@@ -209,14 +209,16 @@
     });
     $("careerIntrosForm").addEventListener("submit", event => {
         event.preventDefault();
-        const button = event.submitter;
-        $("careerIntrosFile").files[0].text().then(csv => post({ operation: "warm_intros", csv }, button, r => {
+        const body = new FormData();
+        body.append("operation", "warm_intros");
+        body.append("file", $("careerIntrosFile").files[0]);
+        post(body, event.submitter, r => {
             const label = { exact: "same company", strong: "same company", maybe: "maybe: check the company" };
             $("careerIntrosBody").innerHTML = `${r.people.length ? `<ul class="small mb-1">${r.people.map(p => `<li>${p.url ? `<a href="${e(p.url)}" target="_blank" rel="noopener noreferrer">${e(p.name)}</a>` : e(p.name)}
                 <span class="muted"> · ${p.position ? `${e(p.position)}, ` : ""}${e(p.works_at)} · for ${e(p.company)} (${e(label[p.match])})</span></li>`).join("")}</ul>`
                 : `<p class="small mb-1">None of your ${Alfred.formatNumber(r.read, 0)} connections works at your ${e(r.companies)} saved or watched companies.</p>`}
                 ${r.more ? `<p class="small muted mb-1">${e(r.more)} more not shown.</p>` : ""}<p class="small muted mb-0">${e(r.basis)}</p>`;
-        })).catch(() => say("That file could not be read.", "danger"));
+        });
     });
     $("careerFundedForm").addEventListener("submit", event => {
         event.preventDefault();
