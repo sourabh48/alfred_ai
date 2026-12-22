@@ -101,7 +101,8 @@ jobs:
           # Reviewed source includes additive budgets 0005 declared items, loans 0018 contract terms and 0019 credit card
           # statements (owner push OK 2026-12-03); their reverse refuses to drop recorded data.
           # Exact contents are pinned; later changes still fail closed. Personal runtime migration is separate.
-          python scripts/release_gate.py preflight --release-id "ci-$env:GITHUB_RUN_ID" --candidate $env:GITHUB_SHA --baseline $baseline --reviewed-source 851b2f107a6f455ae02730333fa9b8ba150b281d --output artifacts/release-ci
+          # sherpa-onnx==2.0.4 for the "Hey ALFRED" wake word (owner OK 2026-12-22) was reviewed at b5dc2496.
+          python scripts/release_gate.py preflight --release-id "ci-$env:GITHUB_RUN_ID" --candidate $env:GITHUB_SHA --baseline $baseline --reviewed-source b5dc2496b82427b33b4ecdd4d72624c6f267421a --output artifacts/release-ci
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python scripts/release_gate.py validate --output artifacts/release-ci --profile backend --shard-index ${{ matrix.part }} --shard-count 4
           if ($LASTEXITCODE -ne 0) {
