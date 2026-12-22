@@ -276,7 +276,7 @@ document.addEventListener("DOMContentLoaded", () => {
     });
     function markNavigation() {
         const banking = location.pathname === "/expenses/" && location.hash === "#bankAccountsPanel";
-        document.querySelectorAll("#sidebarMenu .nav-link").forEach(link => {
+        document.querySelectorAll("#sidebarMenu a.nav-link").forEach(link => {  // not the Search button
             if (location.pathname === "/settings/" && link.getAttribute("href").startsWith("/settings/")) link.classList.toggle("active", link.getAttribute("href") === "/settings/");
             if (location.pathname === "/expenses/" && link.getAttribute("href").startsWith("/expenses/")) link.classList.toggle("active", banking ? link.hash === "#bankAccountsPanel" : !link.hash);
             if (link.classList.contains("active")) link.setAttribute("aria-current", "page"); else link.removeAttribute("aria-current");

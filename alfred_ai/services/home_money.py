@@ -24,6 +24,12 @@ def adds_up(sheet: dict) -> bool:
             and abs(side(sheet["liabilities"]) - _decimal(sheet["total_liabilities"])) < paisa)
 
 
+def uncounted_loans(data: dict) -> int:
+    """Running loans with an EMI that the balance sheet leaves out, because the owner has not confirmed them or their
+    balance is zero. Home says so, instead of showing "you owe nothing" beside their EMIs."""
+    return sum(row["status"] == "active" and row["emi"] > 0 and not row["counts_toward_liabilities"] for row in data["loan_portfolio"]["manual_loans"])
+
+
 def _last_change(user):
     from alfred_ai.context_processors import record_freshness
     found = [state["at"] for key in ("finance", "loans", "investments") if (state := record_freshness(user, key)) and state["at"]]
@@ -38,7 +44,7 @@ def money_panel(user) -> dict:
         base, sheet, trends = data["baseline"], data["balance_sheet"], data["charts"].get("trends") or {}
     except Exception:
         LOGGER.exception("Home's money panel could not be read")
-        return {"error": True, "noticed": []}
+        return {"error": True, "noticed": [], "uncounted": 0}
     states, month = base["metric_states"], base["reference_month"]
     status = lambda key: (states.get(key) or {}).get("status", "unavailable")
     row = lambda rows, label: next((item["amount"] for item in rows if item["label"] == label), None)
@@ -71,7 +77,7 @@ def money_panel(user) -> dict:
     old = spent and month != f"{timezone.localdate():%B %Y}"
     chart = {"labels": trends.get("labels") or [], "income": (trends.get("income") or {}).get("values") or [],
              "outflow": (trends.get("outflow") or {}).get("values") or []}
-    return {"figures": figures, "trends": [item["trend"] and dict(item["trend"], name=item["label"]) for item in figures], "adds_up": right, "assets": sheet["assets"], "liabilities": sheet["liabilities"],
+    return {"uncounted": uncounted_loans(data), "figures": figures, "trends": [item["trend"] and dict(item["trend"], name=item["label"]) for item in figures], "adds_up": right, "assets": sheet["assets"], "liabilities": sheet["liabilities"],
             "total_assets": sheet["total_assets"], "total_liabilities": sheet["total_liabilities"], "net_worth": sheet["net_worth"],
             "has_sheet": bool(sheet["total_assets"] or sheet["total_liabilities"]), "month": month, "old": old,
             "changed": _last_change(user), "chart": chart if len(chart["labels"]) > 1 else None, "noticed": noticed(data)}

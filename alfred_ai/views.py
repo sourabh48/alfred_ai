@@ -179,6 +179,14 @@ def _home_context(user):
     life, panel = _home_life(user, automations), home_money.money_panel(user)
     if not panel.get("error") and not panel["adds_up"]:
         worth = None  # a total that does not add up is not shown as a headline
+    if left_out := panel["uncounted"]:
+        words = f"{left_out} running loan{'s are' if left_out > 1 else ' is'}"
+        attention.append(dict(area="Money", tone="warning", action="Check loans", url="/loans/",
+                              text=f"{words} not counted in what you owe, your net worth or your monthly EMIs: not confirmed yet, or the balance is zero although EMIs are still set."))
+        owed = glance[1]
+        owed["note"] = f"{words} not counted yet"
+        if not owed["amount"]:
+            owed.update(amount=None, missing=f"{words} not counted yet: confirm or add the balance")
     return {"money": panel, "questions": home_money.questions(user, panel, life), "glance": glance, "net_worth": worth, "setup_steps": steps, "setup_done": sum(step["done"] for step in steps),
             "attention": attention, "briefing_lines": lines, "briefing": _briefing(user, glance, attention, lines),
             "automations": automations, "life": life, "mail": _home_mail(user),

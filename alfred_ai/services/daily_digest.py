@@ -15,6 +15,15 @@ WHY = {"missing_TRAVEL_GOOGLE_MAPS_API_KEY": "Add your Google Maps key in Settin
        "invalid_location": "The city in your Profile could not be found; check its spelling."}
 
 
+def sky(condition: str) -> str:
+    """Which of Home's seven skies a Google condition type looks like; "" when Google gave none."""
+    for words, name in ((("THUNDER",), "thunder"), (("SNOW", "HAIL"), "snow"), (("RAIN", "SHOWER"), "rain"), (("FOG", "HAZE", "MIST"), "fog"),
+                        (("PARTLY",), "partly"), (("CLOUDY",), "cloudy"), (("WIND",), "partly"), (("CLEAR",), "clear")):
+        if any(word in condition for word in words):
+            return name
+    return ""
+
+
 def weather(user) -> dict:
     from apps.mobility.services.travel.cache import query
     from apps.mobility.services.travel.providers.geocoding import GooglePlaceSearch
@@ -39,7 +48,14 @@ def weather(user) -> dict:
     text = (f"{found['name'] or city}: {day['min_temp_c']:g}–{day['max_temp_c']:g} °C"
             + (f", {condition}" if condition else "") + f", rain {day['rain_mm']:g} mm.")
     risks = [str(risk) for risk in day.get("risks") or []][:2]
-    return {"ok": True, "text": text + (" Watch for: " + ", ".join(risks) + "." if risks else ""), "source": result.attribution or "Weather by Google",
+
+    def part(kind, humidity):  # a forecast cached before 2026-12-22 has no night part or humidity: the day's condition, humidity unknown
+        return {"sky": sky(kind), "label": kind.replace("_", " ").lower(), "humidity": day.get(humidity)}
+    shown = {"city": found["name"] or city, "high": day["max_temp_c"], "low": day["min_temp_c"], "rain_mm": day["rain_mm"], "risks": risks,
+             "sunrise": day.get("sunrise_at") or "", "sunset": day.get("sunset_at") or "",
+             "day": part(str(day.get("condition") or ""), "humidity_day"),
+             "night": part(str(day.get("condition_night") or day.get("condition") or ""), "humidity_night")}
+    return {"ok": True, **shown, "text": text + (" Watch for: " + ", ".join(risks) + "." if risks else ""), "source": result.attribution or "Weather by Google",
             "as_of": result.retrieved_at, "stale": result.stale, "note": "Forecast, not an official warning."}
 
 

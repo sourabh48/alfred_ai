@@ -77,18 +77,40 @@
         pager.hidden = false; pick(0);
     }
 
-    // Hero weather: only the city name leaves this PC (the person's own Google key); hidden when it cannot be read.
-    const weather = $("homeWeather");
-    if (weather) {
-        Alfred.fetchJSON("/api/ai/digest/?part=weather").then(data => {
-            const w = data.weather;
-            if (!w || !w.ok) return;
-            const icon = document.createElement("i");
-            icon.className = "fa-solid fa-cloud-sun"; icon.setAttribute("aria-hidden", "true");
-            const text = document.createElement("span"); text.textContent = w.text.replace(/ Watch for:.*$/, "");
-            const note = document.createElement("small"); note.textContent = `${w.source}${w.stale ? ", earlier reading" : ""}. ${w.note}`;
-            weather.replaceChildren(icon, text, note); weather.hidden = false;
-        }).catch(() => {});
+    // Hero weather (owner 2026-12-22): today's high, low, humidity and condition, and a banner sky that follows them. Night
+    // starts at the city's own sunset, so the sky changes while Home stays open. Only the city name leaves this PC (the
+    // person's own Google key); when it cannot be read, the usual banner stays and no weather is shown.
+    const weather = $("homeWeather"), hero = $("homeHero");
+    if (weather && hero) {
+        const ICONS = {clear: ["sun", "moon"], partly: ["cloud-sun", "cloud-moon"], cloudy: ["cloud", "cloud"], rain: ["cloud-showers-heavy", "cloud-moon-rain"],
+            thunder: ["cloud-bolt", "cloud-bolt"], snow: ["snowflake", "snowflake"], fog: ["smog", "smog"]};
+        let latest = null, drawn = "";
+        const isDay = w => {
+            const now = Date.now(), up = Date.parse(w.sunrise), down = Date.parse(w.sunset), hour = new Date().getHours();
+            return up && down ? now >= up && now < down : hour >= 6 && hour < 18;
+        };
+        const drawWeather = () => {
+            if (!latest) return;
+            const w = latest, day = isDay(w), part = day ? w.day : w.night, key = JSON.stringify([w, day]);
+            if (key === drawn) return;
+            drawn = key;
+            if (part.sky) { hero.dataset.sky = part.sky; hero.dataset.time = day ? "day" : "night"; }
+            const make = (tag, text, className = "") => Object.assign(document.createElement(tag), {textContent: text, className});
+            const icon = make("i", "", `fa-solid fa-${(ICONS[part.sky] || ["cloud-sun", "cloud-moon"])[day ? 0 : 1]}`);
+            icon.setAttribute("aria-hidden", "true");
+            const facts = document.createElement("dl");
+            [["High", `${w.high} °C`], ["Low", `${w.low} °C`], ["Humidity", part.humidity == null ? "Unknown" : `${part.humidity}%`], ["Rain", `${w.rain_mm} mm`]].forEach(([name, value]) => {
+                const cell = document.createElement("div"); cell.append(make("dt", name), make("dd", value)); facts.append(cell);
+            });
+            weather.replaceChildren(icon, make("strong", w.city), make("span", `${day ? "Day" : "Night"}${part.label ? `, ${part.label}` : ""}`), facts,
+                ...(w.risks.length ? [make("p", `Watch for ${w.risks.join(" and ")}.`)] : []),
+                make("small", `${w.source}${w.stale ? ", earlier reading" : ""}. ${w.note}`));
+            weather.hidden = false;
+        };
+        const readWeather = () => Alfred.fetchJSON("/api/ai/digest/?part=weather").then(({weather: w}) => { if (w?.ok) { latest = w; drawWeather(); } }).catch(() => {});
+        readWeather();
+        setInterval(drawWeather, 60000);
+        setInterval(() => { if (!document.hidden) readWeather(); }, 3600000);
     }
 
     // Mail: unread mail sorted on this PC by plain rules (ASSIST2-019); subjects stay on the page, nothing is stored.
@@ -208,6 +230,14 @@
             render(); announce("Default layout restored.");
         });
     }
+    // Pack the cards: each takes only the rows its own height needs, in the same reading order as before.
+    if (grid && window.ResizeObserver) {
+        const pack = card => { card.style.gridRowEnd = `span ${Math.ceil(card.offsetHeight) + 16}`; };
+        const watcher = new ResizeObserver(entries => entries.forEach(entry => { if (!entry.target.hidden) pack(entry.target); }));
+        grid.classList.add("is-packed");
+        [...grid.children].forEach(card => { pack(card); watcher.observe(card, {box: "border-box"}); });
+    }
+
     // HUD (owner briefs 2026-12-18 and 2026-12-22). PC meters every 5 s; activity, AI speed and job health every minute;
     // recent conversations once. Only while Home is visible, one request at a time. What cannot be read says Unknown.
     const meters = $("hudMeters");

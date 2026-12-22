@@ -8913,9 +8913,9 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
             for theme in ('light', 'dark'):
                 self.browser.execute_script('document.documentElement.dataset.theme=arguments[0]', theme)
                 axe = self.browser.execute_async_script(
-                    "const done=arguments[0];axe.run({include:[['#homeHero']]},{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa']}}).then(r=>done(r.violations));")
+                    "const done=arguments[0];axe.run({include:[['#homeHero'],['#homeHud']]},{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa']}}).then(r=>done(r.violations));")
                 self.assertEqual(axe, [], theme)
-                self.assertEqual(self.browser.execute_script(CONTRAST_AUDIT, ['homeHero'])['failures'], [], theme)
+                self.assertEqual(self.browser.execute_script(CONTRAST_AUDIT, ['homeHero', 'homeHud'])['failures'], [], theme)
                 self.capture(f'command-centre-hud-{theme}')
         # Another page: ALFRED's own voice (a made-up clip instead of the offline voice) shows the small core while it speaks.
         self.browser.get(self.live_server_url + '/loans/')
@@ -8985,9 +8985,9 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
                 self.browser.execute_script("window.alfredSetTheme(arguments[0]==='dark')", theme)
                 self.wait.until(lambda _: self.browser.execute_script("return document.getAnimations().filter(a=>a.effect.getTiming().iterations!==Infinity).every(a=>['finished','idle'].includes(a.playState))"))
                 axe = self.browser.execute_async_script(
-                    "const done=arguments[0];axe.run({include:[['#homeHero'],['#homeNoticed'],['#homeAttention'],['#sidebarMenu']]},{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa']}}).then(r=>done(r.violations));")
+                    "const done=arguments[0];axe.run({include:[['#homeHero'],['#homeHud'],['#homeNoticed'],['#homeAttention'],['#sidebarMenu']]},{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa']}}).then(r=>done(r.violations));")
                 self.assertEqual(axe, [], theme)
-                self.assertEqual(self.browser.execute_script(CONTRAST_AUDIT, ['homeHero', 'homeNoticed', 'homeAttention'])['failures'], [], theme)
+                self.assertEqual(self.browser.execute_script(CONTRAST_AUDIT, ['homeHero', 'homeHud', 'homeNoticed', 'homeAttention'])['failures'], [], theme)
                 self.capture(f'home-brief-{theme}')
             self.browser.find_element(self.By.CSS_SELECTOR, '#navFavouritesList .nav-star').click()
             self.assertFalse(self.browser.find_element(self.By.ID, 'navFavouritesSection').is_displayed())
@@ -10409,7 +10409,23 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         owner = self.scenario['user']; owner.city = 'Pune'; owner.country = 'India'; owner.save(update_fields=['city', 'country'])
         self.login()  # the Command Centre's hero shows the weather by itself and asks Google News for nothing
         self.wait.until(lambda _: self.browser.find_element(self.By.ID, 'homeWeather').is_displayed())
-        self.assertIn('Pune: 21–33 °C', self.text('homeWeather'))
+        # High, low, humidity and rain are named; the banner's sky follows the real condition, day or night by the city's sun.
+        for words in ('Pune', 'High\n33 °C', 'Low\n21 °C', 'Humidity\nUnknown', 'Rain\n4 mm', 'light rain', 'Weather by Google'):
+            self.assertIn(words, self.text('homeWeather'))
+        hero = self.browser.find_element(self.By.ID, 'homeHero')
+        self.assertEqual(hero.get_attribute('data-sky'), 'rain')
+        self.assertIn('Day' if hero.get_attribute('data-time') == 'day' else 'Night', self.text('homeWeather'))
+        self.browser.execute_script((Path(__file__).resolve().parents[1]/'artifacts/tools/package/axe.min.js').read_text(encoding='utf-8'))
+        for theme in ('light', 'dark'):
+            self.browser.execute_script("window.alfredSetTheme(arguments[0]==='dark')", theme)
+            for part in ('day', 'night'):
+                self.browser.execute_script("document.getElementById('homeHero').dataset.time=arguments[0]", part)
+                self.wait.until(lambda _: self.browser.execute_script("return document.getAnimations().filter(a=>a.effect.getTiming().iterations!==Infinity).every(a=>['finished','idle'].includes(a.playState))"))
+                self.assertEqual(self.browser.execute_script(CONTRAST_AUDIT, ['homeHero'])['failures'], [], (theme, part))
+        # Cards pack upwards: under each card, the next one in its column starts a normal gap away.
+        gaps = self.browser.execute_script("const c=[...document.querySelectorAll('.cc-grid > *')].filter(e=>e.offsetHeight).map(e=>e.getBoundingClientRect());"
+            "return c.flatMap(a=>{const below=c.filter(b=>b.top>=a.bottom-1&&b.left<a.right&&b.right>a.left).map(b=>b.top-a.bottom);return below.length?[Math.min(...below)]:[]})")
+        self.assertTrue(gaps); self.assertGreaterEqual(min(gaps), 12)
         self.browser.get(self.live_server_url+'/briefing/')
         self.wait.until(lambda _: self.browser.find_elements(self.By.ID, 'homeDigest'))
         news.assert_not_called()  # nothing is read until the section is opened
@@ -12156,8 +12172,10 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
             const v=rgb.match(/[\d.]+/g).slice(0,3).map(n=>{n=Number(n)/255;return n<=.04045?n/12.92:((n+.055)/1.055)**2.4});
             return .2126*v[0]+.7152*v[1]+.0722*v[2];
         }
+        // The colour really behind the text: a see-through header shows its card.
+        const solid=e=>{while(!/^rgb\(/.test(getComputedStyle(e).backgroundColor))e=e.parentElement;return e;};
         return [...document.querySelectorAll('#expenseRoot .card-header h5, #summaryCards [data-role="label"]')].map(e=>{
-            const a=luminance(getComputedStyle(e).color), b=luminance(getComputedStyle(e.closest('.card-header, .card')).backgroundColor);
+            const a=luminance(getComputedStyle(e).color), b=luminance(getComputedStyle(solid(e)).backgroundColor);
             return {heading:e.textContent,ratio:(Math.max(a,b)+.05)/(Math.min(a,b)+.05)};
         });"""
         for width in (1440, 390):

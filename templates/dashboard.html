@@ -4,14 +4,65 @@
 
 {% block content %}
 {# Command Centre (owner reference images 2026-12-17): ALFRED's own data only; anything missing says so instead of a number. #}
-<section class="hud cc-enter" id="homeHero" aria-labelledby="homeGreeting" data-no-page-index>
+<section class="cc-hero cc-enter" id="homeHero" aria-labelledby="homeGreeting" data-no-page-index>
+    <div class="cc-hero-art" aria-hidden="true">
+        <span class="sky-stars"></span><span class="cc-orb"></span>
+        <span class="sky-clouds"><i></i><i></i><i></i></span>
+        <svg viewBox="0 0 1200 260" preserveAspectRatio="xMidYMax slice" focusable="false">
+            <path class="cc-ridge cc-ridge-far" d="M0 190 120 120 210 160 330 70 450 150 560 95 690 165 800 80 930 150 1050 105 1200 170V260H0Z"/>
+            <path class="cc-ridge cc-ridge-near" d="M0 225 150 165 260 205 400 140 520 200 660 150 790 210 930 160 1060 205 1200 175V260H0Z"/>
+        </svg>
+        <span class="sky-fall"></span>
+    </div>
+    <div class="cc-hero-top">
+        <div class="cc-hero-copy">
+            <p class="cc-date">{{ today|date:"l, j F Y" }}</p>
+            <h1 class="cc-greeting" id="homeGreeting">Good {{ greeting_part }}{% if request.user.first_name %}, {{ request.user.first_name }}{% endif %}</h1>
+            <p class="cc-sub">Here's your life at a glance. Every figure comes from what you have entered or imported.</p>
+            <div class="cc-hero-actions">
+                <a class="btn btn-primary" href="/ai/insights/?scope=finance#intelligencePanel">Ask about my finances</a>
+                <button type="button" class="btn btn-outline-primary" id="homeBriefingRead" hidden>Read my briefing</button>
+                <button type="button" class="btn btn-outline-secondary" id="homeCustomise" aria-haspopup="dialog" aria-controls="homeLayoutDialog"><i class="fa-solid fa-sliders" aria-hidden="true"></i> Customise</button>
+            </div>
+            <p class="small mt-2 mb-0" id="homeBriefingStatus" role="status" aria-live="polite"></p>
+            {{ briefing|json_script:"homeBriefingText" }}
+        </div>
+        <div class="cc-weather" id="homeWeather" hidden></div>
+    </div>
+    <h2 class="visually-hidden" id="homeGlanceTitle">At a glance</h2>
+    <div class="cc-stats home-glance">
+        <a class="cc-stat" href="/dashboard/">
+            <span class="cc-stat-label">Net worth</span>
+            {% if net_worth is not None %}
+            <span class="cc-stat-value" data-inr="{{ net_worth }}">₹{{ net_worth }}</span>
+            <span class="cc-stat-note">What you own minus what you owe{% if money.uncounted %}, without {{ money.uncounted }} loan{{ money.uncounted|pluralize }} not counted yet{% endif %}</span>
+            {% else %}
+            <span class="cc-stat-value cc-stat-missing">Not known yet</span>
+            <span class="cc-stat-note">Add your accounts, loans and investments to see it</span>
+            {% endif %}
+        </a>
+        {% for tile in glance %}{% if forloop.counter != 3 %}
+        <a class="cc-stat" href="{{ tile.url }}">
+            <span class="cc-stat-label">{{ tile.label }}</span>
+            {% if tile.amount is not None %}
+            <span class="cc-stat-value" data-inr="{{ tile.amount }}">₹{{ tile.amount }}</span>
+            <span class="cc-stat-note">{{ tile.note }}</span>
+            {% else %}
+            <span class="cc-stat-value cc-stat-missing">Not added yet</span>
+            <span class="cc-stat-note">{{ tile.missing }}</span>
+            {% endif %}
+        </a>
+        {% endif %}{% endfor %}
+    </div>
+</section>
+
+<section class="hud cc-enter" id="homeHud" aria-label="ALFRED, this PC and today">
     <div class="hud-grid">
-        <div class="hud-col hud-centre">
+        <section class="hud-panel hud-centre" id="homeAssistant" aria-labelledby="homeAssistantTitle">
+            <h2 class="hud-title" id="homeAssistantTitle"><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i>ALFRED</h2>
             <div class="hud-hello">
                 <div class="alfred-core alfred-core-lg" id="homeCore" data-alfred-core data-status-id="homeCoreState" data-state="idle"></div>
                 <div>
-                    <p class="cc-date">{{ today|date:"l, j F Y" }}</p>
-                    <h1 class="cc-greeting" id="homeGreeting">Good {{ greeting_part }}{% if request.user.first_name %}, {{ request.user.first_name }}{% endif %}</h1>
                     <p class="core-status" id="homeCoreState" role="status" aria-live="polite">ALFRED is ready</p>
                     <p class="hud-note mt-0" id="homeEngine">Checking the local AI engine…</p>
                 </div>
@@ -31,14 +82,7 @@
                 <h2 class="home-sub" id="homeChatsTitle">Recent conversations</h2>
                 <ul id="homeChats" aria-busy="true"><li class="hud-empty">Reading saved conversations…</li></ul>
             </section>
-            <div class="cc-hero-actions">
-                <a class="btn btn-outline-primary" href="/ai/insights/?scope=finance#intelligencePanel">Ask about my finances</a>
-                <button type="button" class="btn btn-outline-primary" id="homeBriefingRead" hidden>Read my briefing</button>
-                <button type="button" class="btn btn-outline-secondary" id="homeCustomise" aria-haspopup="dialog" aria-controls="homeLayoutDialog"><i class="fa-solid fa-sliders" aria-hidden="true"></i> Customise</button>
-            </div>
-            <p class="small mt-2 mb-0" id="homeBriefingStatus" role="status" aria-live="polite"></p>
-            {{ briefing|json_script:"homeBriefingText" }}
-        </div>
+        </section>
         <div class="hud-col hud-left">
             <section class="hud-panel" id="hudMeters" aria-labelledby="hudMetersTitle">
                 <h2 class="hud-title" id="hudMetersTitle"><i class="fa-solid fa-microchip" aria-hidden="true"></i>This PC and local AI</h2>
@@ -62,11 +106,10 @@
             <section class="hud-panel" id="hudToday" aria-labelledby="hudTodayTitle">
                 <h2 class="hud-title" id="hudTodayTitle"><i class="fa-regular fa-clock" aria-hidden="true"></i>Today</h2>
                 <p class="hud-clock" id="hudClock">{% now "H:i" %}</p>
-                <div class="cc-weather" id="homeWeather" hidden></div>
                 <ul class="hud-plan">
                     {% for item in reminders %}{% if item.day == today %}<li><a href="{{ item.url }}"><i class="fa-solid fa-{{ item.icon|default:'bell' }}" aria-hidden="true"></i>{{ item.title }}</a></li>{% endif %}{% endfor %}
                     {% for item in coming_up %}{% if item.day == today %}<li><a href="{{ item.url }}"><i class="fa-solid fa-indian-rupee-sign" aria-hidden="true"></i>{{ item.title }}</a></li>{% endif %}{% endfor %}
-                    <li class="hud-empty">{% if focus %}{{ focus|length }} review{{ focus|length|pluralize }} in Today's focus below.{% else %}Nothing else is due today.{% endif %}</li>
+                    <li class="hud-empty">{% if focus %}{{ focus|length }} review{{ focus|length|pluralize }} in Today's focus below.{% else %}No reviews are due today.{% endif %}</li>
                 </ul>
             </section>
             <section class="hud-panel" id="hudApprovals" aria-labelledby="hudApprovalsTitle">
@@ -82,31 +125,6 @@
                 <ol class="hud-log" id="hudActivityList" aria-busy="true"><li class="hud-empty">Reading activity…</li></ol>
             </section>
         </div>
-    </div>
-    <h2 class="visually-hidden" id="homeGlanceTitle">At a glance</h2>
-    <div class="cc-stats home-glance">
-        <a class="cc-stat" href="/dashboard/">
-            <span class="cc-stat-label">Net worth</span>
-            {% if net_worth is not None %}
-            <span class="cc-stat-value" data-inr="{{ net_worth }}">₹{{ net_worth }}</span>
-            <span class="cc-stat-note">What you own minus what you owe</span>
-            {% else %}
-            <span class="cc-stat-value cc-stat-missing">Not known yet</span>
-            <span class="cc-stat-note">Add your accounts, loans and investments to see it</span>
-            {% endif %}
-        </a>
-        {% for tile in glance %}{% if forloop.counter != 3 %}
-        <a class="cc-stat" href="{{ tile.url }}">
-            <span class="cc-stat-label">{{ tile.label }}</span>
-            {% if tile.amount is not None %}
-            <span class="cc-stat-value" data-inr="{{ tile.amount }}">₹{{ tile.amount }}</span>
-            <span class="cc-stat-note">{{ tile.note }}</span>
-            {% else %}
-            <span class="cc-stat-value cc-stat-missing">Not added yet</span>
-            <span class="cc-stat-note">{{ tile.missing }}</span>
-            {% endif %}
-        </a>
-        {% endif %}{% endfor %}
     </div>
     {% include "partials/home_money.html" %}
 </section>
@@ -331,5 +349,5 @@
 
 {% block extra_js %}
 <script src="/static/js/task_bots.js?v=7"></script>
-<script src="/static/js/command_centre.js?v=4"></script>
+<script src="/static/js/command_centre.js?v=5"></script>
 {% endblock %}

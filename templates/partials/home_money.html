@@ -26,6 +26,7 @@
             {% if not money.adds_up %}
             <p class="cc-empty" id="homeSheetMismatch"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i>These figures do not add up, so no total is shown. <a href="/dashboard/">Check them on Money overview</a></p>
             {% elif money.has_sheet %}
+            {% if money.uncounted %}<p class="hud-note mt-0 mb-2" id="homeUncounted"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> Without {{ money.uncounted }} running loan{{ money.uncounted|pluralize }} that ALFRED cannot count yet. <a href="/loans/">Check loans</a></p>{% endif %}
             <dl class="home-sheet" id="homeSheet">
                 {% for row in money.assets %}<div><dt>{{ row.label }}</dt><dd data-inr="{{ row.amount }}">₹{{ row.amount }}</dd></div>{% endfor %}
                 <div class="is-total"><dt>What you own</dt><dd data-inr="{{ money.total_assets }}">₹{{ money.total_assets }}</dd></div>

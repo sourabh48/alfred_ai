@@ -375,6 +375,28 @@ class HomeBriefTests(TestCase):
         self.assertIsNone(money["chart"])  # one running month is no trend
         self.assertContains(page, "after two complete months")
 
+    def test_running_loans_left_out_of_what_you_owe_are_named_not_shown_as_nothing_owed(self):
+        """Owner screenshot 2026-12-22: "What you owe" said zero beside two loan EMIs."""
+        from apps.loans.models import Loan
+        today = timezone.localdate()
+        base = dict(user=self.user, loan_type="personal", principal="120000.00", interest_rate=10, emi="10000.00", tenure_months=12, start_date=today, currency="INR")
+        zero = Loan.objects.create(lender="Synthetic zero balance", remaining_balance="0.00", **base)
+        Loan.objects.create(lender="Synthetic unconfirmed", auto_detected=True, verification_status="needs_review", **base)
+        page = self.client.get("/")
+        self.assertEqual(page.context["money"]["uncounted"], 2)
+        owed = page.context["glance"][1]
+        self.assertIsNone(owed["amount"])
+        self.assertIn("2 running loans are not counted yet", owed["missing"])
+        self.assertContains(page, "2 running loans are not counted in what you owe")
+        zero.remaining_balance = "50000.00"; zero.save()
+        page = self.client.get("/")
+        owed = page.context["glance"][1]
+        self.assertEqual((page.context["money"]["uncounted"], float(owed["amount"]), owed["note"]), (1, 50000.0, "1 running loan is not counted yet"))
+        for loan in Loan.objects.all():
+            loan.status, loan.is_active = "closed", False
+            loan.save()
+        self.assertNotContains(self.client.get("/"), "not counted")
+
     def test_figures_that_do_not_add_up_show_no_total(self):
         self.records()
         with patch("alfred_ai.services.home_money.adds_up", return_value=False), self.assertLogs("alfred_ai.services.home_money", "ERROR"):
