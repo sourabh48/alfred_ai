@@ -125,6 +125,7 @@ class ContractTermsMigrationTests(TransactionTestCase):
                     user_id=owner.pk, card_id=card.pk, statement_date=date(2026, 1, 1), due_date=date(2026, 1, 20), statement_balance="100", minimum_due="5")
                 with self.assertRaisesRegex(RuntimeError, "verified pre-migration backup"):
                     MigrationExecutor(db).migrate([("loans", "0018_loan_contract_terms") if app == "loans" else (app, name) for app, name in leaves])
+                MigrationExecutor(db).migrate(leaves)  # the guards above let loans 0020 reverse while it was empty
                 state.get_model("loans", "Loan").objects.using(alias).update(transferred_balance="5000", top_up_amount="100")
                 with self.assertRaisesRegex(RuntimeError, "removing recorded loan transfers"):
                     MigrationExecutor(db).migrate([("loans", "0019_credit_card_statements") if app == "loans" else (app, name) for app, name in leaves])
