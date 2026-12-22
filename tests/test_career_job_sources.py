@@ -157,28 +157,143 @@ CASES = [
         "https://careers.pageuppeople.com/621/cw/en/listing/": H(
             '<table><tr><td><a href="/621/cw/en/job/526009/cyber-specialist">Cyber Specialist</a></td><td class="location">Melbourne</td></tr></table>')},
      ("Cyber Specialist", "https://careers.pageuppeople.com/621/cw/en/job/526009/cyber-specialist", "Melbourne", "", False)),
+    ("BambooHR", "synthco", "", {
+        "https://synthco.bamboohr.com/careers/list": J({"result": [
+            {"id": "168", "jobOpeningName": "Field Technician", "location": {"city": None, "state": None},
+             "atsLocation": {"country": "Canada", "state": "British Columbia", "city": "Vancouver"}, "isRemote": None, "locationType": "1"},
+            {"jobOpeningName": "No id"}]})},
+     ("Field Technician", "https://synthco.bamboohr.com/careers/168", "Vancouver, British Columbia, Canada", "", True)),
+    ("HiBob", "synthco", "", {
+        "https://synthco.careers.hibob.com/api/job-ad": J({"jobAdDetails": [
+            {"id": "3f0a9627", "title": "Trainer", "site": "Lisboa", "country": "Portugal", "workspaceTypeId": "office"}]})},
+     ("Trainer", "https://synthco.careers.hibob.com/jobs/3f0a9627", "Lisboa, Portugal", "", False)),
+    ("Zoho Recruit", "synthco", "eu", {
+        "https://synthco.zohorecruit.eu/jobs/Careers": H(
+            '<input type="hidden" id="jobs" value="[{&quot;id&quot;:&quot;4122&quot;,&quot;Posting_Title&quot;:&quot;Sales Executive&quot;,'
+            '&quot;City&quot;:&quot;Lisboa&quot;,&quot;Country&quot;:&quot;Portugal&quot;,&quot;Date_Opened&quot;:&quot;2026-08-17&quot;,'
+            '&quot;Remote_Job&quot;:true,&quot;Publish&quot;:true},{&quot;id&quot;:&quot;9&quot;,&quot;Posting_Title&quot;:&quot;Filled&quot;,'
+            '&quot;Is_Locked&quot;:true}]">')},
+     ("Sales Executive", "https://synthco.zohorecruit.eu/jobs/Careers/4122", "Lisboa, Portugal", "2026-08-17", True)),
+]
+GUID = "a0c73184-bf37-48f4-9f6d-68b53e151e05"
+# Systems outside the registry: found by pasting the careers-page link (first field).
+LINK_CASES = [
+    ("https://synthco.keka.com/careers", "Keka", "synthco", "", {
+        "https://synthco.keka.com/careers": H(f"<script>fetch('/ats/documents/{GUID}/careerportal/x.html')</script>"),
+        f"https://synthco.keka.com/careers/api/embedjobs/default/active/{GUID}": J([
+            {"id": 7, "title": "Backend Engineer", "jobLocations": [{"city": "Bengaluru", "countryName": "India"}], "publishedOn": "2026-12-10T05:00:00Z"},
+            {"id": 8, "title": ""}])},
+     ("Backend Engineer", "https://synthco.keka.com/careers/jobdetails/7", "Bengaluru, India", "2026-12-10", False)),
+    ("https://synthco.ripplehire.com/candidate/?token=AbCdEf0123456789&source=CAREERSITE", "RippleHire", "synthco/AbCdEf0123456789", "", {
+        "https://synthco.ripplehire.com/candidate/candidatejobsearch": J({"jobVoList": [
+            {"jobSeq": 55, "jobTitle": "Analyst", "locations": "Pune"}, {"jobSeq": 56}]})},
+     ("Analyst", "https://synthco.ripplehire.com/candidate/?token=AbCdEf0123456789&lang=en&source=CAREERSITE#detail/job/55", "Pune", "", False)),
+    ("https://synthco.turbohire.co/", "TurboHire", "synthco", "", {
+        "https://thapi.azurewebsites.net/api/token/noauth": J({"access_token": "synthetic.anonymous.token"}),
+        "https://thapi.azurewebsites.net/api/publicorganizations?accountName=synthco": J({"OrgID": GUID}),
+        f"https://thapi.azurewebsites.net/api/careerpagev2/filteredjobs?orgId={GUID}&pageType=0": J({"Result": [
+            {"JobId": "j1", "JobTitle": "Plant Head", "Location": json.dumps([{"Address": "Chennai, India"}]), "PublishedDate": "2026-12-01T00:00:00"}]})},
+     ("Plant Head", "https://synthco.turbohire.co/job/publicjobs/j1", "Chennai, India", "2026-12-01", False)),
+    ("https://jobs.gem.com/synthco", "Gem", "synthco", "", {
+        "https://api.gem.com/job_board/v0/synthco/job_posts/": J([
+            {"title": "SRE", "absolute_url": "https://jobs.gem.com/synthco/1", "location": {"name": "Remote"}, "first_published_at": "2026-12-03", "location_type": "remote"}])},
+     ("SRE", "https://jobs.gem.com/synthco/1", "Remote", "2026-12-03", True)),
+    ("https://synthco.hirehive.com/", "HireHive", "synthco", "", {
+        "https://synthco.hirehive.com/api/v2/jobs?page=1": J({"items": [
+            {"title": "Account Manager", "hosted_url": "https://synthco.hirehive.com/am-1", "location": "Cork", "country": {"name": "Ireland"}, "published_date": "2026-12-04"}]})},
+     ("Account Manager", "https://synthco.hirehive.com/am-1", "Cork, Ireland", "2026-12-04", False)),
+    ("https://www.careers-page.com/synthco", "Manatal", "synthco", "", {
+        "https://api.manatal.com/open/v3/career-page/synthco/jobs/?page=1&page_size=50": J({"results": [
+            {"position_name": "Recruiter", "hash": "Q1", "location_display": "Bangkok, Thailand", "is_remote": True}, {"position_name": "No link"}]})},
+     ("Recruiter", "https://www.careers-page.com/synthco/job/Q1", "Bangkok, Thailand", "", True)),
+    ("https://synthco.traffit.com/career/", "Traffit", "synthco", "", {
+        "https://synthco.traffit.com/public/an/list/?limit=50&offset=0": J({"items": [
+            {"title": "Tester", "url": "https://synthco.traffit.com/public/an/1", "validStart": 1796083200, "job_location": {"locality": "Kraków", "country": "Poland"}, "remote": "1"}]})},
+     ("Tester", "https://synthco.traffit.com/public/an/1", "Kraków, Poland", "2026-12-01", True)),
+    ("https://synthco.hire.trakstar.com/", "Trakstar Hire", "synthco", "", {
+        "https://jsapi.recruiterbox.com/v1/openings?client_name=synthco&limit=50&offset=0": J({"objects": [
+            {"title": "Teacher", "hosted_url": "https://synthco.hire.trakstar.com/jobs/a", "location": {"city": "Austin", "state": "TX", "country": "USA"}, "allows_remote": False}]})},
+     ("Teacher", "https://synthco.hire.trakstar.com/jobs/a", "Austin, TX, USA", "", False)),
+    ("https://jobs.polymer.co/synthco", "Polymer", "synthco", "", {
+        "https://api.polymer.co/v1/hire/organizations/synthco/jobs?page=1": J({"items": [
+            {"id": 1001, "title": "PM", "display_location": "Berlin", "published_at": "2026-12-05", "remoteness_pretty": "No remote"}]})},
+     ("PM", "https://jobs.polymer.co/synthco/1001", "Berlin", "2026-12-05", False)),
+    ("https://app.careerpuck.com/job-board/synthco", "CareerPuck", "synthco", "", {
+        "https://api.careerpuck.com/v1/public/job-boards/synthco": J({"jobs": [
+            {"title": "Counsel", "publicUrl": "https://app.careerpuck.com/job-board/synthco/job/1", "location": "Houston, TX", "postedAt": "2026-11-13"}]})},
+     ("Counsel", "https://app.careerpuck.com/job-board/synthco/job/1", "Houston, TX", "2026-11-13", False)),
+    ("https://harri.com/synthco", "Harri", "synthco", "", {
+        "https://gateway.harri.com/core/api/v1/profile/slug/synthco": J({"data": {"id": 9}}),
+        "https://gateway.harri.com/core/api/v1/harri_search/search_jobs": J({"data": {"results": [
+            {"id": 3, "position": {"name": "Chef"}, "locations": [{"city": "London", "country": "UK"}], "publishTime": "2026-12-02"}]}})},
+     ("Chef", "https://harri.com/synthco/job/3", "London, UK", "2026-12-02", False)),
+    ("https://synthco.eightfold.ai/careers", "Eightfold", "synthco.eightfold.ai/synthco.com", "", {
+        "https://synthco.eightfold.ai/api/apply/v2/jobs?domain=synthco.com&start=0&num=10": J({"positions": [
+            {"id": 4, "name": "Driver", "location": "Mumbai, India", "t_create": 1796083200, "work_location_option": "onsite"}]})},
+     ("Driver", "https://synthco.eightfold.ai/careers/job/4", "Mumbai, India", "2026-12-01", False)),
+    (f"https://recruiting.ultipro.ca/SYN1000/JobBoard/{GUID}/", "UKG Pro", f"recruiting.ultipro.ca/SYN1000/JobBoard/{GUID}", "", {
+        f"https://recruiting.ultipro.ca/SYN1000/JobBoard/{GUID}/JobBoardView/LoadSearchResults": J({"opportunities": [
+            {"Id": "o1", "Title": "Nurse", "Locations": [{"Address": {"City": "Toronto", "State": {"Name": "Ontario"}, "Country": {"Name": "Canada"}}}], "PostedDate": "2026-12-06"}]})},
+     ("Nurse", f"https://recruiting.ultipro.ca/SYN1000/JobBoard/{GUID}/OpportunityDetail?opportunityId=o1", "Toronto, Ontario, Canada", "2026-12-06", False)),
+    ("https://secure6.saashr.com/ta/6182998.careers?CareersSearch", "UKG Ready", "secure6.saashr.com/6182998", "", {
+        "https://secure6.saashr.com/ta/rest/ui/recruitment/companies/%7C6182998/job-requisitions?offset=1&size=100": J({"job_requisitions": [
+            {"id": 12, "job_title": "Clerk", "location": {"city": "Boston", "state": "MA", "country": "USA"}, "is_remote_job": True}]})},
+     ("Clerk", "https://secure6.saashr.com/ta/6182998.careers?ShowJob=12", "Boston, MA, USA", "", True)),
+    ("https://www.synthco.test/careers", "Careers page", "www.synthco.test/careers", "", {
+        "https://www.synthco.test/careers": H('<a href="#main">Skip to content</a><a href="/careers/how-we-hire">How we hire</a>'
+                                              '<a href="/careers/faq-applying">To the FAQ</a><a href="https://elsewhere.test/jobs/data-chef">Data chef</a>'
+                                              '<a href="/careers/senior-welder-12"><h3>Senior Welder</h3><p>Pune</p></a><a href="/careers/senior-welder-12#apply">Senior Welder</a>')},
+     ("Senior Welder", "https://www.synthco.test/careers/senior-welder-12", "", "", False)),
 ]
 
 
 class BoardReaderTests(SimpleTestCase):
     def test_every_registry_system_has_a_reader_and_a_careers_link(self):
-        self.assertEqual(len(job_sources.READERS), 26)
+        linked = {case[1] for case in LINK_CASES} | {"Dayforce", "Darwinbox"}  # reached by a pasted link, none in the registry
         systems = {row["board"] for row in employer_registry.boards()}
-        self.assertEqual(systems, set(job_sources.BY_LABEL))
+        self.assertEqual((systems | linked, systems & linked), (set(job_sources.BY_LABEL), set()))
         self.assertGreater(len(employer_registry.boards()), 59000)
-        for label in job_sources.BY_LABEL:
+        for label in systems:
             sample = next(row for row in employer_registry.boards() if row["board"] == label)
             self.assertTrue(label == "ClearCompany" or job_sources.careers_url(label, sample["slug"], sample["region"]).startswith("https://"), label)
 
     def test_each_system_reads_title_link_place_date_and_remote(self):
-        tested = {case[0] for case in CASES} | {"Greenhouse", "Lever", "Ashby", "Workday"}  # first three: test_career_tools
+        tested = {case[0] for case in CASES} | {case[1] for case in LINK_CASES} | \
+            {"Greenhouse", "Lever", "Ashby", "Workday", "Dayforce", "Darwinbox"}  # first three: test_career_tools
         self.assertEqual(tested, set(job_sources.BY_LABEL))
-        for label, board, extra, table, expected in CASES:
+        for label, board, extra, table, expected in CASES + [case[1:] for case in LINK_CASES]:
             with self.subTest(label), Web(table):
                 jobs = job_sources.board_jobs(label, board, extra)
                 first = jobs[0]
                 self.assertEqual((first["title"], first["url"], first["location"], first["posted"], first["remote"]), expected)
                 self.assertEqual(len(jobs), 1)  # duplicates, internal jobs, bad ids and off-site links are left out
+
+    def test_a_pasted_link_names_its_system_and_opens_there_again(self):
+        for link, label, board, extra, _, _ in LINK_CASES:
+            with self.subTest(label):
+                self.assertEqual(job_sources.from_url(link), (label, board, extra))
+                self.assertTrue(job_sources.careers_url(label, board, extra).startswith("https://"))
+
+    def test_eightfold_uses_the_newer_search_when_the_old_one_refuses(self):
+        def answer(method, url, **kwargs):
+            if "/api/apply/v2/" in url:
+                raise PublicHTTPError("authorization_failed")
+            return J({"data": {"positions": [{"id": 1, "name": "Data Engineer", "standardizedLocations": [], "postedTs": 1796083200,
+                                              "workLocationOption": "remote", "positionUrl": "/careers/job/1"}]}})
+        with patch.object(job_sources.public_http, "request", side_effect=answer):
+            found = job_sources.eightfold("careers.synthco.test/synthco.com", query="data engineer")
+        self.assertEqual([(j["url"], j["remote"], j["posted"]) for j in found], [("https://careers.synthco.test/careers/job/1", True, "2026-12-01")])
+
+    def test_careers_page_prefers_the_job_data_a_page_publishes(self):
+        posting = {"@context": "https://schema.org", "@graph": [{"@type": "JobPosting", "title": "Nurse", "url": "/careers/nurse-1", "datePosted": "2026-12-01",
+                   "jobLocationType": "TELECOMMUTE", "jobLocation": {"address": {"addressLocality": "Pune", "addressCountry": {"name": "India"}}}}]}
+        page = f'<script type="application/ld+json">{json.dumps(posting)}</script><script type="application/ld+json">broken</script><a href="/careers/other-22">Other</a>'
+        with Web({"https://www.synthco.test/careers": H(page)}):
+            self.assertEqual(job_sources.board_jobs("Careers page", "www.synthco.test/careers"), [
+                {"title": "Nurse", "url": "https://www.synthco.test/careers/nurse-1", "location": "Pune, India", "posted": "2026-12-01", "remote": True}])
+        with Web({}, robots=False) as web, self.assertRaises(job_sources.BoardUnavailable):
+            job_sources.board_jobs("Careers page", "www.synthco.test/careers")
+        self.assertEqual(web.calls, [])
 
     def test_page_reads_respect_robots_and_post_bodies_are_fixed(self):
         label, board, extra, table, _ = next(case for case in CASES if case[0] == "Paylocity")
@@ -191,12 +306,14 @@ class BoardReaderTests(SimpleTestCase):
             job_sources.board_jobs(label, board, extra)
         search = web.calls[1][2]
         self.assertEqual(search["headers"]["Authorization"], "Bearer eyJsyntheticsyntheticsynthetic.abc")
-        self.assertEqual(search["headers"]["Cookie"], "cscx=abc")
+        self.assertNotIn("Cookie", search["headers"])  # public_http drops caller cookies; the bearer token is enough
         self.assertEqual((search["json_body"]["careerSiteId"], search["json_body"]["pageNumber"]), (4, 1))
 
     def test_unsafe_board_ids_and_xml_entities_are_refused(self):
         for label, board in (("Recruitee", "../evil"), ("Workable", "a/b"), ("Oracle Recruiting", "evil.test/CX_1"),
-                             ("PageUp", "1/cw/../x"), ("Paylocity", "not-a-guid"), ("SAP SuccessFactors", "evil.test/<x>")):
+                             ("PageUp", "1/cw/../x"), ("Paylocity", "not-a-guid"), ("SAP SuccessFactors", "evil.test/<x>"), ("UKG Pro", "evil.test/SYN1000/JobBoard/" + GUID),
+                             ("UKG Ready", "evil.test/1"), ("Keka", "a/b"), ("RippleHire", "synthco/../x"), ("Careers page", "localhost/careers"),
+                             ("Careers page", "evil.test/<x>")):
             with self.subTest(label), Web({}) as web, self.assertRaises(job_sources.BoardUnavailable):
                 job_sources.board_jobs(label, board)
             self.assertEqual(web.calls, [])
@@ -212,6 +329,34 @@ class BoardReaderTests(SimpleTestCase):
         self.assertEqual((link.exception.code, web.calls), ("link_only", []))
         self.assertEqual(job_sources.careers_url("Workday", "osv-chegg/wd5/External", "jobs"), "https://osv-chegg.wd5.myworkdayjobs.com/External")
         self.assertEqual(job_sources.careers_url("Workday", "acme/wd3/Careers", "site"), "https://wd3.myworkdaysite.com/recruiting/acme/Careers")
+
+    def test_dayforce_is_a_link_because_its_search_needs_a_session_cookie(self):
+        with Web({}) as web, self.assertRaises(job_sources.BoardUnavailable) as link:
+            job_sources.board_jobs("Dayforce", "synthco/CANDIDATEPORTAL", "en-US")
+        self.assertEqual((link.exception.code, web.calls), ("link_only", []))
+        self.assertEqual(job_sources.careers_url("Dayforce", "synthco/CANDIDATEPORTAL", "en-US"),
+                         "https://jobs.dayforcehcm.com/en-US/synthco/CANDIDATEPORTAL")
+
+    def test_darwinbox_is_a_link_because_it_refuses_readers(self):
+        found = job_sources.from_url("https://synthco.darwinbox.in/ms/candidatev2/main/careers/allJobs")
+        self.assertEqual(found, ("Darwinbox", "synthco/main", "in"))
+        self.assertIn("Darwinbox", job_sources.LINK_ONLY)
+        self.assertEqual(job_sources.careers_url(*found), "https://synthco.darwinbox.in/ms/candidatev2/main/careers/allJobs")
+
+    def test_careers_page_links_name_their_board(self):
+        for url, expected in (
+                ("https://job-boards.greenhouse.io/synthco/jobs/1", ("Greenhouse", "synthco", "")),
+                ("https://job-boards.eu.greenhouse.io/synthco", ("Greenhouse", "synthco", "eu")),
+                ("https://jobs.eu.lever.co/synthco", ("Lever", "synthco", "eu")),
+                ("https://synthco.bamboohr.com/careers", ("BambooHR", "synthco", "")),
+                ("https://synthco.careers.hibob.com/jobs", ("HiBob", "synthco", "")),
+                ("https://synthco.zohorecruit.in/jobs/Careers", ("Zoho Recruit", "synthco", "in")),
+                ("https://synthco.jobs.personio.com/", ("Personio", "synthco", "com")),
+                ("https://jobs.dayforcehcm.com/en-US/synthco/CANDIDATEPORTAL", ("Dayforce", "synthco/CANDIDATEPORTAL", "en-US")),
+                ("https://synthco.bamboohr.com.evil.test/", ("Careers page", "synthco.bamboohr.com.evil.test", "")),
+                ("http://synthco.bamboohr.com/", None), ("not a link", None)):
+            with self.subTest(url):
+                self.assertEqual(job_sources.from_url(url), expected)
 
     def test_dates_and_places(self):
         self.assertEqual(job_sources.day(1765000000000), "2025-12-06")
@@ -298,12 +443,87 @@ class ScannerTests(SimpleTestCase):
             "MyCareersFuture (Singapore)": ("Python Developer", "https://www.mycareersfuture.gov.sg/job/it/py-1", "SYNTH PTE. LTD.", False),
             "Python.org jobs": ("Junior Python Developer", "https://www.python.org/jobs/8240/", "Pandalogic", True),
         }
-        self.assertEqual(set(expected), {name for name, _ in job_scanners.SCANNERS})
+        sites = tuple(site for area in job_scanners.AREAS.values() for site in area if site[0] in expected)
+        self.assertEqual(set(expected), {name for name, _ in sites})
         with Web(table) as web:
-            result = job_scanners.search([], "python developer")
+            result = job_scanners.search([], "python developer", scanners=sites)
         self.assertEqual(result["failed"], [])
         found = {r["source"]: (r["title"], r["url"], r["company"], r["remote"]) for r in result["roles"]}
         self.maxDiff = None
         self.assertEqual(found, expected)
         mcf = next(call for call in web.calls if "mycareersfuture" in call[1])
         self.assertEqual(mcf[2]["json_body"], {"search": "python developer", "sortBy": ["new_posting_date"]})
+
+    def test_the_sites_added_with_areas_read_their_feeds(self):
+        item = lambda title, link, more="": (f"<rss><channel><item><title>{title}</title><link>{link}</link>{more}"
+                                             "<pubDate>Thu, 17 Dec 2026 10:00:00 +0000</pubDate></item></channel></rss>")
+        q, when = "python+developer", "2026-12-17T10:00:00Z"
+        table = {
+            "https://internshala.com/jobs_ajax/python-developer-jobs/page-1": J({"internship_list_html":
+                '<div class="individual_internship"><a class="job-title-href" href="/job/detail/py-1">Python Developer</a><p class="company-name"> Synth </p>'
+                '<p class="locations"><a>Pune</a></p></div>'}),
+            f"https://speedrun-talent-network.com/api/v1/jobs?q={q}&per_page=50": J({"jobs": [
+                {"title": "Python Developer", "company": "Synth", "url": "https://speedrun.test/1", "location": "SF", "remote": True, "published_at": when}]}),
+            "https://startup.jobs/feeds/jobs": X(item("Python Developer at Synth", "https://startup.jobs/1")),
+            "https://nodesk.co/remote-jobs/index.xml": X(item("Python Developer at Synth", "https://nodesk.co/1")),
+            "https://cryptocurrencyjobs.co/index.xml": X(item("Python Developer at Synth", "https://cryptocurrencyjobs.co/1")),
+            "https://jobspresso.co/feed/job_feed/": X(item("Python Developer", "https://jobspresso.co/1", "<creator>Synth&lt;br&gt;Canada</creator>")),
+            f"https://www.amazon.jobs/en/search.json?base_query={q}&result_limit=20&sort=recent": J({"jobs": [
+                {"title": "Python Developer", "job_path": "/en/jobs/1/py", "normalized_location": "Pune, IND", "posted_date": "December  7, 2026", "company_name": "Synth"}]}),
+            "https://www.google.com/about/careers/applications/jobs/feed.xml": X(
+                "<jobs><job><title>Python Developer</title><jobid>1</jobid><employer>Synth</employer><published>2026-12-17T01:00:00Z</published><isRemote>Yes</isRemote>"
+                "<locations><location><city>Pune</city><country>India</country></location></locations></job><job><title>Chef</title><jobid>2</jobid></job></jobs>"),
+            "https://www-api.ibm.com/search/api/v2": J({"hits": {"hits": [{"_source": {
+                "title": "Python Developer", "url": "https://careers.ibm.com/careers/JobDetail?jobId=1", "dcdate": "2026-12-01", "field_keyword_05": "India",
+                "field_keyword_17": "Remote", "field_keyword_19": "Pune, IN"}}]}}),
+            f"https://apply.careers.microsoft.com/api/apply/v2/jobs?domain=microsoft.com&query=python%20developer&start=0&num=10": J({"positions": [{"id": 1, "name": "Python Developer"}]}),
+            f"https://explore.jobs.netflix.net/api/apply/v2/jobs?domain=netflix.com&query=python%20developer&start=0&num=10": J({"positions": [{"id": 1, "name": "Python Developer"}]}),
+            f"https://careers.epam.com/api/jobs/v2/search/careers-i18n?q={q}&size=50&from=0&lang=en": J({"data": {"jobs": [
+                {"name": "Python Developer", "seo": {"url": "/en/vacancy/py_en"}, "city": [{"name": "Pune", "country": {"name": "India"}}], "created_at": when}]}}),
+            "https://api.lifeattiktok.com/api/v1/public/supplier/search/job/posts": J({"data": {"job_post_list": [
+                {"id": "1", "title": "Python Developer", "city_info": {"en_name": "Dublin", "parent": {"en_name": "Ireland"}}}]}}),
+            "https://apply.remote.com/api/public/jobs": J({"jobs": [{"title": "Python Developer", "public_id": "u1", "location": "EMEA", "opened_at": when, "workplace": "remote"}]}),
+            f"https://rest.arbeitsagentur.de/jobboerse/jobsuche-service/pc/v6/jobs?was={q}&size=50": J({"ergebnisliste": [
+                {"stellenangebotsTitel": "Python Developer", "firma": "Synth", "referenznummer": "1-S", "stellenlokationen": [{"adresse": {"ort": "Berlin"}}]}]}),
+            "https://nofluffjobs.com/api/search/posting?region=pl&salaryCurrency=PLN&salaryPeriod=month&pageSize=20": J({"postings": [
+                {"title": "Python Developer", "name": "Synth", "url": "py-synth", "location": {"places": [{"city": "Warszawa"}]}, "posted": 1797094378000, "fullyRemote": True}]}),
+            "https://justjoin.it/api/candidate-api/offers?itemsCount=50&keywords%5B%5D=python+developer": J({"data": [
+                {"title": "Python Developer", "slug": "py-synth", "companyName": "Synth", "city": "Kraków", "workplaceType": "remote", "publishedAt": when}]}),
+            "https://landing.jobs/api/v1/jobs?limit=50&offset=0": J([
+                {"title": "Python Developer", "url": "https://landing.jobs/at/synth/py", "published_at": when, "remote": True, "locations": [{"city": "Lisbon", "country_code": "PT"}]}]),
+            f"https://thehub.io/api/v2/jobsandfeatured?search={q}&page=1": J({"jobs": {"docs": [{"id": "h1", "title": "Python Developer", "isRemote": True, "company": {"name": "Synth"}}]}}),
+            "https://remotli.ch/api/v1/jobs?page=1&limit=50&remote=all": J({"jobs": [
+                {"jobs": {"title": "Python Developer", "slug": "py", "location": "Zürich", "workMode": "remote", "publishedAt": when}, "companies": {"name": "Synth"}}]}),
+            f"https://jobsearch.api.jobtechdev.se/search?q={q}&limit=50": J({"hits": [
+                {"headline": "Python Developer", "webpage_url": "https://arbetsformedlingen.se/1", "employer": {"name": "Synth"}, "workplace_address": {"municipality": "Lund"}}]}),
+            "https://feeds.itjobs.pt/feed/emprego?limit=50": X(item("Python Developer", "https://www.itjobs.pt/oferta/1",
+                "<description>Empresa: Synth&lt;br /&gt;Localidade: Lisboa&lt;br /&gt;Modelo de trabalho: Remoto</description>")),
+            f"https://www.getonbrd.com/api/v0/search/jobs?query={q}&per_page=50&expand=%5B%22company%22%5D": J({"data": [
+                {"attributes": {"title": "Python Developer", "remote": True, "published_at": 1797094378, "company": {"data": {"attributes": {"name": "Synth", "country": "Chile"}}}},
+                 "links": {"public_url": "https://www.getonbrd.com/jobs/1"}}]}),
+            "https://www.higheredjobs.com/rss/categoryFeed.cfm?catID=68": X(item("Python Developer", "https://www.higheredjobs.com/1", "<description>Synth (Austin, TX)</description>")),
+            f"https://www.kalibrr.com/kjs/job_board/search?limit=50&offset=0&text={q}": J({"jobs": [
+                {"id": 1, "name": "Python Developer", "slug": "py", "company_name": "Synth", "company": {"code": "synth"},
+                 "google_location": {"address_components": {"city": "Makati", "country": "Philippines"}}, "activation_date": when}]}),
+            f"https://www.yourator.co/api/v4/jobs?page=1&term%5B%5D={q}": J({"payload": {"jobs": [{"name": "Python Developer", "path": "/companies/synth/jobs/1", "location": "Taipei", "company": {"brand": "Synth"}}]}}),
+        }
+        old = {"Hacker News: Who is hiring", "Himalayas", "Jobicy", "Working Nomads", "We Work Remotely", "4 Day Week", "Python.org jobs", "MyCareersFuture (Singapore)"}
+        sites = tuple(site for area in job_scanners.AREAS.values() for site in area if site[0] not in old)
+        with Web(table) as web:
+            result = job_scanners.search([], "python developer", scanners=sites)
+        found = {r["source"]: r for r in result["roles"]}
+        self.assertEqual((result["failed"], set(found)), ([], {name for name, _ in sites}))
+        self.assertEqual(len(result["roles"]), len(sites))  # Google's chef is left out
+        for name, job_row in found.items():
+            with self.subTest(name):
+                self.assertEqual(job_row["company"], {"IBM": "IBM", "Microsoft": "Microsoft", "Netflix": "Netflix", "EPAM": "EPAM", "TikTok": "TikTok", "Remote": "Remote"}.get(name, "Synth"))
+        self.assertEqual((found["Amazon"]["posted"], found["Internshala (India)"]["location"]), ("2026-12-07", "Pune, India"))
+        self.assertEqual((found["HigherEdJobs (US)"]["location"], found["Jobspresso"]["location"]), ("Austin, TX", "Canada"))
+        self.assertTrue(all(found[n]["remote"] for n in ("IBM", "Google", "ITJobs (Portugal)", "Get on Board (Latin America)", "NoDesk")))
+        sent = " ".join(f"{url} {kwargs.get('json_body')}" for _, url, kwargs in web.calls)
+        self.assertNotIn("@", sent)  # role words only
+
+    def test_an_unknown_area_is_refused_before_any_site_is_read(self):
+        with Web({}) as web, self.assertRaisesRegex(ValueError, "where to look"):
+            job_scanners.search([], "python developer", area="moon")
+        self.assertEqual(web.calls, [])

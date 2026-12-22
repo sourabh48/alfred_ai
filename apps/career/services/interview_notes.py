@@ -7,7 +7,7 @@ interview-prep/sessions/README.md. No upstream code is copied. Everything stored
 figure the current CV does not contain is shown as not in your CV, never as a fact (story-provenance rule).
 """
 import re
-from datetime import date
+from datetime import date, timedelta
 from urllib.parse import urlparse
 
 from . import protected_grounds
@@ -273,6 +273,50 @@ def story_bank(analyses, cv_text: str) -> list[dict]:
                          "source": " - ".join(part for part in (analysis.company, analysis.job_title) if part) or f"Job {analysis.pk}",
                          "unverified_figures": unverified_figures(story, cv_text)})
     return bank
+
+
+STOP_WORDS = {"a", "an", "and", "the", "to", "of", "in", "on", "for", "with", "you", "your", "me", "about", "time", "tell", "describe",
+              "when", "how", "what", "did", "do", "was", "were", "had", "have", "a", "give", "example", "an", "that", "it", "is", "this", "we"}
+
+
+def _words(text) -> set:
+    return {w for w in re.findall(r"[a-z][a-z0-9+#.-]{1,}", str(text or "").casefold()) if w not in STOP_WORDS}
+
+
+def story_match(question: str, bank: list[dict], limit: int = 3) -> list[dict]:
+    """career-ops match-star.mjs: the owner's stories that share the most words with a behavioural question. No model."""
+    asked = _words(question)
+    if len(asked) < 1 or len(str(question)) > 500:
+        raise ValueError("Type the interview question, up to 500 characters.")
+    scored = []
+    for story in bank:
+        heavy = _words(" ".join(str(story.get(k) or "") for k in ("title", "theme", "best_for")))
+        light = _words(" ".join(str(story.get(k) or "") for k in ("situation", "task", "action", "result")))
+        shared = sorted(asked & (heavy | light))
+        score = 2 * len(asked & heavy) + len(asked & light)
+        if score:
+            scored.append({**story, "shared": shared, "score": score})
+    return sorted(scored, key=lambda s: -s["score"])[:limit]
+
+
+def weekly_digest(analyses, *, today: date) -> dict:
+    """career-ops weekly-digest.mjs: every debrief and practice round of the last seven days across saved jobs."""
+    since, rounds = today - timedelta(days=6), []
+    for analysis in analyses:
+        payload = analysis.extracted_payload if isinstance(analysis.extracted_payload, dict) else {}
+        notes = clean(payload.get("interview_notes"))
+        where = " - ".join(part for part in (analysis.company, analysis.job_title) if part) or f"Job {analysis.pk}"
+        for debrief in notes["debriefs"]:
+            if since.isoformat() <= debrief["on"] <= today.isoformat():
+                rounds.append({"on": debrief["on"], "job": where, "kind": "Interview", "round_type": debrief["round_type"],
+                               "outcome": debrief["outcome"], "gaps": debrief.get("gaps", "")})
+        for session in notes["sessions"]:
+            if since.isoformat() <= str(session.get("on") or "") <= today.isoformat():
+                rounds.append({"on": session["on"], "job": where, "kind": "Practice" if session["source"] in {"practice", "mock"} else "Interview",
+                               "round_type": session["round_type"], "outcome": "", "gaps": ""})
+    rounds.sort(key=lambda r: (r["on"], r["job"]))
+    return {"from": since.isoformat(), "to": today.isoformat(), "rounds": rounds,
+            "interviews": sum(r["kind"] == "Interview" for r in rounds), "practice": sum(r["kind"] == "Practice" for r in rounds)}
 
 
 def research_prompt(analysis) -> str:

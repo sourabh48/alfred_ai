@@ -22,8 +22,9 @@ PUBLIC_PAGE_READS = (
          sent='The link you pasted', safeguard="Only on your request, and only if the site's robots.txt allows it."),
     dict(module='Career', file='apps/career/services/job_sources.py',
          what="A watched company's careers page on Paylocity, JazzHR, SAP SuccessFactors, Avature or PageUp, and the first "
-              'page of a JOIN, ApplicantPro or Cornerstone board, because those job systems have no free list API. The other '
-              'job systems are read through their free public APIs and feeds.',
+              'page of a JOIN, ApplicantPro, Cornerstone or Keka board, because those job systems have no free list API. A careers '
+              'page you paste is read the same way when it is on no system ALFRED knows. The other job systems are read '
+              'through their free public APIs and feeds.',
          sent='Nothing about you', safeguard="Only for companies you watch, and only if the site's robots.txt allows it."),
     dict(module='Tax', file='apps/integrations/services/verified_intelligence.py',
          what='The official Union Budget website (indiabudget.gov.in), to notice a new Budget year.',
