@@ -57,6 +57,19 @@ class StatementTextLayoutTests(SimpleTestCase):
         self.assertTrue(all(isinstance(item.amount, Decimal) for item in parsed.transactions))
         self.assertEqual(parsed.unparsed_rows, [])
 
+    def test_a_payment_row_never_changes_what_kind_of_statement_it_is(self):
+        """Audit 2026-12-22: one card or fund payment turned a bank statement into a card or investment one, so its cash went missing."""
+        from apps.expenses.services.statement_import import _detect_statement_kind
+        for row in ('CREDIT CARD PAYMENT SYNTHETIC', 'MUTUAL FUND SIP SYNTHETIC', 'EMI AMOUNT SYNTHETIC'):
+            with self.subTest(row=row):
+                parsed = self.parse(pdf(['01-03-2026 SALARY SYNTHETIC 01-03-2026 10,000.00 10,000.00', f'05-03-2026 {row} 05-03-2026 1,200.50 8,799.50']))
+                self.assertEqual(parsed.statement_kind, 'bank_statement')
+        for text, kind in (('SYNTHETIC BANK\nCREDIT CARD STATEMENT\nCard Account No: 1111\n01/03/2026 GROCER 250.00', 'credit_card_statement'),
+                           ('SYNTHETIC\n01/03/2026 GROCER 250.00\nTOTAL AMOUNT DUE 250.00', 'credit_card_statement'),  # named only below its rows
+                           ('LOAN STATEMENT\nLoan Account No: 2222\n01/03/2026 EMI 9,000.00', 'loan_statement')):
+            with self.subTest(text=text):
+                self.assertEqual(_detect_statement_kind(text), kind)
+
     def test_rows_that_cannot_be_read_are_listed_not_dropped(self):
         parsed = self.parse(pdf([
             '01-03-2026 SYNTHETIC OK 01-03-2026 100.00 100.00',

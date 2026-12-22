@@ -37,6 +37,7 @@ DATE_TOKEN = r"\d{2}[/-]\d{2}[/-](?:\d{4}|\d{2})"
 MONEY_TOKEN = r"(?:-?[0-9][0-9,]*\.\d{2}|\([0-9][0-9,]*\.\d{2}\))(?:\s?(?:Dr|Cr)\.?(?![A-Za-z]))?"
 CELL_TOKEN = rf"(?:{MONEY_TOKEN}|-)"
 TXN_START_RE = re.compile(rf"^{DATE_TOKEN}\s+")
+STATEMENT_ROW_RE = re.compile(rf"^[ \t]*{DATE_TOKEN}[ \t].*\d\.\d{{2}}", re.MULTILINE)  # a date, then an amount on the same line
 # One amount column, or separate withdrawal and deposit columns, then the closing balance.
 TXN_RE = re.compile(
     rf"^(?P<txn_date>{DATE_TOKEN})\s+"
@@ -1259,11 +1260,14 @@ def _detect_statement_kind(full_text: str) -> str:
     # HDFC salary account was filed as an investment account, 2026-11-20, so its cash never counted).
     if "WITHDRAWAL" in text and "DEPOSIT" in text:
         return "bank_statement"
-    for statement_kind, keywords in STATEMENT_KIND_RULES:
-        if any(keyword in text for keyword in keywords):
-            return statement_kind
-    if any(keyword in text for keyword in ("STATEMENT OF ACCOUNT", "ACCOUNT NO", "CLOSING BALANCE")):
-        return "bank_statement"
+    # The heading above the first transaction names the document; a payment row can name anything (audit 2026-12-22).
+    first_row = STATEMENT_ROW_RE.search(text)
+    for part in (text[:first_row.start()] if first_row else text, text):
+        for statement_kind, keywords in STATEMENT_KIND_RULES:
+            if any(keyword in part for keyword in keywords):
+                return statement_kind
+        if any(keyword in part for keyword in ("STATEMENT OF ACCOUNT", "ACCOUNT NO", "CLOSING BALANCE")):
+            return "bank_statement"
     return "other_statement"
 
 
