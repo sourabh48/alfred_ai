@@ -33,7 +33,7 @@ RULES = {
     "route": Rule(timedelta(days=30)),
     "emergency_contact": Rule(timedelta(days=180), needs_authority=True),
     "job_market": Rule(timedelta(days=30)),
-    "company_financials": Rule(timedelta(days=120)),  # research_sources.STALE_DAYS
+    "company_financials": Rule(timedelta(days=550)),  # research_packet: statements older than this are stale
     "government_rule": Rule(timedelta(days=365), needs_authority=True),
     "software_compatibility": Rule(timedelta(days=365), needs_authority=True),
     "product_compatibility": Rule(timedelta(days=365), needs_authority=True),
@@ -59,6 +59,7 @@ class Source:
     excerpt: str = ""
     organisation: str = ""  # who stands behind it; every result from one provider shares it
     provider: str = ""
+    data: dict = field(default_factory=dict)  # figures a workflow reads: coordinates, hours, route length
 
     @property
     def domain(self) -> str:
@@ -76,7 +77,7 @@ class Source:
 
     @classmethod
     def from_dict(cls, data: dict) -> "Source":
-        values = {name: data.get(name) for name in cls.__dataclass_fields__ if name in data}
+        values = {name: data[name] for name in cls.__dataclass_fields__ if name in data}
         for name in ("retrieved_at", "published_at"):
             values[name] = datetime.fromisoformat(values[name]) if values.get(name) else None
         return cls(**values)

@@ -16,6 +16,7 @@ from typing import Callable
 from alfred_ai.services.public_http import PublicHTTPError
 from .evidence import Source
 from .pages import EXCERPT_CHARS, parse_when
+from .workflows import map_link
 
 
 class ProviderBlocked(Exception):
@@ -99,6 +100,17 @@ def _sec(params, deadline):
             for line in sec_filings(params["symbol"], params.get("contact", ""))]
 
 
+def _stock(params, deadline):
+    """The investment research desk's dated evidence points for one symbol (research_packet)."""
+    from apps.investments.services.research_packet import research_packet
+    packet = research_packet(params["symbol"])
+    now = _now()
+    return [Source(title=point["point"], url=f"{packet['source_url']}#{point['metric']}", category="reference", retrieved_at=now,
+                   published_at=parse_when(point.get("as_of")), excerpt=point["point"], organisation="Yahoo Finance", provider="stock_packet",
+                   data={"metric": point["metric"]})
+            for point in packet["bullish"] + packet["bearish"]]
+
+
 def _travel(provider_class):
     """A travel provider through its existing cache, budget and request log; each place or route is one source."""
     def fetch(params, deadline):
@@ -111,13 +123,36 @@ def _travel(provider_class):
         common = dict(category="listing" if provider.category == "places" else "platform", retrieved_at=when,
                       organisation="Google" if provider.name.startswith("google") else provider.name, provider=provider.name)
         items = []
-        for place in result.payload.get("places", []):
-            items.append(Source(title=place["name"], url=place["source_url"], excerpt=f"{place['name']}, {place['address']} ({place['category']}; opening hours not checked)", **common))
-        for route in result.payload.get("routes", []):
-            items.append(Source(title=f"Route via {route['via'] or 'the main road'}", url=provider.source_url,
-                                excerpt=f"{route['distance_km']} km, about {route['duration_hours']} hours ({route['profile']}).", **common))
+        for location in result.payload.get("locations", [])[:1]:
+            items.append(Source(title=location["name"], url=map_link(f"{location['name']} {location['region']}".strip()),
+                                excerpt=f"{location['name']}, {location['region']}",
+                                data={"lat": location["lat"], "lon": location["lon"], "role": params.get("role", "")}, **common))
+        for place in _closest(result.payload.get("places", []), params):
+            hours = place.get("opening_hours")
+            items.append(Source(title=place["name"], url=place["source_url"],
+                                excerpt=f"{place['name']}, {place['address']} ({place['category']}). Opening hours: {hours or 'not listed'}.",
+                                data={"category": place["category"], "km": params.get("km", 0), "opening_hours": hours,
+                                      "periods": place.get("periods") or [], "website": place.get("website") or ""}, **common))
+        for route in result.payload.get("routes", [])[:1]:
+            points = ((route.get("geometry") or {}).get("coordinates")) or []
+            items.append(Source(title=f"Route via {route['via'] or 'the main road'}",
+                                url=map_link(params["start"], params["end"], params.get("mode", "")),
+                                excerpt=f"{route['distance_km']} km, about {route['duration_hours']} hours ({route['profile']}).",
+                                data={"distance_km": route["distance_km"], "duration_hours": route["duration_hours"], "points": points}, **common))
         return items
     return fetch
+
+
+def _closest(places, params, each=3):
+    """At most three of each kind, nearest to the point asked about, so one kind cannot crowd out the rest."""
+    if "latitude" in params:
+        places = sorted(places, key=lambda p: (p.get("lat", 0) - params["latitude"]) ** 2 + (p.get("lon", 0) - params["longitude"]) ** 2)
+    kept, seen = [], {}
+    for place in places:
+        seen[place["category"]] = seen.get(place["category"], 0) + 1
+        if seen[place["category"]] <= each:
+            kept.append(place)
+    return kept
 
 
 def _travel_blocked(provider_class):
@@ -125,6 +160,7 @@ def _travel_blocked(provider_class):
 
 
 def _registry():
+    from apps.mobility.services.travel.providers.geocoding import GooglePlaceSearch
     from apps.mobility.services.travel.providers.places import GooglePlacesNearby
     from apps.mobility.services.travel.providers.routing import GoogleRoutes
     return {adapter.name: adapter for adapter in (
@@ -134,6 +170,8 @@ def _registry():
         Adapter("law_bns", "Bharatiya Nyaya Sanhita, 2023 (on this PC)", "NCRB official compilation", _usable, _law),
         Adapter("job_sites", "Public job sites", "Each job site's own listing", _usable, _jobs, sends_text=True),
         Adapter("sec_filings", "SEC EDGAR filings", "U.S. Securities and Exchange Commission", _usable, _sec),
+        Adapter("stock_packet", "Dated stock evidence (research desk)", "Yahoo Finance", _usable, _stock),
+        Adapter("google_geocode", "Google Places search", "Powered by Google", _travel_blocked(GooglePlaceSearch), _travel(GooglePlaceSearch)),
         Adapter("google_places_nearby", "Google Places nearby", GooglePlacesNearby.attribution,
                 _travel_blocked(GooglePlacesNearby), _travel(GooglePlacesNearby)),
         Adapter("google_routes", "Google Routes", "Powered by Google", _travel_blocked(GoogleRoutes), _travel(GoogleRoutes)),

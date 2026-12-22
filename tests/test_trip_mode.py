@@ -97,5 +97,5 @@ class TripModeTests(PhoneCase):
         card = self.trip(action="where", lat=27.58, lon=91.86).json()
         self.assertEqual(len(card["stops"]), 4)
         self.assertFalse(any(s["road"] for s in card["stops"]))
-        self.assertEqual(card["stops_note"], "Powered by Google. Straight-line distance; opening hours not checked.")
+        self.assertEqual(card["stops_note"], "Powered by Google. Straight-line distance; hours as listed on Google Maps.")
         self.assertEqual(list(TravelProviderRequest.objects.values_list("status", flat=True).order_by("id")), ["ok", "failed"])

@@ -10,9 +10,9 @@ from dataclasses import asdict, dataclass, fields
 import re
 
 from ..web_lookup import PrivateQuestion, check_public
+from . import workflows
 
-PAID = {"web_search", "google_places_nearby", "google_routes"}  # calls that may bill a key the owner pays for
-CAREER = re.compile(r"(?i)\b(?:jobs?|hiring|openings?|vacanc(?:y|ies)|job market|roles?|recruit\w*)\b")
+PAID = {"web_search", "google_geocode", "google_places_nearby", "google_routes"}  # calls that may bill a key the owner pays for
 LINE_MARK = re.compile(r"^\s*(?:[-*•]+|\d{1,2}[.)])\s*")
 SUB_ASK = ("Write up to three short web search queries that together research the question below. One per line, no "
            "numbering, no explanation. Do not answer it.\nQuestion: ")
@@ -72,14 +72,15 @@ def sub_queries(question, reasoner, deadline=None) -> list:
     return found[:3]
 
 
-def plan(question, *, reasoner=None, deadline=None) -> list:
+def plan(question, *, reasoner=None, deadline=None, kind="", user_email="") -> list:
     from ..law import is_legal
     question = check_public(question)
+    kind = kind or workflows.detect(question)
     queries = [question, *sub_queries(question, reasoner, deadline)]
-    tasks = [task(1, "web_search", {"query": question})]  # BLOCKED until the owner chooses a provider; shown, not hidden
+    tasks = [task(1, "web_search", {"query": question})]  # BLOCKED until a permitted search provider is chosen; shown, not hidden
     tasks += [task(len(tasks) + 1, "wikipedia_news", {"query": q}) for q in queries]
     if is_legal(question):
         tasks.append(task(len(tasks) + 1, "law_bns", {"query": question}))
-    if CAREER.search(question):
-        tasks.append(task(len(tasks) + 1, "job_sites", {"query": question}))
+    for provider, params in workflows.tasks(kind, question, user_email):
+        tasks.append(task(len(tasks) + 1, provider, params))
     return tasks
