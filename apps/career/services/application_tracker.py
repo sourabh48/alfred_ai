@@ -217,3 +217,61 @@ def current_resume_evidence(user) -> dict | None:
     payload = {"role": profile.role, "experience_years": profile.experience_years,
                "skills": [item.strip() for item in (profile.skills or "").split(",") if item.strip()]}
     return {**resume_evidence(payload, kind="manual_profile", record_id=profile.pk), "label": "Manual career profile"}
+
+
+# ---- pace, silence and stale applications (career-ops funnel-velocity.mjs, rejection-latency.mjs, close-stale.mjs) ----------
+STALE_DAYS = 60       # close-stale.mjs default
+COURTESY_DAYS = 30    # rejection-latency.mjs default
+HOPS = (("applied", {"responded", "assessment", "interview", "offer", "rejected", "hired"}, "Applied to first reply"),
+        ("responded", {"assessment", "interview", "offer", "rejected", "hired"}, "First reply to next step"),
+        ("interview", {"offer", "rejected", "hired"}, "Interview to decision"))
+
+
+def _median(values: list) -> float | None:
+    values = sorted(values)
+    if not values:
+        return None
+    middle = len(values) // 2
+    return float(values[middle]) if len(values) % 2 else (values[middle - 1] + values[middle]) / 2
+
+
+def pace(analyses, *, today: date) -> dict:
+    """Median days per stage hop (still-waiting rows counted, never guessed), interviews gone quiet, and applications silent
+    longer than STALE_DAYS. Advisory: nothing is changed here."""
+    waits = {label: [] for _, _, label in HOPS}
+    waiting = {label: 0 for _, _, label in HOPS}
+    silent, stale, skipped, lacked = [], [], 0, {}
+    for analysis in analyses:
+        payload = analysis.extracted_payload if isinstance(analysis.extracted_payload, dict) else {}
+        fit, app = payload.get("fit"), payload.get("application")
+        if skipped < 20 and isinstance(app, dict) and app.get("stage") == "discarded" and isinstance(fit, dict):  # skip-blockers.mjs: last 20
+            skipped += 1
+            for skill in {str(s).strip().casefold(): str(s).strip() for s in fit.get("missing_skills") or [] if str(s).strip()}.values():
+                lacked[skill] = lacked.get(skill, 0) + 1
+        try:
+            app = _validated(payload.get("application"), today=today)
+        except ValueError:
+            continue
+        history = [(item["stage"], date.fromisoformat(item["on"])) for item in app["history"] if item.get("on")]
+        for start, ends, label in HOPS:
+            began = next((on for stage, on in history if stage == start), None)
+            if began is None:
+                continue
+            done = next((on for stage, on in history if stage in ends and on >= began), None)
+            if done is None and app["stage"] == start:
+                waiting[label] += 1
+            elif done is not None and done > began:  # same-day catch-up entries say nothing about pace
+                waits[label].append((done - began).days)
+        last = max((on for _, on in history), default=None)
+        sent = max((date.fromisoformat(item["on"]) for item in app["follow_ups"] if item.get("on")), default=None)
+        quiet = max(d for d in (last, sent) if d) if (last or sent) else None
+        row = {"id": analysis.pk, "title": analysis.job_title or "Role", "company": analysis.company or "", "since": quiet.isoformat() if quiet else ""}
+        if app["stage"] == "interview" and quiet and (today - quiet).days > COURTESY_DAYS:
+            silent.append({**row, "days": (today - quiet).days})
+        if app["stage"] == "applied" and quiet and (today - quiet).days > STALE_DAYS:
+            stale.append({**row, "days": (today - quiet).days})
+    return {"hops": [{"label": label, "median_days": _median(waits[label]), "count": len(waits[label]), "still_waiting": waiting[label]}
+                     for _, _, label in HOPS],
+            "silent_after_interview": sorted(silent, key=lambda r: -r["days"]), "stale": sorted(stale, key=lambda r: -r["days"]),
+            "skipped": skipped, "skipped_for": [{"skill": s, "jobs": n} for s, n in sorted(lacked.items(), key=lambda kv: (-kv[1], kv[0].casefold())) if n > 1][:5],
+            "stale_days": STALE_DAYS, "courtesy_days": COURTESY_DAYS}
