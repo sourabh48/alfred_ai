@@ -701,6 +701,16 @@ def briefing_view(request):
 
 
 @login_required
+def hud_view(request):
+    """Command Centre HUD: PC meters (every call) and the activity log (with ?activity=1). Read-only."""
+    from .services import hud
+    data = {"pc": hud.meters()}
+    if request.GET.get("activity") == "1":
+        data["activity"] = hud.activity(request.user)
+    return JsonResponse(data)
+
+
+@login_required
 def notifications_view(request):
     """The title bar's bell: what needs the owner, reviews waiting and what is due within two days, as an HTML fragment
     the drawer shows. Read-only, like Home, from the same services."""

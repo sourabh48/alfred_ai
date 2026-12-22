@@ -815,6 +815,7 @@ document.addEventListener("DOMContentLoaded", () => {
         const ticket = generation, button = event.target.querySelector('button[type="submit"]');
         pending = true; button.disabled = true; newConversation.disabled = true; query.readOnly = true; retry.hidden = true;
         speakNext = handsOn();  // hands-free reads this answer aloud, then listens again
+        if (speakNext) document.dispatchEvent(new CustomEvent("alfred:voice-state", {detail: {state: "thinking"}}));  // the ALFRED core
         updateHistoryControls();
         answers.setAttribute("aria-busy", "true");
         setLocalStatus("Local model processing", "processing");
@@ -939,7 +940,8 @@ document.addEventListener("DOMContentLoaded", () => {
                 if ([401,403].includes(error.status)) { forgetPrivatePage(); feedback.textContent = "Session or history permission is no longer available. Sign in or reload before continuing."; }
             }
         }
-        finally { pending = false; button.disabled = !active; button.textContent = "Ask ALFRED"; newConversation.disabled = !active; query.readOnly = false; answers.setAttribute("aria-busy", "false"); updateHistoryControls(); }
+        finally { if (speakNext) document.dispatchEvent(new CustomEvent("alfred:voice-state", {detail: {state: "idle"}}));
+            pending = false; button.disabled = !active; button.textContent = "Ask ALFRED"; newConversation.disabled = !active; query.readOnly = false; answers.setAttribute("aria-busy", "false"); updateHistoryControls(); }
     });
     document.getElementById("intelligenceMemoryForm").addEventListener("submit", async event => {
         event.preventDefault();

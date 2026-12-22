@@ -171,4 +171,84 @@
             render(); announce("Default layout restored.");
         });
     }
+    // HUD (owner brief 2026-12-18). PC meters every 5 s and the activity log every minute, only while Home is visible;
+    // a figure that cannot be read stays a dash.
+    const meters = $("hudMeters");
+    if (meters) {
+        const put = (key, text, percent) => {
+            const row = meters.querySelector(`[data-meter="${key}"]`);
+            row.querySelector(".hud-meter-value").textContent = text;
+            row.querySelector(".hud-bar i").style.transform = `scaleX(${percent == null ? 0 : Math.min(percent, 100) / 100})`;
+            row.dataset.level = percent == null ? "" : percent >= 90 ? "high" : percent >= 75 ? "mid" : "low";
+        };
+        const when = iso => {
+            const at = new Date(iso), today = new Date().toDateString() === at.toDateString();
+            return today ? at.toLocaleTimeString([], {hour: "2-digit", minute: "2-digit", hourCycle: "h23"}) : at.toLocaleDateString([], {day: "numeric", month: "short"});
+        };
+        const log = $("hudActivityList");
+        const showActivity = rows => {
+            log.replaceChildren(...(rows.length ? rows.map(row => {
+                const item = document.createElement("li"), link = document.createElement("a"), time = document.createElement("time");
+                item.dataset.kind = row.kind; time.dateTime = row.at; time.textContent = when(row.at);
+                link.href = row.url; link.textContent = row.text;
+                item.append(time, link);
+                return item;
+            }) : [Object.assign(document.createElement("li"), {className: "hud-empty", textContent: "Nothing has happened yet."})]));
+            log.setAttribute("aria-busy", "false");
+        };
+        let activityAt = 0;
+        const poll = async () => {
+            if (document.hidden) return;
+            const withActivity = Date.now() - activityAt > 60000;
+            try {
+                const data = await Alfred.fetchJSON("/api/home/hud/" + (withActivity ? "?activity=1" : ""));
+                const pc = data.pc;
+                put("cpu", pc.cpu == null ? "—" : `${pc.cpu}%`, pc.cpu);
+                put("memory", pc.memory == null ? "—" : `${pc.memory}% of ${pc.memory_total_gb} GB`, pc.memory);
+                put("gpu", pc.gpu_gb == null ? "—" : pc.gpu_gb ? `${pc.gpu_gb} GB` : "No model loaded", null);
+                put("disk", pc.disk == null ? "—" : `${pc.disk}% used, ${pc.disk_free_gb} GB free`, pc.disk);
+                put("engine", pc.engine ? "Online" : "Not answering", null);
+                meters.querySelector('[data-meter="engine"]').dataset.level = pc.engine ? "low" : "high";
+                if (data.activity) { activityAt = Date.now(); showActivity(data.activity); }
+            } catch (error) {
+                $("hudMetersNote").textContent = "This PC's figures could not be read just now.";
+                if (log.getAttribute("aria-busy") === "true") showActivity([]);
+            }
+        };
+        poll(); setInterval(poll, 5000);
+        document.addEventListener("visibilitychange", () => { if (!document.hidden) poll(); });
+        const clock = $("hudClock");
+        setInterval(() => { clock.textContent = new Date().toLocaleTimeString([], {hour: "2-digit", minute: "2-digit", hourCycle: "h23"}); }, 15000);
+    }
+
+    // Command bar: Speak fills the question in (never asks it); the Hey ALFRED switch is the same one as in Settings.
+    const speakButton = $("hudSpeak"), wakeButton = $("hudWake"), note = $("hudCommandNote");
+    if (speakButton && window.AlfredVoice) {
+        const wakeOn = () => { try { return localStorage.getItem("alfred.wakeWord") === "on"; } catch { return false; } };
+        AlfredVoice.status().then(voice => {
+            speakButton.hidden = !voice.listen;
+            wakeButton.hidden = !voice.wake;
+            wakeButton.setAttribute("aria-pressed", String(wakeOn()));
+        }).catch(() => {});
+        speakButton.addEventListener("click", async () => {
+            if (AlfredVoice.listening) { AlfredVoice.stop(); return; }
+            speakButton.setAttribute("aria-pressed", "true"); speakButton.querySelector("span").textContent = "Stop";
+            try {
+                const text = await AlfredVoice.listen(stage => {
+                    note.textContent = stage === "listening" ? "Listening. Pause or press Stop when you finish." : "Turning your speech into text on this PC.";
+                });
+                if (text) $("homeAskInput").value = text;
+                note.textContent = text ? "Check the text, then press the arrow to open it in Ask ALFRED. Nothing has been asked yet." : "No speech was heard.";
+            } catch (error) {
+                note.textContent = error.name === "NotAllowedError" ? "Microphone access was not allowed." : error.message;
+            } finally { speakButton.setAttribute("aria-pressed", "false"); speakButton.querySelector("span").textContent = "Speak"; }
+        });
+        wakeButton.addEventListener("click", () => {
+            const on = !wakeOn();
+            try { localStorage.setItem("alfred.wakeWord", on ? "on" : "off"); localStorage.removeItem("alfred.wakeWord.muted"); } catch {}
+            document.dispatchEvent(new CustomEvent("alfred:wake-word"));
+            wakeButton.setAttribute("aria-pressed", String(on));
+            note.textContent = on ? 'Hey ALFRED is on for this PC: say it, then your question.' : "Hey ALFRED is off.";
+        });
+    }
 })();

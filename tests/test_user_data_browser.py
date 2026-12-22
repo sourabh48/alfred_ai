@@ -8820,7 +8820,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         SavingsGoal.objects.create(user=self.scenario['user'], name='Synthetic Laptop', target_amount='60000.00', saved_amount='15000.00',
                                    target_date=timezone.localdate() + timedelta(days=150), currency='INR')
         self.login()
-        sections = ['homeHero', 'homeFocus', 'homeAttention', 'homeAssistant', 'homeReminders', 'homeComingUp', 'homeBriefing',
+        sections = ['homeHero', 'homeFocus', 'homeAttention', 'homeReminders', 'homeComingUp', 'homeBriefing',
                     'homeMail', 'homeGoals', 'homeAutomations']
         tops = self.browser.execute_script("return arguments[0].map(id=>{const r=document.getElementById(id).getBoundingClientRect();return [Math.round(r.top+scrollY),Math.round(r.left)]})", sections)
         self.assertEqual(tops, sorted(tops, key=lambda t: (t[0], t[1])))  # reading order: row by row, left to right
@@ -8878,6 +8878,64 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         running = self.browser.execute_script("return document.getAnimations().filter(a=>a.effect?.target?.closest?.('#alfredMainScroll')).length")
         self.assertEqual(running, 0)
 
+    def test_command_centre_hud_core_meters_activity_and_voice_states(self):
+        """Command Centre HUD (owner brief 2026-12-18): PC meters from this PC and the local AI engine (faked here: CI has no
+        engine), the activity log from finished jobs, the reviews queue, and the ALFRED core following voice states: the
+        loudness of ALFRED's own voice (a made-up clip, played after a click) on another page shows a small core that hides
+        when speaking ends. Nothing moves with reduced motion; both themes pass axe and the contrast audit."""
+        import time as clock
+        from django.core.cache import cache
+        cache.set('native:daily:nightly-training:success', clock.time() - 60, 3600)
+        self.addCleanup(cache.delete, 'native:daily:nightly-training:success')
+        with patch('alfred_ai.services.hud._engine', return_value=(True, 3.2)):
+            self.login()
+            self.wait.until(lambda _: self.browser.find_element(self.By.ID, 'hudActivityList').get_attribute('aria-busy') == 'false')
+            meters = self.browser.execute_script("return Object.fromEntries([...document.querySelectorAll('#hudMeters [data-meter]')].map(r=>[r.dataset.meter, r.querySelector('.hud-meter-value').textContent]))")
+            self.assertEqual((meters['engine'], meters['gpu']), ('Online', '3.2 GB'))
+            for key in ('cpu', 'memory', 'disk'):  # a reading from Windows, or a dash where it cannot be read; never a made-up 0
+                self.assertRegex(meters[key], r'^(—|\d{1,3}%.*)$', key)
+            self.assertIn('Nightly training finished', self.text('hudActivityList'))
+            self.wait.until(lambda _: 'No reviews waiting' in self.text('taskBotsList'))
+            core = self.browser.find_element(self.By.ID, 'homeCore')
+            self.assertEqual((core.get_attribute('data-state'), self.text('homeCoreState')), ('idle', 'ALFRED is ready'))
+            state = "document.dispatchEvent(new CustomEvent('alfred:voice-state',{detail:arguments[0]}));const c=document.getElementById('homeCore');return [c.dataset.state, document.getElementById('homeCoreState').textContent, c.style.getPropertyValue('--level')]"
+            self.assertEqual(self.browser.execute_script(state, {'state': 'standby', 'source': 'wake'}), ['standby', 'Waiting for "Hey ALFRED"', '0'])
+            self.assertEqual(self.browser.execute_script(state, {'state': 'listening', 'level': 0.04, 'source': 'wake'}), ['listening', 'ALFRED is listening', '0.50'])
+            self.browser.execute_cdp_cmd('Emulation.setEmulatedMedia', {'features': [{'name': 'prefers-reduced-motion', 'value': 'no-preference'}]})
+            self.assertEqual(self.browser.execute_script(state, {'state': 'thinking'})[:2], ['thinking', 'ALFRED is thinking'])
+            spinning = "return document.getAnimations().filter(a=>a.effect?.target?.closest?.('#homeCore') && a.playState==='running').length"
+            self.assertGreater(self.browser.execute_script(spinning), 0)
+            self.browser.execute_cdp_cmd('Emulation.setEmulatedMedia', {'features': [{'name': 'prefers-reduced-motion', 'value': 'reduce'}]})
+            self.addCleanup(self.browser.execute_cdp_cmd, 'Emulation.setEmulatedMedia', {'features': []})
+            self.assertEqual(self.browser.execute_script(spinning), 0)
+            self.assertEqual(self.browser.execute_script(state, {'state': 'idle', 'source': 'wake'})[:2], ['idle', 'ALFRED is ready'])
+            self.browser.execute_script((Path(__file__).resolve().parents[1]/'artifacts/tools/package/axe.min.js').read_text(encoding='utf-8'))
+            for theme in ('light', 'dark'):
+                self.browser.execute_script('document.documentElement.dataset.theme=arguments[0]', theme)
+                axe = self.browser.execute_async_script(
+                    "const done=arguments[0];axe.run({include:[['#homeHero']]},{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa']}}).then(r=>done(r.violations));")
+                self.assertEqual(axe, [], theme)
+                self.assertEqual(self.browser.execute_script(CONTRAST_AUDIT, ['homeHero'])['failures'], [], theme)
+                self.capture(f'command-centre-hud-{theme}')
+        # Another page: ALFRED's own voice (a made-up clip instead of the offline voice) shows the small core while it speaks.
+        self.browser.get(self.live_server_url + '/loans/')
+        self.assertEqual(self.browser.find_elements(self.By.CSS_SELECTOR, '.alfred-core-float:not([hidden])'), [])
+        self.browser.execute_script("""
+            window.coreSeen = []; window.spoken = 'waiting';
+            document.addEventListener('alfred:voice-state', e => coreSeen.push([e.detail.state, e.detail.level || 0]));
+            const tone = new Float32Array(8000).map((_, i) => Math.sin(i / 3) * 0.4), wav = AlfredVoice.wav16k([tone], 16000), real = window.fetch;
+            window.fetch = (url, options) => String(url).includes('/api/ai/speech/speak/') ? Promise.resolve(new Response(wav)) : real(url, options);
+            const button = Object.assign(document.createElement('button'), {id: 'syntheticSpeak', textContent: 'Speak a test clip'});
+            button.addEventListener('click', () => AlfredVoice.speak('Synthetic').then(() => { window.spoken = 'done'; }));
+            document.querySelector('main').prepend(button);""")
+        self.browser.find_element(self.By.ID, 'syntheticSpeak').click()  # audio may start only after a click
+        self.wait.until(lambda _: self.browser.execute_script("return document.querySelector('.alfred-core-float')?.dataset.state") == 'speaking')
+        self.assertEqual(self.browser.find_element(self.By.CSS_SELECTOR, '.alfred-core-float .core-status').text, 'ALFRED is speaking')
+        self.wait.until(lambda _: self.browser.execute_script('return window.spoken') == 'done')
+        self.assertTrue(self.browser.execute_script("return coreSeen.some(([s, level]) => s === 'speaking' && level > 0.05)"))  # the clip's own loudness
+        self.assertEqual(self.browser.execute_script("return coreSeen.at(-1)[0]"), 'idle')
+        self.assertFalse(self.browser.find_element(self.By.CSS_SELECTOR, '.alfred-core-float').is_displayed())
+
     def test_bell_drawer_customise_layout_and_module_breadcrumb_pass_axe(self):
         """ALFRED 2.0 global parts (owner brief 2026-12-17): the bell opens a drawer of what needs the owner and Escape
         returns focus to it; Customise shows, hides and reorders Command Centre cards, remembered on this PC, and resets;
@@ -8900,11 +8958,11 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.browser.switch_to.active_element.send_keys(Keys.ESCAPE)
         self.wait.until(lambda _: not self.browser.find_element(self.By.ID, 'notifyDrawer').is_displayed())
         self.assertEqual(self.browser.switch_to.active_element.get_attribute('id'), 'notifyBell')
-        # Customise: move the assistant up, hide Mail, reload, and reset.
+        # Customise: move Today and coming up, hide Mail, reload, and reset.
         self.browser.find_element(self.By.ID, 'homeCustomise').click()
         self.wait.until(lambda _: self.browser.find_element(self.By.ID, 'homeLayoutDialog').is_displayed())
-        self.browser.find_element(self.By.CSS_SELECTOR, '[aria-label="Move ALFRED Assistant up"]').click()
-        self.assertEqual(self.browser.switch_to.active_element.get_attribute('aria-label'), 'Move ALFRED Assistant up')
+        self.browser.find_element(self.By.CSS_SELECTOR, '[aria-label="Move Today and coming up up"]').click()
+        self.assertEqual(self.browser.switch_to.active_element.get_attribute('aria-label'), 'Move Today and coming up up')
         self.browser.find_element(self.By.ID, 'layout-homeMail').send_keys(Keys.SPACE)
         self.wait.until(lambda _: 'Mail hidden.' in self.browser.find_element(self.By.ID, 'homeLayoutStatus').get_attribute('textContent'))
         for theme in ('light', 'dark'):
@@ -8916,11 +8974,11 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         order = "return [...document.querySelectorAll('.cc-grid > [id]')].filter(e=>!e.hidden).map(e=>e.id).slice(0,3)"
         self.browser.refresh()
         self.wait.until(lambda _: self.browser.find_elements(self.By.ID, 'homeGreeting'))
-        self.assertEqual(self.browser.execute_script(order), ['homeFocus', 'homeAssistant', 'homeAttention'])
+        self.assertEqual(self.browser.execute_script(order), ['homeFocus', 'homeReminders', 'homeAttention'])
         self.assertFalse(self.browser.find_element(self.By.ID, 'homeMail').is_displayed())
         self.browser.find_element(self.By.ID, 'homeCustomise').click()
         self.browser.find_element(self.By.ID, 'homeLayoutReset').click()
-        self.assertEqual(self.browser.execute_script(order), ['homeFocus', 'homeAttention', 'homeAssistant'])
+        self.assertEqual(self.browser.execute_script(order), ['homeFocus', 'homeAttention', 'homeReminders'])
         self.assertIsNone(self.browser.execute_script("return localStorage.getItem('alfred.cc.layout')"))
         # A module page: the breadcrumb names the group and the page.
         self.browser.get(self.live_server_url + '/loans/')

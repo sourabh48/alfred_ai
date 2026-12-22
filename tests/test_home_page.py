@@ -108,7 +108,7 @@ class HomePageTests(TestCase):
         BikeDocument.objects.create(user=self.user, bike_name="Synthetic Bike", document_type="puc", expiry_date=today + timedelta(days=10))
         page = self.home()
         html = page.content.decode()
-        order = ["homeGreeting", "homeGlanceTitle", "homeFocusTitle", "homeAttentionTitle", "homeAssistantTitle", "homeRemindersTitle",
+        order = ["homeGreeting", "homeGlanceTitle", "homeFocusTitle", "homeAttentionTitle", "homeRemindersTitle",
                  "homeComingUpTitle", "homeBriefingTitle", "homeMailTitle", "homeGoalsTitle", "homeAutomationsTitle"]
         positions = [html.index(f'id="{name}"') for name in order]
         self.assertEqual(positions, sorted(positions))
@@ -275,3 +275,30 @@ class ModulesAndNotificationsTests(TestCase):
         self.assertEqual((life["travel"]["value"], life["travel"]["note"]), ("Synthetic Coast", f"Starts {start:%d %b}"))
         self.assertEqual(life["investments"]["value"], "None added")
         self.assertEqual(life["system"]["value"], "0 of 5 jobs on time")  # nothing has run on this PC in a test
+
+
+class CommandCentreHudTests(TestCase):
+    def setUp(self):
+        self.user = get_user_model().objects.create_user("synthetic-hud", password="synthetic-pass-123")
+
+    def test_hud_reads_meters_and_own_activity_only_and_needs_sign_in(self):
+        import time
+        from django.core.cache import cache
+        from apps.expenses.models import StatementUpload
+        from alfred_ai.services import hud
+        self.assertEqual(self.client.get("/api/home/hud/").status_code, 302)
+        other = get_user_model().objects.create_user("synthetic-hud-other", password="synthetic-pass-123")
+        StatementUpload.objects.create(user=other, file_name="other.pdf", parser_status="parsed")
+        StatementUpload.objects.create(user=self.user, file_name="own.pdf", parser_status="needs_review")
+        cache.set("native:daily:research-desk:success", time.time() - 120, 600)
+        self.addCleanup(cache.delete, "native:daily:research-desk:success")
+        self.client.force_login(self.user)
+        with patch("alfred_ai.services.hud._engine", return_value=(False, None)):
+            data = self.client.get("/api/home/hud/?activity=1").json()
+        self.assertEqual((data["pc"]["engine"], data["pc"]["gpu_gb"]), (False, None))  # engine down: no GPU figure at all
+        self.assertTrue(data["pc"]["disk"] is None or 0 <= data["pc"]["disk"] <= 100)
+        texts = [row["text"] for row in data["activity"]]
+        self.assertEqual(texts, ["Bank statement read, waiting for your check", "Research desk finished"])  # newest first, own files only
+        self.assertNotIn("activity", self.client.get("/api/home/hud/").json())  # the log is read only when asked for
+        self.assertEqual(hud.cpu_percent((100, 300, 100), (150, 400, 150)), 67)  # 150 ticks passed, 50 of them idle
+        self.assertIsNone(hud.cpu_percent((1, 2, 3), (1, 2, 3)))  # no time passed: a dash, not 0%
