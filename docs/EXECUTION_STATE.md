@@ -1,5 +1,11 @@
 # ALFRED execution state
 
+## Long pages open at about two screens — 2026-12-23 (UI2-008; branch `claude/career-ops-parity-1222`; local commit, not pushed)
+
+- UI2-007 accepted by the owner. Investments, Travel, Risk and Settings gave one part each to a new tab ("Charts and outlook", "Your trips",
+  "Signals and actions", "Appearance"); a new Travel chat no longer shows empty papers, packing and reminder boxes.
+- Next: push with the owner's OK, read CI on that commit, then accept UI2-008; UI2-009 (Home) needs only the owner's word.
+
 ## Research Intelligence Engine, R1 to R7 — 2026-12-22 (branch `work/research-intel-1222`, master merged; worktree `F:/ALFRED_DEV/research-intel-1222`; pushed to master at `88b5e479`, CI #354 passed)
 
 - Built: evidence statuses, page reader, source adapters, durable budgeted runs (`ResearchRun`, migration
@@ -13,7 +19,7 @@
 - Pushed 2026-12-23 with the owner's OK. Web search: owner chose Tavily's free tier (2026-12-23); built locally, not pushed,
   not run live: the owner creates the key and saves it in Settings. Next: a live ride run with the owner's Google key, after the app is restarted and migrated.
 
-## Career Ops full parity — 2026-12-22 (CAREER-03/05, CAREER2-001/002; branch `claude/career-ops-parity-1222`; local commits, not pushed)
+## Career Ops full parity — 2026-12-22 (CAREER-03/05, CAREER2-001/002; branch `claude/career-ops-parity-1222`; pushed to master `aa83063e` with the owner's OK, CI run #353 passed)
 
 - Owner: "compare and add whats left until all functionality is 100%". Compared with career-ops `7e3cf45b`; one disposition per
   upstream tool, mode, provider and plugin in `docs/UPSTREAM_REFERENCE_MATRIX.md` "Career Ops full parity review".
@@ -24,8 +30,9 @@
 - Not read: 79 regional providers (listed in the matrix) and every site that refuses automated readers. Workday, Dayforce and Darwinbox
   are links. RippleHire, TurboHire and Polymer rest on synthetic tests only.
 - Local evidence on `fd130a71` (master `07e0d09c` merged in): 440 backend tests (all Career suites, data sources, release validation,
-  platform hardening, tax policy) and 22 Career Chrome tests OK, no skips. No CI run yet.
-- Push waits for the owner's OK (it changes `docs/`, so the public site too).
+  platform hardening, tax policy) and 22 Career Chrome tests OK, no skips.
+- Pushed 2026-12-22 ("Push it"), fast-forward `07e0d09c` → `aa83063e`. Run #353 on that exact commit passed (all 11 jobs). The owner's
+  app was updated to it and restarted the same day; the owner's own check of the new Career features is still to do.
 
 ## "Hey ALFRED" wake word — 2026-12-22 (ASSIST2-024 / L3-WAKE; branch `work/wake-word-1218` from master `c794d6a8`, worktree `F:/ALFRED_DEV/wake-1218`; local commit, not pushed)
 
