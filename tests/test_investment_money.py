@@ -188,3 +188,12 @@ class InvestmentMoneyMigrationTests(TransactionTestCase):
         self.assertEqual(Old.objects.get(pk=first.pk).current_value, 2.68)
         self.assertEqual(Old.objects.get(pk=second.pk).current_value, 3.68)
         self.assertEqual(Old.objects.get(pk=second.pk).user_id, other.pk)
+
+
+class PortfolioAdviceTests(SimpleTestCase):
+    def test_advice_never_guesses_an_age_or_vouches_for_the_whole_picture(self):
+        """Audit 2026-12-22: "If you're young" was shown to everyone, and "well-balanced" ignored the owner's debt."""
+        advise = portfolio_intelligence_service._generate_portfolio_recommendations
+        cautious, clear = advise({}, 10, 80), advise({}, 50, 80)
+        self.assertNotIn("young", " ".join(cautious).lower())
+        self.assertIn("not your loans", clear[0])

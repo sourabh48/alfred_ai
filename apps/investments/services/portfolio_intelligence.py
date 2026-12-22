@@ -1271,7 +1271,7 @@ class PortfolioIntelligenceService:
 
         if risk_score < 25:
             recommendations.append(
-                "Conservative portfolio. If you're young, consider increasing equity exposure for better returns."
+                "Mostly lower-risk holdings by these fixed weights. Whether that suits you depends on when you need the money."
             )
 
         equity_pct = asset_breakdown.get("Equity", {}).get("percentage", 0)
@@ -1281,7 +1281,7 @@ class PortfolioIntelligenceService:
             )
 
         if not recommendations:
-            recommendations.append("Your portfolio looks well-balanced. Keep monitoring regularly.")
+            recommendations.append("These checks found nothing to flag. They look only at your recorded holdings, not your loans, cash or goals.")
 
         return recommendations
 
