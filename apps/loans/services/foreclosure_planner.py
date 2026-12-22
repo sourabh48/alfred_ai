@@ -172,7 +172,7 @@ def plan_for_loan(user, loan, *, savings, entered_fee_percent=None, today=None) 
                         "emi": loan.emi}, start=start, savings=savings, terms=terms, other_loans=others if rupees else (),
                        baseline=resolve_canonical_financial_baseline(user) if rupees else None, fund_start=goal.saved_amount if goal else 0,
                        lock_in_ends=_month(loan.start_date.replace(day=1), loan.lock_in_months) if loan.lock_in_months else None))
-    payments = LoanPaymentHistory.objects.filter(loan=loan, payment_date__gte=today.replace(day=1).replace(month=1))
+    payments = LoanPaymentHistory.objects.filter(loan=loan, match_status="matched", payment_date__gte=today.replace(day=1).replace(month=1))
     result["tracking"] = {"goal": goal and {"name": goal.name, "saved": goal.saved_amount, "target": goal.target_amount},
                           "suggested_goal_name": f"Foreclose {loan.lender}" if loan.lender else "",
                           "payments_this_year": payments.count(), "paid_this_year": sum((row.amount for row in payments), Decimal("0"))}

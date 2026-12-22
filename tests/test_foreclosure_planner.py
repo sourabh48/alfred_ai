@@ -103,6 +103,16 @@ class ForeclosurePlanApiTests(TestCase):
         self.assertEqual(data["tracking"]["suggested_goal_name"], "Foreclose Synthetic Bank")
         self.assertEqual(list(Loan.objects.order_by("id").values()), before)
 
+    def test_paid_this_year_counts_only_accepted_payments(self):
+        """Audit 2026-12-22: payments waiting for review, and rejected ones, were counted as paid."""
+        from decimal import Decimal
+        from django.utils import timezone
+        from apps.loans.models import LoanPaymentHistory
+        for status, amount in (("matched", "6000"), ("review", "700"), ("rejected", "80")):
+            LoanPaymentHistory.objects.create(loan=self.loan, payment_date=timezone.localdate(), amount=amount, match_status=status)
+        tracking = self.client.get(f"/api/loans/{self.loan.pk}/foreclosure-plan/", {"saving": "10000"}).json()["tracking"]
+        self.assertEqual((tracking["payments_this_year"], Decimal(str(tracking["paid_this_year"]))), (1, Decimal("6000")))
+
     def test_unknown_balance_isolation_and_bad_input(self):
         self.assertEqual(self.client.get(f"/api/loans/{self.blank.pk}/foreclosure-plan/", {"saving": "1000"}).json()["status"], "needs_details")
         self.assertEqual(self.client.get(f"/api/loans/{self.foreign.pk}/foreclosure-plan/", {"saving": "1000"}).status_code, 404)
