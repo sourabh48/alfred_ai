@@ -70,6 +70,19 @@ class StatementTextLayoutTests(SimpleTestCase):
             with self.subTest(text=text):
                 self.assertEqual(_detect_statement_kind(text), kind)
 
+    def test_a_newest_first_statement_ends_on_its_newest_balance(self):
+        """Audit 2026-12-22: the oldest balance became the account's balance, and one-column rows got the wrong direction."""
+        lines = ['01-03-2026 SYNTHETIC OPENING 01-03-2026 10,000.00 10,000.00', '05-03-2026 SYNTHETIC GROCER 05-03-2026 1,200.50 8,799.50',
+                 '09-03-2026 SYNTHETIC TRANSFER IN 09-03-2026 500.00 9,299.50']
+        expected = [(date(2026, 3, 5), Decimal('1200.50'), 'debit', Decimal('8799.50')), (date(2026, 3, 9), Decimal('500.00'), 'credit', Decimal('9299.50'))]
+        table = [line.split(' ', 1)[0] + ',' + name + ',' + amount + ',' + balance for line, name, amount, balance in zip(
+            lines, ('Opening', 'Grocer', 'Transfer in'), ('10000.00', '1200.50', '500.00'), ('10000.00', '8799.50', '9299.50'))]
+        for order in (lines, lines[::-1]):
+            self.assertEqual(rows(self.parse(pdf(order)))[1:], expected)
+        for order in (table, table[::-1]):
+            raw = '\n'.join(['Date,Description,Amount,Balance', *order]).encode()
+            self.assertEqual(rows(self.parse(raw, 'synthetic.csv'))[1:], expected)
+
     def test_rows_that_cannot_be_read_are_listed_not_dropped(self):
         parsed = self.parse(pdf([
             '01-03-2026 SYNTHETIC OK 01-03-2026 100.00 100.00',

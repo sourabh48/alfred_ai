@@ -412,7 +412,8 @@ def parse_bank_statement(file_obj: BinaryIO, user=None, *, ocr_page_limit: int |
     else:
         column_directions = _statement_column_directions(full_text)
         previous_closing: Decimal | None = None
-        for group in _collect_transaction_groups(full_text.splitlines()):
+        groups = _collect_transaction_groups(full_text.splitlines())
+        for group in _oldest_first(groups, [TXN_START_RE.match(group).group().strip() for group in groups]):
             transaction, reason = _parse_transaction_group(group, previous_closing, column_directions)
             if transaction is None:
                 _note_unparsed(unparsed_rows, group, reason)
@@ -627,6 +628,20 @@ def _table_date(value) -> date | None:
     return found
 
 
+def _oldest_first(rows, dates):
+    """Some banks list the newest row first. Directions and the closing balance are read from oldest to newest."""
+    known = []
+    for value in dates:
+        try:
+            found = _table_date(value)
+        except ValueError:
+            continue
+        if found:
+            known.append(found)
+    newest_first = len(known) > 1 and known[0] > known[-1] and known == sorted(known, reverse=True)
+    return rows[::-1] if newest_first else rows  # shortcut: one day's rows alone do not show their order
+
+
 def _parse_table_rows(rows) -> tuple[list[ParsedTransaction], list[dict]]:
     located = _table_columns(rows)
     if located is None:
@@ -636,7 +651,8 @@ def _parse_table_rows(rows) -> tuple[list[ParsedTransaction], list[dict]]:
     transactions: list[ParsedTransaction] = []
     unparsed: list[dict] = []
     previous_closing: Decimal | None = None
-    for row in rows[header_index + 1:]:
+    body = rows[header_index + 1:]
+    for row in _oldest_first(body, [cell(row, "date") for row in body]):
         if not any(str(value or "").strip() for value in row):
             continue
         text = " | ".join(str(value or "").strip() for value in row)
