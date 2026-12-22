@@ -97,6 +97,12 @@
             </div>
         </div>
         <div class="mt-4">
+            <h2 class="page-section-title">Gain or loss by holding</h2>
+            <p class="page-section-copy mb-3">Latest recorded value minus what you invested, for your 12 largest rupee holdings. The percentage is of the amount invested.</p>
+            <div class="chart-box" hidden><canvas id="gainsChart" aria-label="Gain or loss by holding (chart; its values are in the table below it)" role="img"></canvas></div>
+            <p class="cc-empty" id="gainsEmpty" hidden>Add a holding with the amount you invested to see what it gained or lost.</p>
+        </div>
+        <div class="mt-4">
             <h3 class="h6 fw-bold mb-2">Portfolio guidance</h3>
             <p class="page-section-copy mb-3" id="investmentGuidanceBasis">Rule-based checks of your recorded holdings using fixed asset-class risk weights. General information, not personalised or certified investment advice.</p>
             <ul class="insight-list" id="investmentRecommendationList"></ul>
@@ -416,7 +422,7 @@
 {% endblock %}
 
 {% block extra_js %}
-<script src="/static/js/investments.js?v=2.20.11"></script>
+<script src="/static/js/investments.js?v=2.21.0"></script>
 <script src="/static/js/research_history.js?v=1"></script>
 <script src="/static/js/research_desk.js?v=7"></script>
 {% endblock %}

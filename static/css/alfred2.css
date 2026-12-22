@@ -747,3 +747,18 @@ html[data-theme="dark"] .core-mark { color: #e0faff; }
     .core-heart, .core-halo, .core-glow, .hud-bar i { transition: none !important; }
     .core-heart { transform: none; }
 }
+
+/* ---- Chart parts (owner chart references 2026-12-22): change chips, row-sized trend lines, keyboard focus on charts -- */
+.change-chip { display: inline-flex; align-items: center; gap: .25rem; padding: .1rem .45rem; border-radius: 999px; font-size: .75rem; font-weight: 650;
+    font-variant-numeric: tabular-nums; color: var(--alfred-ink); background: var(--alfred-surface-2); border: 1px solid var(--alfred-stroke); white-space: nowrap; }
+.change-chip i { font-size: .65rem; }
+.change-gain { color: var(--ok); background: var(--ok-soft); border-color: transparent; } .change-loss { color: var(--bad); background: var(--bad-soft); border-color: transparent; }
+.change-words { font-size: .75rem; color: var(--alfred-muted); }
+.trend-row { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .7rem; margin-top: .55rem; }
+.spark { width: 104px; height: 32px; flex: none; overflow: visible; }
+.spark-line { fill: none; stroke: var(--series-1); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.spark-fill { fill: var(--series-1); opacity: .16; }
+.spark-end { stroke: var(--series-1); stroke-width: 7; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+html[data-theme="dark"] .spark-line { filter: drop-shadow(0 0 4px var(--series-1)); }
+canvas[data-chart-keys]:focus { outline: none; }
+canvas[data-chart-keys]:focus-visible { outline: 3px solid var(--accent-glow); outline-offset: 3px; border-radius: 8px; }

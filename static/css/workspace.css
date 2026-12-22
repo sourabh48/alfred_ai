@@ -156,9 +156,9 @@ html[data-theme="dark"] :focus-visible { outline-color: #a8caff; }
 .category-share { color: var(--alfred-muted); font-weight: 400; margin-left: .5rem; font-size: .85rem; }
 @media (max-width: 767.98px) { .chart-box, .chart-box-tall { height: 240px; } .chart-box-round { height: 220px; } }
 /* Chart palette, validated for colour-blind separation against #ffffff (light) and #182b44 (dark) cards. */
-:root { --series-1: #2a78d6; --series-2: #eb6834; --series-3: #1baf7a; --series-4: #eda100; --series-5: #e87ba4; --series-6: #008300; --series-7: #6250d6; --series-8: #e34948; --series-other: #9aa8ba; }
-html[data-theme="dark"] { --series-1: #3987e5; --series-2: #d95926; --series-3: #199e70; --series-4: #c98500; --series-5: #d55181; --series-6: #0ca30c; --series-7: #9085e9; --series-8: #e66767; --series-other: #6b7f99; }
-.legend-dot-1 { background: var(--series-1); } .legend-dot-2 { background: var(--series-2); } .legend-dot-3 { background: var(--series-3); } .legend-dot-4 { background: var(--series-4); } .legend-dot-5 { background: var(--series-5); } .legend-dot-6 { background: var(--series-6); } .legend-dot-7 { background: var(--series-7); } .legend-dot-8 { background: var(--series-8); } .legend-dot-other { background: var(--series-other); }
+:root { --series-1: #2a78d6; --series-2: #eb6834; --series-3: #0a9fbf; --series-4: #eda100; --series-5: #d6569a; --series-6: #6250d6; --series-7: #8a5a14; --series-8: #b0479c; --series-other: #8593a8; }
+html[data-theme="dark"] { --series-1: #3987e5; --series-2: #d95926; --series-3: #12a5c4; --series-4: #c98500; --series-5: #d55181; --series-6: #9085e9; --series-7: #a86a1c; --series-8: #c25bb8; --series-other: #6b7f99; }
+.legend-dot-1 { background: var(--series-1); } .legend-dot-2 { background: var(--series-2); } .legend-dot-3 { background: var(--series-3); } .legend-dot-4 { background: var(--series-4); } .legend-dot-5 { background: var(--series-5); } .legend-dot-6 { background: var(--series-6); } .legend-dot-7 { background: var(--series-7); } .legend-dot-8 { background: var(--series-8); } .legend-dot-other { background: var(--series-other); } .legend-dot-light { opacity: .6; }
 /* Dark mode: raised cards that style.css paints white or pale, so their light-on-light text stays readable. */
 html[data-theme="dark"] :is(.hero-signal, .insight-item, .insight-stat, .window-card, .timeline-card, .status-card, .surface-card-accent,
   .surface-inset-strong, .expense-filter-summary-card, .heatmap-board, .investment-watchlist-hero, .learning-track-card,

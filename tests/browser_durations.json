@@ -275,6 +275,7 @@
                       "tests.test_user_data_browser.UserDataBrowserTests.test_command_centre_rail_labels_ask_box_and_reduced_motion":  12.453,
                       "tests.test_user_data_browser.UserDataBrowserTests.test_bell_drawer_customise_layout_and_module_breadcrumb_pass_axe":  10.86,
                       "tests.test_user_data_browser.UserDataBrowserTests.test_command_centre_hud_core_meters_activity_and_voice_states":  7.704,
+                      "tests.test_user_data_browser.UserDataBrowserTests.test_charts_keep_colours_per_item_read_from_the_keyboard_and_mark_gains_and_losses":  15.0,
                       "tests.test_user_data_browser.UserDataBrowserTests.test_ui2_shell_palette_and_page_tabs_from_the_keyboard":  11.592,
                       "tests.test_user_data_browser.UserDataBrowserTests.test_travel_d2_keyboard_focus_consent_and_error_states":  33.5,
                       "tests.test_user_data_browser.UserDataBrowserTests.test_hotel_cards_show_a_photo_and_price_buttons_like_google_hotels":  11.504,

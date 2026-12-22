@@ -172,7 +172,7 @@ function renderLoanChart(chart) {
         },
         options: {
             plugins: {
-                legend: { position: "bottom" },
+                legend: { display: false },  // one line: the card title names it
             },
             scales: {
                 y: { beginAtZero: true },

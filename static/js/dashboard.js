@@ -38,7 +38,7 @@ function loadDashboard() {
 
 function renderDashboard(data) {
     renderHero(data.summary, data.behavior);
-    renderSummaryCards(data.summary, data.loan_portfolio);
+    renderSummaryCards(data.summary, data.loan_portfolio, data.charts.trends || {});
     renderFocusStrip(data.summary, data.loan_portfolio, data.behavior);
     renderMonthlyChart(data.charts);
     renderCategoryChart(data.charts);
@@ -128,22 +128,25 @@ function renderHero(summary, behavior) {
     review.append(fix);
 }
 
-function renderSummaryCards(summary, loanPortfolio) {
+function renderSummaryCards(summary, loanPortfolio, trends) {
     const cards = [
         {
             kicker: "Living costs",
             value: Alfred.formatCurrency(summary.current_month_expense),
             caption: `${summary.reference_month}; day-to-day spending, including rent`,
+            trend: Alfred.trendRow(trends.expense, "Living costs"),
         },
         {
             kicker: "Money received",
             value: Alfred.formatCurrency(summary.current_month_income),
             caption: `${summary.reference_month}; salary and other credits in your transactions (not your stated income)`,
+            trend: Alfred.trendRow(trends.income, "Money received"),
         },
         {
             kicker: "Money out",
             value: Alfred.formatCurrency(summary.current_month_outflow || 0),
             caption: "Spending, EMIs, investments and card payments you confirmed",
+            trend: Alfred.trendRow(trends.outflow, "Money out"),
         },
         {
             kicker: "Loan balance",
@@ -165,6 +168,7 @@ function renderSummaryCards(summary, loanPortfolio) {
             <p class="metric-kicker">${card.kicker}</p>
             <h2 class="metric-value">${card.value}</h2>
             <p class="metric-caption">${card.caption}</p>
+            ${card.trend || ""}
         </article>
     `).join(""));
 }
@@ -225,26 +229,31 @@ function renderMonthlyChart(charts) {
 
 function renderCategoryChart(charts) {
     const ctx = document.getElementById("dashboardCategoryChart");
+    // The server sends the six biggest categories, what the rest add up to, and every share of the full total.
+    const rest = Number(charts.category_rest || 0) > 0;
+    const labels = rest ? [...charts.category_labels, "Everything else"] : charts.category_labels;
+    const values = rest ? [...charts.category_values, charts.category_rest] : charts.category_values;
+    const shares = [...(charts.category_shares || []), charts.category_rest_share];
     dashboardCategoryChart = Alfred.renderChart(dashboardCategoryChart, ctx, {
         type: "doughnut",
         data: {
-            labels: charts.category_labels,
+            labels,
             datasets: [{
-                data: charts.category_values,
+                data: values,
                 borderWidth: 0,
+                alfredCentre: values.length && charts.category_total != null ? { text: Alfred.formatCurrency(charts.category_total), label: "all recorded" } : null,
             }],
         },
         options: {
             plugins: { legend: { display: false } },  // the list below is the legend, with amounts and shares
-            cutout: "68%",
+            cutout: "76%",
         },
     });
-    const total = charts.category_values.reduce((sum, value) => sum + Number(value || 0), 0);
 
-    Alfred.setHTML(document.getElementById("dashboardCategoryList"), charts.category_labels.map((label, index) => `
+    Alfred.setHTML(document.getElementById("dashboardCategoryList"), labels.map((label, index) => `
         <div class="d-flex justify-content-between align-items-center py-2 border-top">
-            <span class="d-flex align-items-center"><span class="legend-dot legend-dot-${index < 8 ? index + 1 : "other"}"></span>${Alfred.escapeHtml(label)}</span>
-            <strong>${Alfred.formatCurrency(charts.category_values[index])}<span class="category-share">${total ? Math.round(charts.category_values[index] / total * 100) : 0}%</span></strong>
+            <span class="d-flex align-items-center"><span class="${Alfred.sliceDotClass(label, index)}"></span>${Alfred.escapeHtml(label)}</span>
+            <strong>${Alfred.formatCurrency(values[index])}<span class="category-share">${shares[index] == null ? "—" : `${Math.round(shares[index])}%`}</span></strong>
         </div>
     `).join(""));
 }

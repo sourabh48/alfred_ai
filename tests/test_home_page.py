@@ -302,3 +302,37 @@ class CommandCentreHudTests(TestCase):
         self.assertNotIn("activity", self.client.get("/api/home/hud/").json())  # the log is read only when asked for
         self.assertEqual(hud.cpu_percent((100, 300, 100), (150, 400, 150)), 67)  # 150 ticks passed, 50 of them idle
         self.assertIsNone(hud.cpu_percent((1, 2, 3), (1, 2, 3)))  # no time passed: a dash, not 0%
+
+
+class ChartFigureTests(TestCase):
+    """The figures behind the charts are the server's: shares of the full total and changes between complete months."""
+
+    def buckets(self, **months):
+        from decimal import Decimal
+        return {tuple(map(int, key[1:].split("_"))): {name: Decimal(str(value)) for name in ("income", "expense", "loan", "outflow")}
+                for key, value in months.items()}
+
+    def test_trends_leave_out_the_running_month_and_compare_neighbouring_months_only(self):
+        from datetime import date
+        from apps.expenses.services.financial_intelligence import month_trends
+        trends = month_trends(self.buckets(m2026_10=100, m2026_11=150, m2026_12=5), date(2026, 12, 22))
+        self.assertEqual(trends["labels"], ["Oct 2026", "Nov 2026"])
+        self.assertEqual(trends["expense"], {"values": [100.0, 150.0], "change": {"percent": 50.0, "month": "Nov 2026", "against": "Oct 2026"}})
+        self.assertIsNone(month_trends(self.buckets(m2026_8=100, m2026_11=150), date(2026, 12, 22))["expense"]["change"])  # a gap
+        self.assertIsNone(month_trends(self.buckets(m2026_10=0, m2026_11=150), date(2026, 12, 22))["income"]["change"])  # nothing to compare with
+        self.assertEqual(month_trends({}, date(2026, 12, 22))["income"], {"values": [], "change": None})
+        self.assertEqual(month_trends(self.buckets(m2025_12=200, m2026_1=100), date(2026, 2, 1))["loan"]["change"]["percent"], -50.0)  # across a year
+
+    def test_category_shares_are_of_every_debit_not_only_the_listed_ones(self):
+        from decimal import Decimal
+        from apps.expenses.services.financial_intelligence import _category_shares
+        got = _category_shares([{"amount": 60.0}, {"amount": 20.0}], Decimal("100"))
+        self.assertEqual(got, {"category_total": 100.0, "category_rest": 20.0, "category_shares": [60.0, 20.0], "category_rest_share": 20.0})
+        self.assertEqual(_category_shares([], 0)["category_rest_share"], 0.0)
+
+    def test_gain_percent_is_of_the_amount_invested_and_unknown_without_one(self):
+        from decimal import Decimal
+        from apps.investments.models import Investment
+        from apps.investments.serializers import InvestmentSerializer
+        read = lambda put, worth: InvestmentSerializer(Investment(invested_amount=Decimal(put), current_value=Decimal(worth))).data["gain_loss_percent"]
+        self.assertEqual((read("8000", "6000"), read("0", "500")), (Decimal("-25.0"), None))

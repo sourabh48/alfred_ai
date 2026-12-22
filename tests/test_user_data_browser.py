@@ -9878,6 +9878,66 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
                     self.assertEqual(self.browser.execute_script(CONTRAST_AUDIT, [box])['failures'], [], (path, theme))
                     self.capture(f'ui2-finance{path.strip("/")}-{theme}')
 
+    def test_charts_keep_colours_per_item_read_from_the_keyboard_and_mark_gains_and_losses(self):
+        """Owner chart references 2026-12-22: colour follows the item, green and red mean gain and loss only and carry a sign,
+        arrow keys read a chart, shares are of the full total, and a small trend line covers complete months only."""
+        import re
+        from datetime import date
+        from apps.investments.models import Investment
+        from django.contrib.auth import get_user_model
+        from selenium.webdriver.common.keys import Keys
+        user = get_user_model().objects.get(username="acceptance_demo")
+        Expense.objects.filter(user=user).delete(); Investment.objects.filter(user=user).delete()
+        today = date.today()
+        month = lambda back: date((today.year * 12 + today.month - 1 - back) // 12, (today.year * 12 + today.month - 1 - back) % 12 + 1, 1)
+        names = ("rent", "groceries", "fuel", "utilities", "health", "travel", "food", "shopping")
+        for back in (0, 1, 2):
+            for i, category in enumerate(names):
+                Expense.objects.create(user=user, transaction_date=month(back), category=category, amount=(9 - i) * 1000 + back * 100,
+                                       direction="debit", classification="expense", merchant=f"Synthetic {category}", description=f"synthetic {category}")
+        for name, kind, put, worth in (("Synthetic Up Fund", "mutual_fund", 10000, 12500), ("Synthetic Down Share", "equity", 8000, 6000)):
+            Investment.objects.create(user=user, asset_name=name, asset_type=kind, invested_amount=put, current_value=worth, currency="INR")
+        self.login()
+        self.browser.get(self.live_server_url + "/dashboard/")
+        self.wait.until(lambda _: self.browser.execute_script("return Boolean(Chart.getChart('dashboardCategoryChart'))"))
+        ring = self.browser.execute_script("const c=Chart.getChart('dashboardCategoryChart').data;return {labels:c.labels,values:c.datasets[0].data,colours:c.datasets[0].backgroundColor,centre:c.datasets[0].alfredCentre.text}")
+        self.assertEqual(ring["labels"][-1], "Everything else")
+        self.assertEqual(sum(ring["values"]), 3 * 44000 + 8 * 300)
+        self.assertEqual(ring["centre"], self.browser.execute_script("return Alfred.formatCurrency(arguments[0])", 3 * 44000 + 8 * 300))
+        shares = [int(re.sub(r"\D", "", e.text)) for e in self.browser.find_elements(self.By.CSS_SELECTOR, "#dashboardCategoryList .category-share")]
+        self.assertAlmostEqual(sum(shares), 100, delta=4)
+        # The same category keeps its colour wherever it ranks.
+        again = self.browser.execute_script("""const h=document.createElement('div');h.style.height='200px';h.innerHTML='<canvas id="rankCheck"></canvas>';document.querySelector('main').append(h);
+            const c=new Chart(document.getElementById('rankCheck'),{type:'doughnut',data:{labels:['Fuel','Rent'],datasets:[{data:[5,1]}]}});return c.data.datasets[0].backgroundColor""")
+        self.assertEqual(again, [ring["colours"][ring["labels"].index("Fuel")], ring["colours"][ring["labels"].index("Rent")]])
+        self.assertEqual(len(self.browser.find_elements(self.By.CSS_SELECTOR, "#dashboardSummaryCards svg.spark")), 3)
+        chip = self.browser.find_element(self.By.CSS_SELECTOR, "#dashboardSummaryCards .change-chip")
+        self.assertIn("change-plain", chip.get_attribute("class"))  # spending is neither a gain nor a loss
+        self.assertNotIn(f"{today:%b %Y}", self.browser.find_element(self.By.CSS_SELECTOR, "#dashboardSummaryCards .change-words").text)
+        canvas = self.browser.find_element(self.By.ID, "dashboardMonthlyChart")
+        self.browser.execute_script("arguments[0].scrollIntoView({block:'center',behavior:'instant'});arguments[0].focus()", canvas)
+        canvas.send_keys(Keys.END)
+        live = self.browser.find_element(self.By.ID, "chartLive").get_attribute("textContent")
+        self.assertIn(f"{today:%b %Y}: Expenses", live)
+        self.assertEqual(self.browser.execute_script("return Chart.getChart('dashboardMonthlyChart').tooltip.opacity"), 1)
+        canvas.send_keys(Keys.ESCAPE)
+        self.assertEqual(self.browser.execute_script("return Chart.getChart('dashboardMonthlyChart').getActiveElements().length"), 0)
+        self.browser.get(self.live_server_url + "/investments/#tab-holdings")
+        self.wait.until(lambda _: self.browser.execute_script("return Boolean(Chart.getChart('gainsChart'))"))
+        for theme in ("light", "dark"):
+            self.browser.execute_script("window.alfredSetTheme(arguments[0]==='dark')", theme)
+            gains = self.browser.execute_script("const s=Chart.getChart('gainsChart').data.datasets[0],c=getComputedStyle(document.documentElement);return {data:s.data,text:s.alfredGains,colours:s.backgroundColor,ok:c.getPropertyValue('--ok').trim(),bad:c.getPropertyValue('--bad').trim()}")
+            self.assertEqual(gains["data"], [2500, -2000]); self.assertEqual(gains["text"], ["+25%", "−25%"])
+            self.assertEqual(gains["colours"], [gains["ok"], gains["bad"]])
+            slots = self.browser.execute_script("const c=getComputedStyle(document.documentElement);return [1,2,3,4,5,6,7,8].map(n=>c.getPropertyValue('--series-'+n).trim())")
+            self.assertFalse({gains["ok"], gains["bad"]} & set(slots))
+            self.browser.execute_script("document.getElementById('gainsChart').scrollIntoView({block:'center',behavior:'instant'})")
+            self.capture(f"charts-gains-{theme}")
+        Investment.objects.filter(user=user).delete()
+        self.browser.refresh()
+        self.wait.until(lambda _: self.browser.find_element(self.By.ID, "gainsEmpty").is_displayed())
+        self.assertFalse(self.browser.execute_script("return Boolean(Chart.getChart('gainsChart'))"))
+
     def test_ui2_charts_give_a_table_of_their_values_respect_reduced_motion_and_scale(self):
         """UI2-006: every chart on the finance pages has a table of the same values under it; the tables pass axe and the
         contrast audit in both themes; reduced motion switches animation off; a 600-point chart with huge, tiny and missing
@@ -9888,7 +9948,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
                   "const first=c.data.datasets[0].data[0];"
                   "return {id:c.canvas.id,label:c.canvas.getAttribute('aria-label'),rows:box?box.querySelectorAll('tbody tr').length:-1,"
                   "labels:c.data.labels.length,cols:box?box.querySelectorAll('thead th').length:-1,sets:c.data.datasets.length,first:money,"
-                  "expected:first==null?'Not recorded':(['expenseTrend','budgetForecastChart','loanTrendChart','allocationChart','growthChart'].includes(c.canvas.id)?Alfred.formatCurrency(first?.y??first):Alfred.formatNumber(first?.y??first,2)),"
+                  "expected:first==null?'Not recorded':(['expenseTrend','budgetForecastChart','loanTrendChart','allocationChart','growthChart','gainsChart'].includes(c.canvas.id)?Alfred.formatCurrency(first?.y??first):Alfred.formatNumber(first?.y??first,2)),"
                   "animation:c.options.animation}})")
         self.login()
         seen = []
