@@ -1,6 +1,6 @@
 # Development CI and integration pipeline
 
-## Career Ops full parity — 2026-12-22, COMMITTED_PUSHED → CI_PENDING (master `07e0d09c` → `aa83063e`, run #353)
+## Career Ops full parity — 2026-12-22, COMMITTED_PUSHED → CI_PASSED (master `07e0d09c` → `aa83063e`, run #353)
 
 Seven commits: the remaining Career Ops features, 59,668 registry boards, more job sites and careers-page readers, the shared
 robots.txt check on RFC 9309, and one disposition per upstream feature. No migrations or new dependencies. Local on the merged
