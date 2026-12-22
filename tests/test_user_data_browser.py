@@ -8988,7 +8988,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
             self.assertEqual((meters['engine'], meters['model'], meters['gpu'], meters['vram']), ('Online', 'synthetic:4b (3.2 GB)', '41%', '4 of 12 GB'))
             for key in ('cpu', 'memory', 'disk'):  # a reading from Windows, or Unknown where it cannot be read; never a made-up 0
                 self.assertRegex(meters[key], r'^(Unknown|\d{1,3}%.*)$', key)
-            self.assertIn('Nightly training finished', self.text('hudActivityList'))
+            self.assertIn('Prediction models finished', self.text('hudActivityList'))
             self.wait.until(lambda _: 'No reviews waiting' in self.text('taskBotsList'))
             core = self.browser.find_element(self.By.ID, 'homeCore')
             self.assertEqual((core.get_attribute('data-state'), self.text('homeCoreState')), ('idle', 'ALFRED is ready'))
@@ -9017,14 +9017,14 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.browser.execute_script("""
             window.coreSeen = []; window.spoken = 'waiting';
             document.addEventListener('alfred:voice-state', e => coreSeen.push([e.detail.state, e.detail.level || 0]));
-            const tone = new Float32Array(8000).map((_, i) => Math.sin(i / 3) * 0.4), wav = AlfredVoice.wav16k([tone], 16000), real = window.fetch;
+            const tone = new Float32Array(48000).map((_, i) => Math.sin(i / 3) * 0.4), wav = AlfredVoice.wav16k([tone], 16000), real = window.fetch;
             window.fetch = (url, options) => String(url).includes('/api/ai/speech/speak/') ? Promise.resolve(new Response(wav)) : real(url, options);
             const button = Object.assign(document.createElement('button'), {id: 'syntheticSpeak', textContent: 'Speak a test clip'});
             button.addEventListener('click', () => AlfredVoice.speak('Synthetic').then(() => { window.spoken = 'done'; }));
             document.querySelector('main').prepend(button);""")
         self.browser.find_element(self.By.ID, 'syntheticSpeak').click()  # audio may start only after a click
-        self.wait.until(lambda _: self.browser.execute_script("return document.querySelector('.alfred-core-float')?.dataset.state") == 'speaking')
-        self.assertEqual(self.browser.find_element(self.By.CSS_SELECTOR, '.alfred-core-float .core-status').text, 'ALFRED is speaking')
+        # State and words in one read, from a three-second clip: a busy PC must not finish speaking between two reads.
+        self.wait.until(lambda _: self.browser.execute_script("const c=document.querySelector('.alfred-core-float');return c && !c.hidden ? [c.dataset.state, c.querySelector('.core-status').innerText] : null") == ['speaking', 'ALFRED is speaking'])
         self.wait.until(lambda _: self.browser.execute_script('return window.spoken') == 'done')
         self.assertTrue(self.browser.execute_script("return coreSeen.some(([s, level]) => s === 'speaking' && level > 0.05)"))  # the clip's own loudness
         self.assertEqual(self.browser.execute_script("return coreSeen.at(-1)[0]"), 'idle')
