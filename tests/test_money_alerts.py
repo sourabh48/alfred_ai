@@ -72,6 +72,17 @@ class MoneyAlertTests(TestCase):
         self.assertEqual(len(alerts), 1)
         self.assertIn("Synthetic Diner", alerts[0]["body"])
 
+    def test_an_estimated_loan_is_no_bill_and_no_shortfall(self):
+        """Audit 2026-12-22: a loan ALFRED had only guessed raised EMI reminders and a shortfall alert."""
+        from apps.ml_engine.services.task_bots import bills_due
+        loan = Loan.objects.create(user=self.user, lender="Synthetic Bank", principal=Decimal("100000"), interest_rate=9.5, emi=Decimal("40000.00"),
+                                   currency="INR", start_date=(self.today + timedelta(days=3)).replace(year=self.today.year - 1),
+                                   verification_status="estimated")
+        BankAccount.objects.create(user=self.user, account_number="SYN-1", currency="INR", current_balance="10000.00")
+        self.assertEqual((bills_due(self.user, self.today), self.kinds()), ([], []))
+        Loan.objects.filter(pk=loan.pk).update(verification_status="confirmed")
+        self.assertEqual((len(bills_due(self.user, self.today)), self.kinds()), (1, ["shortfall"]))
+
     def test_unknown_cash_is_not_a_shortfall(self):
         Loan.objects.create(user=self.user, lender="Synthetic Bank", principal=Decimal("100000"), interest_rate=9.5, emi=Decimal("40000.00"),
                             currency="INR", start_date=(self.today + timedelta(days=3)).replace(year=self.today.year - 1))

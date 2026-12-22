@@ -86,7 +86,7 @@ def bills_due(user, today, days=7):
     from apps.loans.models import Loan
     from apps.loans.services.loan_intelligence import full_lender_name
     items = []
-    for loan in Loan.objects.filter(user=user, is_active=True, status="active", emi__gt=0).order_by("id"):
+    for loan in Loan.objects.confirmed().filter(user=user, is_active=True, status="active", emi__gt=0).order_by("id"):
         anchor = loan.last_payment_date or loan.start_date
         # A payment recorded in the last 20 days covers this month's instalment.
         start = max(today, loan.last_payment_date + timedelta(days=20)) if loan.last_payment_date else today
