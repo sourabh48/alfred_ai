@@ -53,3 +53,25 @@ class SpeechSpeakAPI(APIView):
         response = HttpResponse(audio, content_type="audio/wav")
         response["Cache-Control"] = "no-store"
         return response
+
+
+class SpeechWakeAPI(APIView):
+    """L3-WAKE: is "Hey ALFRED" in this short burst of sound? Checked on this PC and not stored. GET says whether
+    listening should pause because a full-screen game or presentation has the screen."""
+
+    permission_classes = [IsAuthenticated]
+    parser_classes = [WavParser]
+
+    def get(self, request):
+        return Response({"paused": speech.wake_paused()})
+
+    def post(self, request):
+        if int(request.META.get("CONTENT_LENGTH") or 0) > speech.MAX_AUDIO_BYTES:
+            return Response({"detail": "Wake checks take a few seconds of sound at most."}, status=413)
+        try:
+            wake = speech.heard_wake(request.data if isinstance(request.data, bytes) else b"")
+        except speech.SpeechError as error:
+            return Response({"detail": str(error)}, status=400)
+        except speech.SpeechUnavailable as error:
+            return Response({"detail": str(error)}, status=503)
+        return Response({"wake": wake, "paused": speech.wake_paused()})

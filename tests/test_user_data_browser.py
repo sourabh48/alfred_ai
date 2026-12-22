@@ -10213,6 +10213,72 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.assertEqual(self.text('intelligenceAnswers'), '')
         self.capture('assist2-good-morning-briefing')
 
+    def test_l3_wake_word_asks_from_another_page_speaks_and_never_confirms(self):
+        """L3-WAKE: "Hey ALFRED" heard on Settings asks on Ask ALFRED, the reply is spoken, "stop" ends the follow-up, nothing is
+        confirmed by voice, and Mute closes the microphone. The spotter, Whisper and Piper are faked (CI has no models)."""
+        from unittest.mock import Mock
+        from apps.budgets.models import SavingsGoal
+        from apps.ml_engine.services import speech
+        from tests.test_persistent_memory import SyntheticEmbeddings
+        from tests.test_speech import wav_bytes
+        root = Path(self.enterContext(TemporaryDirectory(prefix='alfred-ui-wake-synthetic-')))
+        self.enterContext(override_settings(ALFRED_MEMORY_DIR=str(root/'vault'), ALFRED_MEMORY_MOCK_REASONING=False))
+        self.enterContext(patch('apps.ml_engine.services.persistent_memory.OllamaEmbeddings', return_value=SyntheticEmbeddings()))
+        local = Mock(); local.reason.side_effect = AssertionError('A spoken action request must not reach the model')
+        self.enterContext(patch('apps.ml_engine.services.hybrid_intelligence.OllamaReasoner', return_value=local))
+        self.enterContext(patch('apps.ml_engine.api.views.OllamaReasoner', return_value=local))
+        self.enterContext(patch.object(speech, 'status', return_value={'listen': True, 'speak': True, 'wake': True}))
+        self.enterContext(patch.object(speech, 'wake_paused', return_value=False))
+        checks = []
+        self.enterContext(patch.object(speech, 'heard_wake', side_effect=lambda data: checks.append(len(speech.read_wav(data))) or len(checks) == 1))
+        said = iter(['Hey, Alfred. Add a savings goal Synthetic voice trip of 50k', 'Stop.'])
+        heard = self.enterContext(patch.object(speech, 'transcribe', side_effect=lambda data: next(said)))
+        spoken = self.enterContext(patch.object(speech, 'speak', return_value=wav_bytes(0.2)))
+        # A fake microphone on every page: on Settings one second of loud tone ("Hey ALFRED"), then quiet; on Ask ALFRED the
+        # wake listener hears quiet and the follow-up hears a short tone ("stop").
+        fake = self.browser.execute_cdp_cmd('Page.addScriptToEvaluateOnNewDocument', {'source': """
+            window.__played = 0; window.__tracks = []; window.__mic = 0;
+            const start = AudioBufferSourceNode.prototype.start;
+            AudioBufferSourceNode.prototype.start = function (...args) { window.__played += 1; return start.apply(this, args); };
+            navigator.mediaDevices.getUserMedia = async () => {
+                const call = ++window.__mic, context = new AudioContext(), tone = context.createOscillator(), level = context.createGain();
+                const out = context.createMediaStreamDestination(), ask = location.pathname.startsWith('/ai/insights');
+                tone.connect(level).connect(out); level.gain.value = ask && call === 1 ? 0 : 1; tone.start();
+                if (!ask || call > 1) tone.stop(context.currentTime + (ask ? 0.6 : 1.0));
+                window.__tracks.push(out.stream.getAudioTracks()[0]); return out.stream;
+            };"""})
+        self.addCleanup(self.browser.execute_cdp_cmd, 'Page.removeScriptToEvaluateOnNewDocument', {'identifier': fake['identifier']})
+        owner = self.scenario['user']; goals = SavingsGoal.objects.filter(user=owner).count()
+        self.login(); self.browser.get(self.live_server_url+'/settings/#settingsVoiceDevices')
+        switch = self.wait.until(lambda _: self.browser.find_element(self.By.ID, 'wakeWordSwitch'))
+        self.wait.until(lambda _: switch.is_displayed() and switch.is_enabled())
+        self.assertFalse(switch.is_selected())  # off until the owner turns it on
+        self.assertFalse(self.browser.find_elements(self.By.ID, 'wakeWordIndicator'))
+        self.memory_click('#wakeWordSwitch')
+        self.wait.until(lambda _: self.browser.current_url.endswith('/ai/insights/'))  # woke on Settings, asks on Ask ALFRED
+        self.assertEqual(len(checks), 1); self.assertLessEqual(checks[0], speech.RATE * speech.WAKE_MAX_SECONDS)
+        card = '#intelligenceAnswers [data-action-proposal]:last-child'
+        self.wait.until(lambda _: self.browser.find_elements(self.By.CSS_SELECTOR, card))
+        self.assertIn('Synthetic voice trip', self.browser.find_element(self.By.CSS_SELECTOR, card).text)
+        self.wait.until(lambda _: self.browser.execute_script('return window.__played') >= 1)  # the proposal is read aloud
+        self.assertIn('Synthetic voice trip', spoken.call_args.args[0])
+        self.wait.until(lambda _: 'Stopped. Nothing was asked.' in self.text('intelligenceFeedback'))  # "stop" on the follow-up
+        self.assertEqual(heard.call_count, 2)
+        self.assertEqual(SavingsGoal.objects.filter(user=owner).count(), goals)  # voice never presses Confirm
+        local.reason.assert_not_called()
+        pill = lambda: self.browser.find_element(self.By.ID, 'wakeWordIndicator')
+        self.wait.until(lambda _: pill().get_attribute('data-state') == 'listening')
+        self.assertIn('Listening for "Hey ALFRED"', pill().text)
+        self.browser.execute_script((Path(__file__).resolve().parents[1]/'artifacts/tools/package/axe.min.js').read_text(encoding='utf-8'))
+        for theme in ('light', 'dark'):
+            self.browser.execute_script('document.documentElement.dataset.theme=arguments[0]', theme)
+            audit = self.browser.execute_async_script("const done=arguments[0];axe.run('#wakeWordIndicator',{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa']}}).then(r=>done(r.violations));")
+            self.assertEqual(audit, [], theme)
+        self.memory_click('#wakeWordIndicator button')
+        self.wait.until(lambda _: pill().get_attribute('data-state') == 'muted')
+        self.assertTrue(self.browser.execute_script("return window.__tracks.every(track => track.readyState === 'ended')"))  # Mute closes the microphone
+        self.capture('l3-wake-word')
+
     def test_assist2_chat_reminder_is_saved_on_confirm_listed_and_removed(self):
         """ASSIST2-010: a reminder asked for in chat is a reviewed card; Confirm saves it and the list removes it."""
         from unittest.mock import Mock

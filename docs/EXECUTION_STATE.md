@@ -8,6 +8,19 @@
   cost OK for Google Places opening-hours fields. R1 (claim/evidence model) and R2 (page reader, provider registry) need
   neither. A push changes `docs/`, so it needs the publishing OK.
 
+## "Hey ALFRED" wake word — 2026-12-22 (ASSIST2-024 / L3-WAKE; branch `work/wake-word-1218` from master `c794d6a8`, worktree `F:/ALFRED_DEV/wake-1218`; local commit, not pushed)
+
+- Settings > Microphone and speakers: a switch (off by default, per browser) and a manager-only download of the pinned
+  sherpa-onnx keyword model. `sherpa-onnx==2.0.4` added to requirements, constraints and the installer (owner approved
+  the package and the model 2026-12-22). `voice.js` now loads once from `base.html` for signed-in pages.
+- Flow: the browser sends sound only while it is louder than the room to `/api/ai/speech/wake/` (in memory); after a
+  wake the question is transcribed by the local Whisper and asked on Ask ALFRED only when the text holds the
+  phrase; the answer is spoken with one follow-up; "stop"/"cancel", "Hey ALFRED, stop" and Mute; pauses for full-screen
+  games; voice never confirms.
+- Measured on synthetic Piper voices only (held-out: 19/20 wakes, 0 questions from 10 min of ordinary speech, 2/20
+  deliberate near-misses asked). Still to do with the owner: a real microphone and voices, the 24-hour false-wake
+  target, and the installed Edge app window. Push waits for the owner's OK (touches `docs/`, so the public site too).
+
 ## Career Ops company gap — 2026-12-18 (branch `claude/upbeat-cray-812c0c`; pushed to master `79e8ade4` with the owner OK, CI run #344 pending)
 
 - Owner: many companies missing from Career. Career Ops `fc4f62aa` employer registry (CC BY 4.0) ported: 12,746 Greenhouse,
