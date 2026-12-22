@@ -79,6 +79,11 @@ def _hidden(tag):
             or bool(HIDDEN_STYLE.search(str(attrs.get("style", "")))))
 
 
+BLOCKS = ("address", "article", "aside", "blockquote", "br", "caption", "dd", "div", "dl", "dt", "figcaption", "figure", "footer",
+          "h1", "h2", "h3", "h4", "h5", "h6", "header", "hr", "li", "main", "ol", "p", "pre", "section", "table", "tbody", "td",
+          "th", "thead", "title", "tr", "ul")
+
+
 def page_text(content: bytes, content_type: str):
     """(title, published or None, text lines kept, lines removed as instructions to an AI)."""
     title, published = "", None
@@ -98,7 +103,13 @@ def page_text(content: bytes, content_type: str):
         for tag in [t for t in soup.find_all(True) if _hidden(t)]:
             if not tag.decomposed:
                 tag.decompose()
-        text = soup.get_text("\n")
+        # Lines end where blocks end, not where bold or a link starts, so a sentence on a page stays one sentence.
+        for node in [n for n in soup.find_all(string=True) if n.find_parent("pre") is None]:
+            node.replace_with(type(node)(re.sub(r"\s+", " ", node)))
+        for tag in soup.find_all(BLOCKS):
+            tag.insert_before("\n")
+            tag.append("\n")
+        text = soup.get_text()
     lines, removed, size = [], 0, 0
     for line in text.splitlines():
         line = " ".join(line.split())

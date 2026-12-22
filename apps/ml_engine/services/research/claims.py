@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import re
 
-from .evidence import Claim, Source, assess
+from .evidence import AUTHORITY, Claim, Source, assess
 
 PER_SOURCE = 2
 MAX_CLAIMS = 12
@@ -32,11 +32,11 @@ def overlap(a: set, b: set) -> float:
 
 def sentences(source: dict, question_terms: set) -> list:
     """The source's sentences that share the most words with the question, verbatim."""
-    scored = []
+    scored, need = [], min(len(question_terms), max(2, len(question_terms) // 2))  # a long question needs more than a passing match
     for position, line in enumerate(_SENTENCE.split(source.get("excerpt") or "")):
         line = " ".join(line.split())
         shared = len(question_terms & terms(line))
-        if 30 <= len(line) <= 300 and line[-1] in ".!?" and shared >= min(2, len(question_terms)):
+        if 30 <= len(line) <= 300 and line[-1] in ".!" and shared >= need:  # a question is not a finding
             scored.append((-shared, position, line))
     return [line for _, _, line in sorted(scored)[:PER_SOURCE]]
 
@@ -61,7 +61,9 @@ def extract(question: str, sources: list, kind: str = "general") -> list:
             side = match["against"] if _disagrees(match["text"], line) else match["support"]
             if all(entry["url"] != source["url"] for entry in side):
                 side.append({"url": source["url"], "quote": line})
-    groups.sort(key=lambda g: (-len(g["support"]) - len(g["against"]), -len(wanted & g["words"])))
+    official = {s["url"] for s in sources if s.get("category") in AUTHORITY}
+    groups.sort(key=lambda g: (not official & {e["url"] for e in g["support"]},  # an official page's own words come first
+                               -len(g["support"]) - len(g["against"]), -len(wanted & g["words"])))
     return [claim(g["text"], kind, g["support"], g["against"]) for g in groups[:MAX_CLAIMS]]
 
 

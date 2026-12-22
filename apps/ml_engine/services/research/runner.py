@@ -158,7 +158,8 @@ def _run(run_id, reasoner):
         if not pending and limits.max_depth >= 2 and not usage.get("expanded"):
             usage["expanded"] = True
             opened = {s["url"] for s in sources if s.get("opened")}
-            for s in [s for s in sources if s["provider"] in READABLE and s["organisation"] != "Wikimedia" and s["url"] not in opened]:
+            for s in [s for s in sources if s["provider"] in READABLE and s["organisation"] != "Wikimedia" and s["url"] not in opened
+                      and not s["url"].startswith("https://news.google.com/")]:  # its links are closed to readers (robots)
                 if sum(t["provider"] == "page_read" for t in tasks) >= limits.max_page_reads:
                     break
                 tasks.append(planner.task(len(tasks) + 1, "page_read", {"url": s["url"]}, depth=2))

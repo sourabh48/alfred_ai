@@ -204,3 +204,10 @@ class SourceRegistryTests(TestCase):
                 self.assertRaises(providers.ProviderFailed) as caught:
             providers.run("job_sites", {"query": "Java developer"})
         self.assertEqual(caught.exception.code, "malformed_response")
+
+
+class PageLineTests(SimpleTestCase):
+    def test_a_sentence_split_by_bold_and_links_stays_one_line(self):
+        html = b"<main><p>Spring Boot requires at least\n  <a href=x>Java 17</a>\n and is compatible with <b>Java 27</b>.</p><ul><li>One</li><li>Two</li></ul></main>"
+        text = pages.page_text(html, "text/html")[2]
+        self.assertEqual(text.splitlines(), ["Spring Boot requires at least Java 17 and is compatible with Java 27.", "One", "Two"])
