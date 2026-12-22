@@ -72,6 +72,8 @@ def _post_reviewed_statement_upload(*, user, parsed: StatementParseResult, state
     parsed.account_holder = clean_statement_text(parsed.account_holder)
     parsed.account_number = clean_statement_text(parsed.account_number)
     latest_closing = parsed.transactions[-1].closing_balance if parsed.transactions else None
+    if statement_kind == "loan_statement":
+        latest_closing = None  # the amount owed, not cash: the loan itself records it
     with transaction.atomic():
         bank_account = resolve_bank_account(
             user=user,
