@@ -106,6 +106,10 @@ class Loan(models.Model):
     lock_in_months = models.PositiveIntegerField(null=True, blank=True)
     terms_source = models.CharField(max_length=10, choices=TERMS_SOURCE_CHOICES, blank=True)
 
+    # Set on the new loan when another loan was moved into it: what closed the old loan, and the extra borrowed on top.
+    transferred_balance = LoanMoneyField(max_digits=14, decimal_places=2, null=True, blank=True)
+    top_up_amount = LoanMoneyField(max_digits=14, decimal_places=2, null=True, blank=True)
+
     notes = models.TextField(blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -165,6 +169,8 @@ class Loan(models.Model):
         purchase_price = max(loan_money(self.home_purchase_price), 0)
         if purchase_price > 0:
             return float(purchase_price)
+        if self.transferred_balance is not None:
+            return 0.0  # a moved loan's amount is not what the home cost; unknown until the owner records the price
         financed_amount = max(loan_money(self.principal), 0)
         down_payment = max(loan_money(self.home_down_payment), 0)
         return float(financed_amount + down_payment)
@@ -175,7 +181,7 @@ class Loan(models.Model):
             return 0.0
         financed_amount = max(loan_money(self.principal), 0)
         purchase_price = max(loan_money(self.home_purchase_price), 0)
-        if purchase_price > 0:
+        if purchase_price > 0 and self.transferred_balance is None:
             return float(max(purchase_price - financed_amount, 0))
         return float(max(loan_money(self.home_down_payment), 0))
 
@@ -191,7 +197,7 @@ class Loan(models.Model):
 
     @property
     def resolved_home_property_acquisition_cost(self) -> float:
-        if self.loan_type != "home":
+        if self.loan_type != "home" or (self.transferred_balance is not None and not self.resolved_home_purchase_price):
             return 0.0
         # A computed property total can exceed the limit of a single stored field.
         return float(Decimal(str(self.resolved_home_purchase_price)) + loan_money(self.resolved_home_other_upfront_payments))

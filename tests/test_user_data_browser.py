@@ -1867,6 +1867,45 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         nearly.refresh_from_db()
         self.assertEqual(nearly.current_status, 'active')
 
+    def test_a_loan_moved_to_another_bank_closes_the_old_one_and_shows_the_top_up(self):
+        """Owner 2026-12-23: a home loan foreclosed by the new bank with a top-up. Axe and contrast pass in both themes."""
+        from datetime import date
+        from apps.loans.models import Loan
+        owner = self.scenario['user']
+        Loan.objects.filter(user=owner).delete()
+        terms = dict(user=owner, loan_type='home', interest_rate=8, tenure_months=120)
+        old = Loan.objects.create(lender='Synthetic Old Housing', principal=600000, remaining_balance=400000, emi=20000, start_date=date(2025, 4, 2),
+                                  verification_status='needs_review', **terms)
+        Loan.objects.create(lender='Synthetic New Bank', principal=1650000, remaining_balance=1573236, emi=19457, start_date=date(2026, 3, 9), **terms)
+        cache.clear()
+        self.login(); self.browser.get(self.live_server_url + '/loans/')
+        self.wait.until(lambda _: 'Synthetic New Bank' in self.text('loanTableBody'))
+        self.memory_click('button[aria-label="Synthetic Old Housing home: moved to another bank"]')
+        self.wait.until(lambda _: self.browser.find_element(self.By.ID, 'loanMovePaid').is_displayed())
+        self.assertIn('Synthetic New Bank', self.text('loanMoveNew'))
+        self.browser.execute_script("document.getElementById('loanMoveDate').value='2026-03-12'")
+        self.browser.find_element(self.By.ID, 'loanMovePaid').send_keys('1700000')
+        self.wait.until(lambda _: 'more than the new loan' in self.text('loanMoveTopUp'))
+        self.memory_click('#loanMoveForm button[type="submit"]')
+        self.wait.until(lambda _: 'no more than the new loan' in self.text('loanMoveFeedback'))
+        old.refresh_from_db(); self.assertEqual(old.status, 'active')
+        paid = self.browser.find_element(self.By.ID, 'loanMovePaid'); paid.clear(); paid.send_keys('1200000')
+        self.wait.until(lambda _: '4,50,000' in self.text('loanMoveTopUp'))
+        self.assertFalse(self.browser.find_element(self.By.ID, 'loanMoveFeedback').is_displayed())
+        self.browser.execute_script((Path(__file__).resolve().parents[1]/'artifacts/tools/package/axe.min.js').read_text(encoding='utf-8'))
+        for theme in ('light', 'dark'):
+            self.browser.execute_script('document.documentElement.dataset.theme=arguments[0]', theme)
+            self.wait.until(lambda _: self.browser.execute_script("return document.getAnimations().filter(a=>a.effect.getTiming().iterations!==Infinity).every(a=>['finished','idle'].includes(a.playState))"))
+            axe = self.browser.execute_async_script(
+                "const [ids,done]=arguments;axe.run({include:ids.map(id=>['#'+id])},{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa']}}).then(r=>done(r.violations));", ['loanMoveSection'])
+            self.assertEqual(axe, [], theme)
+            self.assertEqual(self.browser.execute_script(CONTRAST_AUDIT, ['loanMoveSection'])['failures'], [], theme)
+            self.capture(f'loan-move-{theme}')
+        self.memory_click('#loanMoveForm button[type="submit"]')
+        self.wait.until(lambda _: 'closed your old loan' in self.text('loanTableBody') and 'Moved into loan' in self.text('loanTableBody'))
+        old.refresh_from_db(); self.assertEqual((old.status, old.remaining_balance), ('foreclosed', 0))
+        self.assertFalse(self.browser.find_element(self.By.ID, 'loanMoveSection').is_displayed())
+
     def test_loan_payment_review_sends_one_decision_per_click(self):
         # LOAN-03 in-app check 2026-12-12: after one decision the list reloads, and every reload added another click
         # listener to the rows that did not change, so the next click sent its decision two or three times.

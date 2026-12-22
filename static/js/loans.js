@@ -2,6 +2,7 @@ let loanTrendChart;
 let loanIndex = new Map();
 let selectedLoanIds = new Set();
 let foreclosureLoanId = null;
+let movingLoanId = null;
 
 document.addEventListener("DOMContentLoaded", () => {
     if (!document.getElementById("loanPlannerRoot")) {
@@ -16,6 +17,9 @@ document.addEventListener("DOMContentLoaded", () => {
     document.getElementById("loanForm").addEventListener("submit", submitLoanForm);
     document.getElementById("loanConsolidationForm").addEventListener("submit", submitLoanConsolidation);
     document.getElementById("loanForeclosureForm").addEventListener("submit", submitLoanForeclosure);
+    document.getElementById("loanMoveForm").addEventListener("submit", submitLoanMove);
+    document.getElementById("loanMoveForm").addEventListener("input", renderLoanMoveTopUp);
+    document.getElementById("loanMoveCancel").addEventListener("click", closeLoanMove);
     document.getElementById("loanCancelButton").addEventListener("click", resetLoanForm);
     document.getElementById("loanImportBtn").addEventListener("click", importLoanPdf);
     document.getElementById("loanStrategyForm")?.addEventListener("submit", submitLoanStrategies);
@@ -215,20 +219,22 @@ function renderLoanTable(loans) {
             ? `<div class="muted small">A/C ${Alfred.escapeHtml(item.loan_account_number)}</div>`
             : "";
         const statusCopy = item.closure_reason
-            ? `<div class="muted small text-capitalize">${Alfred.escapeHtml(item.status || "closed")} | ${Alfred.escapeHtml(item.closure_reason)}</div>`
+            ? `<div class="muted small text-capitalize">${Alfred.escapeHtml(item.status || "closed")} | ${Alfred.escapeHtml(item.closure_reason.replace("_", " "))}</div>`
             : "";
         const nearlyPaidCopy = item.nearly_paid
             ? `<div class="small text-warning-emphasis" data-loan-nearly-paid>Nearly paid: ${money(item.remaining_balance)} left. ALFRED does not close loans on its own; close it with the lender's closure letter when it is done.</div>`
             : "";
         const consolidationCopy = item.consolidated_into_id
-            ? `<div class="muted small">Consolidated into loan #${item.consolidated_into_id}</div>`
-            : "";
+            ? `<div class="muted small">${item.closure_reason === "balance_transfer" ? "Moved" : "Consolidated"} into loan #${item.consolidated_into_id}</div>`
+            : item.transferred_balance != null
+                ? `<div class="muted small" data-loan-moved>${money(item.transferred_balance)} closed your old loan | Top-up ${money(item.top_up_amount)}</div>`
+                : "";
         const homeCashCopy = item.loan_type === "home" && (
             Number(item.home_purchase_price || 0) > 0
             || Number(item.home_down_payment || 0) > 0
             || Number(item.home_other_upfront_payments || 0) > 0
         )
-            ? `<div class="muted small">${Number(item.home_purchase_price || 0) > 0 ? `Purchase price ${money(item.home_purchase_price || 0)} | ` : ""}Down payment ${money(item.home_down_payment || 0)} | Other upfront ${money(item.home_other_upfront_payments || 0)}</div>`
+            ? `<div class="muted small">${Number(item.home_purchase_price || 0) > 0 ? `Purchase price ${money(item.home_purchase_price || 0)} | ` : ""}Down payment ${item.transferred_balance != null && !Number(item.home_down_payment) ? "not recorded" : money(item.home_down_payment || 0)} | Other upfront ${money(item.home_other_upfront_payments || 0)}</div>`
             : "";
         const terms = [item.apr != null ? `APR ${Alfred.escapeHtml(String(item.apr))}%` : "", item.rate_type ? Alfred.escapeHtml(item.rate_type) : "",
             item.processing_fee != null ? `Processing fee ${money(item.processing_fee)}` : "", item.insurance_charges != null ? `Insurance ${money(item.insurance_charges)}` : "",
@@ -250,6 +256,7 @@ function renderLoanTable(loans) {
                     ${statusCopy}
                     ${nearlyPaidCopy}
                     ${consolidationCopy}
+                    ${item.is_active ? `<button class="btn btn-sm btn-soft-primary mt-2" type="button" onclick="openLoanMove(${item.id})" aria-label="${Alfred.escapeHtml(item.lender || "Loan")} ${Alfred.escapeHtml(item.loan_type || "")}: moved to another bank">Moved to another bank</button>` : ""}
                 </td>
                 <td class="text-end">${money(item.emi)}</td>
                 <td class="text-end">${money(item.estimated_balance)}${item.balance_label ? `<div class="muted small" data-balance-basis="estimated">${Alfred.escapeHtml(item.balance_label)}</div>` : ""}</td>
@@ -599,6 +606,59 @@ function submitLoanForeclosure(event) {
         .catch(error => showLoanForeclosureFeedback(error.message, "danger"));
 }
 
+function openLoanMove(id) {
+    const old = loanIndex.get(id);
+    if (!old) return;
+    movingLoanId = id;
+    document.getElementById("loanMoveForm").reset();
+    document.getElementById("loanMoveFeedback").classList.add("d-none");
+    document.getElementById("loanMoveDate").max = todayLocal();
+    document.getElementById("loanMoveOld").textContent = `Old loan: ${old.lender || old.loan_type_label}`;
+    const choices = [...loanIndex.values()].filter(item => item.id !== id && item.is_active && item.status === "active"
+        && item.verification_status === "confirmed" && item.remaining_balance != null && item.transferred_balance == null);
+    document.getElementById("loanMoveNew").innerHTML = choices.length
+        ? choices.map(item => `<option value="${item.id}">${Alfred.escapeHtml(item.loan_type_label)}${item.lender ? ` · ${Alfred.escapeHtml(item.lender)}` : ""}</option>`).join("")
+        : `<option value="">No other active loan with a recorded balance</option>`;
+    renderLoanMoveTopUp();
+    document.getElementById("loanMoveSection").classList.remove("d-none");
+    document.getElementById("loanMoveSection").scrollIntoView({ block: "start" });
+    document.getElementById("loanMoveNew").focus({ preventScroll: true });
+}
+
+function closeLoanMove() {
+    movingLoanId = null;
+    document.getElementById("loanMoveSection").classList.add("d-none");
+}
+
+function renderLoanMoveTopUp() {
+    document.getElementById("loanMoveFeedback").classList.add("d-none");  // a corrected amount clears the old error
+    const form = document.getElementById("loanMoveForm").elements;
+    const loan = loanIndex.get(Number(form.new_loan_id.value));
+    document.getElementById("loanMovePriceField").classList.toggle("d-none", loan?.loan_type !== "home");
+    const topUp = loan ? Number(loan.principal) - Number(form.paid_to_old.value || 0) - Number(form.other_costs.value || 0) : 0;
+    document.getElementById("loanMoveTopUp").textContent = !loan || !form.paid_to_old.value ? "Enter the amount paid to see your top-up."
+        : topUp < 0 ? "These amounts are more than the new loan. Check them against both lenders' letters."
+        : `Top-up: ${Alfred.formatCurrency(topUp, loan.currency || "INR")} (new loan minus the amount paid and any fees). ALFRED treats it as borrowed money, not income.`;
+}
+
+function submitLoanMove(event) {
+    event.preventDefault();
+    const feedback = document.getElementById("loanMoveFeedback");
+    const button = event.currentTarget.querySelector("button[type=submit]");
+    const payload = Object.fromEntries(new FormData(event.currentTarget).entries());
+    button.disabled = true;
+    Alfred.fetchJSON(`/api/loans/${movingLoanId}/move/`, { method: "POST", body: JSON.stringify(payload) })
+        .then(data => {
+            closeLoanMove();
+            return loadLoanPage().then(() => Alfred.upsertPageAlert("loanPlannerRoot", data.message, "success"));
+        })
+        .catch(error => {
+            feedback.className = "alert alert-danger mb-0";
+            feedback.textContent = error.message;
+        })
+        .finally(() => { button.disabled = false; });
+}
+
 function showLoanForeclosureFeedback(message, tone) {
     const box = document.getElementById("loanForeclosureFeedback");
     box.className = `alert alert-${tone} mb-0`;
@@ -781,6 +841,13 @@ function updateHomeLoanDerivedFields() {
     const otherUpfront = Number(form.elements.home_other_upfront_payments.value || 0);
     let downPayment = Number(form.elements.home_down_payment.value || 0);
 
+    if (loanIndex.get(Number(form.elements.id.value))?.transferred_balance != null) {
+        form.elements.home_down_payment.readOnly = false;
+        hint.textContent = "Enter what you paid upfront when you bought the home.";
+        summary.textContent = "This loan was moved from another bank, so ALFRED uses only the purchase price you record. The loan amount is never taken as the home's price.";
+        return;
+    }
+
     if (purchasePrice > 0) {
         downPayment = Math.max(purchasePrice - principal, 0);
         form.elements.home_down_payment.value = downPayment ? downPayment.toFixed(2) : "0";
@@ -807,6 +874,7 @@ window.editLoan = editLoan;
 window.deleteLoan = deleteLoan;
 window.toggleLoanSelection = toggleLoanSelection;
 window.prepareForeclosure = prepareForeclosure;
+window.openLoanMove = openLoanMove;
 
 function renderPrepaymentLoans(loans) {
     ["loanPrepaymentLoan", "loanForeclosurePlanLoan", "loanScenarioLoan"].forEach(id => fillOpenLoans(document.getElementById(id), loans));

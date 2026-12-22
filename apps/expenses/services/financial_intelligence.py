@@ -1266,6 +1266,8 @@ def _serialize_loans(loans: list[Loan], today: date) -> list[dict]:
                 "prepayment_restrictions": loan.prepayment_restrictions,
                 "lock_in_months": loan.lock_in_months,
                 "terms_source": loan.terms_source,
+                "transferred_balance": _money_float(loan.transferred_balance) if loan.transferred_balance is not None else None,
+                "top_up_amount": _money_float(loan.top_up_amount) if loan.top_up_amount is not None else None,
                 "is_active": loan.is_active and estimated_balance > 0,
                 "counts_toward_liabilities": _loan_counts_toward_liabilities(loan, estimated_balance),
                 "counts_toward_recurring_emi": _loan_counts_toward_recurring_emi(loan, estimated_balance),
@@ -1582,7 +1584,9 @@ def _build_home_ownership_positions(*, loans: list[Loan], payment_rows: list[dic
             continue
         current_loan_balance = _decimal_amount(_loan_reporting_balance(loan, today=today))
         estimated_principal_repaid = round(max(financed_asset_value - current_loan_balance, 0), 2)
-        equity_built = round(max(upfront_cash_invested + estimated_principal_repaid, 0), 2)
+        # A moved loan may hold a top-up and hides what the old loan repaid, so what is owned is the cost minus what is still owed.
+        equity_built = round(max(property_acquisition_cost - current_loan_balance if loan.transferred_balance is not None
+                                 else upfront_cash_invested + estimated_principal_repaid, 0), 2)
         recorded = payment_totals_by_loan.get(loan.id, {})
         principal_paid_recorded = recorded.get("principal_paid", Decimal("0"))
         interest_and_cost_paid_recorded = recorded.get("interest_and_cost_paid", Decimal("0"))
