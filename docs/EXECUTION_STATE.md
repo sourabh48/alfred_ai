@@ -1,23 +1,16 @@
 # ALFRED execution state
 
-## Research Intelligence Engine, R1 and R2 — 2026-12-22 (branch `work/research-intel-1222` from master `c794d6a8`, merged with master `b5dc2496`; worktree `F:/ALFRED_DEV/research-intel-1222`; local commits, not pushed)
+## Research Intelligence Engine, R1 to R7 — 2026-12-22 (branch `work/research-intel-1222`, master `07e0d09c` merged; worktree `F:/ALFRED_DEV/research-intel-1222`; local commits, not pushed)
 
-- Phase 1 read-only audit: `docs/research_intelligence/REPOSITORY_AUDIT.md`. Owner OK 2026-12-22 to build R1 and R2.
-- R1 `apps/ml_engine/services/research/evidence.py`: Source, Claim, the seven statuses, independent-source grouping (same
-  site, organisation or copied text count once), freshness limits per kind of fact, official-source rule, reasons in
-  words (no percentage). `tests/test_research_evidence.py` (9).
-- R2 `research/pages.py`: page reader through `public_http` with at most 3 redirects, each re-checked (address, port,
-  robots.txt); script, forms, frames and hidden text dropped; lines that read as instructions to an AI removed and
-  counted. `public_http.request(redirect_response=True)` is the only transport change (opt-in; default still refuses).
-  `research/providers.py`: one registry over web_lookup (Wikipedia, News), the BNS corpus, Career job sites, SEC filings,
-  Google Places and Routes (through `travel/cache.query`); free text passes `web_lookup.check_public`; `web_search` is
-  BLOCKED (`search_provider_not_chosen`) and Google without a key is BLOCKED. `tests/test_research_pages.py` (15). Both
-  suites added to the CI backend list with durations.
-- Ran: the two new suites plus public_http, travel HTTP/providers, Career job HTTP, web lookup, cross research and
-  release-validation suites, 187 tests OK. Not run: the full backend or browser suites; nothing live.
-- Next: R3 (planner and durable run; needs a migration and the CI review pin move). Still waiting for the owner: the
-  general web search provider and the cost OK for Google Places opening hours. A push changes `docs/`, so it needs the
-  publishing OK.
+- Built: evidence statuses, page reader, source adapters, durable budgeted runs (`ResearchRun`, migration
+  `ml_engine/0006_research_run`), quoted claims, workflows, `/research/` page with export, benchmarks and docs.
+  State per component: `docs/research_intelligence/IMPLEMENTATION_STATUS.md`.
+- Also changed outside research: Google Places returns opening hours and website (owner 2026-12-22), shown in trip mode.
+- Ran: full backend suite in four shards (3,890 tests; the ten failures were load or are fixed, rechecked alone), the
+  new Chrome test, two live public questions. Not run: full browser suite, hosted CI, any live Google call.
+- CI reviewed-source pin moved for the migration.
+- Waiting for the owner: choose a web search provider (Gemini grounding's terms forbid this use); OK to push, which
+  also publishes `docs/research_intelligence/` and this file on the public site.
 
 ## "Hey ALFRED" wake word — 2026-12-22 (ASSIST2-024 / L3-WAKE; branch `work/wake-word-1218` from master `c794d6a8`, worktree `F:/ALFRED_DEV/wake-1218`; local commit, not pushed)
 

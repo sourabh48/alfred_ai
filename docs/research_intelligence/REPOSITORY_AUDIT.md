@@ -169,39 +169,13 @@ New pieces, each small:
 Not built: a second orchestrator for records (`cross_research` becomes one workflow), a second provider base, a second
 memory store, a second web privacy gate.
 
-## 6. Missing keys and owner decisions
+## 6. Missing keys and owner decisions (updated 2026-12-22 after the build)
 
-| Need | Status | Options to decide (not yet checked live: UNVERIFIED) |
-| --- | --- | --- |
-| General web search | **BLOCKED** until chosen | Gemini with Google Search grounding on the owner's existing Gemini key (no new key; free tier then billed), a self-hosted SearXNG on this PC (no key; needs a local install), or a search API with a free tier (Brave, Google Programmable Search). Wikipedia + News RSS stay as the free baseline |
-| Opening hours for fuel, food, shop stops | **BLOCKED** on cost OK | Google Places `regularOpeningHours` on the owner's personal key (higher billing tier). Without it, stops are listed with hours "not checked" and flagged as gaps |
-| Two-wheeler route | Available if the owner's Google key is set | Google Routes `TWO_WHEELER` |
-| Product, Java/Spring, government, hospitals | No key | Official pages through the page reader, once a search provider exists |
-| Stock data | Existing keys | Yahoo, Alpha Vantage, Finnhub, SEC EDGAR as today |
-| New dependency | None proposed | `beautifulsoup4`, `lxml`, `feedparser` are already installed |
+This audit was written before the build. Current state is in [IMPLEMENTATION_STATUS](IMPLEMENTATION_STATUS.md).
 
-## 7. Recommended order
-
-| Phase | Work | Done when |
-| --- | --- | --- |
-| R0 | This audit; owner picks the search provider and the Places hours cost | Owner answer recorded |
-| R1 | Claim and evidence model, statuses, independence and freshness rules, explainable confidence (pure Python, no network) | Unit tests for every status, duplicate-source and freshness case |
-| R2 | Page reader: bounded redirects, robots, HTML-to-text, injection filter; provider registry wrapping travel `Provider` and adapters for `web_lookup`, investments, Career, law | SSRF, redirect, oversize, injection and provider-mock tests |
-| R3 | Planner and durable run (Huey, lease, stages, cancel, budgets, partial result), at `ai_lane.BACKGROUND` | Failure, retry, cancel, timeout and budget tests |
-| R4 | Research memory: sources in `VerifiedExternalInsight`, claim `valid_until`, revalidation task; old claims shown as OUTDATED | Freshness and owner-isolation tests |
-| R5 | Workflows on the shared core: travel route, product, technical, financial (wraps the desk), career, government | One benchmark case per workflow passes with mocks |
-| R6 | Research workspace UI in the existing design system, export, history | Chrome test with a faked model and a measured duration |
-| R7 | Benchmarks and docs (ARCHITECTURE, RESEARCH_WORKFLOW, PROVIDERS, EVIDENCE_VERIFICATION, MEMORY_AND_RAG, SECURITY, PERFORMANCE, BENCHMARKS, IMPLEMENTATION_STATUS) | Benchmark run recorded; live cases BLOCKED where a key is missing |
-
-R1 and R2 need no owner decision and no key. R3 adds a migration. Live research waits for the search provider.
-
-## 8. Benchmark notes
-
-- **Night ride, Whitefield to Pondicherry** (Hunter 350, pillion, at most about 320 km, arrive by 07:00): route and
-  distance from Google Routes `TWO_WHEELER`; stops from Places Nearby along the polyline; each stop's hours from a
-  second, independent source (Places hours fields or the business's own page). A stop whose hours are not found by two
-  sources is SINGLE_SOURCE or UNVERIFIED and is flagged as a gap; no stop or hour is ever invented. Without the Google
-  key this case is BLOCKED.
-- Product compatibility, government registration, Java and Spring Boot compatibility, job market, stock data, and
-  hospitals and emergency services: each needs at least one official or primary source to reach VERIFIED. Exact
-  criteria go in `BENCHMARKS.md` in R7.
+| Need | State |
+| --- | --- |
+| General web search | **BLOCKED**: Gemini grounding was considered and its terms forbid this use ([PROVIDERS](PROVIDERS.md)). The owner has to choose another provider |
+| Opening hours for stops | Decided by the owner and built: Google Places hours, higher billing tier |
+| Two-wheeler route | Uses Google Routes on the owner's key |
+| New dependency | None added |

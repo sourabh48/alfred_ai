@@ -1,0 +1,43 @@
+# Research Intelligence: implementation status
+
+As of 2026-12-22, branch `work/research-intel-1222`, not pushed.
+
+| Component | Status | What is missing or true |
+| --- | --- | --- |
+| Repository audit | COMPLETE | |
+| Planner and runner with limits | COMPLETE | Spend is limited by number of paid calls, not money. No browser operations are used |
+| Source adapters | COMPLETE | Over existing services; Google uses travel budgets and cache |
+| General web search | BLOCKED | No provider whose terms allow it has been chosen |
+| Page reader | COMPLETE | Pages that need scripts give no text |
+| Evidence model and statuses | COMPLETE | |
+| Claim extraction and cross-checking | PARTIAL | Word and figure matching; English only |
+| Research memory | PARTIAL | History, recall, check again, save verified. No scheduled re-check; Ask ALFRED does not search past runs |
+| Workflow: travel and route | PARTIAL | Mocked only; no fuel range, safety or weather |
+| Workflow: hospitals and emergency | PARTIAL | Mocked only; does not confirm a casualty department |
+| Workflow: technical | PARTIAL | Fixed official pages only until there is web search |
+| Workflow: government and compliance | PARTIAL | Vehicle portal home page only; live run found no rule |
+| Workflow: product | PARTIAL | Needs web search |
+| Workflow: financial | PARTIAL | Needs a typed symbol (for example INFY.NS); mocked only |
+| Workflow: career | PARTIAL | Lists job-site results; no market summary; mocked only |
+| Workspace page | COMPLETE | Export is Markdown only |
+| Security | COMPLETE | Known limits in [SECURITY](SECURITY.md) |
+| Tests | COMPLETE | One Chrome test; the full browser suite was not run |
+| Benchmarks | PARTIAL | Synthetic cases pass; live ride and hospital cases not run |
+| Documentation | COMPLETE | |
+| Research from Ask ALFRED chat | NOT STARTED | The Research page is the only entry |
+
+## Commands run
+
+```powershell
+python manage.py test tests.test_research_evidence tests.test_research_pages tests.test_research_runs tests.test_research_benchmarks
+```
+
+```powershell
+python manage.py test tests.test_user_data_browser.UserDataBrowserTests.test_research_workspace_progress_citations_memory_export_and_accessibility
+```
+
+- The first: 64 tests OK. The second (real Chrome, faked model, accessibility at 1440 and 390 px, light and dark): OK.
+- Full backend suite in four shards: 3,890 tests, 10 failing. Eight passed when run alone (load from running four
+  shards at once), one was the missing page-reader listing (fixed), one was already fixed on master (merged).
+- Two public questions run live on a throwaway database ([BENCHMARKS](BENCHMARKS.md)).
+- Not run: the full browser suite, hosted CI, any live Google call.
