@@ -46,6 +46,6 @@
     </form>
     <script src="/static/js/phone_sign_in.js?v=1"></script>
     {% else %}
-    <p class="page-section-copy mb-0">No sign-in provider is set up yet. The person who manages ALFRED adds them under Online services below.</p>
+    <p class="page-section-copy mb-0">No sign-in provider is set up yet. The person who manages ALFRED makes a Google client ID and secret, adds them to config/local.env in ALFRED's data folder as ALFRED_GOOGLE_CLIENT_ID and ALFRED_GOOGLE_CLIENT_SECRET, and restarts ALFRED.</p>
     {% endif %}
 </section>

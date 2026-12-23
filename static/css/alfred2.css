@@ -768,7 +768,14 @@ canvas[data-chart-keys]:focus-visible { outline: 3px solid var(--accent-glow); o
 /* Home's five blocks (owner 2026-12-23): each row of blocks fills the width, in any order the person picks. */
 .home-blocks { display: flex; flex-wrap: wrap; gap: 1rem; margin-bottom: 1rem; }
 .home-blocks > section { flex: 1 1 100%; min-width: 0; } .home-blocks > section[hidden] { display: none; }
-@media (min-width: 1200px) { .home-blocks > #homeToday { flex-basis: 55%; } .home-blocks > #homeAssistant { flex-basis: 34%; } }
+/* Wide windows: the small cards stack beside the taller ALFRED card, so a short day leaves no empty space. */
+@media (min-width: 1200px) {
+    .home-blocks { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); grid-auto-flow: dense; }
+    .home-blocks > #homeAssistant { grid-column: 2; grid-row: span 3; }
+    .home-blocks > :is(#homeMoney, #homeSetup) { grid-column: 1 / -1; }
+    .home-blocks:has(> #homeAssistant[hidden]) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .home-blocks:has(> #homeAssistant[hidden]) > #homeToday { grid-column: 1 / -1; }
+}
 @media (min-width: 992px) { .home-blocks > :is(#homeMail, #homeGoals) { flex-basis: 40%; } }
 .home-blocks > section { margin: 0; }
 .home-block-error[hidden] { display: none; }

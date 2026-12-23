@@ -20,7 +20,7 @@ from apps.loans.models import Loan, LoanForeclosureSnapshot, LoanPaymentHistory
 from apps.loans.money import loan_money, loan_money_float
 from apps.loans.services.payment_history_access import fetch_payment_history_rows
 from apps.ml_engine.behavior.anomaly_detector import anomaly_detector
-from apps.ml_engine.behavior.behavior_signature import behavior_signature
+from apps.ml_engine.behavior.behavior_signature import GAP_UP_TO, STEADY_UP_TO, behavior_signature
 from apps.ml_engine.behavior.insight_generator import insight_generator
 from apps.ml_engine.behavior.personalizer import personalizer
 from apps.mobility.models import BikeProfile, BikeServiceRecord, TripLog
@@ -194,7 +194,7 @@ def _build_financial_intelligence_uncached(user) -> dict:
     health_score = _clamp((stability_score + discipline_score + liquidity_score + (100 - stress_score)) / 4)
     risk_level = _risk_level(stress_score)
     personality = _behavior_personality(savings_rate, loan_ratio, discretionary_ratio, stability_score)
-    strategy = personalizer.suggest_savings_strategy(signature)
+    strategy = personalizer.suggest_savings_strategy(signature) if len(monthly_outflows) > 2 else ""  # one or two months show no pattern
     tone = personalizer.personalize_ai_tone(min(10, signature["stress_avg"]))
     if burnout_spike:
         ai_insights.append("Stress signals have accelerated. Slow down new obligations and protect liquidity.")
@@ -1643,7 +1643,7 @@ def _humanize_behavior_signature(signature: dict) -> dict:
 
     if volatility_ratio <= 0.15:
         volatility_label = "Very steady"
-    elif volatility_ratio <= 0.35:
+    elif volatility_ratio <= STEADY_UP_TO:
         volatility_label = "Mostly steady"
     elif volatility_ratio <= 0.6:
         volatility_label = "Noticeable swings"
@@ -1651,27 +1651,26 @@ def _humanize_behavior_signature(signature: dict) -> dict:
         volatility_label = "High swings"
 
     if spike_ratio <= 0.25:
-        spike_label = "Small peaks"
-    elif spike_ratio <= 0.55:
-        spike_label = "Occasional peaks"
+        spike_label = "Small gap"
+    elif spike_ratio <= GAP_UP_TO:
+        spike_label = "Some gap"
     elif spike_ratio <= 0.9:
-        spike_label = "Large peaks"
+        spike_label = "Large gap"
     else:
-        spike_label = "Extreme peaks"
+        spike_label = "Very large gap"
 
     return {
         "volatility": {
             "label": volatility_label,
             "summary": (
                 f"Your monthly spending variation is about {volatility_ratio * 100:.0f}% of a typical month, "
-                "so Alfred is describing how smooth or uneven your spending pattern feels."
+                "worked out from every month you have recorded."
             ),
         },
         "spike_factor": {
             "label": spike_label,
             "summary": (
-                f"Your biggest gap between low-spend and high-spend months is about {spike_ratio * 100:.0f}% of a typical month, "
-                "which Alfred uses to explain how sharply your spending can jump."
+                f"Your costliest and cheapest months are about {spike_ratio * 100:.0f}% of a typical month apart."
             ),
         },
     }

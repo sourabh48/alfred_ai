@@ -2246,7 +2246,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.enterContext(patch('apps.ml_engine.api.views.OllamaReasoner', return_value=local))
         owner = self.scenario['user']
         self.login(); self.browser.get(self.live_server_url+'/ai/insights/')
-        self.wait.until(lambda _: 'Ollama available' in self.text('intelligenceLocalStatus'))
+        self.wait.until(lambda _: 'Local AI is ready' in self.text('intelligenceLocalStatus'))
         def ask(text):
             field = self.browser.find_element(self.By.ID, 'intelligenceQuery'); field.clear(); field.send_keys(text)
             self.memory_click('#intelligenceForm button[type="submit"]')
@@ -2278,7 +2278,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         before = Expense.objects.filter(user=owner).count()
         self.browser.set_window_size(390, 900)
         self.browser.get(self.live_server_url+'/ai/insights/')
-        self.wait.until(lambda _: 'Ollama available' in self.text('intelligenceLocalStatus'))
+        self.wait.until(lambda _: 'Local AI is ready' in self.text('intelligenceLocalStatus'))
         ask('add 250 lunch')
         self.wait.until(lambda _: '₹250.00' in self.text('intelligenceAnswers'))
         self.browser.find_element(self.By.XPATH, "//*[@id='intelligenceAnswers']//button[normalize-space()='Edit']").click()
@@ -3108,15 +3108,15 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.login()
         self.browser.execute_script("localStorage.setItem('alfred.appearance','light')")
         self.browser.get(self.live_server_url+'/ai/insights/')
-        self.wait.until(lambda _: 'Ollama available' in self.text('intelligenceLocalStatus'))
-        self.assertEqual(self.text('intelligenceCloudStatus'), 'Gemini disabled')
+        self.wait.until(lambda _: 'Local AI is ready' in self.text('intelligenceLocalStatus'))
+        self.assertEqual(self.text('intelligenceCloudStatus'), 'Gemini is off')
         style = self.browser.find_element(self.By.ID, 'intelligenceAnswerStyle')
         self.assertEqual(Select(style).first_selected_option.get_attribute('value'), 'auto')
         style.send_keys(Keys.HOME, Keys.ARROW_DOWN, Keys.ARROW_DOWN, Keys.ENTER)
         self.assertEqual(Select(style).first_selected_option.get_attribute('value'), 'detailed')
         question = self.browser.find_element(self.By.ID, 'intelligenceQuery')
         question.send_keys('Synthetic outage draft', Keys.CONTROL, Keys.ENTER)
-        self.wait.until(lambda _: 'Ollama unavailable' in self.text('intelligenceLocalStatus'))
+        self.wait.until(lambda _: 'Local AI is off' in self.text('intelligenceLocalStatus'))
         self.assertEqual(question.get_attribute('value'), 'Synthetic outage draft')
         self.assertNotIn('private-file-secret', self.text('intelligenceFeedback'))
         self.capture('ui-a-outage-draft-preserved')
@@ -3250,7 +3250,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.capture('memory-sync-reasoning-owner-policy')
         self.enterContext(patch('apps.ml_engine.services.memory_reasoning.answers_by_itself',return_value=True))  # stands in for a saved key
         self.browser.get(self.live_server_url+'/ai/insights/')
-        self.wait.until(lambda _: 'Synthetic cloud testing' in self.text('intelligenceCloudStatus'))
+        self.wait.until(lambda _: 'Online AI in test mode' in self.text('intelligenceCloudStatus'))
         self.assertFalse(self.browser.find_elements(self.By.ID,'intelligenceCloudConsent'))  # ALFRED decides public or private (owner 2026-11-25)
         self.browser.find_element(self.By.ID,'intelligenceQuery').send_keys('What is the synthetic public mountain question?')
         self.memory_click('#intelligenceForm button')
@@ -3391,7 +3391,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.enterContext(patch('apps.ml_engine.services.hybrid_intelligence.OllamaReasoner', return_value=local))
         self.enterContext(patch('apps.ml_engine.api.views.OllamaReasoner', return_value=local))
         self.login(); self.browser.get(self.live_server_url + '/ai/insights/')
-        self.wait.until(lambda _: 'Ollama available' in self.text('intelligenceLocalStatus'))
+        self.wait.until(lambda _: 'Local AI is ready' in self.text('intelligenceLocalStatus'))
         field = self.browser.find_element(self.By.ID, 'intelligenceQuery'); field.clear(); field.send_keys("What is today's date?")
         self.memory_click('#intelligenceForm button[type="submit"]')
         self.wait.until(lambda _: 'Answered from the calendar' in self.text('intelligenceFeedback'))
@@ -3656,7 +3656,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.enable_private_history_ui()
         local.reason.side_effect = EmbeddingUnavailable('synthetic-private-exception')
         self.ask_history_question('Synthetic retry draft')
-        self.wait.until(lambda _: 'Ollama unavailable' in self.text('intelligenceLocalStatus'))
+        self.wait.until(lambda _: 'Local AI is off' in self.text('intelligenceLocalStatus'))
         self.assertEqual(self.browser.find_element(self.By.ID, 'intelligenceQuery').get_property('value'), 'Synthetic retry draft')
         self.assertNotIn('synthetic-private-exception', self.text('intelligenceFeedback'))
         local.reason.side_effect = None
@@ -3745,7 +3745,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.assertNotIn('history',local.reason.call_args.args[0])
         local.reason.side_effect = EmbeddingUnavailable('Synthetic page outage')
         self.ask_history_question('What was that fictional color?')
-        self.wait.until(lambda _: 'Ollama unavailable' in self.text('intelligenceLocalStatus'))
+        self.wait.until(lambda _: 'Local AI is off' in self.text('intelligenceLocalStatus'))
         context = local.reason.call_args.args[0]['history']
         self.assertEqual(len(context),2)
         for turn in context:
@@ -3789,7 +3789,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.enterContext(patch('apps.ml_engine.services.memory_reasoning.answers_by_itself', return_value=True))  # a saved key
         local.reason.side_effect = EmbeddingUnavailable('synthetic local outage')
         self.browser.refresh()
-        self.wait.until(lambda _: 'Synthetic cloud testing' in self.text('intelligenceCloudStatus'))
+        self.wait.until(lambda _: 'Online AI in test mode' in self.text('intelligenceCloudStatus'))
         self.assertFalse(self.browser.find_elements(self.By.ID,'intelligenceCloudConsent'))  # ALFRED decides public or private (owner 2026-11-25)
         with patch('apps.ml_engine.api.views.hybrid_answer', wraps=hybrid_answer) as request, \
                 patch('apps.ml_engine.services.hybrid_intelligence.hybrid_answer',new=request):
@@ -3798,7 +3798,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
             self.wait.until(lambda _: self.browser.find_element(self.By.ID,'intelligenceQuery').get_property('value') == '')
             local.reason.side_effect = EmbeddingUnavailable('synthetic local outage')
             self.ask_history_question('What about that synthetic public retry question?')
-            self.wait.until(lambda _: 'Ollama unavailable' in self.text('intelligenceLocalStatus'))
+            self.wait.until(lambda _: 'Local AI is off' in self.text('intelligenceLocalStatus'))
             self.assertFalse(request.call_args.kwargs['cloud_consent'])  # a follow-up carries the private chat, so it stays here
             self.assertEqual(len(request.call_args.kwargs['conversation_context']),2)
             self.assertNotIn('gemini',[call.kwargs.get('provider') for call in request.call_args_list])
@@ -3813,7 +3813,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
             self.assertNotIn('invalid or not permitted', self.text('intelligenceFeedback'))
             request.reset_mock()
             self.ask_history_question('Synthetic private local draft')
-            self.wait.until(lambda _: 'Ollama unavailable' in self.text('intelligenceLocalStatus'))
+            self.wait.until(lambda _: 'Local AI is off' in self.text('intelligenceLocalStatus'))
             self.assertEqual([(call.kwargs['cloud_consent'],call.kwargs.get('provider','local')) for call in request.call_args_list],[(False,'local')])
         self.assertEqual(self.browser.find_element(self.By.ID, 'intelligenceQuery').get_property('value'), 'Synthetic private local draft')
         record = history.list(self.scenario['user'])[0]
@@ -3948,7 +3948,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.ask_history_question('Show statement period')
         self.wait.until(lambda _: 'Insufficient evidence.' in self.text('intelligenceFeedback'))
         self.assertEqual(self.browser.find_element(self.By.ID,'intelligenceQuery').get_property('value'),'Show statement period')
-        self.assertEqual(self.text('intelligenceCloudStatus'),'Gemini disabled')
+        self.assertEqual(self.text('intelligenceCloudStatus'),'Gemini is off')
         local.reason.assert_not_called(); cloud.assert_not_called()
 
     def test_career_outcomes_owner_history_save_correction_and_stale_draft(self):
@@ -4124,7 +4124,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
             self.assertEqual(self.browser.find_element(self.By.ID,'intelligenceQuery').get_property('value'),'')
             self.assert_hidden(self.By.ID, 'intelligenceRetry')
             self.assertIn('no model used',self.text('intelligenceLocalStatus'))
-            self.assertEqual(self.text('intelligenceCloudStatus'),'Gemini disabled')
+            self.assertEqual(self.text('intelligenceCloudStatus'),'Gemini is off')
         self.assertTrue(self.source_link(f'#intelligenceAnswers a[href="{item["citation_url"]}"]').is_displayed())
         self.capture('reviewed-transaction-classification')
         self.browser.execute_cdp_cmd('Emulation.setDeviceMetricsOverride',{'width':390,'height':844,'deviceScaleFactor':1,'mobile':True})
@@ -4169,7 +4169,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
             self.assertIn(expected,answer); self.assertIn('not independent bank authentication',answer)
             self.assertEqual(draft.get_property('value'),''); self.assert_hidden(self.By.ID, 'intelligenceRetry')
             self.assertIn('no model used',self.text('intelligenceLocalStatus'))
-            self.assertEqual(self.text('intelligenceCloudStatus'),'Gemini disabled')
+            self.assertEqual(self.text('intelligenceCloudStatus'),'Gemini is off')
             self.assertTrue(self.source_link(f'#intelligenceAnswers a[href="{item["citation_url"]}"]').is_displayed())
             if expected=='2026-09-01':
                 status=self.browser.execute_async_script('''
@@ -4364,7 +4364,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
 
         with patch.object(MemoryReasoningAPI, 'get', side_effect=sqlite3.OperationalError('synthetic-policy-storage-failure')):
             row,documents,service,local=self.financial_source_selection_fixture('investment')
-            self.assertIn('Cloud policy unavailable',self.text('intelligenceCloudStatus'))
+            self.assertIn('Online AI settings could not be read',self.text('intelligenceCloudStatus'))
             self.assertIn('Private memory is unavailable',self.text('intelligenceFeedback'))
             self.assertFalse(self.browser.find_elements(self.By.ID,'intelligenceCloudConsent'))
             self.memory_click('#intelligenceSourcesNext')
@@ -4466,7 +4466,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.assertEqual(draft.get_property('value'),'What is my invested amount?'); local.reason.assert_not_called()
         self.memory_click(f'#intelligenceSourceItems input[value="{records[1].pk}"]')
         self.memory_click('#intelligenceRetry')
-        self.wait.until(lambda _: 'Ollama available' in self.text('intelligenceLocalStatus'))
+        self.wait.until(lambda _: 'Local AI is ready' in self.text('intelligenceLocalStatus'))
         self.assertIn('1,234.56',self.text('intelligenceAnswers')); self.assertEqual(draft.get_property('value'),'')
         self.assertEqual(local.reason.call_count,1)
         records[0].current_value='4321.09'; records[0].save()
@@ -5439,7 +5439,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.wait.until(lambda _: f'canonical-loan-{row.pk}' in self.text('intelligenceAnswers'))
         self.assertIn('100.01 · Currency not recorded',self.text('intelligenceAnswers'))
         self.assertNotIn('document sources: [',self.text('intelligenceAnswers'))
-        self.assertEqual(self.text('intelligenceCloudStatus'),'Gemini disabled')
+        self.assertEqual(self.text('intelligenceCloudStatus'),'Gemini is off')
         self.capture('loan-grounded-field-citation')
         self.memory_click(f'#intelligenceAnswers a[href="{detail["citation_url"]}"]')
         self.wait.until(lambda _: 'owner_confirmed' in self.text('statementEvidence'))
@@ -5470,7 +5470,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.wait.until(lambda _: f'canonical-loan-{row.pk}' in self.text('intelligenceAnswers'))
         self.assertNotIn('applied payment source:',self.text('intelligenceAnswers'))
         self.assertNotIn('/documents/statements/',json.dumps(local.reason.call_args.args[0]))
-        self.assertEqual(self.text('intelligenceCloudStatus'),'Gemini disabled')
+        self.assertEqual(self.text('intelligenceCloudStatus'),'Gemini is off')
         self.memory_click(f'#intelligenceAnswers a[href="{citation}"]')
         self.wait.until(lambda _: 'owner_confirmed_statement_reference' in self.text('canonicalEvidence'))
         self.memory_click(f'#canonicalEvidence a[href="{bank_detail["citation_url"]}"]')
@@ -5540,7 +5540,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.wait.until(lambda _: f'canonical-investment-{row.pk}' in self.text('intelligenceAnswers'))
         self.assertIn('2,345.67 · Currency not recorded',self.text('intelligenceAnswers'))
         self.assertNotIn('document sources: [',self.text('intelligenceAnswers'))
-        self.assertEqual(self.text('intelligenceCloudStatus'),'Gemini disabled')
+        self.assertEqual(self.text('intelligenceCloudStatus'),'Gemini is off')
         self.capture('investment-grounded-field-citation')
         self.memory_click(f'#intelligenceAnswers a[href="{detail["citation_url"]}"]')
         self.wait.until(lambda _: 'owner_confirmed' in self.text('statementEvidence'))
@@ -9105,7 +9105,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.assertEqual({page: height for page, height in heights.items() if height > 2000}, {}, heights)
 
     def test_ui2_home_reads_attention_money_due_goals_reminders_in_order(self):
-        """Home's five blocks (owner 2026-12-23): hero figures, then For you today, ALFRED, money, mail and goals, with one
+        """Home's five blocks (owner 2026-12-23): hero figures, then For you today, ALFRED, mail, goals and money, with one
         status line; cards rise in, money is never counted up, and both themes
         pass axe and the contrast audit with the rail closed and open."""
         from datetime import timedelta
@@ -9114,7 +9114,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         SavingsGoal.objects.create(user=self.scenario['user'], name='Synthetic Laptop', target_amount='60000.00', saved_amount='15000.00',
                                    target_date=timezone.localdate() + timedelta(days=150), currency='INR')
         self.login()
-        sections = ['homeHero', 'homeToday', 'homeAssistant', 'homeMoney', 'homeMail', 'homeGoals', 'homeStatus']
+        sections = ['homeHero', 'homeToday', 'homeAssistant', 'homeMail', 'homeGoals', 'homeMoney', 'homeStatus']
         tops = self.browser.execute_script("return arguments[0].map(id=>{const r=document.getElementById(id).getBoundingClientRect();return [Math.round(r.top+scrollY),Math.round(r.left)]})", sections)
         self.assertEqual(tops, sorted(tops, key=lambda t: (t[0], t[1])))  # reading order: row by row, left to right
         self.assertIn('Synthetic Laptop', self.text('homeGoals'))
@@ -9461,11 +9461,11 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.browser.switch_to.active_element.send_keys(Keys.ESCAPE)
         self.browser.refresh()
         self.wait.until(lambda _: self.browser.find_elements(self.By.ID, 'homeGreeting'))
-        self.assertEqual(self.browser.execute_script(order), ['homeToday', 'homeMoney', 'homeAssistant'])  # one place up, past ALFRED
+        self.assertEqual(self.browser.execute_script(order), ['homeToday', 'homeAssistant', 'homeMoney'])  # one place up, past Goals; Mail is hidden
         self.assertFalse(self.browser.find_element(self.By.ID, 'homeMail').is_displayed())
         self.browser.find_element(self.By.ID, 'homeCustomise').click()
         self.browser.find_element(self.By.ID, 'homeLayoutReset').click()
-        self.assertEqual(self.browser.execute_script(order), ['homeToday', 'homeAssistant', 'homeMoney'])
+        self.assertEqual(self.browser.execute_script(order), ['homeToday', 'homeAssistant', 'homeMail'])
         self.assertIsNone(self.browser.execute_script("return localStorage.getItem('alfred.home.layout')"))
         # A module page: the breadcrumb names the group and the page.
         self.browser.get(self.live_server_url + '/loans/')
@@ -10798,7 +10798,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.enterContext(patch('apps.ml_engine.services.hybrid_intelligence.OllamaReasoner', return_value=local))
         self.enterContext(patch('apps.ml_engine.api.views.OllamaReasoner', return_value=local))
         self.login(); self.browser.get(self.live_server_url+'/ai/insights/')
-        self.wait.until(lambda _: 'Ollama available' in self.text('intelligenceLocalStatus')
+        self.wait.until(lambda _: 'Local AI is ready' in self.text('intelligenceLocalStatus')
                         and self.browser.find_element(self.By.CSS_SELECTOR, '#intelligenceForm button[type=submit]').is_enabled())
         Select(self.browser.find_element(self.By.ID, 'intelligenceAnswerStyle')).select_by_value('fact_check')
         field = self.browser.find_element(self.By.ID, 'intelligenceQuery'); field.clear()
@@ -10897,7 +10897,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.enterContext(patch('apps.ml_engine.services.hybrid_intelligence.OllamaReasoner', return_value=local))
         self.enterContext(patch('apps.ml_engine.api.views.OllamaReasoner', return_value=local))
         self.login(); self.browser.get(self.live_server_url+'/ai/insights/')
-        self.wait.until(lambda _: 'Ollama available' in self.text('intelligenceLocalStatus')
+        self.wait.until(lambda _: 'Local AI is ready' in self.text('intelligenceLocalStatus')
                         and self.browser.find_element(self.By.CSS_SELECTOR, '#intelligenceForm button[type=submit]').is_enabled())
         field = self.browser.find_element(self.By.ID, 'intelligenceQuery'); field.clear()
         field.send_keys('When does my saved museum open?')
@@ -11059,7 +11059,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.enterContext(patch('apps.ml_engine.services.hybrid_intelligence.OllamaReasoner', return_value=local))
         self.enterContext(patch('apps.ml_engine.api.views.OllamaReasoner', return_value=local))
         self.login(); self.browser.get(self.live_server_url+'/ai/insights/')
-        self.wait.until(lambda _: 'Ollama available' in self.text('intelligenceLocalStatus')
+        self.wait.until(lambda _: 'Local AI is ready' in self.text('intelligenceLocalStatus')
                         and self.browser.find_element(self.By.CSS_SELECTOR, '#intelligenceForm button[type=submit]').is_enabled())
         field = self.browser.find_element(self.By.ID, 'intelligenceQuery'); field.clear()
         field.send_keys('remind me to pay Synthetic rent every month on the 5th')

@@ -40,7 +40,7 @@ class AnswerFormatAcceptance(StaticLiveServerTestCase):
                 browser.add_cookie(dict(name=settings.SESSION_COOKIE_NAME,value=self.client.session.session_key,path='/'))
                 browser.get(self.live_server_url+'/ai/insights/')
                 wait = WebDriverWait(browser,40)
-                wait.until(lambda _: 'Ollama available' in browser.find_element(By.ID,'intelligenceLocalStatus').text)
+                wait.until(lambda _: 'Local AI is ready' in browser.find_element(By.ID,'intelligenceLocalStatus').text)
                 query = ('Use a Markdown heading Fictional painting and a two-column pipe table (Style, Mood). '
                          'For the first row use Style=Calm, Mood=Quiet. For the next row use Style=Lively, Mood=Bright. This is fiction.')
                 started = time.monotonic()

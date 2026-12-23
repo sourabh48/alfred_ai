@@ -136,6 +136,7 @@ html[data-theme="dark"] :focus-visible { outline-color: #a8caff; }
 .home-setup-mark { width: 1.75rem; height: 1.75rem; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-weight: 700; background: var(--alfred-primary-soft); color: var(--alfred-primary); flex: none; }
 .habit-cards { display: grid; gap: .75rem; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); }
 .habit-cards .metric-value { font-size: 1.35rem; }
+.habit-lists .habit-details { grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); }
 .habit-lists :is(.detail-item, .insight-item) { padding: .6rem .8rem; } .habit-lists .insight-list { gap: .5rem; }
 .home-attention-list { list-style: none; padding: 0; margin: 0; display: grid; gap: .5rem; }
 .home-attention-list li { display: flex; align-items: center; gap: .75rem; padding: .6rem .75rem; border-radius: .6rem; border-left: 4px solid #d97904; background: var(--alfred-primary-soft); }
@@ -243,10 +244,14 @@ html[data-theme="dark"] li > .provider-logo .fa-github { color: var(--alfred-ink
 .ask-header { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; padding-bottom: 1rem; border-bottom: 1px solid var(--alfred-stroke); }
 .ask-title { display: flex; align-items: center; gap: .85rem; min-width: 0; }
 .ask-heading { font-size: 1.35rem; font-weight: 700; margin: 0 0 .3rem; color: var(--alfred-ink); }
-.ask-health-link { text-decoration: none; }
-.ask-empty { padding: 1.5rem 0 .5rem !important; }
+.ask-status { display: flex; flex-wrap: wrap; gap: .1rem .5rem; margin: 0; font-size: .85rem; color: var(--alfred-muted); }
+.ask-status > :is(#intelligenceCloudStatus, a)::before { content: "·"; display: inline-block; margin-right: .5rem; color: var(--alfred-muted); }
+.ask-status [data-state="ready"] { color: var(--ok); } .ask-status [data-state="unavailable"] { color: var(--warn); font-weight: 600; }
+/* The core says what it is doing only while it does something; at rest the line above already says it. */
+.ask-title:has(> [data-alfred-core]:is([data-state="idle"], [data-state="down"])) #askCoreState { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.ask-empty { padding: .75rem 0 0 !important; }
 .ask-empty-title { font-size: 1.4rem; font-weight: 700; color: var(--alfred-ink); margin-bottom: .35rem; }
-.ask-suggestions { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: .6rem; margin: 1rem 0 .85rem; }
+.ask-suggestions { display: flex; flex-wrap: wrap; gap: .5rem; margin: .6rem 0; }
 .ask-chip { display: flex; align-items: center; gap: .6rem; padding: .75rem .9rem; text-align: left; border: 1px solid var(--alfred-stroke);
     border-radius: 12px; background: var(--alfred-surface-strong); color: var(--alfred-ink); font-weight: 500; transition: border-color .15s, background-color .15s; }
 .ask-chip:hover { border-color: var(--alfred-primary); }
@@ -262,7 +267,9 @@ html[data-theme="dark"] li > .provider-logo .fa-github { color: var(--alfred-ink
 .ask-composer-actions { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; flex-direction: row-reverse; }
 .ask-send { border-radius: 12px; padding-inline: 1.1rem; }
 html[data-theme="dark"] .ask-composer, html[data-theme="dark"] .ask-chip { background: var(--alfred-surface-strong); }
-@media (max-width: 575.98px) { .ask-panel { padding: 1rem; } .ask-suggestions { grid-template-columns: 1fr; } }
+@media (max-width: 575.98px) { .ask-panel { padding: 1rem; } .ask-status > :is(#intelligenceCloudStatus, a)::before { content: none; }
+    /* One sideways row each, so the message box is reached without scrolling past every suggestion. */
+    :is(.ask-suggestions, .ask-shortcuts) { flex-wrap: nowrap; overflow-x: auto; padding-block: .2rem; scrollbar-width: none; } :is(.ask-suggestions, .ask-shortcuts) > * { flex: none; } }
 /* Light theme sign-in: a card edge and button borders that stand out from white (owner 2026-11-19); dark mode unchanged. */
 html:not([data-theme="dark"]) .auth-panel { background: #fff; border-color: rgba(16, 37, 63, .18); box-shadow: 0 1px 3px rgba(16, 37, 63, .08), 0 24px 70px rgba(16, 37, 63, .12); }
 html:not([data-theme="dark"]) .provider-button { border-color: #8c959f; }

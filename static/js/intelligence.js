@@ -330,7 +330,7 @@ document.addEventListener("DOMContentLoaded", () => {
     });
     function setLocalStatus(text, state) {
         localStatus.textContent = text; localStatus.dataset.state = state;
-        if (text.startsWith("Ollama")) document.dispatchEvent(new CustomEvent("alfred:engine", {detail: {online: state === "ready"}}));  // the ALFRED core is never "ready" without its engine
+        if (text.startsWith("Local AI is")) document.dispatchEvent(new CustomEvent("alfred:engine", {detail: {online: state === "ready"}}));  // the ALFRED core is never "ready" without its engine
     }
     function updateScope() {
         const tool = active ? registeredTools.find(item => item.scope === scope.value) : null;
@@ -424,9 +424,9 @@ document.addEventListener("DOMContentLoaded", () => {
         }
         if ([...financialChoice.options].some(option => option.value === selectedFinancial)) financialChoice.value = selectedFinancial;
         cloudAvailable = Boolean(reasoning?.provider_available && reasoning.policy.enabled);
-        setLocalStatus(insights.local_model_status === "available" ? "Ollama available" : "Ollama unavailable", insights.local_model_status === "available" ? "ready" : "unavailable");
-        document.getElementById("intelligenceCloudStatus").textContent = !reasoning ? "Cloud policy unavailable · cloud disabled" : !reasoning.real_provider_enabled
-            ? (cloudAvailable ? "Synthetic cloud testing · Gemini disabled" : "Gemini disabled")
+        setLocalStatus(insights.local_model_status === "available" ? "Local AI is ready" : "Local AI is off. Your records still work.", insights.local_model_status === "available" ? "ready" : "unavailable");
+        document.getElementById("intelligenceCloudStatus").textContent = !reasoning ? "Online AI settings could not be read, so it is off" : !reasoning.real_provider_enabled
+            ? (cloudAvailable ? "Online AI in test mode · Gemini is off" : "Gemini is off")
             : (cloudAvailable ? "Gemini · answers public questions by itself; personal ones stay on this PC" : "Gemini · add your key and tick the opt-in in Settings");
         if (policy.error) feedback.textContent = `${policy.error.message} Cloud is disabled. Reload to recheck its policy; local sources remain available.`;
         updateScope();
@@ -814,7 +814,7 @@ document.addEventListener("DOMContentLoaded", () => {
         document.dispatchEvent(new CustomEvent("alfred:voice-state", {detail: {state: scope.value === "general" ? "thinking" : "retrieving"}}));  // the ALFRED core
         updateHistoryControls();
         answers.setAttribute("aria-busy", "true");
-        setLocalStatus("Local model processing", "processing");
+        setLocalStatus("Thinking on this PC", "processing");
         feedback.textContent = "ALFRED is processing locally.";
         const spinner = document.createElement("span"); spinner.className = "conversation-spinner me-2"; spinner.setAttribute("aria-hidden", "true"); feedback.prepend(spinner);
         button.textContent = "Thinking…";
@@ -896,7 +896,7 @@ document.addEventListener("DOMContentLoaded", () => {
                 }
             } else {
                 if (result.provider === "gemini") setLocalStatus("Answered by Gemini · local model not used", "ready");
-                else setLocalStatus(result.provider === "ollama" ? "Ollama available" : "Ollama unavailable · consented fallback used", result.provider === "ollama" ? "ready" : "unavailable");
+                else setLocalStatus(result.provider === "ollama" ? "Local AI is ready" : "Local AI is off · online AI answered, as you allowed", result.provider === "ollama" ? "ready" : "unavailable");
                 query.value = ""; requestToken = null;
             }
             if (!historyEnabled() && payload.scope === "general" && !payload.cloud_consent && result.provider === "ollama" && !result.narrative_withheld) {
@@ -930,9 +930,9 @@ document.addEventListener("DOMContentLoaded", () => {
                     } catch { /* kept; the next answer still uses it */ }
                 }
                 setLocalStatus(error.code === 'local_stream_stopped' ? 'Local generation stopped'
-                    : error.code === "local_model_unavailable" ? "Ollama unavailable" : "Local request did not complete",
+                    : error.code === "local_model_unavailable" ? "Local AI is off. Your records still work." : "Local request did not complete",
                     error.code === 'local_stream_stopped' ? 'ready' : 'unavailable');
-                if (error.code === "reasoning_budget_reached") document.getElementById("intelligenceCloudStatus").textContent = "Cloud budget reached";
+                if (error.code === "reasoning_budget_reached") document.getElementById("intelligenceCloudStatus").textContent = "Online AI limit reached";
                 if ([401,403].includes(error.status)) { forgetPrivatePage(); feedback.textContent = "Session or history permission is no longer available. Sign in or reload before continuing."; }
             }
         }

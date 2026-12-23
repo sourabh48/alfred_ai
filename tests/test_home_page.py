@@ -36,7 +36,7 @@ class HomePageTests(TestCase):
         self.assertIsNone(response.context["net_worth"])
         self.assertContains(response, "Not known yet")
         self.assertContains(response, "0 of 6 done.")
-        self.assertEqual({row["action"] for row in self.today(response)}, {"Add key", "Sign-in settings"})  # this account manages ALFRED
+        self.assertEqual({row["action"] for row in self.today(response)}, {"Add key", "Set up sign-in"})  # this account manages ALFRED
 
     def test_missing_keys_are_asked_for_only_while_missing_and_maps_from_everyone(self):
         keys = {"TRAVEL_GOOGLE_MAPS_API_KEY": "synthetic-google", "ALFRED_GOOGLE_CLIENT_ID": "synthetic-id", "ALFRED_GOOGLE_CLIENT_SECRET": "synthetic-secret"}
@@ -111,7 +111,7 @@ class HomePageTests(TestCase):
         BikeDocument.objects.create(user=self.user, bike_name="Synthetic Bike", document_type="puc", expiry_date=today + timedelta(days=10))
         page = self.home()
         html = page.content.decode()
-        order = ["homeGreeting", "homeGlanceTitle", "homeTodayTitle", "homeAssistantTitle", "homeMoneyTitle", "homeMailTitle", "homeGoalsTitle", "homeStatus"]
+        order = ["homeGreeting", "homeGlanceTitle", "homeTodayTitle", "homeAssistantTitle", "homeMailTitle", "homeGoalsTitle", "homeMoneyTitle", "homeStatus"]
         positions = [html.index(f'id="{name}"') for name in order]
         self.assertEqual(positions, sorted(positions))
         self.assertNotIn('id="healthScoreRing"', html)  # detail, one click away
@@ -511,6 +511,35 @@ class HomeBriefTests(TestCase):
         self.assertIn("50% higher in Nov 2026 than in Oct 2026", found[2]["text"])
         base["metric_states"] = {}
         self.assertEqual(noticed({"baseline": base, "charts": {"category_labels": []}, "summary": {}}), [])
+
+    def test_spending_advice_never_contradicts_the_habit_cards(self):
+        from apps.expenses.services.financial_intelligence import _humanize_behavior_signature
+        from apps.ml_engine.behavior.behavior_signature import behavior_signature
+        from apps.ml_engine.behavior.insight_generator import insight_generator
+        from apps.ml_engine.behavior.personalizer import personalizer
+        cases = (([200000, 201000, 199000], "Very steady", "Small gap", [], "is steady from month to month"),
+                 ([100000, 250000, 250000, 250000, 260000, 250000], "Mostly steady", "Large gap", [], "at least one was far from the rest"),
+                 ([10000, 90000, 20000, 95000], "High swings", "Very large gap", ["Your spending changes a lot from month to month."], "Set a fixed monthly budget"))
+        for months, change, gap, insights, strategy in cases:
+            with self.subTest(change):
+                signature = behavior_signature.generate_signature(months, [1])
+                cards = _humanize_behavior_signature(signature)
+                self.assertEqual((cards["volatility"]["label"], cards["spike_factor"]["label"]), (change, gap))
+                self.assertEqual(insight_generator.generate_insights(signature, {}), insights)
+                self.assertIn(strategy, personalizer.suggest_savings_strategy(signature))
+
+    def test_a_low_cushion_and_an_unfinished_month_are_each_said_once(self):
+        from datetime import timedelta
+        account = BankAccount.objects.create(user=self.user, account_number="SYNBRIEF4", account_type="savings", current_balance="500.00", currency="INR")
+        for back in (0, 35, 70):
+            Expense.objects.create(user=self.user, bank_account=account, amount="1000.00", category="Rent", direction="debit", currency="INR",
+                                   transaction_date=timezone.localdate() - timedelta(days=back))
+        money = self.client.get("/").context["money"]
+        out = next(item for item in money["figures"] if item["label"] == "Money out")
+        self.assertIn("so far", out["period"])
+        self.assertIsNone((out["trend"] or {}).get("change"))
+        self.assertTrue(any("bank money covers" in item["text"] for item in money["noticed"]))
+        self.assertNotIn("Emergency cushion", [item["label"] for item in money["figures"]])
 
     def test_a_dead_engine_and_unread_meters_are_unknown_never_zero_or_working(self):
         with patch("apps.ml_engine.services.hybrid_intelligence.OllamaReasoner._request", side_effect=OSError("synthetic")), \

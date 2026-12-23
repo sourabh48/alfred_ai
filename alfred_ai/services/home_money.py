@@ -54,27 +54,30 @@ def money_panel(user) -> dict:
                     text=text if known else None, basis=BASIS.get(status(key), "") if known else "", period=period if known else "",
                     url=url, missing=missing, trend=trend if known and trend and trend.get("values") else None)
 
-    spent = bool(data["summary"].get("transactions"))
+    spent, running, notes = bool(data["summary"].get("transactions")), month == f"{timezone.localdate():%B %Y}", noticed(data)
     runway = base["liquid_runway_months"]
     figures = [
         figure("Income a month", "monthly_income", "Usual month", "/settings/", "Add your monthly income", trends.get("income")),
         dict(label="Money out", amount=base["current_month_total_outflow"] if spent else None, text=None, basis=BASIS["observed"] if spent else "",
-             period=f"{month}, so far" if month == f"{timezone.localdate():%B %Y}" else month, url="/dashboard/", missing="Add or import transactions",
-             trend=trends.get("outflow") if spent and (trends.get("outflow") or {}).get("values") else None),
+             period=f"{month}, so far" if running else month, url="/dashboard/", missing="Add or import transactions",
+             # This month is unfinished, so the change between the two full months before it would read as its own.
+             trend=dict(trends["outflow"], **({"change": None} if running else {})) if spent and (trends.get("outflow") or {}).get("values") else None),
         figure("EMIs a month", "recurring_emi_burden", "Active loans", "/loans/", "Add a loan if you have one", trends.get("loan") if base["recurring_emi_burden"] else None),
         figure("Emergency cushion", "liquid_runway_months", "Bank money ÷ essential costs", "/budgets/", "Add a bank balance and your costs",
                text=f"{runway:g} month{'' if runway == 1 else 's'}"),
     ]
+    if any(note.get("key") == "cushion" for note in notes):  # a low cushion is a note, with its reason: said once
+        figures.pop()
     right = adds_up(sheet)
     if not right:
         LOGGER.error("Home balance sheet does not add up")
-    old = spent and month != f"{timezone.localdate():%B %Y}"
+    old = spent and not running
     chart = {"labels": trends.get("labels") or [], "income": (trends.get("income") or {}).get("values") or [],
              "outflow": (trends.get("outflow") or {}).get("values") or []}
     return {"uncounted": uncounted_loans(data), "figures": figures, "trends": [item["trend"] and dict(item["trend"], name=item["label"]) for item in figures], "adds_up": right, "assets": sheet["assets"], "liabilities": sheet["liabilities"],
             "total_assets": sheet["total_assets"], "total_liabilities": sheet["total_liabilities"], "net_worth": sheet["net_worth"],
             "has_sheet": bool(sheet["total_assets"] or sheet["total_liabilities"]), "month": month, "old": old,
-            "changed": _last_change(user), "chart": chart if len(chart["labels"]) > 1 else None, "noticed": noticed(data)}
+            "changed": _last_change(user), "chart": chart if len(chart["labels"]) > 1 else None, "noticed": notes}
 
 
 def noticed(data: dict) -> list[dict]:
@@ -84,7 +87,7 @@ def noticed(data: dict) -> list[dict]:
     base, charts, found = data["baseline"], data["charts"], []
     known = lambda key: (base["metric_states"].get(key) or {}).get("status", "unavailable") != "unavailable"
     if known("liquid_runway_months") and known("liquid_cash") and 0 < base["liquid_runway_months"] < 3:
-        found.append(dict(text=f"Your bank money covers about {base['liquid_runway_months']:g} months of essential costs.",
+        found.append(dict(key="cushion", text=f"Your bank money covers about {base['liquid_runway_months']:g} months of essential costs.",
                           why=f"{money_text(_decimal(base['liquid_cash']))} in the bank against {money_text(_decimal(base['essential_monthly_outflow']))} of essential costs a month. Many people aim for three to six months.",
                           url="/expenses/#bankAccountsPanel", link="See the balances"))
     if known("loan_dti") and base["loan_dti"] >= 40:
