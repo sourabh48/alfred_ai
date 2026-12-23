@@ -319,3 +319,16 @@ class RiskEvidenceCoverageTests(TestCase):
         self.assertEqual(items["health"]["coverage"]["status"], "insufficient_data")
         self.assertFalse(result["calibration"]["calibrated"])
         self.assertIn("not a diagnosis", result["calibration"]["statement"])
+
+    def test_a_failed_layoff_search_is_not_read_as_low_risk(self):
+        """Audit 2026-12-22 (R2): no articles because the search failed looked like no layoffs."""
+        from apps.career.services.job_intelligence import job_intelligence
+        macro = {"payload": market_payload()["macro_context"], "evidence": [{"status": "fresh"}]}
+        def outlook(status):
+            with patch.object(job_intelligence, "_news_search", return_value={"items": [], "evidence": {"status": status}}):
+                return job_intelligence.market_outlook("Synthetic Engineer", macro=macro)
+        failed, found_none = outlook("failed"), outlook("fresh")
+        self.assertEqual((failed["measured"], found_none["measured"]), (False, True))
+        self.assertIn("could not be checked", " ".join(failed["insights"]))
+        self.assertNotIn("No strong external layoff spike", " ".join(failed["insights"]))
+        self.assertIn("No strong external layoff spike", " ".join(found_none["insights"]))
