@@ -54,13 +54,14 @@ BACKEND = tuple("tests." + name for name in (
     "test_project_details_live", "test_related_loan_money_migration", "test_relationship_alignment_coverage", "test_remaining_task_closures", "test_risk_evidence_coverage", "test_service_import_receipts",
     "test_statement_layouts", "test_statement_upload_cleanup", "test_tax_policy", "test_capital_gains","test_travel_continuation", "test_travel_discovery_acceptance", "test_travel_media_acceptance",
     "test_travel_places_acceptance", "test_travel_planner", "test_travel_providers", "test_untrusted_link_rendering",
-    "test_user_data_acceptance", "test_user_profile_api", "test_vehicle_accounting", "test_windows_setup",
+    "test_user_data_acceptance", "test_user_profile_api", "test_vehicle_accounting", "test_windows_setup", "test_windows_signing_rules",
     "test_home_page", "test_ml_artifact_trust", "test_assistant_web_lookup", "test_task_bots", "test_usage_analytics", "test_telegram_bot", "test_skills", "test_agent_link"))
 
 BACKEND_DURATIONS = Path(__file__).resolve().parents[1] / "tests" / "backend_durations.json"
-# Backend-style test files this job cannot run without skips, and why. Every other tests/test_*.py file that is
-# not browser-gated must be in BACKEND (tests/test_release_validation.py checks this).
+# Test files this job cannot run without skips, and why. Every other tests/test_*.py file must be in BACKEND or
+# run by the Chrome job (tests/test_release_validation.py checks this).
 BACKEND_NOT_IN_CI = {
+    "tests.test_answer_format_acceptance": "needs Chrome and a real local Ollama model (ALFRED_RUN_LOCAL_AI_ACCEPTANCE=true)",
     "tests.test_canonical_ollama": "needs a real local Ollama model (ALFRED_RUN_OLLAMA_GROUNDING=true)",
     "tests.test_document_questions_ollama": "needs a real local Ollama model (ALFRED_RUN_DOCUMENT_QUESTIONS=true)",
     "tests.test_local_conversation_acceptance": "needs a real local Ollama model (ALFRED_RUN_LOCAL_AI_ACCEPTANCE=true)",
@@ -68,7 +69,7 @@ BACKEND_NOT_IN_CI = {
     "tests.test_memory_evaluation_ollama": "needs a real local Ollama model (ALFRED_RUN_OLLAMA_GROUNDING=true)",
     "tests.test_ml_artifact_symlink": "skips when the Windows account may not create file symlinks",
     "tests.test_retrieval_quality_ollama": "needs a real local Ollama model (ALFRED_RUN_OLLAMA_GROUNDING=true)",
-    "tests.test_windows_signing": "three tests need signtool, Inno Setup or ALFRED_SIGNING_E2E and skip without them",
+    "tests.test_windows_signing": "real signatures: needs ALFRED_SIGNING_E2E=1, signtool and Inno Setup",
 }
 
 
