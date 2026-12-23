@@ -4,7 +4,7 @@ from collections import Counter
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
-from apps.mobility.models import BikeProfile, TravelPlan, TravelPreferenceProfile, TripLog, TripPhoto, UserDestinationHistory
+from apps.mobility.models import TravelPlan, TravelPreferenceProfile, TripLog, TripPhoto, UserDestinationHistory
 from .travel_catalog import DESTINATIONS, approximate_road_km, lookup
 
 

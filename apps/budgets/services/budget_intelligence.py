@@ -318,11 +318,6 @@ class BudgetIntelligenceService:
 
         return 0.85  # Default for tier-2/3 cities
 
-    def _calculate_fixed_obligations(self, user) -> float:
-        """Calculate fixed monthly obligations (rent, EMIs, etc.)."""
-        baseline = resolve_canonical_financial_baseline(user)
-        return float(baseline.get("fixed_obligations", 0) or 0)
-
     def _generate_category_budgets(
         self, disposable_income: float, city_multiplier: float, user
     ) -> Dict[str, Dict]:

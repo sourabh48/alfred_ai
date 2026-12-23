@@ -7,7 +7,6 @@ from __future__ import annotations
 
 import argparse
 from contextlib import ExitStack, closing, contextmanager, nullcontext
-import errno
 import hashlib
 import json
 import os

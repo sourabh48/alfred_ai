@@ -21,14 +21,19 @@ from apps.expenses.services.statement_lifecycle import delete_statement_upload, 
 from apps.investments.models import Investment, InvestmentImportDocument
 from apps.investments.money import INVESTMENT_MONEY_FIELDS, investment_money, investment_total_float
 from apps.investments.services import portfolio_intelligence_service
-from apps.loans.models import Loan, LoanClosureDocument, LoanForeclosureSnapshot, LoanImportDocument
+from apps.loans.models import Loan, LoanClosureDocument, LoanImportDocument
 from apps.loans.money import loan_money, loan_money_float
 from apps.loans.diagnostics import import_message, verification_message, public_retry
 from apps.loans.services.loan_pdf_parser import loan_pdf_parser
 from apps.loans.services import loan_foreclosure_service
 from apps.loans.services.loan_closure_parser import loan_closure_parser
 from apps.mobility.models import BikeDocument, BikeServiceRecord
-from apps.mobility.services import bike_document_ai, bike_service_intelligence, build_document_payload, build_service_record_payload, merge_nested_payload
+from apps.mobility.services import (
+    bike_document_ai,
+    bike_service_intelligence,
+    build_document_payload,
+    build_service_record_payload,
+)
 from apps.mobility.services.payload_contracts import COST_HELD_FOR_REVIEW
 from apps.reports.models import SystemTicket
 from apps.reports.services import operational_logging_service, reporting_service
@@ -441,35 +446,6 @@ def _saved_corrections(payload: dict | None, fields: tuple[str, ...]) -> dict:
 def _normalized_skills(value) -> list[str]:
     values = value if isinstance(value, list) else str(value).split(",")
     return [str(item).strip() for item in values if str(item).strip()]
-
-
-def _correct_retry_primary(rows: list[dict], payload: dict, collection: str, corrections: dict) -> list[dict]:
-    if not rows or not corrections:
-        return rows
-    previous_rows = payload.get(collection) or []
-    previous_primary = previous_rows[0] if previous_rows else {}
-    source_primary = payload.get("review_primary_source") or previous_primary
-    identity_fields = ("loan_account_number",) if collection == "loans" else ("asset_name", "institution", "account_number")
-
-    def matches(row, previous):
-        if not previous or not any(previous.get(key) for key in identity_fields):
-            return False
-        return all((row.get(key) or "") == (previous.get(key) or "") for key in identity_fields)
-
-    primary_index = next((
-        index for index, row in enumerate(rows)
-        if matches(row, previous_primary) or matches(row, source_primary)
-    ), None)
-    if primary_index is None and len(rows) == 1 and len(previous_rows) <= 1:
-        primary_index = 0
-    if primary_index is not None:
-        primary = {**rows[primary_index], **corrections}
-        return [primary, *rows[:primary_index], *rows[primary_index + 1:]]
-    # A partial retry can omit the reviewed row entirely. Keep that row instead
-    # of applying its accepted identity or amounts to an unrelated parsed row.
-    if previous_primary:
-        return [{**previous_primary, **corrections}, *rows]
-    return rows
 
 
 def _retry_source_unavailable(instance, field_name: str, serializer):
@@ -1393,17 +1369,6 @@ def _upsert_retry_investments(
             )
             linked.append(investment)
     return linked
-
-
-def _delete_orphan_investments(previous_investments: list[Investment], current_investments: list[Investment]) -> None:
-    current_ids = {investment.id for investment in current_investments}
-    for investment in previous_investments:
-        if investment.id in current_ids:
-            continue
-        investment.refresh_from_db()
-        if investment.source_documents.exists():
-            continue
-        investment.delete()
 
 
 def _refresh_imported_service_records(document: BikeDocument, parsed, *, cost_accepted: bool = False, release_hold: bool = False) -> None:

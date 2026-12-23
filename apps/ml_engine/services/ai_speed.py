@@ -14,7 +14,7 @@ import re
 import statistics
 import threading
 import time
-from datetime import datetime, timedelta, timezone as tz
+from datetime import datetime, timezone as tz
 from pathlib import Path
 
 from django.conf import settings

@@ -4,11 +4,10 @@ Advanced deep learning for accurate expense prediction
 """
 import numpy as np
 import pandas as pd
-from datetime import datetime, timedelta
-from typing import Dict, List, Tuple, Optional
+from datetime import timedelta
+from typing import Dict, Tuple
 from django.utils import timezone
-from django.db.models import Sum, Avg, Count
-from django.db.models.functions import TruncMonth, TruncWeek
+from django.db.models import Sum, Avg
 
 try:
     import torch
