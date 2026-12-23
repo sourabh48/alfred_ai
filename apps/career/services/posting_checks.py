@@ -46,7 +46,8 @@ def role_clarity(jd: str) -> dict:
 
 MONTHS = {m: i for i, m in enumerate(("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"), 1)}
 CLOSING_MARKER = re.compile(r"\b(closing\s+date|closes|closing|deadline|apply\s+(?:before|by)|last\s+date(?:\s+to\s+apply)?|open\s+until|"
-                            r"applications?\s+(?:close|due))\b[^0-9A-Za-z]{0,12}(?:on\s+|is\s+|by\s+)?", re.I)
+                            r"applications?\s+(?:close|due))\b[^0-9A-Za-z]{0,12}(?:(?:has|been|extended|is|now|on|by|to|until|till)\b[^0-9A-Za-z]{1,3}){0,5}"
+                            r"(?:(?:mon|tues?|wed(?:nes)?|thu(?:rs?)?|fri|sat(?:ur)?|sun)(?:day)?\b[^0-9A-Za-z]{1,3})?", re.I)
 DAY_MONTH = re.compile(r"(\d{1,2})(?:st|nd|rd|th)?\s+(?:of\s+)?([A-Za-z]{3,9})\.?,?(?:\s+(\d{4}))?")
 MONTH_DAY = re.compile(r"([A-Za-z]{3,9})\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?(?:\s+(\d{4}))?")
 ISO_DAY = re.compile(r"(\d{4})-(\d{2})-(\d{2})")

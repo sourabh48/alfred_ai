@@ -15,7 +15,8 @@ from django.utils import timezone
 from alfred_ai.services.public_http import PublicHTTPError, PublicResponse, robots_allows
 from apps.career.models import CareerJobAnalysis, CareerResume
 from apps.career.services import application_extras as extras
-from apps.career.services import application_tracker, bullet_rewrite, career_leads, career_tools, interview_notes, job_sources, posting_checks
+from apps.career.services import application_tracker, bullet_rewrite, career_leads, career_tools, interview_notes, job_sources, posting_checks, reply_watch
+from apps.career.services.job_intelligence import job_intelligence
 from tests.test_career_application_kit import CV, analysis
 from tests.test_career_evaluation import resume
 from tests.test_career_tools import FakeReasoner
@@ -75,11 +76,32 @@ class PostingCheckTests(SimpleTestCase):
 
     def test_closing_date_needs_a_marker_and_reads_the_next_january(self):
         for jd, on in (("Apply by 5 January 2027.", "2027-01-05"), ("Closing date: Jan 4", "2027-01-04"), ("Deadline 2026-12-20", "2026-12-20"),
+                       ("Deadline: Thu, Jan 14, 2027", "2027-01-14"), ("Deadline has been extended to Friday, 15 January 2027", "2027-01-15"),
+                       ("Closing date extended until: 2027-01-14", "2027-01-14"), ("New deadline is now 2027-01-14", "2027-01-14"),
                        ("Deadline 10/11/2026", None), ("Founded 5 January 2010", None), ("Apply by 31 February 2027", None)):
             with self.subTest(jd):
                 found = posting_checks.closing_date(jd, today=TODAY)
                 self.assertEqual(found and found["on"], on)
         self.assertEqual(posting_checks.closing_date("Deadline 2026-12-20", today=TODAY)["days_left"], -2)
+
+    def test_monthly_pay_is_read_from_pcm(self):
+        for text in ("Salary: £2,500 pcm", "Salary: £2,500 PCM", "Salary: £2,500 per calendar month"):
+            with self.subTest(text):
+                self.assertEqual(job_intelligence._extract_salary({}, text), (2500.0, 2500.0, "GBP", "month"))
+
+    def test_a_refused_or_conditional_interview_is_not_an_interview(self):
+        saved = [SimpleNamespace(pk=1, company="Synthco", job_title="Analyst", extracted_payload={"application": {"stage": "applied"}})]
+        for body, category in (
+                ("We are not able to invite you to an interview at this time.", "Responded"),
+                ("We can’t offer you an interview.", "Responded"),
+                ("Thank you for applying. If you are selected for an interview, we will write to you.", "Auto-confirmation"),
+                ("If you are free on Tuesday, we would like to interview you.", "Interview"),
+                ("Please do not hesitate to share your availability.", "Interview"),
+                ("We could not reach you. Can you interview on Monday?", "Interview"),
+                ("We will not interview on Friday. Your interview is on Monday.", "Interview")):
+            message = {"from": "hr@synthco.test", "from_name": "Synthco", "subject": "Your application", "body": body, "on": "2026-12-22"}
+            with self.subTest(body):
+                self.assertEqual(reply_watch.sort_replies([message], saved)[0]["category"], category)
 
     def test_no_sponsorship_only_when_the_posting_says_so(self):
         for jd in ("We do not offer visa sponsorship.", "We cannot sponsor visas.", "No sponsorship.", "Sponsorship is not available."):

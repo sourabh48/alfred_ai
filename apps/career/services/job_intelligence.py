@@ -107,7 +107,7 @@ SALARY_BLOCK_RE = re.compile(
     rf"(?:\s*(?:-|to|\u2013|\u2014)\s*(?P<second_currency>{SALARY_CURRENCY_PATTERN})?\s*(?P<second>\d(?:[\d,]*\d)?(?:\.\d+)?)\s*(?P<second_unit>(?:k|lpa|lakhs?|crore|cr|million|m)(?![A-Za-z]))?)?"
     r"(?:\s*(?P<trailing_currency>(?:INR|USD|EUR|GBP|RUPEES?|RS)\b))?(?P<rupee_dash>\s*/-)?"
     r"\s*(?P<period>(?:per\s+annum|per\s+year|/year|/yr|a\s+year|yearly|annually|annual|annum|lpa"
-    r"|per\s+month|/month|/mo|a\s+month|monthly|month|pm|per\s+hour|/hour|/hr|an\s+hour|hourly"
+    r"|per\s+(?:calendar\s+)?month|/month|/mo|a\s+month|monthly|month|pcm|pm|per\s+hour|/hour|/hr|an\s+hour|hourly"
     r"|per\s+week|/week|/wk|a\s+week|weekly|per\s+day|/day|a\s+day|daily)(?![A-Za-z]))?",
     # ASCII, or case folding captures lookalike letters that no currency or unit table knows.
     re.IGNORECASE | re.ASCII,
@@ -1930,7 +1930,7 @@ class JobIntelligenceService:
 
     def _normalize_salary_period(self, value: str) -> str:
         normalized = str(value or "").lower()
-        if any(token in normalized for token in ("month", "/mo", "pm")):
+        if any(token in normalized for token in ("month", "/mo", "pm", "pcm")):
             return "month"
         if any(token in normalized for token in ("hour", "/hr")):
             return "hour"
