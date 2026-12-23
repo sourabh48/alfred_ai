@@ -35,5 +35,5 @@ class BriefingAPI(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
-        from alfred_ai.views import _home_context
-        return Response({"text": _home_context(request.user)["briefing"]})
+        from alfred_ai.views import briefing_text
+        return Response({"text": briefing_text(request.user)})

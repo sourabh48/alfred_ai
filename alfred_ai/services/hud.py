@@ -72,6 +72,12 @@ def _engine():
     return True, round(vram / 2**30, 1), [str(item["name"]).removesuffix(":latest") for item in models if item.get("name")]
 
 
+def engine():
+    """Just the local AI engine: Home needs no processor or graphics readings."""
+    online, model_gb, loaded = _engine()
+    return {"engine": online, "gpu_gb": model_gb if online else None, "loaded": loaded, "model": settings.ALFRED_MEMORY_OLLAMA_MODEL.removesuffix(":latest")}
+
+
 def meters():
     from . import gpu_meter
     memory, memory_total = _memory()
@@ -80,12 +86,9 @@ def meters():
         disk_percent, disk_free = round(100 * disk.used / disk.total), round(disk.free / 2**30)
     except OSError:
         disk_percent = disk_free = None
-    online, model_gb, loaded = _engine()
     gpu = gpu_meter.read()
     return {"cpu": _cpu(), "memory": memory, "memory_total_gb": memory_total, "disk": disk_percent, "disk_free_gb": disk_free,
-            "engine": online, "gpu_gb": model_gb if online else None, "loaded": loaded,
-            "model": settings.ALFRED_MEMORY_OLLAMA_MODEL.removesuffix(":latest"),
-            "gpu": gpu["use"], "vram_used_gb": gpu["used_gb"], "vram_total_gb": gpu["total_gb"]}
+            **engine(), "gpu": gpu["use"], "vram_used_gb": gpu["used_gb"], "vram_total_gb": gpu["total_gb"]}
 
 
 def ai_health():

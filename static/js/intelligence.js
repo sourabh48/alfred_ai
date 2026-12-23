@@ -357,6 +357,7 @@ document.addEventListener("DOMContentLoaded", () => {
     });
     function setLocalStatus(text, state) {
         localStatus.textContent = text; localStatus.dataset.state = state;
+        if (text.startsWith("Ollama")) document.dispatchEvent(new CustomEvent("alfred:engine", {detail: {online: state === "ready"}}));  // the ALFRED core is never "ready" without its engine
     }
     function updateScope() {
         const tool = active ? registeredTools.find(item => item.scope === scope.value) : null;
@@ -773,7 +774,7 @@ document.addEventListener("DOMContentLoaded", () => {
                         if (new TextEncoder().encode(preview).length > 8192) throw new Error('Local preview exceeded its limit.');
                         text.textContent = preview;
                     } else if (event.type === 'thinking') {
-                        if (speakNext) document.dispatchEvent(new CustomEvent("alfred:voice-state", {detail: {state: "thinking"}}));
+                        document.dispatchEvent(new CustomEvent("alfred:voice-state", {detail: {state: "thinking"}}));
                         label.textContent = 'Thinking through this step by step on your PC. Hard questions can take a few minutes.';
                     } else if (event.type === 'buffering') {
                         preview = ''; text.textContent = ''; label.textContent = 'Validating full local output. Figures and sources are buffered.';
@@ -823,7 +824,7 @@ document.addEventListener("DOMContentLoaded", () => {
         const ticket = generation, button = event.target.querySelector('button[type="submit"]');
         pending = true; button.disabled = true; newConversation.disabled = true; query.readOnly = true; retry.hidden = true;
         speakNext = handsOn();  // hands-free reads this answer aloud, then listens again
-        if (speakNext) document.dispatchEvent(new CustomEvent("alfred:voice-state", {detail: {state: scope.value === "general" ? "thinking" : "retrieving"}}));  // the ALFRED core
+        document.dispatchEvent(new CustomEvent("alfred:voice-state", {detail: {state: scope.value === "general" ? "thinking" : "retrieving"}}));  // the ALFRED core
         updateHistoryControls();
         answers.setAttribute("aria-busy", "true");
         setLocalStatus("Local model processing", "processing");
@@ -948,7 +949,7 @@ document.addEventListener("DOMContentLoaded", () => {
                 if ([401,403].includes(error.status)) { forgetPrivatePage(); feedback.textContent = "Session or history permission is no longer available. Sign in or reload before continuing."; }
             }
         }
-        finally { if (speakNext) document.dispatchEvent(new CustomEvent("alfred:voice-state", {detail: {state: "idle"}}));
+        finally { document.dispatchEvent(new CustomEvent("alfred:voice-state", {detail: {state: "idle"}}));
             pending = false; button.disabled = !active; button.textContent = "Ask ALFRED"; newConversation.disabled = !active; query.readOnly = false; answers.setAttribute("aria-busy", "false"); updateHistoryControls(); }
     });
     document.getElementById("intelligenceMemoryForm").addEventListener("submit", async event => {

@@ -47,7 +47,6 @@ def money_panel(user) -> dict:
         return {"error": True, "noticed": [], "uncounted": 0}
     states, month = base["metric_states"], base["reference_month"]
     status = lambda key: (states.get(key) or {}).get("status", "unavailable")
-    row = lambda rows, label: next((item["amount"] for item in rows if item["label"] == label), None)
 
     def figure(label, key, period, url, missing, trend=None, amount=None, text=None):
         known = status(key) != "unavailable"
@@ -57,17 +56,12 @@ def money_panel(user) -> dict:
 
     spent = bool(data["summary"].get("transactions"))
     runway = base["liquid_runway_months"]
-    card, invested = row(sheet["liabilities"], "Credit card liability"), row(sheet["assets"], "Investments")
     figures = [
         figure("Income a month", "monthly_income", "Usual month", "/settings/", "Add your monthly income", trends.get("income")),
         dict(label="Money out", amount=base["current_month_total_outflow"] if spent else None, text=None, basis=BASIS["observed"] if spent else "",
              period=f"{month}, so far" if month == f"{timezone.localdate():%B %Y}" else month, url="/dashboard/", missing="Add or import transactions",
              trend=trends.get("outflow") if spent and (trends.get("outflow") or {}).get("values") else None),
         figure("EMIs a month", "recurring_emi_burden", "Active loans", "/loans/", "Add a loan if you have one", trends.get("loan") if base["recurring_emi_burden"] else None),
-        dict(label="Credit card dues", amount=card, text=None, basis=BASIS["observed"] if card else "", period="Latest balances" if card else "",
-             url="/loans/#tab-credit-cards", missing="No card balance recorded", trend=None),
-        dict(label="Investments", amount=invested or None, text=None, basis=BASIS["observed"] if invested else "", period="Latest recorded values" if invested else "",
-             url="/investments/", missing="Add your investments", trend=None),
         figure("Emergency cushion", "liquid_runway_months", "Bank money ÷ essential costs", "/budgets/", "Add a bank balance and your costs",
                text=f"{runway:g} month{'' if runway == 1 else 's'}"),
     ]
@@ -115,13 +109,9 @@ def noticed(data: dict) -> list[dict]:
     return found
 
 
-def questions(user, panel: dict, life: list[dict]) -> list[str]:
+def questions(has: dict) -> list[str]:
     """Up to three questions worth asking, chosen by what this person has recorded. They only fill in the question box."""
-    has = {row["key"]: not row["value"].startswith(("None", "No ")) for row in life}
-    figures = {item["label"]: item["amount"] or item["text"] for item in panel.get("figures", [])}
-    options = [("Where did most of my money go last month?", figures.get("Money out")),
-               ("Which loan should I pay off first?", figures.get("EMIs a month")),
-               ("How are my investments doing?", has.get("investments")),
-               ("What is left to do before my trip?", has.get("travel")),
-               ("What service does my vehicle need next?", has.get("vehicle"))]
-    return ([text for text, ready in options if ready] or ["What can you help me with?", "How do I add a bank statement?"])[:3]
+    options = [("Where did most of my money go last month?", "spending"), ("Which loan should I pay off first?", "loans"),
+               ("How are my investments doing?", "investments"), ("What is left to do before my trip?", "travel"),
+               ("What service does my vehicle need next?", "vehicle")]
+    return ([text for text, key in options if has[key]] or ["What can you help me with?", "How do I add a bank statement?"])[:3]

@@ -1,0 +1,2 @@
+<p class="cc-empty home-block-error" role="status"{% if not block.error %} hidden{% endif %}>{{ block.error }}</p>
+<div data-block="{{ name }}" data-version="{{ block.version }}"{% if css %} class="{{ css }}"{% endif %}>{{ block.html|safe }}</div>

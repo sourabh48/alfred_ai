@@ -1,0 +1,22 @@
+<a class="cc-stat" href="/dashboard/">
+    <span class="cc-stat-label">Net worth</span>
+    {% if net_worth is not None %}
+    <span class="cc-stat-value" data-inr="{{ net_worth }}">₹{{ net_worth }}</span>
+    <span class="cc-stat-note">What you own minus what you owe{% if money.uncounted %}, without {{ money.uncounted }} loan{{ money.uncounted|pluralize }} not counted yet{% endif %}</span>
+    {% else %}
+    <span class="cc-stat-value cc-stat-missing">Not known yet</span>
+    <span class="cc-stat-note">Add your accounts, loans and investments to see it</span>
+    {% endif %}
+</a>
+{% for tile in glance %}{% if forloop.counter != 3 %}
+<a class="cc-stat" href="{{ tile.url }}">
+    <span class="cc-stat-label">{{ tile.label }}</span>
+    {% if tile.amount is not None %}
+    <span class="cc-stat-value" data-inr="{{ tile.amount }}">₹{{ tile.amount }}</span>
+    <span class="cc-stat-note">{{ tile.note }}</span>
+    {% else %}
+    <span class="cc-stat-value cc-stat-missing">Not added yet</span>
+    <span class="cc-stat-note">{{ tile.missing }}</span>
+    {% endif %}
+</a>
+{% endif %}{% endfor %}

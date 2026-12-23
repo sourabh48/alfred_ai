@@ -646,6 +646,12 @@ function setHTML(target, html) {
     template.innerHTML = html;
     const next = [...template.content.childNodes];
     const current = [...target.childNodes];
+    // One to three rows added to a list that was already there ease in; a first fill or a reordering does not.
+    const added = next.length - current.length, before = added > 0 && added < 4 && current.length > 1 ? new Set(current.map(node => withoutButtonIcons(node).outerHTML)) : null;
+    if (before && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        const fresh = next.filter(node => node.nodeType === 1 && !before.has(node.outerHTML));
+        if (fresh.length <= added) fresh.forEach(node => requestAnimationFrame(() => node.animate([{opacity: 0, transform: "translateY(-6px)"}, {opacity: 1, transform: "none"}], {duration: 260, easing: "ease-out"})));
+    }
     next.forEach((node, index) => {
         const old = current[index];
         if (!old) {
@@ -657,21 +663,32 @@ function setHTML(target, html) {
     current.slice(next.length).forEach(node => node.remove());
 }
 
-// Update an existing chart's data in place without animation instead of destroying and redrawing it.
+// Update an existing chart in place instead of redrawing it. New figures glide from the old ones; a refresh that brings the
+// same figures moves nothing. A chart makes its entrance once per page visit, also when a page rebuilds its canvas.
+const chartsSeen = new Set();
 function renderChart(existing, canvas, config) {
     if (existing && existing.canvas === canvas && existing.config.type === config.type) {
+        const figures = () => JSON.stringify([existing.data.labels, existing.data.datasets.map(set => set.data)]);
+        const before = figures(), sets = existing.data.datasets, next = config.data.datasets;
         existing.data.labels = config.data.labels;
-        existing.data.datasets = config.data.datasets;
+        next.forEach((set, index) => {  // the same series object keeps its drawn points, so they can move
+            if (!sets[index]) { sets.push(set); return; }
+            Object.keys(sets[index]).forEach(key => { if (!(key in set)) delete sets[index][key]; });
+            Object.assign(sets[index], set);
+        });
+        sets.length = next.length;
         if (config.options) {
             existing.options = config.options;
         }
-        existing.update("none");
+        existing.update(figures() === before ? "none" : "change");
         return existing;
     }
     if (existing) {
         existing.destroy();
     }
-    return new Chart(canvas, config);
+    const seen = Boolean(canvas?.id) && chartsSeen.has(canvas.id);
+    if (canvas?.id) chartsSeen.add(canvas.id);
+    return new Chart(canvas, seen ? {...config, options: {...config.options, alfredSeen: true}} : config);
 }
 
 function upsertPageAlert(rootId, message, tone = "danger") {

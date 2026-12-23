@@ -190,7 +190,7 @@ class TravelPlannerBrowserTests(StaticLiveServerTestCase):
         self.assertEqual(self.browser.execute_script('return Chart.defaults.animation.duration'),0)
         self.browser.execute_cdp_cmd('Emulation.setEmulatedMedia',{'features':[{'name':'prefers-reduced-motion','value':'no-preference'}]})
         self.browser.execute_script('styleCharts(false)')
-        self.assertEqual(self.browser.execute_script('return Chart.defaults.animation.duration'),650)
+        self.assertEqual(self.browser.execute_script('return Chart.defaults.animation.duration'),600)  # --t-chart
         self.browser.execute_cdp_cmd('Emulation.setEmulatedMedia',{'features':[{'name':'prefers-reduced-motion','value':'reduce'}]})
 
     def test_motorcycle_restriction_review_status_retry_conflict_withdrawal_and_expiry(self):

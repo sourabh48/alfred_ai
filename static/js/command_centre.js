@@ -3,34 +3,23 @@
 (() => {
     const $ = id => document.getElementById(id);
     const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const visible = fn => () => { if (!document.hidden) fn(); };
 
     // The offline voice reads the briefing; the button shows only when Piper is installed on this PC.
+    // Home asks for the words when the button is pressed, so opening Home never waits for them; the Briefing page has them.
     const read = $("homeBriefingRead"), source = $("homeBriefingText");
-    if (read && source && window.AlfredVoice) {
-        const text = JSON.parse(source.textContent);
-        AlfredVoice.status().then(state => { read.hidden = !state.speak || !text; }).catch(() => {});
+    if (read && window.AlfredVoice) {
+        const text = source && JSON.parse(source.textContent);
+        AlfredVoice.status().then(state => { read.hidden = !state.speak || text === ""; }).catch(() => {});
         let reading = false;
         read.addEventListener("click", async () => {
             if (reading) { AlfredVoice.stopSpeaking(); return; }
             reading = true; read.textContent = "Stop reading";
             $("homeBriefingStatus").textContent = "";
-            try { await AlfredVoice.speak(text); } catch (error) { $("homeBriefingStatus").textContent = error.message; }
+            try { await AlfredVoice.speak(text ?? (await Alfred.fetchJSON("/api/ai/briefing/")).text); } catch (error) { $("homeBriefingStatus").textContent = error.message; }
             reading = false; read.textContent = "Read my briefing";
         });
     }
-
-    // Counts and percentages rise to their value once; the real number is in the page from the start.
-    document.querySelectorAll("[data-count]").forEach(element => {
-        const target = Number(element.dataset.count);
-        if (!Number.isFinite(target) || target <= 0 || calm()) return;
-        const start = performance.now(), duration = 600;
-        const step = now => {
-            const t = Math.min((now - start) / duration, 1);
-            element.textContent = String(Math.round(target * (1 - (1 - t) ** 3)));
-            if (t < 1) requestAnimationFrame(step);
-        };
-        requestAnimationFrame(step);
-    });
 
     // Ask box: the question opens in Ask ALFRED filled in (APP2-012's #ask=), never sent from here.
     const ask = $("homeAsk");
@@ -45,36 +34,92 @@
         $("homeAskInput").value = button.textContent.trim(); $("homeAskInput").focus();
     }));
 
-    // Money panel: the server's figures as a chart and small trend lines; nothing is worked out here.
-    const json = id => JSON.parse($(id)?.textContent || "null");
-    document.querySelectorAll("[data-home-trend]").forEach(place => {
-        const trend = json("homeTrendData")[Number(place.dataset.homeTrend)];
-        place.innerHTML = Alfred.trendRow(trend, trend.name);
-    });
-    const money = json("homeMoneyData");
-    if (money && $("homeMoneyChart")) document.addEventListener("DOMContentLoaded", () => {  // after workspace.js has set the chart look
-        Alfred.renderChart(null, $("homeMoneyChart"), {type: "line", data: {labels: money.labels, datasets: [
+    let layout = {order: [], hidden: []};  // set by Customise below
+
+    // Home's blocks (owner 2026-12-23): each has its own version. When something changes, only the blocks that differ come
+    // back, and only the nodes inside them that differ are replaced, so focus, scroll, open sections, ticked steps and typed
+    // text stay. A block that cannot be read says so and leaves the others alone.
+    const KEEP = ["open", "data-term-checked"], OURS = ".alfred-btn-icon, .term-tip, .chart-table";  // added in the page, not by the server
+    const ease = (element, frames, duration) => { if (!calm()) element.animate(frames, {duration, easing: "ease-out"}); };
+    function morph(have, want) {
+        for (const {name, value} of want.attributes) if (!KEEP.includes(name) && have.getAttribute(name) !== value) have.setAttribute(name, value);
+        for (const {name} of [...have.attributes]) if (!KEEP.includes(name) && !want.hasAttribute(name)) have.removeAttribute(name);
+        if (!have.hasAttribute("data-keep")) morphChildren(have, want);
+    }
+    function morphChildren(have, want) {
+        const real = node => !(node.nodeType === 1 && node.matches(OURS)) && node.nodeType !== 8 && !(node.nodeType === 3 && !node.data.trim());
+        const wanted = [...want.childNodes].filter(real), keys = new Set(wanted.map(node => node.dataset?.key).filter(Boolean)), listed = have.childElementCount > 0;
+        const old = [...have.childNodes].filter(real).filter(node => !node.dataset?.key || keys.has(node.dataset.key) || node.remove());
+        const next = node => { do node = node?.nextSibling; while (node && !old.includes(node)); return node ?? null; };
+        const used = new Set();
+        let place = old[0] ?? null;
+        for (const node of wanted) {
+            const match = old.find(item => !used.has(item) && (node.dataset?.key ? item.dataset?.key === node.dataset.key : !item.dataset?.key && item.nodeName === node.nodeName));
+            if (!match) {
+                have.insertBefore(node, place);
+                if (listed && node.dataset?.key) ease(node, [{opacity: 0, transform: "translateY(-6px)"}, {opacity: 1, transform: "none"}], 260);
+                continue;
+            }
+            used.add(match);
+            if (match === place) place = next(place); else have.insertBefore(match, place);
+            if (match.nodeType === 1) morph(match, node);
+            else if (match.data.trim() !== node.data.trim()) {
+                match.data = node.data;
+                if (have.matches("strong, dd, [data-inr], .cc-stat-value")) ease(have, [{opacity: .35}, {opacity: 1}], 400);  // the figure itself is exact at once
+            }
+        }
+        old.filter(node => !used.has(node)).forEach(node => node.remove());
+    }
+    // The server sends plain numbers; the page writes them as rupees and draws the small trend lines, before comparing.
+    const dress = root => {
+        root.querySelectorAll("[data-inr]").forEach(node => { node.textContent = Alfred.formatCurrency(node.dataset.inr); });
+        const trends = JSON.parse(root.querySelector("#homeTrendData")?.textContent || "null");
+        root.querySelectorAll("[data-home-trend]").forEach(place => { const trend = trends[Number(place.dataset.homeTrend)]; place.innerHTML = Alfred.trendRow(trend, trend.name); });
+        return root;
+    };
+    let moneyChart = null;
+    const drawMoney = () => {
+        const money = JSON.parse($("homeMoneyData")?.textContent || "null"), canvas = $("homeMoneyChart");
+        if (!money || !canvas) { moneyChart?.destroy(); moneyChart = null; return; }
+        moneyChart = Alfred.renderChart(moneyChart, canvas, {type: "line", data: {labels: money.labels, datasets: [
             {label: "Income", data: money.income, fill: true}, {label: "Money out", data: money.outflow, fill: true}]},
             options: {responsive: true, maintainAspectRatio: false}});
-    });
-
-    // What ALFRED noticed: one note at a time, chosen with the dots; without this script every note is listed.
-    const notes = [...document.querySelectorAll("#homeNoticedList > li")], pager = $("homeNoticedPager");
-    if (pager && notes.length > 1) {
-        const pick = chosen => {
-            notes.forEach((note, index) => { note.hidden = index !== chosen; });
-            [...pager.children].forEach((dot, index) => dot.setAttribute("aria-pressed", String(index === chosen)));
-            $("homeNoticedCount").textContent = `${chosen + 1} of ${notes.length}`;
-        };
-        pager.append(...notes.map((note, index) => {
-            const dot = document.createElement("button");
-            dot.type = "button"; dot.className = "home-dot"; dot.dataset.noIcon = "";
-            dot.setAttribute("aria-label", `Note ${index + 1}: ${note.querySelector("strong").textContent}`);
-            dot.addEventListener("click", () => pick(index));
-            return dot;
-        }));
-        $("homeNoticedList").setAttribute("aria-live", "polite");
-        pager.hidden = false; pick(0);
+    };
+    const waiting = () => document.dispatchEvent(new CustomEvent("alfred:reviews", {detail: {waiting: document.querySelectorAll('#homeToday [data-group="ok"]').length}}));
+    const blocks = Object.fromEntries([...document.querySelectorAll("[data-block]")].map(node => [node.dataset.block, node]));
+    const show = (name, block) => {
+        const node = blocks[name], note = node.parentElement.querySelector(".home-block-error"), section = node.closest("[data-empty], .home-setup");
+        note.hidden = !block.error;
+        note.textContent = block.error ? block.error + (node.childElementCount ? " The last reading is shown." : "") : "";
+        if (block.error) return;
+        const fresh = document.createElement("template"), focus = document.activeElement;
+        fresh.innerHTML = block.html;
+        morphChildren(node, dress(fresh.content));
+        node.dataset.version = block.version;
+        if (focus !== document.activeElement && focus?.isConnected) focus.focus({preventScroll: true});
+        if (section) { section.toggleAttribute("data-empty", !block.html); section.hidden = !block.html || layout.hidden.includes(section.id); }
+        if (name === "money") drawMoney();
+        if (name === "today") waiting();
+    };
+    let checkedAt = Date.now();
+    const refresh = async () => {
+        checkedAt = Date.now();
+        const versions = new URLSearchParams(Object.entries(blocks).map(([name, node]) => [name, node.dataset.version || "none"]));
+        const data = await Alfred.fetchJSON(`/api/home/blocks/?${versions}`);
+        // A block that recovered with the same content is not sent again, so its old message goes here.
+        Object.entries(blocks).forEach(([name, node]) => { if (data.blocks[name]) show(name, data.blocks[name]); else node.parentElement.querySelector(".home-block-error").hidden = true; });
+    };
+    if (blocks.today) {
+        dress(document.querySelector("main"));
+        document.addEventListener("DOMContentLoaded", () => {  // after workspace.js has set the chart look
+            drawMoney(); waiting();
+            Alfred.enableLiveRefresh("home-blocks", refresh, {intervalMs: 3000, rootId: "homeStatus"});
+        });
+        document.addEventListener("alfred:reviewed", () => refresh().catch(() => {}));
+        // A new day, a background job or a new review changes Home without a saved record, so it also looks every five minutes.
+        const look = visible(() => { if (Date.now() - checkedAt > 290000) refresh().catch(() => {}); });
+        setInterval(look, 60000);
+        document.addEventListener("visibilitychange", look);
     }
 
     // Hero weather (owner 2026-12-22): today's high, low, humidity and condition, and a banner sky that follows them. Night
@@ -116,8 +161,8 @@
     // Mail: unread mail sorted on this PC by plain rules (ASSIST2-019); subjects stay on the page, nothing is stored.
     const mailPost = body => Alfred.fetchJSON("/api/settings/mailbox/", {method: "POST", body: JSON.stringify(body)});
     const BUCKETS = [["needs_reply", "Need a reply"], ["bills", "Bills"], ["newsletters", "Newsletters"], ["other", "Other"]];
-    let unread = 0;
-    document.querySelectorAll("[data-mail-provider]").forEach(box => {
+    const unread = {};
+    const readMail = () => document.querySelectorAll("[data-mail-provider]").forEach(box => {
         const provider = box.dataset.mailProvider, label = box.dataset.mailLabel;
         mailPost({action: "inbox", provider}).then(({inbox}) => {
             const name = Object.assign(document.createElement("p"), {className: "cc-mail-name", textContent: `${label} · ${inbox.summary.unread} unread of the latest ${inbox.summary.total}`});
@@ -136,45 +181,49 @@
             const pill = document.createElement("p"); pill.className = "cc-pill-note";
             pill.textContent = "Sorted on this PC by your rules; nothing from your mail goes to any AI model.";
             box.replaceChildren(name, buckets, ...(list.children.length ? [list] : []), pill);
-            unread += inbox.summary.unread;
-            const badge = $("homeMailUnread"); badge.textContent = `${unread} unread`; badge.hidden = false;
+            unread[provider] = inbox.summary.unread;
+            const badge = $("homeMailUnread"); badge.textContent = `${Object.values(unread).reduce((sum, count) => sum + count, 0)} unread`; badge.hidden = false;
         }).catch(error => {
             box.replaceChildren(Object.assign(document.createElement("p"), {className: "cc-empty", textContent: error.message}));
         }).finally(() => box.setAttribute("aria-busy", "false"));
     });
+    readMail(); setInterval(visible(readMail), 600000);
 
-    // Today's Outlook events join the timeline, at their own times (read-only Calendars.Read).
-    const calendar = document.querySelector("#homeCalendarStatus[data-outlook]");
+    // Today's Outlook events under the list, at their own times (read-only Calendars.Read).
+    const calendar = $("homeCalendarStatus");
     if (calendar) {
         mailPost({action: "calendar"}).then(({calendar: events}) => {
             const today = new Date(), key = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
             const todays = events.filter(e => e.start.startsWith(key));
-            const timeline = $("homeTimeline");
-            todays.reverse().forEach(e => {
-                const slot = document.createElement("li"); slot.className = "cc-slot cc-slot-event";
-                const when = Object.assign(document.createElement("span"), {className: "cc-slot-when", textContent: e.all_day ? "All day" : e.start.slice(11, 16)});
-                const body = Object.assign(document.createElement("span"), {className: "cc-slot-body"});
-                const kind = Object.assign(document.createElement("span"), {className: "cc-slot-kind", textContent: "Outlook"});
-                const title = Object.assign(document.createElement("strong"), {textContent: e.subject || "(no title)"});
-                body.append(kind, title);
-                if (e.location) body.append(Object.assign(document.createElement("small"), {textContent: e.location}));
-                slot.append(when, body); timeline.prepend(slot);
-            });
-            if (todays.length) $("homeTimelineEmpty")?.remove();
-            calendar.textContent = todays.length ? `${todays.length} Outlook event${todays.length > 1 ? "s" : ""} today.` : "No Outlook events today.";
+            $("homeCalendarEvents").replaceChildren(...todays.map(e => {
+                const row = document.createElement("li"), title = document.createElement("strong"), when = document.createElement("span");
+                when.textContent = e.all_day ? "All day" : e.start.slice(11, 16); title.textContent = e.subject || "(no title)";
+                row.append(when, title);
+                if (e.location) row.append(Object.assign(document.createElement("small"), {textContent: e.location}));
+                return row;
+            }));
+            calendar.textContent = todays.length ? `${todays.length} event${todays.length > 1 ? "s" : ""} today.` : "No events today.";
         }).catch(error => { calendar.textContent = error.message; });
     }
-    // Customise (owner brief 2026-12-17): which cards show and in what order, saved on this PC only. The page's own order
-    // is the default; a card added later appears in its default place until moved.
-    const grid = document.querySelector(".cc-grid"), dialog = $("homeLayoutDialog"), list = $("homeLayoutList");
+
+    // Customise (owner brief 2026-12-17): which blocks show and in what order, saved on this PC only. The page's own order
+    // is the default. A layout saved for the older, smaller cards is carried over: a block takes the place of the first of its
+    // cards, and is hidden only if every card it replaced was hidden.
+    const grid = $("homeBlocks"), dialog = $("homeLayoutDialog"), list = $("homeLayoutList");
+    const CAME_FROM = {homeToday: ["homeFocus", "homeAttention", "homeReminders", "homeComingUp", "homeBriefing"], homeMoney: ["homeNoticed", "homeMoneyLink"]};
     if (grid && dialog && list) {
-        const KEY = "alfred.cc.layout";
+        const KEY = "alfred.home.layout", OLD = "alfred.cc.layout";
         const cards = [...grid.children].filter(card => card.id);
         const defaults = cards.map(card => card.id);
         const label = card => card.dataset.layoutLabel || card.querySelector("h2")?.textContent.trim().replace(/:.*$/, "") || card.id;
-        let layout = {order: defaults, hidden: []};
+        layout = {order: defaults, hidden: []};
         try {
-            const saved = JSON.parse(localStorage.getItem(KEY) || "null");
+            let saved = JSON.parse(localStorage.getItem(KEY) || "null");
+            const old = saved ? null : JSON.parse(localStorage.getItem(OLD) || "null");
+            if (Array.isArray(old?.order) && Array.isArray(old?.hidden)) {
+                const now = id => Object.keys(CAME_FROM).find(name => CAME_FROM[name].includes(id)) || id;
+                saved = {order: [...new Set(old.order.map(now))], hidden: old.hidden.map(now).filter((id, _, all) => !CAME_FROM[id] || id === "homeToday" && all.filter(other => other === id).length === CAME_FROM[id].length)};
+            }
             if (saved && Array.isArray(saved.order) && Array.isArray(saved.hidden)) {
                 const known = saved.order.filter(id => defaults.includes(id));
                 defaults.forEach((id, index) => { if (!known.includes(id)) known.splice(Math.min(index, known.length), 0, id); });
@@ -183,12 +232,12 @@
         } catch (_) { /* The default layout stays. */ }
         const apply = () => {
             layout.order.forEach(id => grid.appendChild($(id)));
-            cards.forEach(card => { card.hidden = layout.hidden.includes(card.id); });
+            cards.forEach(card => { card.hidden = layout.hidden.includes(card.id) || card.hasAttribute("data-empty"); });
         };
         const save = () => { try { localStorage.setItem(KEY, JSON.stringify(layout)); } catch (_) { /* Applies until the page closes. */ } };
         const announce = text => { $("homeLayoutStatus").textContent = text; };
         const render = focusId => {
-            list.replaceChildren(...layout.order.map((id, index) => {
+            list.replaceChildren(...layout.order.filter(id => !$(id).hasAttribute("data-empty")).map((id, index) => {
                 const card = $(id), name = label(card), item = document.createElement("li");
                 item.className = "cc-layout-item";
                 const box = document.createElement("input");
@@ -226,103 +275,45 @@
         $("homeCustomise")?.addEventListener("click", () => { render(); dialog.showModal(); });
         $("homeLayoutReset")?.addEventListener("click", () => {
             layout = {order: defaults, hidden: []}; apply();
-            try { localStorage.removeItem(KEY); } catch (_) { /* Nothing saved. */ }
+            try { localStorage.removeItem(KEY); localStorage.removeItem(OLD); } catch (_) { /* Nothing saved. */ }
             render(); announce("Default layout restored.");
         });
     }
-    // Pack the cards: each takes only the rows its own height needs, in the same reading order as before.
-    if (grid && window.ResizeObserver) {
-        const pack = card => { card.style.gridRowEnd = `span ${Math.ceil(card.offsetHeight) + 16}`; };
-        const watcher = new ResizeObserver(entries => entries.forEach(entry => { if (!entry.target.hidden) pack(entry.target); }));
-        grid.classList.add("is-packed");
-        [...grid.children].forEach(card => { pack(card); watcher.observe(card, {box: "border-box"}); });
-    }
-
-    // HUD (owner briefs 2026-12-18 and 2026-12-22). PC meters every 5 s; activity, AI speed and job health every minute;
-    // recent conversations once. Only while Home is visible, one request at a time. What cannot be read says Unknown.
-    const meters = $("hudMeters");
-    if (meters) {
-        const UNKNOWN = "Unknown";
-        const put = (key, text, percent = null, level = null) => {
-            const row = meters.querySelector(`[data-meter="${key}"]`), bar = row.querySelector(".hud-bar i");
-            row.querySelector(".hud-meter-value").textContent = text ?? UNKNOWN;
-            if (bar) { bar.parentElement.hidden = percent == null; bar.style.transform = `scaleX(${Math.min(percent ?? 0, 100) / 100})`; }
-            row.dataset.level = level ?? (percent == null ? "" : percent >= 90 ? "high" : percent >= 75 ? "mid" : "low");
-        };
-        const showPC = pc => {
-            put("cpu", pc.cpu == null ? null : `${pc.cpu}%`, pc.cpu);
-            put("memory", pc.memory == null ? null : `${pc.memory}% of ${pc.memory_total_gb} GB`, pc.memory);
-            put("gpu", pc.gpu == null ? null : `${pc.gpu}%`, pc.gpu);
-            put("vram", pc.vram_used_gb == null ? null : pc.vram_total_gb ? `${pc.vram_used_gb} of ${pc.vram_total_gb} GB` : `${pc.vram_used_gb} GB used`,
-                pc.vram_used_gb != null && pc.vram_total_gb ? 100 * pc.vram_used_gb / pc.vram_total_gb : null);
-            put("disk", pc.disk == null ? null : `${pc.disk}% used, ${pc.disk_free_gb} GB free`, pc.disk);
-            put("engine", pc.engine ? "Online" : "Not answering", null, pc.engine ? "low" : "high");
-            put("model", !pc.engine ? null : pc.loaded.length ? `${pc.loaded.join(", ")}${pc.gpu_gb ? ` (${pc.gpu_gb} GB)` : ""}` : "None right now");
-            $("hudDiagnose").hidden = pc.engine;
-            const line = pc.engine ? `Main model: ${pc.model}, ${pc.loaded.includes(pc.model) ? "in memory" : "not in memory now; it loads when you ask"}`
-                : `Main model: ${pc.model}, unavailable while the engine is down`;
-            if ($("homeEngine").textContent !== line) $("homeEngine").textContent = line;
-            document.dispatchEvent(new CustomEvent("alfred:engine", {detail: {online: pc.engine}}));
-        };
-        const showAI = ai => {
-            put("first", ai.first_answer_s == null ? "Not measured yet" : `${ai.first_answer_s} s`);
-            put("speed", ai.words_speed == null ? "Not measured yet" : `${ai.words_speed} tokens a second`);
-            put("jobs", ai.jobs_never === ai.jobs ? "None has run yet" : `${ai.jobs_ok} of ${ai.jobs}${ai.jobs_missed ? `, ${ai.jobs_missed} missed` : ""}${ai.jobs_failed ? `, ${ai.jobs_failed} failed` : ""}`, null, ai.jobs_missed || ai.jobs_failed ? "mid" : "");
-        };
-        const chats = $("homeChats");
-        const showChats = rows => {
-            const say = text => Object.assign(document.createElement("li"), {className: "hud-empty", textContent: text});
-            chats.replaceChildren(...(!rows ? [say("Chat history is off or could not be read.")] : rows.length ? rows.map(row => {
-                const item = document.createElement("li"), link = document.createElement("a"), time = document.createElement("time");
-                link.href = `/ai/insights/#chat=${encodeURIComponent(row.id)}`; link.textContent = row.title;
-                time.dateTime = row.at; time.textContent = when(row.at);
-                item.append(link, time);
-                return item;
-            }) : [say("No saved conversations yet.")]));
-            chats.setAttribute("aria-busy", "false");
-        };
+    // The local AI engine's state and the newest conversations. The full meters are on the Automations page.
+    const chats = $("homeChats");
+    if (chats) {
         const when = iso => {
             const at = new Date(iso), today = new Date().toDateString() === at.toDateString();
             return today ? at.toLocaleTimeString([], {hour: "2-digit", minute: "2-digit", hourCycle: "h23"}) : at.toLocaleDateString([], {day: "numeric", month: "short"});
         };
-        const log = $("hudActivityList");
-        const showActivity = rows => {
-            log.replaceChildren(...(rows.length ? rows.map(row => {
-                const item = document.createElement("li"), link = document.createElement("a"), time = document.createElement("time");
-                item.dataset.kind = row.kind; time.dateTime = row.at; time.textContent = when(row.at);
-                link.href = row.url; link.textContent = row.text;
-                item.append(time, link);
-                return item;
-            }) : [Object.assign(document.createElement("li"), {className: "hud-empty", textContent: "Nothing has happened yet."})]));
-            log.setAttribute("aria-busy", "false");
+        const say = (id, text) => Alfred.setTextIfChanged(id, text);
+        const showChats = rows => {
+            const empty = text => `<li class="hud-empty">${text}</li>`, e = Alfred.escapeHtml;
+            Alfred.setHTML(chats, !rows ? empty("Chat history is off or could not be read.") : rows.map(row =>
+                `<li><a href="/ai/insights/#chat=${encodeURIComponent(row.id)}">${e(row.title)}</a><time datetime="${e(row.at)}">${e(when(row.at))}</time></li>`).join("") || empty("No saved conversations yet."));
+            chats.setAttribute("aria-busy", "false");
         };
-        let activityAt = 0, chatsDone = false, busy = false;
+        let chatsAt = 0, busy = false;
         const poll = async () => {
             if (document.hidden || busy) return;
             busy = true;
-            const parts = new URLSearchParams();
-            if (Date.now() - activityAt > 60000) parts.set("activity", "1");
-            if (!chatsDone) parts.set("chats", "1");
+            const withChats = Date.now() - chatsAt > 60000;
             try {
-                const data = await Alfred.fetchJSON(`/api/home/hud/${parts.size ? `?${parts}` : ""}`);
-                showPC(data.pc);
-                $("hudMetersNote").textContent = "Read from this PC every few seconds while Home is open.";
-                if (data.activity) { activityAt = Date.now(); showActivity(data.activity); showAI(data.ai); }
-                if ("chats" in data) { chatsDone = true; showChats(data.chats); }
-            } catch (error) {  // old readings are not left standing as if they were current
-                meters.querySelectorAll("[data-meter]").forEach(row => put(row.dataset.meter, null));
-                $("hudMetersNote").textContent = "This PC's figures could not be read just now. ALFRED tries again every few seconds.";
-                $("homeEngine").textContent = "The local AI engine's state is unknown.";
-                if (log.getAttribute("aria-busy") === "true") {
-                    log.replaceChildren(Object.assign(document.createElement("li"), {className: "hud-empty", textContent: "Activity could not be read just now."}));
-                    showChats(null);
-                }
+                const {pc, chats: rows} = await Alfred.fetchJSON(`/api/home/hud/?pc=engine${withChats ? "&chats=1" : ""}`);
+                const memory = pc.loaded.includes(pc.model) ? "in memory" : "not in memory now; it loads when you ask";
+                say("homeEngine", pc.engine ? `Main model: ${pc.model}, ${memory}` : `Main model: ${pc.model}, unavailable while the engine is down`);
+                say("homeEngineLine", pc.engine ? "Local AI: online" : "Local AI: not answering");
+                $("homeEngineLine").classList.toggle("is-problem", !pc.engine);
+                $("hudDiagnose").hidden = pc.engine;
+                document.dispatchEvent(new CustomEvent("alfred:engine", {detail: {online: pc.engine}}));
+                if (withChats) { chatsAt = Date.now(); showChats(rows); }
+            } catch (error) {  // an old reading is not left standing as if it were current
+                say("homeEngine", "The local AI engine's state is unknown."); say("homeEngineLine", "Local AI: unknown");
+                if (chats.getAttribute("aria-busy") === "true") showChats(null);
             } finally { busy = false; }
         };
-        poll(); setInterval(poll, 5000);
-        document.addEventListener("visibilitychange", () => { if (!document.hidden) poll(); });
-        const clock = $("hudClock");
-        setInterval(() => { clock.textContent = new Date().toLocaleTimeString([], {hour: "2-digit", minute: "2-digit", hourCycle: "h23"}); }, 15000);
+        poll(); setInterval(poll, 15000);
+        document.addEventListener("visibilitychange", poll);
     }
 
     // Command bar: Speak fills the question in (never asks it); the Hey ALFRED switch is the same one as in Settings.

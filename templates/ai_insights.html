@@ -5,9 +5,10 @@
 <section class="surface-card mb-4 ask-panel" id="intelligencePanel" aria-labelledby="askTitle">
     <div class="ask-header">
         <div class="ask-title">
-            <span class="ask-avatar" aria-hidden="true"><i class="fa-solid fa-wand-magic-sparkles"></i></span>
+            <div class="alfred-core alfred-core-md" data-alfred-core data-status-id="askCoreState" data-state="idle"></div>
             <div><h1 id="askTitle" class="ask-heading">Ask ALFRED</h1>
                 <div class="workspace-status">
+                    <span id="askCoreState" class="workspace-badge" role="status">ALFRED is ready</span>
                     <span id="intelligenceLocalStatus" class="workspace-badge" role="status">Checking Ollama</span>
                     <span id="intelligenceCloudStatus" class="workspace-badge">Gemini disabled</span>
                     <a class="workspace-badge ask-health-link" href="/settings/diagnostics/">Assistant health</a>
@@ -323,7 +324,7 @@
 <script src="/static/js/ai_insights.js?v=2.1.2"></script>
 <script src="/static/js/answer_markdown.js?v=2"></script>
 <script src="/static/js/translate.js?v=1"></script>
-<script src="/static/js/intelligence.js?v=70"></script>
+<script src="/static/js/intelligence.js?v=71"></script>
 <script src="/static/js/chat_reminders.js?v=1"></script>
 <script src="/static/js/image_question.js?v=1"></script>
 <script src="/static/js/mcp_tools.js?v=1"></script>

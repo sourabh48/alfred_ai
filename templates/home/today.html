@@ -1,0 +1,4 @@
+{# One list, each item once (alfred_ai/services/home_today.py): needs your OK, overdue, due today, worth checking, coming up. #}
+{% if not now %}<p class="cc-empty" id="homeTodayClear"><i class="fa-regular fa-circle-check" aria-hidden="true"></i>Nothing needs you right now.</p>{% endif %}
+{% if rows %}<ol class="today-list" id="homeTodayList">{% for row in rows %}{% include "home/today_row.html" %}{% endfor %}</ol>{% endif %}
+{% if more %}<details class="today-more" id="homeTodayMore"><summary>Show {{ more|length }} more</summary><ol class="today-list">{% for row in more %}{% include "home/today_row.html" %}{% endfor %}</ol></details>{% endif %}

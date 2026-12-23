@@ -22,6 +22,11 @@ class HomePageTests(TestCase):
         self.assertEqual(response.status_code, 200)
         return response
 
+    @staticmethod
+    def today(page):
+        """Every row of "For you today", in order, also those behind "Show more"."""
+        return page.context["rows"] + page.context["more"]
+
     def test_new_account_sees_what_to_add_instead_of_zero_figures(self):
         CareerProfile.objects.create(user=self.user, role="Profile pending", experience_years=0, skills="")  # Career's placeholder
         response = self.home()
@@ -30,8 +35,8 @@ class HomePageTests(TestCase):
         self.assertContains(response, "Not added yet", count=3)
         self.assertIsNone(response.context["net_worth"])
         self.assertContains(response, "Not known yet")
-        self.assertContains(response, "Get started: 0 of 6 done")
-        self.assertEqual([item["action"] for item in response.context["attention"]], ["Add key", "Sign-in settings"])  # this account manages ALFRED
+        self.assertContains(response, "0 of 6 done.")
+        self.assertEqual({row["action"] for row in self.today(response)}, {"Add key", "Sign-in settings"})  # this account manages ALFRED
 
     def test_missing_keys_are_asked_for_only_while_missing_and_maps_from_everyone(self):
         keys = {"TRAVEL_GOOGLE_MAPS_API_KEY": "synthetic-google", "ALFRED_GOOGLE_CLIENT_ID": "synthetic-id", "ALFRED_GOOGLE_CLIENT_SECRET": "synthetic-secret"}
@@ -39,7 +44,7 @@ class HomePageTests(TestCase):
         self.user.email_identities.create(provider="google", subject="g-home-1", email="home1@example.org")
         with patch.dict(os.environ, keys):
             calm = self.home()
-            self.assertEqual(calm.context["attention"], [])
+            self.assertEqual(self.today(calm), [])
             self.assertContains(calm, "Nothing needs you right now.")  # UI2-003: the section stays first, saying so
         other = get_user_model().objects.create_user("synthetic-home-2", password="synthetic-pass-123")
         other.email_identities.create(provider="google", subject="g-home-2", email="home2@example.org")
@@ -66,15 +71,13 @@ class HomePageTests(TestCase):
         response = self.home()
         amounts = [tile["amount"] for tile in response.context["glance"]]
         self.assertEqual(amounts, [150000.0, 30000.0, 12000.5, 87999.5])  # 100,000 - 0 EMI - 12,000.50
-        attention = response.context["attention"]
-        self.assertEqual([(item["tone"], item["spent"], item["limit"]) for item in attention if "spent" in item],
+        self.assertEqual([(row["tone"], row["spent"], row["limit"]) for row in self.today(response) if row.get("spent") is not None],
                          [("danger", 12000.5, 10000)])
         self.assertContains(response, "over this month&#x27;s budget")
         # The spoken briefing reads the same figures and notices the page shows.
-        briefing = response.context["briefing"]
+        briefing = self.client.get("/api/ai/briefing/").json()["text"]
         self.assertIn("Money in your bank accounts: ₹1,50,000.00.", briefing)
         self.assertIn("You have spent ₹12,000.50 of ₹10,000.00: over this month's budget.", briefing)
-        self.assertContains(response, 'id="homeBriefingText"')
         self.assertEqual([list(model.objects.values()) for model in (BankAccount, Expense, Budget)], before)
 
     def test_briefing_names_the_next_trip_and_skips_past_or_cancelled_ones(self):
@@ -84,7 +87,7 @@ class HomePageTests(TestCase):
         TravelPlan.objects.create(user=self.user, title="Synthetic Old Ride", start_date=today - timedelta(days=3), status="planned")
         TravelPlan.objects.create(user=self.user, title="Synthetic Dropped Trip", start_date=today + timedelta(days=2), status="cancelled")
         TravelPlan.objects.create(user=self.user, title="Synthetic Hills", start_date=today + timedelta(days=9), status="planned")
-        briefing = self.home().context["briefing"]
+        briefing = self.client.get("/api/ai/briefing/").json()["text"]
         self.assertIn(f"Your next trip, Synthetic Hills, starts on {today + timedelta(days=9):%A %d %B}.", briefing)
         self.assertNotIn("Old Ride", briefing); self.assertNotIn("Dropped", briefing)
         self.assertNotIn("₹", briefing)  # nothing added yet: no figure is read out as zero
@@ -92,7 +95,7 @@ class HomePageTests(TestCase):
     def test_budget_in_another_currency_is_not_compared_in_rupees(self):
         today = timezone.localdate()
         Budget.objects.create(user=self.user, month=today.strftime("%b %Y"), base_budget="1.00", inflation_adjusted="1.00", currency="USD")
-        self.assertEqual([item for item in self.home().context["attention"] if "spent" in item], [])
+        self.assertEqual([row for row in self.today(self.home()) if row.get("spent") is not None], [])
 
     def test_command_centre_reads_in_importance_order_and_the_score_moved_to_money_overview(self):
         from datetime import timedelta
@@ -108,24 +111,20 @@ class HomePageTests(TestCase):
         BikeDocument.objects.create(user=self.user, bike_name="Synthetic Bike", document_type="puc", expiry_date=today + timedelta(days=10))
         page = self.home()
         html = page.content.decode()
-        order = ["homeGreeting", "homeGlanceTitle", "homeFocusTitle", "homeAttentionTitle", "homeRemindersTitle",
-                 "homeComingUpTitle", "homeBriefingTitle", "homeMailTitle", "homeGoalsTitle", "homeAutomationsTitle"]
+        order = ["homeGreeting", "homeGlanceTitle", "homeTodayTitle", "homeAssistantTitle", "homeMoneyTitle", "homeMailTitle", "homeGoalsTitle", "homeStatus"]
         positions = [html.index(f'id="{name}"') for name in order]
         self.assertEqual(positions, sorted(positions))
         self.assertNotIn('id="healthScoreRing"', html)  # detail, one click away
         self.assertIn('href="/dashboard/"', html)
         self.assertContains(self.client.get("/dashboard/"), 'id="healthScoreRing"')
-        self.assertEqual(len(page.context["coming_up"]), 1)
-        self.assertIn("EMI ₹10,000.00 to", page.context["coming_up"][0]["title"])
-        self.assertEqual(page.context["coming_up"][0]["kind"], "EMI")
+        loan, papers = [next(row for row in self.today(page) if row["key"].startswith(kind)) for kind in ("loan:", "doc:")]
+        self.assertIn("EMI ₹10,000.00 to", loan["title"])
+        self.assertIn(loan["group"], ("today", "soon"))
         goal = page.context["goals"][0]
         self.assertEqual((goal["percent"], goal["saved"], goal["target"]), (25, "₹12,500.00", "₹50,000.00"))
         self.assertContains(page, "25.0% saved")
-        reminder = page.context["reminders"][0]
-        self.assertEqual(reminder["title"], f"Synthetic Bike PUC expires {today + timedelta(days=10):%d %b %Y}")
-        self.assertEqual((reminder["kind"], reminder["day"]), ("Vehicle papers", today + timedelta(days=10)))
         due = today + timedelta(days=10)
-        self.assertContains(page, f'<span class="cc-slot-when">{due.day} {due:%b}</span>')  # the real due day, never a guessed time
+        self.assertEqual((papers["title"], papers["why"], papers["group"]), (f"Synthetic Bike PUC expires {due:%d %b %Y}", f"In 10 days, {due.day} {due:%b}", "soon"))
 
     def test_net_worth_shows_only_when_assets_and_debts_are_known(self):
         self.user.monthly_income, self.user.monthly_income_basis = 50000, "monthly"
@@ -136,22 +135,65 @@ class HomePageTests(TestCase):
         self.assertEqual(response.context["net_worth"], 75000.0)
         self.assertContains(response, 'data-inr="75000.0"')
 
-    def test_focus_lists_open_reviews_and_counts_what_was_handled_today(self):
+    def test_a_waiting_review_shows_once_and_what_was_handled_today_is_counted(self):
         from apps.ml_engine.services import task_bots
-        page = self.home()
-        self.assertEqual((page.context["focus"], page.context["focus_total"], page.context["focus_percent"]), ([], 0, None))
-        self.assertContains(page, "Nothing to review.")
-        self.assertContains(page, "None prepared today yet")
+        self.assertContains(self.client.get("/automations/"), "none prepared today yet")
         items = [task_bots._item("dup:1", "Synthetic duplicate", "Two entries look the same.", "/expenses/")]
         with patch.dict(task_bots.BOTS, {"duplicates": ("Possible duplicates", 1, lambda user, today: items, "test")}):
             first = task_bots.run(self.user, "duplicates")
+            task_bots.run(self.user, "daily_review")  # it only repeats the first item of the others
+            self.assertEqual([row["title"] for row in self.today(self.home()) if row.get("review")], ["Possible duplicates: Synthetic duplicate"])
             task_bots.dismiss(self.user, first["proposal_id"])
             items.append(task_bots._item("dup:2", "Synthetic second", "Another pair.", "/expenses/"))
             task_bots.run(self.user, "duplicates")
+            self.assertEqual(self.client.get("/automations/").context["automations"]["today"], {"handled": 1, "total": 3})
+
+    def test_each_item_is_listed_once_with_its_reason_and_what_needs_an_ok_comes_first(self):
+        from datetime import timedelta
+        from apps.loans.models import Loan
+        from apps.ml_engine.services import task_bots
+        from apps.mobility.models import BikeDocument
+        today = timezone.localdate()
+        Loan.objects.create(user=self.user, loan_type="personal", lender="Synthetic Lender", principal="120000.00", interest_rate=10, emi="10000.00",
+                            tenure_months=12, start_date=today, currency="INR")  # its day of the month is today
+        papers = BikeDocument.objects.create(user=self.user, bike_name="Synthetic Bike", document_type="puc", expiry_date=today - timedelta(days=2))
+        BikeDocument.objects.create(user=self.user, bike_name="Synthetic Bike", document_type="insurance", expiry_date=today + timedelta(days=5))
+        step = task_bots._item("spend:7", "Synthetic Shop", "₹10 with no category.", "/expenses/", {"type": "categorise", "expense_id": 7, "category": "food", "label": "Food"})
+        with patch.dict(task_bots.BOTS, {"categories": ("Uncategorised spends", 1, lambda user, today: [step], "test")}):
+            for bot in ("bills_due", "paperwork", "categories", "daily_review"):
+                self.assertIsNotNone(task_bots.run(self.user, bot))
             page = self.home()
-        self.assertEqual([item["title"] for item in page.context["focus"]], ["Possible duplicates: Synthetic duplicate"])
-        self.assertEqual((page.context["focus_handled"], page.context["focus_total"], page.context["focus_percent"]), (1, 2, 50))
-        self.assertContains(page, "1 of 2 prepared today")
+        rows = [row for row in self.today(page) if not row["key"].startswith("setup:")]
+        self.assertEqual([(row["group"], row["why"]) for row in rows], [("ok", "Needs your OK"), ("overdue", f"Overdue since {papers.expiry_date.day} {papers.expiry_date:%b}"),
+                         ("today", "Due today"), ("soon", f"In 5 days, {today + timedelta(days=5):%-d %b}" if os.name != "nt" else f"In 5 days, {today + timedelta(days=5):%#d %b}")])
+        for once in ("Synthetic Bike PUC", "EMI ₹10,000.00", "Synthetic Shop"):  # the reviews, the notices and the papers count repeat none of them
+            self.assertEqual(page.content.decode().count(f">{once}"), 1, once)
+        self.assertContains(page, "File under Food")
+        self.assertNotContains(page, "Vehicle documents expired")
+
+    def test_one_block_that_fails_says_so_and_the_others_still_show(self):
+        with patch("alfred_ai.views._home_goals", side_effect=RuntimeError("synthetic")), self.assertLogs("alfred.health", "ERROR"):
+            page = self.home()
+        self.assertContains(page, "Goals could not be read just now. Your records are unchanged.")
+        self.assertContains(page, 'id="homeMoneyFreshness"')
+        with patch("apps.ml_engine.services.task_bots.paperwork", side_effect=RuntimeError("synthetic")), self.assertLogs("alfred_ai.services.home_today", "ERROR"):
+            self.assertIn("Vehicle papers and service could not be read just now", [row["title"] for row in self.today(self.home())])
+
+    def test_only_blocks_that_changed_come_back_and_only_the_signed_in_persons(self):
+        from apps.budgets.models import SavingsGoal
+        found = self.client.get("/api/home/blocks/?glance=x&today=x&money=x&goals=x&status=x&setup=x").json()["blocks"]
+        self.assertEqual(set(found), {"glance", "today", "money", "goals", "status", "setup"})
+        versions = {name: block["version"] for name, block in found.items()}
+        self.assertEqual(self.client.get("/api/home/blocks/", versions).json(), {"blocks": {}})
+        SavingsGoal.objects.create(user=self.user, name="Synthetic Fund", target_amount="50000.00", saved_amount="500.00", currency="INR")
+        changed = self.client.get("/api/home/blocks/", versions).json()["blocks"]
+        self.assertEqual(set(changed), {"goals", "setup"})  # and "Budgets and goals" is done in Get started
+        self.assertIn("Synthetic Fund", changed["goals"]["html"])
+        self.assertEqual(self.client.get("/api/home/blocks/?nothing=x").json(), {"blocks": {}})
+        self.client.force_login(get_user_model().objects.create_user("synthetic-home-3", password="synthetic-pass-123"))
+        self.assertNotIn("Synthetic Fund", self.client.get("/api/home/blocks/?goals=x").json()["blocks"]["goals"]["html"])
+        self.client.logout()
+        self.assertEqual(self.client.get("/api/home/blocks/?goals=x").status_code, 302)
 
     def test_automations_show_last_finish_and_say_never_or_missed_honestly(self):
         import time
@@ -160,7 +202,7 @@ class HomePageTests(TestCase):
         cache.set("native:daily:task-bots:success", time.time() - 600, timeout=None)
         cache.set("native:daily:nightly-training:success", time.time() - 30 * 3600, timeout=None)
         cache.set("native:daily:cloud-backup:running", 1)
-        rows = {row["key"]: row["state"] for row in self.home().context["automations"]["rows"]}
+        rows = {row["key"]: row["state"] for row in self.client.get("/automations/").context["automations"]["rows"]}
         self.assertEqual(rows, {"task-bots": "active", "brain-finetune": "never", "nightly-training": "missed", "cloud-backup": "running",
                                 "research-desk": "never", "retrieval-quality": "never"})
         page = self.client.get("/automations/")
@@ -220,7 +262,7 @@ class HomePageTests(TestCase):
 
     def test_ui2_003_empty_sections_say_so_instead_of_showing_zeros(self):
         page = self.home()
-        for text in ("No loan instalments due in the next 30 days.", "No savings goals yet.", "No vehicle papers, trip steps or job follow-ups due soon."):
+        for text in ("No savings goals yet.", "The chart appears after two complete months of transactions.", "No background job has run yet"):
             self.assertContains(page, text)
 
     def test_home_opens_when_the_private_vault_cannot_be_read_and_says_reminders_are_unknown(self):
@@ -229,7 +271,7 @@ class HomePageTests(TestCase):
         with patch("apps.ml_engine.services.chat_reminders.listing_raw",
                    side_effect=MemoryStorageUnavailable("Private memory requires Windows user-bound key protection.")):
             response = self.home()
-        self.assertEqual(response.context["reminders"][0]["id"], "reminder:unreadable")
+        self.assertIn("reminder:unreadable", [row["key"] for row in self.today(response)])
         self.assertContains(response, "Your chat reminders could not be read")
 
 
@@ -292,7 +334,7 @@ class ModulesAndNotificationsTests(TestCase):
         self.assertNotContains(self.client.get("/api/notifications/"), "EMI to Synthetic Bank")
         self.assertFalse(Loan.objects.exists())  # reading writes nothing
 
-    def test_across_your_life_counts_own_records_only_and_shows_the_next_trip(self):
+    def test_the_next_trip_is_your_own_and_not_a_cancelled_one(self):
         from datetime import timedelta
         from apps.mobility.models import TravelPlan
         other = get_user_model().objects.create_user("synthetic-traveller", password="synthetic-pass-123")
@@ -300,10 +342,9 @@ class ModulesAndNotificationsTests(TestCase):
         TravelPlan.objects.create(user=self.user, title="Synthetic coast trip", destination="Synthetic Coast", start_date=start)
         TravelPlan.objects.create(user=self.user, title="Old trip", destination="Gone", start_date=start, status="cancelled")
         TravelPlan.objects.create(user=other, title="Not mine", destination="Elsewhere", start_date=timezone.localdate())
-        life = {row["key"]: row for row in self.client.get("/").context["life"]}
-        self.assertEqual((life["travel"]["value"], life["travel"]["note"]), ("Synthetic Coast", f"Starts {start:%d %b}"))
-        self.assertEqual(life["investments"]["value"], "None added")
-        self.assertEqual(life["system"]["value"], "0 of 6 jobs on time")  # nothing has run on this PC in a test
+        page = self.client.get("/")
+        trips = [(row["title"], row["group"]) for row in page.context["rows"] + page.context["more"] if row["key"].startswith("trip:")]
+        self.assertEqual(trips, [("Trip: Synthetic Coast", "soon")])
 
 
 class CommandCentreHudTests(TestCase):
@@ -397,10 +438,9 @@ class HomeBriefTests(TestCase):
         self.assertEqual(total(money["assets"]) - total(money["liabilities"]), Decimal(str(money["net_worth"])))
         self.assertEqual(page.context["net_worth"], money["net_worth"])  # the headline and the breakdown are one figure
         figures = {item["label"]: item for item in money["figures"]}
-        self.assertEqual((figures["Income a month"]["amount"], figures["EMIs a month"]["amount"], figures["Credit card dues"]["amount"]), (100000.0, 10000.0, 30000.0))
+        self.assertEqual((figures["Income a month"]["amount"], figures["EMIs a month"]["amount"]), (100000.0, 10000.0))
+        self.assertEqual({row["label"]: row["amount"] for row in money["liabilities"]}["Credit card liability"], 30000.0)
         self.assertEqual(figures["Money out"]["period"], f"{timezone.localdate():%B %Y}, so far")
-        self.assertIsNone(figures["Investments"]["amount"])  # none recorded: said in words, never a zero
-        self.assertContains(page, "Add your investments")
         self.assertIsNone(money["chart"])  # one running month is no trend
         self.assertContains(page, "after two complete months")
 
@@ -513,12 +553,13 @@ class HomeBriefTests(TestCase):
         self.client.force_login(get_user_model().objects.create_user("synthetic-brief-2", password="synthetic-pass-123"))
         self.assertEqual(self.client.get("/api/home/hud/?activity=1").json()["activity"], [])
 
-    def test_a_missed_background_job_is_a_system_warning(self):
+    def test_a_missed_background_job_is_named_in_the_status_line_and_the_bell(self):
         import time
         from django.core.cache import cache
         from alfred_ai.views import AUTOMATIONS
         cache.set(f"native:daily:{AUTOMATIONS[0][0]}:success", time.time() - 30 * 86400, 3600)
-        warning = [item for item in self.client.get("/").context["attention"] if item.get("area") == "System"]
+        self.assertContains(self.client.get("/"), f"{AUTOMATIONS[0][1]} missed the last run, usually because the PC was off.")
+        warning = [item for item in self.client.get("/api/notifications/").context["attention"] if item.get("area") == "System"]
         self.assertEqual([item["text"] for item in warning], ["1 background job missed the last run, usually because the PC was off."])
 
     def test_a_failed_job_is_named_and_training_that_only_started_is_not_called_finished(self):
@@ -529,7 +570,8 @@ class HomeBriefTests(TestCase):
         cache.set("native:daily:cloud-backup:problem", "failed", 3600)
         cache.set("native:daily:brain-finetune:success", time.time(), 3600)  # the daily job has started the trainer, no more than that
         with patch.object(ollama_keeper, "_training_status", return_value={"state": "training", "at": timezone.now().isoformat(), "pid": os.getpid()}):
-            warning = [item["text"] for item in self.client.get("/").context["attention"] if item.get("area") == "System"]
+            self.assertContains(self.client.get("/"), "Encrypted backup failed on the last run.")
+            warning = [item["text"] for item in self.client.get("/api/notifications/").context["attention"] if item.get("area") == "System"]
             texts = [row["text"] for row in hud.activity(self.user)]
             self.assertEqual(hud.ai_health()["jobs_failed"], 1)
         self.assertEqual(warning, ["1 background job failed on the last run."])

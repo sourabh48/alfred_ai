@@ -1,4 +1,4 @@
-/* Home > Your assistants: run a bot, review its proposal, then Confirm or Dismiss (AI-17 propose-then-confirm). */
+/* Home > For you today, and Automations > ALFRED's checks: run a bot, review its proposal, then Confirm or Dismiss (AI-17 propose-then-confirm). */
 (() => {
     const esc = value => Alfred.escapeHtml(String(value ?? ""));
     const $ = id => document.getElementById(id);
@@ -22,7 +22,7 @@
     async function load() {
         const data = await Alfred.fetchJSON("/api/ai/bots/");
         proposals = data.proposals;
-        document.dispatchEvent(new CustomEvent("alfred:reviews", {detail: {waiting: proposals.length}}));  // the ALFRED core on Home
+        if ($("taskBots").dataset.inline) return;  // Home's list draws the reviews itself (templates/home/today_row.html)
         if ($("taskBots").dataset.recovery === "true" && !$("taskBotsRun").childElementCount) Alfred.setHTMLIfChanged("taskBotsRun", '<button type="button" class="btn btn-sm btn-primary" data-bot-run-all="1">Run all bots</button>'
             + `<details class="mt-2"><summary>Run one bot</summary><div class="d-flex flex-wrap gap-2 mt-2">${data.bots.map(b => `<button type="button" class="btn btn-sm btn-outline-primary" data-bot-run="${esc(b.name)}" title="${esc(b.description)}">Run ${esc(b.label)}</button>`).join("")}</div></details>`);
         // The daily review already shows the first item of each review; a notice-only review it repeats is folded, not shown twice.
@@ -51,12 +51,14 @@
         if (button.dataset.botDismiss) say((await post({operation: "dismiss", proposal_id: button.dataset.botDismiss})).message);
         if (button.dataset.botConfirm) {
             const p = proposals.find(row => row.proposal_id === button.dataset.botConfirm);
+            if (!p) throw new Error("This review was replaced by a newer one. Check the new one first.");
             const box = button.closest("[data-bot-proposal]");
             const ticked = [...box.querySelectorAll("[data-bot-item]:checked")].map(input => input.dataset.botItem);
             const reviewed = p.items.filter(item => !item.action).map(item => item.id);
             say((await post({operation: "confirm", proposal_id: p.proposal_id, item_ids: [...reviewed, ...ticked], fingerprint: p.fingerprint, confirmed: true})).message);
         }
         await load();
+        document.dispatchEvent(new CustomEvent("alfred:reviewed"));
     }
 
     document.addEventListener("DOMContentLoaded", () => {
@@ -65,7 +67,7 @@
             const button = event.target.closest("button");
             if (!button) return;
             button.disabled = true;
-            try { await handle(button); } catch (error) { say(error.message); await load().catch(() => {}); }
+            try { await handle(button); } catch (error) { say(error.message); await load().catch(() => {}); document.dispatchEvent(new CustomEvent("alfred:reviewed")); }
             finally { button.disabled = false; }
         });
         load().catch(error => say(error.message));
