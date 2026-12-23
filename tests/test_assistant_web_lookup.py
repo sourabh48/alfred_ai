@@ -29,6 +29,13 @@ def fake_request(method, url, **kwargs):
 
 
 class ResearchTests(SimpleTestCase):
+    def test_web_requests_never_name_the_owner(self):
+        """Audit 2026-12-22 (A6): every lookup carried a link to the owner's own repository."""
+        from pathlib import Path
+        from django.conf import settings
+        for name in ("apps/ml_engine/services/web_lookup.py", "alfred_ai/services/public_http.py"):
+            self.assertNotIn("sourabh48", (Path(settings.BASE_DIR) / name).read_text(encoding="utf-8"))
+
     """Owner 2026-11-26: ALFRED researches: it finds the article by the name in the question and reads its text."""
     def test_a_name_of_two_or_more_words_leads_the_wikipedia_search(self):
         for question, name in (("What was the outcome of the Navtej Singh Johar v. Union of India case?", "Navtej Singh Johar v. Union of India"),

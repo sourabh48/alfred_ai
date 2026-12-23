@@ -66,6 +66,10 @@ h1, h2, h3, h4, h5, h6, .metric-value, .alfred-brand strong { font-family: inher
 .memory-card[hidden] { display: none !important; }
 .dashboard-heading-copy { flex: 1 1 28rem; min-width: 0; }
 .dashboard-health-card { flex: 0 1 17rem; }
+.money-top { display: grid; grid-template-columns: 17rem minmax(0, 1fr); gap: 1rem; }
+@media (max-width: 767.98px) { .money-top { grid-template-columns: 1fr; } }
+/* The headline card stays beside the title instead of dropping below long text. */
+@media (min-width: 992px) { .alfred-hero > .d-flex > :first-child:not(:only-child) { flex: 1 1 20rem; min-width: 0; } .alfred-hero > .d-flex > .surface-card { flex: 0 1 20rem; } }
 .dashboard-health-card .score-ring { width: 100px; height: 100px; }
 .score-ring-inner { background: var(--alfred-surface-strong); }
 html[data-theme="dark"] .stats-card, html[data-theme="dark"] .glass-card, html[data-theme="dark"] .metric-card,

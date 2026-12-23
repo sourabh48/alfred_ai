@@ -3,21 +3,22 @@ from __future__ import annotations
 from apps.ml_engine.data_extractors.user_behavior import load_behavior_data
 from apps.ml_engine.inference_adapters.artifacts import dump_artifact
 from apps.ml_engine.inference_adapters.risk_classifier import MODEL_PATH, RiskClassifier
+from .quality import skipped
 from .simple_models import accuracy_score, fit_binary_logistic_regression, random_train_test_split
 
 
 def train_risk_classifier() -> dict:
     df = load_behavior_data()
     if df.empty:
-        return _skip("No behavioral history exists yet.", sample_count=0)
+        return skipped("No behavioral history exists yet.", sample_count=0)
 
     df = df.dropna(subset=["stress_score", "sleep_hours", "work_hours"]).copy()
     df["label"] = (df["work_hours"].astype(float) > 10).astype(int)
     sample_count = len(df)
     if sample_count < 12:
-        return _skip("Need at least 12 behavioral snapshots before risk classification is useful.", sample_count=sample_count)
+        return skipped("Need at least 12 behavioral snapshots before risk classification is useful.", sample_count=sample_count)
     if df["label"].nunique() < 2:
-        return _skip("Risk classifier needs at least two outcome classes in behavioral history.", sample_count=sample_count)
+        return skipped("Risk classifier needs at least two outcome classes in behavioral history.", sample_count=sample_count)
 
     X = df[["stress_score", "sleep_hours", "work_hours"]].astype(float).values
     y = df["label"].astype(int).values
@@ -46,16 +47,4 @@ def train_risk_classifier() -> dict:
         "confidence_estimate": confidence_estimate,
         "artifact_path": MODEL_PATH,
         "notes": f"Risk classifier trained on {sample_count} behavioral rows with holdout accuracy {accuracy:.2f}.",
-    }
-
-
-def _skip(message: str, *, sample_count: int = 0, details: str = "") -> dict:
-    note = message if not details else f"{message} {details}"
-    return {
-        "status": "skipped",
-        "sample_count": sample_count,
-        "quality_score": 0.0,
-        "confidence_estimate": 0.0,
-        "artifact_path": "",
-        "notes": note.strip(),
     }

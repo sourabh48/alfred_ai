@@ -171,7 +171,7 @@ MIDDLEWARE = [
     "alfred_ai.middleware.EdgeBoundaryMiddleware",  # first: an internet request through ALFRED Link never passes for this PC
     "django.middleware.security.SecurityMiddleware",
     "django.middleware.csp.ContentSecurityPolicyMiddleware",
-    "whitenoise.middleware.WhiteNoiseMiddleware",
+    "alfred_ai.static_versions.KeptStaticFilesMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
 
     "corsheaders.middleware.CorsMiddleware",
@@ -258,8 +258,9 @@ TEMPLATES = [
     {
         "BACKEND": "django.template.backends.django.DjangoTemplates",
         "DIRS": [BASE_DIR / "templates"],
-        "APP_DIRS": True,
         "OPTIONS": {
+            "loaders": [("django.template.loaders.cached.Loader", ["alfred_ai.static_versions.VersionedLoader",
+                                                                       "django.template.loaders.app_directories.Loader"])],
             "context_processors": [
                 "django.template.context_processors.debug",
                 "django.template.context_processors.request",
@@ -337,7 +338,7 @@ MEDIA_ROOT = Path(env("ALFRED_MEDIA_ROOT", default=str(BASE_DIR / "media")))
 SPEECH_MODEL_DIR = Path(env("ALFRED_SPEECH_MODEL_DIR", default=str(BASE_DIR / "ml_models" / "speech")))
 STORAGES = {
     "default": {"BACKEND": "alfred_ai.storage.PrivateFileSystemStorage"},
-    "staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"},
+    "staticfiles": {"BACKEND": "alfred_ai.static_versions.ChangedOnlyCompressedStorage"},
 }
 
 

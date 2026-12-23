@@ -444,7 +444,7 @@ function renderStatementUploads(items) {
             ? previewInfo
             : (item.imported_count
                 ? `${item.imported_count} row${item.imported_count === 1 ? "" : "s"} imported`
-                : "No transactions imported; metadata retained");
+                : "No transactions imported; the file is still listed");
         return `
             <div class="data-row align-items-start">
                 <div class="data-label">
@@ -1001,28 +1001,6 @@ function badge(text, toneClass) {
     return `<span class="badge rounded-pill bg-${toneClass}">${escapeHtml(text)}</span>`;
 }
 
-function formatDate(value) {
-    return new Date(`${value}T00:00:00`).toLocaleDateString("en-IN", {
-        day: "2-digit",
-        month: "short",
-        year: "numeric",
-    });
-}
-
-function todayLocal() {
-    const now = new Date();
-    const offsetMs = now.getTimezoneOffset() * 60000;
-    return new Date(now.getTime() - offsetMs).toISOString().slice(0, 10);
-}
-
-function maskAccount(value) {
-    const digits = String(value || "").replace(/\D/g, "");
-    if (digits.length < 4) {
-        return value || "";
-    }
-    return `****${digits.slice(-4)}`;
-}
-
 function statementPreviewInfo(upload) {
     const payload = upload?.extracted_payload || {};
     const progress = payload.ocr_progress || {};
@@ -1041,7 +1019,7 @@ function statementPreviewInfo(upload) {
         const previewCount = Number(payload.preview_transaction_count || 0);
         parts.push(`${previewCount} OCR preview row${previewCount === 1 ? "" : "s"} detected`);
     } else {
-        parts.push("partial OCR preview retained");
+        parts.push("only part of the scanned text was read");
     }
     if (processedPages) {
         parts.push(`${processedPages}/${totalPages || processedPages} pages processed`);

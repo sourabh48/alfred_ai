@@ -82,3 +82,16 @@ class DummyBrokerTests(TestCase):
     def test_the_fallback_never_turns_titles_account_lines_or_dates_into_holdings(self):
         text = "Kuvera portfolio\nAccount: KUV001122\nStatement date: 27-11-2026\nFund Units Amount Worth\nSynthetic Index Fund Direct 100.000 15,000.00 16,250.00"
         self.assertEqual([row["asset_name"] for row in service._parse_line_items(text, institution="")], ["Synthetic Index Fund Direct"])
+
+    def test_a_registrar_statement_after_a_broker_import_is_not_counted_twice(self):
+        """Audit 2026-12-22 (I6): a CAMS table had no source name, so the same fund from Groww was offered as a new holding."""
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from apps.investments.models import Investment
+        from apps.investments.services.import_review import investment_preview, stage_investment_document
+        user = get_user_model().objects.create_user("synthetic-cams-owner")
+        fund = dict(user=user, asset_type="mutual_fund", invested_amount="250000.00", current_value="305412.18")
+        groww = Investment.objects.create(asset_name="Synthetic Flexi Cap Direct Growth", institution="Groww", account_number="G-1", **fund)
+        old = Investment.objects.create(asset_name="Synthetic Liquid Fund - Direct Growth", institution="", account_number="12345678/90", **fund)
+        parsed = service.parse_portfolio_document(pdf(CAMS), user=user, filename="dummy-cams.pdf")
+        document = stage_investment_document(user=user, parsed=parsed, upload_file=SimpleUploadedFile("dummy-cams.pdf", b"%PDF-1.4 synthetic"))
+        self.assertEqual([(row["action"], row["target_id"]) for row in investment_preview(document)["rows"]], [("link", groww.pk), ("link", old.pk)])

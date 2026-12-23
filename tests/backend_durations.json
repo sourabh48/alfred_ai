@@ -326,6 +326,9 @@
  "tests.test_user_profile_api": 4.07,
  "tests.test_vehicle_accounting": 3.41,
  "tests.test_windows_setup": 1.28,
+ "tests.test_windows_signing_rules": 1.04,
+ "tests.test_scanned_statements": 1.08,
+ "tests.test_connected_accounts": 1.0,
  "tests.test_financial_scenario_reconciliation": 1.2,
  "tests.test_home_page": 2.4,
  "tests.test_assistant_web_lookup": 1.5,
@@ -350,5 +353,8 @@
  "tests.test_phone_voice": 12.0,
  "tests.test_travel_photos": 0.331,
  "tests.test_backup_key": 1.5,
- "tests.test_auto_backup": 11.875
+ "tests.test_auto_backup": 11.875,
+ "tests.test_connected_accounts": 0.796,
+ "tests.test_scanned_statements": 3.314,
+ "tests.test_static_versions": 7.215
 }

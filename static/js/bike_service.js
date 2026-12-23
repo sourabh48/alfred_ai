@@ -68,7 +68,7 @@ function loadBikeServiceDashboard(options = {}) {
             bikeState.profiles = data.bike_profiles || [];
             bikeState.catalogManufacturers = data.bike_catalog_manufacturers || bikeState.catalogManufacturers || [];
             showBikeServiceAlert("", "secondary");
-            renderBikeServiceHero(summary);
+            renderBikeServiceHero(summary, Boolean(profile.bike_name));
             renderBikeHeroSignals(summary, profile, data.pending_tasks || []);
             renderBikeServiceSummary(summary);
             renderBikeProfileList(bikeState.profiles);
@@ -99,19 +99,24 @@ function loadBikeServiceDashboard(options = {}) {
         .catch(error => showBikeServiceAlert(error.message, "danger"));
 }
 
-function renderBikeServiceHero(summary) {
+function renderBikeServiceHero(summary, hasVehicle) {
     const nextValue = document.getElementById("bikeServiceNextValue");
     const nextMeta = document.getElementById("bikeServiceNextMeta");
     Alfred.setTextIfChanged(nextValue, summary.next_service_date ? Alfred.formatDate(summary.next_service_date) : "No due date");
     Alfred.setTextIfChanged(nextMeta, summary.next_service_km
         ? `Next checkpoint at ${Alfred.formatNumber(summary.next_service_km, 0)} km`
         : "Upload a service bill or log a manual service to activate due-date tracking.");
+    if (!hasVehicle) {
+        Alfred.setTextIfChanged("bikeServiceProjectionMeta", "");
+        Alfred.setTextIfChanged(nextMeta, "Add your vehicle under Setup to see when its next service is due and what it may cost.");
+        return;
+    }
     const projectedCost = summary.projected_next_service_cost || 0;
     const adjustedCost = summary.route_adjusted_service_cost || projectedCost;
     const routeBuffer = summary.route_service_buffer || 0;
     Alfred.setTextIfChanged(
         "bikeServiceProjectionMeta",
-        `Estimated service cost: ${Alfred.formatCurrency(projectedCost)} | route-adjusted ${Alfred.formatCurrency(adjustedCost)} | buffer ${Alfred.formatCurrency(routeBuffer)}. Estimates, not workshop quotes.`
+        `Estimated service cost: ${Alfred.formatCurrency(projectedCost)}, or ${Alfred.formatCurrency(adjustedCost)} with your rough-road riding (${Alfred.formatCurrency(routeBuffer)} set aside). Estimates, not workshop quotes.`
     );
 }
 
@@ -121,11 +126,16 @@ function renderBikeHeroSignals(summary, profile, tasks) {
         return;
     }
 
+    if (!profile.bike_name) {
+        Alfred.setHTMLIfChanged(target, "");  // no vehicle yet: scores and gaps would be about nothing
+        return;
+    }
+
     const actualMileage = Number(summary.average_actual_mileage_kmpl || 0);
     const optimalMileage = Number(summary.expected_mileage_kmpl || 0);
     const openFaults = Number(summary.open_faults || 0);
     const criticalFaults = Number(summary.critical_faults || 0);
-    const activeVehicleLabel = profile.bike_name || "No active vehicle";
+    const activeVehicleLabel = profile.bike_name;
     const activeVehicleMeta = [
         profile.vehicle_type_label || humanizeToken(profile.vehicle_type),
         profile.make,
@@ -185,7 +195,7 @@ function renderBikeServiceSummary(summary) {
         [
             "Route Wear",
             summary.route_wear_index ? `${Alfred.formatNumber(summary.route_wear_index, 1)}/100` : "No route signal",
-            `${Alfred.formatNumber(summary.route_distance_90d || 0, 1)} km in 90 days | buffer ${Alfred.formatCurrency(summary.route_service_buffer || 0)}`,
+            `${Alfred.formatNumber(summary.route_distance_90d || 0, 1)} km in 90 days${summary.route_wear_index ? `, ${Alfred.formatCurrency(summary.route_service_buffer || 0)} set aside for wear` : ""}`,
         ],
     ];
 
@@ -647,24 +657,11 @@ function renderBikeServiceBrief(brief) {
     const target = document.getElementById("bikeServiceBrief");
     const points = brief.talking_points || [];
     Alfred.setHTMLIfChanged(target, `
-        <div class="surface-inset surface-inset-strong">
-            <div class="panel-eyebrow">Service Center Briefing</div>
-            ${renderInsightStatGrid([
-                {
-                    label: "Opening Line",
-                    value: brief.opening || "No briefing available yet.",
-                    meta: "Use this as the first short summary with the workshop.",
-                },
-                {
-                    label: "Projected Linked Cost",
-                    value: Alfred.formatCurrency(brief.projected_total || 0),
-                    meta: `${Alfred.formatNumber(points.length || 0, 0)} talking point${points.length === 1 ? "" : "s"} generated`,
-                },
-            ])}
-        </div>
+        ${brief.opening ? `<div class="detail-item">“${Alfred.escapeHtml(brief.opening)}”</div>` : ""}
         <div class="detail-item">
             <div class="fw-semibold mb-2">What to tell the service center</div>
-            ${points.length ? points.map(point => `<div class="muted small mb-2">${Alfred.escapeHtml(point)}</div>`).join("") : `<div class="muted">No active fault reports to brief yet.</div>`}
+            ${points.length ? points.map(point => `<div class="muted small mb-2">${Alfred.escapeHtml(point)}</div>`).join("") : `<div class="muted">No faults reported yet.</div>`}
+            ${brief.projected_total > 0 ? `<div class="fw-semibold">These faults may cost about ${Alfred.formatCurrency(brief.projected_total)}</div>` : ""}
         </div>
     `);
 }
@@ -1522,18 +1519,6 @@ function setBikeServiceDefaults() {
     document.getElementById("bikeIssueReportedAt").value = currentDateTimeLocal();
     document.getElementById("bikeConditionCapturedAt").value = currentDateTimeLocal();
     document.getElementById("bikeRefillFullTank").value = "true";
-}
-
-function todayLocal() {
-    const now = new Date();
-    const offsetMs = now.getTimezoneOffset() * 60000;
-    return new Date(now.getTime() - offsetMs).toISOString().slice(0, 10);
-}
-
-function currentDateTimeLocal() {
-    const now = new Date();
-    const offsetMs = now.getTimezoneOffset() * 60000;
-    return new Date(now.getTime() - offsetMs).toISOString().slice(0, 16);
 }
 
 function summarizeBikeServiceImportBatch(results) {

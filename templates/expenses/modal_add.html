@@ -11,13 +11,13 @@
             <div class="modal-body">
                 <div class="row g-3">
                     <div class="col-md-4">
-                        <label class="form-label">Transaction date</label>
-                        <input type="date" class="form-control" name="transaction_date" required>
+                        <label class="form-label" for="expenseTransactionDate">Transaction date</label>
+                        <input type="date" id="expenseTransactionDate" class="form-control" name="transaction_date" required>
                     </div>
 
                     <div class="col-md-4">
-                        <label class="form-label">Classification</label>
-                        <select class="form-select" name="classification" required>
+                        <label class="form-label" for="expenseClassification">Classification</label>
+                        <select id="expenseClassification" class="form-select" name="classification" required>
                             <option value="expense">Expense</option>
                             <option value="loan">Loan</option>
                             <option value="other">Other</option>
@@ -25,8 +25,8 @@
                     </div>
 
                     <div class="col-md-4">
-                        <label class="form-label">Category</label>
-                        <select class="form-select" name="category" required>
+                        <label class="form-label" for="expenseCategory">Category</label>
+                        <select id="expenseCategory" class="form-select" name="category" required>
                             <option value="food">Food</option>
                             <option value="groceries">Groceries</option>
                             <option value="shopping">Shopping</option>
@@ -70,16 +70,16 @@
                     </div>
 
                     <div class="col-md-4">
-                        <label class="form-label">Direction</label>
-                        <select class="form-select" name="direction" required>
+                        <label class="form-label" for="expenseDirection">Direction</label>
+                        <select id="expenseDirection" class="form-select" name="direction" required>
                             <option value="debit">Debit</option>
                             <option value="credit">Credit</option>
                         </select>
                     </div>
 
                     <div class="col-md-6">
-                        <label class="form-label">Merchant</label>
-                        <input type="text" class="form-control" name="merchant" placeholder="Merchant or payee">
+                        <label class="form-label" for="expenseMerchant">Merchant</label>
+                        <input type="text" id="expenseMerchant" class="form-control" name="merchant" placeholder="Merchant or payee">
                     </div>
 
                     <div class="col-12 d-none" id="applyToMerchantRow">
@@ -90,8 +90,8 @@
                     </div>
 
                     <div class="col-md-6">
-                        <label class="form-label">Source</label>
-                        <select class="form-select" name="source">
+                        <label class="form-label" for="expenseSource">Source</label>
+                        <select id="expenseSource" class="form-select" name="source">
                             <option value="manual">Manual</option>
                             <option value="bank_statement">Bank Statement</option>
                             <option value="email">Email</option>
@@ -99,8 +99,8 @@
                     </div>
 
                     <div class="col-12">
-                        <label class="form-label">Description</label>
-                        <textarea class="form-control" name="description" rows="3" placeholder="Add notes or adjust the imported narration"></textarea>
+                        <label class="form-label" for="expenseDescription">Description</label>
+                        <textarea id="expenseDescription" class="form-control" name="description" rows="3" placeholder="Add notes or adjust the imported narration"></textarea>
                     </div>
                 </div>
                 <div id="expenseFormError" class="alert alert-danger mt-3 d-none mb-0"></div>

@@ -463,17 +463,6 @@ function setMobilityDefaults() {
     document.getElementById("tripEndDate").value = todayLocal();
     document.getElementById("logDate").value = todayLocal();
 }
-function todayLocal() {
-    const now = new Date();
-    const offsetMs = now.getTimezoneOffset() * 60000;
-    return new Date(now.getTime() - offsetMs).toISOString().slice(0, 10);
-}
-function currentDateTimeLocal() {
-    const now = new Date();
-    const offsetMs = now.getTimezoneOffset() * 60000;
-    return new Date(now.getTime() - offsetMs).toISOString().slice(0, 16);
-}
-
 window.deleteTravelPlan = deleteTravelPlan;
 window.deleteTripLog = deleteTripLog;
 window.deleteTripPhoto = deleteTripPhoto;

@@ -1623,10 +1623,12 @@ def phone_sign_in_view(request):
 @require_http_methods(["POST"])
 def phone_approve_view(request):
     """This PC's signed-in person approves the code a phone shows; the phone then signs in as them."""
-    from .services import social_login
+    from .services import native_web, social_login
     user = request.user
     if not user.is_authenticated or (social_login.configured() and not user.email_identities.exists()):
         return JsonResponse({"detail": "Sign in on this PC first."}, status=401)
+    if not native_web.is_this_pc(request.META.get("REMOTE_ADDR", "")):  # a signed-in phone must not let another device in
+        return JsonResponse({"detail": "Approve the code on the PC that runs ALFRED."}, status=403)
     try:
         code = json.loads(request.body or b"{}").get("code", "")
     except (ValueError, AttributeError):

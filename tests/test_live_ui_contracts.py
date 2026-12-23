@@ -170,7 +170,7 @@ class LiveUIRegressionTests(StaticLiveServerTestCase):
             "dashboardRoot",
             "healthScoreRing",
             "dashboardSummaryCards",
-            "dashboardRecentTransactions",
+            "dashboardRecurring",
         ):
             self.assertIn(element_id, parser.ids)
         self.assertIn("/static/js/dashboard.js", parser.static_assets)
@@ -181,15 +181,13 @@ class LiveUIRegressionTests(StaticLiveServerTestCase):
         self.assertIn('Alfred.fetchJSON("/api/expenses/dashboard/")', script)
 
     def test_insights_polling_leaves_expensive_quota_for_owner_actions(self):
-        import math
-        import re
-
-        script = self._fetch_text("/static/js/ai_insights.js")
-        interval = re.search(r'enableLiveRefresh\("ai-insights-live"[^\n]+intervalMs:\s*(\d+)', script)
-        self.assertIsNotNone(interval)
-        polls = math.ceil(settings.ALFRED_EXPENSIVE_ACCOUNT_WINDOW_SECONDS * 1000 / int(interval[1]))
-        # Initial snapshot and assistant status also use the expensive bucket.
-        self.assertLessEqual(polls + 2, settings.ALFRED_EXPENSIVE_ACCOUNT_LIMIT // 2)
+        # The spending insights moved to Money overview, so nothing on Ask ALFRED may poll the expensive endpoint.
+        parser = _AssetParser()
+        parser.feed(self._fetch_text("/ai/insights/"))
+        polling = [asset for asset in parser.static_assets if asset.endswith(".js") and "/vendor/" not in asset
+                   and "/api/ai/personal-insights/" in (script := self._fetch_text(asset)) and "enableLiveRefresh" in script]
+        self.assertEqual(polling, [])
+        self.assertIn("/static/js/intelligence.js", parser.static_assets)
 
     def test_statement_upload_contracts_cover_documents_and_expenses_paths(self):
         documents_html = self._fetch_text("/documents/")
@@ -525,3 +523,11 @@ class RepeatedButtonNameTests(SimpleTestCase):
         found = [f"{path.name}:{number}" for path in sorted((Path(settings.BASE_DIR) / "static" / "js").glob("*.js"))
                  for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1) if vague.search(line)]
         self.assertEqual(found, [])
+
+    def test_every_field_of_the_expense_form_has_its_own_label(self):
+        """Audit 2026-12-22 (U1): seven labels were not tied to their field, so a screen reader read them as blank."""
+        page = (Path(settings.BASE_DIR) / "templates" / "expenses" / "modal_add.html").read_text(encoding="utf-8")
+        labels = set(re.findall(r'<label[^>]* for="(\w+)"', page))
+        fields = [tag for tag in re.findall(r"<(?:input|select|textarea)\b[^>]*>", page) if 'type="hidden"' not in tag]
+        self.assertGreater(len(fields), 9)
+        self.assertEqual([tag for tag in fields if not set(re.findall(r' id="(\w+)"', tag)) & labels], [])

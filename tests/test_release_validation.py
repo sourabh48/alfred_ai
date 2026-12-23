@@ -328,9 +328,9 @@ class ReleasePrivacyTests(ReleaseRepositoryFixture, unittest.TestCase):
         self.assertEqual(sorted(sum(shards, [])), sorted(validation.BACKEND))
 
     def test_every_backend_test_file_is_in_ci_or_listed_with_its_reason(self):
+        from scripts.run_browser_regressions import DEFAULT_TEST_LABELS
         tests = Path(validation.__file__).resolve().parents[1] / "tests"
-        browser = lambda path: "browser" in path.stem or "RUN_BROWSER_TESTS" in path.read_text(encoding="utf-8")
-        files = {"tests." + path.stem for path in tests.glob("test_*.py") if not browser(path)}
+        files = {"tests." + path.stem for path in tests.glob("test_*.py")} - set(DEFAULT_TEST_LABELS)  # the Chrome job runs those
         listed = {".".join(label.split(".")[:2]) for label in validation.BACKEND}
         self.assertEqual(files - listed - set(validation.BACKEND_NOT_IN_CI), set(), "add the new test file to BACKEND with a measured duration")
         self.assertEqual(set(validation.BACKEND_NOT_IN_CI) & listed, set())

@@ -9,78 +9,57 @@
             <p class="alfred-hero-copy">Ideas for investing and insurance, each with the reason behind it. ALFRED never suggests credit cards or personal loans. These are ideas to research, not financial advice.</p>
         </div>
         <div class="surface-card" style="min-width: 280px;">
-            <p class="metric-kicker">Dominant Persona</p>
+            <p class="metric-kicker">What stands out</p>
             <div class="metric-value" id="recommendationPersonaValue">Unknown</div>
-            <p class="metric-caption mb-1">Risk appetite: <span id="recommendationRiskValue">Unknown</span></p>
-            <p class="metric-caption mb-0" id="recommendationHeroCopy">Adjust the assumptions to refresh the strategy view.</p>
+            <p class="metric-caption mb-1">Comfort with risk: <span id="recommendationRiskValue">Unknown</span></p>
+            <p class="metric-caption mb-0" id="recommendationHeroCopy"></p>
         </div>
     </div>
 </section>
+
+<section class="soft-grid four-up mb-4" id="recommendationSummaryCards"></section>
 
 <section class="row g-4 mb-4">
-    <div class="col-xl-4">
-        <div class="surface-card h-100">
-            <h2 class="page-section-title">Assumptions</h2>
-            <p class="page-section-copy mb-3">Tune optional inputs before regenerating the investment and protection stack.</p>
-            <form id="recommendationFilters" class="soft-grid">
-                <div class="row g-3">
-                    <div class="col-12">
-                        <label class="form-label" for="investmentAmountInput">Investment amount</label>
-                        <input id="investmentAmountInput" name="investment_amount" type="number" step="0.01" class="form-control" placeholder="Optional">
-                    </div>
-                    <div class="col-12">
-                        <label class="form-label" for="timeHorizonInput">Time horizon</label>
-                        <select id="timeHorizonInput" name="time_horizon" class="form-select">
-                            <option value="short_term">Short Term</option>
-                            <option value="medium_term">Medium Term</option>
-                            <option value="long_term">Long Term</option>
-                        </select>
-                    </div>
-                </div>
-                <button class="btn btn-primary" type="submit">Refresh strategy</button>
-            </form>
-            <div class="mini-card mt-4">
-                <div class="fw-semibold mb-2">Disabled Product Families</div>
-                <div id="recommendationDisabledList" class="data-stack"></div>
-            </div>
-        </div>
-    </div>
-    <div class="col-xl-8">
-        <section class="soft-grid four-up" id="recommendationSummaryCards"></section>
-    </div>
-</section>
-
-<section class="row g-4">
     <div class="col-xl-7">
-        <div class="surface-card h-100">
-            <h2 class="page-section-title">Investment stack</h2>
-            <p class="page-section-copy mb-3">Asset classes and an allocation split worked out from your own records. Expected returns are not shown without a verified, dated source.</p>
-            <div id="recommendationInvestmentGrounding" class="mini-card mb-3"></div>
-            <div id="recommendationInvestmentsList" class="data-stack mb-4"></div>
-            <div>
-                <h3 class="h6 fw-bold mb-3">Suggested portfolio</h3>
-                <div id="recommendationPortfolioList" class="data-stack"></div>
-            </div>
+        <div class="surface-card">
+            <h2 class="page-section-title">How you could split new money</h2>
+            <p class="page-section-copy mb-3" id="recommendationSplitCopy">Kinds of investment that suit your records, not named products.</p>
+            <form id="recommendationFilters" class="row g-3 mb-3">
+                <div class="col-md-5">
+                    <label class="form-label" for="investmentAmountInput">Amount to invest (optional)</label>
+                    <input id="investmentAmountInput" name="investment_amount" type="number" min="0" step="0.01" class="form-control">
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label" for="timeHorizonInput">For how long</label>
+                    <select id="timeHorizonInput" name="time_horizon" class="form-select">
+                        <option value="long_term">Long term</option>
+                        <option value="medium_term">Medium term</option>
+                        <option value="short_term">Short term</option>
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <span class="form-label d-none d-md-block" aria-hidden="true">&nbsp;</span>
+                    <button class="btn btn-primary" type="submit">Work it out</button>
+                </div>
+            </form>
+            <div id="recommendationInvestmentsList" class="data-stack"></div>
         </div>
     </div>
     <div class="col-xl-5">
-        <div class="surface-card h-100">
-            <h2 class="page-section-title">Insurance coverage</h2>
-            <p class="page-section-copy mb-3">Protection needs from your household records. Premiums and cover need an insurer quote and are not estimated.</p>
-            <div id="recommendationInsuranceGrounding" class="mini-card mb-3"></div>
+        <div class="surface-card">
+            <h2 class="page-section-title">Insurance to think about</h2>
+            <p class="page-section-copy mb-3">From your household records. Prices need a quote from an insurer.</p>
             <div id="recommendationInsuranceList" class="data-stack"></div>
         </div>
     </div>
 </section>
 
-<section class="surface-card mt-4">
-    <h2 class="page-section-title">Grounding and proof</h2>
-    <p class="page-section-copy mb-3">The current strategy output is tied to your tracked history and verified market context.</p>
-    <div class="soft-grid two-up mb-3" id="recommendationGroundingCards"></div>
-    <ul class="insight-list" id="recommendationGroundingEvidence"></ul>
-</section>
+<details class="surface-card">
+    <summary>How this is worked out</summary>
+    <ul class="insight-list mt-3" id="recommendationGroundingEvidence"></ul>
+</details>
 {% endblock %}
 
 {% block extra_js %}
-<script src="/static/js/recommendations.js?v=2.7.1"></script>
+<script src="/static/js/recommendations.js?v=2.8"></script>
 {% endblock %}

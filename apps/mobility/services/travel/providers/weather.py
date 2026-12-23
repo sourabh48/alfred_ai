@@ -1,7 +1,7 @@
 from alfred_ai.services import personal_keys
-from datetime import date, timedelta
-import os
+from datetime import date, datetime, timedelta
 from statistics import mean
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from django.utils import timezone
 
@@ -42,7 +42,7 @@ class GoogleWeather(Provider):
 
     def normalize(self, raw, p):
         start, end = date.fromisoformat(p["start_date"]), date.fromisoformat(p["end_date"])
-        rows = {}
+        rows, zone = {}, _zone((raw.get("timeZone") or {}).get("id"))
         for item in raw.get("forecastDays") or []:
             shown = item.get("displayDate") or {}
             day = date(int(shown["year"]), int(shown["month"]), int(shown["day"]))
@@ -56,7 +56,7 @@ class GoogleWeather(Provider):
             row = {"date": day.isoformat(), "max_temp_c": number(item["maxTemperature"]["degrees"], low=-90, high=65),
                    "min_temp_c": number(item["minTemperature"]["degrees"], low=-100, high=65),
                    "rain_mm": round(rain, 1), "wind_kmh": wind, "condition": condition,
-                   "sunrise": str(sun.get("sunriseTime") or "")[11:16], "sunset": str(sun.get("sunsetTime") or "")[11:16]}
+                   "sunrise": _clock(sun.get("sunriseTime"), zone), "sunset": _clock(sun.get("sunsetTime"), zone)}
             # For Home's weather (owner 2026-12-22): night has its own condition and humidity; the sun's times keep their date and zone.
             row.update(condition_night=str(((parts[1].get("weatherCondition") or {}).get("type")) or ""),
                        humidity_day=_percent(parts[0].get("relativeHumidity")), humidity_night=_percent(parts[1].get("relativeHumidity")),
@@ -83,6 +83,19 @@ def _moment(value):
     """Google's UTC time without its nanoseconds, or "" (some places have no sunrise on some days)."""
     value = str(value or "")
     return value[:19] + "Z" if value.endswith("Z") and len(value) >= 20 else ""
+
+
+def _zone(name):
+    try:
+        return ZoneInfo(str(name or ""))
+    except (ValueError, OSError, ZoneInfoNotFoundError):
+        return None
+
+
+def _clock(value, zone):
+    """Google's UTC moment as the place's own clock time, or "" when the time or the zone is unknown."""
+    moment = _moment(value)
+    return datetime.fromisoformat(moment.replace("Z", "+00:00")).astimezone(zone).strftime("%H:%M") if moment and zone else ""
 
 
 CLIMATE_YEARS = 5

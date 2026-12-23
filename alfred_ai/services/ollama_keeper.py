@@ -93,6 +93,8 @@ def start_brain_finetune():
     import json
     from django.contrib.auth import get_user_model
     from apps.ml_engine.services.brain import held_back, training_chats
+    from apps.ml_engine.services.local_ai_limits import ollama_address
+    from apps.ml_engine.services.local_embeddings import EmbeddingUnavailable
     from apps.mobility.services.travel.understanding import SCHEMA
     from apps.ml_engine.services.memory_key import private_directory
     name, python, base = settings.ALFRED_BRAIN_FINETUNE_USER, settings.ALFRED_BRAIN_FINETUNE_PYTHON, Path(settings.ALFRED_BRAIN_BASE_MODEL_DIR)
@@ -108,6 +110,10 @@ def start_brain_finetune():
     user = get_user_model().objects.filter(username=name).first()
     if user is None:
         return "no_such_user"
+    try:
+        ollama_address()  # examples and the model go to this address: only this PC or a private LAN one
+    except EmbeddingUnavailable:
+        return "ollama_address_refused"
     chats = training_chats(user)
     work = Path(settings.ALFRED_MEMORY_DIR).parent / "brain-training"
     private_directory(work.absolute())

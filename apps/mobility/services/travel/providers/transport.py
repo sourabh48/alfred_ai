@@ -1,7 +1,6 @@
 from alfred_ai.services import personal_keys
 from datetime import date, datetime, timedelta
 from decimal import Decimal
-import os
 import re
 from urllib.parse import urlencode
 

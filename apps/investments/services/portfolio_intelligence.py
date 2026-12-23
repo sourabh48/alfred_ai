@@ -9,11 +9,10 @@ from collections import defaultdict
 from datetime import date, datetime, timedelta
 from decimal import Decimal, InvalidOperation, localcontext
 from math import isfinite, sqrt
-from statistics import mean, pstdev
-from typing import Dict, List, Optional, BinaryIO
+from statistics import pstdev
+from typing import Dict, List, BinaryIO
 from alfred_ai.services import public_http
 from django.core.cache import cache
-from django.db import transaction
 from django.utils import timezone
 
 from alfred_ai.services import apply_parser_learning, extract_document_text
@@ -109,14 +108,6 @@ WATCHLIST_NEWS_QUERY = {
     "gold": "India gold ETF inflows",
     "debt": "India debt mutual fund yields",
 }
-
-
-def _load_yfinance():
-    try:
-        import yfinance as yf  # pylint: disable=import-outside-toplevel
-        return yf
-    except Exception:
-        return None
 
 
 class PortfolioIntelligenceService:
@@ -453,6 +444,11 @@ class PortfolioIntelligenceService:
             return "Upstox"
         elif "ANGEL ONE" in text_upper or "ANGEL BROKING" in text_upper:
             return "Angel One"
+        if "CONSOLIDATED ACCOUNT STATEMENT" in " ".join(text_upper.split()):  # the registrar, only on its own statement
+            if re.search(r"\bCAMS\b", text_upper):
+                return "CAMS"
+            if re.search(r"\bK-?FIN(?:TECH)?\b", text_upper):
+                return "KFintech"
         return "Generic"
 
     def _get_amfi_latest_nav_report(self) -> dict:
@@ -1056,23 +1052,6 @@ class PortfolioIntelligenceService:
             })
         return investments[:15]
 
-    def _create_or_update_investment(self, user, inv_data: Dict):
-        """Create or update investment record."""
-        investment, created = Investment.objects.update_or_create(
-            user=user,
-            asset_name=inv_data.get("asset_name", "Unknown"),
-            institution=inv_data.get("institution", ""),
-            account_number=(inv_data.get("account_number") or "").strip(),
-            defaults={
-                "asset_type": inv_data.get("asset_type", "equity"),
-                "invested_amount": investment_money(inv_data.get("invested_amount", 0)),
-                "current_value": investment_money(inv_data.get("current_value", 0)),
-                "value_date": None,
-                "annual_return_rate": inv_data.get("annual_return_rate", 0),
-            },
-        )
-        return investment, created
-
     def _parse_holdings_table(self, text: str, *, broker: str):
         """Read labelled money columns; an unsafe table must not fall back to positional guesses."""
         # shortcut: labelled text tables only; expand positional layouts after representative corpus review.
@@ -1122,7 +1101,7 @@ class PortfolioIntelligenceService:
                     return review("Conflicting table headers require source review.")
                 columns, width = mapped, len(cells)
                 header_labels = labels
-                fund_table = "fund name" in labels or "scheme name" in labels
+                fund_table = bool({"fund name", "scheme name", "scheme"} & set(labels))
                 continue
             if columns is None:
                 hint = self._extract_account_hint(line)
@@ -1345,13 +1324,6 @@ class PortfolioIntelligenceService:
             return "HIGH"
         else:
             return "VERY HIGH"
-
-    def _calc_change(self, df) -> float:
-        """Calculate percentage change in time series data."""
-        if len(df) < 2:
-            return 0
-        return ((df['Close'].iloc[-1] - df['Close'].iloc[0]) / df['Close'].iloc[0]) * 100
-
 
 # Singleton instance
 portfolio_intelligence_service = PortfolioIntelligenceService()

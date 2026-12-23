@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from io import BytesIO, StringIO
+from io import BytesIO
 import html
 from html.parser import HTMLParser
 import logging
@@ -12,7 +12,7 @@ from xml.etree import ElementTree
 import zipfile
 
 from alfred_ai.services import extract_document_text
-from alfred_ai.services.upload_limits import document_source, upload_deadline
+from alfred_ai.services.upload_limits import read_upload, upload_deadline
 from pypdf import PdfReader
 
 
@@ -175,7 +175,7 @@ class ParsedResume:
 
 class ResumeIntelligenceService:
     def parse(self, upload: BinaryIO, filename: str = "", user=None) -> ParsedResume:
-        raw_bytes = self._read_bytes(upload)
+        raw_bytes = read_upload(upload)
         effective_name = filename or getattr(upload, "name", "resume")
         extraction = extract_document_text(raw_bytes, effective_name)
         text = extraction.text or ("" if upload_deadline.get() is not None else self._extract_text(raw_bytes, effective_name))
@@ -301,15 +301,6 @@ class ResumeIntelligenceService:
         )
         memory.save()
         return memory
-
-    def _read_bytes(self, upload: BinaryIO) -> bytes:
-        current = upload.tell() if hasattr(upload, "tell") else None
-        if hasattr(upload, "seek"):
-            upload.seek(0)
-        content = document_source(upload)
-        if current is not None and hasattr(upload, "seek"):
-            upload.seek(current)
-        return content
 
     def _extract_text(self, raw_bytes: bytes, filename: str) -> str:
         extension = os.path.splitext(filename.lower())[1]

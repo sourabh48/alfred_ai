@@ -2,8 +2,6 @@
 import ctypes
 from ctypes import wintypes
 import os
-from pathlib import Path
-import time
 
 
 class MemoryStorageUnavailable(RuntimeError):

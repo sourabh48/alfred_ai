@@ -319,6 +319,7 @@ dialog[open]::backdrop { animation: cc-fade var(--t-modal) var(--ease) both; }
 /* Moving between pages cross-fades instead of flashing white (Edge and Chrome 126+; other browsers just load). */
 @view-transition { navigation: auto; }
 ::view-transition-old(root), ::view-transition-new(root) { animation-duration: var(--t-page); animation-timing-function: var(--ease); }
+::view-transition { pointer-events: none; }  /* a click during the fade is for the page, not the picture of it */
 .alfred-navbar { view-transition-name: alfred-titlebar; }
 .alfred-sidebar { view-transition-name: alfred-sidebar; }
 @media (prefers-reduced-motion: reduce) {
@@ -438,6 +439,7 @@ html[data-theme="dark"] .form-control::placeholder { color: #8d90ad; }
 .badge.text-bg-light, .badge.bg-light { background: var(--alfred-surface-2) !important; color: var(--alfred-ink) !important; }
 
 /* ---- Empty, loading and error states ------------------------------------------------------------------------- */
+.recent-files > :has(.empty-state) { display: none; }  /* the counts above already say there are none */
 .empty-state { border: 1px dashed var(--alfred-stroke-strong); border-radius: 14px; background: var(--alfred-surface-2); color: var(--alfred-muted); }
 /* An inbox icon in the page's colour, not a blank square (the earlier blob read as a missing icon). */
 .empty-state::before { content: "\f01c"; font-family: "Font Awesome 6 Free"; font-weight: 900; font-size: 1.05rem; display: grid; place-items: center;

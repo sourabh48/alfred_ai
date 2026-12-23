@@ -20,16 +20,16 @@
             <p class="metric-kicker">Highest Current Risk</p>
             <div class="metric-value" id="riskHighestValue">&mdash;</div>
             <p class="metric-caption mb-1">Category: <span id="riskHighestLabel">No data</span></p>
-            <p class="metric-caption mb-0" id="riskHeroCopy">Capture a risk snapshot to start trend monitoring.</p>
+            <p class="metric-caption mb-0" id="riskHeroCopy">Record how things stand to see changes over time.</p>
         </div>
     </div>
 </section>
 
-<section class="soft-grid four-up mb-4" id="riskSummaryCards"></section>
+<section class="soft-grid three-up mb-4" id="riskSummaryCards"></section>
 
 <section data-page-tab="Overview" class="surface-card mb-4">
     <h2 class="page-section-title" id="riskBoardTitle">All your risks</h2>
-    <p class="page-section-copy mb-3">Each category blends your own signals with the relevant system data and current internet-backed context.</p>
+    <p class="page-section-copy mb-3">Worked out from your own records and current news. Where something is missing, ALFRED gives no score.</p>
     <div id="riskBoard" class="data-stack"></div>
 </section>
 
@@ -37,14 +37,14 @@
     <div class="col-xl-6">
         <div class="surface-card h-100">
             <h2 class="page-section-title" id="riskEconomy">The economy right now</h2>
-            <p class="page-section-copy mb-3">External trend signals that are currently influencing ALFRED's risk outlook.</p>
+            <p class="page-section-copy mb-3">What is happening outside that affects your risks.</p>
             <div id="riskMacroContext" class="data-stack"></div>
         </div>
     </div>
     <div class="col-xl-6">
         <div class="surface-card h-100">
             <h2 class="page-section-title">Where these figures come from</h2>
-            <p class="page-section-copy mb-3">Freshness and proof for the external signals used in the risk outlook.</p>
+            <p class="page-section-copy mb-3">How recent each outside figure is, and its source.</p>
             <div id="riskEvidenceFreshnessCards" class="soft-grid three-up mb-3"></div>
             <ul id="riskGroundingList" class="insight-list mb-3"></ul>
             <div id="riskEvidenceList" class="data-stack"></div>
@@ -56,7 +56,7 @@
     <div class="col-xl-6">
         <div class="surface-card h-100">
             <h2 class="page-section-title">Signals from each part of ALFRED</h2>
-            <p class="page-section-copy mb-3">The live inputs pushing the overall risk stack.</p>
+            <p class="page-section-copy mb-3">What your records on other pages say.</p>
             <div id="riskSignalBoard" class="data-stack"></div>
         </div>
     </div>
@@ -134,6 +134,7 @@
 </section>
 {% endblock %}
 
+{% block charts %}<script src="/static/vendor/chart.umd.min.js"></script>{% endblock %}
 {% block extra_js %}
-<script src="/static/js/risk.js?v=2.6.5"></script>
+<script src="/static/js/risk.js?v=2.6.5.1"></script>
 {% endblock %}

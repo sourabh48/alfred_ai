@@ -77,10 +77,11 @@
         root.querySelectorAll("[data-home-trend]").forEach(place => { const trend = trends[Number(place.dataset.homeTrend)]; place.innerHTML = Alfred.trendRow(trend, trend.name); });
         return root;
     };
-    let moneyChart = null;
+    let moneyChart = null, near = null;
     const drawMoney = () => {
         const money = JSON.parse($("homeMoneyData")?.textContent || "null"), canvas = $("homeMoneyChart");
         if (!money || !canvas) { moneyChart?.destroy(); moneyChart = null; return; }
+        if (!window.Chart) { if (near !== canvas) { near = canvas; Alfred.whenNear(canvas, drawMoney); } return; }
         moneyChart = Alfred.renderChart(moneyChart, canvas, {type: "line", data: {labels: money.labels, datasets: [
             {label: "Income", data: money.income, fill: true}, {label: "Money out", data: money.outflow, fill: true}]},
             options: {responsive: true, maintainAspectRatio: false}});

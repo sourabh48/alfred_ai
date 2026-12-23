@@ -400,3 +400,20 @@ class VehicleProfileLabelTests(TestCase):
         oil = next(item for item in insights if item["label"] == "Engine Oil")
         self.assertEqual(oil["window_basis"], "General 4,000 km or 180 days window, not your manufacturer's schedule. Check the owner's manual.")
         self.assertTrue(all(item["window_basis"] for item in insights))
+
+    def test_service_distance_uses_the_highest_recorded_odometer(self):
+        """Audit 2026-12-22 (R3): an older condition snapshot hid the kilometres a later refill had recorded."""
+        from apps.mobility.models import BikeConditionSnapshot, FuelRefillLog
+        from apps.mobility.services.bike_service_intelligence import bike_service_intelligence
+        profile = BikeProfile.objects.create(user=self.user, display_name="Synthetic Ride", model_name="Synthetic Ride",
+            vehicle_type="motorcycle", bike_class="roadster", is_primary=True)
+        BikeServiceRecord.objects.create(user=self.user, bike_profile=profile, bike_name=profile.display_name, next_service_km=6000,
+            service_date=timezone.localdate(), odometer_km=1000, service_type="routine", cost=900, notes="Engine oil change")
+        BikeConditionSnapshot.objects.create(user=self.user, bike_profile=profile, bike_name=profile.display_name, odometer_km=1500)
+        FuelRefillLog.objects.create(user=self.user, bike_profile=profile, bike_name=profile.display_name, refill_date=timezone.localdate(), odometer_km=5900)
+        data = self.client.get("/api/mobility/bike-service-dashboard/").json()
+        oil = next(item for item in data["part_insights"] if item["label"] == "Engine Oil")
+        self.assertIn("4900 km since the last logged part-specific service.", str(oil))
+        for tasks in (data["pending_tasks"], bike_service_intelligence.risk_snapshot(self.user)["pending_tasks"]):
+            task = next(item for item in tasks if item["title"] == "Odometer service checkpoint")
+            self.assertEqual((task["priority"], task["note"]), ("high", "100 km remain before the next logged service checkpoint."))

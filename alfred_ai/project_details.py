@@ -7,6 +7,7 @@ from pathlib import Path
 from statistics import mean
 
 from django.conf import settings
+from alfred_ai.services.values import as_int, project_path
 from django.contrib.auth import get_user_model
 from django.db.models import Q
 from django.utils import timezone
@@ -133,30 +134,23 @@ def _career_outcome_entry_payload(career_outcome_summary: dict) -> dict:
     }
 
 
-def _project_path(path_value: str | Path) -> Path:
-    path = Path(path_value)
-    if path.is_absolute():
-        return path
-    return Path(settings.BASE_DIR) / path
-
-
 def _browser_regression_summary_path(spec: dict | None = None) -> Path:
     if spec is None:
         spec = BROWSER_REGRESSION_PROOF_SPECS[0]
     configured_path = os.environ.get(spec.get("env", ""), "").strip()
     if configured_path:
-        return _project_path(configured_path)
-    default_path = _project_path(spec.get("default_path") or f"artifacts/browser/{BROWSER_REGRESSION_SUMMARY_FILENAME}")
+        return project_path(configured_path)
+    default_path = project_path(spec.get("default_path") or f"artifacts/browser/{BROWSER_REGRESSION_SUMMARY_FILENAME}")
     if default_path.exists():
         return default_path
     fallback_env = spec.get("fallback_env")
     if fallback_env:
         fallback_configured = os.environ.get(fallback_env, "").strip()
         if fallback_configured:
-            return _project_path(fallback_configured)
+            return project_path(fallback_configured)
     fallback_path = spec.get("fallback_path")
     if fallback_path:
-        resolved_fallback = _project_path(fallback_path)
+        resolved_fallback = project_path(fallback_path)
         if resolved_fallback.exists():
             return resolved_fallback
     return default_path
@@ -167,13 +161,6 @@ def _project_relative_path(path: Path) -> str:
         return path.relative_to(settings.BASE_DIR).as_posix()
     except ValueError:
         return str(path)
-
-
-def _as_int(value, default: int = 0) -> int:
-    try:
-        return int(value)
-    except (TypeError, ValueError):
-        return default
 
 
 def _ci_browser_proof_metadata_blockers(payload: dict, spec: dict, artifact_contract: dict, proof_label: str) -> list[str]:
@@ -264,10 +251,10 @@ def _browser_regression_health_snapshot(spec: dict | None = None) -> dict:
         )
         return default
 
-    skipped_count = _as_int(payload.get("skipped_count"), 0)
-    tests_run_count = _as_int(payload.get("tests_run_count"), 0)
-    tests_found_count = _as_int(payload.get("tests_found_count"), 0)
-    runner_return_code = _as_int(payload.get("runner_return_code"), 1)
+    skipped_count = as_int(payload.get("skipped_count"), 0)
+    tests_run_count = as_int(payload.get("tests_run_count"), 0)
+    tests_found_count = as_int(payload.get("tests_found_count"), 0)
+    runner_return_code = as_int(payload.get("runner_return_code"), 1)
     browser = str(payload.get("browser") or "not recorded")
     run_context = str(payload.get("run_context") or "not recorded")
     browser_matches = not expected_browser or browser.lower() == expected_browser
