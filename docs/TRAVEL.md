@@ -215,6 +215,19 @@ deletes or rewrites backups. Historical backups may retain expired telemetry.
 Full SQLite recovery checks include that table; post-start financial comparison
 excludes only this operational table.
 
+### What a saved trip keeps from Google
+
+Google Maps Platform terms, read 2026-12-23. The rule and its reasons are in `apps/mobility/services/travel/google_keep.py`.
+
+- A saved trip keeps the owner's words, choices, dates and rupee amounts, ALFRED's own estimates, and Google's place IDs. It never
+  keeps Google's names, distances, tolls, weather, hotels or coordinates. A sight only Google named reads "Sight in <place>" with a
+  Google Maps link. PDF, calendar and GPX files are made from the saved trip, so they carry none of it either.
+- The open planner chat keeps Google's details for one day and coordinates for 30. Opening the trip loads them again in the
+  background, once a day; a finished trip loads only its sight names. Without Google, ALFRED's labelled estimate stays.
+- With the Geocoding API switched on for the key, the address and position of stops and sights stay for good inside that person's trip.
+- Trips saved before this rule stay unchanged until the owner runs the clean-up. `python manage.py clean_saved_trips` only counts them;
+  `--apply` first makes a checked copy of the database on this PC, then cleans them once.
+
 ### Selective research refresh
 
 Post-audit development only. A specific follow-up such as **Refresh weather** or
@@ -312,7 +325,7 @@ and Weather API**; Geocoding is not needed because Places text search finds plac
 | Category | Adapter / configuration | Cache | Terms and limitations |
 | --- | --- | --- | --- |
 | Map | Google Map Tiles (2D roadmap) | Browser, one day | App cap 3000 tiles a day; offline country maps (Protomaps) are used only when Google tiles are missing or fail |
-| Place names | `google_places`: Places text search | 30 days (Google allows keeping coordinates 30 days) | Ambiguous names ask you to choose |
+| Place names | `google_places`: Places text search | 1 day; the chosen place's coordinates stay in the open chat for 30 days | Ambiguous names ask you to choose |
 | Places and hotels | `google_places_nearby`, `google_lodging`: Places nearby search | 1 day | Listings, ratings and price level only; no room rates or availability |
 | Destination ideas | `google_destinations`: Places text search in a box around the start city | 1 day | Google Maps listings, not an official list; seed catalogue fallback |
 | Routing | `google_routes`: Routes API | 1 hour | Two-wheeler, car or walking; up to three alternatives; distance and time only, no line on a non-Google map (Google terms); car routes also carry Google's FASTag toll estimate (Enterprise billing; India coverage unconfirmed, so "no tolls reported" keeps the budget allowance); motorcycle legality and closures unverified |
@@ -498,7 +511,7 @@ licence must be read by a person before the data is used.
 | Protomaps builds | "ODbL Produced Work (OpenStreetMap attribution required)" | "© OpenStreetMap contributors, Protomaps" | Copy the tileset; hotlinking discouraged | Through ODbL terms | As OSM | Used; attribution present |
 | OSM tile server | OSMF tile usage policy | As OSM | **Offline and "download country" prohibited** | No | n/a | Not used, correctly |
 | dr5hn world dataset | ODbL-1.0 (`static/vendor/world/LICENSE`) | As listed in that LICENSE | Bundled | ODbL | n/a | Bundled |
-| Google Maps Platform (tiles, Places, Routes, Weather, Air Quality) | Google Maps Platform terms | "Powered by Google" / Google logo | Restricted. Coordinates up to 30 days; other content as the code TTLs set (1 hour for routes, 1 day for places) | No | Not allowed (Google terms; not re-read here) | Complies per the provider policy above |
+| Google Maps Platform (tiles, Places, Routes, Weather, Air Quality) | Google Maps Platform terms | "Powered by Google" / Google logo | Restricted. Place IDs for good; coordinates up to 30 days; the Geocoding API's address and position for good, per person; other content at most 1 day, and never in a saved trip or an export | No | Not allowed (Google terms; not re-read here) | Complies per the provider policy above |
 | Government Open Data License – India (data.gov.in, AIKOSH) | GODL-India, gazetted 13 Feb 2017 | Licensor's attribution string | Allowed | Allowed, commercial and non-commercial (secondary summaries) | Not stated | Unused. **Read the official page by hand (403 to automated reads)** |
 | IMD API | Not stated publicly; AWS data has a no-commercial-use rule | IMD as source (assumed; confirm in the grant) | Ask in the request | Assume no | Assume no | Unused |
 | NDMA SACHET CAP | Not stated | "Source: NDMA SACHET" plus the issuing agency in each CAP alert | Short cache until the alert's `expires` | Link to the alert, no bulk republishing | Not stated; keep out of training | Unused |

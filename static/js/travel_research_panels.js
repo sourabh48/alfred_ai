@@ -16,7 +16,7 @@ window.TravelResearchPanels = (() => {
     }
     function badge(r) { return `<span class="travel-freshness">${esc(label(r))}</span>`; }
     function provenance(r) {
-        return `<p class="small">${badge(r)} ${link(r?.source_url,r?.provider || "Source unavailable")} · checked ${esc(stamp(r?.retrieved_at))}${r?.expires_at ? ` · expires ${esc(stamp(r.expires_at))}` : ""}</p>${r?.error ? `<p class="small travel-unknown">${esc(r.error.replaceAll("_"," "))}</p>` : ""}${r?.attribution ? `<p class="small">${esc(r.attribution)}</p>` : ""}`;
+        return `<p class="small">${badge(r)} ${link(r?.source_url,r?.provider || "Source unavailable")} · checked ${esc(stamp(r?.retrieved_at))}${r?.expires_at ? ` · expires ${esc(stamp(r.expires_at))}` : ""}</p>${r?.error ? `<p class="small travel-unknown">${esc(r.error.replaceAll("_"," "))}</p>` : ""}${r?.payload?.removed ? `<p class="small">${esc(r.payload.removed)}</p>` : ""}${r?.attribution ? `<p class="small">${esc(r.attribution)}</p>` : ""}`;
     }
     function selected() {
         const options = session?.candidates || [];

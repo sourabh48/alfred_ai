@@ -5,6 +5,7 @@ from io import BytesIO
 from django.utils import timezone
 from rest_framework.exceptions import APIException, ValidationError
 
+from .google_keep import maps_link
 from .presentation import age_saved_facts
 
 
@@ -41,7 +42,8 @@ def itinerary_pdf(plan):
             for item in day["items"]:
                 if not isinstance(item, dict):
                     raise ValueError()
-                sections.append(f'<li><strong>{_text(item.get("title"))}</strong><br>{_text(item.get("period"))} · {_text(item.get("duration"))}</li>')
+                link = f'<br>{_text(maps_link(item["place_id"], item.get("title") or "Place"))}' if item.get("name_hidden") else ''  # its name is on Google Maps
+                sections.append(f'<li><strong>{_text(item.get("title"))}</strong><br>{_text(item.get("period"))} · {_text(item.get("duration"))}{link}</li>')
             sections.append('</ul>')
         sections.append('<h2>Retained source evidence</h2><p>These are saved source snapshots. Their dates and unknowns are retained; this export performs no live checks.</p><ul>')
         groups = [("Trip", itinerary.get("sources", []))]
