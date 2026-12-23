@@ -27,8 +27,9 @@ from alfred_ai.services.pdf_recovery import rebuild_orphaned_pdf
 from alfred_ai.services.ocr_process import ocr_command, hidden_process_options, private_ocr_input
 from alfred_ai.services.api_errors import safe_error_details
 from alfred_ai.services.upload_limits import (
-    check_document_resources, check_text_budget, document_source, read_upload_bytes, upload_deadline,
+    UploadTimeout, check_document_resources, check_text_budget, document_source, read_upload_bytes, upload_deadline,
 )
+from .statement_layouts import read_layout
 
 
 # dd/mm/yy, dd/mm/yyyy, dd-mm-yy and dd-mm-yyyy
@@ -250,6 +251,7 @@ BANK_NAME_RULES = [
     ("STATE BANK OF INDIA", "State Bank of India"),
     ("AXIS BANK", "Axis Bank"),
     ("KOTAK", "Kotak Mahindra Bank"),
+    ("BANK OF BARODA", "Bank of Baroda"),
 ]
 STATEMENT_KIND_RULES = [
     ("credit_card_statement", ("CREDIT CARD", "CARD STATEMENT", "TOTAL AMOUNT DUE", "MINIMUM AMOUNT DUE", "PAYMENT DUE DATE")),
@@ -267,11 +269,13 @@ LOAN_TYPE_HINT_RULES = [
 
 STATEMENT_OCR_PAGE_LIMIT = max(1, int(os.getenv("STATEMENT_OCR_PAGE_LIMIT", "6")))
 STATEMENT_OCR_PREVIEW_PAGES = max(2, int(os.getenv("STATEMENT_OCR_PREVIEW_PAGES", "2")))
-ISOLATED_OCR_TIMEOUT_SECONDS = max(45, int(os.getenv("STATEMENT_ISOLATED_OCR_TIMEOUT_SECONDS", "90")))
+# The bounded parser that starts this worker stops it at the upload's own deadline; this only ends one left on its own.
+ISOLATED_OCR_TIMEOUT_SECONDS = max(45, int(os.getenv("STATEMENT_ISOLATED_OCR_TIMEOUT_SECONDS", "900")))
 
 ISOLATED_OCR_WORKER = textwrap.dedent(
     """
     import json
+    import re
     import sys
     from io import BytesIO
 
@@ -307,7 +311,7 @@ ISOLATED_OCR_WORKER = textwrap.dedent(
 
     pdf_path = sys.argv[1]
     page_limit = max(int(sys.argv[2]), 1)
-    ocr = RapidOCR(no_cls=True, det_limit_side_len=768, max_side_len=1920)
+    ocr = RapidOCR(no_cls=True, det_limit_side_len=1024, max_side_len=2048)
     document = fitz.open(pdf_path)
     pages = []
     try:
@@ -315,11 +319,12 @@ ISOLATED_OCR_WORKER = textwrap.dedent(
             page = document.load_page(index)
             pix = page.get_pixmap(matrix=fitz.Matrix(2.0, 2.0), alpha=False)
             image = Image.open(BytesIO(pix.tobytes("png")))
-            if index > 0:
-                crop_top = int(image.height * 0.14)
-                image = image.crop((0, crop_top, image.width, image.height))
             result, _ = ocr(image)
             lines = group_rows(result)
+            if index > 0:
+                # A later page repeats its header; cutting a fixed strip off the picture could take the first row with it.
+                rows = (i for i, line in enumerate(lines) if re.match(r"\\d{2}[/-]\\d{2}[/-]\\d{2}|statement *of *trans", line, re.I))
+                lines = lines[next(rows, 0):]
             if lines:
                 pages.append("\\n".join(lines))
     finally:
@@ -387,12 +392,17 @@ def parse_bank_statement(file_obj: BinaryIO, user=None, *, ocr_page_limit: int |
             notes=["Read the uploaded spreadsheet statement."], preview_only=False)
     else:
         raw_bytes = _read_file_bytes(file_obj)
-        extraction = _extract_statement_text(
-            raw_bytes,
-            ocr_page_limit=ocr_page_limit or STATEMENT_OCR_PAGE_LIMIT,
-            preview_page_limit=preview_page_limit or STATEMENT_OCR_PREVIEW_PAGES,
-            enable_isolated_ocr=enable_isolated_ocr,
-        )
+        try:
+            extraction = _extract_statement_text(
+                raw_bytes,
+                ocr_page_limit=ocr_page_limit or STATEMENT_OCR_PAGE_LIMIT,
+                preview_page_limit=preview_page_limit or STATEMENT_OCR_PREVIEW_PAGES,
+                enable_isolated_ocr=enable_isolated_ocr,
+            )
+        except UploadTimeout:
+            # A scan on a busy PC: keep the file and let the background retry read it, instead of refusing the upload.
+            extraction = StatementTextExtraction(text="", preview_only=False, notes=[
+                "This scanned file takes a few minutes to read. ALFRED keeps reading it in the background; open this review again later."])
     full_text = extraction.text
     check_text_budget(full_text)
     extraction_notes = list(extraction.notes)
@@ -407,8 +417,17 @@ def parse_bank_statement(file_obj: BinaryIO, user=None, *, ocr_page_limit: int |
 
     transactions: list[ParsedTransaction] = []
     unparsed_rows: list[dict] = []
+    layout = None if table_rows is not None else read_layout(full_text)
     if table_rows is not None:
         transactions, unparsed_rows = _parse_table_rows(table_rows)
+    elif layout:
+        bank_name, account_number, statement_kind = layout["bank_name"], layout["account_number"], layout["kind"]
+        statement_start, statement_end = layout["start"], layout["end"]
+        loan_hints = {**loan_hints, "loan_account": layout["loan"], "card_statement": layout["card"]}
+        transactions = [ParsedTransaction(transaction_date=day, amount=amount, closing_balance=balance, **classify_transaction_text(narration, direction))
+                        for day, narration, amount, direction, balance in layout["rows"]]
+        unparsed_rows = layout["unparsed"]
+        extraction_notes = layout["notes"] + extraction_notes
     else:
         column_directions = _statement_column_directions(full_text)
         previous_closing: Decimal | None = None
@@ -422,7 +441,7 @@ def parse_bank_statement(file_obj: BinaryIO, user=None, *, ocr_page_limit: int |
             previous_closing = transaction.closing_balance
     if unparsed_rows:
         extraction_notes.append(f"{len(unparsed_rows)} row(s) could not be read and were not imported; they are listed for review.")
-    if statement_kind == "credit_card_statement":
+    if statement_kind == "credit_card_statement" and not layout:
         seen = {(item.transaction_date, item.raw_description, item.amount, item.direction) for item in transactions}
         for transaction in _parse_credit_card_transactions(full_text.splitlines()):
             key = (transaction.transaction_date, transaction.raw_description, transaction.amount, transaction.direction)
@@ -752,14 +771,18 @@ def _extract_statement_text(raw_bytes: bytes, *, ocr_page_limit: int, preview_pa
         extraction_notes.append(f"Fallback PDF reader failed: {exc}")
 
     if enable_isolated_ocr and len(raw_bytes) >= 4096:
-        isolated_text = _extract_with_isolated_ocr(raw_bytes, page_limit=preview_page_limit)
+        page_count = _page_count(raw_bytes)
+        every_page = 0 < page_count <= ocr_page_limit
+        page_limit = page_count if every_page else preview_page_limit
+        isolated_text = _extract_with_isolated_ocr(raw_bytes, page_limit=page_limit)
         if isolated_text:
             extraction_notes.append("Isolated OCR worker recovered readable text from the original PDF.")
             return StatementTextExtraction(
                 text=isolated_text,
                 notes=extraction_notes,
-                preview_only=True,
-                processed_page_count=preview_page_limit,
+                preview_only=not every_page,
+                processed_page_count=page_limit,
+                total_page_count=page_count,
             )
 
     repaired = rebuild_orphaned_pdf(raw_bytes)
@@ -856,6 +879,16 @@ def _statement_column_directions(text: str) -> dict[tuple[str, float, float], st
         direction = "debit" if values[0] else "credit"
         directions[key] = direction if key not in directions or directions[key] == direction else None
     return directions
+
+
+def _page_count(raw_bytes: bytes) -> int:
+    """Pages in a PDF, or 0 when it cannot be opened as it is."""
+    fitz = _load_fitz()
+    try:
+        with fitz.open(stream=raw_bytes, filetype="pdf") as document:
+            return document.page_count
+    except Exception:
+        return 0
 
 
 def _extract_with_fitz(raw_bytes: bytes, page_limit: int | None = None) -> str:

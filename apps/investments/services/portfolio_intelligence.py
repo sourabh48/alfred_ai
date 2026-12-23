@@ -77,6 +77,16 @@ FUND_CATEGORY_RISK = (
     ("GOLD", 30), ("OVERNIGHT", 10), ("LIQUID", 10), ("MONEY MARKET", 10), ("ARBITRAGE", 20), ("DEBT SCHEME", 20),
     ("HYBRID SCHEME", 60), ("EQUITY SCHEME", 80), ("INDEX FUNDS", 80), ("ETF", 80),
 )
+# One fund in a consolidated account statement: ISIN, folio, units, NAV, amount invested, value. A scan can drop the gap after the ISIN.
+CAS_ROW = re.compile(r"(INF[0-9A-Z]{9})\s*(\d{5,16}(?:/\d{1,3})?)\s+([\d,]*\.?\d+)\s+([\d,]+\.\d+)\s+([\d,]+\.\d{2})\s+([\d,]+\.\d{2})")
+
+
+def _isin_ok(isin: str) -> bool:
+    """The ISIN check digit (Luhn over the letters as numbers) catches a misread character."""
+    digits = "".join(str(int(char, 36)) for char in isin)
+    return sum(sum(divmod(int(digit) * (1 + index % 2), 10)) for index, digit in enumerate(reversed(digits))) % 10 == 0
+
+
 MUTUAL_FUND_RISK = 60  # a fund whose category is unknown or unmapped
 
 
@@ -130,16 +140,22 @@ class PortfolioIntelligenceService:
 
     def parse_portfolio_document(self, pdf_file: BinaryIO, *, user, filename: str = "") -> Dict[str, any]:
         raw_bytes = document_source(pdf_file)
-        extracted = extract_document_text(raw_bytes, filename or getattr(pdf_file, "name", "portfolio.pdf"), ocr_page_limit=8)
+        extracted = extract_document_text(raw_bytes, filename or getattr(pdf_file, "name", "portfolio.pdf"), ocr_page_limit=12)
         full_text = extracted.text or ""
         broker = self._detect_broker(full_text)
 
-        parsed_investments, layout_review = self._parse_holdings_table(full_text, broker=broker)
+        parsed_investments, layout_review = self._parse_consolidated_statement(full_text)
+        consolidated = bool(parsed_investments)
+        if consolidated:
+            broker = "Consolidated account statement"
+        elif layout_review is None:
+            parsed_investments, layout_review = self._parse_holdings_table(full_text, broker=broker)
         # OCR diagnostics can be present even when digital text won; use the selected method.
-        if any(token in extracted.method.lower() for token in ("ocr", "tesseract")):
+        # A consolidated statement proves each scanned row by its own sums, so it may come from a scan.
+        if not consolidated and any(token in extracted.method.lower() for token in ("ocr", "tesseract")):
             parsed_investments = []
             layout_review = {"status": "needs_review", "reason": "OCR table amounts and account identity require source review before import."}
-        if layout_review and len(full_text) >= 30000:
+        if not consolidated and layout_review and len(full_text) >= 30000:
             parsed_investments = []
             layout_review = {"status": "needs_review", "reason": "Extraction reached its text bound; review the complete source before import."}
         if layout_review is None:
@@ -154,7 +170,7 @@ class PortfolioIntelligenceService:
             labelled = bool(layout_review and layout_review.get('status') == 'parsed')
             item['field_status'] = {field: 'extracted' if labelled else 'estimated'
                                     for field in ('invested_amount', 'current_value')}
-            item['field_status'].update(asset_type='estimated', annual_return_rate='estimated')
+            item['field_status'].update(asset_type='extracted' if consolidated else 'estimated', annual_return_rate='estimated')
         # Currency stays unresolved unless the owner explicitly enters it in the review.
         account_number = self._extract_account_hint(full_text)
         if layout_review is not None:
@@ -1148,6 +1164,37 @@ class PortfolioIntelligenceService:
                                                 for field in ("invested_amount", "current_value")):
             return review("Table totals do not reconcile with the holdings; source review is required.")
         return list(holdings.values()), {"status": "parsed", "reason": "Labelled table amounts and account identity extracted; currency is not inferred."}
+
+    def _parse_consolidated_statement(self, text: str):
+        """Mutual funds in a CDSL, NSDL, CAMS or KFintech consolidated account statement (CAS), also from a scan.
+
+        A row counts only when the ISIN's check digit is right and units x NAV gives the printed value, and all rows add up to the
+        printed grand total. AMFI's own list then gives the fund's full name and scheme code by ISIN."""
+        tight = re.sub(r"\s+", "", text).upper()
+        if "CONSOLIDATEDACCOUNTSTATEMENT" not in tight:
+            return None, None
+        number = lambda value: Decimal(value.replace(",", ""))
+        rows = [(isin, folio, *map(number, figures)) for isin, folio, *figures in CAS_ROW.findall(text)]
+        if not rows:
+            return None, None
+        review = lambda reason: ([], {"status": "needs_review", "reason": reason})
+        if any(not _isin_ok(isin) or abs(units * nav - value) > Decimal("0.05") for isin, _folio, units, nav, _invested, value in rows):
+            return review("A fund's units, NAV and value do not agree; check the original statement.")
+        total = re.search(r"Grand\s*Total\s+([\d,]+\.\d{2})\s+([\d,]+\.\d{2})", text, re.IGNORECASE)
+        if total is None or tuple(map(number, total.groups())) != (sum(row[4] for row in rows), sum(row[5] for row in rows)):
+            return review("The funds that were read do not add up to the statement's grand total; check the original statement.")
+        held_on = re.search(r"UNITSHELDASON(\d{2}-\d{2}-\d{4})", tight)
+        value_date = datetime.strptime(held_on.group(1), "%d-%m-%Y").date().isoformat() if held_on else None
+        funds = {item[field]: item for item in self._get_amfi_latest_nav_report()["items"]
+                 for field in ("isin_growth", "isin_reinvestment") if item.get(field)}
+        holdings = []
+        for isin, folio, units, _nav, invested, value in rows:
+            fund = funds.get(isin, {})
+            holdings.append({"asset_name": (fund.get("scheme_name") or f"Mutual fund {isin}")[:120], "asset_type": "mutual_fund",
+                             "institution": (fund.get("fund_house") or "")[:120], "account_number": folio, "invested_amount": str(invested),
+                             "current_value": str(value), "monthly_sip": 0, "currency": "INR", "annual_return_rate": 0,
+                             "units": str(units), "amfi_scheme_code": fund.get("scheme_code") or "", "value_date": value_date})
+        return holdings, {"status": "parsed", "reason": f"{len(holdings)} fund(s) read; units, NAV, values and the grand total all agree."}
 
     def _parse_line_items(self, text: str, *, institution: str) -> List[Dict]:
         investments: List[Dict] = []

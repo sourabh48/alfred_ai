@@ -350,6 +350,7 @@ def _extract_pdf_text(raw_bytes: bytes, filename: str, *, ocr_page_limit: int, d
 
 
 OCR_REPLACE_MARGIN = 0.1
+OCR_GOOD_PAGE = 0.6
 
 
 PDF_PASSWORD_MESSAGE = (
@@ -404,7 +405,7 @@ def _extract_pdf_with_pdfplumber(raw_bytes: bytes) -> str:
         return ""
 
 
-def _extract_pdf_with_fitz(raw_bytes: bytes) -> str:
+def _extract_pdf_with_fitz(raw_bytes: bytes, *, sort: bool = True) -> str:
     if not fitz:
         return ""
     try:
@@ -412,7 +413,7 @@ def _extract_pdf_with_fitz(raw_bytes: bytes) -> str:
     except Exception:
         return ""
     try:
-        pages = [document.load_page(index).get_text("text", sort=True) or "" for index in range(document.page_count)]
+        pages = [document.load_page(index).get_text("text", sort=sort) or "" for index in range(document.page_count)]
     finally:
         document.close()
     return _clean_text("\n".join(pages))
@@ -494,6 +495,9 @@ def _extract_pdf_with_ocr(raw_bytes: bytes, *, page_limit: int, document_hint: s
                         best_rapid_text = rapid_text
                         best_rapid_score = rapid_score
                         best_review_page = review_page
+                    # A page that already reads well needs no sharpened or rotated second look; each costs as much as the first.
+                    if not pytesseract and best_rapid_score >= OCR_GOOD_PAGE:
+                        break
                 if pytesseract:
                     try:
                         tesseract_text = pytesseract.image_to_string(variant_image)

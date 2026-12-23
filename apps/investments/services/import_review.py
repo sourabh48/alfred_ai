@@ -21,7 +21,8 @@ from ..serializers import InvestmentSerializer
 from .document_evidence import capture_import
 
 FIELDS = ('asset_name', 'asset_type', 'institution', 'account_number', 'invested_amount',
-          'current_value', 'monthly_sip', 'currency', 'annual_return_rate')
+          'current_value', 'monthly_sip', 'currency', 'annual_return_rate', 'units', 'amfi_scheme_code', 'value_date')
+OPTIONAL = ('institution', 'account_number', 'units', 'amfi_scheme_code', 'value_date')  # a source may not print these
 MONEY = ('invested_amount', 'current_value', 'monthly_sip')
 PAGE_SIZE = 10
 SALT = 'alfred.investment-document-review.v1'
@@ -152,7 +153,7 @@ def _new_investment(row):
     if isinstance(data['annual_return_rate'], bool):
         errors['annual_return_rate'] = 'Enter a finite return assumption.'
     for field in FIELDS:
-        if field not in ('institution', 'account_number') and data[field] in (None, ''):
+        if field not in OPTIONAL and data[field] in (None, ''):
             errors[field] = 'Required from the source or explicit owner entry.'
         elif row['field_status'].get(field) == 'estimated':
             errors[field] = 'Check the original and explicitly save this unverified value.'
@@ -161,8 +162,9 @@ def _new_investment(row):
         for field in MONEY: data[field] = investment_money(data[field])
     except ValueError:
         return None, {'amounts': 'Enter finite currency amounts within the supported range.'}
-    # The source's date is not read, so the value's date stays unrecorded instead of looking like today's.
-    data.update(institution=data['institution'] or '', account_number=data['account_number'] or '', value_date=None)
+    # Without a date in the source, the value's date stays unrecorded instead of looking like today's.
+    data.update({field: data[field] or '' for field in ('institution', 'account_number', 'amfi_scheme_code')},
+                units=data['units'] or None, value_date=data['value_date'] or None)
     serializer = InvestmentSerializer(data=data)
     return (serializer, {}) if serializer.is_valid() else (None, serializer.errors)
 
