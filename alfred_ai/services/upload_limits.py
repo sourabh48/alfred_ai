@@ -275,12 +275,17 @@ def check_document_resources(raw_bytes, filename):
             raise UploadLimitExceeded()
 
 
+ANONYMOUS_BYTES = 64 * 1024  # no page takes a file from someone who is not signed in
+
+
 class UploadProtectionMiddleware:
     def __init__(self, get_response):
         self.get_response = get_response
 
     def __call__(self, request):
         if request.method not in {"POST", "PUT", "PATCH"} or request.content_type != "multipart/form-data":
+            return self.get_response(request)
+        if request.path_info == "/m/share/":  # that view only redirects and never reads the file, so nothing is stored
             return self.get_response(request)
         request._bounded_upload = True
         token = None
@@ -294,6 +299,10 @@ class UploadProtectionMiddleware:
                 declared = int(request.META.get("CONTENT_LENGTH") or 0)
             except (TypeError, ValueError):
                 declared = 0
+            if not request.user.is_authenticated:  # another website could make ALFRED store big files before any check
+                if declared > ANONYMOUS_BYTES:
+                    return JsonResponse({"detail": "Sign in to ALFRED again, then retry the upload."}, status=401)
+                maximum = min(maximum, ANONYMOUS_BYTES)
             if declared > maximum:
                 raise UploadLimitExceeded()
             request._stream = CountingStream(request._stream, maximum)

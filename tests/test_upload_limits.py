@@ -95,6 +95,12 @@ class UploadHTTPTests(TestCase):
         anonymous = Client()
         response = anonymous.post("/api/career/resumes/upload/", {"resume": SimpleUploadedFile("resume.txt", b"Valid")})
         self.assertEqual(response.status_code, 403)
+        # Audit 2026-12-22 (S5): a big body from nobody was read and stored before sign-in was checked.
+        with override_settings(ALFRED_UPLOAD_REQUEST_BYTES=1_000_000), patch("alfred_ai.services.upload_limits.MultiPartParser") as parser:
+            response = anonymous.post("/api/career/resumes/upload/", {"resume": SimpleUploadedFile("resume.txt", b"X" * 100_000)})
+            shared = anonymous.post("/m/share/", {"files": SimpleUploadedFile("synthetic.pdf", b"X" * 100_000)})  # still redirected
+        self.assertEqual((response.status_code, shared.status_code), (401, 302))
+        parser.assert_not_called()
         csrf_client = Client(enforce_csrf_checks=True)
         csrf_client.force_login(self.user)
         response = csrf_client.post("/api/career/resumes/upload/", {"resume": SimpleUploadedFile("resume.txt", b"Valid")})
@@ -231,7 +237,7 @@ class UploadStreamAndResourceTests(TestCase):
         for length in (None, "", "1", "invalid", str(len(body))):
             with self.subTest(length=length), override_settings(ALFRED_UPLOAD_FILE_BYTES=64, ALFRED_UPLOAD_REQUEST_BYTES=1024):
                 request = RequestFactory().post("/upload/", body, content_type="multipart/form-data; boundary=boundary")
-                request.META["CONTENT_LENGTH"] = length
+                request.META["CONTENT_LENGTH"], request.user = length, self.user
                 # Simulates an already framed chunked/ASGI stream; don't bypass WSGI framing.
                 request._stream = ShortReads(body)
                 with patch("apps.career.views.resume_intelligence.parse") as parser:
@@ -247,6 +253,7 @@ class UploadStreamAndResourceTests(TestCase):
         with override_settings(ALFRED_UPLOAD_FILE_BYTES=64, ALFRED_UPLOAD_REQUEST_BYTES=len(body) - 1):
             request = RequestFactory().post("/upload/", body, content_type="multipart/form-data; boundary=boundary")
             request.META.pop("CONTENT_LENGTH")
+            request.user = self.user
             request._stream = BytesIO(body)
             response = UploadProtectionMiddleware(lambda _: JsonResponse({}))(request)
         self.assertEqual(response.status_code, 413)
