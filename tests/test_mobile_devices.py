@@ -566,6 +566,7 @@ class MobileUploadTests(PhoneCase):
 
 class PasskeyParsingTests(TestCase):
     def test_broken_cbor_is_refused_not_crashed(self):
-        for raw in (b"", b"\xff", b"\x5f", b"\xa1\x01", b"\x9b" + b"\xff" * 8, b"\x81" * 20 + b"\x00"):
+        for raw in (b"", b"\xff", b"\x5f", b"\xa1\x01", b"\x9b" + b"\xff" * 8, b"\x81" * 20 + b"\x00",
+                    b"\x61\xff", b"\xa1\x80\x00", b"\xa1\xa0\x00"):  # not UTF-8; a list or a map as a key (audit 2026-12-22, S10)
             with self.subTest(raw=raw), self.assertRaises(passkeys.PasskeyError):
                 passkeys.cbor(raw)
