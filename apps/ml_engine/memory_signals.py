@@ -9,7 +9,9 @@ from django.dispatch import receiver
 def revoke_deleted_owner(sender, instance, **kwargs):
     if (Path(settings.ALFRED_MEMORY_DIR) / 'verified.sqlite3').exists():
         from .services.persistent_memory import MemoryStore
-        MemoryStore(settings.ALFRED_MEMORY_DIR).reset_owner(instance)
+        store = MemoryStore(settings.ALFRED_MEMORY_DIR)
+        store.reset_owner(instance)
+        store.clear_everyday(instance)
 
 
 @receiver(pre_delete, sender='expenses.StatementUpload')

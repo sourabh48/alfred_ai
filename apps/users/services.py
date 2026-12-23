@@ -78,7 +78,9 @@ def clear_user_fed_data(user) -> dict:
     memory_count = 0
     if (Path(settings.ALFRED_MEMORY_DIR) / 'verified.sqlite3').exists():
         from apps.ml_engine.services.persistent_memory import MemoryStore
-        memory_count = MemoryStore(settings.ALFRED_MEMORY_DIR).reset_owner(user)
+        store = MemoryStore(settings.ALFRED_MEMORY_DIR)
+        memory_count = store.reset_owner(user)
+        store.clear_everyday(user)
     career_resume_qs = CareerResume.objects.filter(user=user)
     statement_upload_qs = StatementUpload.objects.filter(user=user)
     investment_doc_qs = InvestmentImportDocument.objects.filter(user=user)

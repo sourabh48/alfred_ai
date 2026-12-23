@@ -13,7 +13,7 @@ from uuid import uuid4
 
 from django.utils import timezone
 
-from .chat_reminders import LIMIT, ReminderError, editing, listing_raw, next_monthly
+from .chat_reminders import LIMIT, ReminderError, editing, listing, listing_raw, next_monthly
 from .instant_answers import DATE, _match_date
 
 LIST_LIMIT = 200
@@ -365,13 +365,28 @@ def _lists(user, text):
 
 
 def run(user, text, now=None):
+    """The person's own words: a saved routine or one everyday task. What it changed goes into their activity log."""
+    from . import activity_log, routines
+    before = listing(user)["revision"]
+    said = routines.run(user, _command(text), now) if isinstance(text, str) and len(text) <= 400 else None
+    said = said or do(user, text, now)
+    if said and listing(user)["revision"] != before:
+        activity_log.add(user, said, "you asked")
+    return said
+
+
+def _command(text):
+    text = re.sub(r"^(?:(?:hey|hi|ok|okay)\s+)?(?:alfred\b[\s,.!]*)?(?:(?:please|pls|can you|could you|will you)\s+)*", "", " ".join(text.split()), flags=re.I)
+    return re.sub(r"(?:[\s,]+please)?[\s.!?]*$", "", text, flags=re.I)
+
+
+def do(user, text, now=None):
     """Do the everyday task the text asks for and return what to say, or None when it asks for something else."""
     from . import alarm_clock
     if not isinstance(text, str) or len(text) > 400:
         return None
     now = timezone.localtime(now)
-    text = re.sub(r"^(?:(?:hey|hi|ok|okay)\s+)?(?:alfred\b[\s,.!]*)?(?:(?:please|pls|can you|could you|will you)\s+)*", "", " ".join(text.split()), flags=re.I)
-    text = re.sub(r"(?:[\s,]+please)?[\s.!?]*$", "", text, flags=re.I)
+    text = _command(text)
     ringing = alarm_clock.ringing(user)
     if SNOOZE_IT.match(text):
         length = _duration(match["all"]) if (match := DURATION.search(text)) else SNOOZE

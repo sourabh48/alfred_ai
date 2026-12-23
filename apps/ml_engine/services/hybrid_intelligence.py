@@ -792,6 +792,12 @@ def hybrid_answer(store,user,query,*,scope='general',document_id=None,transactio
                 payload['sources'].append(source)
                 files.append((hit,{**source,'url':hit['source_url'] if hit['kind']=='upload' else '/documents/',
                     'data':{'document':hit['document_name'],'text':hit['excerpt']}}))
+        from .notes_folder import for_chat as from_notes  # ASSIST2-032
+        for hit in from_notes(user,query):
+            source={'ref':f'document-{len(files)+1}','classification':'retained_document_excerpt','data':{'text':hit['excerpt']}}
+            if payload_bytes(payload|{'sources':payload['sources']+[source]})<=limit:
+                payload['sources'].append(source)
+                files.append((None,{**source,'url':'/settings/#notesFolder','data':{'document':hit['name'],'text':hit['excerpt']}}))
     from .skills import pick
     skill=pick(user,query,scope)  # local model only: the cloud and Gemini paths never get a skill
     if skill:
@@ -822,7 +828,7 @@ def hybrid_answer(store,user,query,*,scope='general',document_id=None,transactio
             store._expire(db,owner)
             live={r[0] for r in db.execute('SELECT id FROM memories WHERE owner=?',(owner,))}
             if any(item['id'] not in live for item in included): raise MemoryConflict('Answer context changed during inference.')
-    if files and not corpus.still_current(user,[hit for hit,_ in files]): raise MemoryConflict('Answer context changed during inference.')
+    if any(hit for hit,_ in files) and not corpus.still_current(user,[hit for hit,_ in files if hit]): raise MemoryConflict('Answer context changed during inference.')
     revalidate()
     result=present_answer({'answer':answer,'provider':'ollama','classification':'ai_generated_hypothesis','financial_authority':False,
         'answer_style':style, 'local_output_token_limit':output_limit,

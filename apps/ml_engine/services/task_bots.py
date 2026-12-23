@@ -649,6 +649,9 @@ def confirm(user, identity, item_ids, fingerprint, today=None):
     record.event_type, record.payload = CONFIRMED, payload
     record.message = f"Owner confirmed {BOTS[payload['bot']][0]}; {len(results)} action(s) applied once."
     record.save(update_fields=["event_type", "payload", "message"])
+    if results:
+        from .activity_log import after_commit
+        after_commit(user, " ".join(r["result"] for r in results), "you confirmed")
     return {"message": (" ".join(r["result"] for r in results) or "Marked as reviewed. Nothing else changed."), "applied": results}
 
 

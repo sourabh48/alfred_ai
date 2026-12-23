@@ -6,7 +6,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from ..services import task_bots
+from ..services import standing_permissions, task_bots
 from ..services.assistant_actions import ActionConflict, ActionError, cancel, confirm, prepare
 
 
@@ -27,7 +27,12 @@ class AssistantActionProposeAPI(APIView):
         try:
             if done := everyday.run(request.user, request.data.get("text")):  # alarms, timers and lists: done at once
                 return Response({"proposal": None, "done": {"message": done, "url": everyday.URL, "link_text": "See your alarms and lists"}})
-            return Response({"proposal": prepare(request.user, request.data.get("text"), timezone.localdate())})
+            proposal = prepare(request.user, request.data.get("text"), timezone.localdate())
+            if proposal and (done := standing_permissions.run(request.user, proposal)):  # ASSIST2-029
+                return Response({"proposal": None, "done": {**{key: done[key] for key in ("message", "url", "link_text")}, "remembered": True}})
+            if proposal and standing_permissions.key(proposal["action"], proposal["fields"]):
+                proposal["can_remember"] = True
+            return Response({"proposal": proposal})
         except (ActionError, everyday.ReminderError) as error:
             return Response({"proposal": None, "detail": str(error)})
         except DatabaseError as error:
@@ -39,12 +44,14 @@ class AssistantActionConfirmAPI(APIView):
     permission_classes = [IsAuthenticated]
 
     def post(self, request):
-        if not isinstance(request.data, dict) or set(request.data) - {"proposal_id", "action", "fields", "confirmed", "summary", "expires_at", "revision", "depends_on"}:
+        if not isinstance(request.data, dict) or set(request.data) - {"proposal_id", "action", "fields", "confirmed", "summary", "expires_at", "revision", "depends_on", "can_remember", "remember"}:
             return Response({"detail": "Use the reviewed proposal fields."}, status=400)
         if request.data.get("confirmed") is not True:
             return Response({"detail": "Confirm the action first."}, status=400)
         try:
             result = confirm(request.user, request.data.get("proposal_id"), request.data.get("action"), request.data.get("fields"))
+            if request.data.get("remember") is True:
+                standing_permissions.remember(request.user, request.data["action"], request.data["fields"], result["message"])
             return Response(result, status=200 if result["already_applied"] else 201)
         except (ActionError, DatabaseError) as error:
             return _failure(error)
@@ -88,6 +95,45 @@ class AssistantActionCancelAPI(APIView):
             return Response(cancel(request.user, request.data["proposal_id"]))
         except (ActionError, DatabaseError) as error:
             return _failure(error)
+
+
+@method_decorator(never_cache, name="dispatch")
+class AssistantRulesAPI(APIView):
+    """ASSIST2-029/030: GET lists remembered approvals and what ALFRED did; POST {forget: key} takes one approval back."""
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        from ..services.activity_log import review
+        return Response({"remembered": standing_permissions.listing(request.user), "log": review(request.user)})
+
+    def post(self, request):
+        name = request.data.get("forget") if isinstance(request.data, dict) and set(request.data) == {"forget"} else None
+        if not isinstance(name, str):
+            return Response({"detail": "Choose which approval to take back."}, status=400)
+        standing_permissions.forget(request.user, name)
+        return self.get(request)
+
+
+@method_decorator(never_cache, name="dispatch")
+class NotesFolderAPI(APIView):
+    """ASSIST2-032: GET says which notes folder ALFRED reads; PUT {path} chooses one, or none with an empty path."""
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        from ..services.notes_folder import status
+        return Response(status(request.user))
+
+    def put(self, request):
+        from alfred_ai.services.native_web import is_this_pc
+        from ..services.notes_folder import NotesError, choose
+        if not is_this_pc(request.META.get("REMOTE_ADDR", "")):
+            return Response({"detail": "Choose the notes folder on the PC that runs ALFRED."}, status=403)
+        if not isinstance(request.data, dict) or set(request.data) != {"path"} or not isinstance(request.data["path"], str):
+            return Response({"detail": "Give the folder's path."}, status=400)
+        try:
+            return Response(choose(request.user, request.data["path"]))
+        except NotesError as error:
+            return Response({"detail": str(error)}, status=400)
 
 
 @method_decorator(never_cache, name="dispatch")

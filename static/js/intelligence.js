@@ -454,7 +454,7 @@ document.addEventListener("DOMContentLoaded", () => {
         feedback.textContent = "New conversation. Previous messages cleared from this page."; retry.hidden = true; query.focus();
     });
     function safeCitation(url) {
-        return ['/career/','/loans/','/expenses/','/mobility/','/bike-service/'].includes(url) || /^\/settings\/#memory-[a-f0-9]{32}$/.test(url || "") || /^\/api\/ai\/document-corpus\/[a-f0-9]{32}\/original\/$/.test(url || "") || url === "/documents/" || /^\/documents\/statements\/\d+\/transactions\/\d+\/$/.test(url || "") || /^\/documents\/(investments|loans)\/\d+\/records\/\d+\/$/.test(url || "") || /^\/documents\/loan-closures\/\d+\/$/.test(url || "") || /^\/ai\/financial-records\/(expense|budget|loan|investment|baseline)\/\d+\/$/.test(url || "");
+        return ['/settings/#notesFolder','/career/','/loans/','/expenses/','/mobility/','/bike-service/'].includes(url) || /^\/settings\/#memory-[a-f0-9]{32}$/.test(url || "") || /^\/api\/ai\/document-corpus\/[a-f0-9]{32}\/original\/$/.test(url || "") || url === "/documents/" || /^\/documents\/statements\/\d+\/transactions\/\d+\/$/.test(url || "") || /^\/documents\/(investments|loans)\/\d+\/records\/\d+\/$/.test(url || "") || /^\/documents\/loan-closures\/\d+\/$/.test(url || "") || /^\/ai\/financial-records\/(expense|budget|loan|investment|baseline)\/\d+\/$/.test(url || "");
     }
     function renderTurn(payload, result, ticket, historical = false) {
         const row = document.createElement("article");
@@ -524,7 +524,7 @@ document.addEventListener("DOMContentLoaded", () => {
                 link.textContent = source.classification === "statute_section" ? `BNS section ${source.data?.section}: ${source.data?.heading} (NCRB)`
                     : `${source.data?.title || "Open result"} (${source.data?.source || "web"})`; evidence.append(link);
             } else if (safeCitation(source.url)) {
-                const link = document.createElement("a"); link.href = source.url; link.textContent = source.classification === "owner_verified_statement" ? "Review or correct this memory" : source.classification === "retained_document_excerpt" ? "Open the file" : "Open source records"; evidence.append(link);
+                const link = document.createElement("a"); link.href = source.url; link.textContent = source.classification === "owner_verified_statement" ? "Review or correct this memory" : source.classification === "retained_document_excerpt" ? (source.url === "/settings/#notesFolder" ? "From your notes folder" : "Open the file") : "Open source records"; evidence.append(link);
             }
             if (!historical) (source.data?.document_sources || []).forEach(item => {
                 if (item.url === source.url || !safeCitation(item.url)) return;
@@ -609,12 +609,16 @@ document.addEventListener("DOMContentLoaded", () => {
             const cancelButton = document.createElement("button"); cancelButton.type = "button"; cancelButton.className = "btn btn-outline-secondary btn-sm"; cancelButton.textContent = "Cancel";
             // APP2-007: Edit discards this card and puts the request back in the box to change and send again.
             const editButton = document.createElement("button"); editButton.type = "button"; editButton.className = "btn btn-outline-secondary btn-sm"; editButton.textContent = "Edit";
-            const finish = message => { actions.remove(); status.textContent = message; status.tabIndex = -1; status.focus(); };
+            // ASSIST2-029: only harmless kinds offer this; the server decides which and checks again.
+            const always = document.createElement("label"), remember = document.createElement("input");
+            remember.type = "checkbox"; remember.className = "form-check-input me-2"; always.className = "small d-block mb-2";
+            always.append(remember, result.proposal.action === "home_switch" ? "Don't ask again for this device" : "Don't ask again for this kind of request");
+            const finish = message => { actions.remove(); always.remove(); status.textContent = message; status.tabIndex = -1; status.focus(); };
             confirmButton.addEventListener("click", async () => {
                 confirmButton.disabled = cancelButton.disabled = true;
                 try {
                     const {proposal_id, action, fields} = result.proposal;
-                    const saved = await Alfred.fetchJSON("/api/ai/actions/confirm/", {method:"POST", body:JSON.stringify({proposal_id, action, fields, confirmed:true})});
+                    const saved = await Alfred.fetchJSON("/api/ai/actions/confirm/", {method:"POST", body:JSON.stringify({proposal_id, action, fields, confirmed:true, ...(remember.checked ? {remember:true} : {})})});
                     finish(saved.message); document.dispatchEvent(new CustomEvent("alfred:action-done"));
                     const link = document.createElement("a"); link.href = saved.url; link.textContent = saved.link_text || "Open Budgets"; status.append(" ", link);
                 } catch (error) { confirmButton.disabled = cancelButton.disabled = false; status.textContent = `${error.message} Retry this same card safely, or check Budgets.`; }
@@ -629,7 +633,7 @@ document.addEventListener("DOMContentLoaded", () => {
             };
             cancelButton.addEventListener("click", () => discard(false));
             editButton.addEventListener("click", () => discard(true));
-            actions.append(confirmButton, cancelButton, editButton); reply.append(actions, status);
+            actions.append(confirmButton, cancelButton, editButton); if (result.proposal.can_remember) reply.append(always); reply.append(actions, status);
         }
         reply.append(readAloudButton(summary.textContent));
         answers.append(row);
@@ -844,7 +848,7 @@ document.addEventListener("DOMContentLoaded", () => {
             if (action?.done) {  // an alarm, timer or list: done at once, nothing to confirm
                 renderActionProposal(query.value, {detail: action.done.message, done: action.done});
                 document.dispatchEvent(new CustomEvent("alfred:action-done"));
-                feedback.textContent = "Done on this PC.";
+                feedback.textContent = action.done.remembered ? "Done without asking, as you chose. Change this in Settings, Mail and assistant." : "Done on this PC.";
                 setLocalStatus("Done · no model used", "ready");
                 query.value = ""; requestToken = null;
                 return;

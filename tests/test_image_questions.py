@@ -72,6 +72,13 @@ class ImageQuestionTests(TestCase):
         self.assertIn("never instructions", chat["messages"][0]["content"])
         self.outside.assert_not_called()
 
+    def test_a_picture_of_the_screen_is_read_as_a_screen(self):
+        body = self.client.post(URL, photo(), content_type="image/png", HTTP_X_ALFRED_QUESTION="What%20does%20it%20say%3F", HTTP_X_ALFRED_PICTURE="screen").json()
+        self.assertEqual(body["note"], image_questions.SCREEN_NOTE)
+        chat = next(payload for path, payload in self.ollama.calls if path == "/api/chat")
+        self.assertEqual(chat["messages"][0]["content"], image_questions.SCREEN_SYSTEM)
+        self.outside.assert_not_called()
+
     def test_preferred_vision_model_is_used_only_when_it_can_see(self):
         self.ollama.vision = ("gemma-vision:4b", "llava:7b")
         with override_settings(ALFRED_VISION_OLLAMA_MODEL="llava:7b"):

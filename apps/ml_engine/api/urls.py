@@ -1,6 +1,6 @@
 from .research import ResearchExportAPI, ResearchRunAPI, ResearchRunsAPI, ResearchSitesAPI
 from django.urls import path
-from .assistant_actions import AlarmAPI, AssistantActionCancelAPI, AssistantActionConfirmAPI, AssistantActionProposeAPI, ChatRemindersAPI, TaskBotsAPI
+from .assistant_actions import AssistantRulesAPI, NotesFolderAPI, AlarmAPI, AssistantActionCancelAPI, AssistantActionConfirmAPI, AssistantActionProposeAPI, ChatRemindersAPI, TaskBotsAPI
 from .image_questions import ImageQuestionAPI, ReceiptCardAPI, TranslateAPI
 from .daily_digest import BriefingAPI, DailyDigestAPI, UpdateCheckAPI
 from .mcp_tools import MCPServersAPI
@@ -67,6 +67,8 @@ urlpatterns = [
     path("research/<int:run_id>/export/", ResearchExportAPI.as_view()),
     path("reminders/", ChatRemindersAPI.as_view()),
     path("alarms/", AlarmAPI.as_view()),
+    path("rules/", AssistantRulesAPI.as_view()),
+    path("notes-folder/", NotesFolderAPI.as_view()),
     path("image-question/", ImageQuestionAPI.as_view()),
     path("translate/", TranslateAPI.as_view()),
     path("digest/", DailyDigestAPI.as_view()),

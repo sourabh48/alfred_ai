@@ -99,6 +99,7 @@ class MemoryStore:
                 CREATE TABLE IF NOT EXISTS document_corpus (
                     id TEXT PRIMARY KEY, owner TEXT NOT NULL, wrapped BLOB NOT NULL, record BLOB NOT NULL);
                 CREATE INDEX IF NOT EXISTS document_corpus_owner ON document_corpus(owner);
+                CREATE TABLE IF NOT EXISTS activity_log (owner TEXT NOT NULL, number INTEGER NOT NULL, record BLOB NOT NULL, PRIMARY KEY(owner, number));
                 CREATE TABLE IF NOT EXISTS document_vectors (id TEXT PRIMARY KEY, owner TEXT NOT NULL, record BLOB NOT NULL);
                 CREATE TRIGGER IF NOT EXISTS document_vectors_go_with_the_copy AFTER DELETE ON document_corpus
                     BEGIN DELETE FROM document_vectors WHERE id=OLD.id; END;
@@ -304,6 +305,16 @@ class MemoryStore:
             self._sync_dirty(db, owner)
             identities = [r[0] for r in db.execute('SELECT id FROM memory_keys WHERE owner=?', (owner,))]
             return self._revoke(db, owner, identities, kind='reset')
+
+    def clear_everyday(self, user):
+        """Remove my data: reminders, alarms, lists, routines, remembered approvals, the notes folder and the activity log."""
+        owner = _owner(user)
+        with self._transaction() as db:
+            state = self._sync_state(db, owner)
+            for key in ('chat_reminders', 'remembered_actions', 'notes_folder', 'activity_head'):
+                state.pop(key, None)
+            self._write_sync_state(db, owner, state)
+            db.execute('DELETE FROM activity_log WHERE owner=?', (owner,))
 
     def expire_all(self):
         with self._transaction() as db:

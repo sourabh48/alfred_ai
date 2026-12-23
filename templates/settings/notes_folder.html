@@ -1,0 +1,11 @@
+<section class="surface-card mb-4" id="notesFolder" aria-labelledby="notesFolderTitle">
+    <h2 class="page-section-title mb-1" id="notesFolderTitle">Your notes folder</h2>
+    <p class="page-section-copy">Let Ask ALFRED read a folder of Markdown or text notes, such as your notes app's vault. It only reads: nothing is copied, changed or sent out. Then ask "what do my notes say about the boiler?".</p>
+    <form id="notesFolderForm" data-live-refresh-hold="true">
+        <label class="form-label" for="notesFolderPath">Folder on this PC</label>
+        <input class="form-control mb-2" id="notesFolderPath" maxlength="400" autocomplete="off" placeholder="D:\Notes" required>
+        <button class="btn btn-primary btn-sm" type="submit">Use this folder</button>
+        <button class="btn btn-outline-secondary btn-sm" type="button" id="notesFolderStop" hidden>Stop reading it</button>
+    </form>
+    <p id="notesFolderStatus" class="small mt-2 mb-0" role="status" aria-live="polite"></p>
+</section>

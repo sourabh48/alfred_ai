@@ -173,6 +173,9 @@ def apply(user, action, fields, today):
 
     if action == "set_value_alert":
         return _set_value_alert(user, fields)
+    if action == "save_routine":
+        from .routines import apply as save
+        return save(user, fields)
     if action == "add_reminder":
         _validated(fields, {"text", "due", "monthly_day"})
         due = date.fromisoformat(fields["due"]) if isinstance(fields["due"], str) else None
@@ -241,6 +244,8 @@ def _public(item):
         from .everyday import describe
         text, when = describe(item)
         return {"kind": "reminder" if item["reminder"] else item["kind"], "text": text, "when": when}
+    if item["kind"] == "routine":
+        return {"kind": "routine", "text": item["text"], "when": f"Say it to: {'; '.join(item['steps'])}"}
     if item["kind"] in ("question", "topic"):
         from .standing_questions import public
         return public(item)

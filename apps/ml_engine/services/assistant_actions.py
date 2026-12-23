@@ -36,7 +36,7 @@ UPDATE = re.compile(
     r"^(?:please\s+)?(?:update|set)\s+(?:my\s+|the\s+)?[\"']?(?P<name>.+?)[\"']?\s+(?:goal\s+)?(?:saved|savings|progress|saved\s+amount)\s+to\s+"
     + AMOUNT.format("saved") + r"\s*[.!]?$", re.I)
 GOAL_ACTIONS = ("create_savings_goal", "update_savings_goal")
-REMINDER_ACTIONS = ("add_reminder", "add_watch", "set_value_alert")  # ASSIST2-010
+REMINDER_ACTIONS = ("add_reminder", "add_watch", "set_value_alert", "save_routine")  # ASSIST2-010
 CARD_ACTIONS = ("add_expense", "plan_weekend", "draft_recruiter_reply")  # APP2-007, in action_cards
 HOME_ACTIONS = ("home_switch",)  # Home Assistant, moved into 2.0 by the owner 2026-12-13
 ACTIONS = GOAL_ACTIONS + REMINDER_ACTIONS + CARD_ACTIONS + HOME_ACTIONS
@@ -140,6 +140,13 @@ def propose(user, text, today=None, *, smart=True):
                 "revision": _revision(goal),
                 "summary": f"Set saved so far for \"{goal.name}\" from {_money(goal.saved_amount, goal.currency)} to {_money(saved, goal.currency)}.",
                 "depends_on": [f"\"{goal.name}\" as last saved {timezone.localtime(goal.updated_at):%d %b %Y %H:%M}"]}
+    from .chat_reminders import ReminderError
+    from .routines import propose as routine
+    try:
+        if found := routine(user, text):
+            return found
+    except ReminderError as error:
+        raise ActionError(str(error)) from None
     from .action_cards import CardError, propose as card
     try:
         if found := card(user, text, today):
@@ -234,8 +241,15 @@ def _receipt(payload, replay=False):
                 goal_id=payload["goal_id"], already_applied=replay)
 
 
+def _finished(user, payload, how):
+    from .activity_log import after_commit
+    receipt = _receipt(payload)
+    after_commit(user, receipt["message"], how)
+    return receipt
+
+
 @transaction.atomic
-def confirm(user, identity, action, fields):
+def confirm(user, identity, action, fields, how="you confirmed"):
     """The redacted audit claim and canonical write commit together, including on SQLite."""
     _identity(identity)
     if action not in ACTIONS or not isinstance(fields, dict):
@@ -265,7 +279,7 @@ def confirm(user, identity, action, fields):
         payload.update(state="confirmed", receipt=receipt, confirmed_at=timezone.now().isoformat())
         record.payload, record.event_type, record.message = payload, "assistant_action_confirmed", "Owner-confirmed reminder or watch saved once."
         record.save(update_fields=["payload", "event_type", "message"])
-        return _receipt(payload)
+        return _finished(user, payload, how)
     if action in HOME_ACTIONS:
         from .home_control import HomeError, apply as apply_home
         try:
@@ -275,7 +289,7 @@ def confirm(user, identity, action, fields):
         payload.update(state="confirmed", receipt=receipt, confirmed_at=timezone.now().isoformat())
         record.payload, record.event_type, record.message = payload, "assistant_action_confirmed", "Owner-approved home switch run once."
         record.save(update_fields=["payload", "event_type", "message"])
-        return _receipt(payload)
+        return _finished(user, payload, how)
     if action in CARD_ACTIONS:
         from .action_cards import CardError, apply as apply_card
         try:
@@ -285,7 +299,7 @@ def confirm(user, identity, action, fields):
         payload.update(state="confirmed", receipt=receipt, confirmed_at=timezone.now().isoformat())
         record.payload, record.event_type, record.message = payload, "assistant_action_confirmed", "Owner-approved action card applied once."
         record.save(update_fields=["payload", "event_type", "message"])
-        return _receipt(payload)
+        return _finished(user, payload, how)
     serializer = _serializer(user, action, fields)
     if serializer.instance and _revision(serializer.instance) != payload["revision"]:
         raise ActionConflict("The goal changed after this review. Make a new request.")
@@ -297,7 +311,7 @@ def confirm(user, identity, action, fields):
     record.event_type = "assistant_action_confirmed"
     record.message = "Owner-confirmed savings-goal action applied once."
     record.save(update_fields=["payload", "event_type", "message"])
-    return _receipt(payload)
+    return _finished(user, payload, how)
 
 
 @transaction.atomic

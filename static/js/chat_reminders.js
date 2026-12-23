@@ -3,7 +3,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const list = document.getElementById("chatRemindersList"), status = document.getElementById("chatRemindersStatus");
     if (!list) return;
     const url = "/api/ai/reminders/";
-    const LABELS = {question: "Question: ", topic: "News: ", watch: "Watch: ", reminder: "Reminder: ", alarm: "Alarm: ", timer: "Timer: "};
+    const LABELS = {question: "Question: ", topic: "News: ", watch: "Watch: ", reminder: "Reminder: ", alarm: "Alarm: ", timer: "Timer: ", routine: "Routine: "};
     let revision = null;
 
     function button(item, label, said) {

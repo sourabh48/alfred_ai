@@ -4,18 +4,18 @@ document.addEventListener("DOMContentLoaded", () => {
     if (!strip || !form) return;
     const file = $("imageQuestionFile"), status = $("imageQuestionStatus"), query = $("intelligenceQuery"), answers = $("intelligenceAnswers");
     const receipt = $("imageReceiptCard"), send = form.querySelector('button[type="submit"]');
-    let photo = null, turn = 0, busy = false;
+    const screen = $("screenQuestionAttach");
+    let photo = null, turn = 0, busy = false, shared = false;
     const UNREAD = "The photo could not be read. Nothing was sent anywhere else.";
 
-    function drop() { photo = null; turn++; file.value = ""; strip.hidden = true; status.textContent = ""; }
+    function drop() { photo = null; shared = false; turn++; file.value = ""; strip.hidden = true; status.textContent = ""; }
     $("imageQuestionAttach").addEventListener("click", () => file.click());
     $("imageQuestionRemove").addEventListener("click", () => { drop(); query.focus(); });
     $("intelligenceNew").addEventListener("click", drop);
     window.addEventListener("pagehide", drop);
     file.addEventListener("change", () => {
         if (!file.files[0]) return;
-        photo = file.files[0]; turn++; strip.hidden = false;
-        $("imageQuestionName").textContent = photo.name;
+        attach(file.files[0]);
         const large = photo.size > 8 * 1024 * 1024;
         if (large) photo = null;
         receipt.disabled = large;
@@ -23,6 +23,38 @@ document.addEventListener("DOMContentLoaded", () => {
             : "Type your question and press Ask ALFRED. The photo stays on this PC and is not saved.";
         query.focus();
     });
+
+    function attach(picture) {
+        photo = picture; shared = false; turn++; strip.hidden = false;
+        $("imageQuestionName").textContent = picture.name;
+    }
+
+    // ASSIST2-033: one picture of the screen or window the person picks in the browser's own dialog, then sharing stops.
+    async function lookAtScreen() {
+        let stream;
+        try { stream = await navigator.mediaDevices.getDisplayMedia({video: true, audio: false}); }
+        catch { $("intelligenceFeedback").textContent = "Your screen was not shared. Nothing was read."; return false; }
+        try {
+            const video = document.createElement("video");
+            video.muted = true; video.srcObject = stream;
+            await video.play();
+            await new Promise(done => setTimeout(done, 300));  // the first frame can still show the sharing dialog
+            const scale = Math.min(1, 1920 / video.videoWidth), canvas = document.createElement("canvas");
+            canvas.width = Math.round(video.videoWidth * scale); canvas.height = Math.round(video.videoHeight * scale);
+            canvas.getContext("2d").drawImage(video, 0, 0, canvas.width, canvas.height);
+            const picture = await new Promise(done => canvas.toBlob(done, "image/jpeg", 0.92));
+            if (!picture) throw new Error();
+            attach(new File([picture], "Your screen", {type: "image/jpeg"}));
+            shared = true; receipt.disabled = false;
+            status.textContent = "One picture was taken and sharing has stopped. It stays on this PC and is not saved. Type your question and press Ask ALFRED.";
+            return true;
+        } catch { $("intelligenceFeedback").textContent = "The screen could not be read. Nothing was sent anywhere."; return false; }
+        finally { stream.getTracks().forEach(track => track.stop()); }
+    }
+    if (navigator.mediaDevices?.getDisplayMedia) {
+        screen.hidden = false;
+        screen.addEventListener("click", async () => { if (!busy && await lookAtScreen()) query.focus(); });
+    }
 
     async function read(url, headers, stage, done) {
         const ticket = turn, chosen = photo;
@@ -36,12 +68,14 @@ document.addEventListener("DOMContentLoaded", () => {
 
     // While a photo is attached, the question is about the photo, so it never reaches the ordinary chat or the web.
     form.addEventListener("submit", event => {
-        if (strip.hidden) return;
+        const wanted = strip.hidden && !screen.hidden && !busy && /\b(?:look at|read|see|check|what(?:'s| is) on)\s+(?:my|the|this)\s+screen\b/i.test(query.value);
+        if (strip.hidden && !wanted) return;
         event.preventDefault(); event.stopImmediatePropagation();
+        if (wanted) { lookAtScreen().then(taken => { if (taken) form.requestSubmit(); }); return; }
         const question = query.value.trim();
         if (busy || query.readOnly || !photo || !question) return;
         if (question.length > 500) { status.textContent = "Keep a question about a photo under 500 characters."; return; }
-        read("/api/ai/image-question/", {"X-Alfred-Question": encodeURIComponent(question)}, "The local AI is reading the photo…", (result, chosen) => {
+        read("/api/ai/image-question/", {"X-Alfred-Question": encodeURIComponent(question), ...(shared ? {"X-Alfred-Picture": "screen"} : {})}, shared ? "The local AI is reading your screen…" : "The local AI is reading the photo…", (result, chosen) => {
             const row = document.createElement("article"), asked = document.createElement("div"), reply = document.createElement("div");
             const line = (tag, className, text) => Object.assign(document.createElement(tag), {className, textContent: text});
             row.dataset.photoAnswer = "";

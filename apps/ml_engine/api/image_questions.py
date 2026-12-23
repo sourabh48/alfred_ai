@@ -59,7 +59,7 @@ class ImageQuestionAPI(APIView):
             return Response({"detail": "Ask the question again."}, status=400)
         try:
             data = request.data if isinstance(request.data, bytes) else b""
-            return Response(image_questions.answer(request.user, data, question))
+            return Response(image_questions.answer(request.user, data, question, screen=request.META.get("HTTP_X_ALFRED_PICTURE") == "screen"))
         except image_questions.ImageQuestionError as error:
             return Response({"detail": str(error)}, status=413 if "8 MB" in str(error) else 400)
         except EmbeddingUnavailable as error:
