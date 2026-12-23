@@ -62,8 +62,8 @@ class DocumentReviewAndRetryTests(TestCase):
         preview_text = """
         HDFC BANK
         Statement of account
-        Account No : 50100244137504 PRIME
-        MR SOURABH SARKAR
+        Account No : 50100000000001 PRIME
+        MR AARAV SHARMA
         Statement of accountFrom : 31/03/2025 To : 30/03/2026
         """.strip()
 
@@ -83,8 +83,8 @@ class DocumentReviewAndRetryTests(TestCase):
             parsed = parse_bank_statement(BytesIO(b"%PDF-1.7 broken"), enable_isolated_ocr=True)
 
         self.assertEqual(parsed.bank_name, "HDFC Bank")
-        self.assertEqual(parsed.account_number, "50100244137504 PRIME")
-        self.assertEqual(parsed.account_holder, "Sourabh Sarkar")
+        self.assertEqual(parsed.account_number, "50100000000001 PRIME")
+        self.assertEqual(parsed.account_holder, "Aarav Sharma")
         self.assertEqual(parsed.parser_status, "needs_review")
         self.assertIn("Isolated OCR worker recovered readable text", parsed.parser_notes)
 
@@ -133,8 +133,8 @@ class DocumentReviewAndRetryTests(TestCase):
                     "id": upload.id,
                     "corrections": {
                         "bank_name": "HDFC Bank",
-                        "account_holder": "Sourabh Sarkar",
-                        "account_number": "50100244137504",
+                        "account_holder": "Aarav Sharma",
+                        "account_number": "50100000000001",
                         "statement_kind": "bank_statement",
                     },
                 },
@@ -144,8 +144,8 @@ class DocumentReviewAndRetryTests(TestCase):
         self.assertEqual(response.status_code, 200)
         upload.refresh_from_db()
         self.assertEqual(upload.bank_name, "HDFC Bank")
-        self.assertEqual(upload.account_number, "50100244137504")
-        self.assertEqual(upload.extracted_payload["accepted_corrections"]["account_holder"], "Sourabh Sarkar")
+        self.assertEqual(upload.account_number, "50100000000001")
+        self.assertEqual(upload.extracted_payload["accepted_corrections"]["account_holder"], "Aarav Sharma")
         self.assertTrue(upload.extracted_payload["review_queue_resolved"])
         queue_after = self.client.get("/api/documents/review-queue/")
         self.assertEqual(queue_after.status_code, 200)
@@ -176,8 +176,8 @@ class DocumentReviewAndRetryTests(TestCase):
                     "id": upload.id,
                     "corrections": {
                         "bank_name": "HDFC Bank",
-                        "account_holder": "Sourabh Sarkar",
-                        "account_number": "50100244137504",
+                        "account_holder": "Aarav Sharma",
+                        "account_number": "50100000000001",
                     },
                 },
                 content_type="application/json",
@@ -264,13 +264,13 @@ class DocumentReviewAndRetryTests(TestCase):
             file_name="resume.pdf",
             parser_status="needs_review",
             parse_confidence=0.41,
-            extracted_text="Sourabh Sarkar Java Backend Developer",
+            extracted_text="Aarav Sharma Java Backend Developer",
             summary="Resume retained for review.",
             extracted_payload={
                 "role": "Java Backend Developer",
                 "skills": ["Java", "Spring Boot"],
                 "extraction_method": "rapidocr_image",
-                "raw_text_excerpt": "Sourabh Sarkar Java Backend Developer",
+                "raw_text_excerpt": "Aarav Sharma Java Backend Developer",
                 "extraction_review": {
                     "field_candidates": [
                         {
@@ -288,7 +288,7 @@ class DocumentReviewAndRetryTests(TestCase):
                             "page": 1,
                             "width": 1200,
                             "height": 1700,
-                            "preview": "Sourabh Sarkar Java Backend Developer",
+                            "preview": "Aarav Sharma Java Backend Developer",
                             "line_count": 2,
                             "regions": [
                                 {
@@ -323,7 +323,7 @@ class DocumentReviewAndRetryTests(TestCase):
             file_name="resume.pdf",
             parser_status="needs_review",
             parse_confidence=0.41,
-            extracted_text="Sourabh Sarkar Jav Backend Devel0per",
+            extracted_text="Aarav Sharma Jav Backend Devel0per",
             summary="Resume retained for review.",
             extracted_payload={
                 "role": "Jav Backend Devel0per",
@@ -338,7 +338,7 @@ class DocumentReviewAndRetryTests(TestCase):
                 },
                 "extraction_review": {
                     "best_method": "rapidocr_image",
-                    "raw_text_excerpt": "Sourabh Sarkar Jav Backend Devel0per",
+                    "raw_text_excerpt": "Aarav Sharma Jav Backend Devel0per",
                     "field_candidates": [
                         {
                             "field_type": "role",
@@ -355,7 +355,7 @@ class DocumentReviewAndRetryTests(TestCase):
                             "page": 1,
                             "width": 1200,
                             "height": 1700,
-                            "preview": "Sourabh Sarkar Java Backend Developer",
+                            "preview": "Aarav Sharma Java Backend Developer",
                             "line_count": 2,
                             "regions": [
                                 {
@@ -483,7 +483,7 @@ class DocumentReviewAndRetryTests(TestCase):
                     [
                         "JAGADAMBA AUTOMOBILES",
                         "Retail Bill / Job Slip",
-                        "JC RJC011402IJ11758 DATE 31-03-2026",
+                        "JC RJC011402IJ00001 DATE 31-03-2026",
                         "KM 26021",
                         "Part BRAKE PAD KIT 820",
                         "Labour PERIODIC SERVICE LABOUR 640",
@@ -544,7 +544,7 @@ class DocumentReviewAndRetryTests(TestCase):
                 ],
                 "regions": [
                     {
-                        "text": "JC RJC011402IJ11758 DATE 31-03-2026",
+                        "text": "JC RJC011402IJ00001 DATE 31-03-2026",
                         "confidence": 0.46,
                         "bbox": [[18, 56], [520, 56], [520, 88], [18, 88]],
                         "origin": "mobile_crop",
@@ -810,7 +810,7 @@ class DocumentReviewAndRetryTests(TestCase):
             parse_confidence=0.34,
             extracted_payload=self._unknown_layout_review_payload(
                 method="unknown_statement_ocr",
-                text="Institution HDFC Bank Acct No 50100244137504 Period Start 2026-03-01 Period End 2026-03-31",
+                text="Institution HDFC Bank Acct No 50100000000001 Period Start 2026-03-01 Period End 2026-03-31",
                 field_candidates=[
                     {
                         "field_type": "institution",
@@ -824,7 +824,7 @@ class DocumentReviewAndRetryTests(TestCase):
                         "field_type": "account no",
                         "field_name": "acct-no",
                         "label": "Acct No",
-                        "value": "50100244137504",
+                        "value": "50100000000001",
                         "confidence": 0.75,
                         "source": "unknown_statement_ocr",
                     },
@@ -1136,8 +1136,8 @@ class DocumentReviewAndRetryTests(TestCase):
                     "id": statement.id,
                     "corrections": {
                         "bank_name": "HDFC Bank",
-                        "account_holder": "Sourabh Sarkar",
-                        "account_number": "50100244137504",
+                        "account_holder": "Aarav Sharma",
+                        "account_number": "50100000000001",
                         "statement_start": "2026-03-01",
                         "statement_end": "2026-03-31",
                     },
@@ -1235,7 +1235,7 @@ class DocumentReviewAndRetryTests(TestCase):
         recruiter.refresh_from_db()
 
         self.assertEqual(statement.bank_name, "HDFC Bank")
-        self.assertEqual(statement.account_number, "50100244137504")
+        self.assertEqual(statement.account_number, "50100000000001")
         self.assertEqual(str(statement.statement_start), "2026-03-01")
         self.assertTrue(statement.extracted_payload["review_queue_resolved"])
         self.assertEqual(loan_import.document_type, "sanction_letter")
@@ -1302,7 +1302,7 @@ class DocumentReviewAndRetryTests(TestCase):
         account = BankAccount.objects.create(
             user=self.user,
             bank_name="HDFC Bank",
-            account_number="50100244137504",
+            account_number="50100000000001",
         )
         upload = StatementUpload.objects.create(
             user=self.user,

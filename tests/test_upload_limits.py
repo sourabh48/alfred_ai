@@ -214,6 +214,7 @@ class UploadHTTPTests(TestCase):
 
 class UploadStreamAndResourceTests(TestCase):
     def setUp(self):
+        self.user = get_user_model()(username="upload_streams")
         directory = self.enterContext(TemporaryDirectory(prefix="alfred-parser-tests-"))
         self.directory = Path(directory)
         self.enterContext(override_settings(FILE_UPLOAD_TEMP_DIR=directory))

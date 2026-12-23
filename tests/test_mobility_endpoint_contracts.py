@@ -28,7 +28,7 @@ class MobilityEndpointContractTests(TestCase):
             display_name="Hunter 350",
             make="Royal Enfield",
             model_name="Hunter 350",
-            vehicle_number="KA01KC6667",
+            vehicle_number="KA01AB1234",
             vehicle_type="motorcycle",
             bike_class="roadster",
             expected_mileage_kmpl=36,

@@ -196,8 +196,8 @@ class DocumentCenterAndStatementImportTests(TestCase):
         preview_text = """
         HDFC BANK
         Statement of account
-        Account No : 50100244137504 PRIME
-        MR SOURABH SARKAR
+        Account No : 50100000000001 PRIME
+        MR AARAV SHARMA
         Statement of accountFrom : 31/03/2025 To : 30/03/2026
         Date Narration Chq./Ref.No. Value Dt Withdrawal Amt. Deposit Amt. Closing Balance
         """
@@ -217,8 +217,8 @@ class DocumentCenterAndStatementImportTests(TestCase):
             parsed = parse_bank_statement(BytesIO(b"%PDF-1.7 broken"))
 
         self.assertEqual(parsed.bank_name, "HDFC Bank")
-        self.assertEqual(parsed.account_number, "50100244137504 PRIME")
-        self.assertEqual(parsed.account_holder, "Sourabh Sarkar")
+        self.assertEqual(parsed.account_number, "50100000000001 PRIME")
+        self.assertEqual(parsed.account_holder, "Aarav Sharma")
         self.assertEqual(parsed.statement_kind, "bank_statement")
         self.assertEqual(parsed.parser_status, "needs_review")
         self.assertEqual(parsed.transactions, [])
@@ -229,11 +229,11 @@ class DocumentCenterAndStatementImportTests(TestCase):
         preview_text = """
         HDFC BANK
         Statement of account
-        Account No : 50100244137504 PRIME
-        MR SOURABH SARKAR
+        Account No : 50100000000001 PRIME
+        MR AARAV SHARMA
         Statement of accountFrom : 31/03/2025 To : 30/03/2026
         Date Narration Chq./Ref.No. Value Dt Withdrawal Amt. Deposit Amt. Closing Balance
-        31/03/25 UPI-CAFE LAZY LAD-Q972172493@YBL-YESB0YBLUPI-102441316974-UPI 0000102441316974 01/04/25 560.00 54220.81
+        31/03/25 UPI-CAFE LAZY LAD-Q900000493@YBL-YESB0YBLUPI-100000000974-UPI 0000100000000974 01/04/25 560.00 50000.81
         """
 
         with patch("apps.expenses.services.statement_import._extract_with_pypdf", return_value=""), patch(
@@ -260,7 +260,7 @@ class DocumentCenterAndStatementImportTests(TestCase):
 
     def test_google_play_mandate_is_classified_as_subscription_not_loan(self):
         details = classify_transaction_text(
-            "UPI-GOOGLE PLAY STORE-PLAYSTORE@AXISBANK 0000728141860925 -UTIB0000553-728141860925-MANDATEEXECUTE",
+            "UPI-GOOGLE PLAY STORE-PLAYSTORE@AXISBANK 0000700000000925 -UTIB0000553-700000000925-MANDATEEXECUTE",
             "debit",
         )
 
@@ -278,7 +278,7 @@ class DocumentCenterAndStatementImportTests(TestCase):
 
     def test_google_pay_mandate_is_classified_as_transfer_not_loan(self):
         details = classify_transaction_text(
-            "UPI-GOOGLE PAY INDIA PVT LTD-GPAY@AXISBANK 0000728141860925-UTIB0000553-MANDATEEXECUTE",
+            "UPI-GOOGLE PAY INDIA PVT LTD-GPAY@AXISBANK 0000700000000925-UTIB0000553-MANDATEEXECUTE",
             "debit",
         )
 
@@ -412,7 +412,7 @@ class DocumentCenterAndStatementImportTests(TestCase):
                 ParsedTransaction(
                     transaction_date=date(2025, 4, 1),
                     amount=560.0,
-                    closing_balance=54220.81,
+                    closing_balance=50000.81,
                     direction="debit",
                     classification="expense",
                     category="food",
@@ -420,7 +420,7 @@ class DocumentCenterAndStatementImportTests(TestCase):
                     merchant="Cafe Lazy Lad",
                     description="Cafe Lazy Lad purchase",
                     raw_description="UPI-CAFE LAZY LAD",
-                    external_reference="0000102441316974",
+                    external_reference="0000100000000974",
                     counterparty="Cafe Lazy Lad",
                     company_name="Cafe Lazy Lad",
                 ),
@@ -512,19 +512,19 @@ class DocumentCenterAndStatementImportTests(TestCase):
     def test_account_number_extraction_does_not_confuse_account_branch(self):
         text = """
         HDFC BANK
-        Account Branch : PRITECH PARK BENGALURU
-        Account No : 50100244137504 PRIME
+        Account Branch : EXAMPLE PARK BENGALURU
+        Account No : 50100000000001 PRIME
         """
 
-        self.assertEqual(_extract_account_number(text), "50100244137504 PRIME")
+        self.assertEqual(_extract_account_number(text), "50100000000001 PRIME")
 
     def test_account_holder_extraction_stops_before_location_tokens(self):
         text = """
-        MR SOURABH SARKAR BENGALURU
+        MR AARAV SHARMA BENGALURU
         KARNATAKA
         """
 
-        self.assertEqual(_extract_account_holder(text), "Sourabh Sarkar")
+        self.assertEqual(_extract_account_holder(text), "Aarav Sharma")
 
     def test_dashboard_returns_balance_sheet_without_expense_history(self):
         BankAccount.objects.create(

@@ -119,7 +119,7 @@ class LoanLifecycleTests(TestCase):
             description="Auto-classified as loan payment: UPI-GOOGLE PLAY STORE",
             raw_description=(
                 "UPI-GOOGLE PLAY STORE-PLAYSTORE@AXISBANK "
-                "0000728141860925-UTIB0000553-728141860925-MANDATEEXECUTE"
+                "0000700000000925-UTIB0000553-700000000925-MANDATEEXECUTE"
             ),
             transaction_date=timezone.localdate(),
             direction="debit",
@@ -168,7 +168,7 @@ class LoanLifecycleTests(TestCase):
             description="Google Play subscription mandate",
             raw_description=(
                 "UPI-GOOGLE PLAY-PLAYSTORE@AXISBANK-UTIB0000553 "
-                "0000417586101325-MANDATEEXECUTE"
+                "0000400000000325-MANDATEEXECUTE"
             ),
             transaction_date=timezone.localdate(),
             direction="debit",
@@ -582,7 +582,7 @@ class LoanLifecycleTests(TestCase):
             BytesIO(
                 b"""
                 Axis Bank Foreclosure Statement
-                Borrower Name: Soura Sarkar
+                Borrower Name: Aarav Sharma
                 Loan Account Number: AXIS123456
                 Statement Date: 30/03/2026
                 Closure Date: 31/03/2026
@@ -602,7 +602,7 @@ class LoanLifecycleTests(TestCase):
         self.assertEqual(parsed["parser_status"], "parsed")
         self.assertEqual(parsed["payload"]["document_type"], "foreclosure_statement")
         self.assertEqual(parsed["payload"]["lender_name"], "Axis Bank")
-        self.assertEqual(parsed["payload"]["borrower_name"], "Soura Sarkar")
+        self.assertEqual(parsed["payload"]["borrower_name"], "Aarav Sharma")
         self.assertEqual(parsed["payload"]["loan_account_number"], "AXIS123456")
         self.assertEqual(parsed["payload"]["statement_date"], "2026-03-30")
         self.assertEqual(parsed["payload"]["effective_closure_date"], "2026-03-31")

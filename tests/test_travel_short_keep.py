@@ -79,4 +79,5 @@ class ShortKeepTests(TestCase):
         with patch("apps.mobility.services.travel.short_keep.scrub", side_effect=cleaning):
             self.assertEqual(purge(self.now), 2)
         self.assertEqual(TravelPlan.objects.get(pk=edited[0]).itinerary["note"], "edited meanwhile")
-        self.assertEqual(plan.itinerary["flights_result"]["payload"]["options"], [])
+        for plan in TravelPlan.objects.all():
+            self.assertEqual(plan.itinerary["flights_result"]["payload"]["options"], [])

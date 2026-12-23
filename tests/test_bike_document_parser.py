@@ -8,18 +8,18 @@ from apps.mobility.services.bike_document_ai import BikeDocumentAI
 
 SAMPLE_INVOICE_TEXT = """
 Customer Name
-Sourabh Sarkar
+Aarav Sharma
 Service Consultant
-Israel S
+Rahul K
 Address
-C405, Sanjeevini Sruti, Soukya Road,
-Kachrakanahalli village,Whitefield, ,HOSAKOTE
+A101, Example Residency, Example Road,
+Example village,Whitefield, ,HOSAKOTE
 Model Code
 VSKM60HE
 Registration Number
-Ka01kc6667
+Ka01ab1234
 Job Card Number
-RJC011402IJ11758
+RJC011402IJ00001
 Model Name
 HUNTER 350 DAPPER GREEN
 Job Card Date
@@ -31,11 +31,11 @@ Recipient GSTIN
 Service Centre
 Jagadamba Automobiles
 Engine Number
-J3A5FCR1223168
+J3A5FCR0000001
 Supplier GSTIN
-29ATMPJ3615M1Z7
+29ABCDE1234F1Z5
 Chassis Number
-ME3J3D5FCR1005699
+ME3J3D5FCR0000001
 Customer Voice
 Paid service
 1050
@@ -53,8 +53,8 @@ chain lube
 370
 5
 .clutch cable check and inform to customer
-7077927159
-Surya
+9000000001
+Kiran
 Service Pre-Invoice
 Code
 Description
@@ -194,7 +194,7 @@ Total Amount
 \u20b9 2432.93
 Address
 :
-#11, Eioz Industrial area, SY. no.88, Sadarmangala Village, K.R.Puram Hubli, Bangalore 560066
+#1, Example Industrial area, SY. no.1, Example Village, K.R.Puram Hubli, Bangalore 560066
 ,
 ,
 BENGALURU
@@ -202,11 +202,11 @@ BENGALURU
 ,
 KARNATAKA
 Contact Number:
-8879945595
+9000000002
 Mobile:
-9606468371
+9000000003
 Email:
-servicewhitefield.jagadamba@gmail.com
+service@example.com
 Website: www.royalenfield.com
 Jagadamba Automobiles
 Total Customer Amount
@@ -224,21 +224,21 @@ class BikeDocumentParserTests(SimpleTestCase):
         parsed = parser.parse(upload, upload.name)
 
         self.assertEqual(parsed.document_type, "invoice")
-        self.assertEqual(parsed.fields["document_number"], "RJC011402IJ11758")
+        self.assertEqual(parsed.fields["document_number"], "RJC011402IJ00001")
         self.assertEqual(parsed.fields["issuer"], "Jagadamba Automobiles")
-        self.assertEqual(parsed.fields["customer_name"], "Sourabh Sarkar")
-        self.assertEqual(parsed.fields["service_consultant"], "Israel S")
-        self.assertEqual(parsed.fields["vehicle_number"], "KA01KC6667")  # as plates are written and saved bikes store them
+        self.assertEqual(parsed.fields["customer_name"], "Aarav Sharma")
+        self.assertEqual(parsed.fields["service_consultant"], "Rahul K")
+        self.assertEqual(parsed.fields["vehicle_number"], "KA01AB1234")  # as plates are written and saved bikes store them
         self.assertEqual(parsed.fields["odometer_km"], 26021)
         self.assertAlmostEqual(parsed.fields["total_customer_amount"], 2432.92)
         self.assertAlmostEqual(parsed.fields["parts_total_amount"], 1217.53)
         self.assertAlmostEqual(parsed.fields["labour_total_amount"], 1215.4)
         self.assertAlmostEqual(parsed.fields["total_tax_amount"], 390.34)
         self.assertAlmostEqual(parsed.fields["total_taxable_amount"], 2042.59)
-        self.assertEqual(parsed.fields["service_center_contact"], "8879945595")
-        self.assertEqual(parsed.fields["service_center_email"], "servicewhitefield.jagadamba@gmail.com")
-        self.assertEqual(parsed.fields["service_advisor_name"], "Surya")
-        self.assertEqual(parsed.fields["service_advisor_contact"], "7077927159")
+        self.assertEqual(parsed.fields["service_center_contact"], "9000000002")
+        self.assertEqual(parsed.fields["service_center_email"], "service@example.com")
+        self.assertEqual(parsed.fields["service_advisor_name"], "Kiran")
+        self.assertEqual(parsed.fields["service_advisor_contact"], "9000000001")
         self.assertEqual(parsed.fields["parts_item_count"], 4)
         self.assertEqual(parsed.fields["labour_item_count"], 3)
         self.assertEqual(parsed.fields["line_item_count"], 7)
@@ -248,10 +248,10 @@ class BikeDocumentParserTests(SimpleTestCase):
         self.assertEqual(len(parsed.fields["labour_items"]), 3)
 
         self.assertEqual(parsed.service_payload["service_type"], "routine")
-        self.assertEqual(parsed.service_payload["job_card_number"], "RJC011402IJ11758")
+        self.assertEqual(parsed.service_payload["job_card_number"], "RJC011402IJ00001")
         self.assertAlmostEqual(parsed.service_payload["cost"], 2432.92)
         self.assertEqual(parsed.service_payload["odometer_km"], 26021)
-        self.assertEqual(parsed.service_payload["service_advisor_name"], "Surya")
+        self.assertEqual(parsed.service_payload["service_advisor_name"], "Kiran")
         self.assertEqual(parsed.service_payload["line_item_count"], 7)
         self.assertIn("BRAKE PAD KIT", parsed.service_payload["replaced_parts"])
         self.assertIn("brake pad replacement", parsed.service_payload["extracted_work_summary"].lower())
@@ -262,7 +262,7 @@ Service Pre-Invoice
 Job Card Number
 EDGE-INV-1001
 Registration Number
-KA01KC6667
+KA01AB1234
 Service Centre
 Jagadamba Automobiles
 Invoice Date
@@ -317,7 +317,7 @@ Total Customer Amount
     @patch.object(BikeDocumentAI, "_extract_text", return_value="""
 Service Invoice
 Job Card No: EDGE-INV-2002
-Registration No: KA01KC6667
+Registration No: KA01AB1234
 Service Center: Jagadamba Automobiles
 Invoice Date: 31-03-2026
 Odometer: 26500 km
@@ -342,7 +342,7 @@ Total Customer Amount: Rs 2123.01
         self.assertEqual(parsed.document_type, "invoice")
         self.assertEqual(parsed.fields["document_number"], "EDGE-INV-2002")
         self.assertEqual(parsed.fields["service_center_name"], "Jagadamba Automobiles")
-        self.assertEqual(parsed.fields["vehicle_number"], "KA01KC6667")
+        self.assertEqual(parsed.fields["vehicle_number"], "KA01AB1234")
         self.assertEqual(parsed.fields["invoice_date"], "2026-03-31")
         self.assertEqual(parsed.fields["odometer_km"], 26500)
         self.assertEqual(parsed.fields["parts_item_count"], 2)
@@ -361,7 +361,7 @@ Total Customer Amount: Rs 2123.01
     @patch.object(BikeDocumentAI, "_extract_text", return_value="""
 Service Invoice
 Job Card No EDGE INV 3003
-Registration No KA 01 KC 6667
+Registration No KA 01 AB 1234
 Service Center Jagadamba Automobiles
 Invoice Date 04 Apr 2026
 Odometer Reading 27,140 KM

@@ -375,7 +375,7 @@ class DocumentReviewBrowserTests(StaticLiveServerTestCase):
         for field_name, value in (
             ("bank_name", "HDFC Bank"),
             ("account_holder", "Selenium User"),
-            ("account_number", "50100244137504"),
+            ("account_number", "50100000000001"),
             ("statement_start", "2026-03-01"),
             ("statement_end", "2026-03-31"),
         ):
@@ -413,7 +413,7 @@ class DocumentReviewBrowserTests(StaticLiveServerTestCase):
         accepted = self.statement_upload.extracted_payload["accepted_corrections"]
         self.assertEqual(self.statement_upload.bank_name, "HDFC Bank")
         self.assertEqual(self.statement_upload.account_holder, "Selenium User")
-        self.assertEqual(self.statement_upload.account_number, "50100244137504")
+        self.assertEqual(self.statement_upload.account_number, "50100000000001")
         self.assertEqual(str(self.statement_upload.statement_start), "2026-03-01")
         self.assertEqual(str(self.statement_upload.statement_end), "2026-03-31")
         self.assertTrue(self.statement_upload.extracted_payload["review_queue_resolved"])
@@ -774,7 +774,7 @@ class DocumentReviewBrowserTests(StaticLiveServerTestCase):
             extracted_payload={
                 "extraction_method": "rapidocr_unknown_statement_layout",
                 "raw_text_excerpt": (
-                    "HDFC Bank Statement Selenium User AC 50100244137504 "
+                    "HDFC Bank Statement Selenium User AC 50100000000001 "
                     "Period 01-03-2026 to 31-03-2026"
                 ),
                 "extraction_review": {
@@ -803,10 +803,10 @@ class DocumentReviewBrowserTests(StaticLiveServerTestCase):
                             "field_type": "account no",
                             "field_name": "acct-no",
                             "label": "AC",
-                            "value": "50100244137504",
+                            "value": "50100000000001",
                             "confidence": 0.76,
                             "source": "unknown_statement_ocr",
-                            "context": "AC 50100244137504",
+                            "context": "AC 50100000000001",
                             "page": 1,
                         },
                         {
@@ -835,7 +835,7 @@ class DocumentReviewBrowserTests(StaticLiveServerTestCase):
                             "page": 1,
                             "width": 1000,
                             "height": 1400,
-                            "preview": "HDFC Bank Statement Selenium User AC 50100244137504",
+                            "preview": "HDFC Bank Statement Selenium User AC 50100000000001",
                             "variant": "unknown_statement_layout",
                             "regions": [
                                 {
@@ -845,7 +845,7 @@ class DocumentReviewBrowserTests(StaticLiveServerTestCase):
                                     "origin": "mobile_photo",
                                 },
                                 {
-                                    "text": "AC 50100244137504 Period 01-03-2026 to 31-03-2026",
+                                    "text": "AC 50100000000001 Period 01-03-2026 to 31-03-2026",
                                     "confidence": 0.39,
                                     "bbox": [[32, 180], [880, 180], [880, 226], [32, 226]],
                                     "origin": "mobile_photo",

@@ -13,7 +13,7 @@ class _FakeRapidOCR:
             [
                 [
                     [[12, 14], [212, 14], [212, 42], [12, 42]],
-                    ("SOURABH SARKAR", 0.99),
+                    ("AARAV SHARMA", 0.99),
                 ],
                 [
                     [[12, 56], [288, 56], [288, 92], [12, 92]],
@@ -37,7 +37,7 @@ class DocumentExtractionRecoveryTests(SimpleTestCase):
         extracted = extract_document_text(raw_bytes, "broken-credit-report.pdf")
 
         self.assertEqual(extracted.method, "rapidocr_image")
-        self.assertIn("SOURABH SARKAR", extracted.text)
+        self.assertIn("AARAV SHARMA", extracted.text)
         self.assertEqual(extracted.review_payload["best_method"], "rapidocr_image")
         self.assertEqual(extracted.review_payload["ocr_pages"][0]["page"], 1)
         self.assertGreater(len(extracted.review_payload["ocr_pages"][0]["regions"]), 0)
@@ -52,7 +52,7 @@ class DocumentExtractionRecoveryTests(SimpleTestCase):
             Vehicle KA 01 AB 1234
             Total INR 12,345.50
             Date 2026-04-01
-            Email sourabh@example.com
+            Email aarav@example.com
             """,
             "unknown-layout.txt",
         )

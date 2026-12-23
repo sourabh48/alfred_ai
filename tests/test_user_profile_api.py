@@ -11,9 +11,9 @@ class UserProfileApiTests(TestCase):
         self.user = user_model.objects.create_user(
             username="profile_user",
             password="Pass12345!",
-            first_name="Sourabh",
-            last_name="Sarkar",
-            email="sourabh@example.com",
+            first_name="Aarav",
+            last_name="Sharma",
+            email="aarav@example.com",
             monthly_income=125000,
             variable_income=15000,
             rent_or_emi=32000,
@@ -60,7 +60,7 @@ class UserProfileApiTests(TestCase):
             },
         )
         self.assertEqual(payload["username"], "profile_user")
-        self.assertEqual(payload["email"], "sourabh@example.com")
+        self.assertEqual(payload["email"], "aarav@example.com")
         self.assertEqual(payload["monthly_income"], 125000.0)
         self.assertEqual(payload["variable_income"], 15000.0)
         self.assertEqual(payload["rent_or_emi"], 32000.0)

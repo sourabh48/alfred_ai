@@ -88,11 +88,11 @@ class CareerResumeUploadTests(TestCase):
     def test_scanned_resume_ocr_text_is_parsed_with_role_and_skills(self, mock_extract_document_text):
         mock_extract_document_text.return_value = ExtractedDocumentText(
             text="""
-            SOURABH SARKAR
+            AARAV SHARMA
             Java Backend Developer
-            sourabh.654321@outlook.com
-            7077927159
-            https://www.linkedin.com/in/sourabhsarkar
+            aarav.sharma@example.com
+            9000000001
+            https://www.linkedin.com/in/aarav-sharma-example
             Professional Summary
             Java Backend Developer with 5 years of experience building microservices using Spring Boot,
             Spring Cloud, Kafka, Oracle, MongoDB, Jenkins, Maven, REST API, SOAP, JUnit and Mockito.
@@ -107,11 +107,11 @@ class CareerResumeUploadTests(TestCase):
                         "page": 1,
                         "width": 1200,
                         "height": 1700,
-                        "preview": "SOURABH SARKAR Java Backend Developer",
+                        "preview": "AARAV SHARMA Java Backend Developer",
                         "line_count": 2,
                         "regions": [
                             {
-                                "text": "SOURABH SARKAR",
+                                "text": "AARAV SHARMA",
                                 "confidence": 0.98,
                                 "bbox": [[10, 10], [220, 10], [220, 36], [10, 36]],
                                 "origin": "isolated_rapidocr_pdf",

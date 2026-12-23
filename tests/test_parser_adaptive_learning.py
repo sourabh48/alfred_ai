@@ -19,7 +19,7 @@ class ParserAdaptiveLearningTests(TestCase):
         self.client.force_login(self.user)
 
     def test_parser_learning_service_boosts_confidence_after_similar_successes(self):
-        base_text = "TransUnion CIBIL Credit Report Credit Score 782 Consumer Name Soura Sarkar"
+        base_text = "TransUnion CIBIL Credit Report Credit Score 782 Consumer Name Aarav Sharma"
         base_fields = ["score", "applicant_name", "report_date"]
 
         initial_confidence, initial_notes = apply_parser_learning(
