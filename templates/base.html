@@ -13,7 +13,7 @@
     <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
     <link rel="stylesheet" href="/static/css/style.css?v=2.9.8">
     <link rel="stylesheet" href="/static/css/workspace.css?v=35">
-    <link rel="stylesheet" href="/static/css/shell.css?v=11">
+    <link rel="stylesheet" href="/static/css/shell.css?v=12">
     <link rel="stylesheet" href="/static/css/alfred2.css?v=39">
     {% block extra_css %}{% endblock %}
     <meta name="color-scheme" content="light dark">
@@ -117,7 +117,18 @@
 </div>
 <script src="/static/js/alfred_core.js?v=3"></script>
 <script src="/static/js/voice.js?v=5"></script>
-<script src="/static/js/wake_word.js?v=2"></script>
+<dialog id="alarmRing" class="alarm-ring" closedby="none" aria-labelledby="alarmRingTitle">
+    <i class="fa-solid fa-bell alarm-ring-bell" aria-hidden="true"></i>
+    <h2 id="alarmRingTitle"></h2>
+    <p id="alarmRingWhen"></p>
+    <p id="alarmRingStatus" class="small" role="status"></p>
+    <div class="alarm-ring-actions">
+        <button type="button" class="btn btn-primary btn-lg" data-alarm="stop" data-no-icon autofocus>Stop</button>
+        <button type="button" class="btn btn-outline-secondary btn-lg" data-alarm="snooze" data-no-icon>Snooze 10 minutes</button>
+    </div>
+</dialog>
+<script src="/static/js/alarm_ring.js?v=1"></script>
+<script src="/static/js/wake_word.js?v=3"></script>
 {% endif %}
 <script src="/static/js/shell.js?v=3"></script>
 <script src="/static/js/desktop_app.js?v=1"></script>

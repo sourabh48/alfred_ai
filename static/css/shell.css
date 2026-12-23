@@ -179,3 +179,13 @@ html[data-theme="dark"] .btn-outline-danger:active, html[data-theme="dark"] .btn
 @keyframes wake-pulse { 50% { opacity: .35; } }
 .wake-pill-mute { border: 1px solid var(--alfred-stroke-strong); border-radius: 999px; background: transparent; color: var(--alfred-ink); padding: .1rem .6rem; }
 .wake-pill-mute:focus-visible { outline: none; box-shadow: var(--alfred-focus); }
+
+/* ASSIST2-025: an alarm or timer that is ringing */
+.alarm-ring { width: min(26rem, calc(100vw - 2rem)); padding: 2rem; text-align: center; color: var(--alfred-ink); background: var(--alfred-surface-strong);
+    border: 1px solid var(--alfred-stroke-strong); border-radius: 1.25rem; }
+.alarm-ring::backdrop { background: rgb(0 0 0 / .6); }
+.alarm-ring h2 { margin: 1rem 0 .25rem; overflow-wrap: anywhere; }
+.alarm-ring-bell { font-size: 2.5rem; }
+.alarm-ring-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: .75rem; }
+@media (prefers-reduced-motion: no-preference) { .alarm-ring[open] .alarm-ring-bell { animation: alarm-swing 1s ease-in-out infinite; } }
+@keyframes alarm-swing { 0%, 100% { transform: rotate(-12deg); } 50% { transform: rotate(12deg); } }

@@ -3,6 +3,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const list = document.getElementById("chatRemindersList"), status = document.getElementById("chatRemindersStatus");
     if (!list) return;
     const url = "/api/ai/reminders/";
+    const LABELS = {watch: "Watch: ", reminder: "Reminder: ", alarm: "Alarm: ", timer: "Timer: "};
     let revision = null;
 
     function render(data) {
@@ -10,7 +11,7 @@ document.addEventListener("DOMContentLoaded", () => {
         list.replaceChildren(...data.items.map(item => {
             const row = document.createElement("li");
             const text = document.createElement("span");
-            text.append(item.kind === "watch" ? "Watch: " : "Reminder: ", item.text);
+            text.append(LABELS[item.kind] ?? "", item.text);
             const when = document.createElement("small"); when.textContent = item.when;
             text.append(document.createElement("br"), when);
             const remove = document.createElement("button");

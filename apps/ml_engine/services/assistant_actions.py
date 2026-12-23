@@ -113,7 +113,7 @@ def propose(user, text, today=None, *, smart=True):
     today = today or date.today()
     if text is not None and (not isinstance(text, str) or len(text.encode()) > 1200):
         raise ActionError("Use a short text request for the savings goal.")
-    text = " ".join((text or "").split())
+    text = re.sub(r"^(?:hey|hi|ok|okay)\s+alfred\b[\s,.!]*", "", " ".join((text or "").split()), flags=re.I)
     if match := CREATE.match(text):
         name = match.group("name").strip()
         fields = {"name": name, "target_amount": str(_amount(match, "target")), "saved_amount": "0.00"}

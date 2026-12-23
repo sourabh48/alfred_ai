@@ -16,7 +16,7 @@ OWNER_DEFERRED_MODULES = ('COUNCIL',)
 EXTENSION_PREFIXES = 'CAREER2|TRAVEL2|INVEST2|WEALTH2'
 # Owner decision 2026-12-02: UI and finance stories from the merged Codex programme, all accepted before ALFRED 3.0.
 COMPLETION_PREFIXES = 'UI2|FIN2'
-# 2026-12-02: assistant gaps from the OpenJarvis comparison; a separate ledger, not a 3.0 gate.
+# 2026-12-02: assistant gaps found in a comparison; a separate ledger, not a 3.0 gate.
 # 2026-12-03: ALFRED Link (phone access from anywhere, L1-L5) joins this ledger; the 143 and 13 are unchanged.
 ASSISTANT_PREFIXES = 'ASSIST2|LINK2|SPEED2|APP2'
 LEDGER_STATES = ('UNACCEPTED', 'PARTIAL', 'ACCEPTED', 'BLOCKED_APPROVAL', 'BLOCKED_EXTERNAL', 'OWNER_DESCOPED')
@@ -254,7 +254,7 @@ def synchronize(root=ROOT, *, write=False, audit=None):
               'baseline task is ready, or when the owner names one.', '',
               '| ID | Scope | Builds on | Acceptance | Status | Evidence | Readiness |', '| --- | --- | --- | --- | --- | --- | --- |']
     queue += completion_rows
-    queue += ['', '## 2.0 assistant stories — OpenJarvis comparison (2026-12-02)', '',
+    queue += ['', '## 2.0 assistant stories (2026-12-02)', '',
               'Independent implementations; not a 3.0 gate. Selected only when the owner names one.', '',
               '| ID | Scope | Builds on | Acceptance | Status | Evidence |', '| --- | --- | --- | --- | --- | --- |']
     queue += ['| ' + ' | '.join([*e, *assistant_status[e[0]]]) + ' |' for e in assistant]

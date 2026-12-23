@@ -340,6 +340,9 @@ def serve(data, port):
         write_json(runtime / "runtime.json", state)
         print(f"ALFRED is ready at http://127.0.0.1:{state['port']}/", flush=True)
         from alfred_ai.services import alfred_link
+        from alfred_tray import open_app_window
+        from apps.ml_engine.services import alarm_clock
+        alarm_clock.start(lambda: open_app_window(f"http://127.0.0.1:{state['port']}/"))  # ASSIST2-025: alarms ring here
         alfred_link.boot(state["port"])  # ALFRED Link (phone access from anywhere) only if the owner turned it on
         from django.conf import settings
         if getattr(settings, "ALFRED_LAN_ACCESS", False):
@@ -382,6 +385,8 @@ def serve(data, port):
         if tray is not None:
             tray.mark_stopping()
         if configured:
+            from apps.ml_engine.services import alarm_clock
+            alarm_clock.close()
             from alfred_ai.services import alfred_link
             alfred_link.stop()  # the public address stops answering with ALFRED
         if https is not None:

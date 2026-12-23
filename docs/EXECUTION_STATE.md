@@ -1,5 +1,14 @@
 # ALFRED execution state
 
+## Alarms, timers, lists and quick sums by asking — 2026-12-23 (ASSIST2-025, branch `work/integrate-1223`; not pushed)
+
+- Owner: "give alfred the capabilities to set alarm and do other tasks". Moved from 3.0 into 2.0 as a new assistant story (52 to finish, 45 accepted).
+- Alarms, timers, timed reminders, shopping and to-do lists, the time, sums and conversions work by typing, voice and phone, without a model.
+- Checked: the related backend tests, three Chrome tests, and one real ring through the Windows sound. Not checked: waking from real sleep, a real
+  phone push, a real microphone. No migration, no new package.
+- The Kokoro voice was timed: slower than real time on this PC, so Piper stays (ASSIST2-008).
+- Next: the owner's OK to push, a green CI run, then back up and update the owner's app.
+
 ## The last CI failure explained and fixed — 2026-12-23 (branch `work/integrate-1223`; not pushed)
 
 - `8a987514` went to master with the owner's OK. The public page is live. [CI run #366](https://github.com/sourabh48/alfred_ai/actions/runs/51313267239):

@@ -3395,7 +3395,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.wait.until(lambda _: 'Local AI is ready' in self.text('intelligenceLocalStatus'))
         field = self.browser.find_element(self.By.ID, 'intelligenceQuery'); field.clear(); field.send_keys("What is today's date?")
         self.memory_click('#intelligenceForm button[type="submit"]')
-        self.wait.until(lambda _: 'Answered from the calendar' in self.text('intelligenceFeedback'))
+        self.wait.until(lambda _: 'Worked out on this PC' in self.text('intelligenceFeedback'))
         self.assertNotIn('Insufficient evidence', self.text('intelligenceFeedback'))
         self.assertNotIn('Insufficient evidence', self.text('intelligenceAnswers'))
 
@@ -11093,6 +11093,54 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.capture('assist2-chat-reminders')
         self.memory_click('#chatRemindersList button')
         self.wait.until(lambda _: 'None yet.' in self.text('chatRemindersStatus'))
+        local.reason.assert_not_called()
+
+    def test_assist2_alarm_set_in_chat_rings_on_any_page_until_stopped(self):
+        """ASSIST2-025: an alarm is set at once, rings over another page with Stop and Snooze, and a list keeps its things."""
+        from datetime import timedelta
+        from unittest.mock import Mock
+        from django.utils import timezone
+        from apps.ml_engine.services import alarm_clock
+        from tests.test_persistent_memory import SyntheticEmbeddings
+        root = Path(self.enterContext(TemporaryDirectory(prefix='alfred-ui-alarm-synthetic-')))
+        self.enterContext(override_settings(ALFRED_MEMORY_DIR=str(root/'vault'), ALFRED_MEMORY_MOCK_REASONING=False))
+        self.enterContext(patch('apps.ml_engine.services.persistent_memory.OllamaEmbeddings', return_value=SyntheticEmbeddings()))
+        for name in ('_sound', '_announce', '_tell'):  # the page is checked here; the PC's own sound is not played
+            self.enterContext(patch.object(alarm_clock, name))
+        for state in (alarm_clock._waiting, alarm_clock._ringing, alarm_clock._stale):
+            state.clear(); self.addCleanup(state.clear)
+        local = Mock(); local.reason.side_effect = AssertionError('An alarm must not reach the model')
+        self.enterContext(patch('apps.ml_engine.services.hybrid_intelligence.OllamaReasoner', return_value=local))
+        self.enterContext(patch('apps.ml_engine.api.views.OllamaReasoner', return_value=local))
+        self.login(); self.browser.get(self.live_server_url+'/ai/insights/')
+        self.wait.until(lambda _: 'Local AI is ready' in self.text('intelligenceLocalStatus'))
+        for asked, said in (('add milk and eggs to my shopping list', 'Added to your shopping list: milk, eggs.'),
+                            ('Hey Alfred, set a Synthetic flight alarm for 5 am tomorrow...', 'Alarm set for 5:00 am tomorrow')):
+            self.ask_history_question(asked)
+            self.wait.until(lambda _: said in self.text('intelligenceAnswers'))
+        self.wait.until(lambda _: 'Alarm: Synthetic flight' in self.text('chatRemindersList') and 'milk' in self.text('chatRemindersList'))
+        self.assertFalse(self.browser.find_elements(self.By.CSS_SELECTOR, '#intelligenceAnswers .btn-primary'))  # nothing to confirm
+        self.capture('assist2-alarm-set')
+        self.browser.get(self.live_server_url+'/loans/')
+        box = lambda: self.browser.find_element(self.By.ID, 'alarmRing')
+        self.assertFalse(box().is_displayed())
+        now = timezone.now()
+        five = timezone.localtime(now).replace(hour=5, minute=0, second=0, microsecond=0) + timedelta(days=1)
+        alarm_clock.tick(five)
+        self.wait.until(lambda _: box().is_displayed())  # the page noticed by itself
+        self.assertIn('Synthetic flight', self.text('alarmRingTitle'))
+        self.assertEqual(self.browser.switch_to.active_element.text, 'Stop')
+        self.browser.execute_script((Path(__file__).resolve().parents[1]/'artifacts/tools/package/axe.min.js').read_text(encoding='utf-8'))
+        for theme in ('light', 'dark'):
+            self.browser.execute_script('document.documentElement.dataset.theme=arguments[0]', theme)
+            audit = self.browser.execute_async_script("const done=arguments[0];axe.run('#alarmRing',{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa']}}).then(r=>done(r.violations));")
+            self.assertEqual(audit, [], theme)
+            self.capture(f'assist2-alarm-ringing-{theme}')
+        self.browser.switch_to.active_element.send_keys('\ue00c')
+        self.assertTrue(box().is_displayed())  # Escape must not hide a sound that is still playing
+        self.memory_click('#alarmRing [data-alarm="stop"]')
+        self.wait.until(lambda _: not box().is_displayed())
+        self.assertEqual(alarm_clock.ringing(self.scenario['user']), [])
         local.reason.assert_not_called()
 
     def test_assist2_research_across_records_reads_step_by_step_page_only_and_cites(self):

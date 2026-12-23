@@ -54,6 +54,12 @@ Saving chats is optional: turn it on in **Chat settings** and choose how long to
 on this PC. You can search titles or messages, rename, reopen and delete them. A reopened answer is history, so ask
 again for current figures.
 
+### Alarms, timers and lists
+
+Say or type "set an alarm for 5 am tomorrow", "timer for 10 minutes", "remind me to call the bank at 6 pm" or "add milk to my shopping
+list". ALFRED does it at once. An alarm rings on this PC with Stop and Snooze on every page, so ALFRED must be running. Quick sums and
+conversions work too: "18% of 2,450", "5 miles to km".
+
 ### Reminders and watches
 
 Say "remind me to pay rent every month on the 5th" or "tell me if Nifty falls below 22000". They are listed beside

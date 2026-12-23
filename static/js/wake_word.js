@@ -132,6 +132,7 @@
         const phrase = PHRASE.exec(words);
         words = phrase ? words.slice(phrase.index + phrase[0].length).trim() : "";  // no "Hey ALFRED" heard: a wrong wake, ask nothing
         if (stream) { mode = "listening"; show("listening"); }
+        if (STOP.test(words) && window.AlfredAlarm?.ringing) { AlfredAlarm.act("stop"); words = ""; }
         if (document.getElementById("intelligenceForm")) {
             document.dispatchEvent(new CustomEvent("alfred:voice-question", {detail: {text: words}}));
         } else if (words && !STOP.test(words)) {

@@ -71,9 +71,12 @@ def ask(user, device, data, still_signed_in, *, language=None):
     from .pocket_documents import find
     if pocket := find(user, query):  # APP2-011: "show my bike insurance"
         return pocket
+    from apps.ml_engine.services import everyday
     try:
+        if done := everyday.run(user, query):  # an alarm set from the phone rings on the PC, and notifies the phone if it asked for that
+            return _in_language({"answer": done, "provider": "local_evidence", "sources": []}, language)
         proposal = prepare(user, query, timezone.localdate())
-    except ActionError as exc:
+    except (ActionError, everyday.ReminderError) as exc:
         return {"answer": str(exc), "provider": "local_evidence", "sources": []}
     if proposal:
         return {"proposal": {**proposal, "needs_passkey": proposal["action"] in MONEY_ACTIONS}}

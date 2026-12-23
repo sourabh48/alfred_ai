@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import calendar
 import re
+from contextlib import contextmanager
 from copy import deepcopy
 from datetime import date, datetime, timedelta
 from decimal import Decimal
@@ -147,6 +148,20 @@ def _store():
     return memory_store()
 
 
+@contextmanager
+def editing(user):
+    """The owner's saved items, open for one change; saved together at the end, or not at all."""
+    from apps.ml_engine.services.persistent_memory import _owner
+
+    store, owner = _store(), _owner(user)
+    with store._transaction() as db:
+        state, policy = _load(store, db, owner)
+        yield policy["items"]
+        policy["revision"] += 1
+        state[KEY] = policy
+        store._write_sync_state(db, owner, state)
+
+
 def _validated(fields, keys):
     if not isinstance(fields, dict) or set(fields) != keys:
         raise ReminderError("Use the reviewed reminder fields.")
@@ -182,7 +197,7 @@ def apply(user, action, fields, today):
     store, owner = _store(), _owner(user)
     with store._transaction() as db:
         state, policy = _load(store, db, owner)
-        if len(policy["items"]) >= LIMIT:
+        if sum(row["kind"] != "list" for row in policy["items"].values()) >= LIMIT:
             raise ReminderError(f"You can keep up to {LIMIT} reminders and watches. Remove one first.")
         identity = uuid4().hex[:12]
         policy["items"][identity] = {**item, "created": timezone.now().isoformat(timespec="seconds")}
@@ -220,6 +235,12 @@ def _public(item):
     if item["kind"] == "reminder":
         when = f"Every month on day {item['monthly_day']}" if item["monthly_day"] else f"On {date.fromisoformat(item['due']):%d %b %Y}"
         return {"kind": "reminder", "text": item["text"], "when": when}
+    if item["kind"] == "list":
+        return {"kind": "list", "text": item["text"], "when": f"On your {item['list']} list"}
+    if item["kind"] in ("alarm", "timer"):
+        from .everyday import describe
+        text, when = describe(item)
+        return {"kind": "reminder" if item["reminder"] else item["kind"], "text": text, "when": when}
     label = INDICES[item["index"]][0]
     fired = f" Told you on {item['fired']}." if item.get("fired") else ""
     return {"kind": "watch", "text": f"{label} {item['side']} {Decimal(item['limit']):,.2f}", "when": f"Checked daily.{fired}"}
@@ -240,6 +261,8 @@ def remove(user, identity, revision):
         policy["revision"] += 1
         state[KEY] = policy
         store._write_sync_state(db, owner, state)
+    from .alarm_clock import changed
+    changed(user)  # an alarm removed while it rings goes quiet
     return listing(user)
 
 

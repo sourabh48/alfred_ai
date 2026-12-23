@@ -39,6 +39,7 @@ _RUPEES = r"(?:₹|rs\.?\s*|inr\s*)?(?P<{}>\d[\d,]*(?:\.\d+)?)"
 SAVE_TIME = re.compile(r"\bhave\s+" + _RUPEES.format("have") + r"\b.*?\b(?:add|save|put (?:aside|away)|deposit)\s+" +
                        _RUPEES.format("per") + r"\s+(?:every|each|a|per)\s+(?P<unit>day|week|month)\b.*?\bhow (?:many|long)\b.*?"
                        r"\b(?:until|till|before|to (?:reach|have|get))\b\D*?" + _RUPEES.format("need"), re.I | re.S)
+TIME_NOW = re.compile(r"^(?:hey\s+alfred[\s,]*)?(?:what(?:'s| is) the time|what time is it|tell me the time|time)(?:\s+(?:right\s+)?now)?\s*[?.!]*$", re.I)
 INTENTS = (  # first match wins: specific before general
     ("today", re.compile(r"\bwhat(?:'s| is) (?:the )?(?:date )?today\s*[?.!]*$|\btoday'?s date\b|\bwhat (?:is the )?date is it\b|"
                          r"\bwhat day is (?:it )?today\b", re.I)),
@@ -411,6 +412,12 @@ def _briefing(user, today):
 
 def instant_answer(user, query, today=None):
     """A cited answer from ALFRED's own figures, or None when the question needs the model."""
+    from .quick_maths import quick_maths
+    if isinstance(query, str) and TIME_NOW.match(query.strip()):
+        now = timezone.localtime()
+        return _reply(f"It is {now.hour % 12 or 12}:{now:%M} {'am' if now.hour < 12 else 'pm'}.", [], "time")
+    if worked := quick_maths(query):
+        return _reply(worked, [], "maths")
     kind = intent(query)
     if kind is None:
         from .home_control import answer as home  # "is the hall light on?": read from the person's own Home Assistant

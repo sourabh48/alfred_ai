@@ -592,9 +592,10 @@ document.addEventListener("DOMContentLoaded", () => {
         const userLabel = document.createElement("span"); userLabel.className = "conversation-label"; userLabel.textContent = "You";
         const question = document.createElement("p"); question.textContent = text; userMessage.append(userLabel, question);
         const reply = document.createElement("div"); reply.className = "conversation-message mt-3";
-        const label = document.createElement("span"); label.className = "conversation-label"; label.textContent = "Action review · no model used";
+        const label = document.createElement("span"); label.className = "conversation-label"; label.textContent = result.done ? "Done · no model used" : "Action review · no model used";
         const summary = document.createElement("p"); summary.textContent = result.proposal ? result.proposal.summary : result.detail;
         reply.append(label, summary); row.append(userMessage, reply);
+        if (result.done) reply.append(Object.assign(document.createElement("a"), {href: result.done.url, className: "small d-block", textContent: result.done.link_text}));
         if (result.proposal) {
             const status = document.createElement("p"); status.className = "small"; status.setAttribute("role", "status");
             status.textContent = `Review the exact values above. This proposal expires at ${new Date(result.proposal.expires_at).toLocaleTimeString()}.`;
@@ -839,6 +840,14 @@ document.addEventListener("DOMContentLoaded", () => {
         try {
             const action = await Alfred.fetchJSON("/api/ai/actions/propose/", {method:"POST", body:JSON.stringify({text:query.value})});
             if (!active || ticket !== generation) return;
+            if (action?.done) {  // an alarm, timer or list: done at once, nothing to confirm
+                renderActionProposal(query.value, {detail: action.done.message, done: action.done});
+                document.dispatchEvent(new CustomEvent("alfred:action-done"));
+                feedback.textContent = "Done on this PC.";
+                setLocalStatus("Done · no model used", "ready");
+                query.value = ""; requestToken = null;
+                return;
+            }
             if (action?.proposal || action?.detail) {
                 renderActionProposal(query.value, action);
                 feedback.textContent = action.proposal ? "Review the proposed change. Nothing is saved until you press Confirm." : "That request could not be turned into an action. Nothing was saved.";
@@ -883,10 +892,10 @@ document.addEventListener("DOMContentLoaded", () => {
                     query.value = ""; requestToken = null; retry.hidden = true;
                 } else if (result.grounding !== "insufficient_evidence" && (result.sources?.length || result.grounding?.startsWith("instant_"))) {
                     // Audit V7 (2026-12-09): an answer from the records said "Insufficient evidence" under a correct figure.
-                    // A calendar answer (today's date, a weekday) needs no records, so it has no sources.
+                    // A calendar answer or a sum needs no records, so it has no sources.
                     feedback.textContent = result.sources?.length
                         ? "Answered from your records. Review the sources; no model or cloud was used, and this answer is not added to the conversation."
-                        : "Answered from the calendar on this PC. No records, model or cloud were needed, and this answer is not added to the conversation.";
+                        : "Worked out on this PC. No records, model or cloud were needed, and this answer is not added to the conversation.";
                     setLocalStatus("Answered from your records · no model used", "ready");
                     query.value = ""; requestToken = null; retry.hidden = true;
                 } else {

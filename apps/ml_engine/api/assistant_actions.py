@@ -23,9 +23,12 @@ class AssistantActionProposeAPI(APIView):
     def post(self, request):
         if not isinstance(request.data, dict) or set(request.data) - {"text"}:
             return Response({"detail": "Supply only the action request text."}, status=400)
+        from ..services import everyday
         try:
+            if done := everyday.run(request.user, request.data.get("text")):  # alarms, timers and lists: done at once
+                return Response({"proposal": None, "done": {"message": done, "url": everyday.URL, "link_text": "See your alarms and lists"}})
             return Response({"proposal": prepare(request.user, request.data.get("text"), timezone.localdate())})
-        except ActionError as error:
+        except (ActionError, everyday.ReminderError) as error:
             return Response({"proposal": None, "detail": str(error)})
         except DatabaseError as error:
             return _failure(error)
@@ -105,3 +108,24 @@ class ChatRemindersAPI(APIView):
             return Response(remove(request.user, data["id"], data["revision"]))
         except ReminderError as error:
             return Response({"detail": str(error)}, status=409 if "changed" in str(error) else 400)
+
+
+@method_decorator(never_cache, name="dispatch")
+class AlarmAPI(APIView):
+    """ASSIST2-025: what is ringing for this person and when the next alarm is due; POST stops or snoozes what rings."""
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        from ..services import alarm_clock
+        from ..services.everyday import describe
+        items = [dict(zip(("name", "when"), describe(row)), id=row["id"], kind=row["kind"]) for row in alarm_clock.ringing(request.user)]
+        return Response({"ringing": items, "next": alarm_clock.next_due(request.user)})
+
+    def post(self, request):
+        from ..services import alarm_clock
+        from ..services.everyday import SNOOZE
+        action = request.data.get("action") if isinstance(request.data, dict) and set(request.data) == {"action"} else None
+        if action not in ("stop", "snooze"):
+            return Response({"detail": "Choose stop or snooze."}, status=400)
+        alarm_clock.stop(request.user) if action == "stop" else alarm_clock.snooze(request.user, SNOOZE)
+        return self.get(request)
