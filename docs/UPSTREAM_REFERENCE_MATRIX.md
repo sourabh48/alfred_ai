@@ -249,6 +249,11 @@ Checked once on 2026-12-22 against public job lists or upstream's own sample lin
 Fixed on the way: ALFRED's robots.txt check now follows RFC 9309 (the longest matching rule decides, `*` and `$` work). Before, a
 file that said "Disallow: /" and then "Allow: /careers" was read as a refusal, and a wildcard refusal was missed.
 
+Rechecked 2026-12-23 at main `1712521498554d4a3ce9e306e8435dc5f3538930` (19 commits later). Four fixes applied to work ALFRED also does
+and were written independently: pay "pcm" is monthly (`17125214`), a closing date after a weekday or "extended to" (`2aea918c`), Avature
+`Job-Description` and `FolderDetail` links (`fc9e4de4`), and a refused or conditional interview is not an interview (`3ea8ed0c`). The other 15 change upstream's own tracker
+files, LaTeX build, web page, CI and an optional link on CV awards: NOT_APPLICABLE.
+
 ## Local assistant — J (OpenJarvis) — 2026-11-25
 
 Owner request (session of 2026-11-25): scan OpenJarvis in depth and add what helps, keeping security in mind; no crypto mining;
