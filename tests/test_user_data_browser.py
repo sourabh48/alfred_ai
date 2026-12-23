@@ -2307,6 +2307,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         from tests.test_receipt_cards import READING, ReceiptOllama
         receipt = root / 'synthetic-receipt.jpg'; receipt.write_bytes(photo('JPEG'))
         self.enterContext(patch.object(OllamaEmbeddings, '_request', side_effect=ReceiptOllama(READING)))
+        self.enterContext(patch('apps.ml_engine.services.image_questions._printed_text', return_value='TOTAL Rs. 1,240.50'))
         self.browser.find_element(self.By.ID, 'imageQuestionFile').send_keys(str(receipt))
         self.memory_click('#imageReceiptCard')
         self.wait.until(lambda _: 'Synthetic Cafe' in self.text('intelligenceAnswers'))
@@ -9981,7 +9982,8 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         from tests.test_receipt_cards import READING, ReceiptOllama
         receipt = Path(folder) / 'synthetic-receipt.jpg'; receipt.write_bytes(photo('JPEG', (600, 900)))
         reader = ReceiptOllama(READING)
-        with patch.object(OllamaEmbeddings, '_request', side_effect=reader):
+        with patch.object(OllamaEmbeddings, '_request', side_effect=reader), \
+                patch('apps.ml_engine.services.image_questions._printed_text', return_value='TOTAL Rs. 1,240.50'):
             self.browser.find_element('id', 'appChatPhoto').send_keys(str(receipt))
             self.wait.until(lambda _: 'Synthetic Cafe' in self.text('appChatLog'))
         sent = [payload for path, payload in reader.calls if path == '/api/chat'][0]['messages'][1]['images'][0]
@@ -10091,6 +10093,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         heard = self.enterContext(patch.object(speech, 'transcribe', return_value='इस महीने मैंने कितना खर्च किया?'))
         self.enterContext(patch.object(speech, 'status', return_value={'listen': True, 'speak': True, 'voices': ['hi']}))
         spoken = self.enterContext(patch.object(speech, 'speak', return_value=wav_bytes(0.2)))
+        self.enterContext(patch('alfred_ai.services.mobile_chat.question_in_english', return_value='How much did I spend this month?'))
         self.enterContext(patch('apps.ml_engine.services.local_translation.translate',
                                 return_value={'translation': 'सिंथेटिक जवाब: खर्च योजना के भीतर है।', 'withheld': False}))
         self.browser.get(self.live_server_url + '/m/')

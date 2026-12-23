@@ -62,9 +62,11 @@ class PhoneVoiceTests(PhoneCase):
 
     def test_hindi_is_heard_and_answered_in_hindi_with_the_english_original_beside_it(self):
         self.heard.return_value = "इस महीने मैंने कितना खर्च किया?"
+        self.enterContext(patch("alfred_ai.services.mobile_chat.question_in_english", return_value="How much did I spend this month?"))
         with patch("apps.ml_engine.services.local_translation.translate",
                    return_value={"translation": HINDI_ANSWER, "withheld": False}) as translate:
             data = self.talk(language="hi").json()
+        self.assertEqual(self.model.call_args.args[2], "How much did I spend this month?")  # looked up in English
         self.assertEqual((data["heard"], data["answer"], data["original"]), ("इस महीने मैंने कितना खर्च किया?", HINDI_ANSWER,
                                                                              "You spent ₹12,400 this month."))
         self.assertEqual(translate.call_args.args, ("You spent ₹12,400 this month.", "Hindi"))
@@ -79,6 +81,7 @@ class PhoneVoiceTests(PhoneCase):
         self.assertEqual(mobile_chat.written_in("इस महीने मेरा EMI कितना है?"), "Hindi")
         self.assertEqual(mobile_chat.written_in("எனது செலவு எவ்வளவு?"), "Tamil")
         self.assertIsNone(mobile_chat.written_in("How much did I spend?"))
+        self.enterContext(patch("alfred_ai.services.mobile_chat.question_in_english", return_value="How much did I spend this month?"))
         with patch("apps.ml_engine.services.local_translation.translate",
                    return_value={"translation": HINDI_ANSWER, "withheld": False}):
             data = self.edge("POST", "/api/m/chat/", {"query": "इस महीने मैंने कितना खर्च किया?"}, token=self.access).json()

@@ -136,6 +136,21 @@ class NativeRuntimeBoundaryTests(SimpleTestCase):
             create_native_server(lambda *_: [], 8123)
         listener.return_value.bind.assert_called_once_with(('127.0.0.1', 8123))
 
+    def test_idle_browser_windows_do_not_keep_a_new_one_waiting(self):
+        def hello(environ, start_response):
+            start_response("200 OK", [("Content-Length", "2")])
+            return [b"ok"]
+        server = create_native_server(hello, 0)
+        self.addCleanup(server.close)
+        thread = threading.Thread(target=server.run, daemon=True); thread.start()
+        def ask():
+            line = socket.create_connection(("127.0.0.1", server.effective_port), timeout=5)
+            self.addCleanup(line.close)
+            line.sendall(b"GET / HTTP/1.1\r\nHost: localhost\r\n\r\n")
+            return line.recv(200)
+        for _ in range(4 * 6 + 1):  # four windows, six kept-open connections each, then one more
+            self.assertIn(b"200 OK", ask())
+
     def test_home_wifi_access_is_opt_in_and_answers_private_addresses_only(self):
         from alfred_ai.services.native_web import home_network_client, lan_addresses
         with override_settings(ALFRED_LAN_ACCESS=True), patch('alfred_ai.services.native_web.socket.socket') as listener, \

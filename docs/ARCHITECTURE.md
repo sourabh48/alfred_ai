@@ -496,7 +496,7 @@ documents; never commit documents or runtime secrets with configuration changes.
 | `ALFRED_UPLOAD_TEXT_ROWS` | 50,000 | Physical text/CSV lines and recovered statement lines |
 | `ALFRED_UPLOAD_IMAGE_PIXELS` | 20,000,000 | Input image or PDF page rendered at 2x |
 | `ALFRED_UPLOAD_PARSER_OUTPUT_BYTES` | 4,194,304 | Worker result JSON |
-| `ALFRED_UPLOAD_CONNECTIONS` | 16 | Native Waitress connection limit; four task threads |
+| `ALFRED_UPLOAD_CONNECTIONS` | 64 | Native Waitress connection limit (a browser window keeps up to 6 open while idle); four task threads |
 | `ALFRED_UPLOAD_MIN_FREE_BYTES` | 134,217,728 | Free temporary disk reserve, plus request budget |
 
 All limits must be positive integers; file size cannot exceed request size.

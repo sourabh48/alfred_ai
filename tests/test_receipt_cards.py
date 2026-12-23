@@ -42,6 +42,8 @@ READING = {"kind": "receipt", "merchant": "Synthetic Cafe", "total": "₹1,240.5
 
 class ReceiptCardTests(TestCase):
     def setUp(self):
+        self.printed = self.enterContext(patch("apps.ml_engine.services.image_questions._printed_text",
+                                               return_value="Synthetic Cafe\n02/12/2026\nTOTAL Rs. 1,240.50"))
         self.owner = get_user_model().objects.create_user("receipt-synthetic")
         self.client.force_login(self.owner)
         self.enterContext(patch("apps.ml_engine.services.action_cards._home", return_value="INR"))
@@ -81,6 +83,13 @@ class ReceiptCardTests(TestCase):
         self.assertEqual(future["fields"]["date"], "2026-12-03")  # a future date is treated as misread
         self.assertEqual(self.snap(data=b"not an image").status_code, 400)
         self.assertFalse(Expense.objects.exists())
+
+    def test_a_total_the_pcs_own_text_reader_did_not_find_always_asks_the_owner(self):
+        for reading, text in ((READING, ""), ({**READING, "total": "12405.0"}, "TOTAL Rs. 1,240.50")):  # the model says "high"
+            self.printed.return_value = text
+            card = self.snap(reading).json()["proposal"]
+            self.assertTrue(card["needs_review"])
+            self.assertIn("text reader did not find this total", card["summary"])
 
     def test_a_shop_the_rules_do_not_know_gets_a_category_from_decide_only_when_it_is_sure(self):
         def card(logprob):

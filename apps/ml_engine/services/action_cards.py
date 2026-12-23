@@ -75,7 +75,8 @@ RECEIPT_REVIEW = 0.75  # below this the card asks the owner to check every value
 
 def receipt(user, reading: dict, today: date) -> dict:
     """APP2-003: a spend card from a photo's reading. Confidence is how much was read cleanly (shop, total, date) and the
-    model's own legibility rating; it is not a measured accuracy. Unread values never become zero."""
+    model's own legibility rating; it is not a measured accuracy. Unread values never become zero. The model calls even an
+    unreadable photo "high", so a total that this PC's OCR did not also find on the photo always asks the owner."""
     import re as _re
     total = _re.sub(r"[^\d.]", "", reading.get("total", "").replace(",", ""))
     try:
@@ -97,7 +98,9 @@ def receipt(user, reading: dict, today: date) -> dict:
         printed = "INR"
     if printed and printed != (currency or "INR"):
         raise CardError(f"This photo is in {printed[:8]}. Add spends in other currencies on Expenses.")
-    score = (bool(merchant) + 1 + bool(day)) / 3 * {"high": 1.0, "medium": 0.8, "low": 0.5}.get(reading.get("legible"), 0.5)
+    found = {number.replace(",", "") for number in _re.findall(r"\d[\d,]*(?:\.\d+)?", reading.get("printed", ""))}
+    confirmed = any(Decimal(number) == amount for number in found)
+    score = (bool(merchant) + confirmed + bool(day)) / 3 * {"high": 1.0, "medium": 0.8, "low": 0.5}.get(reading.get("legible"), 0.5)
     from apps.expenses.services.statement_import import classify_transaction_text
     what = merchant or "Receipt"
     category = classify_transaction_text(what, "debit")["category"] or "other"
@@ -107,7 +110,8 @@ def receipt(user, reading: dict, today: date) -> dict:
     day = day or today
     fields = {"amount": str(amount), "description": what, "category": category, "date": day.isoformat(), "currency": currency,
               "merchant": merchant}
-    check = (f"Low confidence ({score:.2f}): check the amount, date and shop against the photo before you confirm."
+    check = ("" if confirmed else "This PC's text reader did not find this total on the photo. ") + (
+             f"Low confidence ({score:.2f}): check the amount, date and shop against the photo before you confirm."
              if score < RECEIPT_REVIEW else f"Confidence {score:.2f}. Check the figures against the photo.")
     return {"action": "add_expense", "fields": fields, "confidence": round(score, 2), "needs_review": score < RECEIPT_REVIEW,
             "summary": f"Add a spend of {money_text(amount, currency)} at \"{what}\" on {day:%d %b %Y}, category {category}"

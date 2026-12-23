@@ -123,6 +123,9 @@ def main() -> int:
 
     return_code = process.wait()
     output = "".join(output_lines)
+    if os.environ.get("GITHUB_ACTIONS") == "true":  # error notes name the failing tests without a sign-in; names only, no messages
+        for failure in dict.fromkeys(re.findall(r"^(?:FAIL|ERROR): \w+ \([\w.]+\)", output, re.MULTILINE)):
+            print(f"::error::{failure}")
     finished_at = datetime.now(timezone.utc)
     summary = build_run_summary(
         command=command,

@@ -118,19 +118,34 @@ RECEIPT_FORMAT = {"type": "object", "required": ["kind", "merchant", "total", "c
     "date": {"type": "string"}, "legible": {"type": "string", "enum": ["high", "medium", "low"]}}}
 
 
+def _printed_text(data: bytes) -> str:
+    """The photo's text by this PC's own OCR, a second reader for the model's total; "" when it cannot be read."""
+    from alfred_ai.services.document_extraction import extract_document_text
+    try:
+        return extract_document_text(data, "photo.jpg").text
+    except Exception:  # no second reading: the card then asks the owner to check
+        return ""
+
+
 def read_receipt(user, data: bytes) -> dict:
     """APP2-003: shop, total, date and currency as printed, from this PC's vision model only; nothing is stored."""
     import json
+    from concurrent.futures import ThreadPoolExecutor
     from .local_embeddings import EmbeddingUnavailable
     if user is None or not getattr(user, "is_authenticated", False):
         raise PermissionError("Sign in first.")
     check_image(data)
-    content, model = _read(data, RECEIPT_SYSTEM, "Read the shop or biller, the grand total, its currency and the date "
-                           "(as YYYY-MM-DD) from this receipt or bill.", RECEIPT_FORMAT)
+    with ThreadPoolExecutor(1) as second:
+        printed = second.submit(_printed_text, data)
+        content, model = _read(data, RECEIPT_SYSTEM, "Read the shop or biller, the grand total, its currency and the date from "
+                               "this receipt or bill. Dates are printed day first (12.05.2026 is 12 May 2026); write the date "
+                               "as YYYY-MM-DD. legible: high when every value is sharp and easy to read, medium when some are "
+                               "unclear, low when most cannot be read.", RECEIPT_FORMAT)
+        printed = printed.result()
     try:
         found = json.loads(content)
     except ValueError:
         raise EmbeddingUnavailable("The local AI did not give a usable reading of the photo.") from None
     if not isinstance(found, dict):
         raise EmbeddingUnavailable("The local AI did not give a usable reading of the photo.")
-    return {**{key: str(found.get(key) or "").strip()[:120] for key in RECEIPT_FORMAT["required"]}, "model": model}
+    return {**{key: str(found.get(key) or "").strip()[:120] for key in RECEIPT_FORMAT["required"]}, "model": model, "printed": printed}
