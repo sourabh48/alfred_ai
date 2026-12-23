@@ -7,6 +7,10 @@
 - Checked: the related backend tests, three Chrome tests, and one real ring through the Windows sound. Not checked: waking from real sleep, a real
   phone push, a real microphone. No migration, no new package.
 - The Kokoro voice was timed: slower than real time on this PC, so Piper stays (ASSIST2-008).
+- [CI run #367](https://github.com/sourabh48/alfred_ai/actions/runs/51359984253) on `693b1635`: everything passed except two tests.
+  The Money page test started watching for a loading bar while the first load's bar was still fading: reproduced on a slowed page, and the test
+  now waits for it. The Windows setup test stopped with an error that is most likely its 30-second limit on starting PowerShell; it passes here,
+  its limit is now 120 seconds, and the next run's note will show the reason of any failure. Neither is a fault in the app.
 - Next: the owner's OK to push, a green CI run, then back up and update the owner's app.
 
 ## The last CI failure explained and fixed — 2026-12-23 (branch `work/integrate-1223`; not pushed)

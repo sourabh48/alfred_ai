@@ -111,8 +111,8 @@ jobs:
             # The suite output goes only to the uploaded log; print the failures here so the job log names them.
             $code = $LASTEXITCODE
             Select-String -Path artifacts/release-ci/*.log -Pattern '^(FAIL|ERROR):' -Context 0,30 | Out-String -Width 400 | Write-Host
-            # Error notes name the failing tests on the run's page without a sign-in.
-            Select-String -Path artifacts/release-ci/*.log -Pattern '^(FAIL|ERROR):' | ForEach-Object { Write-Host "::error::$($_.Line)" }
+            # Error notes name the failing tests and why on the run's page without a sign-in.
+            python -c "import glob; from scripts.run_browser_regressions import failure_notes; [print('::error::' + note) for path in glob.glob('artifacts/release-ci/*.log') for note in failure_notes(open(path, encoding='utf-8', errors='replace').read())]"
             exit $code
           }
       - name: Native HTTP, recovery, backup, concurrency and accessibility

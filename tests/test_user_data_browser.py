@@ -1770,6 +1770,8 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.open_money()
         cards = "document.querySelectorAll('#dashboardSummaryCards .metric-card')"
         self.wait.until(lambda _: self.browser.execute_script(f"return {cards}.length") >= 4)
+        # The first load's own bar must be gone, or its fading counts as a busy sign.
+        self.wait.until(lambda _: self.browser.execute_script("return !document.getElementById('alfredTopProgress').classList.contains('is-visible') && document.getElementById('dashboardRoot').dataset.pageBusy !== 'true'"))
         self.browser.execute_script(f'''
             window.liveCalls = [];
             const original = window.fetch;

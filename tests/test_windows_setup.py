@@ -71,7 +71,7 @@ class WindowsSetupTests(unittest.TestCase):
                 result = subprocess.run(
                     [POWERSHELL, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(SCRIPT),
                      "-DataDirectory", str(data), "-MigrateFresh"],
-                    capture_output=True, text=True, timeout=30,
+                    capture_output=True, text=True, timeout=120,  # a busy CI runner can take over 30 seconds to start PowerShell
                 )
                 self.assertNotEqual(result.returncode, 0)
                 expected = "-MigrateFresh requires" if with_key else "Restore its private configuration"

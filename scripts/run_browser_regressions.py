@@ -34,7 +34,7 @@ def failure_notes(output):
     parts = re.split(r"^(?=(?:FAIL|ERROR): \w+ \([\w.]+\))", output, flags=re.MULTILINE)[1:]
     notes = {}
     for part in parts:
-        error = re.search(r"^[\w.]*(?:Error|Exception)\b.*", part, re.MULTILINE)
+        error = re.search(r"^[\w.]*(?:Error|Exception|Expired)\b.*", part, re.MULTILINE)
         notes.setdefault(part.splitlines()[0], error[0][:300] if error else "")
     return [f"{name} {error}".strip() for name, error in notes.items()]
 
