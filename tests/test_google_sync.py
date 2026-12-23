@@ -134,7 +134,7 @@ class GoogleSyncTests(ConnectedGoogle):
         with patch.object(google_sync.public_http, "request", google):
             data = self.client.post("/api/settings/google-sync/", {"action": "disconnect"}, content_type="application/json").json()
         self.assertFalse(data["connected"])
-        self.assertEqual(google.calls[0][1], google_sync.REVOKE_URL)
+        self.assertEqual(google.calls[0][1], "https://oauth2.googleapis.com/revoke")
         self.assertEqual(google.calls[0][2]["data"]["token"], "lasting-secret")
         self.assertFalse(Path(google_sync._path(self.owner)).exists())
 

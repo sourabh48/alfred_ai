@@ -576,8 +576,8 @@ def _safe_next(request, value):
 def social_start_view(request, provider):
     from .services import social_login
     connect = request.user.is_authenticated and request.GET.get("connect") == "1"
-    purpose = request.GET.get("purpose") if request.user.is_authenticated and request.GET.get("purpose") in ("sync", "mail", "backupkey", "inbox", "organize", "library") else ""
-    hint = "read" if purpose == "sync" and request.GET.get("read") == "1" else ""
+    purpose = request.GET.get("purpose") if request.user.is_authenticated and request.GET.get("purpose") in ("sync", "mail", "backupkey", "inbox", "organize", "library", "accounts") else ""
+    hint = "read" if purpose == "sync" and request.GET.get("read") == "1" else ",".join(request.GET.getlist("use")) if purpose == "accounts" else ""
     if purpose == "backupkey":
         from .services.online_services import can_manage
         hint = request.GET.get("mode") if request.GET.get("mode") in ("save", "fetch") else ""
@@ -592,12 +592,15 @@ def social_start_view(request, provider):
             return redirect("/settings/#settingsCareerMail")
     back = {"sync": "/settings/#settingsGoogleSync", "mail": "/settings/#settingsCareerMail",
             "backupkey": "/settings/#settingsBackupKey", "inbox": "/settings/#settingsMailbox", "organize": "/settings/#settingsMailbox",
-            "library": "/settings/#settingsLibrary"}.get(purpose) or (
+            "library": "/settings/#settingsLibrary", "accounts": "/settings/#settingsConnectedAccounts"}.get(purpose) or (
         "/settings/#settingsSignIn" if connect else "/login/")
     try:
         url = social_login.start(request.session, provider, request.build_absolute_uri(social_login.callback_path(provider)),
                                  _safe_next(request, request.GET.get("next")), connect, purpose, hint)
     except social_login.SignInError as exc:
+        if purpose == "accounts":
+            request.session["alfred_accounts_problems"] = [str(exc)]
+            return redirect(back)
         request.session[{"mail": "alfred_career_mail_error", "backupkey": "alfred_backup_key_error", "inbox": "alfred_mailbox_error",
                          "organize": "alfred_mailbox_error", "library": "alfred_library_error"}.get(purpose, "alfred_sign_in_error")] = str(exc)
         return redirect(back)
@@ -617,6 +620,16 @@ def social_callback_view(request, provider):
         except (social_login.SignInError, google_sync.SyncError) as exc:
             request.session["alfred_google_sync_error"] = str(exc)
         return redirect("/settings/#settingsGoogleSync")
+    if started.get("purpose") == "accounts" and request.user.is_authenticated:
+        from .services import connected_accounts
+        try:
+            identity, pending = social_login.finish(request.session, provider, request.GET)
+            problems = connected_accounts.connect(request.user, identity, pending.get("refresh_token"), pending.get("granted", ""),
+                                                  pending.get("hint", "").split(","))
+        except social_login.SignInError as exc:
+            problems = [str(exc)]
+        request.session["alfred_accounts_problems"] = problems
+        return redirect("/settings/#settingsConnectedAccounts")
     if started.get("purpose") in ("inbox", "organize") and request.user.is_authenticated:
         from .services import mailbox
         try:
@@ -800,9 +813,11 @@ def _phone_open_context(request) -> dict:
 
 @login_required
 def account_settings_view(request):
-    from .services import social_login
+    from .services import connected_accounts, social_login
     profile = CareerProfile.objects.filter(user=request.user).first()
     return render(request, "settings/account.html", {
+        "connected_accounts": connected_accounts.status(request.user),
+        "connected_accounts_problems": request.session.pop("alfred_accounts_problems", []),
         **_sign_in_context(request),
         **_phone_open_context(request),
         "email_verified": social_login.is_verified(request.user),

@@ -5,6 +5,16 @@
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
+  "description": "Your private assistant on this PC: money, travel, career and documents.",
+  "lang": "en",
+  "launch_handler": {"client_mode": "focus-existing"},
+  "shortcuts": [
+    {"name": "Ask ALFRED", "url": "/ai/insights/", "icons": [{"src": "/static/icons/alfred-192.png", "sizes": "192x192"}]},
+    {"name": "Today's briefing", "url": "/briefing/", "icons": [{"src": "/static/icons/alfred-192.png", "sizes": "192x192"}]},
+    {"name": "Expenses", "url": "/expenses/", "icons": [{"src": "/static/icons/alfred-192.png", "sizes": "192x192"}]},
+    {"name": "Documents", "url": "/documents/", "icons": [{"src": "/static/icons/alfred-192.png", "sizes": "192x192"}]}
+  ],
+  "file_handlers": [{"action": "/documents/", "accept": {"application/pdf": [".pdf"]}}],
   "background_color": "#111827",
   "theme_color": "#111827",
   "icons": [

@@ -31,7 +31,7 @@ HOLIDAY_SCOPE = "https://www.googleapis.com/auth/calendar.events.public.readonly
 SCOPES = f"{REQUIRED} {HOLIDAY_SCOPE}"
 READ_SCOPE = "https://www.googleapis.com/auth/calendar.events.readonly"
 CALENDAR, TASKS = "https://www.googleapis.com/calendar/v3", "https://tasks.googleapis.com/tasks/v1"
-TOKEN_URL, REVOKE_URL = "https://oauth2.googleapis.com/token", "https://oauth2.googleapis.com/revoke"
+TOKEN_URL = "https://oauth2.googleapis.com/token"
 NAME, LIMIT, PAST_DAYS, AHEAD_DAYS = "ALFRED", 400, 30, 400
 OK = (200, 201, 204, 404, 410)
 
@@ -332,14 +332,12 @@ def sync(user) -> dict:
 
 def disconnect(user) -> dict:
     from apps.integrations.models import _decrypt_token
+    from .connected_accounts import revoke_google
 
     data = _load(user)
-    if data and data.get("refresh"):
-        try:
-            public_http.request("POST", REVOKE_URL, data={"token": _decrypt_token(data["refresh"])}, accepted_statuses=(200, 400))
-        except PublicHTTPError:
-            pass  # the local token is removed either way; the owner can also remove ALFRED at myaccount.google.com
     _path(user).unlink(missing_ok=True)
+    if data and data.get("refresh"):
+        revoke_google(user, _decrypt_token(data["refresh"]), data.get("email"))
     return status(user)
 
 

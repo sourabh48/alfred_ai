@@ -5,11 +5,13 @@ https://pystray.readthedocs.io/en/latest/usage.html
 """
 from __future__ import annotations
 
+from hashlib import sha256
 import logging
 import os
 from pathlib import Path
 import subprocess
 import threading
+from urllib.parse import urlsplit
 import webbrowser
 
 
@@ -20,6 +22,18 @@ def _edge():
     for base in (os.environ.get("ProgramFiles(x86)"), os.environ.get("ProgramFiles"), os.environ.get("LOCALAPPDATA")):
         if base and (Path(base) / "Microsoft" / "Edge" / "Application" / "msedge.exe").is_file():
             return Path(base) / "Microsoft" / "Edge" / "Application" / "msedge.exe"
+    return None
+
+
+def _installed_app(url):
+    """Edge's arguments for ALFRED installed as an app from Settings (own icon, shortcuts and count), or None.
+    Edge names an installed app after its address: SHA-256 twice, the first 32 hex digits written as a to p."""
+    port = urlsplit(url).port
+    digest = sha256(sha256(f"http://localhost:{port}/".encode()).digest()).hexdigest()[:32]
+    app = "".join(chr(ord("a") + int(digit, 16)) for digit in digest)
+    profiles = Path(os.environ.get("LOCALAPPDATA") or ".") / "Microsoft" / "Edge" / "User Data"
+    for folder in sorted(profiles.glob(f"*/Web Applications/_crx_*{app}")):
+        return [f"--profile-directory={folder.parents[1].name}", f"--app-id={app}"]
     return None
 
 
@@ -79,7 +93,7 @@ def open_app_window(url):
     edge = _edge()
     if edge:
         try:
-            subprocess.Popen([str(edge), f"--app={url}"], close_fds=True)
+            subprocess.Popen([str(edge), *(_installed_app(url) or [f"--app={url}"])], close_fds=True)
             return True
         except OSError:
             logging.exception("Edge app window could not start; opening the default browser")

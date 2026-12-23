@@ -72,14 +72,11 @@ def connect(user, identity: dict, refresh_token: str | None, granted: str) -> No
 
 def disconnect(user) -> dict:
     from apps.integrations.models import _decrypt_token
+    from .connected_accounts import revoke_google
     data = _load(user)
-    if data.get("refresh"):
-        try:
-            public_http.request("POST", "https://oauth2.googleapis.com/revoke", data={"token": _decrypt_token(data["refresh"])},
-                                accepted_statuses=(200, 400))
-        except PublicHTTPError:
-            pass  # the local token is removed either way
     _path(user).unlink(missing_ok=True)
+    if data.get("refresh"):
+        revoke_google(user, _decrypt_token(data["refresh"]), data.get("email"))
     return status(user)
 
 
