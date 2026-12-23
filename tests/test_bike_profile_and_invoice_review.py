@@ -18,6 +18,7 @@ from apps.expenses.services.financial_intelligence import _build_vehicle_positio
 from apps.mobility.models import BikeDocument, BikeProfile, BikeServiceRecord
 from apps.mobility.services.bike_catalog import _catalog_items, best_catalog_match, build_profile_payload, catalog_coverage_summary
 from apps.mobility.services.bike_document_ai import BikeDocumentAI, ParsedDocument
+from apps.mobility.services.payload_contracts import build_service_record_payload, merge_nested_payload, resolve_vehicle_identity
 
 
 def parse_text(text, name="synthetic.pdf"):
@@ -534,3 +535,34 @@ class InvoiceReviewMoneyTests(TestCase):
             "document_file": SimpleUploadedFile("synthetic.pdf", b"%PDF-1.4 synthetic", content_type="application/pdf")})
         self.assertEqual(response.status_code, 400)
         self.assertFalse(BikeDocument.objects.exists())
+
+
+class PayloadContractTests(SimpleTestCase):
+    """What is stored for a bike document keeps the owner's earlier corrections and never shares an object with its source."""
+    parsed = SimpleNamespace(fields={"cost": "900.00"}, document_type="service_invoice", service_payload={"cost": "900.00"},
+                             parser_status="parsed", confidence=0.91234, parser_notes="", review_payload={})
+
+    def test_a_second_reading_keeps_earlier_values_and_changes_neither_input(self):
+        existing = {"accepted_corrections": {"cost": "1234.56"}, "tags": ["old"]}
+        incoming = {"accepted_corrections": {"odometer_km": 26021}, "tags": ["new"]}
+        before = deepcopy((existing, incoming))
+        merged = merge_nested_payload(existing, incoming)
+        self.assertEqual(merged, {"accepted_corrections": {"cost": "1234.56", "odometer_km": 26021}, "tags": ["new"]})
+        merged["accepted_corrections"]["cost"] = "0"
+        merged["tags"].append("x")
+        self.assertEqual((existing, incoming), before)
+        self.assertEqual(merge_nested_payload(None, None), {})
+
+    def test_vehicle_identity_takes_the_typed_value_then_the_saved_one_then_the_profile(self):
+        profile = SimpleNamespace(display_name="Profile bike", vehicle_number="KA00TEST")
+        self.assertEqual(resolve_vehicle_identity(profile, bike_name="Typed", existing_name="Saved", existing_number="SAVED1"),
+                         {"bike_name": "Typed", "vehicle_number": "SAVED1"})
+        self.assertEqual(resolve_vehicle_identity(profile), {"bike_name": "Profile bike", "vehicle_number": "KA00TEST"})
+
+    def test_service_record_trace_names_the_corrected_fields_and_keeps_the_record(self):
+        document_payload = {"accepted_corrections": {"cost": "1234.56", "notes": ""}, "review_queue_resolved": True}
+        saved = build_service_record_payload(self.parsed, {"cost": "1234.56"}, existing={"kept": 1}, document_payload=document_payload)
+        self.assertEqual((saved["kept"], saved["document_parse"], saved["service_payload"]), (1, {"cost": "900.00"}, {"cost": "1234.56"}))
+        self.assertEqual(saved["review_trace"]["corrected_fields"], ["cost"])
+        self.assertEqual(saved["review_trace"]["document_parse_confidence"], 0.9123)
+        self.assertTrue(saved["review_trace"]["review_queue_resolved"])
