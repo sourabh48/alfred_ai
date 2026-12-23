@@ -195,7 +195,7 @@ function renderBikeServiceSummary(summary) {
         [
             "Route Wear",
             summary.route_wear_index ? `${Alfred.formatNumber(summary.route_wear_index, 1)}/100` : "No route signal",
-            `${Alfred.formatNumber(summary.route_distance_90d || 0, 1)} km in 90 days | buffer ${Alfred.formatCurrency(summary.route_service_buffer || 0)}`,
+            `${Alfred.formatNumber(summary.route_distance_90d || 0, 1)} km in 90 days${summary.route_wear_index ? `, ${Alfred.formatCurrency(summary.route_service_buffer || 0)} set aside for wear` : ""}`,
         ],
     ];
 
@@ -657,24 +657,11 @@ function renderBikeServiceBrief(brief) {
     const target = document.getElementById("bikeServiceBrief");
     const points = brief.talking_points || [];
     Alfred.setHTMLIfChanged(target, `
-        <div class="surface-inset surface-inset-strong">
-            <div class="panel-eyebrow">Service Center Briefing</div>
-            ${renderInsightStatGrid([
-                {
-                    label: "Opening Line",
-                    value: brief.opening || "No briefing available yet.",
-                    meta: "Use this as the first short summary with the workshop.",
-                },
-                {
-                    label: "Projected Linked Cost",
-                    value: Alfred.formatCurrency(brief.projected_total || 0),
-                    meta: `${Alfred.formatNumber(points.length || 0, 0)} talking point${points.length === 1 ? "" : "s"} generated`,
-                },
-            ])}
-        </div>
+        ${brief.opening ? `<div class="detail-item">“${Alfred.escapeHtml(brief.opening)}”</div>` : ""}
         <div class="detail-item">
             <div class="fw-semibold mb-2">What to tell the service center</div>
-            ${points.length ? points.map(point => `<div class="muted small mb-2">${Alfred.escapeHtml(point)}</div>`).join("") : `<div class="muted">No active fault reports to brief yet.</div>`}
+            ${points.length ? points.map(point => `<div class="muted small mb-2">${Alfred.escapeHtml(point)}</div>`).join("") : `<div class="muted">No faults reported yet.</div>`}
+            ${brief.projected_total > 0 ? `<div class="fw-semibold">These faults may cost about ${Alfred.formatCurrency(brief.projected_total)}</div>` : ""}
         </div>
     `);
 }

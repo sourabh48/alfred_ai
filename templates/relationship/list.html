@@ -8,22 +8,20 @@
             <h1 class="alfred-hero-title">Relationship and money</h1>
             <p class="alfred-hero-copy">Add your partner's money habits to see where your plans match and where to talk.</p>
         </div>
-        <div class="surface-card" style="min-width: 260px;">
-            <p class="metric-kicker">Alignment Score</p>
+        <div class="surface-card" style="min-width: 260px; max-width: 420px;">
+            <p class="metric-kicker">Your match</p>
             <div class="metric-value" id="relationshipScoreValue">—</div>
-            <p class="metric-caption mb-1">Compatibility: <span id="relationshipCompatibilityValue">Unknown</span></p>
-            <p class="metric-caption mb-0" id="relationshipHeroCopy">Add a relationship profile to unlock alignment signals.</p>
+            <p class="metric-caption mb-1">Overall: <span id="relationshipCompatibilityValue">Unknown</span></p>
+            <p class="metric-caption mb-0" id="relationshipHeroCopy">Add your partner to see where you match.</p>
         </div>
     </div>
 </section>
 
-<section class="soft-grid four-up mb-4" id="relationshipSummaryCards"></section>
-
 <section class="row g-4 mb-4">
     <div class="col-xl-5">
-        <div class="surface-card h-100">
-            <h2 class="page-section-title">Partner profile</h2>
-            <p class="page-section-copy mb-3">Record the partner profile ALFRED should use for compatibility analysis.</p>
+        <div class="surface-card mb-4">
+            <h2 class="page-section-title">Your partner</h2>
+            <p class="page-section-copy mb-3">Your own rough scores are fine. They stay on this PC.</p>
             <form id="relationshipForm" class="soft-grid">
                 <div class="row g-3">
                     <div class="col-md-6">
@@ -31,62 +29,57 @@
                         <input id="partnerName" name="partner_name" class="form-control" required>
                     </div>
                     <div class="col-md-6">
-                        <label class="form-label" for="partnerFinancialScore">Financial score</label>
+                        <label class="form-label" for="partnerFinancialScore">Money skills (0 to 100)</label>
                         <input id="partnerFinancialScore" name="partner_financial_score" type="number" min="0" max="100" step="0.1" class="form-control" required>
                     </div>
                     <div class="col-md-6">
-                        <label class="form-label" for="partnerSavingsHabits">Savings Habit Score</label>
+                        <label class="form-label" for="partnerSavingsHabits">Saving habit (1 to 5)</label>
                         <input id="partnerSavingsHabits" name="partner_savings_habits" type="number" min="1" max="5" class="form-control" required>
                     </div>
                     <div class="col-md-6">
-                        <label class="form-label" for="relationshipCompatibility">Compatibility score</label>
+                        <label class="form-label" for="relationshipCompatibility">How well you agree on money (0 to 100)</label>
                         <input id="relationshipCompatibility" name="compatibility_score" type="number" min="0" max="100" step="0.1" class="form-control" required>
                     </div>
                 </div>
                 <div id="relationshipFormFeedback" class="d-none alert mb-0"></div>
-                <button class="btn btn-primary" type="submit">Save relationship profile</button>
+                <button class="btn btn-primary" type="submit">Save</button>
             </form>
         </div>
-    </div>
-    <div class="col-xl-7">
-        <div class="surface-card h-100">
-            <h2 class="page-section-title">Alignment factors</h2>
-            <p class="page-section-copy mb-3">Each scored factor out of 100. Factors without data are left out and named in the summary above.</p>
-            <div class="chart-box"><canvas id="relationshipRadar"></canvas></div>
-            <div class="mt-4">
-                <h3 class="h6 fw-bold mb-3">Relationship insights</h3>
-                <ul class="insight-list" id="relationshipInsightList"></ul>
-            </div>
-            <div class="mt-4">
-                <h3 class="h6 fw-bold mb-3">Grounding and proof</h3>
-                <div class="soft-grid two-up mb-3" id="relationshipFactorCards"></div>
-                <div class="soft-grid four-up mb-3" id="relationshipGroundingMeta"></div>
-                <ul class="insight-list" id="relationshipGroundingList"></ul>
-                <div id="relationshipEvidenceLog" class="data-stack mt-3"></div>
-            </div>
-        </div>
-    </div>
-</section>
-
-<section class="surface-card">
-    <h2 class="page-section-title">Saved profiles</h2>
-    <p class="page-section-copy mb-3">Partner profiles currently stored for this account.</p>
+        <div class="surface-card">
+            <h2 class="page-section-title mb-3">Saved so far</h2>
     <div class="table-responsive">
         <table class="table table-alfred align-middle mb-0 metric-table">
             <thead>
                 <tr>
                     <th>Partner</th>
-                    <th class="text-end">Financial score</th>
-                    <th class="text-end">Savings Habit</th>
-                    <th class="text-end">Compatibility</th>
+                    <th class="text-end">Money skills</th>
+                    <th class="text-end">Saving habit</th>
+                    <th class="text-end">You agree</th>
                 </tr>
             </thead>
             <tbody id="relationshipTableBody"></tbody>
         </table>
     </div>
+        </div>
+    </div>
+    <div class="col-xl-7">
+        <div class="surface-card">
+            <h2 class="page-section-title">Where you match</h2>
+            <div class="chart-box" id="relationshipChartBox" hidden><canvas id="relationshipRadar"></canvas></div>
+            <ul class="insight-list mt-3" id="relationshipInsightList"></ul>
+            <div class="soft-grid two-up mt-3" id="relationshipFactorCards"></div>
+        </div>
+    </div>
 </section>
+
+<details class="surface-card">
+    <summary>How this is worked out</summary>
+    <div class="soft-grid four-up my-3" id="relationshipGroundingMeta"></div>
+    <ul class="insight-list" id="relationshipGroundingList"></ul>
+    <div id="relationshipEvidenceLog" class="data-stack mt-3"></div>
+</details>
 {% endblock %}
 
 {% block extra_js %}
-<script src="/static/js/relationship.js?v=2.5.2"></script>
+<script src="/static/js/relationship.js?v=2.6"></script>
 {% endblock %}

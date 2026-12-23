@@ -375,6 +375,11 @@ class InvestmentAndRelationshipAdvisoryTests(TestCase):
         self.assertTrue(result["recommendations"])
         self.assertEqual({item["suggested_amount"] for item in result["recommendations"]}, {2500.02})
         self.assertEqual(Decimal(str(result["suggested_portfolio"]["total_amount"])), Decimal("10000.06"))
+        # With the real weights the amounts used to add up to more than the money there was.
+        real = recommendation_engine.recommend_investments(self.user, investment_amount=10000)
+        self.assertAlmostEqual(sum(item["suggested_amount"] for item in real["recommendations"]), 10000, delta=0.05)
+        self.assertEqual([row["amount"] for row in real["suggested_portfolio"]["allocations"]],
+                         [item["suggested_amount"] for item in real["recommendations"]])
         for bad in (float("nan"), float("inf"), -5):
             with self.subTest(bad), patch.object(recommendation_engine, "_calculate_allocation", return_value=25):
                 self.assertEqual(recommendation_engine.recommend_investments(self.user, investment_amount=bad)["your_profile"]["available_amount"],

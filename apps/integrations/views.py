@@ -203,7 +203,7 @@ def _build_recommendation_overview_payload(request) -> dict:
         history={
             "monthly_income": round(profile.get("income", 0), 2),
             "dependents": int(profile.get("dependents", 0) or 0),
-            "age": int(profile.get("age", 0) or 0),
+            "age": profile.get("age"),
             "essential_recommendations": sum(1 for item in insurance.get("recommendations", []) if item.get("is_essential")),
             "total_annual_premium": None,
         },
