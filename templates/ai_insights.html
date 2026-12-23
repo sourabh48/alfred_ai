@@ -144,6 +144,12 @@
         <h2 id="answerSourcesTitle" class="ask-side-title">Sources for the last answer</h2>
         <ul id="answerSourcesList" class="ask-source-list"><li class="text-muted">They show here once ALFRED answers.</li></ul>
     </section>
+    <section class="surface-card ask-side" id="noticedFacts" aria-labelledby="noticedFactsTitle" hidden>
+        <h2 id="noticedFactsTitle" class="ask-side-title">Should I remember this?</h2>
+        <ul id="noticedFactsList" class="home-attention-list"></ul>
+        <p id="noticedFactsStatus" class="small mb-1" role="status" aria-live="polite"></p>
+        <p class="small text-muted mb-0">Noticed in your saved chats, on this PC. Nothing is kept until you say so. Pause this in Settings under "What ALFRED learned from you".</p>
+    </section>
     <section class="surface-card ask-side" id="chatReminders" aria-labelledby="chatRemindersTitle">
         <h2 id="chatRemindersTitle" class="ask-side-title">Alarms, reminders and lists</h2>
         <ul id="chatRemindersList" class="home-attention-list"></ul>
@@ -187,6 +193,7 @@
 <script src="/static/js/answer_markdown.js?v=2"></script>
 <script src="/static/js/translate.js?v=1"></script>
 <script src="/static/js/intelligence.js?v=73"></script>
-<script src="/static/js/chat_reminders.js?v=2"></script>
+<script src="/static/js/chat_reminders.js?v=3"></script>
+<script src="/static/js/noticed_facts.js?v=1"></script>
 <script src="/static/js/image_question.js?v=1"></script>
 {% endblock %}

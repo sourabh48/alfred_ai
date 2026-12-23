@@ -558,6 +558,7 @@ document.addEventListener("DOMContentLoaded", () => {
         });
         row.alfredSources = [...evidence.querySelectorAll("a")].map(link => [link.textContent, link.getAttribute("href"), link.target]);
         answers.append(row); empty.hidden = true;
+        if (!historical) document.dispatchEvent(new CustomEvent("alfred:answered"));
         const reviewButton = document.createElement("button"); reviewButton.type = "button"; reviewButton.className = "btn btn-outline-secondary btn-sm mt-3"; reviewButton.textContent = "Save answer as an unverified suggestion";
         reviewButton.addEventListener("click", async () => {
             reviewButton.disabled = true;

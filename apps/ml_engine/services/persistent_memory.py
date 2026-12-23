@@ -298,7 +298,7 @@ class MemoryStore:
             db.execute('DELETE FROM brain_examples WHERE owner=?', (owner,))  # what ALFRED learned goes with the reset
             state=self._sync_state(db,owner)
             state['knowledge_hub'] = {'enabled': False, 'remote_consent': False}
-            state.pop('investment_record_review',None)
+            state.pop('investment_record_review',None); state.pop('noticed_facts',None)
             self._write_sync_state(db,owner,state)
             db.execute('INSERT INTO owner_epochs(owner,epoch) VALUES(?,1) ON CONFLICT(owner) DO UPDATE SET epoch=epoch+1', (owner,))
             self._sync_dirty(db, owner)

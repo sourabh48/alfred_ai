@@ -155,6 +155,8 @@ class AlfredPersonalInsightsAPI(MemoryAPI):
             if result['provider']!='local_evidence':
                 revision = history.append(request.user, identity, revision, data.get('request_id'), question, result, generation,
                     check=check_history if stream is not None else None)
+                from ..services.noticed_facts import soon
+                soon(request.user, identity, data.get('request_id'), data.get('query'))  # ASSIST2-028
             result = {**result, 'conversation':{'id':identity, 'revision':revision}, 'conversation_saved':result['provider']!='local_evidence'}
         return Response({**result, 'how':how(result)})  # APP2-004, never saved with the answer
 
