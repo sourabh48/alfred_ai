@@ -9,21 +9,17 @@ from __future__ import annotations
 
 import base64
 import logging
-import unicodedata
-from collections import Counter
 
 from django.core.cache import cache
 from django.utils import timezone
 
 from alfred_ai.services.mobile_devices import MobileError
+from apps.ml_engine.services.local_translation import question_in_english, written_in
 from apps.ml_engine.services.memory_sync import valid_id
 
 LOGGER = logging.getLogger(__name__)
 
 RATE, WINDOW = 20, 300  # questions per paired phone per five minutes
-# APP2-014: a question written in one of these scripts is answered in its language (translated on this PC).
-SCRIPTS = {"DEVANAGARI": "Hindi", "BENGALI": "Bengali", "GUJARATI": "Gujarati", "GURMUKHI": "Punjabi", "TAMIL": "Tamil",
-           "TELUGU": "Telugu", "KANNADA": "Kannada", "MALAYALAM": "Malayalam", "ORIYA": "Odia", "ARABIC": "Urdu"}
 FIELDS = ("answer", "provider", "grounding", "narrative_withheld", "local_model", "answer_seconds", "how")
 
 
@@ -41,18 +37,13 @@ def _history(user):
     return history if history.policy(user)["enabled"] else None
 
 
-def written_in(text: str) -> str | None:
-    """The Indian language a question is mostly written in, by script (Devanagari is taken as Hindi), else None."""
-    scripts = Counter(unicodedata.name(char, "").split(" ")[0] for char in text if char.isalpha())
-    script = scripts.most_common(1)[0][0] if scripts else ""
-    return SCRIPTS.get(script)
-
-
 def _in_language(reply: dict, language: str | None) -> dict:
     """APP2-014: the answer in the question's language by this PC's own model; the English original stays beside it."""
     if not language or language == "English" or not reply.get("answer"):
         return reply
-    from apps.ml_engine.services.local_translation import MAX_CHARS, translate
+    from apps.ml_engine.services.local_translation import MAX_CHARS, in_script, translate
+    if in_script(reply["answer"], language):  # the question went in as asked and the model replied in its language
+        return reply
     try:
         done = translate(reply["answer"][:MAX_CHARS], language)
     except Exception:  # the local model is busy or off: the English answer is still right
@@ -74,6 +65,9 @@ def ask(user, device, data, still_signed_in, *, language=None):
             or data.get("private", False) not in (True, False):
         raise MobileError("Ask one question of up to 1,000 characters.", 400)
     _limit(device)
+    language = language or written_in(query)
+    if language and language != "English":
+        query = question_in_english(query)[:1000]
     from .pocket_documents import find
     if pocket := find(user, query):  # APP2-011: "show my bike insurance"
         return pocket
@@ -112,7 +106,7 @@ def ask(user, device, data, still_signed_in, *, language=None):
                         for source in result.get("sources", []) if isinstance(source, dict)][:8]
     if "conversation" in result:
         reply["conversation"] = result["conversation"]
-    return _in_language(reply, language or written_in(query))
+    return _in_language(reply, language)
 
 
 def voice(user, device, audio: bytes, language: str, still_signed_in):
