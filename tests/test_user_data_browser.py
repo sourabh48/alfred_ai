@@ -901,7 +901,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.assertIn('Stale cached lead', text)
         self.assertIn('Unverified lead', text)
         self.assertIn('Availability is unverified', self.text('careerOpeningsMeta'))
-        self.assertIn('Source-backed job leads matched', self.browser.find_element(self.By.ID, 'careerRoot').text)
+        self.assertIn('Suggested for your role', self.browser.find_element(self.By.ID, 'careerRoot').text)
         self.assertEqual(len(self.browser.find_elements(self.By.CSS_SELECTOR, '#careerOpenings img')), 0)
         self.assertFalse(self.browser.execute_script('return Boolean(window.discoveryLeak)'))
         # A later page redraw can replace the links between finding and reading them.
@@ -3966,11 +3966,11 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         profile.refresh_from_db()
         baseline=profile.last_salary
         self.login(); self.browser.get(self.live_server_url+'/career/')
-        self.wait.until(lambda _: self.browser.find_elements(self.By.CSS_SELECTOR,f'#careerOutcomeAnalysis option[value="{row.pk}"]'))
-        self.assertNotIn('DO-NOT-SHOW-FOREIGN',self.text('careerOutcomeAnalysis'))
+        self.wait_for_career_applications(row.pk)
+        self.assertNotIn('DO-NOT-SHOW-FOREIGN',self.text('careerTracker'))
         self.wait.until(lambda _: 'Another opportunity' in self.text('careerJobMatchPanel'))
         self.assertFalse(self.browser.find_elements(self.By.CSS_SELECTOR,'#careerJobMatchPanel a[href^="javascript:"]'))
-        Select(self.browser.find_element(self.By.ID,'careerOutcomeAnalysis')).select_by_value(str(row.pk))
+        self.open_career_application(row.pk)
         self.wait.until(lambda _: self.browser.find_elements(self.By.ID,'careerOutcomeForm'))
         prep=self.text('careerInterviewPrepPanel')
         self.assertIn('Interview preparation',prep); self.assertIn('Synthetic Airflow',prep); self.assertIn('SQL',prep)
@@ -3997,21 +3997,19 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.wait.until(lambda _: 'opportunity changed' in self.text('careerOutcomeFeedback'))
         self.assertEqual(self.browser.find_element(self.By.ID,'careerOutcomeNotes').get_property('value'),'UNSAVED OWNER DRAFT')
         row.refresh_from_db(); self.assertEqual(row.extracted_payload['concurrent_source'],'PRESERVE')
-        self.memory_click('#careerOutcomesReload')
-        self.wait.until(lambda _: not self.browser.find_elements(self.By.ID,'careerOutcomeForm'))
-        Select(self.browser.find_element(self.By.ID,'careerOutcomeAnalysis')).select_by_value(str(row.pk))
+        self.open_career_application(row.pk)
         Select(self.browser.find_element(self.By.ID,'careerOutcomeDecision')).select_by_value('rejected')
         reason=self.browser.find_element(self.By.ID,'careerOutcomeReason'); reason.send_keys('Owner-declared role mismatch')
         self.memory_click('#careerOutcomeForm button[type=submit]')
         self.wait.until(lambda _: 'saved as an owner report' in self.text('careerOutcomeFeedback'))
         self.browser.refresh()
-        self.wait.until(lambda _: self.browser.find_elements(self.By.CSS_SELECTOR,f'#careerOutcomeAnalysis option[value="{row.pk}"]'))
-        Select(self.browser.find_element(self.By.ID,'careerOutcomeAnalysis')).select_by_value(str(newer.pk))
+        self.wait_for_career_applications(row.pk)
+        self.open_career_application(newer.pk)
         self.assertEqual(self.browser.find_element(self.By.ID,'careerOutcomeDecision').get_property('value'),'')
         self.assertEqual(self.browser.find_element(self.By.ID,'careerOutcomeSalaryMin').get_property('value'),'1000000')
-        Select(self.browser.find_element(self.By.ID,'careerOutcomeAnalysis')).select_by_value(str(row.pk))
+        self.open_career_application(row.pk)
         self.assertEqual(self.browser.find_element(self.By.ID,'careerOutcomeDecision').get_property('value'),'rejected')
-        self.browser.execute_script("document.getElementById('careerOutcomesTitle').scrollIntoView({block:'start',behavior:'instant'}); window.scrollBy(0,-90)")
+        self.browser.execute_script("document.getElementById('careerOutcomeTool').scrollIntoView({block:'start',behavior:'instant'}); window.scrollBy(0,-90)")
         self.capture('career-outcome-owner-history')
         self.browser.execute_cdp_cmd('Emulation.setDeviceMetricsOverride',{'width':390,'height':844,'deviceScaleFactor':1,'mobile':True})
         self.addCleanup(self.browser.execute_cdp_cmd,'Emulation.clearDeviceMetricsOverride',{})
@@ -5733,6 +5731,99 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.assertEqual(local.reason.call_count,calls)
         self.assertEqual(self.browser.find_element(self.By.ID,'intelligenceQuery').get_property('value'),'Keep this blocked draft')
 
+    def test_career_opens_on_a_tracker_where_every_send_and_reply_needs_the_owner(self):
+        """Owner brief 2026-12-23: stage counts filter, a follow-up counts only after the reviewed send, a reply moves a job only
+        when confirmed, unknown dates say so; keyboard, phone width and both themes."""
+        from datetime import timedelta
+        from unittest import mock
+        from django.core import mail
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from django.utils import timezone
+        from selenium.webdriver.common.keys import Keys
+        from apps.career.models import CareerJobAnalysis, CareerResume
+        from apps.career.services import career_mail, reply_watch
+        from tests.test_career_application_kit import CV, JD, analysis
+        from tests.test_career_matching_acceptance import offline_career
+        from tests.test_career_send import connected
+        offline_career(self)
+        owner, today = self.scenario['user'], timezone.localdate()
+        connected(self, owner)
+        CareerResume.objects.create(user=owner, uploaded_file=SimpleUploadedFile('track-cv.pdf', b'%PDF-synthetic'), file_name='track-cv.pdf',
+            parser_status='parsed', extracted_text=CV, extracted_payload={'role': 'Backend Engineer', 'experience_years': 5, 'skills': ['Python', 'Django', 'SQL']})
+
+        def job(company, *steps):
+            history = [{'stage': stage, 'on': (today - timedelta(days=days)).isoformat()} for stage, days in steps]
+            application = {'application': {'stage': history[-1]['stage'], 'history': history, 'follow_ups': []}} if steps else {}
+            return CareerJobAnalysis.objects.create(user=owner, company=company, job_title='Backend Engineer', job_url='https://jobs.example.test/x',
+                extracted_text=JD, extracted_payload={**analysis().extracted_payload, **application})
+        ready, due = job('Ready <img src=x onerror="window.trackInjected=true"> Co'), job('Due Co', ('applied', 9))
+        fresh, closed = job('Fresh Co', ('applied', 1)), job('Closed Co', ('rejected', 3))
+        reply = {'opportunity_id': fresh.pk, 'company': 'Fresh Co', 'role': 'Backend Engineer', 'current_stage': 'applied', 'category': 'Interview invitation',
+                 'because': 'schedule a call', 'suggested_stage': 'interview', 'on': today.isoformat(), 'from': 'hr@fresh.example.test', 'subject': 'Next steps'}
+        self.enterContext(mock.patch.object(reply_watch, 'check', return_value={'replies': [reply], 'leads': [], 'basis': 'Synthetic inbox.'}))
+        self.enterContext(mock.patch.object(career_mail, 'deliver', side_effect=lambda user, message: mail.outbox.append(message) or 'sent'))
+        self.login(); self.browser.get(self.live_server_url + '/career/')
+        self.wait_for_career_applications(ready.pk)
+        self.assertEqual(self.browser.find_element(self.By.CSS_SELECTOR, '.page-tabs [aria-selected="true"]').text, 'Applications')
+        filters = self.text('careerStageFilters').replace('\n', ' ')
+        for words in ('All 4', 'Ready to approve 1', 'Sent 2', 'Replied 0', 'Closed 1'):
+            self.assertIn(words, filters)
+        self.assertIn('No answer for 9 days', self.text('careerFollowUpsDue'))
+        row = lambda item: self.browser.find_element(self.By.CSS_SELECTOR, f'#careerTrackerRows [data-application="{item.pk}"]').text
+        self.assertIn('Not yet', row(ready)); self.assertIn('Unknown', row(closed))  # its sent date was never recorded
+        self.assertNotIn('automatic', self.text('careerTracker').casefold())
+        # keyboard: a stage button filters and keeps the focus
+        self.browser.find_element(self.By.CSS_SELECTOR, '[data-stage-filter="closed"]').send_keys(Keys.ENTER)
+        self.wait.until(lambda _: 'Due Co' not in self.text('careerTrackerRows'))
+        self.assertIn('Closed Co', self.text('careerTrackerRows'))
+        self.assertEqual(self.browser.switch_to.active_element.get_attribute('aria-pressed'), 'true')
+        self.memory_click('#careerStageFilters [data-stage-filter="all"]')
+        # a reply waits for the owner, then moves its own application
+        self.memory_click('#careerRepliesCheck')
+        self.wait.until(lambda _: self.browser.find_elements(self.By.ID, 'careerRepliesFound'))
+        self.assertIn('schedule a call', self.text('careerRepliesFound'))
+        fresh.refresh_from_db(); self.assertEqual(fresh.extracted_payload['application']['stage'], 'applied')
+        self.run_axe_light_dark('career-tracker')
+        for theme in ('light', 'dark'):
+            self.browser.execute_script('document.documentElement.dataset.theme=arguments[0]', theme)
+            self.wait.until(lambda _: self.browser.execute_script("return document.getAnimations().filter(a=>a.effect.getTiming().iterations!==Infinity).every(a=>['finished','idle'].includes(a.playState))"))
+            colors = self.browser.execute_script(CONTRAST_AUDIT, ['careerTracker'])
+            self.assertTrue(colors['checked'], theme); self.assertEqual(colors['failures'], [], theme)
+        self.memory_click(f'[data-reply-apply="{fresh.pk}"]')
+        self.wait.until(lambda _: 'Prepare for interview' in row(fresh))
+        fresh.refresh_from_db(); self.assertEqual(fresh.extracted_payload['application']['stage'], 'interview')
+        # the follow-up draft opens ready to edit; only the reviewed send goes out, and it is then counted
+        self.memory_click(f'[data-open="{due.pk}"][data-step]')
+        self.wait.until(lambda _: self.browser.find_elements(self.By.ID, 'careerSendForm'))
+        self.assertIn('Due Co', self.browser.find_element(self.By.ID, 'careerSendBody').get_property('value'))
+        self.assertFalse(self.browser.find_elements(self.By.ID, 'careerSendNow'))
+        self.browser.find_element(self.By.ID, 'careerSendTo').send_keys('hr@due.example.test')
+        body = self.browser.find_element(self.By.ID, 'careerSendBody'); body.clear(); body.send_keys('Hello,\nIs there any update?\nRegards,\nAsha')
+        self.memory_click('#careerSendReview')
+        self.wait.until(lambda _: self.browser.find_elements(self.By.ID, 'careerSendNow'))
+        self.assertEqual(len(mail.outbox), 0)
+        self.run_axe_light_dark('career-tracker-follow-up')
+        self.memory_click('#careerSendNow')
+        self.wait.until(lambda _: due.refresh_from_db() or due.extracted_payload['application']['follow_ups'])
+        self.assertEqual(len(mail.outbox), 1)
+        self.wait.until(lambda _: 'Write follow-up' not in self.text('careerDetailHead'))
+        self.memory_click('#careerDetailBack')
+        self.wait.until(lambda _: self.browser.find_element(self.By.ID, 'careerTracker').is_displayed() and 'Follow-up sent' in row(due))
+        self.assertFalse(self.browser.find_elements(self.By.ID, 'careerFollowUpsDue'))
+        # applied on the employer's own site: the owner says so
+        self.memory_click(f'.career-row-open[data-open="{ready.pk}"]')
+        self.memory_click('#careerAppliedMyself')
+        self.wait.until(lambda _: ready.refresh_from_db() or ready.extracted_payload.get('application', {}).get('stage') == 'applied')
+        self.wait.until(lambda _: 'Saved.' in self.text('careerApplicationFeedback'))
+        self.memory_click('#careerDetailBack')
+        self.wait.until(lambda _: self.browser.find_element(self.By.ID, 'careerTracker').is_displayed() and 'Ready to approve 0' in self.text('careerStageFilters').replace('\n', ' '))
+        self.assertFalse(self.browser.execute_script('return Boolean(window.trackInjected)'))
+        self.browser.execute_cdp_cmd('Emulation.setDeviceMetricsOverride', dict(width=390, height=844, deviceScaleFactor=1, mobile=True))
+        self.addCleanup(self.browser.execute_cdp_cmd, 'Emulation.clearDeviceMetricsOverride', {})
+        for tab in ('applications', 'find-jobs', 'my-profile'):
+            self.memory_click(f'#page-tab-{tab}')
+            self.assertTrue(self.browser.execute_script('return document.documentElement.scrollWidth<=innerWidth'), tab)
+
     def test_career_cv_versions_compare_and_stale_match_recheck(self):
         from selenium.webdriver.support.ui import Select
         from apps.career.models import CareerJobAnalysis, CareerResume
@@ -5759,7 +5850,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         result = self.text('careerResumeCompareResult')
         self.assertIn('synthetic-v1.pdf compared with synthetic-v2.pdf', result)
         self.assertIn('Kafka', result); self.assertIn('Years of experience 4 → 5', result)
-        Select(self.browser.find_element(self.By.ID,'careerOutcomeAnalysis')).select_by_value(str(analysis.pk))
+        self.open_career_application(analysis.pk)
         self.wait.until(lambda _: 'older resume' in self.text('careerMatchStale'))
         stale = self.text('careerMatchStale')
         self.assertIn('synthetic-v1.pdf (used by this match) with synthetic-v2.pdf (uploaded', stale)
@@ -6113,8 +6204,8 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         row=CareerJobAnalysis.objects.create(user=owner,job_title='Synthetic timeline recovery',
             extracted_payload={'application':original,'unrelated':'RETAIN-THIS-SOURCE'})
         self.login(); self.browser.get(self.live_server_url+'/career/')
-        self.wait.until(lambda _: str(row.pk) in [option.get_attribute('value') for option in self.browser.find_elements(self.By.CSS_SELECTOR,'#careerOutcomeAnalysis option')])
-        Select(self.browser.find_element(self.By.ID,'careerOutcomeAnalysis')).select_by_value(str(row.pk))
+        self.wait_for_career_applications(row.pk)
+        self.open_career_application(row.pk)
         self.memory_click('#careerHistoryReviewOpen')
         self.wait.until(lambda _: 'Review an explicit stage' in self.browser.find_element(self.By.CSS_SELECTOR,'#careerHistoryReviewHost [data-feedback]').text)
         Select(self.browser.find_element(self.By.ID,'careerRecoveryStage')).select_by_value('applied')
@@ -6140,8 +6231,8 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.wait.until(lambda _: 'Recovery saved' in self.text('careerApplicationFeedback'))
         self.assertTrue(self.browser.find_element(self.By.ID,'careerApplicationSave').is_enabled())
         self.browser.refresh()
-        self.wait.until(lambda _: str(row.pk) in [option.get_attribute('value') for option in self.browser.find_elements(self.By.CSS_SELECTOR,'#careerOutcomeAnalysis option')])
-        Select(self.browser.find_element(self.By.ID,'careerOutcomeAnalysis')).select_by_value(str(row.pk))
+        self.wait_for_career_applications(row.pk)
+        self.open_career_application(row.pk)
         self.memory_click('#careerHistoryReviewOpen')
         self.wait.until(lambda _: 'Retained history is available' in self.browser.find_element(self.By.CSS_SELECTOR,'#careerHistoryReviewHost [data-feedback]').text)
         self.memory_click('#careerHistoryReviewHost details:nth-of-type(2) > summary')
@@ -6199,18 +6290,27 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.wait.until(lambda _: self.browser.find_element(self.By.ID, 'dashboardCareerFollowUps').get_attribute('data-checked-on') == today.isoformat())
         self.assert_hidden(self.By.ID, 'dashboardCareerFollowUps')
 
-    def wait_for_career_opportunity_list(self):
-        # The page's first opportunity load re-renders the job panels and stops any mock interview (CI #278 race).
-        self.wait.until(lambda _: self.browser.execute_script(
-            "const s = document.getElementById('careerOutcomeAnalysis');"
-            "return s.options.length > 1 || s.options[0].text === 'No recorded opportunities';"))
+    def wait_for_career_applications(self, pk=None):
+        self.wait.until(lambda _: self.browser.execute_script("return document.getElementById('careerTracker')?.dataset.loaded === 'true'"))
+        if pk:
+            self.wait.until(lambda _: self.browser.find_elements(self.By.CSS_SELECTOR, f'#careerTrackerRows [data-application="{pk}"]'))
+
+    def open_career_application(self, pk):
+        """Open one tracker row with its panels unfolded, going back to the list first when another one is open."""
+        if self.browser.execute_script("return !document.getElementById('careerApplicationDetail').hidden"):
+            self.memory_click('#careerDetailBack')
+            self.wait.until(lambda _: self.browser.execute_script("return !document.getElementById('careerTracker').hidden"))
+        self.wait_for_career_applications(pk)
+        self.memory_click(f'#careerTrackerRows .career-row-open[data-open="{pk}"]')
+        self.wait.until(lambda _: self.browser.execute_script("return careerOpenApplication?.id === arguments[0]", pk))
+        self.browser.execute_script("document.querySelectorAll('#careerApplicationDetail > details, #careerInterviewPrep').forEach(d => { d.open = true; })")
 
     def test_career_mock_interview_discards_late_voice_and_feedback(self):
         from tests.test_career_matching_acceptance import offline_career
         offline_career(self)
         self.login(); self.browser.get(self.live_server_url + '/career/')
         self.wait.until(lambda _: self.browser.find_elements(self.By.ID, 'careerRoot'))
-        self.wait_for_career_opportunity_list()
+        self.wait_for_career_applications()
         result = self.browser.execute_async_script("""
             const done = arguments[0], original = {...AlfredVoice}, fetch = Alfred.fetchJSON;
             const form = document.createElement('form'); document.body.append(form);
@@ -6292,7 +6392,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         offline_career(self)
         self.login(); self.browser.get(self.live_server_url + '/career/')
         self.wait.until(lambda _: self.browser.find_elements(self.By.ID, 'careerRoot'))
-        self.wait_for_career_opportunity_list()
+        self.wait_for_career_applications()
         result = self.browser.execute_async_script("""
             const done = arguments[0], original = {...AlfredVoice}, fetch = Alfred.fetchJSON;
             const form = document.createElement('form'); document.body.append(form);
@@ -6365,8 +6465,8 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         item = CareerJobAnalysis.objects.create(user=owner, job_url='https://jobs.example.test/kit', job_title='Senior Backend Engineer',
             company='Synthetic Kit Corp', location='Pune', extracted_text=JD, extracted_payload=analysis().extracted_payload)
         self.login(); self.browser.get(self.live_server_url + '/career/')
-        self.wait.until(lambda _: self.browser.find_elements(self.By.CSS_SELECTOR, f'#careerOutcomeAnalysis option[value="{item.pk}"]'))
-        Select(self.browser.find_element(self.By.ID, 'careerOutcomeAnalysis')).select_by_value(str(item.pk))
+        self.wait_for_career_applications(item.pk)
+        self.open_career_application(item.pk)
         self.wait.until(lambda _: self.browser.find_elements(self.By.ID, 'careerKit'))
         self.browser.execute_script("document.getElementById('careerKit').open = true")
         for field, value in (('careerTriageRoles', 'Backend Engineer'), ('careerTriageLocations', 'Pune'),
@@ -6381,16 +6481,19 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.assertTrue(self.browser.find_element(self.By.ID, 'careerKitPrint').get_attribute('href').endswith(f'/career/job-analyses/{item.pk}/tailored-cv/'))
         Select(self.browser.find_element(self.By.ID, 'careerKitEmailKind')).select_by_value('follow_up')
         self.memory_click('#careerKitEmail')
-        self.wait.until(lambda _: 'Following up' in self.text('careerKitDraft'))
+        self.wait.until(lambda _: self.browser.find_elements(self.By.ID, 'careerSendForm'))
+        self.assertIn('Following up', self.browser.find_element(self.By.ID, 'careerSendSubject').get_property('value'))
         self.browser.find_element(self.By.ID, 'careerOfferText').send_keys(
             'Your annual CTC is INR 2,800,000. You agree to a non-compete for 12 months. This letter is the entire agreement.')
         self.memory_click('#careerOfferRead')
         self.wait.until(lambda _: 'Questions for your lawyer' in self.text('careerOfferResult'))
         self.assertIn('no verdict', self.text('careerOfferResult'))
         self.assertFalse(self.browser.execute_script('return Boolean(window.kitInjected)'))
+        self.memory_click('#careerDetailBack')  # patterns sit under the list, not inside one job
         self.memory_click('#careerPatternsLoad')
         self.wait.until(lambda _: 'Not enough data yet' in self.text('careerPatternsPanel'))
         self.assertIn('Not enough finished applications', self.text('careerCalibrationVerdict'))
+        self.open_career_application(item.pk)
         # Interview story and debrief, written by the owner and kept on this job
         self.browser.execute_script("document.querySelectorAll('#careerInterviewPrep details').forEach(d => d.open = true)")
         for field, value in (('careerStoryTitle', 'Faster <img src=x onerror="window.kitInjected=true"> deploys'),
@@ -6462,6 +6565,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.memory_click('#careerTranscriptSignal-scope_ambiguity')
         self.memory_click('#careerTranscriptForm button[type="submit"]')
         self.wait.until(lambda _: 'Real interview' in self.text('careerSessionList'))
+        self.memory_click('#careerDetailBack')
         self.memory_click('#careerPatternsLoad')
         self.wait.until(lambda _: 'Synthetic Kit Corp' in self.text('careerRedFlags'))
         self.assertIn('Scope ambiguity 2/2, pattern', self.text('careerRedFlags'))
@@ -6483,15 +6587,19 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.memory_click('#careerStoriesLoad')
         self.wait.until(lambda _: 'Synthetic Kit Corp - Senior Backend Engineer' in self.text('careerStoriesPanel'))
         self.assertFalse(self.browser.execute_script('return Boolean(window.kitInjected)'))
-        self.browser.execute_script("document.getElementById('careerInterviewNotes').scrollIntoView({block:'start'})")
-        self.capture('career-interview-notes')
         self.browser.execute_script((Path(__file__).resolve().parents[1]/'artifacts/tools/package/axe.min.js').read_text(encoding='utf-8'))
-        for theme in ('light', 'dark'):
-            self.browser.execute_script('document.documentElement.dataset.theme=arguments[0]', theme)
-            self.browser.execute_async_script('const done=arguments[0];requestAnimationFrame(()=>requestAnimationFrame(done));')
-            for scope in ('#careerInterviewPrep', '#careerStoriesPanel', '#careerPatternsPanel'):
-                audit = self.browser.execute_async_script("const done=arguments[1];axe.run(arguments[0],{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa']}}).then(r=>done(r.violations));", scope)
-                self.assertEqual(audit, [], (theme, scope))
+        for scopes in (('#careerStoriesPanel', '#careerPatternsPanel'), ('#careerInterviewPrep',)):  # on the list, then inside one job
+            for theme in ('light', 'dark'):
+                self.browser.execute_script('document.documentElement.dataset.theme=arguments[0]', theme)
+                self.browser.execute_async_script('const done=arguments[0];requestAnimationFrame(()=>requestAnimationFrame(done));')
+                for scope in scopes:
+                    self.assertTrue(self.browser.find_element(self.By.CSS_SELECTOR, scope).is_displayed(), scope)
+                    audit = self.browser.execute_async_script("const done=arguments[1];axe.run(arguments[0],{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa']}}).then(r=>done(r.violations));", scope)
+                    self.assertEqual(audit, [], (theme, scope))
+            if scopes[0] == '#careerStoriesPanel':
+                self.open_career_application(item.pk)
+                self.browser.execute_script("document.getElementById('careerInterviewNotes').scrollIntoView({block:'start'})")
+                self.capture('career-interview-notes')
         self.browser.execute_script('document.documentElement.dataset.theme="light"')
         self.browser.execute_script("document.getElementById('careerKit').open = true")
         self.browser.execute_script("document.getElementById('careerKit').scrollIntoView({block:'start'})")
@@ -6532,7 +6640,6 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         rules = '{"rules": [{"field": "target_roles", "action": "add", "value": "Backend Engineer", "why": "You asked for it."}]}'
         self.enterContext(patch.object(career_tools, '_reasoner', return_value=FakeReasoner([rules])))
         self.login(); self.browser.get(self.live_server_url + '/career/')
-        self.browser.execute_script("document.getElementById('careerProfileTool').open = true")
         self.wait.until(lambda _: self.browser.find_elements(self.By.CSS_SELECTOR, '[data-profile-new]'))
         self.assertIn('Mentored <img', self.text('careerProfileBody'))  # shown as text, never run
         self.assertFalse(self.browser.execute_script('return window.toolsInjected === true'))
@@ -6544,21 +6651,23 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.wait.until(lambda _: 'Profile saved.' in self.text('careerToolsFeedback'))
         self.assertIn('Kept (1)', self.text('careerProfileBody'))
         self.assertEqual(len(career_tools.master_profile(owner, resume)['facts']), 1)
-        self.browser.execute_script("document.getElementById('careerCompaniesTool').open = true")
+        self.memory_click('[data-source="careerCompaniesTool"]')
         self.browser.find_element(self.By.ID, 'careerCompanyNames').send_keys('SyntheticPay')
         self.memory_click('#careerCompaniesForm button[type=submit]')
         self.wait.until(lambda _: 'Job boards found.' in self.text('careerToolsFeedback'))
-        self.browser.execute_script("document.getElementById('careerRetroTool').open = true")
         self.browser.find_element(self.By.ID, 'careerRetroText').send_keys('I want Backend Engineer roles only.')
         self.memory_click('#careerRetroForm button[type=submit]')
         self.wait.until(lambda _: self.browser.find_elements(self.By.ID, 'careerRetroApply'))
         self.memory_click('#careerRetroApply')
         self.wait.until(lambda _: 'Applied 1 rule(s)' in self.text('careerToolsFeedback'))
         self.memory_click('#careerOpenRoles')
-        self.wait.until(lambda _: 'Senior Backend Engineer' in self.text('careerCompaniesBody'))
-        self.memory_click('[data-role-check]')
+        self.wait.until(lambda _: 'Senior Backend Engineer' in self.text('careerJobResults'))
+        self.assertIn("SyntheticPay's own board", self.text('careerJobResults'))
+        self.memory_click('[data-role-check]')  # one press: fills the link and checks it
         self.assertEqual(self.browser.find_element(self.By.ID, 'careerJobUrl').get_attribute('value'), 'https://boards.greenhouse.io/syntheticpay/jobs/1')
-        self.browser.execute_script("document.getElementById('careerSponsorTool').open = true")
+        self.wait.until(lambda _: self.text('careerJobFeedback') and 'Analyzing' not in self.text('careerJobFeedback'))
+        self.memory_click('[data-company-tool="careerSponsorTool"][data-company="SyntheticPay"]')
+        self.assertEqual(self.browser.find_element(self.By.ID, 'careerSponsorCompany').get_property('value'), 'SyntheticPay')
         self.assertIn('No file read yet.', self.text('careerSponsorStatus'))
         self.memory_click('#careerSponsorImport')  # nothing is downloaded for the owner: ALFRED says where to put the file
         self.wait.until(lambda _: 'No LCA file found' in self.text('careerToolsFeedback'))
@@ -6602,8 +6711,8 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.enterContext(patch.object(career_leads, 'funded', side_effect=lambda area, search, real=career_leads.funded: real(area, lambda query: news)))
         self.enterContext(patch.object(job_scanners, 'search', side_effect=site))
         self.login(); self.browser.get(self.live_server_url + '/career/')
-        self.wait.until(lambda _: self.browser.find_elements(self.By.CSS_SELECTOR, f'#careerOutcomeAnalysis option[value="{item.pk}"]'))
-        Select(self.browser.find_element(self.By.ID, 'careerOutcomeAnalysis')).select_by_value(str(item.pk))
+        self.wait_for_career_applications(item.pk)
+        self.open_career_application(item.pk)
         self.wait.until(lambda _: self.browser.find_elements(self.By.ID, 'careerKit'))
         self.browser.execute_script("document.getElementById('careerKit').open = true")
         for button, words in (('careerKitStillOpen', 'Still open. The page is live.'), ('careerKitAts', 'ATS score: 60/100'),
@@ -6628,10 +6737,12 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.memory_click('#careerPayForm button[type="submit"]')
         self.wait.until(lambda _: 'INR 600000.00 (25.0%)' in self.text('careerPayResult'))
         # Leads
-        self.browser.execute_script("['Alert', 'Intros', 'Funded', 'Sites'].forEach(name => { document.getElementById(`career${name}Tool`).open = true; })")
+        self.memory_click('[data-source="careerAlertTool"]')
         self.browser.execute_script("document.getElementById('careerAlertText').value = arguments[0]", ALERT)
         self.memory_click('#careerAlertForm button[type="submit"]')
-        self.wait.until(lambda _: 'Analytics Engineer' in self.text('careerAlertBody'))
+        self.wait.until(lambda _: 'Analytics Engineer' in self.text('careerJobResults'))
+        self.assertIn('LinkedIn alert', self.text('careerJobResults'))
+        self.memory_click('[data-source="careerIntrosTool"]')
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / 'Connections.csv'
             path.write_text(CONNECTIONS, encoding='utf-8')
@@ -6639,14 +6750,18 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
             self.memory_click('#careerIntrosForm button[type="submit"]')
             self.wait.until(lambda _: 'Asha Rao' in self.text('careerIntrosBody'))
         self.assertFalse(self.browser.find_elements(self.By.CSS_SELECTOR, '#careerIntrosBody a[href^="javascript:"]'))
+        self.memory_click('[data-source="careerFundedTool"]')
         self.browser.find_element(self.By.ID, 'careerFundedArea').send_keys('fintech India')
         self.memory_click('#careerFundedForm button[type="submit"]')
         self.wait.until(lambda _: self.browser.find_elements(self.By.CSS_SELECTOR, '#careerFundedBody [data-company-watch="PaySynth"]'))
+        self.memory_click('[data-source="careerSitesTool"]')
         Select(self.browser.find_element(self.By.ID, 'careerSitesArea')).select_by_value('europe')
         self.browser.find_element(self.By.ID, 'careerSitesQuery').send_keys('Data Engineer')
         self.memory_click('#careerSitesSearch')
         self.wait.until(lambda _: areas == ['europe'])
+        self.assertIn('Analytics Engineer', self.text('careerJobResults'))  # another source's search keeps the list
         # Bulk discard changes only the ticked application
+        self.memory_click('#careerDetailBack')  # patterns sit under the list, not inside one job
         self.memory_click('#careerPatternsLoad')
         self.wait.until(lambda _: self.browser.find_elements(self.By.ID, f'careerStale-{stale.pk}'))
         self.assertIn('quiet for 75 days', self.text('careerStale'))
@@ -6688,7 +6803,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
             raise PublicHTTPError('upstream_status')
         self.enterContext(patch.object(career_tools.public_http, 'request', side_effect=reply))
         self.login(); self.browser.get(self.live_server_url + '/career/')
-        self.browser.execute_script("document.getElementById('careerCompaniesTool').open = true")
+        self.memory_click('[data-source="careerCompaniesTool"]')
         self.wait.until(lambda _: 'known company job boards' in self.text('careerRegistryCredit'))
         self.assertIn('CC BY 4.0', self.text('careerRegistryCredit'))
         self.browser.find_element(self.By.ID, 'careerCompanySearch').send_keys('deep')
@@ -6698,27 +6813,28 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.wait.until(lambda _: 'Watching DeepL.' in self.text('careerToolsFeedback'))
         self.assertIn('DeepL (Ashby)', self.text('careerCompaniesBody'))
         self.memory_click('#careerOpenRoles')
-        self.wait.until(lambda _: 'Old Remote Engineer' in self.text('careerCompaniesBody'))  # every role; tags in titles are dropped
-        self.assertFalse(self.browser.find_elements(self.By.CSS_SELECTOR, '#careerCompaniesBody img'))
+        self.wait.until(lambda _: 'Old Remote Engineer' in self.text('careerJobResults'))  # every role; tags in titles are dropped
+        self.assertFalse(self.browser.find_elements(self.By.CSS_SELECTOR, '#careerJobResults img'))
         self.assertFalse(self.browser.execute_script('return window.registryInjected === true'))
         self.memory_click('#careerRolesRemote')
         self.memory_click('#careerRolesRecent')
         self.memory_click('#careerOpenRoles')
-        self.wait.until(lambda _: 'Old Remote' not in self.text('careerCompaniesBody'))
-        self.assertIn('Remote Backend Engineer', self.text('careerCompaniesBody'))
-        self.assertIn('Remote · posted', self.text('careerCompaniesBody'))
-        self.assertIn('Where they are: Remote 1', self.text('careerCompaniesBody'))  # in place of the Career Ops map
-        self.assertNotIn('Office Backend Engineer', self.text('careerCompaniesBody'))
+        self.wait.until(lambda _: 'Old Remote' not in self.text('careerJobResults'))
+        self.assertIn('Remote Backend Engineer', self.text('careerJobResults'))
+        self.assertIn('Remote · posted', self.text('careerJobResults'))
+        self.assertIn('Where they are: Remote 1', self.text('careerCompaniesNotes'))  # in place of the Career Ops map
+        self.assertNotIn('Office Backend Engineer', self.text('careerJobResults'))
         search = self.browser.find_element(self.By.ID, 'careerCompanySearch'); search.clear(); search.send_keys('zzqx synthetic')
         self.memory_click('#careerCompanySearchForm button[type=submit]')
         self.wait.until(lambda _: self.browser.find_elements(self.By.CSS_SELECTOR, '#careerCompanySearchBody .empty-state'))  # audited below
-        self.browser.execute_script("document.getElementById('careerSitesTool').open = true")  # job-site scanners (Career Ops)
+        self.run_axe_light_dark('career-company-watch')
+        self.memory_click('[data-source="careerSitesTool"]')  # job-site scanners (Career Ops)
         self.browser.find_element(self.By.ID, 'careerSitesQuery').send_keys('backend engineer')
         self.memory_click('#careerSitesSearch')
-        self.wait.until(lambda _: 'Synthetic Himalaya' in self.text('careerSitesBody'))
+        self.wait.until(lambda _: 'Synthetic Himalaya' in self.text('careerJobResults'))
         sites = self.text('careerSitesBody')
-        self.assertIn('Backend Engineer x', sites)  # tags in titles are dropped, never run
-        self.assertFalse(self.browser.find_elements(self.By.CSS_SELECTOR, '#careerSitesBody b'))
+        self.assertIn('Backend Engineer x', self.text('careerJobResults'))  # tags in titles are dropped, never run
+        self.assertFalse(self.browser.find_elements(self.By.CSS_SELECTOR, '#careerJobResults b'))
         self.assertIn('Where they are: Remote 1', sites)
         self.assertIn('Could not read: Hacker News: Who is hiring', sites)
         self.assertIn('SEEK (Australia)', sites)
@@ -6728,7 +6844,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         for theme in ('light', 'dark'):
             self.browser.execute_script('document.documentElement.dataset.theme=arguments[0]', theme)
             self.wait.until(lambda _: self.browser.execute_script("return document.getAnimations().filter(a=>a.effect.getTiming().iterations!==Infinity).every(a=>['finished','idle'].includes(a.playState))"))
-            colors = self.browser.execute_script(CONTRAST_AUDIT, ['careerCompaniesTool', 'careerSitesTool'])
+            colors = self.browser.execute_script(CONTRAST_AUDIT, ['careerSitesTool', 'careerJobResults'])
             self.assertTrue(colors['checked'], theme)
             self.assertEqual(colors['failures'], [], theme)
 
@@ -6753,8 +6869,8 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.enterContext(mock.patch.object(bullet_rewrite.FormAnswerWriter, '__init__', return_value=None))
         self.enterContext(mock.patch.object(bullet_rewrite.FormAnswerWriter, 'write', lambda self, question, facts, deadline: answers[question]))
         self.login(); self.browser.get(self.live_server_url + '/career/')
-        self.wait.until(lambda _: self.browser.find_elements(self.By.CSS_SELECTOR, f'#careerOutcomeAnalysis option[value="{item.pk}"]'))
-        Select(self.browser.find_element(self.By.ID, 'careerOutcomeAnalysis')).select_by_value(str(item.pk))
+        self.wait_for_career_applications(item.pk)
+        self.open_career_application(item.pk)
         self.wait.until(lambda _: self.browser.find_elements(self.By.ID, 'careerKit'))
         self.browser.execute_script("document.getElementById('careerKit').open = true")
         self.memory_click('#careerKitForm')
@@ -6797,8 +6913,8 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         connected(self, owner)
         with mock.patch.object(career_mail, 'deliver', side_effect=lambda user, message: mail.outbox.append(message) or 'sent'):
             self.login(); self.browser.get(self.live_server_url + '/career/')
-            self.wait.until(lambda _: self.browser.find_elements(self.By.CSS_SELECTOR, f'#careerOutcomeAnalysis option[value="{item.pk}"]'))
-            Select(self.browser.find_element(self.By.ID, 'careerOutcomeAnalysis')).select_by_value(str(item.pk))
+            self.wait_for_career_applications(item.pk)
+            self.open_career_application(item.pk)
             self.wait.until(lambda _: self.browser.find_elements(self.By.ID, 'careerKit'))
             self.browser.execute_script("document.getElementById('careerKit').open = true")
             for field, value in (('careerTriageRoles', 'Backend Engineer'), ('careerTriageLocations', 'Pune')):
@@ -6866,8 +6982,8 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         connected(self, owner)
         with mock.patch.object(career_mail, 'deliver', side_effect=lambda user, message: mail.outbox.append(message) or 'sent'):
             self.login(); self.browser.get(self.live_server_url + '/career/')
-            self.wait.until(lambda _: self.browser.find_elements(self.By.CSS_SELECTOR, f'#careerOutcomeAnalysis option[value="{item.pk}"]'))
-            Select(self.browser.find_element(self.By.ID, 'careerOutcomeAnalysis')).select_by_value(str(item.pk))
+            self.wait_for_career_applications(item.pk)
+            self.open_career_application(item.pk)
             self.wait.until(lambda _: self.browser.find_elements(self.By.ID, 'careerKit'))
             self.browser.execute_script("document.getElementById('careerKit').open = true")
             Select(self.browser.find_element(self.By.ID, 'careerKitEmailKind')).select_by_value('recruiter_reply')
@@ -6899,7 +7015,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
             self.assertEqual([message.recipients() for message in mail.outbox], [['recruiter@synthetic.example.test']])
             self.assertNotIn('evil.example.test', mail.outbox[0].body)
             self.browser.refresh()  # reopen: the sent log survives and the same email is refused as already sent
-            self.wait.until(lambda _: self.browser.find_elements(self.By.CSS_SELECTOR, f'#careerOutcomeAnalysis option[value="{item.pk}"]'))
+            self.wait_for_career_applications(item.pk)
             self.assertEqual([entry['to'] for entry in CareerJobAnalysis.objects.get(pk=item.pk).extracted_payload['sent_messages']],
                              ['recruiter@synthetic.example.test'])
 
@@ -6925,15 +7041,16 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.login(); self.browser.get(self.live_server_url+'/career/')
         self.wait.until(lambda _: 'Synthetic history needing review' in self.text('careerFollowUpsUnavailable'))
         self.assertIn('Valid Synthetic Opportunity', self.text('careerFollowUpsDue'))
-        self.assertIn('No dates were guessed', self.text('careerFollowUpsUnavailable'))
-        self.assertNotIn('OTHER-OWNER', self.text('careerFollowUps'))
+        self.assertIn('None were guessed and your record is unchanged', self.text('careerFollowUpsUnavailable'))
+        self.assertIn('No answer for 10 days', self.text('careerFollowUpsDue'))
+        self.assertNotIn('OTHER-OWNER', self.text('careerTracker'))
         self.assertFalse(self.browser.execute_script('return Boolean(window.careerHistoryInjected)'))
-        Select(self.browser.find_element(self.By.ID,'careerOutcomeAnalysis')).select_by_value(str(broken.pk))
+        self.open_career_application(broken.pk)
         self.wait.until(lambda _: 'Unavailable: review' in self.text('careerApplicationFollowUp'))
         self.assertFalse(self.browser.find_element(self.By.ID,'careerApplicationSave').is_enabled())
         self.assertEqual(self.browser.find_elements(self.By.ID,'careerFollowUpSent'), [])
         self.capture('career-history-needs-review')
-        Select(self.browser.find_element(self.By.ID,'careerOutcomeAnalysis')).select_by_value(str(valid.pk))
+        self.open_career_application(valid.pk)
         self.assertTrue(self.browser.find_element(self.By.ID,'careerApplicationSave').is_enabled())
         Select(self.browser.find_element(self.By.ID,'careerApplicationStage')).select_by_value('interview')
         self.memory_click('#careerApplicationSave')
@@ -6943,7 +7060,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.browser.refresh()
         self.wait.until(lambda _: 'Synthetic history needing review' in self.text('careerFollowUpsUnavailable'))
         broken.refresh_from_db(); self.assertEqual(broken.extracted_payload, before)
-        Select(self.browser.find_element(self.By.ID,'careerOutcomeAnalysis')).select_by_value(str(broken.pk))
+        self.open_career_application(broken.pk)
         self.wait.until(lambda _: 'Unavailable: review' in self.text('careerApplicationFollowUp'))
         self.browser.execute_script((Path(__file__).resolve().parents[1]/'artifacts/tools/package/axe.min.js').read_text(encoding='utf-8'))
         findings = []
@@ -7732,19 +7849,17 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.enterContext(patch("apps.career.services.career_mail.public_http.request", gmail))
         self.login(); self.browser.get(self.live_server_url + "/career/")
         self.wait.until(lambda _: self.browser.find_element(self.By.ID, "careerRoot").get_attribute("data-page-busy") == "false")
-        self.browser.execute_script("const tool = document.getElementById('careerRepliesTool'); tool.open = true; "
-                                    "for (let up = tool.parentElement; up; up = up.parentElement) if (up.tagName === 'DETAILS') up.open = true;")
         self.wait.until(lambda _: self.browser.find_element(self.By.ID, "careerRepliesCheck").is_enabled())
         self.memory_click("#careerRepliesCheck")
-        self.wait.until(lambda _: "New recruiter emails" in self.text("careerRepliesBody"))
-        self.assertIn("has an attachment", self.text("careerRepliesBody"))
+        self.wait.until(lambda _: "New recruiter emails" in self.text("careerLeads"))
+        self.assertIn("has an attachment", self.text("careerLeads"))
         self.assertFalse(self.browser.execute_script("return Boolean(window.__leadXss)"))
         count = CareerJobAnalysis.objects.filter(user=owner).count()
         self.memory_click('[data-lead-analyse="lead1"]')
-        self.wait.until(lambda _: "Analysed and saved" in self.text("careerRepliesBody"))
+        self.wait.until(lambda _: "Analysed and saved" in self.text("careerLeads"))
         self.assertEqual(CareerJobAnalysis.objects.filter(user=owner).count(), count + 1)
         self.assertEqual(CareerJobAnalysis.objects.filter(user=owner).latest("id").source_document_name, "jd.txt")
-        self.browser.execute_script("document.getElementById('careerRepliesTool').scrollIntoView({block:'start',behavior:'instant'})")
+        self.browser.execute_script("document.getElementById('careerLeads').scrollIntoView({block:'start',behavior:'instant'})")
         self.capture("career-reply-watch-new-recruiter-email")
 
     def test_investment_value_alerts_limit_crossing_and_removal(self):
@@ -8510,7 +8625,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.memory_click('#plannerSave')
         self.wait.until(lambda _: 'Travel Plan saved' in self.text('plannerAlert'))
         session.refresh_from_db(); session.plan.refresh_from_db()
-        self.assertEqual(session.plan.itinerary,session.itinerary)
+        self.assertEqual([[i["title"] for i in d["items"]] for d in session.plan.itinerary["days"]], [[i["title"] for i in d["items"]] for d in session.itinerary["days"]])  # the owner's plan; Google's content is not saved
         self.browser.refresh()
         self.wait.until(lambda _: names[1] in self.browser.find_element(self.By.CSS_SELECTOR,'#plannerStops ol li').text)
         self.assertIn('A relaxed day',self.browser.find_element(self.By.CSS_SELECTOR,'#plannerItinerary [data-day="2"]').text)
@@ -8558,7 +8673,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         session.refresh_from_db(); session.plan.refresh_from_db()
         self.assertEqual(session.revision, revision)
         self.assertEqual(session.itinerary, before)
-        self.assertEqual(session.plan.itinerary, before)
+        self.assertEqual([[i["title"] for i in d["items"]] for d in session.plan.itinerary["days"]], [[i["title"] for i in d["items"]] for d in before["days"]])  # the owner's plan; Google's content is not saved
         self.assertTrue(self.browser.find_element(self.By.ID,'plannerApplyOrder').is_displayed())
         self.browser.execute_script("document.getElementById('plannerOrderProposal').scrollIntoView({block:'center',behavior:'instant'})")
         self.capture('travel-estimated-order-preview-desktop')
@@ -8572,7 +8687,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         session.refresh_from_db(); session.plan.refresh_from_db()
         self.assertGreater(session.revision, revision)
         self.assertLess(session.itinerary['route']['distance_km_total'], before['route']['distance_km_total'])
-        self.assertEqual(session.plan.itinerary, before)
+        self.assertEqual([[i["title"] for i in d["items"]] for d in session.plan.itinerary["days"]], [[i["title"] for i in d["items"]] for d in before["days"]])  # the owner's plan; Google's content is not saved
         self.assertEqual(session.itinerary['route']['confidence'], 'ESTIMATED')
         self.memory_click('#plannerCompareOrder')
         self.wait.until(lambda _: 'no change was made' in self.text('plannerOrderProposal'))
@@ -8687,7 +8802,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.memory_click('#plannerSave')
         self.wait.until(lambda _: 'Travel Plan saved' in self.text('plannerAlert'))
         session.refresh_from_db(); session.plan.refresh_from_db()
-        self.assertEqual(session.plan.itinerary,session.itinerary)
+        self.assertEqual([[i["title"] for i in d["items"]] for d in session.plan.itinerary["days"]], [[i["title"] for i in d["items"]] for d in session.itinerary["days"]])  # the owner's plan; Google's content is not saved
         self.assertEqual(session.itinerary['owner_note'],'Synthetic unrelated note retained')
         self.browser.refresh()
         self.wait.until(lambda _: self.browser.find_elements(self.By.CSS_SELECTOR,row))
@@ -8910,8 +9025,8 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.browser.get(self.live_server_url + '/career/')
         self.wait.until(lambda _: self.browser.find_elements(self.By.CSS_SELECTOR, '.page-tabs [role=tab]'))
         tabs = [t.text for t in self.browser.find_elements(self.By.CSS_SELECTOR, '.page-tabs [role=tab]')]
-        self.assertEqual(tabs[0], 'Profile and CV')
-        self.assertTrue(self.browser.find_element(self.By.ID, 'careerProfileTitle').is_displayed())
+        self.assertEqual(tabs[0], 'Applications')
+        self.assertTrue(self.browser.find_element(self.By.ID, 'careerTrackerTitle').is_displayed())
         self.assertFalse(self.browser.find_elements(self.By.ID, 'careerWhatIfTitle')[0].is_displayed())  # one part at a time; find_elements does not open its tab
         self.assertEqual(self.browser.find_elements(self.By.CSS_SELECTOR, 'nav.page-index-auto'), [])
         ActionChains(self.browser).key_down(Keys.CONTROL).send_keys('k').key_up(Keys.CONTROL).perform()

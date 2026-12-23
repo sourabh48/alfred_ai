@@ -90,6 +90,7 @@ def budget_for(state, destination, *, relaxed_days=0):
 
 
 def candidates_for(user, state, limit=3, *, destinations=None, origin_coordinates=None):
+    from .travel_itinerary import travel_hours
     profile = profile_for(user)
     history = history_for(user)
     shown, rejected = Counter(), set()
@@ -135,7 +136,7 @@ def candidates_for(user, state, limit=3, *, destinations=None, origin_coordinate
         if km and km < 40:
             continue
         d["distance_km"] = km
-        d["travel_hours"] = round(km/45+km/180*.3, 1) if km else None
+        d["travel_hours"] = travel_hours(km)
         d["distance_basis"] = "Estimated one-way road distance from town centres; not a verified route."
         budget = budget_for(state, d)
         d["budget"] = budget

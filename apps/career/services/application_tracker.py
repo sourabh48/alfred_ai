@@ -6,7 +6,7 @@ independently written here. ALFRED never sends anything: a follow-up counts only
 from __future__ import annotations
 
 import math
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 
 from django.utils import timezone
 
@@ -137,6 +137,40 @@ def follow_up_status(application, *, today: date) -> dict:
         return unavailable
     return {"status": "due" if due <= today else "upcoming", "due_on": due.isoformat(), "sent_in_stage": len(sent),
             "detail": f"Next follow-up {'due' if due <= today else 'from'} {due.isoformat()}."}
+
+
+# The tracker's plain stages; an analysed job with no stage yet waits for the owner's approval.
+GROUPS = {"": "ready", "evaluated": "ready", "applied": "sent", "responded": "replied", "assessment": "replied", "interview": "interview",
+          "offer": "offer", "rejected": "closed", "discarded": "closed", "hired": "closed"}
+EVENTS = {"evaluated": "Checked against your CV", "applied": "You applied", "responded": "They replied", "assessment": "Assessment", "interview": "Interview stage",
+          "offer": "Offer received", "rejected": "Not selected", "discarded": "You closed it", "hired": "You were hired"}
+
+
+def _email_days(sent_messages) -> list[str]:
+    days = []
+    for item in sent_messages if isinstance(sent_messages, list) else []:
+        try:
+            if item["status"] == "sent":
+                days.append(timezone.localtime(datetime.fromisoformat(item["sent_at"])).date().isoformat())
+        except (KeyError, TypeError, ValueError):
+            continue
+    return sorted(days)
+
+
+def tracker_row(application, sent_messages, *, today: date) -> dict:
+    """One tracker line: plain stage, when it was sent, the last thing that happened and the follow-up. Unknown dates stay None."""
+    follow_up, record = follow_up_status(application, today=today), _clean(application)
+    emails, group = _email_days(sent_messages), GROUPS[record["stage"]]
+    known = follow_up["status"] != "unavailable"  # a damaged history gives no dates at all
+    history, follow_ups = (record["history"], record["follow_ups"]) if known else ([], [])
+    applied = next((step["on"] for step in history if step["stage"] == "applied"), None)
+    events = ([(step["on"], EVENTS[step["stage"]]) for step in history] + [(step["on"], "Follow-up sent") for step in follow_ups]
+              + [(day, "Email sent") for day in emails])
+    last = max(events, key=lambda event: event[0], default=None)
+    contact = _last_day({"history": history, "follow_ups": follow_ups})
+    return {"stage": record["stage"], "group": group, "sent_on": applied or (emails[0] if emails and group != "ready" else None),
+            "last": {"on": last[0], "what": last[1]} if last else None, "quiet_days": (today - contact).days if contact else None,
+            "follow_up": {key: follow_up[key] for key in ("status", "due_on", "sent_in_stage")}}
 
 
 def resume_evidence(payload: dict, *, kind: str, record_id) -> dict:

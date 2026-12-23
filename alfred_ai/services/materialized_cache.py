@@ -9,7 +9,7 @@ import hashlib
 from uuid import uuid4
 from time import perf_counter
 
-from django.conf import settings
+from alfred_ai.services.values import as_int, project_path
 from django.core.cache import cache
 from django.utils import timezone
 
@@ -156,31 +156,17 @@ def _registry_by_namespace() -> dict[str, dict]:
     return {item["namespace"]: dict(item) for item in MATERIALIZED_PAYLOAD_REGISTRY}
 
 
-def _project_path(path_value: str | Path) -> Path:
-    path = Path(path_value)
-    if path.is_absolute():
-        return path
-    return Path(settings.BASE_DIR) / path
-
-
 def materialized_cache_traffic_proof_path() -> Path:
     configured_path = os.environ.get(MATERIALIZED_TRAFFIC_PROOF_ENV, "").strip()
     if configured_path:
-        return _project_path(configured_path)
-    return _project_path(MATERIALIZED_TRAFFIC_PROOF_DEFAULT_PATH)
+        return project_path(configured_path)
+    return project_path(MATERIALIZED_TRAFFIC_PROOF_DEFAULT_PATH)
 
 
 def _should_load_default_traffic_proof() -> bool:
     if os.environ.get(MATERIALIZED_TRAFFIC_PROOF_ENV, "").strip():
         return True
     return "test" not in {Path(arg).name for arg in sys.argv[1:]}
-
-
-def _as_int(value, default: int = 0) -> int:
-    try:
-        return int(value)
-    except (TypeError, ValueError):
-        return default
 
 
 def _as_float(value, default: float = 0.0) -> float:
@@ -451,7 +437,7 @@ def validate_materialized_cache_traffic_proof(payload: dict, *, proof_path: str 
 
     blockers: list[str] = []
     source = str(payload.get("source") or payload.get("exercise_source") or "")
-    summary_version = _as_int(payload.get("summary_version"))
+    summary_version = as_int(payload.get("summary_version"))
     namespace_rows = [dict(item) for item in payload.get("namespaces") or [] if isinstance(item, dict)]
     rows_by_namespace = {
         str(item.get("namespace") or ""): item
@@ -467,7 +453,7 @@ def validate_materialized_cache_traffic_proof(payload: dict, *, proof_path: str 
         observed_namespaces = {
             namespace
             for namespace, row in rows_by_namespace.items()
-            if _as_int(row.get("requests")) > 0
+            if as_int(row.get("requests")) > 0
         }
     observed_registered = observed_namespaces & registered_namespaces
     missing_namespaces = sorted(registered_namespaces - observed_registered)
@@ -476,24 +462,24 @@ def validate_materialized_cache_traffic_proof(payload: dict, *, proof_path: str 
         blockers.append("summary_version is missing or unsupported")
     if source != MATERIALIZED_TRAFFIC_PROOF_SOURCE:
         blockers.append(f"source is not {MATERIALIZED_TRAFFIC_PROOF_SOURCE}")
-    if _as_int(payload.get("registered_namespace_count")) != len(registered_namespaces):
+    if as_int(payload.get("registered_namespace_count")) != len(registered_namespaces):
         blockers.append("registered namespace count does not match the current registry")
     if missing_namespaces:
         blockers.append(f"missing namespace telemetry: {', '.join(missing_namespaces[:6])}")
-    if _as_int(payload.get("observed_namespace_count")) < len(registered_namespaces):
+    if as_int(payload.get("observed_namespace_count")) < len(registered_namespaces):
         blockers.append("observed namespace count does not cover the full registry")
 
     required_request_count = len(registered_namespaces) * MATERIALIZED_TRAFFIC_PROOF_MIN_REQUESTS_PER_NAMESPACE
-    total_requests = _as_int(payload.get("total_requests"))
+    total_requests = as_int(payload.get("total_requests"))
     if total_requests < required_request_count:
         blockers.append(f"total request sample is below {required_request_count}")
     if _as_float(payload.get("hit_rate_pct")) <= 0:
         blockers.append("cache hit telemetry is missing")
     if _as_float(payload.get("observed_ttl_coverage_pct")) < 100.0:
         blockers.append("observed TTL coverage is incomplete")
-    if _as_int(payload.get("stale_regeneration_count")) <= 0:
+    if as_int(payload.get("stale_regeneration_count")) <= 0:
         blockers.append("stale regeneration telemetry is missing")
-    if _as_int(payload.get("invalidation_count")) <= 0:
+    if as_int(payload.get("invalidation_count")) <= 0:
         blockers.append("cache invalidation telemetry is missing")
     if not str(payload.get("last_invalidation_reason") or "").strip():
         blockers.append("last invalidation reason is missing")
@@ -505,15 +491,15 @@ def validate_materialized_cache_traffic_proof(payload: dict, *, proof_path: str 
         if not row:
             blockers.append(f"{namespace} row is missing")
             continue
-        if _as_int(row.get("requests")) < MATERIALIZED_TRAFFIC_PROOF_MIN_REQUESTS_PER_NAMESPACE:
+        if as_int(row.get("requests")) < MATERIALIZED_TRAFFIC_PROOF_MIN_REQUESTS_PER_NAMESPACE:
             blockers.append(f"{namespace} has fewer than {MATERIALIZED_TRAFFIC_PROOF_MIN_REQUESTS_PER_NAMESPACE} requests")
-        if _as_int(row.get("hits")) < 1:
+        if as_int(row.get("hits")) < 1:
             blockers.append(f"{namespace} has no cache hit")
-        if _as_int(row.get("misses")) < 1:
+        if as_int(row.get("misses")) < 1:
             blockers.append(f"{namespace} has no cache miss")
-        if _as_int(row.get("configured_ttl_seconds")) <= 0:
+        if as_int(row.get("configured_ttl_seconds")) <= 0:
             blockers.append(f"{namespace} configured TTL is missing")
-        if _as_int(row.get("observed_ttl_seconds")) <= 0 or not bool(row.get("ttl_observed")):
+        if as_int(row.get("observed_ttl_seconds")) <= 0 or not bool(row.get("ttl_observed")):
             blockers.append(f"{namespace} observed TTL is missing")
         if not str(row.get("last_revision_key") or "").strip():
             blockers.append(f"{namespace} revision key is missing")
@@ -538,12 +524,12 @@ def validate_materialized_cache_traffic_proof(payload: dict, *, proof_path: str 
         "observed_namespace_count": len(observed_registered),
         "unobserved_namespace_count": max(len(registered_namespaces) - len(observed_registered), 0),
         "total_requests": total_requests,
-        "hits": _as_int(payload.get("hits")),
-        "misses": _as_int(payload.get("misses")),
+        "hits": as_int(payload.get("hits")),
+        "misses": as_int(payload.get("misses")),
         "hit_rate_pct": round(_as_float(payload.get("hit_rate_pct")), 1),
         "average_generation_latency_ms": round(_as_float(payload.get("average_generation_latency_ms")), 2),
-        "stale_regeneration_count": _as_int(payload.get("stale_regeneration_count")),
-        "invalidation_count": _as_int(payload.get("invalidation_count")),
+        "stale_regeneration_count": as_int(payload.get("stale_regeneration_count")),
+        "invalidation_count": as_int(payload.get("invalidation_count")),
         "last_invalidation_at": str(payload.get("last_invalidation_at") or ""),
         "last_invalidation_namespace": str(payload.get("last_invalidation_namespace") or ""),
         "last_invalidation_reason": str(payload.get("last_invalidation_reason") or ""),
@@ -673,18 +659,18 @@ def materialized_cache_health_snapshot(*, include_traffic_proof: bool = True) ->
         else _default_traffic_proof_snapshot(blockers=["traffic proof loading was not requested"])
     )
     traffic_proof_ready = bool(traffic_proof.get("accepted"))
-    use_traffic_proof = traffic_proof_ready and _as_int(traffic_proof.get("observed_namespace_count")) >= live_observed_count
+    use_traffic_proof = traffic_proof_ready and as_int(traffic_proof.get("observed_namespace_count")) >= live_observed_count
     effective_namespace_rows = list(traffic_proof["namespaces"]) if use_traffic_proof else namespace_rows
-    observed_count = _as_int(traffic_proof.get("observed_namespace_count")) if use_traffic_proof else live_observed_count
+    observed_count = as_int(traffic_proof.get("observed_namespace_count")) if use_traffic_proof else live_observed_count
     unobserved_count = max(registered_count - observed_count, 0)
-    effective_total_requests = _as_int(traffic_proof.get("total_requests")) if use_traffic_proof else total_requests
-    effective_hits = _as_int(traffic_proof.get("hits")) if use_traffic_proof else total_hits
-    effective_misses = _as_int(traffic_proof.get("misses")) if use_traffic_proof else total_misses
+    effective_total_requests = as_int(traffic_proof.get("total_requests")) if use_traffic_proof else total_requests
+    effective_hits = as_int(traffic_proof.get("hits")) if use_traffic_proof else total_hits
+    effective_misses = as_int(traffic_proof.get("misses")) if use_traffic_proof else total_misses
     effective_hit_rate_pct = _as_float(traffic_proof.get("hit_rate_pct")) if use_traffic_proof else live_hit_rate_pct
     effective_stale_regeneration_count = (
-        _as_int(traffic_proof.get("stale_regeneration_count")) if use_traffic_proof else stale_regeneration_count
+        as_int(traffic_proof.get("stale_regeneration_count")) if use_traffic_proof else stale_regeneration_count
     )
-    effective_invalidation_count = _as_int(traffic_proof.get("invalidation_count")) if use_traffic_proof else invalidation_count
+    effective_invalidation_count = as_int(traffic_proof.get("invalidation_count")) if use_traffic_proof else invalidation_count
     effective_average_generation_latency_ms = (
         _as_float(traffic_proof.get("average_generation_latency_ms")) if use_traffic_proof else live_average_generation_latency_ms
     )

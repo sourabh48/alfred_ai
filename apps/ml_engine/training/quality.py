@@ -50,3 +50,15 @@ def validation_blockers(model_key, sample_count, quality_score, confidence_estim
     if model_key in PROXY_TARGET_NOTES:
         blockers.append(PROXY_TARGET_NOTES[model_key])
     return blockers
+
+
+def skipped(message: str, *, sample_count: int = 0) -> dict:
+    """What a trainer returns when there is too little data to train on."""
+    return {
+        "status": "skipped",
+        "sample_count": sample_count,
+        "quality_score": 0.0,
+        "confidence_estimate": 0.0,
+        "artifact_path": "",
+        "notes": message.strip(),
+    }

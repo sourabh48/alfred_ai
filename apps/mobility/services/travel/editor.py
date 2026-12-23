@@ -58,7 +58,7 @@ def _prepared(session):
 
 def _fingerprint(session, itinerary, stops):
     context = {k: v.get("value") if isinstance(v, dict) and "value" in v else v
-               for k, v in session.state.items() if k not in {"_itinerary_editor", "_itinerary_documents"}}
+               for k, v in session.state.items() if k not in {"_itinerary_editor", "_itinerary_documents", "_itinerary_addresses"}}
     return hashlib.sha256(_json([itinerary, stops, context]).encode()).hexdigest()
 
 
@@ -195,6 +195,10 @@ def apply_edit(session, data):
             elif operation == "update":
                 if not fields:
                     raise ValidationError("Choose at least one activity field to change.")
+                if fields.get("title", item.get("title")) != item.get("title"):  # now the owner's words, not Google's
+                    item["title_by"] = "owner"
+                    item.pop("place_id", None)
+                    item.pop("name_hidden", None)
                 item.update(fields)
             elif operation == "remove":
                 day["items"].remove(item)

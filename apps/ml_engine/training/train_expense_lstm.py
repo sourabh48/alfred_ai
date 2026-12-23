@@ -8,7 +8,7 @@ from apps.ml_engine.data_extractors.user_expenses import load_user_expense_histo
 from apps.ml_engine.inference_adapters.artifacts import dump_artifact
 from apps.ml_engine.inference_adapters.expense_lstm import MODEL_PATH, ExpenseLSTMAdapter
 from .simple_models import fit_linear_regression, mean_absolute_error
-from .quality import resolve_artifact_path, validation_blockers
+from .quality import resolve_artifact_path, validation_blockers, skipped
 
 
 def build_expense_windows(df, window: int):
@@ -35,11 +35,11 @@ def build_expense_windows(df, window: int):
 def train_expense_lstm() -> dict:
     df = load_user_expense_history()
     if df.empty:
-        return _skip("No debit spending history exists yet.")
+        return skipped("No debit spending history exists yet.")
     window = ExpenseLSTMAdapter.WINDOW_SIZE
     rows, sample_count = build_expense_windows(df, window)
     if len(rows) < 18:
-        return _skip("Need at least 18 windows after each user's first 10 spending transactions.", sample_count=sample_count)
+        return skipped("Need at least 18 windows after each user's first 10 spending transactions.", sample_count=sample_count)
 
     # Keep the cutoff date in the holdout. No later event from another user may
     # appear in training before an earlier holdout prediction.
@@ -47,7 +47,7 @@ def train_expense_lstm() -> dict:
     training = [row for row in rows if row[0] < cutoff]
     holdout = [row for row in rows if row[0] >= cutoff]
     if len(training) < 12 or len(holdout) < 4:
-        return _skip("Need 12 training and 4 later holdout windows on distinct transaction dates.", sample_count=sample_count)
+        return skipped("Need 12 training and 4 later holdout windows on distinct transaction dates.", sample_count=sample_count)
 
     X_train = np.asarray([row[1] for row in training])
     y_train = np.asarray([row[2] for row in training])
@@ -103,11 +103,3 @@ def train_expense_lstm() -> dict:
     else:
         resolve_artifact_path(MODEL_PATH).unlink(missing_ok=True)
     return result
-
-
-def _skip(message: str, *, sample_count: int = 0) -> dict:
-    resolve_artifact_path(MODEL_PATH).unlink(missing_ok=True)
-    return {
-        "status": "skipped", "sample_count": sample_count, "quality_score": 0.0,
-        "confidence_estimate": 0.0, "artifact_path": "", "notes": message,
-    }

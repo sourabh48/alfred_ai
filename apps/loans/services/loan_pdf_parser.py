@@ -9,7 +9,7 @@ from typing import List, Dict, BinaryIO
 
 from alfred_ai.services import apply_parser_learning, extract_document_text
 from alfred_ai.services.currency import INR_AMOUNT, INR_LABEL_TOKEN
-from alfred_ai.services.upload_limits import document_source
+from alfred_ai.services.upload_limits import read_upload
 from ..money import loan_money
 
 
@@ -56,7 +56,7 @@ class LoanPDFParser:
         document_type = "other"
         confidence = 0.0
 
-        raw_bytes = self._read_bytes(pdf_file)
+        raw_bytes = read_upload(pdf_file)
         extraction = extract_document_text(raw_bytes, filename or getattr(pdf_file, "name", "loan.pdf"))
         full_text = extraction.text
         document_type = self._detect_document_type(full_text)
@@ -85,15 +85,6 @@ class LoanPDFParser:
             "parser_notes": "Loan document extraction completed.",
             "payload": {},
         }
-
-    def _read_bytes(self, upload: BinaryIO) -> bytes:
-        current = upload.tell() if hasattr(upload, "tell") else None
-        if hasattr(upload, "seek"):
-            upload.seek(0)
-        content = document_source(upload)
-        if current is not None and hasattr(upload, "seek"):
-            upload.seek(current)
-        return content
 
     def _is_loan_book(self, text: str) -> bool:
         """Detect if PDF is a loan book (multiple loans) or single statement."""

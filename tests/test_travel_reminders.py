@@ -10,10 +10,11 @@ import json
 import sys
 from tempfile import TemporaryDirectory
 from threading import Event
+from time import monotonic, sleep
 from unittest.mock import patch
 from uuid import uuid4
 
-from django.db import close_old_connections, connection
+from django.db import OperationalError, close_old_connections, connection
 from django.test import Client, TestCase, TransactionTestCase
 from rest_framework.exceptions import ValidationError
 
@@ -297,11 +298,18 @@ class ReminderDurabilityTests(TransactionTestCase):
         def run(kind,second=False):
             close_old_connections()
             if second:second_started.set()
+            give_up=monotonic()+10
             try:
-                if kind=='cancel':
-                    try:reminders.update_reminders(self.session,cancel);return 'cancelled'
-                    except EditConflict:return 'conflict'
-                return reminders.deliver_due(self.session.plan_id,NOW+timedelta(days=5))
+                while True:
+                    try:
+                        if kind=='cancel':
+                            try:reminders.update_reminders(self.session,cancel);return 'cancelled'
+                            except EditConflict:return 'conflict'
+                        return reminders.deliver_due(self.session.plan_id,NOW+timedelta(days=5))
+                    except OperationalError as error:
+                        # ALFRED's file database waits for the other writer; the tests' shared in-memory one refuses at once.
+                        if 'locked' not in str(error) or monotonic()>give_up:raise
+                        sleep(.02)
             finally:connection.close()
         with patch.object(reminders,'_save',side_effect=held),ThreadPoolExecutor(max_workers=2) as pool:
             first=pool.submit(run,'cancel' if cancel_first else 'deliver')

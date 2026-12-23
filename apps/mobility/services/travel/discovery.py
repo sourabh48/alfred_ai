@@ -20,10 +20,11 @@ def remember(user, place, action):
     with transaction.atomic():
         record, _ = UserDestinationHistory.objects.select_for_update().get_or_create(
             user=user, place_key=place_key(place), defaults={"name": place["name"][:200]})
+        record.name = record.name or place["name"][:200]  # google_keep blanks a Google name after a day
         record.events[action] = timezone.now().isoformat()
         if action == "shown":
             record.shown_count += 1
-        record.save(update_fields=["events", "shown_count", "updated_at"])
+        record.save(update_fields=["name", "events", "shown_count", "updated_at"])
     return record
 
 

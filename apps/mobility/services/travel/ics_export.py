@@ -12,6 +12,7 @@ from rest_framework.exceptions import ValidationError
 from .presentation import age_saved_facts
 from .reminders import schedule
 from .editor import editor_payload
+from .google_keep import maps_link
 
 LIMIT = 300
 NOTICE = 'Private planning references, not bookings or confirmed departures. Date-only entries do not establish an activity duration. No invitations, alarms or synchronization. Costs, private notes, linked documents and account data are excluded.'
@@ -83,7 +84,7 @@ def calendar_choices(plan, session_pk):
                 if not title.strip():
                     warnings.append(f'Day {index+1}: an unnamed activity was omitted.')
                     continue
-                rows.append(dict(id=key, title=title, date=when.isoformat()))
+                rows.append(dict(id=key, title=title, date=when.isoformat(), **({'link': maps_link(item['place_id'], title)} if item.get('name_hidden') else {})))
         sources = _sources(plan.itinerary)
         _text(sources, 50000)
         location = plan.itinerary.get('destination') or plan.destination or 'Location not recorded'
@@ -171,7 +172,7 @@ def itinerary_ics(plan, options, session_pk):
             begin, finish, context = adjustments.get(row['id'], ('DTSTART;VALUE=DATE:'+_daystamp(day), 'DTEND;VALUE=DATE:'+_daystamp(day+timedelta(days=1)), 'Date only; exact timing and duration are unverified.'))
             lines += ['BEGIN:VEVENT', f"UID:{row['id']}@alfred.local", 'DTSTAMP:'+stamp, begin, finish,
                 'SUMMARY:'+_text(row['title']), 'LOCATION:'+_text(plan.itinerary.get('destination') or plan.destination or 'Location not recorded'),
-                'DESCRIPTION:'+_text('Saved planning activity, not a booking or confirmed departure. '+context+' Trip source metadata is in the calendar description.'),
+                'DESCRIPTION:'+_text('Saved planning activity, not a booking or confirmed departure. '+context+' Trip source metadata is in the calendar description.'+(f" See this place on Google Maps: {row['link']}" if row.get('link') else '')),
                 'CLASS:PRIVATE', 'TRANSP:TRANSPARENT', 'END:VEVENT']
         lines.append('END:VCALENDAR')
         result = ('\r\n'.join(_fold(line) for line in lines)+'\r\n').encode('utf-8')

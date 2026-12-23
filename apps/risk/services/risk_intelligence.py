@@ -92,7 +92,7 @@ class RiskIntelligenceService:
         )
         newest = history[0] if history else None
         latest = newest if newest and newest.timestamp >= timezone.now() - MANUAL_SNAPSHOT_MAX_AGE else None
-        old_snapshot_note = (f"Latest manual snapshot ({timezone.localtime(newest.timestamp):%d %b %Y}) is older than 90 days; not counted"
+        old_snapshot_note = (f"Your last rating ({timezone.localtime(newest.timestamp):%d %b %Y}) is older than 90 days; not counted"
                              if newest and not latest else "")
         profile = CareerProfile.objects.filter(user=user).only("role").first()
         latest_job_analysis = (

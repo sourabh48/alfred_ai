@@ -20,6 +20,22 @@ def packing_suggestions(mode):
     return items
 
 
+def travel_hours(km):
+    """ALFRED's own riding-time allowance, breaks included; None without a distance."""
+    return round(km/45 + km/180*.3, 1) if km else None
+
+
+def hours_text(hours):
+    return f"~{hours or 'unknown'} hours per leg, plus breaks; estimate only"
+
+
+def show_hours(itinerary, hours):
+    """Put the current travel time into the travel blocks that still carry ALFRED's own wording."""
+    for item in (item for day in itinerary.get("days", []) for item in day.get("items", [])):
+        if item.get("type") == "travel" and re.fullmatch(r"~\S+ hours per leg, plus breaks; estimate only", str(item.get("duration"))):
+            item["duration"] = hours_text(hours)
+
+
 def compare_stop_orders(state, stops):
     build_multi_stop_itinerary(state, stops, roads=False)  # same checks as applying; every order is compared on estimates
     origin = value(state, "origin")
@@ -29,7 +45,7 @@ def compare_stop_orders(state, stops):
         coordinates=(points[a]["lat"], points[a]["lon"]))
         for a in range(len(points)) for b in range(len(points)) if a != b}
 
-    hours = lambda km: km/45 + km/180*.3  # ALFRED's riding-time allowance, as in discovery and research
+    hours = lambda km: km/45 + km/180*.3  # travel_hours, unrounded for the comparison
     ride = {pair: hours(km) for pair, km in distances.items()}
     for i, stop in enumerate(stops, 1):
         if stop.get("selected_route_id") and type(stop.get("travel_hours")) in (int, float) and stop["travel_hours"] > 0:
@@ -80,7 +96,51 @@ def leg_text(leg):
         tolls = leg.get("tolls") or {}
         toll = f", tolls about {tolls['currency']} {tolls['amount']}" if tolls.get("status") == "estimated" else ""
         return f"~{leg['distance_km']} km by road, about {leg['hours']:g} h (Google{toll}); closures and legality unverified"
+    if not leg.get("distance_km"):
+        return "Distance and duration need a new check; legal route unverified"
     return f"~{leg['distance_km']} km allowance; duration and legal route unverified"
+
+
+def legs_route(legs):
+    """The multi-stop totals and the sentence saying which legs are Google's."""
+    checked = sum(leg["confidence"] == "PROVIDER" for leg in legs)
+    if checked == len(legs):
+        basis = "Every leg is a Google road route for your transport mode (two-wheeler for a motorcycle); "
+    elif checked:
+        basis = (f"{checked} of {len(legs)} legs are Google road routes; Google did not answer for the others, which use "
+                 "straight-line distance × 1.35 rounded to 10 km (minimum 20 km); ")
+    else:
+        basis = "Google road routes are unavailable, so leg distances use straight-line distance × 1.35 rounded to 10 km (minimum 20 km); "
+    known = all(leg.get("distance_km") for leg in legs)
+    return {"distance_km_total": sum(leg["distance_km"] for leg in legs) if known else None,
+            "confidence": "PROVIDER" if checked == len(legs) else "ESTIMATED", "road_legs_checked": checked,
+            "note": "User-chosen stop order, not optimized. " + basis + "Google's times leave out your stops and breaks. Closures, permits, traffic and motorcycle legality are unverified."}
+
+
+def show_legs(itinerary, legs):
+    """Put these legs into the route and into the travel blocks that describe them."""
+    itinerary["route"].update(legs=legs, **legs_route(legs))
+    texts = {f"{leg['from']} → {leg['to']}": leg_text(leg) for leg in legs}
+    for item in (item for day in itinerary.get("days", []) for item in day.get("items", [])):
+        if item.get("type") == "travel" and item.get("title") in texts:
+            item["duration"] = texts[item["title"]]
+
+
+def reload_legs(state, itinerary):
+    """The multi-stop legs again, with Google's road route wherever it answers now; None when nothing new was found."""
+    points = {stop["name"]: stop for stop in value(state, "_itinerary_stops", [])}
+    origin = CITIES.get(str(itinerary.get("origin")).lower())
+    if origin:
+        points[itinerary["origin"]] = {"lat": origin[0], "lon": origin[1]}
+    legs, found = [], False
+    for leg in deepcopy((itinerary.get("route") or {}).get("legs") or []):
+        ends = [points.get(leg[key]) or {} for key in ("from", "to")]
+        if leg["confidence"] != "PROVIDER" and all(end.get("lat") is not None and end.get("lon") is not None for end in ends):
+            road = road_leg(state, *ends)
+            found = found or bool(road)
+            leg.update(road or {})
+        legs.append(leg)
+    return legs if found else None
 
 
 def build_multi_stop_itinerary(state, stops, roads=True):
@@ -109,14 +169,6 @@ def build_multi_stop_itinerary(state, stops, roads=True):
         road = road_leg(state, a, b) if roads else None
         if road:
             leg.update(road)
-    checked = sum(leg["confidence"] == "PROVIDER" for leg in legs)
-    if checked == len(legs):
-        basis = "Every leg is a Google road route for your transport mode (two-wheeler for a motorcycle); "
-    elif checked:
-        basis = (f"{checked} of {len(legs)} legs are Google road routes; Google did not answer for the others, which use "
-                 "straight-line distance × 1.35 rounded to 10 km (minimum 20 km); ")
-    else:
-        basis = "Google road routes are unavailable, so leg distances use straight-line distance × 1.35 rounded to 10 km (minimum 20 km); "
     nights = [(days-1)//len(stops) + (i < (days-1) % len(stops)) for i in range(len(stops))]
     nightly = sum(decimal_amount(s.get("nightly", 1500))*n for s, n in zip(stops, nights))/decimal_amount(days-1)
     budget = calculate_budget(state, {"nightly": nightly, "route_tolls": legs_tolls(legs)}, route_distance_km=sum(leg["distance_km"] for leg in legs))
@@ -126,10 +178,7 @@ def build_multi_stop_itinerary(state, stops, roads=True):
     result["stops"] = [{"name": s["name"], "nights": n, "sources": deepcopy(s.get("sources", []))} for s, n in zip(stops, nights)]
     result["budget"] = budget
     result["route"] = {"summary": " → ".join([origin, *[s["name"] for s in stops], origin]),
-        "distance_km_total": sum(leg["distance_km"] for leg in legs), "distance_km_one_way": None,
-        "hours_one_way": None, "confidence": "PROVIDER" if checked == len(legs) else "ESTIMATED", "legs": legs, "options": [],
-        "road_legs_checked": checked,
-        "note": "User-chosen stop order, not optimized. " + basis + "Google's times leave out your stops and breaks. Closures, permits, traffic and motorcycle legality are unverified."}
+        "distance_km_one_way": None, "hours_one_way": None, "legs": legs, "options": [], **legs_route(legs)}
     # Single-destination evidence and quotes cannot establish a multi-stop route or booking.
     for key in ("route_result", "weather_result", "places_result", "permit_result", "hotels_result", "stays_guide_result", "flights_result", "flight_prices_result", "trains_result", "buses_result", "discovery_result", "map", "quality"):
         result[key] = {}
@@ -175,6 +224,7 @@ def build_itinerary(state, destination):
     mode = value(state, "transport_mode", "mixed")
     earliest = int(value(state, "earliest_departure_hour", 8))
     activities = destination.get("activities", [])
+    place_ids = destination.get("activity_ids") or {}  # Google's IDs, which ALFRED may keep when the names have to go
     itinerary_days = []
     avoid = value(state, "must_avoid", [])
     used = 0  # each activity once; when they run out, days keep the free and backup blocks instead of repeats
@@ -186,7 +236,7 @@ def build_itinerary(state, destination):
             if days == 1:
                 leg += f" → {origin}"
             items.append({"title": leg, "priority": "Must Do", "period": f"After {earliest:02d}:00; plan to arrive in daylight",
-                          "duration": f"~{destination.get('travel_hours') or 'unknown'} hours per leg, plus breaks; estimate only",
+                          "duration": hours_text(destination.get("travel_hours")),
                           "type": "travel", "cost": 0})
             items.append({"title": "Meal, hydration and rest stops", "priority": "Must Do", "period": "At comfortable intervals",
                           "duration": "20–30 minutes per break; stop sooner if tired", "type": "break", "cost": 0})
@@ -198,7 +248,8 @@ def build_itinerary(state, destination):
                 if any(word in title.lower() or word in tags for word in avoid):
                     continue
                 items.append({"title": title, "priority": "Recommended", "period": "Afternoon, if travel allows" if first else "Late morning / afternoon",
-                              "duration": "Allow 1–2 hours; confirm hours and access" + ("; includes walking/climbing" if tags else ""), "type": "trekking" if "trekking" in tags else "activity", "cost": 0 if first else 350})
+                              "duration": "Allow 1–2 hours; confirm hours and access" + ("; includes walking/climbing" if tags else ""), "type": "trekking" if "trekking" in tags else "activity", "cost": 0 if first else 350,
+                              **({"place_id": place_ids[title]} if title in place_ids else {})})
             items.append({"title": "Local meal and easy photography walk", "priority": "Optional", "period": "Before dark",
                           "duration": "45–60 minutes; choose a public, accessible area", "type": "photography", "cost": 0})
         items.append({"title": "Café, local food or indoor rest if rain / closures disrupt plans", "priority": "Backup",

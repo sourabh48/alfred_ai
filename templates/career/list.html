@@ -3,15 +3,17 @@
 
 {% block content %}
 <div id="careerRoot">
-<section class="alfred-hero fade-in" data-page-tabs="Profile and CV,Jobs,Pay path,What if,Learn and news,Tools,Market">
+<section class="alfred-hero fade-in" data-page-tabs="Applications,Find jobs,My profile,Pay path,What if,Learn and news,Market">
     <div class="d-flex justify-content-between align-items-start flex-wrap gap-3">
         <div>
             <h1 class="alfred-hero-title">Your career</h1>
-            <p class="alfred-hero-copy">Your job, skills and pay, and how your income could grow over the next five years.</p>
+            <p class="alfred-hero-copy">Your applications and the next step for each, new jobs to try, and how your pay could grow.</p>
             <nav aria-label="On this page" class="page-index">
+                <a href="#careerTrackerTitle">Your applications</a>
+                <a href="#careerFindTitle">Find jobs</a>
+                <a href="#careerJobTitle">Check a job</a>
                 <a href="#careerProfileTitle">Your job details</a>
                 <a href="#careerCvTitle">Your CV</a>
-                <a href="#careerJobTitle">Check a job</a>
                 <a href="#careerPathTitle">Your pay path</a>
                 <a href="#careerWhatIfTitle">What if</a>
                 <a href="#careerLearnTitle">What to learn</a>
@@ -30,9 +32,47 @@
     </div>
 </section>
 
-<section class="soft-grid four-up mb-4" id="careerSummaryCards"></section>
+<section class="mb-4" aria-labelledby="careerTrackerTitle" data-page-tab="Applications">
+    <div class="surface-card" id="careerTracker">
+        <div class="d-flex justify-content-between align-items-start flex-wrap gap-2">
+            <div>
+                <h2 class="page-section-title" id="careerTrackerTitle">Your applications</h2>
+                <p class="page-section-copy mb-0">ALFRED prepares each step. Nothing goes to an employer until you read it and press Send.</p>
+            </div>
+            <button class="btn btn-outline-secondary btn-sm" type="button" id="careerRepliesCheck" aria-describedby="careerRepliesNote" disabled>Check my inbox for replies</button>
+        </div>
+        <p class="small muted mt-1 mb-2" id="careerRepliesNote">Reads your last 30 days of mail without changing it. No AI reads it and nothing is kept.</p>
+        <div id="careerOutcomeListFeedback" class="d-none alert" role="status" aria-live="polite"></div>
+        <div class="career-chips" id="careerStageFilters" role="group" aria-label="Show applications by stage"></div>
+        <div id="careerTrackerRows" aria-live="polite"><p class="small muted mb-0">Loading your applications…</p></div>
+        <div id="careerLeads" aria-live="polite"></div>
+    </div>
+    <div id="careerApplicationDetail" hidden>
+        <button class="btn btn-link btn-sm px-0 mb-2" type="button" id="careerDetailBack">Back to all applications</button>
+        <div class="surface-card mb-3" id="careerDetailHead"></div>
+        <div id="careerEmailPanel" aria-live="polite"></div>
+        <div id="careerApplicationPanel"></div>
+        <div id="careerInterviewPrepPanel"></div>
+        <div id="careerApplicationKitPanel"></div>
+        <details class="surface-card p-3 mb-3" id="careerOutcomeTool"><summary class="fw-semibold">Final decision and pay</summary>
+            <p class="small muted mt-2">Record your accepted or rejected decision and the salary evidence you reviewed. These are your reports, not independently verified employer decisions.</p>
+            <div id="careerOutcomeFormPanel"></div>
+        </details>
+    </div>
+    <div class="surface-card mt-4" id="careerProgress">
+        <h2 class="page-section-title">What your applications show</h2>
+        <div class="d-flex flex-wrap gap-2 mt-2">
+            <button type="button" class="btn btn-outline-secondary btn-sm" id="careerPatternsLoad">Show application patterns</button>
+            <button type="button" class="btn btn-outline-secondary btn-sm" id="careerStoriesLoad">Show my interview stories</button>
+        </div>
+        <div id="careerPatternsPanel" class="mt-2" aria-live="polite"></div>
+        <div id="careerStoriesPanel" class="mt-2" aria-live="polite"></div>
+    </div>
+</section>
 
-<section class="row g-4 mb-4" data-page-tab="Profile and CV">
+<section class="soft-grid four-up mb-4" id="careerSummaryCards" data-page-tab="My profile"></section>
+
+<section class="row g-4 mb-4" data-page-tab="My profile">
     <div class="col-xl-5">
         <div class="surface-card h-100">
             <h2 class="page-section-title" id="careerProfileTitle">Your job details</h2>
@@ -105,6 +145,194 @@
     </div>
 </section>
 
+<section class="row g-4 mb-4" data-page-tab="Find jobs">
+    <div class="col-xl-7">
+        <div class="surface-card">
+            <h2 class="page-section-title" id="careerFindTitle">Find jobs</h2>
+            <p class="page-section-copy mb-3">Choose where to look. Every job found goes into the one list below, with its source.</p>
+            <div class="career-chips" id="careerSources" role="group" aria-label="Where to look">
+                <button type="button" class="career-chip" data-source="careerSitesTool" aria-controls="careerSitesTool" aria-pressed="true">Job sites</button>
+                <button type="button" class="career-chip" data-source="careerCompaniesTool" aria-controls="careerCompaniesTool" aria-pressed="false">Companies I watch</button>
+                <button type="button" class="career-chip" data-source="careerAlertTool" aria-controls="careerAlertTool" aria-pressed="false">LinkedIn alert email</button>
+                <button type="button" class="career-chip" data-source="careerFundedTool" aria-controls="careerFundedTool" aria-pressed="false">Recently funded companies</button>
+                <button type="button" class="career-chip" data-source="careerIntrosTool" aria-controls="careerIntrosTool" aria-pressed="false">People I know</button>
+            </div>
+            <div class="career-source" id="careerSitesTool" role="group" aria-label="Search job sites">
+            <p class="small muted mt-2 mb-2">Remote-job sites, big companies' own career sites, and national job sites, read through what they publish for free. Only the role words are sent.</p>
+            <form id="careerSitesForm" class="d-flex flex-wrap gap-2 align-items-end" role="search">
+                <div class="flex-grow-1"><label class="form-label small mb-1" for="careerSitesQuery">Role to search for</label>
+                    <input class="form-control form-control-sm" id="careerSitesQuery" type="search" maxlength="80" aria-describedby="careerSitesHelp"></div>
+                <div><label class="form-label small mb-1" for="careerSitesArea">Where to look</label>
+                    <select class="form-select form-select-sm" id="careerSitesArea"><option value="world">Worldwide, remote and India</option>
+                        <option value="companies">Big companies' career sites</option><option value="europe">Europe</option>
+                        <option value="americas">Americas</option><option value="asia">Asia</option></select></div>
+                <div class="form-check mb-1"><input class="form-check-input" type="checkbox" id="careerSitesRemote">
+                    <label class="form-check-label small" for="careerSitesRemote">Remote only</label></div>
+                <div class="form-check mb-1"><input class="form-check-input" type="checkbox" id="careerSitesRecent">
+                    <label class="form-check-label small" for="careerSitesRecent">Posted in the last 7 days</label></div>
+                <button class="btn btn-outline-secondary btn-sm" type="submit" id="careerSitesSearch">Search job sites</button>
+            </form>
+            <div class="form-text" id="careerSitesHelp">Leave empty to search for your first target role.</div>
+            <div id="careerSitesBody" class="mt-2" aria-live="polite"></div>
+            </div>
+            <div class="career-source" id="careerCompaniesTool" role="group" aria-label="Companies to watch" hidden>
+            <p class="small muted mt-2 mb-2">ALFRED finds each company's own job board on 30 job systems and lists open roles that match your target roles. Workday, Dayforce and Darwinbox boards come as a link. You can also paste a careers-page link: ALFRED reads 14 more systems (Keka, RippleHire, TurboHire, Eightfold and others) and most other careers pages that way.</p>
+            <form id="careerCompanySearchForm" class="d-flex flex-wrap gap-2 align-items-end mb-2" role="search">
+                <div class="flex-grow-1"><label class="form-label small mb-1" for="careerCompanySearch">Search known companies</label>
+                    <input class="form-control form-control-sm" id="careerCompanySearch" type="search" minlength="2" maxlength="80" required
+                           aria-describedby="careerRegistryCredit"></div>
+                <button class="btn btn-outline-secondary btn-sm" type="submit">Search</button>
+            </form>
+            <div id="careerCompanySearchBody" aria-live="polite"></div>
+            <form id="careerCompaniesForm" class="d-flex flex-wrap gap-2 align-items-end">
+                <div class="flex-grow-1"><label class="form-label small mb-1" for="careerCompanyNames">Company names or careers-page links, separated by commas</label>
+                    <input class="form-control form-control-sm" id="careerCompanyNames" maxlength="1000" required></div>
+                <button class="btn btn-outline-secondary btn-sm" type="submit">Find their job boards</button>
+            </form>
+            <fieldset class="d-flex flex-wrap gap-3 align-items-center mt-2">
+                <legend class="visually-hidden">Open role filters</legend>
+                <div class="form-check mb-0"><input class="form-check-input" type="checkbox" id="careerRolesRemote">
+                    <label class="form-check-label small" for="careerRolesRemote">Remote only</label></div>
+                <div class="form-check mb-0"><input class="form-check-input" type="checkbox" id="careerRolesRecent">
+                    <label class="form-check-label small" for="careerRolesRecent">Posted in the last 7 days</label></div>
+                <button class="btn btn-outline-secondary btn-sm" type="button" id="careerOpenRoles">Show open roles</button>
+            </fieldset>
+            <div id="careerCompaniesBody" class="mt-2"></div>
+            <div id="careerCompaniesNotes" class="mt-2" aria-live="polite"></div>
+            <p class="small muted mt-2 mb-0" id="careerRegistryCredit"></p>
+            </div>
+            <div class="career-source" id="careerAlertTool" role="group" aria-label="Jobs in a LinkedIn alert email" hidden>
+            <p class="small muted mt-2 mb-2">Open a LinkedIn job alert, select all, copy, and paste it here. ALFRED lists the jobs and marks the ones you already saved. Nothing is stored.</p>
+            <form id="careerAlertForm">
+                <label class="form-label small mb-1" for="careerAlertText">Alert email text</label>
+                <textarea class="form-control form-control-sm mb-2" id="careerAlertText" maxlength="200000" rows="3" required></textarea>
+                <button class="btn btn-outline-secondary btn-sm" type="submit">List the jobs</button>
+            </form>
+            <div id="careerAlertBody" class="mt-2" aria-live="polite"></div>
+            </div>
+            <div class="career-source" id="careerFundedTool" role="group" aria-label="Recently funded companies" hidden>
+            <p class="small muted mt-2 mb-2">Companies in the news for raising money in the last 90 days, often a sign they will hire. Only the words you type are sent to Google News.</p>
+            <form id="careerFundedForm" class="d-flex flex-wrap gap-2 align-items-end" role="search">
+                <div class="flex-grow-1"><label class="form-label small mb-1" for="careerFundedArea">Industry, skill or place</label>
+                    <input class="form-control form-control-sm" id="careerFundedArea" type="search" minlength="2" maxlength="60" required placeholder="e.g. fintech India"></div>
+                <button class="btn btn-outline-secondary btn-sm" type="submit">Find companies</button>
+            </form>
+            <div id="careerFundedBody" class="mt-2" aria-live="polite"></div>
+            </div>
+            <div class="career-source" id="careerIntrosTool" role="group" aria-label="People I know at these companies" hidden>
+            <p class="small muted mt-2 mb-2">In LinkedIn, ask for a copy of your data (Connections) and choose the Connections.csv file here. ALFRED matches it with your saved jobs and watched companies on this PC and does not keep it.</p>
+            <form id="careerIntrosForm" class="d-flex flex-wrap gap-2 align-items-end">
+                <div class="flex-grow-1"><label class="form-label small mb-1" for="careerIntrosFile">Connections.csv</label>
+                    <input class="form-control form-control-sm" id="careerIntrosFile" type="file" accept=".csv,text/csv" required></div>
+                <button class="btn btn-outline-secondary btn-sm" type="submit">Find people I know</button>
+            </form>
+            <div id="careerIntrosBody" class="mt-2" aria-live="polite"></div>
+            </div>
+            <h3 class="h6 fw-bold mt-4 mb-2" id="careerResultsTitle">Jobs found</h3>
+            <div id="careerJobResults" aria-live="polite"></div>
+            <div class="d-flex justify-content-between align-items-center gap-3 flex-wrap mb-1">
+                <h4 class="small fw-semibold mb-0">Suggested for your role</h4>
+                <div class="d-flex gap-2">
+                    <label class="visually-hidden" for="careerOpeningCountryFilter">Filter openings by country</label>
+                    <select id="careerOpeningCountryFilter" class="form-select form-select-sm" style="min-width: 140px;">
+                        <option value="">All countries</option>
+                    </select>
+                    <label class="visually-hidden" for="careerOpeningStateFilter">Filter openings by state</label>
+                    <select id="careerOpeningStateFilter" class="form-select form-select-sm" style="min-width: 140px;">
+                        <option value="">All states</option>
+                    </select>
+                </div>
+            </div>
+            <div class="muted small mb-3" id="careerOpeningsMeta">Openings will be narrowed by the filters you choose here.</div>
+            <p class="muted small">Remote work does not confirm country eligibility. Country filters include explicit local or worldwide locations; missing or ambiguous restrictions need review. Check the original posting before applying.</p>
+            <div id="careerOpenings" class="data-stack"></div>
+        </div>
+    </div>
+    <div class="col-xl-5">
+        <div class="surface-card">
+            <h2 class="page-section-title" id="careerJobTitle">Check a job against your CV</h2>
+            <p class="page-section-copy mb-3">Paste a job link from a career portal or drop recruiter mail / JD text so ALFRED can compare the role against your resume and compensation baseline.</p>
+            <form id="careerJobMatchForm" class="soft-grid">
+                <div class="row g-3">
+                    <div class="col-12">
+                        <label class="form-label" for="careerJobUrl">Job URL</label>
+                        <input id="careerJobUrl" name="job_url" type="url" class="form-control" placeholder="https://company.jobs/... or career portal link" required>
+                    </div>
+                </div>
+                <div id="careerJobFeedback" class="d-none alert mb-0"></div>
+                <button class="btn btn-primary" type="submit" disabled>Analyze job link</button>
+            </form>
+            <div class="section-divider my-4"></div>
+            <form id="careerRecruiterForm" class="soft-grid" enctype="multipart/form-data">
+                <div class="row g-3">
+                    <div class="col-12">
+                        <label class="form-label" for="careerRecruiterResume">Resume to compare</label>
+                        <select id="careerRecruiterResume" name="resume_id" class="form-select" aria-describedby="careerRecruiterResumeStatus" disabled>
+                            <option value="">Latest saved resume (manual profile if none)</option>
+                        </select>
+                        <div id="careerRecruiterResumeStatus" class="small muted mt-1" role="status">Loading your saved resumes…</div>
+                        <button id="careerRecruiterResumeReload" class="btn btn-link btn-sm px-0" type="button">Reload resumes</button>
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label" for="careerRecruiterText">Recruiter Mail / JD Text</label>
+                        <textarea id="careerRecruiterText" name="message_text" rows="4" class="form-control" placeholder="Paste recruiter email text or JD notes here."></textarea>
+                    </div>
+                    <div class="col-md-8">
+                        <label class="form-label" for="careerRecruiterFile">JD attachment</label>
+                        <input id="careerRecruiterFile" name="attachment" type="file" class="form-control" accept=".pdf,.doc,.docx,.txt,.html,.htm,.rtf,.odt,application/pdf,text/plain,text/html">
+                    </div>
+                    <div class="col-md-4 d-flex align-items-end">
+                        <button class="btn btn-outline-primary w-100" type="submit" disabled>Analyze recruiter lead</button>
+                    </div>
+                </div>
+                <div id="careerRecruiterFeedback" class="d-none alert mb-0" role="status" aria-live="polite"></div>
+            </form>
+            <div class="mt-4" id="careerJobMatchPanel"></div>
+            <div class="mt-4" id="careerCompensationPanel"></div>
+        </div>
+    </div>
+</section>
+
+<section class="row g-4 mb-4" data-page-tab="My profile">
+    <div class="col-xl-7">
+        <div class="surface-card h-100" id="careerProfileTool">
+            <h2 class="page-section-title">Master profile</h2>
+            <p class="small muted mt-2 mb-2">Facts copied from your CV, each with where it came from. Keep the ones that are true; drop the rest.</p>
+            <div id="careerProfileBody"></div>
+            <form id="careerGithubForm" class="d-flex flex-wrap gap-2 align-items-end mt-3">
+                <div><label class="form-label small mb-1" for="careerGithubUser">Your GitHub username</label>
+                    <input class="form-control form-control-sm" id="careerGithubUser" autocomplete="username" maxlength="39" required></div>
+                <button class="btn btn-outline-secondary btn-sm" type="submit">Find skills and projects not in my CV</button>
+            </form>
+            <div id="careerGithubBody" class="mt-2"></div>
+        </div>
+    </div>
+    <div class="col-xl-5">
+        <div class="surface-card h-100" id="careerRetroTool">
+            <h2 class="page-section-title">Teach ALFRED from your corrections</h2>
+            <p class="small muted mt-2 mb-2">Tell ALFRED what it got wrong. Your local AI turns it into up to five changes to your triage brief; only the ones you tick are applied.</p>
+            <form id="careerRetroForm">
+                <label class="form-label small mb-1" for="careerRetroText">Your corrections</label>
+                <textarea class="form-control form-control-sm mb-2" id="careerRetroText" rows="3" minlength="10" maxlength="3000" required placeholder="e.g. Stop suggesting jobs in Bangalore. I want Data Engineer roles, not analyst roles."></textarea>
+                <button class="btn btn-outline-secondary btn-sm" type="submit">Suggest rules</button>
+            </form>
+            <div id="careerRetroBody" class="mt-2"></div>
+        </div>
+    </div>
+</section>
+
+<section class="mb-4" data-page-tab="Pay path">
+    <div class="surface-card">
+            <h2 class="page-section-title">Next five years</h2>
+            <p class="page-section-copy mb-3">Projected income curve using the current profile, resume signals, and current macro context.</p>
+            <div class="chart-box"><canvas id="salaryChart"></canvas></div>
+            <div class="mt-4">
+                <h3 class="h6 fw-bold mb-3">Tips</h3>
+                <ul class="insight-list" id="careerInsightList"></ul>
+            </div>
+    </div>
+</section>
+
 <section class="row g-4 mb-4" data-page-tab="Pay path">
     <div class="col-xl-6">
         <div class="surface-card h-100">
@@ -171,250 +399,19 @@
     </div>
 </section>
 
-<section class="row g-4 mb-4" data-page-tab="Jobs">
-    <div class="col-xl-6">
-        <div class="surface-card h-100">
-            <h2 class="page-section-title">Next five years</h2>
-            <p class="page-section-copy mb-3">Projected income curve using the current profile, resume signals, and current macro context.</p>
-            <div class="chart-box"><canvas id="salaryChart"></canvas></div>
-            <div class="mt-4">
-                <h3 class="h6 fw-bold mb-3">Tips</h3>
-                <ul class="insight-list" id="careerInsightList"></ul>
-            </div>
-        </div>
-    </div>
-    <div class="col-xl-6">
-        <div class="surface-card h-100">
-            <h2 class="page-section-title" id="careerJobTitle">Check a job against your CV</h2>
-            <p class="page-section-copy mb-3">Paste a job link from a career portal or drop recruiter mail / JD text so ALFRED can compare the role against your resume and compensation baseline.</p>
-            <form id="careerJobMatchForm" class="soft-grid">
-                <div class="row g-3">
-                    <div class="col-12">
-                        <label class="form-label" for="careerJobUrl">Job URL</label>
-                        <input id="careerJobUrl" name="job_url" type="url" class="form-control" placeholder="https://company.jobs/... or career portal link" required>
-                    </div>
-                </div>
-                <div id="careerJobFeedback" class="d-none alert mb-0"></div>
-                <button class="btn btn-primary" type="submit" disabled>Analyze job link</button>
-            </form>
-            <div class="section-divider my-4"></div>
-            <form id="careerRecruiterForm" class="soft-grid" enctype="multipart/form-data">
-                <div class="row g-3">
-                    <div class="col-12">
-                        <label class="form-label" for="careerRecruiterResume">Resume to compare</label>
-                        <select id="careerRecruiterResume" name="resume_id" class="form-select" aria-describedby="careerRecruiterResumeStatus" disabled>
-                            <option value="">Latest saved resume (manual profile if none)</option>
-                        </select>
-                        <div id="careerRecruiterResumeStatus" class="small muted mt-1" role="status">Loading your saved resumes…</div>
-                        <button id="careerRecruiterResumeReload" class="btn btn-link btn-sm px-0" type="button">Reload resumes</button>
-                    </div>
-                    <div class="col-12">
-                        <label class="form-label" for="careerRecruiterText">Recruiter Mail / JD Text</label>
-                        <textarea id="careerRecruiterText" name="message_text" rows="4" class="form-control" placeholder="Paste recruiter email text or JD notes here."></textarea>
-                    </div>
-                    <div class="col-md-8">
-                        <label class="form-label" for="careerRecruiterFile">JD attachment</label>
-                        <input id="careerRecruiterFile" name="attachment" type="file" class="form-control" accept=".pdf,.doc,.docx,.txt,.html,.htm,.rtf,.odt,application/pdf,text/plain,text/html">
-                    </div>
-                    <div class="col-md-4 d-flex align-items-end">
-                        <button class="btn btn-outline-primary w-100" type="submit" disabled>Analyze recruiter lead</button>
-                    </div>
-                </div>
-                <div id="careerRecruiterFeedback" class="d-none alert mb-0" role="status" aria-live="polite"></div>
-            </form>
-            <div class="mt-4" id="careerJobMatchPanel"></div>
-            <section class="mt-4" aria-labelledby="careerOutcomesTitle">
-                <h3 id="careerOutcomesTitle" class="h5">Your opportunity outcomes</h3>
-                <p class="small muted">Record your accepted or rejected decision and the salary evidence you reviewed. These are your reports, not independently verified employer decisions.</p>
-                <div class="d-flex flex-wrap gap-2 mb-3">
-                    <button type="button" class="btn btn-outline-secondary btn-sm" id="careerOutcomesReload">Reload saved opportunities</button>
-                    <button type="button" class="btn btn-outline-secondary btn-sm" id="careerOutcomesPrevious" disabled>Previous</button>
-                    <button type="button" class="btn btn-outline-secondary btn-sm" id="careerOutcomesNext" disabled>Next</button>
-                </div>
-                <label for="careerOutcomeAnalysis" class="form-label">Opportunity</label>
-                <select id="careerOutcomeAnalysis" class="form-select mb-3"><option value="">Choose an opportunity</option></select>
-                <div id="careerOutcomeListFeedback" class="d-none alert" role="status" aria-live="polite"></div>
-                <div id="careerFollowUps" class="mb-3" aria-live="polite"></div>
-                <div class="mb-3">
-                    <button type="button" class="btn btn-outline-secondary btn-sm" id="careerPatternsLoad">Show application patterns</button>
-                    <div id="careerPatternsPanel" class="mt-2" aria-live="polite"></div>
-                </div>
-                <div class="mb-3">
-                    <button type="button" class="btn btn-outline-secondary btn-sm" id="careerStoriesLoad">Show my story bank</button>
-                    <div id="careerStoriesPanel" class="mt-2" aria-live="polite"></div>
-                </div>
-                <div id="careerApplicationPanel"></div>
-                <div id="careerInterviewPrepPanel"></div>
-                <div id="careerApplicationKitPanel"></div>
-                <div id="careerOutcomeFormPanel"></div>
-            </section>
-            <div class="mt-4" id="careerCompensationPanel"></div>
-        </div>
-    </div>
-</section>
-
-<section class="mb-4" aria-labelledby="careerToolsTitle" data-page-tab="Tools">
-    <div class="surface-card">
-        <h2 class="page-section-title" id="careerToolsTitle">More career tools</h2>
-        <p class="page-section-copy mb-2">Each tool works from your CV and your own words. ALFRED saves nothing until you confirm, and sends nothing.</p>
-        <div id="careerToolsFeedback" class="d-none alert" role="status" aria-live="polite"></div>
-        <details class="mt-2" id="careerProfileTool"><summary>Master profile: the facts your CV supports</summary>
-            <p class="small muted mt-2 mb-2">Facts copied from your CV, each with where it came from. Keep the ones that are true; drop the rest.</p>
-            <div id="careerProfileBody"></div>
-            <form id="careerGithubForm" class="d-flex flex-wrap gap-2 align-items-end mt-3">
-                <div><label class="form-label small mb-1" for="careerGithubUser">Your GitHub username</label>
-                    <input class="form-control form-control-sm" id="careerGithubUser" autocomplete="username" maxlength="39" required></div>
-                <button class="btn btn-outline-secondary btn-sm" type="submit">Find skills and projects not in my CV</button>
-            </form>
-            <div id="careerGithubBody" class="mt-2"></div>
-        </details>
-        <details class="mt-2" id="careerCompaniesTool"><summary>Companies to watch</summary>
-            <p class="small muted mt-2 mb-2">ALFRED finds each company's own job board on 30 job systems and lists open roles that match your target roles. Workday, Dayforce and Darwinbox boards come as a link. You can also paste a careers-page link: ALFRED reads 14 more systems (Keka, RippleHire, TurboHire, Eightfold and others) and most other careers pages that way.</p>
-            <form id="careerCompanySearchForm" class="d-flex flex-wrap gap-2 align-items-end mb-2" role="search">
-                <div class="flex-grow-1"><label class="form-label small mb-1" for="careerCompanySearch">Search known companies</label>
-                    <input class="form-control form-control-sm" id="careerCompanySearch" type="search" minlength="2" maxlength="80" required
-                           aria-describedby="careerRegistryCredit"></div>
-                <button class="btn btn-outline-secondary btn-sm" type="submit">Search</button>
-            </form>
-            <div id="careerCompanySearchBody" aria-live="polite"></div>
-            <form id="careerCompaniesForm" class="d-flex flex-wrap gap-2 align-items-end">
-                <div class="flex-grow-1"><label class="form-label small mb-1" for="careerCompanyNames">Company names or careers-page links, separated by commas</label>
-                    <input class="form-control form-control-sm" id="careerCompanyNames" maxlength="1000" required></div>
-                <button class="btn btn-outline-secondary btn-sm" type="submit">Find their job boards</button>
-            </form>
-            <fieldset class="d-flex flex-wrap gap-3 align-items-center mt-2">
-                <legend class="visually-hidden">Open role filters</legend>
-                <div class="form-check mb-0"><input class="form-check-input" type="checkbox" id="careerRolesRemote">
-                    <label class="form-check-label small" for="careerRolesRemote">Remote only</label></div>
-                <div class="form-check mb-0"><input class="form-check-input" type="checkbox" id="careerRolesRecent">
-                    <label class="form-check-label small" for="careerRolesRecent">Posted in the last 7 days</label></div>
-                <button class="btn btn-outline-secondary btn-sm" type="button" id="careerOpenRoles">Show open roles</button>
-            </fieldset>
-            <div id="careerCompaniesBody" class="mt-2"></div>
-            <p class="small muted mt-2 mb-0" id="careerRegistryCredit"></p>
-        </details>
-        <details class="mt-2" id="careerSitesTool"><summary>Search job sites</summary>
-            <p class="small muted mt-2 mb-2">Remote-job sites, big companies' own career sites, and national job sites, read through what they publish for free. Only the role words are sent.</p>
-            <form id="careerSitesForm" class="d-flex flex-wrap gap-2 align-items-end" role="search">
-                <div class="flex-grow-1"><label class="form-label small mb-1" for="careerSitesQuery">Role to search for</label>
-                    <input class="form-control form-control-sm" id="careerSitesQuery" type="search" maxlength="80" aria-describedby="careerSitesHelp"></div>
-                <div><label class="form-label small mb-1" for="careerSitesArea">Where to look</label>
-                    <select class="form-select form-select-sm" id="careerSitesArea"><option value="world">Worldwide, remote and India</option>
-                        <option value="companies">Big companies' career sites</option><option value="europe">Europe</option>
-                        <option value="americas">Americas</option><option value="asia">Asia</option></select></div>
-                <div class="form-check mb-1"><input class="form-check-input" type="checkbox" id="careerSitesRemote">
-                    <label class="form-check-label small" for="careerSitesRemote">Remote only</label></div>
-                <div class="form-check mb-1"><input class="form-check-input" type="checkbox" id="careerSitesRecent">
-                    <label class="form-check-label small" for="careerSitesRecent">Posted in the last 7 days</label></div>
-                <button class="btn btn-outline-secondary btn-sm" type="submit" id="careerSitesSearch">Search job sites</button>
-            </form>
-            <div class="form-text" id="careerSitesHelp">Leave empty to search for your first target role.</div>
-            <div id="careerSitesBody" class="mt-2" aria-live="polite"></div>
-        </details>
-        <details class="mt-2" id="careerAlertTool"><summary>Jobs in a LinkedIn alert email</summary>
-            <p class="small muted mt-2 mb-2">Open a LinkedIn job alert, select all, copy, and paste it here. ALFRED lists the jobs and marks the ones you already saved. Nothing is stored.</p>
-            <form id="careerAlertForm">
-                <label class="form-label small mb-1" for="careerAlertText">Alert email text</label>
-                <textarea class="form-control form-control-sm mb-2" id="careerAlertText" maxlength="200000" rows="3" required></textarea>
-                <button class="btn btn-outline-secondary btn-sm" type="submit">List the jobs</button>
-            </form>
-            <div id="careerAlertBody" class="mt-2" aria-live="polite"></div>
-        </details>
-        <details class="mt-2" id="careerIntrosTool"><summary>People I know at these companies</summary>
-            <p class="small muted mt-2 mb-2">In LinkedIn, ask for a copy of your data (Connections) and choose the Connections.csv file here. ALFRED matches it with your saved jobs and watched companies on this PC and does not keep it.</p>
-            <form id="careerIntrosForm" class="d-flex flex-wrap gap-2 align-items-end">
-                <div class="flex-grow-1"><label class="form-label small mb-1" for="careerIntrosFile">Connections.csv</label>
-                    <input class="form-control form-control-sm" id="careerIntrosFile" type="file" accept=".csv,text/csv" required></div>
-                <button class="btn btn-outline-secondary btn-sm" type="submit">Find people I know</button>
-            </form>
-            <div id="careerIntrosBody" class="mt-2" aria-live="polite"></div>
-        </details>
-        <details class="mt-2" id="careerFundedTool"><summary>Recently funded companies</summary>
-            <p class="small muted mt-2 mb-2">Companies in the news for raising money in the last 90 days, often a sign they will hire. Only the words you type are sent to Google News.</p>
-            <form id="careerFundedForm" class="d-flex flex-wrap gap-2 align-items-end" role="search">
-                <div class="flex-grow-1"><label class="form-label small mb-1" for="careerFundedArea">Industry, skill or place</label>
-                    <input class="form-control form-control-sm" id="careerFundedArea" type="search" minlength="2" maxlength="60" required placeholder="e.g. fintech India"></div>
-                <button class="btn btn-outline-secondary btn-sm" type="submit">Find companies</button>
-            </form>
-            <div id="careerFundedBody" class="mt-2" aria-live="polite"></div>
-        </details>
-        <details class="mt-2" id="careerGambitTool"><summary>Pitch a role nobody has posted</summary>
-            <p class="small muted mt-2 mb-2">Your local AI proposes a role from what you know about the company and from your CV. Lines with numbers you did not give are dropped. Takes up to a minute.</p>
-            <form id="careerGambitForm" class="soft-grid">
-                <div><label class="form-label small mb-1" for="careerGambitCompany">Company</label>
-                    <input class="form-control form-control-sm" id="careerGambitCompany" maxlength="100" required></div>
-                <div><label class="form-label small mb-1" for="careerGambitRole">Role idea (optional)</label>
-                    <input class="form-control form-control-sm" id="careerGambitRole" maxlength="100"></div>
-                <div><label class="form-label small mb-1" for="careerGambitNotes">What you know about them and the problems they have</label>
-                    <textarea class="form-control form-control-sm" id="careerGambitNotes" rows="3" minlength="40" maxlength="4000" required></textarea></div>
-                <div><button class="btn btn-outline-secondary btn-sm" type="submit">Propose a role</button></div>
-            </form>
-            <div id="careerGambitBody" class="mt-2"></div>
-        </details>
-        <details class="mt-2" id="careerRepliesTool"><summary>Employer replies in my inbox</summary>
-            <p class="small muted mt-2 mb-2">ALFRED reads your last 30 days of mail read-only, with the login Career uses for sending, matches replies to your saved opportunities and lists new recruiter emails. Nothing is marked read or kept, and no AI reads your mail; a new email and its job-description file are analysed and saved only when you press Analyse.</p>
-            <button class="btn btn-outline-secondary btn-sm" type="button" id="careerRepliesCheck">Check my inbox</button>
-            <div id="careerRepliesBody" class="mt-2"></div>
-        </details>
-        <details class="mt-2" id="careerSponsorTool"><summary>US visa sponsor history (H-1B)</summary>
-            <p class="small muted mt-2 mb-2">The US Department of Labor blocks automated downloads, so download an LCA disclosure file yourself from <a href="https://www.dol.gov/agencies/eta/foreign-labor/performance" target="_blank" rel="noopener noreferrer">the DOL performance data page</a> and put it in the folder below. ALFRED reads it on this PC. Past filings are evidence, not a promise to sponsor you, and this is not legal advice.</p>
-            <div id="careerSponsorStatus" class="small mb-2"></div>
-            <button class="btn btn-outline-secondary btn-sm mb-2" type="button" id="careerSponsorImport">Read the files in the folder</button>
-            <form id="careerSponsorForm" class="row g-2 align-items-end">
-                <div class="col-sm-8"><label class="form-label small mb-1" for="careerSponsorCompany">Company</label>
-                    <input class="form-control form-control-sm" id="careerSponsorCompany" maxlength="160" required></div>
-                <div class="col-sm-4"><button class="btn btn-outline-secondary btn-sm w-100" type="submit">Check history</button></div>
-            </form>
-            <div id="careerSponsorBody" class="mt-2"></div>
-        </details>
-        <details class="mt-2" id="careerRetroTool"><summary>Teach ALFRED from your corrections</summary>
-            <p class="small muted mt-2 mb-2">Tell ALFRED what it got wrong. Your local AI turns it into up to five changes to your triage brief; only the ones you tick are applied.</p>
-            <form id="careerRetroForm">
-                <label class="form-label small mb-1" for="careerRetroText">Your corrections</label>
-                <textarea class="form-control form-control-sm mb-2" id="careerRetroText" rows="3" minlength="10" maxlength="3000" required placeholder="e.g. Stop suggesting jobs in Bangalore. I want Data Engineer roles, not analyst roles."></textarea>
-                <button class="btn btn-outline-secondary btn-sm" type="submit">Suggest rules</button>
-            </form>
-            <div id="careerRetroBody" class="mt-2"></div>
-        </details>
-    </div>
-</section>
-
 <section class="row g-4 mb-4" data-page-tab="Learn and news">
-    <div class="col-xl-4">
+    <div class="col-xl-6">
         <div class="surface-card h-100">
             <h2 class="page-section-title" id="careerLearnTitle">What to learn next</h2>
             <p class="page-section-copy mb-3">Study suggestions grounded in your experience stage, latest skill gaps, and current opening signals.</p>
             <div id="careerStudyPlan" class="data-stack"></div>
         </div>
     </div>
-    <div class="col-xl-4">
+    <div class="col-xl-6">
         <div class="surface-card h-100">
             <h2 class="page-section-title" id="careerNewsTitle">Layoff and job news</h2>
             <p class="page-section-copy mb-3">Recent layoff and market-risk signals relevant to your role or the matched job.</p>
             <div id="careerLayoffNews" class="data-stack"></div>
-        </div>
-    </div>
-    <div class="col-xl-4">
-        <div class="surface-card h-100">
-            <div class="d-flex justify-content-between align-items-start gap-3 flex-wrap mb-3">
-                <div>
-                    <h2 class="page-section-title mb-1">Suggested jobs</h2>
-                    <p class="page-section-copy mb-0">Source-backed job leads matched to your role and skills. Check feed freshness; opening availability is unverified.</p>
-                </div>
-                <div class="d-flex gap-2 flex-wrap">
-                    <label class="visually-hidden" for="careerOpeningCountryFilter">Filter openings by country</label>
-                    <select id="careerOpeningCountryFilter" class="form-select form-select-sm" style="min-width: 140px;">
-                        <option value="">All countries</option>
-                    </select>
-                    <label class="visually-hidden" for="careerOpeningStateFilter">Filter openings by state</label>
-                    <select id="careerOpeningStateFilter" class="form-select form-select-sm" style="min-width: 140px;">
-                        <option value="">All states</option>
-                    </select>
-                </div>
-            </div>
-            <div class="muted small mb-3" id="careerOpeningsMeta">Openings will be narrowed by the filters you choose here.</div>
-            <p class="muted small">Remote work does not confirm country eligibility. Country filters include explicit local or worldwide locations; missing or ambiguous restrictions need review. Check the original posting before applying.</p>
-            <div id="careerOpenings" class="data-stack"></div>
         </div>
     </div>
 </section>
@@ -452,11 +449,49 @@
         </div>
     </div>
 </section>
+
+<div class="career-feedback d-none" id="careerFeedbackHolder"><div id="careerToolsFeedback" class="alert mb-0" role="status" aria-live="polite"></div></div>
+<dialog class="cc-layout career-dialog" id="careerGambitTool" aria-labelledby="careerGambitToolTitle">
+    <header class="cc-layout-head">
+        <h2 id="careerGambitToolTitle">Pitch a role nobody has posted</h2>
+        <button type="button" class="notify-close" data-dialog-close aria-label="Close" data-no-icon><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+    </header>
+    <div data-dialog-body>
+            <p class="small muted mt-2 mb-2">Your local AI proposes a role from what you know about the company and from your CV. Lines with numbers you did not give are dropped. Takes up to a minute.</p>
+            <form id="careerGambitForm" class="soft-grid">
+                <div><label class="form-label small mb-1" for="careerGambitCompany">Company</label>
+                    <input class="form-control form-control-sm" id="careerGambitCompany" maxlength="100" required></div>
+                <div><label class="form-label small mb-1" for="careerGambitRole">Role idea (optional)</label>
+                    <input class="form-control form-control-sm" id="careerGambitRole" maxlength="100"></div>
+                <div><label class="form-label small mb-1" for="careerGambitNotes">What you know about them and the problems they have</label>
+                    <textarea class="form-control form-control-sm" id="careerGambitNotes" rows="3" minlength="40" maxlength="4000" required></textarea></div>
+                <div><button class="btn btn-outline-secondary btn-sm" type="submit">Propose a role</button></div>
+            </form>
+            <div id="careerGambitBody" class="mt-2"></div>
+    </div>
+</dialog>
+<dialog class="cc-layout career-dialog" id="careerSponsorTool" aria-labelledby="careerSponsorToolTitle">
+    <header class="cc-layout-head">
+        <h2 id="careerSponsorToolTitle">US visa sponsor history (H-1B)</h2>
+        <button type="button" class="notify-close" data-dialog-close aria-label="Close" data-no-icon><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+    </header>
+    <div data-dialog-body>
+            <p class="small muted mt-2 mb-2">The US Department of Labor blocks automated downloads, so download an LCA disclosure file yourself from <a href="https://www.dol.gov/agencies/eta/foreign-labor/performance" target="_blank" rel="noopener noreferrer">the DOL performance data page</a> and put it in the folder below. ALFRED reads it on this PC. Past filings are evidence, not a promise to sponsor you, and this is not legal advice.</p>
+            <div id="careerSponsorStatus" class="small mb-2"></div>
+            <button class="btn btn-outline-secondary btn-sm mb-2" type="button" id="careerSponsorImport">Read the files in the folder</button>
+            <form id="careerSponsorForm" class="row g-2 align-items-end">
+                <div class="col-sm-8"><label class="form-label small mb-1" for="careerSponsorCompany">Company</label>
+                    <input class="form-control form-control-sm" id="careerSponsorCompany" maxlength="160" required></div>
+                <div class="col-sm-4"><button class="btn btn-outline-secondary btn-sm w-100" type="submit">Check history</button></div>
+            </form>
+            <div id="careerSponsorBody" class="mt-2"></div>
+    </div>
+</dialog>
 </div>
 {% endblock %}
 
 {% block charts %}<script src="/static/vendor/chart.umd.min.js"></script>{% endblock %}
 {% block extra_js %}
-<script src="/static/js/career.js?v=3.23.0"></script>
-<script src="/static/js/career_tools.js?v=7"></script>
+<script src="/static/js/career.js?v=3.24.0"></script>
+<script src="/static/js/career_tools.js?v=8"></script>
 {% endblock %}

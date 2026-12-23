@@ -398,6 +398,26 @@ function formatDate(value) {
     });
 }
 
+function todayLocal() {
+    const now = new Date();
+    const offsetMs = now.getTimezoneOffset() * 60000;
+    return new Date(now.getTime() - offsetMs).toISOString().slice(0, 10);
+}
+
+function currentDateTimeLocal() {
+    const now = new Date();
+    const offsetMs = now.getTimezoneOffset() * 60000;
+    return new Date(now.getTime() - offsetMs).toISOString().slice(0, 16);
+}
+
+function maskAccount(value) {
+    const digits = String(value || "").replace(/\D/g, "");
+    if (digits.length < 4) {
+        return value || "";
+    }
+    return `****${digits.slice(-4)}`;
+}
+
 function formatDateTime(value) {
     return new Date(value).toLocaleString("en-IN", {
         day: "2-digit",

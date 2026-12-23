@@ -1,5 +1,24 @@
 # ALFRED execution state
 
+## Career opens on an applications tracker — 2026-12-23 (branch `claude/career-tracker-1223`, cut from `work/integrate-1223`; not pushed)
+
+- Owner: the "More career tools" list was not user friendly. The page now opens on Applications: one row per company with a plain stage, the
+  sent date, the last event and one next step; stage counts filter the list. Follow-ups due and inbox replies sit in the same rows. A reply
+  moves its application only when the owner confirms it. After a reviewed send, the tracker records the application or follow-up as sent.
+- Find jobs puts job sites, watched companies, LinkedIn alerts and suggested jobs in one place with the source on each job. My profile holds
+  job details, CV, Master profile and corrections. Visa history and the role pitch open from a company or an application.
+- Removed: the tools list, the saved-opportunity dropdown and its paging, and the separate follow-up list. New read-only endpoint
+  `/api/career/tracker/`; `GET /api/career/job-analyses/<id>/` opens one job. No migration.
+- Next: merge into `work/integrate-1223`, full test run there, then the owner's look and OK to push.
+
+## Saved trips keep no Google content — 2026-12-23 (branch `claude/goofy-antonelli-476622` from master `7c009344`; local commit, not pushed)
+
+- Owner: "Yes, all trips". New saves keep place IDs, the owner's own words and ALFRED's estimates, never Google's names, distances, tolls,
+  weather or hotels; opening a trip loads them again. Rule and limits: `docs/TRAVEL.md` "What a saved trip keeps from Google".
+- Existing trips are unchanged until the clean-up runs. Next, once this is in the owner's app: run `manage.py clean_saved_trips` (counts
+  only), show the owner the count, then `--apply` (checked database copy first).
+- Not run: hosted CI, the full suites, any live Google call. Not checked: whether the Geocoding API is on for the owner's key.
+
 ## Long pages open at about two screens — 2026-12-23 (UI2-008; branch `claude/career-ops-parity-1222`; pushed to master `bacb7401` with the owner's OK, CI run #361 failed on one tracker test)
 
 - UI2-007 accepted by the owner. Investments, Travel, Risk and Settings gave one part each to a new tab ("Charts and outlook", "Your trips",

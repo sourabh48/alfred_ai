@@ -414,7 +414,7 @@ document.addEventListener("DOMContentLoaded", () => {
         }
         if ([...statementChoice.options].some(option => option.value === selectedStatement)) statementChoice.value = selectedStatement;
         const selectedFinancial = financialChoice.value || requestedFinancial;
-        financialChoice.replaceChildren(new Option("Choose a canonical record", ""));
+        financialChoice.replaceChildren(new Option("Choose a record", ""));
         (insights.assistant_financial_records || []).forEach(item => financialChoice.append(new Option(item.label, `${item.kind}:${item.id}`)));
         if (/^(expense|budget|loan|investment|baseline):[1-9]\d{0,15}$/.test(selectedFinancial || "") && ![...financialChoice.options].some(option => option.value === selectedFinancial)) {
             const [kind,id] = selectedFinancial.split(":");

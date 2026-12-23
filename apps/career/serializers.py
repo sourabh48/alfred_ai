@@ -39,7 +39,8 @@ class CareerOpportunitySerializer(serializers.ModelSerializer):
         payload = obj.extracted_payload if isinstance(obj.extracted_payload, dict) else {}
         application = payload.get('application')
         return {**application_tracker._clean(application),
-                'follow_up': application_tracker.follow_up_status(application, today=timezone.localdate())}
+                'follow_up': application_tracker.follow_up_status(application, today=timezone.localdate()),
+                'tracker': application_tracker.tracker_row(application, payload.get('sent_messages'), today=timezone.localdate())}
 
     def get_triage(self, obj):
         triage = obj.extracted_payload.get('triage') if isinstance(obj.extracted_payload, dict) else None

@@ -75,7 +75,7 @@
             bindChart(r.profile || []);
         } else $("tripRideBody").innerHTML = '<p class="small mb-0">No ride loaded for this trip.</p>';
         const p = data.places || [];
-        $("tripPlacesBody").innerHTML = p.length ? `<ul class="small mb-0">${p.map(x => `<li>${x.link ? `<a href="${e(x.link)}" target="_blank" rel="noopener noreferrer">${e(x.name)}</a>` : e(x.name)}
+        $("tripPlacesBody").innerHTML = p.length ? `<ul class="small mb-0">${p.map(x => `<li>${x.link ? `<a href="${Alfred.safeHref(x.link)}" target="_blank" rel="noopener noreferrer">${e(x.name)}</a>` : e(x.name)}
             <span class="muted">${x.lat !== null ? ` (${x.lat}, ${x.lon})` : ""}${x.note ? ` · ${e(x.note)}` : ""} · ${e(x.source)}</span>
             <button type="button" class="btn btn-link btn-sm p-0 ms-1" data-place-remove="${e(x.id)}" aria-label="Remove ${e(x.name)}">Remove</button></li>`).join("")}</ul>`
             : '<p class="small mb-0">No places imported for this trip.</p>';
