@@ -131,7 +131,7 @@ def build_behavioral_stress(user) -> dict:
             "weekly_data": [],
             "weekly_labels": [],
             "message": "No stress data available",
-            "recommendations": ["Log a few behavioral snapshots or import spending data to activate the stress advisor."],
+            "recommendations": ["Log a few days or import your spending, then ALFRED can comment on stress."],
             "pressure_map": [],
             "linked_transactions": 0,
             "manual_signal_count": 0,

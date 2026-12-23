@@ -7,7 +7,7 @@ window.TravelAffordability=(()=>{
         contingency:'Extra trip contingency (owner assumption)'};
     const futureFields={departure:'Future trip departure (departure day excluded)',income_from:'Verified income effective from',
         income_until:'Verified income effective through',verified_on:'Income and schedules verified on (today)',
-        monthly_income:'Verified canonical monthly income',monthly_goals:'Additional recurring monthly goals (not already reserved)',
+        monthly_income:'Monthly income you have checked',monthly_goals:'Additional recurring monthly goals (not already reserved)',
         monthly_contribution:'Planned monthly contribution to this trip'};
     let current,request,key=null,data=null,pending=false,epoch=0,read=0;
     const panel=()=>$('plannerAffordability'),details=()=>$('plannerAffordabilityDetails');
@@ -33,7 +33,7 @@ window.TravelAffordability=(()=>{
             <p>Choose and verify the common currency. No currency conversion is performed.</p>
             <p>Records checked ${esc(source.as_of_date)}. Cash observed ${esc(source.cash_observed_at?new Date(source.cash_observed_at).toLocaleString():'unknown')}; living spend through ${esc(source.spend_observed_through||'unknown')}.
             Evidence ${source.complete?'available for owner review':'incomplete'}.</p>
-            <p>Observed cash cap: ${esc(source.amounts.cash_limit??'unknown')} · currency not recorded. Living costs and loan obligations are derived from canonical records.</p>
+            <p>Observed cash cap: ${esc(source.amounts.cash_limit??'unknown')} · currency not recorded. Living costs and loan payments come from your records.</p>
             <p>${estimate?`Saved planning estimate: ${esc(estimate.amount)} ${esc(estimate.currency)} (estimated, unverified; not copied or converted into your scenario).`:'Saved trip cost is unavailable or invalidated; enter an explicit estimate.'}</p>
             <p>Committed savings are your manual allocation for this scenario. No future income, investments or debt principal are added to cash.</p>
             ${source.issues.length?`<ul>${source.issues.map(issue=>`<li>${esc(issue.replaceAll('_',' '))}</li>`).join('')}</ul>`:''}

@@ -2046,7 +2046,7 @@ function renderSimulationPanel(simulation) {
         <div class="soft-grid two-up">
             <div class="mini-card">
                 <div class="fw-semibold">Baseline</div>
-                <div class="muted small mt-1">${Alfred.escapeHtml(baseline.projection_mode || "heuristic")}</div>
+                <div class="muted small mt-1">${Alfred.escapeHtml(baseline.projection_mode || "Estimate")}</div>
                 <div class="mt-3">Year 1 <strong>${baselineYear1 > 0 ? Alfred.formatCurrency(baselineYear1) : "Unavailable"}</strong></div>
                 <div class="mt-2">Year 5 <strong>${baselineYear5 > 0 ? Alfred.formatCurrency(baselineYear5) : "Unavailable"}</strong></div>
                 <div class="muted small mt-3">${Alfred.escapeHtml(baseline.projection_method || "")}</div>
@@ -2054,7 +2054,7 @@ function renderSimulationPanel(simulation) {
             </div>
             <div class="mini-card">
                 <div class="fw-semibold">Scenario</div>
-                <div class="muted small mt-1">${scenario ? Alfred.escapeHtml(scenario.projection_mode || "heuristic") : "Run a scenario"}</div>
+                <div class="muted small mt-1">${scenario ? Alfred.escapeHtml(scenario.projection_mode || "Estimate") : "Run a scenario"}</div>
                 <div class="mt-3">Year 1 <strong>${scenario ? (scenarioYear1 > 0 ? Alfred.formatCurrency(scenarioYear1) : "Unavailable") : "Not simulated"}</strong></div>
                 <div class="mt-2">Year 5 <strong>${scenario ? (scenarioYear5 > 0 ? Alfred.formatCurrency(scenarioYear5) : "Unavailable") : "Not simulated"}</strong></div>
                 <div class="muted small mt-3">${scenario ? Alfred.escapeHtml(scenario.projection_method || "") : "Scenario details appear here after a run."}</div>
