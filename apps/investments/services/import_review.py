@@ -11,6 +11,7 @@ from uuid import uuid4
 from django.core import signing
 from django.core.serializers.json import DjangoJSONEncoder
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from apps.expenses.services.statement_evidence import file_reference
@@ -53,8 +54,12 @@ def _identity(row):
 
 def _matches(user, row):
     name, institution, account = _identity(row)
-    return Investment.objects.filter(user=user, asset_name__iexact=name,
-        institution__iexact=institution, account_number__iexact=account) if name else Investment.objects.none()
+    if not name:
+        return Investment.objects.none()
+    source = Q(institution__iexact=institution)
+    if account:
+        source |= Q(institution='')  # saved before ALFRED knew the source: the same name and folio is the same holding
+    return Investment.objects.filter(source, user=user, asset_name__iexact=name, account_number__iexact=account)
 
 
 FUND_FILLER = {'plan', 'option', 'fund', 'the', 'scheme'}
