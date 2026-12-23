@@ -64,6 +64,8 @@ class GoogleWeather(Provider):
                        sunrise_at=_moment(sun.get("sunriseTime")), sunset_at=_moment(sun.get("sunsetTime")))
             row["risks"] = weather_risks(row)
             rows[row["date"]] = row
+        if start < end and min(rows, default="") == (start+timedelta(days=1)).isoformat():
+            start += timedelta(days=1)  # this PC's today is already over at a place further east, so Google starts a day later
         days = [rows.get((start+timedelta(days=i)).isoformat()) for i in range((end-start).days+1)]
         if not days or None in days:
             raise ProviderError("incomplete_forecast")

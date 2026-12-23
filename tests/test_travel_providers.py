@@ -339,6 +339,16 @@ class TravelWeatherTests(TestCase):
             GoogleWeather().normalize({"forecastDays": [google_day(today)]},
                                       {"start_date": today.isoformat(), "end_date": (today + timedelta(days=1)).isoformat()})
 
+    def test_a_place_where_tomorrow_has_begun_still_gets_its_remaining_days(self):
+        """Audit 2026-12-22 (R8): Google leaves out a day that is over there, and the whole forecast was refused."""
+        today = timezone.localdate()
+        window = {"start_date": today.isoformat(), "end_date": (today + timedelta(days=2)).isoformat()}
+        ahead = [google_day(today + timedelta(days=n)) for n in (1, 2)]
+        self.assertEqual([day["date"] for day in GoogleWeather().normalize({"forecastDays": ahead}, window)["days"]],
+                         [(today + timedelta(days=n)).isoformat() for n in (1, 2)])
+        with self.assertRaises(ProviderError):  # two missing days is a gap, not a time zone
+            GoogleWeather().normalize({"forecastDays": ahead[1:]}, window)
+
 
 class TravelDiscoveryTests(TestCase):
     def setUp(self):
