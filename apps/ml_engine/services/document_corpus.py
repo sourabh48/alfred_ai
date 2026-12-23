@@ -4,12 +4,15 @@ from base64 import b64encode, b64decode
 from hashlib import sha256
 from itertools import islice
 import json
+from math import log
 from pathlib import Path
 import re
+import time
 from uuid import uuid4
 
 from cryptography.fernet import Fernet, InvalidToken
 from django.conf import settings
+from django.core.cache import cache
 from django.http import Http404
 from django.core.files.uploadedfile import UploadedFile
 from django.utils import timezone
@@ -17,7 +20,9 @@ from django.utils import timezone
 from alfred_ai.services.bounded_parser import run_bounded_parser
 from alfred_ai.services.upload_limits import UploadLimitExceeded
 from .canonical_evidence import _discovery_catalog, SourceSelectionConflict
-from .document_knowledge import document_text, matching_passages, _passages, _terms, TEXT_BYTES, RESULT_LIMIT, EVIDENCE_LIMITATION
+from .document_knowledge import (document_text, matching_passages, _passages, _terms, TEXT_BYTES, RESULT_LIMIT, EVIDENCE_LIMITATION,
+    PASSAGE_CHARS, OVERLAP_CHARS)
+from .local_embeddings import EmbeddingUnavailable
 from .memory_sync import valid_id
 from .persistent_memory import _owner, MemoryConflict
 
@@ -35,9 +40,15 @@ MAX_OWNER_BYTES = MAX_GLOBAL_BYTES = max(32 * 1024 * 1024, settings.ALFRED_DOCUM
 MAX_RETENTION_DAYS = max(1, settings.ALFRED_DOCUMENT_KNOWLEDGE_RETENTION_DAYS)
 RESULT_LIMIT_ALL = max(RESULT_LIMIT, settings.ALFRED_DOCUMENT_KNOWLEDGE_RESULT_LIMIT)
 MAX_LINKED_RECORDS = 256
+MEANING_FLOOR = 0.25  # measured 2026-12-23 on made-up files: unrelated questions reached 0.23, related ones started at 0.36
+CHAT_FLOOR = 0.35  # a chat question reads a stored file only when a passage is plainly about it
+MEANING_SECONDS = 10  # a busy local model must not hold up a search: whole words answer instead
+EMBED_BATCH = 16
+FUSION = 60  # reciprocal rank fusion's usual constant: a passage high in both lists comes first
 LIMITATION = (EVIDENCE_LIMITATION + 'Only explicitly selected local encrypted copies are searched. '
     'With no selection, the most relevant passages across all your retained copies are searched. '
-    'No model, verified memory, conversation history or cloud sync is used. Missing matches do not prove absence. '
+    'Passages are found by whole words and by meaning, using a small model on this PC; no verified memory, conversation history '
+    'or cloud service is used. Missing matches do not prove absence. '
     'Linked financial sources are checked again on access; changed/unavailable copies are removed. '
     'Uploaded originals remain encrypted with their index until deletion or expiry. Scanned PDFs are read by local OCR on this PC (first six pages), which can misread characters.')
 
@@ -344,7 +355,144 @@ class DocumentCorpus:
                 raise ValueError('Document knowledge storage quota reached.')
             db.execute('INSERT INTO document_corpus VALUES(?,?,?,?)',
                 (record['id'], owner, self.store._cipher(db).encrypt(key), ciphertext))
+        self._index_soon(user)
         return dict(stored=True, document=self._summary(record), limitation=LIMITATION)
+
+    def _index_soon(self, user):
+        if cache.add(f'document-meaning:{user.pk}', 1, 300):
+            from apps.ml_engine.tasks import index_documents_task
+            dispatch(index_documents_task, user.pk)
+
+    def _vectors(self, db, owner, identity, wrapped, text_digest):
+        """(model, unit vectors of the passages in order), or None when the copy has not been read for meaning yet."""
+        import numpy
+        row = db.execute('SELECT record FROM document_vectors WHERE id=? AND owner=?', (identity, owner)).fetchone()
+        if row is None:
+            return None
+        try:
+            saved = json.loads(Fernet(self.store._cipher(db).decrypt(wrapped)).decrypt(row[0]))
+            vectors = numpy.frombuffer(b64decode(saved['vectors'], validate=True), dtype='<f4').reshape(-1, saved['size'])
+            return (saved['model'], vectors) if text_digest in (None, saved['text']) else None
+        except (InvalidToken, ValueError, KeyError, TypeError):
+            return None  # it is only an index: the next background pass writes it again
+
+    def index_meaning(self, user):
+        """Background: read every copy that has no current vectors. They are encrypted with the copy's own key and go with it."""
+        import numpy
+        owner = _owner(user); done = 0
+        cache.delete(f'document-meaning:{user.pk}')
+        current = 'none@' + self.store.embedder._digest()
+        with self.store._transaction() as db:
+            rows = {row[0]: row for row in self._rows(db, owner)}
+            waiting = []
+            for identity, row in rows.items():
+                record = self._decode(db, owner, *row)
+                saved = self._vectors(db, owner, identity, row[1], record['text_digest'])
+                if saved is None or saved[0].rpartition('@')[2] != current.rpartition('@')[2]:
+                    waiting.append((identity, row[1], record['text'], record['text_digest']))
+        for identity, wrapped, text, digest in waiting:
+            passages = [excerpt if excerpt.strip() else '-' for _, _, excerpt in _passages(text)]
+            vectors, model = [], None
+            for at in range(0, len(passages), EMBED_BATCH):
+                found, model = self.store.embedder.embed_many(passages[at:at + EMBED_BATCH])
+                vectors.extend(found)
+            array = numpy.asarray(vectors, dtype='<f4')
+            array /= numpy.linalg.norm(array, axis=1, keepdims=True)
+            saved = json.dumps(dict(model=model, text=digest, size=array.shape[1], vectors=b64encode(array.tobytes()).decode('ascii')))
+            with self.store._transaction() as db:
+                # The copy may have been deleted or replaced while it was read.
+                if db.execute('SELECT 1 FROM document_corpus WHERE id=? AND owner=? AND wrapped=?', (identity, owner, wrapped)).fetchone():
+                    db.execute('INSERT OR REPLACE INTO document_vectors VALUES(?,?,?)',
+                        (identity, owner, Fernet(self.store._cipher(db).decrypt(wrapped)).encrypt(saved.encode())))
+                    done += 1
+        return done
+
+    def _question_vector(self, user, query):
+        """The question's own vector, or None when nothing is indexed or the local model is busy or off."""
+        import numpy
+        owner = _owner(user)
+        with self.store._transaction() as db:
+            unread = db.execute('SELECT 1 FROM document_corpus WHERE owner=? AND id NOT IN (SELECT id FROM document_vectors)', (owner,)).fetchone()
+            ready = db.execute('SELECT 1 FROM document_vectors WHERE owner=?', (owner,)).fetchone()
+        if unread:
+            self._index_soon(user)
+        if not ready:
+            return None
+        try:
+            vector, model = self.store.embedder.embed(query, deadline=time.monotonic() + MEANING_SECONDS)
+        except EmbeddingUnavailable:
+            return None
+        vector = numpy.asarray(vector, dtype='<f4')
+        return model, vector / numpy.linalg.norm(vector)
+
+    def _ranked(self, db, owner, rows, records, words, asked):
+        """Passages by word and by meaning in one order, and whether every copy could be searched by meaning."""
+        model, question = asked
+        holding, near, complete = {}, {}, True
+        step = PASSAGE_CHARS - OVERLAP_CHARS
+        passages = 0
+        for record in records:
+            identity, length = record['id'], len(record['text'])
+            count = 1 + max(0, -(-(length - PASSAGE_CHARS) // step)); passages += count
+            for term in words:
+                for start, end in record['index'].get(term, []):
+                    for number in {max(0, (start - OVERLAP_CHARS) // step), start // step}:
+                        if number < count and number * step <= start and end <= number * step + PASSAGE_CHARS:
+                            holding.setdefault((identity, number), set()).add(term)
+            saved = self._vectors(db, owner, identity, rows[identity][1], record['text_digest'])
+            if saved is None or saved[0] != model or saved[1].shape != (count, len(question)):
+                complete = False
+                continue
+            for number, score in enumerate(saved[1] @ question):
+                if score >= MEANING_FLOOR:
+                    near[identity, number] = round(float(score), 4)
+        # A rare word says more than a common one; a passage must hold at least half of what the question's words say.
+        spread = {term: sum(term in found for found in holding.values()) for term in words}
+        weight = {term: log((passages + 1) / (seen + 0.5)) if seen else 0 for term, seen in spread.items()}
+        whole = sum(weight.values())
+        by_word = {key: sum(weight[term] for term in found) for key, found in holding.items()}
+        by_word = {key: score for key, score in by_word.items() if whole > 0 and 2 * score >= whole}
+        fused = {}
+        for scores in (by_word, near):
+            for rank, key in enumerate(sorted(scores, key=lambda key: (-scores[key], key)), 1):
+                fused[key] = fused.get(key, 0) + 1 / (FUSION + rank)
+        texts = {record['id']: record for record in records}
+        hits = []
+        for identity, number in sorted(fused, key=lambda key: (-fused[key], key)):
+            start = number * step; text = texts[identity]['text']; end = min(len(text), start + PASSAGE_CHARS)
+            match = 'words and meaning' if (identity, number) in by_word and (identity, number) in near else (
+                'words' if (identity, number) in by_word else 'meaning')
+            hits.append(dict(start=start, end=end, excerpt=text[start:end], match=match,
+                closeness=near.get((identity, number)), **self._summary(texts[identity])))
+        return hits, complete
+
+    def for_chat(self, user, query, *, limit=3):
+        """The few passages of this person's stored files that are clearly about a chat question; usually none."""
+        owner = _owner(user); asked = self._question_vector(user, query)
+        if asked is None:
+            return []
+        found = []
+        with self.store._transaction() as db:
+            self._prune(db, owner)
+            for row in self._rows(db, owner):
+                # Vectors first: a copy that is not about the question is never decrypted and checked in full.
+                saved = db.execute('SELECT 1 FROM document_vectors WHERE id=? AND owner=?', (row[0], owner)).fetchone() and self._vectors(
+                    db, owner, row[0], row[1], None)
+                if not saved or saved[0] != asked[0] or saved[1].shape[1] != len(asked[1]) or (saved[1] @ asked[1]).max() < CHAT_FLOOR:
+                    continue
+                found.append(row)
+            records = self._live(db, user, [self._decode(db, owner, *row) for row in found])
+            hits, _ = self._ranked(db, owner, {row[0]: row for row in found}, records, set(), asked)
+        return [hit for hit in hits if hit['closeness'] >= CHAT_FLOOR][:limit]
+
+    def still_current(self, user, hits):
+        """Whether every passage shown is still in a live copy, word for word."""
+        owner = _owner(user); wanted = {hit['id'] for hit in hits}
+        with self.store._transaction() as db:
+            self._prune(db, owner)
+            records = self._live(db, user, [self._decode(db, owner, *row) for row in self._rows(db, owner) if row[0] in wanted])
+        texts = {record['id']: record['text'] for record in records}
+        return all(texts.get(hit['id'], '')[hit['start']:hit['end']] == hit['excerpt'] for hit in hits)
 
     def original(self, user, identity):
         if not valid_id(identity):
@@ -362,11 +510,19 @@ class DocumentCorpus:
         return result
 
     def search(self, user, identities, query, *, full_context=False):
-        owner = _owner(user); terms = None if full_context else _terms(query)
+        owner = _owner(user); asked = None
+        if not full_context:
+            if (not isinstance(query, str) or not 1 <= len(query.strip()) <= 512 or len(query.encode()) > 1024
+                    or any(ord(char) < 32 or ord(char) == 127 for char in query)):
+                raise ValueError('Enter up to 512 characters to search for.')
+            asked = self._question_vector(user, query)
+        # A whole question is fine once meaning can find it; words alone keep the one-to-eight keyword rule.
+        terms = None if full_context else _terms(query) if asked is None else {
+            word for word in re.findall(r'\w+', query.casefold()) if len(word) > 1}
         if identities in (None, []):
             if full_context:
                 raise ValueError('Whole-extraction mode needs selected documents; search all copies with keywords.')
-            return self._search_all(user, owner, terms)
+            return self._search_all(user, owner, terms, asked)
         if (not isinstance(identities, list) or not 1 <= len(identities) <= MAX_DOCUMENTS
                 or any(not valid_id(identity) for identity in identities) or len(set(identities)) != len(identities)):
             raise ValueError('Select distinct private documents, or none to search all of them.')
@@ -374,8 +530,14 @@ class DocumentCorpus:
             self._prune(db, owner)
             rows = {row[0]: row for row in self._rows(db, owner) if row[0] in identities}
             records = self._live(db, user, [self._decode(db, owner, *rows[identity]) for identity in identities if identity in rows])
-            matches = []
-            for record in records:
+            matches = []; complete = asked is not None
+            if asked:
+                matches, complete = self._ranked(db, owner, rows, records, terms, asked)
+                best = {}
+                for hit in matches:
+                    best.setdefault(hit['id'], hit)
+                matches = list(best.values()) + [hit for hit in matches if hit is not best[hit['id']]]  # every chosen copy is heard first
+            for record in records if not asked else ():
                 if full_context:
                     passages = (dict(start=start, end=end, excerpt=excerpt)
                         for start, end, excerpt in _passages(record['text']))
@@ -387,17 +549,23 @@ class DocumentCorpus:
         # Commit expiry/invalidation before reporting a stale selection.
         if conflict:
             raise SourceSelectionConflict()
-        return dict(results=matches[:RESULT_LIMIT], more_matches=len(matches) > RESULT_LIMIT,
+        if not full_context and not complete:
+            self._index_soon(user)
+        return dict(results=matches[:RESULT_LIMIT], meaning=None if full_context else complete, more_matches=len(matches) > RESULT_LIMIT,
             checked_at=timezone.now().isoformat(), result_limit=RESULT_LIMIT,
             full_text_qa=False, financial_authority=False, limitation=LIMITATION)
 
-    def _search_all(self, user, owner, terms):
-        """Passages from every retained copy that hold all keywords, the most keyword hits first."""
+    def _search_all(self, user, owner, terms, asked=None):
+        """The best passages of every retained copy: by word and meaning, or by all keywords while no copy is indexed."""
         with self.store._transaction() as db:
             self._prune(db, owner)
-            records = self._live(db, user, [self._decode(db, owner, *row) for row in self._rows(db, owner)])
-            scored = []
-            for record in records:
+            rows = {row[0]: row for row in self._rows(db, owner)}
+            records = self._live(db, user, [self._decode(db, owner, *row) for row in rows.values()])
+            scored = []; complete = not records
+            if asked:
+                ranked, complete = self._ranked(db, owner, rows, records, terms, asked)
+                scored = [(0, hit) for hit in ranked]
+            for record in records if not asked else ():
                 for hit in matching_passages(record['text'], terms, record['index']):
                     hits = sum(1 for word in re.finditer(r'\w+', hit['excerpt']) if word.group().casefold() in terms)
                     scored.append((hits, dict(hit, **self._summary(record))))
@@ -405,7 +573,9 @@ class DocumentCorpus:
             ids = [record['id'] for record in records]
             if [record['id'] for record in self._live(db, user, records)] != ids:
                 raise SourceSelectionConflict()
-        return dict(results=[hit for _, hit in scored[:RESULT_LIMIT_ALL]], more_matches=len(scored) > RESULT_LIMIT_ALL,
+        if not complete:
+            self._index_soon(user)
+        return dict(results=[hit for _, hit in scored[:RESULT_LIMIT_ALL]], meaning=complete, more_matches=len(scored) > RESULT_LIMIT_ALL,
             checked_at=timezone.now().isoformat(), result_limit=RESULT_LIMIT_ALL, searched_documents=len(ids),
             full_text_qa=False, financial_authority=False, limitation=LIMITATION)
 

@@ -78,7 +78,7 @@
 
 <section data-page-tab="Search" class="surface-card mb-4" aria-labelledby="documentCorpusTitle" data-live-refresh-hold="true">
     <h2 id="documentCorpusTitle" class="page-section-title">Documents ALFRED can search</h2>
-    <p>Search the private copies you stored by whole words, or pick which copies to search. Each excerpt links to your original file. Your corrected records always win over what a file says. This finds text; it does not interpret or verify it.</p>
+    <p>Search the private copies you stored, in your own words, or pick which copies to search. “What if my bike is stolen” finds the theft clause. Ask ALFRED reads them too when a question is about them. Each excerpt links to your original file. Your corrected records always win over what a file says. This finds text; it does not interpret or verify it.</p>
     <form id="documentCorpusUpload" method="post" enctype="multipart/form-data" class="mb-3" autocomplete="off">
         {% csrf_token %}
         <fieldset>
@@ -97,17 +97,17 @@
     <div id="documentCorpusList" class="data-stack mb-3" aria-busy="false"></div>
     <form id="documentCorpusSearch" method="post" autocomplete="off">
         {% csrf_token %}
-        <label class="form-label" for="documentCorpusQuery">Keywords in selected private documents</label>
-        <input id="documentCorpusQuery" type="search" class="form-control mb-2" maxlength="128" required>
-        <button type="submit" class="btn btn-outline-primary">Search selected private documents</button>
+        <label class="form-label" for="documentCorpusQuery">What are you looking for?</label>
+        <input id="documentCorpusQuery" type="search" class="form-control mb-2" maxlength="512" required>
+        <button type="submit" class="btn btn-outline-primary">Search my documents</button>
     </form>
     <div class="mt-3">
         <label for="documentCorpusContextMode" class="form-label">Question context</label>
         <select id="documentCorpusContextMode" class="form-select mb-2" aria-describedby="documentCorpusContextHelp">
-            <option value="keywords">Keyword excerpts</option>
+            <option value="keywords">The best matching parts</option>
             <option value="full_extraction">All the text of the files I picked</option>
         </select>
-        <p id="documentCorpusContextHelp" class="small">Keyword mode uses only the parts that match your search words. Whole-file mode uses all the text of the copies you picked, or says no if it is too long. Some pages or scanned text may be missing.</p>
+        <p id="documentCorpusContextHelp" class="small">The best matching parts are found with the search words above, or with your question when that box is empty. Whole-file mode uses all the text of the copies you picked, or says no if it is too long. Some pages or scanned text may be missing.</p>
         <label for="documentCorpusQuestion" class="form-label">Question about the selected documents (local AI)</label>
         <input id="documentCorpusQuestion" type="text" class="form-control mb-2" maxlength="512" required autocomplete="off">
         <p class="small">The local AI can only quote exact sentences from your files or say it cannot answer. It never makes up figures, settles conflicts between files or overrides your corrected records, and it cannot prove a file is genuine or complete. It stops after 30 seconds, never uses the cloud and saves nothing.</p>

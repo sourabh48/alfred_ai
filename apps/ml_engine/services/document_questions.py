@@ -2,6 +2,8 @@
 import json
 import time
 
+from django.utils import timezone
+
 from .canonical_evidence import SourceSelectionConflict
 from .hybrid_intelligence import OllamaReasoner
 from .local_ai_limits import context_bytes, context_tokens, deadline as local_deadline, max_output_tokens, payload_bytes
@@ -66,14 +68,16 @@ def answer_question(corpus, user, identities, question, keywords=None, *, local=
             or any(ord(char) < 32 or ord(char) == 127 for char in question)):
         raise ValueError('Enter a question within 512 characters and 1024 bytes.')
     options = {'full_context': True} if full_context else {}
-    initial = corpus.search(user, identities, keywords, **options)
+    # With no keywords the question itself is searched for, by meaning (ASSIST2-026).
+    initial = corpus.search(user, identities, keywords if full_context or keywords not in (None, '') else question, **options)
     response = dict(results=[], status='insufficient_evidence', answer='The selected excerpts do not establish an answer. '
         'Narrow the keywords, review every selected document and its original context, or use reviewed financial records.',
         financial_authority=False, full_text_qa=False, checked_at=initial['checked_at'],
         limitation=FULL_LIMITATION if full_context else LIMITATION, context_mode=context_mode, context_complete=False,
         more_matches=initial['more_matches'], result_limit=initial['result_limit'])
     hits = initial['results']
-    every_document = identities in (None, [])
+    # Found by meaning, the best passages answer; by whole words, every selected copy must have been heard in full.
+    every_document = identities in (None, []) or any('match' in hit for hit in hits)
     if not hits or (not every_document and (initial['more_matches'] or {hit['id'] for hit in hits} != set(identities))):
         if full_context and initial['more_matches']:
             response.update(status='context_limit', answer=CONTEXT_LIMIT)
@@ -98,10 +102,9 @@ def answer_question(corpus, user, identities, question, keywords=None, *, local=
     raw = reasoner.select(payload, deadline=deadline)
     if time.monotonic() >= deadline:
         raise EmbeddingUnavailable('Local document selection exceeded its deadline.')
-    fresh = corpus.search(user, identities, keywords, **options)
-    if fresh['results'][:len(hits)] != hits or fresh['more_matches'] != initial['more_matches']:
+    if not corpus.still_current(user, hits):
         raise SourceSelectionConflict()
-    response['checked_at'] = fresh['checked_at']
+    response['checked_at'] = timezone.now().isoformat()
     response['context_complete'] = full_context
     try:
         def unique_fields(pairs):

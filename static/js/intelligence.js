@@ -454,7 +454,7 @@ document.addEventListener("DOMContentLoaded", () => {
         feedback.textContent = "New conversation. Previous messages cleared from this page."; retry.hidden = true; query.focus();
     });
     function safeCitation(url) {
-        return ['/career/','/loans/','/expenses/','/mobility/','/bike-service/'].includes(url) || /^\/settings\/#memory-[a-f0-9]{32}$/.test(url || "") || /^\/documents\/statements\/\d+\/transactions\/\d+\/$/.test(url || "") || /^\/documents\/(investments|loans)\/\d+\/records\/\d+\/$/.test(url || "") || /^\/documents\/loan-closures\/\d+\/$/.test(url || "") || /^\/ai\/financial-records\/(expense|budget|loan|investment|baseline)\/\d+\/$/.test(url || "");
+        return ['/career/','/loans/','/expenses/','/mobility/','/bike-service/'].includes(url) || /^\/settings\/#memory-[a-f0-9]{32}$/.test(url || "") || /^\/api\/ai\/document-corpus\/[a-f0-9]{32}\/original\/$/.test(url || "") || url === "/documents/" || /^\/documents\/statements\/\d+\/transactions\/\d+\/$/.test(url || "") || /^\/documents\/(investments|loans)\/\d+\/records\/\d+\/$/.test(url || "") || /^\/documents\/loan-closures\/\d+\/$/.test(url || "") || /^\/ai\/financial-records\/(expense|budget|loan|investment|baseline)\/\d+\/$/.test(url || "");
     }
     function renderTurn(payload, result, ticket, historical = false) {
         const row = document.createElement("article");
@@ -513,7 +513,7 @@ document.addEventListener("DOMContentLoaded", () => {
         (result.sources || []).forEach(source => {
             const reference = document.createElement("p"); reference.textContent = `Source: ${source.ref} · ${source.classification}`;
             evidence.append(reference);
-            const types = {owner_reviewed_document_record:"Document details you checked", owner_verified_statement:"A fact you confirmed", canonical_financial_baseline:"Your money records", canonical_record:"Your saved record", owner_travel_preferences:"Your saved Travel preferences", verified_document_evidence:"Verified loan closure evidence", owner_confirmed_statement_record:"Owner-confirmed bank-statement record (not independently bank-authenticated)", unverified_statement_record:"Bank-statement record · source review required", public_web_result:"Public web result · not checked by ALFRED", statute_section:"Bharatiya Nyaya Sanhita, 2023 · official NCRB text, for reference"};
+            const types = {owner_reviewed_document_record:"Document details you checked", owner_verified_statement:"A fact you confirmed", retained_document_excerpt:"A file you stored · read by a computer, not checked", canonical_financial_baseline:"Your money records", canonical_record:"Your saved record", owner_travel_preferences:"Your saved Travel preferences", verified_document_evidence:"Verified loan closure evidence", owner_confirmed_statement_record:"Owner-confirmed bank-statement record (not independently bank-authenticated)", unverified_statement_record:"Bank-statement record · source review required", public_web_result:"Public web result · not checked by ALFRED", statute_section:"Bharatiya Nyaya Sanhita, 2023 · official NCRB text, for reference"};
             const description = document.createElement("p"); description.textContent = `${types[source.classification] || 'Source'} · ${source.verified_at ? `Checked ${new Date(source.verified_at).toLocaleString()}` : 'Verification timestamp not recorded'}`; evidence.append(description);
             if (historical) description.textContent = "Saved reference only; current existence and verification have not been checked.";
             if (!historical && source.source_file_status === "not_retained") {
@@ -524,7 +524,7 @@ document.addEventListener("DOMContentLoaded", () => {
                 link.textContent = source.classification === "statute_section" ? `BNS section ${source.data?.section}: ${source.data?.heading} (NCRB)`
                     : `${source.data?.title || "Open result"} (${source.data?.source || "web"})`; evidence.append(link);
             } else if (safeCitation(source.url)) {
-                const link = document.createElement("a"); link.href = source.url; link.textContent = source.classification === "owner_verified_statement" ? "Review or correct this memory" : "Open source records"; evidence.append(link);
+                const link = document.createElement("a"); link.href = source.url; link.textContent = source.classification === "owner_verified_statement" ? "Review or correct this memory" : source.classification === "retained_document_excerpt" ? "Open the file" : "Open source records"; evidence.append(link);
             }
             if (!historical) (source.data?.document_sources || []).forEach(item => {
                 if (item.url === source.url || !safeCitation(item.url)) return;

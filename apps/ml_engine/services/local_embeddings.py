@@ -100,6 +100,19 @@ class OllamaEmbeddings:
             raise EmbeddingUnavailable('The local embedding model is unavailable.')
         return digest
 
+    def embed_many(self, texts, *, deadline=None):
+        """Vectors for a few passages in one call; an over-long passage is cut to the model's window."""
+        budget = {'deadline': deadline} if deadline is not None else {}
+        before = self._digest(**budget)
+        result = self._request('POST', '/api/embed', {'model': self.model, 'input': texts, 'truncate': True, 'keep_alive': KEEP_ALIVE}, **budget)
+        vectors = result.get('embeddings')
+        if not isinstance(vectors, list) or len(vectors) != len(texts):
+            raise EmbeddingUnavailable('Local embedding response is invalid.')
+        vectors = [validate_vector(vector) for vector in vectors]
+        if self._digest(**budget) != before:
+            raise EmbeddingUnavailable('Local embedding model changed during processing.')
+        return vectors, f'{self.model}@{before}'
+
     def embed(self, text, *, deadline=None):
         if not isinstance(text, str) or not text.strip() or len(text.encode('utf-8')) > 8192:
             raise ValueError('Enter a non-empty memory/query within 8192 bytes.')

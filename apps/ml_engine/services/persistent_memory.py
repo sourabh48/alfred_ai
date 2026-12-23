@@ -99,6 +99,9 @@ class MemoryStore:
                 CREATE TABLE IF NOT EXISTS document_corpus (
                     id TEXT PRIMARY KEY, owner TEXT NOT NULL, wrapped BLOB NOT NULL, record BLOB NOT NULL);
                 CREATE INDEX IF NOT EXISTS document_corpus_owner ON document_corpus(owner);
+                CREATE TABLE IF NOT EXISTS document_vectors (id TEXT PRIMARY KEY, owner TEXT NOT NULL, record BLOB NOT NULL);
+                CREATE TRIGGER IF NOT EXISTS document_vectors_go_with_the_copy AFTER DELETE ON document_corpus
+                    BEGIN DELETE FROM document_vectors WHERE id=OLD.id; END;
                 CREATE TABLE IF NOT EXISTS brain_examples (
                     id TEXT PRIMARY KEY, owner TEXT NOT NULL, kind TEXT NOT NULL, created REAL NOT NULL, record BLOB NOT NULL);
                 CREATE INDEX IF NOT EXISTS brain_examples_owner ON brain_examples(owner, kind, created);

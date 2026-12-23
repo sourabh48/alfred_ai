@@ -86,11 +86,13 @@ function initDocumentCorpus(getSelected) {
         }
         data.results.forEach(hit=>{
             const card=node('article','','surface-card'); card.append(node('h3',hit.document_name,'h6'));
+            if (hit.match) card.append(node('p',`Found by ${hit.match}`,'small text-body-secondary mb-1'));
             const quote=node('p',hit.excerpt,'text-break'); quote.style.whiteSpace='pre-wrap'; card.append(quote);
             card.append(node('p',`Extracted characters ${hit.start}–${hit.end} (end excluded). Original SHA-256: ${hit.source_fingerprint}`,'small text-break'));
             card.append(node('p',`${hit.text_origin.replaceAll('_',' ')} · source checked ${data.checked_at} · copy expires ${hit.expires_at}`,'small text-break'));
             original(card,hit); results.append(card);
         });
+        if (data.meaning===false) results.append(node('p','Some copies are still being read for search by meaning. Until then they are searched by whole words.','small'));
         results.append(node('p',data.limitation,'small'));
         if (data.results.length) {
             const remaining=Math.min(...data.results.map(hit=>Date.parse(hit.expires_at)))-Date.now();
@@ -108,7 +110,7 @@ function initDocumentCorpus(getSelected) {
             if (data.listing) renderList(data.listing);
             if (data.results) renderResults(data);
             status.textContent=data.answer || data.message || (data.results.length ? `${data.results.length} unverified excerpt(s).`+
-                (data.more_matches ? ' More matches exist; narrow the keywords.' : '') : 'No matching excerpt. This does not prove absence from the original.');
+                (data.more_matches ? ' More matches exist; ask something more exact.' : '') : 'No matching excerpt. This does not prove absence from the original.');
         } catch(error) {
             if (ticket!==generation) return;
             clearResults();
@@ -162,9 +164,9 @@ function initDocumentCorpus(getSelected) {
     ask.addEventListener('click',()=>{
         const ids=[...listing.querySelectorAll('input:checked')].map(input=>input.value);
         if (!ids.length && contextMode.value!=='keywords') { status.textContent='Select the documents to read in full, or use keywords to search all copies.'; return; }
-        if ((contextMode.value==='keywords' && !query.reportValidity()) || !question.reportValidity()) return;
+        if (!question.reportValidity()) return;
         const body={ids,question:question.value,context_mode:contextMode.value};
-        if (contextMode.value==='keywords') body.keywords=query.value;
+        if (contextMode.value==='keywords' && query.value.trim()) body.keywords=query.value;
         perform(signal=>Alfred.fetchJSON(base+'question/',{method:'POST',
             body:JSON.stringify(body),signal}));
     });
