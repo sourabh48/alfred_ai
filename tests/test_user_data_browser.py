@@ -5958,7 +5958,6 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.wait.until(lambda _: 'Ride loaded.' in self.text('tripToolsFeedback'))
         self.assertIn('longer', self.text('tripRideBody'))
         self.assertTrue(self.browser.find_elements(self.By.ID, 'tripRideChart'))
-        self.browser.execute_script("document.getElementById('tripHolidaysTool').open = true")
         self.browser.find_element(self.By.ID, 'tripHolidaysCountry').send_keys('US')
         self.memory_click('#tripHolidaysForm button[type=submit]')
         self.wait.until(lambda _: 'Independence Day' in self.text('tripHolidaysBody'))

@@ -444,7 +444,7 @@ function renderStatementUploads(items) {
             ? previewInfo
             : (item.imported_count
                 ? `${item.imported_count} row${item.imported_count === 1 ? "" : "s"} imported`
-                : "No transactions imported; metadata retained");
+                : "No transactions imported; the file is still listed");
         return `
             <div class="data-row align-items-start">
                 <div class="data-label">
@@ -1041,7 +1041,7 @@ function statementPreviewInfo(upload) {
         const previewCount = Number(payload.preview_transaction_count || 0);
         parts.push(`${previewCount} OCR preview row${previewCount === 1 ? "" : "s"} detected`);
     } else {
-        parts.push("partial OCR preview retained");
+        parts.push("only part of the scanned text was read");
     }
     if (processedPages) {
         parts.push(`${processedPages}/${totalPages || processedPages} pages processed`);

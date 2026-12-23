@@ -1,5 +1,6 @@
 """Settings > Connected accounts: one sign-in serves every ticked use, a refused right stops only its own use, and disconnecting one use
 does not cut off the others. Google is faked; no network."""
+import json
 import os
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
@@ -33,8 +34,8 @@ class ConnectedAccountsTests(TestCase):
 
         def google(method, url, **options):
             if "token" in url:
-                return PublicResponse({"access_token": "short", "refresh_token": "lasting-secret", "scope": granted}, "application/json", 200)
-            return PublicResponse({"sub": "g-1", "email": "owner@example.org", "email_verified": True}, "application/json", 200)
+                return PublicResponse(json.dumps({"access_token": "short", "refresh_token": "lasting-secret", "scope": granted}).encode(), "application/json", 200)
+            return PublicResponse(json.dumps({"sub": "g-1", "email": "owner@example.org", "email_verified": True}).encode(), "application/json", 200)
         with patch.object(social_login.public_http, "request", side_effect=google):
             response = self.client.get("/auth/google/callback/", {"code": "c", "state": query["state"][0]})
         self.assertEqual(response["Location"], "/settings/#settingsConnectedAccounts")
@@ -63,7 +64,7 @@ class ConnectedAccountsTests(TestCase):
         self.assertNotContains(self.client.get("/settings/"), "watch for replies: Tick")  # shown once
 
     def test_nothing_ticked_or_an_unknown_use_asks_for_nothing(self):
-        for provider, uses in (("google", ()), ("google", ("everything",)), ("microsoft", ("library",)), ("github", ("inbox",))):
+        for provider, uses in (("github", ("inbox",)), ("microsoft", ("library",)), ("google", ("everything",)), ("google", ())):
             with self.subTest(provider=provider, uses=uses):
                 self.assertEqual(self.start(provider, *uses)["Location"], "/settings/#settingsConnectedAccounts")
         self.assertContains(self.client.get("/settings/"), "Tick at least one thing")

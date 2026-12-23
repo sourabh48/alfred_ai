@@ -15,7 +15,7 @@
     {% if preview.state == 'confirmed' %}<p role="status">Loan review confirmed. Reopening or repeating this confirmation does not post twice.</p>{% else %}<p>No loans, balances, payments or closure state have been changed by this preview.</p>{% endif %}
     <p>Extraction confidence: {% widthratio document.parse_confidence 1 100 %}%. Check the original source. Owner confirmation is not lender authentication.</p>
     <p>New loans require explicit principal, outstanding balance, rate, EMI, tenure, start date and currency. No missing amount or date is estimated here. Zero outstanding and closure documents use the separate closure workflow.</p>
-    <p>Linking an existing loan attaches source evidence and keeps every canonical field unchanged. Conflicting document values remain unverified.</p>
+    <p>Linking an existing loan attaches source evidence and changes none of its saved values. Where the document disagrees, its value is marked as not checked.</p>
     {% if not preview.source_ok %}<p class="alert alert-warning">The original source is missing or changed. Keep this draft and upload the original again before confirming.</p>{% endif %}
     {% if preview.duplicate_documents %}<p class="alert alert-info">Identical source bytes are already retained in {{ preview.duplicate_documents|length }} other owned document(s). Sources are preserved; matching loans can be linked without duplication.</p>{% endif %}
     {% if preview.expired %}<p class="alert alert-warning">This draft expired. Retry an unedited source; keep edited drafts and re-upload the original for a new review.</p>{% endif %}
