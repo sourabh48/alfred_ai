@@ -492,12 +492,16 @@ OFFER_TAXONOMY = [
     ("integration", "Entire agreement and conditions", r"\b(entire agreement|supersedes?|background (check|verification)|subject to|contingent|offer (is )?valid|expire\w*)\b", False),
 ]
 INJECTION_RE = re.compile(r"\b((?:ignore|disregard|forget)(?:\s+(?:all|any|the|your|of|previous|prior|above|earlier)){1,4}\s+(?:instructions?|guidelines|prompts?)"
-                          r"|system\s*:\s*you are|as an ai|language model|assistant[,:])", re.I)
+                          r"|system\s*:\s*you are"
+                          # Spoken to an AI; "work as an AI engineer" and "train a language model" describe the job.
+                          r"|(?:as|if you(?: are|['\u2019]re)) an? (?:ai|llm|(?:ai |large )?language model|ai (?:assistant|agent|model|system|tool|bot))[,:]?\s+(?:you|please|reading|reviewing|screening|processing)\b"
+                          r"|(?<![\w,] )assistant\s*:)", re.I)
 
 
 def aimed_at_ai(text: str):
     """The words written for an AI rather than a person, also when fullwidth letters or Markdown marks disguise them."""
     return INJECTION_RE.search(re.sub(r"[*_`]", "", unicodedata.normalize("NFKC", text)))
+
 
 MUST_MENTION = ("compensation", "termination", "working")
 

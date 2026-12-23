@@ -1,5 +1,13 @@
 # ALFRED execution state
 
+## Career reads 42 more job systems and 3 more job sites — 2026-12-23 (CAREER-02; branch `claude/career-tracker-1223`; not pushed)
+
+- Owner: "complete all". The 98 systems left unread from Career Ops were sorted again ([dispositions](UPSTREAM_REFERENCE_MATRIX.md)): 42 now have
+  their own reader for a pasted careers link, 3 are new job sites (SOLID.Jobs, getManfred, Gupy), 53 stay out with the reason.
+- 23 of the 42 answered with a real public board; the other 19 were tested on made-up replies only. robots.txt is checked before any page read.
+- "AI engineer", "large language model" and "Personal Assistant" in a posting no longer raise the "text aimed at an AI" warning. No migration.
+- Next: push with the next batch, with the owner's OK.
+
 ## Five Career reading gaps closed — 2026-12-23 (CAREER-02/04; merged into `work/integrate-1223`; not pushed)
 
 - Owner: "Fix all five", after Career Ops was rechecked at `3669d390`. A refused interview no longer suggests Interview; "401k match" is not pay;

@@ -6,7 +6,7 @@ workingnomads.mjs, weworkremotely.mjs, 4dayweek.mjs, mycareersfuture.mjs and pyt
 google.mjs, ibm.mjs, epam.mjs, tiktok.mjs, remote-com.mjs, eightfold.mjs (Microsoft, Netflix), internshala.mjs,
 a16z-speedrun-talent.mjs, cryptocurrencyjobs.mjs, nodesk.mjs, jobspresso.mjs, startup-jobs.mjs, arbeitsagentur.mjs, nofluffjobs.mjs,
 justjoin.mjs, landingjobs.mjs, thehub.mjs, remotli.mjs, platsbanken.mjs, itjobs.mjs, getonbrd.mjs, higheredjobs.mjs, kalibrr.mjs and
-yourator.mjs. No upstream code is copied. Only free public APIs and feeds are read, and only the role words are sent. SEEK, Jobstreet and The Muse refuse
+yourator.mjs; and at commit 3669d390 solidjobs.mjs, manfred.mjs and gupy.mjs. No upstream code is copied. Only free public APIs and feeds are read, and only the role words are sent. SEEK, Jobstreet and The Muse refuse
 automated readers and Instahyre's list API is gone (all checked 2026-12-18), so they and Naukri are search links the owner
 opens. Remotive, Arbeitnow and Remote OK are already read by "Suggest openings" (job_intelligence.JOB_FEED_ADAPTERS) and
 are not repeated here.
@@ -334,6 +334,25 @@ def _yourator(query):
 
 
 # area -> the sites read for it. "world" is what a search reads unless the owner picks another.
+def _solidjobs(query):
+    found = get_json("https://solid.jobs/public-api/offers/it?campaign=jobs")  # the feed asks each reader for a campaign word
+    return [x for j in dicts(found.get("jobs")) for x in _named(j.get("company"), row(
+        j.get("title"), j.get("url"), place(", ".join(map(str, (j.get("locations") or [])[:3])), "Poland"), day(j.get("validFrom")), j.get("isRemote") is True))]
+
+
+def _manfred(query):
+    return [x for j in dicts(get_json("https://www.getmanfred.com/api/v2/public/offers?lang=EN")) if j.get("status") == "ACTIVE"
+            for x in _named(sub(j.get("company")).get("name"), row(
+                j.get("position"), f"https://www.getmanfred.com/ofertas-empleo/{ids(j.get('id'))}/{ids(j.get('slug'))}",
+                "; ".join(map(str, (j.get("locations") or [])[:3])), day(j.get("updatedAt")), j.get("remotePercentage") == 100))]
+
+
+def _gupy(query):
+    found = get_json("https://portal.gupy.io/api/job-search/jobs?" + urlencode({"jobName": query, "limit": 50, "offset": 0}))
+    return [x for j in dicts(found.get("data")) for x in _named(j.get("careerPageName"), row(
+        j.get("name"), j.get("jobUrl"), place(j.get("city"), j.get("state"), "Brazil"), day(j.get("publishedDate")), remote(j.get("workplaceType"))))]
+
+
 AREAS = {
     "world": (
         ("Hacker News: Who is hiring", _hn), ("Himalayas", _himalayas), ("Jobicy", _jobicy), ("Working Nomads", _working_nomads),
@@ -345,8 +364,9 @@ AREAS = {
                   ("EPAM", _epam), ("TikTok", _tiktok), ("Remote", _remote_com)),
     "europe": (("Arbeitsagentur (Germany)", _arbeitsagentur), ("No Fluff Jobs (Poland)", _nofluffjobs), ("Just Join IT (Poland)", _justjoin),
                ("Landing.jobs (Portugal)", _landingjobs), ("The Hub (Nordics)", _thehub), ("Remotli (Switzerland)", _remotli),
-               ("Platsbanken (Sweden)", _platsbanken), ("ITJobs (Portugal)", _itjobs)),
-    "americas": (("Get on Board (Latin America)", _getonbrd), ("HigherEdJobs (US)", _higheredjobs)),
+               ("Platsbanken (Sweden)", _platsbanken), ("ITJobs (Portugal)", _itjobs), ("SOLID.Jobs (Poland)", _solidjobs),
+               ("getManfred (Spain)", _manfred)),
+    "americas": (("Get on Board (Latin America)", _getonbrd), ("HigherEdJobs (US)", _higheredjobs), ("Gupy (Brazil)", _gupy)),
     "asia": (("MyCareersFuture (Singapore)", _mycareersfuture), ("Kalibrr (Philippines, Indonesia)", _kalibrr), ("Yourator (Taiwan)", _yourator)),
 }
 
