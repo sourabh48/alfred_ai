@@ -469,7 +469,7 @@ function loadFinancialProfile() {
         const e = Alfred.escapeHtml, money = value => value == null ? "Not known" : Alfred.formatCurrency(value, "INR");
         const label = basis => ({ actual: "actual", estimated: "estimated", projected: "projected", unknown: "not known" }[basis] || e(basis));
         const row = (title, amount, basis) => `<tr><th scope="row">${title}</th><td class="text-end">${money(amount)}</td><td>${label(basis)}</td></tr>`;
-        const table = (id, caption, rows) => `<div class="table-responsive"><table class="table table-sm" id="${id}"><caption>${caption}</caption>
+        const table = (id, caption, rows) => `<div class="table-responsive" tabindex="0"><table class="table table-sm" id="${id}"><caption>${caption}</caption>
             <thead><tr><th scope="col">Item</th><th scope="col" class="text-end">Amount</th><th scope="col">Basis</th></tr></thead><tbody>${rows}</tbody></table></div>`;
         const income = data.income.items.map(item => row(e(item.kind === "salary" ? item.title : `${item.title}: ${item.name}`), item.amount, item.basis)).join("")
             + row("<strong>Total each month</strong>", data.income.total_monthly, data.income.basis)

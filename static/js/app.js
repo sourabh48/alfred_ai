@@ -374,7 +374,10 @@ function mountCurrencyToggle() {
 }
 document.addEventListener("DOMContentLoaded", mountCurrencyToggle);
 // A wide table that scrolls sideways on a phone must take keyboard focus so arrow keys can scroll it.
-document.addEventListener("DOMContentLoaded", () => document.querySelectorAll(".table-responsive:not([tabindex]), .stack-scroll:not([tabindex])").forEach(box => { box.tabIndex = 0; }));
+function focusScrollBoxes(root) {
+    root.querySelectorAll(".table-responsive:not([tabindex]), .stack-scroll:not([tabindex])").forEach(box => { box.tabIndex = 0; });
+}
+document.addEventListener("DOMContentLoaded", () => focusScrollBoxes(document));
 
 function formatRecordedMoney(value) {
     if (!value || value.evidence_status === "unavailable") return "Financial evidence unavailable";
@@ -667,6 +670,7 @@ function setHTML(target, html) {
     }
     const template = document.createElement("template");
     template.innerHTML = html;
+    focusScrollBoxes(template.content);  // also the tables a script draws after the page has loaded
     const next = [...template.content.childNodes];
     const current = [...target.childNodes];
     // One to three rows added to a list that was already there ease in; a first fill or a reordering does not.

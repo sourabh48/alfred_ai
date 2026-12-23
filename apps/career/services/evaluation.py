@@ -10,7 +10,7 @@ web search is not done; the report says so instead of estimating.
 import re
 from datetime import date
 
-from .application_kit import (INJECTION_RE, _evidence, _facts, _payload, annual_posted_pay, ranked_achievements)
+from .application_kit import (_evidence, _facts, _payload, aimed_at_ai, annual_posted_pay, ranked_achievements)
 from . import posting_checks
 
 BANDS = ("critical", "high", "meaningful", "preferred", "low_signal")
@@ -225,7 +225,7 @@ def evaluation_report(analysis, resume, profile, *, today: date, others=()) -> d
         concerns.append("The description is very short, so the role may be vague or a placeholder.")
     if FEE_RE.search(jd):
         concerns.append(f'Asks for money: "{_quote(FEE_RE.search(jd).group(0))}". Real employers do not charge applicants.')
-    injected = INJECTION_RE.search(jd)
+    injected = aimed_at_ai(jd)
     if injected:
         concerns.append(f'Contains text aimed at automated tools ("{injected.group(0)}"). ALFRED ignored it.')
     more, notes = posting_notes(jd, posted)

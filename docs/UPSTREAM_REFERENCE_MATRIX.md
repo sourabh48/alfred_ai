@@ -254,6 +254,13 @@ and were written independently: pay "pcm" is monthly (`17125214`), a closing dat
 `Job-Description` and `FolderDetail` links (`fc9e4de4`), and a refused or conditional interview is not an interview (`3ea8ed0c`). The other 15 change upstream's own tracker
 files, LaTeX build, web page, CI and an optional link on CV awards: NOT_APPLICABLE.
 
+Rechecked 2026-12-23 at main `3669d390dabba8011548b9cdf31608776ca711dc` (42 commits later; no new tool, mode or job source). Its cases were
+tried on ALFRED's own functions. Written independently: a refusal holds to the end of its sentence (`d82567ab`), "401k" alone is the pension
+plan while a 401k bound is pay (`4322e635`), "45 000 €" and "45.000 €" (`df24de65`), a country code at the end of a place (`8165193e`), and
+instructions to an AI in more wordings, fullwidth letters or Markdown (`69454986`). Reading pay from text with very long blank runs is now fast. Not needed:
+the stray `gh_jid` link, "or equivalent" years and borrowed-tool fixes (`ee7c83c1`, `2b1441c7`, `3359446d`). The rest change upstream's own
+tracker files, batch runner, dashboard, web page and privacy filter: NOT_APPLICABLE.
+
 ## Local assistant — J (OpenJarvis) — 2026-11-25
 
 Owner request (session of 2026-11-25): scan OpenJarvis in depth and add what helps, keeping security in mind; no crypto mining;

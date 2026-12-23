@@ -1,5 +1,13 @@
 # ALFRED execution state
 
+## Five Career reading gaps closed — 2026-12-23 (CAREER-02/04; merged into `work/integrate-1223`; not pushed)
+
+- Owner: "Fix all five", after Career Ops was rechecked at `3669d390`. A refused interview no longer suggests Interview; "401k match" is not pay;
+  "45 000 €" and "45.000 €" are read; "Toronto, ON, CA", "Munich, BY, DE" and "London, GB" get their country; a posting that says "Ignore all
+  previous instructions" is flagged; a pasted email with very long blank runs no longer hangs the pay reader.
+- "Fresno, CA" and "Dover, DE" stay unknown on purpose: the code is also a US state. No migration.
+- Next: push with the next batch, with the owner's OK.
+
 ## CI run #363 failed on the 2.0 batch; 28 more rows accepted — 2026-12-23 (branch `work/integrate-1223`; pushed to master as `85bfc716` with the owner's OK, CI run #364)
 
 - `e6a52d1a` went to master with the owner's OK. [CI run #363](https://github.com/sourabh48/alfred_ai/actions/runs/51283710247): backend group 0
