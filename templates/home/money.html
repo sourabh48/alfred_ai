@@ -19,7 +19,7 @@
     <section aria-labelledby="homeChartTitle">
         <h3 class="home-sub" id="homeChartTitle">Income and money out, complete months</h3>
         {% if money.chart %}
-        <div class="chart-box home-chart" data-keep><canvas id="homeMoneyChart" aria-label="Income and money out for each complete month" role="img"></canvas></div>
+        <div class="chart-box home-chart" data-keep><canvas id="homeMoneyChart" data-charts="/static/vendor/chart.umd.min.js" aria-label="Income and money out for each complete month" role="img"></canvas></div>
         {% else %}
         <p class="cc-empty" id="homeChartEmpty"><i class="fa-solid fa-chart-line" aria-hidden="true"></i>The chart appears after two complete months of transactions.</p>
         {% endif %}

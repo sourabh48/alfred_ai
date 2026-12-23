@@ -572,7 +572,9 @@ function enableLiveRefresh(key, loadFn, options = {}) {
     const rootId = options.rootId || "";
     disableLiveRefresh(key);
 
-    const entry = { stale: false, inFlight: false, lastStarted: Date.now(), retryAt: 0, retryDelay: 0, seenFailures: liveFetchFailures };
+    // A page fetched ahead of its click may be a few minutes old, so its first check always reads again.
+    const early = performance.getEntriesByType("navigation")[0]?.deliveryType === "navigational-prefetch";
+    const entry = { stale: early, inFlight: false, lastStarted: Date.now(), retryAt: 0, retryDelay: 0, seenFailures: liveFetchFailures };
     entry.run = () => {
         const root = rootId ? document.getElementById(rootId) : document.body;
         if (rootId && !root) {

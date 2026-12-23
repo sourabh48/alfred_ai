@@ -9170,7 +9170,10 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
             question.click()
             self.assertEqual(self.browser.find_element(self.By.ID, 'homeAskInput').get_attribute('value'), words)
             self.assertNotIn('/ai/', self.browser.current_url)
-            axis = self.browser.execute_script("const c=Chart.getChart('homeMoneyChart');return c&&[c.scales.y.ticks.map(t=>t.label).join(' '), c.data.datasets.map(d=>d.label)]")
+            # Chart.js itself loads only when the chart comes near the screen.
+            if self.browser.execute_script("const c=document.getElementById('homeMoneyChart');c?.scrollIntoView({block:'center'});return Boolean(c)"):
+                self.wait.until(lambda _: self.browser.execute_script("return Boolean(window.Chart?.getChart('homeMoneyChart'))"))
+            axis = self.browser.execute_script("const c=window.Chart?.getChart('homeMoneyChart');return c&&[c.scales.y.ticks.map(t=>t.label).join(' '), c.data.datasets.map(d=>d.label)]")
             if axis:
                 self.assertIn('₹', axis[0]); self.assertEqual(axis[1], ['Income', 'Money out'])
             else:
