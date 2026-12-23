@@ -45,22 +45,17 @@ function renderBehavioralSummary(history, stress, fingerprint) {
     const linkedData = fingerprint.linked_data || {};
     const cards = [
         {
-            title: "Current Pressure",
-            value: scoreText(stress.current_stress),
-            copy: stress.trend || "Unknown trend",
-        },
-        {
-            title: "Average Pressure",
+            title: "Average stress",
             value: scoreText(stress.average_stress),
-            copy: "Blended from manual logs and linked spending windows",
+            copy: `From what you log and your spending. Trend: ${(stress.trend || "unknown").toLowerCase()}`,
         },
         {
-            title: "Signals Linked",
+            title: "Transactions used",
             value: Alfred.formatNumber(linkedData.transactions || 0, 0),
-            copy: `${Alfred.formatNumber(history.length, 0)} manual log${history.length === 1 ? "" : "s"} | ${Alfred.formatNumber(linkedData.recurring_commitments || 0, 0)} recurring`,
+            copy: `${Alfred.formatNumber(history.length, 0)} log${history.length === 1 ? "" : "s"} from you, ${Alfred.formatNumber(linkedData.recurring_commitments || 0, 0)} regular payments`,
         },
         {
-            title: "Decision Style",
+            title: "How you decide",
             value: fingerprint.decision_style || "Unknown",
             copy: fingerprint.spending_pattern || "Pattern unavailable",
         },
@@ -105,7 +100,7 @@ function renderBehavioralInsights(stress, fingerprint) {
     ])).slice(0, 8);
     const target = document.getElementById("behavioralInsightList");
     if (!insights.length) {
-        Alfred.setHTML(target, `<li class="insight-item">Behavioral guidance will appear after a few logs are captured.</li>`);
+        Alfred.setHTML(target, `<li class="insight-item">Notes appear here after you log a few days.</li>`);
         return;
     }
 
@@ -115,15 +110,11 @@ function renderBehavioralInsights(stress, fingerprint) {
 function renderFingerprintPanel(stress, fingerprint) {
     const linkedData = fingerprint.linked_data || {};
     Alfred.setHTML(document.getElementById("behavioralFingerprintPanel"), [
-        ["Fingerprint", fingerprint.fingerprint || "No data"],
-        ["Stress level", scoreText(fingerprint.stress_level ?? stress.current_stress)],
         ["Spending pattern", fingerprint.spending_pattern || "Unknown"],
-        ["Decision style", fingerprint.decision_style || "Unknown"],
-        ["Trend", stress.trend || "Unknown"],
-        ["Coach tone", fingerprint.coach_tone || "Calibrating"],
-        ["Reference month", linkedData.reference_month || "Unknown"],
+        ["How ALFRED talks to you about it", fingerprint.coach_tone || "Still learning"],
+        ["Month used", linkedData.reference_month || "Unknown"],
         ["Top categories", (linkedData.top_categories || []).join(", ") || "Not enough data"],
-        ["Peak pressure day", linkedData.peak_day || "No spike day detected"],
+        ["Highest spending day", linkedData.peak_day || "No spike day detected"],
     ].map(([label, value]) => `
         <div class="data-row">
             <div class="data-label">${label}</div>
@@ -139,7 +130,7 @@ function renderPressureMap(stress, fingerprint) {
         return;
     }
     if (!items.length) {
-        Alfred.setHTML(target, `<div class="empty-state">Pressure mapping will appear once ALFRED has linked enough transaction history.</div>`);
+        Alfred.setHTML(target, `<div class="empty-state">This appears once you have enough transactions.</div>`);
         return;
     }
 
@@ -169,22 +160,18 @@ function renderBehavioralGrounding(grounding) {
         `
         <div class="mini-card">
             <div class="data-row">
-                <div class="data-label">Verified evidence</div>
+                <div class="data-label">Outside figures still fresh</div>
                 <div class="data-value">${Alfred.formatNumber(freshness.fresh_records || 0, 0)} / ${Alfred.formatNumber(freshness.tracked_records || 0, 0)}</div>
             </div>
             <div class="data-row">
-                <div class="data-label">Linked transactions</div>
+                <div class="data-label">Transactions used</div>
                 <div class="data-value">${Alfred.formatNumber(history.transactions || 0, 0)}</div>
             </div>
             <div class="data-row">
-                <div class="data-label">Manual logs</div>
+                <div class="data-label">Your logs</div>
                 <div class="data-value">${Alfred.formatNumber(history.manual_signal_count || 0, 0)}</div>
             </div>
-            <div class="data-row">
-                <div class="data-label">Reference month</div>
-                <div class="data-value">${Alfred.escapeHtml(history.reference_month || "Unknown")}</div>
-            </div>
-            ${freshness.next_stale_after ? `<div class="muted small mt-2">Next stale after ${Alfred.escapeHtml(Alfred.formatDateTime(freshness.next_stale_after))}</div>` : ""}
+            ${freshness.next_stale_after ? `<div class="muted small mt-2">Checked again after ${Alfred.escapeHtml(Alfred.formatDateTime(freshness.next_stale_after))}</div>` : ""}
         </div>
         `,
         ...notes.map(item => `<div class="mini-card muted small">${Alfred.escapeHtml(item)}</div>`),
@@ -194,7 +181,7 @@ function renderBehavioralGrounding(grounding) {
 function renderBehavioralHistory(items) {
     const target = document.getElementById("behavioralHistory");
     if (!items.length) {
-        Alfred.setHTML(target, `<div class="empty-state">No manual behavioral signals logged yet. ALFRED is still using linked financial activity where available.</div>`);
+        Alfred.setHTML(target, `<div class="empty-state">Nothing logged yet. Until you do, ALFRED goes by your spending only.</div>`);
         return;
     }
 

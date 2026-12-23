@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Behavioral Signals{% endblock %}
+{% block title %}Mood and habits{% endblock %}
 
 {% block content %}
 <section class="alfred-hero fade-in" id="behavioralRoot">
@@ -9,22 +9,22 @@
             <p class="alfred-hero-copy">Note how stressed, tired or busy you feel. ALFRED shows how that lines up with your spending.</p>
         </div>
         <div class="surface-card" style="min-width: 260px;">
-            <p class="metric-kicker">Current Fingerprint</p>
+            <p class="metric-kicker">Your pattern now</p>
             <div class="metric-value" id="behavioralFingerprintValue">No data</div>
-            <p class="metric-caption mb-1">Current stress: <span id="behavioralStressValue">—</span></p>
-            <p class="metric-caption mb-0" id="behavioralHeroCopy">Start logging signals to build a pattern baseline.</p>
+            <p class="metric-caption mb-1">Stress now: <span id="behavioralStressValue">—</span></p>
+            <p class="metric-caption mb-0" id="behavioralHeroCopy">Log a few days to see your pattern.</p>
         </div>
     </div>
 </section>
 
-<section class="soft-grid four-up mb-4" id="behavioralSummaryCards"></section>
+<section class="soft-grid three-up mb-4" id="behavioralSummaryCards"></section>
 <div id="behavioralPageAlert" class="d-none mb-4"></div>
 
 <section class="row g-4 mb-4">
     <div class="col-xl-5">
-        <div class="surface-card h-100">
-            <h2 class="page-section-title">Log signal</h2>
-            <p class="page-section-copy mb-3">Capture a daily snapshot of stress, sleep, and work intensity.</p>
+        <div class="surface-card mb-4">
+            <h2 class="page-section-title">How is today?</h2>
+            <p class="page-section-copy mb-3">Stress from 0 (calm) to 10, and your hours of sleep and work.</p>
             <form id="behavioralForm" class="soft-grid">
                 <div class="row g-3">
                     <div class="col-md-4">
@@ -41,50 +41,40 @@
                     </div>
                 </div>
                 <div id="behavioralFormFeedback" class="d-none alert mb-0"></div>
-                <button class="btn btn-primary" type="submit">Save signal</button>
+                <button class="btn btn-primary" type="submit">Save today</button>
             </form>
-
-            <div class="mt-4">
-                <h3 class="h6 fw-bold mb-3">Behavioral insights</h3>
-                <ul class="insight-list" id="behavioralInsightList"></ul>
-            </div>
+        </div>
+        <div class="surface-card">
+            <h2 class="page-section-title">Your last days</h2>
+            <div id="behavioralHistory" class="data-stack mt-3"></div>
         </div>
     </div>
     <div class="col-xl-7">
-        <div class="surface-card h-100">
-            <h2 class="page-section-title">Weekly stress pattern</h2>
-            <p class="page-section-copy mb-3">Recent stress readings tracked by the behavioral engine.</p>
+        <div class="surface-card mb-4">
+            <h2 class="page-section-title">Stress by week</h2>
             <div class="chart-box"><canvas id="stressChart"></canvas></div>
+        </div>
+        <div class="surface-card">
+            <h2 class="page-section-title">What ALFRED noticed</h2>
+            <ul class="insight-list mt-3" id="behavioralInsightList"></ul>
         </div>
     </div>
 </section>
 
-<section class="row g-4">
-    <div class="col-xl-6">
-        <div class="surface-card h-100">
-            <h2 class="page-section-title">Fingerprint breakdown</h2>
-            <p class="page-section-copy mb-3">Derived personality, linked spending style, and current trend signals.</p>
-            <div id="behavioralFingerprintPanel" class="data-stack"></div>
-            <div class="mt-4">
-                <h3 class="h6 fw-bold mb-3">Financial pressure map</h3>
-                <div id="behavioralPressureMap" class="data-stack"></div>
-            </div>
-            <div class="mt-4">
-                <h3 class="h6 fw-bold mb-3">Grounding and freshness</h3>
-                <div id="behavioralGroundingPanel" class="data-stack"></div>
-            </div>
-        </div>
-    </div>
-    <div class="col-xl-6">
-        <div class="surface-card h-100">
-            <h2 class="page-section-title">Recent logs</h2>
-            <p class="page-section-copy mb-3">Last recorded behavioral snapshots, alongside what ALFRED is reading from your spending data.</p>
-            <div id="behavioralHistory" class="data-stack"></div>
-        </div>
-    </div>
+<section class="surface-card mb-4">
+    <h2 class="page-section-title">Where money adds pressure</h2>
+    <div id="behavioralPressureMap" class="soft-grid two-up mt-3"></div>
 </section>
+
+<details class="surface-card">
+    <summary>How this is worked out</summary>
+    <div class="row g-4 mt-1">
+        <div class="col-xl-6"><div id="behavioralFingerprintPanel" class="data-stack"></div></div>
+        <div class="col-xl-6"><div id="behavioralGroundingPanel" class="data-stack"></div></div>
+    </div>
+</details>
 {% endblock %}
 
 {% block extra_js %}
-<script src="/static/js/behavioral.js?v=2.7"></script>
+<script src="/static/js/behavioral.js?v=2.7.1"></script>
 {% endblock %}

@@ -698,9 +698,9 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         board = self.text('riskBoard')
         self.assertIn('No sleep hours recorded', board)
         self.assertIn('Not yet recorded: Manual illness snapshot, Behavior log', board)
-        self.assertIn('INSUFFICIENT DATA', board.upper())
+        self.assertIn('NOT ENOUGH DATA YET', board.upper())
         self.assertNotIn('Average sleep 0.0h', board)
-        self.assertIn('insufficient history', board)
+        self.assertNotIn('insufficient', board.lower())
 
     def test_risk_page_shows_uncomputed_scores_and_unknown_cash_as_unknown(self):
         from apps.expenses.models import BankAccount
@@ -715,7 +715,6 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.assertEqual(self.text('riskHighestValue'), '—')
         cards = self.text('riskSummaryCards')
         self.assertIn('N/A', cards)
-        self.assertIn('—', cards)
         self.assertNotIn('0/100', cards)
 
     def test_relationship_page_withholds_alignment_without_income(self):

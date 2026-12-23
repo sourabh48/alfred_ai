@@ -23,7 +23,7 @@
     <div class="col-xl-4">
         <div class="surface-card h-100">
             <h2 class="page-section-title">Tax inputs</h2>
-            <p class="page-section-copy mb-3">Edit assumptions to re-run the optimizer.</p>
+            <p class="page-section-copy mb-3">Change a figure and work it out again.</p>
             <form id="taxInputForm" class="soft-grid">
                 <div class="row g-3">
                     <div class="col-12">
@@ -74,34 +74,33 @@
         <section class="soft-grid four-up" id="taxSummaryCards"></section>
         <div class="surface-card flex-grow-1 mt-4">
             <h2 class="page-section-title">Regime comparison</h2>
-            <p class="page-section-copy mb-3">Tax outgo comparison between old and new regime under the current assumptions.</p>
+            <p class="page-section-copy mb-3">What you would pay under each, with the figures you entered.</p>
             <div class="chart-box"><canvas id="taxComparisonChart"></canvas></div>
         </div>
     </div>
 </section>
 
 <section class="row g-4">
-    <div class="col-xl-4">
+    <div class="col-xl-6">
         <div class="surface-card h-100">
             <h2 class="page-section-title">Action plan</h2>
-            <p class="page-section-copy mb-3">Estimated scenarios. Individual action benefits assume a 30% slab and eligible deductions; investment returns are unverified planning assumptions.</p>
+            <p class="page-section-copy mb-3">What each step could save under the old rules, worked out from your own figures. Check that it applies to you.</p>
             <ul class="insight-list" id="taxActionList"></ul>
         </div>
     </div>
-    <div class="col-xl-4">
+    <div class="col-xl-6">
         <div class="surface-card h-100">
             <h2 class="page-section-title">HRA and Home Loan</h2>
             <p class="page-section-copy mb-3">The HRA estimate needs your own salary details and uses your tax slab. Recorded loan payments show the selected year’s split. Use your tax documents to confirm which amounts qualify.</p>
             <div id="taxBenefitPanel" class="data-stack"></div>
         </div>
     </div>
-    <div class="col-xl-4">
-        <div class="surface-card h-100">
-            <h2 class="page-section-title">Deduction catalog</h2>
-            <p class="page-section-copy mb-3">Major deduction sections and the eligible instruments behind them.</p>
-            <div id="taxDeductionList" class="data-stack"></div>
-        </div>
-    </div>
+</section>
+
+<section class="surface-card mt-4">
+    <h2 class="page-section-title">Deductions you could use</h2>
+    <p class="page-section-copy mb-3">The main sections of the law, their yearly limits and what counts under each.</p>
+    <div id="taxDeductionList" class="soft-grid three-up"></div>
 </section>
 
 <section class="surface-card mt-4" id="capitalGainsCard" aria-labelledby="capitalGainsTitle">

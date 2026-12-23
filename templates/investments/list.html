@@ -291,14 +291,14 @@
     <h2 id="researchJournalTitle" class="page-section-title mb-1">Look up a stock</h2>
     <p class="page-section-copy">ALFRED explains it in plain words, remembers your last 20 searches and checks up to three of them again each day.</p>
     <form id="researchPacketForm" class="soft-grid" data-live-refresh-hold="true">
-        <div class="row g-3 align-items-end">
+        <div class="row g-3">
             <div class="col-md-4"><label class="form-label" for="researchPacketSymbol">Stock symbol</label>
                 <input class="form-control" id="researchPacketSymbol" name="symbol" maxlength="60" placeholder="e.g. Infosys or INFY.NS" required aria-describedby="researchPacketSymbolHelp">
                 <div class="form-text" id="researchPacketSymbolHelp">Type the company's name or its symbol. New to shares? Look one up and ALFRED explains it in plain words.</div></div>
             <div class="col-md-5"><label class="form-label" for="researchPacketHolding">Do you already own it? (optional)</label>
                 <select class="form-select" id="researchPacketHolding" name="holding" aria-describedby="researchPacketHoldingHelp"><option value="">No / not listed</option></select>
                 <div class="form-text" id="researchPacketHoldingHelp">Choose an equity holding recorded with the same exchange symbol to see its share of your portfolio.</div></div>
-            <div class="col-md-3"><button class="btn btn-primary" type="submit">Look it up</button></div>
+            <div class="col-md-3"><span class="form-label d-none d-md-block" aria-hidden="true">&nbsp;</span><button class="btn btn-primary" type="submit">Look it up</button></div>
         </div>
         <details class="small" id="researchGlossary">
             <summary>What do these terms mean?</summary>
@@ -316,7 +316,7 @@
         <div id="researchPacket" aria-live="polite"></div>
     </form>
     <h3 class="h6 mt-4 mb-0">Recent searches</h3>
-    <div id="researchSearches" class="data-stack mt-2" aria-live="polite"></div><button id="researchSearchClear" class="btn btn-sm btn-outline-secondary mt-2" type="button" disabled>Clear search history</button><p class="small mt-2">Clearing stops future reviews for these searches. Existing review notices can be dismissed on Home.</p>
+    <div id="researchSearches" class="data-stack mt-2" aria-live="polite"></div><div id="researchSearchTools" hidden><button id="researchSearchClear" class="btn btn-sm btn-outline-secondary mt-2" type="button" disabled>Clear search history</button><p class="small mt-2">Clearing stops future reviews for these searches. Existing review notices can be dismissed on Home.</p></div>
 </section>
 
 <section data-page-tab="Research" class="surface-card mb-4" id="researchDeskSection" aria-labelledby="researchDeskTitle">
@@ -434,7 +434,7 @@
 {% endblock %}
 
 {% block extra_js %}
-<script src="/static/js/investments.js?v=2.21.1"></script>
-<script src="/static/js/research_history.js?v=1"></script>
+<script src="/static/js/investments.js?v=2.21.1.1"></script>
+<script src="/static/js/research_history.js?v=2"></script>
 <script src="/static/js/research_desk.js?v=7"></script>
 {% endblock %}

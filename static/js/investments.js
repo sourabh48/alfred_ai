@@ -673,7 +673,7 @@ function fillPacketHoldings(items) {
     const select = document.getElementById("researchPacketHolding");
     if (!select) return;
     const chosen = select.value;
-    select.replaceChildren(new Option("None", ""), ...items.map(item => new Option(item.asset_name, String(item.id))));
+    select.replaceChildren(new Option("No / not listed", ""), ...items.map(item => new Option(item.asset_name, String(item.id))));
     select.value = items.some(item => String(item.id) === chosen) ? chosen : "";
 }
 
@@ -896,7 +896,7 @@ function loadResearchHistory() {
     const target = document.getElementById("researchHistory");
     return Alfred.fetchJSON("/api/investments/research/history/").then(data => {
         target.innerHTML = data.instruments.length ? data.instruments.map(researchHistoryCard).join("")
-            : `<p class="small muted mb-0">No views saved yet.</p>`;
+            : "";
     }).catch(() => { target.innerHTML = `<p class="small mb-0">Your view history could not load. Reload the page to retry; nothing was changed.</p>`; });
 }
 
@@ -905,7 +905,7 @@ function loadResearchDecisions() {
     return Alfred.fetchJSON("/api/investments/research/").then(data => {
         const items = Array.isArray(data) ? data : (data.results || []);
         const target = document.getElementById("researchDecisionList");
-        if (!items.length) { target.innerHTML = `<div class="empty-state">No views saved yet. Look up a stock or write down your first view above.</div>`; return; }
+        if (!items.length) { target.innerHTML = `<div class="empty-state">No views saved yet. Look up a stock, or write down your own view.</div>`; return; }
         const today = researchToday();
         target.innerHTML = items.map(item => researchDecisionCard(item, today)).join("");
         target.querySelectorAll("[data-research-settle]").forEach(button => button.addEventListener("click", () => settleResearchDecision(button.dataset.researchSettle)));
