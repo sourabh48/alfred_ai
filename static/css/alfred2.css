@@ -106,10 +106,6 @@ img, svg { -webkit-user-drag: none; }
     background: linear-gradient(90deg, var(--accent-soft), color-mix(in srgb, var(--accent-soft) 55%, transparent));
     box-shadow: inset 3px 0 0 var(--accent-ink);
 }
-.workspace-extra-nav > summary { display: flex; align-items: center; gap: .75rem; min-height: 40px; padding: .45rem .7rem; margin: 0 .5rem;
-    border-radius: 12px; color: var(--alfred-muted); font-size: .875rem; list-style: none; }
-.workspace-extra-nav > summary::-webkit-details-marker { display: none; }
-.workspace-extra-nav > summary:hover { background: var(--alfred-surface-2); color: var(--alfred-ink); }
 @media (min-width: 768px) {
     .alfred-workspace-row { flex-wrap: nowrap; }
     .alfred-workspace-row > .alfred-sidebar { flex: 0 0 var(--rail-w); width: var(--rail-w); max-width: var(--rail-w); padding: .5rem .35rem;
@@ -117,25 +113,24 @@ img, svg { -webkit-user-drag: none; }
     html.rail-open .alfred-workspace-row > .alfred-sidebar { flex-basis: var(--rail-open-w); width: var(--rail-open-w); max-width: var(--rail-open-w); }
     .alfred-workspace-row > .alfred-main { flex: 1 1 0; width: auto; max-width: none; margin-left: 0 !important; }
     html:not(.rail-open) .alfred-sidebar .alfred-nav-section { padding-inline: .15rem !important; }
-    html:not(.rail-open) .alfred-sidebar .nav-link, html:not(.rail-open) .workspace-extra-nav > summary {
+    html:not(.rail-open) .alfred-sidebar .nav-link {
         justify-content: center; padding: .55rem 0; margin-inline: 0; }
     /* style.css nudges a focused link sideways; a transform would also trap its fixed label inside the link. */
     .alfred-sidebar .alfred-nav-list .nav-link:is(:hover, :focus) { transform: none; }
     html:not(.rail-open) .alfred-nav-label { height: 1px; margin: .55rem .9rem; padding: 0 !important; background: var(--alfred-stroke); overflow: hidden; }
     html:not(.rail-open) .alfred-nav-label .nav-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
     /* In the rail a label becomes a tooltip beside its icon: still the link's text for screen readers and tests. */
-    html:not(.rail-open) .alfred-sidebar .nav-link .nav-text, html:not(.rail-open) .workspace-extra-nav > summary .nav-text {
+    html:not(.rail-open) .alfred-sidebar .nav-link .nav-text {
         position: fixed; left: calc(var(--rail-w) + 6px); top: var(--tip-y, -100px); transform: translate(-4px, -50%); z-index: 1200;
         padding: .32rem .65rem; border-radius: 8px; white-space: nowrap; font-size: .8rem; font-weight: 600; pointer-events: none;
         color: #fff; background: #1b1d38; box-shadow: var(--alfred-shadow); opacity: 0;
         transition: opacity var(--t-micro) var(--ease), transform var(--t-micro) var(--ease); }
-    html:not(.rail-open) .alfred-sidebar .nav-link:hover .nav-text, html:not(.rail-open) .alfred-sidebar .nav-link:focus-visible .nav-text,
-    html:not(.rail-open) .workspace-extra-nav > summary:hover .nav-text, html:not(.rail-open) .workspace-extra-nav > summary:focus-visible .nav-text {
+    html:not(.rail-open) .alfred-sidebar .nav-link:hover .nav-text, html:not(.rail-open) .alfred-sidebar .nav-link:focus-visible .nav-text {
         opacity: 1; transform: translate(0, -50%); }
     /* Chromium (Edge app window) pins the label to its icon itself; workspace.js's --tip-y is the fallback elsewhere. */
     @supports (anchor-name: --a) {
-        html:not(.rail-open) .alfred-sidebar .nav-link:is(:hover, :focus-visible), html:not(.rail-open) .workspace-extra-nav > summary:is(:hover, :focus-visible) { anchor-name: --alfred-rail-tip; }
-        html:not(.rail-open) .alfred-sidebar .nav-link .nav-text, html:not(.rail-open) .workspace-extra-nav > summary .nav-text { position-anchor: --alfred-rail-tip; top: anchor(center, var(--tip-y, -100px)); }
+        html:not(.rail-open) .alfred-sidebar .nav-link:is(:hover, :focus-visible) { anchor-name: --alfred-rail-tip; }
+        html:not(.rail-open) .alfred-sidebar .nav-link .nav-text { position-anchor: --alfred-rail-tip; top: anchor(center, var(--tip-y, -100px)); }
     }
     html.rail-open .alfred-sidebar .nav-text { animation: cc-fade var(--t-page) var(--ease) both; }
 }

@@ -9,7 +9,7 @@ from statistics import mean, pstdev
 from django.db.models import Count, Max, Q
 from django.utils import timezone
 
-from alfred_ai.services.currency import counts_in_rupees, currency_fingerprint, rupee_amount
+from alfred_ai.services.currency import counts_in_rupees, currency_fingerprint, money_text, rupee_amount
 from alfred_ai.services.materialized_cache import materialize_payload
 from apps.loans.diagnostics import public_allocation, reconciliation_message
 from apps.expenses.models import BankAccount, Expense
@@ -199,9 +199,7 @@ def _build_financial_intelligence_uncached(user) -> dict:
     if burnout_spike:
         ai_insights.append("Stress signals have accelerated. Slow down new obligations and protect liquidity.")
 
-    top_categories = [item["label"] for item in category_distribution[:3]]
     top_recurring = recurring_commitments[0]["merchant"] if recurring_commitments else "No recurring pattern yet"
-    peak_day = spike_days[0]["date"] if spike_days else None
 
     intelligence.update(
         {
@@ -269,19 +267,15 @@ def _build_financial_intelligence_uncached(user) -> dict:
                 "strategy": strategy,
                 "ai_insights": ai_insights,
                 "pattern_flags": _build_pattern_flags(
-                    savings_rate=savings_rate,
+                    savings_rate=savings_rate if income_total else None,  # no income on record is not the same as saving nothing
                     loan_ratio=loan_ratio,
                     discretionary_ratio=discretionary_ratio,
-                    top_categories=top_categories,
-                    recurring_commitments=recurring_commitments,
                     spike_days=spike_days,
                 ),
                 "stress_drivers": _build_stress_drivers(loan_ratio, debt_service_ratio, discretionary_ratio, spike_days),
                 "minute_details": _build_minute_details(
                     debit_expenses=debit_expenses,
                     income_entries=income_entries,
-                    recurring_commitments=recurring_commitments,
-                    peak_day=peak_day,
                 ),
             },
             "loan_portfolio": _build_loan_portfolio(loans, debt_entries, current_bucket, payment_rows=payment_rows,
@@ -1523,31 +1517,31 @@ def _build_monthly_stress_score(expense: float, loan: float, other: float, incom
     return round(min(10.0, (loan_ratio * 5.0) + (liquidity_pressure * 5.0)), 2)
 
 
+# One sentence per finding, shared by the alerts and the habits list, so a page showing both says it once.
+LOANS_HEAVY = "Loan payments are more than a fifth of what goes out, so less is left to save or invest."
+EXTRAS_HEAVY = "Extras such as shopping and eating out are more than a third of what goes out. This is the easiest place to cut."
+HIGH_DAYS = "A few days cost much more than the rest."
+
+
 def _build_pattern_flags(
     *,
-    savings_rate: float,
+    savings_rate: float | None,
     loan_ratio: float,
     discretionary_ratio: float,
-    top_categories: list[str],
-    recurring_commitments: list[dict],
     spike_days: list[dict],
 ) -> list[str]:
     flags = []
 
-    if savings_rate < 0.1:
-        flags.append("Savings conversion is below 10% of inflows. ALFRED should prioritize cash-buffer protection.")
+    if savings_rate is not None and savings_rate < 0.1:
+        flags.append("You save less than 10% of what comes in.")
     if loan_ratio > 0.2:
-        flags.append("Loan repayments are consuming a meaningful share of your outflows. Prepayment or refinance options matter.")
+        flags.append(LOANS_HEAVY)
     if discretionary_ratio > 0.35:
-        flags.append("Lifestyle-led categories are driving more than a third of your outflows. This is the easiest optimization zone.")
-    if top_categories:
-        flags.append(f"Your spending is concentrated in {', '.join(top_categories[:3])}. That concentration defines your behavior fingerprint.")
-    if recurring_commitments:
-        flags.append(f"{len(recurring_commitments)} recurring commitments were detected from transaction history.")
+        flags.append(EXTRAS_HEAVY)
     if spike_days:
-        flags.append(f"ALFRED detected {len(spike_days)} spike days that should be reviewed before they become habits.")
+        flags.append(HIGH_DAYS)
 
-    return flags[:6]
+    return flags
 
 
 def _build_home_ownership_positions(*, loans: list[Loan], payment_rows: list[dict]) -> tuple[list[dict], dict]:
@@ -1686,13 +1680,13 @@ def _humanize_behavior_signature(signature: dict) -> dict:
 def _build_stress_drivers(loan_ratio: float, debt_service_ratio: float, discretionary_ratio: float, spike_days: list[dict]) -> list[str]:
     drivers = []
     if debt_service_ratio > 0.25:
-        drivers.append("Debt servicing is taking a large share of monthly cash-in.")
+        drivers.append("Loan and card payments take a large share of what comes in each month.")
     if loan_ratio > 0.2:
-        drivers.append("Loan-heavy outflows are reducing flexibility for savings and investments.")
+        drivers.append(LOANS_HEAVY)
     if discretionary_ratio > 0.35:
-        drivers.append("Variable lifestyle spending is amplifying cash-flow pressure.")
+        drivers.append(EXTRAS_HEAVY)
     if spike_days:
-        drivers.append("High-intensity spend days indicate episodic bursts rather than controlled pacing.")
+        drivers.append(HIGH_DAYS)
     return drivers[:4]
 
 
@@ -1700,8 +1694,6 @@ def _build_minute_details(
     *,
     debit_expenses: list[Expense],
     income_entries: list[Expense],
-    recurring_commitments: list[dict],
-    peak_day: str | None,
 ) -> list[str]:
     details = []
 
@@ -1709,21 +1701,14 @@ def _build_minute_details(
         avg_ticket = sum(item.amount for item in debit_expenses) / len(debit_expenses)
         by_weekday = Counter(item.transaction_date.strftime("%A") for item in debit_expenses)
         most_active_day, most_active_count = by_weekday.most_common(1)[0]
-        details.append(f"Average debit ticket size is INR {avg_ticket:,.0f}.")
-        details.append(f"{most_active_day} is your busiest spending day with {most_active_count} transactions.")
+        details.append(f"Your average spend is {money_text(avg_ticket)}.")
+        details.append(f"{most_active_day} is your busiest spending day, with {most_active_count} payments.")
 
     if income_entries:
         avg_credit = sum(item.amount for item in income_entries) / len(income_entries)
-        details.append(f"Average credit inflow ticket size is INR {avg_credit:,.0f}.")
+        details.append(f"Money that comes in averages {money_text(avg_credit)} at a time.")
 
-    if recurring_commitments:
-        first = recurring_commitments[0]
-        details.append(f"Largest recurring commitment currently looks like {first['merchant']} at roughly INR {first['average_amount']:,.0f}.")
-
-    if peak_day:
-        details.append(f"Peak spending intensity occurred on {peak_day}.")
-
-    return details[:5]
+    return details
 
 
 def _behavior_personality(savings_rate: float, loan_ratio: float, discretionary_ratio: float, stability_score: float) -> str:

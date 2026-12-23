@@ -15,7 +15,7 @@
             <ul class="nav flex-column alfred-nav-list">
                 <li class="nav-item"><a class="nav-link {% if p == '/' %}active{% endif %}" href="/"><i class="fa-solid fa-house nav-icon" aria-hidden="true"></i><span class="nav-text">Command Centre</span></a></li>
                 <li class="nav-item"><a class="nav-link {% if p == '/ai/insights/' %}active{% endif %}" href="/ai/insights/"><i class="fa-solid fa-wand-magic-sparkles nav-icon" aria-hidden="true"></i><span class="nav-text">Ask ALFRED</span></a></li>
-                <li class="nav-item"><a class="nav-link {% if p == '/research/' %}active{% endif %}" href="/research/"><i class="fa-solid fa-magnifying-glass nav-icon" aria-hidden="true"></i><span class="nav-text">Research</span></a></li>
+                <li class="nav-item"><a class="nav-link {% if p == '/research/' %}active{% endif %}" href="/research/"><i class="fa-solid fa-microscope nav-icon" aria-hidden="true"></i><span class="nav-text">Research</span></a></li>
                 <li class="nav-item"><a class="nav-link {% if p == '/data-sources/' %}active{% endif %}" href="/data-sources/"><i class="fa-solid fa-cloud-arrow-up nav-icon" aria-hidden="true"></i><span class="nav-text">Add your data</span></a></li>
             </ul>
         </div>
@@ -29,6 +29,9 @@
                 <li class="nav-item"><a class="nav-link {% if p == '/budgets/' %}active{% endif %}" href="/budgets/"><i class="fa-solid fa-bullseye nav-icon" aria-hidden="true"></i><span class="nav-text">Budgets and goals</span></a></li>
                 <li class="nav-item"><a class="nav-link {% if p == '/loans/' %}active{% endif %}" href="/loans/"><i class="fa-solid fa-hand-holding-dollar nav-icon" aria-hidden="true"></i><span class="nav-text">Loans</span></a></li>
                 <li class="nav-item"><a class="nav-link {% if p == '/investments/' %}active{% endif %}" href="/investments/"><i class="fa-solid fa-arrow-trend-up nav-icon" aria-hidden="true"></i><span class="nav-text">Investments</span></a></li>
+                <li class="nav-item"><a class="nav-link {% if p == '/tax-optimizer/' %}active{% endif %}" href="/tax-optimizer/"><i class="fa-solid fa-file-invoice nav-icon" aria-hidden="true"></i><span class="nav-text">Taxes</span></a></li>
+                <li class="nav-item"><a class="nav-link {% if p == '/recommendations/' %}active{% endif %}" href="/recommendations/"><i class="fa-solid fa-lightbulb nav-icon" aria-hidden="true"></i><span class="nav-text">Recommendations</span></a></li>
+                <li class="nav-item"><a class="nav-link {% if p == '/risk/' %}active{% endif %}" href="/risk/"><i class="fa-solid fa-shield-halved nav-icon" aria-hidden="true"></i><span class="nav-text">Risk radar</span></a></li>
             </ul>
         </div>
 
@@ -39,6 +42,8 @@
                 <li class="nav-item"><a class="nav-link {% if p == '/bike-service/' %}active{% endif %}" href="/bike-service/"><i class="fa-solid fa-motorcycle nav-icon" aria-hidden="true"></i><span class="nav-text">Vehicles</span></a></li>
                 <li class="nav-item"><a class="nav-link {% if p == '/career/' %}active{% endif %}" href="/career/"><i class="fa-solid fa-briefcase nav-icon" aria-hidden="true"></i><span class="nav-text">Career</span></a></li>
                 <li class="nav-item"><a class="nav-link {% if p == '/family/' %}active{% endif %}" href="/family/"><i class="fa-solid fa-people-roof nav-icon" aria-hidden="true"></i><span class="nav-text">Family</span></a></li>
+                <li class="nav-item"><a class="nav-link {% if p == '/relationship/' %}active{% endif %}" href="/relationship/"><i class="fa-solid fa-heart nav-icon" aria-hidden="true"></i><span class="nav-text">Relationship</span></a></li>
+                <li class="nav-item"><a class="nav-link {% if p == '/behavioral/' %}active{% endif %}" href="/behavioral/"><i class="fa-solid fa-face-smile nav-icon" aria-hidden="true"></i><span class="nav-text">Mood and habits</span></a></li>
             </ul>
         </div>
 
@@ -48,22 +53,9 @@
                 <li class="nav-item"><a class="nav-link {% if p == '/documents/' %}active{% endif %}" href="/documents/"><i class="fa-solid fa-folder-open nav-icon" aria-hidden="true"></i><span class="nav-text">Documents</span></a></li>
                 <li class="nav-item"><a class="nav-link {% if p == '/automations/' %}active{% endif %}" href="/automations/"><i class="fa-solid fa-bolt nav-icon" aria-hidden="true"></i><span class="nav-text">Automations</span></a></li>
                 <li class="nav-item"><a class="nav-link {% if p == '/settings/' %}active{% endif %}" href="/settings/"><i class="fa-solid fa-gear nav-icon" aria-hidden="true"></i><span class="nav-text">Settings</span></a></li>
-            </ul>
-        </div>
-
-        <details class="workspace-extra-nav" {% if p == '/recommendations/' or p == '/tax-optimizer/' or p == '/behavioral/' or p == '/relationship/' or p == '/risk/' or p == '/settings/diagnostics/' %}open{% endif %}>
-        <summary title="Taxes, recommendations, mood and habits, relationship, risk radar and app health"><i class="fa-solid fa-ellipsis nav-icon" aria-hidden="true"></i><span class="nav-text">Taxes, risk and more</span></summary>
-        <div class="alfred-nav-section px-2">
-            <ul class="nav flex-column alfred-nav-list">
-                <li class="nav-item"><a class="nav-link {% if p == '/tax-optimizer/' %}active{% endif %}" href="/tax-optimizer/"><i class="fa-solid fa-file-invoice nav-icon" aria-hidden="true"></i><span class="nav-text">Taxes</span></a></li>
-                <li class="nav-item"><a class="nav-link {% if p == '/recommendations/' %}active{% endif %}" href="/recommendations/"><i class="fa-solid fa-lightbulb nav-icon" aria-hidden="true"></i><span class="nav-text">Recommendations</span></a></li>
-                <li class="nav-item"><a class="nav-link {% if p == '/behavioral/' %}active{% endif %}" href="/behavioral/"><i class="fa-solid fa-face-smile nav-icon" aria-hidden="true"></i><span class="nav-text">Mood and habits</span></a></li>
-                <li class="nav-item"><a class="nav-link {% if p == '/relationship/' %}active{% endif %}" href="/relationship/"><i class="fa-solid fa-heart nav-icon" aria-hidden="true"></i><span class="nav-text">Relationship</span></a></li>
-                <li class="nav-item"><a class="nav-link {% if p == '/risk/' %}active{% endif %}" href="/risk/"><i class="fa-solid fa-shield-halved nav-icon" aria-hidden="true"></i><span class="nav-text">Risk radar</span></a></li>
                 <li class="nav-item"><a class="nav-link {% if p == '/settings/diagnostics/' %}active{% endif %}" href="/settings/diagnostics/"><i class="fa-solid fa-heart-pulse nav-icon" aria-hidden="true"></i><span class="nav-text">App health</span></a></li>
             </ul>
         </div>
-        </details>
 
         {% if request.user.is_superuser %}
         <div class="alfred-nav-section px-2">

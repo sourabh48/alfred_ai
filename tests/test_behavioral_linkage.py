@@ -451,7 +451,7 @@ class BehavioralIncomeGateTests(TestCase):
         self.row(4000, category="loan", classification="loan")
         fingerprint = self.get("/api/behavioral/fingerprint/")
         texts = fingerprint["insights"] + fingerprint["pattern_flags"] + self.get("/api/behavioral/stress/")["recommendations"]
-        self.assertFalse([text for text in texts if text.startswith(("Savings conversion", "Stress levels rising",
+        self.assertFalse([text for text in texts if text.startswith(("You save less than 10%", "Stress levels rising",
                                                                      "Stress signals have accelerated"))])
         self.assertIsNone(fingerprint["coach_tone"])
         self.assertEqual(fingerprint["decision_style"], "Balanced")  # Old code: "Analytical" from 0% debt service.

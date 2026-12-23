@@ -21,5 +21,5 @@ document.addEventListener("DOMContentLoaded", () => {
     });
     $("homeDisconnect").addEventListener("click", () =>
         Alfred.fetchJSON(URL, {method: "POST", body: JSON.stringify({action: "disconnect"})}).then(render).catch(error => say(error.message)));
-    panel.addEventListener("toggle", () => { if (panel.open) load(); }, {once: true});
+    Alfred.whenNear(panel, load);
 });

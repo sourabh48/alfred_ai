@@ -82,48 +82,29 @@
     </div>
 </section>
 
-<details class="surface-card mb-4 home-more">
-<summary class="page-section-title">Spending habits and alerts</summary>
-<section class="row g-4 mt-1">
+<section class="surface-card mb-4" aria-labelledby="spendingHabits">
+<h2 class="page-section-title" id="spendingHabits">Spending habits and alerts</h2>
+<div class="habit-cards mt-3" id="dashboardBehaviorCards"></div>
+<p class="small text-muted mt-3 mb-0" id="dashboardHabitsMissing" hidden></p>
+<div class="row g-4 mt-1 habit-lists">
     <div class="col-xl-4">
-        <div class="h-100">
-            <h2 class="page-section-title" id="spendingHabits">Spending pattern</h2>
-            <p class="page-section-copy mb-3">How you tend to spend, from your recorded history.</p>
-            <div class="soft-grid" id="dashboardBehaviorCards"></div>
-            <div class="mt-4">
-                <h3 class="h6 fw-bold mb-3">Things to notice</h3>
-                <ul class="insight-list" id="dashboardPatternFlags"></ul>
-            </div>
-        </div>
+        <h3 class="h6 fw-bold mb-3">Alerts</h3>
+        <ul class="insight-list" id="dashboardStressDrivers"></ul>
+        <h3 class="h6 fw-bold mt-4 mb-3">Suggestions</h3>
+        <ul class="insight-list" id="dashboardSuggestions"></ul>
     </div>
     <div class="col-xl-4">
-        <div class="h-100">
-            <h2 class="page-section-title">Regular payments</h2>
-            <p class="page-section-copy mb-3">Payments that repeat every month.</p>
-            <div id="dashboardRecurring"></div>
-            <div class="mt-4">
-                <h3 class="h6 fw-bold mb-3">Small details</h3>
-                <ul class="insight-list" id="dashboardSmallDetails"></ul>
-            </div>
-        </div>
+        <h3 class="h6 fw-bold mb-3">Payments that repeat every month</h3>
+        <div id="dashboardRecurring"></div>
     </div>
     <div class="col-xl-4">
-        <div class="h-100">
-            <h2 class="page-section-title">Alerts</h2>
-            <p class="page-section-copy mb-3">What is putting pressure on your money.</p>
-            <ul class="insight-list mb-4" id="dashboardStressDrivers"></ul>
-            <div>
-                <h3 class="h6 fw-bold mb-3">Unusually high spending days</h3>
-                <div id="dashboardSpikeDays"></div>
-            </div>
-            <div class="mt-4">
-                <h3 class="h6 fw-bold mb-3">Suggestions</h3>
-                <ul class="insight-list" id="dashboardSuggestions"></ul>
-            </div>
-        </div>
+        <h3 class="h6 fw-bold mb-3">Days that cost the most</h3>
+        <div id="dashboardSpikeDays"></div>
+        <h3 class="h6 fw-bold mt-4 mb-3">Small details</h3>
+        <ul class="insight-list" id="dashboardSmallDetails"></ul>
     </div>
+</div>
 </section>
-</details>
 
 {% endblock %}
 

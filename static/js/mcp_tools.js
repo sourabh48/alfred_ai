@@ -79,10 +79,5 @@ document.addEventListener("DOMContentLoaded", () => {
         } catch (error) { say(error.message); } finally { button.disabled = false; }
     });
 
-    panel.addEventListener("toggle", () => {
-        if (panel.open && !panel.dataset.loaded) {
-            panel.dataset.loaded = "1";
-            Alfred.fetchJSON(URL).then(render).catch(error => say(error.message));
-        }
-    });
+    Alfred.whenNear(panel, () => Alfred.fetchJSON(URL).then(render).catch(error => say(error.message)));
 });
