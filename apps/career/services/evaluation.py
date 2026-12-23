@@ -189,7 +189,8 @@ def evaluation_report(analysis, resume, profile, *, today: date, others=()) -> d
     brief = (triage or {}).get("brief") or {}
     pay_lines = []
     if posted:
-        pay_lines.append(f"Posted: {posted['currency'] or '?'} {posted['min']:,.0f}-{posted['max']:,.0f} a year.")
+        pay_lines.append(f"Posted: {posted['currency'] or '?'} {posted['min']:,.0f}-{posted['max']:,.0f}"
+                         + (" a year." if posted["period_stated"] else "; the posting does not say whether that is monthly or yearly."))
     else:
         pay_lines.append("The posting states no pay. ALFRED did not estimate one.")
     if brief.get("pay_floor"):

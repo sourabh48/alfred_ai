@@ -57,6 +57,12 @@ class TriageTests(SimpleTestCase):
         result = kit.triage(analysis(), brief(pay_currency="USD", pay_floor="30000"), today=TODAY)
         self.assertIsNone(next(dim for dim in result["dimensions"] if dim["key"] == "pay")["score"])
 
+    def test_pay_without_a_period_is_not_read_as_yearly(self):
+        """Audit 2026-12-22 (R7): 90,000 with no period scored as 90,000 a year against a yearly floor."""
+        payload = {"job_snapshot": {"title": "Senior Backend Engineer", "salary_min": 90000, "salary_max": 120000, "salary_currency": "INR", "salary_period": ""}}
+        pay = next(dim for dim in kit.triage(analysis(payload=payload), brief(), today=TODAY)["dimensions"] if dim["key"] == "pay")
+        self.assertIsNone(pay["score"])
+
     def test_red_flags_hard_dq_and_priority(self):
         flagged = kit.triage(analysis(), brief(red_flags=["rockstar", "fast-paced"]), today=TODAY)
         self.assertEqual(flagged["score"], 3.9)
