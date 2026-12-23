@@ -20,11 +20,17 @@ STAGES = {"queued": "Queued", "destinations": "Researching Destinations", "weath
           "recommendations": "Building Recommendations", "ready": "Ready", "failed": "Failed", "superseded": "Request updated"}
 
 
-def queue_research(session, deep=False, recheck=False, force=False, categories=None, batch_offset=None):
+SCOPE = ("force_refresh", "refresh_categories", "destination_batch_offset", "automatic")
+
+
+def queue_research(session, deep=False, recheck=False, force=False, categories=None, batch_offset=None, automatic=""):
     request = deepcopy(session.state)
     # Refresh scope belongs to this job, never to the user's persistent preferences.
-    for key in ("force_refresh", "refresh_categories", "destination_batch_offset"):
+    for key in SCOPE:
         request.pop(key, None)
+    if automatic:  # opening a trip loads Google's details again (google_keep): no chat message, and the trip keeps its status
+        usual = session.status if session.status != "researching" else "ready" if session.itinerary else "researched"
+        request["automatic"] = fact({"scope": automatic, "status": usual}, "opened_trip", False)
     if batch_offset is not None:
         request["destination_batch_offset"] = fact(batch_offset, "requested_batch")
     if categories:
@@ -32,7 +38,7 @@ def queue_research(session, deep=False, recheck=False, force=False, categories=N
     if force:
         request["force_refresh"] = fact(True, "explicit_refresh")
     active = session.research_runs.exclude(status__in=TERMINAL).filter(revision=session.revision).first()
-    if active and any(active.request.get(key) != request.get(key) for key in ("force_refresh", "refresh_categories", "destination_batch_offset")):
+    if active and any(active.request.get(key) != request.get(key) for key in SCOPE):
         session.revision += 1
         session.save(update_fields=["revision"])
         active = None
@@ -55,16 +61,33 @@ def queue_research(session, deep=False, recheck=False, force=False, categories=N
     return run
 
 
-def dispatch(run_id):
-    from apps.mobility.tasks import research_travel
+def reload_google(session):
+    """Opening a trip loads the Google details that were not kept, at most once a day while Google answers."""
+    from .travel.google_keep import reload_needed
+    scope = reload_needed(session)
+    if scope:
+        queue_research(session, recheck=bool(session.itinerary), automatic=scope)
+
+
+def send_task(name, *args) -> bool:
+    """Hand a Travel job to the background worker; False when the worker cannot be reached."""
+    from apps.mobility import tasks
+    task = getattr(tasks, name)
     try:
-        if hasattr(research_travel, "queued"):
-            research_travel.delay(run_id)
+        if hasattr(task, "queued"):
+            task.delay(*args)
         else:
             # Bounded broker handoff; internet work is never run in this request.
-            with research_travel.app.connection_for_write(connect_timeout=1) as connection:
-                research_travel.apply_async(args=[run_id], connection=connection, retry=False)
-    except Exception:
+            with task.app.connection_for_write(connect_timeout=1) as connection:
+                task.apply_async(args=list(args), connection=connection, retry=False, ignore_result=True)  # nobody reads it, and waiting for its store can take minutes
+        return True
+    except Exception as exc:
+        logger.info("Travel job %s not handed over: %s", name, type(exc).__name__)
+        return False
+
+
+def dispatch(run_id):
+    if not send_task("research_travel", run_id):
         TravelResearchSession.objects.filter(pk=run_id, status="queued").update(
             summary="Saved and queued. Waiting for the background worker; retry is automatic.")
 
@@ -134,6 +157,12 @@ def _run_research(run_id):
     try:
         from .travel.research import enrich_candidate, research_candidates
         from .travel.discovery import remember
+        from .travel import google_keep
+        from .travel_itinerary import reload_legs, show_hours, show_legs
+        automatic = value(run.request, "automatic") or {}
+        itinerary = run.session.itinerary
+        located = google_keep.find_positions(run.request, run.session.candidates)
+        stops = value(run.request, "_itinerary_stops") or []
         requested = value(run.request, "requested_destination") or value(run.request, "selected_destination")
         if value(run.request, "_itinerary_stops"):
             requested = None
@@ -141,7 +170,16 @@ def _run_research(run_id):
         selected = value(run.request, "selected_location", {})
         if selected.get("lat") is not None and selected.get("lon") is not None:
             saved = [d for d in saved if all(d.get(key) == selected[key] for key in ("lat", "lon"))]
-        if run.recheck and saved:
+        if automatic and (automatic["scope"] == "names" or len(stops) > 1):
+            options = []  # no destination to compare: only sight names, and the legs of a multi-stop trip
+            pool = value(run.request, "_destination_pool", [])
+            offset = value(run.request, "_destination_offset", 0)
+        elif automatic and itinerary:
+            name, pool = itinerary.get("destination"), value(run.request, "_destination_pool", [])
+            offset = value(run.request, "_destination_offset", 0)
+            options = [d for d in [*run.session.candidates, *stops, *pool] if d["name"] == name][:1] or research_candidates(
+                run.session.user, {**run.request, "requested_destination": fact(name)}, candidates_for(run.session.user, run.request, limit=50))[:1]
+        elif run.recheck and saved:
             options = saved
             pool = value(run.request, "_destination_pool", [])
             offset = value(run.request, "_destination_offset", 0)
@@ -181,11 +219,13 @@ def _run_research(run_id):
                 verified += 1
             old_rain = previous.get(d["name"], {}).get("weather", {}).get("precipitation_total")
             rain = d["weather"].get("precipitation_total")
+            # These sentences stay in the chat, so they carry none of Google's figures.
             if run.recheck and rain is not None and old_rain is not None and abs(rain-old_rain) >= 10:
-                changes.append(f"{d['name']}: forecast rain changed from {old_rain} to {rain} mm across the trip.")
+                changes.append(f"{d['name']}: forecast rain changed; {'more' if rain > old_rain else 'less'} rain across the trip.")
             old_km, km = previous.get(d["name"], {}).get("distance_km"), d.get("distance_km")
-            if run.recheck and km and old_km and abs(km-old_km) >= max(10, old_km*0.1):
-                changes.append(f"{d['name']}: route distance changed from {old_km} to {km} km.")
+            same_kind = previous.get(d["name"], {}).get("distance_basis") == d.get("distance_basis")  # an estimate next to a route is no news
+            if run.recheck and same_kind and km and old_km and abs(km-old_km) >= max(10, old_km*0.1):
+                changes.append(f"{d['name']}: route distance changed; the route is now {'longer' if km > old_km else 'shorter'}.")
             researched.append(d)
             stage("costs")
         options = researched
@@ -198,6 +238,12 @@ def _run_research(run_id):
             summary += " No further eligible batch is available in this pool; change preferences for a new search."
         if run.recheck:
             summary = (" ".join(changes) if changes else "No meaningful change in the facts I could compare.") + " Unverified facts are still unknown; this is not an all-clear."
+        names = legs = None
+        if itinerary.get("google_removed"):
+            names = google_keep.find_names(itinerary, [d.get("places_result") for d in researched])
+            legs = reload_legs(run.request, itinerary)
+        if automatic:
+            summary, changes = "Google's details for this trip were loaded again.", []
         with transaction.atomic():
             current = TravelPlanningSession.objects.select_for_update().get(pk=run.session_id)
             status = "ready" if current.revision == run.revision else "superseded"
@@ -206,16 +252,29 @@ def _run_research(run_id):
                 candidate_count=len(options), sources_checked=run.evidence.exclude(retrieved_at=None).count())
             if status == "ready" and updated:
                 previous_itinerary = deepcopy(current.itinerary)
+                undo_works = bool(automatic) and google_keep.undo_works(current)
+                if located:
+                    for key in ("selected_location", "_itinerary_stops"):
+                        if key in run.request:
+                            current.state[key] = run.request[key]
                 current.state["_destination_pool"] = fact(pool, "ranked_destination_pool", False)
                 current.state["_destination_offset"] = fact(offset, "requested_batch")
-                current.candidates = options[:3]
-                current.status = "ready" if current.itinerary else "researched"
+                current.state.pop(google_keep.REMOVED, None)
+                if automatic and itinerary:
+                    fresh = {d["name"]: d for d in options}
+                    current.candidates = [fresh.pop(d["name"], d) for d in run.session.candidates]
+                    current.candidates = [*fresh.values(), *current.candidates][:3]
+                    if len(stops) == 1 and options:
+                        current.state["_itinerary_stops"] = fact([{**deepcopy(options[0]), **{k: stops[0][k] for k in ("editor_id",) if k in stops[0]}}])
+                else:
+                    current.candidates = options[:3]
+                current.status = automatic.get("status") or ("ready" if current.itinerary else "researched")
                 if value(current.state,"requested_destination") and len(options) == 1 and not current.itinerary:
                     from .travel_itinerary import build_itinerary
                     current.state["selected_destination"] = fact(options[0]["name"])
                     current.itinerary = build_itinerary(current.state,options[0])
                     current.status = "ready"
-                for candidate in current.candidates:
+                for candidate in [] if automatic else current.candidates:
                     remember(current.user, candidate, "shown")
                     for place in candidate.get("places_result", {}).get("payload", {}).get("places", []):
                         remember(current.user, place, "shown")
@@ -229,6 +288,7 @@ def _run_research(run_id):
                         for key in ("route_result", "weather_result", "climate_result", "climate", "places_result", "permit_result", "hotels_result", "stays_guide_result", "flights_result", "flight_prices_result", "trains_result", "buses_result", "discovery_result", "weather_proposals", "map", "quality", "mode_comparison", "web_research", "external_links"):
                             current.itinerary[key] = selected.get(key, {})
                         current.itinerary["route"].update(distance_km_one_way=selected.get("distance_km"),hours_one_way=selected.get("travel_hours"),note=selected["distance_basis"],selected_route_id=selected.get("selected_route_id"))
+                        show_hours(current.itinerary, selected.get("travel_hours"))
                         if current.itinerary.get("edits"):
                             current.itinerary["budget"]["recheck_note"] = "Research updated; your edited budget allowances were retained. Review changed route/prices before saving."
                         else:
@@ -237,17 +297,32 @@ def _run_research(run_id):
                             for i, day in enumerate(days):
                                 total = selected["budget"]["expected"]
                                 day["estimated_cost"] = total//len(days)+(total%len(days) if i == len(days)-1 else 0)
-                if current.itinerary != previous_itinerary:
+                if legs:
+                    show_legs(current.itinerary, legs)
+                if names:
+                    google_keep.show_names(current.itinerary, names)
+                answers = [d.get(key) or {} for d in options for key in ("route_result", "places_result", "weather_result", "hotels_result")]
+                if legs or names or any(google_keep.is_google(answer) and answer.get("success") and not answer.get("stale") for answer in answers):
+                    current.itinerary.pop("google_removed", None)
+                if undo_works:
+                    google_keep.keep_undo(current)
+                if current.itinerary != previous_itinerary and not automatic:  # loading the same trip again is no edit
                     current.revision += 1
                 current.save(update_fields=["candidates", "status", "itinerary", "state", "revision", "updated_at"])
                 if current.plan_id and current.plan.status == "researching":
                     current.plan.status = "suggestions_ready"
                     current.plan.save(update_fields=["status","updated_at"])
-                TravelMessage.objects.create(session=current, role="assistant", text=summary,
-                                             chips=["Show attractions", "Find hotels", "Find offbeat places", "Change dates"] if current.itinerary else ["Compare destinations", "Research thoroughly", "Something cheaper"])
+                if not automatic:
+                    TravelMessage.objects.create(session=current, role="assistant", text=summary,
+                                                 chips=["Show attractions", "Find hotels", "Find offbeat places", "Change dates"] if current.itinerary else ["Compare destinations", "Research thoroughly", "Something cheaper"])
+            elif automatic and not current.research_runs.exclude(status__in=TERMINAL).exists():
+                TravelPlanningSession.objects.filter(pk=current.pk, status="researching").update(status=automatic["status"])
         return {"status": status, "candidate_count": len(options)}
     except Exception:
         logger.exception("Travel research run %s failed", run_id)
         TravelResearchSession.objects.filter(pk=run_id, lease_token=token).update(status="failed", lease_until=None,
             completed_at=timezone.now(), error="Research was interrupted. Your request is saved; retry research.")
+        usual = (value(run.request, "automatic") or {}).get("status")
+        if usual:
+            TravelPlanningSession.objects.filter(pk=run.session_id, status="researching").update(status=usual)
         return {"status": "failed"}

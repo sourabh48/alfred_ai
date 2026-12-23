@@ -8515,7 +8515,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.memory_click('#plannerSave')
         self.wait.until(lambda _: 'Travel Plan saved' in self.text('plannerAlert'))
         session.refresh_from_db(); session.plan.refresh_from_db()
-        self.assertEqual(session.plan.itinerary,session.itinerary)
+        self.assertEqual([[i["title"] for i in d["items"]] for d in session.plan.itinerary["days"]], [[i["title"] for i in d["items"]] for d in session.itinerary["days"]])  # the owner's plan; Google's content is not saved
         self.browser.refresh()
         self.wait.until(lambda _: names[1] in self.browser.find_element(self.By.CSS_SELECTOR,'#plannerStops ol li').text)
         self.assertIn('A relaxed day',self.browser.find_element(self.By.CSS_SELECTOR,'#plannerItinerary [data-day="2"]').text)
@@ -8563,7 +8563,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         session.refresh_from_db(); session.plan.refresh_from_db()
         self.assertEqual(session.revision, revision)
         self.assertEqual(session.itinerary, before)
-        self.assertEqual(session.plan.itinerary, before)
+        self.assertEqual([[i["title"] for i in d["items"]] for d in session.plan.itinerary["days"]], [[i["title"] for i in d["items"]] for d in before["days"]])  # the owner's plan; Google's content is not saved
         self.assertTrue(self.browser.find_element(self.By.ID,'plannerApplyOrder').is_displayed())
         self.browser.execute_script("document.getElementById('plannerOrderProposal').scrollIntoView({block:'center',behavior:'instant'})")
         self.capture('travel-estimated-order-preview-desktop')
@@ -8577,7 +8577,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         session.refresh_from_db(); session.plan.refresh_from_db()
         self.assertGreater(session.revision, revision)
         self.assertLess(session.itinerary['route']['distance_km_total'], before['route']['distance_km_total'])
-        self.assertEqual(session.plan.itinerary, before)
+        self.assertEqual([[i["title"] for i in d["items"]] for d in session.plan.itinerary["days"]], [[i["title"] for i in d["items"]] for d in before["days"]])  # the owner's plan; Google's content is not saved
         self.assertEqual(session.itinerary['route']['confidence'], 'ESTIMATED')
         self.memory_click('#plannerCompareOrder')
         self.wait.until(lambda _: 'no change was made' in self.text('plannerOrderProposal'))
@@ -8692,7 +8692,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.memory_click('#plannerSave')
         self.wait.until(lambda _: 'Travel Plan saved' in self.text('plannerAlert'))
         session.refresh_from_db(); session.plan.refresh_from_db()
-        self.assertEqual(session.plan.itinerary,session.itinerary)
+        self.assertEqual([[i["title"] for i in d["items"]] for d in session.plan.itinerary["days"]], [[i["title"] for i in d["items"]] for d in session.itinerary["days"]])  # the owner's plan; Google's content is not saved
         self.assertEqual(session.itinerary['owner_note'],'Synthetic unrelated note retained')
         self.browser.refresh()
         self.wait.until(lambda _: self.browser.find_elements(self.By.CSS_SELECTOR,row))

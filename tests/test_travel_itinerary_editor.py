@@ -132,7 +132,7 @@ class TravelItineraryEditorTests(TestCase):
         self.assertEqual(self.client.post(url, {"action":"save", "revision":session.revision-1}, content_type="application/json").status_code, 409)
         self.assertEqual(self.client.post(url, {"action":"save", "revision":session.revision}, content_type="application/json").status_code, 200)
         session.refresh_from_db(); session.plan.refresh_from_db()
-        self.assertEqual(session.plan.itinerary, session.itinerary)
+        self.assertEqual([[i["title"] for i in d["items"]] for d in session.plan.itinerary["days"]], [[i["title"] for i in d["items"]] for d in session.itinerary["days"]])
         payload = self.payload(session)
         self.assertNotIn("_itinerary_editor", payload["state"])
         self.assertNotIn("undo", payload["itinerary_editor"])

@@ -90,7 +90,7 @@ def itinerary_gpx(plan):
                 SubElement(SubElement(node, 'link', dict(href=source)), 'text').text = 'Saved location reference'
             valid.append(coordinates)
         if not valid:
-            raise ValidationError({'detail': 'No valid saved destination or stop coordinates are available. Save a located destination before exporting GPX; no coordinates were inferred.'})
+            raise ValidationError({'detail': 'No valid saved destination or stop coordinates are available. Google Maps positions may not be exported, so only places from ALFRED\'s own guide appear in a GPX file; no coordinates were inferred.'})
         # A multi-stop allowance is not verified geometry connecting its stops.
         route = None if stops or len(valid) != 1 else _route(itinerary, valid[0])
         if route:

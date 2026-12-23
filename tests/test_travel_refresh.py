@@ -349,6 +349,7 @@ class TravelSelectiveRefreshTests(TestCase):
         start = timezone.localdate() + timedelta(days=5)
         reopened = send_message(reopened.id, self.user, f"{start} to {start + timedelta(days=2)}")
         self.assertEqual(reopened.itinerary["days"][0]["date"], str(start))
-        self.assertEqual(reopened.itinerary["days"][1]["items"], original.itinerary["days"][1]["items"])
+        kept = [{key: item[key] for key in item if key != "id"} for item in reopened.itinerary["days"][1]["items"]]  # saving fixes the edit identities
+        self.assertEqual(kept, original.itinerary["days"][1]["items"])
         self.assertEqual(reopened.itinerary["hotels_result"]["status"], "needs_refresh")
         self.assertEqual(reopened.itinerary["route_result"], original.itinerary["route_result"])

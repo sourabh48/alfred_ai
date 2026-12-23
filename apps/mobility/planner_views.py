@@ -16,12 +16,13 @@ from .serializers import TravelPlanSerializer
 from .services.travel_conversation import STYLE_WORDS, new_session, save_plan, say, send_message
 from apps.expenses.money import money_float
 from .services.travel_discovery import budget_for, fact, learn, profile_for, value
-from .services.travel_research import STAGES, TERMINAL, evidence_payload, queue_research
+from .services.travel_research import STAGES, TERMINAL, evidence_payload, queue_research, reload_google
 from .services.travel.presentation import age_saved_facts
 from .services.travel.restrictions import KIND, record_restriction, restriction_context
 from .services.travel.links import booking_sites
 from .services.travel.mapping import map_configuration, map_features
 from .services.travel.cache import budget_status, query, usage_summary
+from .services.travel.google_keep import show_kept
 from alfred_ai.services.public_http import normalized_link
 from .services.travel.discovery import remember, place_key
 from .services.travel.intent import PROFILE_KEYS, validate_preference
@@ -75,6 +76,7 @@ def session_payload(session):
                     candidate["factors"]["Weather"] = "Stale · recheck"
     itinerary, editor = editor_payload(session)
     if itinerary:
+        show_kept(itinerary, session.state)
         for source in itinerary.get("sources", []):
             if source.get("valid_until") and source["valid_until"] <= now:
                 source["freshness"] = "CACHED"
@@ -178,13 +180,17 @@ class TravelSessionList(PrivateTravelSessionAPI):
                 run = existing.research_runs.first()
                 if plan.start_date and 0 <= (plan.start_date-timezone.localdate()).days <= 15 and run and run.evidence.filter(valid_until__lt=timezone.now()).exists():
                     queue_research(existing, recheck=True)
+                else:
+                    reload_google(existing)
                 return Response(session_payload(existing))
         else:
             # A fresh window reuses an untouched chat instead of piling up empty conversations.
             blank = TravelPlanningSession.objects.filter(user=request.user, plan=None).exclude(messages__role="user").first()
             if blank:
                 return Response(session_payload(blank))
-        return Response(session_payload(new_session(request.user, plan)), status=201)
+        session = new_session(request.user, plan)
+        reload_google(session)
+        return Response(session_payload(session), status=201)
 
 
 class TravelAffordabilityView(PrivateTravelSessionAPI):
@@ -237,6 +243,7 @@ class TravelSessionDetail(PrivateTravelSessionAPI):
 
     def get(self, request, pk):
         session = get_object_or_404(TravelPlanningSession, pk=pk, user=request.user)
+        reload_google(session)
         return Response(session_payload(session))
 
     @transaction.atomic

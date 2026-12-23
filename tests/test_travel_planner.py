@@ -340,7 +340,9 @@ class TravelPlannerTests(TestCase):
     def test_save_plan_and_reopen_preserves_context(self):
         s=self.chosen();plan=save_plan(s)
         self.assertEqual(plan.destination,value(s.state,"selected_destination"))
-        self.assertEqual(plan.itinerary,s.itinerary)
+        # The saved trip has the same days, budget and words, but none of Google's content (test_travel_google_keep).
+        self.assertEqual([[i["title"] for i in d["items"]] for d in plan.itinerary["days"]], [[i["title"] for i in d["items"]] for d in s.itinerary["days"]])
+        self.assertEqual(plan.itinerary["budget"]["expected"], s.itinerary["budget"]["expected"])
         self.assertEqual(plan.status,"planned")
         r=self.post("/api/mobility/planner/sessions/",{"plan_id":plan.id})
         self.assertEqual(r.json()["id"],s.id)

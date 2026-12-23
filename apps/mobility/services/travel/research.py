@@ -7,6 +7,7 @@ from django.utils.dateparse import parse_datetime
 
 from ..travel_catalog import CITIES, lookup, approximate_road_km
 from ..travel_discovery import budget_for, history_for, value, candidates_for
+from ..travel_itinerary import travel_hours
 from .cache import query, query_with_fallback
 from .discovery import rank_places
 from .mapping import map_features
@@ -177,7 +178,7 @@ def enrich_candidate(user, state, destination):
         d["origin_location"] = {"name":value(state,"origin"),"lat":origin[0],"lon":origin[1],
                                 "freshness":d.get("origin_geocoding_result",{}).get("freshness","STATIC_REFERENCE")}
         km = approximate_road_km(value(state,"origin"), d, origin)
-        d.update(distance_km=km, travel_hours=round(km/45+km/180*.3, 1),
+        d.update(distance_km=km, travel_hours=travel_hours(km),
                  distance_basis="Estimated one-way road distance from town centres; not a verified route.")
         route_parameters = {"start":[origin[1],origin[0]],"end":[d["lon"],d["lat"]],
             "mode":value(state,"transport_mode","mixed"),"avoid_expressways":value(state,"avoid_expressways",False),
@@ -249,13 +250,17 @@ def enrich_candidate(user, state, destination):
     routes = d.get("route_result",{}).get("payload",{}).get("routes",[])
     route_points = (next((r for r in routes if r.get("route_id") == d.get("selected_route_id")),
         routes[0] if routes and not d.get("route_choice_required") else {}).get("geometry") or {}).get("coordinates",[])
+    if d.pop("activity_ids", None):  # last time's Google names: only a current answer may bring them back
+        d["activities"] = (lookup(d["name"]) or {}).get("activities", [])
     if places.success:
         history = history_for(user)
         places.payload["places"] = rank_places(user,places.payload["places"],interests=value(state,"preferred_trip_style",[]),
             route=route_points,visited_names=history["visits"],weather_risks=d["weather_proposals"],only_new=value(state,"only_new_places",False))
         if detour_from:
             add_road_detours(fetch, *detour_from, places.payload["places"])
-        d["activities"] = [p["name"] for p in places.payload["places"] if p["category"] not in {"fuel","hospital","service","restaurant","permit_office"}][:8] or d["activities"]
+        sights = [p for p in places.payload["places"] if p["category"] not in {"fuel","hospital","service","restaurant","permit_office"}][:8]
+        if sights:
+            d["activities"], d["activity_ids"] = [p["name"] for p in sights], {p["name"]: p["id"] for p in sights if p.get("id")}
     attach("places_result",places)
     attach("permit_result",PermitProvider().lookup(value(state,"permit_place",d["name"]),start_date=value(state,"available_start_date")))
     start,end = value(state,"available_start_date"),value(state,"available_end_date")

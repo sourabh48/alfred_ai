@@ -643,8 +643,10 @@ def save_plan(session, draft=False):
     plan.budget = value(session.state, "budget", 0) or session.itinerary.get("budget", {}).get("expected", 0)
     plan.transport_mode = value(session.state, "transport_mode", "mixed")
     plan.status = (session.status if session.status in {"researching","suggestions_ready"} else "draft") if draft else "planned"
-    plan.planning_state = planning_state_with_checklist(session.state, plan)
-    plan.itinerary = deepcopy(session.itinerary)
+    from .travel.google_keep import saved_copy
+    state, itinerary = saved_copy(session)  # a saved trip never holds Google content; this chat still does, for a day
+    plan.planning_state = planning_state_with_checklist(state, plan)
+    plan.itinerary = itinerary
     plan.vehicle_profile = BikeProfile.objects.filter(user=session.user, pk=value(session.state, "vehicle_profile")).first()
     if session.itinerary:
         plan.stay_details = session.itinerary["days"][0].get("stay", "")[:200]
@@ -653,6 +655,10 @@ def save_plan(session, draft=False):
     session.plan = plan
     session.status = "draft" if draft else "planned"
     session.save()
+    from .travel.providers.geocoding import google_unavailable
+    from .travel_research import send_task
+    if not google_unavailable():
+        transaction.on_commit(lambda: send_task("keep_trip_addresses", plan.pk))
     if not draft:
         learned = {"typical_duration":plan.duration_days, "typical_spend":money_float(plan.budget), "preferred_transport":plan.transport_mode}
         if plan.budget_currency not in (None, "", "INR"):

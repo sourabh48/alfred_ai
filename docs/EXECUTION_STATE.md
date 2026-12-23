@@ -1,5 +1,13 @@
 # ALFRED execution state
 
+## Saved trips keep no Google content — 2026-12-23 (branch `claude/goofy-antonelli-476622` from master `7c009344`; local commit, not pushed)
+
+- Owner: "Yes, all trips". New saves keep place IDs, the owner's own words and ALFRED's estimates, never Google's names, distances, tolls,
+  weather or hotels; opening a trip loads them again. Rule and limits: `docs/TRAVEL.md` "What a saved trip keeps from Google".
+- Existing trips are unchanged until the clean-up runs. Next, once this is in the owner's app: run `manage.py clean_saved_trips` (counts
+  only), show the owner the count, then `--apply` (checked database copy first).
+- Not run: hosted CI, the full suites, any live Google call. Not checked: whether the Geocoding API is on for the owner's key.
+
 ## Long pages open at about two screens — 2026-12-23 (UI2-008; branch `claude/career-ops-parity-1222`; pushed to master `bacb7401` with the owner's OK, CI run #361 failed on one tracker test)
 
 - UI2-007 accepted by the owner. Investments, Travel, Risk and Settings gave one part each to a new tab ("Charts and outlook", "Your trips",
