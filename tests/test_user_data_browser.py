@@ -2705,8 +2705,13 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         from datetime import timedelta
         from decimal import Decimal
         from django.utils import timezone
-        from apps.expenses.models import BankAccount, Expense
+        from apps.expenses.models import BankAccount, Expense, StatementUpload
         owner = self.scenario['user']; today = timezone.localdate()
+        card = BankAccount.objects.create(user=owner, bank_name='Synthetic Old Card', account_number='SYNOLDCARD1', account_type='credit',
+                                          current_balance=Decimal('0.00'))
+        Expense.objects.create(user=owner, bank_account=card, amount=Decimal('900.00'), direction='debit', closing_balance=Decimal('0.00'),
+                               transaction_date=today - timedelta(days=9), source='bank_statement', statement_upload=StatementUpload.objects.create(
+                                   user=owner, bank_account=card, source='credit_card_statement', file_name='synthetic.pdf'))
         account = BankAccount.objects.create(user=owner, bank_name='Synthetic Roll Bank', account_number='SYNROLL0001', currency='INR',
                                              current_balance=Decimal('10000.00'))
         Expense.objects.create(user=owner, bank_account=account, amount=Decimal('100.00'), direction='debit', currency='INR',
@@ -2718,6 +2723,14 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.assertIn(f'about ₹9,749.50 now, from the {(today - timedelta(days=5)).isoformat()} statement plus 1 later entry '
                       '(estimate, not a bank quote)', self.text('bankAccountsBody'))
         self.capture('account-balance-roll-forward')
+        self.assertIn('An older card import may have saved this 0.', self.text('bankAccountsBody'))
+        self.browser.find_element(self.By.CSS_SELECTOR, 'input[aria-label="Correct balance of Synthetic Old Card"]').send_keys('30000')
+        self.memory_click('button[aria-label="Save balance of Synthetic Old Card"]')
+        self.wait.until(lambda driver: driver.switch_to.alert); prompt = self.browser.switch_to.alert
+        self.assertIn('₹30,000', prompt.text); prompt.accept()
+        self.wait.until(lambda _: 'Balance saved.' in self.text('bankAccountsStatus') and self.active_requests == 0)
+        card.refresh_from_db(); self.assertEqual(card.current_balance, Decimal('30000.00'))
+        self.assertNotIn('older card import', self.text('bankAccountsBody'))
 
     def test_account_transaction_and_budget_currencies_stay_in_their_own_totals(self):
         from decimal import Decimal

@@ -39,6 +39,8 @@ class StartTests(TestCase):
                 brain.remember(self.owner, "public_answer", {"question": "What is a dosa?", "answer": "A crepe."})
                 self.assertEqual(ollama_keeper.start_brain_finetune(), "too_few_examples")
                 brain.remember(self.owner, "travel_reading", {"message": "me n the gang", "meant": {"travellers": 5}})
+                self.assertEqual(ollama_keeper.start_brain_finetune(), "too_few_examples")  # a person's own message never counts
+                brain.remember(self.owner, "travel_practice", {"message": "goa 3 ppl", "meant": {"travellers": 3}, "held_back": False})
                 self.assertEqual(ollama_keeper.start_brain_finetune(), "started")
                 command = start.call_args.args[0]
                 work = self.root / "artifacts" / "brain-training"
