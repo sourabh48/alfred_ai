@@ -31,7 +31,7 @@ function loadRecommendations(queryOrOptions = recommendationQuery) {
 }
 
 function renderRecommendationHero(profile) {
-    document.getElementById("recommendationPersonaValue").textContent = (profile.persona || [])[0] || "Unknown";
+    document.getElementById("recommendationPersonaValue").textContent = ((profile.persona || [])[0] || "Unknown").replaceAll("_", " ").replace(/^./, first => first.toUpperCase());
     document.getElementById("recommendationRiskValue").textContent = profile.risk_appetite || "Unknown";
     document.getElementById("recommendationHeroCopy").textContent = `Top spending category ${profile.top_category || "other"} | savings rate ${Number(profile.income) > 0 ? `${Alfred.formatNumber(profile.savings_rate || 0)}%` : "unavailable"}`;
 }
@@ -132,8 +132,6 @@ function renderGrounding(grounding) {
     const freshness = grounding.freshness || {};
     const modules = grounding.modules || [];
     const cards = [
-        { title: "Monthly income", value: Number(history.monthly_income) > 0 ? Alfred.formatCurrency(history.monthly_income) : "Unavailable", copy: "Current income basis" },
-        { title: "Monthly Spend", value: Alfred.formatCurrency(history.monthly_expenses || 0), copy: "Recent history basis" },
         { title: "Tracked Personas", value: Alfred.formatNumber((history.tracked_personas || []).length, 0), copy: "Behavior personas influencing the stack" },
         { title: "Fresh Evidence", value: Alfred.formatNumber(freshness.fresh_records || 0, 0), copy: `${Alfred.formatNumber(freshness.tracked_records || 0, 0)} evidence records attached` },
     ];
@@ -199,7 +197,8 @@ function renderModuleGrounding(targetId, grounding, options = {}) {
             </div>
         `);
     }
-    Object.entries(history).slice(0, 3).forEach(([key, value]) => {
+    // Income, spending and savings already head the page.
+    Object.entries(history).filter(([key]) => !["monthly_income", "monthly_expenses", "monthly_savings"].includes(key)).slice(0, 3).forEach(([key, value]) => {
         pieces.push(`
             <div class="data-row">
                 <div class="data-label">${Alfred.escapeHtml(humanizeKey(key))}</div>

@@ -55,11 +55,6 @@ function renderRiskSummary(summary, outlook, consolidated, items) {
             copy: `${summary.rated_category_count ?? consolidated.length} of ${consolidated.length} categories have enough data`,
         },
         {
-            title: "Highest Pressure",
-            value: scoreOrDash(summary.highest_score),
-            copy: summary.highest_label || "No category yet",
-        },
-        {
             title: "Related news",
             value: Alfred.formatNumber(summary.news_count || 0, 0),
             copy: "Verified internet-backed articles in the current view",

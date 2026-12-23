@@ -45,7 +45,6 @@ function renderRelationshipSummary(profiles, alignment) {
     const latest = profiles[0];
     const cards = [
         { title: "Profiles", value: Alfred.formatNumber(profiles.length, 0), copy: "Saved partner profiles" },
-        { title: "Alignment", value: alignmentLabel(alignment), copy: alignment.compatibility || "Unknown" },
         { title: "Partner Score", value: latest ? Alfred.formatNumber(latest.partner_financial_score || 0, 0) : "—", copy: latest ? latest.partner_name : "No partner profile yet" },
         { title: "Savings Habit", value: latest ? `${Alfred.formatNumber((latest.partner_savings_habits || 0) * 20, 0)} / 100` : "—", copy: "Converted from 1-5 habit score" },
     ];
@@ -64,6 +63,7 @@ function renderRelationshipChart(profiles, alignment) {
     const canvas = document.getElementById("relationshipRadar");
     // Plot only the factors that were scored; unavailable factors are listed in the message instead.
     const factors = alignment.factors || [];
+    canvas.parentElement.classList.toggle("d-none", !factors.length);  // no factors, no empty chart space
     if (!factors.length) {
         relationshipChart?.destroy();
         relationshipChart = null;

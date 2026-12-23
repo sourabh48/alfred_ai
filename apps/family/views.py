@@ -261,8 +261,8 @@ def _family_growth_payload(user, baseline: dict) -> dict:
         "grounding": grounding,
         "evidence_freshness": grounding["freshness"],
         "insights": [
-            f"Current family net worth from canonical balance sheet: INR {current_net_worth:,.0f}" if shown_net_worth is not None
-            else "Family net worth is not known yet: add bank accounts, loans or investments",
+            *([] if shown_net_worth is not None
+              else ["Family net worth is not known yet: add bank accounts, loans or investments"]),
             f"Supporting {dependents.count()} dependents",
             *(["Projection uses a simple 8% annual heuristic, not a guaranteed forecast",
                "Consider increasing SIP investments for faster growth"] if projections

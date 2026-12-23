@@ -17,37 +17,30 @@
     </div>
 </section>
 
-<section class="row g-4 mb-4">
-    <div class="col-xl-4">
-        <div class="surface-card h-100">
-            <h2 class="page-section-title">Assumptions</h2>
-            <p class="page-section-copy mb-3">Tune optional inputs before regenerating the investment and protection stack.</p>
-            <form id="recommendationFilters" class="soft-grid">
-                <div class="row g-3">
-                    <div class="col-12">
-                        <label class="form-label" for="investmentAmountInput">Investment amount</label>
-                        <input id="investmentAmountInput" name="investment_amount" type="number" step="0.01" class="form-control" placeholder="Optional">
-                    </div>
-                    <div class="col-12">
-                        <label class="form-label" for="timeHorizonInput">Time horizon</label>
-                        <select id="timeHorizonInput" name="time_horizon" class="form-select">
-                            <option value="short_term">Short Term</option>
-                            <option value="medium_term">Medium Term</option>
-                            <option value="long_term">Long Term</option>
-                        </select>
-                    </div>
-                </div>
-                <button class="btn btn-primary" type="submit">Refresh strategy</button>
-            </form>
-            <div class="mini-card mt-4">
-                <div class="fw-semibold mb-2">Disabled Product Families</div>
-                <div id="recommendationDisabledList" class="data-stack"></div>
-            </div>
+<section class="soft-grid four-up mb-4" id="recommendationSummaryCards"></section>
+
+<section class="surface-card mb-4">
+    <h2 class="page-section-title">Assumptions</h2>
+    <p class="page-section-copy mb-3">Change these if you like, then refresh the ideas below.</p>
+    <form id="recommendationFilters" class="row g-3 align-items-end">
+        <div class="col-md-4">
+            <label class="form-label" for="investmentAmountInput">Investment amount</label>
+            <input id="investmentAmountInput" name="investment_amount" type="number" step="0.01" class="form-control" placeholder="Optional">
         </div>
-    </div>
-    <div class="col-xl-8">
-        <section class="soft-grid four-up" id="recommendationSummaryCards"></section>
-    </div>
+        <div class="col-md-4">
+            <label class="form-label" for="timeHorizonInput">Time horizon</label>
+            <select id="timeHorizonInput" name="time_horizon" class="form-select">
+                <option value="short_term">Short Term</option>
+                <option value="medium_term">Medium Term</option>
+                <option value="long_term">Long Term</option>
+            </select>
+        </div>
+        <div class="col-md-4"><button class="btn btn-primary" type="submit">Refresh strategy</button></div>
+    </form>
+    <details class="mt-3">
+        <summary>What ALFRED never suggests</summary>
+        <div id="recommendationDisabledList" class="data-stack mt-2"></div>
+    </details>
 </section>
 
 <section class="row g-4">

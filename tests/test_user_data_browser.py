@@ -715,7 +715,6 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.assertEqual(self.text('riskHighestValue'), '—')
         cards = self.text('riskSummaryCards')
         self.assertIn('N/A', cards)
-        self.assertIn('—', cards)
         self.assertNotIn('0/100', cards)
 
     def test_relationship_page_withholds_alignment_without_income(self):
@@ -7483,7 +7482,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
             self.assertNotIn(marker, self.browser.find_element(self.By.TAG_NAME, "body").text)
             self.capture("family-growth-safe-error")
         self.browser.refresh()
-        self.wait.until(lambda _: "current net worth" in self.text("familySummaryCards").casefold())
+        self.wait.until(lambda _: "10-year projection" in self.text("familySummaryCards").casefold())
         self.assertNotIn("temporarily unavailable", self.text("familyRoot"))
         self.capture("family-growth-safe-error-recovery")
 
