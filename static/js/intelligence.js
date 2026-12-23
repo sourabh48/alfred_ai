@@ -803,6 +803,7 @@ document.addEventListener("DOMContentLoaded", () => {
     form.addEventListener("submit", async event => {
         event.preventDefault();
         if (pending) return;
+        if (controlsLoading) { askWaiting = true; feedback.textContent = "Getting ready. Your question goes in a moment."; return; }
         if (!["financial_document","career","research"].includes(scope.value) && (!historyPolicy || historyBlocked)) { feedback.textContent = "Reopen the saved conversation or reload local history status before sending. Your draft is preserved."; return; }
         if ((scope.value === "financial_document" && !picker) || (["financial_records","financial_document"].includes(scope.value) && picker && (picker.loading || picker.blocked || ((picker.explicit || picker.count > 5) && !picker.selected.size)))) {
             feedback.textContent = "Choose current reviewed source documents, or refresh the source list before sending. Your draft is preserved."; return;
@@ -938,8 +939,15 @@ document.addEventListener("DOMContentLoaded", () => {
         finally { document.dispatchEvent(new CustomEvent("alfred:voice-state", {detail: {state: "idle"}}));
             pending = false; button.disabled = !active; button.textContent = "Ask ALFRED"; newConversation.disabled = !active; query.readOnly = false; answers.setAttribute("aria-busy", "false"); updateHistoryControls(); }
     });
-    refreshControls().catch(error => { if (active) feedback.textContent = error.message; })
-        .finally(() => { controlsLoading = false; updateHistoryControls(); if (voiceWaiting) { askByVoice(voiceWaiting); voiceWaiting = null; } });
+    // A question sent while the page was still getting ready goes as soon as it is, instead of being refused.
+    let askWaiting = false;
+    const startControls = () => refreshControls().catch(error => { if (active) feedback.textContent = error.message; })
+        .finally(() => {
+            controlsLoading = false; updateHistoryControls();
+            const typed = askWaiting && active && query.value.trim(); askWaiting = false;
+            if (voiceWaiting) { askByVoice(voiceWaiting); voiceWaiting = null; } else if (typed) form.requestSubmit();
+        });
+    startControls();
     window.addEventListener("pagehide", () => {
         forgetPrivatePage();
     });
@@ -947,8 +955,7 @@ document.addEventListener("DOMContentLoaded", () => {
         active = true;
         if (event.persisted) {
             controlsLoading = true; historyRefresh.disabled = true;
-            refreshControls().catch(error => { if (active) feedback.textContent = error.message; })
-                .finally(() => { controlsLoading = false; updateHistoryControls(); });
+            startControls();
         }
     });
 });

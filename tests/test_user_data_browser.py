@@ -419,7 +419,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.memory_click(selector)
         self.wait.until(lambda _: self.browser.switch_to.alert)
         prompt = self.browser.switch_to.alert
-        self.assertIn('Canonical loans, balances and payments will be preserved', prompt.text)
+        self.assertIn('Your loans, balances and payments stay', prompt.text)
         prompt.accept()
         self.wait.until(lambda _: not LoanImportDocument.objects.filter(pk=document.pk).exists())
         self.assertEqual(Loan.objects.values().get(pk=loan.pk), before)
@@ -2513,14 +2513,14 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
                         and "Unidentified payment" in self.text("timelineBody"))
         self.assertEqual(self.browser.find_element(self.By.ID, "timelineClassification").get_attribute("value"), "other")
         self.assertNotIn("Groceries", self.text("timelineBody"))  # an Expense-class row is filtered out
-        self.browser.get(self.live_server_url + "/recommendations/")  # a long page without tabs gets an "On this page" bar
+        self.browser.get(self.live_server_url + "/tax-optimizer/")  # a long page without tabs gets an "On this page" bar
         self.wait.until(lambda _: self.browser.find_elements(self.By.CSS_SELECTOR, "nav.page-index-auto a") and self.active_requests == 0)
         links = [a.text for a in self.browser.find_elements(self.By.CSS_SELECTOR, "nav.page-index-auto a")]
-        self.assertIn("Insurance coverage", links)
+        self.assertIn("Deductions you could use", links)
         self.assertEqual(len(self.browser.find_elements(self.By.CSS_SELECTOR, "nav.page-index")), 1)
-        self.browser.find_element(self.By.LINK_TEXT, "Insurance coverage").click()
+        self.browser.find_element(self.By.LINK_TEXT, "Deductions you could use").click()
         self.wait.until(lambda _: self.browser.execute_script(
-            "const r=document.getElementById('section-insurance-coverage').getBoundingClientRect();return r.top>=0&&r.top<innerHeight;"))
+            "const r=document.getElementById('section-deductions-you-could-use').getBoundingClientRect();return r.top>=0&&r.top<innerHeight;"))
         self.browser.get(self.live_server_url + "/loans/")  # a page split into tabs (UI2-008) needs no section bar
         self.wait.until(lambda _: self.browser.find_elements(self.By.CSS_SELECTOR, ".page-tabs [role=tab]") and self.active_requests == 0)
         self.assertEqual(self.browser.find_elements(self.By.CSS_SELECTOR, "nav.page-index-auto"), [])
@@ -5272,7 +5272,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.memory_click('#documentSourcesRefresh')
         self.wait.until(lambda _: 'linked records' in self.text('documentSourcesStatus') and query.is_displayed())
         query.send_keys('maintenance waiver'); self.memory_click('#documentKnowledgeForm button[type="submit"]')
-        self.wait.until(lambda _: 'No searchable extraction' in self.text('documentKnowledgeStatus'))
+        self.wait.until(lambda _: 'keeps no searchable text' in self.text('documentKnowledgeStatus'))
         # textContent, because .text would also pass while a leaked card was still at opacity 0.
         self.assertNotIn('Annual maintenance waiver applies.',self.browser.find_element(self.By.ID,'documentKnowledgeResults').get_attribute('textContent'))
         self.assertEqual(list(Expense.objects.order_by('pk').values()),before)
@@ -5708,7 +5708,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
             self.ask_history_question('Explain selected records')
             self.wait.until(lambda _: '2,345.67' in self.text('intelligenceAnswers'))
             self.assertIn('Currency not recorded',self.text('intelligenceAnswers'))
-            self.assertIn('Owner-reviewed document fields',self.text('intelligenceAnswers'))
+            self.assertIn('Document details you checked',self.text('intelligenceAnswers'))
             self.assertFalse(self.browser.find_elements(self.By.ID,'intelligenceCloudConsent'))
             self.assertTrue(any('/documents/investments/' in link.get_attribute('href') for link in self.browser.find_elements(self.By.CSS_SELECTOR,'#intelligenceAnswers a')))
             self.assertEqual(local.reason.call_count,1)
@@ -8497,7 +8497,6 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         before = list(Expense.objects.filter(user=owner).values())
         self.login(); self.browser.get(self.live_server_url + "/mobility/")
         self.wait.until(lambda _: self.browser.find_element(self.By.ID, "photoPlan").find_elements(self.By.TAG_NAME, "option"))
-        self.browser.execute_script("document.getElementById('tripPhotoForm').closest('details').querySelector('summary').click();")
         self.assertEqual(self.browser.find_element(self.By.ID, "photoTakenAt").get_attribute("value"), "")
         self.browser.find_element(self.By.ID, "photoFile").send_keys(str(source))
         caption = "Synthetic private <img src=x onerror=alert(1)>"

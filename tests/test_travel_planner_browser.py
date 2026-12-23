@@ -155,7 +155,7 @@ class TravelPlannerBrowserTests(StaticLiveServerTestCase):
         self.browser.get(self.live_server_url+'/ai/insights/')
         self.wait.until(lambda _: self.browser.find_elements(self.By.ID,'intelligenceQuery'))
         self.assertTrue(self.browser.find_element(self.By.ID,'intelligenceQuery').is_displayed())
-        self.assert_hidden(self.By.ID, 'intelligenceAnswerStyle')
+        self.assert_hidden(self.By.ID, 'intelligenceStatement')  # a picker shows only for the place it belongs to
         self.browser.save_screenshot(str(self.artifacts/'assistant-minimal.png'))
 
     def test_research_search_history_and_optional_notes(self):
@@ -551,7 +551,7 @@ class TravelPlannerBrowserTests(StaticLiveServerTestCase):
         self.wait.until(lambda _: "Countries Visited 1 1 states or regions" in cards())
         flags=[e.get_attribute("aria-label") for e in self.browser.find_elements(self.By.CSS_SELECTOR,'#travelPlanList .trip-card [role="img"]')]
         self.assertEqual(sorted(flags),["India","Nepal"])
-        self.browser.execute_script("const input=document.getElementById('logLocation'); input.closest('details').open=true; input.focus()")
+        self.browser.execute_script("document.getElementById('logLocation').focus()")
         self.wait.until(lambda _: self.browser.execute_script("return [...document.querySelectorAll('#worldPlaces option')].some(o => o.value === 'Goa, India')"))
         self.assertTrue(self.browser.execute_script("return document.documentElement.scrollWidth <= innerWidth+1"))
 
