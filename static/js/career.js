@@ -6,8 +6,12 @@ let careerPracticeTicket = 0;
 window.addEventListener("pagehide", () => stopCareerMockInterview());
 let careerSimulationBaseline = null;
 let careerOpeningFilters = { country: "", state: "" };
-let careerOpportunities = [];
-let careerOpportunityPage = "/api/career/job-analyses/";
+let careerApplications = [];           // the tracker's lines
+let careerReplies = {};                // newest inbox reply per application, after "Check my inbox"
+let careerStageFilter = "all";
+let careerRowsShown = 10;
+let careerOpenApplication = null;      // the opportunity on screen, if one is open
+let careerOpenTicket = 0;
 
 document.addEventListener("DOMContentLoaded", () => {
     if (!document.getElementById("careerRoot")) {
@@ -23,13 +27,12 @@ document.addEventListener("DOMContentLoaded", () => {
     document.getElementById("careerSimulationForm").addEventListener("submit", submitCareerSimulation);
     document.getElementById("careerOpeningCountryFilter")?.addEventListener("change", updateCareerOpeningFilters);
     document.getElementById("careerOpeningStateFilter")?.addEventListener("change", updateCareerOpeningFilters);
-    document.getElementById("careerOutcomesReload").addEventListener("click", () => loadCareerOpportunities(careerOpportunityPage));
+    document.getElementById("careerTracker").addEventListener("click", handleCareerTrackerClick);
+    document.getElementById("careerDetailHead").addEventListener("click", handleCareerDetailClick);
+    document.getElementById("careerDetailBack").addEventListener("click", closeCareerApplication);
     document.getElementById("careerPatternsLoad").addEventListener("click", loadCareerPatterns);
     document.getElementById("careerStoriesLoad").addEventListener("click", loadCareerStoryBank);
-    document.getElementById("careerOutcomeAnalysis").addEventListener("change", event => {
-        renderCareerOutcomeForm(careerOpportunities.find(item => String(item.id) === event.target.value));
-    });
-    loadCareerOpportunities();
+    loadCareerTracker();
     loadCareerDashboard();
     Alfred.enableLiveRefresh("career-live", loadCareerDashboard, { rootId: "careerRoot" });
 });
@@ -501,49 +504,200 @@ function renderJobMatchPanel(analysis) {
     `);
 }
 
-function careerOpportunityLabel(item) {
-    return `${item.job_title || "Role"} · ${item.company || "Company not recorded"}${item.outcome?.outcome ? ` · ${item.outcome.outcome}` : ""}`;
-}
-
-function loadCareerOpportunities(url = "/api/career/job-analyses/") {
-    return Alfred.fetchJSON(url).then(data => {
-        careerOpportunityPage = url;
-        careerOpportunities = data.results || [];
-        const select = document.getElementById("careerOutcomeAnalysis");
-        select.replaceChildren(new Option(careerOpportunities.length ? "Choose an opportunity" : "No recorded opportunities", ""));
-        careerOpportunities.forEach(item => select.add(new Option(careerOpportunityLabel(item), item.id)));
-        document.getElementById("careerOutcomeListFeedback").classList.add("d-none");
-        for (const [id, target] of [["careerOutcomesPrevious", data.previous], ["careerOutcomesNext", data.next]]) {
-            const button = document.getElementById(id);
-            button.disabled = !target;
-            button.onclick = target ? () => loadCareerOpportunities(target) : null;
-        }
-        renderCareerOutcomeForm(null);
-        loadCareerFollowUps();
-    }).catch(error => showCareerFeedback("careerOutcomeListFeedback", error.message, "danger"));
-}
-
 const CAREER_STAGES = ["evaluated", "applied", "responded", "assessment", "interview", "offer", "rejected", "discarded", "hired"];
 const careerStageLabel = stage => stage ? stage.charAt(0).toUpperCase() + stage.slice(1) : "No stage set";
 
-function loadCareerFollowUps() {
-    const target = document.getElementById("careerFollowUps");
-    return Alfred.fetchJSON("/api/career/follow-ups/").then(data => {
-        const row = item => `<li>${Alfred.escapeHtml(item.job_title || "Role")} · ${Alfred.escapeHtml(item.company || "Company not recorded")} · ${Alfred.escapeHtml(careerStageLabel(item.stage))} · ${Alfred.escapeHtml(item.due_on)}</li>`;
-        target.innerHTML = data.due.length
-            ? `<div class="alert alert-warning small mb-0" id="careerFollowUpsDue"><strong>Follow-ups due (${data.due.length})</strong><ul class="mb-0">${data.due.map(row).join("")}</ul>
-               <div class="mt-1">ALFRED does not send anything. Mark a follow-up as sent only after you send it yourself.</div></div>`
-            : (data.upcoming.length ? `<p class="small muted mb-0" id="careerFollowUpsNone">No follow-ups due today. Next: ${Alfred.escapeHtml(data.upcoming[0].due_on)}.</p>` : "");
-        const unavailable = data.unavailable || [];
-        if (unavailable.length) {
-            target.insertAdjacentHTML('beforeend', `<div class="alert alert-warning small mt-2 mb-0" id="careerFollowUpsUnavailable" role="status">
-                <strong>Follow-up dates need review (${Alfred.escapeHtml(String(data.unavailable_count))})</strong>
-                <p class="mb-1">These opportunities have missing, malformed or conflicting histories. No dates were guessed and saved records were not changed.
-                Use the Opportunity selector to inspect retained history and review a recovery. Normal editing is paused to preserve that history.</p>
-                <ul>${unavailable.map(item => `<li>${Alfred.escapeHtml(item.job_title || 'Role')} · ${Alfred.escapeHtml(item.company || 'Company not recorded')}</li>`).join('')}</ul>
-                <p class="mb-0">Checked up to the 300 most recently updated opportunities; showing ${unavailable.length} needing review.</p></div>`);
-        }
-    }).catch(() => { target.innerHTML = '<p class="small" role="status">Follow-ups could not load. Refresh this page to retry; saved records have not been changed.</p>'; });
+// ---- Applications tracker: one line per company, the plain stage, and the one next step -------------------------------------
+const CAREER_GROUPS = {ready: ["Ready to approve", "waiting"], sent: ["Sent", "info"], replied: ["Replied", "info"],
+    interview: ["Interview", "accent"], offer: ["Offer", "active"], closed: ["Closed", "never"]};
+
+function careerDay(value) {
+    const day = new Date(`${value}T00:00`);
+    return Number.isNaN(day.getTime()) ? "Unknown"
+        : day.toLocaleDateString(undefined, {day: "numeric", month: "short", ...(day.getFullYear() === new Date().getFullYear() ? {} : {year: "numeric"})});
+}
+
+function careerPill(row) {
+    const [label, tone] = CAREER_GROUPS[row.group];
+    return `<span class="cc-pill cc-pill-${tone}">${label}${row.group === "closed" ? `: ${careerStageLabel(row.stage).toLowerCase()}` : ""}</span>`;
+}
+
+// An interview or test date needs preparing first; after a week without an answer it becomes a follow-up like the others.
+const careerFollowUpDue = row => row.follow_up.status === "due" && (["applied", "responded"].includes(row.stage) || row.quiet_days >= 7);
+
+// The next step: [button text, step opened with the application].
+function careerNextStep(row) {
+    if (row.follow_up.status === "unavailable") return ["Review the dates", "history"];
+    if (careerFollowUpDue(row)) return ["Write follow-up", "email:follow_up"];
+    return {ready: ["Approve and send", "email:hr_application"], interview: ["Prepare for interview", "prep"], offer: ["Read the offer", "offer"],
+        replied: row.stage === "assessment" ? ["Prepare for interview", "prep"] : ["Write a reply", "email:recruiter_reply"]}[row.group] || null;
+}
+
+function loadCareerTracker() {
+    return Alfred.fetchJSON("/api/career/tracker/").then(data => {
+        careerApplications = data.applications;
+        renderCareerTracker();
+    }).catch(() => {
+        document.getElementById("careerTrackerRows").innerHTML = '<p class="small mb-0" role="status">Your applications could not load. Refresh this page to try again; saved records have not been changed.</p>';
+    }).finally(() => { document.getElementById("careerTracker").dataset.loaded = "true"; });
+}
+
+function careerTrackerRow(row) {
+    const e = Alfred.escapeHtml, found = careerReplies[row.id], company = row.company || "Company not recorded";
+    // a reply older than the last recorded event is no longer the last thing that happened
+    const reply = found && (found.suggested_stage || !row.last || found.on >= row.last.on) ? found : null;
+    const damaged = row.follow_up.status === "unavailable", next = careerNextStep(row), due = careerFollowUpDue(row);
+    const last = reply ? `Reply on ${careerDay(reply.on)}: ${reply.category}${reply.because ? ` (“${reply.because}”)` : ""}`
+        : damaged ? "Dates need review. None were guessed and your record is unchanged."
+        : row.last ? `${row.last.what}, ${careerDay(row.last.on)}` : row.group === "ready" ? "Checked against your CV" : "Unknown";
+    const wait = reply ? "" : due ? `No answer for ${row.quiet_days} day${row.quiet_days === 1 ? "" : "s"}. ${row.follow_up.sent_in_stage ? `${row.follow_up.sent_in_stage} follow-up${row.follow_up.sent_in_stage === 1 ? "" : "s"} sent. ` : ""}`
+        : row.follow_up.status === "cold" ? "No answer after your follow-ups; probably closed. "
+        : row.group === "sent" && row.follow_up.due_on ? `Wait until ${careerDay(row.follow_up.due_on)}, then follow up. ` : "";
+    const button = reply?.suggested_stage
+        ? `<button type="button" class="btn btn-primary btn-sm" data-reply-apply="${row.id}">Move to ${e(careerStageLabel(reply.suggested_stage).toLowerCase())}</button>`
+        : next ? `<button type="button" class="btn ${due || damaged ? "btn-primary" : "btn-outline-primary"} btn-sm" data-open="${row.id}" data-step="${next[1]}" aria-label="${e(`${next[0]}: ${company}`)}">${next[0]}</button>`
+        : `<button type="button" class="btn btn-outline-secondary btn-sm" data-open="${row.id}" aria-label="${e(`Open ${company}`)}">Open</button>`;
+    return `<li class="career-row" data-application="${row.id}">
+        <div class="career-row-who"><button type="button" class="career-row-open" data-open="${row.id}">${e(company)}</button>
+            <span class="muted">${e(row.job_title || "Role not recorded")}${row.location ? ` · ${e(row.location)}` : ""}</span></div>
+        <div>${careerPill(row)}</div>
+        <div><span class="career-row-key">Sent</span> ${row.sent_on ? careerDay(row.sent_on) : row.group === "ready" ? "Not yet" : "Unknown"}</div>
+        <div class="career-row-last">${wait ? `<strong class="${due ? "is-due" : ""}">${wait}</strong>` : ""}<span class="career-row-key">Last</span> ${e(last)}</div>
+        <div class="career-row-next">${button}</div></li>`;
+}
+
+function renderCareerTracker() {
+    const counts = {all: careerApplications.length};
+    careerApplications.forEach(row => { counts[row.group] = (counts[row.group] || 0) + 1; });
+    document.getElementById("careerStageFilters").innerHTML = [["all", "All"], ...Object.entries(CAREER_GROUPS).map(([key, [label]]) => [key, label])]
+        .map(([key, label]) => `<button type="button" class="career-chip" data-stage-filter="${key}" aria-pressed="${key === careerStageFilter}">${label} <strong>${counts[key] || 0}</strong></button>`).join("");
+    const target = document.getElementById("careerTrackerRows");
+    if (!careerApplications.length) {
+        target.innerHTML = `<div class="empty-state">No applications yet. Find a job or paste a job link, and it appears here ready for you to approve.
+            <div class="mt-2"><button type="button" class="btn btn-primary btn-sm" data-find-jobs>Find jobs</button></div></div>`;
+        return;
+    }
+    const chosen = careerApplications.filter(row => careerStageFilter === "all" || row.group === careerStageFilter);
+    const section = row => careerReplies[row.id]?.suggested_stage ? 0 : careerFollowUpDue(row) ? 1 : row.follow_up.status === "unavailable" ? 2 : 3;
+    const lists = [[], [], [], []];
+    chosen.forEach(row => lists[section(row)].push(row));
+    lists[1].sort((a, b) => a.follow_up.due_on.localeCompare(b.follow_up.due_on));
+    const order = ["ready", "offer", "interview", "replied", "sent", "closed"];  // what needs the owner first, closed last
+    lists[3].sort((a, b) => order.indexOf(a.group) - order.indexOf(b.group));
+    const titles = ["Replies to confirm", "Follow-ups due", "Dates to check", lists[0].length + lists[1].length + lists[2].length ? "Everything else" : ""];
+    const ids = ["careerRepliesFound", "careerFollowUpsDue", "careerFollowUpsUnavailable", "careerOtherApplications"];
+    let left = careerRowsShown;
+    target.innerHTML = chosen.length ? lists.map((rows, i) => {
+        const shown = rows.slice(0, left); left -= shown.length;
+        return shown.length ? `<section id="${ids[i]}">${titles[i] ? `<h3 class="career-rows-title">${titles[i]} (${rows.length})</h3>` : ""}<ul class="career-rows">${shown.map(careerTrackerRow).join("")}</ul></section>` : "";
+    }).join("") + (chosen.length > careerRowsShown ? `<button type="button" class="btn btn-link btn-sm px-0 mt-2" data-more-rows>Show more (${chosen.length - careerRowsShown} left)</button>` : "")
+        : `<div class="empty-state">Nothing at this stage. <button type="button" class="btn btn-link btn-sm p-0 align-baseline" data-stage-filter="all">Show all applications</button></div>`;
+}
+
+function handleCareerTrackerClick(event) {
+    const button = event.target.closest("button");
+    if (!button) return;
+    if (button.dataset.stageFilter) {
+        careerStageFilter = button.dataset.stageFilter; careerRowsShown = 10;
+        renderCareerTracker();
+        document.querySelector(`#careerStageFilters [data-stage-filter="${careerStageFilter}"]`).focus();  // the chips were redrawn
+    } else if ("moreRows" in button.dataset) {
+        const next = careerRowsShown;
+        careerRowsShown += 20;
+        renderCareerTracker();
+        document.querySelectorAll("#careerTrackerRows .career-row-open")[next]?.focus();
+    } else if ("findJobs" in button.dataset) {
+        document.getElementById("careerSitesQuery").focus();
+    } else if (button.dataset.replyApply) {
+        const id = button.dataset.replyApply, reply = careerReplies[id];
+        button.disabled = true;
+        Alfred.fetchJSON(`/api/career/job-analyses/${id}/application/`, {method: "POST", body: JSON.stringify({stage: reply.suggested_stage, ...(reply.on ? {on: reply.on} : {})})})
+            .then(() => {
+                delete careerReplies[id];
+                showCareerFeedback("careerOutcomeListFeedback", `${reply.company || "The application"} is now at ${careerStageLabel(reply.suggested_stage).toLowerCase()}.`, "success");
+                return loadCareerTracker();
+            })
+            .catch(error => { button.disabled = false; showCareerFeedback("careerOutcomeListFeedback", error.message, "danger"); });
+    } else if (button.dataset.open) {
+        openCareerApplication(button.dataset.open, button.dataset.step);
+    }
+}
+
+function openCareerApplication(id, step = "") {
+    const ticket = ++careerOpenTicket;
+    return Alfred.fetchJSON(`/api/career/job-analyses/${id}/`).then(item => {
+        if (ticket !== careerOpenTicket) return;  // another application was opened meanwhile
+        document.getElementById("careerTracker").hidden = document.getElementById("careerProgress").hidden = true;
+        document.getElementById("careerApplicationDetail").hidden = false;
+        document.getElementById("careerOutcomeListFeedback").classList.add("d-none");
+        document.querySelectorAll("#careerApplicationDetail > details").forEach(box => { box.open = false; });
+        careerOpenApplication = null;  // a freshly opened application starts with its panels closed and no draft
+        document.getElementById("careerEmailPanel").replaceChildren();
+        renderCareerOutcomeForm(item);
+        const title = document.getElementById("careerDetailTitle");
+        title.focus({preventScroll: true});
+        document.getElementById("careerApplicationDetail").scrollIntoView({block: "start"});
+        if (step) runCareerStep(step);
+    }).catch(error => showCareerFeedback("careerOutcomeListFeedback", error.message, "danger"));
+}
+
+function closeCareerApplication() {
+    const id = careerOpenApplication?.id;
+    careerOpenTicket++;
+    document.getElementById("careerApplicationDetail").hidden = true;
+    document.getElementById("careerTracker").hidden = document.getElementById("careerProgress").hidden = false;
+    renderCareerOutcomeForm(null);
+    return loadCareerTracker().then(() => {
+        const row = document.querySelector(`.career-row-open[data-open="${id}"]`);
+        if (row?.offsetParent) row.focus();  // not if the owner has gone to another tab meanwhile
+    });
+}
+
+function runCareerStep(step) {
+    const [kind, email] = step.split(":"), show = element => element?.scrollIntoView({block: "start"});
+    if (kind === "email") {
+        document.getElementById("careerKitEmailKind").value = email;
+        document.getElementById("careerKitEmail").click();
+    } else if (kind === "prep") {
+        document.getElementById("careerInterviewPrep")?.setAttribute("open", "");
+        show(document.getElementById("careerInterviewPrepPanel"));
+    } else if (kind === "offer") {
+        document.getElementById("careerKit").open = true;
+        show(document.getElementById("careerOfferForm"));
+        document.getElementById("careerOfferText").focus({preventScroll: true});
+    } else if (kind === "history") {
+        document.getElementById("careerHistoryReviewOpen").click();
+    }
+}
+
+function renderCareerDetailHead(item) {
+    const e = Alfred.escapeHtml, company = item.company || "Company not recorded", row = item.application.tracker;
+    const next = careerNextStep(row), link = openingSourceLink(item.job_url);
+    document.getElementById("careerDetailHead").innerHTML = `<div class="d-flex flex-wrap justify-content-between align-items-start gap-2">
+            <div><h2 class="page-section-title mb-0" id="careerDetailTitle" tabindex="-1">${e(company)}</h2>
+                <p class="page-section-copy mb-0">${e(item.job_title || "Role not recorded")}${item.location ? ` · ${e(item.location)}` : ""}</p></div>${careerPill(row)}</div>
+        <div class="d-flex flex-wrap gap-2 mt-3">
+            ${next ? `<button type="button" class="btn btn-primary btn-sm" data-step="${next[1]}">${next[0]}</button>` : ""}
+            ${row.group === "ready" ? '<button type="button" class="btn btn-outline-secondary btn-sm" id="careerAppliedMyself">I applied on their site</button>' : ""}
+            ${link ? `<a class="btn btn-outline-secondary btn-sm" href="${e(link)}" target="_blank" rel="noopener noreferrer">Open the job post</a>` : ""}
+            ${item.company ? `<button type="button" class="btn btn-link btn-sm" data-company-tool="careerSponsorTool" data-company="${e(item.company)}">US visa sponsor history</button>
+            <button type="button" class="btn btn-link btn-sm" data-company-tool="careerGambitTool" data-company="${e(item.company)}">Pitch another role here</button>` : ""}
+        </div>`;
+}
+
+function handleCareerDetailClick(event) {
+    const step = event.target.closest("[data-step]");
+    if (step) runCareerStep(step.dataset.step);
+    if (event.target.closest("#careerAppliedMyself")) changeCareerApplication(careerOpenApplication, {stage: "applied"});
+}
+
+function changeCareerApplication(item, change, said = "Saved.") {
+    return Alfred.fetchJSON(`/api/career/job-analyses/${item.id}/application/`, {method: "POST", body: JSON.stringify({...change, revision: item.updated_at})})
+        .then(data => {
+            renderCareerOutcomeForm(data.opportunity);
+            showCareerFeedback("careerApplicationFeedback", said, "success");
+        })
+        .catch(error => showCareerFeedback("careerApplicationFeedback", error.message, "danger"));
 }
 
 function renderCareerApplication(item) {
@@ -580,15 +734,7 @@ function renderCareerApplication(item) {
             <div id="careerApplicationFeedback" class="d-none alert mt-2 mb-0" role="status" aria-live="polite"></div>
         </div>`;
     if (app.stage) document.getElementById("careerApplicationStage").value = app.stage;
-    const send = change => Alfred.fetchJSON(`/api/career/job-analyses/${item.id}/application/`, {method: "POST", body: JSON.stringify({...change, revision: item.updated_at})})
-        .then(data => {
-            const index = careerOpportunities.findIndex(row => row.id === item.id);
-            if (index >= 0) careerOpportunities[index] = data.opportunity;
-            renderCareerOutcomeForm(data.opportunity);
-            showCareerFeedback("careerApplicationFeedback", "Saved.", "success");
-            loadCareerFollowUps();
-        })
-        .catch(error => showCareerFeedback("careerApplicationFeedback", error.message, "danger"));
+    const send = change => changeCareerApplication(item, change);
     document.getElementById("careerApplicationSave").addEventListener("click", () => {
         const on = document.getElementById("careerApplicationDate").value;
         send({stage: document.getElementById("careerApplicationStage").value, ...(on ? {on} : {})});
@@ -599,8 +745,6 @@ function renderCareerApplication(item) {
         button.disabled = true;
         Alfred.fetchJSON(`/api/career/job-analyses/${item.id}/recheck-match/`, {method: "POST", body: JSON.stringify({revision: item.updated_at})})
             .then(data => {
-                const index = careerOpportunities.findIndex(row => row.id === item.id);
-                if (index >= 0) careerOpportunities[index] = data.opportunity;
                 renderCareerOutcomeForm(data.opportunity);
                 showCareerFeedback("careerApplicationFeedback", `Re-checked with your current resume. ${data.opportunity.summary} The earlier result is archived.`, "success");
             })
@@ -614,7 +758,7 @@ function renderCareerApplication(item) {
         const button = event.currentTarget;
         button.disabled = true;
         Alfred.fetchJSON(`/api/career/job-analyses/${item.id}/`, {method: "DELETE"})
-            .then(() => loadCareerOpportunities())
+            .then(closeCareerApplication)
             .then(() => showCareerFeedback("careerOutcomeListFeedback", "Opportunity deleted.", "success"))
             .catch(error => { button.disabled = false; showCareerFeedback("careerApplicationFeedback", error.message, "danger"); });
     });
@@ -702,12 +846,8 @@ function renderCareerHistoryReview(item, host) {
     panel.querySelector('[data-confirm]').addEventListener('click',()=>run(async()=>{
         await post({mode:'confirm',proposal_id:proposal.proposal_id,fields:proposal.fields,confirmed:true});
         if(!panel.isConnected) return;
-        await loadCareerOpportunities(careerOpportunityPage);
-        const select=document.getElementById('careerOutcomeAnalysis');
-        if([...select.options].some(option=>option.value===String(item.id))) {
-            select.value=String(item.id); select.dispatchEvent(new Event('change'));
-            showCareerFeedback('careerApplicationFeedback','Recovery saved. The original history is retained.','success');
-        }
+        await openCareerApplication(item.id);
+        showCareerFeedback('careerApplicationFeedback','Recovery saved. The original history is retained.','success');
     }));
     run(load);
 }
@@ -717,7 +857,7 @@ function renderCareerInterviewPrep(item) {
     const prep = item?.interview_prep;
     if (!prep) { target.replaceChildren(); return; }
     if (!prep.available) {
-        target.innerHTML = `<details class="surface-card p-3 mb-3" id="careerInterviewPrep" open><summary class="fw-semibold">Interview preparation</summary>
+        target.innerHTML = `<details class="surface-card p-3 mb-3" id="careerInterviewPrep"><summary class="fw-semibold">Interview preparation</summary>
             <p class="small muted mt-2" id="careerInterviewPrepUnavailable">${Alfred.escapeHtml(prep.reason)}</p><div id="careerInterviewNotes"></div></details>`;
         renderCareerInterviewNotes(item, document.getElementById("careerInterviewNotes"));
         return;
@@ -725,7 +865,7 @@ function renderCareerInterviewPrep(item) {
     const list = (items, render) => items.length ? `<ul class="small mb-3">${items.map(render).join("")}</ul>` : `<p class="small muted">None from this match.</p>`;
     const skill = entry => `<li><strong>${Alfred.escapeHtml(entry.skill)}</strong>: ${Alfred.escapeHtml(entry.prompt)}</li>`;
     target.innerHTML = `
-        <details class="surface-card p-3 mb-3" id="careerInterviewPrep" open>
+        <details class="surface-card p-3 mb-3" id="careerInterviewPrep">
             <summary class="fw-semibold">Interview preparation</summary>
             <p class="small muted mt-2">${Alfred.escapeHtml(prep.basis)}</p>
             <h4 class="h6">Show your matched skills</h4>${list(prep.prove, skill)}
@@ -868,10 +1008,7 @@ function renderCareerApplicationKit(item) {
         const current = brief();
         Alfred.fetchJSON(`/api/career/job-analyses/${item.id}/triage/`, {method: "POST", body: JSON.stringify({brief: current})}).then(data => {
             careerTriageBrief = current;
-            const index = careerOpportunities.findIndex(row => row.id === item.id);
-            if (index >= 0) careerOpportunities[index] = data.opportunity;
             renderCareerOutcomeForm(data.opportunity);
-            document.getElementById("careerKit").open = true;
         }).catch(fail);
     });
     const showDraft = (data, extra = "") => {
@@ -883,7 +1020,7 @@ function renderCareerApplicationKit(item) {
             <ul class="small mt-2 mb-1">${data.notes.map(note => `<li>${Alfred.escapeHtml(note)}</li>`).join("")}</ul>${extra}`;
         document.getElementById("careerKitText").value = data.text;
     };
-    const draft = (query, extra, then) => Alfred.fetchJSON(`/api/career/job-analyses/${item.id}/kit/?${query}`).then(data => { showDraft(data, extra); if (then && data.available) then(data); }).catch(fail);
+    const draft = (query, extra) => Alfred.fetchJSON(`/api/career/job-analyses/${item.id}/kit/?${query}`).then(data => showDraft(data, extra)).catch(fail);
     const cvLinks = `<p class="small mb-0">Printable CV: <a id="careerKitPrint" href="/career/job-analyses/${item.id}/tailored-cv/" target="_blank" rel="noopener">plain</a> ·
         <a id="careerKitPrintStyled" href="/career/job-analyses/${item.id}/tailored-cv/?style=styled" target="_blank" rel="noopener">styled</a> ·
         <a id="careerKitTex" href="/career/job-analyses/${item.id}/tailored-cv/?format=tex">LaTeX (.tex)</a></p>`;
@@ -891,10 +1028,18 @@ function renderCareerApplicationKit(item) {
     document.getElementById("careerKitCover").addEventListener("click", () => draft("type=cover"));
     document.getElementById("careerKitEmail").addEventListener("click", () => {
         const kind = document.getElementById("careerKitEmailKind").value;
-        draft(`type=email&kind=${encodeURIComponent(kind)}`, `<div id="careerRecruiterAsks"></div><div id="careerSendPanel"></div>`, data => {
-            renderCareerRecruiterAsks(data);
-            renderCareerSendPanel(item, data, kind);
-        });
+        const host = document.getElementById("careerEmailPanel");
+        Alfred.fetchJSON(`/api/career/job-analyses/${item.id}/kit/?type=email&kind=${encodeURIComponent(kind)}`).then(data => {
+            if (careerOpenApplication?.id !== item.id) return;
+            host.innerHTML = `<div class="surface-card mb-3">${data.available ? `<div id="careerSendPanel"></div><div id="careerRecruiterAsks"></div>
+                <ul class="small mt-2 mb-0">${data.notes.map(note => `<li>${Alfred.escapeHtml(note)}</li>`).join("")}</ul>` : `<p class="small mb-0" role="status">${Alfred.escapeHtml(data.reason)}</p>`}</div>`;
+            if (data.available) {
+                renderCareerRecruiterAsks(data);
+                renderCareerSendPanel(item, data, kind);
+            }
+            document.getElementById("careerDetailHead").scrollIntoView({block: "start"});
+            document.getElementById("careerSendTo")?.focus({preventScroll: true});
+        }).catch(error => showCareerFeedback("careerApplicationFeedback", error.message, "danger"));
     });
     document.getElementById("careerKitEvaluation").addEventListener("click", () => {
         Alfred.fetchJSON(`/api/career/job-analyses/${item.id}/kit/?type=evaluation`).then(renderCareerEvaluation).catch(fail);
@@ -1075,7 +1220,7 @@ function renderCareerRecruiterAsks(data) {
     const asks = data.asks || [], withheld = data.withheld || [];
     if (!asks.length && !withheld.length) { host.replaceChildren(); return; }
     const quote = row => `<li><strong>${Alfred.escapeHtml(row.label)}</strong>: <q>${Alfred.escapeHtml(row.quote)}</q></li>`;
-    host.innerHTML = `${asks.length ? `<h5 class="h6 mt-2">What the recruiter asked</h5><ul class="small" id="careerRecruiterAskList">${asks.map(quote).join("")}</ul>` : ""}
+    host.innerHTML = `${asks.length ? `<h4 class="h6 mt-2">What the recruiter asked</h4><ul class="small" id="careerRecruiterAskList">${asks.map(quote).join("")}</ul>` : ""}
         ${withheld.length ? `<div class="alert alert-warning small" role="alert" id="careerRecruiterWithheld"><strong>Do not send these by email.</strong> The message asks for:
             <ul class="mb-0">${withheld.map(quote).join("")}</ul></div>` : ""}`;
 }
@@ -1083,8 +1228,8 @@ function renderCareerRecruiterAsks(data) {
 function renderCareerSendPanel(item, data, kind) {
     const host = document.getElementById("careerSendPanel");
     const attachDefault = data.attach_cv_suggested ?? ["hr_application", "cold_application", "process_stuck"].includes(kind);
-    host.innerHTML = `<form id="careerSendForm" class="border-top pt-2 mt-2">
-        <h5 class="h6">Send this email</h5>
+    host.innerHTML = `<form id="careerSendForm">
+        <h3 class="h6 fw-bold">${Alfred.escapeHtml(data.label)}: read, edit and approve</h3>
         <p class="small muted">Edit it here, review it, then press Send. Nothing goes until you do; any change needs a new review.</p>
         <div class="row g-2">
             <div class="col-md-6"><label class="form-label small" for="careerSendTo">To</label><input class="form-control form-control-sm" id="careerSendTo" type="email" autocomplete="off"></div>
@@ -1125,6 +1270,7 @@ function renderCareerSendPanel(item, data, kind) {
                     body: JSON.stringify({...reviewed, confirmation: review.confirmation, confirm: true,
                         resend_unconfirmed: Boolean(document.getElementById("careerSendResend")?.checked)})}).then(sent => {
                     result.innerHTML = `<p class="small alert alert-success mb-0" id="careerSendDone" role="status">${sent.already_sent ? "Already sent earlier; not sent again." : "Sent"} to ${e(sent.sent.to)}.</p>`;
+                    if (!sent.already_sent) recordCareerSend(item.id, kind);
                 }).catch(error => {
                     const button = document.getElementById("careerSendNow");
                     if (button) button.disabled = false;
@@ -1133,6 +1279,24 @@ function renderCareerSendPanel(item, data, kind) {
             });
         }).catch(error => { result.innerHTML = `<p class="small alert alert-danger mb-0" role="alert">${Alfred.escapeHtml(error.message)}</p>`; });
     });
+}
+
+// The owner approved and sent this email, so the tracker moves with it: an application becomes Sent, a follow-up counts as sent.
+function recordCareerSend(id, kind) {
+    const show = item => {
+        if (careerOpenApplication?.id !== id) return;
+        Object.assign(careerOpenApplication, item);  // the open forms save against the newest version
+        renderCareerDetailHead(careerOpenApplication);
+        renderCareerApplication(careerOpenApplication);
+    };
+    Alfred.fetchJSON(`/api/career/job-analyses/${id}/`).then(item => {
+        show(item);
+        const stage = item.application?.stage;
+        const change = ["hr_application", "cold_application"].includes(kind) && (!stage || stage === "evaluated") ? {stage: "applied"}
+            : kind === "follow_up" && ["applied", "responded", "assessment", "interview"].includes(stage) ? {follow_up_sent: true} : null;
+        if (!change) return null;
+        return Alfred.fetchJSON(`/api/career/job-analyses/${id}/application/`, {method: "POST", body: JSON.stringify({...change, revision: item.updated_at})}).then(data => show(data.opportunity));
+    }).catch(error => showCareerFeedback("careerApplicationFeedback", `The email was sent, but the stage was not updated: ${error.message}`, "warning"));
 }
 
 function loadCareerPatterns() {
@@ -1169,6 +1333,7 @@ document.addEventListener("submit", event => {
     event.submitter.disabled = true;
     Promise.allSettled(ids.map(id => Alfred.fetchJSON(`/api/career/job-analyses/${id}/application/`, {method: "POST", body: JSON.stringify({stage: "discarded"})}))).then(results => {
         const failed = results.filter(r => r.status === "rejected").length;
+        loadCareerTracker();
         return loadCareerPatterns().then(() => document.getElementById("careerPace")?.insertAdjacentHTML("afterbegin",
             `<p class="small mb-2" id="careerStaleDone" role="status">${failed ? `${failed} could not be changed. Try again.` : `${ids.length} marked as discarded.`}</p>`));
     });
@@ -1449,8 +1614,6 @@ function renderCareerInterviewNotes(item, host) {
     const value = id => document.getElementById(id).value;
     const send = change => Alfred.fetchJSON(`/api/career/job-analyses/${item.id}/interview-notes/`, {method: "POST", body: JSON.stringify({...change, revision: item.updated_at})})
         .then(data => {
-            const index = careerOpportunities.findIndex(row => row.id === item.id);
-            if (index >= 0) careerOpportunities[index] = data.opportunity;
             renderCareerOutcomeForm(data.opportunity);
             showCareerFeedback("careerNotesFeedback", "Saved.", "success");
         })
@@ -1617,9 +1780,14 @@ function runCareerMockInterview(item, practice, form, send) {
 
 function renderCareerOutcomeForm(item) {
     stopCareerMockInterview();
+    // Saving one part redraws the job: keep the panels the owner had open.
+    const open = item && item.id === careerOpenApplication?.id ? [...document.querySelectorAll("#careerApplicationDetail details[id][open]")].map(box => box.id) : [];
+    careerOpenApplication = item;
+    if (item) renderCareerDetailHead(item);
     renderCareerApplication(item);
     renderCareerInterviewPrep(item);
     renderCareerApplicationKit(item);
+    open.forEach(id => document.getElementById(id)?.setAttribute("open", ""));
     const target = document.getElementById("careerOutcomeFormPanel");
     if (!item) { target.replaceChildren(); return; }
     const saved = item.outcome || {}, evidence = item.salary_evidence || {};
@@ -1665,9 +1833,6 @@ function renderCareerOutcomeForm(item) {
         const payload = Object.fromEntries(new FormData(form).entries()); payload.revision = item.updated_at;
         Alfred.fetchJSON(`/api/career/job-analyses/${item.id}/outcome/`, {method:"PATCH", body:JSON.stringify(payload)})
             .then(data => {
-                const index = careerOpportunities.findIndex(row => row.id === item.id);
-                if (index >= 0) careerOpportunities[index] = data.opportunity;
-                document.getElementById("careerOutcomeAnalysis").selectedOptions[0].textContent = careerOpportunityLabel(data.opportunity);
                 renderCareerOutcomeForm(data.opportunity);
                 showCareerFeedback("careerOutcomeFeedback", "Your outcome was saved as an owner report.", "success");
             })
@@ -1888,9 +2053,9 @@ function submitCareerJobMatch(event) {
         body: JSON.stringify(payload),
     })
         .then(() => {
-            showCareerFeedback("careerJobFeedback", "Job link analyzed.", "success");
+            showCareerFeedback("careerJobFeedback", "Job link analyzed. It is in Applications, ready for you to approve.", "success");
             loadCareerDashboard();
-            loadCareerOpportunities();
+            loadCareerTracker();
         })
         .catch(error => showCareerFeedback("careerJobFeedback", error.message, "danger"))
         .finally(() => {
@@ -1955,9 +2120,9 @@ function submitCareerRecruiterLead(event) {
         .then(() => {
             form.reset();
             form.elements.resume_id.value = selected;
-            showCareerFeedback("careerRecruiterFeedback", "Recruiter lead analyzed.", "success");
+            showCareerFeedback("careerRecruiterFeedback", "Recruiter lead analyzed. It is in Applications, ready for you to approve.", "success");
             loadCareerDashboard();
-            loadCareerOpportunities();
+            loadCareerTracker();
         })
         .catch(error => showCareerFeedback("careerRecruiterFeedback", error.message, "danger"))
         .finally(() => {
