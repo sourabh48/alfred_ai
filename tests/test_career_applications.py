@@ -139,6 +139,34 @@ class CareerApplicationApiTests(TestCase):
         self.assertNotIn("application", self.analysis.extracted_payload)
         self.assertEqual(self.client.get("/api/career/follow-ups/").json()["due"], [])
 
+    def test_tracker_lists_plain_stages_real_dates_and_only_the_owners_applications(self):
+        today = timezone.localdate()
+        day = lambda n: (today - timedelta(days=n)).isoformat()
+        email = {"status": "sent", "sent_at": (timezone.now() - timedelta(days=2)).isoformat()}
+        make = lambda company, payload, user=self.owner: CareerJobAnalysis.objects.create(user=user, company=company, extracted_payload=payload).pk
+        make("Foreign", {}, self.other)
+        sent = make("Sent Co", {"application": {"stage": "applied", "history": [{"stage": "applied", "on": day(9)}], "follow_ups": []}, "sent_messages": [email]})
+        reply = make("Reply Co", {"application": {"stage": "responded", "history": [{"stage": "responded", "on": day(0)}]}})
+        damaged = make("Damaged Co", {"application": {"stage": "applied", "history": "PRIVATE-LEGACY"}, "sent_messages": [{"status": "sent", "sent_at": "bad"}, 7]})
+        odd = make("Odd Co", ["not a mapping"])
+        response = self.client.get("/api/career/tracker/")
+        rows = {row["id"]: row for row in response.json()["applications"]}
+        self.assertEqual(set(rows), {self.analysis.pk, sent, reply, damaged, odd})
+        self.assertNotIn("PRIVATE", response.content.decode())
+        self.assertEqual({pk: row["group"] for pk, row in rows.items()},
+                         {self.analysis.pk: "ready", sent: "sent", reply: "replied", damaged: "sent", odd: "ready"})
+        self.assertEqual((rows[sent]["sent_on"], rows[sent]["quiet_days"], rows[sent]["follow_up"]["status"]), (day(9), 9, "due"))
+        self.assertEqual(rows[sent]["last"], {"on": day(2), "what": "Email sent"})
+        self.assertIsNone(rows[reply]["sent_on"])  # never recorded, so not guessed
+        self.assertEqual([rows[damaged][key] for key in ("sent_on", "last", "quiet_days")], [None, None, None])
+        self.assertEqual(rows[damaged]["follow_up"]["status"], "unavailable")
+        opened = self.client.get(f"/api/career/job-analyses/{sent}/").json()["application"]["tracker"]
+        self.assertEqual(opened, {key: rows[sent][key] for key in opened})
+        self.client.force_login(self.other)
+        self.assertEqual(self.client.get(f"/api/career/job-analyses/{sent}/").status_code, 404)
+        self.client.logout()
+        self.assertIn(self.client.get("/api/career/tracker/").status_code, (401, 403))
+
     def test_corrupt_history_keeps_other_follow_ups_available_and_preserves_raw_record(self):
         from copy import deepcopy
         bad = {'stage': 'applied', 'history': [{'stage': 'applied', 'on': 'PRIVATE-MALFORMED-DATE'}]}
