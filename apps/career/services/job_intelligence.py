@@ -1210,12 +1210,12 @@ class JobIntelligenceService:
         period = (
             payload.get("salary_period")
             or payload.get("period")
-            or (parsed_salary or {}).get("period")
+            or ((parsed_salary or {}).get("period") if (parsed_salary or {}).get("period_stated") else "")
             or snapshot.get("salary_period")
-            or "year"
+            or ""  # never guessed: monthly pay read as yearly would teach a twelfth of the real figure (audit 2026-12-22, R7)
         )
         if not isinstance(period,str) or period.strip().lower() not in {
-                'year','yearly','annual','annually','per year','/year','month','monthly','per month','/month','pm',
+                '','year','yearly','annual','annually','per year','/year','month','monthly','per month','/month','pm',
                 'week','weekly','per week','/week','day','daily','per day','/day',
                 'hour','hourly','per hour','/hour','lpa'}:
             raise ValueError('Choose a supported salary period: year, month, week, day or hour.')
@@ -1238,6 +1238,8 @@ class JobIntelligenceService:
         if salary_max < salary_min:
             raise ValueError('Salary maximum must not be below salary minimum.')
 
+        if salary_max and not period.strip():
+            raise ValueError("Say whether this pay is per year, month, week, day or hour: a salary period is needed.")
         normalized_period = self._normalize_salary_period(str(period))
         annual_min, annual_max = self._annualize_salary_range(salary_min, salary_max, normalized_period)
         annual_min,annual_max=(float(profile_money(value)) for value in (annual_min,annual_max))
@@ -1284,8 +1286,10 @@ class JobIntelligenceService:
             or payload.get("currency")
             or (parsed_salary or {}).get("currency")
             or snapshot.get("salary_currency")
-            or "INR"
+            or ""
         )
+        if not re.fullmatch(r"[A-Za-z]{3}", str(currency)):
+            raise ValueError("Give the currency of the pay as a three-letter code, such as INR.")
         return {
             "outcome": outcome,
             "salary_bearing": True,

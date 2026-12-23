@@ -318,6 +318,17 @@ class OutcomePeriodTests(SimpleTestCase):
                 outcome = job_intelligence.normalize_opportunity_outcome(self.analysis(period), {"outcome": "accepted"})
                 self.assertEqual((outcome["salary_period"], outcome["salary_min_annual"]), (period, annual))
 
+    def test_pay_without_a_period_or_currency_is_asked_for_not_guessed(self):
+        """Audit 2026-12-22 (R7): 2,000 with no period was learned as 2,000 a year."""
+        with self.assertRaisesRegex(ValueError, "period"):
+            job_intelligence.normalize_opportunity_outcome(self.analysis(""), {"outcome": "accepted"})
+        with self.assertRaisesRegex(ValueError, "period"):
+            job_intelligence.normalize_opportunity_outcome(self.analysis(""), {"outcome": "accepted", "salary_text": "USD 2,000"})
+        no_currency = self.analysis("month")
+        no_currency.extracted_payload["job_snapshot"]["salary_currency"] = ""
+        with self.assertRaisesRegex(ValueError, "currency"):
+            job_intelligence.normalize_opportunity_outcome(no_currency, {"outcome": "accepted"})
+
     def test_unsupported_period_is_still_refused(self):
         with self.assertRaises(ValueError):
             job_intelligence.normalize_opportunity_outcome(self.analysis("fortnight"), {"outcome": "accepted"})

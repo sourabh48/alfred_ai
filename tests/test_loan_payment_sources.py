@@ -131,3 +131,9 @@ class LoanPaymentSourceTests(TestCase):
             self.assertNotIn('applied_payment_source',self.source()['data'])
         LoanPaymentHistory.objects.filter(pk=self.payment.pk).update(match_status='review',loan_effect_applied=True)
         self.assertFalse(self.source()['available'])
+
+    def test_payment_rows_reach_only_the_loans_owner_even_when_the_payment_is_named(self):
+        from apps.loans.services.payment_history_access import fetch_payment_history_rows
+        self.assertEqual([row['id'] for row in fetch_payment_history_rows(user=self.owner)],[self.payment.pk])
+        for asked in ({},{'expense_reference_ids':[self.expense.pk]},{'include_review':True,'include_rejected':True,'include_loan_fields':True}):
+            with self.subTest(asked=asked): self.assertEqual(fetch_payment_history_rows(user=self.other,**asked),[])

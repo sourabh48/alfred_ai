@@ -214,8 +214,16 @@ NOT_DONE = {"not_set_up", "monthly_limit", "off", "python_missing", "base_model_
 def _run_daily(name):
     """Run one daily job at a time and record when it last succeeded, or why it last did not (audit 2026-12-22: a backup
     that saved nothing was shown as active)."""
-    if not cache.add(f"native:daily:{name}:running", 1, timeout=2 * 3600):
-        return {"status": "busy"}
+    from alfred_native import parent_is_running
+    lock, mine = f"native:daily:{name}:running", os.getpid()
+    # Held as long as the worker that took it lives, however long the job is; a crashed worker's lock is taken over.
+    if not cache.add(lock, mine, timeout=24 * 3600):
+        holder = cache.get(lock)
+        if holder and parent_is_running(holder):
+            return {"status": "busy"}
+        cache.delete(lock)
+        if not cache.add(lock, mine, timeout=24 * 3600):
+            return {"status": "busy"}
     try:
         # timeout=None keeps these across restarts; if the cache evicts one, the job just runs again.
         cache.set(f"native:daily:{name}:attempt", time.time(), timeout=None)
@@ -232,7 +240,7 @@ def _run_daily(name):
             cache.delete(f"native:daily:{name}:problem")
         return result
     finally:
-        cache.delete(f"native:daily:{name}:running")
+        cache.delete(lock)
 
 
 @db_periodic_task(crontab(minute="15", hour="20"))  # about 01:45 in India; catch-up covers nights the PC was off

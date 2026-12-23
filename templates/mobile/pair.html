@@ -20,7 +20,7 @@
     <p id="pairStatus" role="status" aria-live="polite"></p>
 </main>
 <script src="/m/assets/link.js"></script>
-<script>
+<script nonce="{{ csp_nonce }}">
 (() => {
     const ticket = location.hash.slice(1), status = document.getElementById("pairStatus"), form = document.getElementById("pairForm");
     history.replaceState(null, "", location.pathname);  // the one-time secret leaves the address bar

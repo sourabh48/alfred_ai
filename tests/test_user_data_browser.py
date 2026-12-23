@@ -235,7 +235,8 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         return link
 
     def memory_click(self,selector):
-        from selenium.common.exceptions import ElementClickInterceptedException, NoSuchElementException, StaleElementReferenceException
+        from selenium.common.exceptions import (ElementClickInterceptedException, ElementNotInteractableException,
+                                                NoSuchElementException, StaleElementReferenceException)
 
         def click_when_uncovered(_):
             try:
@@ -246,7 +247,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
                 if not element.is_displayed() or not element.is_enabled():
                     return False
                 element.click()
-            except (ElementClickInterceptedException, NoSuchElementException, StaleElementReferenceException):
+            except (ElementClickInterceptedException, ElementNotInteractableException, NoSuchElementException, StaleElementReferenceException):
                 return False
             return True
 
@@ -414,7 +415,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         document.linked_loans.add(loan)
         before = Loan.objects.values().get(pk=loan.pk)
         self.browser.get(self.live_server_url+'/documents/')
-        selector = f'#documentLoanList button[onclick="deleteDocumentCenterItem(\'loan_document\', {document.pk})"]'
+        selector = f'#documentLoanList button[data-do="deleteDocumentCenterItem"][data-id="{document.pk}"]'
         self.wait.until(lambda _: self.browser.find_elements(self.By.CSS_SELECTOR, selector))
         self.memory_click(selector)
         self.wait.until(lambda _: self.browser.switch_to.alert)
@@ -1146,7 +1147,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.browser.get(self.live_server_url + "/documents/")
         form_id = f"review-form-recruiter_document-{row.pk}"
         self.wait.until(lambda _: self.browser.find_elements(self.By.ID, form_id))
-        self.memory_click(f'[onclick="retryReviewItem(\'recruiter_document\', {row.pk})"]')
+        self.memory_click(f'[data-do="retryReviewItem"][data-scope="recruiter_document"][data-id="{row.pk}"]')
         self.wait.until(lambda _: CareerJobAnalysis.objects.get(pk=row.pk).extracted_payload.get("background_retry", {}).get("retry_count") == 1)
         self.wait.until(lambda _: self.browser.find_element(self.By.ID, "documentCenterRoot").get_attribute("data-page-busy") != "true")
         row.refresh_from_db()
@@ -1836,7 +1837,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.wait.until(lambda _: 'Synthetic Schedule Lender' in self.text('loanTableBody'))
         labels = self.browser.find_elements(self.By.CSS_SELECTOR, '#loanTableBody [data-balance-basis="estimated"]')
         self.assertEqual([label.text for label in labels], ['Estimated from schedule (assumes on-time EMIs)'])
-        row_of = lambda pk: self.browser.find_element(self.By.CSS_SELECTOR, f'button[onclick="editLoan({pk})"]').find_element(self.By.XPATH, './ancestor::tr')
+        row_of = lambda pk: self.browser.find_element(self.By.CSS_SELECTOR, f'button[data-do="editLoan"][data-id="{pk}"]').find_element(self.By.XPATH, './ancestor::tr')
         self.assertIn('assumes on-time EMIs', row_of(estimated.pk).text)
         self.assertNotIn('assumes on-time EMIs', row_of(recorded.pk).text)
         self.browser.get(self.live_server_url + '/expenses/')
@@ -7732,7 +7733,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.assertIn("Excluded from financial totals", self.text("loanTableBody"))
         self.capture("loan-estimate-excluded")
         # The table redraws every second and the page scrolls smoothly, so the click retries from an instant scroll.
-        self.memory_click(f'button[onclick="editLoan({loan.pk})"]')
+        self.memory_click(f'button[data-do="editLoan"][data-id="{loan.pk}"]')
         self.assertFalse(self.browser.find_element(self.By.ID, "loanConfirmEstimate").is_selected())
         for field_id, value in (("manualLoanPrincipal", "200000"), ("manualLoanInterest", "8"),
                                 ("manualLoanEmi", "9000"), ("manualLoanBalance", "150000")):

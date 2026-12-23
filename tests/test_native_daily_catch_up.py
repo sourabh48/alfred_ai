@@ -1,4 +1,5 @@
 """Daily native jobs run again after their scheduled time passed while ALFRED was off."""
+import os
 import time
 from unittest.mock import Mock, patch
 
@@ -57,11 +58,23 @@ class DailyCatchUpTests(SimpleTestCase):
         self.assertEqual(self.jobs["private-memory-cleanup"].call_count, 1)
 
     def test_a_running_job_is_never_started_twice(self):
-        cache.set("native:daily:nightly-training:running", 1)
+        cache.set("native:daily:nightly-training:running", os.getpid())
         self.assertEqual(tasks.native_nightly_training.call_local(), {"status": "busy"})
         self.assertEqual(tasks.native_daily_catch_up.call_local()["processed"], len(tasks.DAILY_JOBS) - 1)
         self.jobs["nightly-training"].assert_not_called()
         self.assertIsNone(cache.get("native:daily:nightly-training:success"))
+
+    def test_a_long_job_keeps_its_lock_and_a_crashed_one_loses_it(self):
+        """Audit 2026-12-22 (W4): the lock ended after two hours, so a longer job could start twice."""
+        def look():
+            self.assertEqual(cache.get("native:daily:nightly-training:running"), os.getpid())
+            return {"status": "completed"}
+        self.jobs["nightly-training"].side_effect = look
+        cache.set("native:daily:nightly-training:running", 4242)
+        with patch("alfred_native.parent_is_running", return_value=False) as alive:
+            self.assertEqual(tasks.native_nightly_training.call_local(), {"status": "completed"})
+        alive.assert_called_once_with(4242)
+        self.assertIsNone(cache.get("native:daily:nightly-training:running"))
 
     def test_scheduled_failure_still_raises_and_releases_its_lock(self):
         self.jobs["intelligence-cleanup"].side_effect = RuntimeError("disk")

@@ -1810,7 +1810,7 @@ function renderCareerOutcomeForm(item) {
                     <input class="form-control" id="careerOutcomeCurrency" name="salary_currency" maxlength="3" pattern="[A-Za-z]{3}" value="${value("salary_currency")}" required></div>
                 <div class="col-md-6"><label class="form-label" for="careerOutcomePeriod">Salary period</label>
                     <select class="form-select" id="careerOutcomePeriod" name="salary_period" required>
-                        <option value="year">Per year</option><option value="month">Per month</option><option value="week">Per week</option><option value="day">Per day</option><option value="hour">Per hour</option>
+                        <option value="">Choose a period</option><option value="year">Per year</option><option value="month">Per month</option><option value="week">Per week</option><option value="day">Per day</option><option value="hour">Per hour</option>
                     </select></div>
                 <div class="col-12"><label class="form-label" for="careerOutcomeSource">Reviewed source URL</label>
                     <input class="form-control" id="careerOutcomeSource" name="source_url" type="url" value="${Alfred.escapeHtml(saved.source_url || item.job_url || "")}" required></div>
@@ -1826,7 +1826,7 @@ function renderCareerOutcomeForm(item) {
         </form>`;
     const form = document.getElementById("careerOutcomeForm");
     form.elements.outcome.value = saved.outcome || "";
-    form.elements.salary_period.value = saved.salary_period || evidence.salary_period || "year";
+    form.elements.salary_period.value = saved.salary_period || evidence.salary_period || "";  // not guessed when the posting does not say
     form.addEventListener("submit", event => {
         event.preventDefault();
         const button = form.querySelector("button[type=submit]"); button.disabled = true;

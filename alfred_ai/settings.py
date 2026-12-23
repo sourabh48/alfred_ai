@@ -225,11 +225,10 @@ SECURE_PROXY_SSL_HEADER = (
 USE_X_FORWARDED_HOST = env.bool("USE_X_FORWARDED_HOST", default=not LOCAL_RUNTIME)
 X_FRAME_OPTIONS = env("X_FRAME_OPTIONS", default="DENY")
 
-# Blocks external scripts, plugins, framing and fetch or image exfiltration. It is not
-# an XSS defence yet: inline handlers are used across the UI, so script-src allows them,
-# and an injected handler could still call same-origin APIs or navigate away with data.
-# The report-only policy shows the inline use in the browser console; it reports nowhere.
-_CSP_BASE = {
+# Blocks external scripts, plugins, framing and fetch or image exfiltration. Scripts run only from ALFRED's own files or
+# with this page's nonce, so an injected script or inline handler does not run (audit 2026-12-22, S9).
+SECURE_CSP = {
+    "script-src": [CSP.SELF, CSP.NONCE],
     "default-src": [CSP.SELF],
     "style-src": [CSP.SELF, CSP.UNSAFE_INLINE],
     "img-src": [CSP.SELF, "data:", "blob:"],  # map tiles come through ALFRED itself
@@ -240,8 +239,6 @@ _CSP_BASE = {
     "form-action": [CSP.SELF],
     "frame-ancestors": [CSP.NONE],
 }
-SECURE_CSP = {**_CSP_BASE, "script-src": [CSP.SELF, CSP.UNSAFE_INLINE]}
-SECURE_CSP_REPORT_ONLY = {**_CSP_BASE, "script-src": [CSP.SELF]}
 
 
 # ---------------------------------------------------------
@@ -265,6 +262,7 @@ TEMPLATES = [
             "context_processors": [
                 "django.template.context_processors.debug",
                 "django.template.context_processors.request",
+                "django.template.context_processors.csp",
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
                 "alfred_ai.context_processors.global_ui_config",

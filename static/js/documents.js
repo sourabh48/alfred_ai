@@ -428,8 +428,8 @@ function renderStatementUploads(items) {
                 ${item.parser_notes ? `<div class="small mt-2">${Alfred.escapeHtml(item.parser_notes)}</div>` : ""}
                 <div class="list-actions mt-3">
                     ${item.extracted_payload?.import_review ? `<a class="btn btn-sm btn-outline-primary" href="/expenses/uploads/${Number(item.id)}/review/">Review extracted rows</a>` : ""}
-                    <button class="btn btn-sm btn-outline-primary" type="button" onclick="retryReviewItem('statement_document', ${item.id})">Retry</button>
-                    <button class="btn btn-sm btn-outline-danger" type="button" onclick="deleteDocumentCenterItem('statement_document', ${item.id})" aria-label="Delete statement ${Alfred.escapeHtml(item.file_name)}">Delete</button>
+                    <button class="btn btn-sm btn-outline-primary" type="button" data-do="retryReviewItem" data-scope="statement_document" data-id="${item.id}">Retry</button>
+                    <button class="btn btn-sm btn-outline-danger" type="button" data-do="deleteDocumentCenterItem" data-scope="statement_document" data-id="${item.id}" aria-label="Delete statement ${Alfred.escapeHtml(item.file_name)}">Delete</button>
                 </div>
             </div>
         `;
@@ -455,9 +455,9 @@ function renderLoanUploads(items) {
                 <div class="muted small mt-2">${Alfred.escapeHtml(item.parser_status_label || item.parser_status || "Unknown")} | ${Alfred.escapeHtml(summary)}</div>
                 <div class="small mt-2">${Alfred.escapeHtml(item.summary || "")}</div>
                 <div class="list-actions mt-3">
-                    <button class="btn btn-sm btn-outline-primary" type="button" onclick="retryReviewItem('loan_document', ${item.id})">Retry</button>
+                    <button class="btn btn-sm btn-outline-primary" type="button" data-do="retryReviewItem" data-scope="loan_document" data-id="${item.id}">Retry</button>
                     ${item.review_state ? `<a class="btn btn-sm btn-outline-primary" href="/loans/import-uploads/${Number(item.id)}/review/">${item.review_state === "confirmed" ? "View confirmed review" : "Review extracted loans"}</a>` : ""}
-                    <button class="btn btn-sm btn-outline-danger" type="button" onclick="deleteDocumentCenterItem('loan_document', ${item.id})" aria-label="Delete ${Alfred.escapeHtml(item.file_name || "loan document")}">Delete</button>
+                    <button class="btn btn-sm btn-outline-danger" type="button" data-do="deleteDocumentCenterItem" data-scope="loan_document" data-id="${item.id}" aria-label="Delete ${Alfred.escapeHtml(item.file_name || "loan document")}">Delete</button>
                 </div>
             </div>
         `;
@@ -477,8 +477,8 @@ function renderVehicleDocuments(items) {
             <div class="muted small">${Alfred.escapeHtml(item.bike_name || item.bike_profile_name || "Vehicle")} | ${(Number(item.parse_confidence || 0) * 100).toFixed(0)}% | ${Alfred.formatDateTime(item.created_at)}</div>
             <div class="muted small mt-2">${Alfred.escapeHtml(item.verification_status_label || item.verification_status || "Unknown")}${item.expiry_date ? ` | Expires ${Alfred.formatDate(item.expiry_date)}` : ""}</div>
             <div class="list-actions mt-3">
-                <button class="btn btn-sm btn-outline-primary" type="button" onclick="retryReviewItem('vehicle_document', ${item.id})">Retry</button>
-                <button class="btn btn-sm btn-outline-danger" type="button" onclick="deleteDocumentCenterItem('vehicle_document', ${item.id})" aria-label="Delete ${Alfred.escapeHtml(item.document_type_label || item.document_type)} for ${Alfred.escapeHtml(item.bike_name || item.bike_profile_name || "vehicle")}">Delete</button>
+                <button class="btn btn-sm btn-outline-primary" type="button" data-do="retryReviewItem" data-scope="vehicle_document" data-id="${item.id}">Retry</button>
+                <button class="btn btn-sm btn-outline-danger" type="button" data-do="deleteDocumentCenterItem" data-scope="vehicle_document" data-id="${item.id}" aria-label="Delete ${Alfred.escapeHtml(item.document_type_label || item.document_type)} for ${Alfred.escapeHtml(item.bike_name || item.bike_profile_name || "vehicle")}">Delete</button>
             </div>
         </div>
     `).join(""));
@@ -497,8 +497,8 @@ function renderCareerFiles(items) {
             <div class="muted small">${(Number(item.parse_confidence || 0) * 100).toFixed(0)}% | ${Alfred.escapeHtml(item.parser_status_label || item.parser_status || "Unknown")}${item.created_at ? ` | ${Alfred.formatDateTime(item.created_at)}` : ""}</div>
             <div class="muted small mt-2">${Alfred.escapeHtml(item.summary || "")}</div>
             <div class="list-actions mt-3">
-                <button class="btn btn-sm btn-outline-primary" type="button" onclick="retryReviewItem('resume_document', ${item.id})">Retry</button>
-                <button class="btn btn-sm btn-outline-danger" type="button" onclick="deleteDocumentCenterItem('resume_document', ${item.id})" aria-label="Delete resume ${Alfred.escapeHtml(item.file_name || "Resume")}">Delete</button>
+                <button class="btn btn-sm btn-outline-primary" type="button" data-do="retryReviewItem" data-scope="resume_document" data-id="${item.id}">Retry</button>
+                <button class="btn btn-sm btn-outline-danger" type="button" data-do="deleteDocumentCenterItem" data-scope="resume_document" data-id="${item.id}" aria-label="Delete resume ${Alfred.escapeHtml(item.file_name || "Resume")}">Delete</button>
             </div>
         </div>
     `).join(""));
@@ -592,14 +592,14 @@ function renderReviewQueue(items) {
                         <div class="muted small mt-2">${Alfred.escapeHtml(retryState)}</div>
                     </div>
                     <div class="list-actions">
-                        <button class="btn btn-sm btn-outline-primary" type="button" onclick="retryReviewItem('${item.scope}', ${item.id})">Retry</button>
+                        <button class="btn btn-sm btn-outline-primary" type="button" data-do="retryReviewItem" data-scope="${item.scope}" data-id="${item.id}">Retry</button>
                         ${item.scope === "investment_document" ? `<a class="btn btn-sm btn-outline-primary" href="/investments/import-uploads/${Number(item.id)}/review/">Review extracted holdings</a>` : ""}
-                        <button class="btn btn-sm btn-outline-danger" type="button" onclick="deleteDocumentCenterItem('${item.scope}', ${item.id})" aria-label="Delete ${Alfred.escapeHtml(item.file_name)}">Delete</button>
+                        <button class="btn btn-sm btn-outline-danger" type="button" data-do="deleteDocumentCenterItem" data-scope="${item.scope}" data-id="${item.id}" aria-label="Delete ${Alfred.escapeHtml(item.file_name)}">Delete</button>
                     </div>
                 </div>
                 <details class="mt-3" data-review-key="${Alfred.escapeHtml(key)}"${state.open ? " open" : ""}>
                     <summary class="small fw-semibold">Accept correction</summary>
-                    <form id="${formId}" class="soft-grid mt-3" onsubmit="submitDocumentCorrection(event, '${item.scope}', ${item.id})">
+                    <form id="${formId}" class="soft-grid mt-3" data-do="submitDocumentCorrection" data-scope="${item.scope}" data-id="${item.id}">
                         <div class="row g-3">
                             ${(item.review_fields || []).map(field => `
                                 <div class="col-md-6">
@@ -962,9 +962,7 @@ function showFormFeedback(elementId, message, tone) {
     target.classList.remove("d-none");
 }
 
-function submitDocumentCorrection(event, scope, id) {
-    event.preventDefault();
-    const form = event.currentTarget;
+function submitDocumentCorrection(form, scope, id) {
     const corrections = Object.fromEntries(new FormData(form).entries());
     snapshotReviewQueueState();
     setDocumentCenterBusy(true);
@@ -1132,7 +1130,7 @@ function renderReviewArtifacts(artifacts, formId = "", reviewFields = []) {
                     <div class="muted small">${Alfred.escapeHtml(source)}${candidate.confidence ? ` | ${Math.round(Number(candidate.confidence || 0) * 100)}%` : ""}</div>
                     ${candidate.context ? `<div class="muted small">${Alfred.escapeHtml(candidate.context)}</div>` : ""}
                 </div>
-                ${canApply ? `<button class="btn btn-sm btn-outline-primary" type="button" data-form-id="${Alfred.escapeHtml(formId)}" data-field-name="${Alfred.escapeHtml(fieldName)}" data-field-value="${Alfred.escapeHtml(String(candidate.value || ""))}" onclick="fillReviewCandidate(this)">Use</button>` : ""}
+                ${canApply ? `<button class="btn btn-sm btn-outline-primary" type="button" data-form-id="${Alfred.escapeHtml(formId)}" data-field-name="${Alfred.escapeHtml(fieldName)}" data-field-value="${Alfred.escapeHtml(String(candidate.value || ""))}" data-do="fillReviewCandidate">Use</button>` : ""}
             </div>
         `;
     }).join("");
@@ -1221,7 +1219,12 @@ function renderOcrOverlayPages(pages) {
     `;
 }
 
-window.retryReviewItem = retryReviewItem;
-window.deleteDocumentCenterItem = deleteDocumentCenterItem;
-window.submitDocumentCorrection = submitDocumentCorrection;
-window.fillReviewCandidate = fillReviewCandidate;
+Alfred.onAction({
+    retryReviewItem: button => retryReviewItem(button.dataset.scope, Number(button.dataset.id)),
+    deleteDocumentCenterItem: button => deleteDocumentCenterItem(button.dataset.scope, Number(button.dataset.id)),
+    submitDocumentCorrection: (form, event) => {
+        event.preventDefault();
+        submitDocumentCorrection(form, form.dataset.scope, Number(form.dataset.id));
+    },
+    fillReviewCandidate: button => fillReviewCandidate(button),
+});
