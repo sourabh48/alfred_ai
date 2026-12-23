@@ -58,7 +58,10 @@ def cbor(data: bytes, at: int = 0, depth: int = 0):
         if at + length > len(data):
             raise PasskeyError("The passkey reply was not readable.")
         raw = data[at:at + length]
-        return (raw if major == 2 else raw.decode("utf-8")), at + length
+        try:
+            return (raw if major == 2 else raw.decode("utf-8")), at + length
+        except UnicodeDecodeError:
+            raise PasskeyError("The passkey reply was not readable.") from None
     if major == 4:
         items = []
         for _ in range(min(length, 256)):
@@ -69,6 +72,8 @@ def cbor(data: bytes, at: int = 0, depth: int = 0):
         found = {}
         for _ in range(min(length, 256)):
             key, at = cbor(data, at, depth + 1)
+            if isinstance(key, (list, dict)):
+                raise PasskeyError("The passkey reply was not readable.")
             found[key], at = cbor(data, at, depth + 1)
         return found, at
     if major == 7 and info in (20, 21, 22):

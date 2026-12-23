@@ -214,7 +214,7 @@ class TaskBotTests(Fixtures):
         target = "apps.investments.services.portfolio_intelligence.portfolio_intelligence_service._get_amfi_history_report"
         with patch(target, return_value=history):
             proposal = task_bots.run(self.user, "fund_review", self.today)
-        self.assertEqual(proposal["items"][0]["title"], "Synthetic Flexi Cap: Sell")
+        self.assertEqual(proposal["items"][0]["title"], "Synthetic Flexi Cap: Check")
         self.assertIn("never buys or sells", proposal["items"][0]["detail"])
         with patch(target, side_effect=OSError("offline")):
             response = self.post(operation="run", bot="fund_review")

@@ -7686,6 +7686,28 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.run_axe_light_dark("tax-capital-gains")
         self.capture("tax-capital-gains")
 
+    def test_the_units_a_sip_bought_are_entered_on_the_holding(self):
+        """Audit 2026-12-22 (I5): units stayed as first recorded, so a monthly SIP's value stopped growing."""
+        from datetime import date
+        from decimal import Decimal
+        from apps.investments.models import Investment
+        fund = Investment.objects.create(user=self.scenario["user"], asset_type="mutual_fund", asset_name="Synthetic SIP Fund",
+            amfi_scheme_code="123456", units=Decimal("10"), nav=Decimal("50"), nav_date=date(2026, 12, 21), currency="INR",
+            invested_amount=Decimal("400"), current_value=Decimal("500"), monthly_sip=Decimal("100"))
+        self.login()
+        self.browser.get(self.live_server_url + "/investments/")
+        self.wait.until(lambda _: "Synthetic SIP Fund" in self.text("investmentPositionsBody"))
+        self.assertIn("Units your SIP bought since then are not counted", self.text("investmentPositionsBody"))
+        form = f'[data-units-form="{fund.pk}"]'
+        self.browser.execute_script("document.querySelector(arguments[0]).closest('details').open = true", form)
+        for name, value in (("units", "12"), ("invested_amount", "500")):
+            field = self.browser.find_element(self.By.CSS_SELECTOR, f'{form} [name="{name}"]')
+            field.clear(); field.send_keys(value)
+        self.memory_click(f"{form} button")
+        self.wait.until(lambda _: Investment.objects.get(pk=fund.pk).units == 12)
+        fund.refresh_from_db()
+        self.assertEqual((fund.current_value, fund.invested_amount), (Decimal("600"), Decimal("500")))
+
     def test_inferred_loan_requires_explicit_confirmation_on_real_page(self):
         from django.utils import timezone
         from apps.loans.models import Loan
@@ -7700,6 +7722,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.login()
         self.browser.get(self.live_server_url + "/loans/")
         self.wait.until(lambda _: "1 estimated loan(s)" in self.text("loanVerificationNotice"))
+        self.assertIn("you get no EMI reminders for them", self.text("loanVerificationNotice"))
         self.assertIn("1,00,000", self.text("loanSummaryCards"))
         self.assertNotIn("3,40,000", self.text("loanSummaryCards"))
         self.assertIn("Excluded from financial totals", self.text("loanTableBody"))
@@ -7928,6 +7951,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.assertEqual(rows.count(), 2)
         self.wait.until(lambda _: '…TH-A' in self.text('investmentPositionsBody') and '…TH-B' in self.text('investmentPositionsBody'))
         self.assertNotIn('SYNTH-A', self.text('investmentPositionsBody'))
+        self.assertNotIn('% confidence', self.text('investmentImportList'))  # audit 2026-12-22 (I8): the figure was never measured
         self.assertEqual(sum((row.current_value for row in rows), Decimal('0')), Decimal('220.40'))
         for document in InvestmentImportDocument.objects.filter(user=owner, file_name=pdf.name):
             self.assertEqual(document.linked_investments.count(), 2)

@@ -186,14 +186,16 @@
     $("careerCompaniesForm").addEventListener("submit", event => {
         event.preventDefault();
         post({ operation: "companies_add", names: $("careerCompanyNames").value }, event.submitter, r => {
-            const missed = r.results.filter(x => !x.board && !x.unknown_link).map(x => x.name);
+            const missed = r.results.filter(x => !x.board && !x.unknown_link && !x.unchecked).map(x => x.name);
+            const late = r.results.filter(x => x.unchecked).map(x => x.name);
             const links = r.results.filter(x => x.unknown_link).length;
             const unlisted = r.results.filter(x => x.board && x.in_registry === false).map(x => x.name);
             $("careerCompanyNames").value = "";
-            say(links ? `ALFRED could not read any jobs at ${links > 1 ? "those links" : "that link"}. Paste the page that lists the jobs, or the company's name.`
+            say(late.length ? `ALFRED ran out of time before it could check: ${late.join(", ")}. Add ${late.length > 1 ? "them" : "it"} again.`
+                : links ? `ALFRED could not read any jobs at ${links > 1 ? "those links" : "that link"}. Paste the page that lists the jobs, or the company's name.`
                 : missed.length ? `No job board with open jobs found for: ${missed.join(", ")}. Try the company search above.`
                 : `Job boards found.${unlisted.length ? ` ${unlisted.join(", ")} ${unlisted.length > 1 ? "are" : "is"} not in the Career Ops company list yet; you can suggest ${unlisted.length > 1 ? "them" : "it"} on its GitHub page (linked below).` : ""}`,
-                missed.length || links ? "warning" : "success");
+                missed.length || links || late.length ? "warning" : "success");
         });
     });
     $("careerRepliesCheck").addEventListener("click", event => post({ operation: "replies" }, event.currentTarget, r => {

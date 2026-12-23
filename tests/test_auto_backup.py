@@ -189,6 +189,21 @@ class NightlyBackupTests(R2Setup):
         self.assertTrue(auto["last_ok"] and "tries again" in auto["error"])
         self.assertNotIn(str(self.root), auto["error"])
 
+    def test_a_plain_copy_left_by_a_crash_goes_even_on_a_bad_night_and_a_newer_run_is_left_alone(self):
+        """Audit 2026-12-22 (S7, W4): it stayed until the next good backup, and a slow run deleted a newer one's folder."""
+        self.ready()
+        left = auto_backup.nightly_folder() / "20260101T000000Z" / "independent-local-restore"
+        newer = auto_backup.nightly_folder() / "29990101T000000Z"
+        left.mkdir(parents=True); newer.mkdir(); (left / "db.sqlite3").write_bytes(b"synthetic")
+        with patch.object(auto_backup, "datetime", Clock()):
+            self.wire.fail_part = 1
+            with self.assertRaises(SyncUnavailable):
+                auto_backup.run(self.client)
+            self.assertEqual((left.exists(), left.parent.exists()), (False, True))
+            self.wire.fail_part = None
+            auto_backup.run(self.client)
+        self.assertEqual((left.parent.exists(), newer.exists()), (False, True))
+
     def stored(self):
         return sum(map(len, self.wire.objects.values())) + sum(len(p) for upload in self.wire.uploads.values() for p in upload.values())
 

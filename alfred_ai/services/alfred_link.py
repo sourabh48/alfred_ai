@@ -98,6 +98,10 @@ def _control(method: str, path: str, timeout=3):
         return None
 
 
+PASSED_ON = {"SYSTEMROOT", "WINDIR", "SYSTEMDRIVE", "PATH", "TEMP", "TMP", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "PROGRAMDATA",
+             "COMPUTERNAME", "HOME", "LANG", "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY"}
+
+
 def start(port: int) -> None:
     from alfred_private_storage import private_directory
     if not included():
@@ -110,7 +114,9 @@ def start(port: int) -> None:
         private_directory(folder())
         (folder() / "control.json").unlink(missing_ok=True)
         token, secret = secrets.token_urlsafe(32), secrets.token_urlsafe(32)
-        environment = {**os.environ, "ALFRED_LINK_DIR": str(folder()), "ALFRED_LINK_HOSTNAME": hostname(),
+        # Only what Windows and the network need: the helper faces the internet and has no use for ALFRED's keys.
+        environment = {name: value for name, value in os.environ.items() if name.upper() in PASSED_ON or name.startswith("ALFRED_LINK_")}
+        environment = {**environment, "ALFRED_LINK_DIR": str(folder()), "ALFRED_LINK_HOSTNAME": hostname(),
                        "ALFRED_LINK_UPSTREAM": f"http://127.0.0.1:{int(port)}", "ALFRED_LINK_TOKEN": token,
                        SECRET_ENV: secret, "TS_NO_LOGS_NO_SUPPORT": "true"}
         log = (folder() / "alfred-link.log").open("ab")

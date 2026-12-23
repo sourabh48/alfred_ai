@@ -80,7 +80,8 @@ def annual_posted_pay(snapshot: dict):
         return None
     multiplier = SALARY_ANNUAL_MULTIPLIERS.get((snapshot.get("salary_period") or "year").lower(), 1)
     low, high = (low or high) * multiplier, (high or low) * multiplier
-    return {"min": low, "max": high, "currency": (snapshot.get("salary_currency") or "").upper()}
+    return {"min": low, "max": high, "currency": (snapshot.get("salary_currency") or "").upper(),
+            "period_stated": bool(snapshot.get("salary_period"))}
 
 
 def triage(analysis, brief: dict, *, profile_role: str = "", today: date) -> dict:
@@ -106,6 +107,8 @@ def triage(analysis, brief: dict, *, profile_role: str = "", today: date) -> dic
         dims.append(("pay", None, "No pay floor set, so pay is left out."))
     elif posted is None:
         dims.append(("pay", None, "The posting states no pay, so pay is left out; nothing was estimated."))
+    elif not posted["period_stated"]:
+        dims.append(("pay", None, "The posting does not say whether its pay is monthly or yearly, so pay is left out."))
     elif posted["currency"] != brief["pay_currency"]:
         dims.append(("pay", None, f"Posted pay is in {posted['currency'] or 'an unstated currency'}, not {brief['pay_currency']}; no conversion is used, so pay is left out."))
     else:
@@ -533,7 +536,9 @@ def _pay_consistency(analysis, offered, profile) -> list[dict]:
     money = lambda value: str(Decimal(value).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
     rows = [{"label": "Offered, yearly", "amount": money(yearly), "currency": currency}]
     posted = annual_posted_pay(_payload(analysis).get("job_snapshot") or {})
-    if posted and posted["currency"] == currency:
+    if posted and not posted["period_stated"]:
+        rows.append({"label": "Posted range", "detail": "The posting does not say whether it is monthly or yearly; not compared."})
+    elif posted and posted["currency"] == currency:
         rows.append({"label": "Posted range, yearly", "amount": f"{money(posted['min'])}-{money(posted['max'])}", "currency": currency,
                      "gap": money(yearly - posted["max"]), "gap_label": "Offer minus top of posted range"})
     elif posted:

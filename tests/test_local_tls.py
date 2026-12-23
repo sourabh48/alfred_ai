@@ -142,3 +142,24 @@ class CertificateDownloadTests(TestCase):
         self.assertIn("https://192.168.1.20:8443/", page)
         self.assertIn("/lan-certificate.crt", page)
         self.assertIn(local_tls.fingerprint(der), page)
+
+
+class HomeHttpsTests(TestCase):
+    """Audit 2026-12-22 (S2): a phone set up for HTTPS could still send its year-long session over plain http."""
+    def setUp(self):
+        self.enterContext(override_settings(ALLOWED_HOSTS=["192.168.1.20", "localhost"]))
+        self.enterContext(patch.dict(local_tls._running, {"port": 8443}))
+
+    def test_a_phone_that_used_https_never_goes_back_to_http(self):
+        phone = {"HTTP_HOST": "192.168.1.20:8443", "SERVER_PORT": "8443"}
+        page = self.client.get("/login/", secure=True, **phone)
+        self.assertTrue(page.cookies["csrftoken"]["secure"])
+        plain = {"HTTP_HOST": "192.168.1.20:8000", "SERVER_PORT": "8000"}
+        self.assertEqual(self.client.get("/login/?next=/budgets/", **plain)["Location"], "https://192.168.1.20:8443/login/?next=/budgets/")
+        self.assertNotIn("https://", self.client.get("/lan-certificate.crt", **plain).get("Location", ""))
+
+    def test_a_phone_without_the_certificate_and_this_pc_keep_http(self):
+        self.assertEqual(self.client.get("/login/", HTTP_HOST="192.168.1.20:8000", SERVER_PORT="8000").status_code, 200)
+        page = self.client.get("/login/", secure=True, HTTP_HOST="localhost:8443", SERVER_PORT="8443")
+        self.assertNotIn("alfred_https", page.cookies)
+        self.assertFalse(page.cookies["csrftoken"]["secure"])

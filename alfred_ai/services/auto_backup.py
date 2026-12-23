@@ -75,6 +75,9 @@ def _run(client):
     from apps.ml_engine.services.memory_sync import SyncUnavailable
     from scripts import cloud_backup
     now = datetime.now(timezone.utc)
+    for plain in nightly_folder().glob("*/independent-local-restore"):  # a crash or power cut left the check's unencrypted copy
+        if STAMP.fullmatch(plain.parent.name):
+            shutil.rmtree(plain, ignore_errors=True)
     key = backup_key.status()
     if not key["key"] or not (key["in_r2"] or (key["in_drive"] and key["saved_on"])):
         _record(error="Make the backup key and save its locked copy first (above).")
@@ -120,7 +123,7 @@ def _run(client):
         logger.warning("Nightly backup failed (%s)", type(exc).__name__)
         raise
     for folder in root.iterdir():  # only after R2 verified the new one: earlier nightly folders, finished or not
-        if folder != destination and folder.is_dir() and STAMP.fullmatch(folder.name):
+        if folder.name < destination.name and folder.is_dir() and STAMP.fullmatch(folder.name):  # a newer one may still be running
             shutil.rmtree(folder)
     _record(last_ok=now.strftime("%Y-%m-%d %H:%M UTC"), last_try=now.strftime("%Y-%m-%d %H:%M UTC"), error="",
             history=history, kept=len(history), bytes=receipt["archive_bytes"])

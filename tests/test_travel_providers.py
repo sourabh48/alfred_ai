@@ -301,6 +301,15 @@ def google_day(day, high=30, low=20, rain=0, wind=10, condition="CLEAR"):
 
 
 class TravelWeatherTests(TestCase):
+    def test_one_more_day_is_asked_for_because_the_place_may_be_a_day_behind(self):
+        """Audit 2026-12-22 (R8): a trip ending tomorrow in America had no forecast for its last day."""
+        today = timezone.localdate()
+        with patch("apps.mobility.services.travel.providers.weather.request_json") as sent, \
+                patch("apps.mobility.services.travel.providers.weather.personal_keys.get", return_value="synthetic"):
+            for ahead, asked in ((1, 3), (9, 10)):
+                GoogleWeather().fetch({"latitude": 40, "longitude": -74, "end_date": (today + timedelta(days=ahead)).isoformat()})
+                self.assertEqual(sent.call_args.kwargs["params"]["days"], asked)
+
     def test_daily_weather_and_replan_does_not_cancel(self):
         today = timezone.localdate()
         payload = GoogleWeather().normalize({"timeZone": {"id": "Asia/Kolkata"}, "forecastDays": [

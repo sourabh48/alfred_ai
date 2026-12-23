@@ -129,7 +129,7 @@ function renderLoanSummary(payload) {
     const unconfirmed = Number(summary.unconfirmed_loan_count || 0);
     verificationNotice.className = unconfirmed ? "alert alert-warning mb-4" : "d-none mb-4";
     verificationNotice.textContent = unconfirmed
-        ? `${unconfirmed} estimated loan(s) need review. Their balances, EMI commitments and home values are excluded from financial totals. Edit a loan to check and confirm its terms.`
+        ? `${unconfirmed} estimated loan(s) need review. Their balances, EMI commitments and home values are excluded from financial totals, and you get no EMI reminders for them. Edit a loan to check and confirm its terms.`
         : "";
     renderLoanChart(payload.chart);
     renderLoanTable(summary.manual_loans.concat(summary.other_currency_loans || []));

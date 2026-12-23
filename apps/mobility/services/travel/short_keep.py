@@ -7,6 +7,7 @@ the person can search again for current fares.
 """
 from __future__ import annotations
 
+from django.db import transaction
 from django.db.models import Q, TextField
 from django.db.models.functions import Cast
 from django.utils import timezone
@@ -55,9 +56,11 @@ def purge(now=None) -> int:
         for name in fields:  # only rows whose saved JSON names a short-keep provider are read
             mentions |= Q(**{f"{name}_text__contains": '"amadeus"'})
         rows = model.objects.annotate(**{f"{name}_text": Cast(name, TextField()) for name in fields}).filter(mentions)
-        for row in rows:
-            touched = [name for name in fields if scrub(getattr(row, name), now)]
-            if touched:
-                row.save(update_fields=touched)
-                changed += 1
+        for pk in list(rows.values_list("pk", flat=True)):
+            with transaction.atomic():  # read again inside the write, so an edit made meanwhile is not overwritten
+                row = model.objects.select_for_update().filter(pk=pk).first()
+                touched = [name for name in fields if scrub(getattr(row, name), now)] if row else []
+                if touched:
+                    row.save(update_fields=touched)
+                    changed += 1
     return changed

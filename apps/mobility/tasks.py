@@ -12,7 +12,9 @@ def cleanup_travel_request_history():
     from .services.travel import google_keep
     from .services.travel.short_keep import purge
     # Amadeus terms: its expired flight offers are not kept anywhere (short_keep).
-    return {**cleanup_request_history(apply=True), "short_keep_removed": purge(), "google_removed": google_keep.purge(timezone.now())}
+    # These go first: a problem in ALFRED's own history clean-up must not keep a provider's data past its terms.
+    removed = {"short_keep_removed": purge(), "google_removed": google_keep.purge(timezone.now())}
+    return {**cleanup_request_history(apply=True), **removed}
 
 
 @shared_task

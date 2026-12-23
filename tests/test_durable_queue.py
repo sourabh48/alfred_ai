@@ -133,6 +133,8 @@ class DurableQueueTests(unittest.TestCase):
         self.assertEqual(safe_summary({"status": "ok", "processed": 2,
                                        "results": [{"user_id": 5}], "email": "private"}),
                          {"status": "ok", "processed": 2})
+        self.assertEqual(safe_summary("python_missing"), {"status": "python_missing"})  # audit 2026-12-22 (W9): it was dropped
+        self.assertEqual(safe_summary("Paid Rs 500 to Asha"), {})
 
 
 if __name__ == "__main__":

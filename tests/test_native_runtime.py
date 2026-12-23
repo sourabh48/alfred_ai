@@ -346,3 +346,14 @@ print('fence_pass')'''
             new_token = _encrypt_token("new-token")
         with override_settings(SECRET_KEY="new-native-key", SECRET_KEY_FALLBACKS=[]):
             self.assertEqual(_decrypt_token(new_token), "new-token")
+
+    def test_a_worker_that_stops_at_once_is_started_again_and_a_dead_one_is_explained(self):
+        """Audit 2026-12-22 (W10): ALFRED waited 90 seconds for a worker that had already stopped."""
+        stopped, alive, answers = Mock(), Mock(), iter([None, None, {"probe_id": "one"}])
+        stopped.poll.return_value, alive.poll.return_value = 0, None
+        respawn = Mock(return_value=alive)
+        result = alfred_native.first_answer(Mock(get=lambda: next(answers)), stopped, respawn, pause=0)
+        self.assertEqual(result, ({"probe_id": "one"}, alive))
+        respawn.assert_called_once_with()
+        with self.assertRaisesRegex(alfred_native.StartRefused, "worker.log"):
+            alfred_native.first_answer(Mock(get=lambda: None), alive, respawn, seconds=0)

@@ -24,7 +24,8 @@ STAND_IN = textwrap.dedent('''
     import http.server, json, os, sys, threading
     folder, token = os.environ["ALFRED_LINK_DIR"], os.environ["ALFRED_LINK_TOKEN"]
     assert os.environ["TS_NO_LOGS_NO_SUPPORT"] == "true" and os.environ["ALFRED_LINK_UPSTREAM"].startswith("http://127.0.0.1:")
-    stubborn = os.environ.get("STAND_IN_IGNORES_STOP") == "1"
+    assert "SECRET_KEY" not in os.environ  # audit 2026-12-22 (S6): the helper received every key ALFRED has
+    stubborn = os.environ.get("ALFRED_LINK_TEST_IGNORES_STOP") == "1"
     class Handler(http.server.BaseHTTPRequestHandler):
         def log_message(self, *args): pass
         def reply(self, code, body=b""):
@@ -96,7 +97,7 @@ class LifecycleTests(TestCase):
         self.addCleanup(folder.cleanup)
         script = Path(folder.name) / "stand_in.py"
         script.write_text(STAND_IN, encoding="utf-8")
-        environment = patch.dict(os.environ, {"ALFRED_DATA_DIR": folder.name, "ALFRED_LINK_COMMAND": json.dumps([getattr(sys, "_base_executable", sys.executable), "-I", str(script)])})
+        environment = patch.dict(os.environ, {"ALFRED_DATA_DIR": folder.name, "SECRET_KEY": "synthetic", "ALFRED_LINK_COMMAND": json.dumps([getattr(sys, "_base_executable", sys.executable), "-I", str(script)])})
         # the real interpreter: a Windows venv python.exe is a launcher whose child survives a kill and keeps the log open
         environment.start()
         self.addCleanup(environment.stop)
@@ -118,7 +119,7 @@ class LifecycleTests(TestCase):
         self.assertEqual(alfred_link.hostname(), alfred_link.hostname())  # kept across restarts
 
     def test_a_helper_that_ignores_stop_is_killed(self):
-        with patch.dict(os.environ, {"STAND_IN_IGNORES_STOP": "1"}), patch.object(alfred_link, "STOP_SECONDS", 1):
+        with patch.dict(os.environ, {"ALFRED_LINK_TEST_IGNORES_STOP": "1"}), patch.object(alfred_link, "STOP_SECONDS", 1):
             alfred_link.set_on(True, 8000)
             process = alfred_link._run["process"]
             alfred_link.set_on(False)
