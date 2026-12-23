@@ -181,12 +181,28 @@ file. Startup waits for a real queued probe to finish before opening the browser
 
 | Job | Schedule while running (UTC) |
 | --- | --- |
-| Scheduler heartbeat | Every minute |
+| Scheduler heartbeat, trip reminders, private memory save | Every minute |
+| Model engine check, resuming unfinished research, reading listed research sites | Every 2 minutes |
+| Daily briefing pushes at each person's hour, debate of new investment suggestions | Every 5 minutes |
+| Expired travel data cleanup, catch-up of missed daily jobs | Every 15 minutes |
 | Low-confidence statement retry | Every 20 minutes, up to 3 documents |
+| Google Calendar and Tasks sync, check of a newly trained chat model | Every 30 minutes |
+| Task suggestions | Hourly at half past |
+| Crypto value refresh | Every 4 hours |
 | Verified evidence refresh | Every 6 hours, up to 75 records |
+| Fund value refresh | Daily at 02:00 and 18:00 |
+| Budget publication check | Daily at 01:45 |
 | Evidence cleanup | Daily at 02:15 |
+| Chat model training, only when it is set up | Daily at 02:30 |
+| Expired private memory cleanup | Daily at 03:00 |
 | Eligible model training | Daily at 03:00, subject to consent and data gates |
+| Search quality check | Daily at 04:30, does its work once a week |
+| Investment research suggestions | Daily at 13:00 |
+| Encrypted off-PC backup, once it is set up | Daily at 20:15 |
 
+- India is 5 hours 30 minutes ahead of UTC, so chat model training starts at 08:00 and the backup at 01:45 there.
+- When the PC was off, a daily job with no success for 25 hours runs soon after ALFRED is open again. The Budget,
+  cleanup, training, search quality, investment, task and backup jobs work this way.
 - Shutdown waits for work in progress; queued jobs survive a restart.
 - A job is claimed before it leaves the queue and acknowledged only after it finishes. After an abrupt stop,
   repeatable maintenance jobs are replayed up to three times. Interrupted imports, training and unknown jobs keep
@@ -207,9 +223,13 @@ file. Startup waits for a real queued probe to finish before opening the browser
 
 Assistant answers, private memory and document questions use ALFRED's own model engine on this PC at
 `127.0.0.1:11434`. There is no separate Ollama app: ALFRED starts the engine (the official Ollama Windows engine,
-unpacked into `engine\ollama` next to the app folder) within two minutes when nothing answers, with cloud models
+unpacked into `engine\ollama` next to the source checkout) within two minutes when nothing answers, with cloud models
 turned off. `ALFRED_OLLAMA_ENGINE` points at another `ollama.exe`; `ALFRED_OLLAMA_MODELS` (default
 `%USERPROFILE%\.ollama\models`) is the model folder.
+
+The installer does not include the engine. An installed ALFRED looks for it in `engine\ollama` inside its own program
+folder, or where `ALFRED_OLLAMA_ENGINE` points. **Stop ALFRED**, updating and uninstalling do not stop an engine or a
+chat model training run that has already started; both are separate programs.
 
 ALFRED never downloads a model itself. Pull these two while online; they then work offline:
 

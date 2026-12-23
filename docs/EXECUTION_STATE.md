@@ -1,5 +1,13 @@
 # ALFRED execution state
 
+## One tested batch of all finished 2.0 work — 2026-12-23 (branch `work/integrate-1223`; worktree `F:/ALFRED_DEV/integrate-1223`; not pushed)
+
+- Owner: "merge all code, finish what's left for alfred 2.0" and "ok all trips, continue till finish". Merged here: Home in five blocks,
+  Ask ALFRED as the one chat, Career applications tracker, saved trips without Google content, statement and service-bill readers, one
+  account connection for mail, calendar and files, faster loading, the installed-app window, research links and the audit fixes.
+- Migration `investments/0013_investment_value_date`. The CI reviewed-source pin has to move with it.
+- Next: finish the full backend and Chrome runs on the frozen commit, then ask the owner for one push. After it: back up, update the owner's app, then show the owner the `clean_saved_trips` count.
+
 ## Career opens on an applications tracker — 2026-12-23 (branch `claude/career-tracker-1223`, cut from `work/integrate-1223`; not pushed)
 
 - Owner: the "More career tools" list was not user friendly. The page now opens on Applications: one row per company with a plain stage, the
