@@ -22,7 +22,6 @@ from .services.travel.restrictions import KIND, record_restriction, restriction_
 from .services.travel.links import booking_sites
 from .services.travel.mapping import map_configuration, map_features
 from .services.travel.cache import budget_status, query, usage_summary
-from alfred_ai.services.public_http import normalized_link
 from .services.travel.discovery import remember, place_key
 from .services.travel.intent import PROFILE_KEYS, validate_preference
 from .services.travel_itinerary import build_itinerary, build_multi_stop_itinerary, compare_stop_orders

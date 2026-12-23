@@ -3,7 +3,6 @@ from datetime import timedelta
 from decimal import Decimal
 from hashlib import sha256
 import json
-import os
 
 from .base import Provider, ProviderError, number, request_json
 

@@ -3,7 +3,6 @@ from copy import deepcopy
 from datetime import date, timedelta
 
 from django.utils import timezone
-from django.utils.dateparse import parse_datetime
 
 from ..travel_catalog import CITIES, lookup, approximate_road_km
 from ..travel_discovery import budget_for, history_for, value, candidates_for

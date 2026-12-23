@@ -1,6 +1,5 @@
 from alfred_ai.services import personal_keys
 from datetime import date, datetime, timedelta
-import os
 from statistics import mean
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 

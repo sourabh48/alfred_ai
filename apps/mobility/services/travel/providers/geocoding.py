@@ -1,6 +1,5 @@
 from alfred_ai.services import personal_keys
 from datetime import timedelta
-import os
 
 from .base import Provider, ProviderError, number, request_json
 from .web import public_place

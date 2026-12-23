@@ -228,7 +228,7 @@ class BikeDocumentParserTests(SimpleTestCase):
         self.assertEqual(parsed.fields["issuer"], "Jagadamba Automobiles")
         self.assertEqual(parsed.fields["customer_name"], "Sourabh Sarkar")
         self.assertEqual(parsed.fields["service_consultant"], "Israel S")
-        self.assertEqual(parsed.fields["vehicle_number"], "Ka01kc6667")
+        self.assertEqual(parsed.fields["vehicle_number"], "KA01KC6667")  # as plates are written and saved bikes store them
         self.assertEqual(parsed.fields["odometer_km"], 26021)
         self.assertAlmostEqual(parsed.fields["total_customer_amount"], 2432.92)
         self.assertAlmostEqual(parsed.fields["parts_total_amount"], 1217.53)

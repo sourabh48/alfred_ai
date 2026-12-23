@@ -16,7 +16,7 @@ from rest_framework.exceptions import ValidationError
 from alfred_ai.services.currency import INR_TOKEN
 from apps.expenses.money import money_float
 from apps.mobility.models import BikeProfile, TravelMessage, TravelPlan, TravelPlanningSession
-from .travel_catalog import ALIASES, CITIES, DESTINATIONS, lookup
+from .travel_catalog import CITIES, DESTINATIONS
 from .travel_discovery import budget_for, candidates_for, fact, learn, profile_for, value
 from .travel_itinerary import build_itinerary, build_multi_stop_itinerary, edit_itinerary, without_itinerary_commands
 from .travel_research import queue_research

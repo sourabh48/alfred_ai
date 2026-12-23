@@ -27,5 +27,3 @@ def quoted_amount(value):
     return format(amount, "f")
 
 
-def estimated_nightly(total, nights):
-    return format((decimal_amount(total)/nights).quantize(Decimal("0.01"),rounding=ROUND_HALF_UP),"f")

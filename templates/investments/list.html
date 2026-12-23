@@ -2,7 +2,7 @@
 {% block title %}Investments{% endblock %}
 
 {% block content %}
-<section data-page-tabs="Holdings,Charts and outlook,Add,Guide,Watchlist,Research,Alerts" class="alfred-hero fade-in" id="investmentRoot">
+<section data-page-tabs="Holdings,Charts and outlook,Research,Practice,Guide,Watchlist,Alerts,Add" class="alfred-hero fade-in" id="investmentRoot">
     <div class="d-flex justify-content-between align-items-start flex-wrap gap-3">
         <div>
             <h1 class="alfred-hero-title">Your investments</h1>
@@ -234,8 +234,8 @@
 <section data-page-tab="Watchlist" class="surface-card mb-4" id="investmentWatchlistSection">
     <div class="d-flex justify-content-between align-items-start flex-wrap gap-3 mb-3">
         <div>
-            <h2 class="page-section-title mb-1">Short-Horizon fund watchlist</h2>
-            <p class="page-section-copy mb-0">A transparent 1-2 month watchlist built from official AMFI NAV data, current market regime, and your current portfolio mix. This is a watchlist, not a guaranteed return promise.</p>
+            <h2 class="page-section-title mb-1">Funds to watch for the next 1-2 months</h2>
+            <p class="page-section-copy mb-0">Picked from official AMFI prices, how the market is doing now and what you already hold. A list to watch, not a promise of returns.</p>
         </div>
         <div class="surface-card surface-card--compact investment-watchlist-hero">
             <p class="metric-kicker">Watchlist Mode</p>
@@ -262,7 +262,7 @@
     </div>
 </section>
 
-<section data-page-tab="Research" class="surface-card mb-4" id="lookThroughSection" aria-labelledby="lookThroughTitle">
+<section data-page-tab="Charts and outlook" class="surface-card mb-4" id="lookThroughSection" aria-labelledby="lookThroughTitle">
     <h2 id="lookThroughTitle" class="page-section-title mb-1">What your funds own</h2>
     <p class="muted small mb-3">Download each fund's monthly portfolio file (.xlsx or .csv) from its fund house website, then pick the holding it belongs to. The files are read on this computer. Nothing is kept unless you tick Save, and then only the list of companies and weights, never the file.</p>
     <form id="lookThroughForm" data-live-refresh-hold="true" novalidate>
@@ -287,80 +287,18 @@
     <div id="lookThroughResult" class="mt-3"></div>
 </section>
 
-<section data-page-tab="Research" class="surface-card mb-4" id="researchDeskSection" aria-labelledby="researchDeskTitle">
-    <div class="d-flex flex-wrap justify-content-between align-items-start gap-2">
-        <div><h2 id="researchDeskTitle" class="page-section-title mb-1">Research desk</h2>
-            <p class="page-section-copy mb-1">ALFRED researches these shares by itself every day; your local AI debates each call and decides what to buy, keep or sell. You only accept or reject. ALFRED never buys or sells real shares: if you agree, place the order with your broker, or try it first with pretend money in the paper account below.</p>
-            <p class="small muted mb-2" id="researchDeskStatus" role="status">Loading.</p></div>
-        <div class="d-flex flex-wrap gap-2">
-            <button type="button" class="btn btn-outline-primary btn-sm" id="researchDeskRun">Research now</button>
-            <button type="button" class="btn btn-outline-secondary btn-sm" id="researchDeskMonitor" aria-pressed="false">Pause daily research</button>
-            <button type="button" class="btn btn-outline-secondary btn-sm" id="researchDeskBacktestRun">Check past calls</button>
-            <a class="btn btn-outline-secondary btn-sm" id="researchDeskReport" href="/investments/research-report/" target="_blank" rel="noopener">Print report</a>
-        </div>
-    </div>
-    <div id="researchDeskFeedback" class="alert small mb-3" role="status" aria-live="polite" hidden></div>
-    <div class="chart-box mb-3" hidden><canvas id="researchDeskOverview"></canvas></div>
-    <div id="researchDeskList" class="data-stack" aria-live="polite"></div>
-    <details class="mt-2" id="researchDeskSkipped" hidden></details>
-    <details class="mt-2" id="researchDeskBacktest" hidden></details>
-    <details class="mt-2" id="researchDeskPaper"><summary class="small">Paper trading (pretend money)</summary>
-        <div id="researchDeskPaperBody" class="mt-2"></div>
-        <form id="researchDeskPaperForm" class="d-flex flex-wrap gap-2 align-items-end" data-live-refresh-hold="true">
-            <div><label class="form-label small mb-1" for="researchDeskPaperCash">Pretend money to start with (rupees)</label>
-                <input class="form-control form-control-sm" style="max-width:12rem" id="researchDeskPaperCash" inputmode="decimal" placeholder="e.g. 100000" required></div>
-            <button class="btn btn-outline-secondary btn-sm" type="submit">Start paper account</button>
-            <span class="small muted">Starting again closes the old paper trades.</span>
-        </form>
-    </details>
-    <details class="mt-3" id="researchDeskProfile"><summary class="small">Check personal fit (two questions, optional)</summary>
-        <p class="small mt-2 mb-2">Research above is general. To say whether a candidate suits you, ALFRED also reads your bank balances, monthly spending, loan payments and savings goals on this PC, and needs your own answers below. It never guesses them and never suggests an amount.</p>
-        <form id="researchDeskProfileForm" class="d-flex flex-wrap gap-2 align-items-end" data-live-refresh-hold="true">
-            <div><label class="form-label small mb-1" for="researchDeskLoss">If this share fell, how much could you sit through?</label>
-                <select class="form-select form-select-sm" id="researchDeskLoss"></select></div>
-            <div><label class="form-label small mb-1" for="researchDeskHorizon">When might you need this money?</label>
-                <select class="form-select form-select-sm" id="researchDeskHorizon"></select></div>
-            <button class="btn btn-outline-secondary btn-sm" type="submit">Save answers</button>
-        </form>
-    </details>
-    <details class="mt-3"><summary class="small">What ALFRED researches</summary>
-        <div class="form-check mt-2"><input class="form-check-input" type="checkbox" id="researchDeskHoldings">
-            <label class="form-check-label small" for="researchDeskHoldings">Also research the shares I own that are recorded by exchange symbol (for example INFY.NS). Only the symbols go to Yahoo Finance; amounts stay on this PC.</label></div>
-        <div class="form-check mt-2"><input class="form-check-input" type="checkbox" id="researchDeskAi">
-            <label class="form-check-label small" for="researchDeskAi">Let my local AI debate each call (bull, bear, manager, trader and three risk analysts) and decide the rating. It runs on this PC only; the fixed rules' call shows until it finishes and stays visible for comparison. After a call settles, it also writes what the call taught.</label></div>
-        <div class="d-flex flex-wrap align-items-center gap-2 mt-1 ms-4"><label class="form-label small mb-0" for="researchDeskRounds">Bull and bear rounds per debate</label>
-            <select class="form-select form-select-sm w-auto" id="researchDeskRounds"><option value="1">1 (quickest)</option><option value="2">2</option><option value="3">3 (most thorough)</option></select>
-            <span class="small muted">Each extra round adds two answers from your local model; applies to new debates.</span></div>
-        <div class="form-check mt-2"><input class="form-check-input" type="checkbox" id="researchDeskIdeas">
-            <label class="form-check-label small" for="researchDeskIdeas">Each week, also look for ideas among NIFTY 50 companies that are not on my list (NSE's public list; banks and lenders left out). Up to five Buy calls appear above, marked as ideas.</label></div>
-        <p class="small mt-1 mb-0"><button type="button" class="btn btn-link btn-sm p-0 align-baseline" id="researchDeskIdeasRun">Look for ideas now</button>
-            <span class="muted" id="researchDeskIdeasStatus"></span></p>
-        <p class="small mb-1 mt-2">Your recent searches below are included automatically. Watch list (starting examples, not recommendations):</p>
-        <div id="researchDeskWatch" class="mb-2"></div>
-        <form id="researchDeskAddForm" class="d-flex flex-wrap gap-2" data-live-refresh-hold="true">
-            <label class="visually-hidden" for="researchDeskAdd">Exchange symbol to watch</label>
-            <input class="form-control form-control-sm" style="max-width:14rem" id="researchDeskAdd" maxlength="20" placeholder="e.g. TITAN.NS" required>
-            <button class="btn btn-outline-secondary btn-sm" type="submit">Add to watch list</button>
-        </form>
-        <p class="small muted mt-2 mb-0">How it decides: the steps follow TradingAgents' research team (analysts, bull and bear cases, research manager, trader, risk team, portfolio manager) as fixed rules over dated public numbers, so the same data always gives the same answer. Accepted calls go into your journal below and ALFRED checks them against the price after three months.</p>
-        <ul class="small mt-2 mb-0" id="researchDeskAnswered" aria-label="Recently answered suggestions"></ul>
-    </details>
-</section>
-
 <section data-page-tab="Research" class="surface-card mb-4" id="researchJournalSection" aria-labelledby="researchJournalTitle">
-    <h2 id="researchJournalTitle" class="page-section-title mb-1">Research journal</h2>
-    <p class="page-section-copy">Search stocks and market symbols. ALFRED saves your last 20 searches and checks up to three each day while the app is running. Personal notes are optional; holdings are never changed.</p>
-    <details class="mb-3" open><summary>Recent searches & automatic reviews</summary><div id="researchSearches" class="data-stack mt-2" aria-live="polite"></div><button id="researchSearchClear" class="btn btn-sm btn-outline-secondary mt-2" type="button" disabled>Clear search history</button><p class="small mt-2">Clearing stops future reviews for these searches. Existing review notices can be dismissed on Home.</p></details>
+    <h2 id="researchJournalTitle" class="page-section-title mb-1">Look up a stock</h2>
+    <p class="page-section-copy">ALFRED explains it in plain words, remembers your last 20 searches and checks up to three of them again each day.</p>
     <form id="researchPacketForm" class="soft-grid" data-live-refresh-hold="true">
-        <h3 class="h6 mb-0">Search a stock or market</h3>
-        <div class="row g-3 align-items-end">
+        <div class="row g-3">
             <div class="col-md-4"><label class="form-label" for="researchPacketSymbol">Stock symbol</label>
                 <input class="form-control" id="researchPacketSymbol" name="symbol" maxlength="60" placeholder="e.g. Infosys or INFY.NS" required aria-describedby="researchPacketSymbolHelp">
                 <div class="form-text" id="researchPacketSymbolHelp">Type the company's name or its symbol. New to shares? Look one up and ALFRED explains it in plain words.</div></div>
             <div class="col-md-5"><label class="form-label" for="researchPacketHolding">Do you already own it? (optional)</label>
                 <select class="form-select" id="researchPacketHolding" name="holding" aria-describedby="researchPacketHoldingHelp"><option value="">No / not listed</option></select>
                 <div class="form-text" id="researchPacketHoldingHelp">Choose an equity holding recorded with the same exchange symbol to see its share of your portfolio.</div></div>
-            <div class="col-md-3"><button class="btn btn-primary" type="submit">Look it up</button></div>
+            <div class="col-md-3"><span class="form-label d-none d-md-block" aria-hidden="true">&nbsp;</span><button class="btn btn-primary" type="submit">Look it up</button></div>
         </div>
         <details class="small" id="researchGlossary">
             <summary>What do these terms mean?</summary>
@@ -377,10 +315,71 @@
         </details>
         <div id="researchPacket" aria-live="polite"></div>
     </form>
+    <h3 class="h6 mt-4 mb-0">Recent searches</h3>
+    <div id="researchSearches" class="data-stack mt-2" aria-live="polite"></div><div id="researchSearchTools" hidden><button id="researchSearchClear" class="btn btn-sm btn-outline-secondary mt-2" type="button" disabled>Clear search history</button><p class="small mt-2">Clearing stops future reviews for these searches. Existing review notices can be dismissed on Home.</p></div>
+</section>
 
-    <details class="mt-3" id="researchPersonalNotes"><summary>Add a personal view (optional)</summary>
+<section data-page-tab="Research" class="surface-card mb-4" id="researchDeskSection" aria-labelledby="researchDeskTitle">
+    <div class="d-flex flex-wrap justify-content-between align-items-start gap-2">
+        <div><h2 id="researchDeskTitle" class="page-section-title mb-1">Today's calls</h2>
+            <p class="page-section-copy mb-1">ALFRED researches these shares by itself every day; your local AI debates each call and decides what to buy, keep or sell. You only accept or reject. ALFRED never buys or sells real shares: if you agree, place the order with your broker, or try it first with pretend money under Practice.</p>
+            <p class="small muted mb-2" id="researchDeskStatus" role="status">Loading.</p></div>
+        <div class="d-flex flex-wrap gap-2">
+            <button type="button" class="btn btn-outline-primary btn-sm" id="researchDeskRun">Research now</button>
+            <button type="button" class="btn btn-outline-secondary btn-sm" id="researchDeskMonitor" aria-pressed="false">Pause daily research</button>
+            <button type="button" class="btn btn-outline-secondary btn-sm" id="researchDeskBacktestRun">Check past calls</button>
+            <a class="btn btn-outline-secondary btn-sm" id="researchDeskReport" href="/investments/research-report/" target="_blank" rel="noopener">Print report</a>
+        </div>
+    </div>
+    <div id="researchDeskFeedback" class="alert small mb-3" role="status" aria-live="polite" hidden></div>
+    <div class="chart-box mb-3" hidden><canvas id="researchDeskOverview"></canvas></div>
+    <div id="researchDeskList" class="data-stack" aria-live="polite"></div>
+    <details class="mt-2" id="researchDeskSkipped" hidden></details>
+    <details class="mt-2" id="researchDeskBacktest" hidden></details>
+    <h3 class="h6 mt-4 mb-1">Shares ALFRED follows for you</h3>
+    <p class="small muted mb-2">Your recent searches are included by themselves. The starting list is an example, not a recommendation.</p>
+    <div id="researchDeskWatch" class="mb-2"></div>
+    <form id="researchDeskAddForm" class="d-flex flex-wrap gap-2" data-live-refresh-hold="true">
+        <label class="visually-hidden" for="researchDeskAdd">Exchange symbol to watch</label>
+        <input class="form-control form-control-sm" style="max-width:14rem" id="researchDeskAdd" maxlength="20" placeholder="e.g. TITAN.NS" required>
+        <button class="btn btn-outline-secondary btn-sm" type="submit">Add to watch list</button>
+    </form>
+    <details class="mt-4" id="researchDeskProfile"><summary class="small">Research settings</summary>
+        <h3 class="h6 mt-3 mb-1">Does a share suit me? (two questions, optional)</h3>
+        <p class="small mt-2 mb-2">Research above is general. To say whether a candidate suits you, ALFRED also reads your bank balances, monthly spending, loan payments and savings goals on this PC, and needs your own answers below. It never guesses them and never suggests an amount.</p>
+        <form id="researchDeskProfileForm" class="d-flex flex-wrap gap-2 align-items-end" data-live-refresh-hold="true">
+            <div><label class="form-label small mb-1" for="researchDeskLoss">If this share fell, how much could you sit through?</label>
+                <select class="form-select form-select-sm" id="researchDeskLoss"></select></div>
+            <div><label class="form-label small mb-1" for="researchDeskHorizon">When might you need this money?</label>
+                <select class="form-select form-select-sm" id="researchDeskHorizon"></select></div>
+            <button class="btn btn-outline-secondary btn-sm" type="submit">Save answers</button>
+        </form>
+    
+        <h3 class="h6 mt-4 mb-1">What ALFRED looks at</h3>
+        <div class="form-check mt-2"><input class="form-check-input" type="checkbox" id="researchDeskHoldings">
+            <label class="form-check-label small" for="researchDeskHoldings">Also research the shares I own that are recorded by exchange symbol (for example INFY.NS). Only the symbols go to Yahoo Finance; amounts stay on this PC.</label></div>
+        <div class="form-check mt-2"><input class="form-check-input" type="checkbox" id="researchDeskAi">
+            <label class="form-check-label small" for="researchDeskAi">Let my local AI debate each call (bull, bear, manager, trader and three risk analysts) and decide the rating. It runs on this PC only; the fixed rules' call shows until it finishes and stays visible for comparison. After a call settles, it also writes what the call taught.</label></div>
+        <div class="d-flex flex-wrap align-items-center gap-2 mt-1 ms-4"><label class="form-label small mb-0" for="researchDeskRounds">Bull and bear rounds per debate</label>
+            <select class="form-select form-select-sm w-auto" id="researchDeskRounds"><option value="1">1 (quickest)</option><option value="2">2</option><option value="3">3 (most thorough)</option></select>
+            <span class="small muted">Each extra round adds two answers from your local model; applies to new debates.</span></div>
+        <div class="form-check mt-2"><input class="form-check-input" type="checkbox" id="researchDeskIdeas">
+            <label class="form-check-label small" for="researchDeskIdeas">Each week, also look for ideas among NIFTY 50 companies that are not on my list (NSE's public list; banks and lenders left out). Up to five Buy calls appear above, marked as ideas.</label></div>
+        <p class="small mt-1 mb-0"><button type="button" class="btn btn-link btn-sm p-0 align-baseline" id="researchDeskIdeasRun">Look for ideas now</button>
+            <span class="muted" id="researchDeskIdeasStatus"></span></p>
+        <p class="small muted mt-2 mb-0">How it decides: the steps follow TradingAgents' research team (analysts, bull and bear cases, research manager, trader, risk team, portfolio manager) as fixed rules over dated public numbers, so the same data always gives the same answer. Accepted calls go into your journal below and ALFRED checks them against the price after three months.</p>
+        <ul class="small mt-2 mb-0" id="researchDeskAnswered" aria-label="Recently answered suggestions"></ul>
+    </details>
+</section>
+
+<section data-page-tab="Research" class="surface-card mb-4" id="researchViewsSection" aria-labelledby="researchHistoryTitle">
+    <h2 class="page-section-title mb-1" id="researchHistoryTitle">Your views by stock</h2>
+    <p class="small muted mb-2">Every view you save is kept. A newer view on the same stock replaces the older one here without deleting it. Owning a stock is shown only for reference; nothing here changes your holdings.</p>
+    <div id="researchHistory" class="data-stack" aria-labelledby="researchHistoryTitle" aria-live="polite"></div>
+    <h3 class="h6 mt-4 mb-0">Your saved notes</h3>
+    <div id="researchDecisionList" class="data-stack mt-2"></div>
+    <details class="mt-3" id="researchPersonalNotes"><summary class="btn btn-outline-primary btn-sm">Write down your own view</summary>
     <form id="researchDecisionForm" class="soft-grid mt-4" data-live-refresh-hold="true">
-        <h3 class="h6 mb-0">Your own view</h3>
         <div class="row g-3">
             <div class="col-md-4"><label class="form-label" for="researchInstrument">Stock or fund name</label>
                 <input class="form-control" id="researchInstrument" name="instrument" maxlength="120" required></div>
@@ -417,17 +416,25 @@
         <div><button class="btn btn-primary" type="submit">Save my view</button></div>
     </form>
     </details>
-    <h3 class="h6 mt-4 mb-1" id="researchHistoryTitle">Your views by stock</h3>
-    <p class="small muted mb-2">Every view you save is kept. A newer view on the same stock replaces the older one here without deleting it. Owning a stock is shown only for reference; nothing here changes your holdings.</p>
-    <div id="researchHistory" class="data-stack" aria-labelledby="researchHistoryTitle" aria-live="polite"></div>
-    <h3 class="h6 mt-4 mb-0">Your saved notes</h3>
-    <div id="researchDecisionList" class="data-stack mt-2"></div>
+</section>
+
+<section data-page-tab="Practice" class="surface-card mb-4" id="researchDeskPaper" aria-labelledby="researchDeskPaperTitle">
+    <h2 class="page-section-title mb-1" id="researchDeskPaperTitle">Practice with pretend money</h2>
+    <p class="page-section-copy">Try ALFRED's calls without risking anything. No real order is ever placed.</p>
+    <div id="researchDeskPaperBody" class="mt-2"></div>
+    <form id="researchDeskPaperForm" class="d-flex flex-wrap gap-2 align-items-end" data-live-refresh-hold="true">
+        <div><label class="form-label small mb-1" for="researchDeskPaperCash">Pretend money to start with (rupees)</label>
+            <input class="form-control form-control-sm" style="max-width:12rem" id="researchDeskPaperCash" inputmode="decimal" placeholder="e.g. 100000" required></div>
+        <button class="btn btn-outline-secondary btn-sm" type="submit">Start paper account</button>
+        <span class="small muted">Starting again closes the old paper trades.</span>
+    </form>
+
 </section>
 
 {% endblock %}
 
 {% block extra_js %}
-<script src="/static/js/investments.js?v=2.21.1"></script>
-<script src="/static/js/research_history.js?v=1"></script>
+<script src="/static/js/investments.js?v=2.21.1.1"></script>
+<script src="/static/js/research_history.js?v=2"></script>
 <script src="/static/js/research_desk.js?v=7"></script>
 {% endblock %}

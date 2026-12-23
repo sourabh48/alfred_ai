@@ -6,16 +6,13 @@ from functools import lru_cache
 from html.parser import HTMLParser
 from importlib import import_module
 from io import BytesIO, StringIO
-from pathlib import Path
 import html
 import json
 import logging
 import os
 import re
 import subprocess
-import sys
 import textwrap
-from typing import BinaryIO
 from xml.etree import ElementTree
 import zipfile
 

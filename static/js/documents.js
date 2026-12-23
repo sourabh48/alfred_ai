@@ -69,7 +69,7 @@ function initDocumentSources() {
             });
         } catch (error) {
             if (!active || ticket!==generation) return;
-            nextCursor=null; items.replaceChildren(); status.textContent=`Sources unavailable or changed. Refresh to recheck. ${error.name==='AbortError' ? 'The bounded request stopped.' : error.message}`;
+            nextCursor=null; items.replaceChildren(); status.textContent=`Sources unavailable or changed. Refresh to recheck. ${error.name==='AbortError' ? 'The request took too long and stopped.' : error.message}`;
             if ([401,403].includes(error.status)) window.dispatchEvent(new Event('pagehide'));
         } finally {
             clearTimeout(timer);
@@ -127,7 +127,7 @@ function initDocumentKnowledge() {
                 method:'POST',signal:request.signal,body:JSON.stringify({query:query.value.trim(),catalog_token:page.catalog_token})});
             if (ticket!==generation) return;
             const states={source_unavailable:'The original source is unavailable. Refresh sources before retrying.',
-                extraction_unavailable:'No searchable extraction is retained for this document.',extraction_limit:'This extraction exceeds the bounded search limit.'};
+                extraction_unavailable:'ALFRED keeps no searchable text for this document.',extraction_limit:'The text of this document is too long to search.'};
             status.textContent=states[answer.status] || (answer.results.length ? `${answer.results.length} extraction excerpt${answer.results.length===1 ? '' : 's'} from ${answer.document_name}${answer.more_matches ? '; more matches exist — narrow your keywords' : ''}.` : 'No matching excerpt. This does not prove the information is absent from the original.');
             const warning=document.createElement('p'); warning.textContent=answer.limitation; results.append(warning);
             answer.results.forEach(hit => {
@@ -1016,7 +1016,7 @@ function retryReviewItem(scope, id) {
 
 function deleteDocumentCenterItem(scope, id) {
     const message = ["loan_document", "investment_document"].includes(scope)
-        ? (scope === "loan_document" ? "Delete this loan source and its extracted evidence? Canonical loans, balances and payments will be preserved. Backups keep their own copy." : "Delete this investment source and its evidence? Canonical holdings will be preserved. Backups keep their own copy.")
+        ? (scope === "loan_document" ? "Delete this loan source and its extracted evidence? Your loans, balances and payments stay. Backups keep their own copy." : "Delete this investment source and its evidence? Your holdings stay. Backups keep their own copy.")
         : "Delete this document, its stored file and the data derived directly from it where ALFRED can track that linkage? Backups made before now keep their own copy.";
     if (!window.confirm(message)) {
         return;
@@ -1068,7 +1068,7 @@ function statementPreviewInfo(upload) {
         const previewCount = Number(payload.preview_transaction_count || 0);
         parts.push(`${Alfred.formatNumber(previewCount, 0)} OCR preview row${previewCount === 1 ? "" : "s"} detected`);
     } else {
-        parts.push("partial OCR preview retained");
+        parts.push("only part of the scanned text was read");
     }
     if (processedPages) {
         parts.push(`${processedPages}/${totalPages || processedPages} pages processed`);

@@ -43,8 +43,8 @@ function renderRiskHero(summary, outlook, items) {
     document.getElementById("riskHighestValue").textContent = scoreOrDash(summary.highest_score);
     document.getElementById("riskHighestLabel").textContent = summary.highest_label || "No data";
     document.getElementById("riskHeroCopy").textContent = latest
-        ? `Latest snapshot ${Alfred.formatDateTime(latest.timestamp)} | consolidated average ${scoreOrDash(outlook.average)}`
-        : "Capture a risk snapshot to start consolidated trend monitoring.";
+        ? `You last recorded this on ${Alfred.formatDateTime(latest.timestamp)}.`
+        : "Record how things stand to see changes over time.";
 }
 
 function renderRiskSummary(summary, outlook, consolidated, items) {
@@ -55,19 +55,14 @@ function renderRiskSummary(summary, outlook, consolidated, items) {
             copy: `${summary.rated_category_count ?? consolidated.length} of ${consolidated.length} categories have enough data`,
         },
         {
-            title: "Highest Pressure",
-            value: scoreOrDash(summary.highest_score),
-            copy: summary.highest_label || "No category yet",
-        },
-        {
             title: "Related news",
             value: Alfred.formatNumber(summary.news_count || 0, 0),
-            copy: "Verified internet-backed articles in the current view",
+            copy: "Recent articles that match your risks",
         },
         {
-            title: "Action queue",
+            title: "Things to do",
             value: Alfred.formatNumber(summary.action_count || 0, 0),
-            copy: `${items.length} manual snapshots stored`,
+            copy: `${items.length} record${items.length === 1 ? "" : "s"} you saved`,
         },
     ];
 
@@ -86,17 +81,17 @@ function renderRiskBoard(items) {
         <div class="mini-card">
             <div class="d-flex justify-content-between align-items-start gap-3">
                 <div>
-                    <div class="fw-semibold">${Alfred.escapeHtml(item.label)} <span class="muted small">${Alfred.escapeHtml((item.trend || "stable").replaceAll("_", " "))}</span></div>
+                    <div class="fw-semibold">${Alfred.escapeHtml(item.label)} ${["insufficient_history", "not_tracked"].includes(item.trend) ? "" : `<span class="muted small">${Alfred.escapeHtml((item.trend || "stable").replaceAll("_", " "))}</span>`}</div>
                     <div class="muted small mt-2">${Alfred.escapeHtml(item.note || "")}</div>
                     <div class="chip-row mt-2">
                         ${(item.drivers || []).map(driver => `<span class="chip-neutral">${Alfred.escapeHtml(driver)}</span>`).join("")}
                     </div>
                     ${(item.coverage?.missing_inputs || []).length ? `<div class="muted small mt-2">Not yet recorded: ${Alfred.escapeHtml(item.coverage.missing_inputs.join(", "))}</div>` : ""}
                 </div>
-                <span class="status-pill ${riskTone(item.level)}">${item.level === "insufficient_data" ? "insufficient data" : `${Alfred.escapeHtml(item.level)} | ${Alfred.formatNumber(item.score || 0, 0)}`}</span>
+                <span class="${item.level === "insufficient_data" ? "chip-neutral" : `status-pill ${riskTone(item.level)}`}">${item.level === "insufficient_data" ? "not enough data yet" : `${Alfred.escapeHtml(item.level)} | ${Alfred.formatNumber(item.score || 0, 0)}`}</span>
             </div>
         </div>
-    `).join("") : `<div class="empty-state">No consolidated risk items yet.</div>`);
+    `).join("") : `<div class="empty-state">Nothing to show yet.</div>`);
 }
 
 function renderRiskChart(items) {

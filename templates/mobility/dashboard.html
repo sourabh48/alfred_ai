@@ -117,7 +117,7 @@
 </section>
 
  </details>
-<details data-page-tab="Journal" class="mb-4"><summary class="page-section-title mb-3">Trip journal and photo upload</summary>
+<div data-page-tab="Journal">
 <section class="row g-4 mb-4">
     <div class="col-xl-6">
         <div class="surface-card h-100">
@@ -226,7 +226,7 @@
     </div>
 </section>
 
- </details>
+ </div>
 <section data-page-tab="Your trips" class="row g-4 mb-4">
     <div class="col-xl-12">
         <div class="surface-card h-100">
@@ -240,7 +240,7 @@
 <section data-page-tab="Transport and holidays" class="surface-card mb-4" id="travelLookupSection" aria-labelledby="travelLookupTitle">
     <h2 class="page-section-title" id="travelLookupTitle">Public transport and holidays</h2>
     <div id="travelLookupFeedback" class="d-none alert mb-2" role="status"></div>
-    <details class="mt-2" id="tripTransitTool"><summary>Public transport, door to door</summary>
+    <div class="trip-tool" id="tripTransitTool"><h3 class="h6 mb-1">Public transport, door to door</h3>
         <p class="small muted mt-2 mb-2">Google's buses, trains and metro lines between two addresses, with times and its fare estimate. Your two addresses go to Google; nothing is booked.</p>
         <form id="tripTransitForm" class="row g-2 align-items-end">
             <div class="col-sm-4"><label class="form-label small mb-1" for="tripTransitFrom">From</label>
@@ -252,8 +252,8 @@
             <div class="col-sm-1"><button class="btn btn-outline-secondary btn-sm w-100" type="submit">Find</button></div>
         </form>
         <div id="tripTransitBody" class="mt-2"></div>
-    </details>
-    <details class="mt-2" id="tripHolidaysTool"><summary>Holidays and long weekends</summary>
+    </div>
+    <div class="trip-tool" id="tripHolidaysTool"><h3 class="h6 mb-1">Holidays and long weekends</h3>
         <p class="small muted mt-2 mb-2">Public holidays from Nager.Date, and long weekends with the leave days that would make them. Only the country and year are sent.</p>
         <form id="tripHolidaysForm" class="row g-2 align-items-end">
             <div class="col-sm-4"><label class="form-label small mb-1" for="tripHolidaysCountry">Country code (blank: this PC's country)</label>
@@ -263,7 +263,7 @@
             <div class="col-sm-2"><button class="btn btn-outline-secondary btn-sm w-100" type="submit">Show</button></div>
         </form>
         <div id="tripHolidaysBody" class="mt-2"></div>
-    </details>
+    </div>
 </section>
 
 <section data-page-tab="Your trips" class="row g-4 mb-4">
@@ -333,15 +333,15 @@
 <link rel="stylesheet" href="/static/vendor/leaflet/leaflet.css">
 <script src="/static/vendor/leaflet/leaflet.js"></script>
 <script src="/static/vendor/protomaps-leaflet/protomaps-leaflet.js?v=5.1.0"></script>
-<script src="/static/js/travel_research_panels.js?v=16"></script>
-<script src="/static/js/travel_itinerary_editor.js?v=1"></script>
-<script src="/static/js/travel_packing.js?v=1"></script>
-<script src="/static/js/travel_reminders.js?v=1"></script>
+<script src="/static/js/travel_research_panels.js?v=16.1"></script>
+<script src="/static/js/travel_itinerary_editor.js?v=1.1"></script>
+<script src="/static/js/travel_packing.js?v=1.1"></script>
+<script src="/static/js/travel_reminders.js?v=1.1"></script>
 <script src="/static/js/travel_calendar.js?v=1"></script>
 <script src="/static/js/travel_affordability.js?v=2"></script>
 <script src="/static/js/travel_suggestions.js?v=5"></script>
 <script src="/static/js/travel_gallery.js?v=5"></script>
-<script src="/static/js/travel_planner.js?v=tolls2"></script>
+<script src="/static/js/travel_planner.js?v=tolls3"></script>
 <script src="/static/js/travel_preferences.js?v=3"></script>
 <script src="/static/js/travel_trip_tools.js?v=5"></script>
 {% endblock %}
