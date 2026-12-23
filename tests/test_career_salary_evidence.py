@@ -63,6 +63,35 @@ class SalaryTextTests(SimpleTestCase):
         self.assertFalse(salary["period_stated"])
         self.assertTrue(self.parse("18 LPA")["period_stated"])
 
+    def test_the_401k_plan_is_not_pay_but_a_401k_bound_is(self):
+        for text in ("We offer salary and benefits: 401k match", "Compensation: competitive, $401k match", "Pay and $401(k) match"):
+            with self.subTest(text):
+                self.assertEqual(job_intelligence._extract_salary({}, text), (0.0, 0.0, "", ""))
+        self.assertEqual(job_intelligence._extract_salary({}, "Benefits and pay: 401k match. Salary: $90k - $110k")[:2], (90000, 110000))
+        for text, low, high in (("$250K - $401K plus equity", 250000, 401000), ("$401K - $520K", 401000, 520000), ("$401k per year", 401000, 401000)):
+            with self.subTest(text):
+                self.assertEqual((self.parse(text)["salary_min"], self.parse(text)["salary_max"]), (low, high))
+
+    def test_european_amounts_keep_their_size_currency_and_period(self):
+        for text, low, high, currency, period in (
+                ("45 000 - 55 000 €", 45000, 55000, "EUR", "year"), ("45.000 - 55.000 €", 45000, 55000, "EUR", "year"),
+                ("€45.000", 45000, 45000, "EUR", "year"), ("45 000 - 55 000 € brut par an", 45000, 55000, "EUR", "year"),
+                ("1 200 - 1 500 € par mois", 1200, 1500, "EUR", "month"), ("45,000 £", 45000, 45000, "GBP", "year"),
+                ("€1.5m", 1500000, 1500000, "EUR", "year"), ("$45.50 per hour", 45.5, 45.5, "USD", "hour"),
+                ("Team of 100 €50,000", 50000, 50000, "EUR", "year"), ("Grade 12 500k USD", 500000, 500000, "USD", "year")):
+            with self.subTest(text):
+                pay = self.parse(text)
+                self.assertEqual((pay["salary_min"], pay["salary_max"], pay["currency"], pay["period"]), (low, high, currency, period))
+
+    def test_long_blank_runs_are_read_quickly(self):
+        import time
+        started = time.perf_counter()
+        for blank, pay in ((" " * 40000, 90000), ("\u00a0" * 40000, 90000), (" " * 40000 + "\n", 90000), ("   \n", 90000),
+                           ("\n" * 40000, 0), (" \n" * 40000, 0), ("\n\n", 0)):  # a blank line still ends what "Salary:" speaks about
+            with self.subTest(repr(blank[-4:])):
+                self.assertEqual(job_intelligence._extract_salary({}, "Salary:" + blank + "$90k - $110k")[0], pay)
+        self.assertLess(time.perf_counter() - started, 5)  # took minutes before
+
     def test_page_text_ignores_money_without_salary_context(self):
         for text in ("Series B startup with $50M funding.", "Serving 10k users and 2m downloads daily traffic",
                      "Revenue of 5 cr in FY26."):

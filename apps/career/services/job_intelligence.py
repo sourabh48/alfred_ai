@@ -83,6 +83,18 @@ STATE_TO_COUNTRY = {
 LOCATION_EXCLUSION_RE = re.compile(
     r"\b(?:except|excl(?:ud\w*)?|outside|ex|other\s+than|(?:anywhere|everywhere|all)\s+but|(?:not|non|no)(?![ -]+remote\b))\b",
     re.IGNORECASE)
+# Codes at the end of a place that name one country only.
+COUNTRY_CODES = {"GB": "United Kingdom", "AU": "Australia", "NZ": "New Zealand", "SG": "Singapore", "AE": "United Arab Emirates", "FR": "France",
+                 "IE": "Ireland", "ES": "Spain", "PL": "Poland", "PT": "Portugal", "SE": "Sweden", "FI": "Finland", "DK": "Denmark",
+                 "AT": "Austria", "JP": "Japan", "MY": "Malaysia", "PH": "Philippines", "LK": "Sri Lanka", "ZA": "South Africa"}
+# CA and DE are also California and Delaware, so another part of the place has to agree; else it stays unknown.
+# Region codes count in capitals only: "On-site" is not Ontario.
+SHARED_COUNTRY_CODES = {
+    "CA": ("Canada", frozenset("AB BC MB NB NL NS NT NU ON PE QC SK YT alberta ontario quebec manitoba toronto montreal ottawa calgary".split())
+           | {"british columbia", "nova scotia"}),
+    "DE": ("Germany", frozenset("BW BY BE BB HB HH HE MV NI NW RP SL SN ST SH TH bavaria bayern hessen berlin munich hamburg frankfurt cologne stuttgart".split())
+           | {"m\u00fcnchen", "k\u00f6ln"}),
+}
 # Old and new names of one city.
 CITY_ALIASES = {"bangalore": "bengaluru", "gurgaon": "gurugram"}
 # Campaign and referral parameters say how a link was found, not which posting it is.
@@ -101,12 +113,15 @@ COUNTRY_ALIASES = {
     "global": "Remote",
 }
 SALARY_CURRENCY_PATTERN = rf"{INR_TOKEN}|USD\b|\$|EUR\b|\u20ac|GBP\b|\u00a3"
+# "45 000" is one number; digits, a decimal or a unit straight after mean the space separated two.
+SALARY_NUMBER = (r"(?:\d{1,3}(?: \d{3}){1,3}(?![\d,]|\.\d| \d|\s*(?:k|lpa|lakhs?|crore|cr|million|m)\b)"
+                 r"|\d(?:[\d,]*\d)?(?:\.\d+)?)")
 SALARY_BLOCK_RE = re.compile(
     rf"(?<![\w.])(?P<currency>{SALARY_CURRENCY_PATTERN})?\s*"
-    r"(?P<first>\d(?:[\d,]*\d)?(?:\.\d+)?)\s*(?P<first_unit>(?:k|lpa|lakhs?|crore|cr|million|m)(?![A-Za-z]))?"
-    rf"(?:\s*(?:-|to|\u2013|\u2014)\s*(?P<second_currency>{SALARY_CURRENCY_PATTERN})?\s*(?P<second>\d(?:[\d,]*\d)?(?:\.\d+)?)\s*(?P<second_unit>(?:k|lpa|lakhs?|crore|cr|million|m)(?![A-Za-z]))?)?"
-    r"(?:\s*(?P<trailing_currency>(?:INR|USD|EUR|GBP|RUPEES?|RS)\b))?(?P<rupee_dash>\s*/-)?"
-    r"\s*(?P<period>(?:per\s+annum|per\s+year|/year|/yr|a\s+year|yearly|annually|annual|annum|lpa"
+    rf"(?P<first>{SALARY_NUMBER})\s*(?P<first_unit>(?:k|lpa|lakhs?|crore|cr|million|m)(?![A-Za-z]))?"
+    rf"(?:\s*(?:-|to|\u2013|\u2014)\s*(?P<second_currency>{SALARY_CURRENCY_PATTERN})?\s*(?P<second>{SALARY_NUMBER})\s*(?P<second_unit>(?:k|lpa|lakhs?|crore|cr|million|m)(?![A-Za-z]))?)?"
+    r"(?:\s*(?P<trailing_currency>(?:INR|USD|EUR|GBP|RUPEES?|RS)\b|[\u20ac\u00a3](?!\s*\d)))?(?P<rupee_dash>\s*/-)?"
+    r"\s*(?:brut(?:to)?\s+)?(?P<period>(?:par\s+mois|pro\s+monat|par\s+an|pro\s+jahr|per\s+annum|per\s+year|/year|/yr|a\s+year|yearly|annually|annual|annum|lpa"
     r"|per\s+(?:calendar\s+)?month|/month|/mo|a\s+month|monthly|month|pcm|pm|per\s+hour|/hour|/hr|an\s+hour|hourly"
     r"|per\s+week|/week|/wk|a\s+week|weekly|per\s+day|/day|a\s+day|daily)(?![A-Za-z]))?",
     # ASCII, or case folding captures lookalike letters that no currency or unit table knows.
@@ -976,6 +991,11 @@ class JobIntelligenceService:
                         continue
                     city = city_name.title()
                     break
+        if not country:
+            named = [part for part in parts if part and part.lower() not in {"hybrid", "onsite", "site", "office"}]
+            code = named[-1] if len(named) > 1 else ""
+            shared, support = SHARED_COUNTRY_CODES.get(code, ("", ()))
+            country = COUNTRY_CODES.get(code) or (shared if any(part in support or part.lower() in support for part in named[:-1]) else "")
         # Composite/negative restrictions need review, not a guessed eligible country.
         if len(countries) > 1 or len(states) > 1 or LOCATION_EXCLUSION_RE.search(normalized):
             country, state, city = "", "", ""
@@ -1868,7 +1888,13 @@ class JobIntelligenceService:
     def _parse_salary_text(self, text: str, *, require_context: bool = False) -> dict | None:
         # Pages put no-break spaces and other scripts' digits inside amounts; same length, so positions still fit.
         text = re.sub(r"\d", lambda digit: str(unicodedata.digit(digit[0])), re.sub(r"[^\S\n]", " ", text or ""))
+        # Long blank runs made this search take minutes; two characters say the same: a blank line, a line end or a gap.
+        text = re.sub(r"\s{3,}", lambda run: "\n\n" if "\n" in run[0][:-1] else " \n" if run[0][-1] == "\n" else "  ", text)
         for match in SALARY_BLOCK_RE.finditer(text):
+            # "401k" alone is the US pension plan; as one end of a range or with a period it is pay.
+            if match.group("first") == "401" and not match.group("second") and not match.group("period") and (
+                    (match.group("first_unit") or "").lower() == "k" or re.match(r"\s*\(k\)", text[match.end():match.end() + 6], re.IGNORECASE)):
+                continue
             units = {(match.group(name) or "").lower() for name in ("first_unit", "second_unit")} - {""}
             currencies = {SALARY_CURRENCY_CODES[raw.strip().lower()]
                           for raw in (match.group(name) for name in ("currency", "second_currency", "trailing_currency")) if raw}
@@ -1880,8 +1906,11 @@ class JobIntelligenceService:
                 continue
             fallback_unit = self._salary_unit_hint(match.group("period") or "")
             shared_unit = match.group("first_unit") or match.group("second_unit") or fallback_unit
-            first_value = self._salary_value(match.group("first"), match.group("first_unit") or shared_unit)
-            second_value = self._salary_value(match.group("second"), match.group("second_unit") or shared_unit) if match.group("second") else first_value
+            # "45.000 \u20ac" is forty-five thousand euros, not 45.
+            first, second = (re.sub(r"^(\d{1,3})\.(\d{3})$", r"\1\2", number) if number and not units and currencies == {"EUR"} else number
+                             for number in (match.group("first"), match.group("second")))
+            first_value = self._salary_value(first, match.group("first_unit") or shared_unit)
+            second_value = self._salary_value(second, match.group("second_unit") or shared_unit) if second else first_value
             if not first_value and not second_value:
                 continue
             if max(first_value, second_value) > SALARY_VALUE_LIMIT:
@@ -1914,7 +1943,7 @@ class JobIntelligenceService:
         if normalized and normalized not in multipliers:
             raise ValueError('Choose a supported salary unit.')
         try:
-            return float(Decimal(str(raw_value).replace(',','')) * multipliers.get(normalized,1))
+            return float(Decimal(str(raw_value).replace(',','').replace(' ','')) * multipliers.get(normalized,1))
         except DecimalException:
             raise ValueError('Invalid salary number.') from None
 
@@ -1932,7 +1961,7 @@ class JobIntelligenceService:
 
     def _normalize_salary_period(self, value: str) -> str:
         normalized = str(value or "").lower()
-        if any(token in normalized for token in ("month", "/mo", "pm", "pcm")):
+        if any(token in normalized for token in ("month", "/mo", "pm", "pcm", "mois", "monat")):
             return "month"
         if any(token in normalized for token in ("hour", "/hr")):
             return "hour"

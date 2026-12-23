@@ -27,7 +27,11 @@ RULES = (
 )
 # "Not able to invite you to an interview" and "if you are selected for an interview" mention one without inviting.
 NOT_INVITED = re.compile(r"(?:\b(?:not(?! hesitate| only)|unable|cannot)\b|n['’]t\b|\b(?:if|should) (?:you(?: are|['’]re)?|your \w+(?: is)?) "
-                         r"(?:selected|shortlisted|chosen|successful)\b)[^.!?\n]{0,60}$", re.I)
+                         r"(?:selected|shortlisted|chosen|successful)\b)[^.!?\n]{0,60}$"
+                         # "we cannot ..." refuses to the end of its sentence, however long (career-ops d82567ab)
+                         r"|\bwe(?: are|['’]re)? (?:\w+ly )?(?:cannot|can['’]t|can not|unable|not able)\b[^.!?\n]*$", re.I)
+# "We cannot meet on site and would like to invite you to a video interview": a new wish to meet ends the refusal.
+INVITED_AFTER = re.compile(r"\b(?:would|will|can|['’](?:d|ll)) (?:(?:like|love|be (?:happy|glad)) to )?(?:invite|schedule|arrange|set up|meet|$)", re.I)
 ORDER = {stage: i for i, stage in enumerate(("evaluated", "applied", "responded", "assessment", "interview", "offer"))}
 NOISE = re.compile(r"\b(newsletter|unsubscribe|job alert|jobs you may like|recommended jobs|webinar)\b", re.I)
 SUFFIX = re.compile(r"\b(inc|llc|ltd|limited|pvt|private|corp|corporation|co|company|technologies|technology|labs|software|"
@@ -52,6 +56,11 @@ def _match(message: dict, analyses: list):
     return None
 
 
+def _invited(before: str) -> bool:
+    refused = NOT_INVITED.search(before)
+    return not refused or bool(INVITED_AFTER.search(refused.group(0)))
+
+
 def sort_replies(messages: list, analyses: list) -> list:
     """Each matched reply with its category, the phrase that decided it and the stage change it suggests (if any)."""
     open_ones = [a for a in analyses if isinstance(a.extracted_payload, dict) and a.company]
@@ -63,7 +72,7 @@ def sort_replies(messages: list, analyses: list) -> list:
         text = f"{message['subject']} {message['body']}"
         category, stage, quote = "Responded", "responded", ""
         for label, rule_stage, rule in RULES:
-            hit = next((h for h in rule.finditer(text) if label != "Interview" or not NOT_INVITED.search(text[:h.start()])), None)
+            hit = next((h for h in rule.finditer(text) if label != "Interview" or _invited(text[:h.start()])), None)
             if hit:
                 category, stage, quote = label, rule_stage, hit.group(0)
                 break

@@ -1360,7 +1360,7 @@ function careerCalibrationHtml(cal) {
     return `<div class="surface-card p-3 mt-2" id="careerCalibration">
         <h4 class="h6">Does your triage score predict your outcomes?</h4>
         <p class="small" id="careerCalibrationVerdict"><strong>${Alfred.escapeHtml(cal.text)}</strong></p>
-        <div class="table-responsive"><table class="table table-sm small"><caption>Finished applications by triage score (each band needs ${cal.minimum_per_band} for a rate)</caption>
+        <div class="table-responsive" role="region" tabindex="0" aria-label="Finished applications by triage score"><table class="table table-sm small"><caption>Finished applications by triage score (each band needs ${cal.minimum_per_band} for a rate)</caption>
         <thead><tr><th scope="col">Score</th><th scope="col">Finished</th><th scope="col">Interviews</th><th scope="col">Offers</th><th scope="col">Interview rate</th><th scope="col">Offer rate</th></tr></thead>
         <tbody>${rows}</tbody></table></div>
         <p class="small muted mb-0">Still waiting: ${cal.in_flight}. Finished without a triage score: ${cal.unscored}. ${Alfred.escapeHtml(cal.basis)}</p>

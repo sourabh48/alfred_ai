@@ -8,6 +8,7 @@ saved triage result: no model, no network, and nothing is sent, submitted or app
 Every CV, letter and email line comes from the owner's own CV and the saved job match; gaps stay placeholders.
 """
 import re
+import unicodedata
 from collections import Counter
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
@@ -490,7 +491,14 @@ OFFER_TAXONOMY = [
     ("working", "Working terms and benefits", r"\b(working hours|leave|holidays?|pto|benefits?|insurance|relocat\w*|work from|office)\b", False),
     ("integration", "Entire agreement and conditions", r"\b(entire agreement|supersedes?|background (check|verification)|subject to|contingent|offer (is )?valid|expire\w*)\b", False),
 ]
-INJECTION_RE = re.compile(r"\b(ignore (all|any|previous) instructions|as an ai|language model|assistant[,:])", re.I)
+INJECTION_RE = re.compile(r"\b((?:ignore|disregard|forget)(?:\s+(?:all|any|the|your|of|previous|prior|above|earlier)){1,4}\s+(?:instructions?|guidelines|prompts?)"
+                          r"|system\s*:\s*you are|as an ai|language model|assistant[,:])", re.I)
+
+
+def aimed_at_ai(text: str):
+    """The words written for an AI rather than a person, also when fullwidth letters or Markdown marks disguise them."""
+    return INJECTION_RE.search(re.sub(r"[*_`]", "", unicodedata.normalize("NFKC", text)))
+
 MUST_MENTION = ("compensation", "termination", "working")
 
 
@@ -512,7 +520,7 @@ def offer_prep(analysis, *, offer_text: str, offered: dict | None, profile) -> d
                    if key in MUST_MENTION and key not in found]
     if "integration" in found:
         raise_items.append("It has an entire-agreement or conditions clause: anything promised verbally must be written into the offer.")
-    anomalies = [sentence[:300] for sentence in sentences if INJECTION_RE.search(sentence)]
+    anomalies = [sentence[:300] for sentence in sentences if aimed_at_ai(sentence)]
     if anomalies:
         raise_items.append("The document contains text addressed to an AI or reviewer; ask the employer about it.")
     pay = _pay_consistency(analysis, offered, profile)
