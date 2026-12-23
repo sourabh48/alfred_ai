@@ -1,4 +1,5 @@
 let dashboardMonthlyChart;
+let arrived = false;
 let dashboardCategoryChart;
 
 document.addEventListener("DOMContentLoaded", () => {
@@ -39,16 +40,18 @@ function loadDashboard() {
 function renderDashboard(data) {
     renderHero(data.summary, data.behavior);
     renderSummaryCards(data.summary, data.loan_portfolio, data.charts.trends || {});
-    renderFocusStrip(data.summary, data.loan_portfolio, data.behavior);
+    renderFocusStrip(data.summary, data.loan_portfolio);
     renderMonthlyChart(data.charts);
     renderCategoryChart(data.charts);
     renderBehavior(data.summary, data.behavior);
     renderRecurring(data.recurring_commitments);
     renderStress(data.behavior, data.spike_days);
-    renderTransactions(data.recent_transactions);
+    // The cards above only have their height now, so a link to a section lands on it here, once.
+    if (!arrived && location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView({ block: "start" });
+    arrived = true;
 }
 
-function renderFocusStrip(summary, loanPortfolio, behavior) {
+function renderFocusStrip(summary, loanPortfolio) {
     const target = document.getElementById("dashboardFocusStrip");
     if (!target) {
         return;
@@ -73,12 +76,6 @@ function renderFocusStrip(summary, loanPortfolio, behavior) {
             value: summary.history_income > 0 ? Alfred.formatPercent(summary.savings_rate) : "—",
             meta: "All recorded months; after investments and card payments",
             tone: "good",
-        },
-        {
-            label: "Spending Pattern",
-            value: Number(summary.history_review_required || 0) > 0 ? "After your review" : behavior.personality || "Calibrating",
-            meta: "Estimated from your recorded history",
-            tone: "accent",
         },
     ];
     if (Number(homeSummary.positions || 0) > 0) {
@@ -259,10 +256,16 @@ function renderCategoryChart(charts) {
 }
 
 function renderBehavior(summary, behavior) {
+    const measured = score => summary.transactions && !Number(summary.history_review_required || 0) ? `${Math.round(score)}/100` : "—";
+    const readable = key => behavior.signature_readability?.[key] || { label: "No pattern yet", summary: "Needs more months of history." };
     const cards = [
-        { kicker: "Cash Retained / Income", value: summary.history_income > 0 ? Alfred.formatPercent(summary.savings_rate) : "—", caption: "All recorded months; after investments and card payments." },
         { kicker: "Discretionary Mix", value: Alfred.formatPercent(summary.discretionary_ratio), caption: "Lifestyle categories as a share of debit outflow." },
         { kicker: "Spending Stability", value: summary.transactions ? `${Math.round(summary.stability_score)}/100` : "—", caption: "Estimated from how much monthly spending changes." },
+        { kicker: "Spending discipline", value: measured(summary.discipline_score), caption: "From your savings, extras and debt payments." },
+        { kicker: "Money cushion", value: measured(summary.liquidity_score), caption: "From your savings rate and loan payments." },
+        { kicker: "Money pressure", value: measured(summary.stress_score), caption: "Higher means more strain from debt, uneven months and big days." },
+        { kicker: "Month-to-month change", value: readable("volatility").label, caption: readable("volatility").summary },
+        { kicker: "Big spending days", value: readable("spike_factor").label, caption: readable("spike_factor").summary },
     ];
 
     Alfred.setHTML(document.getElementById("dashboardBehaviorCards"), cards.map(card => `
@@ -274,6 +277,8 @@ function renderBehavior(summary, behavior) {
     `).join(""));
 
     renderList("dashboardPatternFlags", behavior.pattern_flags, "No behavior flags yet.");
+    renderList("dashboardSuggestions", [...(behavior.ai_insights || []), behavior.strategy].filter(Boolean), "Import more history to see suggestions.");
+    renderList("dashboardSmallDetails", behavior.minute_details, "ALFRED needs more history to spot small habits.");
 }
 
 function renderRecurring(items) {
@@ -315,29 +320,6 @@ function renderStress(behavior, spikeDays) {
                 <strong>${Alfred.formatCurrency(item.amount)}</strong>
             </div>
         </div>
-    `).join(""));
-}
-
-function renderTransactions(items) {
-    const target = document.getElementById("dashboardRecentTransactions");
-    if (!items.length) {
-        Alfred.setHTML(target, `<tr><td colspan="6" class="text-center muted py-4">No transaction history available yet.</td></tr>`);
-        return;
-    }
-
-    Alfred.setHTML(target, items.map(item => `
-        <tr>
-            <td>${Alfred.formatDate(item.date)}</td>
-            <td>
-                <div class="fw-semibold">${Alfred.escapeHtml(item.merchant)}</div>
-            </td>
-            <td>${Alfred.escapeHtml(item.classification_label)}</td>
-            <td>${Alfred.escapeHtml(item.category_label)}</td>
-            <td class="text-end fw-semibold ${item.direction === "credit" ? "text-success" : ""}">
-                ${item.direction === "credit" ? "+" : "-"}${Alfred.formatCurrency(item.amount)}
-            </td>
-            <td class="muted small">${Alfred.escapeHtml(item.description)}</td>
-        </tr>
     `).join(""));
 }
 

@@ -1593,7 +1593,7 @@ body.alfred-body {
 
 .dashboard-focus-strip {
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
     gap: 1rem;
 }
 
@@ -1773,12 +1773,6 @@ body.alfred-body {
 
 .investment-algorithm-card {
     background: var(--alfred-surface-strong);
-}
-
-@media (max-width: 1199.98px) {
-    .dashboard-focus-strip {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
 }
 
 @media (max-width: 991.98px) {

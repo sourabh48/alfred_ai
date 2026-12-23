@@ -60,7 +60,6 @@ function renderBudgetHero(summary, plan) {
 
 function renderBudgetSummary(summary, affordability) {
     const cards = [
-        { title: "Flexible Budget", value: planMoney(summary.total_budget), copy: budgetCurrency === "INR" ? summary.month : `${summary.month} | ${budgetCurrency} plan, ${budgetCurrency} spending only` },
         { title: "Living Spend", value: planMoney(summary.total_spent), copy: summary.percent_used == null ? "No positive budget for utilization" : `${Alfred.formatPercent(summary.percent_used)} of flexible budget used`,
           calc: summary.percent_used == null ? [] : [`${planMoney(summary.total_spent)} spent ÷ ${planMoney(summary.total_budget)} flexible budget = ${Alfred.formatPercent(summary.percent_used)}`] },
         { title: "Housing + Loan EMIs", value: Alfred.formatCurrency(summary.fixed_obligations), copy: "Reserved separately from flexible spending" },

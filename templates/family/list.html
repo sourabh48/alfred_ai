@@ -12,7 +12,7 @@
         <div class="surface-card" style="min-width: 260px;">
             <p class="metric-kicker">Family net worth</p>
             <div class="metric-value" id="familyNetWorthValue">—</div>
-            <p class="metric-caption mb-1">Dependents tracked: <span id="familyDependentCount">—</span></p>
+            <p class="metric-caption mb-1" id="familyNetWorthBasis">Assets minus active debt</p>
             <p class="metric-caption mb-0" id="familyHeroCopy">Add dependents to improve family planning signals.</p>
         </div>
     </div>
@@ -77,6 +77,7 @@
 </section>
 {% endblock %}
 
+{% block charts %}<script src="/static/vendor/chart.umd.min.js"></script>{% endblock %}
 {% block extra_js %}
 <script src="/static/js/family.js?v=2.2.3"></script>
 {% endblock %}

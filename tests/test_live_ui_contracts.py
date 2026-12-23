@@ -170,7 +170,7 @@ class LiveUIRegressionTests(StaticLiveServerTestCase):
             "dashboardRoot",
             "healthScoreRing",
             "dashboardSummaryCards",
-            "dashboardRecentTransactions",
+            "dashboardRecurring",
         ):
             self.assertIn(element_id, parser.ids)
         self.assertIn("/static/js/dashboard.js", parser.static_assets)
@@ -181,15 +181,13 @@ class LiveUIRegressionTests(StaticLiveServerTestCase):
         self.assertIn('Alfred.fetchJSON("/api/expenses/dashboard/")', script)
 
     def test_insights_polling_leaves_expensive_quota_for_owner_actions(self):
-        import math
-        import re
-
-        script = self._fetch_text("/static/js/ai_insights.js")
-        interval = re.search(r'enableLiveRefresh\("ai-insights-live"[^\n]+intervalMs:\s*(\d+)', script)
-        self.assertIsNotNone(interval)
-        polls = math.ceil(settings.ALFRED_EXPENSIVE_ACCOUNT_WINDOW_SECONDS * 1000 / int(interval[1]))
-        # Initial snapshot and assistant status also use the expensive bucket.
-        self.assertLessEqual(polls + 2, settings.ALFRED_EXPENSIVE_ACCOUNT_LIMIT // 2)
+        # The spending insights moved to Money overview, so nothing on Ask ALFRED may poll the expensive endpoint.
+        parser = _AssetParser()
+        parser.feed(self._fetch_text("/ai/insights/"))
+        polling = [asset for asset in parser.static_assets if asset.endswith(".js") and "/vendor/" not in asset
+                   and "/api/ai/personal-insights/" in (script := self._fetch_text(asset)) and "enableLiveRefresh" in script]
+        self.assertEqual(polling, [])
+        self.assertIn("/static/js/intelligence.js", parser.static_assets)
 
     def test_statement_upload_contracts_cover_documents_and_expenses_paths(self):
         documents_html = self._fetch_text("/documents/")

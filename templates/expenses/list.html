@@ -65,6 +65,7 @@
     </div>
 </div>
 
+<p data-page-tab="This month" class="small text-muted mb-2">These totals cover every date you have recorded. This month is below them.</p>
 <div data-page-tab="This month" class="row g-3 mb-4" id="summaryCards"></div>
 
 <div data-page-tab="This month" class="row g-4 mb-4" id="expenseThisMonth">
@@ -244,3 +245,4 @@
 <script src="/static/js/expenses.js?v=3.12.1.1"></script>
 </div>
 {% endblock %}
+{% block charts %}<script src="/static/vendor/chart.umd.min.js"></script>{% endblock %}
