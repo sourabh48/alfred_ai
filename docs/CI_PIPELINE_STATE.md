@@ -1,5 +1,11 @@
 # Development CI and integration pipeline
 
+## Long pages at two screens — 2026-12-23, COMMITTED_PUSHED → CI_FAILED (master `ec22b397` → `bacb7401`, run #361)
+
+UI2-008 and the UI2-007 acceptance. Three Chrome groups and three of four backend groups passed. Backend group 0 failed on
+`test_completion_stories_are_a_separate_ledger_and_need_evidence`, reproduced locally (one failure in 932 tests): it reset only UI2-001 to
+006 before counting accepted stories. Fix committed locally; no app code involved.
+
 ## Research Intelligence Engine — 2026-12-23, MERGED, CI_PASSED (master `aa83063e` → `88b5e479`, run #354)
 
 R1 to R7 and Google Places opening hours, 19 commits, fast-forward, with the owner's OK ("Push to master"), which also

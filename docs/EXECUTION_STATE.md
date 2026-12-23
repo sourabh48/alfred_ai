@@ -1,10 +1,12 @@
 # ALFRED execution state
 
-## Long pages open at about two screens — 2026-12-23 (UI2-008; branch `claude/career-ops-parity-1222`; local commit, not pushed)
+## Long pages open at about two screens — 2026-12-23 (UI2-008; branch `claude/career-ops-parity-1222`; pushed to master `bacb7401` with the owner's OK, CI run #361 failed on one tracker test)
 
 - UI2-007 accepted by the owner. Investments, Travel, Risk and Settings gave one part each to a new tab ("Charts and outlook", "Your trips",
   "Signals and actions", "Appearance"); a new Travel chat no longer shows empty papers, packing and reminder boxes.
-- Next: push with the owner's OK, read CI on that commit, then accept UI2-008; UI2-009 (Home) needs only the owner's word.
+- CI run #361: all three Chrome groups passed, one backend test failed: the tracker test reset only UI2-001 to 006, so accepting UI2-007
+  changed its count. Fixed locally (it now resets all nine).
+- Next: push the fix with the owner's OK, read CI on that commit, then accept UI2-008 and update the owner's app; UI2-009 (Home) needs only the owner's word.
 
 ## Research Intelligence Engine, R1 to R7 — 2026-12-22 (branch `work/research-intel-1222`, master merged; worktree `F:/ALFRED_DEV/research-intel-1222`; pushed to master at `88b5e479`, CI #354 passed)
 

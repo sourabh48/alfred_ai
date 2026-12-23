@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 from scripts.project_execution import GATES, ROOT, inventory, ordered, synchronize
 
-STORIES = [f'UI2-00{n}' for n in range(1, 7)] + [f'FIN2-00{n}' for n in range(1, 7)]
+STORIES = [f'UI2-00{n}' for n in range(1, 10)] + [f'FIN2-00{n}' for n in range(1, 7)]
 
 
 class ProjectExecutionTests(TestCase):
