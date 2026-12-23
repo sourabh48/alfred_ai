@@ -1547,6 +1547,16 @@ class CareerToolsView(APIView):
         return response
 
     def post(self, request):
+        # ALFRED answers with four web threads: a slow job site may not hold one for minutes (audit 2026-12-22, R4).
+        from time import monotonic
+        from alfred_ai.services.public_http import total_deadline
+        token = total_deadline.set(monotonic() + 45)
+        try:
+            return self._run(request)
+        finally:
+            total_deadline.reset(token)
+
+    def _run(self, request):
         from alfred_ai.services.upload_limits import read_upload_bytes
         from .services import career_leads, career_tools
         user, data = request.user, request.data if isinstance(request.data, dict) else {}

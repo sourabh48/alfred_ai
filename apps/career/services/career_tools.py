@@ -211,6 +211,8 @@ def add_companies(user, text) -> dict:
     results = []
     for name in dict.fromkeys(names):
         found = resolve(name)
+        if not found["board"] and public_http.out_of_time():
+            found["unchecked"] = True  # not "no board": ALFRED ran out of time
         results.append(found)
         if found["board"]:
             entry = {"name": found["name"], "board": found["board"], "slug": found["slug"]}

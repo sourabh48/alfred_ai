@@ -96,6 +96,26 @@ class CareerToolsTests(TestCase):
         self.assertEqual(career_tools.slugs("SyntheticPay Technologies Pvt Ltd"), ["syntheticpay"])
         self.assertEqual(self.post(operation="company_remove", name="syntheticpay technologies").json()["companies"], [])
 
+    def test_all_requests_of_one_action_share_one_time_limit(self):
+        """Audit 2026-12-22 (R4): each site had its own limit, so one search could hold a web thread for minutes."""
+        from time import monotonic
+        from alfred_ai.services import public_http
+        from apps.career.services import job_scanners
+        with self.assertRaises(PublicHTTPError) as late:
+            token = public_http.total_deadline.set(monotonic() - 1)
+            try:
+                self.assertTrue(career_tools.add_companies(self.owner, "Nowhere Ltd")["results"][0]["unchecked"])
+                self.assertEqual(job_scanners.search(["Engineer"], scanners=[("Slow site", lambda q: public_http.request("GET", "https://example.com/"))])["failed"], ["Slow site"])
+                public_http.request("GET", "https://example.com/", max_seconds=600)
+            finally:
+                public_http.total_deadline.reset(token)
+        self.assertEqual(late.exception.code, "timeout")
+        seen = []
+        with patch.object(career_tools, "search_companies", side_effect=lambda query: seen.append(public_http.total_deadline.get()) or {}):
+            self.post(operation="companies_search", query="synthetic")
+        self.assertLess(seen[0] - monotonic(), 46)
+        self.assertIsNone(public_http.total_deadline.get())
+
     def test_registry_data_is_credited_and_well_formed(self):
         text = employer_registry.FILE.read_text(encoding="utf-8")
         self.assertIn("career-ops contributors, CC BY 4.0", text.splitlines()[0])

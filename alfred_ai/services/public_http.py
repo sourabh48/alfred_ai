@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 import hashlib
 import ipaddress
 import json
+from contextvars import ContextVar
 import ssl
 from time import monotonic
 from threading import BoundedSemaphore, Thread
@@ -43,6 +44,13 @@ def _deadline_addresses(host, deadline):
     except Empty: raise PublicHTTPError("timeout") from None
     if addresses is None: raise PublicHTTPError("unsafe_url")
     return addresses
+
+
+total_deadline = ContextVar("public_http_total_deadline", default=None)  # one time limit for every request a page action makes
+
+
+def out_of_time():
+    return total_deadline.get() is not None and monotonic() >= total_deadline.get()
 
 
 class PublicHTTPError(Exception):
@@ -101,7 +109,7 @@ def request(method, url, *, params=None, headers=None, json_body=None, data=None
     # max_seconds: only background jobs pass a longer limit (AMFI's price history takes minutes); pages keep the default.
     limit = started + (max_seconds or DEFAULT_SECONDS)
     step = 60 if max_seconds else 5  # per socket read; AMFI builds its history file for ~16 s before the first byte
-    deadline = min(deadline, limit) if deadline is not None else limit
+    deadline = min(at for at in (deadline, limit, total_deadline.get()) if at is not None)
     def budget():
         seconds = deadline-monotonic()
         if seconds <= 0: raise PublicHTTPError("timeout")
