@@ -10,7 +10,7 @@
             <div class="d-flex flex-wrap gap-2 mt-2"><a id="budgetMonthTransactions" class="btn btn-sm btn-outline-primary" href="/expenses/#timelineFilterForm">This month's transactions</a><a class="btn btn-sm btn-outline-primary financial-export-link" href="/api/expenses/export/financial/" download="alfred-financial-data.zip" title="Bank accounts, transactions, loans, investments and budgets as CSV files in one ZIP. Account numbers show only their last 4 digits.">Export financial data (ZIP)</a></div>
         </div>
         <div class="surface-card" style="min-width: 260px;">
-            <p class="metric-kicker">Current Plan</p>
+            <p class="metric-kicker">Your plan</p>
             <div class="metric-value" id="budgetPlanValue">—</div>
             <p class="metric-caption mb-1">Remaining this month: <span id="budgetRemainingValue">—</span></p>
             <p class="metric-caption mb-0" id="budgetMonthLabel">Awaiting budget data</p>
@@ -64,7 +64,7 @@
     <div class="col-xl-7">
         <div class="surface-card h-100">
             <h2 class="page-section-title">The next few months</h2>
-            <p class="page-section-copy mb-3">Planning estimate from recent living costs, with income and fixed bills held constant. Remaining income is before investments, card payments and unrecorded bills. This is not a trained-model prediction.</p>
+            <p class="page-section-copy mb-3">An estimate from your recent living costs. It assumes your income and fixed bills stay the same, and leaves out investments, card payments and bills you have not recorded.</p>
             <div class="chart-box mb-3"><canvas id="budgetForecastChart"></canvas></div>
             <div id="budgetForecastEvidence" class="small muted forecast-fine-print"></div>
             <div class="mt-4 data-stack" id="budgetAffordabilityPanel"></div>
@@ -76,7 +76,7 @@
     <div class="col-xl-7">
         <div class="surface-card h-100">
             <h2 class="page-section-title">Spending by category</h2>
-            <p class="page-section-copy mb-3">Suggested limits versus recorded living spend. Category weights and city adjustments are planning assumptions, not verified local prices. Limits reconcile to the plan when allocation weights are available.</p>
+            <p class="page-section-copy mb-3">A suggested limit beside what you spent. The limits are ALFRED's planning guesses for your city, not checked local prices.</p>
             <div class="table-responsive">
                 <table class="table table-alfred align-middle mb-0 metric-table">
                     <thead>
@@ -95,8 +95,8 @@
     </div>
     <div class="col-xl-5">
         <div class="surface-card h-100">
-            <h2 class="page-section-title">Budget recommendations</h2>
-            <p class="page-section-copy mb-3">Guidance uses recorded income, fixed obligations and spending. A daily plan limit does not confirm affordability; allow separately for savings and unrecorded bills.</p>
+            <h2 class="page-section-title">Suggestions</h2>
+            <p class="page-section-copy mb-3">Based on your recorded income, fixed bills and spending. Staying under a daily limit does not mean you can afford it: keep room for savings and bills you have not recorded.</p>
             <ul class="insight-list mb-4" id="budgetSuggestionList"></ul>
             <div>
                 <h3 class="h6 fw-bold mb-3">Is today's spending on track?</h3>

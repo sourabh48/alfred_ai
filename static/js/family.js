@@ -33,8 +33,8 @@ function renderFamilyHero(growth) {
     const linkedAccounts = Number(growth.linked_family_account_count || 0);
     const sharedAccounts = Number(growth.linked_family_financial_account_count || 0);
     document.getElementById("familyNetWorthBasis").textContent = sharedAccounts
-        ? `Assets minus active debt, including ${Alfred.formatNumber(sharedAccounts, 0)} consenting linked account${sharedAccounts === 1 ? "" : "s"}`
-        : "Assets minus active debt";
+        ? `What you own minus what you owe, including ${Alfred.formatNumber(sharedAccounts, 0)} consenting linked account${sharedAccounts === 1 ? "" : "s"}`
+        : "What you own minus what you owe";
     document.getElementById("familyHeroCopy").textContent = linkedAccounts
         ? `${Alfred.formatNumber(linkedAccounts, 0)} linked account${linkedAccounts === 1 ? "" : "s"} in family context`
         : (growth.projections || []).length ? `Projected growth rate ${Alfred.formatNumber(growth.growth_rate || 0)}%` : "No growth projection until net worth is positive";
