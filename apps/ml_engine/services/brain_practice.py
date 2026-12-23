@@ -15,9 +15,11 @@ from django.utils import timezone
 
 from alfred_ai.services.public_http import PublicHTTPError, request
 from .brain import examples, remember
+from .memory_reasoning import ReasoningBudgetExceeded
 
 logger = logging.getLogger(__name__)
 GEMINI = "https://generativelanguage.googleapis.com/v1beta/models/{}:generateContent"
+OUTPUT_TOKENS = 12000
 PER_CALL = 12  # 25 took about 4.9 s and often passed the web client's 5 s read limit; 12 took about 3.5 s (2026-11-20)
 # Training prompts carry no "this weekend" dates, so a message using such words would teach the model to ignore them.
 RELATIVE = re.compile(r"\b(?:today|tonight|tomorrow|tmrw|day after|(?:this|next|coming)\s+(?:week|weekend|month|mon|tue|wed|"
@@ -52,7 +54,7 @@ def ask_gemini(key, theme, count, today, *, deadline):
     first, last = today.fromordinal(today.toordinal() + 3), today.fromordinal(today.toordinal() + 300)
     body = {"systemInstruction": {"parts": [{"text": INSTRUCTION.format(today=today.isoformat(), first=first, last=last)}]},
             "contents": [{"role": "user", "parts": [{"text": f"Write {count} examples. Theme: {theme}."}]}],
-            "generationConfig": {"responseMimeType": "application/json", "maxOutputTokens": 12000, "candidateCount": 1,
+            "generationConfig": {"responseMimeType": "application/json", "maxOutputTokens": OUTPUT_TOKENS, "candidateCount": 1,
                                  "temperature": 1.0}}
     result = request("POST", GEMINI.format(settings.ALFRED_GEMINI_MODEL), headers={"x-goog-api-key": key}, json_body=body,
                      max_bytes=262144, deadline=deadline).json()
@@ -84,13 +86,19 @@ def usable(item):
     return {"message": " ".join(message.split()), "meant": meant}
 
 
-def generate(user, count=500, *, key, ask=ask_gemini, seconds=90):
-    """Ask Gemini for practice examples until `count` new ones are kept; stops early when Gemini refuses or runs out of quota."""
+def generate(user, count=500, *, key, ask=ask_gemini, seconds=90, reserve=lambda: None):
+    """Ask Gemini for practice examples until `count` new ones are kept; stops early when Gemini refuses or runs out of quota.
+    `reserve` takes each call from the person's daily Gemini limit and raises when that limit is reached or Gemini is off."""
     today, seen = timezone.localdate(), {item.get("message", "").casefold() for item in examples(user, "travel_practice")}
     kept = asked = rejected = 0
     for call in range(max(1, count // 5)):  # shortcut: at most a fifth of the target in calls, to bound free-tier use
         if kept >= count:
             break
+        try:
+            reserve()
+        except (ReasoningBudgetExceeded, PermissionError) as exc:
+            stopped = "daily_limit" if isinstance(exc, ReasoningBudgetExceeded) else "switched_off"
+            return {"kept": kept, "asked": asked, "rejected": rejected, "stopped": stopped}
         try:
             batch = ask(key, THEMES[call % len(THEMES)], min(PER_CALL, count - kept + 5), today,
                         deadline=time.monotonic() + seconds)
