@@ -1,5 +1,11 @@
 # Development CI and integration pipeline
 
+## Document search, scheduled questions and chat facts — 2026-12-24, COMMITTED_PUSHED → CI_FAILED (master `9754173e` → `0a49564d`, run #369)
+
+The two failures of run #368 are gone; all three Chrome groups and three of four backend groups passed. Backend group 1 failed on
+`test_a_saved_trip_without_its_chat_reloads_into_a_new_one`: the test forbids Google's made-up "33.7" anywhere in a saved trip, and a clock time of
+33.7 seconds holds the same digits. Shown by setting the clock to that moment; the test now leaves clock times out. A change to the test only.
+
 ## Alarms, timers and lists — 2026-12-23, COMMITTED_PUSHED → CI_FAILED (master `693b1635` → `9754173e`, run #368)
 
 The two failures of run #367 are gone. Two others, one test each. Backend group 1: `test_windows_accepts_a_wake_time`; GitHub's virtual PCs most

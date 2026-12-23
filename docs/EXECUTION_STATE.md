@@ -6,7 +6,8 @@
 - Fixed: a long text in the reminders panel pushed Pause and Remove out of the card; "Alarm: Alarm"; fingerprints and machine dates in document
   results are folded under "About this copy".
 - Checked: their backend tests, four Chrome tests, the real local model on made-up notes, one real public page. `0a49564d` is on master; its CI run
-  #369 decides the owner's app update.
+  #369 failed on one test that a clock time can trip by chance, fixed here (see the pipeline file). The full backend list ran clean (4,194 tests).
+- Owner (2026-12-24): continue till finished, then push and update the app.
 
 ## Document search by meaning, scheduled questions, chat facts and five more — 2026-12-23 (ASSIST2-026 to 033; pushed to master in `0a49564d` with the owner's OK)
 

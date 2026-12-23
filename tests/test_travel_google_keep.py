@@ -6,6 +6,7 @@ from io import StringIO
 import json
 import os
 from pathlib import Path
+import re
 import sqlite3
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
@@ -133,6 +134,7 @@ class GoogleTrips:
 
     def assertClean(self, *values):
         text = json.dumps(values, ensure_ascii=False, default=str)
+        text = re.sub(r"\d{4}-\d\d-\d\d[T ]\d\d:\d\d:\d\d\.\d+", "", text)  # 20:34:33.712 is a clock time, not Google's 33.7 km (CI run #369)
         self.assertEqual([word for word in CONTENT if word in text], [])
 
     def open(self, plan):

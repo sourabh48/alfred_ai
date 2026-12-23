@@ -5110,6 +5110,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.memory_click('#documentCorpusSearch button')
         self.wait.until(lambda _: '1 unverified excerpt' in self.text('documentCorpusStatus'))
         self.wait.until(lambda _: 'Annual maintenance waiver applies.' in self.text('documentCorpusResults'))
+        self.browser.execute_script("document.querySelectorAll('#documentCorpusResults details').forEach(box => { box.open = true; })")
         self.assertIn('uploaded pdf text layer',self.text('documentCorpusResults'))
         pdf=next(item for item in corpus.list(owner)['documents'] if item['original_format']=='pdf')
         self.memory_click(f'#documentCorpusList article:has(input[value="{pdf["id"]}"]) button')
