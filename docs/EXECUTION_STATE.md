@@ -8,7 +8,8 @@
   changed its count. Fixed locally (it now resets all nine).
 - The fix is on master as `7c009344` (owner's OK); [CI run #362](https://github.com/sourabh48/alfred_ai/actions/runs/51184610445) passed all 11 jobs on it, so UI2-008 is accepted.
 - The owner's app was updated to `7c009344` and restarted on 2026-12-23 (owner's OK; no migrations, no running jobs). Signed-in pages not opened.
-- Next: the owner's answer on Home (UI2-009); UI2-009 (Home) needs only the owner's word.
+- Next: UI2-009 (Home) is not ready to accept. On 2026-12-23 the owner saw the old Home; the new five-block Home (`36ec53b2`) is only on
+  `work/integrate-1223`. Ask the owner after it is on master, passed CI and runs in their app.
 
 ## Research Intelligence Engine, R1 to R7 — 2026-12-22 (branch `work/research-intel-1222`, master merged; worktree `F:/ALFRED_DEV/research-intel-1222`; pushed to master at `88b5e479`, CI #354 passed)
 
