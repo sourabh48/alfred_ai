@@ -444,6 +444,11 @@ class PortfolioIntelligenceService:
             return "Upstox"
         elif "ANGEL ONE" in text_upper or "ANGEL BROKING" in text_upper:
             return "Angel One"
+        if "CONSOLIDATED ACCOUNT STATEMENT" in " ".join(text_upper.split()):  # the registrar, only on its own statement
+            if re.search(r"\bCAMS\b", text_upper):
+                return "CAMS"
+            if re.search(r"\bK-?FIN(?:TECH)?\b", text_upper):
+                return "KFintech"
         return "Generic"
 
     def _get_amfi_latest_nav_report(self) -> dict:
@@ -1096,7 +1101,7 @@ class PortfolioIntelligenceService:
                     return review("Conflicting table headers require source review.")
                 columns, width = mapped, len(cells)
                 header_labels = labels
-                fund_table = "fund name" in labels or "scheme name" in labels
+                fund_table = bool({"fund name", "scheme name", "scheme"} & set(labels))
                 continue
             if columns is None:
                 hint = self._extract_account_hint(line)

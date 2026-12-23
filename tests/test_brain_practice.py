@@ -54,3 +54,12 @@ class PracticeTests(TestCase):
         self.assertEqual(len(kept), 12)
         self.assertEqual(sum(item["held_back"] for item in kept), 1)
         self.assertEqual(brain.examples(self.owner, "travel_reading"), [])  # practice is never fed back as a correction
+
+    def test_the_command_does_nothing_while_gemini_is_switched_off(self):
+        """Audit 2026-12-22 (A11): a saved key alone was enough, even with Gemini off in Settings."""
+        from django.core.management import CommandError, call_command
+        from apps.ml_engine.management.commands import brain_practice as command
+        with patch.object(command, "saved_key", return_value="synthetic"), patch.object(command, "generate") as generate:
+            with self.assertRaisesMessage(CommandError, "Gemini is switched off in Settings."):
+                call_command("brain_practice", user="synthetic-practice-owner")
+        generate.assert_not_called()

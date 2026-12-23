@@ -503,7 +503,8 @@ class JobIntelligenceService:
         market_return = macro["payload"]["market"].get("one_month_return_pct") or 0
         market_vix = macro["payload"]["market"].get("india_vix") or macro["payload"]["market"].get("realized_volatility_pct") or 0
         risk_score = round(min(100, (max(unemployment - 5, 0) * 8) + (layoffs_count * 6) + (6 if market_return < -4 else 0) + (8 if market_vix >= 22 else 0)), 1)
-        insights = []
+        checked = layoff_news["evidence"].get("status") != "failed"  # a failed search found nothing because it never ran
+        insights = [] if checked else ["Layoff news could not be checked just now, so this is not a sign of low risk."]
         if risk_score >= 55:
             insights.append("Layoff and volatility signals are elevated. Keep runway and application activity active.")
         if layoffs_count:
@@ -515,6 +516,7 @@ class JobIntelligenceService:
         evidence = [*macro["evidence"], layoff_news["evidence"], job_market_news["evidence"]]
         return {
             "risk_score": risk_score,
+            "measured": checked,
             "layoff_news": layoff_news["items"],
             "job_market_news": job_market_news["items"],
             "macro_context": macro["payload"],

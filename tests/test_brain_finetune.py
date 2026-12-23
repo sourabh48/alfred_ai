@@ -35,6 +35,8 @@ class StartTests(TestCase):
                 self.assertEqual(ollama_keeper.start_brain_finetune(), "python_missing")
             with override_settings(**{**ready, "ALFRED_BRAIN_FINETUNE_USER": "nobody"}):
                 self.assertEqual(ollama_keeper.start_brain_finetune(), "no_such_user")
+            with override_settings(**ready, ALFRED_OLLAMA_HOST="8.8.8.8"):
+                self.assertEqual(ollama_keeper.start_brain_finetune(), "ollama_address_refused")  # never to a public address
             with override_settings(**ready):
                 brain.remember(self.owner, "public_answer", {"question": "What is a dosa?", "answer": "A crepe."})
                 self.assertEqual(ollama_keeper.start_brain_finetune(), "too_few_examples")

@@ -170,6 +170,7 @@ class PhoneCodeSignInTests(TestCase):
     def test_phone_code_is_approved_only_by_a_verified_person_once_and_signs_the_phone_in_as_them(self):
         import json
         from django.test import Client
+        from alfred_ai.services import native_web
         phone = Client()
         code = phone.get("/phone/").context["code"]
         self.assertRegex(code, r"^[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$")
@@ -181,6 +182,11 @@ class PhoneCodeSignInTests(TestCase):
         self.sign_in("google")
         owner = self.users.get(email="owner@example.org")
         self.assertEqual(approve("ZZZZ-ZZZZ").status_code, 400)
+        with patch("alfred_ai.services.native_web.lan_addresses", return_value=["192.168.1.23"]):
+            send = lambda address: self.client.post("/phone/approve/", json.dumps({"code": code}), content_type="application/json", REMOTE_ADDR=address)
+            self.assertEqual(send("192.168.1.50").status_code, 403)  # a signed-in phone cannot let another device in
+            self.assertEqual(phone.get("/phone/?check=1").json(), {"state": "waiting"})
+            self.assertTrue(native_web.is_this_pc("192.168.1.23") and native_web.is_this_pc("::ffff:127.0.0.1"))
         self.assertEqual(approve(code.lower()).status_code, 200)
         self.assertEqual(phone.get("/phone/?check=1").json()["state"], "approved")
         self.assertEqual(int(phone.session["_auth_user_id"]), owner.pk)

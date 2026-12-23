@@ -155,7 +155,7 @@ class RiskIntelligenceService:
         document_compliance = mobility_summary.get("document_compliance_score", 0)
         vehicle_records = bool(condition_score or document_compliance or mobility_summary.get("critical_faults")
                                or mobility_summary.get("expired_documents") or mobility_summary.get("expiring_documents"))
-        market_usable = bool(role) and _usable_evidence(career_market.get("evidence", []))
+        market_usable = bool(role) and career_market.get("measured") is not False and _usable_evidence(career_market.get("evidence", []))
 
         available_fit = latest_job_analysis.available_fit_score if latest_job_analysis else None
         fit_gap = max(0.0, 100.0 - float(available_fit)) if available_fit is not None else 0.0

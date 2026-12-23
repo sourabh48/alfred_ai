@@ -505,6 +505,7 @@ def finance_view(source):
 
 
 MEMORY_REF = re.compile(r'\[([0-9a-f]{32})\]')
+NUMBERED_REF = re.compile(r'[ \t]*\[(?:(?:ref|source):\s*)?((?:web|law|learned|correction|skill)-\d+)\]')
 FIGURE = re.compile(r'\b\w*\d\w*\b')
 OWN_FACT = re.compile(r"^\s*(?:what|when|where|which|who|how much|how many)(?:'s|\s+is|\s+are|\s+was|\s+were|\s+do|\s+does|\s+did)?\s+my\b", re.I)
 NOT_SAVED = "ALFRED has nothing saved about this for you, so this is general information, not your own detail."
@@ -521,6 +522,8 @@ def present_answer(result,scope,query='',asked=''):
     # gave must use that correction's figures: the same day it answered '30 June 2027 [correction-1]' (the old memory's
     # date) when the correction said 15 July 2027.
     given={str(source.get('ref')) for source in result.get('sources',[])}
+    # A numbered ref that is not among the sources shown points at nothing: the sentence stays, its false proof goes.
+    result['answer']=NUMBERED_REF.sub(lambda ref: ref.group(0) if ref.group(1) in given else '',result['answer'])
     corrections={str(source['ref']):source['data'] for source in result.get('sources',[])
                  if source.get('classification')=='owner_correction' and isinstance(source.get('data'),dict)}
     def cited(line): return [ref for ref in corrections if '['+ref+']' in line]

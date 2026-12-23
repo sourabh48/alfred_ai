@@ -525,3 +525,11 @@ class RepeatedButtonNameTests(SimpleTestCase):
         found = [f"{path.name}:{number}" for path in sorted((Path(settings.BASE_DIR) / "static" / "js").glob("*.js"))
                  for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1) if vague.search(line)]
         self.assertEqual(found, [])
+
+    def test_every_field_of_the_expense_form_has_its_own_label(self):
+        """Audit 2026-12-22 (U1): seven labels were not tied to their field, so a screen reader read them as blank."""
+        page = (Path(settings.BASE_DIR) / "templates" / "expenses" / "modal_add.html").read_text(encoding="utf-8")
+        labels = set(re.findall(r'<label[^>]* for="(\w+)"', page))
+        fields = [tag for tag in re.findall(r"<(?:input|select|textarea)\b[^>]*>", page) if 'type="hidden"' not in tag]
+        self.assertGreater(len(fields), 9)
+        self.assertEqual([tag for tag in fields if not set(re.findall(r' id="(\w+)"', tag)) & labels], [])

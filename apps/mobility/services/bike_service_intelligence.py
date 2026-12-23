@@ -265,10 +265,12 @@ class BikeServiceIntelligenceService:
         average_actual_mileage = round(mean(self._refill_actual_mileage(item) for item in valid_refill_logs), 2) if valid_refill_logs else 0
         mileage_gap = round(average_actual_mileage - expected_mileage, 2) if average_actual_mileage and expected_mileage else 0
         service_history_summary = self._build_service_history_summary(scoped_service_records, scoped_documents, scoped_condition_snapshots, scoped_refill_logs)
-        part_insights = self._build_part_insights(scoped_service_records, scoped_issues, latest_condition, latest_service, today)
+        current_odometer = max((item.odometer_km for item in (*scoped_service_records, *scoped_condition_snapshots, *scoped_refill_logs)
+                                if item.odometer_km is not None), default=None)  # the newest reading may be on any of them
+        part_insights = self._build_part_insights(scoped_service_records, scoped_issues, latest_condition, current_odometer, today)
         route_wear = self._build_route_wear(primary_profile, scoped_trip_logs, open_issues, projected_next_service_cost, today)
 
-        pending_tasks = self._build_pending_tasks(latest_service, open_issues, current_documents, latest_condition, today, now)
+        pending_tasks = self._build_pending_tasks(latest_service, open_issues, current_documents, latest_condition, today, now, current_odometer)
         observations = self._build_observations(
             scoped_service_records,
             scoped_issues,
@@ -370,6 +372,7 @@ class BikeServiceIntelligenceService:
         trip_filter = Q(user=user)
         document_queryset = BikeDocument.objects.filter(user=user)
         condition_queryset = BikeConditionSnapshot.objects.filter(user=user)
+        refill_queryset = FuelRefillLog.objects.filter(user=user)
 
         if primary_profile:
             service_filter &= Q(bike_profile_id=primary_profile.id) | Q(bike_profile__isnull=True)
@@ -381,6 +384,7 @@ class BikeServiceIntelligenceService:
             trip_filter &= Q(travel_plan__vehicle_profile_id=primary_profile.id) | Q(travel_plan__vehicle_profile__isnull=True)
             document_queryset = document_queryset.filter(Q(bike_profile_id=primary_profile.id) | Q(bike_profile__isnull=True))
             condition_queryset = condition_queryset.filter(Q(bike_profile_id=primary_profile.id) | Q(bike_profile__isnull=True))
+            refill_queryset = refill_queryset.filter(Q(bike_profile_id=primary_profile.id) | Q(bike_profile__isnull=True))
 
         latest_service = (
             BikeServiceRecord.objects.filter(service_filter)
@@ -408,7 +412,10 @@ class BikeServiceIntelligenceService:
             )
         )
         document_summary = self._document_summary(current_documents, today)
-        pending_tasks = self._build_pending_tasks(latest_service, open_issues, current_documents, latest_condition, today, now)
+        readings = [rows.aggregate(top=Max("odometer_km"))["top"]
+                    for rows in (BikeServiceRecord.objects.filter(service_filter), condition_queryset, refill_queryset)]
+        current_odometer = max((km for km in readings if km is not None), default=None)
+        pending_tasks = self._build_pending_tasks(latest_service, open_issues, current_documents, latest_condition, today, now, current_odometer)
 
         critical_faults = sum(1 for item in open_issues if item.severity in {"high", "critical"})
         service_count = BikeServiceRecord.objects.filter(service_filter).count()
@@ -606,7 +613,7 @@ class BikeServiceIntelligenceService:
                 return rule
         return None
 
-    def _build_pending_tasks(self, latest_service, open_issues, documents, latest_condition, today, now) -> list[dict]:
+    def _build_pending_tasks(self, latest_service, open_issues, documents, latest_condition, today, now, current_odometer) -> list[dict]:
         tasks = []
         if latest_service and latest_service.next_service_date:
             days_left = (latest_service.next_service_date - today).days
@@ -618,8 +625,8 @@ class BikeServiceIntelligenceService:
                     "note": f"Next due date is {latest_service.next_service_date.isoformat()} and target km is {latest_service.next_service_km or 'not set'}.",
                 }
             )
-        if latest_service and latest_service.next_service_km and latest_service.odometer_km:
-            km_left = latest_service.next_service_km - latest_service.odometer_km
+        if latest_service and latest_service.next_service_km and current_odometer:
+            km_left = latest_service.next_service_km - current_odometer
             tasks.append(
                 {
                     "title": "Odometer service checkpoint",
@@ -924,12 +931,7 @@ class BikeServiceIntelligenceService:
         }
         return payload
 
-    def _build_part_insights(self, service_records, issues, latest_condition, latest_service, today) -> list[dict]:
-        current_odometer = (
-            latest_condition.odometer_km
-            if latest_condition and latest_condition.odometer_km is not None
-            else (latest_service.odometer_km if latest_service and latest_service.odometer_km is not None else None)
-        )
+    def _build_part_insights(self, service_records, issues, latest_condition, current_odometer, today) -> list[dict]:
         open_issues = [item for item in issues if item.status != "resolved"]
         insights = []
 

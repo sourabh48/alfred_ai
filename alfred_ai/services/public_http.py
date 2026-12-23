@@ -122,7 +122,7 @@ def request(method, url, *, params=None, headers=None, json_body=None, data=None
     if params:
         query += ("&" if query else "") + urlencode(params, doseq=True)
     target = urlunsplit(("", "", parts.path or "/", query, ""))
-    outgoing = {"User-Agent": "ALFRED-travel/1.2 (+https://github.com/sourabh48/alfred_ai)",
+    outgoing = {"User-Agent": "ALFRED/2.0 (personal desktop app)",
                 "Accept": ", ".join(content_types) if content_types is not None else "*/*", "Accept-Encoding": "identity"}
     outgoing.update(headers or {})
     # Caller cannot change the peer, connection behavior or compression limits.

@@ -310,6 +310,7 @@ class TravelWeatherTests(TestCase):
         proposals = replan_proposals(result)
         self.assertEqual(proposals[0]["risks"], ["rain", "heat", "thunderstorm", "wind"])
         self.assertEqual((payload["days"][0]["rain_mm"], payload["timezone"]), (35, "Asia/Kolkata"))
+        self.assertEqual((payload["days"][0]["sunrise"], payload["days"][0]["sunset"]), ("06:15", "18:10"))  # the place's clock, not UTC
         self.assertTrue(proposals[0]["requires_acceptance"])
         self.assertEqual(payload["official_alerts"], "UNKNOWN")
         result.stale = True
