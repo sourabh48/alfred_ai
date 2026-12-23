@@ -7,7 +7,10 @@
 - Chrome group 1 failed on two pages with a button that had no name. The voice test left "Hey ALFRED" switched on in the browser for every later
   test, and its indicator was put on the page before its state was known. Now it appears only once the state is known, also when a full-screen
   app is already running, and the voice test cleans up after itself.
-- Next: the owner's OK to push the fix, a green CI run, then back up and update the owner's app (still `85bfc716`; no migration waits).
+- Merged with it: the last audit fixes. Page scripts run only from ALFRED's own files, a daily job never starts twice, a missing pay period or
+  currency is asked for, and trip weather keeps its remaining days. Buttons in page code now need `data-do` with `Alfred.onAction`; `onclick` no
+  longer runs. Full run before the merge (`cd0a0c52`): 4,147 backend and 311 Chrome tests, no failures; after it, only the touched tests.
+- Next: the owner's OK to push both, a green CI run, then back up and update the owner's app (still `85bfc716`; no migration waits).
 
 ## Career reads 42 more job systems and 3 more job sites — 2026-12-23 (CAREER-02; pushed to master in `8a987514` with the owner's OK)
 
