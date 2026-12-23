@@ -42,6 +42,12 @@ def native_telegram_briefing():
     return sent
 
 
+@db_periodic_task(crontab(minute="*/2"))
+def native_standing_questions():
+    from apps.ml_engine.services.standing_questions import run_due
+    return run_due()
+
+
 @db_periodic_task(crontab(minute="*/15"))
 def native_travel_request_cleanup():
     return cleanup_travel_request_history()

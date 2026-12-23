@@ -193,6 +193,12 @@ def _news(question, deadline):
             for entry in feedparser.parse(response.content).entries[:5]]
 
 
+def news(topic):
+    """This week's headlines on a public topic the person asked to follow."""
+    return [item for item in _news(check_public(topic) + " when:7d", None)
+            if urlsplit(item["url"]).scheme == "https" and item["title"] and not finding(item["title"], item["snippet"])]
+
+
 def search(question, *, deadline=None):
     """Up to eight public results as answer sources. A source that fails is skipped; the rest still count."""
     question = check_public(question)

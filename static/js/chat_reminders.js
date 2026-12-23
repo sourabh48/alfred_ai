@@ -3,8 +3,39 @@ document.addEventListener("DOMContentLoaded", () => {
     const list = document.getElementById("chatRemindersList"), status = document.getElementById("chatRemindersStatus");
     if (!list) return;
     const url = "/api/ai/reminders/";
-    const LABELS = {watch: "Watch: ", reminder: "Reminder: ", alarm: "Alarm: ", timer: "Timer: "};
+    const LABELS = {question: "Question: ", topic: "News: ", watch: "Watch: ", reminder: "Reminder: ", alarm: "Alarm: ", timer: "Timer: "};
     let revision = null;
+
+    function button(item, label, said) {
+        const control = document.createElement("button");
+        control.type = "button"; control.className = "btn btn-sm btn-outline-secondary"; control.textContent = label;
+        control.setAttribute("aria-label", `${label} ${item.text}`);
+        control.addEventListener("click", async () => {
+            control.disabled = true;
+            try {
+                render(await Alfred.fetchJSON(url, {method: "POST", body: JSON.stringify({action: label.toLowerCase(), id: item.id, revision})}));
+                status.textContent = `${said} ${status.textContent}`;
+            } catch (error) { control.disabled = false; status.textContent = error.message || "Nothing was changed."; }
+        });
+        return control;
+    }
+
+    // ASSIST2-027: the last answer of a scheduled question, or the new headlines of a topic
+    function answer(result) {
+        const box = document.createElement("details"), title = document.createElement("summary");
+        title.className = "small"; title.textContent = `Last answer, ${new Date(result.at).toLocaleString([], {dateStyle: "medium", timeStyle: "short"})}`;
+        box.append(title);
+        if (result.links.length) {
+            const links = document.createElement("ul");
+            links.append(...result.links.filter(link => /^https:\/\//.test(link.url)).map(link => {
+                const row = document.createElement("li"), anchor = document.createElement("a");
+                anchor.href = link.url; anchor.target = "_blank"; anchor.rel = "noopener noreferrer nofollow"; anchor.textContent = link.title;
+                row.append(anchor); return row;
+            }));
+            box.append(links);
+        } else box.append(Alfred.renderAnswerMarkdown(result.text));
+        return box;
+    }
 
     function render(data) {
         revision = data.revision;
@@ -14,17 +45,11 @@ document.addEventListener("DOMContentLoaded", () => {
             text.append(LABELS[item.kind] ?? "", item.text);
             const when = document.createElement("small"); when.textContent = item.when;
             text.append(document.createElement("br"), when);
-            const remove = document.createElement("button");
-            remove.type = "button"; remove.className = "btn btn-sm btn-outline-secondary ms-auto"; remove.textContent = "Remove";
-            remove.setAttribute("aria-label", `Remove ${item.text}`);
-            remove.addEventListener("click", async () => {
-                remove.disabled = true;
-                try {
-                    render(await Alfred.fetchJSON(url, {method: "POST", body: JSON.stringify({action: "remove", id: item.id, revision})}));
-                    status.textContent = `Removed. ${status.textContent}`;
-                } catch (error) { remove.disabled = false; status.textContent = error.message || "Nothing was removed."; }
-            });
-            row.append(text, remove);
+            if (item.result) text.append(answer(item.result));
+            const buttons = document.createElement("span"); buttons.className = "ms-auto d-flex gap-1";
+            if ("paused" in item) buttons.append(button(item, item.paused ? "Resume" : "Pause", item.paused ? "Resumed." : "Paused."));
+            buttons.append(button(item, "Remove", "Removed."));
+            row.append(text, buttons);
             return row;
         }));
         status.textContent = data.items.length ? `${data.items.length} saved.` : "None yet.";

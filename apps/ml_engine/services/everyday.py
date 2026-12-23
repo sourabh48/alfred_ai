@@ -391,4 +391,7 @@ def run(user, text, now=None):
         return _show(user, match["kind"].lower(), now)
     if match := REMIND.match(text):
         return _set_alarm(user, match["rest"], now, reminder=True)
-    return _lists(user, text)
+    if said := _lists(user, text):
+        return said
+    from . import standing_questions
+    return standing_questions.run(user, text, now)

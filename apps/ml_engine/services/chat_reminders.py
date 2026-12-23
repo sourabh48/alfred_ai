@@ -241,6 +241,9 @@ def _public(item):
         from .everyday import describe
         text, when = describe(item)
         return {"kind": "reminder" if item["reminder"] else item["kind"], "text": text, "when": when}
+    if item["kind"] in ("question", "topic"):
+        from .standing_questions import public
+        return public(item)
     label = INDICES[item["index"]][0]
     fired = f" Told you on {item['fired']}." if item.get("fired") else ""
     return {"kind": "watch", "text": f"{label} {item['side']} {Decimal(item['limit']):,.2f}", "when": f"Checked daily.{fired}"}
@@ -268,8 +271,10 @@ def remove(user, identity, revision):
 
 def due_items(user, today):
     """Task-bot items for reminders due today (monthly ones for three days, one-off ones until removed). Reads only."""
-    items = []
-    for key, item in listing_raw(user).items():
+    from .standing_questions import fresh_items
+    rows = listing_raw(user)
+    items = fresh_items(rows)
+    for key, item in rows.items():
         if item["kind"] != "reminder":
             continue
         if item["monthly_day"]:

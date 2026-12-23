@@ -92,7 +92,7 @@ class AssistantActionCancelAPI(APIView):
 
 @method_decorator(never_cache, name="dispatch")
 class ChatRemindersAPI(APIView):
-    """ASSIST2-010: GET lists the owner's chat reminders and watches; POST removes one."""
+    """ASSIST2-010: GET lists the owner's chat reminders and watches; POST removes one, or pauses a standing question."""
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
@@ -102,9 +102,12 @@ class ChatRemindersAPI(APIView):
     def post(self, request):
         from ..services.chat_reminders import ReminderError, remove
         data = request.data if isinstance(request.data, dict) else {}
-        if set(data) != {"action", "id", "revision"} or data["action"] != "remove":
+        if set(data) != {"action", "id", "revision"} or data["action"] not in ("remove", "pause", "resume"):
             return Response({"detail": "Choose a reminder to remove."}, status=400)
         try:
+            if data["action"] != "remove":
+                from ..services.standing_questions import set_paused
+                return Response(set_paused(request.user, data["id"], data["revision"], data["action"] == "pause"))
             return Response(remove(request.user, data["id"], data["revision"]))
         except ReminderError as error:
             return Response({"detail": str(error)}, status=409 if "changed" in str(error) else 400)
