@@ -40,10 +40,13 @@ class BriefingTests(TestCase):
         self.assertIn({"section": "Value alert", "text": "Value alerts could not be read just now.", "url": "/settings/diagnostics/"}, lines)
         self.assertTrue(any(line["section"] == "Due this week" for line in lines))
 
-    def test_home_shows_the_briefing_and_reads_it_aloud(self):
+    def test_home_reads_the_briefing_aloud_and_links_to_its_page(self):
         self.client.force_login(self.owner)
         with patch("django.utils.timezone.localdate", return_value=TODAY):
-            response = self.client.get("/")
+            home = self.client.get("/")
+            response = self.client.get("/briefing/")
+        self.assertContains(home, 'id="homeBriefingRead"')
+        self.assertContains(home, 'href="/briefing/"')
         self.assertContains(response, 'id="homeBriefing"')
         self.assertContains(response, "Due this week:")
         self.assertIn("Due this week: EMI", response.context["briefing"])
@@ -67,10 +70,10 @@ class TodayCardTests(TestCase):
         self.assertEqual(line["text"], "Recorded for 09 Mar. 1 credit ₹50,000.00; 2 spends ₹200.00; 1 spend $20.00.")
 
     def test_the_phone_today_card_matches_home(self):
-        # /api/m/home/ sends build(user) as section and text (its own test is in test_mobile_devices); Home uses the same build.
+        # /api/m/home/ sends build(user) as section and text (its own test is in test_mobile_devices); Home's briefing page uses the same build.
         self.client.force_login(self.owner)
         with patch("django.utils.timezone.localdate", return_value=TODAY):
-            home = self.client.get("/").context["briefing_lines"]
+            home = self.client.get("/briefing/").context["briefing_lines"]
             phone = build(self.owner)
         self.assertTrue(home)
         self.assertEqual(phone, home)

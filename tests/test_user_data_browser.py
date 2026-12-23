@@ -6601,15 +6601,19 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.memory_click('#careerStoriesLoad')
         self.wait.until(lambda _: 'Synthetic Kit Corp - Senior Backend Engineer' in self.text('careerStoriesPanel'))
         self.assertFalse(self.browser.execute_script('return Boolean(window.kitInjected)'))
-        self.browser.execute_script("document.getElementById('careerInterviewNotes').scrollIntoView({block:'start'})")
-        self.capture('career-interview-notes')
         self.browser.execute_script((Path(__file__).resolve().parents[1]/'artifacts/tools/package/axe.min.js').read_text(encoding='utf-8'))
-        for theme in ('light', 'dark'):
-            self.browser.execute_script('document.documentElement.dataset.theme=arguments[0]', theme)
-            self.browser.execute_async_script('const done=arguments[0];requestAnimationFrame(()=>requestAnimationFrame(done));')
-            for scope in ('#careerInterviewPrep', '#careerStoriesPanel', '#careerPatternsPanel'):
-                audit = self.browser.execute_async_script("const done=arguments[1];axe.run(arguments[0],{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa']}}).then(r=>done(r.violations));", scope)
-                self.assertEqual(audit, [], (theme, scope))
+        for scopes in (('#careerStoriesPanel', '#careerPatternsPanel'), ('#careerInterviewPrep',)):  # on the list, then inside one job
+            for theme in ('light', 'dark'):
+                self.browser.execute_script('document.documentElement.dataset.theme=arguments[0]', theme)
+                self.browser.execute_async_script('const done=arguments[0];requestAnimationFrame(()=>requestAnimationFrame(done));')
+                for scope in scopes:
+                    self.assertTrue(self.browser.find_element(self.By.CSS_SELECTOR, scope).is_displayed(), scope)
+                    audit = self.browser.execute_async_script("const done=arguments[1];axe.run(arguments[0],{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa']}}).then(r=>done(r.violations));", scope)
+                    self.assertEqual(audit, [], (theme, scope))
+            if scopes[0] == '#careerStoriesPanel':
+                self.open_career_application(item.pk)
+                self.browser.execute_script("document.getElementById('careerInterviewNotes').scrollIntoView({block:'start'})")
+                self.capture('career-interview-notes')
         self.browser.execute_script('document.documentElement.dataset.theme="light"')
         self.browser.execute_script("document.getElementById('careerKit').open = true")
         self.browser.execute_script("document.getElementById('careerKit').scrollIntoView({block:'start'})")
