@@ -138,8 +138,12 @@ html[data-theme="dark"] :focus-visible { outline-color: #a8caff; }
 .habit-cards .metric-value { font-size: 1.35rem; }
 .habit-lists .habit-details { grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); }
 .habit-lists :is(.detail-item, .insight-item) { padding: .6rem .8rem; } .habit-lists .insight-list { gap: .5rem; }
-.home-attention-list { list-style: none; padding: 0; margin: 0; display: grid; gap: .5rem; }
+.home-attention-list { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: .5rem; overflow-wrap: anywhere; }
 .home-attention-list li { display: flex; align-items: center; gap: .75rem; padding: .6rem .75rem; border-radius: .6rem; border-left: 4px solid #d97904; background: var(--alfred-primary-soft); }
+/* The narrow panel beside the chat: buttons go under a long text instead of out of the card. */
+#chatRemindersList > li { flex-wrap: wrap; }
+#chatRemindersList li li { display: list-item; padding: 0; border: 0; background: none; }
+#chatRemindersList ul { padding-left: 1rem; }
 .home-attention-list li.home-attention-danger { border-left-color: #c44a3d; }
 .home-attention-list li.home-attention-info { border-left-color: #206c65; }
 .page-index { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .75rem; }

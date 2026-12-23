@@ -65,9 +65,10 @@ conversions work too: "18% of 2,450", "5 miles to km".
 Say "remind me to pay rent every month on the 5th" or "tell me if Nifty falls below 22000". They are listed beside
 the chat, where you can remove them.
 
-### Questions on a schedule and news topics
+### Questions on a schedule, news topics and web pages
 
-Say "every Monday at 8 am, summarise my spending" or "tell me when there is news about electric scooters". The answer shows on **Home** when
+Say "every Monday at 8 am, summarise my spending" "tell me when there is news about electric scooters" or
+"watch https://example.com/offers for changes every Friday". The answer shows on **Home** when
 it is ready. Pause or remove it beside the chat.
 
 ### Routines
@@ -79,7 +80,7 @@ A routine can hold alarms, timers, reminders, list items and home switches, neve
 
 - Press **My screen** or ask "what is on my screen?" and pick what to share. ALFRED takes one picture, stops sharing and does not keep it.
 - Ask about a file you stored, such as "how far does my policy cover towing?". The answer names the file.
-- Choose a notes folder in **Settings**, **Mail and assistant**. ALFRED only reads it.
+- Choose a notes folder in **Settings**, **Mail and assistant**. ALFRED only reads it. Your words need not match the note's.
 
 These stay with the AI on this PC.
 

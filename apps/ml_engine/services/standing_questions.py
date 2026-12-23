@@ -1,9 +1,10 @@
-"""ASSIST2-027: questions ALFRED asks itself on a schedule, and news topics it follows (owner 2026-12-23).
+"""ASSIST2-027: questions ALFRED asks itself on a schedule, news topics it follows and web pages it watches (owner 2026-12-23).
 
 "Every Monday at 8 am, summarise my spending" or "tell me when there is news about the Bengaluru metro". Parsing is
 deterministic. Like alarms they are saved at once: each is the person's own words, only reads, and can be paused or removed.
 A due question goes through the answer paths Ask ALFRED uses, with the same privacy rules: records stay with this PC's model.
-A topic sends only its own words to Google News. Items and answers live in the person's encrypted vault beside their reminders.
+A topic sends only its own words to Google News. A watched page is opened like research opens one: public HTTPS only, no
+sign-in or cookies, robots.txt respected. Items and answers live in the person's encrypted vault beside their reminders.
 """
 from __future__ import annotations
 
@@ -11,16 +12,19 @@ import logging
 import re
 from datetime import datetime, time, timedelta
 from hashlib import sha256
+from time import monotonic
 from uuid import uuid4
 
 from django.core.cache import cache
 from django.utils import timezone
 
+from alfred_ai.services.public_http import normalized_link
+
 from .chat_reminders import LIMIT, ReminderError, editing, listing, listing_raw, next_monthly
 from .everyday import PART, _clock, _day_name, _days_text, _label, _utc, _when, next_at, spoken
 
 logger = logging.getLogger(__name__)
-KINDS = ("question", "topic")
+KINDS = ("question", "topic", "page")
 FRESH = timedelta(hours=24)  # how long an answer stays on Home and in the briefing
 TRIES, RETRY = 3, timedelta(minutes=15)
 ANSWER_CHARS = 3000
@@ -37,6 +41,13 @@ TOPIC = re.compile(rf"^(?:(?:keep\s+(?:an\s+eye|watch)\s+on|watch(?:\s+for)?|fol
                    rf"|(?:tell|alert|notify|warn)\s+me\s+(?:when|if)\s+there(?:'s|\s+is|\s+are)\s+{_NEWS}"
                    rf"|let\s+me\s+know\s+(?:when|if)\s+there(?:'s|\s+is|\s+are)\s+{_NEWS}"
                    r"|watch\s+the\s+(?:web|internet|news)\s+for\s+)(?P<topic>.+)$", re.I)
+_LINK = r"(?P<link>(?:https?://|www\.)\S+?)"
+PAGE = re.compile(rf"^(?:(?:keep\s+(?:an\s+eye|watch)\s+on|watch|follow|track|monitor)\s+(?:(?:this|the)\s+)?(?:(?:web\s*)?page\s+|site\s+|website\s+)?{_LINK}"
+                  r"(?:\s+for\s+(?:any\s+)?(?:changes?|updates?|anything\s+new))?"
+                  rf"|(?:(?:tell|alert|notify|warn)\s+me|let\s+me\s+know)\s+(?:when|if)\s+(?:(?:this|the)\s+)?(?:(?:web\s*)?page\s+)?{_LINK.replace('link', 'link2')}"
+                  r"\s+(?:changes|updates|is\s+(?:changed|updated)|has\s+(?:changed|anything\s+new)))(?P<when>[\s,]+\S.*)?$", re.I)
+AGO = re.compile(r"\b(?:just\s+now|\d+\s*(?:s|m|h|d|sec|min|hr|second|minute|hour|day)s?\.?\s+ago)\b", re.I)
+PAGE_LINES = 600  # shortcut: changes below a page's first 600 lines are missed; keep more when someone watches a longer page
 HOW_OFTEN = "ALFRED can do this every day, on the weekdays you name, or once a month, like \"every Monday at 8 am\"."
 
 
@@ -75,6 +86,9 @@ def _next(item, after):
 
 
 def _parse(text, now):
+    if match := PAGE.match(text):
+        when = _schedule(match["when"] or "every day", now)
+        return ("page", match["link"] or match["link2"], when) if when else None
     if match := TOPIC.match(text):
         topic, when = match["topic"], None
         for split in TAIL.finditer(topic):
@@ -120,22 +134,40 @@ def run(user, text, now):
             raise ReminderError(str(error)) from None
         if web_lookup.about_someone(user, words):
             raise ReminderError("That names someone you saved, or asks for identity details, so ALFRED will not search the web for it.")
+    if kind == "page":
+        words = normalized_link(re.sub(r"^(?:http://|(?=www\.))", "https://", words, flags=re.I).split("#", 1)[0])
+        if not words:
+            raise ReminderError("Give the full address of a public web page, like https://example.com/page.")
     with editing(user) as items:
         if sum(row["kind"] != "list" for row in items.values()) >= LIMIT:
             raise ReminderError(f"You can keep up to {LIMIT} alarms, reminders, questions and watches. Remove one first.")
         item = {"kind": kind, "text": words, **when, "paused": False, "tries": 0, "result": None, "created": timezone.now().isoformat(timespec="seconds")}
         if kind == "topic":
             item["seen"] = []
+        elif kind == "page":
+            item.update(seen=None, at=_utc(now))  # read once now, so there is something to compare with
         items[uuid4().hex[:12]] = item
     if kind == "topic":
         return (f"I will look for news about {words} {when_text(item, now)}, and tell you only what is new. "
                 "Only those words go to Google News.")
+    if kind == "page":
+        return (f"I will look at {_short(words)} {when_text({**item, **when}, now)}, and tell you when its text changes. "
+                "I open it without signing in, so I see only what everyone sees.")
     return f"I will answer \"{words}\" {when_text(item, now)}. The answer shows on Home and here."
+
+
+def _short(link):
+    link = link.removeprefix("https://").rstrip("/")
+    return link if len(link) <= 80 else link[:79] + "…"
+
+
+def _title(item):
+    return {"topic": f"New about {item['text']}", "page": f"The page you watch: {_short(item['text'])}"}.get(item["kind"], f"You asked: {item['text']}")
 
 
 def public(item):
     """What the reminders panel shows."""
-    return {"kind": item["kind"], "text": item["text"], "when": when_text(item)[:1].upper() + when_text(item)[1:],
+    return {"kind": item["kind"], "text": _short(item["text"]) if item["kind"] == "page" else item["text"], "when": when_text(item)[:1].upper() + when_text(item)[1:],
             "paused": bool(item.get("paused")), "result": item.get("result")}
 
 
@@ -146,7 +178,7 @@ def set_paused(user, identity, revision, paused):
     with editing(user) as items:
         item = items.get(identity) if isinstance(identity, str) else None
         if item is None or item["kind"] not in KINDS:
-            raise ReminderError("Choose a saved question or topic.")
+            raise ReminderError("Choose a saved question, topic or page.")
         item["paused"] = paused
         if not paused:
             item.update(at=_utc(_next(item, timezone.localtime())), tries=0)
@@ -182,19 +214,41 @@ def _news(item):
             "links": [{"title": story["title"], "url": story["url"]} for story in fresh]}, seen
 
 
+def _page(item):
+    """(result or None when nothing changed, the page's lines as hashes). The first look only remembers them."""
+    from .research.pages import read_page
+    page = read_page(item["text"], deadline=monotonic() + 30)
+    lines = {sha256(line.encode()).hexdigest()[:12]: line for line in page.text.splitlines() if not AGO.search(line)}
+    now, before = list(lines)[:PAGE_LINES], item["seen"]
+    new = [] if before is None else [lines[key] for key in now if key not in set(before)]
+    if before is None or not new and not set(before) - set(now):
+        return None, now
+    said = [f"New: {line[:200]}" for line in new[:10]] or ["Some of its text was taken away."]
+    if len(new) > 10:
+        said.append(f"And {len(new) - 10} more new lines.")
+    return {"text": "; ".join(said)[:ANSWER_CHARS], "links": [{"title": line, "url": page.url} for line in said]}, now
+
+
 def _run_one(user, key, item):
     from alfred_ai.services import web_push
     from .local_embeddings import EmbeddingUnavailable
+    from .research.pages import PageError
     now = timezone.localtime()
     result, seen, failed = None, item.get("seen"), False
+    said = "ALFRED could not answer this time: the local AI or the internet was not available."
     try:
         if item["kind"] == "topic":
             result, seen = _news(item)
+        elif item["kind"] == "page":
+            result, seen = _page(item)
         else:
             answer, ok = _answer(user, item["text"])
             result, failed = {"text": answer[:ANSWER_CHARS], "links": []}, not ok
     except EmbeddingUnavailable:
         failed = True
+    except PageError as error:
+        failed, said = True, ("This page does not let programs read it, so ALFRED cannot watch it." if error.code == "robots_refused"
+                              else "ALFRED could not open this page. It will try again at the next time.")
     except Exception as error:
         logger.warning("A standing %s failed for one account (%s)", item["kind"], type(error).__name__)
         failed = True
@@ -206,7 +260,7 @@ def _run_one(user, key, item):
             row.update(tries=row["tries"] + 1, at=_utc(now + RETRY))
             return False
         if failed:
-            result = {"text": "ALFRED could not answer this time: the local AI or the internet was not available.", "links": []}
+            result = {"text": said, "links": []}
         row.update(tries=0, at=_utc(_next(row, now)))
         if seen is not None:
             row["seen"] = seen
@@ -214,7 +268,7 @@ def _run_one(user, key, item):
             row["result"] = {**result, "at": timezone.now().isoformat(timespec="seconds"), "failed": failed}
     if result and not failed:
         try:
-            web_push.send(user, f"New about {item['text']}" if item["kind"] == "topic" else item["text"], result["text"][:300], "/ai/insights/#chatReminders")
+            web_push.send(user, item["text"] if item["kind"] == "question" else _title(item), result["text"][:300], "/ai/insights/#chatReminders")
         except Exception as error:  # Home and the panel show it anyway
             logger.warning("A standing answer was not pushed (%s)", type(error).__name__)
     return bool(result)
@@ -250,6 +304,6 @@ def fresh_items(rows, now=None):
         result = item.get("result") if item["kind"] in KINDS else None
         if result and now - datetime.fromisoformat(result["at"]) < FRESH:
             text = result["text"]
-            items.append({"id": f"standing:{key}:{result['at']}", "title": f"New about {item['text']}" if item["kind"] == "topic" else f"You asked: {item['text']}",
+            items.append({"id": f"standing:{key}:{result['at']}", "title": _title(item),
                           "detail": text if len(text) <= 400 else text[:400].rsplit(" ", 1)[0] + "…", "url": "/ai/insights/#chatReminders"})
     return items

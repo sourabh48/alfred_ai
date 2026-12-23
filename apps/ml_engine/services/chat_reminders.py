@@ -246,7 +246,7 @@ def _public(item):
         return {"kind": "reminder" if item["reminder"] else item["kind"], "text": text, "when": when}
     if item["kind"] == "routine":
         return {"kind": "routine", "text": item["text"], "when": f"Say it to: {'; '.join(item['steps'])}"}
-    if item["kind"] in ("question", "topic"):
+    if item["kind"] in ("question", "topic", "page"):
         from .standing_questions import public
         return public(item)
     label = INDICES[item["index"]][0]

@@ -88,8 +88,11 @@ function initDocumentCorpus(getSelected) {
             const card=node('article','','surface-card'); card.append(node('h3',hit.document_name,'h6'));
             if (hit.match) card.append(node('p',`Found by ${hit.match}`,'small text-body-secondary mb-1'));
             const quote=node('p',hit.excerpt,'text-break'); quote.style.whiteSpace='pre-wrap'; card.append(quote);
-            card.append(node('p',`Extracted characters ${hit.start}–${hit.end} (end excluded). Original SHA-256: ${hit.source_fingerprint}`,'small text-break'));
-            card.append(node('p',`${hit.text_origin.replaceAll('_',' ')} · source checked ${data.checked_at} · copy expires ${hit.expires_at}`,'small text-break'));
+            const when=value=>new Date(value).toLocaleString([],{dateStyle:'medium',timeStyle:'short'});
+            const about=node('details','','small text-break mb-2'); about.append(node('summary','About this copy'),
+                node('p',`Extracted characters ${hit.start}–${hit.end} (end excluded). Original SHA-256: ${hit.source_fingerprint}`,'mb-1'),
+                node('p',`${hit.text_origin.replaceAll('_',' ')} · source checked ${when(data.checked_at)} · copy expires ${when(hit.expires_at)}`,'mb-1'));
+            card.append(about);
             original(card,hit); results.append(card);
         });
         if (data.meaning===false) results.append(node('p','Some copies are still being read for search by meaning. Until then they are searched by whole words.','small'));
@@ -109,7 +112,7 @@ function initDocumentCorpus(getSelected) {
             if (!active || ticket!==generation) return;
             if (data.listing) renderList(data.listing);
             if (data.results) renderResults(data);
-            status.textContent=data.answer || data.message || (data.results.length ? `${data.results.length} unverified excerpt(s).`+
+            status.textContent=data.answer || data.message || (data.results.length ? `${data.results.length} unverified excerpt${data.results.length===1 ? "" : "s"}.`+
                 (data.more_matches ? ' More matches exist; ask something more exact.' : '') : 'No matching excerpt. This does not prove absence from the original.');
         } catch(error) {
             if (ticket!==generation) return;

@@ -157,6 +157,7 @@ class NotesFolderTests(Base):
         (self.notes / "Ideas.md").write_text("A short story about a lighthouse.", encoding="utf-8")
         (self.notes / ".hidden" / "Secret.md").write_text("boiler pressure hidden", encoding="utf-8")
         (self.notes / "photo.png").write_bytes(b"boiler pressure")
+        self.learn = self.enterContext(patch.object(notes_folder, "_learn_soon"))  # no thread in tests
 
     def put(self, path, **extra):
         return self.client.put("/api/ai/notes-folder/", {"path": str(path)}, content_type="application/json", **extra)
@@ -176,6 +177,29 @@ class NotesFolderTests(Base):
         (self.notes / "home" / "Boiler.md").unlink()
         self.assertEqual(notes_folder.for_chat(self.owner, "what do my notes say about the boiler?"), [])
         self.assertIsNone(self.put("").json()["path"])
+
+    def test_notes_are_found_by_meaning_once_read_and_words_work_without_the_model(self):
+        from tests.test_document_meaning import FakeEmbeddings
+        (self.notes / "Pets.md").write_text("The dog needs its vaccine in June.", encoding="utf-8")
+        self.put(self.notes)
+        fake, question = FakeEmbeddings(), "when are my animals due at the vet?"
+        def learn(files, embedder):
+            notes_folder._learning.acquire()
+            notes_folder._learn(files, embedder)
+        with patch.object(notes_folder, "_store", return_value=type("Store", (), {"embedder": fake})()), patch.object(notes_folder, "folder", return_value=str(self.notes)):
+            self.assertEqual(notes_folder.for_chat(self.owner, question), [])
+            self.learn.assert_called_once()
+            self.learn.side_effect = learn
+            notes_folder.for_chat(self.owner, question)
+            self.assertEqual([hit["name"] for hit in notes_folder.for_chat(self.owner, question)], ["Pets.md"])
+            calls = self.learn.call_count
+            notes_folder.for_chat(self.owner, question)
+            self.assertEqual(self.learn.call_count, calls)  # nothing changed, nothing read again
+            (self.notes / "Pets.md").write_text("Nothing about them any more, only a boat.", encoding="utf-8")
+            notes_folder.for_chat(self.owner, question)
+            self.assertEqual(notes_folder.for_chat(self.owner, question), [])
+            fake.down = True
+            self.assertEqual(len(notes_folder.for_chat(self.owner, "what do my notes say about the boiler?")), 1)
 
     def test_only_an_ordinary_folder_chosen_on_this_pc_is_accepted(self):
         for path in ("C:\\", os.environ["SystemRoot"], str(Path.home()), "\\\\server\\share", "notes", str(self.root / "missing"), str(settings.BASE_DIR), str(self.root), settings.ALFRED_MEMORY_DIR):

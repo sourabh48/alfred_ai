@@ -3,7 +3,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const list = document.getElementById("chatRemindersList"), status = document.getElementById("chatRemindersStatus");
     if (!list) return;
     const url = "/api/ai/reminders/";
-    const LABELS = {question: "Question: ", topic: "News: ", watch: "Watch: ", reminder: "Reminder: ", alarm: "Alarm: ", timer: "Timer: ", routine: "Routine: "};
+    const LABELS = {question: "Question: ", topic: "News: ", page: "Page: ", watch: "Watch: ", reminder: "Reminder: ", alarm: "Alarm: ", timer: "Timer: ", routine: "Routine: "};
     let revision = null;
 
     function button(item, label, said) {
@@ -20,7 +20,7 @@ document.addEventListener("DOMContentLoaded", () => {
         return control;
     }
 
-    // ASSIST2-027: the last answer of a scheduled question, or the new headlines of a topic
+    // ASSIST2-027: the last answer of a scheduled question, the new headlines of a topic, or what changed on a page
     function answer(result) {
         const box = document.createElement("details"), title = document.createElement("summary");
         title.className = "small"; title.textContent = `Last answer, ${new Date(result.at).toLocaleString([], {dateStyle: "medium", timeStyle: "short"})}`;
@@ -42,7 +42,8 @@ document.addEventListener("DOMContentLoaded", () => {
         list.replaceChildren(...data.items.map(item => {
             const row = document.createElement("li");
             const text = document.createElement("span");
-            text.append(LABELS[item.kind] ?? "", item.text);
+            const label = LABELS[item.kind] ?? "";
+            text.append(label === `${item.text}: ` ? "" : label, item.text);  // an unnamed alarm is not "Alarm: Alarm"
             const when = document.createElement("small"); when.textContent = item.when;
             text.append(document.createElement("br"), when);
             if (item.result) text.append(answer(item.result));

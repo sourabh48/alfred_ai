@@ -1,6 +1,14 @@
 # ALFRED execution state
 
-## Document search by meaning, scheduled questions, chat facts and five more — 2026-12-23 (ASSIST2-026 to 033, branch `work/integrate-1223`; not pushed)
+## Page watching, notes by meaning, side panel fixed — 2026-12-24 (ASSIST2-026, 027, 032; branch `work/integrate-1223`; not pushed)
+
+- Built: "watch https://… for changes"; notes found by meaning, vectors in memory only.
+- Fixed: a long text in the reminders panel pushed Pause and Remove out of the card; "Alarm: Alarm"; fingerprints and machine dates in document
+  results are folded under "About this copy".
+- Checked: their backend tests, four Chrome tests, the real local model on made-up notes, one real public page. `0a49564d` is on master; its CI run
+  #369 decides the owner's app update.
+
+## Document search by meaning, scheduled questions, chat facts and five more — 2026-12-23 (ASSIST2-026 to 033; pushed to master in `0a49564d` with the owner's OK)
 
 - Owner: build document search, scheduled questions and chat facts, and the other missing pieces of a comparison. Eight new assistant stories, all PARTIAL.
 - Built: stored files found by meaning; questions on a schedule and news topics; facts noticed in chats and kept only on a yes; "What is on my

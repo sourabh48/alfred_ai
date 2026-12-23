@@ -4849,6 +4849,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.wait.until(lambda _: 'ninety days' in self.text('documentCorpusResults'))
         self.assertIn('ninety days', self.text('documentCorpusResults'))
         self.assertIn('All selected retained extracted text was supplied', self.text('documentCorpusResults'))
+        self.browser.execute_script("document.querySelectorAll('#documentCorpusResults details').forEach(box => { box.open = true; })")
         self.assertIn('Original SHA-256', self.text('documentCorpusResults'))
         self.assertFalse(self.browser.find_elements(self.By.CSS_SELECTOR, '#documentCorpusResults img'))
         self.assertFalse(self.browser.execute_script('return Boolean(window.fullContextLeak)'))
@@ -4931,6 +4932,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.browser.execute_script("document.getElementById('documentCorpusResults').scrollIntoView({block:'center',behavior:'instant'});")
         self.wait.until(lambda _: 'thirty days' in self.text('documentCorpusResults'))
         self.assertIn('thirty days',self.text('documentCorpusResults'))
+        self.browser.execute_script("document.querySelectorAll('#documentCorpusResults details').forEach(box => { box.open = true; })")
         self.assertIn('Original SHA-256',self.text('documentCorpusResults'))
         self.assertFalse(self.browser.execute_script('return Boolean(window.questionLeak)'))
         self.assertFalse(self.browser.find_elements(self.By.CSS_SELECTOR,'#documentCorpusResults img'))
@@ -5195,6 +5197,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.memory_click('#documentCorpusSearch button')
         self.wait.until(lambda _: '1 unverified excerpt' in self.text('documentCorpusStatus'))
         self.wait.until(lambda _: quote in self.text('documentCorpusResults'))
+        self.browser.execute_script("document.querySelectorAll('#documentCorpusResults details').forEach(box => { box.open = true; })")
         self.assertIn('Original SHA-256',self.text('documentCorpusResults'))
         self.assertIn('Extracted characters 0',self.text('documentCorpusResults'))
         self.assertFalse(self.browser.execute_script('return Boolean(window.corpusLeak)'))
@@ -11103,6 +11106,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
     def test_assist2_screen_routine_remembered_yes_and_noticed_fact(self):
         """ASSIST2-028 to 033: a noticed fact is kept on a yes, a routine runs, a reminder stops asking, the screen is read, Settings shows it all."""
         from unittest.mock import Mock
+        from django.utils import timezone
         from apps.ml_engine.services import image_questions
         from apps.ml_engine.services.memory_learning import MemoryLearning
         from apps.ml_engine.services.persistent_memory import MemoryStore
@@ -11168,6 +11172,42 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         audit('rules', '#assistantRules'); audit('notes-folder', '#notesFolder')
         self.memory_click('#assistantRulesList button')
         self.wait.until(lambda _: 'ALFRED asks before each' in self.text('assistantRulesList'))
+        # ASSIST2-027: what changed on a watched page shows beside the chat; ASSIST2-026: a stored file is found by meaning.
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from apps.investments.models import Investment, InvestmentImportDocument
+        from apps.ml_engine.services import chat_reminders, standing_questions
+        from apps.ml_engine.services.canonical_evidence import document_record_page
+        from apps.ml_engine.services.document_corpus import DocumentCorpus
+        from tests.test_document_meaning import FakeEmbeddings
+        owner = self.scenario['user']
+        standing_questions.run(owner, 'watch https://shop.example/synthetic-bike for changes every Friday', timezone.localtime())
+        with chat_reminders.editing(owner) as items:
+            next(item for item in items.values() if item['kind'] == 'page')['result'] = {'text': 'New: Price 90', 'at': timezone.now().isoformat(), 'failed': False,
+                'links': [{'title': 'New: Price 90 <img src=x onerror="window.pageLeak=true">', 'url': 'https://shop.example/synthetic-bike'}]}
+        self.enterContext(override_settings(MEDIA_ROOT=root/'media'))
+        self.enterContext(patch('apps.ml_engine.services.persistent_memory.OllamaEmbeddings', return_value=FakeEmbeddings()))
+        document = InvestmentImportDocument.objects.create(user=owner, file_name='Synthetic bike policy.pdf', parser_status='parsed',
+            uploaded_file=SimpleUploadedFile('synthetic.pdf', b'%PDF synthetic original'), extracted_text='If the vehicle is stolen, tell the synthetic police within a day.')
+        document.linked_investments.add(Investment.objects.create(user=owner, asset_type='equity', asset_name='Synthetic', invested_amount='1.00', current_value='1.00'))
+        corpus = DocumentCorpus(MemoryStore(settings.ALFRED_MEMORY_DIR))
+        corpus.ingest(owner, 'investment', document.pk, consent=True, days=1, catalog_token=document_record_page(owner, 'investment', document.pk)['catalog_token'])
+        self.assertEqual(corpus.index_meaning(owner), 1)
+        self.browser.get(self.live_server_url+'/ai/insights/')
+        self.wait.until(lambda _: 'Page: shop.example/synthetic-bike' in self.text('chatRemindersList'))
+        self.browser.execute_script("document.querySelector('#chatRemindersList details').open = true")
+        self.assertIn('New: Price 90 <img', self.text('chatRemindersList'))
+        self.assertTrue(self.browser.execute_script("const card = document.getElementById('chatReminders').getBoundingClientRect(); return [...document.querySelectorAll('#chatRemindersList button')].every(b => b.getBoundingClientRect().right <= card.right)"))  # Remove stays inside the card
+        self.assertNotIn('Alarm: Alarm', self.text('chatRemindersList'))
+        self.assertFalse(self.browser.execute_script('return Boolean(window.pageLeak)'))
+        audit('watched-page', '#chatReminders')
+        self.browser.get(self.live_server_url+'/documents/')
+        self.settle_page()
+        self.wait.until(lambda _: self.browser.find_element(self.By.ID, 'documentCorpusQuery').is_enabled())
+        self.browser.find_element(self.By.ID, 'documentCorpusQuery').send_keys('theft claim')
+        self.memory_click('#documentCorpusSearch button')
+        self.wait.until(lambda _: 'Found by meaning' in self.text('documentCorpusResults'))
+        self.assertIn('stolen', self.text('documentCorpusResults'))
+        audit('found-by-meaning', '#documentCorpusResults')
 
     def test_assist2_alarm_set_in_chat_rings_on_any_page_until_stopped(self):
         """ASSIST2-025: an alarm is set at once, rings over another page with Stop and Snooze, and a list keeps its things."""

@@ -116,6 +116,41 @@ class StandingQuestionTests(TestCase):
             with self.subTest(text=text), self.assertRaises(ReminderError):
                 self.say(text)
 
+    def test_a_watched_page_tells_only_what_changed(self):
+        from apps.ml_engine.services.research import pages
+        def page(*lines):
+            return pages.Page("https://shop.example/bike", "Bike", "\n".join(lines), at(10, 21), None, "x")
+        said = self.say("watch https://shop.example/bike#offers for changes every Friday")
+        self.assertIn("shop.example/bike every Friday at 8:00 am", said)
+        self.assertEqual((self.only()["kind"], self.only()["text"]), ("page", "https://shop.example/bike"))
+        with patch.object(pages, "read_page", return_value=page("Price 100", "In stock", "Seen 3 minutes ago")) as read:
+            self.assertEqual(self.due(at(10, 20, 32)), 0)  # the first look only remembers the page
+            self.assertEqual(datetime.fromisoformat(self.only()["at"]), at(12, 8))
+            read.return_value = page("Price 100", "In stock", "Seen 9 minutes ago")
+            self.assertEqual(self.due(at(12, 8)), 0)
+            read.return_value = page("Price 90", "In stock")
+            self.assertEqual(self.due(at(19, 8)), 1)
+            self.assertEqual(self.only()["result"]["links"], [{"title": "New: Price 90", "url": "https://shop.example/bike"}])
+            self.assertEqual(self.push.call_args.args[1], "The page you watch: shop.example/bike")
+            read.return_value = page("Price 90")
+            self.assertEqual(self.due(at(26, 8)), 1)
+            self.assertEqual(self.only()["result"]["text"], "Some of its text was taken away.")
+
+    def test_page_addresses_are_checked_and_a_refusal_is_said(self):
+        from apps.ml_engine.services.research import pages
+        for text in ("watch https://127.0.0.1/admin", "watch http://router.local/", "tell me when https://me:secret@shop.example/ changes"):
+            with self.subTest(text=text), self.assertRaises(ReminderError):
+                self.say(text)
+        self.assertIsNone(self.say("what is on https://shop.example/bike?"))
+        self.say("let me know if www.shop.example/bike changes")
+        self.assertEqual(self.only()["text"], "https://www.shop.example/bike")
+        with patch.object(pages, "read_page", side_effect=pages.PageError("robots_refused")):
+            for minute in (32, 47):
+                self.assertEqual(self.due(at(10, 20, minute)), 0)
+            self.assertEqual(self.due(at(10, 21, 2)), 1)
+        self.assertIn("does not let programs read it", self.only()["result"]["text"])
+        self.push.assert_not_called()
+
     def test_pause_resume_and_removal_while_answering(self):
         self.say("every day at 7 am tell me what is due")
         def post(action, user=self.owner):

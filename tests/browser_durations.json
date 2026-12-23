@@ -264,7 +264,7 @@
                       "tests.test_user_data_browser.UserDataBrowserTests.test_assist2_fact_checker_skill_answers_on_the_local_model_even_for_a_public_question":  17.0,
                       "tests.test_user_data_browser.UserDataBrowserTests.test_assist2_mcp_program_is_added_its_read_only_tool_runs_once_and_passes_axe":  30.0,
                       "tests.test_user_data_browser.UserDataBrowserTests.test_assist2_alarm_set_in_chat_rings_on_any_page_until_stopped":  21.09,
-                      "tests.test_user_data_browser.UserDataBrowserTests.test_assist2_screen_routine_remembered_yes_and_noticed_fact":  20.68,
+                      "tests.test_user_data_browser.UserDataBrowserTests.test_assist2_screen_routine_remembered_yes_and_noticed_fact":  29.0,
                       "tests.test_user_data_browser.UserDataBrowserTests.test_assist2_chat_reminder_is_saved_on_confirm_listed_and_removed":  12.0,
                       "tests.test_user_data_browser.UserDataBrowserTests.test_assist2_home_briefing_lists_todays_items_with_links_after_reminders_and_reads_aloud":  13.0,
                       "tests.test_user_data_browser.UserDataBrowserTests.test_assist2_telegram_briefing_push_is_off_until_the_person_turns_it_on_and_says_telegram_sees_it":  19.0,
