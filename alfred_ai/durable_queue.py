@@ -6,6 +6,7 @@ for review because their application writes cannot share the queue transaction.
 """
 import datetime
 import json
+import re
 import time
 import uuid
 
@@ -36,6 +37,8 @@ def task_name(task):
 
 def safe_summary(value):
     """Persist operational counts, never task arguments, documents or results."""
+    if isinstance(value, str) and re.fullmatch(r"[a-z_]{1,40}", value):
+        return {"status": value}  # a job's own one-word outcome, such as "python_missing"
     if not isinstance(value, dict):
         return {}
     keys = {"status", "processed", "refreshed", "failed", "skipped", "trained",
