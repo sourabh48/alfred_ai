@@ -32,14 +32,20 @@ def build_expense_windows(df, window: int):
     return rows, len(df)
 
 
+def _skip(message, **counts):
+    """A forecast needs current evidence, so too little history also retires the last trained one."""
+    resolve_artifact_path(MODEL_PATH).unlink(missing_ok=True)
+    return skipped(message, **counts)
+
+
 def train_expense_lstm() -> dict:
     df = load_user_expense_history()
     if df.empty:
-        return skipped("No debit spending history exists yet.")
+        return _skip("No debit spending history exists yet.")
     window = ExpenseLSTMAdapter.WINDOW_SIZE
     rows, sample_count = build_expense_windows(df, window)
     if len(rows) < 18:
-        return skipped("Need at least 18 windows after each user's first 10 spending transactions.", sample_count=sample_count)
+        return _skip("Need at least 18 windows after each user's first 10 spending transactions.", sample_count=sample_count)
 
     # Keep the cutoff date in the holdout. No later event from another user may
     # appear in training before an earlier holdout prediction.
@@ -47,7 +53,7 @@ def train_expense_lstm() -> dict:
     training = [row for row in rows if row[0] < cutoff]
     holdout = [row for row in rows if row[0] >= cutoff]
     if len(training) < 12 or len(holdout) < 4:
-        return skipped("Need 12 training and 4 later holdout windows on distinct transaction dates.", sample_count=sample_count)
+        return _skip("Need 12 training and 4 later holdout windows on distinct transaction dates.", sample_count=sample_count)
 
     X_train = np.asarray([row[1] for row in training])
     y_train = np.asarray([row[2] for row in training])

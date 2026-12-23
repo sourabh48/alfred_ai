@@ -156,7 +156,7 @@ class FamilyApiErrorTests(TestCase):
         payload = self.client.get("/api/family/growth/").json()
         self.assertEqual(payload["projections"][0]["projected_net_worth"], round(90000*1.08, 2))
         self.assertEqual(payload["projection_basis"], "heuristic_8_percent_compound_projection")
-        self.assertTrue(any("not a guaranteed forecast" in line for line in payload["insights"]))
+        self.assertTrue(any("it is not a forecast" in line for line in payload["insights"]))
 
     def test_debt_or_empty_position_is_not_compounded_as_growth(self):
         for assets, liabilities in ((10000, 60000), (0, 0)):
