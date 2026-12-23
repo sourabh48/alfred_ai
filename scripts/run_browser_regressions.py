@@ -29,6 +29,16 @@ DEFAULT_TEST_LABELS = ("tests.test_document_review_browser", "tests.test_user_da
 SUMMARY_FILENAME = "browser_regression_summary.json"
 
 
+def failure_notes(output):
+    """One line per failed test: its name and the start of its error."""
+    parts = re.split(r"^(?=(?:FAIL|ERROR): \w+ \([\w.]+\))", output, flags=re.MULTILINE)[1:]
+    notes = {}
+    for part in parts:
+        error = re.search(r"^[\w.]*(?:Error|Exception)\b.*", part, re.MULTILINE)
+        notes.setdefault(part.splitlines()[0], error[0][:300] if error else "")
+    return [f"{name} {error}".strip() for name, error in notes.items()]
+
+
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -123,8 +133,8 @@ def main() -> int:
 
     return_code = process.wait()
     output = "".join(output_lines)
-    if os.environ.get("GITHUB_ACTIONS") == "true":  # error notes name the failing tests without a sign-in; names only, no messages
-        for failure in dict.fromkeys(re.findall(r"^(?:FAIL|ERROR): \w+ \([\w.]+\)", output, re.MULTILINE)):
+    if os.environ.get("GITHUB_ACTIONS") == "true":  # error notes name the failing tests and the first error line without a sign-in; the data is synthetic
+        for failure in failure_notes(output):
             print(f"::error::{failure}")
     finished_at = datetime.now(timezone.utc)
     summary = build_run_summary(

@@ -1603,7 +1603,7 @@ function renderCareerInterviewNotes(item, host) {
         </details>
         <details class="mt-2"><summary class="small">Import an interview transcript</summary>
             <form id="careerTranscriptForm" class="row g-2 mt-1">
-                <div class="col-12"><label class="form-label small" for="careerTranscriptText">Transcript (Career Ops session format)</label>
+                <div class="col-12"><label class="form-label small" for="careerTranscriptText">Transcript</label>
                     <textarea class="form-control form-control-sm" rows="6" id="careerTranscriptText" aria-describedby="careerTranscriptHelp"></textarea>
                     <p class="small muted mb-0" id="careerTranscriptHelp">Start with a block between two --- lines holding round, date, interviewer_role and source (debrief, manual, practice or mock), then one <code>**Interviewer:**</code> line per question and a <code>**Candidate:**</code> line for your answer. Kept only on this job.</p></div>
                 ${careerSignalBoxes("careerTranscriptSignal")}

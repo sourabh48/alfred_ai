@@ -179,8 +179,8 @@ def extract(state, text, reading=None):
         put("trip_duration", duration)
         if value(state, "available_start_date"):
             put("available_end_date", (date.fromisoformat(value(state, "available_start_date"))+timedelta(days=duration-1)).isoformat())
-    origin_match = re.search(r"(?:starting (?:from|in)|start (?:from|in)|origin(?: is)?|from)\s+([a-z][a-z .'-]{1,70}?)(?=[,.;!?]|\s+(?:for|on|with|under|and|to|home)\b|$)", lower)
-    if origin_match and not re.match(MONTH_PATTERN, origin_match[1]):
+    origin_match = re.search(r"(?:starting (?:from|in)|start (?:from|in)|origin(?: is)?|from)\s+([a-z][a-z .'-]{1,70}?)(?=[,.;!?]|\s+(?:for|on|with|under|and|to|home|by|via|in|next|this|today|tomorrow|tonight|starting|during|after|before)\b|$)", lower)
+    if origin_match and not re.match(MONTH_PATTERN + r"|(?:next|this|today|tomorrow|tonight)\b", origin_match[1]):
         put("origin", CITY_CODES.get(origin_match[1].strip(), origin_match[1].strip().title()))  # "from blr" is Bengaluru
     elif (lower in CITIES and (not value(state, "origin") or value(state, "pending_question") == "origin")) or (value(state, "pending_question") == "origin" and re.fullmatch(r"[a-z][a-z .'-]{1,70}", lower)
                               and lower not in {"surprise me", "change starting city"}):

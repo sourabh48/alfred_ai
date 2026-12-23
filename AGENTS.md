@@ -82,18 +82,21 @@ slice never verifies its parent capability.
 
 ## Upstream projects
 
-- Before adopting anything from an upstream project, read `docs/UPSTREAM_REFERENCE_MATRIX.md` and
+- Before adopting anything from an upstream project, read the private reference notes
+  (`F:\ALFRED_DEV\private-reference\UPSTREAM_REFERENCE_MATRIX.md`, on the owner's PC only) and
   `docs/ARCHITECTURE.md`. Pin the branch and SHA, check the licence, read the source, tests and dependencies,
   compare with accepted ALFRED behaviour, and record one disposition with target IDs and validation.
   Anything not inspected is UNVERIFIED. Do not duplicate accepted services.
-- Aurelio: algorithm reference only. Never integrate its app, runtime or FX policy.
-- TradingAgents (Apache-2.0): the owner approved (2026-11-12) an independent version of its analyst,
+- The wealth reference: algorithm reference only. Never integrate its app, runtime or FX policy.
+- The investment-research reference (Apache-2.0): the owner approved (2026-11-12) an independent version of its analyst,
   bull and bear researcher and risk-manager roles on the local model. Reusing its engine through a thin
   adapter is optional; isolate and test any dependency conflict.
-- TREK (AGPL-3.0): ideas only, built independently in Django. No copied source, bundles or assets.
+- The travel reference (AGPL-3.0): ideas only, built independently in Django. No copied source, bundles or assets.
   Leave out collaboration, public sharing, settlements and mobile-only features.
-- Career Ops (MIT, `https://github.com/career-ops-hq/career-ops`): port useful workflows into the existing
+- The career reference (MIT, credited in `NOTICE.txt`): port useful workflows into the existing
   Django Career app, with attribution. No Node or Go backend.
+- Public docs, screens and pictures never name the reference projects (owner 2026-12-23). Required licence credits stay in
+  `NOTICE.txt` and in the ported files.
 - Mapping an upstream feature is not integration and not live accuracy.
 
 ## Owner decisions in force

@@ -17,7 +17,7 @@ Two smaller differences were settled by the existing rules:
 Revision 3 replaced revision 2 (2026-11-18). It adds the owner decisions of 19–26 November: offline-first retired,
 Gemini in place of OpenAI, the AI choosing public or private by itself, the central brain and nightly fine-tune,
 provider-only sign-in, the key policy, Google Calendar and Tasks sync, Telegram, skills, agent links, usage analytics,
-Amadeus flights and DigiLocker documents. It also records that the OpenJarvis ideas are already built. Research is in
+Amadeus flights and DigiLocker documents. It also records that the assistant reference ideas are already built. Research is in
 [ALFRED_3_0_RESEARCH](ALFRED_3_0_RESEARCH.md). Where this prompt and `AGENTS.md`, `CLAUDE.md` or a recorded owner
 decision disagree, those win; record the conflict here rather than resolving it silently.
 
@@ -79,7 +79,7 @@ Treat everything here as a claim to check against source and exact-HEAD CI at th
 | Stack | Windows 11, Python 3.12.10, Django 6.0.9, DRF 3.18.3, SQLite, Waitress, Huey 3.4.0, Ollama; `requirements-brain.txt` for the fine-tune (ROCm PyTorch) |
 | Hardware | AMD Radeon RX 6700 XT (12 GB, gfx1031), 16 GB RAM, Ryzen 5 3500X. Ollama models: `alfred-brain` (3.1 GB, fine-tuned), `qwen3.5:9b` (fast model), `qwen3.5:4b`, `alfred-routine`, and 13–22 GB models (`alfred`, `qwen3.5:35b-a3b`, `qwen3.8:27b`, `gemma4:26b`, `gpt-oss:20b`) that spill to CPU and RAM |
 | Baseline | 89/143 verified (31 implemented, not accepted; 15 partial; 6 blocked external; 1 not implemented; FIN-17 descoped). Extensions 0/13. Next queue item: OPENAI-05 |
-| Trackers | `docs/EXECUTION_STATE.md` (checkpoint), `docs/EXECUTION_QUEUE.md` (selection), `docs/PROJECT_STATUS.md` (143 IDs and evidence), `docs/ALFRED_2_0_REQUIREMENTS.md` (2.0 intent and 13 extensions), `docs/CI_PIPELINE_STATE.md`, `docs/UPSTREAM_REFERENCE_MATRIX.md` (upstream dispositions) |
+| Trackers | `docs/EXECUTION_STATE.md` (checkpoint), `docs/EXECUTION_QUEUE.md` (selection), `docs/PROJECT_STATUS.md` (143 IDs and evidence), `docs/ALFRED_2_0_REQUIREMENTS.md` (2.0 intent and 13 extensions), `docs/CI_PIPELINE_STATE.md`, the private reference notes (upstream dispositions) |
 
 ### Owner decisions in force that shape 3.0
 
@@ -290,10 +290,10 @@ Before adding any service, search for an existing one (graphify `query`, then gr
 
 ---
 
-## 4. OpenJarvis — already adopted, what is left
+## 4. Assistant reference: already adopted, what is left
 
 Two audits: `c3ed63f` (2026-11-18, this prompt's research) and the owner-requested scan at `86f75ef` (2026-11-25,
-`docs/UPSTREAM_REFERENCE_MATRIX.md` section J). Apache-2.0. Not a dependency; nothing of it is run.
+the private reference notes section J). Apache-2.0. Not a dependency; nothing of it is run.
 
 | Idea | State in ALFRED |
 | --- | --- |
@@ -647,7 +647,7 @@ defaults. One person's feedback never changes another person's profile or traini
 
 ### 5.13 Career 3.0 (L3-CAREER)
 
-Starts only when the owner opens it after the Career 2.0 gates. Much of it already exists: Career Ops ports, master
+Starts only when the owner opens it after the Career 2.0 gates. Much of it already exists: the career reference ports, master
 profile, company discover, gambit, retro, posting warning checks, reply watch, H-1B sponsor history, per-person sender
 and approved sending (CAREER2-002). 3.0 adds what is missing: duplicate, stale and suspicious-listing detection across
 sources; ATS-friendly resume variants with no invented experience; the application package the person approves per

@@ -146,7 +146,7 @@ def triage(analysis, brief: dict, *, profile_role: str = "", today: date) -> dic
     result = {
         "dimensions": [{"key": key, "score": score, "weight": float(TRIAGE_WEIGHTS[key]), "reason": reason} for key, score, reason in dims],
         "hard_dq": hard, "red_flags": flags, "priority": priority, "brief": brief, "scored_on": today.isoformat(),
-        "basis": "Career Ops triage formula on your brief and the saved job match. A filter for your time, not a hiring prediction.",
+        "basis": "Triage formula on your brief and the saved job match. A filter for your time, not a hiring prediction.",
     }
     if not known:
         return {**result, "score": None, "verdict": "UNAVAILABLE", "reason": "No dimension could be scored; set a brief and run a job match."}
@@ -464,7 +464,7 @@ def email_draft(analysis, resume, profile, *, kind: str, triage_score=None) -> d
     subject, body = drafts[kind]
     notes = ["A draft only. Fill the brackets; ALFRED sends it only if you review it and press Send."]
     if kind in ("hr_application", "referral_request", "cold_application") and triage_score is not None and triage_score < 4.0:
-        notes.append(f"Triage score {triage_score}/5 is below 4.0, where Career Ops advises against applying; keep the email restrained.")
+        notes.append(f"Triage score {triage_score}/5 is below 4.0, where ALFRED advises against applying; keep the email restrained.")
     if kind == "recruiter_reply":
         notes.append("Each answer line matches something the recruiter asked. Pay, notice period and location are left for you; "
                      "ALFRED never copies them from your profile." if asks
