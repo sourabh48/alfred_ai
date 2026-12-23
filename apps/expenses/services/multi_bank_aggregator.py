@@ -5,7 +5,7 @@ Manages multiple bank accounts and provides consolidated financial view.
 from __future__ import annotations
 
 from typing import Dict, List
-from django.db.models import Sum, Count, Q, Max
+from django.db.models import Sum, Count, Max
 from django.utils import timezone
 from datetime import timedelta
 

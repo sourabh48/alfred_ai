@@ -1,6 +1,4 @@
-import json
 
-from django.core.serializers.json import DjangoJSONEncoder
 from rest_framework.generics import ListAPIView, ListCreateAPIView, RetrieveUpdateDestroyAPIView
 from rest_framework.parsers import FormParser, MultiPartParser
 from alfred_ai.services.api_parsing import TextJSONParser as JSONParser
@@ -40,10 +38,6 @@ from .models import Loan, LoanClosureDocument, LoanImportDocument, LoanPaymentHi
 from .money import loan_money, loan_money_float
 from .serializers import CreditCardStatementSerializer, LoanClosureDocumentSerializer, LoanImportDocumentSerializer, LoanSerializer
 from .diagnostics import LOAN_PROCESSING_ERROR, LOAN_ERROR_CODE, import_message, public_retention, public_allocation, reconciliation_message
-
-
-def _json_safe(payload):
-    return json.loads(json.dumps(payload, cls=DjangoJSONEncoder))
 
 
 def _loan_dashboard_revision(user) -> str:
@@ -136,35 +130,9 @@ def _loan_dashboard_revision(user) -> str:
     )
 
 
-def _loan_import_parser_status(parsed: dict) -> str:
-    loans_data = parsed.get("loans") or []
-    confidence = float(parsed.get("confidence") or 0)
-    extracted_text = (parsed.get("extracted_text") or "").strip()
-    document_type = (parsed.get("document_type") or "").strip().lower()
-
-    if loans_data:
-        return "parsed"
-    if extracted_text or confidence >= 0.2 or document_type not in {"", "other"}:
-        return "needs_review"
-    return "failed"
-
-
-def _loan_import_summary(parsed: dict, created_loans: list[Loan]) -> str:
-    document_type = (parsed.get("document_type") or "loan document").replace("_", " ").strip()
-    if created_loans:
-        return f"{len(created_loans)} loan record(s) created or updated from the uploaded {document_type}."
-    if parsed.get("extracted_text"):
-        return f"The {document_type} was saved, but Alfred could not extract enough structured loan rows yet."
-    return f"The uploaded file was saved for review because Alfred could not read enough loan data from it."
-
-
 def _create_loan_import_document(*, request, upload_file, parsed: dict, created_loans: list[Loan]):
     from .services.import_review import stage_loan_document
     return stage_loan_document(user=request.user, parsed=parsed, upload_file=upload_file)
-
-def _closure_parser_status(parsed: dict) -> str:
-    return str(parsed.get("parser_status") or ("parsed" if parsed.get("payload", {}).get("matched_keyword") else "needs_review"))
-
 
 class LoanListCreateView(ListCreateAPIView):
     serializer_class = LoanSerializer

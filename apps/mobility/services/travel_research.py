@@ -1,6 +1,6 @@
 """Bounded, resumable research through the existing verified public-source cache."""
 from alfred_ai.services import personal_keys
-from datetime import date, timedelta
+from datetime import timedelta
 from copy import deepcopy
 import logging
 from uuid import uuid4

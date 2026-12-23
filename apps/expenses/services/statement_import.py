@@ -8,13 +8,11 @@ from functools import lru_cache
 from importlib import import_module
 from io import BytesIO
 from io import StringIO
-from pathlib import Path
 import json
 import logging
 import os
 import re
 import subprocess
-import sys
 import textwrap
 import zipfile
 from typing import BinaryIO

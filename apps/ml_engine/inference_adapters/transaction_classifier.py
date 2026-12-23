@@ -5,7 +5,7 @@ Uses sentence transformers for semantic understanding of transaction description
 import os
 import re
 import sys
-from typing import Dict, List, Tuple, Optional
+from typing import Dict, List, Tuple
 from .base_adapter import BaseModelAdapter
 
 # Try to import sentence transformers, but make it optional

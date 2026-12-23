@@ -1,6 +1,5 @@
 """Google map tiles as the travel map's backup background. The server fetches them, so the Google key never reaches the browser."""
 from alfred_ai.services import personal_keys
-import os
 
 from django.core.cache import cache
 from django.utils import timezone

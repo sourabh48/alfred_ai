@@ -8,7 +8,6 @@ own email (the SEC asks every automated client for a contact address; owner deci
 from __future__ import annotations
 
 from alfred_ai.services import personal_keys
-import os
 import re
 from datetime import date, timedelta, timezone as dt_timezone
 from decimal import Decimal, InvalidOperation

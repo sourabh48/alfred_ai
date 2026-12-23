@@ -1,5 +1,4 @@
 from stable_baselines3 import PPO
-import os
 from .base_adapter import BaseModelAdapter
 
 MODEL_PATH = "ml_models/alfred/rl_agent/model.zip"

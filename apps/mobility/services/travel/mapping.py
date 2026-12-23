@@ -1,6 +1,5 @@
 """GeoJSON map contract shared by any browser renderer; no map API keys here."""
 from alfred_ai.services import personal_keys
-import os
 
 
 def map_features(destination):

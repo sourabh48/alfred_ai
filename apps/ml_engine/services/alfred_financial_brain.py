@@ -4,7 +4,7 @@ Orchestrates all financial intelligence services for comprehensive AI-powered in
 """
 from __future__ import annotations
 
-from typing import Dict, Any, Optional
+from typing import Dict, Any
 from django.utils import timezone
 from apps.expenses.money import money_float
 
@@ -12,10 +12,7 @@ from apps.loans.services import loan_intelligence_service
 from apps.investments.services import portfolio_intelligence_service
 from apps.budgets.services import budget_intelligence_service
 from apps.expenses.services.multi_bank_aggregator import multi_bank_aggregator
-from apps.expenses.services.transaction_intelligence import (
-    hydrate_expense_data,
-    enrich_imported_expense,
-)
+from apps.expenses.services.transaction_intelligence import enrich_imported_expense
 from apps.ml_engine.inference_adapters.transaction_classifier import transaction_classifier
 
 

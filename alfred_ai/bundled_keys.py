@@ -64,10 +64,6 @@ def load(path: Path | None = None) -> None:
         os.environ.setdefault(name, value)
 
 
-def is_built_in(name: str) -> bool:
-    return bool(_built_in.get(name)) and os.environ.get(name) == _built_in[name]
-
-
 def restore(name: str) -> None:
     """After a person removes their own key, fall back to the built-in one."""
     if _built_in.get(name):

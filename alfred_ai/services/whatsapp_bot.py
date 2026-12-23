@@ -73,10 +73,6 @@ def keys(user) -> dict:
     return {name: personal_keys.own(user, name) for name in KEYS}
 
 
-def is_on(user) -> bool:
-    return bool((_load()["people"].get(str(user.pk)) or {}).get("on")) and all(keys(user).values())
-
-
 def status(user) -> dict:
     with _lock:
         state = _load()

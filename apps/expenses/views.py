@@ -23,7 +23,6 @@ from alfred_ai.pagination import OptionalPageNumberPagination
 from alfred_ai.services import record_parser_learning
 from alfred_ai.services.currency import counts_in_rupees
 from alfred_ai.services.exchange_rates import approximate
-from alfred_ai.services.upload_privacy import purge_uploaded_file_after_extraction, raw_upload_cleanup_enabled
 from .models import BankAccount, Expense, StatementUpload, mask_account_number
 from .money import money_float
 from .serializers import BankAccountSerializer, ExpenseSerializer, StatementUploadSerializer
@@ -35,15 +34,9 @@ from .services.cashflow_treatment import (
     summarize_cashflow,
 )
 from .services.financial_intelligence import DISCRETIONARY_CATEGORIES, build_financial_intelligence
-from .services.statement_import import parse_bank_statement, summarize_transactions
+from .services.statement_import import parse_bank_statement
 from .services.statement_lifecycle import apply_parsed_statement_upload, delete_statement_upload, queue_statement_retry, retry_statement_upload
-from .services.transaction_intelligence import (
-    build_reference_signature,
-    build_transaction_fingerprint,
-    enrich_imported_expense,
-    resolve_bank_account,
-    sync_account_balance,
-)
+from .services.transaction_intelligence import sync_account_balance
 from apps.loans.services import loan_intelligence_service
 
 logger = logging.getLogger(__name__)
