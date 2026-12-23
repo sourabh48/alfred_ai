@@ -16,6 +16,10 @@ STAGES = ("evaluated", "applied", "responded", "assessment", "interview", "offer
 CLOSED_STAGES = {"offer", "rejected", "discarded", "hired"}
 # stage: (days after entering the stage, days between follow-ups, most follow-ups before the lead goes cold)
 FOLLOW_UP_CADENCE = {"applied": (7, 7, 2), "responded": (1, 3, None), "assessment": (1, 3, None), "interview": (1, 3, None)}
+# Why the owner closed one (career-ops templates/discard-reasons.yml, the ids an owner would choose).
+CLOSE_REASONS = {"salary_too_low": "Pay too low", "hybrid_required": "Office days required", "tech_stack_mismatch": "Skills do not match",
+                 "seniority_mismatch": "Level too high or too low", "geo_restriction": "Place or work permit", "company_culture": "Company not for me",
+                 "posting_closed": "Posting closed", "no_answer": "No answer", "better_offer": "Took another offer"}
 MAX_HISTORY = 60
 MAX_SUPERSEDED = 5
 HISTORY_REVIEW = 'Unavailable: review missing, malformed or conflicting application history. Saved records have not been changed.'
@@ -102,8 +106,13 @@ def apply_change(application, payload: dict, *, today: date) -> dict:
             raise ValueError("Choose a stage: " + ", ".join(STAGES) + ".")
         if stage == application["stage"]:
             raise ValueError("The opportunity is already at that stage.")
+        reason = payload.get("reason") or ""
+        if reason and (reason not in CLOSE_REASONS if isinstance(reason, str) else True):
+            raise ValueError("Choose a reason from the list.")
+        if reason and stage not in ("rejected", "discarded"):
+            raise ValueError("A reason is kept only when an application is closed.")
         application["stage"] = stage
-        application["history"] = (application["history"] + [{"stage": stage, "on": on.isoformat()}])[-MAX_HISTORY:]
+        application["history"] = (application["history"] + [{"stage": stage, "on": on.isoformat(), **({"reason": reason} if reason else {})}])[-MAX_HISTORY:]
     else:
         if application["stage"] not in FOLLOW_UP_CADENCE:
             raise ValueError("Follow-ups are tracked only while applied, responded, in an assessment or interviewing.")
@@ -198,8 +207,10 @@ def match_freshness(analysis_payload, current: dict | None) -> dict:
                 "affected": ([f"Triage score {triage['score']:g}/5" if isinstance(triage.get("score"), (int, float)) else "Triage result"]
                              if isinstance(triage, dict) else []),
                 "can_recheck": isinstance(snapshot, dict)}
-    if used is None or current is None:
-        return {"status": "unknown", "reasons": ["The resume evidence behind this match was not saved."],
+    own = isinstance(analysis_payload, dict) and analysis_payload.get("source_kind") == "own_record"  # added by hand: nothing was matched
+    if used is None or current is None or own:
+        return {"status": "unknown", "reasons": ["This application was added without a job description, so nothing was matched." if own
+                                                 else "The resume evidence behind this match was not saved."],
                 "added_skills": [], "removed_skills": [], **citation, "can_recheck": False}
     used = resume_evidence(used, kind=used.get("kind"), record_id=used.get("record_id"))
     reasons = []
@@ -274,7 +285,7 @@ def pace(analyses, *, today: date) -> dict:
     longer than STALE_DAYS. Advisory: nothing is changed here."""
     waits = {label: [] for _, _, label in HOPS}
     waiting = {label: 0 for _, _, label in HOPS}
-    silent, stale, skipped, lacked = [], [], 0, {}
+    silent, stale, skipped, lacked, reasons = [], [], 0, {}, {}
     for analysis in analyses:
         payload = analysis.extracted_payload if isinstance(analysis.extracted_payload, dict) else {}
         fit, app = payload.get("fit"), payload.get("application")
@@ -287,6 +298,9 @@ def pace(analyses, *, today: date) -> dict:
         except ValueError:
             continue
         history = [(item["stage"], date.fromisoformat(item["on"])) for item in app["history"] if item.get("on")]
+        reason = CLOSE_REASONS.get(app["history"][-1].get("reason")) if app["history"] else None
+        if reason:
+            reasons[reason] = reasons.get(reason, 0) + 1
         for start, ends, label in HOPS:
             began = next((on for stage, on in history if stage == start), None)
             if began is None:
@@ -308,4 +322,5 @@ def pace(analyses, *, today: date) -> dict:
                      for _, _, label in HOPS],
             "silent_after_interview": sorted(silent, key=lambda r: -r["days"]), "stale": sorted(stale, key=lambda r: -r["days"]),
             "skipped": skipped, "skipped_for": [{"skill": s, "jobs": n} for s, n in sorted(lacked.items(), key=lambda kv: (-kv[1], kv[0].casefold())) if n > 1][:5],
+            "closed_because": [{"reason": r, "jobs": n} for r, n in sorted(reasons.items(), key=lambda kv: (-kv[1], kv[0]))],
             "stale_days": STALE_DAYS, "courtesy_days": COURTESY_DAYS}

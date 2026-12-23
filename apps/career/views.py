@@ -1,6 +1,8 @@
 import os
 from datetime import timedelta
 
+from django.contrib.auth import get_user_model
+from django.db import transaction
 from django.db.models import Count, Max
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -29,7 +31,7 @@ from .models import CareerJobAnalysis, CareerProfile, CareerResume
 from .serializers import CareerJobAnalysisSerializer, CareerOpportunitySerializer, CareerProfileSerializer, CareerProjectionScenarioSerializer, CareerResumeSerializer
 from .services import build_employment_income_signals, build_projection_simulation, build_salary_projection, job_intelligence, resume_intelligence
 from .services.job_intelligence import ROBOTS_REFUSED_MESSAGE, ROBOTS_UNREADABLE_MESSAGE, JobPostingSnapshot
-from .services import application_kit, application_tracker, evaluation
+from .services import application_book, application_kit, application_tracker, evaluation, posting_checks
 from .services.resume_intelligence import RESUME_FILE_EXTENSIONS, ParsedResume, experience_from_cv
 
 
@@ -341,6 +343,7 @@ def _career_outcome_learning_payload(user) -> dict:
 
 def _job_snapshot_payload(snapshot) -> dict:
     return {
+        "closes_on": snapshot.closes_on,
         "title": snapshot.title,
         "company": snapshot.company,
         "location": snapshot.location,
@@ -650,6 +653,16 @@ class CareerRecruiterMatchView(APIView):
         )
 
 
+def _already_saved(user, job_url):
+    """precheck-duplicate.mjs: say so before the same job is read and saved a second time."""
+    job = application_book.saved_job(user, job_url)
+    if job is None:
+        return None
+    return Response({"detail": f"You already saved this job on {timezone.localtime(job.created_at):%d %b %Y}: {job.job_title or 'Role'} at "
+                               f"{job.company or 'an unnamed company'}. Open it to go on, or delete it first to read the page again.",
+                     "code": "already_saved", "existing_id": job.pk}, status=status.HTTP_409_CONFLICT)
+
+
 class CareerJobMatchView(APIView):
     permission_classes = [IsAuthenticated]
     parser_classes = [JSONParser]
@@ -658,6 +671,9 @@ class CareerJobMatchView(APIView):
         job_url = (request.data.get("job_url") or "").strip()
         if not job_url:
             return Response({"detail": "Paste a job URL first."}, status=status.HTTP_400_BAD_REQUEST)
+        already = _already_saved(request.user, job_url)
+        if already:
+            return already
 
         latest_resume = _selected_resume(request)
         profile = _get_profile(request.user)
@@ -670,6 +686,9 @@ class CareerJobMatchView(APIView):
         except Exception as exc:
             return _career_error_response(exc, {"robots_disallowed": ROBOTS_REFUSED_MESSAGE, "robots_unreadable": ROBOTS_UNREADABLE_MESSAGE}.get(
                 getattr(exc, "code", ""), "Job page could not be parsed. Check the URL and try again."))
+        already = _already_saved(request.user, job_snapshot.job_url)  # the page may have sent ALFRED on to its real address
+        if already:
+            return already
 
         fit = job_intelligence.compare_resume_to_job(resume_payload, job_snapshot, resume_source={
             "kind": "resume_upload" if latest_resume else "manual_profile",
@@ -920,10 +939,14 @@ def career_tracker(request):
     today = timezone.localdate()
     saved = CareerJobAnalysis.objects.filter(user=request.user).order_by("-updated_at", "-id").values(
         "id", "company", "job_title", "location", "extracted_payload__application", "extracted_payload__sent_messages")
-    response = Response({"applications": [
-        {**{key: row[key] for key in ("id", "company", "job_title", "location")},
-         **application_tracker.tracker_row(row["extracted_payload__application"], row["extracted_payload__sent_messages"], today=today)}
-        for row in saved]})
+    rows = [{**{key: row[key] for key in ("id", "company", "job_title", "location")},
+             **application_tracker.tracker_row(row["extracted_payload__application"], row["extracted_payload__sent_messages"], today=today)}
+            for row in saved]
+    # Only a job not applied for yet has a closing date worth showing, so only those postings are read.
+    waiting = [row["id"] for row in rows if row["group"] == "ready"]
+    closes = {job.pk: posting_checks.closes(job, today=today) for job in
+              CareerJobAnalysis.objects.filter(user=request.user, pk__in=waiting[:300]).only("extracted_text", "extracted_payload")}
+    response = Response({"applications": [{**row, "closes": closes.get(row["id"])} for row in rows]})
     response["Cache-Control"] = "no-store, private"
     return response
 
@@ -979,7 +1002,7 @@ def career_projection(request):
         macro = verified_intelligence.macro_context()
         income_signals = build_employment_income_signals(user=request.user, latest_resume=latest_resume, profile=profile)
         projection = _career_projection_payload(request.user, profile, macro=macro, latest_resume=latest_resume, income_signals=income_signals)
-        latest_analysis = CareerJobAnalysis.objects.filter(user=request.user).order_by("-created_at", "-id").first()
+        latest_analysis = CareerJobAnalysis.objects.filter(user=request.user).exclude(source_document_name=application_book.OWN_ENTRY).order_by("-created_at", "-id").first()
         role = profile.role if profile.role and profile.role != "Profile pending" else ""
         market = job_intelligence.market_outlook(role, macro=macro) if role else job_intelligence.market_without_role(macro)
         return Response(
@@ -1041,7 +1064,7 @@ def _experience_check(user) -> dict | None:
 def _career_dashboard_payload(request) -> dict:
     profile = _get_profile(request.user)
     latest_resume = CareerResume.objects.filter(user=request.user).order_by("-created_at", "-id").first()
-    latest_analysis = CareerJobAnalysis.objects.filter(user=request.user).order_by("-created_at", "-id").first()
+    latest_analysis = CareerJobAnalysis.objects.filter(user=request.user).exclude(source_document_name=application_book.OWN_ENTRY).order_by("-created_at", "-id").first()
     macro = verified_intelligence.macro_context()
     income_signals = build_employment_income_signals(user=request.user, latest_resume=latest_resume, profile=profile)
     country, state = _opening_filter_params(request)
@@ -1093,9 +1116,65 @@ def _owned_analysis(request, pk):
     return CareerJobAnalysis.objects.filter(user=request.user, id=pk).first()
 
 
-class CareerJobAnalysisDetailView(APIView):
-    """Open or delete one saved job; its match, notes, outcome and application history live on the record and go with it."""
+class CareerApplicationBookView(APIView):
+    """The owner's own records: add one by hand, import another tracker's CSV after a preview, or download them all."""
     permission_classes = [IsAuthenticated]
+    parser_classes = [JSONParser, MultiPartParser]
+
+    def get(self, request):
+        from django.http import HttpResponse
+        rows = CareerJobAnalysis.objects.filter(user=request.user).order_by("-created_at", "-id")
+        response = HttpResponse(application_book.to_csv(rows.iterator(chunk_size=200)), content_type="text/csv; charset=utf-8")
+        response["Content-Disposition"] = 'attachment; filename="applications.csv"'
+        response["Cache-Control"] = "no-store, private"
+        return response
+
+    def post(self, request):
+        from alfred_ai.services.upload_limits import read_upload_bytes
+        if not isinstance(request.data, dict):
+            return Response({"detail": "Send one application or a file."}, status=status.HTTP_400_BAD_REQUEST)
+        today, latest, profile = timezone.localdate(), _draft_sources(request.user)[0], _get_profile(request.user)
+        resume = {"resume_payload": latest.extracted_payload if latest else _resume_payload_from_profile(profile), "resume_source": {
+            "kind": "resume_upload" if latest else "manual_profile", "record_id": latest.pk if latest else profile.pk,
+            "label": latest.file_name if latest else "Manual career profile", "parser_status": latest.parser_status if latest else "user_declared"}}
+        upload = request.FILES.get("file")
+        try:
+            with transaction.atomic():
+                get_user_model().objects.select_for_update().get(pk=request.user.pk)  # a double click must not add everything twice
+                if upload is None:
+                    analysis = application_book.add(request.user, request.data, today=today, **resume)
+                    return Response({"opportunity": CareerOpportunitySerializer(analysis, context={"request": request}).data}, status=status.HTTP_201_CREATED)
+                order = {"day": True, "month": False}.get(request.data.get("dates"))
+                planned = application_book.plan(read_upload_bytes(upload).decode("utf-8-sig", "replace"), request.user, today=today, day_first=order)
+                added = application_book.import_rows(request.user, planned, today=today, **resume) if request.data.get("confirm") == "true" else None
+        except ValueError as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+        return Response({**planned, "added": added})
+
+
+class CareerJobAnalysisDetailView(APIView):
+    """Open, correct or delete one saved job; its match, notes, outcome and application history live on the record and go with it."""
+    permission_classes = [IsAuthenticated]
+    parser_classes = [JSONParser]
+
+    def patch(self, request, pk):
+        analysis = _owned_analysis(request, pk)
+        if analysis is None:
+            return Response({"detail": "Job analysis not found."}, status=status.HTTP_404_NOT_FOUND)
+        if not isinstance(request.data, dict) or not isinstance(analysis.extracted_payload, dict):
+            return Response({"detail": "Send something to change."}, status=status.HTTP_400_BAD_REQUEST)
+        conflict = {"detail": "This opportunity changed. Reload it before editing again."}
+        if request.data.get("revision") != CareerJobAnalysisSerializer(analysis).data["updated_at"]:
+            return Response(conflict, status=status.HTTP_409_CONFLICT)
+        try:
+            changes = application_book.edit(analysis, request.data)
+        except ValueError as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+        if not CareerJobAnalysis.objects.filter(pk=analysis.pk, user=request.user, updated_at=analysis.updated_at,
+                                                extracted_payload=analysis.extracted_payload).update(**changes, updated_at=timezone.now()):
+            return Response(conflict, status=status.HTTP_409_CONFLICT)
+        analysis.refresh_from_db()
+        return Response({"opportunity": CareerOpportunitySerializer(analysis, context={"request": request}).data})
 
     def get(self, request, pk):
         analysis = _owned_analysis(request, pk)
@@ -1554,12 +1633,12 @@ class CareerToolsView(APIView):
 
     def _state(self, user, resume):
         from .services import career_tools, employer_registry
-        from .services import h1b_sponsor, reply_watch
+        from .services import h1b_sponsor, job_watch, reply_watch
         return {"profile": career_tools.master_profile(user, resume), "companies": career_tools.watched(user),
                 "registry": {"boards": len(employer_registry.boards()), "credit": employer_registry.CREDIT,
                              "credit_url": employer_registry.CREDIT_URL},
                 "github": career_tools.github_username(resume), "replies_ready": reply_watch.configured(user),
-                "sponsor": h1b_sponsor.status()}
+                "sponsor": h1b_sponsor.status(), "daily": job_watch.status(user, timezone.localdate())}
 
     def get(self, request):
         resume, _ = _draft_sources(request.user)
@@ -1597,18 +1676,16 @@ class CareerToolsView(APIView):
             elif operation == "company_remove":
                 result = career_tools.remove_company(user, data.get("name"))
             elif operation == "open_roles":
-                brief = career_tools.saved_brief(user, analyses) or {}
-                role = getattr(profile, "role", "") or ""
-                targets = brief.get("target_roles") or ([role] if role and role.casefold() != "profile pending" else [])
-                result = career_tools.open_roles(user, targets, remote=data.get("remote") is True, days=7 if data.get("recent") is True else 0)
+                result = career_tools.open_roles(user, career_tools.targets(user), remote=data.get("remote") is True,
+                                                 days=7 if data.get("recent") is True else 0)
             elif operation == "job_sites":
                 from .services import job_scanners
-                brief = career_tools.saved_brief(user, analyses) or {}
-                role = getattr(profile, "role", "") or ""
-                targets = brief.get("target_roles") or ([role] if role and role.casefold() != "profile pending" else [])
-                result = job_scanners.search(targets, data.get("query") if isinstance(data.get("query"), str) else "",
+                result = job_scanners.search(career_tools.targets(user), data.get("query") if isinstance(data.get("query"), str) else "",
                                              remote_only=data.get("remote") is True, days=7 if data.get("recent") is True else 0,
                                              area=data.get("area") or "world")
+            elif operation == "daily_search":
+                from .services import job_watch
+                result = job_watch.set_search(user, data)
             elif operation == "gambit":
                 result = career_tools.gambit(resume, company=data.get("company"), notes=data.get("notes"), role=data.get("role"))
             elif operation == "retro":
@@ -1642,6 +1719,9 @@ class CareerToolsView(APIView):
             return Response({"detail": str(exc) if isinstance(exc, ValueError) else "Missing field."}, status=status.HTTP_400_BAD_REQUEST)
         except Exception as exc:  # a public board or GitHub being down, or the local model failing
             return _career_error_response(exc, "That source could not be read right now. Try again later.")
+        if operation in {"open_roles", "job_sites"}:
+            saved = application_book.saved_urls(user)
+            result["roles"] = [{**job, "saved": application_book.url_key(job["url"]) in saved} for job in result["roles"]]
         response = Response({"result": result, **self._state(user, resume)})
         response["Cache-Control"] = "no-store, private"
         return response

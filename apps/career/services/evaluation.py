@@ -238,7 +238,7 @@ def evaluation_report(analysis, resume, profile, *, today: date, others=()) -> d
                  "a possible sign of a slow or ghost hire." for r in earlier["reposts"]]
     concerns += [f"You already applied here: {a['title']} (stage: {a['stage']}). Check it is not the same role before applying again."
                  for a in earlier["applied"]]
-    closing = posting_checks.closing_date(jd, today=today)
+    closing = posting_checks.closes(analysis, today=today)
     if closing:
         notes.append(f"Applications close on {closing['on']} ({closing['days_left']} days from today)." if closing["days_left"] >= 0
                      else f"The posting said applications closed on {closing['on']}; check it is still open.")

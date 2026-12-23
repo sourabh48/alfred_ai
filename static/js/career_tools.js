@@ -1,6 +1,6 @@
 // Find jobs, My profile and the inbox check on the Career page (Career Ops modes, owner approval 2026-11-18).
 (function () {
-    const $ = id => document.getElementById(id), e = Alfred.escapeHtml, URL = "/api/career/tools/";
+    const $ = id => document.getElementById(id), e = Alfred.escapeHtml, URL = "/api/career/tools/", BOOK = "/api/career/applications/";
     if (!$("careerToolsFeedback")) return;
     let retroRules = [], retroText = "", quiet = 0, people = [];
     const found = new Map();  // source -> its jobs; one results list shows them all, the newest search first
@@ -47,7 +47,14 @@
         $("careerRegistryCredit").innerHTML = registry.boards
             ? `${Alfred.formatNumber(registry.boards)} known company job boards. <a href="${Alfred.safeHref(registry.credit_url)}" target="_blank" rel="noopener noreferrer">${e(registry.credit)}</a>`
             : "";
-        const companies = data.companies || [];
+        const companies = data.companies || [], daily = data.daily || {new: []}, search = daily.search;
+        const looks = [companies.length ? `the ${companies.length === 1 ? "company" : `${companies.length} companies`} you watch` : "",
+            search ? `your job-site search${search.query ? ` for “${search.query}”` : ""}` : ""].filter(Boolean).join(" and ");
+        $("careerDailyNote").innerHTML = !looks ? "Watch a company, or repeat a job-site search, and ALFRED looks for new jobs once a day."
+            : !daily.ready && !search?.query ? "Save your job role in My profile and ALFRED looks for new jobs once a day."
+            : `Once a day ALFRED checks ${e(looks)} for new jobs. ${daily.checked_on ? `Last checked ${e(careerDay(daily.checked_on))}: ${daily.new.length ? `${daily.new.length} new this week, listed below` : "nothing new this week"}.` : "The first check sets the starting point."}
+            ${daily.failed?.length ? ` Could not read ${e(daily.failed.slice(0, 5).join(", "))}${daily.failed.length > 5 ? ` and ${daily.failed.length - 5} more` : ""}.` : ""}
+            ${search ? ' <button type="button" class="btn btn-link btn-sm p-0 align-baseline" id="careerDailyStop">Stop the daily search</button>' : ""}`;
         $("careerCompaniesBody").innerHTML = companies.length
             ? `<ul class="small mb-0">${companies.map(c => `<li>${e(c.name)} <span class="muted">(${e(c.board)})</span>
                 <button type="button" class="btn btn-link btn-sm p-0 ms-1" data-company-remove="${e(c.name)}" aria-label="Stop watching ${e(c.name)}">Remove</button>${companyTools(c.name)}</li>`).join("")}</ul>`
@@ -92,7 +99,7 @@
                 <a class="fw-semibold" href="${Alfred.safeHref(job.url)}" target="_blank" rel="noopener noreferrer">${e(job.title)}</a>
                 <div class="small muted">${[job.company, job.location, job.remote ? "Remote" : "", job.posted ? `posted ${job.posted}` : "", job.saved ? "already saved" : ""].filter(Boolean).map(e).join(" · ")}</div>
                 ${knows(job).length ? `<div class="small">You know ${e(knows(job).join(", "))} here.</div>` : ""}
-                <div>${job.sources.map(name => `<span class="cc-chip">${e(name)}</span>`).join(" ")}</div></div>
+                <div>${job.found ? '<span class="cc-chip">New</span> ' : ""}${job.sources.map(name => `<span class="cc-chip">${e(name)}</span>`).join(" ")}</div></div>
                 <button type="button" class="btn btn-outline-primary btn-sm" data-role-check="${e(job.url)}" aria-label="Check ${e(job.title)} against my CV">Check against my CV</button></li>`).join("")}</ul>` : "";
     }
 
@@ -104,7 +111,42 @@
             ${result.failed.length ? `<p class="small muted mb-1">Could not read: ${e(result.failed.join(", "))}.</p>` : ""}
             <p class="small mb-1">These sites refuse automated readers; search them yourself:
                 ${result.links.map(l => `<a href="${Alfred.safeHref(l.url)}" target="_blank" rel="noopener noreferrer">${e(l.site)}</a>`).join(" · ")}</p>
+            <button type="button" class="btn btn-outline-secondary btn-sm mb-2" id="careerDailyStart">Repeat this search every day</button>
             <p class="small muted mb-0">${e(result.basis)}</p>`;
+        Object.assign($("careerDailyStart").dataset, {query: result.query, area: $("careerSitesArea").value, remote: result.filters.remote ? "1" : ""});
+    }
+
+    function showImport(plan, file) {
+        const say_ = {import: "to add", tracked: "already in your applications", repeat: "repeated in the file", not_applied: "saved but not applied yet (left out)",
+            unknown_stage: "with a stage ALFRED does not know (left out)", incomplete: "without a company or role (left out)"};
+        const rows = plan.rows.filter(row => row.outcome === "import"), unknown = [...new Set(plan.rows.filter(row => row.outcome === "unknown_stage").map(row => row.said))];
+        $("careerImportDatesBox").hidden = !plan.slash_dates;
+        if (plan.slash_dates) $("careerImportDates").value = plan.day_first ? "day" : "month";
+        $("careerImportBody").innerHTML = `<ul class="small mb-2">${Object.entries(say_).filter(([key]) => plan.counts[key]).map(([key, words]) => `<li>${plan.counts[key]} ${words}</li>`).join("")}</ul>
+            ${unknown.length ? `<p class="small mb-2">Unknown stages: ${e(unknown.slice(0, 8).join(", "))}. Rename them in the file, for example to Applied or Rejected.</p>` : ""}
+            ${rows.length ? `<ul class="small mb-2">${rows.slice(0, 8).map(row => `<li>${e(row.title)} at ${e(row.company)}: ${e(careerStageLabel(row.stage).toLowerCase())}, ${row.undated ? "no date in the file, so today" : e(careerDay(row.on))}</li>`).join("")}</ul>
+            ${rows.length > 8 ? `<p class="small muted mb-2">and ${rows.length - 8} more.</p>` : ""}
+            <button type="button" class="btn btn-primary btn-sm" id="careerImportConfirm">Add ${rows.length} application${rows.length === 1 ? "" : "s"}</button>` : ""}`;
+        $("careerImportConfirm")?.addEventListener("click", event => sendImport(file, event.currentTarget, true));
+    }
+
+    function sendImport(file, button, confirm = false) {
+        const body = new FormData();
+        body.append("file", file);
+        if (!$("careerImportDatesBox").hidden) body.append("dates", $("careerImportDates").value);
+        if (confirm) body.append("confirm", "true");
+        button.disabled = true;
+        return Alfred.fetchJSON(BOOK, { method: "POST", body }).then(plan => {
+            if (!confirm) return showImport(plan, file);
+            $("careerImportForm").reset(); $("careerImportBody").innerHTML = ""; $("careerImportDatesBox").hidden = true;
+            return added(`${plan.added} application${plan.added === 1 ? "" : "s"} added.`);
+        }).catch(error => say(error.message, "danger")).finally(() => { button.disabled = false; });
+    }
+
+    function added(text) {
+        $("careerAddTool").close();
+        $("careerTrackerSearch").value = ""; $("careerTrackerSearch").dispatchEvent(new Event("input"));  // a search may hide what was just added
+        return loadCareerTracker().then(() => showCareerFeedback("careerOutcomeListFeedback", text, "success"));
     }
 
     function roles(result) {
@@ -141,6 +183,9 @@
             button.setAttribute("aria-pressed", String(button === source));
             $(button.dataset.source).hidden = button !== source;
         });
+        const daily = event.target.closest("#careerDailyStart, #careerDailyStop");
+        if (daily) post({ operation: "daily_search", on: daily.id === "careerDailyStart", query: daily.dataset.query, area: daily.dataset.area, remote: daily.dataset.remote === "1" },
+            daily, r => say(r.search ? "ALFRED repeats this search once a day and lists only new jobs." : "The daily search is off."));
         if (event.target.closest("#careerJobsClear")) { found.clear(); renderJobs(); $("careerSources").querySelector("[aria-pressed=true]").focus(); }
         const tool = event.target.closest("[data-company-tool]");
         if (tool) {
@@ -173,6 +218,18 @@
             });
         }
     });
+
+    $("careerAddForm").addEventListener("submit", event => {
+        event.preventDefault();
+        const form = event.currentTarget, button = event.submitter;
+        button.disabled = true;
+        Alfred.fetchJSON(BOOK, { method: "POST", body: JSON.stringify(Object.fromEntries(new FormData(form))) })
+            .then(() => { form.reset(); return added("Added to your applications."); })
+            .catch(error => say(error.message, "danger")).finally(() => { button.disabled = false; });
+    });
+    $("careerImportForm").addEventListener("submit", event => { event.preventDefault(); sendImport($("careerImportFile").files[0], event.submitter); });
+    $("careerImportFile").addEventListener("change", () => { $("careerImportBody").innerHTML = ""; $("careerImportDatesBox").hidden = true; });
+    $("careerImportDates").addEventListener("change", event => { if (event.target.value) sendImport($("careerImportFile").files[0], event.target); });
 
     $("careerGithubForm").addEventListener("submit", event => {
         event.preventDefault();
@@ -305,5 +362,8 @@
             say(r.rules.length ? "Rules ready. Untick any you do not want." : "No rules found.", r.rules.length ? "success" : "warning");
         });
     });
-    Alfred.fetchJSON(URL).then(render).catch(error => say(error.message, "danger"));
+    Alfred.fetchJSON(URL).then(data => {
+        render(data);
+        if (data.daily?.new.length) showJobs("daily", data.daily.new);
+    }).catch(error => say(error.message, "danger"));
 })();

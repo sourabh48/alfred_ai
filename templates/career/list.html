@@ -39,11 +39,18 @@
                 <h2 class="page-section-title" id="careerTrackerTitle">Your applications</h2>
                 <p class="page-section-copy mb-0">ALFRED prepares each step. Nothing goes to an employer until you read it and press Send.</p>
             </div>
-            <button class="btn btn-outline-secondary btn-sm" type="button" id="careerRepliesCheck" aria-describedby="careerRepliesNote" disabled>Check my inbox for replies</button>
+            <div class="d-flex flex-wrap gap-2">
+                <button class="btn btn-outline-primary btn-sm" type="button" id="careerAddOpen">Add an application</button>
+                <button class="btn btn-outline-secondary btn-sm" type="button" id="careerRepliesCheck" aria-describedby="careerRepliesNote" disabled>Check my inbox for replies</button>
+            </div>
         </div>
         <p class="small muted mt-1 mb-2" id="careerRepliesNote">Reads your last 30 days of mail without changing it. No AI reads it and nothing is kept.</p>
         <div id="careerOutcomeListFeedback" class="d-none alert" role="status" aria-live="polite"></div>
         <div class="career-chips" id="careerStageFilters" role="group" aria-label="Show applications by stage"></div>
+        <div id="careerTrackerTools" hidden><div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+            <input class="form-control form-control-sm career-search" id="careerTrackerSearch" type="search" maxlength="80" placeholder="Search company, role or place" aria-label="Search your applications">
+            <a class="btn btn-link btn-sm px-0" href="{% url 'career_application_book' %}" download="applications.csv">Download as a spreadsheet</a>
+        </div></div>
         <div id="careerTrackerRows" aria-live="polite"><p class="small muted mb-0">Loading your applications…</p></div>
         <div id="careerLeads" aria-live="polite"></div>
     </div>
@@ -150,6 +157,7 @@
         <div class="surface-card">
             <h2 class="page-section-title" id="careerFindTitle">Find jobs</h2>
             <p class="page-section-copy mb-3">Choose where to look. Every job found goes into the one list below, with its source.</p>
+            <p class="small muted mb-2" id="careerDailyNote" role="status"></p>
             <div class="career-chips" id="careerSources" role="group" aria-label="Where to look">
                 <button type="button" class="career-chip" data-source="careerSitesTool" aria-controls="careerSitesTool" aria-pressed="true">Job sites</button>
                 <button type="button" class="career-chip" data-source="careerCompaniesTool" aria-controls="careerCompaniesTool" aria-pressed="false">Companies I watch</button>
@@ -451,6 +459,44 @@
 </section>
 
 <div class="career-feedback d-none" id="careerFeedbackHolder"><div id="careerToolsFeedback" class="alert mb-0" role="status" aria-live="polite"></div></div>
+<dialog class="cc-layout career-dialog" id="careerAddTool" aria-labelledby="careerAddToolTitle">
+    <header class="cc-layout-head">
+        <h2 id="careerAddToolTitle">Add an application</h2>
+        <button type="button" class="notify-close" data-dialog-close aria-label="Close" data-no-icon><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+    </header>
+    <div data-dialog-body>
+        <p class="small muted mt-2 mb-2">For a job you applied to somewhere else. To check a job against your CV, use "Check a job" in Find jobs instead.</p>
+        <form id="careerAddForm" class="row g-2">
+            <div class="col-sm-6"><label class="form-label small mb-1" for="careerAddCompany">Company</label>
+                <input class="form-control form-control-sm" id="careerAddCompany" name="company" maxlength="180" required></div>
+            <div class="col-sm-6"><label class="form-label small mb-1" for="careerAddTitle">Role</label>
+                <input class="form-control form-control-sm" id="careerAddTitle" name="job_title" maxlength="180" required></div>
+            <div class="col-sm-6"><label class="form-label small mb-1" for="careerAddStage">Where it stands</label>
+                <select class="form-select form-select-sm" id="careerAddStage" name="stage"><option value="applied">Applied</option><option value="responded">They replied</option>
+                    <option value="assessment">Assessment</option><option value="interview">Interview</option><option value="offer">Offer</option>
+                    <option value="rejected">Rejected</option><option value="hired">Hired</option></select></div>
+            <div class="col-sm-6"><label class="form-label small mb-1" for="careerAddOn">Date you applied</label>
+                <input class="form-control form-control-sm" id="careerAddOn" name="on" type="date" required></div>
+            <div class="col-sm-6"><label class="form-label small mb-1" for="careerAddPlace">Place (optional)</label>
+                <input class="form-control form-control-sm" id="careerAddPlace" name="location" maxlength="180"></div>
+            <div class="col-sm-6"><label class="form-label small mb-1" for="careerAddUrl">Job link (optional)</label>
+                <input class="form-control form-control-sm" id="careerAddUrl" name="job_url" type="url" maxlength="2000" placeholder="https://"></div>
+            <div class="col-12"><label class="form-label small mb-1" for="careerAddNotes">Notes (optional)</label>
+                <textarea class="form-control form-control-sm" id="careerAddNotes" name="notes" rows="2" maxlength="4000"></textarea></div>
+            <div class="col-12"><button class="btn btn-primary btn-sm" type="submit">Add it</button></div>
+        </form>
+        <h3 class="h6 mt-3">Bring many at once</h3>
+        <form id="careerImportForm" class="d-flex flex-wrap gap-2 align-items-end">
+            <div class="flex-grow-1"><label class="form-label small mb-1" for="careerImportFile">CSV file from Teal, Huntr, Simplify or your own spreadsheet</label>
+                <input class="form-control form-control-sm" id="careerImportFile" type="file" accept=".csv,text/csv" required aria-describedby="careerImportHelp"></div>
+            <div id="careerImportDatesBox" hidden><label class="form-label small mb-1" for="careerImportDates">Dates like 03/04/2026 mean</label>
+                <select class="form-select form-select-sm" id="careerImportDates"><option value="">Choose</option><option value="day">3 April (day first)</option><option value="month">4 March (month first)</option></select></div>
+            <button class="btn btn-outline-secondary btn-sm" type="submit">Show what would be added</button>
+        </form>
+        <p class="small muted mt-1 mb-2" id="careerImportHelp">It needs a Company column and a Role column. The file is read on this PC and not kept.</p>
+        <div id="careerImportBody" aria-live="polite"></div>
+    </div>
+</dialog>
 <dialog class="cc-layout career-dialog" id="careerGambitTool" aria-labelledby="careerGambitToolTitle">
     <header class="cc-layout-head">
         <h2 id="careerGambitToolTitle">Pitch a role nobody has posted</h2>
@@ -492,6 +538,6 @@
 
 {% block charts %}<script src="/static/vendor/chart.umd.min.js"></script>{% endblock %}
 {% block extra_js %}
-<script src="/static/js/career.js?v=3.24.0"></script>
-<script src="/static/js/career_tools.js?v=9"></script>
+<script src="/static/js/career.js?v=3.25.0"></script>
+<script src="/static/js/career_tools.js?v=10"></script>
 {% endblock %}

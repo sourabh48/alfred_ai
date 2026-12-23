@@ -402,3 +402,198 @@ class EndpointTests(TestCase):
         self.assertIn("Analyst", block)
         self.assertIn("1 earlier application, 0 answered", block)
         self.assertNotIn("Someone else's", block)
+
+
+TRACKER_CSV = """Company,Role,Status,Date Applied,URL,Location,Notes,Salary
+Synth One,Data Engineer,Interviewing,2026-11-03,https://jobs.example.test/1?utm_source=teal,Pune,Spoke to HR,10
+Synth Two,Analyst,Applied,"Tuesday, December 1st, 2026",,,,
+Synth Two,Analyst,Applied,2026-12-02,,,,
+Synth Three,Engineer,Bookmarked,,,,,
+Synth Four,Engineer,On hold,,,,,
+Synth Five,Engineer,Ghosted,,,,,
+,Engineer,Applied,,,,,
+Saved Co,Data Engineer,Applied,2026-12-01,https://jobs.example.test/saved,,,
+"""
+
+
+class ApplicationBookTests(TestCase):
+    """Career Ops import-tracker, precheck-duplicate and set-status, plus the owner's own notes, corrections and download."""
+
+    def setUp(self):
+        self.user = get_user_model().objects.create_user("book-owner")
+        self.other = get_user_model().objects.create_user("book-other")
+        self.client.force_login(self.user)
+        CareerJobAnalysis.objects.create(user=self.user, company="Saved Co", job_title="Data Engineer", job_url="https://www.jobs.example.test/saved/?gh_src=abc")
+        self.today = timezone.localdate()
+
+    def send(self, data):
+        return self.client.post("/api/career/applications/", json.dumps(data), content_type="application/json")
+
+    def upload(self, text=TRACKER_CSV, **extra):
+        return self.client.post("/api/career/applications/", {"file": SimpleUploadedFile("tracker.csv", text.encode()), **extra})
+
+    def test_an_application_made_elsewhere_is_added_by_hand_once_and_every_draft_still_opens(self):
+        entry = {"company": "Hand Co", "job_title": "Backend Engineer", "stage": "interview", "on": (self.today - timedelta(days=3)).isoformat(), "notes": "Met at a fair"}
+        added = self.send(entry)
+        self.assertEqual(added.status_code, 201, added.content)
+        row = added.json()["opportunity"]
+        self.assertEqual([step["stage"] for step in row["application"]["history"]], ["applied", "interview"])
+        self.assertEqual((row["owner_notes"], row["application"]["tracker"]["sent_on"]), ("Met at a fair", entry["on"]))
+        job = CareerJobAnalysis.objects.get(pk=row["id"])
+        self.assertIsNone(job.available_fit_score)  # never a 0% match: nothing was compared
+        self.assertEqual(row["match_freshness"]["status"], "unknown")
+        again = self.send(entry)
+        self.assertEqual(again.status_code, 400); self.assertIn("already have", again.json()["detail"])
+        for kind in ("cv", "cover", "evaluation", "ats", "negotiation"):
+            self.assertEqual(self.client.get(f"/api/career/job-analyses/{job.pk}/kit/?type={kind}").status_code, 200, kind)
+        self.assertEqual(self.client.get("/api/career/patterns/").status_code, 200)
+        for bad in ({**entry, "company": ""}, {**entry, "job_title": "New", "job_url": "javascript:alert(1)"}, {**entry, "job_title": "New", "stage": "x"},
+                    {**entry, "job_title": "New", "on": "2999-01-01"}, {**entry, "job_title": ["x"]}):
+            self.assertEqual(self.send(bad).status_code, 400, bad)
+        self.assertEqual(CareerJobAnalysis.objects.filter(user=self.user).count(), 2)
+
+    def test_another_trackers_csv_is_previewed_then_imported_once(self):
+        preview = self.upload().json()
+        self.assertEqual([row["outcome"] for row in preview["rows"]],
+                         ["import", "import", "repeat", "not_applied", "unknown_stage", "import", "incomplete", "tracked"])
+        self.assertEqual([row["on"] for row in preview["rows"][:2]], ["2026-11-03", "2026-12-01"])
+        self.assertEqual((preview["added"], CareerJobAnalysis.objects.count()), (None, 1))  # a preview saves nothing
+        self.assertEqual(self.upload(confirm="true").json()["added"], 3)
+        self.assertEqual(self.upload(confirm="true").json()["added"], 0)  # again: every row is already there
+        one = CareerJobAnalysis.objects.get(company="Synth One")
+        self.assertEqual(one.extracted_payload["application"]["stage"], "interview")
+        self.assertIn("Spoke to HR", one.extracted_payload["owner_notes"])
+        self.assertIn("no usable date", CareerJobAnalysis.objects.get(company="Synth Five").extracted_payload["owner_notes"])
+        for text, message in (("Company;Status\nA;Applied\n", "Role column"), ("Company,Role\n", "no applications"),
+                              ("Company,Role,Date\nA,B,13/01/2026\nC,D,01/13/2026\n", "mixes")):
+            answer = self.upload(text)
+            self.assertEqual(answer.status_code, 400); self.assertIn(message, answer.json()["detail"])
+        slashes = "Company;Role;Date\nA;B;03/04/2026\n"
+        self.assertEqual([self.upload(slashes, dates=order).json()["rows"][0]["on"] for order in ("day", "month")], ["2026-04-03", "2026-03-04"])
+
+    def test_the_download_is_private_safe_in_a_spreadsheet_and_imports_again(self):
+        self.send({"company": "=HYPERLINK(1)", "job_title": "Analyst", "on": "2026-12-01"})
+        CareerJobAnalysis.objects.create(user=self.other, company="Other Secret", job_title="X")
+        sheet = self.client.get("/api/career/applications/")
+        text = sheet.content.decode("utf-8-sig")
+        self.assertIn("'=HYPERLINK(1),Analyst,,Applied,2026-12-01", text)
+        self.assertNotIn("Other Secret", text); self.assertIn("no-store", sheet["Cache-Control"])
+        self.assertEqual([row["outcome"] for row in self.upload(text).json()["rows"]], ["tracked", "tracked"])
+        self.client.logout()
+        self.assertIn(self.client.get("/api/career/applications/").status_code, (401, 403))
+
+    def test_details_and_notes_are_corrected_only_by_the_owner_and_never_over_a_newer_change(self):
+        job = CareerJobAnalysis.objects.create(user=self.user, company="Wrng Co", job_title="Analyst", extracted_payload={"job_snapshot": {"company": "Wrng Co", "title": "Analyst"}})
+        url = f"/api/career/job-analyses/{job.pk}/"
+        patch_ = lambda body: self.client.patch(url, json.dumps(body), content_type="application/json")
+        revision = self.client.get(url).json()["updated_at"]
+        saved = patch_({"company": "Right Co", "notes": "Line one\nLine two", "revision": revision})
+        self.assertEqual(saved.status_code, 200, saved.content)
+        self.assertEqual((saved.json()["opportunity"]["company"], saved.json()["opportunity"]["owner_notes"]), ("Right Co", "Line one\nLine two"))
+        job.refresh_from_db(); self.assertEqual(job.extracted_payload["job_snapshot"]["company"], "Right Co")
+        self.assertEqual(patch_({"notes": "late", "revision": revision}).status_code, 409)
+        fresh = saved.json()["opportunity"]["updated_at"]
+        for bad in ({"company": ""}, {"notes": "x" * 4001}, {"job_url": "http://plain.example.test"}, {}):
+            self.assertEqual(patch_({**bad, "revision": fresh}).status_code, 400, bad)
+        self.client.force_login(self.other)
+        self.assertEqual(patch_({"notes": "mine", "revision": fresh}).status_code, 404)
+
+    def test_the_same_job_is_not_saved_twice(self):
+        with patch.object(job_intelligence, "parse_job_page") as read:
+            answer = self.client.post("/api/career/job-match/", json.dumps({"job_url": "https://jobs.example.test/saved?utm_source=mail"}), content_type="application/json")
+        self.assertEqual((answer.status_code, answer.json()["code"]), (409, "already_saved"))
+        self.assertIn("Data Engineer at Saved Co", answer.json()["detail"]); read.assert_not_called()
+
+    def test_the_closing_date_in_a_postings_own_data_is_kept_with_the_job(self):
+        soon = self.today + timedelta(days=5)
+        posting = {"@type": "JobPosting", "title": "Data Engineer", "validThrough": f"{soon.isoformat()}T23:59:00Z", "hiringOrganization": {"name": "Page Co"},
+                   "description": "Build data pipelines in Python and SQL for a small team. " * 5}
+        page = SimpleNamespace(content=f'<html><title>Data Engineer</title><script type="application/ld+json">{json.dumps(posting)}</script><p>Role</p></html>'.encode())
+        module = "apps.career.services.job_intelligence.public_http."
+        with patch(module + "robots_txt_allows", return_value=True), patch(module + "normalized_link", side_effect=lambda url: url), \
+                patch(module + "request", return_value=page):
+            answer = self.client.post("/api/career/job-match/", json.dumps({"job_url": "https://careers.example.test/9"}), content_type="application/json")
+        self.assertEqual(answer.status_code, 200, answer.content)
+        job = CareerJobAnalysis.objects.get(user=self.user, company="Page Co")
+        self.assertEqual(job.extracted_payload["job_snapshot"]["closes_on"], soon.isoformat())
+        row = next(row for row in self.client.get("/api/career/tracker/").json()["applications"] if row["id"] == job.pk)
+        self.assertEqual(row["closes"]["days_left"], 5)
+
+    def test_a_closing_reason_is_optional_counted_and_kept_to_closed_applications(self):
+        closed = application_tracker.apply_change(None, {"stage": "discarded", "reason": "salary_too_low"}, today=TODAY)
+        self.assertEqual(closed["history"][-1]["reason"], "salary_too_low")
+        rows = [SimpleNamespace(pk=n, job_title="X", company="Y", extracted_payload={"application": closed}) for n in range(2)]
+        self.assertEqual(application_tracker.pace(rows, today=TODAY)["closed_because"], [{"reason": "Pay too low", "jobs": 2}])
+        for bad in ({"stage": "applied", "reason": "salary_too_low"}, {"stage": "discarded", "reason": "nonsense"}, {"stage": "discarded", "reason": ["x"]}):
+            with self.assertRaises(ValueError):
+                application_tracker.apply_change(None, bad, today=TODAY)
+
+    def test_a_saved_job_that_closes_soon_is_on_the_tracker_and_in_the_follow_ups(self):
+        from apps.ml_engine.services import task_bots
+        soon, late = self.today + timedelta(days=3), self.today + timedelta(days=30)
+        by_page = CareerJobAnalysis.objects.create(user=self.user, company="Page Co", job_title="A", extracted_payload={"job_snapshot": {"closes_on": soon.isoformat()}})
+        CareerJobAnalysis.objects.create(user=self.user, company="Words Co", job_title="B", extracted_text=f"Applications close on {soon.isoformat()}.")
+        CareerJobAnalysis.objects.create(user=self.user, company="Later Co", job_title="C", extracted_text=f"Closing date: {late.isoformat()}")
+        applied = CareerJobAnalysis.objects.create(user=self.user, company="Done Co", job_title="D", extracted_text=f"Applications close on {soon.isoformat()}.",
+            extracted_payload={"application": application_tracker.apply_change(None, {"stage": "applied"}, today=self.today)})
+        rows = {row["company"]: row["closes"] for row in self.client.get("/api/career/tracker/").json()["applications"]}
+        self.assertEqual((rows["Page Co"]["days_left"], rows["Words Co"]["days_left"], rows["Done Co"], rows["Saved Co"]), (3, 3, None, None))
+        due = task_bots.career_follow_ups(self.user, self.today)
+        self.assertEqual(sorted(item["title"] for item in due), ["Apply soon: A at Page Co", "Apply soon: B at Words Co"])
+        self.assertIn(f"career-close:{by_page.pk}:{soon.isoformat()}", [item["id"] for item in due])
+
+
+class DailyJobCheckTests(TestCase):
+    """modes/scan.md: only postings not seen before are new, once a day, for what the owner chose. No network here."""
+
+    def setUp(self):
+        from apps.career.models import CareerProfile
+        self.user = get_user_model().objects.create_user("watch-owner")
+        CareerProfile.objects.create(user=self.user, role="Data Engineer", experience_years=4, skills="Python")
+        career_tools._save(self.user, career_tools.COMPANIES, "x", {"companies": [{"name": "Synth", "board": "Greenhouse", "slug": "synth"},
+                                                                                  {"name": "Down", "board": "Lever", "slug": "down"}]})
+        self.today, self.jobs, self.down = timezone.localdate(), {"Greenhouse": [self.job(1)], "Lever": [self.job(8)]}, True
+
+        def board(name, slug, region=""):
+            if name == "Lever" and self.down:
+                raise PublicHTTPError("timeout")
+            return self.jobs[name]
+        self.enterContext(patch.object(career_tools, "_board_jobs", side_effect=board))
+
+    @staticmethod
+    def job(number, title="Data Engineer"):
+        return {"title": title, "location": "Pune", "url": f"https://jobs.example.test/{number}", "remote": False, "posted": ""}
+
+    def run_bot(self, days=0):
+        from apps.ml_engine.services import task_bots
+        return task_bots.run(self.user, "new_jobs", self.today + timedelta(days=days), trigger="schedule")
+
+    def test_only_jobs_that_appeared_since_the_first_check_are_new_and_a_failed_board_is_never_empty(self):
+        from apps.ml_engine.services import task_bots
+        self.assertIsNone(self.run_bot())  # the starting point
+        self.jobs["Greenhouse"] += [self.job(2), self.job(3, "Chef")]
+        self.down = False
+        second = self.run_bot(1)
+        self.assertEqual([item["title"] for item in second["items"]], ["New job: Data Engineer at Synth"])  # Down was unread before: its job is not new
+        with patch.object(career_tools, "_board_jobs", side_effect=AssertionError("a confirmation went online")):
+            task_bots.confirm(self.user, second["proposal_id"], [second["items"][0]["id"]], second["fingerprint"], self.today + timedelta(days=1))
+        CareerJobAnalysis.objects.create(user=self.user, company="Synth", job_title="Data Engineer", job_url="https://jobs.example.test/2")
+        self.assertIsNone(self.run_bot(2))  # saved, so no longer news
+        self.assertEqual(career_tools._records(self.user, "daily_job_watch").count(), 1)
+        self.assertIn("new_jobs", task_bots.NETWORK_BOTS)
+
+    def test_a_job_site_search_repeats_only_when_asked_and_no_role_means_no_check(self):
+        from apps.career.models import CareerProfile
+        from apps.career.services import job_scanners, job_watch
+        jobs = [self.job(20)]
+        self.enterContext(patch.dict(job_scanners.AREAS, {"asia": (("Synth site", lambda query: list(jobs)),)}))
+        self.client.force_login(self.user)
+        ask = lambda **data: self.client.post("/api/career/tools/", json.dumps({"operation": "daily_search", **data}), content_type="application/json")
+        self.assertEqual(ask(on=True, area="nowhere", query="data engineer").status_code, 400)
+        self.assertEqual(ask(on=True, area="asia", query="data engineer").json()["daily"]["search"]["query"], "data engineer")
+        self.run_bot(); jobs.append(self.job(21))
+        self.assertEqual(len(self.run_bot(1)["items"]), 1)
+        self.assertIsNone(ask(on=False).json()["daily"]["search"])
+        CareerProfile.objects.filter(user=self.user).update(role="Profile pending")
+        with patch.object(career_tools, "_board_jobs", side_effect=AssertionError("read without a role")):
+            job_watch.refresh(self.user, self.today + timedelta(days=3))

@@ -13,11 +13,22 @@ class CareerOpportunitySerializer(serializers.ModelSerializer):
     match_freshness = serializers.SerializerMethodField()
     triage = serializers.SerializerMethodField()
     interview_notes = serializers.SerializerMethodField()
+    owner_notes = serializers.SerializerMethodField()
+    closes = serializers.SerializerMethodField()
 
     class Meta:
         model = CareerJobAnalysis
         fields = ('id','company','job_title','location','job_url','updated_at','summary','outcome','salary_evidence','interview_prep',
-                  'application','match_freshness','triage','interview_notes')
+                  'application','match_freshness','triage','interview_notes','owner_notes','closes')
+
+    def get_owner_notes(self, obj):
+        notes = obj.extracted_payload.get('owner_notes') if isinstance(obj.extracted_payload, dict) else ''
+        return notes if isinstance(notes, str) else ''
+
+    def get_closes(self, obj):
+        from django.utils import timezone
+        from .services import posting_checks
+        return posting_checks.closes(obj, today=timezone.localdate())
 
     def get_interview_notes(self, obj):
         from .services import interview_notes

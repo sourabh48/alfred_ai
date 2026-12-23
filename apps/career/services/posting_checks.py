@@ -85,6 +85,17 @@ def closing_date(jd: str, *, today: date) -> dict | None:
     return None
 
 
+def closes(analysis, *, today: date) -> dict | None:
+    """When a saved job stops taking applications: the date in its own page data, else the one its words give."""
+    payload = analysis.extracted_payload if isinstance(analysis.extracted_payload, dict) else {}
+    snapshot = payload.get("job_snapshot") if isinstance(payload.get("job_snapshot"), dict) else {}
+    try:
+        on = date.fromisoformat(str(snapshot.get("closes_on") or ""))
+    except ValueError:
+        return closing_date(analysis.extracted_text, today=today)
+    return {"on": on.isoformat(), "days_left": (on - today).days, "quote": ""}
+
+
 NO_SPONSOR = re.compile(r"\b(?:(?:not|unable\s+to|cannot|can(?:'|’)t|won(?:'|’)t|will\s+not|do(?:es)?\s+not|don(?:'|’)t)\s+(?:offer\s+|provide\s+)?"
                         r"(?:visa\s+)?sponsor(?:ship)?|no\s+(?:visa\s+)?sponsorship|sponsorship\s+(?:is\s+)?not\s+(?:available|offered|provided)|"
                         r"without\s+(?:the\s+need\s+for\s+)?(?:visa\s+)?sponsorship)\b", re.I)

@@ -5835,6 +5835,105 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
             self.memory_click(f'#page-tab-{tab}')
             self.assertTrue(self.browser.execute_script('return document.documentElement.scrollWidth<=innerWidth'), tab)
 
+    def test_career_own_records_import_notes_closing_dates_and_new_jobs(self):
+        """Final pass 2026-12-24: add by hand, import a CSV after a preview, search, notes that survive a redraw, a closing reason,
+        the already-saved answer, a closing date and the daily new jobs. Keyboard names, phone width and both themes."""
+        import tempfile
+        from datetime import timedelta
+        from pathlib import Path
+        from django.utils import timezone
+        from selenium.webdriver.support.ui import Select
+        from apps.career.models import CareerJobAnalysis, CareerProfile
+        from apps.career.services import career_tools
+        from tests.test_career_matching_acceptance import offline_career
+        offline_career(self)
+        owner, today = self.scenario['user'], timezone.localdate()
+        CareerProfile.objects.update_or_create(user=owner, defaults={'role': 'Data Engineer', 'experience_years': 4, 'skills': 'Python'})
+        saved = CareerJobAnalysis.objects.create(user=owner, company='Closing Co', job_title='Data Engineer', job_url='https://jobs.example.test/saved',
+            extracted_payload={'job_snapshot': {'title': 'Data Engineer', 'company': 'Closing Co', 'closes_on': (today + timedelta(days=3)).isoformat()}})
+        career_tools._save(owner, career_tools.COMPANIES, 'x', {'companies': [{'name': 'Synth Watch', 'board': 'Greenhouse', 'slug': 'synth'}]})
+        career_tools._save(owner, 'daily_job_watch', 'x', {'seen': {}, 'sources': [], 'search': None, 'failed': [], 'checked_on': today.isoformat(), 'new': [
+            {'id': 'abc', 'found': today.isoformat(), 'title': 'New role <img src=x onerror="window.bookInjected=true">', 'company': 'Synth Watch', 'location': 'Pune',
+             'url': 'https://jobs.example.test/new', 'posted': '', 'remote': False, 'source': "Synth Watch's own board"}]})
+        field = lambda name, value: self.browser.execute_script("arguments[0].value=arguments[1];arguments[0].dispatchEvent(new Event('input',{bubbles:true}));arguments[0].dispatchEvent(new Event('change',{bubbles:true}))",
+                                                               self.browser.find_element(self.By.ID, name), value)
+        self.login(); self.browser.get(self.live_server_url + '/career/')
+        self.wait_for_career_applications(saved.pk)
+        self.assertIn('(3 days left)', self.text('careerTrackerRows'))
+        # by hand
+        self.memory_click('#careerAddOpen')
+        self.wait.until(lambda _: self.browser.find_element(self.By.ID, 'careerAddTool').is_displayed())
+        self.assertEqual(self.browser.find_element(self.By.ID, 'careerAddOn').get_property('value'), today.isoformat())
+        self.run_axe_light_dark('career-add-application')
+        for name, value in (('careerAddCompany', 'Hand Co'), ('careerAddTitle', 'Analyst'), ('careerAddNotes', 'Met at a fair')):
+            field(name, value)
+        self.memory_click('#careerAddForm button[type="submit"]')
+        self.wait.until(lambda _: 'Hand Co' in self.text('careerTrackerRows'))
+        self.assertFalse(self.browser.find_element(self.By.ID, 'careerAddTool').is_displayed())
+        # many at once: a preview saves nothing, a clear day order is asked for
+        with tempfile.TemporaryDirectory() as folder:
+            sheet = Path(folder) / 'tracker.csv'
+            sheet.write_text('Company,Role,Status,Date\nFile One,Engineer,Interviewing,03/04/2026\nFile Two,Engineer,Wishlist,\nHand Co,Analyst,Applied,\n', encoding='utf-8')
+            self.memory_click('#careerAddOpen')
+            self.browser.find_element(self.By.ID, 'careerImportFile').send_keys(str(sheet))
+            self.memory_click('#careerImportForm button[type="submit"]')
+            self.wait.until(lambda _: self.browser.find_elements(self.By.ID, 'careerImportConfirm'))
+            preview = self.text('careerImportBody')
+            for words in ('1 to add', '1 already in your applications', 'left out'):
+                self.assertIn(words, preview)
+            self.assertFalse(CareerJobAnalysis.objects.filter(company='File One').exists())
+            Select(self.browser.find_element(self.By.ID, 'careerImportDates')).select_by_value('day')
+            self.wait.until(lambda _: '3 Apr' in self.text('careerImportBody') or 'Apr 3' in self.text('careerImportBody'))
+            self.memory_click('#careerImportConfirm')
+            self.wait.until(lambda _: '1 application added.' in self.text('careerOutcomeListFeedback'))
+        self.assertEqual(CareerJobAnalysis.objects.get(company='File One').extracted_payload['application']['history'][0], {'stage': 'applied', 'on': '2026-04-03'})
+        # search, then notes that survive another change, then a reason for closing
+        field('careerTrackerSearch', 'hand')
+        self.wait.until(lambda _: 'Closing Co' not in self.text('careerTrackerRows'))
+        self.assertIn('Hand Co', self.text('careerTrackerRows'))
+        hand = CareerJobAnalysis.objects.get(company='Hand Co')
+        self.memory_click(f'.career-row-open[data-open="{hand.pk}"]')
+        self.wait.until(lambda _: self.browser.find_elements(self.By.ID, 'careerNotes'))
+        notes = lambda: self.browser.find_element(self.By.ID, 'careerNotes').get_property('value')
+        self.assertEqual(notes(), 'Met at a fair')
+        self.assertFalse(self.browser.find_element(self.By.ID, 'careerCloseReasonBox').is_displayed())
+        field('careerNotes', 'Typed, not saved')
+        Select(self.browser.find_element(self.By.ID, 'careerApplicationStage')).select_by_value('discarded')
+        Select(self.browser.find_element(self.By.ID, 'careerCloseReason')).select_by_value('salary_too_low')
+        self.memory_click('#careerApplicationSave')
+        self.wait.until(lambda _: hand.refresh_from_db() or hand.extracted_payload['application']['stage'] == 'discarded')
+        self.assertEqual(hand.extracted_payload['application']['history'][-1]['reason'], 'salary_too_low')
+        self.wait.until(lambda _: 'Saved.' in self.text('careerApplicationFeedback'))
+        self.assertEqual((notes(), hand.extracted_payload['owner_notes']), ('Typed, not saved', 'Met at a fair'))
+        self.assertEqual(self.browser.find_element(self.By.ID, 'careerCloseReason').get_property('value'), 'salary_too_low')
+        self.memory_click('#careerDetailsFix summary')
+        field('careerDetails-company', 'Hand Company')
+        self.run_axe_light_dark('career-own-notes')
+        self.memory_click('#careerDetailsForm button[type="submit"]')
+        self.wait.until(lambda _: 'Notes and details saved.' in self.text('careerApplicationFeedback'))
+        hand.refresh_from_db()
+        self.assertEqual((hand.company, hand.extracted_payload['owner_notes']), ('Hand Company', 'Typed, not saved'))
+        self.memory_click('#careerDetailBack')
+        # the daily check's jobs wait in Find jobs; a job already saved opens instead of being saved twice
+        self.memory_click('#page-tab-find-jobs')
+        self.wait.until(lambda _: '1 new this week' in self.text('careerDailyNote'))
+        self.assertIn('New role', self.text('careerJobResults'))
+        field('careerJobUrl', 'https://www.jobs.example.test/saved?utm_source=mail')
+        self.memory_click('#careerJobMatchForm button[type="submit"]')
+        self.wait.until(lambda _: self.browser.find_elements(self.By.CSS_SELECTOR, '#careerJobFeedback button'))
+        self.assertIn('already saved', self.text('careerJobFeedback'))
+        self.memory_click('#careerJobFeedback button')
+        self.wait.until(lambda _: self.browser.find_element(self.By.ID, 'careerDetailTitle').is_displayed())
+        self.assertIn('Closing Co', self.text('careerDetailHead')); self.assertIn('closes', self.text('careerDetailHead'))
+        self.assertEqual(CareerJobAnalysis.objects.filter(user=owner).count(), 3)
+        self.assertFalse(self.browser.execute_script('return Boolean(window.bookInjected)'))
+        self.browser.execute_cdp_cmd('Emulation.setDeviceMetricsOverride', dict(width=390, height=844, deviceScaleFactor=1, mobile=True))
+        self.addCleanup(self.browser.execute_cdp_cmd, 'Emulation.clearDeviceMetricsOverride', {})
+        self.assertTrue(self.browser.execute_script('return document.documentElement.scrollWidth<=innerWidth'))
+        self.memory_click('#careerDetailBack')
+        self.memory_click('#careerAddOpen')
+        self.assertTrue(self.browser.execute_script("const d=document.getElementById('careerAddTool');return d.scrollWidth<=d.clientWidth+1&&document.documentElement.scrollWidth<=innerWidth"))
+
     def test_career_cv_versions_compare_and_stale_match_recheck(self):
         from selenium.webdriver.support.ui import Select
         from apps.career.models import CareerJobAnalysis, CareerResume

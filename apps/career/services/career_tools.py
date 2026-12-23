@@ -228,7 +228,15 @@ def remove_company(user, name) -> dict:
     return {"companies": companies}
 
 
-def open_roles(user, targets: list, *, remote: bool = False, days: int = 0) -> dict:
+def targets(user) -> list:
+    """The roles to look for: the saved brief's target roles, else the profile's role."""
+    from apps.career.models import CareerJobAnalysis, CareerProfile
+    brief = saved_brief(user, CareerJobAnalysis.objects.filter(user=user).order_by("-updated_at", "-id")[:300]) or {}
+    role = CareerProfile.objects.filter(user=user).values_list("role", flat=True).first() or ""
+    return brief.get("target_roles") or ([role] if role and role.casefold() != "profile pending" else [])
+
+
+def open_roles(user, targets: list, *, remote: bool = False, days: int = 0, limit: int = 60) -> dict:
     """Open jobs on the watched boards whose title shares a word with a target role; every job when no target is set.
 
     The Career Ops map's filters: remote only, and posted in the last `days` days (a job with no posting date is left out then).
@@ -252,7 +260,7 @@ def open_roles(user, targets: list, *, remote: bool = False, days: int = 0) -> d
         roles += [{**job, "company": company["name"]} for job in jobs if (not wanted or _role_tokens(job["title"]) & wanted)
                   and (not remote or job["remote"]) and (not since or job["posted"] >= since)]
     roles.sort(key=lambda job: job["posted"], reverse=True)
-    return {"roles": roles[:60], "more": max(0, len(roles) - 60), "failed": failed, "links": links, "targets": targets,
+    return {"roles": roles[:limit], "more": max(0, len(roles) - limit), "failed": failed, "links": links, "targets": targets,
             "places": job_sources.places(roles),
             "filters": {"remote": remote, "days": days},
             "basis": "Read now from each company's own job board."}

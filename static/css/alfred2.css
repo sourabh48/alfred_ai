@@ -830,6 +830,7 @@ html.rail-open .nav-star { display: block; }
 .career-chip[aria-pressed="true"] { color: var(--accent-ink); background: var(--accent-soft); border-color: var(--accent-ink); }
 .cc-pill-info { color: var(--info); background: var(--info-soft); }
 .cc-pill-accent { color: var(--accent-ink); background: var(--accent-soft); }
+.career-search { width: min(22rem, 100%); }
 .career-rows-title { margin: 1rem 0 .1rem; font-size: .92rem; font-weight: 700; }
 .career-rows { list-style: none; margin: 0; padding: 0; }
 .career-row { display: grid; grid-template-columns: minmax(0, 1.5fr) 9.5rem 7.5rem minmax(0, 1.6fr) 11.5rem; gap: .3rem 1rem; align-items: center; padding: .7rem 0; border-top: 1px solid var(--alfred-stroke); font-size: .87rem; }

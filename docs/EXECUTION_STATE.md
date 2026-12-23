@@ -1,5 +1,16 @@
 # ALFRED execution state
 
+## Career final pass: nine missing pieces — 2026-12-24 (CAREER-04, CAREER-05; branch `claude/career-tracker-1223`; not pushed)
+
+- Owner: find what is still missing in Career and build it.
+- Built: add an application by hand; import another tracker's CSV after a preview; download the list as a spreadsheet; own notes and corrected
+  details; a reason for closing, counted in the patterns; closing dates on the tracker and, in the last week, in the daily briefing; a job already
+  saved is opened instead of saved twice; a search box; a daily look for new jobs at watched companies plus one job-site search the owner turns on.
+- No Django migration, no new package, nothing is sent to an employer. The daily look reads only public job boards, with the role words.
+- Checked: 393 Career, bot and data-source backend tests and 26 Chrome tests, no failures, including accessibility in both themes and phone width;
+  the daily look on one real public board and the worldwide job sites with a made-up user. Not checked: a real file exported by another tracker.
+- Next: merge into `work/integrate-1223`, then the owner's OK to push.
+
 ## Page watching, notes by meaning, side panel fixed — 2026-12-24 (ASSIST2-026, 027, 032; branch `work/integrate-1223`; not pushed)
 
 - Built: "watch https://… for changes"; notes found by meaning, vectors in memory only.

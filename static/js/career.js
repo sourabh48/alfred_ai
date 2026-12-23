@@ -10,6 +10,7 @@ let careerApplications = [];           // the tracker's lines
 let careerReplies = {};                // newest inbox reply per application, after "Check my inbox"
 let careerStageFilter = "all";
 let careerRowsShown = 10;
+let careerSearchText = "";
 let careerOpenApplication = null;      // the opportunity on screen, if one is open
 let careerOpenTicket = 0;
 
@@ -28,6 +29,10 @@ document.addEventListener("DOMContentLoaded", () => {
     document.getElementById("careerOpeningCountryFilter")?.addEventListener("change", updateCareerOpeningFilters);
     document.getElementById("careerOpeningStateFilter")?.addEventListener("change", updateCareerOpeningFilters);
     document.getElementById("careerTracker").addEventListener("click", handleCareerTrackerClick);
+    document.getElementById("careerTrackerSearch").addEventListener("input", event => {
+        careerSearchText = event.target.value.trim().toLowerCase(); careerRowsShown = 10;
+        renderCareerTracker();
+    });
     document.getElementById("careerDetailHead").addEventListener("click", handleCareerDetailClick);
     document.getElementById("careerDetailBack").addEventListener("click", closeCareerApplication);
     document.getElementById("careerPatternsLoad").addEventListener("click", loadCareerPatterns);
@@ -505,6 +510,9 @@ function renderJobMatchPanel(analysis) {
 }
 
 const CAREER_STAGES = ["evaluated", "applied", "responded", "assessment", "interview", "offer", "rejected", "discarded", "hired"];
+const CAREER_CLOSE_REASONS = {salary_too_low: "Pay too low", hybrid_required: "Office days required", tech_stack_mismatch: "Skills do not match",
+    seniority_mismatch: "Level too high or too low", geo_restriction: "Place or work permit", company_culture: "Company not for me",
+    posting_closed: "Posting closed", no_answer: "No answer", better_offer: "Took another offer"};
 const careerStageLabel = stage => stage ? stage.charAt(0).toUpperCase() + stage.slice(1) : "No stage set";
 
 // ---- Applications tracker: one line per company, the plain stage, and the one next step -------------------------------------
@@ -551,6 +559,8 @@ function careerTrackerRow(row) {
         : damaged ? "Dates need review. None were guessed and your record is unchanged."
         : row.last ? `${row.last.what}, ${careerDay(row.last.on)}` : row.group === "ready" ? "Checked against your CV" : "Unknown";
     const wait = reply ? "" : due ? `No answer for ${row.quiet_days} day${row.quiet_days === 1 ? "" : "s"}. ${row.follow_up.sent_in_stage ? `${row.follow_up.sent_in_stage} follow-up${row.follow_up.sent_in_stage === 1 ? "" : "s"} sent. ` : ""}`
+        : row.closes ? (row.closes.days_left < 0 ? `The posting said it closed on ${careerDay(row.closes.on)}. `
+            : `Apply by ${careerDay(row.closes.on)}${row.closes.days_left <= 7 ? row.closes.days_left ? ` (${row.closes.days_left} day${row.closes.days_left === 1 ? "" : "s"} left)` : " (today)" : ""}. `)
         : row.follow_up.status === "cold" ? "No answer after your follow-ups; probably closed. "
         : row.group === "sent" && row.follow_up.due_on ? `Wait until ${careerDay(row.follow_up.due_on)}, then follow up. ` : "";
     const button = reply?.suggested_stage
@@ -562,7 +572,7 @@ function careerTrackerRow(row) {
             <span class="muted">${e(row.job_title || "Role not recorded")}${row.location ? ` · ${e(row.location)}` : ""}</span></div>
         <div>${careerPill(row)}</div>
         <div><span class="career-row-key">Sent</span> ${row.sent_on ? careerDay(row.sent_on) : row.group === "ready" ? "Not yet" : "Unknown"}</div>
-        <div class="career-row-last">${wait ? `<strong class="${due ? "is-due" : ""}">${wait}</strong>` : ""}<span class="career-row-key">Last</span> ${e(last)}</div>
+        <div class="career-row-last">${wait ? `<strong class="${due || (row.closes && row.closes.days_left <= 7) ? "is-due" : ""}">${wait}</strong>` : ""}<span class="career-row-key">Last</span> ${e(last)}</div>
         <div class="career-row-next">${button}</div></li>`;
 }
 
@@ -572,12 +582,15 @@ function renderCareerTracker() {
     document.getElementById("careerStageFilters").innerHTML = [["all", "All"], ...Object.entries(CAREER_GROUPS).map(([key, [label]]) => [key, label])]
         .map(([key, label]) => `<button type="button" class="career-chip" data-stage-filter="${key}" aria-pressed="${key === careerStageFilter}">${label} <strong>${counts[key] || 0}</strong></button>`).join("");
     const target = document.getElementById("careerTrackerRows");
+    document.getElementById("careerTrackerTools").hidden = !careerApplications.length;
     if (!careerApplications.length) {
         target.innerHTML = `<div class="empty-state">No applications yet. Find a job or paste a job link, and it appears here ready for you to approve.
-            <div class="mt-2"><button type="button" class="btn btn-primary btn-sm" data-find-jobs>Find jobs</button></div></div>`;
+            <div class="mt-2"><button type="button" class="btn btn-primary btn-sm" data-find-jobs>Find jobs</button>
+                <button type="button" class="btn btn-link btn-sm" data-add-application>Add one you already sent</button></div></div>`;
         return;
     }
-    const chosen = careerApplications.filter(row => careerStageFilter === "all" || row.group === careerStageFilter);
+    const chosen = careerApplications.filter(row => (careerStageFilter === "all" || row.group === careerStageFilter)
+        && `${row.company} ${row.job_title} ${row.location}`.toLowerCase().includes(careerSearchText));
     const section = row => careerReplies[row.id]?.suggested_stage ? 0 : careerFollowUpDue(row) ? 1 : row.follow_up.status === "unavailable" ? 2 : 3;
     const lists = [[], [], [], []];
     chosen.forEach(row => lists[section(row)].push(row));
@@ -591,6 +604,7 @@ function renderCareerTracker() {
         const shown = rows.slice(0, left); left -= shown.length;
         return shown.length ? `<section id="${ids[i]}">${titles[i] ? `<h3 class="career-rows-title">${titles[i]} (${rows.length})</h3>` : ""}<ul class="career-rows">${shown.map(careerTrackerRow).join("")}</ul></section>` : "";
     }).join("") + (chosen.length > careerRowsShown ? `<button type="button" class="btn btn-link btn-sm px-0 mt-2" data-more-rows>Show more (${chosen.length - careerRowsShown} left)</button>` : "")
+        : careerSearchText ? `<div class="empty-state">No application here matches "${Alfred.escapeHtml(careerSearchText)}".</div>`
         : `<div class="empty-state">Nothing at this stage. <button type="button" class="btn btn-link btn-sm p-0 align-baseline" data-stage-filter="all">Show all applications</button></div>`;
 }
 
@@ -606,6 +620,9 @@ function handleCareerTrackerClick(event) {
         careerRowsShown += 20;
         renderCareerTracker();
         document.querySelectorAll("#careerTrackerRows .career-row-open")[next]?.focus();
+    } else if (button.id === "careerAddOpen" || "addApplication" in button.dataset) {
+        document.getElementById("careerAddOn").value ||= new Date().toLocaleDateString("en-CA");  // the local day as YYYY-MM-DD
+        document.getElementById("careerAddTool").showModal();
     } else if ("findJobs" in button.dataset) {
         document.getElementById("careerSitesQuery").focus();
     } else if (button.dataset.replyApply) {
@@ -675,7 +692,7 @@ function renderCareerDetailHead(item) {
     const next = careerNextStep(row), link = openingSourceLink(item.job_url);
     document.getElementById("careerDetailHead").innerHTML = `<div class="d-flex flex-wrap justify-content-between align-items-start gap-2">
             <div><h2 class="page-section-title mb-0" id="careerDetailTitle" tabindex="-1">${e(company)}</h2>
-                <p class="page-section-copy mb-0">${e(item.job_title || "Role not recorded")}${item.location ? ` · ${e(item.location)}` : ""}</p></div>${careerPill(row)}</div>
+                <p class="page-section-copy mb-0">${e(item.job_title || "Role not recorded")}${item.location ? ` · ${e(item.location)}` : ""}${row.group === "ready" && item.closes ? ` · ${item.closes.days_left < 0 ? "closed" : "closes"} ${careerDay(item.closes.on)}` : ""}</p></div>${careerPill(row)}</div>
         <div class="d-flex flex-wrap gap-2 mt-3">
             ${next ? `<button type="button" class="btn btn-primary btn-sm" data-step="${next[1]}">${next[0]}</button>` : ""}
             ${row.group === "ready" ? '<button type="button" class="btn btn-outline-secondary btn-sm" id="careerAppliedMyself">I applied on their site</button>' : ""}
@@ -704,7 +721,7 @@ function renderCareerApplication(item) {
     const target = document.getElementById("careerApplicationPanel");
     if (!item) { target.replaceChildren(); return; }
     const app = item.application || {}, follow = app.follow_up || {}, fresh = item.match_freshness || {};
-    const history = (app.history || []).map(step => `<li>${Alfred.escapeHtml(careerStageLabel(step.stage))} on ${Alfred.escapeHtml(step.on)}</li>`).join("");
+    const history = (app.history || []).map(step => `<li>${Alfred.escapeHtml(careerStageLabel(step.stage))} on ${Alfred.escapeHtml(step.on)}${CAREER_CLOSE_REASONS[step.reason] ? ` (${CAREER_CLOSE_REASONS[step.reason]})` : ""}</li>`).join("");
     const sent = (app.follow_ups || []).map(step => `<li>Follow-up sent on ${Alfred.escapeHtml(step.on)} (${Alfred.escapeHtml(careerStageLabel(step.stage))})</li>`).join("");
     const skills = (label, list) => list?.length ? `<div>${label}: ${Alfred.escapeHtml(list.join(", "))}</div>` : "";
     const freshness = fresh.status === "stale"
@@ -714,6 +731,11 @@ function renderCareerApplication(item) {
              ${fresh.affected?.length ? `<div>Saved decisions based on the old match: ${Alfred.escapeHtml(fresh.affected.join(", "))}. A re-check archives them; run triage again afterwards.</div>` : ""}
              ${fresh.can_recheck ? `<button class="btn btn-outline-dark btn-sm mt-2" type="button" id="careerMatchRecheck">Re-check with my current resume</button>` : "Run the job match again before relying on its fit."}</div>`
         : (fresh.status === "current" ? `<p class="small muted" id="careerMatchCurrent">This match uses your current resume.</p>` : "");
+    // Notes typed but not saved survive the redraw after another change to the same application.
+    const typed = [...target.querySelectorAll("#careerDetailsForm[data-id] [name]")].filter(field => field.form.dataset.id === String(item.id) && field.value !== field.defaultValue)
+        .map(field => [field.name, field.value]);
+    const field = (name, label, value, extra = "") => `<div class="col-md-6"><label class="form-label small mb-1" for="careerDetails-${name}">${label}</label>
+        <input class="form-control form-control-sm" id="careerDetails-${name}" name="${name}" value="${Alfred.escapeHtml(value || "")}" ${extra}></div>`;
     target.innerHTML = `
         <div class="surface-card p-3 mb-3" id="careerApplication">
             <h4 class="h6">Application progress</h4>
@@ -723,21 +745,50 @@ function renderCareerApplication(item) {
                     <select class="form-select form-select-sm" id="careerApplicationStage">${CAREER_STAGES.map(stage => `<option value="${stage}">${careerStageLabel(stage)}</option>`).join("")}</select></div>
                 <div class="col-md-4"><label class="form-label small" for="careerApplicationDate">Date</label>
                     <input class="form-control form-control-sm" id="careerApplicationDate" type="date"></div>
+                <div class="col-md-5 order-md-last" id="careerCloseReasonBox" hidden><label class="form-label small" for="careerCloseReason">Why (optional)</label>
+                    <select class="form-select form-select-sm" id="careerCloseReason"><option value="">No reason</option>${Object.entries(CAREER_CLOSE_REASONS).map(([id, label]) => `<option value="${id}">${label}</option>`).join("")}</select></div>
                 <div class="col-md-3"><button class="btn btn-outline-primary btn-sm w-100" type="button" id="careerApplicationSave" ${follow.status === 'unavailable' ? 'disabled aria-describedby="careerApplicationFollowUp"' : ''}>Save stage</button></div>
             </div>
             <p class="small mt-2 mb-1" id="careerApplicationFollowUp">Current stage: <strong>${Alfred.escapeHtml(careerStageLabel(app.stage))}</strong>. ${Alfred.escapeHtml(follow.detail || "")}</p>
             ${["due", "upcoming"].includes(follow.status) ? `<button class="btn btn-outline-secondary btn-sm" type="button" id="careerFollowUpSent">I sent a follow-up today</button>` : ""}
             ${history || sent ? `<details class="small mt-2"><summary>History</summary><ul class="mb-0">${history}${sent}</ul></details>` : ""}
+            <form class="row g-2 mt-1 mb-2" id="careerDetailsForm" data-id="${item.id}">
+                <div class="col-12"><label class="form-label small mb-1" for="careerNotes">Your notes</label>
+                    <textarea class="form-control form-control-sm" id="careerNotes" name="notes" rows="2" maxlength="4000">${Alfred.escapeHtml(item.owner_notes || "")}</textarea></div>
+                <div class="col-12"><details class="small" id="careerDetailsFix"><summary>Correct the company, role, place or link</summary><div class="row g-2 mt-1">
+                    ${field("company", "Company", item.company, 'maxlength="180"')}${field("job_title", "Role", item.job_title, 'maxlength="180"')}
+                    ${field("location", "Place", item.location, 'maxlength="180"')}${field("job_url", "Job link", item.job_url, 'type="url" maxlength="2000"')}</div></details></div>
+                <div class="col-12"><button class="btn btn-outline-primary btn-sm" type="submit">Save notes and details</button></div>
+            </form>
             <button class="btn btn-outline-secondary btn-sm mt-2" type="button" id="careerHistoryReviewOpen">Review retained history${follow.status === 'unavailable' ? ' and recovery' : ''}</button>
             <button class="btn btn-outline-danger btn-sm mt-2" type="button" id="careerJobDelete">Delete this opportunity</button>
             <div id="careerHistoryReviewHost"></div>
             <div id="careerApplicationFeedback" class="d-none alert mt-2 mb-0" role="status" aria-live="polite"></div>
         </div>`;
-    if (app.stage) document.getElementById("careerApplicationStage").value = app.stage;
+    const stage = document.getElementById("careerApplicationStage"), why = document.getElementById("careerCloseReason"), form = document.getElementById("careerDetailsForm");
+    if (app.stage) stage.value = app.stage;
+    const closing = () => { document.getElementById("careerCloseReasonBox").hidden = !["rejected", "discarded"].includes(stage.value); };
+    stage.addEventListener("change", closing); closing();
+    why.value = (app.history || []).at(-1)?.reason || "";
+    typed.forEach(([name, value]) => { form.elements[name].value = value; });
+    form.addEventListener("submit", event => {
+        event.preventDefault();
+        // Only what was changed is sent: a posting's old http:// link is left alone.
+        const changed = Object.fromEntries([...form.querySelectorAll("[name]")].filter(input => input.value !== input.defaultValue).map(input => [input.name, input.value]));
+        if (!Object.keys(changed).length) { showCareerFeedback("careerApplicationFeedback", "Nothing to save: you have not changed anything.", "info"); return; }
+        event.submitter.disabled = true;
+        Alfred.fetchJSON(`/api/career/job-analyses/${item.id}/`, {method: "PATCH", body: JSON.stringify({...changed, revision: item.updated_at})})
+            .then(data => {
+                form.reset();
+                renderCareerOutcomeForm(data.opportunity);
+                showCareerFeedback("careerApplicationFeedback", "Notes and details saved.", "success");
+            })
+            .catch(error => { event.submitter.disabled = false; showCareerFeedback("careerApplicationFeedback", error.message, "danger"); });
+    });
     const send = change => changeCareerApplication(item, change);
     document.getElementById("careerApplicationSave").addEventListener("click", () => {
         const on = document.getElementById("careerApplicationDate").value;
-        send({stage: document.getElementById("careerApplicationStage").value, ...(on ? {on} : {})});
+        send({stage: stage.value, ...(on ? {on} : {}), ...(why.value && why.offsetParent ? {reason: why.value} : {})});
     });
     document.getElementById("careerFollowUpSent")?.addEventListener("click", () => send({follow_up_sent: true}));
     document.getElementById("careerMatchRecheck")?.addEventListener("click", event => {
@@ -1349,6 +1400,7 @@ function careerPaceHtml(pace) {
             <ul class="list-unstyled small mb-2" id="careerStale">${pace.stale.map(r => `<li class="form-check"><input class="form-check-input" type="checkbox" id="careerStale-${r.id}" value="${r.id}">
                 <label class="form-check-label" for="careerStale-${r.id}">${e(r.title)}${r.company ? ` at ${e(r.company)}` : ""}: quiet for ${r.days} days</label></li>`).join("")}</ul>
             <button class="btn btn-outline-secondary btn-sm mb-2" type="submit">Mark ticked as discarded</button> <span class="small" id="careerStaleStatus" role="status"></span></form>` : ""}
+        ${pace.closed_because.length ? `<p class="small mb-2" id="careerClosedBecause">Why you closed applications: ${pace.closed_because.map(r => `${e(r.reason)} (${r.jobs})`).join(", ")}.</p>` : ""}
         ${pace.skipped_for.length ? `<p class="small mb-2" id="careerSkippedFor">Of your last ${pace.skipped} discarded jobs, these skills were missing most: ${pace.skipped_for.map(s => `${e(s.skill)} (${s.jobs})`).join(", ")}.</p>` : ""}
         <p class="small muted mb-0">Medians use only finished steps; still-waiting ones are counted, not guessed. Only the ones you tick are changed.</p></div>`;
 }
@@ -2057,7 +2109,13 @@ function submitCareerJobMatch(event) {
             loadCareerDashboard();
             loadCareerTracker();
         })
-        .catch(error => showCareerFeedback("careerJobFeedback", error.message, "danger"))
+        .catch(error => {
+            showCareerFeedback("careerJobFeedback", error.message, error.code === "already_saved" ? "warning" : "danger");
+            if (error.code !== "already_saved") return;
+            const open = Object.assign(document.createElement("button"), {type: "button", className: "btn btn-outline-dark btn-sm d-block mt-2", textContent: "Open it"});
+            open.addEventListener("click", () => openCareerApplication(error.payload.existing_id));
+            document.getElementById("careerJobFeedback").append(open);
+        })
         .finally(() => {
             delete form.dataset.submitting;
             button.disabled = select.disabled;

@@ -21,7 +21,7 @@ from alfred_ai.services.upload_limits import document_source
 from alfred_ai.services import public_http
 from apps.integrations.services import verified_intelligence
 from apps.integrations.services.verified_intelligence import InsightResult, freshness_snapshot
-from apps.career.services import employer_registry
+from apps.career.services import employer_registry, job_sources
 from apps.expenses.money import expense_money, money_float
 from apps.users.money import profile_money
 from .resume_intelligence import SKILL_CATALOG, extract_skill_terms, skill_label
@@ -261,6 +261,7 @@ class JobPostingSnapshot:
     salary_currency: str = ""
     salary_period: str = ""
     source_kind: str = "job_page"
+    closes_on: str = ""  # the page data's own validThrough day
 
 
 class JobIntelligenceService:
@@ -294,6 +295,7 @@ class JobIntelligenceService:
             salary_currency=salary_currency,
             salary_period=salary_period,
             source_kind="job_page",
+            closes_on=job_sources.day(ld_json.get("validThrough")),
         )
 
     def _read_job_page(self, job_url: str):

@@ -163,7 +163,7 @@ def paperwork(user, today):
 
 def career_follow_ups(user, today):
     from apps.career.models import CareerJobAnalysis
-    from apps.career.services import application_tracker
+    from apps.career.services import application_tracker, posting_checks
     items = []
     for analysis in CareerJobAnalysis.objects.filter(user=user).order_by("-updated_at", "-id")[:300]:
         payload = analysis.extracted_payload if isinstance(analysis.extracted_payload, dict) else {}
@@ -171,7 +171,20 @@ def career_follow_ups(user, today):
         if status["status"] == "due":
             items.append(_item(f"career:{analysis.pk}:{status['due_on']}", f"Follow up: {analysis.job_title} at {analysis.company}",
                 status["detail"] + " Draft it on Career; nothing is sent without your approval.", "/career/"))
+        elif application_tracker.GROUPS[application_tracker._clean(payload.get("application"))["stage"]] == "ready":
+            closes = posting_checks.closes(analysis, today=today)
+            if closes and 0 <= closes["days_left"] <= 7:
+                items.append(_item(f"career-close:{analysis.pk}:{closes['on']}", f"Apply soon: {analysis.job_title} at {analysis.company}",
+                    f"The posting says applications close on {closes['on']}, and you have not applied yet.", "/career/"))
     return items
+
+
+def new_jobs(user, today):
+    """What the last daily check found. It only reads this PC; run() does the online part, so a confirmation never goes online."""
+    from apps.career.services import job_watch
+    return [_item(f"job:{job['id']}", f"New job: {job['title']} at {job['company'] or 'an unnamed company'}",
+                  " · ".join(part for part in (job["location"], job["source"]) if part) + ". Check it against your CV on Career.", "/career/#careerFindTitle")
+            for job in job_watch.status(user, today)["new"]]
 
 
 def travel_prep(user, today):
@@ -497,7 +510,8 @@ BOTS = {
     "value_alerts": ("Value alerts", 1, value_alerts, "Holdings whose value went below or above the limits you set."),
     "fx_rates": ("Exchange rates", 1, fx_rates, "Daily ECB reference rates, kept by date so other currencies show at the right day's rate; sends no personal data."),
     "paperwork": ("Documents and service", 1, paperwork, "Vehicle papers expiring and bike service due."),
-    "career_follow_ups": ("Career follow-ups", 1, career_follow_ups, "Applications where a follow-up is due."),
+    "career_follow_ups": ("Career follow-ups", 1, career_follow_ups, "Applications where a follow-up is due, and saved jobs that close within a week."),
+    "new_jobs": ("New jobs", 1, new_jobs, "New openings at the companies you watch, and in the job search you asked to repeat."),
     "travel_prep": ("Travel preparation", 1, travel_prep, "Next steps for trips in the coming weeks."),
     "categorise": ("Auto-categorise", 1, categorise, "Files Other spends under the category you always use for that merchant."),
     "budget_pace": ("Budget pace", 1, budget_pace, "Warns when this month's spending runs ahead of your budget."),
@@ -544,6 +558,9 @@ def _public(record):
 def run(user, bot, today=None, *, trigger="request"):
     """Prepare or refresh the bot's proposal. Returns it, or None when nothing is due."""
     today = today or timezone.localdate()
+    if bot == "new_jobs":
+        from apps.career.services import job_watch
+        job_watch.refresh(user, today, seconds=120 if trigger == "schedule" else 45)
     items = _items(user, bot, today)
     if bot == "research_watch" and not items:
         return None  # a cooldown or outage must not remove an unread successful review
@@ -666,7 +683,7 @@ def dismiss(user, identity):
 # Daily bots that read only this PC's records refresh every hour, so a new spend or statement shows up the same
 # day; an unchanged review keeps its fingerprint and is reused, never duplicated. Bots that go online (AMFI, stock
 # research, ECB rates) stay once a day, and the weekly bots stay weekly.
-NETWORK_BOTS = {"fund_review", "research_watch", "fx_rates", "market_watches"}
+NETWORK_BOTS = {"fund_review", "research_watch", "fx_rates", "market_watches", "new_jobs"}
 
 
 @transaction.atomic

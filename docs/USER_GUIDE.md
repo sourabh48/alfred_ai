@@ -142,7 +142,12 @@ at the top filter the list.
 
 ![Job applications with stages, follow-ups due and the next step](assets/screens/career.webp)
 
-- **Find jobs** searches company job boards and the sites you choose.
+- **Add an application** records a job you applied to elsewhere, or brings in a CSV file from another tracker. You see what
+  would be added before anything is saved. **Download as a spreadsheet** gives you the whole list back.
+- Open an application to keep your own notes, correct its details, or say why it was closed.
+- **Find jobs** searches company job boards and the sites you choose. Once a day ALFRED also looks for new jobs at the
+  companies you watch, and repeats one job-site search if you ask it to.
+- A saved job that closes within a week shows up in your daily briefing until you apply.
 - **My profile** holds your CV. ALFRED compares it with a job and drafts a tailored CV, letter or email using only
   what your CV says.
 - An email goes out only after you read it and press **Send**.

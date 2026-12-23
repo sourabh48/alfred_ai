@@ -9,6 +9,7 @@ from apps.behavioral.models import BehavioralSignal
 from apps.behavioral.services import STRESS_WINDOWS
 from apps.career.models import CareerJobAnalysis, CareerProfile
 from apps.career.services import job_intelligence
+from apps.career.services.application_book import OWN_ENTRY
 from apps.expenses.services.financial_intelligence import resolve_canonical_financial_baseline
 from apps.family.models import Dependent
 from apps.integrations.services import verified_intelligence
@@ -96,7 +97,7 @@ class RiskIntelligenceService:
                              if newest and not latest else "")
         profile = CareerProfile.objects.filter(user=user).only("role").first()
         latest_job_analysis = (
-            CareerJobAnalysis.objects.filter(user=user)
+            CareerJobAnalysis.objects.filter(user=user).exclude(source_document_name=OWN_ENTRY)
             .only("fit_score", "extracted_payload", "company", "created_at")
             .order_by("-created_at", "-id")
             .first()

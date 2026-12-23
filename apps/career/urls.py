@@ -1,7 +1,7 @@
 from django.urls import path
 from .history_review_api import CareerHistoryReviewAPI
 from .views import CareerJobAnalysisDetailView, career_tracker
-from .views import CareerAllInPayView, CareerPrepPlanView, CareerStillOpenView, CareerApplicationKitView, CareerToolsView, CareerPlanCheckView, CareerPracticeFeedbackView, CareerBatchTriageView, CareerBulletRewriteView, CareerFormAnswersView, CareerInterviewNotesView, career_story_bank, CareerSendEmailView, CareerOfferPrepView, CareerTriageView, career_patterns, career_triage_brief, CareerApplicationView, CareerJobMatchView, CareerMatchRecheckView, CareerJobOutcomeView, CareerResumeCompareView, career_follow_ups, CareerOpportunityListView, CareerProfileView, CareerProjectionSimulationView, CareerRecruiterMatchView, CareerResumeListView, CareerResumeUploadView, CareerResumeUseDetailsView, career_dashboard, career_projection
+from .views import CareerAllInPayView, CareerPrepPlanView, CareerStillOpenView, CareerApplicationBookView, CareerApplicationKitView, CareerToolsView, CareerPlanCheckView, CareerPracticeFeedbackView, CareerBatchTriageView, CareerBulletRewriteView, CareerFormAnswersView, CareerInterviewNotesView, career_story_bank, CareerSendEmailView, CareerOfferPrepView, CareerTriageView, career_patterns, career_triage_brief, CareerApplicationView, CareerJobMatchView, CareerMatchRecheckView, CareerJobOutcomeView, CareerResumeCompareView, career_follow_ups, CareerOpportunityListView, CareerProfileView, CareerProjectionSimulationView, CareerRecruiterMatchView, CareerResumeListView, CareerResumeUploadView, CareerResumeUseDetailsView, career_dashboard, career_projection
 
 urlpatterns = [
     path('job-analyses/<int:pk>/history-review/', CareerHistoryReviewAPI.as_view()),
@@ -18,6 +18,7 @@ urlpatterns = [
     path("job-analyses/<int:pk>/application/", CareerApplicationView.as_view(), name="career_job_application"),
     path("job-analyses/<int:pk>/recheck-match/", CareerMatchRecheckView.as_view(), name="career_match_recheck"),
     path("tracker/", career_tracker, name="career_tracker"),
+    path("applications/", CareerApplicationBookView.as_view(), name="career_application_book"),
     path("follow-ups/", career_follow_ups, name="career_follow_ups"),
     path("resumes/compare/", CareerResumeCompareView.as_view(), name="career_resume_compare"),
     path("job-analyses/", CareerOpportunityListView.as_view(), name="career_opportunities"),
