@@ -55,7 +55,7 @@ function loadBudgetDashboard(options = {}) {
 function renderBudgetHero(summary, plan) {
     document.getElementById("budgetPlanValue").textContent = planMoney(summary.total_budget);
     document.getElementById("budgetRemainingValue").textContent = planMoney(summary.total_remaining);
-    document.getElementById("budgetMonthLabel").textContent = plan ? `${plan.month} plan loaded` : summary.month;
+    document.getElementById("budgetMonthLabel").textContent = plan ? `Plan for ${plan.month}` : summary.month;
 }
 
 function renderBudgetSummary(summary, affordability) {
@@ -173,7 +173,7 @@ function renderBudgetCategories(items) {
 function renderBudgetSuggestions(items) {
     const target = document.getElementById("budgetSuggestionList");
     if (!items.length) {
-        Alfred.setHTML(target, `<li class="insight-item surface-card">Budget recommendations will appear once income and transaction patterns are available.</li>`);
+        Alfred.setHTML(target, `<li class="insight-item surface-card">Suggestions show here once your income and spending are recorded.</li>`);
         return;
     }
 
