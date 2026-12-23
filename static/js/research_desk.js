@@ -18,7 +18,7 @@ window.ResearchDesk = (() => {
             `<li>${e(p.point)} <span class="muted">(${e(p.as_of)})</span></li>`).join("")}</ul></div>` : "";
         const ind = s.indicators || {};
         const news = (s.news || []).length ? `<div class="small mb-2"><span class="fw-semibold">Headlines (not scored):</span><ul class="mb-0">${s.news.map(n =>
-            `<li><a href="${e(n.url)}" target="_blank" rel="noopener noreferrer">${e(n.title)}</a> <span class="muted">${e(n.source)} ${e(n.published)}</span></li>`).join("")}</ul></div>` : "";
+            `<li><a href="${Alfred.safeHref(n.url)}" target="_blank" rel="noopener noreferrer">${e(n.title)}</a> <span class="muted">${e(n.source)} ${e(n.published)}</span></li>`).join("")}</ul></div>` : "";
         return `<article class="mini-card" data-desk-card="${e(s.id)}">
             <div class="d-flex flex-wrap justify-content-between align-items-start gap-2">
                 <div><div class="fw-semibold">${e(s.symbol)}${s.name !== s.symbol ? ` · ${e(s.name)}` : ""}${s.held ? ' <span class="muted small">(you own it)</span>' : ""}${s.idea ? ' <span class="badge text-bg-light border">Idea</span>' : ""}</div>
@@ -51,7 +51,7 @@ window.ResearchDesk = (() => {
                     <div class="small fw-semibold">Fixed rules, for comparison</div>` : ""}
                 <ol class="small mt-2 mb-2">${s.steps.map(step => `<li><span class="fw-semibold">${e(step.role)}:</span> ${e(step.text)}</li>`).join("")}</ol>
                 ${(s.social_mood?.examples || []).length ? `<div class="small mb-2"><span class="fw-semibold">Reddit posts (not checked, not advice):</span><ul class="mb-0">${s.social_mood.examples.map(p =>
-                    `<li><a href="${e(p.url)}" target="_blank" rel="noopener noreferrer">${e(p.title)}</a> <span class="muted">r/${e(p.subreddit)} ${e(p.on)} · ${e(p.mood)}</span></li>`).join("")}</ul></div>` : ""}
+                    `<li><a href="${Alfred.safeHref(p.url)}" target="_blank" rel="noopener noreferrer">${e(p.title)}</a> <span class="muted">r/${e(p.subreddit)} ${e(p.on)} · ${e(p.mood)}</span></li>`).join("")}</ul></div>` : ""}
                 <div class="row g-2">
                     <div class="col-lg-7"><div class="small fw-semibold">Price over the past year, with its 50 and 200-day averages (${e(s.currency || "currency not recorded")})</div>
                         <div class="chart-box"><canvas id="deskPrice-${e(s.id)}" aria-label="${e(s.symbol)} price and averages chart"></canvas></div></div>
@@ -62,12 +62,12 @@ window.ResearchDesk = (() => {
                 <div class="row g-2">${list(s.good, "Good signs")}${list(s.bad, "Warning signs")}</div>
                 ${(s.macro || []).length ? `<p class="small mb-2"><span class="fw-semibold">Economy (context only, not scored):</span> ${s.macro.map(e).join(" ")}</p>` : ""}
                 ${(s.odds || []).length ? `<div class="small mb-2"><span class="fw-semibold">Betting markets (Polymarket; what bettors price, not a forecast, not scored):</span><ul class="mb-0">${s.odds.map(o =>
-                    `<li>${o.url ? `<a href="${e(o.url)}" target="_blank" rel="noopener noreferrer">${e(o.text)}</a>` : e(o.text)}</li>`).join("")}</ul></div>` : ""}
+                    `<li>${o.url ? `<a href="${Alfred.safeHref(o.url)}" target="_blank" rel="noopener noreferrer">${e(o.text)}</a>` : e(o.text)}</li>`).join("")}</ul></div>` : ""}
                 ${(s.context || []).length ? `<div class="small mb-2"><span class="fw-semibold">Company filings and earnings (not scored):</span><ul class="mb-0">${s.context.map(c =>
-                    `<li>${c.url ? `<a href="${e(c.url)}" target="_blank" rel="noopener noreferrer">${e(c.text)}</a>` : e(c.text)}</li>`).join("")}</ul></div>` : ""}
+                    `<li>${c.url ? `<a href="${Alfred.safeHref(c.url)}" target="_blank" rel="noopener noreferrer">${e(c.text)}</a>` : e(c.text)}</li>`).join("")}</ul></div>` : ""}
                 ${news}
                 <ul class="small muted mb-1">${s.limits.map(l => `<li>${e(l)}</li>`).join("")}</ul>
-                <a class="small" href="${e(s.source_url)}" target="_blank" rel="noopener noreferrer">Source: Yahoo Finance</a>
+                <a class="small" href="${Alfred.safeHref(s.source_url)}" target="_blank" rel="noopener noreferrer">Source: Yahoo Finance</a>
             </details>
         </article>`;
     }

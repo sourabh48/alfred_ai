@@ -38,7 +38,7 @@
             : "No file read yet."}${s.waiting && s.waiting.length ? ` In the folder: ${e(s.waiting.join(", "))}.` : ""}`;
         const registry = data.registry || {};
         $("careerRegistryCredit").innerHTML = registry.boards
-            ? `${Alfred.formatNumber(registry.boards)} known company job boards. <a href="${e(registry.credit_url)}" target="_blank" rel="noopener noreferrer">${e(registry.credit)}</a>`
+            ? `${Alfred.formatNumber(registry.boards)} known company job boards. <a href="${Alfred.safeHref(registry.credit_url)}" target="_blank" rel="noopener noreferrer">${e(registry.credit)}</a>`
             : "";
         const companies = data.companies || [];
         $("careerCompaniesBody").innerHTML = companies.length
@@ -62,26 +62,26 @@
         ? `<p class="small mb-1"><span class="fw-semibold">Where they are:</span> ${result.places.map(p => `${e(p.place)} ${e(p.count)}`).join(" · ")}</p>` : "";
 
     function sites(result) {
-        $("careerSitesBody").innerHTML = `${placesLine(result)}${result.roles.length ? `<ul class="small mb-1">${result.roles.map(r => `<li><a href="${e(r.url)}" target="_blank" rel="noopener noreferrer">${e(r.title)}</a>
+        $("careerSitesBody").innerHTML = `${placesLine(result)}${result.roles.length ? `<ul class="small mb-1">${result.roles.map(r => `<li><a href="${Alfred.safeHref(r.url)}" target="_blank" rel="noopener noreferrer">${e(r.title)}</a>
             <span class="muted"> · ${r.company ? `${e(r.company)} · ` : ""}${r.location ? `${e(r.location)} · ` : ""}${r.remote ? "Remote · " : ""}${r.posted ? `posted ${e(r.posted)} · ` : ""}${e(r.source)}</span>
             <button type="button" class="btn btn-link btn-sm p-0 ms-1" data-role-check="${e(r.url)}">Check against my CV</button></li>`).join("")}</ul>`
             : `<p class="empty-state small p-3 mb-2 text-center">No job on these sites matches "${e(result.query)}"${result.filters.remote ? ", remote only" : ""}${result.filters.days ? `, posted in the last ${e(result.filters.days)} days` : ""} right now.</p>`}
             ${result.more ? `<p class="small muted mb-1">${e(result.more)} more not shown.</p>` : ""}
             ${result.failed.length ? `<p class="small muted mb-1">Could not read: ${e(result.failed.join(", "))}.</p>` : ""}
             <p class="small mb-1">These sites refuse automated readers; search them yourself:
-                ${result.links.map(l => `<a href="${e(l.url)}" target="_blank" rel="noopener noreferrer">${e(l.site)}</a>`).join(" · ")}</p>
+                ${result.links.map(l => `<a href="${Alfred.safeHref(l.url)}" target="_blank" rel="noopener noreferrer">${e(l.site)}</a>`).join(" · ")}</p>
             <p class="small muted mb-0">${e(result.basis)}</p>`;
     }
 
     function roles(result) {
-        $("careerCompaniesBody").innerHTML = `${placesLine(result)}${result.roles.length ? `<ul class="small mb-1">${result.roles.map(r => `<li><a href="${e(r.url)}" target="_blank" rel="noopener noreferrer">${e(r.title)}</a>
+        $("careerCompaniesBody").innerHTML = `${placesLine(result)}${result.roles.length ? `<ul class="small mb-1">${result.roles.map(r => `<li><a href="${Alfred.safeHref(r.url)}" target="_blank" rel="noopener noreferrer">${e(r.title)}</a>
             <span class="muted"> · ${e(r.company)}${r.location ? ` · ${e(r.location)}` : ""}${r.remote ? " · Remote" : ""}${r.posted ? ` · posted ${e(r.posted)}` : ""}</span>
             <button type="button" class="btn btn-link btn-sm p-0 ms-1" data-role-check="${e(r.url)}">Check against my CV</button></li>`).join("")}</ul>`
             : `<p class="small mb-1">No open roles match your target roles${result.filters && result.filters.remote ? ", remote only" : ""}${result.filters && result.filters.days ? `, posted in the last ${e(result.filters.days)} days` : ""} right now.</p>`}
             ${result.more ? `<p class="small muted mb-1">${e(result.more)} more not shown.</p>` : ""}
             ${result.failed.length ? `<p class="small muted mb-1">Could not read: ${e(result.failed.join(", "))}.</p>` : ""}
             ${(result.links || []).filter(l => l.url).length ? `<p class="small mb-1">Open these careers pages yourself:</p>
-            <ul class="small mb-1">${result.links.filter(l => l.url).map(l => `<li><a href="${e(l.url)}" target="_blank" rel="noopener noreferrer">${e(l.company)}</a>
+            <ul class="small mb-1">${result.links.filter(l => l.url).map(l => `<li><a href="${Alfred.safeHref(l.url)}" target="_blank" rel="noopener noreferrer">${e(l.company)}</a>
                 <span class="muted">(${e(l.board)}${l.board === "Workday" ? ": its bot check refuses automated readers" : ""})</span></li>`).join("")}</ul>` : ""}
             <p class="small muted mb-0">${e(result.basis)}${result.targets.length ? ` Matching: ${e(result.targets.join(", "))}.` : " No target roles set, so every role is listed."}</p>`;
     }
@@ -202,7 +202,7 @@
     $("careerAlertForm").addEventListener("submit", event => {
         event.preventDefault();
         post({ operation: "linkedin_alert", text: $("careerAlertText").value }, event.submitter, r => {
-            $("careerAlertBody").innerHTML = `<ul class="small mb-1">${r.jobs.map(j => `<li><a href="${e(j.url)}" target="_blank" rel="noopener noreferrer">${e(j.title || "LinkedIn job")}</a>
+            $("careerAlertBody").innerHTML = `<ul class="small mb-1">${r.jobs.map(j => `<li><a href="${Alfred.safeHref(j.url)}" target="_blank" rel="noopener noreferrer">${e(j.title || "LinkedIn job")}</a>
                 <span class="muted">${[j.company, j.location].filter(Boolean).map(x => ` · ${e(x)}`).join("")}${j.saved ? " · already saved" : ""}</span></li>`).join("")}</ul>
                 <p class="small muted mb-0">${e(r.basis)}</p>`;
         });
@@ -214,7 +214,7 @@
         body.append("file", $("careerIntrosFile").files[0]);
         post(body, event.submitter, r => {
             const label = { exact: "same company", strong: "same company", maybe: "maybe: check the company" };
-            $("careerIntrosBody").innerHTML = `${r.people.length ? `<ul class="small mb-1">${r.people.map(p => `<li>${p.url ? `<a href="${e(p.url)}" target="_blank" rel="noopener noreferrer">${e(p.name)}</a>` : e(p.name)}
+            $("careerIntrosBody").innerHTML = `${r.people.length ? `<ul class="small mb-1">${r.people.map(p => `<li>${p.url ? `<a href="${Alfred.safeHref(p.url)}" target="_blank" rel="noopener noreferrer">${e(p.name)}</a>` : e(p.name)}
                 <span class="muted"> · ${p.position ? `${e(p.position)}, ` : ""}${e(p.works_at)} · for ${e(p.company)} (${e(label[p.match])})</span></li>`).join("")}</ul>`
                 : `<p class="small mb-1">None of your ${Alfred.formatNumber(r.read, 0)} connections works at your ${e(r.companies)} saved or watched companies.</p>`}
                 ${r.more ? `<p class="small muted mb-1">${e(r.more)} more not shown.</p>` : ""}<p class="small muted mb-0">${e(r.basis)}</p>`;
@@ -224,7 +224,7 @@
         event.preventDefault();
         post({ operation: "funded", area: $("careerFundedArea").value }, event.submitter, r => {
             $("careerFundedBody").innerHTML = `${r.companies.length ? `<ul class="small mb-1">${r.companies.map(c => `<li><span class="fw-semibold">${e(c.company)}</span>${[c.amount, c.round].filter(Boolean).map(x => ` · ${e(x)}`).join("")}
-                <a href="${e(c.url)}" target="_blank" rel="noopener noreferrer">${e(c.headline)}</a> <span class="muted">(${e(c.source)}, ${e(c.published)})</span>
+                <a href="${Alfred.safeHref(c.url)}" target="_blank" rel="noopener noreferrer">${e(c.headline)}</a> <span class="muted">(${e(c.source)}, ${e(c.published)})</span>
                 <button type="button" class="btn btn-link btn-sm p-0 ms-1" data-company-watch="${e(c.company)}" aria-label="Watch ${e(c.company)}">Watch</button></li>`).join("")}</ul>`
                 : `<p class="small mb-1">No funding headline found for "${e(r.area)}". Try a broader word.</p>`}<p class="small muted mb-0">${e(r.basis)}</p>`;
         });
