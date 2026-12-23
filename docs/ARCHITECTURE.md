@@ -196,7 +196,7 @@ Current learning inputs include:
 
 This is the integration contract, not another roadmap. The canonical queue and
 143-capability tracker select work; 13 extension stories remain separate.
-Pinned sources, dispositions and inspection limits: [reference matrix](UPSTREAM_REFERENCE_MATRIX.md).
+Pinned sources, dispositions and inspection limits: reference matrix (private notes).
 No upstream application/engine has been integrated merely by creating these docs.
 
 ### Shared canonical services
@@ -217,17 +217,17 @@ Use current Django apps/templates/JavaScript; no replacement UI platform.
 
 ### Wealth reference boundary
 
-Aurelio source/tests inform independently authored improvements to existing finance
+The wealth reference source/tests inform independently authored improvements to existing finance
 services. Snapshot reconciliation must count only supported post-anchor events,
 preserve transfer/dividend identity, explain unknown cost/price and retain opaque
 look-through portions. Source cash flows are required for XIRR/CAGR; estimates and
 missing historical prices cannot become actual performance. Reconcile Decimal
-totals before recommendations. No Aurelio FastAPI/SQLAlchemy app or EUR/FX defaults.
+totals before recommendations. No wealth-reference FastAPI/SQLAlchemy app or EUR/FX defaults.
 
-### TradingAgents research-engine boundary
+### Investment research engine boundary
 
 `Django Investment API → owner/consent/evidence adapter → compatible pinned
-TradingAgents graph → approved data/local-model adapters → reviewed research packet
+The investment-research reference graph → approved data/local-model adapters → reviewed research packet
 → existing ALFRED persistence/UI`.
 
 Prefer existing accepted ALFRED equivalents; otherwise reuse compatible upstream
@@ -246,7 +246,7 @@ paid provider activation or leaking confidential owner context to public analyst
 Upstream plain SQLite/checkpoints require ALFRED's private-storage review; the
 engine cannot become an alternative canonical portfolio or private-history store.
 
-### Career Ops native conversion boundary
+### Native Career boundary
 
 The exact MIT upstream is resolved in the matrix. Port approved business behavior
 incrementally into existing CareerProfile/resume/job/opportunity services and
@@ -262,7 +262,7 @@ be independently validated. Never invent CV credentials/achievements or submit a
 application/send attachments without explicit user review/action. Advertised or
 scenario salary feeds finance scenarios only, never actual income registers.
 
-### TREK independent Travel boundary
+### Independent Travel boundary
 
 Study AGPL product contracts; independently author approved desktop itinerary/day
 editor, keyboard/pointer reordering, undo/locks/revisions, map/route interactions,

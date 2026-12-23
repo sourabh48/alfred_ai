@@ -1,12 +1,12 @@
 """Open jobs on a company's own job board, for every system in the Career Ops employer registry (owner 2026-12-18).
 
-Adapted from career-ops (https://github.com/career-ops-hq/career-ops, commits fc4f62aa and 7e3cf45b, MIT License,
+Adapted from career-ops (https://github.com/career-ops-hq/career-ops, commits fc4f62aa, 7e3cf45b and 3669d390, MIT License,
 Copyright (c) 2026 Santiago Fernández de Valderrama): the endpoints, fields and quirks of providers/*.mjs for the 29 systems the
-registry names, plus Dayforce, 15 more whose link the owner can paste (Keka, Darwinbox, RippleHire, TurboHire, Gem, Eightfold, UKG
-and others) and a general careers-page reader (sitemap.mjs, _json-ld.mjs). No upstream code is copied. Each reader returns the board's first pages only (ALFRED lists
+registry names, plus Dayforce, 57 more whose link the owner can paste (Keka, Darwinbox, RippleHire, TurboHire, Gem, Eightfold, UKG,
+Taleo, iCIMS, Jobvite and others) and a general careers-page reader (sitemap.mjs, _json-ld.mjs). No upstream code is copied. Each reader returns the board's first pages only (ALFRED lists
 roles, it does not mirror boards). Free public JSON, RSS, Atom and XML come first; where a system has no free list API
-(Paylocity, JazzHR, SAP SuccessFactors, Avature, PageUp, Zoho Recruit, and the first step of JOIN, ApplicantPro and
-Cornerstone) the page is read only if its robots.txt allows ALFRED (listed in alfred_ai.services.data_sources.PUBLIC_PAGE_READS).
+(Paylocity, JazzHR, SAP SuccessFactors, Avature, PageUp, Zoho Recruit, every system in PAGES, and the first step of JOIN,
+ApplicantPro, Cornerstone, Taleo and others) the page is read only if its robots.txt allows ALFRED (listed in alfred_ai.services.data_sources.PUBLIC_PAGE_READS).
 Workday (a bot check), Dayforce (a cookie-bound session) and Darwinbox (it refuses readers) come as links.
 """
 from __future__ import annotations
@@ -51,6 +51,9 @@ def day(value) -> str:
             return datetime(int(us[3]), int(us[1]), int(us[2])).date().isoformat()
         except ValueError:
             return ""
+    european = re.fullmatch(r"(\d{1,2})\.(\d{1,2})\.(\d{4})", text)
+    if european:
+        text = f"{european[3]}-{european[2]:0>2}-{european[1]:0>2}"
     try:  # RSS pubDate, "Mon, 15 Dec 2026 10:00:00 +0000" or "... GMT"
         return datetime.strptime(re.sub(r"\s(GMT|UTC|UT|Z)$", " +0000", text)[:31], "%a, %d %b %Y %H:%M:%S %z").date().isoformat()
     except ValueError:
@@ -599,7 +602,7 @@ def _anchors(page_html, base, pattern):
     seen, out = set(), []
     for anchor in soup.find_all("a", href=True):
         url = urljoin(base, anchor["href"]).split("#", 1)[0]
-        if re.search(pattern, urlparse(url).path) and url not in seen and urlparse(url).hostname == urlparse(base).hostname:
+        if anchor.get_text(strip=True) and re.search(pattern, urlparse(url).path) and url not in seen and urlparse(url).hostname == urlparse(base).hostname:
             seen.add(url)
             out.append((anchor, url))
     return out
@@ -840,6 +843,366 @@ def ukg_ready(board, extra=""):
                 for j in dicts(found.get("job_requisitions")))
 
 
+# ---- more systems, read when their link is pasted (career-ops 3669d390) --------------------------------------------------
+
+def _json_after(source, marker):
+    """The JSON value a page's own script holds straight after `marker`."""
+    at = source.find(marker)
+    try:
+        return json.JSONDecoder(strict=False).raw_decode(source[at + len(marker):].lstrip())[0] if at >= 0 else None
+    except (ValueError, RecursionError):
+        return None
+
+
+def _flight(page_html, key):
+    """One value from the data stream a Next.js page carries for its own scripts."""
+    chunks = re.findall(r'self\.__next_f\.push\(\[1,("(?:[^"\\]|\\.)*")\]\)', page_html)
+    try:
+        return _json_after("".join(json.loads(chunk, strict=False) for chunk in chunks), f'"{key}":')
+    except ValueError:
+        return None
+
+
+def need(value) -> list:
+    """A list the board must have; a page or reply without it is a failure, not an empty board."""
+    if not isinstance(value, list):
+        raise BoardUnavailable("api_error")
+    return dicts(value)
+
+
+def parts_of(board, count) -> list:
+    parts = [label(part) for part in str(board).split("/")]
+    if len(parts) != count:
+        raise BoardUnavailable("api_error")
+    return parts
+
+
+# label -> (list page, what the path of one posting looks like, title, place, date); the last three are CSS inside the posting's row
+PAGES = {
+    "ApplicantStack": ("https://{0}.applicantstack.com/x/openings", r"^/x/detail/\w+/?$", "", "td:nth-of-type(2)", ""),
+    "CareerPlug": ("https://{0}.careerplug.com/jobs", r"^/jobs/\d+$", ".name", ".job-location", ""),
+    "Factorial": ("https://{0}.factorialhr.{1}/", r"/job_posting/[a-z0-9-]+", "", "", ""),
+    "HiringThing": ("https://{0}.hiringthing.com/", r"^/job/\d+", "h2", ".job-location", ""),
+    "HiringRoom": ("https://{0}.hiringroom.com/jobs", r"^/jobs/get_vacancy/[a-f0-9]+$", ".name__vacancy", ".font-weight-light", ""),
+    "iCIMS": ("https://{0}.icims.com/jobs/search?ss=1&in_iframe=1", r"^/jobs/\d+/[^/]+/job$", "h3", ".header.left span:not(.field-label)", ""),
+    "inRecruiting": ("https://{0}.intervieweb.it/it/career", r"^/jobs/[^/]+-\d+/[a-z]{2}/?$", "h3", "[title=Sede]", ""),
+    "Jobvite": ("https://jobs.jobvite.com/{0}?fr=true&nl=1", r"^/(?:careers/)?[^/]+/job/\w+$", "", ".jv-job-list-location", ""),
+    "Lucca": ("https://jobs.world.luccasoftware.com/{0}", r"^/[^/]+/[^/]+-[0-9a-f]{12}$", "", ".palette-glacier", ""),
+    "Refline": ("https://apply.refline.ch/{0}/search.html?form.buttons.query=1&lang=en", r"^/\d+/\d+/pub/", "", ".workplace", ".published"),
+    "Umantis": ("https://{0}.umantis.com/Jobs/All", r"^/Vacancies/\d+/Description/", "", "", ""),
+    "Verismo": ("https://{0}.verismo.hr/jobs", r"^/jobs/ad/\w+$", "", "td:nth-of-type(3)", ""),
+    "Workstream": ("https://www.workstream.us/j/{0}/{1}/positions", r"^/j/[0-9a-f]{8}/[^/]+/[^/]+/.+-[0-9a-f]{8}$", "", ".position-address", ""),
+}
+
+
+def _listed(name):
+    def read(board, extra=""):
+        link, pattern, title_css, *css = PAGES[name]
+        base = link.format(*parts_of(board, 2 if "{1}" in link else 1))
+        out = []
+        for anchor, url in _anchors(get_page(base), base, pattern):
+            found = ["", ""]
+            for box in (anchor, *list(anchor.parents)[:8]):  # outwards, until the box also holds another posting
+                if len({a["href"] for a in box.find_all("a", href=True) if re.search(pattern, urlparse(urljoin(base, a["href"])).path)}) > 1:
+                    break
+                for at, rule in enumerate(css):
+                    part = box.select_one(rule) if rule and not found[at] else None
+                    if part:
+                        for hidden in part.select(".sr-only"):
+                            hidden.decompose()
+                        found[at] = part.get_text(" ", strip=True)
+            title = anchor.select_one(title_css) if title_css else None
+            out.append(row((title or anchor).get_text(" "), url, found[0], day(found[1]), remote("", found[0])))
+        return rows(out)
+    return read
+
+
+def _rss(url, title=lambda item: child(item, "title"), where=lambda item: ""):
+    return rows(row(title(item), child(item, "link"), where(item), day(child(item, "pubDate")), remote("", where(item)))
+                for item in get_xml(url).iter() if local(item.tag) == "item")
+
+
+def talentsoft(board, extra=""):
+    return _rss(f"https://{label(board)}.talent-soft.com/handlers/offerRss.ashx",
+                lambda item: re.sub(r"^\s*\d{2,4}-\w+\s*[-:–—]\s*", "", child(item, "title")))  # "2026-117 - Engineer"
+
+
+def varbi(board, extra=""):
+    return _rss(f"https://{label(board)}.varbi.com/what:rssfeed/")
+
+
+def kula(board, extra=""):
+    def where(item):
+        return "; ".join(place(child(office, "city"), child(office, "state"), child(office, "country")) or child(office, "officeName")
+                         for office in item if local(office.tag) == "location")
+    return _rss(f"https://careers.kula.ai/{label(board)}/feed", where=where)
+
+
+def easycruit(board, extra=""):
+    out = []
+    for vacancy in (node for node in get_xml(f"https://{label(board)}.easycruit.com/export/xml/vacancy/list.xml").iter() if local(node.tag) == "Vacancy"):
+        named = {}
+        for node in vacancy.iter():  # the first language version comes first
+            named.setdefault(local(node.tag), node)
+        words = {tag: (named[tag].text or "") if tag in named else "" for tag in ("Title", "VacancyURL", "Location")}
+        out.append(row(words["Title"], words["VacancyURL"].strip(), place(words["Location"], named["Country"].get("name") if "Country" in named else ""),
+                       day(vacancy.get("date_start"))))
+    return rows(out)
+
+
+def comeet(board, extra=""):
+    slug, uid = parts_of(board, 2)
+    found = need(_json_after(get_page(f"https://www.comeet.com/jobs/{slug}/{uid}"), "COMPANY_POSITIONS_DATA = "))
+    return rows(row(j.get("name"), j.get("url_comeet_hosted_page") or j.get("url_active_page"),
+                    sub(j.get("location")).get("name") or place(sub(j.get("location")).get("city"), sub(j.get("location")).get("country")),
+                    day(j.get("time_updated")), remote(j.get("workplace_type")) or sub(j.get("location")).get("is_remote") is True) for j in found)
+
+
+def dover(board, extra=""):
+    slug, api = label(board), "https://app.dover.com/api/v1"
+    company = str(sub(get_json(f"{api}/careers-page-slug/{slug}")).get("id") or "")
+    found = need(sub(get_json(f"{api}/careers-page/{label(company)}/jobs?limit=300&offset=0")).get("results"))
+    return rows(row(j.get("title"), f"https://app.dover.com/apply/{slug}/{ids(j.get('id'))}",
+                    "; ".join(text(sub(loc.get("location_option")).get("display_name") or loc.get("name")) for loc in dicts(j.get("locations"))[:3]), "",
+                    any(str(loc.get("location_type")).upper() == "REMOTE" for loc in dicts(j.get("locations"))))
+                for j in found if j.get("is_published") is not False and j.get("is_sample") is not True)
+
+
+def dvinci(board, extra=""):
+    found = need(get_json(f"https://{label(board)}.dvinci-hr.com/jobPublication/list.json"))
+    return rows(row(j.get("position"), j.get("jobPublicationURL") or re.sub(r"/apply$", "", str(j.get("applicationFormURL") or "")),
+                    "; ".join(place(loc.get("name"), sub(loc.get("country")).get("name")) for loc in dicts(sub(j.get("jobOpening")).get("locations"))[:3])
+                    or sub(j.get("jobOpening")).get("location"), day(j.get("startDate"))) for j in found)
+
+
+def flatchr(board, extra=""):
+    out = []
+    for item in need(sub(get_json(f"https://careers.flatchr.io/company/{label(board)}.json")).get("items")):
+        j = sub(item.get("vacancy")) or item
+        spot = sub(j.get("address"))
+        if item.get("published") is not False:
+            out.append(row(j.get("title"), f"https://careers.flatchr.io/company/{board}/vacancy/{ids(j.get('slug') or j.get('id'))}/",
+                           place(spot.get("locality") or spot.get("city"), spot.get("country")), day(j.get("created_at") or item.get("created_at"))))
+    return rows(out)
+
+
+def appone(board, extra=""):
+    return rows(row(j.get("jobTitle"), f"https://apply.appone.com/job/{ids(j.get('jobPostId'))}", j.get("location"), day(j.get("datePosted")))
+                for j in need(sub(get_json(f"https://jobs.appone.com/api/portal/v1/companyjobposts/{label(board)}")).get("jobPosts")))
+
+
+def higherme(board, extra=""):
+    found = paged(lambda n: need(sub(get_json(f"https://api.higherme.com/classic/jobs?page={n + 1}&limit=100&includes=location,location.brand"
+                                              f"&filters%5Bbrand.id%5D={label(board)}")).get("data")), 100)
+    out = []
+    for j in found:
+        about, spot = sub(j.get("attributes")), sub(sub(sub(j.get("relations")).get("location")).get("attributes"))
+        if about.get("status") == "published":
+            out.append(row(about.get("title"), f"https://app.higherme.com/jobs/{ids(j.get('id'))}",
+                           place(spot.get("city"), sub(spot.get("state")).get("name"), sub(spot.get("country")).get("name"))))
+    return rows(out)
+
+
+def inhire(board, extra=""):
+    found = need(sub(get_json("https://api.inhire.app/job-posts/public/pages", headers={"X-Tenant": label(board)})).get("jobsPage"))
+    return rows(row(j.get("displayName"), f"https://{board}.inhire.app/vagas/{ids(j.get('jobId'))}/vaga", j.get("location"), "", remote(j.get("workplaceType")))
+                for j in found if j.get("status") == "published")
+
+
+def hrmanager(board, extra=""):
+    out = []
+    for j in need(sub(get_json(f"https://api.hr-manager.net/JobPortal.svc/{label(board)}/PositionList/json/")).get("Items")):
+        made = re.match(r"/Date\((\d{1,16})", str(j.get("Published") or j.get("Created") or ""))
+        out.append(row(j.get("Name"), j.get("AdvertisementUrlSecure") or j.get("AdvertisementUrl"),
+                       j.get("WorkPlace") or sub(j.get("Department")).get("City"), day(int(made[1])) if made else ""))
+    return rows(out)
+
+
+def talentech(board, extra=""):
+    feed = re.search(r"careersites-api\.talentech\.io/feed/([0-9a-f-]{36})(?:\?(?:[^\"'<>\s#]*&(?:amp;)?)?domain_id=([0-9a-f-]{36}))?",
+                     get_page(f"https://jobs.talentech.com/{label(board)}"), re.I)
+    if not feed:
+        raise BoardUnavailable("api_error")
+    found = need(get_json(f"https://careersites-api.talentech.io/feed/{feed[1]}" + (f"?domain_id={feed[2]}" if feed[2] else "")))
+    return rows(row(j.get("title"), j.get("job_ad"), j.get("location")) for j in found)
+
+
+def jibeapply(board, extra=""):
+    origin = f"https://{label(board)}.jibeapply.com"
+    found = paged(lambda n: need(sub(get_json(f"{origin}/api/jobs?page={n + 1}&limit=100")).get("jobs")), 100)
+    jobs = [sub(j.get("data")) or j for j in found]
+    return rows(row(j.get("title"), f"{origin}/jobs/{ids(j.get('slug') or j.get('req_id'))}", j.get("full_location") or place(j.get("city"), j.get("country")),
+                    day(j.get("posted_date"))) for j in jobs)
+
+
+def prevueaps(board, extra=""):
+    origin = f"https://{label(board)}.prevueaps.ca"
+    site = re.search(r"/core/jobs/(\d+)|data-domain-id\s*=\s*[\"'](\d+)|[\"']?(?:domainId|siteId)[\"']?\s*[:=]\s*[\"']?(\d+)", get_page(f"{origin}/jobs/"), re.I)
+    if not site:
+        raise BoardUnavailable("api_error")
+    shown = quote(json.dumps({"showDate": True, "showLocation": True, "showWorkplaceType": True}), safe="")
+    found = need(sub(sub(get_json(f"{origin}/core/jobs/{site[1] or site[2] or site[3]}?getParams={shown}")).get("data")).get("jobs"))
+    return rows(row(j.get("title"), j.get("jobUrl"), j.get("jobLocation") or place(j.get("city"), j.get("stateName"))) for j in found)
+
+
+def collage(board, extra=""):
+    found = get_json(f"https://api.collage.co/v1/positions/{label(board)}")
+    return rows(row(j.get("title"), j.get("hostedUrl") or j.get("url"), "; ".join(map(str, j["location"][:3])) if isinstance(j.get("location"), list) else j.get("location"),
+                    day(j.get("createdDate") or j.get("createdAt"))) for j in need(found.get("positions") if isinstance(found, dict) else found))
+
+
+def redrover(board, extra=""):
+    found = sub(get_json("https://api.redroverk12.com/graphql", method="POST", json_body={
+        "operationName": "GetJobPostings", "variables": {"search": {"orgId": label(board), "searchTerm": "", "locationIds": [], "jobPostingCategoryIds": []}},
+        "query": "query GetJobPostings($search: JobPostingSearchInput!) { jobSeekerSiteUnauthenticated { jobPostingSearch(search: $search) { "
+                 "results { id name organizationName location { name } activePublicOnDateUtc closedOnDateUtc allowsRemote } } } }"}))
+    listed = sub(sub(sub(found.get("data")).get("jobSeekerSiteUnauthenticated")).get("jobPostingSearch")).get("results")
+    return rows(row(j.get("name"), f"https://jobs.redroverk12.com/org/{board}/opening/{ids(j.get('id'))}",
+                    place(sub(j.get("location")).get("name"), j.get("organizationName")), day(j.get("activePublicOnDateUtc")), j.get("allowsRemote") is True)
+                for j in need(listed) if j.get("activePublicOnDateUtc") and not j.get("closedOnDateUtc"))
+
+
+def adp_workforce(board, extra=""):
+    company, center = parts_of(board, 2)
+    where = f"cid={company}&ccId={center}"
+    found = paged(lambda n: need(sub(get_json("https://workforcenow.adp.com/mascsr/default/careercenter/public/events/staffing/v1/job-requisitions"
+                                              f"?{where}&$skip={n * 20}&$top=20&lang=en_US&locale=en_US")).get("jobRequisitions")), 20)
+    out = []
+    for j in found:
+        own = next((f.get("stringValue") for f in dicts(sub(j.get("customFieldGroup")).get("stringFields"))
+                    if sub(f.get("nameCode")).get("codeValue") == "ExternalJobID"), None)
+        out.append(row(j.get("requisitionTitle"), f"https://workforcenow.adp.com/mascsr/default/mdf/recruitment/recruitment.html?{where}&lang=en_US&type=JS"
+                       f"&jobId={ids(own or j.get('itemID'))}&jwId={ids(j.get('itemID'))}",
+                       "; ".join(text(sub(loc.get("nameCode")).get("shortName") or sub(loc.get("nameCode")).get("longName")) for loc in dicts(j.get("requisitionLocations"))[:3]),
+                       day(j.get("postDate"))))
+    return rows(out)
+
+
+def werecruit(board, extra=""):
+    out = []
+    for j in need(_json_after(get_page(f"https://careers.werecruit.io/en/{label(board)}"), "window.allOffers = ")):
+        titles = sub(j.get("Title"))
+        out.append(row(titles.get("en-gb") or next(iter(titles.values()), ""), j.get("Url"),
+                       place(j.get("Address_City"), j.get("Address_Region")) or j.get("Subsidiary_Name"), day(j.get("PublicationStartDate"))))
+    return rows(out)
+
+
+def deel(board, extra=""):
+    out = []
+    for j in need(_flight(get_page(f"https://jobs.deel.com/{label(board)}"), "jobPostings")):
+        job = sub(j.get("job"))
+        spots = [sub(loc.get("location")) for loc in dicts(job.get("jobLocations"))]
+        out.append(row(j.get("title"), f"https://jobs.deel.com/{board}/job-details/{ids(j.get('id'))}/overview",
+                       "; ".join(place(spot.get("name"), sub(spot.get("country")).get("name")) for spot in spots[:3]), day(j.get("createdAt")), remote(job.get("workArrangementEnum"))))
+    return rows(out)
+
+
+def onlyfy(board, extra=""):
+    def page(n):
+        found = sub(_flight(get_page(f"https://{label(board)}.onlyfy.jobs/en" + (f"?page={n + 1}" if n else "")), "jobsData"))
+        return need(found.get("data")), sub(found.get("meta")).get("totalPages")
+    jobs, total = page(0)
+    for n in range(1, min(total if isinstance(total, int) else 1, MAX_PAGES)):
+        jobs += page(n)[0]
+    return rows(row(j.get("title"), j.get("jobAdUrl"), j.get("cityName"), day(j.get("publishedAt"))) for j in jobs)
+
+
+def velorahr(board, extra=""):
+    tenant, site = parts_of(board, 2)
+    origin = f"https://{tenant}.career.velorahr.com/{site}"
+    return rows(row(j.get("clean_title") or j.get("title"), j.get("offer_url"), place(j.get("city"), j.get("province"), j.get("country")),
+                    day(j.get("created_at")), remote(j.get("work_mode"))) for j in need(_flight(get_page(origin), "jobOffers")))
+
+
+def cvwarehouse(board, extra=""):
+    base = f"https://jobpage.cvwarehouse.com/?companyGuid={label(board)}&lang=en-US"
+    out = []
+    for card in BeautifulSoup(get_page(base), "html.parser").select("[data-item-collection]"):
+        link = card.select_one("a.jobLink[data-jobid]")
+        out.append(row(card.get("data-filter-keywordsearchtitle"), f"{base}&job={ids(link['data-jobid'])}" if link else "", card.get("data-filter-city")))
+    return rows(out)
+
+
+def prospective(board, extra=""):
+    base = f"https://{label(board)}.prospective.ch/"
+    out = []
+    for n in range(1, MAX_PAGES + 1):
+        soup = BeautifulSoup(get_page(f"{base}index.cfm?sprCd=en&wlgo=1&seq={n}"), "html.parser")
+        for card in soup.select(".platform-item"):
+            anchor, where = card.select_one(".itemlist_title a, .itemlist_jobtitle a"), card.select_one(".itemlist_niederlassung, #workplace")
+            opened = re.search(r"window\.open\('([^']+)'", anchor.get("onclick", "")) if anchor else None
+            if anchor:
+                out.append(row(anchor.get_text(" "), urljoin(base, opened[1] if opened else anchor.get("href", "")), where.get_text(" ") if where else ""))
+        if not soup.find("a", href=re.compile(rf"\bseq={n + 1}\b")):
+            break
+    return rows(out)
+
+
+def reachmee(board, extra=""):
+    host, installation, customer, site, validator = parts_of(board, 5)
+    base = f"https://{host}.reachmee.com/ext/{installation}/{customer}/main?site={site}&validator={validator}&lang=UK"
+    return rows(row(anchor.get_text(" "), url) for anchor, url in _anchors(get_page(base), base, r"^/ext/I\d+/\d+/job$"))
+
+
+def emply(board, extra=""):
+    base = f"https://{label(board)}.career.emply.com/"
+    listed = re.search(r"vacancies\s*:\s*JSON\.parse\(\s*'((?:[^'\\]|\\.)*)'", get_page(base), re.S)
+    try:  # a JSON list inside a JavaScript string
+        found = json.loads(re.sub(r"\\(u[0-9a-fA-F]{4}|x[0-9a-fA-F]{2}|.)",
+                                  lambda m: chr(int(m[1][1:], 16)) if len(m[1]) > 1 else {"n": "\n", "r": "\r", "t": "\t"}.get(m[1], m[1]), listed[1])) if listed else None
+    except ValueError:
+        found = None
+    return rows(row(j.get("title"), j.get("externalCseAdLink") or f"{base}ad/{ids(j.get('titleAsUrl'))}/{ids(j.get('shortId'))}", j.get("location"),
+                    day(j.get("published") or j.get("created"))) for j in need(found))
+
+
+def radancy(board, extra=""):
+    host, _, language = str(board).partition("/")
+    if not re.fullmatch(r"[a-z0-9-]+(\.[a-z0-9-]+)+", host) or not re.fullmatch(r"(?:[a-z]{2}(?:-[a-z]{2})?)?", language):
+        raise BoardUnavailable("api_error")
+    base = f"https://{host}/{language + '/' if language else ''}search-jobs"
+    out = []
+    for anchor in BeautifulSoup(get_page(base), "html.parser").select("a[data-job-id][href*='/job/']"):
+        title, where = anchor.find(re.compile(r"^h[1-6]$")), anchor.select_one("[class*=location]")
+        out.append(row((title or anchor).get_text(" "), urljoin(base, anchor["href"]), where.get_text(" ") if where else "", "",
+                       remote("", where.get_text(" ") if where else "")))
+    return rows(out)
+
+
+def jobylon(board, extra=""):
+    kind, number = parts_of(board, 2)
+    source, out = get_page(f"https://cdn.jobylon.com/jobs/{kind}/{number}/embed/v2/"), []
+    if "embed_v2" not in source:
+        raise BoardUnavailable("api_error")
+    for block in re.split(r"\bid:\s*'\d+',", source)[1:]:
+        words = {key: re.sub(r"\\(.)", r"\1", value) for key, value in re.findall(r"^\s*(url|title|locations_text):\s*'((?:[^'\\\n]|\\.)*)'", block, re.M)}
+        out.append(row(words.get("title"), words.get("url"), words.get("locations_text")))
+    return rows(out)
+
+
+def taleo(board, extra=""):
+    tenant, section = parts_of(board, 2)
+    base = f"https://{tenant}.taleo.net/careersection"
+    portal = re.search(r"[?&]portal=(\d+)|[\"']portal(?:Id)?[\"']?\s*[:=]\s*[\"']?(\d+)", get_page(f"{base}/{section}/jobsearch.ftl?lang=en"), re.I)
+    if not portal:
+        raise BoardUnavailable("api_error")
+
+    def page(n):
+        return need(sub(get_json(f"{base}/rest/jobboard/searchjobs?lang=en&portal={portal[1] or portal[2]}", method="POST", json_body={
+            "multilineEnabled": False, "sortingSelection": {"sortBySelectionParam": "5", "ascendingSortingOrder": "true"},
+            "fieldData": {"fields": {"KEYWORD": "", "LOCATION": ""}, "valid": True}, "filterSelectionParam": {"searchFilterSelections": []},
+            "advancedSearchFiltersSelectionParam": {"searchFilterSelections": []}, "pageNo": n + 1})).get("requisitionList"))
+    out = []
+    for j in paged(page, 25):
+        title, where, *_ = [*(j.get("column") or []), "", ""]
+        try:  # places come as a JSON list in a string
+            where = "; ".join(map(str, json.loads(where)[:3])) if str(where).startswith("[") else where
+        except ValueError:
+            pass
+        out.append(row(title, f"{base}/{section}/jobdetail.ftl?job={ids(j.get('contestNo') or j.get('jobId'))}&lang=en", where))
+    return rows(out)
+
+
 # A link that looks like one posting: a jobs-like folder, then a name or number of its own.
 POSTING_PATH = re.compile(r"/(?:jobs?|job-?details?|careers?|vacanc(?:y|ies)|vacatures?|positions?|openings?|opportunit(?:y|ies)|offers?|offres?|"
                           r"postings?|roles?|stellen\w*|empleos?|vagas?|details|o|p)/(?:[^?#]*/)?(?=[^/?#]*(?:\d|-))(?![^/?#]*\.(?:xml|pdf|json|jpe?g|png)$)[^/?#]{4,}/?$", re.I)
@@ -886,9 +1249,59 @@ def careers_page(board, extra=""):
     return rows(out)[:300]
 
 
+# label -> the careers page a person opens; {0}, {1}... are the parts of the board id
+MORE_LINKS = {
+    "ADP Workforce Now": "https://workforcenow.adp.com/mascsr/default/mdf/recruitment/recruitment.html?cid={0}&ccId={1}",
+    "ApplicantStack": "https://{0}.applicantstack.com/x/openings",
+    "AppOne": "https://jobs.appone.com/{0}",
+    "CareerPlug": "https://{0}.careerplug.com/jobs",
+    "Collage": "https://secure.collage.co/jobs/{0}",
+    "Comeet": "https://www.comeet.com/jobs/{0}/{1}",
+    "CVWarehouse": "https://jobpage.cvwarehouse.com/?companyGuid={0}",
+    "Deel": "https://jobs.deel.com/{0}",
+    "Dover": "https://app.dover.com/jobs/{0}",
+    "d.vinci": "https://{0}.dvinci-hr.com/",
+    "EasyCruit": "https://{0}.easycruit.com/",
+    "Emply": "https://{0}.career.emply.com/",
+    "Factorial": "https://{0}.factorialhr.{1}/",
+    "Flatchr": "https://careers.flatchr.io/company/{0}",
+    "HigherMe": "https://app.higherme.com/careers/{0}",
+    "HiringRoom": "https://{0}.hiringroom.com/jobs",
+    "HiringThing": "https://{0}.hiringthing.com/",
+    "HR Manager": "https://candidate.hr-manager.net/vacancies/list.aspx?customer={0}",
+    "iCIMS": "https://{0}.icims.com/jobs/search?ss=1",
+    "InHire": "https://{0}.inhire.app/vagas",
+    "inRecruiting": "https://{0}.intervieweb.it/it/career",
+    "Jibe": "https://{0}.jibeapply.com/jobs",
+    "Jobvite": "https://jobs.jobvite.com/{0}",
+    "Jobylon": "https://emp.jobylon.com/{0}/{1}/",
+    "Kula": "https://careers.kula.ai/{0}",
+    "Lucca": "https://jobs.world.luccasoftware.com/{0}",
+    "onlyfy": "https://{0}.onlyfy.jobs/en",
+    "PrevueAPS": "https://{0}.prevueaps.ca/jobs/",
+    "Prospective": "https://{0}.prospective.ch/",
+    "Radancy": "https://{0}/{1}/search-jobs",
+    "ReachMee": "https://{0}.reachmee.com/ext/{1}/{2}/main?site={3}&validator={4}&lang=UK",
+    "Red Rover": "https://jobs.redroverk12.com/org/{0}",
+    "Refline": "https://apply.refline.ch/{0}/search.html",
+    "Talentech": "https://jobs.talentech.com/{0}",
+    "Talentsoft": "https://{0}.talent-soft.com/",
+    "Taleo": "https://{0}.taleo.net/careersection/{1}/jobsearch.ftl",
+    "Umantis": "https://{0}.umantis.com/Jobs/All",
+    "Varbi": "https://{0}.varbi.com/",
+    "VeloraHR": "https://{0}.career.velorahr.com/{1}",
+    "Verismo": "https://{0}.verismo.hr/jobs",
+    "WeRecruit": "https://careers.werecruit.io/en/{0}",
+    "Workstream": "https://www.workstream.us/j/{0}/{1}",
+}
+
+
 def careers_url(board_label: str, slug: str, extra: str = "") -> str:
     """The company's careers page on its job system, for a person to open themselves."""
     slug, parts = str(slug or ""), str(slug or "").split("/")
+    if board_label in MORE_LINKS:
+        link = MORE_LINKS[board_label]
+        return public_http.normalized_link(link.format(*parts).replace("//search-jobs", "/search-jobs")) if len(parts) == link.count("{") else ""
     pages = {
         "Greenhouse": lambda: f"https://job-boards.{'eu.' if extra == 'eu' else ''}greenhouse.io/{slug}",
         "Lever": lambda: f"https://jobs.{'eu.' if extra == 'eu' else ''}lever.co/{slug}",
@@ -960,6 +1373,48 @@ READERS = {
     "gem": ("Gem", gem), "hirehive": ("HireHive", hirehive), "manatal": ("Manatal", manatal), "traffit": ("Traffit", traffit),
     "trakstar": ("Trakstar Hire", trakstar), "polymer": ("Polymer", polymer), "careerpuck": ("CareerPuck", careerpuck), "harri": ("Harri", harri),
     "eightfold": ("Eightfold", eightfold), "ultipro": ("UKG Pro", ultipro), "ukg-ready": ("UKG Ready", ukg_ready),
+    "adp-workforcenow": ("ADP Workforce Now", adp_workforce),
+    "applicantstack": ("ApplicantStack", _listed("ApplicantStack")),
+    "appone": ("AppOne", appone),
+    "careerplug": ("CareerPlug", _listed("CareerPlug")),
+    "collage": ("Collage", collage),
+    "comeet": ("Comeet", comeet),
+    "cvwarehouse": ("CVWarehouse", cvwarehouse),
+    "deel": ("Deel", deel),
+    "dover": ("Dover", dover),
+    "dvinci": ("d.vinci", dvinci),
+    "easycruit": ("EasyCruit", easycruit),
+    "emply": ("Emply", emply),
+    "factorial": ("Factorial", _listed("Factorial")),
+    "flatchr": ("Flatchr", flatchr),
+    "higherme": ("HigherMe", higherme),
+    "hiringroom": ("HiringRoom", _listed("HiringRoom")),
+    "hiringthing": ("HiringThing", _listed("HiringThing")),
+    "hrmanager": ("HR Manager", hrmanager),
+    "icims": ("iCIMS", _listed("iCIMS")),
+    "inhire": ("InHire", inhire),
+    "inrecruiting": ("inRecruiting", _listed("inRecruiting")),
+    "jibeapply": ("Jibe", jibeapply),
+    "jobvite": ("Jobvite", _listed("Jobvite")),
+    "jobylon": ("Jobylon", jobylon),
+    "kula": ("Kula", kula),
+    "lucca": ("Lucca", _listed("Lucca")),
+    "onlyfy": ("onlyfy", onlyfy),
+    "prevueaps": ("PrevueAPS", prevueaps),
+    "prospective": ("Prospective", prospective),
+    "radancy": ("Radancy", radancy),
+    "reachmee": ("ReachMee", reachmee),
+    "redrover": ("Red Rover", redrover),
+    "refline": ("Refline", _listed("Refline")),
+    "talentech": ("Talentech", talentech),
+    "talentsoft": ("Talentsoft", talentsoft),
+    "taleo": ("Taleo", taleo),
+    "umantis": ("Umantis", _listed("Umantis")),
+    "varbi": ("Varbi", varbi),
+    "velorahr": ("VeloraHR", velorahr),
+    "verismo": ("Verismo", _listed("Verismo")),
+    "werecruit": ("WeRecruit", werecruit),
+    "workstream": ("Workstream", _listed("Workstream")),
     "careers-page": ("Careers page", careers_page),
 }
 BY_LABEL = {name: reader for name, reader in READERS.values()}
@@ -995,6 +1450,48 @@ LINKS = (
     (rf"{SUB}\.eightfold\.ai", "Eightfold", lambda f: (f"{f[1]}.eightfold.ai/{f[1]}.com", "")),
     (r"(recruiting\d?\.ultipro\.(?:com|ca)/[A-Za-z0-9]{4,20}/JobBoard/[0-9a-fA-F-]{36})", "UKG Pro", ""),
     (r"(secure\d{0,2}\.saashr\.com)/ta/([A-Za-z0-9_-]{1,40})\.careers", "UKG Ready", lambda f: (f"{f[1]}/{f[2]}", "")),
+    (r"workforcenow\.adp\.com/mascsr/default/mdf/recruitment/recruitment\.html\?(?=(?:[^#]*&)?cid=([\w-]{8,64}))(?=(?:[^#]*&)?ccId=(\w{3,40}))[^#]*", "ADP Workforce Now", lambda f: ("/".join(f.groups()), "")),
+    (rf"{SUB}\.applicantstack\.com", "ApplicantStack", ""),
+    (r"jobs\.appone\.com/([A-Za-z0-9_-]{1,80})", "AppOne", ""),
+    (rf"{SUB}\.careerplug\.com", "CareerPlug", ""),
+    (r"secure\.collage\.co/jobs/([A-Za-z0-9_-]{1,80})", "Collage", ""),
+    (r"(?:www\.)?comeet\.com?/jobs/([A-Za-z0-9._-]{1,80})/([0-9A-Fa-f]{1,8}\.[0-9A-Fa-f]{1,8})", "Comeet", lambda f: ("/".join(f.groups()), "")),
+    (r"jobpage\.cvwarehouse\.com/?\?(?:[^#]*&)?companyGuid=([0-9a-fA-F-]{36})", "CVWarehouse", ""),
+    (r"jobs\.deel\.com/([A-Za-z0-9_-]{1,80})", "Deel", ""),
+    (r"(?:jobs\.dover\.com|app\.dover\.com/jobs)/([A-Za-z0-9_-]{1,80})", "Dover", ""),
+    (rf"{SUB}\.dvinci-hr\.com", "d.vinci", ""),
+    (rf"{SUB}\.easycruit\.com", "EasyCruit", ""),
+    (rf"{SUB}\.career\.emply\.com", "Emply", ""),
+    (rf"{SUB}\.factorialhr\.([a-z.]{{2,6}})", "Factorial", lambda f: ("/".join(f.groups()), "")),
+    (r"careers\.flatchr\.io/(?:[a-z]{2}/)?company/([A-Za-z0-9_-]{1,80})", "Flatchr", ""),
+    (r"app\.higherme\.com/careers/([A-Za-z0-9_-]{1,80})", "HigherMe", ""),
+    (rf"{SUB}\.hiringroom\.com", "HiringRoom", ""),
+    (rf"{SUB}\.hiringthing\.com", "HiringThing", ""),
+    (r"candidate\.hr-manager\.net/vacancies/list\.aspx\?(?:[^#]*&)?customer=([\w.-]{2,60})", "HR Manager", ""),
+    (rf"{SUB}\.icims\.com", "iCIMS", ""),
+    (rf"{SUB}\.inhire\.app", "InHire", ""),
+    (rf"{SUB}\.intervieweb\.it", "inRecruiting", ""),
+    (rf"{SUB}\.jibeapply\.com", "Jibe", ""),
+    (r"jobs\.jobvite\.com/(?:careers/)?([A-Za-z0-9_-]{1,80})", "Jobvite", ""),
+    (r"(?:emp|cdn)\.jobylon\.com/(?:jobs/)?(companies|company-groups)/(\d{1,12})(?:-[^/?#]*)?", "Jobylon", lambda f: ("/".join(f.groups()), "")),
+    (rf"careers\.kula\.ai/{SUB}", "Kula", ""),
+    (r"jobs\.world\.luccasoftware\.com/([A-Za-z0-9_-]{1,80})", "Lucca", ""),
+    (rf"{SUB}\.onlyfy\.jobs", "onlyfy", ""),
+    (rf"{SUB}\.prevueaps\.ca", "PrevueAPS", ""),
+    (rf"{SUB}\.prospective\.ch", "Prospective", ""),
+    (r"([a-z0-9.-]+)/(?:([a-z]{2}(?:-[a-z]{2})?)/)?search-jobs", "Radancy", lambda f: (f"{f[1]}/{f[2] or ''}", "")),
+    (r"(web\d{1,4})\.reachmee\.com/ext/(I\d{1,4})/(\d{1,9})/(?:main|job)\?(?=(?:[^#]*&)?site=(\d{1,5}))(?=(?:[^#]*&)?validator=([0-9a-fA-F]{8,64}))[^#]*", "ReachMee", lambda f: ("/".join(f.groups()), "")),
+    (r"jobs\.redroverk12\.com/org/(\d{1,9})", "Red Rover", ""),
+    (r"apply\.refline\.ch/(\d{4,12})", "Refline", ""),
+    (r"jobs\.talentech\.com/([A-Za-z0-9_-]{2,80})", "Talentech", ""),
+    (rf"{SUB}\.talent-soft\.com", "Talentsoft", ""),
+    (rf"{SUB}\.taleo\.net/careersection/([A-Za-z0-9_+-]{{1,60}})/[a-z]+\.ftl", "Taleo", lambda f: ("/".join(f.groups()), "")),
+    (r"(recruitingapp-\d+(?:\.[a-z]{2})?)\.umantis\.com", "Umantis", ""),
+    (rf"{SUB}\.varbi\.com", "Varbi", ""),
+    (rf"{SUB}\.career\.velorahr\.com/([a-z0-9-]+-\d+)", "VeloraHR", lambda f: ("/".join(f.groups()), "")),
+    (rf"{SUB}\.verismo\.hr", "Verismo", ""),
+    (r"careers\.werecruit\.io/(?:[a-z]{2}/)?([a-z0-9][a-z0-9-]{2,79})", "WeRecruit", ""),
+    (r"www\.workstream\.us/j/([0-9a-f]{8})/([a-z0-9-]{1,80})", "Workstream", lambda f: ("/".join(f.groups()), "")),
 )
 
 

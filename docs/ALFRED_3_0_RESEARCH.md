@@ -43,7 +43,7 @@ Rows in §1 below are as of 2026-11-18; these later facts supersede them:
 | Propose-then-confirm (Level 2) | `task_bots.py`: 21 deterministic bots write reviewable proposals. Nothing changes until the owner confirms; fingerprinted stale checks (WEALTH2-002) | Bots are code-registered; no agent can create a proposal type |
 | Scheduler | Huey + `native_tasks.py`, daily jobs with catch-up, network bots gated | None for 3.0 |
 | Memory and evidence | Encrypted persistent memory, embeddings, corrections, delete/reset (AI-03..AI-08 verified) | No household-shared vs personal split beyond family opt-in |
-| Multi-role research | Research desk with TradingAgents roles as fixed rules; personal-fit check | Pattern to copy for shopping and legal "challenger" roles |
+| Multi-role research | Research desk with the investment-research reference roles as fixed rules; personal-fit check | Pattern to copy for shopping and legal "challenger" roles |
 | Daily briefing | `daily_review` bot: the three most pressing items | Becomes the 3.0 briefing; extend it, do not add a second |
 | Documents and OCR | DOC-01..06, 08 verified; invoices for vehicles (BIKE-04) | Generalise invoice → asset/warranty |
 | Assets and maintenance | Vehicle profiles, service records, part windows (BIKE-01..06) | Only vehicles. FUTURE_SCOPE already proposes generalising `VehicleProfile` |
@@ -51,22 +51,22 @@ Rows in §1 below are as of 2026-11-18; these later facts supersede them:
 | Voice | Whisper + Piper offline (AI-18, implemented, not accepted) | — |
 | Locale | `UserProfile.country` (free text), `display_currency`, Windows time zone | **No Django i18n at all**: no `LANGUAGE_CODE`/`LANGUAGES`/`LOCALE_PATHS`, no translation files, no unit system, country not an ISO code |
 
-## 2. OpenJarvis audit
+## 2. Assistant reference audit
 
-Pinned for this audit: `open-jarvis/OpenJarvis` `main` @ `c3ed63f1d2a2c0c1f7dabbc69050e1968a11dc10`
+Pinned for this audit: `main` @ `c3ed63f1d2a2c0c1f7dabbc69050e1968a11dc10`
 (2026-11-18). Python release v1.0.0 (2026-05-15, `e97088f`); desktop-v1.0.5 (2026-11-11).
 
 | Topic | Finding |
 | --- | --- |
-| Licence | Apache-2.0, "Copyright 2025 The OpenJarvis Authors"; no NOTICE file in the root listing [read]. Compatible; keep the licence and mark modified files if code is ever copied |
+| Licence | Apache-2.0, "Copyright 2025 its authors"; no NOTICE file in the root listing [read]. Compatible; keep the licence and mark modified files if code is ever copied |
 | Maturity | pyproject says "Development Status :: 3 - Alpha"; v1.0 renamed learning modules and removed commands [read]. Stanford Hazy Research / SAIL; 16.7k stars |
 | Python | `>=3.11,<3.14` [read]. Overlaps ALFRED's 3.12 |
 | Core dependencies | aiohttp, click, croniter, **datasets** (pulls pandas/pyarrow), ddgs, httpx, lxml, **openai**, nvidia-ml-py, **posthog**, psutil, **python-telegram-bot**, rich, websockets, tzdata and more [read]. Heavy for a library import |
 | Native parts | Optional Rust extension (maturin); bundled Node bridges; Tauri desktop app [read] |
 | Install | `curl … | bash` and `irm … | iex` scripts that install uv, Ollama and a model [read]. Not allowed here (unaudited remote scripts) |
 | Engines | Ollama, vLLM, SGLang, llama.cpp, plus MLX, LM Studio, Lemonade and cloud engines. Consumer AMD GPUs are mapped to **Lemonade**, not Ollama; there is no Vulkan path [read via docs summary] |
-| Analytics | PostHog to the OpenJarvis team; `AnalyticsConfig.enabled = False`, opt-in, with tests `test_missing_analytics_section_defaults_off` [read in source]. Off by default, but the SDK is still a core dependency and the host is a raw IP address |
-| State | Its own SQLite stores under `~/.openjarvis/` (memory, traces, audit) [read via docs summary]. A second store would break "one source of truth" |
+| Analytics | PostHog to the assistant reference team; `AnalyticsConfig.enabled = False`, opt-in, with tests `test_missing_analytics_section_defaults_off` [read in source]. Off by default, but the SDK is still a core dependency and the host is a raw IP address |
+| State | Its own SQLite stores under its home folder (memory, traces, audit) [read via docs summary]. A second store would break "one source of truth" |
 | Security | Guardrails (warn/redact/block) are opt-in. No per-call approval gate is documented. Shell exec, code interpreter and apply_patch tools exist; Docker sandbox is opt-in [read via docs summary] |
 | Skills | Imports agentskills.io skills from GitHub (Hermes ~150, OpenClaw ~13,700) [read]. Supply-chain risk; never enable |
 | Learning | `TraceCollector` → local trace store. Router by query class (code, math, short, long, general) after 5 samples, scored 60% success / 40% feedback. "SFT router" is a mapping, not weight training; GRPO is a stub. Spec search uses a frontier "teacher" model, so traces would leave the PC [read via docs summary] |
@@ -74,10 +74,10 @@ Pinned for this audit: `open-jarvis/OpenJarvis` `main` @ `c3ed63f1d2a2c0c1f7dabb
 
 **2026-11-25 follow-up:** at the owner's request a second scan at `86f75ef` adapted complexity routing, per-answer
 model and timing, the injection filter and the spoken briefing, and built Telegram, skills, A2A and analytics
-independently; mining, Docker tools and the skill market were excluded (`UPSTREAM_REFERENCE_MATRIX.md` section J).
+independently; mining, Docker tools and the skill market were excluded (the private reference notes section J).
 That confirms the disposition below; items 1, 3 and 5 of the list remain partly open for 3.0.
 
-**Disposition (recommended): PATTERN_ONLY.** Do not add OpenJarvis as a dependency or sidecar now. The reasons:
+**Disposition (recommended): PATTERN_ONLY.** Do not add the assistant reference as a dependency or sidecar now. The reasons:
 it is alpha with a heavy core, it keeps second data stores, it has no approval gate, it routes this GPU away
 from Ollama, and ALFRED already has the registry, MCP, scheduler, bots and memory it would replace. Adopt these
 ideas in ALFRED code, written independently:
@@ -295,8 +295,8 @@ home control [krater.ai; aiomnifeed; digitaltatva]. These feed prompt §5.18 onl
 
 1. **Timing — DECIDED 2026-11-18**: the owner chose "Wait for 2.0 gates". No 3.0 code starts until the owner says
    the 2.0 release gates are met. Research and documentation may continue.
-2. **OpenJarvis — SETTLED 2026-11-25**: ideas were adopted into ALFRED code and nothing of OpenJarvis is run
-   (`UPSTREAM_REFERENCE_MATRIX.md` section J).
+2. **The assistant reference — SETTLED 2026-11-25**: ideas were adopted into ALFRED code and nothing of the assistant reference is run
+   (the private reference notes section J).
 3. **Shopping prices**: entered, imported and web-found prices (labelled by trust) plus links (recommended, now that
    web search is allowed), or a paid source (for example Keepa)?
 4. **Country packs**: India fully accepted first, with US/UK/DE/JP/AE as tested formatting and unit packs without

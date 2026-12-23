@@ -22,7 +22,10 @@ PUBLIC_PAGE_READS = (
          sent='The link you pasted', safeguard="Only on your request, and only if the site's robots.txt allows it."),
     dict(module='Career', file='apps/career/services/job_sources.py',
          what="A watched company's careers page on Paylocity, JazzHR, SAP SuccessFactors, Avature or PageUp, and the first "
-              'page of a JOIN, ApplicantPro, Cornerstone or Keka board, because those job systems have no free list API. A careers '
+              'page of a JOIN, ApplicantPro, Cornerstone or Keka board, because those job systems have no free list API. The same goes '
+              'for a board whose link you paste on ApplicantStack, CareerPlug, Comeet, CVWarehouse, Deel, Emply, Factorial, HiringRoom, '
+              'HiringThing, iCIMS, inRecruiting, Jobvite, Jobylon, Lucca, onlyfy, PrevueAPS, Prospective, Radancy, ReachMee, Refline, '
+              'Talentech, Taleo, Umantis, VeloraHR, Verismo, WeRecruit or Workstream. A careers '
               'page you paste is read the same way when it is on no system ALFRED knows. The other job systems are read '
               'through their free public APIs and feeds.',
          sent='Nothing about you', safeguard="Only for companies you watch, and only if the site's robots.txt allows it."),

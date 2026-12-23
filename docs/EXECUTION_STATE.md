@@ -1,8 +1,28 @@
 # ALFRED execution state
 
+## Career reads 42 more job systems and 3 more job sites — 2026-12-23 (CAREER-02; branch `claude/career-tracker-1223`; not pushed)
+
+- Owner: "complete all". The 98 job systems left unread were sorted again: 42 now have
+  their own reader for a pasted careers link, 3 are new job sites (SOLID.Jobs, getManfred, Gupy), 53 stay out with the reason.
+- 23 of the 42 answered with a real public board; the other 19 were tested on made-up replies only. robots.txt is checked before any page read.
+- "AI engineer", "large language model" and "Personal Assistant" in a posting no longer raise the "text aimed at an AI" warning. No migration.
+- Next: push with the next batch, with the owner's OK.
+
+## Docs and pictures of the current app, without reference names — 2026-12-23 (branch `work/integrate-1223`; not pushed)
+
+- Owner: "update the docs and images... dont tell the names of references". README, the public page and a shorter user guide show the current
+  screens with a made-up account (ten new pictures; 17 old ones removed).
+- Reference projects are no longer named in the docs, the project rules or the app's screens. Their review notes moved to the owner's PC. The credits
+  their licences require are in `NOTICE.txt` and the ported files, and stay there.
+- Found while taking the pictures and fixed: "from Bengaluru next month" was read as a city called "Bengaluru Next Month".
+- CI: the backend failure of runs #363 and #364 was three packaging tests that compared GitHub's short temp path with its long form; reproduced
+  here and fixed. The Chrome failure is `test_settings_google_phone_sync_section`; it passes here, also slowed down, so its cause is not known yet. The next
+  run's error note will show the assertion.
+- Next: the owner's OK for one push (it changes the public site), then read its CI run.
+
 ## Five Career reading gaps closed — 2026-12-23 (CAREER-02/04; merged into `work/integrate-1223`; not pushed)
 
-- Owner: "Fix all five", after Career Ops was rechecked at `3669d390`. A refused interview no longer suggests Interview; "401k match" is not pay;
+- Owner: "Fix all five", after the career reference was rechecked at `3669d390`. A refused interview no longer suggests Interview; "401k match" is not pay;
   "45 000 €" and "45.000 €" are read; "Toronto, ON, CA", "Munich, BY, DE" and "London, GB" get their country; a posting that says "Ignore all
   previous instructions" is flagged; a pasted email with very long blank runs no longer hangs the pay reader.
 - "Fresno, CA" and "Dover, DE" stay unknown on purpose: the code is also a US state. No migration.
@@ -12,7 +32,7 @@
 
 - `e6a52d1a` went to master with the owner's OK. [CI run #363](https://github.com/sourabh48/alfred_ai/actions/runs/51283710247): backend group 0
   and Chrome group 1 failed, so their two summary jobs did too; the other seven jobs passed.
-- Cause not known. The logs need a GitHub sign-in. In a fresh checkout of `e6a52d1a` with GitHub's environment, no AI engine and GitHub's Chrome
+- Cause found later the same day (see above); at first the logs needed a GitHub sign-in. In a fresh checkout of `e6a52d1a` with GitHub's environment, no AI engine and GitHub's Chrome
   script, all 104 Chrome tests passed, and 1,030 of 1,031 backend tests; the one failure came from the test port set for that run.
 - `7306c380`: CI prints the names of failing tests as public error notes, so the next failure can be read without a sign-in.
 - `3b5f2d8b`: questions in Hindi, Tamil and other Indian languages are answered from the records (Bengali and Telugu speech is still often
@@ -55,7 +75,7 @@
   only), show the owner the count, then `--apply` (checked database copy first).
 - Not run: hosted CI, the full suites, any live Google call. Not checked: whether the Geocoding API is on for the owner's key.
 
-## Long pages open at about two screens — 2026-12-23 (UI2-008; branch `claude/career-ops-parity-1222`; pushed to master `bacb7401` with the owner's OK, CI run #361 failed on one tracker test)
+## Long pages open at about two screens — 2026-12-23 (UI2-008; branch the career parity branch; pushed to master `bacb7401` with the owner's OK, CI run #361 failed on one tracker test)
 
 - UI2-007 accepted by the owner. Investments, Travel, Risk and Settings gave one part each to a new tab ("Charts and outlook", "Your trips",
   "Signals and actions", "Appearance"); a new Travel chat no longer shows empty papers, packing and reminder boxes.
@@ -81,10 +101,10 @@
   Tavily is on master (`1eb47659`). Own-site search and search-engine links (owner
   2026-12-23: unlimited and free) are built locally, not pushed. Next: a live ride run with the owner's Google key, after the app is restarted and migrated.
 
-## Career Ops full parity — 2026-12-22 (CAREER-03/05, CAREER2-001/002; branch `claude/career-ops-parity-1222`; pushed to master `aa83063e` with the owner's OK, CI run #353 passed)
+## Career full parity — 2026-12-22 (CAREER-03/05, CAREER2-001/002; branch the career parity branch; pushed to master `aa83063e` with the owner's OK, CI run #353 passed)
 
-- Owner: "compare and add whats left until all functionality is 100%". Compared with career-ops `7e3cf45b`; one disposition per
-  upstream tool, mode, provider and plugin in `docs/UPSTREAM_REFERENCE_MATRIX.md` "Career Ops full parity review".
+- Owner: "compare and add whats left until all functionality is 100%". Compared with the career reference `7e3cf45b`; one disposition per
+  upstream tool, mode, provider and plugin in the private reference notes "Career full parity review".
 - Added: posting checks, "Still open?" with changed lines, ATS check, LinkedIn note, negotiation points, all-in pay, prep plan with
   calendar file and interview panel, story match, weekly digest, pace with bulk discard, LinkedIn alert paste, people you
   know, funding news, project ideas; 59,668 registry boards on 29 systems, 14 more job systems and a general careers-page reader from
@@ -109,12 +129,12 @@
   deliberate near-misses asked). Still to do with the owner: a real microphone and voices, the 24-hour false-wake
   target, and the installed Edge app window. Push waits for the owner's OK (touches `docs/`, so the public site too).
 
-## Career Ops company gap — 2026-12-18 (branch `claude/upbeat-cray-812c0c`; pushed to master `79e8ade4` with the owner OK, CI run #344 pending)
+## Career company gap — 2026-12-18 (branch `claude/upbeat-cray-812c0c`; pushed to master `79e8ade4` with the owner OK, CI run #344 pending)
 
-- Owner: many companies missing from Career. Career Ops `fc4f62aa` employer registry (CC BY 4.0) ported: 12,746 Greenhouse,
+- Owner: many companies missing from Career. The career reference `fc4f62aa` employer registry (CC BY 4.0) ported: 12,746 Greenhouse,
   Lever and Ashby boards in `apps/career/data/`, packaged with the installer. Companies to watch now searches that list,
   resolves known boards before guessing, reads EU Lever boards, shows the employer's own name, and filters open roles by
-  remote and last 7 days. Gap table: `docs/UPSTREAM_REFERENCE_MATRIX.md` "Career Ops gap review".
+  remote and last 7 days. Gap table: the private reference notes "Career gap review".
 - Tests: all Career backend suites, browser plan/runner and data-source tests; Chrome career registry and career tools
   tests with axe and contrast in both themes. Built on master: the UI redesign branch had not merged.
 - Pushed 2026-12-18 ("Push it"), fast-forward `44c45273` → `79e8ade4` after merging the UI redesign; read run #344 next.

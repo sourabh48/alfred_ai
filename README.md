@@ -37,13 +37,17 @@ deployment.
 
 Made-up sample data (`acceptance_demo`); no personal records.
 
-| Dashboard | Assistant proposes, you confirm |
+| Home | Ask ALFRED proposes, you confirm |
 |---|---|
-| ![Dashboard with financial overview](docs/assets/screens/dashboard.webp) | ![Assistant proposing a savings goal with Confirm and Read aloud](docs/assets/screens/assistant.webp) |
-| **Savings goals** | **Travel planner** |
-| ![Savings goals with progress](docs/assets/screens/budgets.webp) | ![Travel planner chat and saved plan](docs/assets/screens/travel.webp) |
-| **Investments** | **Phone-width window** |
-| ![Investment portfolio summary](docs/assets/screens/investments.webp) | <img src="docs/assets/screens/dashboard-mobile.webp" width="260" alt="Dashboard in a phone-width window"> |
+| ![Home with the main money figures and today's list](docs/assets/screens/dashboard.webp) | ![Ask ALFRED proposing a savings goal with Confirm, Cancel and Edit](docs/assets/screens/assistant.webp) |
+| **Money overview** | **Loan what-if** |
+| ![Money in and out by month, and spending by category](docs/assets/screens/money.webp) | ![Prepayment check showing interest and months saved](docs/assets/screens/loans.webp) |
+| **Job applications** | **Travel planner** |
+| ![Job applications with stages and the next step](docs/assets/screens/career.webp) | ![Trip planned in chat](docs/assets/screens/travel.webp) |
+| **Investments** | **On a phone** |
+| ![Investment totals, allocation and outlook](docs/assets/screens/investments.webp) | <img src="docs/assets/screens/dashboard-mobile.webp" width="220" alt="Home on a phone"> |
+
+More pictures and steps: [User guide](docs/USER_GUIDE.md).
 
 ## What it does
 
@@ -52,16 +56,17 @@ Made-up sample data (`acceptance_demo`); no personal records.
   convert. Converted amounts are display-only approximations.
 - **Documents:** bank, loan and investment statements are read on the PC, and you review the result before
   it is saved.
-- **Career:** your CV, job descriptions, recruiter messages, skill gaps, applications and interview notes.
-  Nothing is sent without your review.
+- **Career:** a tracker for every application, job search across company boards, CV matching, drafts and interview
+  notes. Nothing is sent without your review.
 - **Travel:** plan a trip by chat, then edit days and stops, budgets (including motorcycle and pillion), maps,
   trip photos and dated evidence. Links never count as bookings or permits.
 - **Investments:** your portfolios, imports and research. Guidance is general and rule-based. There is no
   automatic trading.
+- **Research:** public sources compared side by side, with what could not be checked. Your records are never sent.
 - **Assistant:** answers from your own records with citations, local speech in and out (Whisper and Piper),
   and every action waits for your confirmation.
 
-How upstream projects are used is in the [upstream matrix](docs/UPSTREAM_REFERENCE_MATRIX.md) and the
+Third-party credits are in [NOTICE.txt](NOTICE.txt); design boundaries are in the
 [architecture](docs/ARCHITECTURE.md#alfred-20-integration-boundaries).
 
 ## Install and use

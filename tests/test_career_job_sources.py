@@ -250,6 +250,187 @@ LINK_CASES = [
 ]
 
 
+def next_page(key, value):
+    """A page carrying its data the way Next.js streams it."""
+    return H(f'<script>self.__next_f.push([1,{json.dumps(json.dumps({key: value})[1:-1])}])</script>')
+
+
+# The systems added from career-ops 3669d390 (owner 2026-12-23: "complete all"), read by a pasted link.
+LINK_CASES += [
+    ("https://synthco.applicantstack.com/x/openings", "ApplicantStack", "synthco", "", {
+        "https://synthco.applicantstack.com/x/openings": H('<table><tr><td><a href="/x/detail/a1b2">Welder</a></td><td>Pune</td></tr></table><a href="/x/login">Log in</a>')},
+     ("Welder", "https://synthco.applicantstack.com/x/detail/a1b2", "Pune", "", False)),
+    ("https://synthco.careerplug.com/jobs", "CareerPlug", "synthco", "", {
+        "https://synthco.careerplug.com/jobs": H('<a href="/jobs/12"><div class="name">Cook</div><div class="job-location"><span class="sr-only">Place</span>Austin, TX</div></a>')},
+     ("Cook", "https://synthco.careerplug.com/jobs/12", "Austin, TX", "", False)),
+    ("https://synthco.factorialhr.com.br/", "Factorial", "synthco/com.br", "", {
+        "https://synthco.factorialhr.com.br/": H('<a href="/job_posting/analista-7">Analista</a><a href="/about">About</a>')},
+     ("Analista", "https://synthco.factorialhr.com.br/job_posting/analista-7", "", "", False)),
+    ("https://synthco.hiringthing.com/", "HiringThing", "synthco", "", {
+        "https://synthco.hiringthing.com/": H('<div><a href="/job/31/clerk"><h2>Clerk</h2></a><p class="job-location">Boise, ID</p></div>')},
+     ("Clerk", "https://synthco.hiringthing.com/job/31/clerk", "Boise, ID", "", False)),
+    ("https://synthco.hiringroom.com/jobs", "HiringRoom", "synthco", "", {
+        "https://synthco.hiringroom.com/jobs": H('<a href="/jobs/get_vacancy/6af2"><h4 class="name__vacancy">Contador</h4><span class="font-weight-light">Argentina</span></a>')},
+     ("Contador", "https://synthco.hiringroom.com/jobs/get_vacancy/6af2", "Argentina", "", False)),
+    ("https://careers-synthco.icims.com/jobs/search?ss=1", "iCIMS", "careers-synthco", "", {
+        "https://careers-synthco.icims.com/jobs/search?ss=1&in_iframe=1": H(
+            '<li><div class="header left"><span class="field-label">Location</span><span>US-TX-Austin</span></div><a href="/jobs/44/pilot/job"><h3>Pilot</h3></a></li>')},
+     ("Pilot", "https://careers-synthco.icims.com/jobs/44/pilot/job", "US-TX-Austin", "", False)),
+    ("https://synthco.intervieweb.it/it/career", "inRecruiting", "synthco", "", {
+        "https://synthco.intervieweb.it/it/career": H('<div><a href="/jobs/geometra-55/it/"><h3>Geometra</h3></a><span title="Azienda">Synth</span><span title="Sede">Torino Italia</span></div>')},
+     ("Geometra", "https://synthco.intervieweb.it/jobs/geometra-55/it/", "Torino Italia", "", False)),
+    ("https://jobs.jobvite.com/synthco", "Jobvite", "synthco", "", {
+        "https://jobs.jobvite.com/synthco?fr=true&nl=1": H('<table><tr><td><a href="/synthco/job/oAb1">Office Manager</a></td><td class="jv-job-list-location">Pune,\n Maharashtra</td></tr></table>')},
+     ("Office Manager", "https://jobs.jobvite.com/synthco/job/oAb1", "Pune, Maharashtra", "", False)),
+    ("https://jobs.world.luccasoftware.com/synthco", "Lucca", "synthco", "", {
+        "https://jobs.world.luccasoftware.com/synthco": H('<li><a href="/synthco/engineer-0123456789ab">Engineer</a><span class="tag palette-glacier">Lyon, France</span></li>')},
+     ("Engineer", "https://jobs.world.luccasoftware.com/synthco/engineer-0123456789ab", "Lyon, France", "", False)),
+    ("https://apply.refline.ch/123456/search.html", "Refline", "123456", "", {
+        "https://apply.refline.ch/123456/search.html?form.buttons.query=1&lang=en": H(
+            '<tr><td><a href="/123456/9/pub/1/index.html">PostDoc</a><p class="workplace">Bern</p><p class="published">4.12.2026</p></td></tr>')},
+     ("PostDoc", "https://apply.refline.ch/123456/9/pub/1/index.html", "Bern", "2026-12-04", False)),
+    ("https://recruitingapp-2698.umantis.com/Jobs/All", "Umantis", "recruitingapp-2698", "", {
+        "https://recruitingapp-2698.umantis.com/Jobs/All": H('<a href="/Vacancies/5/Description/2">Nurse</a><a href="/Vacancies/5/Application/New/2">Apply</a>')},
+     ("Nurse", "https://recruitingapp-2698.umantis.com/Vacancies/5/Description/2", "", "", False)),
+    ("https://synthco.verismo.hr/jobs", "Verismo", "synthco", "", {
+        "https://synthco.verismo.hr/jobs": H('<table><tr><td>1</td><td><a href="/jobs/ad/x9">Baker</a></td><td>Oslo</td></tr></table>')},
+     ("Baker", "https://synthco.verismo.hr/jobs/ad/x9", "Oslo", "", False)),
+    ("https://www.workstream.us/j/0a1b2c3d/synthco", "Workstream", "0a1b2c3d/synthco", "", {
+        "https://www.workstream.us/j/0a1b2c3d/synthco/positions": H(
+            '<div class="position-card"><a href="/j/0a1b2c3d/synthco/austin-1/crew-0a1b2c3e?locale=en">Crew</a><p class="position-address">Austin, TX</p></div>')},
+     ("Crew", "https://www.workstream.us/j/0a1b2c3d/synthco/austin-1/crew-0a1b2c3e?locale=en", "Austin, TX", "", False)),
+    ("https://synthco.talent-soft.com/", "Talentsoft", "synthco", "", {
+        "https://synthco.talent-soft.com/handlers/offerRss.ashx": X("<rss><channel><item><title>2026-117 - Buyer</title><link>https://synthco.talent-soft.com/o?idOffre=8</link>"
+                                                                    "<pubDate>Mon, 21 Dec 2026 10:00:00 Z</pubDate></item></channel></rss>")},
+     ("Buyer", "https://synthco.talent-soft.com/o?idOffre=8", "", "2026-12-21", False)),
+    ("https://synthco.varbi.com/", "Varbi", "synthco", "", {
+        "https://synthco.varbi.com/what:rssfeed/": X("<rss><channel><item><title>Lärare</title><link>https://synthco.varbi.com/en/what:job/jobID:9/</link></item></channel></rss>")},
+     ("Lärare", "https://synthco.varbi.com/en/what:job/jobID:9/", "", "", False)),
+    ("https://careers.kula.ai/synthco", "Kula", "synthco", "", {
+        "https://careers.kula.ai/synthco/feed": X("<rss><channel><item><title>Sales Lead</title><link>https://careers.kula.ai/synthco/9</link>"
+                                                  "<location><city>Bengaluru</city><country>India</country></location></item></channel></rss>")},
+     ("Sales Lead", "https://careers.kula.ai/synthco/9", "Bengaluru, India", "", False)),
+    ("https://synthco.easycruit.com/", "EasyCruit", "synthco", "", {
+        "https://synthco.easycruit.com/export/xml/vacancy/list.xml": X(
+            '<VacancyList><Vacancy date_start="2026-12-01"><Title>Driver</Title><Title>Sjåfør</Title><VacancyURL>https://synthco.easycruit.com/vacancy/3</VacancyURL>'
+            '<Location>Oslo</Location><Country name="Norway"/></Vacancy></VacancyList>')},
+     ("Driver", "https://synthco.easycruit.com/vacancy/3", "Oslo, Norway", "2026-12-01", False)),
+    ("https://www.comeet.com/jobs/synthco/30.005", "Comeet", "synthco/30.005", "", {
+        "https://www.comeet.com/jobs/synthco/30.005": H('<script>COMPANY_POSITIONS_DATA = ' + json.dumps([
+            {"name": "PM", "url_comeet_hosted_page": "https://www.comeet.com/jobs/synthco/30.005/pm/1", "location": {"name": "Tel Aviv"}, "time_updated": "2026-12-02T01:00:00Z",
+             "workplace_type": "Remote"}]) + ';</script>')},
+     ("PM", "https://www.comeet.com/jobs/synthco/30.005/pm/1", "Tel Aviv", "2026-12-02", True)),
+    ("https://app.dover.com/jobs/synthco", "Dover", "synthco", "", {
+        "https://app.dover.com/api/v1/careers-page-slug/synthco": J({"id": GUID}),
+        f"https://app.dover.com/api/v1/careers-page/{GUID}/jobs?limit=300&offset=0": J({"results": [
+            {"id": "d1", "title": "Founding Engineer", "locations": [{"location_type": "REMOTE", "location_option": {"display_name": "United States"}}]},
+            {"id": "d2", "title": "Sample", "is_sample": True}]})},
+     ("Founding Engineer", "https://app.dover.com/apply/synthco/d1", "United States", "", True)),
+    ("https://synthco.dvinci-hr.com/de/jobs", "d.vinci", "synthco", "", {
+        "https://synthco.dvinci-hr.com/jobPublication/list.json": J([
+            {"position": "Mechaniker", "jobPublicationURL": "https://synthco.dvinci-hr.com/de/jobs/5/x", "startDate": "2026-12-03",
+             "jobOpening": {"locations": [{"name": "Ulm", "country": {"name": "Germany"}}]}}])},
+     ("Mechaniker", "https://synthco.dvinci-hr.com/de/jobs/5/x", "Ulm, Germany", "2026-12-03", False)),
+    ("https://careers.flatchr.io/company/synthco", "Flatchr", "synthco", "", {
+        "https://careers.flatchr.io/company/synthco.json": J({"items": [
+            {"vacancy": {"title": "Technicien", "slug": "k1-tech", "created_at": "2026-12-04", "address": {"locality": "Toulouse", "country": "France"}}},
+            {"published": False, "vacancy": {"title": "Brouillon", "slug": "k2"}}]})},
+     ("Technicien", "https://careers.flatchr.io/company/synthco/vacancy/k1-tech/", "Toulouse, France", "2026-12-04", False)),
+    ("https://jobs.appone.com/synthco", "AppOne", "synthco", "", {
+        "https://jobs.appone.com/api/portal/v1/companyjobposts/synthco": J({"jobPosts": [{"jobPostId": 6, "jobTitle": "Mason", "location": "Tulsa, OK", "datePosted": "2026-12-05"}]})},
+     ("Mason", "https://apply.appone.com/job/6", "Tulsa, OK", "2026-12-05", False)),
+    ("https://app.higherme.com/careers/synthco", "HigherMe", "synthco", "", {
+        "https://api.higherme.com/classic/jobs?page=1&limit=100&includes=location,location.brand&filters%5Bbrand.id%5D=synthco": J({"data": [
+            {"id": "65f", "attributes": {"title": "Barista", "status": "published"},
+             "relations": {"location": {"attributes": {"city": "Boston", "state": {"name": "Massachusetts"}, "country": {"name": "United States"}}}}},
+            {"id": "66a", "attributes": {"title": "Old", "status": "closed"}}]})},
+     ("Barista", "https://app.higherme.com/jobs/65f", "Boston, Massachusetts, United States", "", False)),
+    ("https://synthco.inhire.app/vagas", "InHire", "synthco", "", {
+        "https://api.inhire.app/job-posts/public/pages": J({"jobsPage": [
+            {"jobId": "i1", "displayName": "Desenvolvedor", "status": "published", "location": "São Paulo", "workplaceType": "Remote"}]})},
+     ("Desenvolvedor", "https://synthco.inhire.app/vagas/i1/vaga", "São Paulo", "", True)),
+    ("https://candidate.hr-manager.net/vacancies/list.aspx?customer=synthco", "HR Manager", "synthco", "", {
+        "https://api.hr-manager.net/JobPortal.svc/synthco/PositionList/json/": J({"Items": [
+            {"Name": "Pedagog", "AdvertisementUrlSecure": "https://candidate.hr-manager.net/a?id=1", "WorkPlace": "Aarhus", "Published": "/Date(1796083200000+0100)/"}]})},
+     ("Pedagog", "https://candidate.hr-manager.net/a?id=1", "Aarhus", "2026-12-01", False)),
+    ("https://jobs.talentech.com/synthco", "Talentech", "synthco", "", {
+        "https://jobs.talentech.com/synthco": H(f'<div data-feed="https://careersites-api.talentech.io/feed/{GUID}"></div>'),
+        f"https://careersites-api.talentech.io/feed/{GUID}": J([{"title": "Kokk", "job_ad": "https://jobs.talentech.com/ad/1", "location": "Bergen"}])},
+     ("Kokk", "https://jobs.talentech.com/ad/1", "Bergen", "", False)),
+    ("https://synthco.jibeapply.com/jobs", "Jibe", "synthco", "", {
+        "https://synthco.jibeapply.com/api/jobs?page=1&limit=100": J({"jobs": [
+            {"data": {"slug": "77", "title": "Analyst", "full_location": "Dallas, Texas", "posted_date": "2026-12-06"}}]})},
+     ("Analyst", "https://synthco.jibeapply.com/jobs/77", "Dallas, Texas", "2026-12-06", False)),
+    ("https://synthco.prevueaps.ca/jobs/", "PrevueAPS", "synthco", "", {
+        "https://synthco.prevueaps.ca/jobs/": H('<div data-domain-id="21"></div>'),
+        "https://synthco.prevueaps.ca/core/jobs/21?getParams=%7B%22showDate%22%3A%20true%2C%20%22showLocation%22%3A%20true%2C%20%22showWorkplaceType%22%3A%20true%7D": J(
+            {"data": {"jobs": [{"title": "Electrician", "jobUrl": "https://synthco.prevueaps.ca/jobs/3", "jobLocation": "Woodstock, ON"}]}})},
+     ("Electrician", "https://synthco.prevueaps.ca/jobs/3", "Woodstock, ON", "", False)),
+    ("https://secure.collage.co/jobs/synthco", "Collage", "synthco", "", {
+        "https://api.collage.co/v1/positions/synthco": J({"positions": [
+            {"title": "Planner", "hostedUrl": "https://secure.collage.co/jobs/synthco/8", "location": ["Toronto", "Remote"], "createdDate": "2026-12-07"}]})},
+     ("Planner", "https://secure.collage.co/jobs/synthco/8", "Toronto; Remote", "2026-12-07", False)),
+    ("https://jobs.redroverk12.com/org/1651", "Red Rover", "1651", "", {
+        "https://api.redroverk12.com/graphql": J({"data": {"jobSeekerSiteUnauthenticated": {"jobPostingSearch": {"results": [
+            {"id": "9", "name": "Teacher", "organizationName": "Synth Schools", "location": {"name": "Hill Middle"}, "activePublicOnDateUtc": "2026-12-08T00:00:00Z"},
+            {"id": "10", "name": "Closed", "activePublicOnDateUtc": "2026-12-01", "closedOnDateUtc": "2026-12-02"}]}}}})},
+     ("Teacher", "https://jobs.redroverk12.com/org/1651/opening/9", "Hill Middle, Synth Schools", "2026-12-08", False)),
+    (f"https://workforcenow.adp.com/mascsr/default/mdf/recruitment/recruitment.html?cid={GUID}&ccId=19000101_000001&lang=en_US", "ADP Workforce Now",
+     f"{GUID}/19000101_000001", "", {
+        "https://workforcenow.adp.com/mascsr/default/careercenter/public/events/staffing/v1/job-requisitions"
+        f"?cid={GUID}&ccId=19000101_000001&$skip=0&$top=20&lang=en_US&locale=en_US": J({"jobRequisitions": [
+            {"itemID": "92_1", "requisitionTitle": "Planner", "postDate": "2026-12-09T05:00:00Z", "requisitionLocations": [{"nameCode": {"shortName": "Reno, NV, US"}}],
+             "customFieldGroup": {"stringFields": [{"nameCode": {"codeValue": "ExternalJobID"}, "stringValue": "5501"}]}}]})},
+     ("Planner", f"https://workforcenow.adp.com/mascsr/default/mdf/recruitment/recruitment.html?cid={GUID}&ccId=19000101_000001&lang=en_US&type=JS&jobId=5501&jwId=92_1",
+      "Reno, NV, US", "2026-12-09", False)),
+    ("https://careers.werecruit.io/fr/synthco", "WeRecruit", "synthco", "", {
+        "https://careers.werecruit.io/en/synthco": H("<script>window.allOffers = " + json.dumps([
+            {"Title": {"fr-fr": "Ingénieur"}, "Url": "https://careers.werecruit.io/en/synthco/offers/i-1", "Address_City": None, "Address_Region": "Mexico",
+             "PublicationStartDate": "2026-12-08T00:00:00"}]) + ";</script>")},
+     ("Ingénieur", "https://careers.werecruit.io/en/synthco/offers/i-1", "Mexico", "2026-12-08", False)),
+    ("https://jobs.deel.com/synthco", "Deel", "synthco", "", {
+        "https://jobs.deel.com/synthco": next_page("jobPostings", [{"id": GUID, "title": "Counsel", "createdAt": "2026-12-10T00:00:00Z", "job": {
+            "workArrangementEnum": "REMOTE", "jobLocations": [{"location": {"name": "London", "country": {"code": "GB", "name": "United Kingdom"}}}]}}])},
+     ("Counsel", f"https://jobs.deel.com/synthco/job-details/{GUID}/overview", "London, United Kingdom", "2026-12-10", True)),
+    ("https://synthco.onlyfy.jobs/en", "onlyfy", "synthco", "", {
+        "https://synthco.onlyfy.jobs/en": next_page("jobsData", {"data": [
+            {"title": "Pilot", "jobAdUrl": "https://synthco.onlyfy.jobs/job/a", "cityName": "Darmstadt", "publishedAt": "2026-12-04T00:00:00Z"}], "meta": {"totalPages": 1}})},
+     ("Pilot", "https://synthco.onlyfy.jobs/job/a", "Darmstadt", "2026-12-04", False)),
+    ("https://synthco.career.velorahr.com/main-248", "VeloraHR", "synthco/main-248", "", {
+        "https://synthco.career.velorahr.com/main-248": next_page("jobOffers", [
+            {"clean_title": "Mozo", "offer_url": "https://synthco.career.velorahr.com/main-248/offers/1", "city": "Burgos", "country": "ES", "created_at": "2026-12-11"}])},
+     ("Mozo", "https://synthco.career.velorahr.com/main-248/offers/1", "Burgos, ES", "2026-12-11", False)),
+    (f"https://jobpage.cvwarehouse.com/?companyGuid={GUID}&lang=nl", "CVWarehouse", GUID, "", {
+        f"https://jobpage.cvwarehouse.com/?companyGuid={GUID}&lang=en-US": H(
+            '<div data-item-collection data-filter-keywordsearchtitle="System Engineer" data-filter-city="Ghent"><a class="jobLink" data-jobid="71">Open</a></div>')},
+     ("System Engineer", f"https://jobpage.cvwarehouse.com/?companyGuid={GUID}&lang=en-US&job=71", "Ghent", "", False)),
+    ("https://synthco.prospective.ch/", "Prospective", "synthco", "", {
+        "https://synthco.prospective.ch/index.cfm?sprCd=en&wlgo=1&seq=1": H(
+            '<div class="platform-item"><p class="itemlist_title"><a href="#" onclick="window.open(\'https://link.synthco.test/?view=1\')">Buyer</a></p>'
+            '<p class="itemlist_niederlassung">Zug</p></div>')},
+     ("Buyer", "https://link.synthco.test/?view=1", "Zug", "", False)),
+    ("https://web103.reachmee.com/ext/I003/304/main?site=5&validator=0a1b2c3d4e&lang=SE", "ReachMee", "web103/I003/304/5/0a1b2c3d4e", "", {
+        "https://web103.reachmee.com/ext/I003/304/main?site=5&validator=0a1b2c3d4e&lang=UK": H('<a href="/ext/I003/304/job?site=5&job_id=8">Forester</a><a href="/ext/help">Help</a>')},
+     ("Forester", "https://web103.reachmee.com/ext/I003/304/job?site=5&job_id=8", "", "", False)),
+    ("https://synthco.career.emply.com/", "Emply", "synthco", "", {
+        "https://synthco.career.emply.com/": H("<script>var x = {vacancies: JSON.parse('" + '[{\\"title\\":\\"R\\u00e5dgiver\\",\\"titleAsUrl\\":\\"raadgiver\\",'
+                                               '\\"shortId\\":\\"q1\\",\\"location\\":\\"Odense\\",\\"published\\":\\"2026-12-02\\"}]' + "')}</script>")},
+     ("Rådgiver", "https://synthco.career.emply.com/ad/raadgiver/q1", "Odense", "2026-12-02", False)),
+    ("https://careers.synthco.test/en/search-jobs", "Radancy", "careers.synthco.test/en", "", {
+        "https://careers.synthco.test/en/search-jobs": H('<a data-job-id="4" href="/en/job/pune/nurse/1/4"><h2>Nurse</h2><span class="job-location">Pune, India</span></a>')},
+     ("Nurse", "https://careers.synthco.test/en/job/pune/nurse/1/4", "Pune, India", "", False)),
+    ("https://emp.jobylon.com/companies/1234-synthco/", "Jobylon", "companies/1234", "", {
+        "https://cdn.jobylon.com/jobs/companies/1234/embed/v2/": H("/* embed_v2 */ jobs.push({\n id: '9',\n url: 'https://emp.jobylon.com/jobs/9-x/',\n title: 'Chef d\\'équipe',\n"
+                                                                    " locations_text: 'Stockholm',\n})")},
+     ("Chef d'équipe", "https://emp.jobylon.com/jobs/9-x/", "Stockholm", "", False)),
+    ("https://synthco.taleo.net/careersection/ex/jobsearch.ftl", "Taleo", "synthco/ex", "", {
+        "https://synthco.taleo.net/careersection/ex/jobsearch.ftl?lang=en": H('<script>var u = "/x?lang=en&portal=101430233";</script>'),
+        "https://synthco.taleo.net/careersection/rest/jobboard/searchjobs?lang=en&portal=101430233": J({"requisitionList": [
+            {"contestNo": "R55", "column": ["Fitter", '["India-Pune", "India-Goa"]', "Dec 1, 2026"]}]})},
+     ("Fitter", "https://synthco.taleo.net/careersection/ex/jobdetail.ftl?job=R55&lang=en", "India-Pune; India-Goa", "", False)),
+]
+
+
 class BoardReaderTests(SimpleTestCase):
     def test_every_registry_system_has_a_reader_and_a_careers_link(self):
         linked = {case[1] for case in LINK_CASES} | {"Dayforce", "Darwinbox"}  # reached by a pasted link, none in the registry
@@ -316,6 +497,8 @@ class BoardReaderTests(SimpleTestCase):
         for label, board in (("Recruitee", "../evil"), ("Workable", "a/b"), ("Oracle Recruiting", "evil.test/CX_1"),
                              ("PageUp", "1/cw/../x"), ("Paylocity", "not-a-guid"), ("SAP SuccessFactors", "evil.test/<x>"), ("UKG Pro", "evil.test/SYN1000/JobBoard/" + GUID),
                              ("UKG Ready", "evil.test/1"), ("Keka", "a/b"), ("RippleHire", "synthco/../x"), ("Careers page", "localhost/careers"),
+                             ("Radancy", "localhost/en"), ("Radancy", "careers.synthco.test/../x"), ("Comeet", "synthco"), ("Taleo", "a/b/c"), ("Jobvite", "a/b"),
+                             ("ReachMee", "evil.test#/I1/2/3/4"),
                              ("Careers page", "evil.test/<x>")):
             with self.subTest(label), Web({}) as web, self.assertRaises(job_sources.BoardUnavailable):
                 job_sources.board_jobs(label, board)
@@ -325,6 +508,12 @@ class BoardReaderTests(SimpleTestCase):
             job_sources.board_jobs("Personio", "synthco")
         with self.assertRaises(job_sources.BoardUnavailable):
             job_sources.board_jobs("Not a system", "synthco")
+
+    def test_a_page_without_its_job_list_is_a_failure_not_an_empty_board(self):
+        for label, board, url in (("Comeet", "synthco/30.005", "https://www.comeet.com/jobs/synthco/30.005"), ("Deel", "synthco", "https://jobs.deel.com/synthco"),
+                                  ("WeRecruit", "synthco", "https://careers.werecruit.io/en/synthco"), ("Emply", "synthco", "https://synthco.career.emply.com/")):
+            with self.subTest(label), Web({url: H("<p>Moved</p>")}), self.assertRaises(job_sources.BoardUnavailable):
+                job_sources.board_jobs(label, board)
 
     def test_workday_is_a_link_because_its_bot_check_refuses_readers(self):
         with Web({}) as web, self.assertRaises(job_sources.BoardUnavailable) as link:
@@ -504,6 +693,13 @@ class ScannerTests(SimpleTestCase):
             f"https://www.getonbrd.com/api/v0/search/jobs?query={q}&per_page=50&expand=%5B%22company%22%5D": J({"data": [
                 {"attributes": {"title": "Python Developer", "remote": True, "published_at": 1797094378, "company": {"data": {"attributes": {"name": "Synth", "country": "Chile"}}}},
                  "links": {"public_url": "https://www.getonbrd.com/jobs/1"}}]}),
+            "https://solid.jobs/public-api/offers/it?campaign=jobs": J({"jobs": [
+                {"title": "Python Developer", "company": "Synth", "url": "https://solid.jobs/o/1/jobs", "locations": ["Kraków"], "validFrom": when, "isRemote": False}]}),
+            "https://www.getmanfred.com/api/v2/public/offers?lang=EN": J([
+                {"id": 1, "slug": "py", "position": "Python Developer", "status": "ACTIVE", "company": {"name": "Synth"}, "locations": ["Madrid, Spain"], "remotePercentage": 100},
+                {"id": 2, "slug": "old", "position": "Python Developer", "status": "CLOSED", "company": {"name": "Synth"}}]),
+            f"https://portal.gupy.io/api/job-search/jobs?jobName={q}&limit=50&offset=0": J({"data": [
+                {"name": "Python Developer", "careerPageName": "Synth", "jobUrl": "https://synth.gupy.io/job/1", "city": "Recife", "state": "Pernambuco", "publishedDate": when}]}),
             "https://www.higheredjobs.com/rss/categoryFeed.cfm?catID=68": X(item("Python Developer", "https://www.higheredjobs.com/1", "<description>Synth (Austin, TX)</description>")),
             f"https://www.kalibrr.com/kjs/job_board/search?limit=50&offset=0&text={q}": J({"jobs": [
                 {"id": 1, "name": "Python Developer", "slug": "py", "company_name": "Synth", "company": {"code": "synth"},

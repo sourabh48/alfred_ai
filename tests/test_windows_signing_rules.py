@@ -474,7 +474,7 @@ class PackageModeTests(unittest.TestCase):
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
-        self.work = Path(directory.name)
+        self.work = Path(directory.name).resolve()  # GitHub's temp folder is a short RUNNER~1 path; main() resolves its own
         self.bundle = self.work / "bundle"
         self.bundle.mkdir()
         for name in (*signing.OWNED, "NOTICE.txt", "build-provenance.json"):

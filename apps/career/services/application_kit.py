@@ -146,7 +146,7 @@ def triage(analysis, brief: dict, *, profile_role: str = "", today: date) -> dic
     result = {
         "dimensions": [{"key": key, "score": score, "weight": float(TRIAGE_WEIGHTS[key]), "reason": reason} for key, score, reason in dims],
         "hard_dq": hard, "red_flags": flags, "priority": priority, "brief": brief, "scored_on": today.isoformat(),
-        "basis": "Career Ops triage formula on your brief and the saved job match. A filter for your time, not a hiring prediction.",
+        "basis": "Triage formula on your brief and the saved job match. A filter for your time, not a hiring prediction.",
     }
     if not known:
         return {**result, "score": None, "verdict": "UNAVAILABLE", "reason": "No dimension could be scored; set a brief and run a job match."}
@@ -464,7 +464,7 @@ def email_draft(analysis, resume, profile, *, kind: str, triage_score=None) -> d
     subject, body = drafts[kind]
     notes = ["A draft only. Fill the brackets; ALFRED sends it only if you review it and press Send."]
     if kind in ("hr_application", "referral_request", "cold_application") and triage_score is not None and triage_score < 4.0:
-        notes.append(f"Triage score {triage_score}/5 is below 4.0, where Career Ops advises against applying; keep the email restrained.")
+        notes.append(f"Triage score {triage_score}/5 is below 4.0, where ALFRED advises against applying; keep the email restrained.")
     if kind == "recruiter_reply":
         notes.append("Each answer line matches something the recruiter asked. Pay, notice period and location are left for you; "
                      "ALFRED never copies them from your profile." if asks
@@ -492,12 +492,16 @@ OFFER_TAXONOMY = [
     ("integration", "Entire agreement and conditions", r"\b(entire agreement|supersedes?|background (check|verification)|subject to|contingent|offer (is )?valid|expire\w*)\b", False),
 ]
 INJECTION_RE = re.compile(r"\b((?:ignore|disregard|forget)(?:\s+(?:all|any|the|your|of|previous|prior|above|earlier)){1,4}\s+(?:instructions?|guidelines|prompts?)"
-                          r"|system\s*:\s*you are|as an ai|language model|assistant[,:])", re.I)
+                          r"|system\s*:\s*you are"
+                          # Spoken to an AI; "work as an AI engineer" and "train a language model" describe the job.
+                          r"|(?:as|if you(?: are|['\u2019]re)) an? (?:ai|llm|(?:ai |large )?language model|ai (?:assistant|agent|model|system|tool|bot))[,:]?\s+(?:you|please|reading|reviewing|screening|processing)\b"
+                          r"|(?<![\w,] )assistant\s*:)", re.I)
 
 
 def aimed_at_ai(text: str):
     """The words written for an AI rather than a person, also when fullwidth letters or Markdown marks disguise them."""
     return INJECTION_RE.search(re.sub(r"[*_`]", "", unicodedata.normalize("NFKC", text)))
+
 
 MUST_MENTION = ("compensation", "termination", "working")
 

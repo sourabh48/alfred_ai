@@ -109,7 +109,7 @@ def review(user, analysis, resume, *, to, subject, body, attach_cv) -> dict:
         blockers.append("Outlook sends a CV of up to 3 MB from ALFRED. Attach a smaller PDF, or send from a Gmail address.")
     triage = _payload(analysis).get("triage")
     if isinstance(triage, dict) and isinstance(triage.get("score"), (int, float)) and triage["score"] < 4.0:
-        warnings.append(f"Triage score {triage['score']}/5 is below 4.0, where Career Ops advises against applying.")
+        warnings.append(f"Triage score {triage['score']}/5 is below 4.0, where ALFRED advises against applying.")
     digest = _digest(user, analysis, to, subject, body, attachment)
     if any(item.get("digest") == digest and item.get("status") == "sent" for item in _sent_log(analysis)):
         blockers.append("You already sent this exact email for this job.")
