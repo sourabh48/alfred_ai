@@ -112,6 +112,36 @@ class EdgeBoundaryMiddleware:
         return self.get_response(request)
 
 
+class HomeHttpsMiddleware:
+    """A phone that has opened ALFRED over home HTTPS keeps to it: its cookies are never sent unencrypted again, and an http
+    link goes to HTTPS. A phone without ALFRED's certificate still uses http, and this PC's own localhost is left alone."""
+
+    MARK = "alfred_https"
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        from django.conf import settings
+        from django.http import HttpResponseRedirect
+        from alfred_ai.services.local_tls import running_port
+
+        host, port = request.get_host(), running_port()
+        host = host.rpartition(":")[0] if request.get_port() == host.rpartition(":")[2] else host
+        if not port or getattr(request, "alfred_edge", False) or host in ("localhost", "127.0.0.1", "[::1]"):
+            return self.get_response(request)
+        if (not request.is_secure() and request.COOKIES.get(self.MARK) == "1" and request.method in ("GET", "HEAD")
+                and request.path_info != "/lan-certificate.crt"):
+            return HttpResponseRedirect(f"https://{host}:{port}{request.get_full_path()}")
+        response = self.get_response(request)
+        if request.is_secure():
+            for name in (settings.SESSION_COOKIE_NAME, settings.CSRF_COOKIE_NAME):
+                if name in response.cookies:
+                    response.cookies[name]["secure"] = True
+            response.set_cookie(self.MARK, "1", max_age=settings.SESSION_COOKIE_AGE, httponly=True, samesite="Lax")
+        return response
+
+
 class VerifiedSignInMiddleware:
     """Owner decision 2026-11-19: once Google, GitHub or Microsoft sign-in is set up, only people with an email one of
     them verified can use ALFRED, and this PC is reached as localhost, the address those providers send people back to."""
