@@ -226,8 +226,9 @@ class HoldingValueDateTests(TestCase):
         self.assertEqual(send("patch", url, {"value_date": (today + timedelta(days=1)).isoformat()}).status_code, 400)
         from apps.investments.services.import_review import FIELDS, _new_investment
         row = {field: made.get(field) or 0 for field in FIELDS} | {"asset_name": "Imported", "asset_type": "debt", "currency": "INR", "field_status": {}}
-        serializer, errors = _new_investment(row)
-        self.assertEqual(errors, {})
-        self.assertIsNone(serializer.save(user=Investment.objects.first().user).valued_on)
+        for printed, kept in ((None, None), ("2026-03-31", date(2026, 3, 31))):  # an import never guesses a date
+            serializer, errors = _new_investment(row | {"value_date": printed})
+            self.assertEqual(errors, {})
+            self.assertEqual(serializer.save(user=Investment.objects.first().user).valued_on, kept)
         priced = Investment(nav_date=date(2026, 12, 21), value_date=date(2026, 1, 1))
         self.assertEqual(priced.valued_on, date(2026, 12, 21))

@@ -109,4 +109,4 @@ class FileUploaderPersistenceTests(TestCase):
         response = self.client.get("/documents/")
 
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "Recent Loan Docs")
+        self.assertContains(response, "Recent loan papers")
