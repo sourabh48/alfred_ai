@@ -355,5 +355,6 @@
  "tests.test_backup_key": 1.5,
  "tests.test_auto_backup": 11.875,
  "tests.test_connected_accounts": 0.796,
- "tests.test_scanned_statements": 3.314
+ "tests.test_scanned_statements": 3.314,
+ "tests.test_static_versions": 7.215
 }
