@@ -172,6 +172,7 @@ html[data-theme="dark"] .btn-outline-danger:active, html[data-theme="dark"] .btn
     padding: .35rem .5rem .35rem .75rem; border: 1px solid var(--alfred-stroke-strong); border-radius: 999px;
     background: var(--alfred-surface-strong); color: var(--alfred-ink); box-shadow: var(--alfred-shadow); font-size: .85rem; }
 .wake-dot { width: .6rem; height: .6rem; border-radius: 50%; flex: none; background: var(--alfred-muted); }
+.wake-pill[hidden] { display: none; }
 .wake-pill[data-state="listening"] .wake-dot { background: #15803d; }
 .wake-pill[data-state="awake"] .wake-dot, .wake-pill[data-state="thinking"] .wake-dot { background: #b91c1c; }
 @media (prefers-reduced-motion: no-preference) { .wake-pill[data-state="awake"] .wake-dot { animation: wake-pulse 1s ease-in-out infinite; } }

@@ -30,7 +30,7 @@
     // The ALFRED core: "listening" for "Hey ALFRED" is standby; after it, listening to the question and turning it into text.
     const CORE = {listening: "standby", awake: "listening", thinking: "thinking"};
     function show(state) {
-        pill.dataset.state = state; text.textContent = SAY[state];
+        pill.dataset.state = state; text.textContent = SAY[state]; pill.hidden = false;
         document.dispatchEvent(new CustomEvent("alfred:voice-state", {detail: {state: CORE[state] || "idle", source: "wake"}}));
         mute.hidden = state === "missing" || state === "blocked";
         mute.textContent = state === "muted" ? "Unmute" : "Mute";
@@ -149,15 +149,15 @@
         if (gone || has(MUTED)) return;
         try {
             const {paused} = await call("/api/ai/speech/wake/");
-            if (paused && stream) stop("paused");
-            else if (!paused && !stream) start();
+            if (paused) { if (stream || pill.hidden) stop("paused"); }
+            else if (!stream) start();
         } catch {}
     }
 
     let release = null, timer = null;
     async function run() {
         if (!has(ON)) return;
-        gone = false; document.body.append(pill);
+        gone = false; pill.hidden = true; document.body.append(pill);  // shown once its state is known
         const state = await AlfredVoice.status();
         if (!state.wake) { gone = true; show("missing"); return; }
         if (has(MUTED)) show("muted"); else await checkPause();

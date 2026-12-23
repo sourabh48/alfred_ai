@@ -1,10 +1,15 @@
 # Development CI and integration pipeline
 
+## Docs, Career and packaging-test batch — 2026-12-23, COMMITTED_PUSHED → CI_FAILED (master `79fcb132` → `8a987514`, run #366)
+
+All backend groups and two of three Chrome groups passed. Chrome group 1: `button-name` on the design page and on Settings, from the "Hey ALFRED"
+indicator that an earlier test had left switched on. Fixed locally, not pushed.
+
 ## The 2.0 batch — 2026-12-23, COMMITTED_PUSHED → CI_FAILED (master `bacb7401` → `e6a52d1a` → `85bfc716`, runs #363 and #364)
 
 Backend group 0 failed in both runs on three `PackageModeTests` in `tests/test_windows_signing_rules.py`: GitHub's temp folder is a short
-`RUNNER~1` path, the packager resolves it to the long one, and the test compared the two. Reproduced and fixed locally, not pushed. Chrome group 1
-failed on `test_settings_google_phone_sync_section`; not reproduced yet.
+`RUNNER~1` path, the packager resolves it to the long one, and the test compared the two. Fixed in `8a987514`. Chrome group 1
+failed on `test_settings_google_phone_sync_section`; explained by run #366.
 
 ## Long pages at two screens — 2026-12-23, COMMITTED_PUSHED → CI_FAILED (master `ec22b397` → `bacb7401`, run #361)
 

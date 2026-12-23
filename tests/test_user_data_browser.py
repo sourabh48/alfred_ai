@@ -11017,6 +11017,8 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
                 window.__tracks.push(out.stream.getAudioTracks()[0]); return out.stream;
             };"""})
         self.addCleanup(self.browser.execute_cdp_cmd, 'Page.removeScriptToEvaluateOnNewDocument', {'identifier': fake['identifier']})
+        # The switch is kept in the browser: without this every later test runs with "Hey ALFRED" on.
+        self.addCleanup(self.browser.execute_cdp_cmd, 'Storage.clearDataForOrigin', {'origin': self.live_server_url, 'storageTypes': 'local_storage'})
         owner = self.scenario['user']; goals = SavingsGoal.objects.filter(user=owner).count()
         self.login(); self.browser.get(self.live_server_url+'/settings/#settingsVoiceDevices')
         switch = self.wait.until(lambda _: self.browser.find_element(self.By.ID, 'wakeWordSwitch'))
@@ -11047,6 +11049,20 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.wait.until(lambda _: pill().get_attribute('data-state') == 'muted')
         self.assertTrue(self.browser.execute_script("return window.__tracks.every(track => track.readyState === 'ended')"))  # Mute closes the microphone
         self.capture('l3-wake-word')
+        # A new page shows the indicator only once its state is known: never an empty pill with a nameless button.
+        slow = self.browser.execute_cdp_cmd('Page.addScriptToEvaluateOnNewDocument', {'source': """
+            const real = window.fetch; window.__answer = new Promise(done => { window.__go = done; });
+            window.fetch = async (...args) => { if (String(args[0]).includes('/api/ai/speech/')) await window.__answer; return real(...args); };"""})
+        self.addCleanup(self.browser.execute_cdp_cmd, 'Page.removeScriptToEvaluateOnNewDocument', {'identifier': slow['identifier']})
+        self.browser.get(self.live_server_url+'/settings/'); self.wait.until(lambda _: self.browser.find_elements(self.By.ID, 'wakeWordIndicator'))
+        self.assertFalse(pill().is_displayed())
+        self.browser.execute_script('window.__go()')
+        self.wait.until(lambda _: pill().is_displayed()); self.assertIn('muted', pill().text); self.assertIn('Unmute', pill().text)
+        self.browser.execute_script("localStorage.setItem('alfred.wakeWord.muted', 'off')")
+        with patch.object(speech, 'wake_paused', return_value=True):
+            self.browser.refresh(); self.wait.until(lambda _: self.browser.find_elements(self.By.ID, 'wakeWordIndicator'))
+            self.browser.execute_script('window.__go()')
+            self.wait.until(lambda _: pill().is_displayed()); self.assertIn('paused for a full-screen app', pill().text)
 
     def test_assist2_chat_reminder_is_saved_on_confirm_listed_and_removed(self):
         """ASSIST2-010: a reminder asked for in chat is a reviewed card; Confirm saves it and the list removes it."""

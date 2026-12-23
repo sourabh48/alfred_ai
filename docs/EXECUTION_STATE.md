@@ -1,6 +1,15 @@
 # ALFRED execution state
 
-## Career reads 42 more job systems and 3 more job sites — 2026-12-23 (CAREER-02; branch `claude/career-tracker-1223`; not pushed)
+## The last CI failure explained and fixed — 2026-12-23 (branch `work/integrate-1223`; not pushed)
+
+- `8a987514` went to master with the owner's OK. The public page is live. [CI run #366](https://github.com/sourabh48/alfred_ai/actions/runs/51313267239):
+  all backend groups and two of three Chrome groups passed.
+- Chrome group 1 failed on two pages with a button that had no name. The voice test left "Hey ALFRED" switched on in the browser for every later
+  test, and its indicator was put on the page before its state was known. Now it appears only once the state is known, also when a full-screen
+  app is already running, and the voice test cleans up after itself.
+- Next: the owner's OK to push the fix, a green CI run, then back up and update the owner's app (still `85bfc716`; no migration waits).
+
+## Career reads 42 more job systems and 3 more job sites — 2026-12-23 (CAREER-02; pushed to master in `8a987514` with the owner's OK)
 
 - Owner: "complete all". The 98 job systems left unread were sorted again: 42 now have
   their own reader for a pasted careers link, 3 are new job sites (SOLID.Jobs, getManfred, Gupy), 53 stay out with the reason.
@@ -8,7 +17,7 @@
 - "AI engineer", "large language model" and "Personal Assistant" in a posting no longer raise the "text aimed at an AI" warning. No migration.
 - Next: push with the next batch, with the owner's OK.
 
-## Docs and pictures of the current app, without reference names — 2026-12-23 (branch `work/integrate-1223`; not pushed)
+## Docs and pictures of the current app, without reference names — 2026-12-23 (branch `work/integrate-1223`; pushed to master in `8a987514` with the owner's OK)
 
 - Owner: "update the docs and images... dont tell the names of references". README, the public page and a shorter user guide show the current
   screens with a made-up account (ten new pictures; 17 old ones removed).
@@ -16,9 +25,7 @@
   their licences require are in `NOTICE.txt` and the ported files, and stay there.
 - Found while taking the pictures and fixed: "from Bengaluru next month" was read as a city called "Bengaluru Next Month".
 - CI: the backend failure of runs #363 and #364 was three packaging tests that compared GitHub's short temp path with its long form; reproduced
-  here and fixed. The Chrome failure is `test_settings_google_phone_sync_section`; it passes here, also slowed down, so its cause is not known yet. The next
-  run's error note will show the assertion.
-- Next: the owner's OK for one push (it changes the public site), then read its CI run.
+  here and fixed. The Chrome failure is `test_settings_google_phone_sync_section`; it passes here, also slowed down, its cause was found in the next run (see above).
 
 ## Five Career reading gaps closed — 2026-12-23 (CAREER-02/04; merged into `work/integrate-1223`; not pushed)
 
