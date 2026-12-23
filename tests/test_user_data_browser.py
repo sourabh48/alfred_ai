@@ -9382,6 +9382,29 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
             self.wait.until(lambda _: 'filed under Food' in self.text('taskBotsStatus') and 'Uncategorised spends' not in self.text('homeToday').replace(self.text('taskBotsStatus'), ''))
             spend.refresh_from_db(); self.assertEqual(spend.category, 'food')
 
+    def test_alfred_can_be_installed_and_a_pdf_opened_with_it_waits_in_the_statements_box(self):
+        """The installed window (owner 2026-12-23): the browser finds nothing that stops installing, the title bar follows the
+        theme, and a PDF opened with ALFRED is only put in the Statements box: nothing is read before Upload."""
+        from apps.expenses.models import StatementUpload
+        self.login()
+        self.browser.get(self.live_server_url + '/settings/')
+        self.assertEqual(self.browser.execute_cdp_cmd('Page.getAppManifest', {})['errors'], [])
+        self.assertEqual(self.browser.execute_cdp_cmd('Page.getInstallabilityErrors', {})['installabilityErrors'], [])
+        for theme in ('dark', 'light'):
+            self.browser.execute_script("document.documentElement.setAttribute('data-theme', arguments[0])", theme)
+            self.wait.until(lambda _: self.browser.execute_script(
+                "return document.querySelector('meta[name=theme-color]').content === getComputedStyle(document.body).backgroundColor"))
+        uploads = StatementUpload.objects.count()
+        # What the page keeps when a file is opened while another ALFRED page is in front.
+        self.browser.execute_async_script("""const done = arguments[0]; caches.open('alfred-opened-file').then(store => store.put('/opened-file',
+            new Response(new Blob(['%PDF-1.4 synthetic']), {headers: {'X-Name': encodeURIComponent('synthetic opened.pdf')}}))).then(() => done());""")
+        self.browser.get(self.live_server_url + '/documents/#docUpload')
+        self.wait.until(lambda _: 'synthetic opened.pdf is ready' in self.text('documentStatementFeedback'))
+        self.assertTrue(self.browser.find_element(self.By.ID, 'documentStatementFile').is_displayed())
+        self.assertEqual(self.browser.execute_script("return [...document.getElementById('documentStatementFile').files].map(file => file.name)"), ['synthetic opened.pdf'])
+        self.wait.until(lambda _: self.browser.execute_async_script("const done = arguments[0]; caches.has('alfred-opened-file').then(kept => done(!kept))"))
+        self.assertEqual(StatementUpload.objects.count(), uploads)
+
     def test_bell_drawer_customise_layout_and_module_breadcrumb_pass_axe(self):
         """ALFRED 2.0 global parts (owner brief 2026-12-17): the bell opens a drawer of what needs the owner and Escape
         returns focus to it; Customise shows, hides and reorders Command Centre cards, remembered on this PC, and resets;

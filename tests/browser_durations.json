@@ -277,6 +277,7 @@
                       "tests.test_user_data_browser.UserDataBrowserTests.test_ui2_navigation_works_from_the_keyboard_on_desktop_and_phone":  11.231,
                       "tests.test_user_data_browser.UserDataBrowserTests.test_ui2_home_reads_attention_money_due_goals_reminders_in_order":  17.088,
                       "tests.test_user_data_browser.UserDataBrowserTests.test_command_centre_rail_labels_ask_box_and_reduced_motion":  12.453,
+                      "tests.test_user_data_browser.UserDataBrowserTests.test_alfred_can_be_installed_and_a_pdf_opened_with_it_waits_in_the_statements_box":  9.0,
                       "tests.test_user_data_browser.UserDataBrowserTests.test_bell_drawer_customise_layout_and_module_breadcrumb_pass_axe":  10.86,
                       "tests.test_user_data_browser.UserDataBrowserTests.test_command_centre_hud_core_meters_activity_and_voice_states":  7.704,
                       "tests.test_user_data_browser.UserDataBrowserTests.test_charts_move_once_glide_to_new_figures_and_the_core_rests_behind_other_windows":  18.853,
