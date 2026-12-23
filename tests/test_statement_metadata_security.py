@@ -1,5 +1,7 @@
 """SEC-01: statement metadata comes from untrusted documents and must stay inert."""
 from io import BytesIO
+from pathlib import Path
+import re
 from unittest.mock import patch
 
 import fitz
@@ -131,8 +133,18 @@ class StatementImportSecurityTests(TestCase):
                     self.assertIn(directive, enforced)
                 self.assertNotIn("img-src *", enforced)
                 self.assertNotIn("openstreetmap", enforced)  # map tiles come through ALFRED itself
-                report_only = response.headers["Content-Security-Policy-Report-Only"]
-                self.assertRegex(report_only, r"script-src 'self'(;|$)")
+                self.assertRegex(enforced, r"script-src 'self'( 'nonce-[\w-]+')?(;|$)")
+                nonces = re.findall(r"<script[^>]* nonce=\"([^\"]*)\"", response.content.decode())
+                self.assertTrue(all(nonce and f"'nonce-{nonce}'" in enforced for nonce in nonces))
+
+    def test_no_page_writes_code_into_its_html(self):
+        """Audit 2026-12-22 (S9): the policy refuses inline handlers, so a new one would be a button that does nothing."""
+        root = Path(__file__).resolve().parents[1]
+        for path in [*root.glob("templates/**/*.html"), *root.glob("static/js/*.js")]:
+            with self.subTest(path=path.name):
+                text = path.read_text(encoding="utf-8")
+                self.assertNotRegex(text, r"""<[a-z]+\b[^<>]*\son[a-z]+=["']""")
+                self.assertNotRegex(text, r"<script(?![^>]*(src=|nonce=))[^>]*>")
 
     def test_review_correction_rejects_markup_and_keeps_real_values(self):
         from alfred_ai.services.document_review import apply_correction

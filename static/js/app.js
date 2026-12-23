@@ -1285,7 +1285,20 @@ function dateRangePreset(preset, today = new Date()) {
     return starts[preset] ? { date_from: iso(starts[preset]), date_to: iso(today) } : { date_from: "", date_to: "" };
 }
 
+// A drawn button, checkbox or form names its action in data-do, and only an action its page listed here runs. Nothing is
+// written into the HTML as code, so the page policy can refuse every injected handler.
+const pageActions = new Map();
+function onAction(handlers) {
+    Object.entries(handlers).forEach(([name, run]) => pageActions.set(name, run));
+}
+["click", "change", "submit"].forEach(type => document.addEventListener(type, event => {
+    const target = event.target.closest?.("[data-do]");
+    if (!target || type !== (target.matches("form") ? "submit" : target.matches("input") ? "change" : "click")) return;
+    pageActions.get(target.dataset.do)?.(target, event);
+}));
+
 window.Alfred = {
+    onAction,
     dateRangePreset,
     setHTML,
     renderChart,

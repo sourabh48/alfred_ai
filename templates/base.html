@@ -17,7 +17,7 @@
     <link rel="stylesheet" href="/static/css/alfred2.css?v=39">
     {% block extra_css %}{% endblock %}
     <meta name="color-scheme" content="light dark">
-    <script>
+    <script nonce="{{ csp_nonce }}">
     /* Before first paint: the saved (or Windows) theme, accent colour and sidebar width, so a page never flashes light. */
     (() => { const root = document.documentElement; let saved = {};
         try { saved = {theme: localStorage.getItem("alfred.appearance"), accent: localStorage.getItem("alfred.accent"), rail: localStorage.getItem("alfred.rail")}; } catch (_) {}
@@ -28,7 +28,7 @@
 
     {% if request.user.is_authenticated %}
     {# Resting the pointer on a menu link fetches that page's HTML ahead of the click. Prefetch only: no script runs, so no provider or model is asked. #}
-    <script type="speculationrules">{"prefetch": [{"where": {"and": [{"selector_matches": "#sidebarMenu a.nav-link, a.cc-more"}, {"href_matches": "/*"}, {"not": {"href_matches": "/api/*"}}]}, "eagerness": "moderate"}]}</script>
+    <script type="speculationrules" nonce="{{ csp_nonce }}">{"prefetch": [{"where": {"and": [{"selector_matches": "#sidebarMenu a.nav-link, a.cc-more"}, {"href_matches": "/*"}, {"not": {"href_matches": "/api/*"}}]}, "eagerness": "moderate"}]}</script>
     {% endif %}
 
     <!-- PWA -->

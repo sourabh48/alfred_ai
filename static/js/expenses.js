@@ -728,8 +728,8 @@ function renderTimeline(timeline, meta = {}, options = {}) {
                     <td>${escapeHtml(item.source_label)}</td>
                     <td class="text-muted small">${escapeHtml(item.description || item.raw_description || "")}</td>
                     <td class="text-end">
-                        <button class="btn btn-sm btn-outline-primary me-1" type="button" onclick="openEditModal(${item.id})" aria-label="Edit ${escapeHtml(item.merchant || item.description || "transaction")} on ${formatDate(item.transaction_date)}">Edit</button>
-                        <button class="btn btn-sm btn-outline-danger" type="button" onclick="deleteExpense(${item.id})" aria-label="Delete ${escapeHtml(item.merchant || item.description || "transaction")} on ${formatDate(item.transaction_date)}">Delete</button>
+                        <button class="btn btn-sm btn-outline-primary me-1" type="button" data-do="openEditModal" data-id="${item.id}" aria-label="Edit ${escapeHtml(item.merchant || item.description || "transaction")} on ${formatDate(item.transaction_date)}">Edit</button>
+                        <button class="btn btn-sm btn-outline-danger" type="button" data-do="deleteExpense" data-id="${item.id}" aria-label="Delete ${escapeHtml(item.merchant || item.description || "transaction")} on ${formatDate(item.transaction_date)}">Delete</button>
                     </td>
                 </tr>
             `;
@@ -1040,6 +1040,8 @@ function escapeHtml(value) {
         .replaceAll("'", "&#39;");
 }
 
-window.openCreateModal = openCreateModal;
-window.openEditModal = openEditModal;
-window.deleteExpense = deleteExpense;
+Alfred.onAction({
+    openEditModal: button => openEditModal(Number(button.dataset.id)),
+    deleteExpense: button => deleteExpense(Number(button.dataset.id)),
+    openCreateModal: () => openCreateModal(),
+});

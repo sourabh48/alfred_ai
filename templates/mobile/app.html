@@ -94,7 +94,7 @@
     <p class="muted">This phone reaches ALFRED on your PC through ALFRED Link; the connection stays encrypted until your PC. When your home internet is down, phones cannot reach ALFRED; use the PC.</p>
 </main>
 <script src="/m/assets/link.js"></script>
-<script>
+<script nonce="{{ csp_nonce }}">
 (() => {
     const status = document.getElementById("appStatus"), passkey = document.getElementById("appPasskey"),
           approve = document.getElementById("appApproveAll");

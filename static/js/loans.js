@@ -243,7 +243,7 @@ function renderLoanTable(loans) {
         return `
             <tr>
                 <td>
-                    ${item.is_active && confirmed ? `<input type="checkbox" class="form-check-input" aria-label="Select loan ${item.id} for consolidation" ${selectedLoanIds.has(item.id) ? "checked" : ""} onchange="toggleLoanSelection(${item.id}, this.checked)">` : `<span class="muted small">-</span>`}
+                    ${item.is_active && confirmed ? `<input type="checkbox" class="form-check-input" aria-label="Select loan ${item.id} for consolidation" ${selectedLoanIds.has(item.id) ? "checked" : ""} data-do="toggleLoanSelection" data-id="${item.id}">` : `<span class="muted small">-</span>`}
                 </td>
                 <td>
                     <div class="fw-semibold">${loanLabel}</div>
@@ -256,7 +256,7 @@ function renderLoanTable(loans) {
                     ${statusCopy}
                     ${nearlyPaidCopy}
                     ${consolidationCopy}
-                    ${item.is_active ? `<button class="btn btn-sm btn-soft-primary mt-2" type="button" onclick="openLoanMove(${item.id})" aria-label="${Alfred.escapeHtml(item.lender || "Loan")} ${Alfred.escapeHtml(item.loan_type || "")}: moved to another bank">Moved to another bank</button>` : ""}
+                    ${item.is_active ? `<button class="btn btn-sm btn-soft-primary mt-2" type="button" data-do="openLoanMove" data-id="${item.id}" aria-label="${Alfred.escapeHtml(item.lender || "Loan")} ${Alfred.escapeHtml(item.loan_type || "")}: moved to another bank">Moved to another bank</button>` : ""}
                 </td>
                 <td class="text-end">${money(item.emi)}</td>
                 <td class="text-end">${money(item.estimated_balance)}${item.balance_label ? `<div class="muted small" data-balance-basis="estimated">${Alfred.escapeHtml(item.balance_label)}</div>` : ""}</td>
@@ -267,9 +267,9 @@ function renderLoanTable(loans) {
                     <div class="muted">Projected end: ${item.projected_end_date ? Alfred.formatDate(item.projected_end_date) : "none; the EMI does not repay this loan"}</div>` : "Review loan terms first"}
                 </td>
                 <td class="text-end">
-                    <button class="btn btn-sm btn-outline-primary me-2" type="button" onclick="editLoan(${item.id})" aria-label="Edit ${Alfred.escapeHtml(item.lender || "loan")} ${Alfred.escapeHtml(item.loan_type || "")}">Edit</button>
-                    ${item.is_active && confirmed ? `<button class="btn btn-sm btn-outline-secondary me-2" type="button" onclick="prepareForeclosure(${item.id})">Foreclose</button>` : ""}
-                    <button class="btn btn-sm btn-outline-danger" type="button" onclick="deleteLoan(${item.id})" aria-label="Delete ${Alfred.escapeHtml(item.lender || "loan")} ${Alfred.escapeHtml(item.loan_type || "")}">Delete</button>
+                    <button class="btn btn-sm btn-outline-primary me-2" type="button" data-do="editLoan" data-id="${item.id}" aria-label="Edit ${Alfred.escapeHtml(item.lender || "loan")} ${Alfred.escapeHtml(item.loan_type || "")}">Edit</button>
+                    ${item.is_active && confirmed ? `<button class="btn btn-sm btn-outline-secondary me-2" type="button" data-do="prepareForeclosure" data-id="${item.id}">Foreclose</button>` : ""}
+                    <button class="btn btn-sm btn-outline-danger" type="button" data-do="deleteLoan" data-id="${item.id}" aria-label="Delete ${Alfred.escapeHtml(item.lender || "loan")} ${Alfred.escapeHtml(item.loan_type || "")}">Delete</button>
                 </td>
             </tr>
         `;
@@ -864,11 +864,13 @@ function updateHomeLoanDerivedFields() {
         : `Without a tracked purchase price, Alfred falls back to financed loan amount ${Alfred.formatCurrency(principal)} plus down payment ${Alfred.formatCurrency(downPayment)} and other upfront cash ${Alfred.formatCurrency(otherUpfront)} to estimate an acquisition-cost base of ${Alfred.formatCurrency(acquisitionCost)}.`;
 }
 
-window.editLoan = editLoan;
-window.deleteLoan = deleteLoan;
-window.toggleLoanSelection = toggleLoanSelection;
-window.prepareForeclosure = prepareForeclosure;
-window.openLoanMove = openLoanMove;
+Alfred.onAction({
+    openLoanMove: button => openLoanMove(Number(button.dataset.id)),
+    editLoan: button => editLoan(Number(button.dataset.id)),
+    prepareForeclosure: button => prepareForeclosure(Number(button.dataset.id)),
+    deleteLoan: button => deleteLoan(Number(button.dataset.id)),
+    toggleLoanSelection: box => toggleLoanSelection(Number(box.dataset.id), box.checked),
+});
 
 function renderPrepaymentLoans(loans) {
     ["loanPrepaymentLoan", "loanForeclosurePlanLoan", "loanScenarioLoan"].forEach(id => fillOpenLoans(document.getElementById(id), loans));

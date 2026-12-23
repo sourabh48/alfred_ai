@@ -717,7 +717,7 @@ class DocumentReviewBrowserTests(StaticLiveServerTestCase):
                  "/recommendations/", "/tax-optimizer/", "/documents/", "/settings/", "/ai/insights/", "/admin/login/")
         quotas = dict(ALFRED_API_ACCOUNT_LIMIT=10 ** 6, ALFRED_API_GLOBAL_LIMIT=10 ** 6,
                       ALFRED_EXPENSIVE_ACCOUNT_LIMIT=10 ** 6, ALFRED_EXPENSIVE_GLOBAL_LIMIT=10 ** 6)
-        unsafe, csp_refused, csp_report_only = [], [], {}
+        unsafe, csp_refused = [], []
         # Public market lookups would hit the internet and hold the one shared request turn for 15-30 seconds;
         # this test is about markup staying inert, so every public source answers as unavailable.
         from unittest.mock import patch
@@ -737,10 +737,7 @@ class DocumentReviewBrowserTests(StaticLiveServerTestCase):
                     message = entry.get("message", "")
                     if "Content Security Policy" not in message and "Content-Security-Policy" not in message:
                         continue
-                    if "Report Only" in message or "report-only" in message.lower():
-                        csp_report_only[path] = csp_report_only.get(path, 0) + 1
-                    else:
-                        csp_refused.append((path, message[:200]))
+                    csp_refused.append((path, message[:200]))
             # The enforced policy must stop image and fetch exfiltration. Top-level navigation is not covered.
             self.selenium.get(f"{self.live_server_url}/expenses/")
             self.selenium.get_log("browser")
@@ -751,13 +748,16 @@ class DocumentReviewBrowserTests(StaticLiveServerTestCase):
                 ".catch(() => {}).finally(() => setTimeout(done, 300));")
             blocked = [entry["message"] for entry in self.selenium.get_log("browser")
                        if "exfiltration.invalid" in entry.get("message", "")
-                       and "Content Security Policy" in entry["message"] and "Report Only" not in entry["message"]]
+                       and "Content Security Policy" in entry["message"]]
+            # An injected handler does not run at all (S9).
+            self.selenium.execute_script("document.body.insertAdjacentHTML('beforeend', '<img src=x onerror=\"window.__injected=1\">')")
+            self.selenium.execute_async_script("setTimeout(arguments[0], 500)")
+            self.assertIsNone(self.selenium.execute_script("return window.__injected || null"))
         report_dir = os.environ.get("ALFRED_SEC01_REPORT_DIR")
         if report_dir:
             Path(report_dir).mkdir(parents=True, exist_ok=True)
             (Path(report_dir) / "csp-page-sweep.json").write_text(json.dumps({
-                "pages": pages, "unsafe": unsafe, "csp_refused": csp_refused,
-                "csp_report_only": csp_report_only}, indent=2), encoding="utf-8")
+                "pages": pages, "unsafe": unsafe, "csp_refused": csp_refused}, indent=2), encoding="utf-8")
         self.assertEqual(unsafe, [])
         self.assertEqual(csp_refused, [])
         self.assertTrue(any("img-src" in message for message in blocked), blocked)
