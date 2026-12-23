@@ -26,13 +26,13 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     async function load(item) {
-        say(`Asking ${item.name} which read-only tools it has…`);
+        say(`Asking ${item.name} what it can look up…`);
         ask.hidden = true;
         try {
             tools = (await Alfred.fetchJSON(`${URL}?server=${encodeURIComponent(item.id)}`)).tools;
         } catch (error) { say(error.message); return; }
         server = item;
-        if (!tools.length) { say(`${item.name} offers no read-only tools.`); return; }
+        if (!tools.length) { say(`${item.name} has nothing ALFRED can look up.`); return; }
         tool.replaceChildren(...tools.map(entry => new Option(`${entry.name}: ${entry.description}`, entry.name)));
         showFields();
         ask.hidden = false;
@@ -79,10 +79,5 @@ document.addEventListener("DOMContentLoaded", () => {
         } catch (error) { say(error.message); } finally { button.disabled = false; }
     });
 
-    panel.addEventListener("toggle", () => {
-        if (panel.open && !panel.dataset.loaded) {
-            panel.dataset.loaded = "1";
-            Alfred.fetchJSON(URL).then(render).catch(error => say(error.message));
-        }
-    });
+    Alfred.whenNear(panel, () => Alfred.fetchJSON(URL).then(render).catch(error => say(error.message)));
 });

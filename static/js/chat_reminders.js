@@ -32,10 +32,8 @@ document.addEventListener("DOMContentLoaded", () => {
     async function load() {
         try { render(await Alfred.fetchJSON(url)); } catch (error) { status.textContent = error.message || "Reminders could not be loaded."; }
     }
-    document.getElementById("chatReminders").addEventListener("toggle", event => { if (event.target.open) load(); });
-    // "See your reminders" after a Confirm on this same page only changes the hash: open the list and reload it.
-    const reveal = () => { if (location.hash === "#chatReminders") { const panel = document.getElementById("chatReminders"); if (panel.open) load(); else panel.open = true; } };
-    window.addEventListener("hashchange", reveal);
-    reveal();
+    // A reminder confirmed in the chat beside it shows here straight away.
+    document.addEventListener("alfred:action-done", load);
+    window.addEventListener("hashchange", () => { if (location.hash === "#chatReminders") load(); });
     load();
 });

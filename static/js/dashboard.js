@@ -259,8 +259,8 @@ function renderBehavior(summary, behavior) {
     const measured = score => summary.transactions && !Number(summary.history_review_required || 0) ? `${Math.round(score)}/100` : "—";
     const readable = key => behavior.signature_readability?.[key] || { label: "No pattern yet", summary: "Needs more months of history." };
     const cards = [
-        { kicker: "Discretionary Mix", value: Alfred.formatPercent(summary.discretionary_ratio), caption: "Lifestyle categories as a share of debit outflow." },
-        { kicker: "Spending Stability", value: summary.transactions ? `${Math.round(summary.stability_score)}/100` : "—", caption: "Estimated from how much monthly spending changes." },
+        { kicker: "Spent on extras", value: Alfred.formatPercent(summary.discretionary_ratio), caption: "Shopping, eating out and similar, as a share of what goes out." },
+        { kicker: "Spending stability", value: summary.transactions ? `${Math.round(summary.stability_score)}/100` : "—", caption: "Estimated from how much monthly spending changes." },
         { kicker: "Spending discipline", value: measured(summary.discipline_score), caption: "From your savings, extras and debt payments." },
         { kicker: "Money cushion", value: measured(summary.liquidity_score), caption: "From your savings rate and loan payments." },
         { kicker: "Money pressure", value: measured(summary.stress_score), caption: "Higher means more strain from debt, uneven months and big days." },
@@ -268,7 +268,12 @@ function renderBehavior(summary, behavior) {
         { kicker: "Big spending days", value: readable("spike_factor").label, caption: readable("spike_factor").summary },
     ];
 
-    Alfred.setHTML(document.getElementById("dashboardBehaviorCards"), cards.map(card => `
+    const missing = cards.filter(card => card.value === "—"), note = document.getElementById("dashboardHabitsMissing");
+    note.hidden = !missing.length;
+    if (missing.length) Alfred.setHTML(note, `Not known yet: ${missing.map(card => card.kicker.toLowerCase()).join(", ")}. ${summary.transactions
+        ? 'Some payments still need a category. <a href="/expenses/?classification=other#timelineFilterForm">Review them</a>'
+        : '<a href="/data-sources/">Add your transactions</a> to see them.'}`);
+    Alfred.setHTML(document.getElementById("dashboardBehaviorCards"), cards.filter(card => !missing.includes(card)).map(card => `
         <div class="metric-card">
             <p class="metric-kicker">${card.kicker}</p>
             <div class="metric-value">${card.value}</div>
@@ -276,7 +281,6 @@ function renderBehavior(summary, behavior) {
         </div>
     `).join(""));
 
-    renderList("dashboardPatternFlags", behavior.pattern_flags, "No behavior flags yet.");
     renderList("dashboardSuggestions", [...(behavior.ai_insights || []), behavior.strategy].filter(Boolean), "Import more history to see suggestions.");
     renderList("dashboardSmallDetails", behavior.minute_details, "ALFRED needs more history to spot small habits.");
 }
@@ -284,16 +288,16 @@ function renderBehavior(summary, behavior) {
 function renderRecurring(items) {
     const target = document.getElementById("dashboardRecurring");
     if (!items.length) {
-        Alfred.setHTML(target, `<div class="detail-item">Recurring patterns will appear once ALFRED has repeated months of history.</div>`);
+        Alfred.setHTML(target, `<div class="detail-item">These show after a payment repeats for a few months.</div>`);
         return;
     }
 
     Alfred.setHTML(target, items.map(item => `
-        <div class="detail-item mb-3">
+        <div class="detail-item mb-2">
             <div class="d-flex justify-content-between align-items-start gap-3">
                 <div>
                     <div class="fw-semibold">${Alfred.escapeHtml(item.merchant)}</div>
-                    <div class="muted small">${Alfred.escapeHtml(item.category)} • ${item.count} observations</div>
+                    <div class="muted small">${Alfred.escapeHtml(item.category)} • seen ${item.count} times</div>
                 </div>
                 <strong>${Alfred.formatCurrency(item.average_amount)}</strong>
             </div>
@@ -302,16 +306,16 @@ function renderRecurring(items) {
 }
 
 function renderStress(behavior, spikeDays) {
-    renderList("dashboardStressDrivers", behavior.stress_drivers, "Stress drivers are currently under control.");
+    renderList("dashboardStressDrivers", [...new Set([...(behavior.stress_drivers || []), ...(behavior.pattern_flags || [])])], "Nothing needs your attention.");
 
     const target = document.getElementById("dashboardSpikeDays");
     if (!spikeDays.length) {
-        Alfred.setHTML(target, `<div class="detail-item">No material spike days detected in the current history window.</div>`);
+        Alfred.setHTML(target, `<div class="detail-item">No day stands out.</div>`);
         return;
     }
 
     Alfred.setHTML(target, spikeDays.map(item => `
-        <div class="detail-item mb-3">
+        <div class="detail-item mb-2">
             <div class="d-flex justify-content-between align-items-start gap-3">
                 <div>
                     <div class="fw-semibold">${Alfred.formatDate(item.date)}</div>

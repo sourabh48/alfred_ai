@@ -57,8 +57,6 @@ h1, h2, h3, h4, h5, h6, .metric-value, .alfred-brand strong { font-family: inher
 .conversation-feedback { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .75rem; }
 .conversation-spinner { display: inline-block; width: .8rem; height: .8rem; border: 2px solid #b0bfdb; border-top-color: #1858d6; border-radius: 50%; animation: workspace-spin 1s linear infinite; }
 @keyframes workspace-spin { to { transform: rotate(360deg); } }
-.workspace-extra-nav { padding: .5rem; font-size: .85rem; color: var(--alfred-muted); }
-.workspace-extra-nav summary { padding: .5rem; cursor: pointer; }
 .memory-card { padding: 1rem; border: 1px solid var(--alfred-stroke); border-radius: 12px; overflow-wrap: anywhere; }
 .memory-card p { white-space: pre-wrap; margin-block: .65rem; }
 .memory-card details { margin-block: .65rem; }
@@ -136,7 +134,9 @@ html[data-theme="dark"] :focus-visible { outline-color: #a8caff; }
 .home-setup-list { list-style: none; padding: 0; margin: 0; display: grid; gap: .5rem; }
 .home-setup-list li { display: flex; align-items: center; gap: .75rem; padding: .6rem .75rem; border: 1px solid var(--bs-border-color, #dce4ef); border-radius: .6rem; }
 .home-setup-mark { width: 1.75rem; height: 1.75rem; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-weight: 700; background: var(--alfred-primary-soft); color: var(--alfred-primary); flex: none; }
-.home-more > summary { cursor: pointer; margin: 0; }
+.habit-cards { display: grid; gap: .75rem; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); }
+.habit-cards .metric-value { font-size: 1.35rem; }
+.habit-lists :is(.detail-item, .insight-item) { padding: .6rem .8rem; } .habit-lists .insight-list { gap: .5rem; }
 .home-attention-list { list-style: none; padding: 0; margin: 0; display: grid; gap: .5rem; }
 .home-attention-list li { display: flex; align-items: center; gap: .75rem; padding: .6rem .75rem; border-radius: .6rem; border-left: 4px solid #d97904; background: var(--alfred-primary-soft); }
 .home-attention-list li.home-attention-danger { border-left-color: #c44a3d; }
@@ -244,7 +244,6 @@ html[data-theme="dark"] li > .provider-logo .fa-github { color: var(--alfred-ink
 .ask-title { display: flex; align-items: center; gap: .85rem; min-width: 0; }
 .ask-heading { font-size: 1.35rem; font-weight: 700; margin: 0 0 .3rem; color: var(--alfred-ink); }
 .ask-health-link { text-decoration: none; }
-.ask-panel #conversationHistoryPanel { margin-top: 1rem; }
 .ask-empty { padding: 1.5rem 0 .5rem !important; }
 .ask-empty-title { font-size: 1.4rem; font-weight: 700; color: var(--alfred-ink); margin-bottom: .35rem; }
 .ask-suggestions { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: .6rem; margin: 1rem 0 .85rem; }
@@ -261,13 +260,9 @@ html[data-theme="dark"] li > .provider-logo .fa-github { color: var(--alfred-ink
 .ask-composer:focus-within { border-color: var(--alfred-primary); box-shadow: 0 0 0 3px var(--alfred-primary-soft); }
 .ask-input { border: 0 !important; background: transparent !important; box-shadow: none !important; resize: vertical; min-height: 3.25rem; padding: .4rem .25rem; color: var(--alfred-ink); }
 .ask-composer-actions { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; flex-direction: row-reverse; }
-.ask-keys { margin-right: auto; font-size: .78rem; color: var(--alfred-muted); }
 .ask-send { border-radius: 12px; padding-inline: 1.1rem; }
-.ask-tools { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: .75rem; align-items: start; margin-top: .75rem; }
-.ask-tools > details { margin-top: 0; }
-.ask-tools > details[open] { grid-column: 1 / -1; }
 html[data-theme="dark"] .ask-composer, html[data-theme="dark"] .ask-chip { background: var(--alfred-surface-strong); }
-@media (max-width: 575.98px) { .ask-panel { padding: 1rem; } .ask-keys { display: none; } .ask-suggestions { grid-template-columns: 1fr; } }
+@media (max-width: 575.98px) { .ask-panel { padding: 1rem; } .ask-suggestions { grid-template-columns: 1fr; } }
 /* Light theme sign-in: a card edge and button borders that stand out from white (owner 2026-11-19); dark mode unchanged. */
 html:not([data-theme="dark"]) .auth-panel { background: #fff; border-color: rgba(16, 37, 63, .18); box-shadow: 0 1px 3px rgba(16, 37, 63, .08), 0 24px 70px rgba(16, 37, 63, .12); }
 html:not([data-theme="dark"]) .provider-button { border-color: #8c959f; }

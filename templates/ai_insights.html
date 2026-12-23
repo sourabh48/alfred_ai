@@ -2,7 +2,26 @@
 {% block title %}AI Assistant{% endblock %}
 
 {% block content %}
-<section class="surface-card mb-4 ask-panel" id="intelligencePanel" aria-labelledby="askTitle">
+{# Three columns (owner rule 2026-12-23): chats, the conversation, and what belongs to it. Nothing here is folded away; settings live in Settings. #}
+<div class="ask-layout" id="intelligencePanel">
+<aside class="surface-card ask-side" id="conversationHistoryPanel" aria-labelledby="chatsTitle">
+    <div class="d-flex justify-content-between align-items-center gap-2 mb-2">
+        <h2 id="chatsTitle" class="ask-side-title">Your chats</h2>
+        <span id="conversationHistoryStatus" class="small text-muted">loading</span>
+    </div>
+    <button id="intelligenceNew" class="btn btn-primary btn-sm w-100 mb-2" type="button">New conversation</button>
+    <label for="conversationHistorySearch" class="form-label visually-hidden">Search your chats</label>
+    <input id="conversationHistorySearch" type="search" class="form-control form-control-sm mb-1" maxlength="128" autocomplete="off" placeholder="Search chat titles" disabled aria-describedby="conversationHistoryMatches">
+    <button id="conversationHistorySearchMessages" class="btn btn-link btn-sm px-0" type="button" disabled aria-describedby="conversationSearchHelp">Search messages too</button>
+    <span id="conversationSearchHelp" class="visually-hidden">Checks your saved questions and answers on this PC only.</span>
+    <p id="conversationHistoryMatches" class="small text-muted mb-1" role="status" aria-live="polite"></p>
+    <ul id="conversationHistoryList" class="ask-chat-list" aria-label="Your saved chats"></ul>
+    <p id="conversationHistoryFeedback" class="small mb-1" role="status" aria-live="polite"></p>
+    <div class="ask-side-foot small"><a href="/settings/#settingsChats">Chat settings</a>
+        <button id="conversationHistoryRefresh" class="btn btn-link btn-sm p-0" type="button" disabled>Reload chats</button></div>
+</aside>
+
+<section class="surface-card ask-panel" aria-labelledby="askTitle">
     <div class="ask-header">
         <div class="ask-title">
             <div class="alfred-core alfred-core-md" data-alfred-core data-status-id="askCoreState" data-state="idle"></div>
@@ -15,56 +34,16 @@
                 </div>
             </div>
         </div>
-        <div class="d-flex flex-wrap gap-2">
-            <button id="intelligenceExport" class="btn btn-outline-secondary btn-sm" type="button" disabled
-                    title="Saves this conversation on this PC as a Markdown file"><i class="fa-solid fa-file-arrow-down me-1" aria-hidden="true"></i>Save conversation</button>
-            <button id="intelligenceNew" class="btn btn-outline-primary btn-sm" type="button">New conversation</button>
-        </div>
+        <a class="btn btn-outline-primary btn-sm d-lg-none" href="#conversationHistoryPanel">Your chats</a>
     </div>
-    <details id="correctionsPanel" class="answer-how mb-3">
-        <summary><i class="fa-solid fa-graduation-cap me-1" aria-hidden="true"></i>Learned from your corrections</summary>
-        <p class="small mt-2">👍, 👎 and "that's wrong, it's…" on an answer teach ALFRED for you only, on this PC. Undo any of them here.</p>
-        <div class="form-check form-switch small mb-2">
-            <input class="form-check-input" type="checkbox" role="switch" id="pauseLearning">
-            <label class="form-check-label" for="pauseLearning">Pause learning: nothing you say or correct teaches ALFRED</label>
-        </div>
-        <ul id="correctionsList" class="list-unstyled small" aria-label="Your corrections"></ul>
-        <p id="correctionsFeedback" class="small" role="status" aria-live="polite"></p>
-    </details>
-    <details id="conversationHistoryPanel" class="conversation-evidence mb-3">
-        <summary><i class="fa-solid fa-clock-rotate-left me-1" aria-hidden="true"></i>Your chats · <span id="conversationHistoryStatus">loading</span></summary>
-        <ul id="conversationHistoryList" class="list-unstyled mt-2" aria-label="Your saved chats"></ul>
-        <p id="conversationHistoryFeedback" class="small" role="status" aria-live="polite"></p>
-        <label for="conversationHistorySearch" class="form-label visually-hidden">Search your chats</label>
-        <div class="d-flex flex-wrap gap-2 mb-2">
-            <input id="conversationHistorySearch" type="search" class="form-control form-control-sm w-auto flex-grow-1" maxlength="128" autocomplete="off" placeholder="Search chat titles" disabled aria-describedby="conversationHistoryMatches">
-            <button id="conversationHistorySearchMessages" class="btn btn-outline-primary btn-sm" type="button" disabled aria-describedby="conversationSearchHelp">Search messages too</button>
-        </div>
-        <p id="conversationHistoryMatches" class="small" role="status" aria-live="polite"></p>
-        <div class="small">
-            <h3 class="h6 mt-3">Chat settings</h3>
-            <p>Chats are kept encrypted on this PC, never synced or sent to a cloud model, until you delete them. Older backups may still hold deleted chats. ALFRED uses the last few messages of a chat to follow up; answers about your money always use your current records.</p>
-            <p id="conversationSearchHelp">Search messages checks your saved questions and answers on this PC only.</p>
-            <form id="conversationTitleForm" data-live-refresh-hold="true">
-                <label for="conversationHistoryTitle" class="form-label">Name of the open chat</label>
-                <input id="conversationHistoryTitle" class="form-control form-control-sm mb-2" maxlength="128" autocomplete="off" placeholder="Named after your first question" disabled aria-describedby="conversationTitleHelp">
-                <button id="conversationHistoryRename" class="btn btn-outline-primary btn-sm mb-2" type="submit" disabled>Rename chat</button>
-                <p id="conversationTitleHelp">Open a chat from the list to rename it.</p>
-            </form>
-            <form id="conversationHistoryForm" data-live-refresh-hold="true">
-                <label for="conversationHistoryDays" class="form-label">Delete chats automatically after (days)</label>
-                <input id="conversationHistoryDays" type="number" class="form-control form-control-sm mb-2" min="1" max="365" step="1" placeholder="Never: keep until I delete them" disabled>
-                <label class="d-block mb-2"><input id="conversationHistoryConsent" type="checkbox" required disabled> Keep my chats on this PC with this setting.</label>
-                <button class="btn btn-outline-primary btn-sm" type="submit" disabled>Save chat setting</button>
-            </form>
-            <div class="d-flex flex-wrap gap-2 my-3">
-                <button id="conversationHistoryRefresh" class="btn btn-outline-secondary btn-sm" type="button" disabled>Reload chats</button>
-                <button id="conversationHistoryDisable" class="btn btn-outline-secondary btn-sm" type="button" disabled>Turn history off and delete chats</button>
-                <button id="conversationHistoryClear" class="btn btn-outline-danger btn-sm" type="button" disabled>Delete all chats</button>
-            </div>
-        </div>
-    </details>
-    <p id="conversationHistoryCurrent" class="small text-muted" role="status">Page-only conversation</p>
+    <form id="conversationTitleForm" class="ask-name" data-live-refresh-hold="true">
+        <label for="conversationHistoryTitle" class="visually-hidden">Name of this chat</label>
+        <input id="conversationHistoryTitle" class="form-control form-control-sm" maxlength="128" autocomplete="off" placeholder="Chat name (or it takes your first question)" disabled>
+        <button id="conversationHistoryRename" class="btn btn-outline-primary btn-sm" type="submit" disabled>Rename</button>
+        <button id="intelligenceExport" class="btn btn-outline-secondary btn-sm" type="button" disabled
+                title="Saves this conversation on this PC as a Markdown file"><i class="fa-solid fa-file-arrow-down me-1" aria-hidden="true"></i>Save conversation</button>
+    </form>
+    <p id="conversationHistoryCurrent" class="small text-muted mb-0" role="status">This chat is not kept</p>
     <div id="intelligenceEmpty" class="conversation-empty ask-empty">
         <h2 class="ask-empty-title">What would you like to know?</h2>
         <p>Ask anything. ALFRED checks your own records and saved notes first, and looks up public facts online when they are missing.</p>
@@ -78,9 +57,18 @@
             <a href="/mobility/"><i class="fa-solid fa-route" aria-hidden="true"></i>Plan a trip</a>
             <a href="/investments/#researchJournalSection"><i class="fa-solid fa-magnifying-glass-chart" aria-hidden="true"></i>Research a stock</a>
             <a href="/automations/#taskBots"><i class="fa-solid fa-bell" aria-hidden="true"></i>See what needs attention</a>
+            <a href="/dashboard/#spendingHabits"><i class="fa-solid fa-chart-pie" aria-hidden="true"></i>See my spending habits</a>
         </div>
     </div>
     <div id="intelligenceAnswers" role="log" aria-live="polite" aria-label="Current conversation" class="conversation-messages"></div>
+    <div id="imageQuestion" class="ask-photo" hidden>
+        <i class="fa-regular fa-image" aria-hidden="true"></i>
+        <div class="flex-grow-1"><strong id="imageQuestionName"></strong>
+            <p id="imageQuestionStatus" class="small mb-0" role="status" aria-live="polite"></p></div>
+        <button class="btn btn-outline-primary btn-sm" type="button" id="imageReceiptCard">Make a spend from this receipt</button>
+        <button class="btn btn-outline-secondary btn-sm" type="button" id="imageQuestionRemove">Remove photo</button>
+    </div>
+    <input class="d-none" type="file" id="imageQuestionFile" accept="image/jpeg,image/png,image/webp" aria-label="Photo to ask about" tabindex="-1">
     <form id="intelligenceForm" class="conversation-composer ask-form" data-live-refresh-hold="true">
         <div class="ask-composer">
             <label for="intelligenceQuery" class="visually-hidden">Your question</label>
@@ -90,14 +78,22 @@
                 <button id="intelligenceStop" class="btn btn-outline-danger btn-sm" type="button" hidden aria-describedby="intelligenceStreamHelp">Stop generation</button>
                 <button id="intelligenceMic" class="btn btn-outline-primary btn-sm" type="button" aria-pressed="false" aria-describedby="intelligenceSpeechHint" hidden>Speak</button>
                 <span class="voice-wave" aria-hidden="true" hidden><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
-                <span class="ask-keys">Enter for a new line · Ctrl/⌘ + Enter to send</span>
+                <button id="imageQuestionAttach" class="btn btn-outline-secondary btn-sm" type="button"><i class="fa-solid fa-paperclip me-1" aria-hidden="true"></i>Photo</button>
             </div>
         </div>
-        <label class="d-block mb-2" hidden><input id="intelligenceHandsFree" type="checkbox"> Hands-free conversation: ask when I pause, read the answer aloud, then listen again. Changes still wait for Confirm.</label>
-        <div class="ask-tools">
-        <details id="intelligenceOptions" class="conversation-evidence mb-3"><summary><i class="fa-solid fa-sliders me-1" aria-hidden="true"></i>Options: your records, sources and online lookup</summary>
-        <label class="form-label" for="intelligenceAnswerStyle">Local answer style</label>
-        <select id="intelligenceAnswerStyle" class="form-select mb-2" aria-describedby="intelligenceAnswerStyleHelp">
+        <div class="ask-pickers" id="intelligenceOptions">
+            <label for="intelligenceScope">Look in</label>
+            <select id="intelligenceScope" class="form-select form-select-sm">
+                <option value="general">Automatic</option><option value="finance">My money overview</option>
+                <option value="research">All my records</option>
+                <option value="career">My job applications</option><option value="travel">My travel style</option>
+                <option value="bank_statements">One bank transaction</option>
+                <option value="financial_records">One money record</option>
+                <option value="financial_document">Records from one document</option>
+                <option value="documents">Loan closure papers I checked</option>
+            </select>
+            <label for="intelligenceAnswerStyle">Answer as</label>
+            <select id="intelligenceAnswerStyle" class="form-select form-select-sm" aria-describedby="intelligenceAnswerStyleHelp">
             <option value="auto">Automatic</option><option value="concise">Concise</option>
             <option value="detailed">Detailed explanation</option><option value="comparison">Comparison</option>
             <option value="steps">Step by step</option>
@@ -106,50 +102,23 @@
                 <option value="write">Writer (drafts only)</option><option value="meeting_prep">Meeting prep</option>
                 <option value="tutor">Tutor</option><option value="fact_check">Fact checker</option>
             </optgroup>
-        </select>
-        <p class="small" id="intelligenceAnswerStyleHelp">Local answers stay within a bounded length and deadline. Financial and document replies keep stricter limits and source validation. Skills always run on this PC's local AI, because the text you paste may be private; the fact checker labels only what the cited sources show.</p>
-        <div class="conversation-options mb-3"><div>
-        <label for="intelligenceScope" class="form-label">Include local records</label>
-        <select id="intelligenceScope" class="form-select mb-2">
-            <option value="general">Verified memories</option><option value="finance">My financial snapshot</option>
-            <option value="travel">My Travel preferences</option><option value="documents">Verified loan closure evidence</option>
-              <option value="career">My recorded Career application progress</option>
-            <option value="bank_statements">My bank-statement records</option>
-            <option value="financial_records">My money records</option>
-            <option value="financial_document">Reviewed records from one document</option>
-            <option value="research">Across my records (money, trips, Career)</option>
-        </select>
-        <p id="intelligenceToolPolicy" class="small" role="status">Choose local records to include a module's evidence for this question.</p>
-        <details class="small mb-2" id="intelligenceToolsPanel">
-            <summary>Available local read-only tools</summary>
-            <ul id="intelligenceToolsList"><li>Loading tool permissions.</li></ul>
-            <p>These tools read only your records. They do not enable external MCP servers or automatic actions. Extra tools from programs on this PC are further down the page.</p>
-        </details>
-        </div><div id="intelligenceDocumentField" class="d-none mb-2"><label for="intelligenceDocument" class="form-label">Verified evidence</label>
+            </select>
+            <label class="ask-check"><input id="intelligenceWebSearch" type="checkbox" aria-describedby="intelligenceWebSearchHelp"> Always look online</label>
+            <label class="ask-check" hidden><input id="intelligenceHandsFree" type="checkbox" aria-describedby="intelligenceSpeechHint"> Hands-free</label>
+            <button type="button" class="btn btn-outline-secondary btn-sm ask-help-button" id="askHelpButton" data-bs-toggle="modal" data-bs-target="#askHelp" aria-label="Help and privacy">?</button>
+        </div>
+        <p id="intelligenceToolPolicy" class="small text-muted mb-2" role="status">ALFRED looks in your records and saved notes by itself.</p>
+        <div id="intelligenceDocumentField" class="d-none mb-2"><label for="intelligenceDocument" class="form-label">Verified evidence</label>
             <select id="intelligenceDocument" class="form-select" disabled required></select></div>
         <div id="intelligenceStatementField" class="d-none mb-2"><label for="intelligenceStatement" class="form-label">Source transaction</label>
             <select id="intelligenceStatement" class="form-select" disabled required></select>
             <p class="small">Choose a record, then open its citation to check and confirm it. Parser success alone is not verification. No currency is inferred. Ask “Show statement period” for its reviewed statement's inclusive start and end dates.</p></div>
         <div id="intelligenceFinancialField" class="d-none mb-2"><label for="intelligenceFinancial" class="form-label">Owned financial record</label>
             <select id="intelligenceFinancial" class="form-select" disabled required></select>
-            <p class="small">Ask “Explain this record”, “Show my loan status” or “Review recorded values”. Other questions may be unsupported. Recorded values are not independent authentication; budget approval and live market prices are not established. Currency-limited totals remain unavailable.</p></div></div>
+            <p class="small">Ask “Explain this record”, “Show my loan status” or “Review recorded values”. Other questions may be unsupported. Recorded values are not independent authentication; budget approval and live market prices are not established. Currency-limited totals remain unavailable.</p></div>
         <div id="intelligenceFinancialDocumentField" class="d-none mb-2">
-            <p id="intelligenceFinancialDocumentContext" class="small">Choose an owned import in Documents, then explicitly select reviewed records. Questions are page-only; no totals or arbitrary PDF/OCR questions.</p>
-            <p class="small">Ask “What is my current value?” for investments, “What is the principal?” for loans or “Show closing balance” for bank records. Every selected record must have that current reviewed field; otherwise ALFRED abstains. Amounts stay separate and currency is not inferred.</p>
-            <p class="small">“What is the transaction date?” returns each selected bank record's current owner-reviewed ISO date, with its private source. These are transaction dates, not document-upload dates; no model or cloud is used. “What is the recorded category?” and “Show classification” return the selected bank records' current reviewed labels with the same source safeguards.</p>
-            <p class="small">Ask “What period does this statement cover?” for the selected statement's inclusive start and end dates. Its current reviewed dates must agree with the retained source. ALFRED does not combine different statements or infer a period from transaction or upload dates.</p>
-            <p class="small">“What is the transaction direction?” reports reviewed debit/credit only when it agrees with the retained source. “Is this transaction a transfer?” reports a reviewed Transfer label, not a matched transfer or its other account. Descriptions, amount signs and incoming credits do not establish refunds or reversals; ALFRED abstains when that evidence is missing.</p>
+            <p id="intelligenceFinancialDocumentContext" class="small">Choose a document in Documents, then tick the records you checked. These answers are not kept in your chats.</p>
             <a class="btn btn-outline-primary btn-sm" href="/documents/#documentSourcesTitle">Choose a financial document</a>
-        </div>
-        <label class="d-block mb-2"><input id="intelligenceWebSearch" type="checkbox">
-            Always look this question up online. Without the tick ALFRED still looks up general and current public questions that your saved data cannot answer; a question that may be about someone's private life waits for you to approve the exact text. Only the question goes to Wikipedia and Google News, never your records, and they may keep what they receive; questions with amounts, long numbers, emails or keys are never sent.</label>
-</details>
-        <details class="conversation-evidence ask-help"><summary><i class="fa-solid fa-circle-info me-1" aria-hidden="true"></i>Tips and privacy</summary>
-            <p class="small mt-2" id="intelligenceActionHint">Try “add a savings goal Emergency fund of 1 lakh by March 2027” or “update Emergency fund saved to 25000”. ALFRED shows the change and saves it only when you press Confirm.</p>
-            <p class="small text-muted" id="intelligencePrivacy">Financial, document and Travel questions stay local. AI advice is a hypothesis. Financial records remain authoritative. Questions stay page-only unless you explicitly enable local history.</p>
-            <p class="small" id="intelligenceStreamHelp">Local general chat can show an unverified preview with history on or off. Finance, saved records, statement evidence, verified closures and Travel answers stay buffered until source checks finish; Stop generation keeps your draft. A completed turn may already be saved if its final response is lost; reopen history or retry the same draft.</p>
-            <p class="small" id="intelligenceSpeechHint" hidden>Speak turns on the microphone until you pause or press Stop listening (30 seconds at most). Speech becomes text on this PC; the audio is not stored or sent anywhere. Without hands-free, check the text before you ask.</p>
-        </details>
         </div>
         <fieldset id="intelligenceSources" class="conversation-evidence mt-3 d-none" aria-describedby="intelligenceSourcesHelp">
             <legend id="intelligenceSourcesTitle" class="h6">Choose financial source documents</legend>
@@ -166,89 +135,52 @@
             <ul id="intelligenceSourcesSelected" class="list-unstyled small" aria-label="Selected source documents"></ul>
         </fieldset>
     </form>
-    <p id="intelligenceFeedback" role="status" aria-live="polite" class="mt-2"></p>
-    <button id="intelligenceRetry" class="btn btn-outline-primary" type="button" hidden>Retry question</button>
-    <details class="mt-3" id="intelligenceMemorySave"><summary>Save a verified memory</summary>
-        <p>Only save information you have checked. AI answers may be incorrect. Manage corrections, deletion and retention in <a href="/settings/diagnostics/#memoryHealth">App health</a>.</p>
-        <form id="intelligenceMemoryForm" data-live-refresh-hold="true">
-            <label for="intelligenceMemoryText" class="form-label">Information I have verified</label>
-            <textarea id="intelligenceMemoryText" class="form-control mb-2" rows="2" maxlength="8192" required autocomplete="off"></textarea>
-            <label for="intelligenceMemorySensitivity" class="form-label">Privacy level</label>
-            <select id="intelligenceMemorySensitivity" class="form-select mb-2"><option value="sensitive">Sensitive — local reasoning only</option><option value="personal">Personal — local reasoning only</option><option value="public">Public — eligible for approved cloud reasoning</option></select>
-            <p class="small">Separately enabled encrypted synchronization may back up memories at every privacy level.</p>
-            <label class="d-block mb-2"><input id="intelligenceMemoryVerified" type="checkbox" required> I have verified this information.</label>
-            <button class="btn btn-outline-primary" type="submit">Save verified memory</button>
-        </form>
-    </details>
+    <p id="intelligenceFeedback" role="status" aria-live="polite" class="mt-2 mb-0"></p>
+    <button id="intelligenceRetry" class="btn btn-outline-primary mt-2" type="button" hidden>Retry question</button>
 </section>
 
-<details class="surface-card mb-4 home-more" id="chatReminders">
-<summary class="page-section-title">Reminders and watches</summary>
-<p class="page-section-copy mt-2">Ask in the chat, for example "remind me to pay rent every month on the 5th" or "tell me if Nifty falls below 22000". Each one is saved only after you confirm it, and stays on this PC.</p>
-<p id="chatRemindersStatus" class="small" role="status" aria-live="polite">Loading…</p>
-<ul id="chatRemindersList" class="home-attention-list"></ul>
-</details>
-
-<details class="surface-card mb-4 home-more" id="imageQuestion">
-<summary class="page-section-title">Ask about a photo</summary>
-<p class="page-section-copy mt-2">Receipts, bills and tickets. The photo goes only to the local AI on this PC: never to Gemini or anywhere else, and it is not saved.</p>
-<form id="imageQuestionForm">
-    <label class="form-label" for="imageQuestionFile">Photo (JPEG, PNG or WebP, up to 8 MB)</label>
-    <input class="form-control mb-2" type="file" id="imageQuestionFile" accept="image/jpeg,image/png,image/webp" required>
-    <label class="form-label" for="imageQuestionText">Question</label>
-    <input class="form-control mb-2" id="imageQuestionText" maxlength="500" required placeholder="What is the total on this bill?">
-    <button class="btn btn-primary btn-sm" type="submit">Ask about this photo</button>
-    <button class="btn btn-outline-primary btn-sm" type="button" id="imageReceiptCard">Make a spend from this receipt</button>
-</form>
-<p id="imageQuestionStatus" class="small mt-2" role="status" aria-live="polite"></p>
-<div id="imageQuestionAnswer"></div>
-</details>
-
-<details class="surface-card mb-4 home-more" id="mcpTools">
-<summary class="page-section-title">Extra tools from programs on this PC (MCP)</summary>
-<p class="page-section-copy mt-2">Only the person who manages ALFRED can add these. A tool runs only when you pick it for one question, only tools the program marks read-only are offered, and the program gets none of ALFRED's keys. Its answer is read by the local AI. A program you add can read files on this PC, so add only programs you trust.</p>
-<p id="mcpStatus" class="small" role="status" aria-live="polite"></p>
-<div id="mcpManage" hidden>
-<ul id="mcpServers" class="home-attention-list"></ul>
-<form id="mcpAddForm" class="mb-3">
-    <label class="form-label" for="mcpName">Name</label>
-    <input class="form-control mb-2" id="mcpName" maxlength="60" required>
-    <label class="form-label" for="mcpCommand">Full path of the program</label>
-    <input class="form-control mb-2" id="mcpCommand" required placeholder="C:\Tools\weather-mcp.exe">
-    <label class="form-label" for="mcpArgs">Arguments, one per line (optional)</label>
-    <textarea class="form-control mb-2" id="mcpArgs" rows="2"></textarea>
-    <button class="btn btn-outline-primary btn-sm" type="submit">Add program</button>
-</form>
-<form id="mcpAskForm" hidden>
-    <label class="form-label" for="mcpTool">Tool</label>
-    <select class="form-select mb-2" id="mcpTool" required></select>
-    <div id="mcpFields"></div>
-    <label class="form-label" for="mcpQuestion">Question</label>
-    <input class="form-control mb-2" id="mcpQuestion" maxlength="1000" required>
-    <button class="btn btn-primary btn-sm" type="submit">Run this tool once and ask</button>
-</form>
-<div id="mcpAnswer"></div>
+<div class="ask-right">
+    <section class="surface-card ask-side" id="answerSources" aria-labelledby="answerSourcesTitle">
+        <h2 id="answerSourcesTitle" class="ask-side-title">Sources for the last answer</h2>
+        <ul id="answerSourcesList" class="ask-source-list"><li class="text-muted">They show here once ALFRED answers.</li></ul>
+    </section>
+    <section class="surface-card ask-side" id="chatReminders" aria-labelledby="chatRemindersTitle">
+        <h2 id="chatRemindersTitle" class="ask-side-title">Reminders and watches</h2>
+        <ul id="chatRemindersList" class="home-attention-list"></ul>
+        <p id="chatRemindersStatus" class="small mb-1" role="status" aria-live="polite">Loading…</p>
+        <p class="small text-muted mb-0">Ask in the chat: "remind me to pay rent every month on the 5th", or "tell me if Nifty falls below 22000".</p>
+    </section>
 </div>
-</details>
-
-<details class="surface-card mb-4 home-more" id="homeAssistant">
-<summary class="page-section-title">Smart home (Home Assistant)</summary>
-<p class="page-section-copy mt-2">Connect your own Home Assistant on your home network, then ask "turn off the hall light" or "is the fan on?". Every switch is a card you approve first. Locks, gates, alarms, cameras, heaters, geysers, gas and water are never switched. The token is kept encrypted on this PC.</p>
-<p id="homeStatus" class="small" role="status" aria-live="polite"></p>
-<form id="homeConnect" hidden>
-    <label class="form-label" for="homeUrl">Home Assistant address</label>
-    <input class="form-control mb-2" id="homeUrl" required placeholder="http://192.168.1.20:8123">
-    <label class="form-label" for="homeToken">Long-lived access token (Profile, Security, at the bottom)</label>
-    <input class="form-control mb-2" id="homeToken" type="password" autocomplete="off" required>
-    <button class="btn btn-primary btn-sm" type="submit">Connect</button>
-</form>
-<div id="homeConnected" hidden>
-    <ul id="homeDevices" class="home-attention-list"></ul>
-    <button class="btn btn-link btn-sm text-danger" type="button" id="homeDisconnect">Disconnect Home Assistant</button>
 </div>
-</details>
 
-<p class="small mb-4"><a href="/dashboard/#spendingHabits">Spending habits and alerts are on Money overview</a></p>
+<div class="modal fade" id="askHelp" tabindex="-1" aria-labelledby="askHelpTitle" aria-hidden="true">
+<div class="modal-dialog modal-dialog-scrollable modal-lg"><div class="modal-content">
+    <div class="modal-header"><h2 class="modal-title h5" id="askHelpTitle">Help and privacy</h2>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+    <div class="modal-body small">
+        <h3 class="h6">Asking</h3>
+        <p>Enter starts a new line. Ctrl/⌘ + Enter sends.</p>
+        <p id="intelligenceActionHint">Try “add a savings goal Emergency fund of 1 lakh by March 2027” or “update Emergency fund saved to 25000”. ALFRED shows the change and saves it only when you press Confirm.</p>
+        <p id="intelligenceSpeechHint" hidden>Speak turns on the microphone until you pause or press Stop listening (30 seconds at most). Speech becomes text on this PC; the audio is not stored or sent anywhere. Without hands-free, check the text before you ask. Hands-free asks when you pause, reads the answer aloud, then listens again.</p>
+        <p id="intelligenceStreamHelp">A general answer shows as it is written. An answer about your money, documents or trips waits until its sources are checked. Stop generation keeps your question. If the last part of an answer is lost, open the chat again: it may already be saved.</p>
+        <h3 class="h6">Privacy</h3>
+        <p id="intelligencePrivacy">Questions about your money, documents and trips stay on this PC. ALFRED can be wrong: your saved records are always right over an answer. Chats are kept on this PC until you delete them; change that in <a href="/settings/#settingsChats">Chat settings</a>.</p>
+        <p id="intelligenceWebSearchHelp">Always look this question up online. Without the tick ALFRED still looks up general and current public questions that your saved data cannot answer; a question that may be about someone's private life waits for you to approve the exact text. Only the question goes to Wikipedia and Google News, never your records, and they may keep what they receive; questions with amounts, long numbers, emails or keys are never sent.</p>
+        <p>A photo goes only to the local AI on this PC, and it is not saved.</p>
+        <h3 class="h6">Answer as</h3>
+        <p id="intelligenceAnswerStyleHelp">Answers have a length and time limit, tighter for money and documents so every figure can be checked. The special styles always run on this PC, because the text you paste may be private. The fact checker marks only what its sources show.</p>
+        <h3 class="h6">What ALFRED can read when you ask</h3>
+        <div id="intelligenceToolsPanel"><ul id="intelligenceToolsList"><li>Loading.</li></ul>
+            <p>These only read your records. They change nothing and do not turn on the extra tools in Settings.</p></div>
+        <h3 class="h6">Records from one document</h3>
+        <p>Ask “What is my current value?” for investments, “What is the principal?” for loans, or “Show closing balance” for bank records. ALFRED answers only when every record you ticked has that detail checked. It never adds amounts together or guesses a currency.</p>
+        <p>“What is the transaction date?” gives the date you checked, not the day you added the file. “What is the recorded category?” gives the category you checked.</p>
+        <p>“What period does this statement cover?” gives the first and last day of the chosen statement. It never joins two statements or guesses a period.</p>
+        <p>“What is the transaction direction?” says debit or credit. “Is this transaction a transfer?” gives the label you checked; it does not find the other account. Money coming in is not called a refund unless your records say so.</p>
+        <p>No AI model and no website is used for these answers.</p>
+    </div>
+</div></div>
+</div>
 {% endblock %}
 
 {% block extra_js %}
@@ -257,6 +189,4 @@
 <script src="/static/js/intelligence.js?v=71"></script>
 <script src="/static/js/chat_reminders.js?v=1"></script>
 <script src="/static/js/image_question.js?v=1"></script>
-<script src="/static/js/mcp_tools.js?v=1"></script>
-<script src="/static/js/home_control.js?v=1"></script>
 {% endblock %}

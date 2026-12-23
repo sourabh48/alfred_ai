@@ -214,7 +214,7 @@ def apply(user, fields):
     done = f"Started {label}." if entity.startswith("scene.") else f"Turned {'on' if service == 'turn_on' else 'off'} {label}."
     # the chat shows message and link (it fell back to "Open Budgets" without them, in-app check 2026-12-17)
     return {"entity_id": entity, "service": service, "message": done,
-            "url": "/ai/insights/#homeAssistant", "link_text": "Open Smart home"}
+            "url": "/settings/#homeAssistant", "link_text": "Open Smart home"}
 
 
 def answer(user, text):

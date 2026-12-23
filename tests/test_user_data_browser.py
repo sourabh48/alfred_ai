@@ -222,10 +222,11 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         # find_element opens the page tab holding the element first, so this checks the page's own logic.
         self.assertFalse(self.browser.find_element(by, value).is_displayed())
 
-    def open_answer_options(self):
-        panel=self.browser.find_element(self.By.ID,'intelligenceOptions')
-        if not panel.get_attribute('open'):
-            self.memory_click('#intelligenceOptions > summary')
+    def open_settings_part(self, target):
+        # Each part reads its own state once it is near the screen; the link opens the tab that holds it.
+        self.browser.get(self.live_server_url+'/settings/#'+target)
+        self.wait.until(lambda _: self.browser.find_element(self.By.ID, target).is_displayed())
+        self.browser.execute_script("document.getElementById(arguments[0]).scrollIntoView({behavior:'instant',block:'start'})", target)
 
     def source_link(self,selector):
         # Sources start collapsed (owner 2026-11-26): open the panel holding the link, as the owner would.
@@ -239,8 +240,6 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         def click_when_uncovered(_):
             try:
                 element=self.browser.find_element(self.By.CSS_SELECTOR,selector)
-                if element.get_attribute('id') == 'intelligenceWebSearch':
-                    self.open_answer_options()
                 # Sources start collapsed (owner 2026-11-26): open the panel holding the link, as the owner would.
                 self.browser.execute_script("const d=arguments[0].tagName==='SUMMARY'?null:arguments[0].closest('#intelligenceAnswers details.conversation-evidence'); if(d) d.open=true;",element)
                 self.browser.execute_script("arguments[0].scrollIntoView({behavior:'instant',block:'center'});",element)
@@ -1760,7 +1759,6 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.wait.until(lambda _: self.text('plannerStyle'))
         self.memory_click('#sidebarMenu a[href="/ai/insights/"]')
         self.wait.until(lambda _: self.browser.find_element(self.By.ID,'intelligenceQuery').is_displayed())
-        self.open_answer_options()
         from selenium.webdriver.support.ui import Select
         Select(self.browser.find_element(self.By.ID,'intelligenceScope')).select_by_value('travel')
         self.assertEqual(self.browser.find_element(self.By.ID,'intelligenceScope').get_attribute('value'),'travel')
@@ -2030,9 +2028,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.assertEqual(self.browser.execute_script("return Alfred.formatRecordedMoney({amount:'0.00',currency:'INR',evidence_status:'unavailable'})"),'Financial evidence unavailable')
         self.browser.get(self.live_server_url+'/ai/insights/')
         self.wait.until(lambda _: len(self.browser.find_element(self.By.ID,'intelligenceDocument').find_elements(self.By.TAG_NAME,'option'))>1)
-        self.open_answer_options()
         Select(self.browser.find_element(self.By.ID,'intelligenceScope')).select_by_value('documents')
-        self.open_answer_options()
         Select(self.browser.find_element(self.By.ID,'intelligenceDocument')).select_by_value(str(document.pk))
         self.browser.find_element(self.By.ID,'intelligenceQuery').send_keys('Explain my closure evidence')
         self.memory_click('#intelligenceForm button')
@@ -2311,7 +2307,6 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         from tests.test_receipt_cards import READING, ReceiptOllama
         receipt = root / 'synthetic-receipt.jpg'; receipt.write_bytes(photo('JPEG'))
         self.enterContext(patch.object(OllamaEmbeddings, '_request', side_effect=ReceiptOllama(READING)))
-        self.memory_click('#imageQuestion summary')
         self.browser.find_element(self.By.ID, 'imageQuestionFile').send_keys(str(receipt))
         self.memory_click('#imageReceiptCard')
         self.wait.until(lambda _: 'Synthetic Cafe' in self.text('intelligenceAnswers'))
@@ -2873,7 +2868,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.assertEqual(history.store.list_memories(owner),[])
         self.browser.refresh()
         self.wait.until(lambda _: self.text('conversationHistoryStatus') == 'On \u00b7 local only')
-        self.memory_click('#conversationHistoryPanel > summary'); self.memory_click('#conversationHistoryList li button:first-child')
+        self.memory_click('#conversationHistoryList li button:first-child')
         self.wait.until(lambda _: 'Historical AI hypothesis' in self.text('intelligenceAnswers'))
         self.assertEqual(len(self.browser.find_elements(self.By.CSS_SELECTOR,'.assistant-answer table')),1)
         self.browser.execute_script((Path(__file__).resolve().parents[1]/'artifacts/tools/package/axe.min.js').read_text(encoding='utf-8'))
@@ -2952,7 +2947,6 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         count = len(seen)
         self.browser.refresh()
         self.wait.until(lambda _: self.text('conversationHistoryStatus') == 'On \u00b7 local only')
-        self.memory_click('#conversationHistoryPanel > summary')
         self.memory_click('#conversationHistoryList li:first-child button:first-child')
         self.wait.until(lambda _: 'Historical AI hypothesis' in self.text('intelligenceAnswers'))
         self.assertEqual(len(seen),count)
@@ -3112,7 +3106,6 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.browser.get(self.live_server_url+'/ai/insights/')
         self.wait.until(lambda _: 'Ollama available' in self.text('intelligenceLocalStatus'))
         self.assertEqual(self.text('intelligenceCloudStatus'), 'Gemini disabled')
-        self.open_answer_options()
         style = self.browser.find_element(self.By.ID, 'intelligenceAnswerStyle')
         self.assertEqual(Select(style).first_selected_option.get_attribute('value'), 'auto')
         style.send_keys(Keys.HOME, Keys.ARROW_DOWN, Keys.ARROW_DOWN, Keys.ENTER)
@@ -3192,24 +3185,22 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.wait.until(lambda _: 'AI hypothesis' in self.text('intelligenceAnswers'))
         self.assertIn(identity,self.text('intelligenceAnswers')); self.assertFalse(self.browser.execute_script('return Boolean(window.memoryLeak)'))
         self.assertEqual(len(store.list_memories(owner)),1)
-        self.open_answer_options()
         Select(self.browser.find_element(self.By.ID,'intelligenceScope')).select_by_value('finance')
         self.ask_history_question('show my financial snapshot')
         self.wait.until(lambda _: 'canonical-finance' in self.text('intelligenceAnswers'))
         self.assertIn('canonical_financial_baseline',self.text('intelligenceAnswers'))
         from apps.mobility.models import TravelPreferenceProfile
         TravelPreferenceProfile.objects.update_or_create(user=owner,defaults={'novelty':0.4,'preferences':{'pace':'quiet'}})
-        self.open_answer_options()
         Select(self.browser.find_element(self.By.ID,'intelligenceScope')).select_by_value('travel')
         self.ask_history_question('show my Travel preferences')
         self.wait.until(lambda _: 'travel-preferences' in self.text('intelligenceAnswers'))
         self.assertIn('novelty: 0.4',self.text('intelligenceAnswers'))
-        self.memory_click('#intelligenceMemorySave summary')
+        self.open_settings_part('correctionsPanel')
         self.browser.find_element(self.By.ID,'intelligenceMemoryText').send_keys('synthetic owner checked hiking fact')
         self.memory_click('#intelligenceMemoryForm button')
         self.assertEqual(len(store.list_memories(owner)),1)
         self.memory_click('#intelligenceMemoryVerified'); self.memory_click('#intelligenceMemoryForm button')
-        self.wait.until(lambda _: 'Verified memory saved locally.' in self.text('intelligenceFeedback'))
+        self.wait.until(lambda _: 'Fact saved on this PC.' in self.text('intelligenceMemoryFeedback'))
         self.assertEqual(len(store.list_memories(owner)),2)
         self.capture('hybrid-insights-local-grounding-verified-memory')
         self.browser.get(self.live_server_url+'/settings/diagnostics/#memoryHealth')
@@ -3367,12 +3358,14 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.login(); self.browser.get(self.live_server_url+'/ai/insights/')
         expected_policy = 'Off' if authorized else 'Switched off on this PC'
         self.wait.until(lambda _: self.text('conversationHistoryStatus') == expected_policy)
-        self.memory_click('#conversationHistoryPanel > summary')
         return history, local
 
     def enable_private_history_ui(self):
+        self.open_settings_part('settingsChats')
         self.memory_click('#conversationHistoryConsent')
         self.memory_click('#conversationHistoryForm button')
+        self.wait.until(lambda _: 'Chat setting saved' in self.text('settingsChatsFeedback'))
+        self.browser.get(self.live_server_url+'/ai/insights/')
         self.wait.until(lambda _: self.text('conversationHistoryStatus') == 'On · local only')
 
     def ask_history_question(self, text):
@@ -3412,7 +3405,6 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.assertEqual(self.text('intelligenceAnswers'), '')
         title = 'Synthetic <img src=x onerror="window.historyLeak=true">'
         self.browser.find_element(self.By.ID, 'conversationHistoryTitle').send_keys(title)
-        self.open_answer_options()
         Select(self.browser.find_element(self.By.ID, 'intelligenceAnswerStyle')).select_by_value('steps')
         self.ask_history_question('Synthetic private saved question')
         self.wait.until(lambda _: 'Saved locally' in self.text('conversationHistoryCurrent'))
@@ -3427,7 +3419,6 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.browser.refresh()
         self.wait.until(lambda _: self.text('conversationHistoryStatus') == 'On · local only')
         self.assertEqual(self.text('intelligenceAnswers'), '')
-        self.memory_click('#conversationHistoryPanel > summary')
         self.memory_click('#conversationHistoryList li button:first-child')
         self.wait.until(lambda _: 'Historical AI hypothesis' in self.text('intelligenceAnswers'))
         self.assertEqual(local.reason.call_count, calls)
@@ -3452,16 +3443,20 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.wait.until(lambda _: not self.browser.find_elements(self.By.CSS_SELECTOR, '#conversationHistoryList button'))
         self.ask_history_question('Synthetic second saved question')
         self.wait.until(lambda _: history.policy(owner)['conversations'] == 1)
-        self.wait.until(lambda _: self.browser.find_element(self.By.ID, 'conversationHistoryClear').is_enabled())
+        self.open_settings_part('settingsChats')
         self.memory_click('#conversationHistoryClear'); self.browser.switch_to.alert.accept()
         self.wait.until(lambda _: history.policy(owner)['conversations'] == 0)
-        self.wait.until(lambda _: 'cleared' in self.text('conversationHistoryFeedback'))
+        self.wait.until(lambda _: 'All saved chats deleted' in self.text('settingsChatsFeedback'))
         self.assertTrue(history.policy(owner)['enabled'])
+        self.browser.get(self.live_server_url+'/ai/insights/')
         self.ask_history_question('Synthetic third saved question')
         self.wait.until(lambda _: history.policy(owner)['conversations'] == 1)
-        self.wait.until(lambda _: self.browser.find_element(self.By.ID, 'conversationHistoryDisable').is_enabled())
+        self.open_settings_part('settingsChats')
         self.memory_click('#conversationHistoryDisable'); self.browser.switch_to.alert.accept()
+        self.wait.until(lambda _: self.text('settingsChatsStatus') == 'not kept')
+        self.browser.get(self.live_server_url+'/ai/insights/')
         self.wait.until(lambda _: self.text('conversationHistoryStatus') == 'Off')
+        self.assertIn('not being kept', self.text('conversationHistoryMatches'))
         self.assertEqual(history.policy(owner)['conversations'], 0)
         self.assertEqual(len(history.list(other)), 1)
 
@@ -3510,7 +3505,6 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
                 self.assertFalse(self.browser.execute_script('return document.documentElement.scrollWidth > innerWidth'))
         self.browser.refresh()
         self.wait.until(lambda _: self.text('conversationHistoryStatus') == 'On \u00b7 local only')
-        self.memory_click('#conversationHistoryPanel > summary')
         self.assertEqual(self.browser.find_element(self.By.ID,'conversationHistorySearch').get_property('value'), '')
         self.browser.find_element(self.By.ID,'conversationHistorySearch').send_keys('velvet')
         self.memory_click('#conversationHistorySearchMessages')
@@ -3625,7 +3619,6 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.wait.until(lambda _: not draft.get_property('readOnly'))
         self.browser.refresh()
         self.wait.until(lambda _: self.text('conversationHistoryStatus') == 'On \u00b7 local only')
-        self.memory_click('#conversationHistoryPanel > summary')
         self.assertEqual(self.browser.find_element(self.By.ID,'conversationHistorySearch').get_property('value'),'')
         self.memory_click('#conversationHistoryList li:first-child button:first-child')
         self.wait.until(lambda _: 'Historical AI hypothesis' in self.text('intelligenceAnswers'))
@@ -3703,12 +3696,15 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         from django.contrib.sessions.models import Session
         history, local = self.private_history_fixture(authorized=False); owner = self.scenario['user']
         self.assertIn('Switched off on this PC', self.text('conversationHistoryStatus'))
+        self.open_settings_part('settingsChats')
+        self.wait.until(lambda _: self.text('settingsChatsStatus') == 'switched off on this PC')
         self.assertFalse(self.browser.find_element(self.By.ID, 'conversationHistoryConsent').is_enabled())
         self.assertFalse(history.policy(owner)['enabled'])
+        self.browser.get(self.live_server_url+'/ai/insights/')
         settings.ALFRED_CONVERSATION_HISTORY_AUTHORIZED = True
         self.browser.refresh()
         self.wait.until(lambda _: self.text('conversationHistoryStatus') == 'On · local only')
-        self.memory_click('#conversationHistoryPanel > summary'); self.enable_private_history_ui()
+        self.enable_private_history_ui()
         self.ask_history_question('Synthetic sensitive conversation')
         self.wait.until(lambda _: 'AI hypothesis' in self.text('intelligenceAnswers'))
         self.wait.until(lambda _: not self.browser.find_element(self.By.ID, 'intelligenceQuery').get_property('readOnly'))
@@ -3807,7 +3803,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
             first,routed=request.call_args_list[-2:]  # the page asked locally; ALFRED sent the public question on by itself
             self.assertFalse(first.kwargs['cloud_consent']); self.assertNotIn('conversation_context',routed.kwargs)
             self.assertEqual((routed.kwargs['provider'],routed.kwargs['cloud_consent']),('gemini',True))
-            self.memory_click('#conversationHistoryPanel > summary'); self.enable_private_history_ui()
+            self.enable_private_history_ui()
             self.ask_history_question('What is the capital of the synthetic republic?')  # chats on (owner's case, 2026-11-25)
             self.wait.until(lambda _: 'synthetic republic?' in self.text('intelligenceAnswers') and 'Mock (synthetic)' in self.text('intelligenceAnswers'))
             self.assertNotIn('invalid or not permitted', self.text('intelligenceFeedback'))
@@ -3928,7 +3924,6 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         for record,period in ((row,'2026-09-01 through 2026-09-30 (inclusive)'),
                 (other,'2026-08-01 through 2026-08-31 (inclusive)'),(row,'2026-09-01 through 2026-09-30 (inclusive)')):
             self.browser.execute_script("document.getElementById('intelligenceStatement').scrollIntoView({block:'center',behavior:'instant'})")
-            self.open_answer_options()
             Select(self.browser.find_element(self.By.ID,'intelligenceStatement')).select_by_value(str(record.pk))
             self.ask_history_question('Show statement period')
             self.wait.until(lambda _: 'Recorded statement periods ready' in self.text('intelligenceFeedback'))
@@ -3945,7 +3940,6 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.capture('statement-period-mobile')
         StatementUpload.objects.filter(pk=other_upload.pk).update(statement_end=None)
         self.browser.execute_script("document.getElementById('intelligenceStatement').scrollIntoView({block:'center',behavior:'instant'})")
-        self.open_answer_options()
         Select(self.browser.find_element(self.By.ID,'intelligenceStatement')).select_by_value(str(other.pk))
         self.ask_history_question('Show statement period')
         self.wait.until(lambda _: 'Insufficient evidence.' in self.text('intelligenceFeedback'))
@@ -4374,7 +4368,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
             links=self.browser.find_elements(self.By.CSS_SELECTOR,'#intelligenceSourceItems a')
             self.assertEqual(len(links),2)
             self.assertTrue(all(f'/records/{row.pk}/' in link.get_attribute('href') for link in links))
-            self.assertFalse(self.browser.find_element(self.By.ID,'conversationHistoryConsent').is_enabled())
+            self.assertFalse(self.browser.find_element(self.By.ID,'conversationHistoryTitle').is_enabled())
             local.reason.assert_not_called()
             self.capture('financial-source-policy-outage')
 
@@ -4507,13 +4501,11 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.wait.until(lambda _: '7 linked records' in self.text('intelligenceSourcesStatus'))
         self.assertEqual(self.text('conversationHistoryStatus'),'On · local only')
         self.assertIn('never saved',self.text('conversationHistoryCurrent'))
-        self.memory_click('#conversationHistoryPanel > summary')
         self.memory_click('#conversationHistoryList li button:first-child')
         self.wait.until(lambda _: 'Historical hypotheses only' in self.text('conversationHistoryFeedback'))
         self.wait.until(lambda _: self.browser.find_element(self.By.ID,'intelligenceScope').is_enabled())
         self.wait.until(lambda _: '7 linked records' in self.text('intelligenceSourcesStatus'))
         self.wait.until(lambda _: self.browser.find_element(self.By.CSS_SELECTOR,f'#intelligenceSourceItems input[value="{records[0].pk}"]').is_enabled())
-        self.open_answer_options()
         Select(self.browser.find_element(self.By.ID,'intelligenceScope')).select_by_value('general')
         question=dict(query='Synthetic competing history turn',scope='general',document_id=None); identity=uuid4().hex
         generation,_=history.prepare(owner,saved['id'],0,identity,question)
@@ -4524,7 +4516,6 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.wait.until(lambda _: 'Reopen this conversation' in self.text('intelligenceFeedback'))
         local.reason.assert_not_called()
         self.wait.until(lambda _: self.browser.find_element(self.By.ID,'intelligenceScope').is_enabled())
-        self.open_answer_options()
         Select(self.browser.find_element(self.By.ID,'intelligenceScope')).select_by_value('financial_document')
         self.wait.until(lambda _: '7 linked records' in self.text('intelligenceSourcesStatus'))
         self.assertIn('never saved',self.text('conversationHistoryCurrent'))
@@ -5561,13 +5552,11 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         rows,local=self.canonical_grounding_fixture()
         self.login(); self.browser.get(self.live_server_url+'/ai/insights/')
         self.wait.until(lambda _: len(self.browser.find_element(self.By.ID,'intelligenceFinancial').find_elements(self.By.TAG_NAME,'option'))>4)
-        self.open_answer_options()
         Select(self.browser.find_element(self.By.ID,'intelligenceScope')).select_by_value('financial_records')
         models=(Expense,BankAccount,Budget,Loan,Investment)
         before=[list(model.objects.order_by('pk').values()) for model in models]
         for kind,field,value in (('expense','amount','12.34'),('budget','base budget','234.56'),
                                 ('loan','emi','100.01'),('investment','current value','2,345.67')):
-            self.open_answer_options()
             Select(self.browser.find_element(self.By.ID,'intelligenceFinancial')).select_by_value(f'{kind}:{rows[kind].pk}')
             self.browser.find_element(self.By.ID,'intelligenceQuery').send_keys('Explain this record')
             self.memory_click('#intelligenceForm button')
@@ -5602,7 +5591,6 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         with patch('apps.ml_engine.api.conversations.memory_store',side_effect=OperationalError('synthetic vault unavailable')):
             self.login();self.browser.get(self.live_server_url+'/ai/insights/')
             self.wait.until(lambda _: len(self.browser.find_element(self.By.ID,'intelligenceFinancial').find_elements(self.By.TAG_NAME,'option'))>4)
-            self.memory_click('#conversationHistoryPanel summary')
             self.wait.until(lambda _: 'History is unavailable' in self.text('conversationHistoryFeedback'))
             self.browser.find_element(self.By.ID,'intelligenceQuery').send_keys('Synthetic unsent question')
             self.memory_click('#intelligenceForm button')
@@ -5669,7 +5657,6 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
             'application':apply_change({}, {'stage':'applied','on':(timezone.localdate()-timedelta(days=10)).isoformat()},today=timezone.localdate())})
         with patch.object(ConversationCollectionAPI,'get',side_effect=OperationalError('SYNTHETIC-HISTORY-FAILURE')):
             self.browser.get(self.live_server_url+'/ai/insights/?scope=career')
-            self.memory_click('#conversationHistoryPanel > summary')
             self.wait.until(lambda _: 'History is unavailable' in self.text('conversationHistoryFeedback'))
             self.ask_history_question('Summarize my application progress')
             self.wait.until(lambda _: 'Recorded Career progress ready' in self.text('intelligenceFeedback'))
@@ -5677,7 +5664,6 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
             self.assertNotIn('SYNTHETIC-HISTORY-FAILURE',self.text('conversationHistoryFeedback'))
             self.assertFalse(self.browser.find_elements(self.By.ID,'intelligenceCloudConsent'))
             count=len(self.browser.find_elements(self.By.CSS_SELECTOR,'#intelligenceAnswers > article'))
-            self.open_answer_options()
             Select(self.browser.find_element(self.By.ID,'intelligenceScope')).select_by_value('general')
             self.ask_history_question('KEEP MY DRAFT DURING STATUS RECOVERY')
             self.wait.until(lambda _: 'Reopen the saved conversation' in self.text('intelligenceFeedback'))
@@ -7164,23 +7150,21 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         execute = self.enterContext(patch.object(assistant_tools, 'execute_tool', wraps=assistant_tools.execute_tool))
         self.login(); self.browser.get(self.live_server_url+'/ai/insights/')
         self.wait.until(lambda _: len(self.browser.find_elements(self.By.CSS_SELECTOR,'#intelligenceToolsList li')) == len(assistant_tools.TOOLS))
-        self.open_answer_options()
-        panel = self.browser.find_element(self.By.CSS_SELECTOR,'#intelligenceToolsPanel summary')
-        self.browser.execute_script('arguments[0].scrollIntoView({block:"center"})', panel); panel.send_keys(Keys.ENTER)
-        self.assertTrue(self.browser.find_element(self.By.ID,'intelligenceToolsPanel').get_property('open'))
-        self.assertIn('external MCP servers', self.text('intelligenceToolsPanel'))
-        self.open_answer_options()
+        helper = self.browser.find_element(self.By.ID,'askHelpButton')
+        self.browser.execute_script('arguments[0].scrollIntoView({block:"center",behavior:"instant"})', helper); helper.send_keys(Keys.ENTER)
+        self.wait.until(lambda _: 'They change nothing' in self.text('intelligenceToolsPanel'))
+        self.wait.until(lambda _: self.browser.execute_script('return document.getElementById("askHelp").contains(document.activeElement)'))
+        self.browser.switch_to.active_element.send_keys(Keys.ESCAPE)
+        self.wait.until(lambda _: not self.browser.find_elements(self.By.CSS_SELECTOR,'.modal-backdrop'))
         Select(self.browser.find_element(self.By.ID,'intelligenceScope')).select_by_value('financial_records')
-        self.open_answer_options()
         Select(self.browser.find_element(self.By.ID,'intelligenceFinancial')).select_by_value(f'investment:{rows["investment"].pk}')
         self.assertEqual(self.browser.find_element(self.By.ID,'intelligenceToolPolicy').get_attribute('data-tool'),'finance.record')
-        self.assertIn('does not change them or contact external providers',self.text('intelligenceToolPolicy'))
+        self.assertIn('nothing is changed or sent out',self.text('intelligenceToolPolicy'))
         self.ask_history_question('Explain this record')
         self.wait.until(lambda _: 'current value: 2,345.67' in self.text('intelligenceAnswers'))
         self.assertGreaterEqual(sum(call.args[1] == 'finance.record' for call in execute.call_args_list),2)
         self.assertNotIn('input_schema',json.dumps(local.reason.call_args.args[0]))
         self.capture('local-tool-policy-and-financial-evidence')
-        self.open_answer_options()
         Select(self.browser.find_element(self.By.ID,'intelligenceScope')).select_by_value('travel')
         self.assertEqual(self.browser.find_element(self.By.ID,'intelligenceToolPolicy').get_attribute('data-tool'),'travel.preferences')
         self.ask_history_question('Explain my saved travel preferences')
@@ -9358,12 +9342,12 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
             self.wait.until(lambda _: '25.0% saved' in self.text('homeGoals'))
             self.assertEqual(self.browser.find_element(self.By.CSS_SELECTOR, '#homeTodayList > li').get_attribute('data-group'), 'ok')  # first in the list
             field = self.browser.find_element(self.By.ID, 'homeAskInput')
-            self.browser.execute_script("""document.getElementById('homeSheetParts').open = true; window.kept = [...document.querySelectorAll('#homeMoney strong, #homeToday li, #homeGoals li')];
+            self.browser.execute_script("""window.kept = [...document.querySelectorAll('#homeMoney strong, #homeToday li, #homeGoals li')];
                 window.touched = []; ['homeToday', 'homeMoney', 'homeHero', 'homeGoals'].forEach(id => new MutationObserver(() => touched.push(id)).observe(document.querySelector('#' + id + ' [data-block]'), {childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['style', 'aria-valuenow', 'data-key']}));""")
             field.send_keys('half a question')
             goal.saved_amount = Decimal('30000.00'); goal.save()
             self.wait.until(lambda _: '50.0% saved' in self.text('homeGoals'))
-            self.assertEqual(self.browser.execute_script("return [[...new Set(touched)], kept.every(node => node.isConnected), document.getElementById('homeSheetParts').open, document.activeElement.id, document.activeElement.value]"),
+            self.assertEqual(self.browser.execute_script("return [[...new Set(touched)], kept.every(node => node.isConnected), document.getElementById('homeSheet').checkVisibility(), document.activeElement.id, document.activeElement.value]"),
                              [['homeGoals'], True, True, 'homeAskInput', 'half a question'])
             with patch('alfred_ai.views._home_goals', side_effect=RuntimeError('synthetic')):
                 goal.saved_amount = Decimal('45000.00'); goal.save()
@@ -10687,12 +10671,11 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         root = Path(self.enterContext(TemporaryDirectory(prefix='alfred-ui-photo-synthetic-')))
         (root/'bill.png').write_bytes(photo())
         self.login(); self.browser.get(self.live_server_url+'/ai/insights/')
-        self.memory_click('#imageQuestion summary')
         self.browser.find_element(self.By.ID, 'imageQuestionFile').send_keys(str(root/'bill.png'))
-        self.browser.find_element(self.By.ID, 'imageQuestionText').send_keys('What is the total on this bill?')
-        self.memory_click('#imageQuestionForm button')
-        self.wait.until(lambda _: 'Total: ₹1,240.00' in self.text('imageQuestionAnswer'))
-        self.assertIn('Check the figures against the photo', self.text('imageQuestionAnswer'))
+        self.browser.find_element(self.By.ID, 'intelligenceQuery').send_keys('What is the total on this bill?')
+        self.memory_click('#intelligenceForm button[type=submit]')
+        self.wait.until(lambda _: 'Total: ₹1,240.00' in self.text('intelligenceAnswers'))
+        self.assertIn('Check the figures against the photo', self.text('intelligenceAnswers'))
         self.assertEqual([p for p, _ in fake.calls].count('/api/chat'), 1)
         self.browser.execute_script((Path(__file__).resolve().parents[1]/'artifacts/tools/package/axe.min.js').read_text(encoding='utf-8'))
         for theme in ('light', 'dark'):
@@ -10700,9 +10683,11 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
             self.wait.until(lambda _: self.browser.execute_script(  # colours settle after the switch
                 'return !document.getAnimations().some(a=>a instanceof CSSTransition&&a.playState==="running")'))
             axe = self.browser.execute_async_script(
-                "const done=arguments[0];axe.run({include:[['#imageQuestion'],['#chatReminders']]},{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa']}}).then(r=>done(r.violations));")
+                "const done=arguments[0];axe.run({include:[['#imageQuestion'],['#intelligenceAnswers'],['#chatReminders']]},{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa']}}).then(r=>done(r.violations));")
             self.assertEqual(axe, [], theme)
         self.capture('assist2-photo-question')
+        self.memory_click('#imageQuestionRemove')  # the next question is an ordinary one again
+        self.assertFalse(self.browser.find_element(self.By.ID, 'imageQuestion').is_displayed())
 
     def test_assist2_mcp_program_is_added_its_read_only_tool_runs_once_and_passes_axe(self):
         """ASSIST2-012: the manager adds a local program; only its read-only tool is offered and runs for one question."""
@@ -10713,8 +10698,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         local = Mock(model='synthetic-model'); local.reason.return_value = 'Clear in Pune [mcp-synthetic_weather].'
         self.enterContext(patch('apps.ml_engine.services.hybrid_intelligence.OllamaReasoner', return_value=local))
         owner = self.scenario['user']; owner.is_superuser = True; owner.save(update_fields=['is_superuser'])
-        self.login(); self.browser.get(self.live_server_url+'/ai/insights/')
-        self.memory_click('#mcpTools summary')
+        self.login(); self.open_settings_part('mcpTools')
         self.wait.until(lambda _: 'No programs added' in self.text('mcpStatus'))
         self.browser.find_element(self.By.ID, 'mcpName').send_keys('Synthetic weather')
         self.browser.find_element(self.By.ID, 'mcpCommand').send_keys(sys.executable)
@@ -10757,7 +10741,6 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.login(); self.browser.get(self.live_server_url+'/ai/insights/')
         self.wait.until(lambda _: 'Ollama available' in self.text('intelligenceLocalStatus')
                         and self.browser.find_element(self.By.CSS_SELECTOR, '#intelligenceForm button[type=submit]').is_enabled())
-        self.open_answer_options()
         Select(self.browser.find_element(self.By.ID, 'intelligenceAnswerStyle')).select_by_value('fact_check')
         field = self.browser.find_element(self.By.ID, 'intelligenceQuery'); field.clear()
         field.send_keys('Check this: the capital of Australia is Sydney.')
@@ -11048,7 +11031,6 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.enterContext(patch('apps.ml_engine.services.hybrid_intelligence.OllamaReasoner', return_value=local))
         self.login(); self.browser.get(self.live_server_url + '/ai/insights/')
         self.wait.until(lambda _: self.browser.find_element(self.By.ID, 'intelligenceQuery').is_displayed())
-        self.open_answer_options()
         Select(self.browser.find_element(self.By.ID, 'intelligenceScope')).select_by_value('research')
         self.assertIn('step by step', self.text('intelligenceToolPolicy'))
         self.assertIn('page-only', self.text('conversationHistoryCurrent'))
@@ -11083,14 +11065,15 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.assertIn("How I got this · ALFRED's own records, no AI model", panel)
         self.assertIn('Copied the figures from your canonical records', panel)
         self.assertIn('canonical-finance (your records)', panel)
-        # APP2-015: correct the answer, see it under "Learned from your corrections", then undo it
+        # APP2-015: correct the answer, see it in Settings under "What ALFRED learned from you", then undo it
         self.memory_click('#intelligenceAnswers .answer-feedback button:nth-of-type(2)')
         fix = self.browser.find_element(self.By.CSS_SELECTOR, '#intelligenceAnswers .answer-feedback input')
         self.wait.until(lambda _: fix.is_displayed())
         fix.send_keys('Synthetic: include my savings account too')
         self.memory_click('#intelligenceAnswers .answer-feedback button[type=submit]')
         self.wait.until(lambda _: 'use this from now on' in self.browser.find_element(self.By.CSS_SELECTOR, '#intelligenceAnswers .answer-feedback').text)
-        self.memory_click('#correctionsPanel > summary')
+        self.assertEqual(self.browser.execute_script(CONTRAST_AUDIT, ['intelligenceAnswers', 'answerSources'])['failures'], [])
+        self.open_settings_part('correctionsPanel')
         self.wait.until(lambda _: 'include my savings account too' in self.text('correctionsList'))
         self.browser.execute_script((Path(__file__).resolve().parents[1]/'artifacts/tools/package/axe.min.js').read_text(encoding='utf-8'))
         for theme in ('light', 'dark'):
@@ -11098,7 +11081,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
             axe = self.browser.execute_async_script(
                 "const done=arguments[0];axe.run(document,{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa']}}).then(r=>done(r.violations));")
             self.assertEqual(axe, [], theme)
-            self.assertEqual(self.browser.execute_script(CONTRAST_AUDIT, ['intelligenceAnswers', 'correctionsPanel'])['failures'], [], theme)
+            self.assertEqual(self.browser.execute_script(CONTRAST_AUDIT, ['correctionsPanel'])['failures'], [], theme)
             self.capture(f'app2-how-i-got-this-{theme}')
         self.memory_click('#correctionsList button')
         self.wait.until(lambda _: 'Nothing yet.' in self.text('correctionsList'))
@@ -11151,7 +11134,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
                 self.capture(f'assist2-{section}-{theme}')
 
     def test_ui2_navigation_works_from_the_keyboard_on_desktop_and_phone(self):
-        """UI2-002: Tab reaches every sidebar entry in order, Enter opens the folded group and follows a link, and on a
+        """UI2-002: Tab reaches every sidebar entry in order (none is folded away), Enter follows a link, and on a
         phone-width window the Menu button opens the sidebar from the keyboard."""
         from selenium.webdriver.common.keys import Keys
         from selenium.webdriver import ActionChains
@@ -11168,14 +11151,8 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
             elif visited:
                 break
         self.assertEqual(visited[0], 'navSearch')  # the sidebar search button comes first
-        self.assertEqual([v for v in visited[1:] if v != 'SUMMARY'], links)
-        self.assertEqual(visited[-1], 'SUMMARY')  # the folded group comes last for a normal account
-        ActionChains(self.browser).key_down(Keys.SHIFT).send_keys(Keys.TAB).key_up(Keys.SHIFT).perform()  # the loop stepped one past it
-        self.assertEqual(self.browser.execute_script("return document.activeElement.tagName"), 'SUMMARY')
-        ActionChains(self.browser).send_keys(Keys.ENTER).perform()
-        self.wait.until(lambda _: self.browser.execute_script("return document.querySelector('#sidebarMenu details').open"))
-        ActionChains(self.browser).send_keys(Keys.TAB).perform()
-        self.assertEqual(self.browser.execute_script("return document.activeElement.getAttribute('href')"), '/tax-optimizer/')
+        self.assertEqual(visited[1:], links)
+        self.assertLessEqual({'/tax-optimizer/', '/recommendations/', '/risk/', '/behavioral/', '/relationship/', '/settings/diagnostics/'}, set(links))
         loans = self.browser.find_element(self.By.CSS_SELECTOR, '#sidebarMenu a[href="/loans/"]')
         loans.send_keys(Keys.ENTER)
         self.wait.until(lambda _: self.browser.current_url.endswith('/loans/'))

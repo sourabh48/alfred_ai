@@ -1,0 +1,16 @@
+<section class="surface-card mb-4" id="homeAssistant" aria-labelledby="homeAssistantTitle">
+<h2 class="page-section-title mb-1" id="homeAssistantTitle">Smart home (Home Assistant)</h2>
+<p class="page-section-copy ">Connect your own Home Assistant on your home network, then ask "turn off the hall light" or "is the fan on?". Every switch is a card you approve first. Locks, gates, alarms, cameras, heaters, geysers, gas and water are never switched. The token is kept encrypted on this PC.</p>
+<p id="homeStatus" class="small" role="status" aria-live="polite"></p>
+<form id="homeConnect" hidden>
+    <label class="form-label" for="homeUrl">Home Assistant address</label>
+    <input class="form-control mb-2" id="homeUrl" required placeholder="http://192.168.1.20:8123">
+    <label class="form-label" for="homeToken">Long-lived access token (Profile, Security, at the bottom)</label>
+    <input class="form-control mb-2" id="homeToken" type="password" autocomplete="off" required>
+    <button class="btn btn-primary btn-sm" type="submit">Connect</button>
+</form>
+<div id="homeConnected" hidden>
+    <ul id="homeDevices" class="home-attention-list"></ul>
+    <button class="btn btn-link btn-sm text-danger" type="button" id="homeDisconnect">Disconnect Home Assistant</button>
+</div>
+</section>

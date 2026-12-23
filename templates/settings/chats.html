@@ -1,0 +1,16 @@
+<section class="surface-card mb-4" id="settingsChats" aria-labelledby="settingsChatsTitle">
+    <h2 class="page-section-title mb-1" id="settingsChatsTitle">Your chats</h2>
+    <p class="page-section-copy">Chats are kept encrypted on this PC until you delete them, and never sent to a cloud model. Older backups may still hold deleted chats.</p>
+    <p class="small">Now: <strong id="settingsChatsStatus" role="status">loading</strong></p>
+            <form id="conversationHistoryForm" data-live-refresh-hold="true">
+                <label for="conversationHistoryDays" class="form-label">Delete chats automatically after (days)</label>
+                <input id="conversationHistoryDays" type="number" class="form-control form-control-sm mb-2" min="1" max="365" step="1" placeholder="Never: keep until I delete them" disabled>
+                <label class="d-block mb-2"><input id="conversationHistoryConsent" type="checkbox" required disabled> Keep my chats on this PC with this setting.</label>
+                <button class="btn btn-outline-primary btn-sm" type="submit" disabled>Save chat setting</button>
+            </form>
+    <div class="d-flex flex-wrap gap-2 my-3">
+        <button id="conversationHistoryDisable" class="btn btn-outline-secondary btn-sm" type="button" disabled>Turn history off and delete chats</button>
+        <button id="conversationHistoryClear" class="btn btn-outline-danger btn-sm" type="button" disabled>Delete all chats</button>
+    </div>
+    <p id="settingsChatsFeedback" class="small mb-0" role="status" aria-live="polite"></p>
+</section>

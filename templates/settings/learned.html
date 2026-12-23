@@ -1,0 +1,22 @@
+<section class="surface-card mb-4" id="correctionsPanel" aria-labelledby="correctionsTitle">
+    <h2 class="page-section-title mb-1" id="correctionsTitle">What ALFRED learned from you</h2>
+        <p class="small mt-2">👍, 👎 and "that's wrong, it's…" on an answer teach ALFRED for you only, on this PC. Undo any of them here.</p>
+        <div class="form-check form-switch small mb-2">
+            <input class="form-check-input" type="checkbox" role="switch" id="pauseLearning">
+            <label class="form-check-label" for="pauseLearning">Pause learning: nothing you say or correct teaches ALFRED</label>
+        </div>
+        <ul id="correctionsList" class="list-unstyled small" aria-label="Your corrections"></ul>
+        <p id="correctionsFeedback" class="small" role="status" aria-live="polite"></p>
+    <h3 class="h6 mt-3">Teach ALFRED a fact</h3>
+    <p class="small">Only save what you have checked. Change or delete saved facts in <a href="/settings/diagnostics/#memoryHealth">App health</a>.</p>
+    <form id="intelligenceMemoryForm" data-live-refresh-hold="true">
+            <label for="intelligenceMemoryText" class="form-label">A fact you have checked</label>
+            <textarea id="intelligenceMemoryText" class="form-control mb-2" rows="2" maxlength="8192" required autocomplete="off"></textarea>
+            <label for="intelligenceMemorySensitivity" class="form-label">Privacy level</label>
+            <select id="intelligenceMemorySensitivity" class="form-select mb-2"><option value="sensitive">Sensitive — local reasoning only</option><option value="personal">Personal — local reasoning only</option><option value="public">Public — eligible for approved cloud reasoning</option></select>
+            <p class="small">If you turned on encrypted backup, saved facts are in it too, whatever their privacy level.</p>
+            <label class="d-block mb-2"><input id="intelligenceMemoryVerified" type="checkbox" required> I have checked that this is true.</label>
+            <button class="btn btn-outline-primary" type="submit">Save this fact</button>
+        </form>
+    <p id="intelligenceMemoryFeedback" class="small mb-0" role="status" aria-live="polite"></p>
+</section>

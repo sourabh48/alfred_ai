@@ -26,22 +26,16 @@
     </section>
     <section aria-labelledby="homeNoticedTitle">
         <h3 class="home-sub" id="homeNoticedTitle">What ALFRED noticed</h3>
-        {% for item in money.noticed|slice:":1" %}
-        <div class="home-noticed" data-key="noticed"><strong>{{ item.text }}</strong><p><span>Why:</span> {{ item.why }}</p><a href="{{ item.url }}">{{ item.link }}</a></div>
+        {% for item in money.noticed %}
+        <div class="home-noticed" data-key="noticed:{{ forloop.counter0 }}"><strong>{{ item.text }}</strong><p><span>Why:</span> {{ item.why }}</p><a href="{{ item.url }}">{{ item.link }}</a></div>
         {% empty %}
         <p class="cc-empty"><i class="fa-regular fa-circle-check" aria-hidden="true"></i>Nothing stands out in your records.</p>
         {% endfor %}
-        {% if money.noticed|length > 1 %}
-        <details id="homeNoticedMore"><summary>More notes</summary>
-            {% for item in money.noticed|slice:"1:" %}<div class="home-noticed"><strong>{{ item.text }}</strong><p><span>Why:</span> {{ item.why }}</p><a href="{{ item.url }}">{{ item.link }}</a></div>{% endfor %}
-        </details>
-        {% endif %}
         {% if money.noticed %}<p class="hud-note">Fixed rules over your own records. Not financial advice.</p>{% endif %}
         <h3 class="home-sub mt-3" id="homeSheetTitle">What you own and owe</h3>
         {% if not money.adds_up %}
         <p class="cc-empty" id="homeSheetMismatch"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i>These figures do not add up, so no total is shown. <a href="/dashboard/">Check them on Money overview</a></p>
         {% elif money.has_sheet %}
-        <details id="homeSheetParts"><summary>See what makes up your net worth</summary>
             <dl class="home-sheet" id="homeSheet">
                 {% for row in money.assets %}<div><dt>{{ row.label }}</dt><dd data-inr="{{ row.amount }}">₹{{ row.amount }}</dd></div>{% endfor %}
                 <div class="is-total"><dt>What you own</dt><dd data-inr="{{ money.total_assets }}">₹{{ money.total_assets }}</dd></div>
@@ -50,7 +44,6 @@
                 {% if net_worth is not None %}<div class="is-total is-net"><dt>Net worth (own minus owe)</dt><dd data-inr="{{ money.net_worth }}">₹{{ money.net_worth }}</dd></div>
                 {% else %}<div class="is-total"><dt>Net worth</dt><dd class="is-missing">Needs both sides</dd></div>{% endif %}
             </dl>
-        </details>
         {% else %}
         <p class="cc-empty">Add an account, investment, loan or card to see this.</p>
         {% endif %}

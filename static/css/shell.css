@@ -125,23 +125,44 @@ html[data-theme="dark"] {
 }
 /* The map credit box stays light in both themes, so its link keeps a dark blue (dark-theme link blue was 1.57:1). */
 html[data-theme="dark"] .leaflet-control-attribution a { color: #0b4fb3; }
-/* Ask ALFRED on wide screens: your chats sit in a column beside the conversation (owner's chat sample, 2026-12-16). */
+/* Ask ALFRED: your chats, the conversation, and its sources and reminders (owner rule 2026-12-23). Below 992px the conversation comes first. */
+.ask-layout { display: grid; gap: 1rem; align-items: start; margin-bottom: 1.5rem; }
+.ask-layout > * { min-width: 0; margin: 0; }
+.ask-layout > .ask-panel { order: -1; }
+.ask-right { display: grid; gap: 1rem; }
+.ask-side { padding: 1rem; }
+.ask-side-title { font-size: .95rem; font-weight: 650; margin: 0 0 .5rem; color: var(--alfred-ink); }
+.ask-side-foot { display: flex; justify-content: space-between; align-items: center; gap: .5rem; padding-top: .5rem; border-top: 1px solid var(--alfred-stroke); }
+.ask-chat-list, .ask-source-list { list-style: none; padding: 0; margin: 0 0 .5rem; }
+.ask-source-list { display: grid; gap: .4rem; font-size: .85rem; overflow-wrap: anywhere; }
+.ask-name { display: flex; flex-wrap: wrap; gap: .5rem; padding-block: .75rem .35rem; } .ask-name > input { flex: 1 1 14rem; width: auto; min-width: 0; } .ask-name > button { flex: none; }
+.ask-pickers { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .6rem; margin: .6rem 0 .35rem; font-size: .85rem; }
+.ask-pickers > select { width: auto; max-width: 15rem; } .ask-check:not([hidden]) { display: inline-flex; align-items: center; gap: .35rem; }
+.ask-help-button { margin-left: auto; min-width: 2rem; border-radius: 999px; font-weight: 700; }
+.ask-layout .ask-suggestions { grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); } .ask-layout .ask-chip { padding: .55rem .8rem; font-size: .92rem; }
+.ask-photo:not([hidden]) { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; padding: .6rem .8rem; margin-top: .75rem; border: 1px solid var(--alfred-stroke); border-radius: var(--alfred-radius-sm); }
+.ask-photo > .flex-grow-1 { min-width: 12rem; overflow-wrap: anywhere; }
+#conversationHistoryList > li:not(.d-none) { display: grid !important; grid-template-columns: 1fr auto auto; align-items: center; gap: .1rem .35rem;
+    padding: .25rem; margin: 0 !important; border-radius: var(--alfred-radius-sm); }
+#conversationHistoryList > li:hover { background: var(--alfred-surface-2); }
+#conversationHistoryList > li > .btn-outline-primary { grid-column: 1 / -1; text-align: left; border-color: transparent;
+    color: var(--alfred-ink); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    --bs-btn-hover-bg: var(--alfred-primary-soft); --bs-btn-hover-color: var(--alfred-ink); --bs-btn-hover-border-color: transparent;
+    --bs-btn-active-bg: var(--alfred-primary-soft); --bs-btn-active-color: var(--alfred-ink); }
+#conversationHistoryList > li > span { order: 1; padding-left: .5rem; font-size: .75rem; }
+#conversationHistoryList > li > .btn-outline-secondary { order: 2; } #conversationHistoryList > li > .btn-outline-danger { order: 3; }
+#conversationHistoryList > li > :is(.btn-outline-secondary, .btn-outline-danger) { padding: .05rem .4rem; font-size: .75rem; }
+html:not([data-theme="dark"]) #conversationHistoryList > li > .btn-outline-danger { --bs-btn-color: #b02a37; --bs-btn-border-color: #b02a37; }
+@media (min-width: 992px) {
+    .ask-layout { grid-template-columns: 240px minmax(0, 1fr); }
+    .ask-layout > .ask-panel { order: 0; }
+    .ask-layout > .ask-right { grid-column: 2; }
+    .ask-layout > #conversationHistoryPanel { position: sticky; top: 1rem; max-height: calc(100vh - 6rem); overflow: auto; grid-row: span 2; }
+}
 @media (min-width: 1200px) {
-    #intelligencePanel { display: grid; grid-template-columns: minmax(220px, 280px) minmax(0, 1fr); column-gap: 1.25rem; align-items: start; }
-    #intelligencePanel > * { grid-column: 2; }
-    #intelligencePanel > .ask-header { grid-column: 1 / -1; }
-    #intelligencePanel > #conversationHistoryPanel { grid-column: 1; grid-row: 2 / span 40; position: sticky; top: 1rem;
-        max-height: calc(100vh - 7rem); overflow: auto; margin: 0; }
-    #conversationHistoryList > li:not(.d-none):not([hidden]) { display: grid !important; grid-template-columns: 1fr auto; align-items: center; gap: .1rem .5rem;
-        padding: .25rem; border-radius: var(--alfred-radius-sm); }
-    #conversationHistoryList > li:hover { background: var(--alfred-surface-2); }
-    #conversationHistoryList > li > .btn-outline-primary { grid-column: 1 / -1; order: 0; text-align: left; border-color: transparent;
-        color: var(--alfred-ink); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-        --bs-btn-hover-bg: var(--alfred-primary-soft); --bs-btn-hover-color: var(--alfred-ink); --bs-btn-hover-border-color: transparent;
-        --bs-btn-active-bg: var(--alfred-primary-soft); --bs-btn-active-color: var(--alfred-ink); }
-    #conversationHistoryList > li > span { order: 1; padding-left: .5rem; }
-    #conversationHistoryList > li > .btn-outline-danger { order: 2; padding: .05rem .45rem; font-size: .75rem; }
-    html:not([data-theme="dark"]) #conversationHistoryList > li > .btn-outline-danger { --bs-btn-color: #b02a37; --bs-btn-border-color: #b02a37; }
+    .ask-layout { grid-template-columns: 250px minmax(0, 1fr) 270px; }
+    .ask-layout > #conversationHistoryPanel { grid-row: auto; }
+    .ask-layout > .ask-right { grid-column: 3; position: sticky; top: 1rem; max-height: calc(100vh - 6rem); overflow: auto; }
 }
 /* Dark outline-danger buttons keep readable text when hovered or pressed (workspace.css sets only the resting colour). */
 html[data-theme="dark"] .btn-outline-danger:hover, html[data-theme="dark"] .btn-outline-danger:focus-visible,

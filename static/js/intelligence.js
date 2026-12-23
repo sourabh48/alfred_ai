@@ -1,6 +1,5 @@
 document.addEventListener("DOMContentLoaded", () => {
     if (!document.getElementById("intelligencePanel")) return;
-    if(new URLSearchParams(location.search).has("scope"))document.getElementById("intelligenceOptions").open=true;
     const query = document.getElementById("intelligenceQuery");
     const scope = document.getElementById("intelligenceScope");
     const documentChoice = document.getElementById("intelligenceDocument");
@@ -9,8 +8,6 @@ document.addEventListener("DOMContentLoaded", () => {
     const webSearch = document.getElementById("intelligenceWebSearch");
     const feedback = document.getElementById("intelligenceFeedback");
     const answers = document.getElementById("intelligenceAnswers");
-    const memoryText = document.getElementById("intelligenceMemoryText");
-    const verified = document.getElementById("intelligenceMemoryVerified");
     const form = document.getElementById("intelligenceForm");
     const newConversation = document.getElementById("intelligenceNew");
     const retry = document.getElementById("intelligenceRetry");
@@ -18,9 +15,6 @@ document.addEventListener("DOMContentLoaded", () => {
     // Suggestion chips ask straight away, like typing the question and pressing Ask.
     empty.querySelectorAll("[data-ask]").forEach(chip => chip.addEventListener("click", () => { query.value = chip.dataset.ask; form.requestSubmit(); }));
     const localStatus = document.getElementById("intelligenceLocalStatus");
-    const historyForm = document.getElementById("conversationHistoryForm");
-    const historyConsent = document.getElementById("conversationHistoryConsent");
-    const historyDays = document.getElementById("conversationHistoryDays");
     const historyTitle = document.getElementById("conversationHistoryTitle");
     const historyRename = document.getElementById("conversationHistoryRename");
     const historySearch = document.getElementById("conversationHistorySearch");
@@ -28,8 +22,6 @@ document.addEventListener("DOMContentLoaded", () => {
     const historyList = document.getElementById("conversationHistoryList");
     const historyFeedback = document.getElementById("conversationHistoryFeedback");
     const historyCurrent = document.getElementById("conversationHistoryCurrent");
-    const historyClear = document.getElementById("conversationHistoryClear");
-    const historyDisable = document.getElementById("conversationHistoryDisable");
     const historyRefresh = document.getElementById("conversationHistoryRefresh");
     const sourcePanel = document.getElementById("intelligenceSources");
     const sourceItems = document.getElementById("intelligenceSourceItems");
@@ -168,14 +160,10 @@ document.addEventListener("DOMContentLoaded", () => {
     function updateHistoryControls() {
         historyRefresh.disabled = !active || pending || controlsLoading;
         const locked = !active || pending || !historyPolicy?.available;
-        historyConsent.disabled = locked; historyDays.disabled = locked;
-        historyForm.querySelector("button").disabled = locked;
         historyTitle.disabled = locked || !historyEnabled();
         historyRename.disabled = locked || !historyEnabled() || !conversation;
         historySearch.disabled = locked || !historyEnabled();
         historySearchMessages.disabled = locked || !historyEnabled() || !historySearch.value.trim();
-        historyClear.disabled = !active || pending || !historyPolicy?.conversations;
-        historyDisable.disabled = !active || pending || !(historyPolicy?.enabled || historyPolicy?.conversations);
         historyList.querySelectorAll("button").forEach(button => { button.disabled = !active || pending; });
         updateScope();
     }
@@ -198,8 +186,7 @@ document.addEventListener("DOMContentLoaded", () => {
         historyList.replaceChildren(); historyTitle.value = ""; historySearch.value = "";
         historyMessageMatches = null;
         document.getElementById("conversationHistoryMatches").textContent = "";
-        historyConsent.checked = false; historyDays.value = "7";
-        query.value = ""; memoryText.value = ""; verified.checked = false;
+        query.value = "";
         feedback.textContent = ""; historyFeedback.textContent = ""; retry.hidden = true;
         document.getElementById("conversationHistoryStatus").textContent = "Checking local policy";
         updateHistoryControls();
@@ -215,19 +202,19 @@ document.addEventListener("DOMContentLoaded", () => {
         }
         document.getElementById("conversationHistoryStatus").textContent = !historyPolicy.available
             ? "Switched off on this PC" : historyEnabled() ? "On · local only" : "Off";
-        historyDays.value = historyPolicy.retention_days || "";
         historyList.replaceChildren();
         (data.conversations || []).forEach(record => {
             const item = document.createElement("li"); item.className = "d-flex flex-wrap gap-2 align-items-center mb-2";
             item.dataset.conversationId = record.id;
             const open = document.createElement("button"); open.type = "button"; open.className = "btn btn-outline-primary btn-sm";
             open.textContent = record.title; open.setAttribute("aria-label", `Reopen ${record.title}`);
-            open.addEventListener("click", () => historyRequest(`/api/ai/conversations/${record.id}/`, {}, saved => {
+            const openChat = () => historyRequest(`/api/ai/conversations/${record.id}/`, {}, saved => {
                 clearConversation(); conversation = saved;
                 historyTitle.value = saved.title;
                 saved.turns.forEach(turn => renderTurn(turn, turn, generation, true));
                 historyFeedback.textContent = "Historical hypotheses only. Reopen source records or ask again for current evidence. Your unsent draft is preserved.";
-            }));
+            });
+            open.addEventListener("click", openChat);
             const remove = document.createElement("button"); remove.type = "button"; remove.className = "btn btn-outline-danger btn-sm";
             remove.textContent = "Delete"; remove.setAttribute("aria-label", `Delete ${record.title}`);
             remove.addEventListener("click", () => {
@@ -238,8 +225,14 @@ document.addEventListener("DOMContentLoaded", () => {
                 }, true);
             });
             const age = document.createElement("span"); age.className = "small text-muted";
-            age.textContent = new Date(record.updated_at).toLocaleString([], {dateStyle:"medium", timeStyle:"short"});
-            item.append(open, remove, age); historyList.append(item);
+            age.textContent = new Date(record.updated_at).toLocaleString([], {day:"numeric", month:"short", hour:"numeric", minute:"2-digit"});
+            const rename = document.createElement("button"); rename.type = "button"; rename.className = "btn btn-outline-secondary btn-sm"; rename.dataset.noIcon = remove.dataset.noIcon = "";
+            rename.textContent = "Rename"; rename.setAttribute("aria-label", `Rename ${record.title}`);
+            rename.addEventListener("click", async () => {  // the name is changed at the top of the open chat, so it is opened first
+                if (conversation?.id !== record.id) await openChat();
+                if (conversation?.id === record.id) { historyTitle.focus(); historyTitle.select(); }
+            });
+            item.append(open, remove, rename, age); historyList.append(item);
         });
         filterHistory();
         updateHistoryControls();
@@ -259,7 +252,7 @@ document.addEventListener("DOMContentLoaded", () => {
             if (match) matches++;
         });
         document.getElementById("conversationHistoryMatches").textContent = historyEnabled()
-            ? `Showing ${matches} of ${historyList.children.length} saved ${historyMessageMatches ? 'conversations. Titles and saved messages searched locally.' : 'titles. Search stays on this page.'}` : "";
+            ? `Showing ${matches} of ${historyList.children.length} saved ${historyMessageMatches ? 'conversations. Titles and saved messages searched locally.' : 'titles. Search stays on this page.'}` : historyPolicy ? "Your chats are not being kept. You can change this in Chat settings." : "";
     }
     historySearch.addEventListener("input", () => { historyMessageMatches = null; filterHistory(); updateHistoryControls(); });
     historySearchMessages.addEventListener('click', async () => {
@@ -335,37 +328,17 @@ document.addEventListener("DOMContentLoaded", () => {
         });
         if (active) historyRefresh.focus();
     });
-    historyForm.addEventListener("submit", event => {
-        event.preventDefault();
-        historyRequest("/api/ai/conversations/policy/", {method:"PUT", body:JSON.stringify({enabled:true, consent:historyConsent.checked, days:historyDays.value ? Number(historyDays.value) : null})}, () => {
-            historyConsent.checked = false;
-            historyFeedback.textContent = "Local history choice saved. Earlier page-only messages are not imported.";
-            clearConversation();
-        }, true);
-    });
-    historyDisable.addEventListener("click", () => {
-        if (!confirm("Disable history and clear all current local conversations? Backups may retain copies.")) return;
-        historyRequest("/api/ai/conversations/policy/", {method:"PUT", body:JSON.stringify({enabled:false})}, () => {
-            clearConversation(); historyConsent.checked = false; historyFeedback.textContent = "History disabled and cleared locally.";
-        }, true);
-    });
-    historyClear.addEventListener("click", () => {
-        if (!confirm("Clear all current local conversations? Your history choice stays on; backups may retain copies.")) return;
-        historyRequest("/api/ai/conversations/clear/", {method:"POST", body:JSON.stringify({confirm:true})}, () => {
-            clearConversation(); historyFeedback.textContent = "All current local conversations cleared. Backups may retain copies.";
-        }, true);
-    });
     function setLocalStatus(text, state) {
         localStatus.textContent = text; localStatus.dataset.state = state;
         if (text.startsWith("Ollama")) document.dispatchEvent(new CustomEvent("alfred:engine", {detail: {online: state === "ready"}}));  // the ALFRED core is never "ready" without its engine
     }
     function updateScope() {
         const tool = active ? registeredTools.find(item => item.scope === scope.value) : null;
-        toolPolicy.textContent = !active ? 'Tool access is unavailable. Sign in or reload to check your session.' : scope.value === 'general'
-            ? "Choose local records to include a module's evidence for this question."
+        toolPolicy.textContent = !active ? 'Your records cannot be read now. Sign in or reload the page.' : scope.value === 'general'
+            ? "ALFRED looks in your records and saved notes by itself."
             : scope.value === 'research' ? 'ALFRED picks, step by step, which of your money, savings-goal, family, trip and Career records to read (at most five reads). Reads only; nothing is changed or sent off this PC.'
-            : tool ? `Selected data tool: ${tool.title}. Reads only your records; does not change them or contact external providers.`
-            : 'Tool permission details are unavailable. Source reads still require server checks; reload to recheck permissions.';
+            : tool ? `Looks in: ${tool.title}. It only reads your records; nothing is changed or sent out.`
+            : 'This choice could not be checked just now. Reload the page to try again.';
         toolPolicy.dataset.tool = tool?.name || '';
         if (active && scope.value === 'career') toolPolicy.textContent += ' Page-only progress snapshot; saved stages do not verify submissions. Open Career to review or update them.';
         scope.disabled = !active || pending;
@@ -540,7 +513,7 @@ document.addEventListener("DOMContentLoaded", () => {
         (result.sources || []).forEach(source => {
             const reference = document.createElement("p"); reference.textContent = `Source: ${source.ref} · ${source.classification}`;
             evidence.append(reference);
-            const types = {owner_reviewed_document_record:"Owner-reviewed document fields · not independent authentication", owner_verified_statement:"Owner-confirmed memory", canonical_financial_baseline:"Canonical financial records (currency-limited)", canonical_record:"Canonical stored record · not independent authentication", owner_travel_preferences:"Your saved Travel preferences", verified_document_evidence:"Verified loan closure evidence", owner_confirmed_statement_record:"Owner-confirmed bank-statement record (not independently bank-authenticated)", unverified_statement_record:"Bank-statement record · source review required", public_web_result:"Public web result · not checked by ALFRED", statute_section:"Bharatiya Nyaya Sanhita, 2023 · official NCRB text, for reference"};
+            const types = {owner_reviewed_document_record:"Document details you checked", owner_verified_statement:"A fact you confirmed", canonical_financial_baseline:"Your money records", canonical_record:"Your saved record", owner_travel_preferences:"Your saved Travel preferences", verified_document_evidence:"Verified loan closure evidence", owner_confirmed_statement_record:"Owner-confirmed bank-statement record (not independently bank-authenticated)", unverified_statement_record:"Bank-statement record · source review required", public_web_result:"Public web result · not checked by ALFRED", statute_section:"Bharatiya Nyaya Sanhita, 2023 · official NCRB text, for reference"};
             const description = document.createElement("p"); description.textContent = `${types[source.classification] || 'Source'} · ${source.verified_at ? `Checked ${new Date(source.verified_at).toLocaleString()}` : 'Verification timestamp not recorded'}`; evidence.append(description);
             if (historical) description.textContent = "Saved reference only; current existence and verification have not been checked.";
             if (!historical && source.source_file_status === "not_retained") {
@@ -583,6 +556,7 @@ document.addEventListener("DOMContentLoaded", () => {
                 evidence.append(fact);
             });
         });
+        row.alfredSources = [...evidence.querySelectorAll("a")].map(link => [link.textContent, link.getAttribute("href"), link.target]);
         answers.append(row); empty.hidden = true;
         const reviewButton = document.createElement("button"); reviewButton.type = "button"; reviewButton.className = "btn btn-outline-secondary btn-sm mt-3"; reviewButton.textContent = "Save answer as an unverified suggestion";
         reviewButton.addEventListener("click", async () => {
@@ -595,6 +569,18 @@ document.addEventListener("DOMContentLoaded", () => {
         reviewButton.hidden = historical || Boolean(result.narrative_withheld) || result.provider === "local_evidence";
         while (answers.children.length > 20) answers.firstElementChild.remove();  // sources stay collapsed (owner 2026-11-26)
     }
+    // The right column repeats nothing: it names what the newest answer used, with the link; the figures stay in the answer.
+    const sourceList = document.getElementById("answerSourcesList"), noSources = sourceList.innerHTML;
+    new MutationObserver(() => {
+        const last = answers.lastElementChild;
+        if (!last) { sourceList.innerHTML = noSources; return; }
+        const found = last.alfredSources || [], line = text => Object.assign(document.createElement("li"), {className: "text-muted", textContent: text});
+        sourceList.replaceChildren(...(found.length ? found.map(([text, href, target]) => {
+            const item = document.createElement("li"), link = Object.assign(document.createElement("a"), {href, textContent: text});
+            if (target) { link.target = target; link.rel = "noopener noreferrer nofollow"; }
+            item.append(link); return item;
+        }) : [line("This answer used no saved records or web pages.")]));
+    }).observe(answers, {childList: true});
     document.addEventListener("alfred:proposal", event => {  // APP2-003: a receipt photo's spend card
         renderActionProposal(event.detail.text, {proposal: event.detail.proposal});
         answers.lastElementChild?.scrollIntoView({block: "nearest"});
@@ -627,7 +613,7 @@ document.addEventListener("DOMContentLoaded", () => {
                 try {
                     const {proposal_id, action, fields} = result.proposal;
                     const saved = await Alfred.fetchJSON("/api/ai/actions/confirm/", {method:"POST", body:JSON.stringify({proposal_id, action, fields, confirmed:true})});
-                    finish(saved.message);
+                    finish(saved.message); document.dispatchEvent(new CustomEvent("alfred:action-done"));
                     const link = document.createElement("a"); link.href = saved.url; link.textContent = saved.link_text || "Open Budgets"; status.append(" ", link);
                 } catch (error) { confirmButton.disabled = cancelButton.disabled = false; status.textContent = `${error.message} Retry this same card safely, or check Budgets.`; }
             });
@@ -952,24 +938,10 @@ document.addEventListener("DOMContentLoaded", () => {
         finally { document.dispatchEvent(new CustomEvent("alfred:voice-state", {detail: {state: "idle"}}));
             pending = false; button.disabled = !active; button.textContent = "Ask ALFRED"; newConversation.disabled = !active; query.readOnly = false; answers.setAttribute("aria-busy", "false"); updateHistoryControls(); }
     });
-    document.getElementById("intelligenceMemoryForm").addEventListener("submit", async event => {
-        event.preventDefault();
-        if (!verified.checked) return;
-        const ticket = generation, button = event.target.querySelector("button");
-        button.disabled = true;
-        try {
-            await Alfred.fetchJSON("/api/ai/memories/", {method: "POST", body: JSON.stringify({content: {statement: memoryText.value}, provenance: {source: "owner verification in Insights"}, sensitivity: document.getElementById("intelligenceMemorySensitivity").value, verified: true})});
-            if (!active || ticket !== generation) return;
-            memoryText.value = ""; verified.checked = false;
-            feedback.textContent = "Verified memory saved locally.";
-        } catch (error) { if (active && ticket === generation) feedback.textContent = error.message; }
-        finally { button.disabled = false; }
-    });
     refreshControls().catch(error => { if (active) feedback.textContent = error.message; })
         .finally(() => { controlsLoading = false; updateHistoryControls(); if (voiceWaiting) { askByVoice(voiceWaiting); voiceWaiting = null; } });
     window.addEventListener("pagehide", () => {
         forgetPrivatePage();
-        document.getElementById("intelligenceMemorySensitivity").value = "sensitive";
     });
     window.addEventListener("pageshow", event => {
         active = true;
@@ -980,42 +952,6 @@ document.addEventListener("DOMContentLoaded", () => {
         }
     });
 });
-document.addEventListener("DOMContentLoaded", () => {  // APP2-015: the person's own corrections, each with Undo
-    const panel = document.getElementById("correctionsPanel");
-    if (!panel) return;
-    const list = document.getElementById("correctionsList"), said = document.getElementById("correctionsFeedback");
-    const pause = document.getElementById("pauseLearning");  // APP2-006: same switch as the phone's
-    pause.addEventListener("change", async () => {
-        try {
-            const reply = await Alfred.fetchJSON("/api/ai/corrections/", { method: "PUT", body: JSON.stringify({ learning_paused: pause.checked }) });
-            pause.checked = reply.learning_paused;
-            said.textContent = reply.learning_paused ? "Learning is paused on this PC and your phone." : "Learning is on again.";
-        } catch (error) { pause.checked = !pause.checked; said.textContent = error.message || "Not changed. Try again."; }
-    });
-    async function load() {
-        try {
-            const data = await Alfred.fetchJSON("/api/ai/corrections/");
-            pause.checked = data.learning_paused === true;
-            list.replaceChildren(...(data.items.length ? data.items.map(item => {
-                const row = Object.assign(document.createElement("li"), { className: "mb-2" });
-                const text = Object.assign(document.createElement("span"), {
-                    textContent: `${item.verdict === "up" ? "👍" : "👎"} ${item.question}${item.correction ? ` → ${item.correction}` : ""} ` });
-                const undo = Object.assign(document.createElement("button"), { type: "button", className: "btn btn-outline-secondary btn-sm", textContent: "Undo" });
-                undo.setAttribute("aria-label", `Undo: ${item.question}`);
-                undo.addEventListener("click", async () => {
-                    try {
-                        await Alfred.fetchJSON(`/api/ai/corrections/${encodeURIComponent(item.id)}/`, { method: "DELETE" });
-                        said.textContent = "Removed. ALFRED no longer uses it."; await load();
-                    } catch (error) { said.textContent = error.message || "Not removed. Try again."; }
-                });
-                row.append(text, undo);
-                return row;
-            }) : [Object.assign(document.createElement("li"), { textContent: "Nothing yet." })]));
-        } catch (error) { said.textContent = error.message || "Your corrections could not be loaded."; }
-    }
-    panel.addEventListener("toggle", () => { if (panel.open) load(); });
-});
-
 // Save conversation: what is on screen becomes a Markdown file the browser saves on this PC; nothing is sent anywhere.
 document.addEventListener("DOMContentLoaded", () => {
     const answers = document.getElementById("intelligenceAnswers"), button = document.getElementById("intelligenceExport");

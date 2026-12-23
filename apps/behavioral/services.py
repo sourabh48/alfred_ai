@@ -23,7 +23,7 @@ from .models import BehavioralSignal
 STRESS_WINDOWS = 7
 # Texts built from savings or from the monthly stress score, which reads a missing income as no income.
 INCOME_DERIVED_TEXT = (
-    "Savings conversion is below 10%",
+    "You save less than 10%",
     "Stress levels rising",
     "Stress signals have accelerated",
     # Debits awaiting review are left out of that score, so "normal" can hide them.

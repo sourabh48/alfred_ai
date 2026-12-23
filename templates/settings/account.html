@@ -14,6 +14,9 @@
                 <a href="#settingsConnectedAccounts">Connected accounts</a>
                 <a href="#settingsGoogleSync">Phone calendar and tasks</a>
                 <a href="#settingsMailbox">Mailbox</a>
+                <a href="#settingsChats">Your chats</a>
+                <a href="#correctionsPanel">What ALFRED learned</a>
+                <a href="#homeAssistant">Smart home</a>
                 <a href="#settingsWebPush">Phone notifications</a>
                 <a href="#settingsRemoteAccess">Remote access</a>
                 <a href="#travelPreferences">Travel style</a>
@@ -192,8 +195,12 @@
 <div data-page-tab="Sign-in and phone">{% include "settings/remote_access.html" %}</div>
 <div data-page-tab="Mail and assistant">{% include "settings/connected_accounts.html" %}</div>
 <div data-page-tab="Mail and assistant">{% include "settings/mailbox.html" %}</div>
+<div data-page-tab="Mail and assistant">{% include "settings/chats.html" %}</div>
+<div data-page-tab="Mail and assistant">{% include "settings/learned.html" %}</div>
 <div data-page-tab="Mail and assistant">{% include "settings/skills.html" %}</div>
 <div data-page-tab="Mail and assistant">{% include "settings/agent_links.html" %}</div>
+<div data-page-tab="Mail and assistant">{% include "settings/smart_home.html" %}</div>
+<div data-page-tab="Mail and assistant">{% include "settings/extra_tools.html" %}</div>
 <div data-page-tab="Backup and startup">{% include "settings/backup_key.html" %}</div>
 <div data-page-tab="Backup and startup">{% include "settings/install_app.html" %}</div>
 <div data-page-tab="Backup and startup">{% include "settings/startup.html" %}</div>
@@ -223,6 +230,9 @@
 <script src="/static/js/mailbox.js?v=3"></script>
 <script src="/static/js/web_push.js?v=1"></script>
 <script src="/static/js/remote_access.js?v=3"></script>
+<script src="/static/js/assistant_settings.js"></script>
+<script src="/static/js/home_control.js"></script>
+<script src="/static/js/mcp_tools.js"></script>
 <script src="/static/js/skills.js?v=2"></script>
 <script src="/static/js/agent_links.js?v=1"></script>
 <script src="/static/js/backup_key.js?v=3"></script>
