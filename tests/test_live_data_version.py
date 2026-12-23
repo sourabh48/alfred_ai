@@ -30,6 +30,11 @@ class LiveDataVersionTests(TestCase):
         self.client.logout()
         self.assertNotEqual(self.client.get(URL).status_code, 200)
 
+    def test_a_page_carries_the_version_it_was_made_with(self):
+        """A change saved while the page was still loading was missed: the page took its first version only afterwards."""
+        page = self.client.get("/family/")
+        self.assertContains(page, f'<script id="alfred-live-version" type="application/json">"{self.version()}"</script>', html=False)
+
     def test_idle_reads_keep_the_version(self):
         first = self.version()
         self.client.get("/api/family/")

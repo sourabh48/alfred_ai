@@ -91,6 +91,7 @@
 <script src="/static/vendor/bootstrap.bundle.min.js"></script>
 {% block charts %}{% endblock %}{# only pages with charts load Chart.js; Home loads it when its chart is near the screen #}
 {{ ui_config|json_script:"alfred-ui-config" }}
+{{ live_version|json_script:"alfred-live-version" }}
 <script src="/static/js/app.js?v=3.5.0"></script>
 <script src="/static/js/icons.js?v=1"></script>
 <script src="/static/js/workspace.js?v=23"></script>

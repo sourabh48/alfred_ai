@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from alfred_ai.services.live_version import data_version
 from alfred_ai.services.ui_config import load_ui_config
 
 # ALFRED 2.0 modules (owner reference sheet 2026-12-17): path prefix -> (module key, group, page label, Font Awesome icon).
@@ -68,7 +69,9 @@ def global_ui_config(request):
     module = module_for(getattr(request, "path", "") or "")
     if module:
         module["freshness"] = record_freshness(getattr(request, "user", None), module["key"])
+    user = getattr(request, "user", None)
     return {
         "ui_config": load_ui_config(),
+        "live_version": lambda: data_version(user) if getattr(user, "is_authenticated", False) else "",  # read only by base.html
         "alfred_module": module,
     }

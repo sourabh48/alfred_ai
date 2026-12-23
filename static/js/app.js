@@ -545,7 +545,8 @@ function shouldPauseLiveRefresh(root) {
 // Pages refetch only after the owner's data version changes (a save, import or family change), never on a timer.
 // The old 1-second timer reloaded every page's full data each second and exceeded the per-account API limit.
 const LIVE_VERSION_POLL_MS = 10000;
-let liveVersion = null;
+// The version this page was made with, so a change saved while it was still loading is not missed.
+let liveVersion = JSON.parse(document.getElementById("alfred-live-version")?.textContent || "null") || null;
 let liveVersionPending = false;
 let liveVersionTimer = null;
 
