@@ -38,6 +38,16 @@ def phone_address():
     return mine if mine in found else (found[0] if found else "")
 
 
+def is_this_pc(address):
+    """True for a request made on this PC itself: loopback, or one of this PC's own home addresses."""
+    try:
+        ip = ipaddress.ip_address(address)
+    except ValueError:
+        return False
+    ip = getattr(ip, "ipv4_mapped", None) or ip
+    return ip.is_loopback or str(ip) in lan_addresses()
+
+
 def private_clients_only(application):
     def guarded(environ, start_response):
         if home_network_client(environ.get("REMOTE_ADDR", "")):
