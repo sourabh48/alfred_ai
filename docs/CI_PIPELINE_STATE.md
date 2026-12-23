@@ -1,5 +1,12 @@
 # Development CI and integration pipeline
 
+## Alarms, timers and lists — 2026-12-23, COMMITTED_PUSHED → CI_FAILED (master `693b1635` → `9754173e`, run #368)
+
+The two failures of run #367 are gone. Two others, one test each. Backend group 1: `test_windows_accepts_a_wake_time`; GitHub's virtual PCs most
+likely cannot wake themselves, which Windows reports as "not supported"; the test now accepts that one answer and prints any other. Chrome group 2:
+the resting core was given 0.6 seconds to move again after its window came to the front; the test now waits for the movement. Both are changes to
+tests only, not pushed.
+
 ## Docs, Career and packaging-test batch — 2026-12-23, COMMITTED_PUSHED → CI_FAILED (master `79fcb132` → `8a987514`, run #366)
 
 All backend groups and two of three Chrome groups passed. Chrome group 1: `button-name` on the design page and on Settings, from the "Hey ALFRED"

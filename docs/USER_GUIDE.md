@@ -78,7 +78,7 @@ A routine can hold alarms, timers, reminders, list items and home switches, neve
 ### Your screen, files and notes
 
 - Press **My screen** or ask "what is on my screen?" and pick what to share. ALFRED takes one picture, stops sharing and does not keep it.
-- Ask about a file you stored, such as "how far is towing covered?". The answer names the file.
+- Ask about a file you stored, such as "how far does my policy cover towing?". The answer names the file.
 - Choose a notes folder in **Settings**, **Mail and assistant**. ALFRED only reads it.
 
 These stay with the AI on this PC.

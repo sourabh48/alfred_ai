@@ -215,5 +215,7 @@ class EverydayTests(TestCase):
 
     def test_windows_accepts_a_wake_time(self):
         if os.name == "nt":
-            self.assertTrue(alarm_clock._arm_wake(timezone.now() + timedelta(days=300)))
+            import ctypes
+            # A PC that cannot wake itself (GitHub's virtual ones) takes the timer and answers 50, "not supported".
+            self.assertTrue(alarm_clock._arm_wake(timezone.now() + timedelta(days=300)) or ctypes.get_last_error() == 50, ctypes.get_last_error())
             self.assertTrue(alarm_clock._arm_wake(None))

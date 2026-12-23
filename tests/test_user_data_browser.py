@@ -9287,7 +9287,10 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.wait.until(lambda _: self.text('homeEngineLine') == 'Local AI: online')
         behind = self.browser.execute_async_script("""const done = arguments[0], c = document.querySelector('#homeCore canvas');
             window.dispatchEvent(new Event('blur')); setTimeout(() => { const a = c.toDataURL(); setTimeout(() => { const rests = a === c.toDataURL();
-            window.dispatchEvent(new Event('focus')); setTimeout(() => done([rests, a !== c.toDataURL(), document.documentElement.classList.contains('is-behind')]), 600); }, 400); }, 300);""")
+            window.dispatchEvent(new Event('focus')); const since = performance.now();
+            const look = () => { const moves = a !== c.toDataURL();  // a slow machine draws its next picture later, so wait for it
+                if (moves || performance.now() - since > 8000) done([rests, moves, document.documentElement.classList.contains('is-behind')]); else setTimeout(look, 50); };
+            look(); }, 400); }, 300);""")
         self.assertEqual(behind, [True, True, False])
         self.browser.get(self.live_server_url + '/ai/insights/')
         engine = "document.dispatchEvent(new CustomEvent('alfred:engine', {detail: {online: arguments[0]}})); return document.getElementById('askCoreState').textContent"

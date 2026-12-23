@@ -6,8 +6,10 @@
 - Built: stored files found by meaning; questions on a schedule and news topics; facts noticed in chats and kept only on a yes; "What is on my
   screen?"; a remembered yes for harmless actions; an activity log that shows tampering; routines; a read-only notes folder.
 - Found and fixed on the way: "Remove my data" left reminders, alarms and lists behind; it now removes them too.
-- Checked: new and related backend tests, one new Chrome test with accessibility in both themes, and the real local models on made-up files, notes,
-  messages and a picture. Not checked: a full run, real Home Assistant, microphone, sharing dialog, phone. No Django migration, no new package.
+- Checked: the full backend list (4,191 tests, one skipped) and all 313 Chrome tests, no failures; the new Chrome test includes accessibility in
+  both themes; the real local models on made-up files, notes, messages and a picture. Not checked: real Home Assistant, microphone, sharing
+  dialog, phone. No Django migration, no new package.
+- [CI run #368](https://github.com/sourabh48/alfred_ai/actions) on `9754173e`: two tests failed, both fixed here in the tests (see the pipeline file).
 - Next: the owner's OK to push, a green CI run, then back up and update the owner's app.
 
 ## Alarms, timers, lists and quick sums by asking — 2026-12-23 (ASSIST2-025; pushed to master in `9754173e` with the owner's OK)
