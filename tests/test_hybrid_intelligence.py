@@ -414,6 +414,12 @@ class MemoryCitationTests(SimpleTestCase):
         from apps.ml_engine.services.hybrid_intelligence import present_answer
         return present_answer({'answer': answer, 'sources': [{'ref': ref} for ref in refs], 'provider': 'ollama'}, 'general', 'q')
 
+    def test_a_numbered_source_that_was_not_given_is_not_shown_as_proof(self):
+        """Audit 2026-12-22 (A8): the model invented [web-9] and [law-3], and the answer kept them as if they were sources."""
+        answer = 'Dosas are fermented [web-1].\nThey keep for a day [web-9] [ref: law-3].\nServe hot [learned-1].'
+        self.assertEqual(self.present(answer, ('web-1',))['answer'],
+                         'Dosas are fermented [web-1].\nThey keep for a day.\nServe hot.')
+
     def test_a_line_citing_a_memory_it_was_not_given_is_dropped(self):
         alone = self.present(f'Your passport number is 1234567890 [{self.BIKE}].\nAnswer: 1234567890')
         self.assertNotIn('1234567890', alone['answer']); self.assertIn("don't have that", alone['answer'])
