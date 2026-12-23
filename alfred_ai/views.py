@@ -2,8 +2,8 @@ import json
 import logging
 import os
 import re
-import sqlite3
 from decimal import Decimal
+from hashlib import sha256
 
 from django.conf import settings
 from django.contrib import messages
@@ -147,11 +147,11 @@ def health_api_view(request):
     )
 
 
-def _home_context(user):
-    """Four plain figures from the canonical baseline every page uses, and the setup steps still open."""
+def _home_figures(user):
+    """Home's money: the headline tiles and the money panel, from the canonical baseline every page uses."""
     from apps.expenses.models import Expense
     from apps.expenses.services.financial_intelligence import resolve_canonical_financial_baseline
-    from .services.data_sources import data_sources_snapshot
+    from .services import home_money
 
     base = resolve_canonical_financial_baseline(user)
     known = lambda key: (base["metric_states"].get(key) or {}).get("status", "unavailable") != "unavailable"
@@ -166,80 +166,99 @@ def _home_context(user):
         dict(label="Left in a usual month", amount=base["savings_capacity"] if known("savings_capacity") else None,
              note="Income minus rent, EMIs and your average day-to-day spending of the last 3 months", missing="Add your monthly income", url="/settings/"),
     ]
-    setup = data_sources_snapshot(user)
-    steps = [dict(label=source["label"], done=source["has_data"] and not source.get("next_action"),
-                  action=source.get("next_action")) for source in setup["sources"]]
-    attention = _attention_items(user, setup["sources"])
-    from .services.briefing import build
-    lines = build(user)
-    # Command Centre headline: net worth only when both sides are known, otherwise it says so (never a made-up zero).
+    # Net worth only when both sides are known, otherwise it says so (never a made-up zero).
     worth = base["net_worth"] if known("net_worth") and known("total_assets") and known("total_liabilities") else None
-    from .services import home_money
-    automations = _home_automations(user)
-    life, panel = _home_life(user, automations), home_money.money_panel(user)
+    panel, attention = home_money.money_panel(user), []
     if not panel.get("error") and not panel["adds_up"]:
         worth = None  # a total that does not add up is not shown as a headline
     if left_out := panel["uncounted"]:
         words = f"{left_out} running loan{'s are' if left_out > 1 else ' is'}"
-        attention.append(dict(area="Money", tone="warning", action="Check loans", url="/loans/",
+        attention.append(dict(key="loans:uncounted", area="Money", tone="warning", action="Check loans", url="/loans/",
                               text=f"{words} not counted in what you owe, your net worth or your monthly EMIs: not confirmed yet, or the balance is zero although EMIs are still set."))
         owed = glance[1]
         owed["note"] = f"{words} not counted yet"
         if not owed["amount"]:
             owed.update(amount=None, missing=f"{words} not counted yet: confirm or add the balance")
-    return {"money": panel, "questions": home_money.questions(user, panel, life), "glance": glance, "net_worth": worth, "setup_steps": steps, "setup_done": sum(step["done"] for step in steps),
-            "attention": attention, "briefing_lines": lines, "briefing": _briefing(user, glance, attention, lines),
-            "automations": automations, "life": life, "mail": _home_mail(user),
-            **_home_plan(user), **_home_focus(user)}
+    return {"money": panel, "glance": glance, "net_worth": worth, "money_attention": attention}
 
 
-def _home_life(user, automations):
-    """Across your life: one plain fact per module (counts and dates only; money stays with each module's own service)."""
+def _home_setup(user):
+    from .services.data_sources import data_sources_snapshot
+    setup = data_sources_snapshot(user)
+    steps = [dict(label=source["label"], done=source["has_data"] and not source.get("next_action"),
+                  action=source.get("next_action")) for source in setup["sources"]]
+    return {"sources": setup["sources"], "setup_steps": steps, "setup_done": sum(step["done"] for step in steps)}
+
+
+def briefing_text(user):
+    """The words "Read my briefing" speaks. Read when asked, because one part (Google Calendar) is online."""
+    from .services.briefing import build
+    figures = _home_figures(user)
+    attention = _attention_items(user, _home_setup(user)["sources"]) + figures["money_attention"]
+    return _briefing(user, figures["glance"], attention, build(user))
+
+
+HOME_BLOCKS = {"glance": "At a glance", "today": "For you today", "money": "Your money", "goals": "Goals", "status": "PC status", "setup": "Get started"}
+
+
+def home_blocks(user, known=None):
+    """Home's live blocks, each rendered on its own so one failure never blanks another. `known` maps a block to the
+    version the page already shows; an unchanged block is left out of the answer."""
+    from functools import cache as once
+    from django.template.loader import render_to_string
     from django.utils import timezone
-    from apps.career.models import CareerJobAnalysis
-    from apps.investments.models import Investment
-    from apps.mobility.models import BikeProfile, TravelPlan
+    from apps.ml_engine.services import task_bots
+    from .services.home_today import for_you_today
 
-    holdings = Investment.objects.filter(user=user).count()
-    trip = (TravelPlan.objects.filter(user=user, start_date__gte=timezone.localdate()).exclude(status__in=("cancelled", "completed"))
-            .order_by("start_date").first())
-    vehicles = BikeProfile.objects.filter(user=user).count()
-    jobs = CareerJobAnalysis.objects.filter(user=user).count()
-    rows = automations["rows"]
-    fine = sum(row["state"] in ("active", "running") for row in rows)
-    return [
-        dict(key="investments", icon="arrow-trend-up", label="Investments", url="/investments/",
-             value=f"{holdings} holding{'s' if holdings != 1 else ''}" if holdings else "None added", note="Values and returns on the Investments page"),
-        dict(key="travel", icon="plane", label="Travel", url="/mobility/",
-             value=(trip.destination or trip.title) if trip else "No trip planned",
-             note=f"Starts {trip.start_date:%d %b}" if trip else "Plan one when you like"),
-        dict(key="vehicle", icon="motorcycle", label="Vehicles", url="/bike-service/",
-             value=f"{vehicles} vehicle{'s' if vehicles != 1 else ''}" if vehicles else "None added", note="Service, papers and fuel"),
-        dict(key="career", icon="briefcase", label="Career", url="/career/",
-             value=f"{jobs} job{'s' if jobs != 1 else ''} compared" if jobs else "No jobs compared", note="Your CV against job posts"),
-        dict(key="system", icon="heart-pulse", label="System health", url="/settings/diagnostics/",
-             value=f"{fine} of {len(rows)} jobs on time", note="Background jobs on this PC"),
-    ]
+    figures, setup = once(lambda: _home_figures(user)), once(lambda: _home_setup(user))
+
+    def today():
+        # Job failures are named in the status line under the blocks, so they are not listed a second time here.
+        attention = [item for item in _attention_items(user, setup()["sources"]) if not item["key"].startswith("jobs:")]
+        try:
+            attention += figures()["money_attention"]
+        except Exception:
+            LOGGER.exception("Money checks could not be read for Home's list")  # the money block says so itself
+        return for_you_today(user, attention, task_bots.pending(user))
+
+    readers = {"glance": figures, "today": today, "money": figures, "goals": lambda: {"goals": _home_goals(user), "today": timezone.localdate()},
+               "status": lambda: {"jobs": _job_words()}, "setup": setup}
+    found = {}
+    for name, label in HOME_BLOCKS.items():
+        if known is not None and name not in known:
+            continue
+        try:
+            html = render_to_string(f"home/{name}.html", readers[name]()).strip()
+        except Exception:
+            LOGGER.exception("Home block %s could not be read", name)
+            found[name] = {"error": f"{label} could not be read just now. Your records are unchanged."}
+            continue
+        version = sha256(html.encode()).hexdigest()[:16]
+        if known is None or known[name] != version:
+            found[name] = {"version": version, "html": html}
+    return found
 
 
-def _home_focus(user):
-    """Today's focus: the three most pressing open reviews (the Daily review bot's own list) and how many of the reviews
-    prepared today the owner has already handled. Nothing is ticked here: handling happens on the review itself."""
+@login_required
+@require_http_methods(["GET"])
+def home_blocks_view(request):
+    """What changed on Home: ?today=<version>&money=<version>... answers with only the blocks whose content differs."""
+    response = JsonResponse({"blocks": home_blocks(request.user, {name: request.GET[name][:32] for name in HOME_BLOCKS if name in request.GET})})
+    response["Cache-Control"] = "no-store, private"
+    return response
+
+
+def _reviews_today(user):
+    """How many of the reviews prepared today the owner has already handled (Automations page)."""
     from django.utils import timezone
     from apps.ml_engine.services import task_bots
 
     today = timezone.localdate()
-    try:
-        items = task_bots.daily_review(user, today)
-    except Exception:  # a broken bot list must not stop Home from opening
-        logging.getLogger(__name__).exception("Today's focus could not be read for Home")
-        items = None
     prepared = task_bots._records(user).filter(payload__for_date=today.isoformat()).exclude(
         event_type__in=(task_bots.SUPERSEDED, task_bots.SCHEDULE_ATTEMPT))
     handled = prepared.filter(event_type__in=(task_bots.CONFIRMED, task_bots.DISMISSED)).count()
     total = prepared.count()
-    return {"focus": items, "focus_handled": handled, "focus_total": total,
-            "focus_percent": round(handled * 100 / total) if total else None}
+    return {"handled": handled, "total": total}
 
 
 # The background jobs Home lists as automations: cache key the native worker writes after each success
@@ -282,7 +301,22 @@ def automation_rows():
 
 def _home_automations(user):
     from apps.ml_engine.services import task_bots
-    return {"rows": automation_rows(), "pending": len(task_bots.pending(user))}
+    return {"rows": automation_rows(), "pending": len(task_bots.pending(user)), "today": _reviews_today(user)}
+
+
+def _job_words():
+    """The background jobs in one plain line for Home: a failure is named, never hidden behind a count."""
+    rows = automation_rows()
+    named = lambda state: [row["label"] for row in rows if row["state"] == state]
+    failed, missed, fine = named("failed"), named("missed"), len(named("active")) + len(named("running"))
+    words = []
+    if failed:
+        words.append(f"{', '.join(failed)} failed on the last run.")
+    if missed:
+        words.append(f"{', '.join(missed)} missed the last run, usually because the PC was off.")
+    if not words:
+        words.append(f"{fine} of {len(rows)} background jobs on time" if fine else "No background job has run yet")
+    return {"text": " ".join(words), "problem": bool(failed or missed)}
 
 
 def _home_mail(user):
@@ -296,33 +330,44 @@ def _home_mail(user):
     return [dict(provider=provider, label=mailbox.LABEL[provider]) for provider, box in found.items() if box["connected"]]
 
 
-def _home_plan(user):
-    """UI2-003: what is due, the goals and the reminders, from the same read-only services ALFRED's checks use."""
-    from datetime import timedelta
+def _home_goals(user):
     from django.utils import timezone
     from apps.budgets.models import SavingsGoal
     from apps.budgets.money import goal_progress
     from apps.ml_engine.services import task_bots
 
-    today = timezone.localdate()
     goals = []
     for goal in SavingsGoal.objects.filter(user=user).order_by(models.F("target_date").asc(nulls_last=True), "id")[:5]:
-        progress = goal_progress(goal.target_amount, goal.saved_amount, goal.target_date, today)
-        goals.append(dict(name=goal.name, percent=progress["percent"], status=progress["status"], target_date=goal.target_date,
+        progress = goal_progress(goal.target_amount, goal.saved_amount, goal.target_date, timezone.localdate())
+        goals.append(dict(id=goal.pk, name=goal.name, percent=progress["percent"], status=progress["status"], target_date=goal.target_date,
                           saved=task_bots._amount(goal.saved_amount, goal.currency), target=task_bots._amount(goal.target_amount, goal.currency),
                           monthly=progress["monthly_needed"] and task_bots._amount(progress["monthly_needed"], goal.currency)))
-    try:
-        reminders = task_bots.chat_reminders(user, today)
-    except (RuntimeError, OSError, sqlite3.Error):  # the private vault is unavailable (Linux, damaged key): Home still opens, and says so
-        logging.getLogger(__name__).warning("Chat reminders could not be read for Home")
-        reminders = [{"id": "reminder:unreadable", "title": "Your chat reminders could not be read",
-                      "detail": "The private memory vault on this PC is not available, so any reminders due today are not shown.",
-                      "url": "/ai/insights/#chatReminders"}]
-    reminders += task_bots.paperwork(user, today) + task_bots.travel_prep(user, today) + task_bots.career_follow_ups(user, today)
-    hour = timezone.localtime().hour
-    return {"coming_up": [_dated(item) for item in task_bots.bills_due(user, today, days=30)], "goals": goals,
-            "reminders": [_dated(item) for item in reminders[:6]], "today": today, "tomorrow": today + timedelta(days=1),
-            "greeting_part": "morning" if hour < 12 else "afternoon" if hour < 17 else "evening"}
+    return goals
+
+
+def _home_questions(user):
+    from apps.investments.models import Investment
+    from apps.loans.models import Loan
+    from apps.expenses.models import Expense
+    from apps.mobility.models import BikeProfile, TravelPlan
+    from django.utils import timezone
+    from .services import home_money
+    trips = TravelPlan.objects.filter(user=user, start_date__gte=timezone.localdate()).exclude(status__in=("cancelled", "completed"))
+    return home_money.questions({"spending": Expense.objects.filter(user=user).exists(), "loans": Loan.objects.filter(user=user, is_active=True, emi__gt=0).exists(),
+                                 "investments": Investment.objects.filter(user=user).exists(), "travel": trips.exists(),
+                                 "vehicle": BikeProfile.objects.filter(user=user).exists()})
+
+
+def _due_soon(user):
+    """The bell's dated items: reminders, papers, trip steps, follow-ups and instalments."""
+    from datetime import timedelta
+    from django.utils import timezone
+    from apps.ml_engine.services import task_bots
+    from .services.home_today import _vault_reminders
+
+    today = timezone.localdate()
+    items = (_vault_reminders(user, today) + task_bots.paperwork(user, today) + task_bots.travel_prep(user, today) + task_bots.career_follow_ups(user, today))[:6]
+    return {"items": [_dated(item) for item in items + task_bots.bills_due(user, today, days=30)], "today": today, "tomorrow": today + timedelta(days=1)}
 
 
 # Item kinds by id prefix (task_bots ids end in the due date when there is one), for the Command Centre timeline.
@@ -370,22 +415,23 @@ def _attention_items(user, sources):
     items = []
     # Each person may add their own Google Maps key; asked only when neither theirs nor a PC-wide one exists (owner 2026-11-14, 2026-11-19).
     if not personal_keys.own(user, "TRAVEL_GOOGLE_MAPS_API_KEY") and not os.environ.get("TRAVEL_GOOGLE_MAPS_API_KEY"):
-        items.append(dict(area="Set-up", tone="warning", text="Add your Google Maps Platform key so Travel can show maps, places, hotels, routes and weather.",
+        items.append(dict(key="setup:maps", area="Set-up", tone="warning", text="Add your Google Maps Platform key so Travel can show maps, places, hotels, routes and weather.",
                           action="Add key", url="/settings/#settingsOnline"))
     if online_services.can_manage(user):
         if not social_login.configured():
-            items.append(dict(area="Set-up", tone="warning", text="Sign-in is not set up: add the Google client ID and secret to config/local.env in ALFRED's data folder and restart ALFRED, so everyone signs in with a confirmed email.",
+            items.append(dict(key="setup:sign-in", area="Set-up", tone="warning", text="Sign-in is not set up: add the Google client ID and secret to config/local.env in ALFRED's data folder and restart ALFRED, so everyone signs in with a confirmed email.",
                               action="Sign-in settings", url="/settings/#settingsSignIn"))
     for source in sources:
         if source["state"] in ("Review needed", "Import needs attention", "Unavailable") and source.get("next_action"):
-            items.append(dict(area="Your data", tone="warning", text=f"{source['label']}: {source['state'].lower()}.",
+            prefix = {"Review needed": "review", "Import needs attention": "failed"}.get(source["state"], "source")
+            items.append(dict(key=f"{prefix}:{source['label']}", area="Your data", tone="warning", text=f"{source['label']}: {source['state'].lower()}.",
                               action=source["next_action"]["label"], url=source["next_action"]["url"]))
     plan = current_budget_plan(user)
     # The figures are shown in rupees, so only a rupee plan is compared here (FIN-15: nothing is converted).
     spent = budget_spent(plan) if plan and plan.currency in (None, "", "INR") else None
     if spent is not None and plan.inflation_adjusted and spent >= plan.inflation_adjusted * Decimal("0.8"):
         over = spent > plan.inflation_adjusted
-        items.append(dict(area="Money", tone="danger" if over else "warning", spent=spent, limit=plan.inflation_adjusted,
+        items.append(dict(key=f"budget:{plan.pk}", area="Money", tone="danger" if over else "warning", spent=spent, limit=plan.inflation_adjusted,
                           text="over this month's budget" if over else "used 80% or more of this month's budget",
                           action="Open budgets", url="/budgets/"))
     from datetime import timedelta
@@ -396,19 +442,19 @@ def _attention_items(user, sources):
     if revalued:
         change = sum(item.current_value - item.value_before_nav for item in revalued)
         latest = max(item.nav_date for item in revalued)
-        items.append(dict(area="Money", tone="info", text=(f"{len(revalued)} fund{'s' if len(revalued) > 1 else ''} revalued from AMFI prices of "
+        items.append(dict(key="funds:revalued", area="Money", tone="info", text=(f"{len(revalued)} fund{'s' if len(revalued) > 1 else ''} revalued from AMFI prices of "
                           f"{latest:%d %b}: {'up' if change >= 0 else 'down'} {money_text(abs(change))} since the last update."),
                           action="Open investments", url="/investments/"))
     vehicles = bike_service_intelligence.risk_snapshot(user).get("summary", {})
     for key, tone, words in (("expired_documents", "danger", "expired"), ("expiring_documents", "warning", "expiring soon")):
         if vehicles.get(key):
-            items.append(dict(area="Documents", tone=tone, text=f"Vehicle documents {words}: {vehicles[key]}.", action="Open vehicles", url="/bike-service/"))
+            items.append(dict(key=f"vehicle:{key.split('_')[0]}", count=vehicles[key], area="Documents", tone=tone, text=f"Vehicle documents {words}: {vehicles[key]}.", action="Open vehicles", url="/bike-service/"))
     states = [row["state"] for row in automation_rows()]
     if missed := states.count("missed"):
-        items.append(dict(area="System", tone="warning", text=f"{missed} background job{'s' if missed > 1 else ''} missed the last run, usually because the PC was off.",
+        items.append(dict(key="jobs:missed", area="System", tone="warning", text=f"{missed} background job{'s' if missed > 1 else ''} missed the last run, usually because the PC was off.",
                           action="Open automations", url="/automations/"))
     if failed := states.count("failed"):
-        items.append(dict(area="System", tone="warning", text=f"{failed} background job{'s' if failed > 1 else ''} failed on the last run.",
+        items.append(dict(key="jobs:failed", area="System", tone="warning", text=f"{failed} background job{'s' if failed > 1 else ''} failed on the last run.",
                           action="Open automations", url="/automations/"))
     return items
 
@@ -416,7 +462,11 @@ def _attention_items(user, sources):
 def index_view(request):
     from .services import social_login
     if request.user.is_authenticated:
-        return render(request, "dashboard.html", _home_context(request.user))
+        from django.utils import timezone
+        hour = timezone.localtime().hour
+        return render(request, "dashboard.html", {
+            "blocks": home_blocks(request.user), "mail": _home_mail(request.user), "questions": _home_questions(request.user), "today": timezone.localdate(),
+            "greeting_part": "morning" if hour < 12 else "afternoon" if hour < 17 else "evening"})
     if request.method == "POST" and social_login.configured():  # the home address follows the provider-only rule too
         request.session["alfred_sign_in_error"] = "Sign in with Google, GitHub or Microsoft. Passwords are not used."
         return redirect("index")
@@ -736,10 +786,10 @@ def briefing_view(request):
 
 @login_required
 def hud_view(request):
-    """Command Centre HUD: PC meters (every call); the activity log, AI speed and job health (?activity=1, once a minute);
-    recent chat titles (?chats=1, when Home opens). Read-only."""
+    """PC meters for the Automations page, or only the local AI engine's state for Home (?pc=engine); the activity log, AI
+    speed and job health (?activity=1, once a minute); recent chat titles (?chats=1). Read-only."""
     from .services import hud
-    data = {"pc": hud.meters()}
+    data = {"pc": hud.engine() if request.GET.get("pc") == "engine" else hud.meters()}
     if request.GET.get("activity") == "1":
         data.update(activity=hud.activity(request.user), ai=hud.ai_health())
     if request.GET.get("chats") == "1":
@@ -756,9 +806,9 @@ def notifications_view(request):
     from apps.ml_engine.services import task_bots
     from .services.data_sources import data_sources_snapshot
 
-    plan = _home_plan(request.user)
+    plan = _due_soon(request.user)
     soon_until = timezone.localdate() + timedelta(days=2)
-    soon = [item for item in plan["reminders"] + plan["coming_up"] if item["day"] and item["day"] <= soon_until]
+    soon = [item for item in plan["items"] if item["day"] and item["day"] <= soon_until]
     context = {"attention": _attention_items(request.user, data_sources_snapshot(request.user)["sources"]), "soon": soon,
                "pending": len(task_bots.pending(request.user)), "today": plan["today"], "tomorrow": plan["tomorrow"]}
     context["count"] = len(context["attention"]) + len(soon) + (1 if context["pending"] else 0)

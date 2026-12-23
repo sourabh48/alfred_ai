@@ -1,0 +1,12 @@
+{% if setup_done < setup_steps|length %}
+<p class="cc-card-note">{{ setup_done }} of {{ setup_steps|length }} done.{% if setup_done %} Finished: {% for step in setup_steps %}{% if step.done %}<span class="home-setup-done">{{ step.label }}</span> {% endif %}{% endfor %}{% endif %} Skip anything you don't use.</p>
+<ol class="home-setup-list">
+    {% for step in setup_steps %}{% if not step.done %}
+    <li data-key="setup:{{ step.label }}">
+        <span class="home-setup-mark" aria-hidden="true"><i class="fa-solid fa-plus"></i></span>
+        <span class="home-setup-label">{{ step.label }}</span>
+        {% if step.action %}<a class="btn btn-sm btn-outline-primary ms-auto" href="{{ step.action.url }}">{{ step.action.label }}</a>{% endif %}
+    </li>
+    {% endif %}{% endfor %}
+</ol>
+{% endif %}

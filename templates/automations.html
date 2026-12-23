@@ -4,8 +4,32 @@
 {% block content %}
 <section class="alfred-hero cc-enter" aria-labelledby="automationsTitle">
     <h1 class="alfred-hero-title" id="automationsTitle">Automations</h1>
-    <p class="alfred-hero-copy">What ALFRED does by itself while it is running on this PC. Nothing changes your money, bookings or messages until you confirm.</p>
+    <p class="alfred-hero-copy">This PC, the local AI and what ALFRED does by itself while it is running. Nothing changes your money, bookings or messages until you confirm.</p>
 </section>
+
+<div class="hud status-panels cc-enter" style="--i:1">
+    <section class="hud-panel" id="hudMeters" aria-labelledby="hudMetersTitle">
+            <h2 class="hud-title" id="hudMetersTitle"><i class="fa-solid fa-microchip" aria-hidden="true"></i>This PC and local AI</h2>
+            <ul class="hud-meters">
+                <li data-meter="cpu"><span class="hud-meter-label">Processor</span><span class="hud-meter-value">—</span><span class="hud-bar" aria-hidden="true"><i></i></span></li>
+                <li data-meter="memory"><span class="hud-meter-label">Memory</span><span class="hud-meter-value">—</span><span class="hud-bar" aria-hidden="true"><i></i></span></li>
+                <li data-meter="gpu"><span class="hud-meter-label">Graphics card</span><span class="hud-meter-value">—</span><span class="hud-bar" aria-hidden="true"><i></i></span></li>
+                <li data-meter="vram"><span class="hud-meter-label">Graphics memory</span><span class="hud-meter-value">—</span><span class="hud-bar" aria-hidden="true"><i></i></span></li>
+                <li data-meter="disk"><span class="hud-meter-label">Disk with your data</span><span class="hud-meter-value">—</span><span class="hud-bar" aria-hidden="true"><i></i></span></li>
+                <li data-meter="engine"><span class="hud-meter-label">Local AI engine</span><span class="hud-meter-value">—</span></li>
+                <li data-meter="model"><span class="hud-meter-label">Models in memory</span><span class="hud-meter-value">—</span></li>
+                <li data-meter="first"><span class="hud-meter-label">Usual wait for an answer to start</span><span class="hud-meter-value">—</span></li>
+                <li data-meter="speed"><span class="hud-meter-label">Usual answer speed</span><span class="hud-meter-value">—</span></li>
+                <li data-meter="jobs"><span class="hud-meter-label">Background jobs on time</span><span class="hud-meter-value">—</span></li>
+            </ul>
+            <p class="hud-note" id="hudMetersNote">Read from this PC every few seconds while this page is open.</p>
+    <p class="hud-note" id="hudDiagnose" hidden>Answers that need the AI model are unavailable. Your records and pages still work. <a href="/settings/diagnostics/">Check it in App health</a></p>
+        </section>
+    <section class="hud-panel" id="hudActivity" aria-labelledby="hudActivityTitle">
+            <h2 class="hud-title" id="hudActivityTitle"><i class="fa-solid fa-wave-square" aria-hidden="true"></i>Activity</h2>
+            <ol class="hud-log" id="hudActivityList" aria-busy="true"><li class="hud-empty">Reading activity…</li></ol>
+        </section>
+</div>
 
 <section class="cc-card cc-enter mb-4" style="--i:1" id="automationJobs" aria-labelledby="automationJobsTitle">
     <header class="cc-card-head"><h2 class="cc-card-title" id="automationJobsTitle"><i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i>Background jobs</h2></header>
@@ -17,6 +41,7 @@
     <h2 class="page-section-title" id="taskBotsTitle">ALFRED's checks</h2>
     <p class="small">ALFRED checks automatically while the app is running. Review suggested changes below. <a href="/settings/diagnostics/#botRecovery">Having an issue?</a></p>
     <p class="page-section-copy">ALFRED's bots run by themselves every hour while ALFRED is on (fund prices once a day, weekly reviews once a week) and prepare a review when something needs you. Nothing changes until you confirm, and ALFRED never pays, books, trades or sends anything.</p>
+    <p class="small mb-2" id="reviewsToday"><strong>Reviews handled today:</strong> {% if automations.today.total %}{{ automations.today.handled }} of {{ automations.today.total }} prepared today{% else %}none prepared today yet{% endif %}.</p>
     <div class="d-flex flex-wrap gap-2" id="taskBotsRun" role="group" aria-label="Run a bot now"></div>
     <p class="small mt-2" id="taskBotsStatus" role="status" aria-live="polite"></p>
     <div id="taskBotsList"></div>
@@ -24,5 +49,6 @@
 {% endblock %}
 
 {% block extra_js %}
-<script src="/static/js/task_bots.js?v=7"></script>
+<script src="/static/js/task_bots.js?v=8"></script>
+<script src="/static/js/status_panel.js?v=1"></script>
 {% endblock %}

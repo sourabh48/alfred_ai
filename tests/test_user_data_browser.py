@@ -8962,8 +8962,8 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.assertEqual({page: height for page, height in heights.items() if height > 2000}, {}, heights)
 
     def test_ui2_home_reads_attention_money_due_goals_reminders_in_order(self):
-        """Command Centre (owner reference images 2026-12-17): hero figures, then focus, attention and the assistant, then
-        what is due, the briefing, mail, goals and automations; cards rise in, money is never counted up, and both themes
+        """Home's five blocks (owner 2026-12-23): hero figures, then For you today, ALFRED, money, mail and goals, with one
+        status line; cards rise in, money is never counted up, and both themes
         pass axe and the contrast audit with the rail closed and open."""
         from datetime import timedelta
         from django.utils import timezone
@@ -8971,8 +8971,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         SavingsGoal.objects.create(user=self.scenario['user'], name='Synthetic Laptop', target_amount='60000.00', saved_amount='15000.00',
                                    target_date=timezone.localdate() + timedelta(days=150), currency='INR')
         self.login()
-        sections = ['homeHero', 'homeFocus', 'homeAttention', 'homeReminders', 'homeComingUp', 'homeBriefing',
-                    'homeMail', 'homeGoals', 'homeAutomations']
+        sections = ['homeHero', 'homeToday', 'homeAssistant', 'homeMoney', 'homeMail', 'homeGoals', 'homeStatus']
         tops = self.browser.execute_script("return arguments[0].map(id=>{const r=document.getElementById(id).getBoundingClientRect();return [Math.round(r.top+scrollY),Math.round(r.left)]})", sections)
         self.assertEqual(tops, sorted(tops, key=lambda t: (t[0], t[1])))  # reading order: row by row, left to right
         self.assertIn('Synthetic Laptop', self.text('homeGoals'))
@@ -8980,13 +8979,13 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.assertIn('₹', self.text('homeHero'))
         self.assertEqual(self.browser.find_elements(self.By.ID, 'healthScoreRing'), [])  # the score moved to Money overview
         self.assertIn('No mailbox connected', self.text('homeMail'))
-        self.assertIn('Not run yet', self.text('homeAutomations'))  # no background job has finished in this test
+        self.assertIn('No background job has run yet', self.text('homeStatus'))  # no background job has finished in this test
         # Money values only fade in: the figure in the page is the real one from the first frame.
         values = self.browser.execute_script("return [...document.querySelectorAll('.cc-stat-value[data-inr]')].map(e=>[e.dataset.inr, e.textContent])")
         self.assertTrue(values and all(text.startswith('₹') and text != '₹0.00' for _, text in values), values)
         self.browser.execute_cdp_cmd('Emulation.setEmulatedMedia', {'features': [{'name': 'prefers-reduced-motion', 'value': 'no-preference'}]})
         self.addCleanup(self.browser.execute_cdp_cmd, 'Emulation.setEmulatedMedia', {'features': []})
-        self.assertEqual(self.browser.execute_script("return getComputedStyle(document.getElementById('homeFocus')).animationName"), 'cc-rise')
+        self.assertEqual(self.browser.execute_script("return getComputedStyle(document.getElementById('homeToday')).animationName"), 'cc-rise')
         self.browser.execute_script((Path(__file__).resolve().parents[1]/'artifacts/tools/package/axe.min.js').read_text(encoding='utf-8'))
         for rail in ('closed', 'open'):
             if rail == 'open':
@@ -9040,6 +9039,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.addCleanup(cache.delete, 'native:daily:nightly-training:success')
         with patch('alfred_ai.services.hud._engine', return_value=(True, 3.2, ['synthetic:4b'])), patch('alfred_ai.services.gpu_meter.read', return_value={'use': 41, 'used_gb': 4.0, 'total_gb': 12.0}):
             self.login()
+            self.browser.get(self.live_server_url + '/automations/')
             self.wait.until(lambda _: self.browser.find_element(self.By.ID, 'hudActivityList').get_attribute('aria-busy') == 'false')
             meters = self.browser.execute_script("return Object.fromEntries([...document.querySelectorAll('#hudMeters [data-meter]')].map(r=>[r.dataset.meter, r.querySelector('.hud-meter-value').textContent]))")
             self.assertEqual((meters['engine'], meters['model'], meters['gpu'], meters['vram']), ('Online', 'synthetic:4b (3.2 GB)', '41%', '4 of 12 GB'))
@@ -9047,6 +9047,16 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
                 self.assertRegex(meters[key], r'^(Unknown|\d{1,3}%.*)$', key)
             self.assertIn('Prediction models finished', self.text('hudActivityList'))
             self.wait.until(lambda _: 'No reviews waiting' in self.text('taskBotsList'))
+            self.assertIn('none prepared today yet', self.text('reviewsToday'))
+            self.browser.execute_script((Path(__file__).resolve().parents[1]/'artifacts/tools/package/axe.min.js').read_text(encoding='utf-8'))
+            for theme in ('light', 'dark'):
+                self.browser.execute_script('document.documentElement.dataset.theme=arguments[0]', theme)
+                self.assertEqual(self.browser.execute_async_script(
+                    "const done=arguments[0];axe.run({include:[['.status-panels'],['#automationJobs']]},{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa']}}).then(r=>done(r.violations));"), [], theme)
+                self.assertEqual(self.browser.execute_script(CONTRAST_AUDIT, ['hudMeters', 'hudActivity'])['failures'], [], theme)
+                self.capture(f'automations-status-{theme}')
+            self.browser.get(self.live_server_url + '/')
+            self.wait.until(lambda _: self.text('homeEngineLine') == 'Local AI: online')
             core = self.browser.find_element(self.By.ID, 'homeCore')
             self.assertEqual((core.get_attribute('data-state'), self.text('homeCoreState')), ('idle', 'ALFRED is ready'))
             state = "document.dispatchEvent(new CustomEvent('alfred:voice-state',{detail:arguments[0]}));const c=document.getElementById('homeCore');return [c.dataset.state, document.getElementById('homeCoreState').textContent, c.style.getPropertyValue('--level')]"
@@ -9066,9 +9076,9 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
             for theme in ('light', 'dark'):
                 self.browser.execute_script('document.documentElement.dataset.theme=arguments[0]', theme)
                 axe = self.browser.execute_async_script(
-                    "const done=arguments[0];axe.run({include:[['#homeHero'],['#homeHud']]},{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa']}}).then(r=>done(r.violations));")
+                    "const done=arguments[0];axe.run({include:[['#homeHero'],['#homeAssistant'],['#homeStatus']]},{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa']}}).then(r=>done(r.violations));")
                 self.assertEqual(axe, [], theme)
-                self.assertEqual(self.browser.execute_script(CONTRAST_AUDIT, ['homeHero', 'homeHud'])['failures'], [], theme)
+                self.assertEqual(self.browser.execute_script(CONTRAST_AUDIT, ['homeHero', 'homeAssistant', 'homeStatus'])['failures'], [], theme)
                 self.capture(f'command-centre-hud-{theme}')
         # Another page: ALFRED's own voice (a made-up clip instead of the offline voice) shows the small core while it speaks.
         self.browser.get(self.live_server_url + '/loans/')
@@ -9125,8 +9135,10 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.browser.get(self.live_server_url + '/dashboard/')
         still = self.browser.execute_async_script(run, 'motionTry')
         self.assertEqual((still['drawsIn'], still['glides'], still['barsGrow'], still['values']), (False, False, False, [90, 20, 60]))
+        engine = patch('alfred_ai.services.hud._engine', return_value=(True, 3.2, ['synthetic:4b'])); engine.start(); self.addCleanup(engine.stop)  # with the engine down the core is still
         motion('no-preference')
         self.browser.get(self.live_server_url + '/')
+        self.wait.until(lambda _: self.text('homeEngineLine') == 'Local AI: online')
         behind = self.browser.execute_async_script("""const done = arguments[0], c = document.querySelector('#homeCore canvas');
             window.dispatchEvent(new Event('blur')); setTimeout(() => { const a = c.toDataURL(); setTimeout(() => { const rests = a === c.toDataURL();
             window.dispatchEvent(new Event('focus')); setTimeout(() => done([rests, a !== c.toDataURL(), document.documentElement.classList.contains('is-behind')]), 600); }, 400); }, 300);""")
@@ -9138,11 +9150,11 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
 
     def test_home_brief_engine_down_reviews_notes_chart_chats_and_favourites(self):
         """Home brief (owner 2026-12-22): a dead engine is never shown as ready, a waiting review shows on the core, a failed
-        reading says Unknown, suggestions only fill the box, notes page with their reasons, the money chart reads in rupees,
+        reading says Unknown, suggestions only fill the box, notes give their reasons, the money chart reads in rupees,
         a recent conversation reopens, and pages can be pinned from the sidebar by keyboard. Fits a narrow window."""
         from selenium.webdriver.common.keys import Keys
         core = lambda: (self.browser.find_element(self.By.ID, 'homeCore').get_attribute('data-state'), self.text('homeCoreState'))
-        review = dict(proposal_id='a' * 32, bot='bills_due', label='Bills and EMIs due', for_date='2026-12-22', fingerprint='x', items=[dict(id='1', title='Synthetic bill', detail='Due soon', action=None)])
+        review = dict(proposal_id='a' * 32, bot='bills_due', label='Bills and EMIs due', for_date='2026-12-22', fingerprint='x', items=[dict(id='1', title='Synthetic bill', detail='Due soon', url='/loans/', action=dict(type='categorise', label='Food'))])
         chat = [dict(id='b' * 32, title='Synthetic saved chat', at='2026-12-20T10:00:00+00:00')]
         with patch('alfred_ai.services.hud._engine', return_value=(False, None, [])), patch('alfred_ai.services.hud.recent_chats', return_value=chat):
             self.login()
@@ -9163,14 +9175,8 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
                 self.assertIn('₹', axis[0]); self.assertEqual(axis[1], ['Income', 'Money out'])
             else:
                 self.assertTrue(self.browser.find_element(self.By.ID, 'homeChartEmpty').is_displayed())
-            notes = "return [...document.querySelectorAll('#homeNoticedList > li')].map(n=>!n.hidden)"
-            shown = self.browser.execute_script(notes)
-            self.assertGreater(len(shown), 1); self.assertEqual(shown, [True] + [False] * (len(shown) - 1))
-            dot = self.browser.find_elements(self.By.CSS_SELECTOR, '#homeNoticedPager button')[1]
-            self.browser.execute_script("arguments[0].scrollIntoView({block:'center',behavior:'instant'})", dot)
-            dot.send_keys(Keys.ENTER)
-            self.assertTrue(self.browser.execute_script(notes)[1]); self.assertEqual(dot.get_attribute('aria-pressed'), 'true')
-            self.assertIn('Why:', self.text('homeNoticedList'))
+            self.assertIn('Why:', self.text('homeMoney'))
+            self.assertIn('File under Food', self.text('homeToday'))
             # Pin a page from the open sidebar by keyboard; it stays after a reload and unpins again.
             self.browser.execute_script("localStorage.setItem('alfred.rail','open')")
             self.browser.refresh()
@@ -9185,9 +9191,9 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
                 self.browser.execute_script("window.alfredSetTheme(arguments[0]==='dark')", theme)
                 self.wait.until(lambda _: self.browser.execute_script("return document.getAnimations().filter(a=>a.effect.getTiming().iterations!==Infinity).every(a=>['finished','idle'].includes(a.playState))"))
                 axe = self.browser.execute_async_script(
-                    "const done=arguments[0];axe.run({include:[['#homeHero'],['#homeHud'],['#homeNoticed'],['#homeAttention'],['#sidebarMenu']]},{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa']}}).then(r=>done(r.violations));")
+                    "const done=arguments[0];axe.run({include:[['#homeHero'],['#homeToday'],['#homeAssistant'],['#homeMoney'],['#sidebarMenu']]},{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa']}}).then(r=>done(r.violations));")
                 self.assertEqual(axe, [], theme)
-                self.assertEqual(self.browser.execute_script(CONTRAST_AUDIT, ['homeHero', 'homeHud', 'homeNoticed', 'homeAttention'])['failures'], [], theme)
+                self.assertEqual(self.browser.execute_script(CONTRAST_AUDIT, ['homeHero', 'homeToday', 'homeAssistant', 'homeMoney'])['failures'], [], theme)
                 self.capture(f'home-brief-{theme}')
             self.browser.find_element(self.By.CSS_SELECTOR, '#navFavouritesList .nav-star').click()
             self.assertFalse(self.browser.find_element(self.By.ID, 'navFavouritesSection').is_displayed())
@@ -9198,11 +9204,47 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.browser.execute_cdp_cmd('Emulation.setDeviceMetricsOverride', {'width': 420, 'height': 900, 'deviceScaleFactor': 1, 'mobile': False})
         self.addCleanup(self.browser.execute_cdp_cmd, 'Emulation.clearDeviceMetricsOverride', {})
         with patch('alfred_ai.services.hud.meters', side_effect=RuntimeError('synthetic')):
-            self.browser.get(self.live_server_url + '/')
+            self.browser.get(self.live_server_url + '/automations/')
             self.wait.until(lambda _: 'could not be read just now' in self.text('hudMetersNote'))
             self.assertEqual(set(self.browser.execute_script("return [...document.querySelectorAll('.hud-meter-value')].map(e=>e.textContent)")), {'Unknown'})
             self.assertIn('Activity could not be read', self.text('hudActivityList'))
             self.assertLessEqual(self.browser.execute_script('return document.documentElement.scrollWidth-innerWidth'), 0)
+
+    def test_home_updates_only_the_block_that_changed_and_confirms_a_review_in_place(self):
+        """Owner 2026-12-23: Home's blocks update by themselves. A record saved elsewhere changes only its own block: typed
+        text, focus, an open section and the other blocks' elements stay; the same content touches nothing; a failing block
+        says so and keeps its last reading; Confirm in the list does the ticked step once and the row leaves."""
+        from decimal import Decimal
+        from django.utils import timezone
+        from apps.budgets.models import SavingsGoal
+        from apps.expenses.models import Expense
+        from apps.ml_engine.services import task_bots
+        user = self.scenario['user']
+        spend = Expense.objects.create(user=user, amount=Decimal('250.00'), category='other', merchant='Synthetic Canteen', direction='debit', currency='INR', transaction_date=timezone.localdate())
+        step = lambda owner, today: [task_bots._item(f'spend:{spend.pk}', 'Synthetic Canteen', '₹250.00 has no category.', '/expenses/', dict(type='categorise', expense_id=spend.pk, category='food', label='Food'))] if Expense.objects.filter(pk=spend.pk, category='other').exists() else []
+        goal = SavingsGoal.objects.create(user=user, name='Synthetic Laptop', target_amount='60000.00', saved_amount='15000.00', currency='INR')
+        with patch.dict(task_bots.BOTS, {'synthetic_steps': ('Uncategorised spends', 1, step, 'test')}):
+            task_bots.run(user, 'synthetic_steps')
+            self.login()
+            self.wait.until(lambda _: '25.0% saved' in self.text('homeGoals'))
+            self.assertEqual(self.browser.find_element(self.By.CSS_SELECTOR, '#homeTodayList > li').get_attribute('data-group'), 'ok')  # first in the list
+            field = self.browser.find_element(self.By.ID, 'homeAskInput')
+            self.browser.execute_script("""document.getElementById('homeSheetParts').open = true; window.kept = [...document.querySelectorAll('#homeMoney strong, #homeToday li, #homeGoals li')];
+                window.touched = []; ['homeToday', 'homeMoney', 'homeHero', 'homeGoals'].forEach(id => new MutationObserver(() => touched.push(id)).observe(document.querySelector('#' + id + ' [data-block]'), {childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['style', 'aria-valuenow', 'data-key']}));""")
+            field.send_keys('half a question')
+            goal.saved_amount = Decimal('30000.00'); goal.save()
+            self.wait.until(lambda _: '50.0% saved' in self.text('homeGoals'))
+            self.assertEqual(self.browser.execute_script("return [[...new Set(touched)], kept.every(node => node.isConnected), document.getElementById('homeSheetParts').open, document.activeElement.id, document.activeElement.value]"),
+                             [['homeGoals'], True, True, 'homeAskInput', 'half a question'])
+            with patch('alfred_ai.views._home_goals', side_effect=RuntimeError('synthetic')):
+                goal.saved_amount = Decimal('45000.00'); goal.save()
+                self.wait.until(lambda _: 'Goals could not be read just now' in self.text('homeGoals'))
+                self.assertIn('50.0% saved', self.text('homeGoals')); self.assertIn('₹', self.text('homeMoney'))
+            goal.save()
+            self.wait.until(lambda _: '75.0% saved' in self.text('homeGoals') and 'could not be read' not in self.text('homeGoals'))
+            self.browser.find_element(self.By.CSS_SELECTOR, '#homeToday [data-bot-confirm]').click()
+            self.wait.until(lambda _: 'filed under Food' in self.text('taskBotsStatus') and 'Uncategorised spends' not in self.text('homeToday').replace(self.text('taskBotsStatus'), ''))
+            spend.refresh_from_db(); self.assertEqual(spend.category, 'food')
 
     def test_bell_drawer_customise_layout_and_module_breadcrumb_pass_axe(self):
         """ALFRED 2.0 global parts (owner brief 2026-12-17): the bell opens a drawer of what needs the owner and Escape
@@ -9226,28 +9268,36 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.browser.switch_to.active_element.send_keys(Keys.ESCAPE)
         self.wait.until(lambda _: not self.browser.find_element(self.By.ID, 'notifyDrawer').is_displayed())
         self.assertEqual(self.browser.switch_to.active_element.get_attribute('id'), 'notifyBell')
-        # Customise: move Today and coming up, hide Mail, reload, and reset.
+        # Customise: a layout saved for the older cards carries over; move Your money, hide Mail, reload, and reset.
+        self.browser.execute_script("localStorage.setItem('alfred.cc.layout', JSON.stringify({order:['homeGoals','homeFocus','homeNoticed','homeAttention','homeMail','homeLife'],hidden:['homeFocus','homeNoticed','homeAutomations']}))")
+        self.browser.refresh()
+        self.wait.until(lambda _: self.browser.find_elements(self.By.ID, 'homeGreeting'))
+        order = "return [...document.querySelectorAll('.home-blocks > [id]')].filter(e=>!e.hidden).map(e=>e.id).slice(0,3)"
+        self.assertEqual(self.browser.execute_script(order), ['homeGoals', 'homeAssistant', 'homeToday'])
+        self.browser.find_element(self.By.ID, 'homeCustomise').click()
+        self.browser.find_element(self.By.ID, 'homeLayoutReset').click()
+        self.browser.switch_to.active_element.send_keys(Keys.ESCAPE)
         self.browser.find_element(self.By.ID, 'homeCustomise').click()
         self.wait.until(lambda _: self.browser.find_element(self.By.ID, 'homeLayoutDialog').is_displayed())
-        self.browser.find_element(self.By.CSS_SELECTOR, '[aria-label="Move Today and coming up up"]').click()
-        self.assertEqual(self.browser.switch_to.active_element.get_attribute('aria-label'), 'Move Today and coming up up')
+        self.browser.find_element(self.By.CSS_SELECTOR, '[aria-label="Move Your money up"]').click()
+        self.assertEqual(self.browser.switch_to.active_element.get_attribute('aria-label'), 'Move Your money up')
         self.browser.find_element(self.By.ID, 'layout-homeMail').send_keys(Keys.SPACE)
         self.wait.until(lambda _: 'Mail hidden.' in self.browser.find_element(self.By.ID, 'homeLayoutStatus').get_attribute('textContent'))
+        self.browser.execute_script((Path(__file__).resolve().parents[1]/'artifacts/tools/package/axe.min.js').read_text(encoding='utf-8'))
         for theme in ('light', 'dark'):
             self.browser.execute_script('document.documentElement.dataset.theme=arguments[0]', theme)
             axe = self.browser.execute_async_script(
                 "const done=arguments[0];axe.run({include:[['#homeLayoutDialog']]},{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa']}}).then(r=>done(r.violations));")
             self.assertEqual(axe, [], theme)
         self.browser.switch_to.active_element.send_keys(Keys.ESCAPE)
-        order = "return [...document.querySelectorAll('.cc-grid > [id]')].filter(e=>!e.hidden).map(e=>e.id).slice(0,3)"
         self.browser.refresh()
         self.wait.until(lambda _: self.browser.find_elements(self.By.ID, 'homeGreeting'))
-        self.assertEqual(self.browser.execute_script(order), ['homeFocus', 'homeAttention', 'homeReminders'])  # one place up, past What ALFRED noticed
+        self.assertEqual(self.browser.execute_script(order), ['homeToday', 'homeMoney', 'homeAssistant'])  # one place up, past ALFRED
         self.assertFalse(self.browser.find_element(self.By.ID, 'homeMail').is_displayed())
         self.browser.find_element(self.By.ID, 'homeCustomise').click()
         self.browser.find_element(self.By.ID, 'homeLayoutReset').click()
-        self.assertEqual(self.browser.execute_script(order), ['homeFocus', 'homeAttention', 'homeNoticed'])
-        self.assertIsNone(self.browser.execute_script("return localStorage.getItem('alfred.cc.layout')"))
+        self.assertEqual(self.browser.execute_script(order), ['homeToday', 'homeAssistant', 'homeMoney'])
+        self.assertIsNone(self.browser.execute_script("return localStorage.getItem('alfred.home.layout')"))
         # A module page: the breadcrumb names the group and the page.
         self.browser.get(self.live_server_url + '/loans/')
         crumb = self.browser.find_element(self.By.CSS_SELECTOR, 'nav.module-bar')
@@ -9283,7 +9333,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.assertRegex(self.browser.execute_script('return window.__name'), r'^alfred-conversation-\d{4}-\d{2}-\d{2}-\d{4}\.md$')
 
     def test_assist2_home_briefing_lists_todays_items_with_links_after_reminders_and_reads_aloud(self):
-        """ASSIST2-003: the Command Centre shows the first briefing lines with their links and "View full brief"; the Briefing
+        """ASSIST2-003: Home lists what the briefing found once, in For you today, and links the full brief; the Briefing
         page lists every line linked to its page, carries the text read aloud, and passes axe and the contrast audit in
         both themes."""
         from datetime import timedelta
@@ -9297,12 +9347,8 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.login()
         lines = build(self.scenario['user'])
         self.assertTrue(any('Synthetic Briefing Bank' in line['text'] for line in lines))
-        tops = self.browser.execute_script("return arguments[0].map(id=>document.getElementById(id).getBoundingClientRect().top+scrollY)",
-                                           ['homeAttention', 'homeReminders', 'homeBriefing', 'homeAutomations'])
-        self.assertEqual(tops, sorted(tops))
-        shown = self.browser.execute_script("return [...document.querySelectorAll('#homeBriefing .cc-brief a')].map(a=>a.getAttribute('href'))")
-        self.assertEqual(shown, [line['url'] for line in lines[:3]])
-        self.memory_click('#homeBriefing a.cc-cta')
+        self.assertEqual(self.text('homeToday').count('Synthetic Briefing Bank'), 1)
+        self.memory_click('#homeToday a[href="/briefing/"]')
         self.wait.until(lambda _: self.browser.current_url.endswith('/briefing/'))
         shown = self.browser.execute_script("return [...document.querySelectorAll('#homeBriefing li')].map(li=>[li.querySelector('span').textContent.replace(/\\s+/g,' ').trim(), li.querySelector('a').getAttribute('href')])")
         self.assertEqual(shown, [[f"{line['section']}: {line['text']}", line['url']] for line in lines])
@@ -10622,10 +10668,6 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
                 self.browser.execute_script("document.getElementById('homeHero').dataset.time=arguments[0]", part)
                 self.wait.until(lambda _: self.browser.execute_script("return document.getAnimations().filter(a=>a.effect.getTiming().iterations!==Infinity).every(a=>['finished','idle'].includes(a.playState))"))
                 self.assertEqual(self.browser.execute_script(CONTRAST_AUDIT, ['homeHero'])['failures'], [], (theme, part))
-        # Cards pack upwards: under each card, the next one in its column starts a normal gap away.
-        gaps = self.browser.execute_script("const c=[...document.querySelectorAll('.cc-grid > *')].filter(e=>e.offsetHeight).map(e=>e.getBoundingClientRect());"
-            "return c.flatMap(a=>{const below=c.filter(b=>b.top>=a.bottom-1&&b.left<a.right&&b.right>a.left).map(b=>b.top-a.bottom);return below.length?[Math.min(...below)]:[]})")
-        self.assertTrue(gaps); self.assertGreaterEqual(min(gaps), 12)
         self.browser.get(self.live_server_url+'/briefing/')
         self.wait.until(lambda _: self.browser.find_elements(self.By.ID, 'homeDigest'))
         news.assert_not_called()  # nothing is read until the section is opened

@@ -102,19 +102,7 @@ html[data-theme="dark"] .form-control, html[data-theme="dark"] .form-select { ba
 .shell-palette-hint { padding: .45rem 1rem; border-top: 1px solid var(--alfred-stroke); color: var(--alfred-muted); font-size: .75rem; }
 @media (prefers-reduced-motion: reduce) { .alfred-main { scroll-behavior: auto; } }
 
-/* Home as a card grid in the UI2-003 reading order: what needs you and the money summary side by side, then what is
-   coming up, goals and reminders, then the briefing and ALFRED's checks. One column below 1200 px. */
-.home-grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 1rem; align-items: start; margin-bottom: 1rem; }
-.home-grid > * { grid-column: span 12; margin: 0 !important; min-width: 0; }
-@media (min-width: 1200px) {
-    .home-grid > #homeAttention { grid-column: span 7; }
-    .home-grid > .home-glance { grid-column: span 5; }
-    .home-grid > .home-glance .four-up { grid-template-columns: 1fr 1fr; }
-    .home-grid > #homeComingUp, .home-grid > #homeGoals, .home-grid > #homeReminders { grid-column: span 4; }
-    .home-grid > #homeBriefing, .home-grid > #homeDigest, .home-grid > #taskBots, .home-grid > .home-setup { grid-column: span 6; }
-}
 .home-glance .page-section-title { margin-top: 0; }
-.home-glance-tile .metric-value { font-size: 1.15rem; }
 .surface-card-accent::before { display: none; }
 main:has(.page-tabs) nav.page-index { display: none; }
 .btn-primary { --bs-btn-bg: #2557d6; --bs-btn-border-color: #2557d6; --bs-btn-hover-bg: #1d47b3; --bs-btn-hover-border-color: #1d47b3;

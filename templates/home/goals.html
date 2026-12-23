@@ -1,0 +1,14 @@
+{% if goals %}
+<ul class="cc-goals">
+    {% for goal in goals %}
+    <li data-key="goal:{{ goal.id }}">
+        <div class="cc-goal-line"><strong>{{ goal.name }}</strong><span>{{ goal.saved }} of {{ goal.target }}</span></div>
+        <div class="progress cc-progress" role="progressbar" aria-label="{{ goal.name }} saved" aria-valuenow="{{ goal.percent }}" aria-valuemin="0" aria-valuemax="100"><div class="progress-bar" style="width: {{ goal.percent }}%"></div></div>
+        <small>{{ goal.percent }}% saved{% if goal.status == "reached" %}: reached{% elif goal.status == "overdue" %}: the target date {{ goal.target_date|date:"j M Y" }} has passed{% elif goal.monthly %}: {{ goal.monthly }} a month reaches it by {{ goal.target_date|date:"j M Y" }}{% endif %}</small>
+    </li>
+    {% endfor %}
+</ul>
+{% else %}
+<p class="cc-empty"><i class="fa-solid fa-flag" aria-hidden="true"></i>No savings goals yet.</p>
+<a class="cc-cta" href="/budgets/">Add a goal<i class="fa-solid fa-chevron-right" aria-hidden="true"></i></a>
+{% endif %}

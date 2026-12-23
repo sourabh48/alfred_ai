@@ -25,224 +25,66 @@
                 <button type="button" class="btn btn-outline-secondary" id="homeCustomise" aria-haspopup="dialog" aria-controls="homeLayoutDialog"><i class="fa-solid fa-sliders" aria-hidden="true"></i> Customise</button>
             </div>
             <p class="small mt-2 mb-0" id="homeBriefingStatus" role="status" aria-live="polite"></p>
-            {{ briefing|json_script:"homeBriefingText" }}
         </div>
         <div class="cc-weather" id="homeWeather" hidden></div>
     </div>
     <h2 class="visually-hidden" id="homeGlanceTitle">At a glance</h2>
-    <div class="cc-stats home-glance">
-        <a class="cc-stat" href="/dashboard/">
-            <span class="cc-stat-label">Net worth</span>
-            {% if net_worth is not None %}
-            <span class="cc-stat-value" data-inr="{{ net_worth }}">₹{{ net_worth }}</span>
-            <span class="cc-stat-note">What you own minus what you owe{% if money.uncounted %}, without {{ money.uncounted }} loan{{ money.uncounted|pluralize }} not counted yet{% endif %}</span>
-            {% else %}
-            <span class="cc-stat-value cc-stat-missing">Not known yet</span>
-            <span class="cc-stat-note">Add your accounts, loans and investments to see it</span>
-            {% endif %}
-        </a>
-        {% for tile in glance %}{% if forloop.counter != 3 %}
-        <a class="cc-stat" href="{{ tile.url }}">
-            <span class="cc-stat-label">{{ tile.label }}</span>
-            {% if tile.amount is not None %}
-            <span class="cc-stat-value" data-inr="{{ tile.amount }}">₹{{ tile.amount }}</span>
-            <span class="cc-stat-note">{{ tile.note }}</span>
-            {% else %}
-            <span class="cc-stat-value cc-stat-missing">Not added yet</span>
-            <span class="cc-stat-note">{{ tile.missing }}</span>
-            {% endif %}
-        </a>
-        {% endif %}{% endfor %}
-    </div>
+    {% include "home/body.html" with name="glance" block=blocks.glance css="cc-stats home-glance" %}
 </section>
 
-<section class="hud cc-enter" id="homeHud" aria-label="ALFRED, this PC and today">
-    <div class="hud-grid">
-        <section class="hud-panel hud-centre" id="homeAssistant" aria-labelledby="homeAssistantTitle">
-            <h2 class="hud-title" id="homeAssistantTitle"><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i>ALFRED</h2>
-            <div class="hud-hello">
-                <div class="alfred-core alfred-core-lg" id="homeCore" data-alfred-core data-status-id="homeCoreState" data-state="idle"></div>
-                <div>
-                    <p class="core-status" id="homeCoreState" role="status" aria-live="polite">ALFRED is ready</p>
-                    <p class="hud-note mt-0" id="homeEngine">Checking the local AI engine…</p>
-                </div>
-            </div>
-            <form class="hud-command" id="homeAsk" action="/ai/insights/" method="get">
-                <label class="visually-hidden" for="homeAskInput">Ask ALFRED</label>
-                <input class="form-control" id="homeAskInput" type="text" maxlength="1024" autocomplete="off" placeholder="Ask anything…">
-                <button type="button" class="btn btn-outline-primary" id="hudSpeak" aria-pressed="false" hidden><i class="fa-solid fa-microphone" aria-hidden="true"></i> <span>Speak</span></button>
-                <button type="button" class="btn btn-outline-secondary" id="hudWake" aria-pressed="false" hidden><i class="fa-solid fa-ear-listen" aria-hidden="true"></i> Hey ALFRED</button>
-                <button class="btn btn-primary" type="submit" aria-label="Open in Ask ALFRED"><i class="fa-solid fa-arrow-up" aria-hidden="true"></i></button>
-            </form>
-            <p class="hud-note" id="hudCommandNote" role="status" aria-live="polite">Your question opens in Ask ALFRED, filled in; nothing is sent until you press Send there.</p>
-            <div class="home-questions" id="homeQuestions" role="group" aria-label="Questions you could ask">
-                {% for question in questions %}<button type="button" class="cc-chip" data-home-question data-no-icon>{{ question }}</button>{% endfor %}
-            </div>
-            <section class="home-chats" aria-labelledby="homeChatsTitle">
-                <h2 class="home-sub" id="homeChatsTitle">Recent conversations</h2>
-                <ul id="homeChats" aria-busy="true"><li class="hud-empty">Reading saved conversations…</li></ul>
-            </section>
-        </section>
-        <div class="hud-col hud-left">
-            <section class="hud-panel" id="hudMeters" aria-labelledby="hudMetersTitle">
-                <h2 class="hud-title" id="hudMetersTitle"><i class="fa-solid fa-microchip" aria-hidden="true"></i>This PC and local AI</h2>
-                <ul class="hud-meters">
-                    <li data-meter="cpu"><span class="hud-meter-label">Processor</span><span class="hud-meter-value">—</span><span class="hud-bar" aria-hidden="true"><i></i></span></li>
-                    <li data-meter="memory"><span class="hud-meter-label">Memory</span><span class="hud-meter-value">—</span><span class="hud-bar" aria-hidden="true"><i></i></span></li>
-                    <li data-meter="gpu"><span class="hud-meter-label">Graphics card</span><span class="hud-meter-value">—</span><span class="hud-bar" aria-hidden="true"><i></i></span></li>
-                    <li data-meter="vram"><span class="hud-meter-label">Graphics memory</span><span class="hud-meter-value">—</span><span class="hud-bar" aria-hidden="true"><i></i></span></li>
-                    <li data-meter="disk"><span class="hud-meter-label">Disk with your data</span><span class="hud-meter-value">—</span><span class="hud-bar" aria-hidden="true"><i></i></span></li>
-                    <li data-meter="engine"><span class="hud-meter-label">Local AI engine</span><span class="hud-meter-value">—</span></li>
-                    <li data-meter="model"><span class="hud-meter-label">Models in memory</span><span class="hud-meter-value">—</span></li>
-                    <li data-meter="first"><span class="hud-meter-label">Usual wait for an answer to start</span><span class="hud-meter-value">—</span></li>
-                    <li data-meter="speed"><span class="hud-meter-label">Usual answer speed</span><span class="hud-meter-value">—</span></li>
-                    <li data-meter="jobs"><span class="hud-meter-label">Background jobs on time</span><span class="hud-meter-value">—</span></li>
-                </ul>
-                <p class="hud-note" id="hudMetersNote">Read from this PC every few seconds while Home is open.</p>
-                <p class="hud-note" id="hudDiagnose" hidden>Answers that need the AI model are unavailable. Your records and pages still work. <a href="/settings/diagnostics/">Check it in App health</a></p>
-            </section>
-        </div>
-        <div class="hud-col hud-right">
-            <section class="hud-panel" id="hudToday" aria-labelledby="hudTodayTitle">
-                <h2 class="hud-title" id="hudTodayTitle"><i class="fa-regular fa-clock" aria-hidden="true"></i>Today</h2>
-                <p class="hud-clock" id="hudClock">{% now "H:i" %}</p>
-                <ul class="hud-plan">
-                    {% for item in reminders %}{% if item.day == today %}<li><a href="{{ item.url }}"><i class="fa-solid fa-{{ item.icon|default:'bell' }}" aria-hidden="true"></i>{{ item.title }}</a></li>{% endif %}{% endfor %}
-                    {% for item in coming_up %}{% if item.day == today %}<li><a href="{{ item.url }}"><i class="fa-solid fa-indian-rupee-sign" aria-hidden="true"></i>{{ item.title }}</a></li>{% endif %}{% endfor %}
-                    <li class="hud-empty">{% if focus %}{{ focus|length }} review{{ focus|length|pluralize }} in Today's focus below.{% else %}No reviews are due today.{% endif %}</li>
-                </ul>
-            </section>
-            <section class="hud-panel" id="hudApprovals" aria-labelledby="hudApprovalsTitle">
-                <h2 class="hud-title" id="hudApprovalsTitle"><i class="fa-solid fa-user-check" aria-hidden="true"></i>Waiting for your OK</h2>
-                <div id="taskBots" data-recovery="false">
-                    <div id="taskBotsRun" hidden></div>
-                    <div id="taskBotsList" class="hud-approvals"><p class="hud-empty">Reading reviews…</p></div>
-                    <p class="hud-note mb-0" id="taskBotsStatus" role="status" aria-live="polite">Confirm does only the ticked steps. Voice never confirms.</p>
-                </div>
-            </section>
-            <section class="hud-panel" id="hudActivity" aria-labelledby="hudActivityTitle">
-                <h2 class="hud-title" id="hudActivityTitle"><i class="fa-solid fa-wave-square" aria-hidden="true"></i>Activity</h2>
-                <ol class="hud-log" id="hudActivityList" aria-busy="true"><li class="hud-empty">Reading activity…</li></ol>
-            </section>
-        </div>
-    </div>
-    {% include "partials/home_money.html" %}
-</section>
-
-<div class="cc-grid">
-<section class="cc-card cc-enter" style="--i:1" id="homeFocus" aria-labelledby="homeFocusTitle">
+{# Five blocks, each item shown once (owner 2026-12-23). A block's body comes from templates/home/ and updates by itself. #}
+<div class="home-blocks" id="homeBlocks">
+<section class="cc-card cc-enter" style="--i:1" id="homeToday" aria-labelledby="homeTodayTitle">
     <header class="cc-card-head">
-        <h2 class="cc-card-title" id="homeFocusTitle"><i class="fa-solid fa-bullseye" aria-hidden="true"></i>Today's focus</h2>
-        <a class="cc-more" href="/automations/#taskBots">All reviews</a>
+        <h2 class="cc-card-title" id="homeTodayTitle"><i class="fa-solid fa-bullseye" aria-hidden="true"></i>For you today</h2>
+        <a class="cc-more" href="/briefing/">Full brief</a>
     </header>
-    {% if focus is None %}
-    <p class="cc-empty">Today's reviews could not be read just now. <a href="/settings/diagnostics/">Open app health</a></p>
-    {% elif focus %}
-    <ul class="cc-checklist">
-        {% for item in focus %}
-        <li><span class="cc-check" aria-hidden="true"></span><span><a href="{{ item.url }}">{{ item.title }}</a><small>{{ item.detail }}</small></span></li>
-        {% endfor %}
-    </ul>
-    {% else %}
-    <p class="cc-empty"><i class="fa-regular fa-circle-check" aria-hidden="true"></i>Nothing to review. ALFRED's checks found nothing that needs you.</p>
-    {% endif %}
-    <div class="cc-score">
+    <div id="taskBots" data-inline="true">
+        {% include "home/body.html" with name="today" block=blocks.today %}
+        <p class="hud-note" id="taskBotsStatus" role="status" aria-live="polite"></p>
+    </div>
+    {% for box in mail %}{% if box.provider == "microsoft" %}
+    <section class="home-calendar" aria-labelledby="homeCalendarTitle"><h3 class="home-sub" id="homeCalendarTitle">Outlook calendar today</h3>
+        <ul id="homeCalendarEvents"></ul><p class="hud-note" id="homeCalendarStatus" data-outlook role="status">Reading today's Outlook calendar…</p></section>
+    {% endif %}{% endfor %}
+</section>
+
+<section class="hud hud-panel hud-centre cc-enter" style="--i:2" id="homeAssistant" aria-labelledby="homeAssistantTitle">
+    <h2 class="hud-title" id="homeAssistantTitle"><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i>ALFRED</h2>
+    <div class="hud-hello">
+        <div class="alfred-core alfred-core-lg" id="homeCore" data-alfred-core data-status-id="homeCoreState" data-state="idle"></div>
         <div>
-            <p class="cc-score-title">Reviews handled today</p>
-            <p class="cc-score-note">{% if focus_total %}{{ focus_handled }} of {{ focus_total }} prepared today{% else %}None prepared today yet{% endif %}</p>
-        </div>
-        <div class="cc-ring{% if not focus_total %} cc-ring-empty{% endif %}" role="img" aria-label="{% if focus_total %}{{ focus_percent }}% of today's reviews handled{% else %}No reviews prepared today{% endif %}" style="--p: {{ focus_percent|default:0 }}">
-            <svg viewBox="0 0 44 44" aria-hidden="true" focusable="false"><circle class="cc-ring-track" cx="22" cy="22" r="18"/><circle class="cc-ring-bar" cx="22" cy="22" r="18" pathLength="100"/></svg>
-            <span aria-hidden="true">{% if focus_total %}<span data-count="{{ focus_percent }}">{{ focus_percent }}</span>%{% else %}—{% endif %}</span>
+            <p class="core-status" id="homeCoreState" role="status" aria-live="polite">ALFRED is ready</p>
+            <p class="hud-note mt-0" id="homeEngine">Checking the local AI engine…</p>
         </div>
     </div>
+    <form class="hud-command" id="homeAsk" action="/ai/insights/" method="get">
+        <label class="visually-hidden" for="homeAskInput">Ask ALFRED</label>
+        <input class="form-control" id="homeAskInput" type="text" maxlength="1024" autocomplete="off" placeholder="Ask anything…">
+        <button type="button" class="btn btn-outline-primary" id="hudSpeak" aria-pressed="false" hidden><i class="fa-solid fa-microphone" aria-hidden="true"></i> <span>Speak</span></button>
+        <button type="button" class="btn btn-outline-secondary" id="hudWake" aria-pressed="false" hidden><i class="fa-solid fa-ear-listen" aria-hidden="true"></i> Hey ALFRED</button>
+        <button class="btn btn-primary" type="submit" aria-label="Open in Ask ALFRED"><i class="fa-solid fa-arrow-up" aria-hidden="true"></i></button>
+    </form>
+    <p class="hud-note" id="hudCommandNote" role="status" aria-live="polite">Your question opens in Ask ALFRED, filled in; nothing is sent until you press Send there.</p>
+    <div class="home-questions" id="homeQuestions" role="group" aria-label="Questions you could ask">
+        {% for question in questions %}<button type="button" class="cc-chip" data-home-question data-no-icon>{{ question }}</button>{% endfor %}
+    </div>
+    <section class="home-chats" aria-labelledby="homeChatsTitle">
+        <h2 class="home-sub" id="homeChatsTitle">Recent conversations</h2>
+        <ul id="homeChats" aria-busy="true"><li class="hud-empty">Reading saved conversations…</li></ul>
+    </section>
+    <p class="hud-note" id="hudDiagnose" hidden>Answers that need the AI model are unavailable. Your records and pages still work. <a href="/settings/diagnostics/">Check it in App health</a></p>
 </section>
 
-<section class="cc-card cc-enter" style="--i:2" id="homeAttention" aria-labelledby="homeAttentionTitle">
+<section class="cc-card cc-enter" style="--i:3" id="homeMoney" aria-labelledby="homeMoneyTitle">
     <header class="cc-card-head">
-        <h2 class="cc-card-title" id="homeAttentionTitle"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i>Needs your attention</h2>
-        {% if attention %}<span class="cc-badge" data-count="{{ attention|length }}">{{ attention|length }}</span>{% endif %}
+        <h2 class="cc-card-title" id="homeMoneyTitle"><i class="fa-solid fa-indian-rupee-sign" aria-hidden="true"></i>Your money</h2>
+        <a class="cc-more" href="/dashboard/">Money overview</a>
     </header>
-    {% if attention %}
-    <ul class="cc-alerts home-attention-list">
-        {% include "partials/attention_items.html" %}
-    </ul>
-    {% else %}
-    <p class="cc-empty" id="homeAttentionClear"><i class="fa-regular fa-circle-check" aria-hidden="true"></i>Nothing needs you right now.</p>
-    {% endif %}
-</section>
-<section class="cc-card cc-enter" style="--i:3" id="homeNoticed" aria-labelledby="homeNoticedTitle">
-    <header class="cc-card-head">
-        <h2 class="cc-card-title" id="homeNoticedTitle"><i class="fa-solid fa-lightbulb" aria-hidden="true"></i>What ALFRED noticed</h2>
-        {% if money.noticed|length > 1 %}<span class="cc-badge" id="homeNoticedCount">1 of {{ money.noticed|length }}</span>{% endif %}
-    </header>
-    {% if money.error %}
-    <p class="cc-empty">Your figures could not be read just now.</p>
-    {% elif money.noticed %}
-    <ul class="home-noticed" id="homeNoticedList">
-        {% for item in money.noticed %}
-        <li><strong>{{ item.text }}</strong><p><span>Why:</span> {{ item.why }}</p><a href="{{ item.url }}">{{ item.link }}</a></li>
-        {% endfor %}
-    </ul>
-    {% if money.noticed|length > 1 %}<div class="home-pager" id="homeNoticedPager" role="group" aria-label="Choose a note" hidden></div>{% endif %}
-    <p class="cc-card-note mb-0 mt-auto">Worked out by fixed rules from your own records. Not financial advice; nothing is changed.</p>
-    {% else %}
-    <p class="cc-empty"><i class="fa-regular fa-circle-check" aria-hidden="true"></i>Nothing stands out in your records.</p>
-    {% endif %}
-</section>
-<section class="cc-card cc-enter" style="--i:4" id="homeReminders" aria-labelledby="homeRemindersTitle">
-    <header class="cc-card-head">
-        <h2 class="cc-card-title" id="homeRemindersTitle"><i class="fa-regular fa-calendar" aria-hidden="true"></i>Today and coming up</h2>
-    </header>
-    <ol class="cc-timeline" id="homeTimeline">
-        {% for item in reminders %}
-        <li class="cc-slot">
-            <span class="cc-slot-when">{% if item.day == today %}Today{% elif item.day == tomorrow %}Tomorrow{% elif item.day %}{{ item.day|date:"j M" }}{% else %}Soon{% endif %}</span>
-            <a class="cc-slot-body" href="{{ item.url }}"><span class="cc-slot-kind"><i class="fa-solid fa-{{ item.icon }}" aria-hidden="true"></i>{{ item.kind }}</span><strong>{{ item.title }}</strong><small>{{ item.detail }}</small></a>
-        </li>
-        {% endfor %}
-    </ol>
-    {% if not reminders %}
-    <p class="cc-empty" id="homeTimelineEmpty"><i class="fa-regular fa-calendar-check" aria-hidden="true"></i>No vehicle papers, trip steps or job follow-ups due soon.</p>
-    {% endif %}
-    {% for box in mail %}{% if box.provider == "microsoft" %}<p class="cc-card-note mb-0" id="homeCalendarStatus" data-outlook role="status">Reading today's Outlook calendar…</p>{% endif %}{% endfor %}
+    {% include "home/body.html" with name="money" block=blocks.money %}
 </section>
 
-<section class="cc-card cc-enter" style="--i:5" id="homeComingUp" aria-labelledby="homeComingUpTitle">
-    <header class="cc-card-head">
-        <h2 class="cc-card-title" id="homeComingUpTitle"><i class="fa-solid fa-indian-rupee-sign" aria-hidden="true"></i>EMIs and bills</h2>
-        <a class="cc-more" href="/loans/">Open loans</a>
-    </header>
-    <p class="cc-card-note">Loan instalments due in the next 30 days. ALFRED never pays for you.</p>
-    {% if coming_up %}
-    <ul class="cc-rows">
-        {% for item in coming_up %}
-        <li><span class="cc-date-chip">{% if item.day %}<strong>{{ item.day|date:"j" }}</strong>{{ item.day|date:"M" }}{% else %}Soon{% endif %}</span><span><a href="{{ item.url }}">{{ item.title }}</a><small>{{ item.detail }}</small></span></li>
-        {% endfor %}
-    </ul>
-    {% else %}
-    <p class="cc-empty"><i class="fa-regular fa-circle-check" aria-hidden="true"></i>No loan instalments due in the next 30 days.</p>
-    {% endif %}
-</section>
-
-<section class="cc-card cc-enter" style="--i:6" id="homeBriefing" aria-labelledby="homeBriefingTitle">
-    <header class="cc-card-head">
-        <h2 class="cc-card-title" id="homeBriefingTitle"><i class="fa-regular fa-file-lines" aria-hidden="true"></i>Today's briefing</h2>
-        {% if briefing_lines %}<span class="cc-badge">{{ briefing_lines|length }}</span>{% endif %}
-    </header>
-    {% if briefing_lines %}
-    <ul class="cc-brief">
-        {% for line in briefing_lines|slice:":3" %}
-        <li><span class="cc-brief-tag">{{ line.section }}</span><a href="{{ line.url }}">{{ line.text|truncatechars:110 }}</a></li>
-        {% endfor %}
-    </ul>
-    {% else %}
-    <p class="cc-empty"><i class="fa-regular fa-sun" aria-hidden="true"></i>No reviews, bills, value alerts, follow-ups or trip steps today.</p>
-    {% endif %}
-    <a class="cc-cta" href="/briefing/">View full brief<i class="fa-solid fa-chevron-right" aria-hidden="true"></i></a>
-</section>
-
-<section class="cc-card cc-enter" style="--i:7" id="homeMail" aria-labelledby="homeMailTitle">
+<section class="cc-card cc-enter" style="--i:4" id="homeMail" aria-labelledby="homeMailTitle">
     <header class="cc-card-head">
         <h2 class="cc-card-title" id="homeMailTitle"><i class="fa-regular fa-envelope" aria-hidden="true"></i>Mail</h2>
         <span class="cc-badge" id="homeMailUnread" hidden></span>
@@ -262,73 +104,27 @@
     {% endif %}
 </section>
 
-<section class="cc-card cc-enter" style="--i:8" id="homeGoals" aria-labelledby="homeGoalsTitle">
+<section class="cc-card cc-enter" style="--i:5" id="homeGoals" aria-labelledby="homeGoalsTitle">
     <header class="cc-card-head">
         <h2 class="cc-card-title" id="homeGoalsTitle"><i class="fa-solid fa-flag-checkered" aria-hidden="true"></i>Goals</h2>
         <a class="cc-more" href="/budgets/">Open goals</a>
     </header>
-    {% if goals %}
-    <ul class="cc-goals">
-        {% for goal in goals %}
-        <li>
-            <div class="cc-goal-line"><strong>{{ goal.name }}</strong><span>{{ goal.saved }} of {{ goal.target }}</span></div>
-            <div class="progress cc-progress" role="progressbar" aria-label="{{ goal.name }} saved" aria-valuenow="{{ goal.percent }}" aria-valuemin="0" aria-valuemax="100"><div class="progress-bar" style="width: {{ goal.percent }}%"></div></div>
-            <small>{{ goal.percent }}% saved{% if goal.status == "reached" %}: reached{% elif goal.status == "overdue" %}: the target date {{ goal.target_date|date:"j M Y" }} has passed{% elif goal.monthly %}: {{ goal.monthly }} a month reaches it by {{ goal.target_date|date:"j M Y" }}{% endif %}</small>
-        </li>
-        {% endfor %}
-    </ul>
-    {% else %}
-    <p class="cc-empty"><i class="fa-solid fa-flag" aria-hidden="true"></i>No savings goals yet.</p>
-    <a class="cc-cta" href="/budgets/">Add a goal<i class="fa-solid fa-chevron-right" aria-hidden="true"></i></a>
-    {% endif %}
+    {% include "home/body.html" with name="goals" block=blocks.goals %}
 </section>
 
-<section class="cc-card cc-enter" style="--i:9" id="homeAutomations" aria-labelledby="homeAutomationsTitle">
+<section class="cc-card cc-enter home-setup" style="--i:6" id="homeSetup" aria-labelledby="homeSetupTitle"{% if not blocks.setup.html and not blocks.setup.error %} data-empty hidden{% endif %}>
     <header class="cc-card-head">
-        <h2 class="cc-card-title" id="homeAutomationsTitle"><i class="fa-solid fa-bolt" aria-hidden="true"></i>Automations</h2>
-        <a class="cc-more" href="/automations/">Open</a>
+        <h2 class="cc-card-title" id="homeSetupTitle"><i class="fa-solid fa-list-check" aria-hidden="true"></i>Get started</h2>
     </header>
-    {% include "partials/automation_rows.html" with rows=automations.rows %}
-    {% if automations.pending %}<a class="cc-cta" href="/automations/#taskBots">{{ automations.pending }} review{{ automations.pending|pluralize }} waiting<i class="fa-solid fa-chevron-right" aria-hidden="true"></i></a>{% endif %}
+    {% include "home/body.html" with name="setup" block=blocks.setup %}
 </section>
-
-<section class="cc-card cc-enter" style="--i:10" id="homeLife" aria-labelledby="homeLifeTitle">
-    <header class="cc-card-head">
-        <h2 class="cc-card-title" id="homeLifeTitle"><i class="fa-solid fa-layer-group" aria-hidden="true"></i>Across your life</h2>
-    </header>
-    <ul class="cc-life">
-        {% for row in life %}
-        <li><a href="{{ row.url }}" data-life="{{ row.key }}"><span class="cc-life-icon" aria-hidden="true"><i class="fa-solid fa-{{ row.icon }}"></i></span>
-            <span class="cc-life-text"><small>{{ row.label }}</small><strong>{{ row.value }}</strong><small>{{ row.note }}</small></span>
-            <i class="fa-solid fa-chevron-right cc-life-go" aria-hidden="true"></i></a></li>
-        {% endfor %}
-    </ul>
-</section>
-
-{% if setup_done < setup_steps|length %}
-<section class="cc-card cc-enter home-setup" style="--i:10" id="homeSetup" aria-labelledby="homeSetupTitle">
-    <header class="cc-card-head">
-        <h2 class="cc-card-title" id="homeSetupTitle"><i class="fa-solid fa-list-check" aria-hidden="true"></i>Get started: {{ setup_done }} of {{ setup_steps|length }} done</h2>
-    </header>
-    <p class="cc-card-note">Add what applies to you. Skip anything you don't use.</p>
-    <ol class="home-setup-list">
-        {% for step in setup_steps %}
-        <li class="{% if step.done %}is-done{% endif %}">
-            <span class="home-setup-mark" aria-hidden="true">{% if step.done %}✓{% else %}{{ forloop.counter }}{% endif %}</span>
-            <span class="home-setup-label">{{ step.label }}{% if step.done %}<span class="visually-hidden"> (done)</span>{% endif %}</span>
-            {% if step.action %}<a class="btn btn-sm btn-outline-primary ms-auto" href="{{ step.action.url }}">{{ step.action.label }}</a>{% endif %}
-        </li>
-        {% endfor %}
-    </ol>
-</section>
-{% endif %}
-
-<a class="cc-card cc-link-card cc-enter" style="--i:11" id="homeMoneyLink" data-layout-label="Money overview link" href="/dashboard/">
-    <span class="cc-link-icon" aria-hidden="true"><i class="fa-solid fa-chart-pie"></i></span>
-    <span><strong>Money overview</strong><small>Financial health, money in and out, where it goes and recent transactions</small></span>
-    <i class="fa-solid fa-chevron-right ms-auto" aria-hidden="true"></i>
-</a>
 </div>
+
+<section class="home-status" id="homeStatus" aria-label="This PC and background jobs">
+    <span id="homeEngineLine">Local AI: checking…</span>
+    {% include "home/body.html" with name="status" block=blocks.status %}
+    <a class="cc-more" href="/automations/">Status, activity and automations</a>
+</section>
 
 <dialog class="cc-layout" id="homeLayoutDialog" aria-labelledby="homeLayoutTitle">
     <form method="dialog">
@@ -336,7 +132,7 @@
             <h2 id="homeLayoutTitle">Customise your Command Centre</h2>
             <button class="notify-close" value="close" aria-label="Close" data-no-icon><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
         </header>
-        <p class="cc-card-note">Choose which cards show and in what order. Saved on this PC; nothing else changes.</p>
+        <p class="cc-card-note">Choose which blocks show and in what order. Saved on this PC; nothing else changes.</p>
         <ol class="cc-layout-list" id="homeLayoutList"></ol>
         <p class="visually-hidden" id="homeLayoutStatus" role="status" aria-live="polite"></p>
         <footer class="cc-layout-foot">
@@ -348,6 +144,6 @@
 {% endblock %}
 
 {% block extra_js %}
-<script src="/static/js/task_bots.js?v=7"></script>
-<script src="/static/js/command_centre.js?v=6"></script>
+<script src="/static/js/task_bots.js?v=8"></script>
+<script src="/static/js/command_centre.js?v=7"></script>
 {% endblock %}
