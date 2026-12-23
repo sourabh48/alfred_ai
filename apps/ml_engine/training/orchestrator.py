@@ -382,6 +382,8 @@ def _run_training_spec(spec: TrainingSpec, *, trigger: str, force: bool, now) ->
     state.last_started_at = now
     state.save(update_fields=["status", "last_trigger", "sample_count", "last_started_at", "updated_at"])
 
+    AdaptiveTrainingRun.objects.filter(model_key=spec.key, status="training").update(
+        status="failed", finished_at=now, notes="Stopped before it finished; ALFRED or the PC closed.")
     run = AdaptiveTrainingRun.objects.create(
         model_key=spec.key,
         display_name=spec.label,

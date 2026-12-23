@@ -233,6 +233,8 @@ class MLTrainingOrchestratorTests(TestCase):
             )
 
     def test_training_cycle_records_ready_states_for_supported_models(self):
+        # Audit 2026-12-22: a run cut off by a crash stayed "training" for good.
+        cut_off = AdaptiveTrainingRun.objects.create(model_key="burnout_rf", display_name="Synthetic", status="training")
         result = run_training_cycle(
             trigger="manual",
             force=True,
@@ -240,6 +242,9 @@ class MLTrainingOrchestratorTests(TestCase):
         )
 
         self.assertEqual(result["status"], "completed")
+        if training_runtime_status()[0]:
+            cut_off.refresh_from_db()
+            self.assertEqual((cut_off.status, cut_off.finished_at is None), ("failed", False))
         states = {item.model_key: item for item in AdaptiveModelState.objects.all()}
         results = {item["model_key"]: item for item in result["results"]}
         # The fixture's primary profile is an outlier: the salary fit (about 30% holdout error) is worse than
