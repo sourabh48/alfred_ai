@@ -65,6 +65,29 @@ conversions work too: "18% of 2,450", "5 miles to km".
 Say "remind me to pay rent every month on the 5th" or "tell me if Nifty falls below 22000". They are listed beside
 the chat, where you can remove them.
 
+### Questions on a schedule and news topics
+
+Say "every Monday at 8 am, summarise my spending" or "tell me when there is news about electric scooters". The answer shows on **Home** when
+it is ready. Pause or remove it beside the chat.
+
+### Routines
+
+Say "when I say good night, turn off the hall light and set an alarm for 6:30 am". Confirm the steps once; then "good night" does them all.
+A routine can hold alarms, timers, reminders, list items and home switches, never money or messages.
+
+### Your screen, files and notes
+
+- Press **My screen** or ask "what is on my screen?" and pick what to share. ALFRED takes one picture, stops sharing and does not keep it.
+- Ask about a file you stored, such as "how far is towing covered?". The answer names the file.
+- Choose a notes folder in **Settings**, **Mail and assistant**. ALFRED only reads it.
+
+These stay with the AI on this PC.
+
+### What ALFRED remembers and may do
+
+ALFRED may ask "Should I remember this?" about a lasting fact in a saved chat. Nothing is kept until you press **Remember**. On a reminder
+or home-device card you can tick **Don't ask again**. **Settings**, **Mail and assistant** lists what you allowed and what ALFRED did.
+
 ## Bring in your data
 
 Open **Add your data** to see what is missing, or upload a file on the page it belongs to. ALFRED reads bank, card,

@@ -42,6 +42,8 @@ RESULT_LIMIT_ALL = max(RESULT_LIMIT, settings.ALFRED_DOCUMENT_KNOWLEDGE_RESULT_L
 MAX_LINKED_RECORDS = 256
 MEANING_FLOOR = 0.25  # measured 2026-12-23 on made-up files: unrelated questions reached 0.23, related ones started at 0.36
 CHAT_FLOOR = 0.35  # a chat question reads a stored file only when a passage is plainly about it
+OWN_FLOOR = 0.27  # "my" or "I" makes it personal: such questions came to 0.28-0.60 of the right file (measured 2026-12-23)
+OWN = re.compile(r'\b(?:my|mine|i|me|we|our)\b', re.I)
 MEANING_SECONDS = 10  # a busy local model must not hold up a search: whole words answer instead
 EMBED_BATCH = 16
 FUSION = 60  # reciprocal rank fusion's usual constant: a passage high in both lists comes first
@@ -468,7 +470,7 @@ class DocumentCorpus:
 
     def for_chat(self, user, query, *, limit=3):
         """The few passages of this person's stored files that are clearly about a chat question; usually none."""
-        owner = _owner(user); asked = self._question_vector(user, query)
+        owner = _owner(user); asked = self._question_vector(user, query); floor = OWN_FLOOR if OWN.search(query) else CHAT_FLOOR
         if asked is None:
             return []
         found = []
@@ -478,12 +480,12 @@ class DocumentCorpus:
                 # Vectors first: a copy that is not about the question is never decrypted and checked in full.
                 saved = db.execute('SELECT 1 FROM document_vectors WHERE id=? AND owner=?', (row[0], owner)).fetchone() and self._vectors(
                     db, owner, row[0], row[1], None)
-                if not saved or saved[0] != asked[0] or saved[1].shape[1] != len(asked[1]) or (saved[1] @ asked[1]).max() < CHAT_FLOOR:
+                if not saved or saved[0] != asked[0] or saved[1].shape[1] != len(asked[1]) or (saved[1] @ asked[1]).max() < floor:
                     continue
                 found.append(row)
             records = self._live(db, user, [self._decode(db, owner, *row) for row in found])
             hits, _ = self._ranked(db, owner, {row[0]: row for row in found}, records, set(), asked)
-        return [hit for hit in hits if hit['closeness'] >= CHAT_FLOOR][:limit]
+        return [hit for hit in hits if hit['closeness'] >= floor][:limit]
 
     def still_current(self, user, hits):
         """Whether every passage shown is still in a live copy, word for word."""

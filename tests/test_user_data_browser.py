@@ -11097,6 +11097,75 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.wait.until(lambda _: 'None yet.' in self.text('chatRemindersStatus'))
         local.reason.assert_not_called()
 
+    def test_assist2_screen_routine_remembered_yes_and_noticed_fact(self):
+        """ASSIST2-028 to 033: a noticed fact is kept on a yes, a routine runs, a reminder stops asking, the screen is read, Settings shows it all."""
+        from unittest.mock import Mock
+        from apps.ml_engine.services import image_questions
+        from apps.ml_engine.services.memory_learning import MemoryLearning
+        from apps.ml_engine.services.persistent_memory import MemoryStore
+        from tests.test_persistent_memory import SyntheticEmbeddings
+        root = Path(self.enterContext(TemporaryDirectory(prefix='alfred-ui-rules-synthetic-')))
+        self.enterContext(override_settings(ALFRED_MEMORY_DIR=str(root/'vault'), ALFRED_MEMORY_MOCK_REASONING=False))
+        self.enterContext(patch('apps.ml_engine.services.persistent_memory.OllamaEmbeddings', return_value=SyntheticEmbeddings()))
+        self.enterContext(patch('apps.ml_engine.services.smart_actions.understand', return_value=None))
+        local = Mock(); local.reason.side_effect = AssertionError('None of this may reach the chat model')
+        self.enterContext(patch('apps.ml_engine.services.hybrid_intelligence.OllamaReasoner', return_value=local))
+        self.enterContext(patch('apps.ml_engine.api.views.OllamaReasoner', return_value=local))
+        read = self.enterContext(patch.object(image_questions, '_read', return_value=('The window says SYNTHETIC SCREEN.', 'synthetic-vision')))
+        store = MemoryStore(settings.ALFRED_MEMORY_DIR)
+        MemoryLearning(store).extract(self.scenario['user'], 'I prefer synthetic window seats.', {'source': 'noticed in your chat'})
+        axe = (Path(__file__).resolve().parents[1]/'artifacts/tools/package/axe.min.js').read_text(encoding='utf-8')
+
+        def audit(name, selector):
+            self.browser.execute_script(axe)
+            for theme in ('light', 'dark'):
+                self.browser.execute_script('document.documentElement.dataset.theme=arguments[0]', theme)
+                found = self.browser.execute_async_script("const done=arguments[1];axe.run(arguments[0],{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa']}}).then(r=>done(r.violations.map(v=>v.id+' '+v.nodes.map(n=>n.target).join())))", selector)
+                self.assertEqual(found, [], f'{name} {theme}')
+                self.browser.execute_script("document.querySelector(arguments[0]).scrollIntoView({block:'center'})", selector)
+                self.capture(f'assist2-{name}-{theme}')
+        self.login(); self.browser.get(self.live_server_url+'/ai/insights/')
+        self.wait.until(lambda _: 'Local AI is ready' in self.text('intelligenceLocalStatus'))
+        self.wait.until(lambda _: self.browser.find_elements(self.By.CSS_SELECTOR, '#noticedFactsList .btn-primary'))
+        audit('noticed-fact', '#noticedFacts')
+        self.memory_click('#noticedFactsList .btn-primary')
+        self.wait.until(lambda _: 'Remembered.' in self.text('noticedFactsStatus'))
+        self.assertEqual([item['content']['statement'] for item in store.list_memories(self.scenario['user'])], ['I prefer synthetic window seats.'])
+        self.ask_history_question('When I say synthetic good night, set an alarm for 6:30 am and add milk to my shopping list')
+        self.wait.until(lambda _: 'Saying it will: set an alarm for 6:30 am; add milk' in self.text('intelligenceAnswers'))
+        self.assertFalse(self.browser.find_elements(self.By.CSS_SELECTOR, '#intelligenceAnswers input[type="checkbox"]'))  # a routine always asks
+        self.memory_click('#intelligenceAnswers article:last-child .btn-primary')
+        self.wait.until(lambda _: 'Routine: synthetic good night' in self.text('chatRemindersList'))
+        self.ask_history_question('Synthetic good night')
+        self.wait.until(lambda _: 'Alarm set for 6:30 am' in self.text('intelligenceAnswers') and 'milk' in self.text('chatRemindersList'))
+        self.ask_history_question('remind me to water the synthetic plant tomorrow')
+        self.wait.until(lambda _: self.browser.find_elements(self.By.CSS_SELECTOR, '#intelligenceAnswers article:last-child input[type="checkbox"]'))
+        audit('remember-yes', '#intelligenceAnswers')
+        self.memory_click('#intelligenceAnswers article:last-child input[type="checkbox"]')
+        self.memory_click('#intelligenceAnswers article:last-child .btn-primary')
+        self.wait.until(lambda _: 'water the synthetic plant' in self.text('chatRemindersList'))
+        self.ask_history_question('remind me to feed the synthetic fish tomorrow')
+        self.wait.until(lambda _: 'feed the synthetic fish' in self.text('chatRemindersList'))
+        self.assertIn('without asking', self.text('intelligenceFeedback'))
+        self.browser.execute_script("""
+            navigator.mediaDevices.getDisplayMedia = async () => {
+                const canvas = document.createElement('canvas'), pen = canvas.getContext('2d'); canvas.width = 640; canvas.height = 360;
+                const draw = () => { pen.fillStyle = '#fff'; pen.fillRect(0, 0, 640, 360); pen.fillStyle = '#000'; pen.fillText('SYNTHETIC SCREEN', 40, 40); requestAnimationFrame(draw); };
+                draw(); window.syntheticShare = canvas.captureStream(30); return window.syntheticShare;
+            };""")
+        self.ask_history_question('What is on my screen?')
+        self.wait.until(lambda _: 'SYNTHETIC SCREEN' in self.text('intelligenceAnswers'))
+        self.assertEqual((read.call_args.args[0][:3], read.call_args.args[1]), (bytes([255, 216, 255]), image_questions.SCREEN_SYSTEM))
+        self.assertEqual(self.browser.execute_script("return window.syntheticShare.getTracks().map(track => track.readyState)"), ['ended'])
+        audit('screen', '#intelligenceForm')
+        self.browser.get(self.live_server_url+'/settings/#assistantRules')
+        self.wait.until(lambda _: 'Reminders' in self.text('assistantRulesList') and 'Checked now' in self.text('assistantLogState'))
+        self.browser.execute_script("document.querySelector('#assistantRules details').open = true")
+        self.assertIn('Added to your shopping list: milk.', self.text('assistantLogList'))
+        audit('rules', '#assistantRules'); audit('notes-folder', '#notesFolder')
+        self.memory_click('#assistantRulesList button')
+        self.wait.until(lambda _: 'ALFRED asks before each' in self.text('assistantRulesList'))
+
     def test_assist2_alarm_set_in_chat_rings_on_any_page_until_stopped(self):
         """ASSIST2-025: an alarm is set at once, rings over another page with Stop and Snooze, and a list keeps its things."""
         from datetime import timedelta

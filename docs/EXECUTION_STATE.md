@@ -1,6 +1,16 @@
 # ALFRED execution state
 
-## Alarms, timers, lists and quick sums by asking — 2026-12-23 (ASSIST2-025, branch `work/integrate-1223`; not pushed)
+## Document search by meaning, scheduled questions, chat facts and five more — 2026-12-23 (ASSIST2-026 to 033, branch `work/integrate-1223`; not pushed)
+
+- Owner: build document search, scheduled questions and chat facts, and the other missing pieces of a comparison. Eight new assistant stories, all PARTIAL.
+- Built: stored files found by meaning; questions on a schedule and news topics; facts noticed in chats and kept only on a yes; "What is on my
+  screen?"; a remembered yes for harmless actions; an activity log that shows tampering; routines; a read-only notes folder.
+- Found and fixed on the way: "Remove my data" left reminders, alarms and lists behind; it now removes them too.
+- Checked: new and related backend tests, one new Chrome test with accessibility in both themes, and the real local models on made-up files, notes,
+  messages and a picture. Not checked: a full run, real Home Assistant, microphone, sharing dialog, phone. No Django migration, no new package.
+- Next: the owner's OK to push, a green CI run, then back up and update the owner's app.
+
+## Alarms, timers, lists and quick sums by asking — 2026-12-23 (ASSIST2-025; pushed to master in `9754173e` with the owner's OK)
 
 - Owner: "give alfred the capabilities to set alarm and do other tasks". Moved from 3.0 into 2.0 as a new assistant story (52 to finish, 45 accepted).
 - Alarms, timers, timed reminders, shopping and to-do lists, the time, sums and conversions work by typing, voice and phone, without a model.

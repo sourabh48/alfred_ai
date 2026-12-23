@@ -9,8 +9,8 @@ document.addEventListener("DOMContentLoaded", () => {
         try {
             if (keep) await Alfred.fetchJSON(learning, {method: "POST", body: JSON.stringify({action: "verify", id: candidate.id, verified: true, content: {statement: input.value.trim()}})});
             else await Alfred.fetchJSON(`/api/ai/memories/${candidate.id}/`, {method: "DELETE"});
-            await load();
             status.textContent = keep ? "Remembered. Change or delete it under App health, Memory." : "Not kept. ALFRED will not suggest it again.";
+            await load();
         } catch (error) { buttons.forEach(button => { button.disabled = false; }); status.textContent = error.message || "Nothing was changed."; }
     }
 

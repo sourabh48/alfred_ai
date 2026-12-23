@@ -127,6 +127,7 @@ class RoutineTests(Base):
         for part in ("Turned off Hall light.", "Alarm set for 6:30 am", "milk, eggs"):
             self.assertIn(part, said)
         self.assertEqual((self.switched(), sorted(row["kind"] for row in listing_raw(self.owner).values())), (["light.hall"], ["alarm", "list", "list", "routine"]))
+        self.assertIn("Routine saved: good night", self.log())
         self.assertIn("routine", {item["kind"] for item in listing(self.owner)["items"]})
         self.assertIsNone(routines.run(self.other, "good night", NOW))
 

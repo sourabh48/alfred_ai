@@ -241,10 +241,11 @@ def _receipt(payload, replay=False):
                 goal_id=payload["goal_id"], already_applied=replay)
 
 
-def _finished(user, payload, how):
+def _finished(user, payload, how, fields):
     from .activity_log import after_commit
     receipt = _receipt(payload)
-    after_commit(user, receipt["message"], how)
+    named = {"add_reminder": "text", "add_watch": "index", "save_routine": "phrase"}.get(payload["action"])
+    after_commit(user, f"{payload['action'].split('_')[1].capitalize()} saved: {fields[named]}" if named else receipt["message"], how)
     return receipt
 
 
@@ -279,7 +280,7 @@ def confirm(user, identity, action, fields, how="you confirmed"):
         payload.update(state="confirmed", receipt=receipt, confirmed_at=timezone.now().isoformat())
         record.payload, record.event_type, record.message = payload, "assistant_action_confirmed", "Owner-confirmed reminder or watch saved once."
         record.save(update_fields=["payload", "event_type", "message"])
-        return _finished(user, payload, how)
+        return _finished(user, payload, how, fields)
     if action in HOME_ACTIONS:
         from .home_control import HomeError, apply as apply_home
         try:
@@ -289,7 +290,7 @@ def confirm(user, identity, action, fields, how="you confirmed"):
         payload.update(state="confirmed", receipt=receipt, confirmed_at=timezone.now().isoformat())
         record.payload, record.event_type, record.message = payload, "assistant_action_confirmed", "Owner-approved home switch run once."
         record.save(update_fields=["payload", "event_type", "message"])
-        return _finished(user, payload, how)
+        return _finished(user, payload, how, fields)
     if action in CARD_ACTIONS:
         from .action_cards import CardError, apply as apply_card
         try:
@@ -299,7 +300,7 @@ def confirm(user, identity, action, fields, how="you confirmed"):
         payload.update(state="confirmed", receipt=receipt, confirmed_at=timezone.now().isoformat())
         record.payload, record.event_type, record.message = payload, "assistant_action_confirmed", "Owner-approved action card applied once."
         record.save(update_fields=["payload", "event_type", "message"])
-        return _finished(user, payload, how)
+        return _finished(user, payload, how, fields)
     serializer = _serializer(user, action, fields)
     if serializer.instance and _revision(serializer.instance) != payload["revision"]:
         raise ActionConflict("The goal changed after this review. Make a new request.")
@@ -311,7 +312,7 @@ def confirm(user, identity, action, fields, how="you confirmed"):
     record.event_type = "assistant_action_confirmed"
     record.message = "Owner-confirmed savings-goal action applied once."
     record.save(update_fields=["payload", "event_type", "message"])
-    return _finished(user, payload, how)
+    return _finished(user, payload, how, fields)
 
 
 @transaction.atomic
