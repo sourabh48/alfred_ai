@@ -1,17 +1,19 @@
 # ALFRED execution state
 
-## CI run #363 failed on the 2.0 batch; 28 more rows accepted — 2026-12-23 (branch `work/integrate-1223`; local commits, not pushed)
+## CI run #363 failed on the 2.0 batch; 28 more rows accepted — 2026-12-23 (branch `work/integrate-1223`; pushed to master as `85bfc716` with the owner's OK, CI run #364)
 
 - `e6a52d1a` went to master with the owner's OK. [CI run #363](https://github.com/sourabh48/alfred_ai/actions/runs/51283710247): backend group 0
-  and Chrome group 1 failed, so their two summary jobs did too; the other seven jobs passed. The owner's app still runs `7c009344`.
+  and Chrome group 1 failed, so their two summary jobs did too; the other seven jobs passed.
 - Cause not known. The logs need a GitHub sign-in. In a fresh checkout of `e6a52d1a` with GitHub's environment, no AI engine and GitHub's Chrome
   script, all 104 Chrome tests passed, and 1,030 of 1,031 backend tests; the one failure came from the test port set for that run.
 - `7306c380`: CI prints the names of failing tests as public error notes, so the next failure can be read without a sign-in.
 - `3b5f2d8b`: questions in Hindi, Tamil and other Indian languages are answered from the records (Bengali and Telugu speech is still often
   misheard); a receipt total is checked by this PC's text reader; the server takes 64 connections, so extra windows no longer hang.
 - `2b0a81d2`: 25 assistant and phone stories and RUNTIME-03, RUNTIME-14 and AI-14 accepted, each with what was not covered.
-- Next: read the failing names (sign-in, or the owner's OK to push and run CI again), fix them, get a green run, then back up and update the
-  owner's app and check the new Home (UI2-009).
+- The owner asked for the update before CI finished: their app runs `85bfc716` since 2026-12-23 15:27, after a checked backup. Migration 0013 ran;
+  all 81 tables have the same row counts apart from the migration record. 36 pages and the new Home were opened on a private copy, not in the app.
+- Local, not pushed: App health no longer counts Chrome's harmless "ResizeObserver loop" notice as an error.
+- Next: read CI run #364 and fix what it names; the owner's look at the new Home (UI2-009) after the seven polish fixes (`e8b2eeba`) land.
 
 ## One tested batch of all finished 2.0 work — 2026-12-23 (branch `work/integrate-1223`; worktree `F:/ALFRED_DEV/integrate-1223`; pushed to master as `e6a52d1a`)
 

@@ -9051,6 +9051,12 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.login()
         self.browser.get(self.live_server_url + '/career/')
         self.wait.until(lambda _: self.browser.find_elements(self.By.CSS_SELECTOR, '.page-tabs [role=tab]'))
+        # App health records a real page error, not Chrome's harmless notice about a late chart resize.
+        from apps.reports.models import OperationalLog
+        self.browser.execute_script("for (const message of ['ResizeObserver loop completed with undelivered notifications.', 'Synthetic page error']) window.dispatchEvent(new ErrorEvent('error', {message}));")
+        errors = OperationalLog.objects.filter(event_type='runtime_error')
+        self.wait.until(lambda _: errors.exists())
+        self.assertEqual([row.message for row in errors], ['Synthetic page error'])
         tabs = [t.text for t in self.browser.find_elements(self.By.CSS_SELECTOR, '.page-tabs [role=tab]')]
         self.assertEqual(tabs[0], 'Applications')
         self.assertTrue(self.browser.find_element(self.By.ID, 'careerTrackerTitle').is_displayed())

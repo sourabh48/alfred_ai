@@ -1237,6 +1237,7 @@ function installClientDiagnostics() {
             });
             return;
         }
+        if (/^ResizeObserver loop/.test(event.message || "")) return;  // a late chart resize, not a fault
         logClientIssue({
             module: "frontend",
             category: "visualization",
