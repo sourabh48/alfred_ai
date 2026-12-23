@@ -221,3 +221,20 @@ class TrainingOwnsTheCardTests(SimpleTestCase):
         self.status("scoring")
         self.assertTrue(ollama_keeper._busy(ollama_keeper._training_status()))
         self.assertFalse(ollama_keeper.brain_training_running())  # scoring uses the engine itself: warming may go on
+
+    def test_a_stopped_run_does_not_leave_its_examples_on_the_disk(self):
+        """Audit 2026-12-22 (A5): the owner PC still had a stopped run's examples in plain text."""
+        import os
+        import time
+        left = self.root / "artifacts" / "brain-training" / "chats.jsonl"
+        def write(age):
+            left.write_text("{}"); os.utime(left, (time.time() - age,) * 2)
+        write(7200); self.status("training")
+        ollama_keeper.clear_stopped_examples()
+        self.assertTrue(left.exists())  # a run is using it
+        self.status("failed"); write(60)
+        ollama_keeper.clear_stopped_examples()
+        self.assertTrue(left.exists())  # a run may just be starting
+        write(7200)
+        ollama_keeper.clear_stopped_examples()
+        self.assertFalse(left.exists())
