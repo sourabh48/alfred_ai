@@ -1043,14 +1043,6 @@ function deleteDocumentCenterItem(scope, id) {
         });
 }
 
-function maskAccount(value) {
-    const digits = String(value || "").replace(/\D/g, "");
-    if (digits.length < 4) {
-        return value || "";
-    }
-    return `****${digits.slice(-4)}`;
-}
-
 function statementPreviewInfo(upload) {
     const payload = upload?.extracted_payload || {};
     const progress = payload.ocr_progress || {};

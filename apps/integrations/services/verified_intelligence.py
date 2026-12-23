@@ -9,14 +9,13 @@ import os
 from math import isfinite
 from pathlib import Path
 import re
-from typing import Any
 from urllib.parse import quote_plus, unquote
 
 import feedparser
 from alfred_ai.services import public_http
 from alfred_ai.services.currency import INR_TOKEN
 from alfred_ai.services.api_errors import safe_error_details
-from django.conf import settings
+from alfred_ai.services.values import as_bool, as_int, project_path
 from django.core.cache import cache
 from django.db import transaction
 from django.db.models import Count, Max, Min, Q
@@ -48,20 +47,13 @@ JOB_SALARY_SNIPPET_RE = re.compile(
 )
 
 
-def _project_path(path_value: str | Path) -> Path:
-    path = Path(path_value)
-    if path.is_absolute():
-        return path
-    return Path(settings.BASE_DIR) / path
-
-
 def evidence_refresh_proof_path(proof_path: str | Path | None = None) -> Path:
     if proof_path:
-        return _project_path(proof_path)
+        return project_path(proof_path)
     configured_path = os.environ.get(EVIDENCE_REFRESH_PROOF_ENV, "").strip()
     if configured_path:
-        return _project_path(configured_path)
-    return _project_path(EVIDENCE_REFRESH_PROOF_DEFAULT_PATH)
+        return project_path(configured_path)
+    return project_path(EVIDENCE_REFRESH_PROOF_DEFAULT_PATH)
 
 
 def _proof_default(*, path: str = "", recorded: bool = False, blockers: list[str] | None = None) -> dict:
@@ -87,19 +79,6 @@ def _proof_default(*, path: str = "", recorded: bool = False, blockers: list[str
     }
 
 
-def _as_int(value: Any, default: int = 0) -> int:
-    try:
-        return int(value)
-    except (TypeError, ValueError):
-        return default
-
-
-def _as_bool(value: Any) -> bool:
-    if isinstance(value, bool):
-        return value
-    return str(value or "").strip().lower() in {"1", "true", "yes", "ok", "ready", "passed"}
-
-
 def validate_evidence_refresh_proof(payload: dict, *, proof_path: str = "") -> dict:
     if not isinstance(payload, dict):
         return _proof_default(
@@ -110,21 +89,21 @@ def validate_evidence_refresh_proof(payload: dict, *, proof_path: str = "") -> d
 
     blockers: list[str] = []
     source = str(payload.get("source") or "")
-    summary_version = _as_int(payload.get("summary_version"))
+    summary_version = as_int(payload.get("summary_version"))
     generated_at_utc = str(payload.get("generated_at_utc") or "")
     refresh_result = dict(payload.get("refresh_result") or {})
     refresh_health = dict(payload.get("refresh_health") or {})
 
-    active_records = _as_int(refresh_health.get("active_records"))
-    fresh_records = _as_int(refresh_health.get("fresh_records"))
-    watchlist_records = _as_int(refresh_health.get("watchlist_records"))
-    due_records = _as_int(refresh_health.get("due_records"))
-    failed_records = _as_int(refresh_result.get("failed"))
-    skipped_records = _as_int(refresh_result.get("skipped"))
-    processed_records = _as_int(refresh_result.get("processed"))
-    refreshed_records = _as_int(refresh_result.get("refreshed"))
-    capacity_gap_records = _as_int(refresh_health.get("capacity_gap_records", refresh_result.get("capacity_gap_records")))
-    scheduled_refresh_healthy = _as_bool(refresh_health.get("scheduled_refresh_healthy", refresh_health.get("healthy")))
+    active_records = as_int(refresh_health.get("active_records"))
+    fresh_records = as_int(refresh_health.get("fresh_records"))
+    watchlist_records = as_int(refresh_health.get("watchlist_records"))
+    due_records = as_int(refresh_health.get("due_records"))
+    failed_records = as_int(refresh_result.get("failed"))
+    skipped_records = as_int(refresh_result.get("skipped"))
+    processed_records = as_int(refresh_result.get("processed"))
+    refreshed_records = as_int(refresh_result.get("refreshed"))
+    capacity_gap_records = as_int(refresh_health.get("capacity_gap_records", refresh_result.get("capacity_gap_records")))
+    scheduled_refresh_healthy = as_bool(refresh_health.get("scheduled_refresh_healthy", refresh_health.get("healthy")))
 
     if source != EVIDENCE_REFRESH_PROOF_SOURCE:
         blockers.append(f"source is not {EVIDENCE_REFRESH_PROOF_SOURCE}")

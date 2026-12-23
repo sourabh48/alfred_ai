@@ -1521,18 +1521,6 @@ function setBikeServiceDefaults() {
     document.getElementById("bikeRefillFullTank").value = "true";
 }
 
-function todayLocal() {
-    const now = new Date();
-    const offsetMs = now.getTimezoneOffset() * 60000;
-    return new Date(now.getTime() - offsetMs).toISOString().slice(0, 10);
-}
-
-function currentDateTimeLocal() {
-    const now = new Date();
-    const offsetMs = now.getTimezoneOffset() * 60000;
-    return new Date(now.getTime() - offsetMs).toISOString().slice(0, 16);
-}
-
 function summarizeBikeServiceImportBatch(results) {
     const summary = Alfred.summarizeUploadBatch(results, { itemLabel: "service file", successVerb: "imported" });
     const createdLogs = summary.succeeded.filter(result => result.data?.service_record && !result.data?.duplicate).length;

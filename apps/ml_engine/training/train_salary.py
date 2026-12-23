@@ -5,7 +5,7 @@ from django.utils import timezone
 from apps.ml_engine.data_extractors.user_profile import load_user_profiles
 from apps.ml_engine.inference_adapters.artifacts import dump_artifact
 from apps.ml_engine.inference_adapters.salary_predictor import MODEL_PATH, SalaryPredictor
-from .quality import baseline_shortfall
+from .quality import baseline_shortfall, skipped
 from .simple_models import fit_linear_regression, mean_absolute_percentage_error, random_train_test_split
 
 
@@ -26,7 +26,7 @@ CITY_TIER_SCORES = {
 def train_salary_model() -> dict:
     df = load_user_profiles()
     if df.empty:
-        return _skip("No user profiles exist yet.", sample_count=0)
+        return skipped("No user profiles exist yet.", sample_count=0)
 
     df = df.fillna({"monthly_income": 0, "variable_income": 0, "rent_or_emi": 0, "city": ""}).copy()
     # FIN-15: learn from rupee (or not recorded) amounts only; other currencies are never converted.
@@ -38,7 +38,7 @@ def train_salary_model() -> dict:
     df = df[df["monthly_income"] > 0]
     sample_count = len(df)
     if sample_count < 8:
-        return _skip("Need at least 8 income-bearing user profiles before salary training is useful.", sample_count=sample_count)
+        return skipped("Need at least 8 income-bearing user profiles before salary training is useful.", sample_count=sample_count)
 
     now = timezone.now()
     created_at = df.get("created_at")
@@ -63,7 +63,7 @@ def train_salary_model() -> dict:
     average = sum(y_train) / len(y_train)
     shortfall = baseline_shortfall(mape, float(mean_absolute_percentage_error(y_test, [average] * len(y_test))))
     if shortfall:
-        return _skip(shortfall, sample_count=sample_count)
+        return skipped(shortfall, sample_count=sample_count)
     quality_score = max(0.0, min(100.0, 100.0 - (mape * 100.0)))
     coverage_score = min(100.0, (sample_count / 40.0) * 100.0)
     confidence_estimate = round(max(22.0, (quality_score * 0.65) + (coverage_score * 0.35)), 2)
@@ -77,16 +77,4 @@ def train_salary_model() -> dict:
         "confidence_estimate": confidence_estimate,
         "artifact_path": MODEL_PATH,
         "notes": f"Linear salary regressor trained on {sample_count} user profiles with holdout MAPE {mape:.2f}.",
-    }
-
-
-def _skip(message: str, *, sample_count: int = 0, details: str = "") -> dict:
-    note = message if not details else f"{message} {details}"
-    return {
-        "status": "skipped",
-        "sample_count": sample_count,
-        "quality_score": 0.0,
-        "confidence_estimate": 0.0,
-        "artifact_path": "",
-        "notes": note.strip(),
     }
