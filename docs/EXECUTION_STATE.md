@@ -18,8 +18,10 @@
   new Chrome test, 39 existing navigation and travel browser tests, two live public questions. Not run: full browser
   suite, hosted CI, any live Google call.
 - CI reviewed-source pin moved for the migration.
-- Pushed 2026-12-23 with the owner's OK. Web search: owner chose Tavily's free tier (2026-12-23); built locally, not pushed,
-  not run live: the owner creates the key and saves it in Settings. Next: a live ride run with the owner's Google key, after the app is restarted and migrated.
+- Pushed 2026-12-23 with the owner's OK. Web search: owner chose Tavily's free tier (2026-12-23); built,
+  not run live: the owner creates the key and saves it in Settings.
+  Tavily is on master (`1eb47659`). Own-site search and search-engine links (owner
+  2026-12-23: unlimited and free) are built locally, not pushed. Next: a live ride run with the owner's Google key, after the app is restarted and migrated.
 
 ## Career Ops full parity — 2026-12-22 (CAREER-03/05, CAREER2-001/002; branch `claude/career-ops-parity-1222`; pushed to master `aa83063e` with the owner's OK, CI run #353 passed)
 

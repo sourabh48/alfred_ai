@@ -9,8 +9,9 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass, fields
 import re
 
+from alfred_ai.services import personal_keys
 from ..web_lookup import PrivateQuestion, check_public
-from . import workflows
+from . import own_index, workflows
 
 PAID = {"google_geocode", "google_places_nearby", "google_routes"}  # calls that may bill a key the owner pays for
 LINE_MARK = re.compile(r"^\s*(?:[-*•]+|\d{1,2}[.)])\s*")
@@ -77,7 +78,10 @@ def plan(question, *, reasoner=None, deadline=None, kind="", user_email="") -> l
     question = check_public(question)
     kind = kind or workflows.detect(question)
     queries = [question, *sub_queries(question, reasoner, deadline)]
-    tasks = [task(1, "web_search", {"query": question})]  # BLOCKED without a Tavily key; shown, not hidden
+    tasks = []
+    if own_index.has_pages(personal_keys.person()):  # first: free, unlimited and on this PC
+        tasks.append(task(1, "own_sites", {"query": question}))
+    tasks.append(task(len(tasks) + 1, "web_search", {"query": question}))  # BLOCKED without a Tavily key; shown, not hidden
     tasks += [task(len(tasks) + 1, "wikipedia_news", {"query": q}) for q in queries]
     if is_legal(question):
         tasks.append(task(len(tasks) + 1, "law_bns", {"query": question}))

@@ -12936,6 +12936,13 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         body = self.text('researchBody')
         self.assertIn('Not available: no tavily key', body)
         self.assertIn('Add your free Tavily key in Settings', body)
+        google = self.browser.find_element(self.By.CSS_SELECTOR, '#researchBody a[href^="https://www.google.com/search?q="]')
+        self.assertEqual((google.text, google.get_attribute('target')), ('Google', '_blank'))
+        site = self.browser.find_element(self.By.ID, 'researchSite')
+        site.send_keys('docs.example.org/guide/'); self.memory_click('#researchSiteForm button[type=submit]')
+        self.wait.until(lambda _: 'docs.example.org/guide/' in self.text('researchSites'))
+        self.memory_click('[data-remove-site]')
+        self.wait.until(lambda _: 'No sites yet.' in self.text('researchSites'))
         self.assertIn('[1]', body)
         self.assertFalse(self.browser.find_elements(self.By.CSS_SELECTOR, '#researchBody img'))  # source titles are text, never markup
         self.memory_click('[data-remember]')

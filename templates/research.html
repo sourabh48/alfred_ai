@@ -22,12 +22,25 @@
     <div id="researchBody"></div>
 </section>
 
-<section class="surface-card cc-enter mb-4" style="--i:3" aria-labelledby="researchHistoryTitle">
+<section class="surface-card cc-enter mb-4" style="--i:3" aria-labelledby="researchSitesTitle">
+    <h2 class="page-section-title" id="researchSitesTitle">Sites ALFRED searches itself</h2>
+    <p class="small">ALFRED reads these sites in the background and keeps their text on this PC, so searching them is free, unlimited and sends your question nowhere. It obeys each site's rules, reads up to 300 pages a site and reads them again after a month. Web search is used only when your sites have too little.</p>
+    <form id="researchSiteForm" class="d-flex flex-wrap gap-2 align-items-end">
+        <div class="flex-grow-1"><label class="form-label" for="researchSite">Website address</label>
+        <input class="form-control" id="researchSite" type="text" inputmode="url" placeholder="docs.python.org/3/" required></div>
+        <button type="submit" class="btn btn-primary">Add site</button>
+        <button type="button" class="btn btn-outline-secondary" id="researchStarter">Add suggested sites</button>
+    </form>
+    <p class="small mt-2 mb-1" id="researchSiteStatus" role="status" aria-live="polite"></p>
+    <ul class="list-unstyled mb-0" id="researchSites"></ul>
+</section>
+
+<section class="surface-card cc-enter mb-4" style="--i:4" aria-labelledby="researchHistoryTitle">
     <h2 class="page-section-title" id="researchHistoryTitle">Earlier research</h2>
     <ul class="list-unstyled mb-0" id="researchHistory"></ul>
 </section>
 {% endblock %}
 
 {% block extra_js %}
-<script src="/static/js/research.js?v=2"></script>
+<script src="/static/js/research.js?v=3"></script>
 {% endblock %}

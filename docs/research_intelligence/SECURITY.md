@@ -3,6 +3,7 @@
 | Risk | Control |
 | --- | --- |
 | Private data sent out | Only the public question is sent; `check_public` and `about_someone` refuse private ones, again before each text source. Tavily says it may use queries to improve its service and pass them to other search providers. SEC lookups also send your e-mail as the contact SEC asks for (owner approved) |
+| Own-site index | Each person's sites and results are filtered by their id; pages go through the same reader checks; the index holds only public pages and is not backed up |
 | Another person's research | Every read, cancel, export and recall filters by the signed-in owner |
 | SSRF | Existing pinned transport: HTTPS only, public addresses only; every redirect is checked again |
 | Robots and size | robots.txt obeyed (unreadable means no); 2 MB per page, 20,000 characters kept |

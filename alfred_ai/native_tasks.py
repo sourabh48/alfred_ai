@@ -16,7 +16,7 @@ from apps.integrations.tasks import (
 from alfred_ai.services.auto_backup import backup_now  # noqa: F401  register Settings' Back up now
 from apps.ml_engine.continual.tasks import run_global_training_cycle
 from apps.mobility.tasks import research_travel, resume_travel_research, cleanup_travel_request_history
-from apps.ml_engine.tasks import research_run, resume_research_runs  # noqa: F401  register the research worker
+from apps.ml_engine.tasks import read_research_sites, research_run, resume_research_runs  # noqa: F401  register the research worker
 
 logger = logging.getLogger(__name__)
 
@@ -55,6 +55,11 @@ def native_travel_research_recovery():
 @db_periodic_task(crontab(minute="*/2"))
 def native_research_recovery():
     return resume_research_runs()
+
+
+@db_periodic_task(crontab(minute="1-59/2"))
+def native_research_sites():
+    return read_research_sites()
 
 
 @db_periodic_task(crontab(hour="2", minute="30"))

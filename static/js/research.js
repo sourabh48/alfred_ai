@@ -20,6 +20,10 @@
             <p class="small mb-0">${esc(c.reasons.join(" "))}${c.status === "VERIFIED" ? ` <button type="button" class="btn btn-sm btn-outline-primary" data-remember="${index}">Save to memory</button>` : ""}</p></li>`;
     }
 
+    // Free and unlimited: your own browser asks the search engine; ALFRED never reads or keeps its results.
+    const ENGINES = [["Google", "https://www.google.com/search?q="], ["Bing", "https://www.bing.com/search?q="], ["DuckDuckGo", "https://duckduckgo.com/?q="]];
+    const elsewhere = question => `<p class="small">Search this yourself: ${ENGINES.map(([name, url]) => link(url + encodeURIComponent(question), name)).join(" · ")}</p>`;
+
     function report(run) {
         const busy = OPEN.includes(run.status);
         const tasks = run.tasks.map(t => `<li>${esc(words(t.provider))}${t.params.query ? `: ${esc(t.params.query)}` : ""}${t.params.url ? `: ${link(t.params.url, t.params.url)}` : ""}${t.params.name ? `: ${esc(t.params.name)}` : ""} · <strong>${esc(t.status)}</strong>${t.error ? ` (${esc(words(t.error))})` : ""}</li>`).join("");
@@ -28,6 +32,7 @@
         return `<p><strong>${esc(run.question)}</strong><br><span class="small">${esc(run.kind_label)} · ${esc(run.status)} · ${esc(run.stage)}${run.error ? ` · ${esc(words(run.error))}` : ""}</span></p>
             <p class="d-flex flex-wrap gap-2">${busy ? '<button type="button" class="btn btn-sm btn-outline-secondary" data-cancel>Stop research</button>'
                 : `<button type="button" class="btn btn-sm btn-outline-primary" data-recheck>Check again now</button><a class="btn btn-sm btn-outline-secondary" href="${API}${run.id}/export/">Export report</a>`}</p>
+            ${elsewhere(run.question)}
             ${run.blocked.length ? `<div class="alert alert-warning">Not available: ${esc(run.blocked.map(words).join(", "))}. The findings below leave these out.${run.blocked.includes("no_tavily_key") ? ' <a href="/settings/">Add your free Tavily key in Settings</a> to search the web.' : ""}</div>` : ""}
             ${run.earlier.length ? `<p class="small">You researched something like this before: ${run.earlier.map(e => `<button type="button" class="btn btn-link btn-sm p-0 align-baseline" data-open="${e.id}">${esc(e.question)} (${esc((e.completed_at || "").slice(0, 10))}${e.outdated ? `, ${e.outdated} now outdated` : ""})</button>`).join(" ")}</p>` : ""}
             <h3 class="h5">Findings${conflicts ? ` · ${conflicts} in dispute` : ""}</h3>
@@ -75,6 +80,33 @@
         }
     }
 
+    function listSites({sites}) {
+        Alfred.setHTMLIfChanged("researchSites", sites.map(s => `<li class="d-flex flex-wrap gap-2 align-items-center mb-1">${link(s.url, s.url)} <span class="small">${s.pages} pages read${s.waiting ? ` · ${s.waiting} waiting` : ""}${s.problem ? ` · could not read: ${esc(words(s.problem))}` : ""}</span> <button type="button" class="btn btn-sm btn-outline-secondary" data-remove-site="${Number(s.id)}" aria-label="Remove ${esc(s.url)}">Remove</button></li>`).join("") || "<li>No sites yet.</li>");
+    }
+
+    async function changeSites(body) {
+        const note = $("researchSiteStatus");
+        try {
+            listSites(await Alfred.fetchJSON(`${API}sites/`, body && {method: "POST", body: JSON.stringify(body)}));
+            note.textContent = body && !body.remove ? "Added. Reading starts within two minutes and carries on in the background." : "";
+            return true;
+        } catch (error) {
+            note.textContent = error.message || "Your site list is unavailable right now.";
+            return false;
+        }
+    }
+
+    $("researchSiteForm").addEventListener("submit", async event => {
+        event.preventDefault();
+        if (await changeSites({url: $("researchSite").value.trim()})) $("researchSite").value = "";
+    });
+    $("researchStarter").addEventListener("click", () => changeSites({starter: true}));
+    document.addEventListener("click", event => {
+        const button = event.target.closest("[data-remove-site]");
+        if (button) changeSites({remove: Number(button.dataset.removeSite)});
+    });
+    changeSites();
+    setInterval(() => document.hidden || changeSites(), 20000);
     $("researchForm").addEventListener("submit", event => {
         event.preventDefault();
         start($("researchQuestion").value.trim()).catch(fail);

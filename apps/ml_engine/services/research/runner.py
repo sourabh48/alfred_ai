@@ -29,6 +29,7 @@ MAX_ATTEMPTS = 3  # starts, counting resumes after a crash
 CALL_SECONDS = 30
 TRANSIENT = {"timeout", "network_error", "incomplete_response", "quota_exhausted", "provider_busy_or_backoff"}
 READABLE = {"wikipedia_news", "job_sites", "web_search"}  # results whose own page is worth opening
+ENOUGH_OWN = 3  # this many close matches from the person's own sites and no web search credit is used
 ACTIVE_LIMIT = 2
 HOURLY_LIMIT = 20
 _TERM = re.compile(r"\w{3,}")
@@ -178,7 +179,7 @@ def _run(run_id, reasoner):
         _do(current, item.question, limits, usage, sources, deadline=monotonic() + min(CALL_SECONDS, left))
         logger.info("Research run %s: source=%s status=%s code=%s found=%s", run_id, current["provider"], current["status"],
                     current["error"], current["found"])
-    status = "failed" if not sources else "partial" if any(t["status"] != "ok" for t in tasks) else "ready"
+    status = "failed" if not sources else "partial" if any(t["status"] != "ok" and t["error"] != "own_sites_enough" for t in tasks) else "ready"
     return finish(status, "" if sources else "no_sources")
 
 
@@ -193,6 +194,9 @@ def _limit_reached(task, limits, usage):
 
 
 def _do(task, question, limits, usage, sources, *, deadline):
+    if task["provider"] == "web_search" and sum(s["provider"] == "own_sites" and s["data"].get("strong", False) for s in sources) >= ENOUGH_OWN:
+        task.update(status="skipped", error="own_sites_enough")
+        return
     if task["provider"] != "page_read" and (reason := providers.blocked(task["provider"])):
         task.update(status="blocked", error=reason)  # a missing key or decision is reported as such, before any limit
         return
