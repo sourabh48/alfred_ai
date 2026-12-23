@@ -71,6 +71,7 @@
                       "tests.test_user_data_browser.UserDataBrowserTests.test_research_journal_saves_settles_and_recalls_a_lesson_without_touching_holdings":  8.0,
                       "tests.test_user_data_browser.UserDataBrowserTests.test_research_packet_shows_dated_case_for_and_against_without_writing":  6.0,
                       "tests.test_user_data_browser.UserDataBrowserTests.test_research_desk_suggests_with_charts_and_the_owner_only_accepts":  14.0,
+                      "tests.test_user_data_browser.UserDataBrowserTests.test_share_charts_compare_shares_and_measure_the_mix_in_both_themes":  20.0,
                       "tests.test_user_data_browser.UserDataBrowserTests.test_online_services_are_switched_on_from_settings_without_editing_files": 14.0,
                       "tests.test_user_data_browser.UserDataBrowserTests.test_start_with_windows_switches_by_keyboard_and_show_what_windows_reads_back": 8.2,
                       "tests.test_user_data_browser.UserDataBrowserTests.test_provider_only_sign_in_page_and_phone_code_approved_on_the_pc": 12.0,

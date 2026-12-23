@@ -180,6 +180,28 @@ class ResearchPacketView(APIView):
         return Response(packet, headers={"Cache-Control": "no-store, private"})
 
 
+class ShareMeasuresView(APIView):
+    """Charts and measured facts: one share, two to five side by side, or the owner's shares together. Reads only."""
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, kind):
+        from .services import share_measures
+
+        asked = request.query_params
+        try:
+            if kind == "share":
+                found = share_measures.share_view(asked.get("symbol"), growth=asked.get("growth"), wanted=asked.get("wanted"), later=asked.get("later"))
+            elif kind == "compare":
+                found = share_measures.compare(str(asked.get("symbols") or "")[:200].split(","))
+            else:
+                found = share_measures.together(request.user)
+        except public_http.PublicHTTPError as exc:
+            return Response({"detail": f"Prices are unavailable right now ({exc.code}). Try again later."}, status=status.HTTP_502_BAD_GATEWAY)
+        except ValueError as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+        return Response(found, headers={"Cache-Control": "no-store, private"})
+
+
 class ResearchDeskView(APIView):
     """Owner request 2026-11-18: ALFRED researches by itself and suggests; the owner only accepts or rejects. Never trades."""
     permission_classes = [IsAuthenticated]

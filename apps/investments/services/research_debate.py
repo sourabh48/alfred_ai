@@ -81,7 +81,7 @@ def evidence(s: dict) -> dict:
     return {"share": s["symbol"], "company": s["name"], "you_already_own_it": s["held"],
             "good_signs": [f"{p['point']} ({p['as_of']})" for p in s["good"]],
             "warning_signs": [f"{p['point']} ({p['as_of']})" for p in s["bad"]],
-            "risk_flags": s.get("risks") or [], "valuation": s.get("valuation"),
+            "risk_flags": s.get("risks") or [], "measured_risk": s.get("risk_facts") or [], "valuation": s.get("valuation"),
             "last_close": f"{s.get('currency') or ''} {s['price']} on {s['price_as_of']}".strip(),
             "indicators": s.get("indicators") or {}, "example_levels": (s.get("levels") or {}).get("text"),
             "economy": s.get("macro") or [], "company_news_and_filings": [c["text"] for c in s.get("context") or []],

@@ -351,6 +351,7 @@ def analyse(symbol: str, name: str, *, holding=None, portfolio_total=None, news=
     rated = rate(symbol, data["fundamentals"], prices, holding=holding, portfolio_total=portfolio_total)
     if rated is None:
         return None
+    from .share_measures import risk_facts  # it builds on this module
     packet, tech, decision = rated
     price = packet["metrics"]["price"]
     indian, index, valuation = symbol.endswith((".NS", ".BO")), index_for(symbol), packet["valuation"]
@@ -367,6 +368,7 @@ def analyse(symbol: str, name: str, *, holding=None, portfolio_total=None, news=
             "indicators": {key: tech.get(key) for key in ("sma50", "sma200", "rsi14", "macd_histogram")},
             "news": headlines(name) if news and name != symbol else [],
             "levels": levels(prices, decision["rating"], holding is not None, packet["price_currency"]),
+            "risk_facts": risk_facts(prices),
             "macro": (macro() + research_sources.fred_lines("india")) if indian
                      else research_sources.fred_lines("us") if research_sources.us_listed(symbol) else [],
             # Finnhub when its key is saved (60 requests a minute); else Alpha Vantage, whose free key allows 25 a day.

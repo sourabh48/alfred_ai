@@ -1,4 +1,4 @@
-from .research_views import ResearchDeskView, ResearchSearchHistoryView
+from .research_views import ResearchDeskView, ShareMeasuresView, ResearchSearchHistoryView
 from django.urls import path
 from .import_review_views import InvestmentImportReviewAPI, InvestmentImportConfirmAPI
 from .alert_views import InvestmentReviewAlertView, InvestmentValueAlertView
@@ -27,6 +27,9 @@ urlpatterns = [
     path("research/history/", ResearchHistoryView.as_view(), name="research_history"),
     path("research/searches/", ResearchSearchHistoryView.as_view(), name="research_searches"),
     path("research/desk/", ResearchDeskView.as_view(), name="research_desk"),
+    path("research/share/", ShareMeasuresView.as_view(), {"kind": "share"}, name="research_share"),
+    path("research/compare/", ShareMeasuresView.as_view(), {"kind": "compare"}, name="research_compare"),
+    path("research/together/", ShareMeasuresView.as_view(), {"kind": "together"}, name="research_together"),
     path("research/packet/", ResearchPacketView.as_view(), name="research_packet"),
     path("research/packet/challenge/", ResearchChallengeView.as_view(), name="research_packet_challenge"),
     path("research/packet/personal-challenge/", ResearchPersonalChallengeView.as_view(), name="research_packet_personal_challenge"),

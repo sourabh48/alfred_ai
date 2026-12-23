@@ -22,7 +22,11 @@ from alfred_ai.services import public_http
 SYMBOL = re.compile(r"^\^?[A-Z0-9][A-Z0-9.-]{0,19}$")
 SOURCE = "https://finance.yahoo.com/quote/{}/financials/"
 TYPES = ("TotalRevenue", "NetIncome", "OperatingIncome", "OperatingCashFlow", "FreeCashFlow", "TotalDebt",
-         "StockholdersEquity", "CurrentAssets", "CurrentLiabilities", "DilutedAverageShares")
+         "StockholdersEquity", "CurrentAssets", "CurrentLiabilities", "DilutedAverageShares",
+         "CashCashEquivalentsAndShortTermInvestments")
+# Yahoo stopped sending the first name of each pair in 2026; the second is the closest it still reports. The share count is then the year-end one.
+INSTEAD = {"TotalRevenue": "OperatingRevenue", "DilutedAverageShares": "OrdinarySharesNumber", "QuarterlyRevenue": "QuarterlyOperatingRevenue"}
+QUARTERLY = {"quarterlyTotalRevenue": "QuarterlyRevenue", "quarterlyOperatingRevenue": "QuarterlyOperatingRevenue"}
 USER_AGENT = "AlfredAI/1.0 (verified-intelligence)"
 CACHE_SECONDS = 15 * 60
 TENTH = Decimal("0.1")
@@ -40,13 +44,13 @@ def fetch_fundamentals(symbol: str) -> dict:
     """{type: [(period_end, Decimal value, currency)]} oldest first; undated, future-dated or non-numeric rows are dropped."""
     now, today = int(timezone.now().timestamp()), timezone.localdate()
     response = public_http.request("GET", f"https://query1.finance.yahoo.com/ws/fundamentals-timeseries/v1/finance/timeseries/{symbol}",
-        params={"type": ",".join(["annual" + name for name in TYPES] + ["quarterlyTotalRevenue"]), "period1": now - 6 * 366 * 86400, "period2": now},
+        params={"type": ",".join(["annual" + name for name in (*TYPES, "OperatingRevenue", "OrdinarySharesNumber")] + list(QUARTERLY)), "period1": now - 6 * 366 * 86400, "period2": now},
         headers={"User-Agent": USER_AGENT})
     series = {}
     for item in (response.json().get("timeseries") or {}).get("result") or []:
         kind = ((item.get("meta") or {}).get("type") or [""])[0]
-        name = "QuarterlyRevenue" if kind == "quarterlyTotalRevenue" else kind[6:] if kind.startswith("annual") else ""
-        if name not in (*TYPES, "QuarterlyRevenue"):
+        name = QUARTERLY.get(kind) or (kind[6:] if kind.startswith("annual") else "")
+        if name not in (*TYPES, *INSTEAD, *INSTEAD.values()):
             continue
         rows = []
         for row in item.get(kind) or []:
@@ -58,6 +62,10 @@ def fetch_fundamentals(symbol: str) -> dict:
         rows = [row for row in rows if row[0] <= today]  # a reported period cannot end in the future
         if rows:
             series[name] = sorted({row[0]: row for row in rows if row[1].is_finite()}.values())
+    for name, other in INSTEAD.items():
+        found = series.pop(other, None)
+        if found and not series.get(name):
+            series[name] = found
     return series
 
 
@@ -269,7 +277,7 @@ def build_packet(symbol: str, fundamentals: dict, prices: dict, *, holding=None,
     shares, profit = at("DilutedAverageShares", period), at("NetIncome", period)
     price_currency = prices.get("currency") if prices else None
     if not (price_current and shares and profit and period and (today - period).days <= 550):
-        valuation = {"status": "unavailable", "reason": "Needs a recent price, diluted shares and profit."}
+        valuation = {"status": "unavailable", "reason": "Needs a recent price, share count and profit."}
     elif not statement_currency or statement_currency != price_currency:
         valuation = {"status": "unavailable", "reason": f"The statements are in {statement_currency or 'an unrecorded currency'} and the price in "
                      f"{price_currency or 'an unrecorded currency'}; ALFRED does not convert currencies."}
@@ -278,7 +286,7 @@ def build_packet(symbol: str, fundamentals: dict, prices: dict, *, holding=None,
     else:
         earnings = (price["last_close"] * shares / profit).quantize(TENTH, rounding=ROUND_HALF_UP)
         valuation = {"status": "estimated", "price_to_earnings": earnings, "earnings_yield_pct": _pct(profit / (price["last_close"] * shares)),
-                     "as_of": price["as_of"], "basis": "Last close x diluted average shares / latest annual profit.",
+                     "as_of": price["as_of"], "basis": "Last close x number of shares / latest annual profit.",
                      "uncertainty": "One year of profit; cyclical or one-off profit can make this look cheap or dear."}
 
     if holding is None:

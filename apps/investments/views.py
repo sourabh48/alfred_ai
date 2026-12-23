@@ -128,7 +128,7 @@ class InvestmentGrowthView(APIView):
 
     def get(self, request):
         as_of = timezone.localdate()
-        revision = f"{_investment_revision(request.user)}:growth-v3:{as_of:%Y-%m}"
+        revision = f"{_investment_revision(request.user)}:growth-v4:{as_of:%Y-%m}"
         payload = materialize_payload(
             namespace="investments-growth",
             user_id=request.user.id,
@@ -237,6 +237,7 @@ def _investment_growth_payload(user, *, as_of: date | None = None) -> dict:
     today = (as_of or timezone.localdate()).replace(day=1)
     labels = []
     values = []
+    put_in = []  # today's value plus the SIPs still to come, before any assumed growth
     months_elapsed = list(range(13))
 
     for month_index in months_elapsed:
@@ -256,13 +257,15 @@ def _investment_growth_payload(user, *, as_of: date | None = None) -> dict:
                     months=month_index,
                 )
             values.append(investment_total_float(projected_value))
+            put_in.append(investment_total_float(sum((item.current_value + item.monthly_sip * month_index for item in investments), Decimal("0"))))
     except (ValueError, DecimalException, OverflowError):
-        values = []
+        values = put_in = []
         unavailable_reason = "Projection unavailable: a recorded return or forecast is outside the supported numeric range. Review your entered return assumptions; recorded holdings are unchanged."
 
     return {
         "labels": labels,
         "values": values,
+        "put_in": put_in,
         "months_elapsed": months_elapsed,
         "available": not unavailable_reason,
         "unavailable_reason": unavailable_reason,

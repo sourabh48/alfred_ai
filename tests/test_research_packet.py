@@ -83,6 +83,13 @@ class PacketRuleTests(SimpleTestCase):
         response.json.return_value = payload
         with patch("alfred_ai.services.public_http.request", return_value=response) as request:
             self.assertEqual(fetch_fundamentals("SYNTH.NS"), {"TotalRevenue": [(Y2, D(1200), "INR")]})
+        row = lambda kind, raw: {"meta": {"type": [kind]}, kind: [{"asOfDate": Y2.isoformat(), "currencyCode": "INR", "reportedValue": {"raw": raw}}]}
+        renamed = [row("annualOperatingRevenue", 1100), row("annualOrdinarySharesNumber", 10), row("quarterlyOperatingRevenue", 300)]
+        for sent, sales in ((renamed, 1100), ([row("annualTotalRevenue", 1200), *renamed], 1200)):  # the usual name wins when it is sent
+            response.json.return_value = {"timeseries": {"result": sent}}
+            with patch("apps.investments.services.research_packet.public_http.request", return_value=response):
+                self.assertEqual(fetch_fundamentals("SYNTH.NS"), {"TotalRevenue": [(Y2, D(sales), "INR")],
+                    "DilutedAverageShares": [(Y2, D(10), "INR")], "QuarterlyRevenue": [(Y2, D(300), "INR")]})
         self.assertTrue(request.call_args.args[1].startswith("https://query1.finance.yahoo.com/"))
 
 
