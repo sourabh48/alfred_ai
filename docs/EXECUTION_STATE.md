@@ -7,7 +7,8 @@
 - CI run #361: all three Chrome groups passed, one backend test failed: the tracker test reset only UI2-001 to 006, so accepting UI2-007
   changed its count. Fixed locally (it now resets all nine).
 - The fix is on master as `7c009344` (owner's OK); [CI run #362](https://github.com/sourabh48/alfred_ai/actions/runs/51184610445) passed all 11 jobs on it, so UI2-008 is accepted.
-- Next: update the owner's app to `7c009344` once the PC is free (no migrations from `ec22b397`); UI2-009 (Home) needs only the owner's word.
+- The owner's app was updated to `7c009344` and restarted on 2026-12-23 (owner's OK; no migrations, no running jobs). Signed-in pages not opened.
+- Next: the owner's answer on Home (UI2-009); UI2-009 (Home) needs only the owner's word.
 
 ## Research Intelligence Engine, R1 to R7 — 2026-12-22 (branch `work/research-intel-1222`, master merged; worktree `F:/ALFRED_DEV/research-intel-1222`; pushed to master at `88b5e479`, CI #354 passed)
 
