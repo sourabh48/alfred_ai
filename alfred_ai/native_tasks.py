@@ -71,7 +71,8 @@ def native_brain_finetune():
 @db_periodic_task(crontab(minute="15,45"))
 def native_brain_promote():
     """After the nightly run: the new model answers ALFRED's chats only if it scores at least as well (owner 2026-12-13)."""
-    from alfred_ai.services.ollama_keeper import brain_training_running, promote_brain
+    from alfred_ai.services.ollama_keeper import brain_training_running, clear_stopped_examples, promote_brain
+    clear_stopped_examples()
     return "training" if brain_training_running() else promote_brain()
 
 

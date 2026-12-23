@@ -28,8 +28,10 @@ class BeginnerGuideTests(TestCase):
     def test_signal_thresholds_measure_the_drop_from_the_recent_high(self):
         self.assertEqual(guide.holding_signal([Decimal("100"), Decimal("95")])[0], "hold")
         self.assertEqual(guide.holding_signal([Decimal("100"), Decimal("92")])[0], "review")   # exactly 8% below
-        self.assertEqual(guide.holding_signal([Decimal("100"), Decimal("85")])[0], "sell")     # exactly 15% below
+        self.assertEqual(guide.holding_signal([Decimal("100"), Decimal("85")])[0], "check")    # exactly 15% below
         self.assertIn("15.0% below", guide.holding_signal([Decimal("80"), Decimal("100"), Decimal("85")])[1])
+        # Audit 2026-12-22 (I1): the backtest found that selling after such a fall did worse than staying.
+        self.assertIn("staying did better on average than selling", guide.holding_signal([Decimal("100"), Decimal("85")])[1])
         self.assertIsNone(guide.holding_signal([Decimal("100")]))
 
     def test_picks_and_owned_funds_are_plain_and_only_the_owners(self):
@@ -45,7 +47,7 @@ class BeginnerGuideTests(TestCase):
         self.assertEqual((result["picks"][0]["risk"], result["picks"][0]["why"]),
                          ("Medium", "Up 2.3% in the last month. Its worst fall in the last 58 days was 6.7%."))
         self.assertEqual({item["name"]: item["action"] for item in result["holdings"]},
-                         {"Falling fund": "sell", "Steady fund": "hold", "Unpriced fund": "unknown"})
+                         {"Falling fund": "check", "Steady fund": "hold", "Unpriced fund": "unknown"})
         self.assertIn("never buys or sells", result["note"])
         self.assertEqual(guide.beginner_guide(owner, {"available": False, "items": watchlist["items"]})["picks"], [])  # stale proof: no picks
 
@@ -67,7 +69,7 @@ class BeginnerGuideTests(TestCase):
         unknown = result(liquid_cash=0, loan_dti=0.0, metric_states={"liquid_cash": {"status": "unavailable"}, "loan_dti": {"status": "unavailable"}})
         self.assertEqual(len(unknown["picks"]), 1)  # no bank account recorded is unknown, not zero
         self.assertIn("could not check your emergency savings or EMIs against income", unknown["note"])
-        self.assertIn("not tested", guide.NOTE)
+        self.assertIn("ALFRED tested the pick rule", guide.NOTE)
         self.assertEqual(len(guide.beginner_guide(user, watchlist)["picks"]), 1)  # the real baseline of an empty account
 
 
@@ -88,10 +90,10 @@ class HoldingEvidenceTests(TestCase):
         newest = rows[-1]["nav_date"]
         for ordered in (rows, rows[::-1], rows[5:] + rows[:5]):
             result = self.holding(ordered)
-            self.assertEqual((result["action"], result["as_of"]), ("sell", newest.isoformat()))
+            self.assertEqual((result["action"], result["as_of"]), ("check", newest.isoformat()))
             self.assertIn(f"Based on AMFI prices up to {newest:%d %b %Y}", result["text"])
         old = rows + [dict(rows[0], nav=Decimal("500"), nav_date=timezone.localdate() - timedelta(days=guide.WATCHLIST_HISTORY_DAYS + 5))]
-        self.assertEqual(self.holding(old)["action"], "sell")  # a price outside the window is not the "recent high"
+        self.assertEqual(self.holding(old)["action"], "check")  # a price outside the window is not the "recent high"
 
     def test_stale_sparse_conflicting_future_and_mixed_histories_give_no_signal(self):
         today = timezone.localdate()
@@ -129,4 +131,4 @@ class HoldingEvidenceTests(TestCase):
             self.assertEqual(task_bots.fund_review(self.user, today), [])
         with patch(target, return_value={"series": series("123456", ["10", "9", "8"])}):
             titles = [item["title"] for item in task_bots.fund_review(self.user, today)]
-        self.assertEqual(titles, ["Synthetic: Sell"])
+        self.assertEqual(titles, ["Synthetic: Check"])

@@ -73,6 +73,19 @@ def training_outcome():
         return "ready", None
 
 
+def clear_stopped_examples():
+    """A run that was stopped never deletes its plain-text examples; the vault keeps the encrypted copy."""
+    if _busy(_training_status()):
+        return
+    for name in ("chats.jsonl", "held_back.json"):
+        path = Path(settings.ALFRED_MEMORY_DIR).parent / "brain-training" / name
+        try:
+            if time.time() - path.stat().st_mtime > 3600:  # a run that is just starting has not reported yet
+                path.unlink()
+        except OSError:  # not there, or still open: the next check tries again
+            continue
+
+
 def brain_training_running():
     return _busy(_training_status(), ("training",))
 

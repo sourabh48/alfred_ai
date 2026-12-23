@@ -169,6 +169,7 @@ LOGOUT_REDIRECT_URL = "/login/"
 
 MIDDLEWARE = [
     "alfred_ai.middleware.EdgeBoundaryMiddleware",  # first: an internet request through ALFRED Link never passes for this PC
+    "alfred_ai.middleware.HomeHttpsMiddleware",  # outside the session, so it can mark the session's cookies
     "django.middleware.security.SecurityMiddleware",
     "django.middleware.csp.ContentSecurityPolicyMiddleware",
     "alfred_ai.static_versions.KeptStaticFilesMiddleware",

@@ -225,7 +225,7 @@ class HoldingValueDateTests(TestCase):
         self.assertEqual(send("patch", url, {"current_value": 120}).json()["valued_on"], today.isoformat())
         self.assertEqual(send("patch", url, {"value_date": (today + timedelta(days=1)).isoformat()}).status_code, 400)
         from apps.investments.services.import_review import FIELDS, _new_investment
-        row = {field: made.get(field) or 0 for field in FIELDS} | {"asset_name": "Imported", "asset_type": "debt", "currency": "INR", "field_status": {}}
+        row = {field: made.get(field) or 0 for field in FIELDS} | {"asset_name": "Imported", "asset_type": "debt", "currency": "INR", "value_date": None, "field_status": {}}
         serializer, errors = _new_investment(row)
         self.assertEqual(errors, {})
         self.assertIsNone(serializer.save(user=Investment.objects.first().user).valued_on)

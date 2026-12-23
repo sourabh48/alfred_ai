@@ -1,7 +1,7 @@
 """Plain-language fund guide for a first-time investor (owner 2026-11-14: tell me what to buy, track it, tell me when to sell).
 
 Picks are the top of the AMFI watchlist, already ranked and spread across fund houses. Owned funds with an AMFI code get
-Hold / Review / Sell from the same official NAV history. Everything is computed on this PC from public AMFI prices; no
+Hold / Review / Check from the same official NAV history. Everything is computed on this PC from public AMFI prices; no
 holding leaves it, and nothing is ever bought or sold for the person.
 """
 from decimal import Decimal
@@ -16,11 +16,12 @@ from .fund_prices import nav_is_fresh
 from .portfolio_intelligence import WATCHLIST_HISTORY_DAYS, WATCHLIST_MIN_OBSERVATIONS, portfolio_intelligence_service
 
 PICKS = 3
-SELL_DROP_PCT = Decimal("15")    # this far below its recent high: think about selling or switching
+CHECK_DROP_PCT = Decimal("15")   # this far below its recent high: a big fall, worth finding out why
 REVIEW_DROP_PCT = Decimal("8")   # this far below: keep an eye on it
 MAX_LOAN_DTI = 40  # EMIs above this share of income: the same line the loan scenarios and budget advice draw
 NOTE = ("A guide built from official AMFI prices, not financial advice. Past prices do not promise future returns, and "
-        "ALFRED has not tested these picks or the Hold, Review and Sell rules against past results. "
+        "ALFRED tested the pick rule on AMFI prices from 2023 to 2026: over the next three months its three picks rose 5.4% on "
+        "average and a Nifty 50 index fund 3.0%, but over a year they did about the same as other funds of their kind. "
         "ALFRED never buys or sells for you.")
 
 
@@ -39,12 +40,15 @@ def _pick(item):
 
 
 def holding_signal(navs):
-    """Hold / Review / Sell from a fund's NAVs in date order; the drop is measured from its highest NAV in the window."""
+    """Hold / Review / Check from a fund's NAVs in date order; the drop is measured from its highest NAV in the window."""
     if len(navs) < 2:
         return None
     drop = (1 - navs[-1] / max(navs)) * 100
-    if drop >= SELL_DROP_PCT:
-        return "sell", f"It is {drop:.1f}% below its recent high. Think about selling or switching to a steadier fund."
+    if drop >= CHECK_DROP_PCT:
+        # Backtest 2026-12-23 (audit I1), 231 such falls with a year of later prices: staying gave 11.2% on average, an index fund 10.7%
+        # and debt funds 7.0%. A "sell" here had no evidence behind it, so ALFRED does not say it.
+        return "check", (f"It is {drop:.1f}% below its recent high. That is a big fall, so find out why. In ALFRED's test on 2023 to 2026 "
+                         "prices, staying did better on average than selling at this point. Sell only if you need the money or the fund itself has changed.")
     if drop >= REVIEW_DROP_PCT:
         return "review", f"It is {drop:.1f}% below its recent high. Nothing to do yet; ALFRED keeps checking it every day."
     return "hold", "It is close to its recent high. Keep holding and keep your SIP going."

@@ -374,7 +374,10 @@ def search(targets: list, typed: str = "", *, remote_only: bool = False, days: i
     since = (timezone.localdate() - timedelta(days=days)).isoformat() if days else ""
     roles, failed, seen = [], [], set()
 
+    limit = public_http.total_deadline.get()
+
     def read(site):
+        public_http.total_deadline.set(limit)  # a pool thread does not see the page's own time limit
         try:
             return site[1](query)
         except (public_http.PublicHTTPError, ValueError, AttributeError, TypeError, KeyError, IndexError):

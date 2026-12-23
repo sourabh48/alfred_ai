@@ -320,7 +320,7 @@ function renderInvestmentGrounding(grounding) {
     }).join(""));
 }
 
-const BEGINNER_ACTION = {hold: ["Hold", "badge text-bg-success"], review: ["Review", "badge text-bg-warning"], sell: ["Sell or switch", "badge text-bg-danger"], unknown: ["Not sure yet", "badge text-bg-secondary"]};
+const BEGINNER_ACTION = {hold: ["Hold", "badge text-bg-success"], review: ["Review", "badge text-bg-warning"], check: ["Check it", "badge text-bg-danger"], unknown: ["Not sure yet", "badge text-bg-secondary"]};
 
 function renderBeginnerGuide(guide) {
     const picks = Array.isArray(guide.picks) ? guide.picks : [], holdings = Array.isArray(guide.holdings) ? guide.holdings : [];
@@ -459,6 +459,14 @@ function renderInvestmentPositions(items) {
                     : item.nav_state === "waiting" ? `<div class="muted small" data-nav-state="waiting">Waiting for a fresh ${item.coingecko_id ? "CoinGecko" : "AMFI"} price. The value shown is the one you entered.</div>`
                     : item.nav_state === "current" ? `<div class="muted small" data-nav-state="current">Valued at the ${item.coingecko_id ? "CoinGecko" : "AMFI"} price of ${Alfred.escapeHtml(item.nav_date)}.</div>` : ""}
                 ${["current", "stale"].includes(item.nav_state) ? "" : `<div class="muted small" data-value-date>${item.valued_on ? `Value as of ${Alfred.formatDate(item.valued_on)}` : "Date of this value: not recorded"}</div>`}
+                ${item.units == null ? "" : `<div class="muted small">Units: ${Alfred.escapeHtml(item.units)}.${Number(item.monthly_sip) > 0 ? " Units your SIP bought since then are not counted until you enter the new total." : ""}</div>
+                <details class="small"><summary>Update units</summary>
+                    <form class="d-flex flex-wrap align-items-end gap-2 mt-1" data-units-form="${Number(item.id)}">
+                        <label>Total units now<input class="form-control form-control-sm" name="units" type="number" min="0.0001" step="0.0001" value="${Alfred.escapeHtml(item.units)}" required></label>
+                        <label>Total invested<input class="form-control form-control-sm" name="invested_amount" type="number" min="0" step="0.01" value="${Alfred.escapeHtml(item.invested_amount)}" required></label>
+                        <button class="btn btn-sm btn-outline-primary" aria-label="Save units of ${Alfred.escapeHtml(item.asset_name)}">Save</button>
+                        <p class="mb-0 w-100" role="status" data-units-status>Copy both from your latest statement.</p>
+                    </form></details>`}
             </td>
             <td class="text-end">${Alfred.formatCurrency(item.invested_amount, item.currency)}</td>
             <td class="text-end">${Alfred.formatCurrency(item.current_value, item.currency)}</td>
@@ -468,6 +476,17 @@ function renderInvestmentPositions(items) {
         </tr>
     `).join(""));
 }
+
+document.addEventListener("submit", event => {
+    const form = event.target.closest("[data-units-form]");
+    if (!form) return;
+    event.preventDefault();
+    const save = form.querySelector("button");
+    save.disabled = true;
+    Alfred.fetchJSON(`/api/investments/${form.dataset.unitsForm}/`, { method: "PATCH", body: JSON.stringify(Object.fromEntries(new FormData(form))) })
+        .then(() => loadInvestmentDashboard())
+        .catch(error => { form.querySelector("[data-units-status]").textContent = error.message; save.disabled = false; });
+});
 
 function renderInvestmentImports(items) {
     const target = document.getElementById("investmentImportList");
@@ -490,7 +509,7 @@ function renderInvestmentImports(items) {
                 </div>
                 <div class="data-value">
                     <div class="fw-semibold">${Alfred.escapeHtml(item.broker_name || "Portfolio import")}</div>
-                    <div class="muted small">${Alfred.escapeHtml(parserLabel)} | ${(Number(item.parse_confidence || 0) * 100).toFixed(0)}% confidence</div>
+                    <div class="muted small">${Alfred.escapeHtml(parserLabel)}${item.review_state === "confirmed" ? "" : " | Read automatically, so check it against the PDF"}</div>
                     <div class="muted small">${Alfred.escapeHtml(item.summary || `${linkedCount} holdings linked`)}</div>
                     ${item.review_state ? `<a class="btn btn-sm btn-outline-primary mt-2" href="/investments/import-uploads/${Number(item.id)}/review/">${item.review_state === "confirmed" ? "View confirmed review" : "Review extracted holdings"}</a>` : ""}
                     ${item.extracted_payload?.layout_review ? `<div class="muted small">Source extraction: ${Alfred.escapeHtml(item.extracted_payload.layout_review.reason || "Review the source table.")}${item.extracted_payload.review_queue_resolved ? " Owner corrections applied; source extraction is unchanged." : ""}</div>` : ""}

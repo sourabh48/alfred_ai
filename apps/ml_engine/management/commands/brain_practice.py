@@ -3,8 +3,8 @@ from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.management.base import BaseCommand, CommandError
 
-from apps.ml_engine.services.brain_practice import generate
-from apps.ml_engine.services.memory_reasoning import answers_by_itself, forget_openai, saved_key
+from apps.ml_engine.services.brain_practice import INSTRUCTION, OUTPUT_TOKENS, generate
+from apps.ml_engine.services.memory_reasoning import GeminiReasoner, answers_by_itself, charge, forget_openai, saved_key
 from apps.ml_engine.services.persistent_memory import MemoryStore
 
 
@@ -27,6 +27,8 @@ class Command(BaseCommand):
             raise CommandError("Save a Gemini key in Settings first.")
         if not answers_by_itself(store, user):
             raise CommandError("Gemini is switched off in Settings.")
-        result = generate(user, options["count"], key=key)
+        gemini, bound = GeminiReasoner(key), OUTPUT_TOKENS + len(INSTRUCTION)
+        result = generate(user, options["count"], key=key, reserve=lambda: charge(
+            store, user, gemini, {"query": "travel practice", "memories": []}, max_output_tokens=bound))
         self.stdout.write(f"Kept {result['kept']} of {result['asked']} examples ({result['rejected']} failed the reader's "
                           f"checks)." + (f" Stopped early: {result['stopped']}." if result["stopped"] else ""))

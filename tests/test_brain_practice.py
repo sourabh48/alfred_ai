@@ -63,3 +63,19 @@ class PracticeTests(TestCase):
             with self.assertRaisesMessage(CommandError, "Gemini is switched off in Settings."):
                 call_command("brain_practice", user="synthetic-practice-owner")
         generate.assert_not_called()
+
+    def test_practice_calls_use_the_same_daily_gemini_limit_as_answers(self):
+        """Audit 2026-12-22 (A11): practice calls were never counted."""
+        from django.core.management import call_command
+        from apps.ml_engine.management.commands import brain_practice as command
+        from apps.ml_engine.services.memory_reasoning import configure_reasoning
+        from io import StringIO
+        store = brain._store(); configure_reasoning(store, self.owner, enabled=True, consent=True)
+        out, real = StringIO(), brain_practice.generate
+        with patch.object(command, "saved_key", return_value="synthetic-" * 4), patch.object(command, "answers_by_itself", return_value=True), \
+                override_settings(ALFRED_MEMORY_REASONING_DAILY_TOKENS=40000), \
+                patch.object(command, "generate", side_effect=lambda *a, **k: real(*a, **k, ask=lambda *b, **c: asked.append(1) or [])):
+            asked = []
+            call_command("brain_practice", user="synthetic-practice-owner", stdout=out)
+        self.assertEqual(len(asked), 2)  # a call may use about 15,000 tokens, so a third does not fit in 40,000
+        self.assertIn("Stopped early: daily_limit", out.getvalue())
