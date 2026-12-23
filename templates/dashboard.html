@@ -76,15 +76,7 @@
     <p class="hud-note" id="hudDiagnose" hidden>Answers that need the AI model are unavailable. Your records and pages still work. <a href="/settings/diagnostics/">Check it in App health</a></p>
 </section>
 
-<section class="cc-card cc-enter" style="--i:3" id="homeMoney" aria-labelledby="homeMoneyTitle">
-    <header class="cc-card-head">
-        <h2 class="cc-card-title" id="homeMoneyTitle"><i class="fa-solid fa-indian-rupee-sign" aria-hidden="true"></i>Your money</h2>
-        <a class="cc-more" href="/dashboard/">Money overview</a>
-    </header>
-    {% include "home/body.html" with name="money" block=blocks.money %}
-</section>
-
-<section class="cc-card cc-enter" style="--i:4" id="homeMail" aria-labelledby="homeMailTitle">
+<section class="cc-card cc-enter" style="--i:3" id="homeMail" aria-labelledby="homeMailTitle">
     <header class="cc-card-head">
         <h2 class="cc-card-title" id="homeMailTitle"><i class="fa-regular fa-envelope" aria-hidden="true"></i>Mail</h2>
         <span class="cc-badge" id="homeMailUnread" hidden></span>
@@ -104,12 +96,20 @@
     {% endif %}
 </section>
 
-<section class="cc-card cc-enter" style="--i:5" id="homeGoals" aria-labelledby="homeGoalsTitle">
+<section class="cc-card cc-enter" style="--i:4" id="homeGoals" aria-labelledby="homeGoalsTitle">
     <header class="cc-card-head">
         <h2 class="cc-card-title" id="homeGoalsTitle"><i class="fa-solid fa-flag-checkered" aria-hidden="true"></i>Goals</h2>
         <a class="cc-more" href="/budgets/">Open goals</a>
     </header>
     {% include "home/body.html" with name="goals" block=blocks.goals %}
+</section>
+
+<section class="cc-card cc-enter" style="--i:5" id="homeMoney" aria-labelledby="homeMoneyTitle">
+    <header class="cc-card-head">
+        <h2 class="cc-card-title" id="homeMoneyTitle"><i class="fa-solid fa-indian-rupee-sign" aria-hidden="true"></i>Your money</h2>
+        <a class="cc-more" href="/dashboard/">Money overview</a>
+    </header>
+    {% include "home/body.html" with name="money" block=blocks.money %}
 </section>
 
 <section class="cc-card cc-enter home-setup" style="--i:6" id="homeSetup" aria-labelledby="homeSetupTitle"{% if not blocks.setup.html and not blocks.setup.error %} data-empty hidden{% endif %}>

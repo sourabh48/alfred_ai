@@ -26,12 +26,12 @@
         <div class="ask-title">
             <div class="alfred-core alfred-core-md" data-alfred-core data-status-id="askCoreState" data-state="idle"></div>
             <div><h1 id="askTitle" class="ask-heading">Ask ALFRED</h1>
-                <div class="workspace-status">
-                    <span id="askCoreState" class="workspace-badge" role="status">ALFRED is ready</span>
-                    <span id="intelligenceLocalStatus" class="workspace-badge" role="status">Checking Ollama</span>
-                    <span id="intelligenceCloudStatus" class="workspace-badge">Gemini disabled</span>
-                    <a class="workspace-badge ask-health-link" href="/settings/diagnostics/">Assistant health</a>
-                </div>
+                <p class="ask-status">
+                    <span id="intelligenceLocalStatus" role="status">Checking the local AI</span>
+                    <span id="intelligenceCloudStatus">Gemini is off</span>
+                    <a href="/settings/diagnostics/">App health</a>
+                    <span id="askCoreState" role="status">ALFRED is ready</span>
+                </p>
             </div>
         </div>
         <a class="btn btn-outline-primary btn-sm d-lg-none" href="#conversationHistoryPanel">Your chats</a>

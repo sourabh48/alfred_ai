@@ -1,12 +1,14 @@
+from .behavior_signature import uneven, wide_gap
+
+
 class Personalizer:
 
     def suggest_savings_strategy(self, signature):
-        if signature["avg_expense"] > signature["stress_avg"] * 100:
-            return "You may be stress-spending. Let's set a cap and build a buffer."
-        elif signature["expense_volatility"] > 500:
-            return "Your spending fluctuates. A fixed monthly budget will help."
-        else:
-            return "Your spending is stable. Let's optimize investments."
+        if uneven(signature):
+            return "Set a fixed monthly budget, so a costly month shows early."
+        if wide_gap(signature):
+            return "Most months cost about the same, but at least one was far from the rest. Keep some room for a month like that."
+        return "Your spending is steady from month to month, so next month's cost is easier to plan."
 
     def personalize_ai_tone(self, stress_level):
         if stress_level > 7:

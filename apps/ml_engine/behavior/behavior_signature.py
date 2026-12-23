@@ -1,5 +1,16 @@
 import numpy as np
 
+STEADY_UP_TO = 0.35  # month-to-month variation as a share of a typical month; the habit cards and the advice share it
+GAP_UP_TO = 0.55  # costliest month minus cheapest, as a share of a typical month
+
+
+def uneven(signature) -> bool:
+    return signature["expense_volatility"] > STEADY_UP_TO * max(signature["avg_expense"], 1)
+
+
+def wide_gap(signature) -> bool:
+    return signature["spike_factor"] > GAP_UP_TO * max(signature["avg_expense"], 1)
+
 class BehavioralSignature:
 
     def generate_signature(self, expense_history, stress_history):

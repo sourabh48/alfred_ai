@@ -1,3 +1,6 @@
+from .behavior_signature import uneven
+
+
 class InsightGenerator:
 
     def generate_insights(self, signature, anomalies):
@@ -9,11 +12,8 @@ class InsightGenerator:
         if signature["stress_avg"] > 6:
             insights.append("Stress levels rising. Consider reducing workload or spending.")
 
-        if signature["expense_volatility"] > 700:
-            insights.append("Your expenses are highly volatile, consider setting soft limits.")
-
-        if not insights:
-            insights.append("All systems normal. Keep up the balanced spending!")
+        if uneven(signature):
+            insights.append("Your spending changes a lot from month to month.")
 
         return insights
 

@@ -419,8 +419,8 @@ def _attention_items(user, sources):
                           action="Add key", url="/settings/#settingsOnline"))
     if online_services.can_manage(user):
         if not social_login.configured():
-            items.append(dict(key="setup:sign-in", area="Set-up", tone="warning", text="Sign-in is not set up: add the Google client ID and secret to config/local.env in ALFRED's data folder and restart ALFRED, so everyone signs in with a confirmed email.",
-                              action="Sign-in settings", url="/settings/#settingsSignIn"))
+            items.append(dict(key="setup:sign-in", area="Set-up", tone="warning", text="Sign-in is not set up yet, so nobody can sign in with a confirmed email.",
+                              action="Set up sign-in", url="/settings/#settingsSignIn"))
     for source in sources:
         if source["state"] in ("Review needed", "Import needs attention", "Unavailable") and source.get("next_action"):
             prefix = {"Review needed": "review", "Import needs attention": "failed"}.get(source["state"], "source")

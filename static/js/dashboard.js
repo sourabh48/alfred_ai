@@ -265,7 +265,7 @@ function renderBehavior(summary, behavior) {
         { kicker: "Money cushion", value: measured(summary.liquidity_score), caption: "From your savings rate and loan payments." },
         { kicker: "Money pressure", value: measured(summary.stress_score), caption: "Higher means more strain from debt, uneven months and big days." },
         { kicker: "Month-to-month change", value: readable("volatility").label, caption: readable("volatility").summary },
-        { kicker: "Big spending days", value: readable("spike_factor").label, caption: readable("spike_factor").summary },
+        { kicker: "Costliest against cheapest month", value: readable("spike_factor").label, caption: readable("spike_factor").summary },
     ];
 
     const missing = cards.filter(card => card.value === "—"), note = document.getElementById("dashboardHabitsMissing");
