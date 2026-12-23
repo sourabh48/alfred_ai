@@ -10495,6 +10495,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.browser.find_element(self.By.ID, 'loanStrategyRate').send_keys('9')
         self.memory_click('#loanStrategyForm button[type="submit"]')
         self.wait.until(lambda _: self.browser.find_elements(self.By.CSS_SELECTOR, '#loanStrategyTable tbody tr'))
+        self.assertEqual(self.browser.find_elements(self.By.CSS_SELECTOR, '.table-responsive:not([tabindex])'), [])  # drawn by a script, yet scrollable from the keyboard
         today = timezone.localdate()
         loan = Loan.objects.get(user=self.scenario['user'])
         expected = {item['key']: item for item in compare([dict(name=loan.lender, balance=loan.remaining_balance, rate=loan.interest_rate, emi=loan.emi)],
