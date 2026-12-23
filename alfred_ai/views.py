@@ -2208,6 +2208,8 @@ def whatsapp_chats_api_view(request):
 def whatsapp_share_view(request):
     """Web Share Target: a chat export shared from WhatsApp to the installed ALFRED app waits here for confirmation."""
     from .services import whatsapp_import as chats
+    if request.headers.get("Sec-Fetch-Site") == "same-site":  # a page on another port of this PC, never the phone's share sheet
+        return HttpResponse("Forbidden.", status=403, content_type="text/plain")
     upload = request.FILES.get("chat")
     if upload is not None:
         try:
