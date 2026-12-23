@@ -17,7 +17,7 @@ from alfred_ai.services import public_http
 
 from .prompt_injection import finding
 
-USER_AGENT = "ALFRED-local/2.0 (+https://github.com/sourabh48/alfred_ai)"  # Wikimedia refuses agents without a contact link
+USER_AGENT = "ALFRED-local/2.0 (personal desktop app)"  # never names the owner; Wikimedia accepts it (checked 2026-12-23)
 # Amounts (digits or spelled out), long digit runs (account, card, phone and ID numbers), emails, keys and file paths stay on this PC.
 _NUMBER = ("one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen"
            "|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|half|couple")
