@@ -432,8 +432,8 @@ document.addEventListener("DOMContentLoaded", () => {
 
 // Long pages get an "On this page" bar so a section is one click away instead of a long scroll.
 document.addEventListener("DOMContentLoaded", () => {
-    const main = document.getElementById("alfredMainScroll");
-    if (!main || main.querySelector("nav.page-index, [data-no-page-index], .page-tabs")) return;  // a hand-made index, or a page that opts out (Home is short)
+    const main = document.getElementById("alfredMainScroll"), title = main?.querySelector(".alfred-hero h1");
+    if (!title || main.querySelector("nav.page-index, [data-no-page-index], .page-tabs")) return;  // no page title to sit under, a hand-made index, or a page that opts out (Home is short)
     const headings = [...main.querySelectorAll("h2")].filter(h => !h.closest(".alfred-hero, [hidden], .modal")
         && h.offsetParent !== null && /^[A-Za-z]/.test(h.textContent.trim())).slice(0, 14);
     if (headings.length < 4) return;
@@ -452,8 +452,7 @@ document.addEventListener("DOMContentLoaded", () => {
         link.href = "#" + h.id; link.textContent = label.length > 34 ? label.slice(0, 34).replace(/\s+\S*$/, "") + "…" : label;
         nav.append(link);
     });
-    const hero = main.querySelector(".alfred-hero");
-    (hero?.querySelector("h1")?.parentElement || main).append(nav);
+    title.parentElement.append(nav);
 });
 
 // ALFRED 2.0 shell (owner 2026-12-17): a slim icon rail that the top-bar button widens to show labels (remembered on

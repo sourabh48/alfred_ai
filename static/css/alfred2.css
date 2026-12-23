@@ -81,7 +81,7 @@ img, svg { -webkit-user-drag: none; }
     border-bottom: 1px solid var(--alfred-stroke);
 }
 .alfred-navbar > .container-fluid { gap: .6rem; flex-wrap: nowrap; }
-.alfred-brand-mark, html[data-theme="dark"] .alfred-brand-mark {
+.alfred-brand .alfred-brand-mark {
     width: 2.1rem; height: 2.1rem; display: inline-grid; place-items: center; border-radius: 11px; color: #fff;
     background: linear-gradient(145deg, var(--accent-glow), var(--accent) 60%, #2563eb);
     box-shadow: 0 6px 18px color-mix(in srgb, var(--accent-glow) 35%, transparent);

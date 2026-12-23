@@ -2527,6 +2527,9 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.browser.find_element(self.By.ID, "page-tab-plan-and-simulate").click()
         self.wait.until(lambda _: self.browser.execute_script(
             "const r=document.getElementById('loanPrepaymentTitle').getBoundingClientRect();return r.top>=0&&r.top<innerHeight;"))
+        self.browser.get(self.live_server_url + "/ai/insights/")  # no page title to sit under, so no bar (it used to land below the footer)
+        self.wait.until(lambda _: self.active_requests == 0)
+        self.assertEqual(self.browser.find_elements(self.By.CSS_SELECTOR, "nav.page-index-auto"), [])
         self.browser.get(self.live_server_url + "/expenses/")  # a page with its own index keeps it and gets no second one
         self.wait.until(lambda _: self.active_requests == 0)
         self.assertEqual(len(self.browser.find_elements(self.By.CSS_SELECTOR, "nav.page-index")), 1)
