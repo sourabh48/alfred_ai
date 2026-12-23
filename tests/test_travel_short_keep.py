@@ -1,6 +1,7 @@
 """Amadeus Travel Builder terms allow keeping its offers only while the app needs them: expired offers are removed
 from every place ALFRED saved them, other providers and fresh offers stay, and the search itself is kept."""
 from datetime import timedelta
+from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.test import TestCase
@@ -8,7 +9,7 @@ from django.utils import timezone
 
 from apps.integrations.models import VerifiedExternalInsight
 from apps.mobility.models import TravelPlan, TravelPlanningSession, TravelResearchEvidence, TravelResearchSession
-from apps.mobility.services.travel.short_keep import NOTE, purge
+from apps.mobility.services.travel.short_keep import NOTE, purge, scrub
 from apps.mobility.tasks import cleanup_travel_request_history
 
 
@@ -58,6 +59,24 @@ class ShortKeepTests(TestCase):
 
     def test_the_fifteen_minute_cleanup_job_runs_it(self):
         plan = TravelPlan.objects.create(user=self.user, title="Synthetic trip", itinerary={"flights_result": result("amadeus", self.old)})
-        self.assertEqual(cleanup_travel_request_history()["short_keep_removed"], 1)
+        with patch("apps.mobility.services.travel.cache.cleanup_request_history", side_effect=RuntimeError("synthetic")), \
+                self.assertRaises(RuntimeError):  # audit 2026-12-22 (R6): this used to leave the offers in place
+            cleanup_travel_request_history()
         plan.refresh_from_db()
+        self.assertEqual(plan.itinerary["flights_result"]["payload"]["options"], [])
+
+    def test_an_edit_made_while_the_clean_up_runs_is_kept(self):
+        """Audit 2026-12-22 (R5): the clean-up saved the trip as it had read it earlier."""
+        for name in ("one", "two"):
+            TravelPlan.objects.create(user=self.user, title=name, itinerary={"name": name, "flights_result": result("amadeus", self.old)})
+        edited = []
+        def cleaning(value, now):  # the owner changes the other trip while the first one is being cleaned
+            if not edited and isinstance(value, dict) and value.get("name"):
+                other = TravelPlan.objects.exclude(title=value["name"]).get()
+                edited.append(other.pk)
+                TravelPlan.objects.filter(pk=other.pk).update(itinerary={**other.itinerary, "note": "edited meanwhile"})
+            return scrub(value, now)
+        with patch("apps.mobility.services.travel.short_keep.scrub", side_effect=cleaning):
+            self.assertEqual(purge(self.now), 2)
+        self.assertEqual(TravelPlan.objects.get(pk=edited[0]).itinerary["note"], "edited meanwhile")
         self.assertEqual(plan.itinerary["flights_result"]["payload"]["options"], [])
