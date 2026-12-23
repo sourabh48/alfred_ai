@@ -34,7 +34,8 @@ class GoogleWeather(Provider):
         return clean
 
     def fetch(self, p):
-        days = (date.fromisoformat(p["end_date"])-timezone.localdate()).days+1
+        # Google counts from the place's own today, which can be a day behind this PC (India to America), so ask for one more.
+        days = min((date.fromisoformat(p["end_date"])-timezone.localdate()).days+2, FORECAST_DAYS)
         params = {"location.latitude": number(p["latitude"], low=-90, high=90),
                   "location.longitude": number(p["longitude"], low=-180, high=180), "days": days, "pageSize": days}
         return request_json("GET", "https://weather.googleapis.com/v1/forecast/days:lookup", params=params,
