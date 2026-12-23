@@ -4,7 +4,7 @@ from django.contrib.auth import get_user_model
 from django.core.management.base import BaseCommand, CommandError
 
 from apps.ml_engine.services.brain_practice import generate
-from apps.ml_engine.services.memory_reasoning import forget_openai, saved_key
+from apps.ml_engine.services.memory_reasoning import answers_by_itself, forget_openai, saved_key
 from apps.ml_engine.services.persistent_memory import MemoryStore
 
 
@@ -21,9 +21,12 @@ class Command(BaseCommand):
         user = get_user_model().objects.filter(username=options["user"], is_active=True).first()
         if user is None:
             raise CommandError("No such active user.")
-        key = saved_key(forget_openai(MemoryStore(settings.ALFRED_MEMORY_DIR), user))
+        store = MemoryStore(settings.ALFRED_MEMORY_DIR)
+        key = saved_key(forget_openai(store, user))
         if not key:
             raise CommandError("Save a Gemini key in Settings first.")
+        if not answers_by_itself(store, user):
+            raise CommandError("Gemini is switched off in Settings.")
         result = generate(user, options["count"], key=key)
         self.stdout.write(f"Kept {result['kept']} of {result['asked']} examples ({result['rejected']} failed the reader's "
                           f"checks)." + (f" Stopped early: {result['stopped']}." if result["stopped"] else ""))
