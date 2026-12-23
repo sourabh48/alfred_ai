@@ -1,6 +1,20 @@
 # ALFRED execution state
 
-## Career final pass: nine missing pieces — 2026-12-24 (CAREER-04, CAREER-05; branch `claude/career-tracker-1223`; not pushed)
+## Share charts, comparison and combined risk — 2026-12-24 (INVEST2-001, INV-04; branch `work/integrate-1223`; not pushed)
+
+- Owner: compare a public research project with ALFRED, find what is missing, and improve the charts in the stocks and investment sections.
+- Built: one share chart with five views and five ranges, used by the look-up and by today's calls; moves per period against the index; volatility,
+  deepest fall, a bad day and beta; what today's price assumes, with changeable numbers; two to five shares side by side; the owner's shares together
+  (risk by share, how alike they move). The research roles now also get the measured risk.
+- Fixed: the price source stopped sending sales and average shares under their usual names, so look-ups and daily calls had no sales growth, margin or
+  price-to-earnings; the names it still sends are read now. The price chart's 200-day average covers the whole year shown.
+- Charts: gains lie flat with full names, the split shows percentages, the outlook shows today's value plus the SIPs next to the projection.
+- Checked: the related backend and Chrome tests, accessibility in both themes, and three real public shares (price-to-earnings checked by hand).
+  Not checked: the owner's own shares, because none is recorded by exchange symbol.
+- Left out on purpose: automatic orders, "best mix" weights from past prices, dividends, earnings dates and estimates, options.
+- Next: the owner's OK to push.
+
+## Career final pass: nine missing pieces — 2026-12-24 (CAREER-04, CAREER-05; pushed to master in `b094e787` with the owner's OK)
 
 - Owner: find what is still missing in Career and build it.
 - Built: add an application by hand; import another tracker's CSV after a preview; download the list as a spreadsheet; own notes and corrected
@@ -9,16 +23,16 @@
 - No Django migration, no new package, nothing is sent to an employer. The daily look reads only public job boards, with the role words.
 - Checked: 393 Career, bot and data-source backend tests and 26 Chrome tests, no failures, including accessibility in both themes and phone width;
   the daily look on one real public board and the worldwide job sites with a made-up user. Not checked: a real file exported by another tracker.
-- Next: merge into `work/integrate-1223`, then the owner's OK to push.
+- Next: read CI run #371; the full backend and Chrome lists run on it together with the share charts.
 
-## Page watching, notes by meaning, side panel fixed — 2026-12-24 (ASSIST2-026, 027, 032; branch `work/integrate-1223`; not pushed)
+## Page watching, notes by meaning, side panel fixed — 2026-12-24 (ASSIST2-026, 027, 032; pushed to master in `eff67512` with the owner's OK)
 
 - Built: "watch https://… for changes"; notes found by meaning, vectors in memory only.
 - Fixed: a long text in the reminders panel pushed Pause and Remove out of the card; "Alarm: Alarm"; fingerprints and machine dates in document
   results are folded under "About this copy".
 - Checked: their backend tests, four Chrome tests, the real local model on made-up notes, one real public page. `0a49564d` is on master; its CI run
   #369 failed on one test that a clock time can trip by chance, fixed here (see the pipeline file). The full backend list ran clean (4,194 tests).
-- Owner (2026-12-24): continue till finished, then push and update the app.
+- Owner (2026-12-24): continue till finished, then push and update the app. Done: backed up, updated and restarted on `eff67512`.
 
 ## Document search by meaning, scheduled questions, chat facts and five more — 2026-12-23 (ASSIST2-026 to 033; pushed to master in `0a49564d` with the owner's OK)
 

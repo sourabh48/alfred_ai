@@ -53,9 +53,9 @@ window.ResearchDesk = (() => {
                 ${(s.social_mood?.examples || []).length ? `<div class="small mb-2"><span class="fw-semibold">Reddit posts (not checked, not advice):</span><ul class="mb-0">${s.social_mood.examples.map(p =>
                     `<li><a href="${Alfred.safeHref(p.url)}" target="_blank" rel="noopener noreferrer">${e(p.title)}</a> <span class="muted">r/${e(p.subreddit)} ${e(p.on)} · ${e(p.mood)}</span></li>`).join("")}</ul></div>` : ""}
                 <div class="row g-2">
-                    <div class="col-lg-7"><div class="small fw-semibold">Price over the past year, with its 50 and 200-day averages (${e(s.currency || "currency not recorded")})</div>
-                        <div class="chart-box"><canvas id="deskPrice-${e(s.id)}" aria-label="${e(s.symbol)} price and averages chart"></canvas></div></div>
-                    <div class="col-lg-5"><div class="small fw-semibold">Yearly revenue and profit (${e(s.charts.results.unit)})</div>
+                    <div class="col-12"><div data-desk-share="${e(s.id)}"></div><div data-desk-price="${e(s.id)}" hidden><div class="small fw-semibold">Price when ALFRED last researched it, with its 50 and 200-day averages (${e(s.currency || "currency not recorded")})</div>
+                        <div class="chart-box"><canvas id="deskPrice-${e(s.id)}" aria-label="${e(s.symbol)} price and averages chart"></canvas></div></div></div>
+                    <div class="col-12 mt-3"><div class="small fw-semibold">Yearly revenue and profit (${e(s.charts.results.unit)})</div>
                         <div class="chart-box"><canvas id="deskResults-${e(s.id)}" aria-label="${e(s.symbol)} revenue and profit chart"></canvas></div></div>
                 </div>
                 <p class="small mt-2 mb-1">RSI ${e(ind.rsi14 ?? "n/a")} · 50-day average ${e(ind.sma50 ?? "n/a")} · 200-day average ${e(ind.sma200 ?? "n/a")} · MACD histogram ${e(ind.macd_histogram ?? "n/a")}. ${e(s.valuation)}</p>
@@ -114,10 +114,15 @@ window.ResearchDesk = (() => {
 
     function drawDetails(s) {
         const p = s.charts.price, r = s.charts.results;
-        if (p) draw(s.id, `deskPrice-${s.id}`, { type: "line", data: { labels: p.labels, datasets: [
+        const live = document.querySelector(`[data-desk-share="${CSS.escape(s.id)}"]`), saved = document.querySelector(`[data-desk-price="${CSS.escape(s.id)}"]`);
+        if (!live.childElementCount) ShareCharts.show(live, s.symbol, { levels: s.levels }).then(shown => {
+            if (shown || !p || !saved.isConnected) return;
+            saved.hidden = false;  // offline: the prices saved with the call
+            draw(s.id, `deskPrice-${s.id}`, { type: "line", data: { labels: p.labels, datasets: [
             { label: "Close", data: p.close, pointRadius: 0 }, { label: "50-day average", data: p.sma50, pointRadius: 0 },
             { label: "200-day average", data: p.sma200, pointRadius: 0, borderDash: [6, 4] }] },
             options: { interaction: { mode: "index", intersect: false }, scales: { x: { ticks: { maxTicksLimit: 6 } } } } });
+        });
         if (r.labels.length) draw(s.id, `deskResults-${s.id}`, { type: "bar", data: { labels: r.labels, datasets: [
             { label: "Revenue", data: r.revenue }, { label: "Profit", data: r.profit }] } });
         else $(`deskResults-${s.id}`)?.closest(".chart-box")?.replaceWith(Object.assign(document.createElement("p"), { className: "small muted", textContent: "No two dated years of results to draw." }));
@@ -160,6 +165,7 @@ window.ResearchDesk = (() => {
         $("researchDeskAnswered").innerHTML = (data.answered || []).map(a => `<li>${e(a.symbol)}: ${e(a.label)} · ${a.state === "accepted" ? "accepted" : "rejected"} ${e(a.decided_at ? Alfred.formatDateTime(a.decided_at) : "")}</li>`).join("");
         const overview = $("researchDeskOverview");
         overview.closest(".chart-box").hidden = !suggestions.length;
+        overview.closest(".chart-box").style.height = `${Math.max(180, 70 + suggestions.length * 44)}px`;  // one readable row a share
         if (suggestions.length) charts.overview = Alfred.renderChart(null, overview, { type: "bar",
             data: { labels: suggestions.map(s => `${s.symbol}: ${s.label}`), datasets: [
                 { label: "Good signs", data: suggestions.map(s => s.good.length) }, { label: "Warning signs", data: suggestions.map(s => s.bad.length) }] },

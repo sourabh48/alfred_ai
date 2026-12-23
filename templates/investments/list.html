@@ -262,6 +262,13 @@
     </div>
 </section>
 
+<section data-page-tab="Charts and outlook" class="surface-card mb-4" id="shareTogetherSection" aria-labelledby="shareTogetherTitle">
+    <h2 id="shareTogetherTitle" class="page-section-title mb-1">Your shares together</h2>
+    <p class="page-section-copy">Which of your shares carries the most risk, and whether they fall at the same time. It measures rupee shares recorded by exchange symbol (for example INFY.NS). Only the symbols go to the price source; your amounts stay on this PC.</p>
+    <button type="button" class="btn btn-outline-primary btn-sm mb-3" id="shareTogetherRun">Measure my shares</button>
+    <div id="shareTogetherResult" aria-live="polite"></div>
+</section>
+
 <section data-page-tab="Charts and outlook" class="surface-card mb-4" id="lookThroughSection" aria-labelledby="lookThroughTitle">
     <h2 id="lookThroughTitle" class="page-section-title mb-1">What your funds own</h2>
     <p class="muted small mb-3">Download each fund's monthly portfolio file (.xlsx or .csv) from its fund house website, then pick the holding it belongs to. The files are read on this computer. Nothing is kept unless you tick Save, and then only the list of companies and weights, never the file.</p>
@@ -310,6 +317,9 @@
                 <dt>Price-to-earnings (P/E)</dt><dd>Years of today's profit it would take to earn back the share price. Lower looks cheaper, but compare within the same industry.</dd>
                 <dt>Volatility</dt><dd>How much the price jumps around in a year. Above 40% is a bumpy ride.</dd>
                 <dt>Fall from peak (drawdown)</dt><dd>The biggest drop from a high point in the past year.</dd>
+                <dt>Beta (moves with the market)</dt><dd>How far a share usually moves when the whole market moves 1%. Above 1 means bigger swings than the market.</dd>
+                <dt>RSI</dt><dd>How one-sided the last 14 days of price moves were, from 0 (all falls) to 100 (all rises).</dd>
+                <dt>MACD</dt><dd>The gap between a fast and a slow average of the price. It shows whether a rise or fall is speeding up.</dd>
                 <dt>200-day average</dt><dd>The average price over about the last ten months. Trading above it means the trend has been up.</dd>
             </dl>
         </details>
@@ -317,6 +327,17 @@
     </form>
     <h3 class="h6 mt-4 mb-0">Recent searches</h3>
     <div id="researchSearches" class="data-stack mt-2" aria-live="polite"></div><div id="researchSearchTools" hidden><button id="researchSearchClear" class="btn btn-sm btn-outline-secondary mt-2" type="button" disabled>Clear search history</button><p class="small mt-2">Clearing stops future reviews for these searches. Existing review notices can be dismissed on Home.</p></div>
+</section>
+
+<section data-page-tab="Research" class="surface-card mb-4" id="shareCompareSection" aria-labelledby="shareCompareTitle">
+    <h2 id="shareCompareTitle" class="page-section-title mb-1">Compare shares</h2>
+    <p class="page-section-copy">See two to five shares side by side: how they moved over the past year and what the companies earn and owe.</p>
+    <form id="shareCompareForm" class="d-flex flex-wrap gap-2 align-items-end mb-3" data-live-refresh-hold="true">
+        <div class="flex-grow-1"><label class="form-label" for="shareCompareSymbols">Symbols, with commas between them</label>
+            <input class="form-control" id="shareCompareSymbols" maxlength="110" placeholder="e.g. TCS.NS, INFY.NS, WIPRO.NS" required></div>
+        <button class="btn btn-primary" type="submit">Compare</button>
+    </form>
+    <div id="shareCompareResult" aria-live="polite"></div>
 </section>
 
 <section data-page-tab="Research" class="surface-card mb-4" id="researchDeskSection" aria-labelledby="researchDeskTitle">
@@ -435,7 +456,8 @@
 
 {% block charts %}<script src="/static/vendor/chart.umd.min.js"></script>{% endblock %}
 {% block extra_js %}
-<script src="/static/js/investments.js?v=2.22"></script>
+<script src="/static/js/share_charts.js?v=1"></script>
+<script src="/static/js/investments.js?v=2.23"></script>
 <script src="/static/js/research_history.js?v=2"></script>
-<script src="/static/js/research_desk.js?v=7"></script>
+<script src="/static/js/research_desk.js?v=8"></script>
 {% endblock %}

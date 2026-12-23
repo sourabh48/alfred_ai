@@ -13180,7 +13180,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.assertIn('SYNTH.NS', card.text); self.assertIn('Buy a little', card.text)
         self.browser.execute_script("document.querySelector('[data-desk-details]').open = true")
         self.wait.until(lambda _: self.browser.execute_script(
-            "return Object.values(Chart.instances).filter(c => c.canvas.closest('[data-desk-card]')).length") == 2)
+            "return Object.values(Chart.instances).filter(c => c.canvas.closest('[data-desk-card]')).length") == 3)  # the live chart, the moves and the yearly results
         self.assertIn('Portfolio manager', card.text)
         self.assertIn('Not for you yet', card.text)  # the personal answer leads, not the general research call
         self.assertIn('Strongest reason against', card.text)
@@ -13275,7 +13275,92 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         values = self.browser.execute_script("const f = document.getElementById('researchDecisionForm'); return [f.instrument.value, f.entry_price.value, f.review_on.value > f.decided_on.value]")
         self.assertEqual(values, ['SYNTH.NS', '224.5', True])
         self.assertEqual((list(Investment.objects.filter(user=owner).values()), ResearchDecision.objects.count()), (holdings, calls))
+        self.wait.until(lambda _: self.browser.find_elements(self.By.CSS_SELECTOR, '#researchShare [data-share-main]'))  # its chart comes with the look-up
         self.capture('investment-research-packet')
+
+    def test_share_charts_compare_shares_and_measure_the_mix_in_both_themes(self):
+        """Made-up shares only: one share's five chart views and ranges, the changeable worth, shares side by side and the owner's mix."""
+        from selenium.webdriver.common.keys import Keys
+        import math
+        from datetime import timedelta
+        from unittest.mock import patch
+        from django.core.cache import cache
+        from django.utils import timezone
+        from apps.investments.models import Investment
+        from tests.test_research_packet import Y2, _fund
+        from tests.test_share_measures import CASH, D, priced
+        cache.clear()
+        today = timezone.localdate() - timedelta(days=1)
+        wave = lambda start, drift, swing, pace, beat: [start * math.exp(drift * i + swing * math.sin(i / pace) + beat * math.sin(i * 1.7)) for i in range(780)]
+        market = {'SYNA.NS': wave(900, .0006, .16, 60, .012), 'SYNB.NS': wave(300, .0003, .10, 45, .02), 'SYNC.NS': wave(1500, -.0001, .12, 80, .009), '%5ENSEI': wave(21000, .0004, .06, 60, .005)}
+        shift = timezone.localdate() - timedelta(days=180) - Y2
+        fund = {name: [(day + shift, amount * 1000, currency) for day, amount, currency in rows] for name, rows in _fund(**{CASH: [(Y2, D(50))]}).items()}
+        self.enterContext(patch('apps.investments.services.research_packet.fetch_prices', side_effect=lambda symbol, **_: priced(market[symbol], today)))
+        self.enterContext(patch('apps.investments.services.research_packet.fetch_fundamentals', return_value=fund))
+        owner = self.scenario['user']
+        for name, value in (('SYNA.NS', 60000), ('SYNB.NS', 40000)):
+            Investment.objects.create(user=owner, asset_type='equity', asset_name=name, invested_amount=value, current_value=value * 1.1, monthly_sip=2000, annual_return_rate=10, currency='INR')
+        held = list(Investment.objects.filter(user=owner).values())
+        self.login()
+        self.browser.get(self.live_server_url + '/investments/#tab-research')
+        self.wait.until(lambda _: self.browser.find_element(self.By.ID, 'researchPacketSymbol').is_displayed())
+        self.browser.find_element(self.By.ID, 'researchPacketSymbol').send_keys('SYNA.NS')
+        self.memory_click('#researchPacketForm button[type=submit]')
+        main = "Chart.getChart(document.querySelector('#researchShare [data-share-main]'))"
+        self.wait.until(lambda _: self.browser.execute_script(f"return Boolean(document.querySelector('#researchShare [data-share-main]') && {main})"))
+        points = lambda: self.browser.execute_script(f"const c={main};return [c.data.datasets.map(d=>d.label), c.data.labels.length, c.data.datasets[0].data.at(-1)]")
+        labels, year, last = points()
+        self.assertEqual(labels, ['Price', '50-day average', '200-day average'])
+        self.assertAlmostEqual(last, market['SYNA.NS'][-1], places=1)
+        self.assertTrue(self.browser.execute_script(f"return {main}.data.datasets[2].data.every(v => v !== null)"))  # the slow average covers the whole year
+        self.memory_click('#researchShare [data-share-range] [value="3"]')
+        self.assertLess(points()[1], year / 3)
+        self.memory_click('#researchShare [data-share-range] [value="12"]')
+        for view, first in (('index', 'SYNA.NS'), ('fall', 'Below its highest close so far (%)'), ('rsi', 'RSI, 14 days'), ('macd', 'MACD'), ('price', 'Price')):
+            self.memory_click(f'#researchShare [data-share-view] [value="{view}"]')
+            self.assertEqual(points()[0][0], first)
+            self.assertEqual(self.browser.find_element(self.By.CSS_SELECTOR, f'#researchShare [data-share-view] [value="{view}"]').get_attribute('aria-pressed'), 'true')
+            self.capture(f'share-chart-{view}')
+        text = self.browser.find_element(self.By.ID, 'researchShare').text.lower()
+        for words in ('Usual ups and downs', 'Deepest fall', 'on 1 day in 20', 'Moves with the market', "makes sense if the company's free cash flow has"):
+            self.assertIn(words.lower(), text)
+        before = self.browser.find_element(self.By.CSS_SELECTOR, '[data-share-worth-value]').text
+        field = self.browser.find_element(self.By.CSS_SELECTOR, '[data-worth-growth]')
+        field.clear(); field.send_keys('900', Keys.ENTER)  # Enter works the sum out; it does not repeat the look-up
+        self.wait.until(lambda _: 'from -20 to 40' in self.browser.find_element(self.By.CSS_SELECTOR, '[data-share-worth-error]').text)
+        field.clear(); field.send_keys('2', Keys.ENTER)
+        self.wait.until(lambda _: self.browser.find_element(self.By.CSS_SELECTOR, '[data-share-worth-value]').text != before)
+        self.browser.find_element(self.By.ID, 'shareCompareSymbols').send_keys('SYNA.NS, SYNB.NS, SYNC.NS')
+        self.memory_click('#shareCompareForm button')
+        self.wait.until(lambda _: self.browser.find_elements(self.By.CSS_SELECTOR, '#shareCompareTable tbody tr'))
+        self.assertEqual(self.browser.execute_script("return Chart.getChart('shareCompareChart').data.datasets.map(d=>d.data[0])"), [100, 100, 100])
+        self.run_axe_light_dark('share-charts')
+        for theme in ('light', 'dark'):
+            self.browser.execute_script("window.alfredSetTheme(arguments[0]==='dark')", theme)
+            for section in ('researchShare', 'shareCompareSection'):
+                self.browser.execute_script("document.getElementById(arguments[0]).scrollIntoView({block:'start',behavior:'instant'})", section)
+                self.capture(f'{section}-{theme}')
+        self.browser.get(self.live_server_url + '/investments/#tab-charts-and-outlook')
+        self.wait.until(lambda _: self.browser.execute_script("return Boolean(Chart.getChart('growthChart'))"))
+        self.memory_click('#shareTogetherRun')
+        self.wait.until(lambda _: self.browser.execute_script("return Boolean(document.getElementById('shareTogetherChart') && Chart.getChart('shareTogetherChart'))"))
+        self.assertIn('equal ones', self.browser.find_element(self.By.ID, 'shareTogetherResult').text)
+        put_in = self.browser.execute_script("return Chart.getChart('growthChart').data.datasets[1].data")
+        self.assertEqual(put_in[12] - put_in[0], 12 * sum(float(row['monthly_sip']) for row in held))
+        self.run_axe_light_dark('share-mix')
+        for theme in ('light', 'dark'):
+            self.browser.execute_script("window.alfredSetTheme(arguments[0]==='dark')", theme)
+            for section in ('allocationChart', 'gainsChart', 'shareTogetherSection'):
+                self.browser.execute_script("document.getElementById(arguments[0]).scrollIntoView({block:'start',behavior:'instant'})", section)
+                self.capture(f'share-mix-{section}-{theme}')
+        self.browser.set_window_size(390, 900)
+        try:
+            self.assertTrue(self.browser.execute_script("return document.documentElement.scrollWidth <= innerWidth + 1"))
+            self.browser.execute_script("document.getElementById('shareTogetherSection').scrollIntoView({block:'start',behavior:'instant'})")
+            self.capture('share-mix-phone')
+        finally:
+            self.browser.set_window_size(1440, 1200)
+        self.assertEqual(list(Investment.objects.filter(user=owner).values()), held)  # measuring changes nothing
 
     def test_personal_challenger_needs_consent_and_keeps_the_owners_view_out_of_the_public_analyst(self):
         from datetime import timedelta

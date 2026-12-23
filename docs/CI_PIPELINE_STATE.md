@@ -1,5 +1,14 @@
 # Development CI and integration pipeline
 
+## Career final pass — 2026-12-24, COMMITTED_PUSHED → CI_PENDING (master `eff67512` → `b094e787`, run #371)
+
+One commit, pushed with the owner's OK for that push. 393 related backend tests and 26 Chrome tests passed before it; the full lists had not run.
+
+## Page watching and notes by meaning — 2026-12-24, COMMITTED_PUSHED → CI_PENDING (master `0a49564d` → `eff67512`, run #370)
+
+Three commits, pushed with the owner's OK. Before the push the full backend list (4,194 tests, one skipped) and all 313 Chrome tests passed, after one
+test was corrected (a folded section had to be opened).
+
 ## Document search, scheduled questions and chat facts — 2026-12-24, COMMITTED_PUSHED → CI_FAILED (master `9754173e` → `0a49564d`, run #369)
 
 The two failures of run #368 are gone; all three Chrome groups and three of four backend groups passed. Backend group 1 failed on

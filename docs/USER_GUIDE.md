@@ -133,6 +133,13 @@ top-up. These are calculations; ALFRED never pays anything and never closes a lo
 **Investments** shows holdings, allocation and outlook, with dated research and a practice portfolio. It is general
 guidance from fixed rules, not a prediction, and ALFRED never trades.
 
+- **Look up a share** (Research tab) to see three years of daily prices: the price with its averages, against the market, falls from the peak, RSI
+  and MACD, over one month to three years. Below it: how much the share swings, its deepest fall, a bad day, and what today's price assumes about
+  growth. You can change those numbers.
+- **Compare shares** puts two to five shares side by side from the same starting day.
+- **Your shares together** (Charts and outlook tab) shows which share carries the most risk and whether they fall at the same time. It works for
+  rupee shares recorded by exchange symbol; only the symbols go to the price source.
+
 ![Investment totals, allocation and growth outlook](assets/screens/investments.webp)
 
 ## Career

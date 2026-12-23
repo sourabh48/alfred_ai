@@ -208,7 +208,7 @@ function styleCharts(dark) {
             if(matchMedia("(prefers-reduced-motion: reduce)").matches) chart.options.animation=false;
             const stacked = Boolean(chart.options.scales?.y?.stacked), many = (chart.data.labels || []).length > 24;
             chart.data.datasets.forEach((ds, index) => {
-                const c = slotColor(SERIES_SLOT[ds.label] ?? index).slice(0, 7);
+                const c = slotColor(ds.alfredQuiet ? -1 : SERIES_SLOT[ds.label] ?? index).slice(0, 7);
                 if (ds.alfredKeepColors) return;  // e.g. severity, which keeps its status colours
                 const type = ds.type || chart.config.type;
                 if (["doughnut", "pie", "polarArea"].includes(type) || ds.alfredByPoint) {
@@ -222,7 +222,7 @@ function styleCharts(dark) {
                         borderWidth: stacked ? { top: 2 } : 0 });  // the 2px surface gap between stacked parts
                 } else {
                     Object.assign(ds, { borderColor: c, backgroundColor: type === "radar" ? c + "26" : fade(c, "59", "00"), pointBackgroundColor: c, pointBorderColor: surface,
-                        pointBorderWidth: 2, pointRadius: many ? 0 : ds.pointRadius ?? 4, pointHoverRadius: 7, borderWidth: 2.5, borderCapStyle: "round", borderJoinStyle: "round",
+                        pointBorderWidth: 2, pointRadius: many ? 0 : ds.pointRadius ?? 4, pointHoverRadius: many ? 4 : 7, borderWidth: ds.alfredThin ? 1.75 : 2.5, borderCapStyle: "round", borderJoinStyle: "round",
                         tension: ds.tension ?? 0.3, cubicInterpolationMode: "monotone" });  // monotone: the curve never rises above or dips below the real values
                 }
             });
@@ -258,12 +258,25 @@ function styleCharts(dark) {
                 ctx.restore();
                 return;
             }
+            const area = chart.chartArea;
+            (chart.config.options?.alfredMarks || []).forEach(mark => {  // a named level across the plot, e.g. RSI 70; off the scale it is left out
+                const y = chart.scales.y?.getPixelForValue(mark.y);
+                if (!(y >= area.top && y <= area.bottom)) return;
+                ctx.save(); ctx.strokeStyle = ctx.fillStyle = Chart.defaults.color; ctx.globalAlpha = .7; ctx.lineWidth = 1; ctx.setLineDash([4, 4]);
+                ctx.beginPath(); ctx.moveTo(area.left, y); ctx.lineTo(area.right, y); ctx.stroke();
+                ctx.globalAlpha = 1; ctx.font = `11px ${Chart.defaults.font.family}`; ctx.textBaseline = y - area.top < 16 ? "top" : "bottom";
+                ctx.fillText(mark.label, area.left + 4, y + (y - area.top < 16 ? 3 : -3)); ctx.restore();
+            });
             if (!isCartesian(chart) || sets.length !== 1 || chart.getActiveElements().length || !chart.isDatasetVisible(0)) return;
             const points = chart.getDatasetMeta(0).data, data = sets[0].data || [];
             if (sets[0].alfredGains) {
+                const flat = chart.options.indexAxis === "y";
                 ctx.save(); ctx.fillStyle = chartTheme.ink; ctx.textAlign = "center"; ctx.font = `600 11px ${Chart.defaults.font.family}`;
                 points.forEach((bar, i) => {
                     const text = sets[0].alfredGains[i];
+                    if (text && flat) {
+                        ctx.textBaseline = "middle"; ctx.textAlign = data[i] < 0 ? "right" : "left"; ctx.fillText(text, bar.x + (data[i] < 0 ? -6 : 6), bar.y); return;
+                    }
                     if (!text || ctx.measureText(text).width > chart.chartArea.width / points.length - 4) return;  // no room: the tooltip and table carry it
                     ctx.textBaseline = data[i] < 0 ? "top" : "bottom"; ctx.fillText(text, bar.x, bar.y + (data[i] < 0 ? 4 : -4));
                 });

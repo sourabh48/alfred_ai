@@ -209,7 +209,8 @@ function renderGainsChart(positions) {
     const table = document.querySelector('details.chart-table[data-chart="gainsChart"]');
     if (table) table.hidden = !rows.length;
     if (!rows.length) { gainsChart?.destroy(); gainsChart = null; return; }
-    const short = name => name.length > 16 ? `${name.slice(0, 15)}…` : name;
+    const short = name => name.length > 26 ? `${name.slice(0, 25)}…` : name;
+    canvas.parentElement.style.height = `${Math.max(160, 56 + rows.length * 38)}px`;  // one readable row a holding
     gainsChart = Alfred.renderChart(gainsChart, canvas, {
         type: "bar",
         data: {
@@ -221,9 +222,9 @@ function renderGainsChart(positions) {
             }],
         },
         options: {
-            layout: { padding: { top: 18, bottom: 4 } },
+            indexAxis: "y",
             plugins: { legend: { display: false } },
-            scales: { x: { ticks: { callback(value) { return short(this.getLabelForValue(value)); } } }, y: { beginAtZero: true, grace: "12%" } },
+            scales: { y: { ticks: { callback(value) { return short(this.getLabelForValue(value)); } } }, x: { beginAtZero: true, grace: "18%" } },
         },
     });
 }
@@ -241,7 +242,10 @@ function renderAllocationChart(data, summary) {
             }],
         },
         options: {
-            plugins: { legend: { position: "bottom" } },
+            plugins: { legend: { position: "bottom", labels: { generateLabels(chart) {  // each name with its part of the whole
+                const parts = data.values.map(Number), whole = parts.reduce((sum, value) => sum + value, 0);
+                return Chart.overrides.doughnut.plugins.legend.labels.generateLabels(chart).map(item => ({ ...item, text: whole ? `${item.text} ${Alfred.formatNumber(parts[item.index] / whole * 100, 1)}%` : item.text }));
+            } } } },
             cutout: "76%",
         },
     });
@@ -265,15 +269,12 @@ function renderGrowthChart(data) {
         data: {
             labels: data.labels,
             datasets: [{
-                label: "Projected Value",
+                label: "Projected value",
                 data: data.values,
                 fill: true,
                 borderDash: [7, 5],  // dashed: worked out from your assumptions, not recorded
                 tension: 0.3,
-            }],
-        },
-        options: {
-            plugins: { legend: { display: false } },
+            }, { label: "Today's value plus your SIPs", data: data.put_in, alfredThin: true, alfredQuiet: true }],
         },
     });
 }
@@ -707,6 +708,7 @@ async function loadResearchPacket(event) {
         if(ticket!==researchLookupEpoch)return;
         window.ResearchSearches?.refresh();
         target.innerHTML = researchPacketHtml(packet);
+        ShareCharts.show(document.getElementById("researchShare"), packet.symbol);
         prefillResearchView(packet);
         document.getElementById("researchChallengeButton").addEventListener("click", () =>
             loadResearchChallenge(Object.fromEntries(query), document.getElementById("researchChallengeRole").value));
@@ -741,6 +743,7 @@ function researchPacketHtml(p) {
             <p class="fw-semibold mb-1">In plain words: <span class="badge text-bg-${{ positive: "success", caution: "danger", mixed: "warning" }[b.lean] || "secondary"}">${e(b.label)}</span></p>
             <p class="mb-1">${e(b.headline)} (${e(String(b.good_signs))} good, ${e(String(b.warning_signs))} warning)</p>
             ${list(b.steps || [])}<p class="muted small mt-1 mb-0">${e(b.note)}</p></div>` : ""}
+        <div id="researchShare" class="border-bottom pb-3 mb-3"></div>
         <p class="metric-kicker mb-1">${e(p.symbol)} · statements to ${e(p.latest_period_end || "unknown")} · retrieved ${e((p.retrieved_at || "").slice(0, 10))}
             · <a href="${Alfred.safeHref(p.source_url)}" target="_blank" rel="noopener">Source</a></p>
         <div class="row g-3">${points("Good signs", p.bullish || [], "researchPacketBull")}${points("Warning signs", p.bearish || [], "researchPacketBear")}</div>
@@ -802,7 +805,7 @@ function prefillResearchView(packet) {
     loadResearchLessons(packet.symbol);
 }
 
-// TradingAgents-style team: the advocate (bull), the sceptic (bear) and the risk manager each review the public packet in turn.
+// The research team: the advocate (bull), the sceptic (bear) and the risk manager each review the public packet in turn.
 async function loadResearchChallenge(params, choice) {
     const target = document.getElementById("researchChallenge"), button = document.getElementById("researchChallengeButton");
     const e = Alfred.escapeHtml, roles = choice === "team" ? ["advocate", "sceptic", "risk_manager"] : [choice];
