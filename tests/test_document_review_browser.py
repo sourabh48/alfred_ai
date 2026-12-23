@@ -714,7 +714,8 @@ class DocumentReviewBrowserTests(StaticLiveServerTestCase):
 
         pages = ("/dashboard/", "/expenses/", "/budgets/", "/loans/", "/investments/", "/family/", "/career/",
                  "/behavioral/", "/relationship/", "/risk/", "/mobility/", "/bike-service/",
-                 "/recommendations/", "/tax-optimizer/", "/documents/", "/settings/", "/ai/insights/", "/admin/login/")
+                 "/recommendations/", "/tax-optimizer/", "/documents/", "/settings/", "/ai/insights/", "/admin/login/",
+                 "/", "/briefing/", "/automations/", "/research/", "/reports/", "/settings/diagnostics/", "/phone/approve/", "/m/")
         quotas = dict(ALFRED_API_ACCOUNT_LIMIT=10 ** 6, ALFRED_API_GLOBAL_LIMIT=10 ** 6,
                       ALFRED_EXPENSIVE_ACCOUNT_LIMIT=10 ** 6, ALFRED_EXPENSIVE_GLOBAL_LIMIT=10 ** 6)
         unsafe, csp_refused = [], []
