@@ -657,7 +657,7 @@ def successfactors(board, extra=""):
 
 def avature(board, extra=""):
     base = f"https://{label(board)}.avature.net/careers/SearchJobs"
-    return rows(row(anchor.get_text(" "), url) for anchor, url in _anchors(get_page(base), base, r"/careers/JobDetail/"))
+    return rows(row(anchor.get_text(" "), url) for anchor, url in _anchors(get_page(base), base, r"/careers/(?:JobDetail|FolderDetail|Job-Description)/"))
 
 
 def pageup(board, extra=""):

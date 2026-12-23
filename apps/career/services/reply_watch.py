@@ -25,6 +25,9 @@ RULES = (
                                                 r"application|application (?:has been )?received)\b", re.I)),
     ("Need action", None, re.compile(r"\b(please (?:send|share|complete|provide|confirm)|action required)\b", re.I)),
 )
+# "Not able to invite you to an interview" and "if you are selected for an interview" mention one without inviting.
+NOT_INVITED = re.compile(r"(?:\b(?:not(?! hesitate| only)|unable|cannot)\b|n['’]t\b|\b(?:if|should) (?:you(?: are|['’]re)?|your \w+(?: is)?) "
+                         r"(?:selected|shortlisted|chosen|successful)\b)[^.!?\n]{0,60}$", re.I)
 ORDER = {stage: i for i, stage in enumerate(("evaluated", "applied", "responded", "assessment", "interview", "offer"))}
 NOISE = re.compile(r"\b(newsletter|unsubscribe|job alert|jobs you may like|recommended jobs|webinar)\b", re.I)
 SUFFIX = re.compile(r"\b(inc|llc|ltd|limited|pvt|private|corp|corporation|co|company|technologies|technology|labs|software|"
@@ -60,7 +63,7 @@ def sort_replies(messages: list, analyses: list) -> list:
         text = f"{message['subject']} {message['body']}"
         category, stage, quote = "Responded", "responded", ""
         for label, rule_stage, rule in RULES:
-            hit = rule.search(text)
+            hit = next((h for h in rule.finditer(text) if label != "Interview" or not NOT_INVITED.search(text[:h.start()])), None)
             if hit:
                 category, stage, quote = label, rule_stage, hit.group(0)
                 break

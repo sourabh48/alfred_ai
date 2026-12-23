@@ -261,7 +261,6 @@ class FinancialRecommendationEngine:
                 'investment_id': inv_id,
                 'score': score,
                 'suggested_allocation': suggested_allocation,
-                'suggested_amount': money_float(investment_amount * suggested_allocation / 100),
                 'expected_return': None,
                 'expected_return_status': NO_RETURN_SOURCE,
                 'match_reason': f"Matches your {risk_appetite} risk profile, worked out from your own records"
@@ -270,11 +269,18 @@ class FinancialRecommendationEngine:
         # Sort by score
         recommendations.sort(key=lambda x: x['score'], reverse=True)
 
-        # Create diversified portfolio
+        # At most four kinds; their weights are scaled so the amounts share out exactly the money available.
+        recommendations = recommendations[:4]
+        weight = Decimal(sum(rec['suggested_allocation'] for rec in recommendations))
+        for rec in recommendations:
+            share = Decimal(rec['suggested_allocation']) * 100 / weight
+            rec['suggested_allocation'] = float(round(share, 2))
+            rec['suggested_amount'] = money_float(investment_amount * share / 100)
+
         portfolio = self._create_diversified_portfolio(recommendations, investment_amount, risk_appetite)
 
         return {
-            'recommendations': recommendations[:5],
+            'recommendations': recommendations,
             'suggested_portfolio': portfolio,
             'your_profile': {
                 'risk_appetite': risk_appetite,
@@ -345,17 +351,12 @@ class FinancialRecommendationEngine:
             'risk_level': risk
         }
 
-        # Ensure diversification
-        allocated = 0
-        for rec in recommendations[:4]:  # Max 4 products for diversification
-            alloc = rec['suggested_allocation']
-            if allocated + alloc <= 100:
-                portfolio['allocations'].append({
-                    'product': rec['investment']['name'],
-                    'amount': rec['suggested_amount'],
-                    'percentage': alloc,
-                })
-                allocated += alloc
+        for rec in recommendations:
+            portfolio['allocations'].append({
+                'product': rec['investment']['name'],
+                'amount': rec['suggested_amount'],
+                'percentage': rec['suggested_allocation'],
+            })
 
         return portfolio
 

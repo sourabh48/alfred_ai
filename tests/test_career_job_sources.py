@@ -153,6 +153,9 @@ CASES = [
     ("Avature", "synthco", "", {
         "https://synthco.avature.net/careers/SearchJobs": H('<a href="/careers/JobDetail/Credit-Reporter/1">Credit Reporter</a>')},
      ("Credit Reporter", "https://synthco.avature.net/careers/JobDetail/Credit-Reporter/1", "", "", False)),
+    ("Avature", "synthco", "", {
+        "https://synthco.avature.net/careers/SearchJobs": H('<a href="/careers/Job-Description/Case-Analyst/2">Case Analyst</a>')},
+     ("Case Analyst", "https://synthco.avature.net/careers/Job-Description/Case-Analyst/2", "", "", False)),
     ("PageUp", "621/cw/en", "", {
         "https://careers.pageuppeople.com/621/cw/en/listing/": H(
             '<table><tr><td><a href="/621/cw/en/job/526009/cyber-specialist">Cyber Specialist</a></td><td class="location">Melbourne</td></tr></table>')},

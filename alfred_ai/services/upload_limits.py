@@ -352,3 +352,14 @@ class UploadProtectionMiddleware:
             if isinstance(exception, OSError):
                 return JsonResponse(safe_error_details(exception, UploadStorageUnavailable.default_detail, logger_name=__name__), status=503)
             return JsonResponse(safe_error_details(exception, "Document processing failed. Please retry.", logger_name=__name__), status=500)
+
+
+def read_upload(upload):
+    """The whole upload, leaving it where the caller had read to."""
+    current = upload.tell() if hasattr(upload, "tell") else None
+    if hasattr(upload, "seek"):
+        upload.seek(0)
+    content = document_source(upload)
+    if current is not None and hasattr(upload, "seek"):
+        upload.seek(current)
+    return content

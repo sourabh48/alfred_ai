@@ -8,6 +8,7 @@ from typing import Any
 from uuid import uuid4
 
 from django.conf import settings
+from alfred_ai.services.values import as_bool, as_int, project_path
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
@@ -45,31 +46,11 @@ REQUIRED_PRODUCTION_ENV_VARS = (
 )
 
 
-def _project_path(path_value: str | Path) -> Path:
-    path = Path(path_value)
-    if path.is_absolute():
-        return path
-    return Path(settings.BASE_DIR) / path
-
-
 def production_deployment_proof_path() -> Path:
     configured_path = os.environ.get(PRODUCTION_DEPLOYMENT_PROOF_ENV, "").strip()
     if configured_path:
-        return _project_path(configured_path)
-    return _project_path(PRODUCTION_DEPLOYMENT_PROOF_DEFAULT_PATH)
-
-
-def _as_bool(value: Any) -> bool:
-    if isinstance(value, bool):
-        return value
-    return str(value or "").strip().lower() in {"1", "true", "yes", "ok", "ready", "passed"}
-
-
-def _as_int(value: Any, default: int = 0) -> int:
-    try:
-        return int(value)
-    except (TypeError, ValueError):
-        return default
+        return project_path(configured_path)
+    return project_path(PRODUCTION_DEPLOYMENT_PROOF_DEFAULT_PATH)
 
 
 def _env_value(name: str) -> str:
@@ -142,7 +123,7 @@ def validate_production_deployment_proof(payload: dict, *, proof_path: str = "")
 
     blockers: list[str] = []
     source = str(payload.get("source") or "")
-    summary_version = _as_int(payload.get("summary_version"))
+    summary_version = as_int(payload.get("summary_version"))
     generated_at_utc = str(payload.get("generated_at_utc") or "")
     environment = str(payload.get("environment") or "").lower()
 
@@ -158,7 +139,7 @@ def validate_production_deployment_proof(payload: dict, *, proof_path: str = "")
     environment_variables = dict(payload.get("environment_variables") or {})
     env_missing = [str(item) for item in environment_variables.get("missing") or [] if str(item or "")]
     env_incorrect = [str(item) for item in environment_variables.get("incorrect") or [] if str(item or "")]
-    env_ready = _as_bool(environment_variables.get("ready")) and not env_missing and not env_incorrect
+    env_ready = as_bool(environment_variables.get("ready")) and not env_missing and not env_incorrect
     if not env_ready:
         blockers.append("environment variable proof must show required production variables present with production values")
 
@@ -167,11 +148,11 @@ def validate_production_deployment_proof(payload: dict, *, proof_path: str = "")
     database_ready = (
         bool(database_engine)
         and not _is_sqlite_backend(database_engine)
-        and _as_bool(database.get("postgresql_selected"))
-        and _as_bool(database.get("connection_usable"))
-        and _as_bool(database.get("select_1_ok"))
-        and _as_bool(database.get("migrations_current"))
-        and _as_bool(database.get("persistence_ok"))
+        and as_bool(database.get("postgresql_selected"))
+        and as_bool(database.get("connection_usable"))
+        and as_bool(database.get("select_1_ok"))
+        and as_bool(database.get("migrations_current"))
+        and as_bool(database.get("persistence_ok"))
     )
     if not database_ready:
         blockers.append("database proof must use PostgreSQL with SELECT 1, current migrations, and safe persistence proof")
@@ -181,12 +162,12 @@ def validate_production_deployment_proof(payload: dict, *, proof_path: str = "")
     cache_ready = (
         _is_shared_cache_backend(cache_backend)
         and "redis" in cache_backend.lower()
-        and _as_bool(cache.get("shared_backend"))
-        and _as_bool(cache.get("redis_backend"))
-        and _as_bool(cache.get("read_write_ok"))
-        and _as_bool(cache.get("set_ok"))
-        and _as_bool(cache.get("get_ok"))
-        and _as_bool(cache.get("delete_ok"))
+        and as_bool(cache.get("shared_backend"))
+        and as_bool(cache.get("redis_backend"))
+        and as_bool(cache.get("read_write_ok"))
+        and as_bool(cache.get("set_ok"))
+        and as_bool(cache.get("get_ok"))
+        and as_bool(cache.get("delete_ok"))
     )
     if not cache_ready:
         blockers.append("cache proof must use Redis shared backend with write/read/delete health")
@@ -197,67 +178,67 @@ def validate_production_deployment_proof(payload: dict, *, proof_path: str = "")
     celery_ready = (
         _is_redis_url(celery_broker)
         and _is_redis_url(celery_result_backend)
-        and not _as_bool(celery.get("task_always_eager"))
-        and _as_bool(celery.get("broker_connected"))
-        and _as_bool(celery.get("worker_ping_ok"))
-        and _as_bool(celery.get("worker_responded"))
-        and _as_bool(celery.get("task_executed"))
-        and _as_bool(celery.get("result_retrieved"))
-        and _as_bool(celery.get("beat_schedule_ok"))
-        and _as_bool(celery.get("beat_heartbeat_fresh"))
-        and _as_int(celery.get("scheduled_task_count")) >= len(REQUIRED_CELERY_SCHEDULE)
+        and not as_bool(celery.get("task_always_eager"))
+        and as_bool(celery.get("broker_connected"))
+        and as_bool(celery.get("worker_ping_ok"))
+        and as_bool(celery.get("worker_responded"))
+        and as_bool(celery.get("task_executed"))
+        and as_bool(celery.get("result_retrieved"))
+        and as_bool(celery.get("beat_schedule_ok"))
+        and as_bool(celery.get("beat_heartbeat_fresh"))
+        and as_int(celery.get("scheduled_task_count")) >= len(REQUIRED_CELERY_SCHEDULE)
     )
     if not celery_ready:
         blockers.append("Celery proof must show Redis broker, worker response, task execution, result retrieval, beat schedule, and fresh beat heartbeat")
 
     security = dict(payload.get("security") or {})
     security_ready = (
-        _as_bool(security.get("debug")) is False
-        and _as_bool(security.get("allowed_hosts_configured"))
-        and _as_bool(security.get("secret_key_configured"))
-        and _as_bool(security.get("secure_cookies"))
-        and _as_bool(security.get("session_cookie_httponly"))
-        and _as_bool(security.get("ssl_redirect"))
-        and _as_int(security.get("hsts_seconds")) > 0
-        and _as_bool(security.get("csrf_trusted_origins_configured"))
-        and _as_bool(security.get("cors_restricted"))
-        and _as_bool(security.get("content_type_nosniff"))
-        and _as_bool(security.get("x_frame_options_configured"))
+        as_bool(security.get("debug")) is False
+        and as_bool(security.get("allowed_hosts_configured"))
+        and as_bool(security.get("secret_key_configured"))
+        and as_bool(security.get("secure_cookies"))
+        and as_bool(security.get("session_cookie_httponly"))
+        and as_bool(security.get("ssl_redirect"))
+        and as_int(security.get("hsts_seconds")) > 0
+        and as_bool(security.get("csrf_trusted_origins_configured"))
+        and as_bool(security.get("cors_restricted"))
+        and as_bool(security.get("content_type_nosniff"))
+        and as_bool(security.get("x_frame_options_configured"))
     )
     if not security_ready:
         blockers.append("security proof must show DEBUG=false, hosts, secret key, HTTPS redirect, secure cookies, HSTS, CSRF origins, and restricted CORS")
 
     app = dict(payload.get("app") or {})
     app_ready = (
-        _as_bool(app.get("static_configured"))
-        and _as_bool(app.get("liveness_endpoint_configured"))
-        and _as_bool(app.get("readiness_endpoint_configured"))
+        as_bool(app.get("static_configured"))
+        and as_bool(app.get("liveness_endpoint_configured"))
+        and as_bool(app.get("readiness_endpoint_configured"))
     )
     if not app_ready:
         blockers.append("app proof must show static configuration plus liveness and readiness endpoints")
 
     browser_ci = dict(payload.get("browser_ci") or {})
     browser_ready = (
-        _as_bool(browser_ci.get("ci_chrome_no_skip"))
+        as_bool(browser_ci.get("ci_chrome_no_skip"))
         and str(browser_ci.get("browser") or "") == "Chrome"
         and str(browser_ci.get("run_context") or "") == "ci"
-        and _as_bool(browser_ci.get("require_browser"))
+        and as_bool(browser_ci.get("require_browser"))
         and str(browser_ci.get("run_browser_tests_env") or "").strip().lower() in {"1", "true", "yes"}
-        and _as_int(browser_ci.get("runner_return_code")) == 0
-        and _as_int(browser_ci.get("tests_run_count")) > 0
-        and _as_int(browser_ci.get("skipped_count")) == 0
-        and _as_bool(browser_ci.get("github_actions_enabled"))
+        and as_int(browser_ci.get("runner_return_code")) == 0
+        and as_int(browser_ci.get("tests_run_count")) > 0
+        and as_int(browser_ci.get("skipped_count")) == 0
+        and as_bool(browser_ci.get("github_actions_enabled"))
     )
     if not browser_ready:
         blockers.append("browser CI proof must show GitHub Actions Chrome required-browser execution with zero skipped Selenium tests")
 
     cache_traffic = dict(payload.get("cache_traffic") or {})
     cache_traffic_ready = (
-        _as_bool(cache_traffic.get("production_like"))
-        and _as_int(cache_traffic.get("registered_namespace_count")) > 0
-        and _as_int(cache_traffic.get("observed_namespace_count"))
-        >= _as_int(cache_traffic.get("registered_namespace_count"))
-        and _as_bool(cache_traffic.get("shared_cache_backend"))
+        as_bool(cache_traffic.get("production_like"))
+        and as_int(cache_traffic.get("registered_namespace_count")) > 0
+        and as_int(cache_traffic.get("observed_namespace_count"))
+        >= as_int(cache_traffic.get("registered_namespace_count"))
+        and as_bool(cache_traffic.get("shared_cache_backend"))
     )
     if not cache_traffic_ready:
         blockers.append("cache traffic proof must be production-like, shared-cache backed, and cover every namespace")
@@ -435,7 +416,7 @@ def _cache_runtime_probe() -> dict:
         "shared_backend": _is_shared_cache_backend(backend),
         "redis_backend": "redis" in backend.lower(),
         "key_prefix": str(cache_config.get("KEY_PREFIX") or ""),
-        "timeout_seconds": _as_int(cache_config.get("TIMEOUT")),
+        "timeout_seconds": as_int(cache_config.get("TIMEOUT")),
         "set_ok": set_ok,
         "get_ok": get_ok,
         "delete_ok": delete_ok,
@@ -512,7 +493,7 @@ def _celery_runtime_probe(*, ping_timeout: float = 1.0, ping_worker: bool = True
             if timezone.is_naive(parsed):
                 parsed = timezone.make_aware(parsed, timezone=datetime_timezone.utc)
             heartbeat_age_seconds = max(0, int((timezone.now() - parsed).total_seconds()))
-            max_age = _as_int(getattr(settings, "ALFRED_CELERY_BEAT_HEARTBEAT_MAX_AGE_SECONDS", 900), 900)
+            max_age = as_int(getattr(settings, "ALFRED_CELERY_BEAT_HEARTBEAT_MAX_AGE_SECONDS", 900), 900)
             heartbeat_fresh = heartbeat_age_seconds <= max_age
     return {
         "broker_url": broker_url,
@@ -539,7 +520,7 @@ def _celery_runtime_probe(*, ping_timeout: float = 1.0, ping_worker: bool = True
         "beat_heartbeat_recorded": bool(heartbeat),
         "beat_heartbeat_fresh": heartbeat_fresh,
         "beat_heartbeat_age_seconds": heartbeat_age_seconds,
-        "beat_heartbeat_max_age_seconds": _as_int(
+        "beat_heartbeat_max_age_seconds": as_int(
             getattr(settings, "ALFRED_CELERY_BEAT_HEARTBEAT_MAX_AGE_SECONDS", 900),
             900,
         ),
@@ -561,7 +542,7 @@ def _security_runtime_probe() -> dict:
         "session_cookie_samesite": str(getattr(settings, "SESSION_COOKIE_SAMESITE", "") or ""),
         "csrf_cookie_samesite": str(getattr(settings, "CSRF_COOKIE_SAMESITE", "") or ""),
         "ssl_redirect": bool(getattr(settings, "SECURE_SSL_REDIRECT", False)),
-        "hsts_seconds": _as_int(getattr(settings, "SECURE_HSTS_SECONDS", 0)),
+        "hsts_seconds": as_int(getattr(settings, "SECURE_HSTS_SECONDS", 0)),
         "hsts_include_subdomains": bool(getattr(settings, "SECURE_HSTS_INCLUDE_SUBDOMAINS", False)),
         "secure_proxy_ssl_header_configured": bool(getattr(settings, "SECURE_PROXY_SSL_HEADER", None)),
         "content_type_nosniff": bool(getattr(settings, "SECURE_CONTENT_TYPE_NOSNIFF", False)),
@@ -601,11 +582,11 @@ def _app_runtime_probe() -> dict:
 
 def _browser_ci_summary_path(path_value: str | Path | None = None) -> Path:
     if path_value:
-        return _project_path(path_value)
+        return project_path(path_value)
     configured_path = os.environ.get(BROWSER_CI_CHROME_SUMMARY_ENV, "").strip()
     if configured_path:
-        return _project_path(configured_path)
-    return _project_path(BROWSER_CI_CHROME_SUMMARY_DEFAULT_PATH)
+        return project_path(configured_path)
+    return project_path(BROWSER_CI_CHROME_SUMMARY_DEFAULT_PATH)
 
 
 def _browser_ci_proof_section(*, summary_path: str | Path | None = None) -> dict:
@@ -640,13 +621,13 @@ def _browser_ci_proof_section(*, summary_path: str | Path | None = None) -> dict
             "recorded": True,
             "browser": str(payload.get("browser") or ""),
             "run_context": str(payload.get("run_context") or ""),
-            "require_browser": _as_bool(payload.get("require_browser")),
+            "require_browser": as_bool(payload.get("require_browser")),
             "run_browser_tests_env": str(payload.get("run_browser_tests_env") or ""),
-            "runner_return_code": _as_int(payload.get("runner_return_code"), -1),
-            "tests_run_count": _as_int(payload.get("tests_run_count")),
-            "skipped_count": _as_int(payload.get("skipped_count"), -1),
-            "driver_backed_success": _as_bool(payload.get("driver_backed_success")),
-            "github_actions_enabled": _as_bool(github_actions.get("enabled")),
+            "runner_return_code": as_int(payload.get("runner_return_code"), -1),
+            "tests_run_count": as_int(payload.get("tests_run_count")),
+            "skipped_count": as_int(payload.get("skipped_count"), -1),
+            "driver_backed_success": as_bool(payload.get("driver_backed_success")),
+            "github_actions_enabled": as_bool(github_actions.get("enabled")),
         }
     )
     result["ci_chrome_no_skip"] = (
@@ -671,7 +652,7 @@ def _cache_traffic_proof_section(*, proof_path: str | Path | None = None) -> dic
         validate_materialized_cache_traffic_proof,
     )
 
-    path = _project_path(proof_path) if proof_path else materialized_cache_traffic_proof_path()
+    path = project_path(proof_path) if proof_path else materialized_cache_traffic_proof_path()
     result = {
         "proof_path": str(path),
         "recorded": False,
@@ -703,9 +684,9 @@ def _cache_traffic_proof_section(*, proof_path: str | Path | None = None) -> dic
             and result["shared_cache_backend"]
             and not bool(getattr(settings, "LOCAL_RUNTIME", False))
             and not bool(getattr(settings, "DEBUG", True)),
-            "registered_namespace_count": _as_int(validation.get("registered_namespace_count")),
-            "observed_namespace_count": _as_int(validation.get("observed_namespace_count")),
-            "total_requests": _as_int(validation.get("total_requests")),
+            "registered_namespace_count": as_int(validation.get("registered_namespace_count")),
+            "observed_namespace_count": as_int(validation.get("observed_namespace_count")),
+            "total_requests": as_int(validation.get("total_requests")),
             "hit_rate_pct": float(validation.get("hit_rate_pct") or 0.0),
             "error": "" if accepted else "; ".join((validation.get("blockers") or [])[:3]),
         }
@@ -745,7 +726,7 @@ def write_production_deployment_proof(
     browser_summary_path: str | Path | None = None,
     cache_traffic_proof_path: str | Path | None = None,
 ) -> dict:
-    resolved_path = _project_path(proof_path) if proof_path else production_deployment_proof_path()
+    resolved_path = project_path(proof_path) if proof_path else production_deployment_proof_path()
     payload = build_production_deployment_probe_payload(
         celery_ping_timeout=celery_ping_timeout,
         ping_celery=ping_celery,
@@ -849,7 +830,7 @@ def _security_config_check() -> dict:
         and bool(getattr(settings, "SESSION_COOKIE_SECURE", False))
         and bool(getattr(settings, "CSRF_COOKIE_SECURE", False))
         and bool(getattr(settings, "SESSION_COOKIE_HTTPONLY", False))
-        and _as_int(getattr(settings, "SECURE_HSTS_SECONDS", 0)) > 0
+        and as_int(getattr(settings, "SECURE_HSTS_SECONDS", 0)) > 0
         and bool(getattr(settings, "SECURE_CONTENT_TYPE_NOSNIFF", False))
         and bool(str(getattr(settings, "X_FRAME_OPTIONS", "") or "").strip())
         and not bool(getattr(settings, "CORS_ALLOW_ALL_ORIGINS", False))

@@ -115,7 +115,7 @@
             <option value="travel">My Travel preferences</option><option value="documents">Verified loan closure evidence</option>
               <option value="career">My recorded Career application progress</option>
             <option value="bank_statements">My bank-statement records</option>
-            <option value="financial_records">My canonical financial records</option>
+            <option value="financial_records">My money records</option>
             <option value="financial_document">Reviewed records from one document</option>
             <option value="research">Across my records (money, trips, Career)</option>
         </select>
@@ -248,80 +248,10 @@
 </div>
 </details>
 
-<details class="surface-card mb-4 home-more">
-<summary class="page-section-title">Spending insights from your records</summary>
-<p class="page-section-copy mt-2">Patterns ALFRED sees in your recorded activity. Review the evidence before acting.</p>
-<section id="aiInsightsRoot" class="mb-3">
-    <div class="d-flex justify-content-between flex-wrap gap-3">
-        <div><p class="metric-kicker">Activity profile</p><div class="h4" id="aiPersonality">Awaiting data</div></div>
-        <div><p class="metric-caption mb-1">Coach tone: <span id="aiCoachTone">energetic</span></p>
-            <p class="metric-caption mb-0" id="aiStrategy">Import richer history so ALFRED can adapt guidance.</p></div>
-    </div>
-</section>
-<section class="soft-grid four-up mb-4" id="aiInsightSummary"></section>
-
-<section class="row g-4 mb-4">
-    <div class="col-xl-5">
-        <div class="surface-card h-100">
-            <h2 class="page-section-title">Suggestions</h2>
-            <p class="page-section-copy mb-3">Ideas based on how you have been spending.</p>
-            <ul class="insight-list" id="aiRecommendationList"></ul>
-        </div>
-    </div>
-    <div class="col-xl-7">
-        <div class="surface-card h-100">
-            <h2 class="page-section-title">Key measures</h2>
-            <p class="page-section-copy mb-3">The measures behind these suggestions.</p>
-            <div class="chart-box chart-box-round"><canvas id="aiSignalChart"></canvas></div>
-        </div>
-    </div>
-</section>
-
-<section class="row g-4 mb-4">
-    <div class="col-xl-4">
-        <div class="surface-card h-100">
-            <h2 class="page-section-title">Things to notice</h2>
-            <p class="page-section-copy mb-3">Where ALFRED sees leverage or fragility.</p>
-            <ul class="insight-list" id="aiPatternFlags"></ul>
-        </div>
-    </div>
-    <div class="col-xl-4">
-        <div class="surface-card h-100">
-            <h2 class="page-section-title">Pressure points</h2>
-            <p class="page-section-copy mb-3">Signals contributing to burnout and cash-flow pressure.</p>
-            <ul class="insight-list" id="aiStressDrivers"></ul>
-        </div>
-    </div>
-    <div class="col-xl-4">
-        <div class="surface-card h-100">
-            <h2 class="page-section-title">Small details</h2>
-            <p class="page-section-copy mb-3">Small things you could act on.</p>
-            <ul class="detail-list" id="aiMinuteDetails"></ul>
-        </div>
-    </div>
-</section>
-
-<section class="row g-4">
-    <div class="col-xl-6">
-        <div class="surface-card h-100">
-            <h2 class="page-section-title">Regular payments</h2>
-            <p class="page-section-copy mb-3">Payments that repeat every month.</p>
-            <div id="aiRecurringCommitments"></div>
-        </div>
-    </div>
-    <div class="col-xl-6">
-        <div class="surface-card h-100">
-            <h2 class="page-section-title">Unusual spending</h2>
-            <p class="page-section-copy mb-3">Largest detected spend spikes and notable timing effects.</p>
-            <div id="aiSpikeDays"></div>
-        </div>
-    </div>
-</section>
-</details>
+<p class="small mb-4"><a href="/dashboard/#spendingHabits">Spending habits and alerts are on Money overview</a></p>
 {% endblock %}
 
 {% block extra_js %}
-<script src="/static/js/ai_insights.js?v=2.1.2"></script>
 <script src="/static/js/answer_markdown.js?v=2"></script>
 <script src="/static/js/translate.js?v=1"></script>
 <script src="/static/js/intelligence.js?v=71"></script>

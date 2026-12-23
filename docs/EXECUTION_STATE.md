@@ -1,12 +1,26 @@
 # ALFRED execution state
 
+## Career opens on an applications tracker — 2026-12-23 (branch `claude/career-tracker-1223`, cut from `work/integrate-1223`; not pushed)
+
+- Owner: the "More career tools" list was not user friendly. The page now opens on Applications: one row per company with a plain stage, the
+  sent date, the last event and one next step; stage counts filter the list. Follow-ups due and inbox replies sit in the same rows. A reply
+  moves its application only when the owner confirms it. After a reviewed send, the tracker records the application or follow-up as sent.
+- Find jobs puts job sites, watched companies, LinkedIn alerts and suggested jobs in one place with the source on each job. My profile holds
+  job details, CV, Master profile and corrections. Visa history and the role pitch open from a company or an application.
+- Removed: the tools list, the saved-opportunity dropdown and its paging, and the separate follow-up list. New read-only endpoint
+  `/api/career/tracker/`; `GET /api/career/job-analyses/<id>/` opens one job. No migration.
+- Next: merge into `work/integrate-1223`, full test run there, then the owner's look and OK to push.
+
 ## Long pages open at about two screens — 2026-12-23 (UI2-008; branch `claude/career-ops-parity-1222`; pushed to master `bacb7401` with the owner's OK, CI run #361 failed on one tracker test)
 
 - UI2-007 accepted by the owner. Investments, Travel, Risk and Settings gave one part each to a new tab ("Charts and outlook", "Your trips",
   "Signals and actions", "Appearance"); a new Travel chat no longer shows empty papers, packing and reminder boxes.
 - CI run #361: all three Chrome groups passed, one backend test failed: the tracker test reset only UI2-001 to 006, so accepting UI2-007
   changed its count. Fixed locally (it now resets all nine).
-- Next: push the fix with the owner's OK, read CI on that commit, then accept UI2-008 and update the owner's app; UI2-009 (Home) needs only the owner's word.
+- The fix is on master as `7c009344` (owner's OK); [CI run #362](https://github.com/sourabh48/alfred_ai/actions/runs/51184610445) passed all 11 jobs on it, so UI2-008 is accepted.
+- The owner's app was updated to `7c009344` and restarted on 2026-12-23 (owner's OK; no migrations, no running jobs). Signed-in pages not opened.
+- Next: UI2-009 (Home) is not ready to accept. On 2026-12-23 the owner saw the old Home; the new five-block Home (`36ec53b2`) is only on
+  `work/integrate-1223`. Ask the owner after it is on master, passed CI and runs in their app.
 
 ## Research Intelligence Engine, R1 to R7 — 2026-12-22 (branch `work/research-intel-1222`, master merged; worktree `F:/ALFRED_DEV/research-intel-1222`; pushed to master at `88b5e479`, CI #354 passed)
 

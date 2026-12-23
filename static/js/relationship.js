@@ -17,7 +17,6 @@ function loadRelationshipDashboard(options = {}) {
     ])
         .then(([profiles, alignment]) => {
             renderRelationshipHero(alignment);
-            renderRelationshipSummary(profiles, alignment);
             renderRelationshipChart(profiles, alignment);
             renderRelationshipInsights(alignment.insights || [alignment.message || "No relationship insights yet."]);
             renderRelationshipGrounding(alignment);
@@ -41,29 +40,12 @@ function renderRelationshipHero(alignment) {
     document.getElementById("relationshipHeroCopy").textContent = alignment.message || "Relationship insights are active.";
 }
 
-function renderRelationshipSummary(profiles, alignment) {
-    const latest = profiles[0];
-    const cards = [
-        { title: "Profiles", value: Alfred.formatNumber(profiles.length, 0), copy: "Saved partner profiles" },
-        { title: "Alignment", value: alignmentLabel(alignment), copy: alignment.compatibility || "Unknown" },
-        { title: "Partner Score", value: latest ? Alfred.formatNumber(latest.partner_financial_score || 0, 0) : "—", copy: latest ? latest.partner_name : "No partner profile yet" },
-        { title: "Savings Habit", value: latest ? `${Alfred.formatNumber((latest.partner_savings_habits || 0) * 20, 0)} / 100` : "—", copy: "Converted from 1-5 habit score" },
-    ];
-
-    Alfred.setHTML(document.getElementById("relationshipSummaryCards"), cards.map(card => `
-        <article class="metric-card">
-            <p class="metric-kicker">${card.title}</p>
-            <h2 class="metric-value">${card.value}</h2>
-            <p class="metric-caption">${Alfred.escapeHtml(card.copy)}</p>
-        </article>
-    `).join(""));
-}
-
 function renderRelationshipChart(profiles, alignment) {
     const latest = profiles[0];
     const canvas = document.getElementById("relationshipRadar");
     // Plot only the factors that were scored; unavailable factors are listed in the message instead.
     const factors = alignment.factors || [];
+    document.getElementById("relationshipChartBox").hidden = !factors.length;
     if (!factors.length) {
         relationshipChart?.destroy();
         relationshipChart = null;
@@ -106,10 +88,10 @@ function renderRelationshipGrounding(alignment) {
     `).join(""));
 
     Alfred.setHTML(metaTarget, [
-        ["Monthly income", Number(history.monthly_income) > 0 ? Alfred.formatCurrency(history.monthly_income) : "Unavailable", "Household income basis"],
-        ["Monthly spend", history.spend_observed ? Alfred.formatCurrency(history.monthly_expenses || 0) : "Unavailable", "Recent spend basis"],
-        ["Fixed load", Alfred.formatCurrency(history.fixed_load || 0), "Rent plus EMI pressure"],
-        ["Fresh evidence", Alfred.formatNumber(freshness.fresh_records || 0, 0), `${Alfred.formatNumber(freshness.tracked_records || 0, 0)} records tracked`],
+        ["Monthly income", Number(history.monthly_income) > 0 ? Alfred.formatCurrency(history.monthly_income) : "Unavailable", "Income ALFRED used"],
+        ["Monthly spend", history.spend_observed ? Alfred.formatCurrency(history.monthly_expenses || 0) : "Unavailable", "From your recent months"],
+        ["Fixed load", Alfred.formatCurrency(history.fixed_load || 0), "Rent and loan payments"],
+        ["Outside figures", Alfred.formatNumber(freshness.fresh_records || 0, 0), `${Alfred.formatNumber(freshness.tracked_records || 0, 0)} records tracked`],
     ].map(([label, value, copy]) => `
         <article class="metric-card metric-card--compact">
             <p class="metric-kicker">${Alfred.escapeHtml(label)}</p>
@@ -119,10 +101,10 @@ function renderRelationshipGrounding(alignment) {
     `).join(""));
 
     const details = [
-        `Monthly EMI grounding: ${Alfred.formatCurrency(history.monthly_emi || 0)}`,
+        `Loan payments each month: ${Alfred.formatCurrency(history.monthly_emi || 0)}`,
         `Debt pressure: ${Number(history.monthly_income) > 0 ? `${Alfred.formatNumber(history.debt_pressure || 0, 0)}/100` : "unavailable"}`,
         `Savings rate: ${history.spend_observed ? `${Alfred.formatNumber(history.savings_rate || 0, 0)}%` : "unavailable"}`,
-        freshness.next_stale_after ? `Next evidence refresh due after ${Alfred.formatDateTime(freshness.next_stale_after)}` : "No external refresh deadline attached yet.",
+        freshness.next_stale_after ? `Next evidence refresh due after ${Alfred.formatDateTime(freshness.next_stale_after)}` : "No outside figures are used yet.",
         ...((grounding.notes || []).map(item => item)),
     ];
     Alfred.setHTML(listTarget, details.map(item => `<li class="insight-item">${Alfred.escapeHtml(item)}</li>`).join(""));
@@ -140,13 +122,13 @@ function renderRelationshipGrounding(alignment) {
                 ${item.source_url ? `<a href="${Alfred.safeHref(item.source_url)}" target="_blank" rel="noopener">Proof</a>` : ""}
             </div>
         </div>
-    `).join("") : `<div class="empty-state">No external proof items are attached yet.</div>`);
+    `).join("") : `<div class="empty-state">No outside sources are used yet.</div>`);
 }
 
 function renderRelationshipTable(items) {
     const body = document.getElementById("relationshipTableBody");
     if (!items.length) {
-        Alfred.setHTML(body, `<tr><td colspan="4" class="text-center muted py-4">No relationship profiles saved yet.</td></tr>`);
+        Alfred.setHTML(body, `<tr><td colspan="4" class="text-center muted py-4">Nobody added yet.</td></tr>`);
         return;
     }
 
@@ -186,7 +168,7 @@ function submitRelationshipForm(event) {
     })
         .then(() => {
             form.reset();
-            showRelationshipFeedback("Relationship profile saved.", "success");
+            showRelationshipFeedback("Saved.", "success");
             loadRelationshipDashboard();
         })
         .catch(error => showRelationshipFeedback(error.message, "danger"));

@@ -1,13 +1,20 @@
-// More career tools (Career Ops modes, owner approval 2026-11-18): master profile, GitHub, companies, gambit and retro.
+// Find jobs, My profile and the inbox check on the Career page (Career Ops modes, owner approval 2026-11-18).
 (function () {
     const $ = id => document.getElementById(id), e = Alfred.escapeHtml, URL = "/api/career/tools/";
-    if (!$("careerToolsTitle")) return;
-    let retroRules = [], retroText = "";
+    if (!$("careerToolsFeedback")) return;
+    let retroRules = [], retroText = "", quiet = 0, people = [];
+    const found = new Map();  // source -> its jobs; one results list shows them all, the newest search first
 
     function say(text, kind = "success") {
-        const box = $("careerToolsFeedback");
-        box.className = `alert alert-${kind}`;
+        // One message box, moved to where the owner is looking: the open dialog or the open tab.
+        const box = $("careerToolsFeedback"), holder = $("careerFeedbackHolder");
+        const home = document.querySelector("#careerRoot dialog[open] [data-dialog-body]") || document.querySelector("#careerRoot .page-tab-panel:not([hidden])") || $("careerRoot");
+        if (holder.parentElement !== home) home.prepend(holder);
+        holder.classList.remove("d-none");
+        box.className = `alert alert-${kind} mb-0`;
         box.textContent = text;
+        clearTimeout(quiet);
+        if (kind === "success") quiet = setTimeout(() => holder.classList.add("d-none"), 12000);
     }
 
     function post(body, button, done) {
@@ -31,20 +38,20 @@
             <p class="small muted mt-2 mb-0">${e(p.basis)}${p.saved_at ? ` Saved ${e(new Date(p.saved_at).toLocaleString())}.` : ""}</p>`;
         if (!$("careerGithubUser").value && data.github) $("careerGithubUser").value = data.github;
         $("careerRepliesCheck").disabled = !data.replies_ready;
-        if (!data.replies_ready && !$("careerRepliesBody").innerHTML) $("careerRepliesBody").innerHTML = '<p class="small mb-0">Choose your Career email address in Settings first; reply watch reads that inbox, only if you allowed reading.</p>';
+        if (!data.replies_ready) $("careerRepliesNote").textContent = "To check for replies here, choose your Career email address in Settings and allow ALFRED to read it.";
         const s = data.sponsor || {};
         $("careerSponsorStatus").innerHTML = `Folder: <code>${e(s.imports_folder || "")}</code>. ${s.built_at
             ? `Read ${e(s.files.map(f => f.file).join(", "))} on ${e(new Date(s.built_at).toLocaleString())}: ${Alfred.formatNumber(s.employers)} employers.`
             : "No file read yet."}${s.waiting && s.waiting.length ? ` In the folder: ${e(s.waiting.join(", "))}.` : ""}`;
         const registry = data.registry || {};
         $("careerRegistryCredit").innerHTML = registry.boards
-            ? `${Alfred.formatNumber(registry.boards)} known company job boards. <a href="${e(registry.credit_url)}" target="_blank" rel="noopener noreferrer">${e(registry.credit)}</a>`
+            ? `${Alfred.formatNumber(registry.boards)} known company job boards. <a href="${Alfred.safeHref(registry.credit_url)}" target="_blank" rel="noopener noreferrer">${e(registry.credit)}</a>`
             : "";
         const companies = data.companies || [];
         $("careerCompaniesBody").innerHTML = companies.length
             ? `<ul class="small mb-0">${companies.map(c => `<li>${e(c.name)} <span class="muted">(${e(c.board)})</span>
-                <button type="button" class="btn btn-link btn-sm p-0 ms-1" data-company-remove="${e(c.name)}" aria-label="Stop watching ${e(c.name)}">Remove</button></li>`).join("")}</ul>`
-            : '<p class="small mb-0">No companies yet.</p>';
+                <button type="button" class="btn btn-link btn-sm p-0 ms-1" data-company-remove="${e(c.name)}" aria-label="Stop watching ${e(c.name)}">Remove</button>${companyTools(c.name)}</li>`).join("")}</ul>`
+            : '<p class="small mb-0">You are not watching a company yet. Search for one above.</p>';
     }
 
     function profileSave(button) {
@@ -61,27 +68,54 @@
     const placesLine = result => (result.places || []).length
         ? `<p class="small mb-1"><span class="fw-semibold">Where they are:</span> ${result.places.map(p => `${e(p.place)} ${e(p.count)}`).join(" · ")}</p>` : "";
 
+    // Rare tools, offered on the company they are about.
+    const companyTools = name => ` · <button type="button" class="btn btn-link btn-sm p-0" data-company-tool="careerSponsorTool" data-company="${e(name)}" aria-label="US visa sponsor history of ${e(name)}">US visa history</button>
+        · <button type="button" class="btn btn-link btn-sm p-0" data-company-tool="careerGambitTool" data-company="${e(name)}" aria-label="Pitch a role to ${e(name)}">Pitch a role</button>`;
+
+    function showJobs(source, jobs) {
+        found.delete(source);
+        found.set(source, jobs);
+        renderJobs();
+    }
+
+    function renderJobs() {
+        const jobs = new Map();
+        [...found].reverse().forEach(([, list]) => list.forEach(job => {
+            const same = jobs.get(job.url);
+            if (!same) jobs.set(job.url, { ...job, sources: [job.source] });
+            else if (!same.sources.includes(job.source)) same.sources.push(job.source);
+        }));
+        const knows = job => people.filter(p => p.company && p.company.toLowerCase() === (job.company || "").toLowerCase()).map(p => p.name);
+        $("careerJobResults").innerHTML = jobs.size ? `<p class="small muted mb-1">${jobs.size} job${jobs.size === 1 ? "" : "s"} from your searches.
+            <button type="button" class="btn btn-link btn-sm p-0 align-baseline" id="careerJobsClear">Clear</button></p>
+            <ul class="career-rows mb-3">${[...jobs.values()].map(job => `<li class="career-job"><div>
+                <a class="fw-semibold" href="${Alfred.safeHref(job.url)}" target="_blank" rel="noopener noreferrer">${e(job.title)}</a>
+                <div class="small muted">${[job.company, job.location, job.remote ? "Remote" : "", job.posted ? `posted ${job.posted}` : "", job.saved ? "already saved" : ""].filter(Boolean).map(e).join(" · ")}</div>
+                ${knows(job).length ? `<div class="small">You know ${e(knows(job).join(", "))} here.</div>` : ""}
+                <div>${job.sources.map(name => `<span class="cc-chip">${e(name)}</span>`).join(" ")}</div></div>
+                <button type="button" class="btn btn-outline-primary btn-sm" data-role-check="${e(job.url)}" aria-label="Check ${e(job.title)} against my CV">Check against my CV</button></li>`).join("")}</ul>` : "";
+    }
+
     function sites(result) {
-        $("careerSitesBody").innerHTML = `${placesLine(result)}${result.roles.length ? `<ul class="small mb-1">${result.roles.map(r => `<li><a href="${e(r.url)}" target="_blank" rel="noopener noreferrer">${e(r.title)}</a>
-            <span class="muted"> · ${r.company ? `${e(r.company)} · ` : ""}${r.location ? `${e(r.location)} · ` : ""}${r.remote ? "Remote · " : ""}${r.posted ? `posted ${e(r.posted)} · ` : ""}${e(r.source)}</span>
-            <button type="button" class="btn btn-link btn-sm p-0 ms-1" data-role-check="${e(r.url)}">Check against my CV</button></li>`).join("")}</ul>`
+        showJobs("sites", result.roles);
+        $("careerSitesBody").innerHTML = `${result.roles.length ? placesLine(result)
             : `<p class="empty-state small p-3 mb-2 text-center">No job on these sites matches "${e(result.query)}"${result.filters.remote ? ", remote only" : ""}${result.filters.days ? `, posted in the last ${e(result.filters.days)} days` : ""} right now.</p>`}
             ${result.more ? `<p class="small muted mb-1">${e(result.more)} more not shown.</p>` : ""}
             ${result.failed.length ? `<p class="small muted mb-1">Could not read: ${e(result.failed.join(", "))}.</p>` : ""}
             <p class="small mb-1">These sites refuse automated readers; search them yourself:
-                ${result.links.map(l => `<a href="${e(l.url)}" target="_blank" rel="noopener noreferrer">${e(l.site)}</a>`).join(" · ")}</p>
+                ${result.links.map(l => `<a href="${Alfred.safeHref(l.url)}" target="_blank" rel="noopener noreferrer">${e(l.site)}</a>`).join(" · ")}</p>
             <p class="small muted mb-0">${e(result.basis)}</p>`;
     }
 
     function roles(result) {
-        $("careerCompaniesBody").innerHTML = `${placesLine(result)}${result.roles.length ? `<ul class="small mb-1">${result.roles.map(r => `<li><a href="${e(r.url)}" target="_blank" rel="noopener noreferrer">${e(r.title)}</a>
-            <span class="muted"> · ${e(r.company)}${r.location ? ` · ${e(r.location)}` : ""}${r.remote ? " · Remote" : ""}${r.posted ? ` · posted ${e(r.posted)}` : ""}</span>
-            <button type="button" class="btn btn-link btn-sm p-0 ms-1" data-role-check="${e(r.url)}">Check against my CV</button></li>`).join("")}</ul>`
+        showJobs("companies", result.roles.map(role => ({ ...role, source: `${role.company}'s own board` })));
+        const links = (result.links || []).filter(l => l.url);
+        $("careerCompaniesNotes").innerHTML = `${result.roles.length ? placesLine(result)
             : `<p class="small mb-1">No open roles match your target roles${result.filters && result.filters.remote ? ", remote only" : ""}${result.filters && result.filters.days ? `, posted in the last ${e(result.filters.days)} days` : ""} right now.</p>`}
             ${result.more ? `<p class="small muted mb-1">${e(result.more)} more not shown.</p>` : ""}
             ${result.failed.length ? `<p class="small muted mb-1">Could not read: ${e(result.failed.join(", "))}.</p>` : ""}
-            ${(result.links || []).filter(l => l.url).length ? `<p class="small mb-1">Open these careers pages yourself:</p>
-            <ul class="small mb-1">${result.links.filter(l => l.url).map(l => `<li><a href="${e(l.url)}" target="_blank" rel="noopener noreferrer">${e(l.company)}</a>
+            ${links.length ? `<p class="small mb-1">Open these careers pages yourself:</p>
+            <ul class="small mb-1">${links.map(l => `<li><a href="${Alfred.safeHref(l.url)}" target="_blank" rel="noopener noreferrer">${e(l.company)}</a>
                 <span class="muted">(${e(l.board)}${l.board === "Workday" ? ": its bot check refuses automated readers" : ""})</span></li>`).join("")}</ul>` : ""}
             <p class="small muted mb-0">${e(result.basis)}${result.targets.length ? ` Matching: ${e(result.targets.join(", "))}.` : " No target roles set, so every role is listed."}</p>`;
     }
@@ -100,28 +134,33 @@
         if (check) {
             $("careerJobUrl").value = check.dataset.roleCheck;
             $("careerJobUrl").focus();
-            say("The job link is in “Check a job against your CV”. Press its check button to compare it with your CV.", "info");
+            $("careerJobMatchForm").requestSubmit();
         }
+        const source = event.target.closest("[data-source]");
+        if (source) document.querySelectorAll("[data-source]").forEach(button => {
+            button.setAttribute("aria-pressed", String(button === source));
+            $(button.dataset.source).hidden = button !== source;
+        });
+        if (event.target.closest("#careerJobsClear")) { found.clear(); renderJobs(); $("careerSources").querySelector("[aria-pressed=true]").focus(); }
+        const tool = event.target.closest("[data-company-tool]");
+        if (tool) {
+            const field = $(tool.dataset.companyTool === "careerSponsorTool" ? "careerSponsorCompany" : "careerGambitCompany");
+            field.value = tool.dataset.company;
+            $(tool.dataset.companyTool).showModal();
+        }
+        event.target.closest("[data-dialog-close]")?.closest("dialog").close();
         const gambitSave = event.target.closest("#careerGambitSave");
         if (gambitSave) {
             gambitSave.disabled = true;
             Alfred.fetchJSON("/api/career/recruiter-match/", { method: "POST", body: JSON.stringify({ message_text: gambitSave.dataset.posting }) })
-                .then(() => say("Saved as an opportunity. Triage, evaluation, CV and email drafts now work on it."))
+                .then(() => { say("Saved. It is in Applications, ready for you to approve."); loadCareerTracker(); })
                 .catch(error => { gambitSave.disabled = false; say(error.message, "danger"); });
-        }
-        const stage = event.target.closest("[data-reply-apply]");
-        if (stage) {
-            stage.disabled = true;
-            Alfred.fetchJSON(`/api/career/job-analyses/${encodeURIComponent(stage.dataset.replyApply)}/application/`,
-                { method: "POST", body: JSON.stringify({ stage: stage.dataset.stage, ...(stage.dataset.on ? { on: stage.dataset.on } : {}) }) })
-                .then(() => { stage.textContent = "Applied"; say(`Stage set to ${stage.dataset.stage}.`); })
-                .catch(error => { stage.disabled = false; say(error.message, "danger"); });
         }
         const lead = event.target.closest("[data-lead-analyse]");
         if (lead) {  // CAREER-04: the chosen inbox email and its JD file go through the same recruiter intake as a paste
             lead.disabled = true;
             Alfred.fetchJSON("/api/career/recruiter-match/", { method: "POST", body: JSON.stringify({ mail_id: lead.dataset.leadAnalyse }) })
-                .then(() => { lead.textContent = "Analysed and saved"; say("Saved as an opportunity. Triage, evaluation, CV and email drafts now work on it."); })
+                .then(() => { lead.textContent = "Analysed and saved"; say("Saved. It is in your applications, ready for you to approve."); loadCareerTracker(); })
                 .catch(error => { lead.disabled = false; say(error.message, "danger"); });
         }
         const apply = event.target.closest("#careerRetroApply");
@@ -160,15 +199,16 @@
         });
     });
     $("careerRepliesCheck").addEventListener("click", event => post({ operation: "replies" }, event.currentTarget, r => {
-        $("careerRepliesBody").innerHTML = `${r.replies.length ? `<ul class="list-unstyled small mb-2">${r.replies.map(m => `<li class="mb-2">
-            <span class="fw-semibold">${e(m.category)}</span> · ${e(m.company)}${m.role ? `, ${e(m.role)}` : ""} <span class="muted">(${e(m.on)}, now ${e(m.current_stage)})</span><br>
-            <span class="muted">${e(m.subject)} · ${e(m.from)}${m.because ? ` · because it says “${e(m.because)}”` : ""}</span>
-            ${m.suggested_stage ? `<br><button type="button" class="btn btn-outline-secondary btn-sm mt-1" data-reply-apply="${e(m.opportunity_id)}" data-stage="${e(m.suggested_stage)}" data-on="${e(m.on)}">Apply: set stage to ${e(m.suggested_stage)}</button>` : ""}</li>`).join("")}</ul>`
-            : '<p class="small mb-2">No replies about your saved opportunities in the last 30 days.</p>'}
-            ${(r.leads || []).length ? `<p class="small fw-semibold mb-1">New recruiter emails</p><ul class="list-unstyled small mb-2">${r.leads.map(m => `<li class="mb-2">
-            ${e(m.subject)} <span class="muted">(${e(m.on)}, ${e(m.from_name || m.from)}${m.attachment ? ", has an attachment" : ""}; because it says “${e(m.because)}”)</span><br>
-            <button type="button" class="btn btn-outline-secondary btn-sm mt-1" data-lead-analyse="${e(m.mail_id)}">Analyse${m.attachment ? " email and job description" : " this email"}</button></li>`).join("")}</ul>` : ""}
-            <p class="small muted mb-0">${e(r.basis)}</p>`;
+        careerReplies = {};
+        [...r.replies].sort((a, b) => a.on.localeCompare(b.on)).forEach(m => { careerReplies[m.opportunity_id] = m; });
+        renderCareerTracker();
+        const leads = r.leads || [], count = Object.keys(careerReplies).length;
+        $("careerLeads").innerHTML = `${leads.length ? `<h3 class="career-rows-title">New recruiter emails (${leads.length})</h3><ul class="career-rows">${leads.map(m => `<li class="career-job"><div>
+            <span class="fw-semibold">${e(m.subject)}</span><div class="small muted">${e(m.on)} · ${e(m.from_name || m.from)}${m.attachment ? " · has an attachment" : ""} · because it says “${e(m.because)}”</div></div>
+            <button type="button" class="btn btn-outline-primary btn-sm" data-lead-analyse="${e(m.mail_id)}">Analyse${m.attachment ? " email and job description" : " this email"}</button></li>`).join("")}</ul>` : ""}
+            <p class="small muted mt-2 mb-0">${e(r.basis)}</p>`;
+        say(count ? `${count} application${count === 1 ? " has" : "s have"} a reply. Nothing changes until you confirm it.`
+            : "No replies about your saved applications in the last 30 days.", count ? "success" : "info");
     }));
     $("careerSponsorImport").addEventListener("click", event => {
         say("Reading the LCA files. A full year can take a few minutes.", "info");
@@ -204,9 +244,8 @@
     $("careerAlertForm").addEventListener("submit", event => {
         event.preventDefault();
         post({ operation: "linkedin_alert", text: $("careerAlertText").value }, event.submitter, r => {
-            $("careerAlertBody").innerHTML = `<ul class="small mb-1">${r.jobs.map(j => `<li><a href="${e(j.url)}" target="_blank" rel="noopener noreferrer">${e(j.title || "LinkedIn job")}</a>
-                <span class="muted">${[j.company, j.location].filter(Boolean).map(x => ` · ${e(x)}`).join("")}${j.saved ? " · already saved" : ""}</span></li>`).join("")}</ul>
-                <p class="small muted mb-0">${e(r.basis)}</p>`;
+            showJobs("alert", r.jobs.map(job => ({ ...job, title: job.title || "LinkedIn job", source: "LinkedIn alert" })));
+            $("careerAlertBody").innerHTML = `<p class="small muted mb-0">${e(r.basis)}</p>`;
         });
     });
     $("careerIntrosForm").addEventListener("submit", event => {
@@ -215,8 +254,10 @@
         body.append("operation", "warm_intros");
         body.append("file", $("careerIntrosFile").files[0]);
         post(body, event.submitter, r => {
+            people = r.people;
+            renderJobs();
             const label = { exact: "same company", strong: "same company", maybe: "maybe: check the company" };
-            $("careerIntrosBody").innerHTML = `${r.people.length ? `<ul class="small mb-1">${r.people.map(p => `<li>${p.url ? `<a href="${e(p.url)}" target="_blank" rel="noopener noreferrer">${e(p.name)}</a>` : e(p.name)}
+            $("careerIntrosBody").innerHTML = `${r.people.length ? `<ul class="small mb-1">${r.people.map(p => `<li>${p.url ? `<a href="${Alfred.safeHref(p.url)}" target="_blank" rel="noopener noreferrer">${e(p.name)}</a>` : e(p.name)}
                 <span class="muted"> · ${p.position ? `${e(p.position)}, ` : ""}${e(p.works_at)} · for ${e(p.company)} (${e(label[p.match])})</span></li>`).join("")}</ul>`
                 : `<p class="small mb-1">None of your ${Alfred.formatNumber(r.read, 0)} connections works at your ${e(r.companies)} saved or watched companies.</p>`}
                 ${r.more ? `<p class="small muted mb-1">${e(r.more)} more not shown.</p>` : ""}<p class="small muted mb-0">${e(r.basis)}</p>`;
@@ -226,8 +267,8 @@
         event.preventDefault();
         post({ operation: "funded", area: $("careerFundedArea").value }, event.submitter, r => {
             $("careerFundedBody").innerHTML = `${r.companies.length ? `<ul class="small mb-1">${r.companies.map(c => `<li><span class="fw-semibold">${e(c.company)}</span>${[c.amount, c.round].filter(Boolean).map(x => ` · ${e(x)}`).join("")}
-                <a href="${e(c.url)}" target="_blank" rel="noopener noreferrer">${e(c.headline)}</a> <span class="muted">(${e(c.source)}, ${e(c.published)})</span>
-                <button type="button" class="btn btn-link btn-sm p-0 ms-1" data-company-watch="${e(c.company)}" aria-label="Watch ${e(c.company)}">Watch</button></li>`).join("")}</ul>`
+                <a href="${Alfred.safeHref(c.url)}" target="_blank" rel="noopener noreferrer">${e(c.headline)}</a> <span class="muted">(${e(c.source)}, ${e(c.published)})</span>
+                <button type="button" class="btn btn-link btn-sm p-0 ms-1" data-company-watch="${e(c.company)}" aria-label="Watch ${e(c.company)}">Watch</button>${companyTools(c.company)}</li>`).join("")}</ul>`
                 : `<p class="small mb-1">No funding headline found for "${e(r.area)}". Try a broader word.</p>`}<p class="small muted mb-0">${e(r.basis)}</p>`;
         });
     });

@@ -3,6 +3,7 @@ from __future__ import annotations
 from apps.ml_engine.inference_adapters.artifacts import dump_artifact
 from apps.ml_engine.inference_adapters.parser_confidence_calibrator import MODEL_PATH, ParserConfidenceCalibrator
 from apps.ml_engine.models import DocumentParserLearningMemory
+from .quality import skipped
 from .simple_models import accuracy_score, fit_binary_logistic_regression, random_train_test_split
 
 
@@ -10,12 +11,12 @@ def train_parser_confidence_model() -> dict:
     memories = list(DocumentParserLearningMemory.objects.all())
     sample_count = len(memories)
     if sample_count < 12:
-        return _skip("Need at least 12 parser-learning memory rows before parser-confidence calibration is useful.", sample_count=sample_count)
+        return skipped("Need at least 12 parser-learning memory rows before parser-confidence calibration is useful.", sample_count=sample_count)
 
     rows = [_memory_row(item) for item in memories]
     labels = [_memory_label(item) for item in memories]
     if len(set(labels)) < 2:
-        return _skip("Parser-learning memory does not yet contain enough success/failure spread for calibration.", sample_count=sample_count)
+        return skipped("Parser-learning memory does not yet contain enough success/failure spread for calibration.", sample_count=sample_count)
 
     feature_names = ParserConfidenceCalibrator.FEATURE_NAMES
     X = [[row[name] for name in feature_names] for row in rows]
@@ -70,15 +71,3 @@ def _memory_label(item: DocumentParserLearningMemory) -> int:
     success_weight = item.successful_count + item.retry_success_count + item.correction_count
     failure_weight = item.failed_count + item.retry_failure_count + item.review_count
     return 1 if success_weight >= max(failure_weight, 1) else 0
-
-
-def _skip(message: str, *, sample_count: int = 0, details: str = "") -> dict:
-    note = message if not details else f"{message} {details}"
-    return {
-        "status": "skipped",
-        "sample_count": sample_count,
-        "quality_score": 0.0,
-        "confidence_estimate": 0.0,
-        "artifact_path": "",
-        "notes": note.strip(),
-    }

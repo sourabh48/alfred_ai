@@ -913,6 +913,21 @@ def career_follow_ups(request):
     return response
 
 
+@api_view(["GET"])
+@permission_classes([IsAuthenticated])
+def career_tracker(request):
+    """Every application of the owner, one light line each, newest change first; opening one reads the rest."""
+    today = timezone.localdate()
+    saved = CareerJobAnalysis.objects.filter(user=request.user).order_by("-updated_at", "-id").values(
+        "id", "company", "job_title", "location", "extracted_payload__application", "extracted_payload__sent_messages")
+    response = Response({"applications": [
+        {**{key: row[key] for key in ("id", "company", "job_title", "location")},
+         **application_tracker.tracker_row(row["extracted_payload__application"], row["extracted_payload__sent_messages"], today=today)}
+        for row in saved]})
+    response["Cache-Control"] = "no-store, private"
+    return response
+
+
 class CareerResumeCompareView(APIView):
     """What changed between two of the owner's resumes: skills, role and experience."""
     permission_classes = [IsAuthenticated]
@@ -1079,8 +1094,14 @@ def _owned_analysis(request, pk):
 
 
 class CareerJobAnalysisDetailView(APIView):
-    """Delete one saved job; its match, notes, outcome and application history live on the record and go with it."""
+    """Open or delete one saved job; its match, notes, outcome and application history live on the record and go with it."""
     permission_classes = [IsAuthenticated]
+
+    def get(self, request, pk):
+        analysis = _owned_analysis(request, pk)
+        if analysis is None:
+            return Response({"detail": "Job analysis not found."}, status=status.HTTP_404_NOT_FOUND)
+        return Response(CareerOpportunitySerializer(analysis, context={"request": request}).data)
 
     def delete(self, request, pk):
         deleted, _ = CareerJobAnalysis.objects.filter(user=request.user, id=pk).delete()

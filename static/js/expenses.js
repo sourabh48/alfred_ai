@@ -1001,28 +1001,6 @@ function badge(text, toneClass) {
     return `<span class="badge rounded-pill bg-${toneClass}">${escapeHtml(text)}</span>`;
 }
 
-function formatDate(value) {
-    return new Date(`${value}T00:00:00`).toLocaleDateString("en-IN", {
-        day: "2-digit",
-        month: "short",
-        year: "numeric",
-    });
-}
-
-function todayLocal() {
-    const now = new Date();
-    const offsetMs = now.getTimezoneOffset() * 60000;
-    return new Date(now.getTime() - offsetMs).toISOString().slice(0, 10);
-}
-
-function maskAccount(value) {
-    const digits = String(value || "").replace(/\D/g, "");
-    if (digits.length < 4) {
-        return value || "";
-    }
-    return `****${digits.slice(-4)}`;
-}
-
 function statementPreviewInfo(upload) {
     const payload = upload?.extracted_payload || {};
     const progress = payload.ocr_progress || {};

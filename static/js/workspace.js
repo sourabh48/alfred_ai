@@ -288,6 +288,17 @@ function styleCharts(dark) {
     });
 }
 
+// For a page whose chart is far down (Home): runs draw once the canvas is near the screen, with Chart.js loaded and styled by then.
+Alfred.whenNear = (canvas, draw) => new IntersectionObserver((entries, watch) => {
+    if (!entries.at(-1).isIntersecting) return;
+    watch.disconnect();
+    if (window.Chart) { draw(); return; }
+    const script = document.createElement("script");
+    script.src = canvas.dataset.charts;
+    script.onload = () => { styleCharts(document.documentElement.dataset.theme === "dark"); draw(); };
+    document.head.append(script);
+}, {rootMargin: "400px"}).observe(canvas);
+
 document.addEventListener("DOMContentLoaded", () => {
     matchMedia("(prefers-reduced-motion: reduce)").addEventListener("change",()=>{
         if(!window.Chart)return;

@@ -19,7 +19,7 @@ PR/CI: last exact-head green on master: `952bc360` (CI #335, all 11 jobs passed,
 
 Extensions: **13/13 accepted**; separate source-bound story ledger.
 
-2.0 completion stories: **13/15 accepted**; all must be accepted before ALFRED 3.0 starts.
+2.0 completion stories: **14/15 accepted**; all must be accepted before ALFRED 3.0 starts.
 
 Assistant stories (assistant, ALFRED Link, AI speed and phone app): **20/51 accepted**, 1 owner-descoped; separate ledger.
 <!-- END STATUS DASHBOARD -->

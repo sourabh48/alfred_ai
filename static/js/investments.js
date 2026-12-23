@@ -295,10 +295,7 @@ function renderInvestmentGrounding(grounding) {
     const history = grounding.history || {};
     const freshness = grounding.freshness || {};
     const cards = [
-        { title: "Tracked Positions", value: Alfred.formatNumber(history.positions || 0, 0), copy: "User portfolio records in this view" },
         { title: "Evidence Records", value: Alfred.formatNumber(freshness.tracked_records || 0, 0), copy: `${Alfred.formatNumber(freshness.fresh_records || 0, 0)} currently fresh` },
-        { title: "Monthly SIP", value: Alfred.formatCurrency(history.monthly_sip || 0), copy: "Recurring contribution grounding" },
-        { title: "Total Value", value: Alfred.formatCurrency(history.total_value || 0), copy: "Position-backed market value" },
     ];
     Alfred.setHTML(cardsTarget, cards.map(card => `
         <article class="metric-card metric-card--compact">

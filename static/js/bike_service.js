@@ -195,7 +195,7 @@ function renderBikeServiceSummary(summary) {
         [
             "Route Wear",
             summary.route_wear_index ? `${Alfred.formatNumber(summary.route_wear_index, 1)}/100` : "No route signal",
-            `${Alfred.formatNumber(summary.route_distance_90d || 0, 1)} km in 90 days | buffer ${Alfred.formatCurrency(summary.route_service_buffer || 0)}`,
+            `${Alfred.formatNumber(summary.route_distance_90d || 0, 1)} km in 90 days${summary.route_wear_index ? `, ${Alfred.formatCurrency(summary.route_service_buffer || 0)} set aside for wear` : ""}`,
         ],
     ];
 
@@ -305,8 +305,8 @@ function renderBikeProfile(profile) {
             <div class="detail-item">${Alfred.escapeHtml(profile.condition_assessment || "Log a condition snapshot to generate a condition assessment.")}</div>
         <div class="detail-item">${Alfred.escapeHtml(profile.modification_impact_note || "No performance modification signal yet.")}</div>
         <div class="detail-item">${mods.length ? `Detected modification signals: ${Alfred.escapeHtml(mods.join(", "))}` : "No performance-oriented modification keywords detected in your current service history."}</div>
-        ${maintenanceGuidance.length ? `<div class="surface-inset mt-3"><div class="panel-eyebrow">Manufacturer Guidance</div>${maintenanceGuidance.map(item => `<div class="detail-item"><strong>${Alfred.escapeHtml(item.label || "")}:</strong> ${Alfred.escapeHtml(item.interval || "")}. ${Alfred.escapeHtml(item.note || "")}${item.source_url ? ` <a class="proof-link" href="${item.source_url}" target="_blank" rel="noopener">${Alfred.escapeHtml(item.source_name || "official proof")}</a>` : ""}</div>`).join("")}</div>` : ""}
-        ${profile.official_source_url ? `<div class="detail-item">Official proof: <a class="proof-link" href="${profile.official_source_url}" target="_blank" rel="noopener">${Alfred.escapeHtml(profile.official_source_name || "official source")}</a></div>` : `<div class="detail-item">Official proof: no catalog proof linked yet for this vehicle.</div>`}
+        ${maintenanceGuidance.length ? `<div class="surface-inset mt-3"><div class="panel-eyebrow">Manufacturer Guidance</div>${maintenanceGuidance.map(item => `<div class="detail-item"><strong>${Alfred.escapeHtml(item.label || "")}:</strong> ${Alfred.escapeHtml(item.interval || "")}. ${Alfred.escapeHtml(item.note || "")}${item.source_url ? ` <a class="proof-link" href="${Alfred.safeHref(item.source_url)}" target="_blank" rel="noopener">${Alfred.escapeHtml(item.source_name || "official proof")}</a>` : ""}</div>`).join("")}</div>` : ""}
+        ${profile.official_source_url ? `<div class="detail-item">Official proof: <a class="proof-link" href="${Alfred.safeHref(profile.official_source_url)}" target="_blank" rel="noopener">${Alfred.escapeHtml(profile.official_source_name || "official source")}</a></div>` : `<div class="detail-item">Official proof: no catalog proof linked yet for this vehicle.</div>`}
     `);
 }
 
@@ -345,8 +345,8 @@ function renderBikeMileageInsights(summary, profile, mileageChart) {
         },
     ];
     const proofLine = profile.official_source_url
-        ? `<div class="detail-item">Benchmark proof: <a class="proof-link" href="${profile.official_source_url}" target="_blank" rel="noopener">${Alfred.escapeHtml(profile.official_source_name || "official source")}</a></div>`
-        : `<div class="detail-item">Benchmark source: custom or heuristic profile value.</div>`;
+        ? `<div class="detail-item">Compared with: <a class="proof-link" href="${Alfred.safeHref(profile.official_source_url)}" target="_blank" rel="noopener">${Alfred.escapeHtml(profile.official_source_name || "official source")}</a></div>`
+        : `<div class="detail-item">Compared with: a typical value, not an official one.</div>`;
     const comparisonNote = summary.average_actual_mileage_kmpl && summary.expected_mileage_kmpl
         ? `<div class="detail-item">${Alfred.escapeHtml(mileageComparisonNarrative(summary.average_actual_mileage_kmpl, summary.expected_mileage_kmpl, summary.benchmark_is_estimate))}</div>`
         : `<div class="detail-item">Add refill logs after each fill-up to generate a real-world mileage comparison.</div>`;
@@ -657,24 +657,11 @@ function renderBikeServiceBrief(brief) {
     const target = document.getElementById("bikeServiceBrief");
     const points = brief.talking_points || [];
     Alfred.setHTMLIfChanged(target, `
-        <div class="surface-inset surface-inset-strong">
-            <div class="panel-eyebrow">Service Center Briefing</div>
-            ${renderInsightStatGrid([
-                {
-                    label: "Opening Line",
-                    value: brief.opening || "No briefing available yet.",
-                    meta: "Use this as the first short summary with the workshop.",
-                },
-                {
-                    label: "Projected Linked Cost",
-                    value: Alfred.formatCurrency(brief.projected_total || 0),
-                    meta: `${Alfred.formatNumber(points.length || 0, 0)} talking point${points.length === 1 ? "" : "s"} generated`,
-                },
-            ])}
-        </div>
+        ${brief.opening ? `<div class="detail-item">“${Alfred.escapeHtml(brief.opening)}”</div>` : ""}
         <div class="detail-item">
             <div class="fw-semibold mb-2">What to tell the service center</div>
-            ${points.length ? points.map(point => `<div class="muted small mb-2">${Alfred.escapeHtml(point)}</div>`).join("") : `<div class="muted">No active fault reports to brief yet.</div>`}
+            ${points.length ? points.map(point => `<div class="muted small mb-2">${Alfred.escapeHtml(point)}</div>`).join("") : `<div class="muted">No faults reported yet.</div>`}
+            ${brief.projected_total > 0 ? `<div class="fw-semibold">These faults may cost about ${Alfred.formatCurrency(brief.projected_total)}</div>` : ""}
         </div>
     `);
 }
@@ -1532,18 +1519,6 @@ function setBikeServiceDefaults() {
     document.getElementById("bikeIssueReportedAt").value = currentDateTimeLocal();
     document.getElementById("bikeConditionCapturedAt").value = currentDateTimeLocal();
     document.getElementById("bikeRefillFullTank").value = "true";
-}
-
-function todayLocal() {
-    const now = new Date();
-    const offsetMs = now.getTimezoneOffset() * 60000;
-    return new Date(now.getTime() - offsetMs).toISOString().slice(0, 10);
-}
-
-function currentDateTimeLocal() {
-    const now = new Date();
-    const offsetMs = now.getTimezoneOffset() * 60000;
-    return new Date(now.getTime() - offsetMs).toISOString().slice(0, 16);
 }
 
 function summarizeBikeServiceImportBatch(results) {

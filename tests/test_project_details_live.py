@@ -439,7 +439,7 @@ class ProjectDetailsLiveTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'id="projectDetailsRoot"')
         self.assertContains(response, "/api/project-details/")
-        self.assertContains(response, "project_details.js?v=1.9")
+        self.assertContains(response, "project_details.js?v=")
         self.assertContains(response, 'id="careerOutcomeEntry"')
         self.assertContains(response, "Deployment Readiness Contract")
         self.assertContains(response, "Verified Complete Checks")

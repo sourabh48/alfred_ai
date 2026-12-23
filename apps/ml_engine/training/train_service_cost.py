@@ -10,7 +10,7 @@ from apps.ml_engine.inference_adapters.service_cost_predictor import (
     vehicle_type_score,
 )
 from apps.mobility.models import BikeServiceRecord
-from .quality import baseline_shortfall
+from .quality import baseline_shortfall, skipped
 from .simple_models import fit_linear_regression, mean_absolute_percentage_error, random_train_test_split
 
 
@@ -22,14 +22,14 @@ def train_service_cost_model():
     )
     sample_count = len(records)
     if sample_count < 10:
-        return _skip(
+        return skipped(
             "Need at least 10 paid service records before service-cost training is useful.",
             sample_count=sample_count,
         )
 
     rows = _feature_rows(records)
     if len(rows) < 10:
-        return _skip(
+        return skipped(
             "Service-cost training could not build enough feature-complete records.",
             sample_count=len(rows),
         )
@@ -46,7 +46,7 @@ def train_service_cost_model():
     average = sum(y_train) / len(y_train)
     shortfall = baseline_shortfall(mape, float(mean_absolute_percentage_error(y_test, [average] * len(y_test))))
     if shortfall:
-        return _skip(shortfall, sample_count=len(rows))
+        return skipped(shortfall, sample_count=len(rows))
     quality_score = round(max(0.0, min(100.0, 100.0 - (mape * 100.0))), 2)
     coverage_score = min(100.0, (len(rows) / 50.0) * 100.0)
     confidence_estimate = round(max(18.0, (quality_score * 0.65) + (coverage_score * 0.35)), 2)
@@ -95,15 +95,3 @@ def _feature_rows(records: list[BikeServiceRecord]) -> list[dict]:
         )
         prior_costs.append(float(record.cost or 0))
     return rows
-
-
-def _skip(message: str, *, sample_count: int = 0, details: str = "") -> dict:
-    note = message if not details else f"{message} {details}"
-    return {
-        "status": "skipped",
-        "sample_count": sample_count,
-        "quality_score": 0.0,
-        "confidence_estimate": 0.0,
-        "artifact_path": "",
-        "notes": note.strip(),
-    }

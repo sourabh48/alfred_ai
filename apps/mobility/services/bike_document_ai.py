@@ -10,11 +10,10 @@ from io import BytesIO, StringIO
 import logging
 import os
 import re
-from typing import BinaryIO
 
 from alfred_ai.services import apply_parser_learning, extract_document_text
 from alfred_ai.services.currency import INR_AMOUNT, INR_LABEL_TOKEN
-from alfred_ai.services.upload_limits import document_source, upload_deadline
+from alfred_ai.services.upload_limits import read_upload, upload_deadline
 import pdfplumber
 from pypdf import PdfReader
 
@@ -196,7 +195,7 @@ class ParsedDocument:
 
 class BikeDocumentAI:
     def parse(self, upload, filename: str = "", user=None) -> ParsedDocument:
-        raw_bytes = self._read_bytes(upload)
+        raw_bytes = read_upload(upload)
         name = filename or getattr(upload, "name", "") or "document"
         extraction = extract_document_text(raw_bytes, name)
         text = self._clean_extracted_text(extraction.text or ("" if upload_deadline.get() is not None else self._extract_text(raw_bytes, name)))
@@ -352,15 +351,6 @@ class BikeDocumentAI:
             reasons.append("Key document number was not extracted.")
 
         return {"accepted": related and score >= 0.5, "score": round(max(min(score, 1.0), 0), 2), "reasons": reasons}
-
-    def _read_bytes(self, upload: BinaryIO) -> bytes:
-        current = upload.tell() if hasattr(upload, "tell") else None
-        if hasattr(upload, "seek"):
-            upload.seek(0)
-        content = document_source(upload)
-        if current is not None and hasattr(upload, "seek"):
-            upload.seek(current)
-        return content
 
     def _extract_text(self, raw_bytes: bytes, filename: str) -> str:
         extension = os.path.splitext(filename.lower())[1]

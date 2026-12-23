@@ -4,7 +4,7 @@
 
 UI2-008 and the UI2-007 acceptance. Three Chrome groups and three of four backend groups passed. Backend group 0 failed on
 `test_completion_stories_are_a_separate_ledger_and_need_evidence`, reproduced locally (one failure in 932 tests): it reset only UI2-001 to
-006 before counting accepted stories. Fix committed locally; no app code involved.
+006 before counting accepted stories. Fix pushed as `7c009344` (no app code): CI_PASSED, [run #362](https://github.com/sourabh48/alfred_ai/actions/runs/51184610445), all 11 jobs.
 
 ## Research Intelligence Engine — 2026-12-23, MERGED, CI_PASSED (master `aa83063e` → `88b5e479`, run #354)
 

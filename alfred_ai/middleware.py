@@ -49,6 +49,7 @@ class UserDataCacheMiddleware:
                 invalidate_user_materialized_payloads(user_id, reason="user_api_write")
             if wrote:
                 bump_data_version(user.id)
+                response["Clear-Site-Data"] = '"prefetchCache"'  # pages fetched ahead of a click show the old figures
         return response
 
 
@@ -187,6 +188,7 @@ class UsageAnalyticsMiddleware:
         match = getattr(request, "resolver_match", None)
         if (usage_analytics.enabled() and request.method == "GET" and response.status_code == 200 and match is not None
                 and not request.path.startswith(("/api/", "/static/", "/media/"))
+                and "prefetch" not in request.headers.get("Sec-Purpose", "")  # fetched ahead of a click, not opened
                 and "text/html" in response.get("Content-Type", "")):
             usage_analytics.record("page_viewed", {"page": match.view_name})
         return response
