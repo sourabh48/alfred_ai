@@ -338,7 +338,9 @@ document.addEventListener("DOMContentLoaded", () => {
             const focused = body.contains(document.activeElement) ? document.activeElement : null;
             const rows = [...body.rows].filter(row=>row.cells.length>1);
             rows.forEach((row,index)=>{row.dataset.originalOrder ??= String(index)});
-            rows.sort((a,b)=>order.value ? a.cells[controls.dataset.tableControls==='loanTableBody'?1:0].textContent.localeCompare(b.cells[controls.dataset.tableControls==='loanTableBody'?1:0].textContent)*(order.value==='asc'?1:-1) : Number(a.dataset.originalOrder)-Number(b.dataset.originalOrder)).forEach(row=>body.append(row));
+            const sorted = [...rows].sort((a,b)=>order.value ? a.cells[controls.dataset.tableControls==='loanTableBody'?1:0].textContent.localeCompare(b.cells[controls.dataset.tableControls==='loanTableBody'?1:0].textContent)*(order.value==='asc'?1:-1) : Number(a.dataset.originalOrder)-Number(b.dataset.originalOrder));
+            // Moving a row while a button in it is being pressed loses the click, so rows move only when their order changes.
+            if (sorted.some((row,index)=>row!==rows[index])) sorted.forEach(row=>body.append(row));
             let matches = 0, retained = 0;
             rows.forEach(row => {
                 const match = row.textContent.toLowerCase().includes(search.value.toLowerCase());
