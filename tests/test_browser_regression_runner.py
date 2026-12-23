@@ -13,6 +13,13 @@ from scripts import run_browser_regressions
 
 
 class BrowserRegressionRunnerTests(TestCase):
+    def test_failure_notes_name_each_failed_test_with_its_error_once(self):
+        from scripts.run_browser_regressions import failure_notes
+        block = "FAIL: test_a (tests.x.Y.test_a)\n-----\nTraceback:\n  File x\nAssertionError: Lists differ: ['contrast'] != []\n\nmore\n"
+        self.assertEqual(failure_notes("ok\n" + block * 2 + "ERROR: test_b (tests.x.Y.test_b)\n-----\nselenium.TimeoutException: Message:\n"),
+                         ["FAIL: test_a (tests.x.Y.test_a) AssertionError: Lists differ: ['contrast'] != []",
+                          "ERROR: test_b (tests.x.Y.test_b) selenium.TimeoutException: Message:"])
+
     def test_child_runtime_and_media_cannot_inherit_operator_or_cloud_configuration(self):
         with tempfile.TemporaryDirectory() as directory:
             args=SimpleNamespace(artifact_dir=directory,browser='Chrome',require_browser=True,

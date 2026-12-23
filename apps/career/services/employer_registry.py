@@ -12,8 +12,8 @@ from pathlib import Path
 from .job_sources import READERS
 
 FILE = Path(__file__).resolve().parents[1] / "data" / "career_ops_employers.tsv"
-CREDIT = "Company list: Employer registry by the career-ops contributors (CC BY 4.0)."
-CREDIT_URL = "https://github.com/career-ops-hq/career-ops/tree/main/employers"
+CREDIT = "Company list: open employer registry (CC BY 4.0), credits."  # the linked notice carries the credit the license asks for
+CREDIT_URL = "https://github.com/sourabh48/alfred_ai/blob/master/NOTICE.txt"
 SUFFIXES = re.compile(r"\b(inc|incorporated|llc|ltd|limited|pvt|private|corp|corporation|co|company|technologies|technology|"
                       r"labs|software|solutions|india|group|holdings|plc|gmbh)\b\.?", re.I)
 

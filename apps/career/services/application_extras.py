@@ -63,7 +63,7 @@ def ats_check(analysis, resume, profile) -> dict:
         "keywords": {"covered": covered, "missing": [t for t in wanted if t not in covered]},
         "not_checked": "Layout (columns, tables, text in images, fonts) cannot be judged from extracted text. ALFRED's own tailored "
                        "CV and printable page are single-column plain text, so they pass those.",
-        "basis": "Career Ops ATS check, on your uploaded CV's text. Advisory only: nothing was changed. Keyword coverage is for "
+        "basis": "ATS check, on your uploaded CV's text. Advisory only: nothing was changed. Keyword coverage is for "
                  "this job and never changes the score."}
 
 
@@ -104,7 +104,7 @@ def linkedin_note(analysis, resume, profile, *, kind: str, name: str = "", premi
     return {"available": True, "kind": kind, "label": NOTE_KINDS[kind], "text": note, "length": len(note), "limit": limit,
             "fits": len(note) <= limit, "notes": [
                 f"{len(note)} of {limit} characters{'' if len(note) <= limit else ': too long, shorten it'}.",
-                "Career Ops outreach note: fit, proof, then one ask. Fill in the brackets, then send it yourself on LinkedIn. "
+                "Outreach note: fit, proof, then one ask. Fill in the brackets, then send it yourself on LinkedIn. "
                      "LinkedIn allows 200 characters on a free account and 300 on Premium. ALFRED never looks people up or sends anything."]}
 
 
@@ -129,7 +129,7 @@ def negotiation_points(analysis, resume, profile, brief: dict) -> dict:
     ]
     points += [{"when": "Showing your value", "say": f"One result from my work: {line.rstrip('.')}. I'd aim for the same impact here."} for line in proof]
     return {"available": True, "points": points,
-            "basis": "Career Ops negotiation scripts. Value lines are copied from your CV and only those with a number are used. "
+            "basis": "Negotiation scripts. Value lines are copied from your CV and only those with a number are used. "
                      "Your target comes from your triage brief's pay floor. Nothing here is a salary estimate."}
 
 

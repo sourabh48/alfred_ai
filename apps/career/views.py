@@ -1402,7 +1402,7 @@ class CareerPrepPlanView(APIView):
         except ValueError as exc:
             return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
         response = Response({**plan, "invite": invite, "ics": application_extras.plan_ics(plan, analysis.job_title or "Interview", analysis.company, now),
-                             "basis": "Career Ops prep plan: one study block a day at 19:00, logistics the evening before and a warm-up an hour "
+                             "basis": "Prep plan: one study block a day at 19:00, logistics the evening before and a warm-up an hour "
                                       "before. Download the calendar file to add every block at once; ALFRED does not change your calendar."})
         response["Cache-Control"] = "no-store, private"
         return response

@@ -94,6 +94,10 @@ class MergeTests(TestCase):
         self.assertNotIn("booked_stay_cost", state)
         self.assertIn("Tell me what it cost", " ".join(notes))
         self.assertEqual(value(extract({}, "ride to coorg from blr, 2 days", None)[0], "origin"), "Bengaluru")
+        # words about when or how are not part of the city's name; "from tomorrow" names no city
+        for text, city in (("3 days from Bengaluru next month, budget 25000", "Bengaluru"), ("2 days from Pune by train", "Pune"),
+                           ("a 4 day trip from Navi Mumbai this weekend", "Navi Mumbai"), ("3 days from tomorrow", None)):
+            self.assertEqual(value(extract({}, text, None)[0], "origin"), city, text)
         state, _ = extract({}, "need to book a hotel, 10k max", None)
         self.assertNotIn("stay_booked", state)
 

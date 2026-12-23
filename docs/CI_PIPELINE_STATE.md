@@ -1,5 +1,11 @@
 # Development CI and integration pipeline
 
+## The 2.0 batch — 2026-12-23, COMMITTED_PUSHED → CI_FAILED (master `bacb7401` → `e6a52d1a` → `85bfc716`, runs #363 and #364)
+
+Backend group 0 failed in both runs on three `PackageModeTests` in `tests/test_windows_signing_rules.py`: GitHub's temp folder is a short
+`RUNNER~1` path, the packager resolves it to the long one, and the test compared the two. Reproduced and fixed locally, not pushed. Chrome group 1
+failed on `test_settings_google_phone_sync_section`; not reproduced yet.
+
 ## Long pages at two screens — 2026-12-23, COMMITTED_PUSHED → CI_FAILED (master `ec22b397` → `bacb7401`, run #361)
 
 UI2-008 and the UI2-007 acceptance. Three Chrome groups and three of four backend groups passed. Backend group 0 failed on
@@ -12,16 +18,16 @@ R1 to R7 and Google Places opening hours, 19 commits, fast-forward, with the own
 published `docs/research_intelligence/`. All 11 jobs succeeded in 28 minutes; CI reviewed-source pin moved for
 migration `ml_engine/0006_research_run`. The published status page answers on the public site. Acceptance is separate:
 web search is BLOCKED and no live Google lookup has run.
-## Career Ops full parity — 2026-12-22, COMMITTED_PUSHED → CI_PASSED (master `07e0d09c` → `aa83063e`, run #353)
+## Career full parity — 2026-12-22, COMMITTED_PUSHED → CI_PASSED (master `07e0d09c` → `aa83063e`, run #353)
 
-Seven commits: the remaining Career Ops features, 59,668 registry boards, more job sites and careers-page readers, the shared
+Seven commits: the remaining career-reference features, 59,668 registry boards, more job sites and careers-page readers, the shared
 robots.txt check on RFC 9309, and one disposition per upstream feature. No migrations or new dependencies. Local on the merged
 head: 440 backend and 22 Career Chrome tests OK, no skips. Pushed with the owner's OK ("Push it"), fast-forward, while run #352 on
 `07e0d09c` was still in progress. Runs #348 to #351 on earlier commits failed.
 
-## Career Ops company registry — 2026-12-18, COMMITTED_PUSHED → CI_PENDING (master `44c45273` → `79e8ade4`, run #344)
+## Career company registry — 2026-12-18, COMMITTED_PUSHED → CI_PENDING (master `44c45273` → `79e8ade4`, run #344)
 
-`440ae627`: 12,746 Greenhouse, Lever and Ashby boards from the Career Ops employer registry (CC BY 4.0), company
+`440ae627`: 12,746 Greenhouse, Lever and Ashby boards from the career reference employer registry (CC BY 4.0), company
 search and watch, EU Lever boards, Remote / last 7 days filters. Master moved to `44c45273` (UI redesign) meanwhile;
 merged without conflicts, the search results then use the redesign's badge and empty-state. No migrations. Local on the
 merged head: Career, browser-plan and data-source backend suites 332 OK; Career registry and Career tools Chrome tests OK

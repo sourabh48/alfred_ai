@@ -261,7 +261,7 @@ def evaluation_report(analysis, resume, profile, *, today: date, others=()) -> d
         "F": {"title": "Interview plan", "stories": stories},
         "G": {"title": "Posting legitimacy", "assessment": legitimacy, "signals": signals, "concerns": concerns, "notes": notes,
               "clarity": clarity, "closing": closing},
-        "basis": "Career Ops A-G evaluation, built from the saved posting, your CV and your triage. No AI wrote it; "
+        "basis": "A-G evaluation, built from the saved posting, your CV and your triage. No AI wrote it; "
                  "nothing was looked up online. Importance comes from the posting alone, before your CV is read.",
     }
     report["markdown"] = to_markdown(report)
