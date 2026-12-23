@@ -67,7 +67,7 @@ the chat, where you can remove them.
 
 ### Questions on a schedule, news topics and web pages
 
-Say "every Monday at 8 am, summarise my spending" "tell me when there is news about electric scooters" or
+Say "every Monday at 8 am, summarise my spending", "tell me when there is news about electric scooters" or
 "watch https://example.com/offers for changes every Friday". The answer shows on **Home** when
 it is ready. Pause or remove it beside the chat.
 
