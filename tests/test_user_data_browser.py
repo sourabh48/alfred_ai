@@ -105,6 +105,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         super().tearDownClass()
 
     def setUp(self):
+        self.browser.execute_cdp_cmd('Emulation.clearDeviceMetricsOverride', {})  # a phone screen left by an earlier test hid the core below the fold
         self.browser.set_window_size(1440, 1200)
         directory = self.enterContext(TemporaryDirectory(prefix="alfred-browser-invite-limits-", ignore_cleanup_errors=True))
         # Sibling stores, as in settings.py: the temporary parent is not private, so it cannot itself be a store.
@@ -9392,9 +9393,9 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
             window.dispatchEvent(new Event('blur')); setTimeout(() => { const a = c.toDataURL(); setTimeout(() => { const rests = a === c.toDataURL();
             window.dispatchEvent(new Event('focus')); const since = performance.now();
             const look = () => { const moves = a !== c.toDataURL();  // a slow machine draws its next picture later, so wait for it
-                if (moves || performance.now() - since > 8000) done([rests, moves, document.documentElement.classList.contains('is-behind')]); else setTimeout(look, 50); };
+                if (moves || performance.now() - since > 8000) done([rests, moves, document.documentElement.classList.contains('is-behind'), document.getElementById('homeCore').dataset.state, document.hidden, matchMedia('(prefers-reduced-motion: reduce)').matches]); else setTimeout(look, 50); };
             look(); }, 400); }, 300);""")
-        self.assertEqual(behind, [True, True, False])
+        self.assertEqual(behind[:3], [True, True, False], behind)
         self.browser.get(self.live_server_url + '/ai/insights/')
         engine = "document.dispatchEvent(new CustomEvent('alfred:engine', {detail: {online: arguments[0]}})); return document.getElementById('askCoreState').textContent"
         self.assertEqual([self.browser.execute_script(engine, online) for online in (False, True)], ['The local AI engine is not answering', 'ALFRED is ready'])
