@@ -15,7 +15,7 @@ from apps.career.models import CareerJobAnalysis, CareerProfile, CareerProfileMo
 from apps.expenses.models import BankAccount, BankAccountMoneySnapshot, Expense, ExpenseMoneySnapshot, StatementUpload
 from apps.family.models import Dependent, FamilyAccountLink
 from apps.integrations.models import EmailConnection, VerifiedExternalInsight
-from apps.investments.models import FundPortfolioSnapshot, Investment, InvestmentImportDocument, InvestmentMoneySnapshot, ResearchDecision, ResearchSearch
+from apps.investments.models import FundPortfolioSnapshot, Investment, InvestmentImportDocument, InvestmentInstalment, InvestmentMoneySnapshot, ResearchDecision, ResearchSearch
 from apps.loans.models import Loan, LoanClosureDocument, LoanForeclosureSnapshot, LoanImportDocument, LoanMoneySnapshot, LoanPaymentHistory, LoanRelatedMoneySnapshot
 from apps.ml_engine.models.parser_memory import DocumentParserLearningMemory
 from apps.ml_engine.models.research import ResearchRun
@@ -125,6 +125,7 @@ def clear_user_fed_data(user) -> dict:
         "loan_money_snapshots": LoanMoneySnapshot.objects.filter(user=user).count(),
         "loan_related_money_snapshots": LoanRelatedMoneySnapshot.objects.filter(user=user).count(),
         "investments": Investment.objects.filter(user=user).count(),
+        "investment_instalments": InvestmentInstalment.objects.filter(user=user).count(),
         "investment_money_snapshots": InvestmentMoneySnapshot.objects.filter(user=user).count(),
         "investment_import_documents": investment_doc_qs.count(),
         "research_decisions": ResearchDecision.objects.filter(user=user).count(),
@@ -168,6 +169,7 @@ def clear_user_fed_data(user) -> dict:
         InvestmentMoneySnapshot.objects.filter(user=user).delete()
         investment_doc_qs.delete()
         FundPortfolioSnapshot.objects.filter(user=user).delete()
+        InvestmentInstalment.objects.filter(user=user).delete()
         Investment.objects.filter(user=user).delete()
         ResearchDecision.objects.filter(user=user).delete()
         ResearchSearch.objects.filter(user=user).delete()

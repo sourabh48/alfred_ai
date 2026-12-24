@@ -147,6 +147,9 @@ def sqlite_copy(source, target, seconds=60):
         if time.monotonic() > deadline:
             raise release.GateError("sqlite_backup_timeout")
     with closing(sqlite3.connect(Path(source).resolve().as_uri() + "?mode=ro", uri=True, timeout=1)) as original:
+        # One held snapshot: otherwise every write by the running app starts the copy again, and a busy app never lets it finish.
+        original.execute("BEGIN")
+        original.execute("SELECT 1 FROM sqlite_master LIMIT 1")
         with closing(sqlite3.connect(target)) as copy:
             original.backup(copy, pages=256, progress=progress, sleep=0.05)
 

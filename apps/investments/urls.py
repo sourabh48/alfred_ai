@@ -11,6 +11,7 @@ from .views import (
     InvestmentDetailView,
     InvestmentGrowthView,
     InvestmentImportDocumentListView,
+    InvestmentInstalmentsView,
     InvestmentListCreateView,
     InvestmentSummaryView,
     import_investment_pdf,
@@ -46,4 +47,6 @@ urlpatterns = [
     path("allocation/", InvestmentAllocationView.as_view()),
     path("growth/", InvestmentGrowthView.as_view()),
     path("<int:pk>/", InvestmentDetailView.as_view()),
+    path("<int:pk>/instalments/", InvestmentInstalmentsView.as_view()),
+    path("<int:pk>/instalments/<int:instalment>/", InvestmentInstalmentsView.as_view()),
 ]

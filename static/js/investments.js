@@ -450,7 +450,7 @@ function renderInvestmentPositions(items) {
     }
 
     Alfred.setHTML(body, items.map(item => `
-        <tr>
+        <tr data-currency="${Alfred.escapeHtml(item.currency || "")}">
             <td>
                 <div class="fw-semibold">${Alfred.escapeHtml(item.asset_name)}</div>
                 <div class="muted small">${Alfred.escapeHtml(item.asset_type.replaceAll("_", " "))} | ${Alfred.escapeHtml(item.institution || "Unspecified institution")}</div>
@@ -468,15 +468,81 @@ function renderInvestmentPositions(items) {
                         <button class="btn btn-sm btn-outline-primary" aria-label="Save units of ${Alfred.escapeHtml(item.asset_name)}">Save</button>
                         <p class="mb-0 w-100" role="status" data-units-status>Copy both from your latest statement.</p>
                     </form></details>`}
+                <details class="small text-wrap" style="max-width:32rem" data-instalments="${Number(item.id)}"${openInstalments === Number(item.id) ? " open" : ""}><summary>Instalments and yearly return</summary>
+                    <p class="mb-1" role="status" data-instalments-status>${yearlyReturnText(item)}</p>
+                    <form class="d-flex flex-wrap align-items-end gap-2" data-instalments-form>
+                        <label>Amount<input class="form-control form-control-sm" name="amount" type="number" min="0.01" step="0.01" value="${Number(item.monthly_sip) > 0 ? Alfred.escapeHtml(item.monthly_sip) : ""}" required></label>
+                        <label>Paid on<input class="form-control form-control-sm" name="paid_on" type="date" required></label>
+                        <label>Every month until (optional)<input class="form-control form-control-sm" name="monthly_until" type="date"></label>
+                        <button class="btn btn-sm btn-outline-primary" aria-label="Add instalments of ${Alfred.escapeHtml(item.asset_name)}">Add</button>
+                    </form>
+                    <div data-instalments-list></div></details>
             </td>
             <td class="text-end">${Alfred.formatCurrency(item.invested_amount, item.currency)}</td>
             <td class="text-end">${Alfred.formatCurrency(item.current_value, item.currency)}</td>
-            <td class="text-end ${Number(item.gain_loss) < 0 ? "text-danger" : "text-success"}">${Alfred.formatCurrency(item.gain_loss, item.currency)}${item.gain_loss_percent == null ? "" : `<div class="small">${Alfred.changeChip(item.gain_loss_percent, {gain: true})}</div>`}</td>
+            <td class="text-end ${Number(item.gain_loss) < 0 ? "text-danger" : "text-success"}">${Alfred.formatCurrency(item.gain_loss, item.currency)}${item.gain_loss_percent == null ? "" : `<div class="small">${Alfred.changeChip(item.gain_loss_percent, {gain: true})}</div>`}${item.yearly_return?.percent == null ? "" : `<div class="muted small" data-yearly-return>${Alfred.escapeHtml(item.yearly_return.percent)}% a year</div>`}</td>
             <td class="text-end">${Alfred.formatCurrency(item.monthly_sip, item.currency)}</td>
             <td>${Alfred.escapeHtml(item.risk_level || "Not set")}</td>
         </tr>
     `).join(""));
+    if (openInstalments) listInstalments(document.querySelector(`[data-instalments="${openInstalments}"]`));
 }
+
+let openInstalments = null;  // stays open when the table is drawn again
+
+function yearlyReturnText(item) {
+    const found = item.yearly_return || {}, money = value => Alfred.escapeHtml(Alfred.formatCurrency(Math.abs(value), item.currency));
+    return {
+        none: "Add the dates and amounts you paid to see what this earned per year.",
+        incomplete: `These ${Number(found.count)} instalments add up to ${money(found.total)}, ${money(found.missing)} ${found.missing > 0 ? "less" : "more"} than the invested amount. The yearly return appears once they match.`,
+        undated: "The date of this value is not recorded, so a yearly return cannot be worked out.",
+        newer: "The latest instalment is newer than this value. The yearly return appears once the value is updated.",
+        short: "The first instalment is less than a year old, so a yearly return would mislead.",
+        unavailable: "No yearly return fits these instalments and this value. Check both.",
+        ready: `Earned ${Alfred.escapeHtml(found.percent)}% a year up to ${Alfred.formatDate(item.valued_on)}, counting when each instalment was paid. Right only if nothing was sold. It says nothing about future returns.`,
+    }[found.state] || "";
+}
+
+function listInstalments(box) {
+    if (!box) return;
+    Alfred.fetchJSON(`/api/investments/${box.dataset.instalments}/instalments/`).then(({ instalments }) => {
+        const money = value => Alfred.escapeHtml(Alfred.formatCurrency(value, box.closest("tr").dataset.currency || undefined));
+        Alfred.setHTML(box.querySelector("[data-instalments-list]"), !instalments.length ? "" : `
+            <ul class="list-unstyled my-2 overflow-auto" style="max-height:12rem" tabindex="0" aria-label="Instalments">${instalments.map(row => `
+                <li>${Alfred.formatDate(row.paid_on)}: ${money(row.amount)} <button type="button" class="btn btn-sm btn-link" data-instalment-remove="${Number(row.id)}" aria-label="Remove the instalment of ${Alfred.formatDate(row.paid_on)}">Remove</button></li>`).join("")}</ul>
+            <button type="button" class="btn btn-sm btn-outline-secondary" data-instalment-remove="">Remove all</button>`);
+    }).catch(error => { box.querySelector("[data-instalments-status]").textContent = error.message; });
+}
+
+document.addEventListener("toggle", event => {
+    const box = event.target.closest?.("[data-instalments]");
+    if (!box || !box.isConnected) return;
+    if (box.open) { openInstalments = Number(box.dataset.instalments); listInstalments(box); }
+    else if (openInstalments === Number(box.dataset.instalments)) openInstalments = null;
+}, true);
+
+function changeInstalments(box, button, path, options) {
+    button.disabled = true;
+    Alfred.fetchJSON(`/api/investments/${box.dataset.instalments}/instalments/${path}`, options)
+        .then(() => loadInvestmentDashboard())
+        .catch(error => { box.querySelector("[data-instalments-status]").textContent = error.message; button.disabled = false; });
+}
+
+document.addEventListener("click", event => {
+    const button = event.target.closest("[data-instalment-remove]");
+    if (!button) return;
+    const id = button.dataset.instalmentRemove;
+    if (!id && !window.confirm("Remove every instalment of this holding? Its invested amount, units and value stay as they are.")) return;
+    changeInstalments(button.closest("[data-instalments]"), button, id ? `${id}/` : "", { method: "DELETE" });
+});
+
+document.addEventListener("submit", event => {
+    const form = event.target.closest("[data-instalments-form]");
+    if (!form) return;
+    event.preventDefault();
+    const values = Object.fromEntries([...new FormData(form)].filter(([, value]) => value));
+    changeInstalments(form.closest("[data-instalments]"), form.querySelector("button"), "", { method: "POST", body: JSON.stringify(values) });
+});
 
 document.addEventListener("submit", event => {
     const form = event.target.closest("[data-units-form]");

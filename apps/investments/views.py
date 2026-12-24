@@ -4,7 +4,9 @@ from datetime import date
 from hashlib import sha256
 from decimal import Decimal, DecimalException, localcontext
 
+from django.db import transaction
 from django.db.models import Count, Max
+from django.shortcuts import get_object_or_404
 from rest_framework.generics import ListAPIView, ListCreateAPIView, RetrieveUpdateDestroyAPIView
 from rest_framework.decorators import api_view, parser_classes, permission_classes
 from rest_framework.parsers import MultiPartParser, FormParser
@@ -22,7 +24,8 @@ from .services.beginner_guide import beginner_guide
 from .services.portfolio_intelligence import portfolio_intelligence_service
 from .models import FundPortfolioSnapshot, Investment, InvestmentImportDocument
 from .money import investment_money, investment_total_float
-from .serializers import InvestmentImportDocumentSerializer, InvestmentSerializer
+from .serializers import InvestmentImportDocumentSerializer, InvestmentInstalmentSerializer, InvestmentSerializer
+from .services.yearly_return import add_instalments
 
 
 class FundSearchView(APIView):
@@ -48,7 +51,7 @@ class InvestmentListCreateView(ListCreateAPIView):
     permission_classes = [IsAuthenticated]
 
     def get_queryset(self):
-        return Investment.objects.filter(user=self.request.user).order_by("-current_value", "-id")
+        return Investment.objects.filter(user=self.request.user).order_by("-current_value", "-id").prefetch_related("instalments")
 
     def perform_create(self, serializer):
         serializer.save(user=self.request.user)
@@ -62,12 +65,42 @@ class InvestmentDetailView(RetrieveUpdateDestroyAPIView):
         return Investment.objects.filter(user=self.request.user)
 
 
+class InvestmentInstalmentsView(APIView):
+    """The dated instalments of one holding. They never change its invested amount, units or value."""
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, pk):
+        holding = get_object_or_404(Investment, pk=pk, user=request.user)
+        return Response({"instalments": InvestmentInstalmentSerializer(holding.instalments.all(), many=True).data})
+
+    @transaction.atomic
+    def post(self, request, pk):
+        holding = get_object_or_404(Investment.objects.select_for_update(), pk=pk, user=request.user)
+        serializer = InvestmentInstalmentSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            added = add_instalments(holding, **serializer.validated_data)
+        except ValueError as error:
+            return Response({"detail": str(error)}, status=400)
+        holding.save(update_fields=["updated_at"])  # the cached summary follows this date
+        return Response({"added": added}, status=201)
+
+    @transaction.atomic
+    def delete(self, request, pk, instalment=None):
+        """One instalment, or all of them when none is named."""
+        holding = get_object_or_404(Investment.objects.select_for_update(), pk=pk, user=request.user)
+        rows = holding.instalments.all()
+        (rows if instalment is None else get_object_or_404(rows, pk=instalment)).delete()
+        holding.save(update_fields=["updated_at"])
+        return Response(status=204)
+
+
 class InvestmentImportDocumentListView(ListAPIView):
     serializer_class = InvestmentImportDocumentSerializer
     permission_classes = [IsAuthenticated]
 
     def get_queryset(self):
-        return InvestmentImportDocument.objects.filter(user=self.request.user).prefetch_related("linked_investments")
+        return InvestmentImportDocument.objects.filter(user=self.request.user).prefetch_related("linked_investments__instalments")
 
 
 class InvestmentSummaryView(APIView):
@@ -160,7 +193,7 @@ def _other_currency_groups(positions) -> list[dict]:
 
 
 def _investment_summary_payload(user) -> dict:
-    positions = list(Investment.objects.filter(user=user).order_by("-current_value", "-id"))
+    positions = list(Investment.objects.filter(user=user).order_by("-current_value", "-id").prefetch_related("instalments"))
     investments = [item for item in positions if item.currency in (None, RUPEE)]
     total_value = sum(item.current_value for item in investments)
     total_invested = sum(item.invested_amount for item in investments)

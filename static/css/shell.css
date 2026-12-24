@@ -112,8 +112,9 @@ html[data-theme="dark"] .btn-primary { --bs-btn-bg: #5b4ee6; --bs-btn-border-col
 /* Elements with no transition of their own must not fade text colour: with reduced motion the shared rule above gives
    every element a tiny "all" transition, so a theme switch could be read mid-way. Components that set their own keep it. */
 * { transition-property: transform, box-shadow, border-color, opacity; }
-/* Bootstrap's red reaches only 3.96:1 on the soft blue panels; a deeper red keeps warnings readable (WCAG AA). */
+/* Bootstrap's red and green reach only about 4:1 on the soft panels; deeper ones keep them readable (WCAG AA). */
 html:not([data-theme="dark"]) .text-danger { --bs-danger-rgb: 176, 42, 55; }
+html:not([data-theme="dark"]) .text-success { --bs-success-rgb: 20, 108, 67; }
 /* Dark theme: Bootstrap's "-emphasis" text colours default to light-theme browns and reds (2.16:1 on dark cards). */
 html[data-theme="dark"] {
     --bs-primary-text-emphasis: #c4bbff; --bs-secondary-text-emphasis: #c3c9d8; --bs-success-text-emphasis: #75b798;

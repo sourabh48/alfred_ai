@@ -73,6 +73,26 @@ class ReleaseRecoveryTests(unittest.TestCase):
             metadata = json.loads((self.backup / "independent-local-restore/manifest.json").read_text())
             self.assertFalse(any(r["backup_path"].endswith(("-wal", "-shm")) for r in metadata["files"]))
 
+    def test_a_copy_finishes_while_the_running_app_keeps_writing(self):
+        source, target = self.runtime / "db.sqlite3", self.root / "copy.sqlite3"
+        with closing(sqlite3.connect(source)) as db:
+            db.execute("PRAGMA journal_mode=WAL")
+            db.execute("CREATE TABLE bulk (body BLOB)")
+            db.executemany("INSERT INTO bulk VALUES (?)", ((bytes(100_000),) for _ in range(50)))  # 5 MB: about five steps
+            db.commit()
+            clock = iter(range(1000))
+
+            def tick():  # one second and one write between every two steps
+                db.execute("INSERT INTO bulk VALUES (?)", (b"later",))
+                db.commit()
+                return next(clock)
+
+            with patch.object(recovery.time, "monotonic", tick):
+                recovery.sqlite_copy(source, target)
+        with closing(sqlite3.connect(target)) as copy:
+            self.assertEqual(copy.execute("PRAGMA quick_check").fetchone()[0], "ok")
+            self.assertGreaterEqual(copy.execute("SELECT count(*) FROM bulk").fetchone()[0], 50)
+
     def test_active_native_writer_blocks_without_stopping_any_process(self):
         with recovery.InstanceLock(self.runtime):
             with self.assertRaisesRegex(release.GateError, "native_writer_running"):

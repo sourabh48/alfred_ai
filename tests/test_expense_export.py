@@ -103,14 +103,15 @@ class FinancialExportTests(TestCase):
         Expense.objects.create(user=self.user, amount="12.34", closing_balance=None, transaction_date=date(2026, 9, 1))
         Loan.objects.create(user=self.user, lender="=HYPERLINK(1)", loan_account_number="LN998877", principal="250000.50",
                             emi="1234.56", interest_rate=8.5, tenure_months=60, remaining_balance="0.00", start_date=date(2026, 1, 1))
-        Investment.objects.create(user=self.user, asset_name="Owner Fund", account_number="INV00004321",
-                                  invested_amount="1000.01", current_value="0.00")
+        holding = Investment.objects.create(user=self.user, asset_name="Owner Fund", account_number="INV00004321",
+                                            invested_amount="1000.01", current_value="0.00")
+        holding.instalments.create(user=self.user, paid_on=date(2026, 9, 1), amount="1000.01")
         Budget.objects.create(user=self.user, month="2026-09", base_budget="5000.00", inflation_adjusted="5100.25", spent="0")
         BankAccount.objects.create(user=self.other, bank_name="FOREIGN-BANK", account_number="5555")
         Loan.objects.create(user=self.other, lender="FOREIGN-LENDER", principal="1", emi="1", interest_rate=1, tenure_months=1, start_date=date(2026, 1, 1))
         response, files, tables = self.export()
 
-        self.assertEqual(set(files), {"bank-accounts.csv", "expenses.csv", "loans.csv", "investments.csv", "budgets.csv"})
+        self.assertEqual(set(files), {"bank-accounts.csv", "expenses.csv", "loans.csv", "investments.csv", "investment-instalments.csv", "budgets.csv"})
         self.assertEqual(tables["bank-accounts.csv"][0]["account_number"], "****9012")
         self.assertEqual(tables["bank-accounts.csv"][0]["current_balance"], "0.10")
         self.assertEqual(tables["expenses.csv"][0]["closing_balance"], "")
@@ -126,7 +127,7 @@ class FinancialExportTests(TestCase):
             self.assertNotIn(private, content)
         # FIN-15: every money register records a currency, and an unrecorded one stays blank, never a guessed INR.
         self.assertEqual((loan["currency"], investment["currency"]), ("", ""))
-        self.assertEqual([name for name, rows in tables.items() if "currency" in rows[0]], ["bank-accounts.csv", "expenses.csv", "loans.csv", "investments.csv", "budgets.csv"])
+        self.assertEqual([name for name, rows in tables.items() if "currency" in rows[0]], ["bank-accounts.csv", "expenses.csv", "loans.csv", "investments.csv", "investment-instalments.csv", "budgets.csv"])
         self.assertTrue(all(len(rows) == 1 for rows in tables.values()))
         self.assertEqual(response["Content-Type"], "application/zip")
         self.assertIn('filename="alfred-financial-data.zip"', response["Content-Disposition"])

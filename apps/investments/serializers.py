@@ -5,7 +5,7 @@ from django.utils import timezone
 from rest_framework import serializers
 from alfred_ai.services.currency import CURRENCY_CHOICES, currency_status
 from .money import investment_money, investment_total_float
-from .models import Investment, InvestmentImportDocument
+from .models import Investment, InvestmentImportDocument, InvestmentInstalment
 
 
 class InvestmentCurrencySerializerField(serializers.Field):
@@ -31,6 +31,28 @@ class InvestmentReturnRateField(serializers.FloatField):
         return value
 
 
+class InvestmentInstalmentSerializer(serializers.ModelSerializer):
+    amount = InvestmentCurrencySerializerField()
+    monthly_until = serializers.DateField(required=False, allow_null=True, write_only=True)
+
+    class Meta:
+        model = InvestmentInstalment
+        fields = ("id", "paid_on", "amount", "monthly_until")
+
+    def validate_amount(self, value):
+        if value <= 0:
+            raise serializers.ValidationError("An instalment must be more than zero.")
+        return value
+
+    def validate(self, attrs):
+        until = attrs.get("monthly_until")
+        if max(attrs["paid_on"], until or attrs["paid_on"]) > timezone.localdate():
+            raise serializers.ValidationError("An instalment cannot be in the future.")
+        if until and until < attrs["paid_on"]:
+            raise serializers.ValidationError("The last month cannot be before the first instalment.")
+        return attrs
+
+
 class InvestmentSerializer(serializers.ModelSerializer):
     invested_amount = InvestmentCurrencySerializerField(required=False)
     monthly_sip = InvestmentCurrencySerializerField(required=False)
@@ -41,6 +63,7 @@ class InvestmentSerializer(serializers.ModelSerializer):
     currency_status = serializers.SerializerMethodField()
     nav_state = serializers.SerializerMethodField()
     gain_loss_percent = serializers.SerializerMethodField()
+    yearly_return = serializers.SerializerMethodField()
 
     class Meta:
         model = Investment
@@ -70,6 +93,7 @@ class InvestmentSerializer(serializers.ModelSerializer):
             "notes",
             "gain_loss",
             "gain_loss_percent",
+            "yearly_return",
             "created_at",
             "updated_at",
         )
@@ -104,6 +128,10 @@ class InvestmentSerializer(serializers.ModelSerializer):
     def get_gain_loss_percent(self, obj):
         """Gain or loss as a share of what was invested; None when nothing invested is recorded."""
         return round((obj.current_value - obj.invested_amount) * 100 / obj.invested_amount, 1) if obj.invested_amount else None
+
+    def get_yearly_return(self, obj):
+        from .services.yearly_return import yearly_return
+        return yearly_return(obj)
 
     def get_nav_state(self, obj):
         from .services.fund_prices import nav_state

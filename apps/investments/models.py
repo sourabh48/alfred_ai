@@ -69,6 +69,18 @@ class Investment(models.Model):
         return investment_total_float(investment_money(self.current_value) - investment_money(self.invested_amount))
 
 
+class InvestmentInstalment(models.Model):
+    """Money the owner put into a holding on a date, typed in by them; used only for its yearly return."""
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="investment_instalments")
+    investment = models.ForeignKey(Investment, on_delete=models.CASCADE, related_name="instalments")
+    paid_on = models.DateField()
+    amount = InvestmentMoneyField(max_digits=14, decimal_places=2)
+
+    class Meta:
+        ordering = ["paid_on", "id"]
+        constraints = [models.UniqueConstraint(fields=["investment", "paid_on", "amount"], name="unique_investment_instalment")]
+
+
 class InvestmentImportDocument(models.Model):
     PARSER_STATUS_CHOICES = [
         ("pending", "Pending"),

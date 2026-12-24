@@ -133,6 +133,9 @@ top-up. These are calculations; ALFRED never pays anything and never closes a lo
 **Investments** shows holdings, allocation and outlook, with dated research and a practice portfolio. It is general
 guidance from fixed rules, not a prediction, and ALFRED never trades.
 
+- **Instalments and yearly return** (on each holding) works out what it earned per year. Add each payment, or one monthly series with its first and last
+  date. The yearly return appears once the payments add up to the invested amount and the first is at least a year old. It is right only if you sold
+  nothing, and adding payments never changes your amounts.
 - **Look up a share** (Research tab) to see three years of daily prices: the price with its averages, against the market, falls from the peak, RSI
   and MACD, over one month to three years. Below it: how much the share swings, its deepest fall, a bad day, and what today's price assumes about
   growth. You can change those numbers.

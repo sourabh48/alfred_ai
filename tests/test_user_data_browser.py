@@ -7819,6 +7819,33 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         fund.refresh_from_db()
         self.assertEqual((fund.current_value, fund.invested_amount), (Decimal("600"), Decimal("500")))
 
+    def test_dated_instalments_give_a_holding_its_yearly_return(self):
+        from datetime import timedelta
+        from decimal import Decimal
+        from django.utils import timezone
+        from apps.investments.models import Investment
+        today = timezone.localdate()
+        fund = Investment.objects.create(user=self.scenario["user"], asset_type="mutual_fund", asset_name="Synthetic Dated Fund", currency="INR",
+            invested_amount=Decimal("2000"), current_value=Decimal("2310"), value_date=today, monthly_sip=Decimal("1000"))
+        self.login()
+        self.browser.get(self.live_server_url + "/investments/")
+        self.wait.until(lambda _: "Synthetic Dated Fund" in self.text("investmentPositionsBody"))
+        box = f'[data-instalments="{fund.pk}"]'
+        read = lambda part: self.browser.execute_script("return document.querySelector(arguments[0])?.textContent || ''", f"{box} {part}")
+        self.memory_click(f"{box} summary")
+        for days, words in ((730, "less than the invested amount"), (365, "Earned 10% a year")):
+            self.browser.execute_script("document.querySelector(arguments[0]).value = arguments[1]", f'{box} [name="paid_on"]', (today - timedelta(days=days)).isoformat())
+            self.memory_click(f"{box} form button")
+            self.wait.until(lambda _: words in read("[data-instalments-status]"))
+        self.assertIn("10% a year", self.text("investmentPositionsBody"))
+        self.wait.until(lambda _: read("[data-instalments-list]").count("Remove the") == 0 and read("[data-instalments-list]").count("1,000") == 2)
+        self.assertTrue(self.browser.execute_script("const box = document.querySelector('#investmentPositionsBody').closest('.table-responsive'); return box.scrollWidth <= box.clientWidth + 1"), "the last columns are cut off")
+        self.run_axe_light_dark("investment-instalments")
+        self.capture("investment-instalments")
+        self.memory_click(f"{box} [data-instalments-list] li button")
+        self.wait.until(lambda _: read("[data-instalments-list]").count("1,000") == 1)
+        self.assertEqual(Investment.objects.get(pk=fund.pk).invested_amount, Decimal("2000"))
+
     def test_inferred_loan_requires_explicit_confirmation_on_real_page(self):
         from django.utils import timezone
         from apps.loans.models import Loan
@@ -12989,7 +13016,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.wait.until(lambda _: target.is_file() and not list(downloads.glob("*.crdownload")))
         with zipfile.ZipFile(target) as bundle:
             files = {name: bundle.read(name).decode("utf-8") for name in bundle.namelist()}
-        self.assertEqual(set(files), {"bank-accounts.csv", "expenses.csv", "loans.csv", "investments.csv", "budgets.csv"})
+        self.assertEqual(set(files), {"bank-accounts.csv", "expenses.csv", "loans.csv", "investments.csv", "investment-instalments.csv", "budgets.csv"})
         self.assertIn("Zip Owner Bank", files["bank-accounts.csv"])
         self.assertIn("****3333", files["bank-accounts.csv"])
         content = "".join(files.values())

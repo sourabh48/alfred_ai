@@ -393,7 +393,7 @@ class FinancialExportView(APIView):
 
     def get(self, request):
         from apps.budgets.models import Budget
-        from apps.investments.models import Investment
+        from apps.investments.models import Investment, InvestmentInstalment
         from apps.loans.models import Loan
 
         user = request.user
@@ -410,6 +410,7 @@ class FinancialExportView(APIView):
             ("investments.csv", Investment, ("id", "asset_type", "asset_name", "institution", "account_number",
                                              "invested_amount", "monthly_sip", "current_value", "nav_date", "value_date", "currency", "annual_return_rate",
                                              "risk_level", "notes", "created_at", "updated_at"), ("id",)),
+            ("investment-instalments.csv", InvestmentInstalment, ("id", "investment_id", "paid_on", "amount", "investment__currency"), ("investment_id", "paid_on", "id")),
             ("budgets.csv", Budget, ("id", "month", "base_budget", "inflation_adjusted", "spent", "currency"), ("month", "id")),
         )
         archive = BytesIO()
@@ -418,7 +419,7 @@ class FinancialExportView(APIView):
                 masked = [index for index, column in enumerate(columns) if column in MASKED_EXPORT_COLUMNS]
                 with StringIO(newline="") as buffer:
                     writer = csv.writer(buffer)
-                    writer.writerow(columns)
+                    writer.writerow([column.removeprefix("investment__") for column in columns])
                     for values in model.objects.filter(user=user).order_by(*order).values_list(*columns).iterator(chunk_size=2000):
                         values = list(values)
                         for index in masked:
