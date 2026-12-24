@@ -9,10 +9,12 @@
 - Fixed: the price source stopped sending sales and average shares under their usual names, so look-ups and daily calls had no sales growth, margin or
   price-to-earnings; the names it still sends are read now. The price chart's 200-day average covers the whole year shown.
 - Charts: gains lie flat with full names, the split shows percentages, the outlook shows today's value plus the SIPs next to the projection.
-- Checked: the related backend and Chrome tests, accessibility in both themes, and three real public shares (price-to-earnings checked by hand).
+- Checked, together with the Career final pass: the full backend list (4,219 tests, one skipped) and all 315 Chrome tests. One Chrome test failed first,
+  because a Career test left a phone-size screen behind; every test now starts at desktop size, and that group ran again without a failure.
+  Also three real public shares (price-to-earnings checked by hand).
   Not checked: the owner's own shares, because none is recorded by exchange symbol.
 - Left out on purpose: automatic orders, "best mix" weights from past prices, dividends, earnings dates and estimates, options.
-- Next: the owner's OK to push.
+- Owner (2026-12-24): "Yes, push and update", once every test passes.
 
 ## Career final pass: nine missing pieces — 2026-12-24 (CAREER-04, CAREER-05; pushed to master in `b094e787` with the owner's OK)
 
@@ -23,7 +25,7 @@
 - No Django migration, no new package, nothing is sent to an employer. The daily look reads only public job boards, with the role words.
 - Checked: 393 Career, bot and data-source backend tests and 26 Chrome tests, no failures, including accessibility in both themes and phone width;
   the daily look on one real public board and the worldwide job sites with a made-up user. Not checked: a real file exported by another tracker.
-- Next: read CI run #371; the full backend and Chrome lists run on it together with the share charts.
+- CI run #371 passed. The full backend and Chrome lists ran on it together with the share charts.
 
 ## Page watching, notes by meaning, side panel fixed — 2026-12-24 (ASSIST2-026, 027, 032; pushed to master in `eff67512` with the owner's OK)
 

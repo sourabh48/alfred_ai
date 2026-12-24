@@ -1,13 +1,15 @@
 # Development CI and integration pipeline
 
-## Career final pass — 2026-12-24, COMMITTED_PUSHED → CI_PENDING (master `eff67512` → `b094e787`, run #371)
+## Career final pass — 2026-12-24, COMMITTED_PUSHED → CI_PASSED (master `eff67512` → `b094e787`, run #371)
 
 One commit, pushed with the owner's OK for that push. 393 related backend tests and 26 Chrome tests passed before it; the full lists had not run.
+All 11 jobs passed, none skipped.
 
-## Page watching and notes by meaning — 2026-12-24, COMMITTED_PUSHED → CI_PENDING (master `0a49564d` → `eff67512`, run #370)
+## Page watching and notes by meaning — 2026-12-24, COMMITTED_PUSHED → CI_FAILED (master `0a49564d` → `eff67512`, run #370)
 
 Three commits, pushed with the owner's OK. Before the push the full backend list (4,194 tests, one skipped) and all 313 Chrome tests passed, after one
-test was corrected (a folded section had to be opened).
+test was corrected (a folded section had to be opened). On GitHub one Chrome test timed out once, the choice of local models in Settings; it passed in
+run #371 and locally. The cause is not known.
 
 ## Document search, scheduled questions and chat facts — 2026-12-24, COMMITTED_PUSHED → CI_FAILED (master `9754173e` → `0a49564d`, run #369)
 
