@@ -8,8 +8,8 @@
 - Yearly return: a holding keeps dated instalments, single or as a monthly series, and shows its yearly return once they add up to the invested
   amount; otherwise it says what is missing. They never change an amount. They are in the data export and removed with "Remove my data".
 - Migration investments 0014 (one new table) was applied to and removed from a private copy of the owner's backup; no counted record changed.
-- Checked: the full backend list (4,231 tests) and all 316 Chrome tests. 16 of them first skipped for a missing calendar parser and passed once it was there;
-  one backend test is still skipped, as before.
+- Checked: the full backend list (4,231 tests) and all 316 Chrome tests. 18 of them first skipped for a missing calendar parser and passed once it was there;
+  one is still skipped, as before: the phone-link program is not built in the work folder.
 - Not built: withdrawals, reading instalments from statements, one yearly return for the whole portfolio.
 - Next: the owner's OK to push and to update the app.
 
