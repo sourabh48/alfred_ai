@@ -301,7 +301,9 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.browser.get(self.live_server_url+'/expenses/')
         self.browser.find_element(self.By.ID, 'statementFile').send_keys(str(source.resolve()))
         self.memory_click('#uploadStatementBtn')
-        self.wait.until(lambda _: StatementUpload.objects.filter(user=owner, file_name=source.name).exists())
+        from selenium.webdriver.support.ui import WebDriverWait  # the upload waits for the parser, as settle_page allows
+        WebDriverWait(self.browser, max(20, settings.ALFRED_UPLOAD_PARSER_SECONDS) + 10).until(
+            lambda _: StatementUpload.objects.filter(user=owner, file_name=source.name).exists())
         upload = StatementUpload.objects.get(user=owner, file_name=source.name)
         self.assertEqual(Expense.objects.filter(user=owner).count(), before)
         self.assertEqual(BankAccount.objects.filter(user=owner).count(), account_count)

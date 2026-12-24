@@ -1,5 +1,12 @@
 # Development CI and integration pipeline
 
+## Dated instalments and backups under load — 2026-12-24, COMMITTED_PUSHED → CI_FAILED (master `2712b702` → `7c280efe`, run #373)
+
+Nine of 11 jobs passed. Chrome group 0 failed on one test, and the summary job with it: `test_uncertain_investment_table_upload_requires_owned_source_correction`
+timed out. Under load on this PC the test stopped while the upload was still being read: it waited 18 seconds, the app allows 90, and the version before this
+push took as long (18.7 seconds against 18.1). That test and the statement upload test now wait for the app's own limit, as the other two upload tests already did.
+The exact line on GitHub was not read, because the full log needs a sign-in.
+
 ## Share charts and the Chrome start size — 2026-12-24, COMMITTED_PUSHED → CI_PASSED (master `b094e787` → `2712b702`, run #372)
 
 Four commits, pushed with the owner's OK. All 11 jobs passed, none skipped. The owner's app runs this version.

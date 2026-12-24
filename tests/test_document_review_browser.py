@@ -567,7 +567,9 @@ class DocumentReviewBrowserTests(StaticLiveServerTestCase):
         upload = self.selenium.find_element(self.By.ID, 'uploadInvestmentPdfBtn')
         self.selenium.execute_script("arguments[0].scrollIntoView({block:'center',behavior:'instant'})", upload)
         self.wait.until(self.EC.element_to_be_clickable((self.By.ID, 'uploadInvestmentPdfBtn'))).click()
-        self.wait.until(lambda _: InvestmentImportDocument.objects.filter(user=self.user, file_name=pdf.name).exists())
+        # The upload waits for the parser, which may use its whole time limit on a busy machine.
+        self.WebDriverWait(self.selenium, max(20, settings.ALFRED_UPLOAD_PARSER_SECONDS) + 10).until(
+            lambda _: InvestmentImportDocument.objects.filter(user=self.user, file_name=pdf.name).exists())
         document = InvestmentImportDocument.objects.get(user=self.user, file_name=pdf.name)
         self.assertEqual(document.parser_status, 'needs_review')
         self.assertFalse(document.linked_investments.exists())

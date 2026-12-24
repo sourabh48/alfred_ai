@@ -1,6 +1,6 @@
 # ALFRED execution state
 
-## Yearly return from dated instalments, and backups under load — 2026-12-24 (INV-03, SYNC-11; branch `work/sip-returns-1224`; not pushed)
+## Yearly return from dated instalments, and backups under load — 2026-12-24 (INV-03, SYNC-11; branch `work/sip-returns-1224`; pushed to master in `7c280efe` with the owner's OK)
 
 - Owner: "Yes, do both" (the backup copy and the yearly SIP return).
 - Backup: every write by the running app started the database copy again, so a busy app could run it into its time limit (a made-up 148 MB database
@@ -11,7 +11,8 @@
 - Checked: the full backend list (4,231 tests) and all 316 Chrome tests. 18 of them first skipped for a missing calendar parser and passed once it was there;
   one is still skipped, as before: the phone-link program is not built in the work folder.
 - Not built: withdrawals, reading instalments from statements, one yearly return for the whole portfolio.
-- Next: the owner's OK to push and to update the app.
+- The owner's app runs `7c280efe`; its database has the new table and kept every counted record.
+- GitHub run #373 failed on one upload test that gave up too early; the fix is committed on this branch and waits for the owner's OK to push.
 
 ## Share charts, comparison and combined risk — 2026-12-24 (INVEST2-001, INV-04; pushed to master in `2712b702` with the owner's OK)
 
