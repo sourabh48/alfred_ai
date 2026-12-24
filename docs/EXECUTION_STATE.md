@@ -1,6 +1,19 @@
 # ALFRED execution state
 
-## Share charts, comparison and combined risk — 2026-12-24 (INVEST2-001, INV-04; branch `work/integrate-1223`; not pushed)
+## Yearly return from dated instalments, and backups under load — 2026-12-24 (INV-03, SYNC-11; branch `work/sip-returns-1224`; not pushed)
+
+- Owner: "Yes, do both" (the backup copy and the yearly SIP return).
+- Backup: every write by the running app started the database copy again, so a busy app could run it into its time limit (a made-up 148 MB database
+  never finished). The copy now holds one snapshot and takes about a second. An earlier check with 8 MB had missed this.
+- Yearly return: a holding keeps dated instalments, single or as a monthly series, and shows its yearly return once they add up to the invested
+  amount; otherwise it says what is missing. They never change an amount. They are in the data export and removed with "Remove my data".
+- Migration investments 0014 (one new table) was applied to and removed from a private copy of the owner's backup; no counted record changed.
+- Checked: the full backend list (4,231 tests) and all 316 Chrome tests. 16 of them first skipped for a missing calendar parser and passed once it was there;
+  one backend test is still skipped, as before.
+- Not built: withdrawals, reading instalments from statements, one yearly return for the whole portfolio.
+- Next: the owner's OK to push and to update the app.
+
+## Share charts, comparison and combined risk — 2026-12-24 (INVEST2-001, INV-04; pushed to master in `2712b702` with the owner's OK)
 
 - Owner: compare a public research project with ALFRED, find what is missing, and improve the charts in the stocks and investment sections.
 - Built: one share chart with five views and five ranges, used by the look-up and by today's calls; moves per period against the index; volatility,

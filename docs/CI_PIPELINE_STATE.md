@@ -1,5 +1,9 @@
 # Development CI and integration pipeline
 
+## Share charts and the Chrome start size — 2026-12-24, COMMITTED_PUSHED → CI_PASSED (master `b094e787` → `2712b702`, run #372)
+
+Four commits, pushed with the owner's OK. All 11 jobs passed, none skipped. The owner's app runs this version.
+
 ## Career final pass — 2026-12-24, COMMITTED_PUSHED → CI_PASSED (master `eff67512` → `b094e787`, run #371)
 
 One commit, pushed with the owner's OK for that push. 393 related backend tests and 26 Chrome tests passed before it; the full lists had not run.

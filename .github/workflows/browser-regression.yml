@@ -104,7 +104,8 @@ jobs:
           # sherpa-onnx==2.0.4 for the "Hey ALFRED" wake word (owner OK 2026-12-22) was reviewed at b5dc2496.
           # ml_engine 0006 research runs: additive table only, reversible by dropping it (pinned 2026-12-22).
           # loans 0020 balance transfer (two blank columns) and investments 0013 value date (one blank column): additive only.
-          python scripts/release_gate.py preflight --release-id "ci-$env:GITHUB_RUN_ID" --candidate $env:GITHUB_SHA --baseline $baseline --reviewed-source 0d151c984c92a0930a23453c10cf96f8947147b2 --output artifacts/release-ci
+          # investments 0014 dated instalments: additive table only, reversible by dropping it (pinned 2026-12-24).
+          python scripts/release_gate.py preflight --release-id "ci-$env:GITHUB_RUN_ID" --candidate $env:GITHUB_SHA --baseline $baseline --reviewed-source 08f79d9afeb9a38637459538de5b5064f03b783f --output artifacts/release-ci
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python scripts/release_gate.py validate --output artifacts/release-ci --profile backend --shard-index ${{ matrix.part }} --shard-count 4
           if ($LASTEXITCODE -ne 0) {
