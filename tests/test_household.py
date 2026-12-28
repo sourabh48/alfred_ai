@@ -40,6 +40,13 @@ class HouseholdTests(TestCase):
         revision = self.client.get(URL).json()["revision"] if revision is None else revision
         return self.client.post(URL, {"action": action, "fields": fields, "revision": revision}, content_type="application/json")
 
+    def test_a_list_at_its_stated_limit_still_saves(self):
+        with household.editing(self.owner) as data:
+            for number in range(household.LIMITS["things"]):
+                data["things"][f"{number:012d}"] = thing(name=f"Synthetic thing {number}", place="Top shelf in the hall", note="n" * 100)
+        self.assertEqual(self.send("save_card", {name: "" for name in household.CARD}).status_code, 200)
+        self.assertEqual(len(household.load(self.owner)["things"]), household.LIMITS["things"])
+
     def test_a_thing_is_saved_changed_and_removed_and_only_its_owner_sees_it(self):
         saved = self.send("save_thing", thing(place="Kitchen", ends_on="2027-04-01")).json()
         row = saved["things"][0]
