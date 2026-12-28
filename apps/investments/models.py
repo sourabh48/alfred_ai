@@ -24,7 +24,12 @@ class Investment(models.Model):
         ("mutual_fund", "Mutual Fund"),
         ("crypto", "Crypto"),
         ("cash", "Cash / Liquid"),
+        ("fixed_deposit", "Fixed Deposit"),
+        ("epf", "EPF"),
+        ("ppf", "PPF"),
+        ("nps", "NPS"),
     ]
+    FIXED_INCOME = {"debt", "fixed_deposit", "epf", "ppf"}  # an NPS account mixes shares and debt, so its split is unknown
 
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
     asset_type = models.CharField(max_length=20, choices=ASSET_TYPES)
@@ -44,6 +49,7 @@ class Investment(models.Model):
     value_before_nav = InvestmentMoneyField(max_digits=14, decimal_places=2, null=True, blank=True)
     # The day current_value belongs to when no daily price sets it; null means not recorded and is never guessed.
     value_date = models.DateField(null=True, blank=True)
+    matures_on = models.DateField(null=True, blank=True)  # when a deposit ends or a lock-in opens
     # Denomination of the three amounts above; null means not recorded and is never guessed (FIN-15).
     currency = models.CharField(max_length=3, choices=CURRENCY_CHOICES, null=True, blank=True, default=None)
     annual_return_rate = models.FloatField(default=0)

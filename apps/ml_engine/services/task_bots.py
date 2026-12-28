@@ -138,6 +138,7 @@ def fx_rates(user, today):
 
 
 def paperwork(user, today):
+    from apps.investments.models import Investment
     from apps.mobility.models import BikeServiceRecord
     from .household import paper_name, vehicle_papers
     items = []
@@ -146,6 +147,9 @@ def paperwork(user, today):
             word = "expired" if doc.expiry_date < today else "expires"
             items.append(_item(f"doc:{doc.pk}:{doc.expiry_date.isoformat()}", f"{doc.bike_name} {paper_name(doc)} {word} {doc.expiry_date:%d %b %Y}",
                 "From your saved vehicle document. Renew it with the issuer and upload the new copy.", "/bike-service/"))
+    for holding in Investment.objects.filter(user=user, matures_on__range=(today, today + timedelta(days=30))).order_by("matures_on", "id"):
+        items.append(_item(f"matures:{holding.pk}:{holding.matures_on.isoformat()}", f"{holding.asset_name} matures {holding.matures_on:%d %b %Y}",
+            "Decide what to do with the money before the bank renews it on its own terms.", "/investments/"))
     seen = set()
     for service in BikeServiceRecord.objects.filter(user=user).order_by("-service_date", "-id"):
         key = service.bike_profile_id or service.bike_name

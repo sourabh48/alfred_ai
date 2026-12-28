@@ -64,6 +64,13 @@ def yearly_return(holding):
             "missing": investment_total_float(holding.invested_amount - total)}
 
 
+def portfolio_yearly_return(holdings):
+    """One yearly rate for all holdings whose own return can be worked out, each instalment counted up to that holding's own value date."""
+    counted = [holding for holding in holdings if yearly_return(holding)["state"] == "ready"]
+    flows = [((holding.valued_on - row.paid_on).days, float(row.amount)) for holding in counted for row in holding.instalments.all()]
+    return {"percent": solve(flows, float(sum(holding.current_value for holding in counted))) if counted else None, "counted": len(counted), "of": len(holdings)}
+
+
 def add_instalments(holding, paid_on, amount, monthly_until=None):
     """Save one instalment or a monthly series; the ones already saved are left alone. Returns how many are new."""
     dates = monthly_dates(paid_on, monthly_until) if monthly_until else [paid_on]

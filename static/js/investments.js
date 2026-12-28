@@ -173,6 +173,8 @@ function renderInvestmentSummary(data) {
     const analysis = data.analysis || {};
     const cards = [
         { title: "Invested", value: Alfred.formatCurrency(summary.total_invested || 0), copy: "Capital deployed so far" },
+        ...(summary.yearly_return?.percent == null ? [] : [{ title: "Earned a year", value: `${Alfred.formatNumber(summary.yearly_return.percent)}%`,
+          copy: `${summary.yearly_return.counted} of ${summary.yearly_return.of} holdings, those with every instalment recorded. It says nothing about future returns.` }]),
         { title: "Unrealized Gain / Loss", value: Alfred.formatCurrency(summary.gain_loss || 0), copy: "Latest recorded value minus amount invested; excludes withdrawals and realized gains",
           calc: [`Latest value ${Alfred.formatCurrency(summary.total_value || 0)} − invested ${Alfred.formatCurrency(summary.total_invested || 0)} = ${Alfred.formatCurrency(summary.gain_loss || 0)}`] },
         { title: "Monthly SIP", value: Alfred.formatCurrency(summary.monthly_sip || 0), copy: "Recurring monthly contribution" },
@@ -453,7 +455,7 @@ function renderInvestmentPositions(items) {
         <tr data-currency="${Alfred.escapeHtml(item.currency || "")}">
             <td>
                 <div class="fw-semibold">${Alfred.escapeHtml(item.asset_name)}</div>
-                <div class="muted small">${Alfred.escapeHtml(item.asset_type.replaceAll("_", " "))} | ${Alfred.escapeHtml(item.institution || "Unspecified institution")}</div>
+                <div class="muted small">${Alfred.escapeHtml(["epf", "ppf", "nps"].includes(item.asset_type) ? item.asset_type.toUpperCase() : item.asset_type.replaceAll("_", " "))} | ${Alfred.escapeHtml(item.institution || "Unspecified institution")}${item.matures_on ? ` | matures ${Alfred.formatDate(item.matures_on)}` : ""}</div>
                 <div class="muted small">Account: ${Alfred.escapeHtml(item.account_number ? `…${item.account_number.slice(-4)}` : "not recorded")}</div>
                 <div class="muted small" data-position-currency>Currency: ${Alfred.escapeHtml(item.currency || "not recorded, shown in ₹")}</div>
                 ${item.nav_state === "stale" ? `<div class="small text-danger" data-nav-state="stale">Value uses the ${item.coingecko_id ? "CoinGecko" : "AMFI"} price of ${Alfred.escapeHtml(item.nav_date)}. No newer price has arrived, so it may be out of date.</div>`
@@ -594,6 +596,7 @@ function submitInvestmentForm(event) {
         payload[key] = Number(payload[key] || 0);
     });
     if (!payload.value_date) delete payload.value_date;  // empty means today
+    if (!payload.matures_on) delete payload.matures_on;
     if (!payload.units) delete payload.units;  // units are a decimal string; empty means not recorded
 
     Alfred.fetchJSON("/api/investments/", {

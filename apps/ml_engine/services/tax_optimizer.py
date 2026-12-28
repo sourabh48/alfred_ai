@@ -3,12 +3,31 @@ Tax Optimization Engine
 Smart tax-saving suggestions for Indian Income Tax
 """
 from datetime import date
-from decimal import Decimal
+from decimal import Decimal, ROUND_HALF_UP
 from typing import Dict, List, Optional
 from django.utils import timezone
 from apps.loans.money import loan_money, loan_money_float
 
 from .tax_policy import calculate_income_tax, get_policy
+
+
+# Income-tax Act 2025, sections 404 and 408 (1961 Act: 208 and 211): share of the year's tax due by each date, and the limit below which none is.
+ADVANCE_TAX_DATES = ((6, 15, 15), (9, 15, 45), (12, 15, 75), (3, 15, 100))
+ADVANCE_TAX_LIMIT = Decimal("10000")
+
+
+def advance_tax(tax, deducted, financial_year, today=None) -> Dict:
+    """Dates and amounts of advance tax for the year; `deducted` is tax already cut at source, None when not given."""
+    today, start = today or timezone.localdate(), int(financial_year[:4])
+    dates = [(date(start + (month < 4), month, day), share) for month, day, share in ADVANCE_TAX_DATES]
+    left = None if deducted is None else max(Decimal(0), Decimal(str(tax)) - deducted)
+    status = "unknown" if left is None else "not_needed" if left < ADVANCE_TAX_LIMIT else "due"
+    rows, before = [], Decimal(0)
+    for day, share in dates:
+        total = None if status != "due" else (left * share / 100).quantize(Decimal(1), ROUND_HALF_UP)
+        rows.append({"date": day.isoformat(), "share": share, "passed": day < today, "total": total, "amount": None if total is None else total - before})
+        before = total or Decimal(0)
+    return {"status": status, "left": left, "limit": ADVANCE_TAX_LIMIT, "instalments": rows}
 
 
 class TaxOptimizerService:

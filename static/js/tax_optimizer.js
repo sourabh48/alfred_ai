@@ -113,6 +113,7 @@ function loadTaxDashboard(queryOrOptions = taxDashboardQuery) {
             }
             renderTaxActions(taxIncomeUnavailable(data) ? [] : data.tax_savings.action_plan || [], taxIncomeUnavailable(data));
             renderTaxBenefits(data.hra, data.home_loan, taxIncomeUnavailable(data));
+            renderAdvanceTax(data);
             renderTaxDeductions(data.deduction_catalog || []);
             Alfred.clearPageAlert("taxRoot");
         })
@@ -207,6 +208,7 @@ function renderTaxInputs(inputs) {
     form.metro.value = String(inputs.metro);
     form.qualified_80c.value = inputs.qualified_80c ?? "";
     form.qualified_home_loan_interest.value = inputs.qualified_home_loan_interest ?? "";
+    form.tax_deducted.value = inputs.tax_deducted ?? "";
     const gainsIncome = document.getElementById("cgIncome");
     if (gainsIncome && !gainsIncome.value) gainsIncome.value = inputs.annual_income || "";
 }
@@ -238,6 +240,17 @@ function renderTaxBenefits(hra, homeLoan, incomeUnavailable) {
             <div class="data-value">${value}</div>
         </div>
     `).join(""));
+}
+
+function renderAdvanceTax(data) {
+    const plan = data.advance_tax, known = !taxIncomeUnavailable(data);
+    document.getElementById("advanceTaxStatus").textContent = !known ? "Confirm your income to see the amounts."
+        : plan.status === "unknown" ? "Enter the tax that will be deducted this year to see the amounts."
+        : plan.status === "not_needed" ? `About ${Alfred.formatCurrency(plan.left)} is left to pay, so no advance tax is needed.`
+        : `About ${Alfred.formatCurrency(plan.left)} is left to pay under the cheaper regime. Pay it on the Income Tax website.`;
+    Alfred.setHTML(document.getElementById("advanceTaxDates"), plan.instalments.map(row => `<li><span><strong>${Alfred.formatDate(row.date)}</strong><br>
+        <small>${known && row.amount !== null ? `${Alfred.formatCurrency(row.amount)}, ${Alfred.formatCurrency(row.total)} in all by then` : `${row.share}% of the tax by then`}</small></span>
+        ${row.passed ? '<span class="ms-auto small">Date passed</span>' : ""}</li>`).join(""));
 }
 
 function renderTaxDeductions(items) {

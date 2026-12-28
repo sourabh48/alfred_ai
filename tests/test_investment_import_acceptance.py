@@ -50,7 +50,7 @@ class InvestmentImportAcceptanceTests(TestCase):
         from apps.investments.services.portfolio_intelligence import PortfolioIntelligenceService
         guess = PortfolioIntelligenceService()._guess_asset_type
         for line, kind in (("NAVIN FLUORINE INTL", "equity"), ("BONDADA ENGINEERING", "equity"), ("SETHIA METHANE", "equity"),
-                           ("Axis Bluechip NAV 45.10", "mutual_fund"), ("Monthly SIP Bluechip", "mutual_fund"), ("SBI FD 7.1", "debt"),
+                           ("Axis Bluechip NAV 45.10", "mutual_fund"), ("Monthly SIP Bluechip", "mutual_fund"), ("SBI FD 7.1", "fixed_deposit"),
                            ("Government Bond 2033", "debt"), ("ETH wallet", "crypto")):
             self.assertEqual(guess(line), kind, line)
 

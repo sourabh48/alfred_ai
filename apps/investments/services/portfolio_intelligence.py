@@ -860,7 +860,7 @@ class PortfolioIntelligenceService:
                     amounts[asset_class] += item.current_value * weight / 100
                 amounts["unknown"] += item.current_value * (100 - sum(weights.values())) / 100
             else:
-                bucket = item.asset_type if item.asset_type in amounts else "unknown"
+                bucket = "debt" if item.asset_type in Investment.FIXED_INCOME else item.asset_type if item.asset_type in amounts else "unknown"
                 amounts[bucket] += item.current_value
         return {f"{bucket}_pct": float(amount * 100 / total_value) if total_value > 0 else 0.0
                 for bucket, amount in amounts.items()}
@@ -1226,6 +1226,12 @@ class PortfolioIntelligenceService:
 
     def _guess_asset_type(self, line: str) -> str:
         lowered = line.lower()
+        if re.search(r"\b(?:epf|provident fund)\b", lowered):
+            return "ppf" if "public" in lowered else "epf"
+        if re.search(r"\bppf\b", lowered):
+            return "ppf"
+        if re.search(r"\bnps\b|national pension", lowered):
+            return "nps"
         # Short words count only on their own: Navin Fluorine is a share, and so is Bondada.
         if re.search(r"mutual fund|scheme|\b(?:nav|sip)\b", lowered):
             return "mutual_fund"
@@ -1233,7 +1239,9 @@ class PortfolioIntelligenceService:
             return "gold"
         if any(token in lowered for token in ["reit"]):
             return "reit"
-        if re.search(r"debt|debenture|\b(?:bonds?|fd)\b", lowered):
+        if re.search(r"fixed deposit|\bfd\b", lowered):
+            return "fixed_deposit"
+        if re.search(r"debt|debenture|\bbonds?\b", lowered):
             return "debt"
         if re.search(r"crypto|\b(?:btc|eth)\b", lowered):
             return "crypto"
@@ -1255,6 +1263,9 @@ class PortfolioIntelligenceService:
             "Crypto": 100,
             "REIT": 50,
             "Debt": 20,
+            "Fixed Deposit": 10,
+            "EPF": 10,
+            "PPF": 10,
             "Gold": 30,
             "Cash / Liquid": 10,
         }

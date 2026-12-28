@@ -144,7 +144,6 @@ class GoldenRentFixtureTests(TestCase):
         self.client.force_login(self.user)
 
     def test_every_figure_matches_the_hand_worked_fixture(self):
-        from apps.ml_engine.services.alfred_financial_brain import AlfredFinancialBrain
         base = resolve_canonical_financial_baseline(self.user, fresh=True)
         expected = {
             "monthly_income": 100000.0, "supplemental_variable_income": 10000.0,
@@ -165,11 +164,6 @@ class GoldenRentFixtureTests(TestCase):
         self.assertEqual((suggested["monthly_income"], suggested["fixed_obligations"], suggested["disposable_income"]), (100000.0, 35000.0, 65000.0))
         profile = recommendation_engine.build_user_profile(self.user)
         self.assertEqual((profile["income"], profile["monthly_savings"], profile["total_emi"]), (100000.0, 35000.0, 15000.0))
-        # The brain judges debt on the 15% loan DTI, not the 35% obligation ratio (audit B2).
-        brain = AlfredFinancialBrain()
-        snapshot = {"financial_baseline": base, "loans": {}}
-        self.assertIn("Excellent debt management", brain._calculate_financial_health_score(snapshot)["contributing_factors"])
-        self.assertNotIn("High Debt Burden", [item["action"] for item in brain._generate_priority_actions(snapshot)])
 
     def test_home_chat_loans_baseline_and_budget_show_the_same_figures(self):
         """One synthetic owner: net worth, debt, EMI total, DTI and this month's spend agree on every page (audit 2026-12-09)."""

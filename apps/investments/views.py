@@ -25,7 +25,7 @@ from .services.portfolio_intelligence import portfolio_intelligence_service
 from .models import FundPortfolioSnapshot, Investment, InvestmentImportDocument
 from .money import investment_money, investment_total_float
 from .serializers import InvestmentImportDocumentSerializer, InvestmentInstalmentSerializer, InvestmentSerializer
-from .services.yearly_return import add_instalments
+from .services.yearly_return import add_instalments, portfolio_yearly_return
 
 
 class FundSearchView(APIView):
@@ -218,6 +218,7 @@ def _investment_summary_payload(user) -> dict:
             "monthly_sip": investment_total_float(total_sip),
             "annual_return": annual_return,
             "gain_loss": investment_total_float(gain_loss),
+            "yearly_return": portfolio_yearly_return(investments),
             "risk": _portfolio_risk(investments, {fund["id"] for fund in analysis.get("fund_categories", []) if fund["weight"] >= 80}),
             "positions": len(positions),
             "positions_in_rupee_totals": len(investments),

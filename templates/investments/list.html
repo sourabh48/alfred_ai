@@ -151,6 +151,10 @@
                             <option value="reit">REIT</option>
                             <option value="crypto">Crypto</option>
                             <option value="cash">Cash / Liquid</option>
+                            <option value="fixed_deposit">Fixed Deposit</option>
+                            <option value="epf">EPF</option>
+                            <option value="ppf">PPF</option>
+                            <option value="nps">NPS</option>
                         </select>
                     </div>
                     <div class="col-md-6">
@@ -199,6 +203,11 @@
                         <label class="form-label" for="investmentValueDate">Value as of (optional)</label>
                         <input id="investmentValueDate" name="value_date" type="date" class="form-control" aria-describedby="investmentValueDateHelp">
                         <div id="investmentValueDateHelp" class="form-text">The date on the statement you read the value from. Blank means today.</div>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label" for="investmentMatures">Matures or unlocks on (optional)</label>
+                        <input id="investmentMatures" name="matures_on" type="date" class="form-control" aria-describedby="investmentMaturesHelp">
+                        <div id="investmentMaturesHelp" class="form-text">For a fixed deposit, PPF or a locked fund. ALFRED tells you a month before.</div>
                     </div>
                     <div class="col-md-6">
                         <label class="form-label" for="investmentCurrency">Currency of these amounts</label>
@@ -457,7 +466,7 @@
 {% block charts %}<script src="/static/vendor/chart.umd.min.js"></script>{% endblock %}
 {% block extra_js %}
 <script src="/static/js/share_charts.js?v=1"></script>
-<script src="/static/js/investments.js?v=2.24"></script>
+<script src="/static/js/investments.js?v=2.25"></script>
 <script src="/static/js/research_history.js?v=2"></script>
 <script src="/static/js/research_desk.js?v=8"></script>
 {% endblock %}

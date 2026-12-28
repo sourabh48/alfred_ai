@@ -84,6 +84,7 @@ class InvestmentSerializer(serializers.ModelSerializer):
             "nav_date",
             "value_before_nav",
             "value_date",
+            "matures_on",
             "valued_on",
             "nav_state",
             "currency",

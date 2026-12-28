@@ -373,7 +373,6 @@ Requirement IDs use the `L3-` prefix and live in a separate 3.0 ledger. They nev
 Codex suggested a new `apps/intelligence/` package. Use it only if the existing services cannot hold this work; first
 reuse these:
 - `hybrid_intelligence.py`;
-- `alfred_financial_brain.py`;
 - `persistent_memory.py`;
 - `brain.py`;
 - `task_bots.py` proposals;

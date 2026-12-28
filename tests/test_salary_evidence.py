@@ -469,19 +469,6 @@ class UnknownIncomeIsNotZeroTests(SalaryEvidenceBase):
         self.assertNotIn("budget_conscious", engine._determine_persona({**personas, "income": 0}))
         self.assertIn("budget_conscious", engine._determine_persona({**personas, "income": 50000}))
 
-    def test_financial_brain_does_not_call_unknown_debt_load_debt_free(self):
-        from apps.ml_engine.services.alfred_financial_brain import AlfredFinancialBrain
-        brain = AlfredFinancialBrain()
-        self.assertTrue(brain._debt_load_unknown({"monthly_income": 0, "fixed_obligations": 20000}))
-        self.assertFalse(brain._debt_load_unknown({"monthly_income": 0, "fixed_obligations": 0}))
-        self.assertFalse(brain._debt_load_unknown({"monthly_income": 50000, "fixed_obligations": 20000}))
-        self.assertFalse(brain._debt_load_unknown({}))
-        snapshot = {"financial_baseline": {"monthly_income": 0, "fixed_obligations": 20000, "debt_burden_ratio": 0}}
-        factors = brain._calculate_financial_health_score(snapshot)["contributing_factors"]
-        self.assertIn("Debt load unknown until income is confirmed", factors)
-        self.assertNotIn("Debt-free lifestyle", factors)
-        self.assertIn("Confirm Your Income", [item["action"] for item in brain._generate_priority_actions(snapshot)])
-
     def test_a_projection_on_unknown_income_is_withheld_not_zero(self):
         from apps.career.services.projection_engine import build_projection_simulation, build_salary_projection
         user = self.user("projection_none", 300000, "unconfirmed")

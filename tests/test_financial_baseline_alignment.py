@@ -385,7 +385,7 @@ class FinancialBaselineAlignmentTests(TestCase):
         self.assertTrue(family_payload["grounding"]["proof_contract"]["complete"])
         self.assertEqual(family_payload["grounding"]["proof_contract"]["refresh_contract"]["scheduled_refresh"], "refresh_due_records")
 
-    def test_credit_travel_and_alfred_brain_read_canonical_financial_baseline(self):
+    def test_travel_reads_canonical_financial_baseline(self):
         Loan.objects.create(
             user=self.user,
             lender="ICICI",
@@ -409,44 +409,11 @@ class FinancialBaselineAlignmentTests(TestCase):
         self.assertEqual(baseline["savings_capacity"], 3000.0)
 
         from apps.mobility.services.travel_advisor import travel_advisor
-        from apps.ml_engine.services.alfred_financial_brain import alfred_brain
 
         stay_advice = travel_advisor._stay_advice(self.user, per_day_budget=12000, duration_days=1)
         self.assertEqual(stay_advice["tier"], "budget")
         self.assertEqual(stay_advice["affordability_basis"]["savings_capacity"], baseline["savings_capacity"])
         self.assertEqual(stay_advice["affordability_basis"]["debt_burden_ratio"], baseline["debt_burden_ratio"])
-
-        with patch.object(alfred_brain.bank_service, "get_consolidated_view", return_value={"total_balance": baseline["liquid_cash"]}), patch.object(
-            alfred_brain.loan_service,
-            "calculate_loan_metrics",
-            return_value={"debt_to_income_ratio": 1.0},
-        ), patch.object(
-            alfred_brain.portfolio_service,
-            "analyze_portfolio_risk",
-            return_value={"total_portfolio_value": 0, "diversification_score": 0},
-        ), patch.object(
-            alfred_brain.budget_service,
-            "suggest_budget",
-            return_value={"disposable_income": 999999},
-        ), patch.object(
-            alfred_brain.budget_service,
-            "calculate_daily_affordability",
-            return_value={"status": "GOOD"},
-        ), patch.object(
-            alfred_brain.budget_service,
-            "forecast_finances",
-            return_value={"forecasts": [{"predicted_savings": 1000}]},
-        ), patch.object(
-            alfred_brain.portfolio_service,
-            "get_market_trends_and_suggestions",
-            return_value={"recommendations": []},
-        ):
-            snapshot = alfred_brain.get_comprehensive_financial_snapshot(self.user)
-
-        self.assertEqual(snapshot["financial_baseline"]["monthly_income"], baseline["monthly_income"])
-        self.assertEqual(snapshot["financial_baseline"]["debt_burden_ratio"], baseline["debt_burden_ratio"])
-        self.assertIn("High debt burden - consider restructuring", snapshot["health_score"]["contributing_factors"])
-        self.assertTrue(any(item["action"] == "High Debt Burden" for item in snapshot["priority_actions"]))
 
 
 class CanonicalFinancialBaselineEdgeCaseTests(TestCase):

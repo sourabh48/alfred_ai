@@ -18,7 +18,7 @@ from .services import verified_intelligence
 from .services.verified_intelligence import freshness_snapshot, proof_contract_payload
 from apps.loans.models import Loan
 from apps.ml_engine.services.recommendation_engine import recommendation_engine
-from apps.ml_engine.services.tax_optimizer import tax_optimizer
+from apps.ml_engine.services.tax_optimizer import advance_tax, tax_optimizer
 from apps.ml_engine.services.tax_policy import POLICY_VERSION, TaxPolicyError, amount, get_policy, policy_coverage
 
 
@@ -349,6 +349,8 @@ def tax_optimizer_overview(request):
             raw_amount = request.query_params.get(field)
             if raw_amount not in (None, ""):
                 deductions[section] = amount(raw_amount, label)
+        deducted = request.query_params.get("tax_deducted")
+        deducted = amount(deducted, "Tax already deducted") if deducted not in (None, "") else None
     except TaxPolicyError as exc:
         return Response({"error": str(exc)}, status=400)
     revision = "|".join(
@@ -369,7 +371,10 @@ def tax_optimizer_overview(request):
         builder=lambda: _build_tax_optimizer_overview_payload(request, policy, deductions),
     )
     home_loan = tax_optimizer.recorded_home_loan_payments(request.user, financial_year=policy.financial_year)
-    return Response({**payload, "home_loan": home_loan})
+    comparison = payload["regime_comparison"]
+    lower_tax = min(comparison["old_regime"]["final_tax"], comparison["new_regime"]["final_tax"])
+    return Response({**payload, "home_loan": home_loan, "advance_tax": advance_tax(lower_tax, deducted, policy.financial_year),
+                     "inputs": {**payload["inputs"], "tax_deducted": deducted}})
 
 
 @api_view(["POST"])
