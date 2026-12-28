@@ -45,6 +45,15 @@ class InvestmentImportAcceptanceTests(TestCase):
             confirm_response(client or self.client, response)
         return response
 
+    def test_a_share_whose_name_contains_a_short_product_word_stays_a_share(self):
+        """Audit 2026-12-28: "nav" in Navin made a fund, "bond" in Bondada made debt."""
+        from apps.investments.services.portfolio_intelligence import PortfolioIntelligenceService
+        guess = PortfolioIntelligenceService()._guess_asset_type
+        for line, kind in (("NAVIN FLUORINE INTL", "equity"), ("BONDADA ENGINEERING", "equity"), ("SETHIA METHANE", "equity"),
+                           ("Axis Bluechip NAV 45.10", "mutual_fund"), ("Monthly SIP Bluechip", "mutual_fund"), ("SBI FD 7.1", "debt"),
+                           ("Government Bond 2033", "debt"), ("ETH wallet", "crypto")):
+            self.assertEqual(guess(line), kind, line)
+
     def test_equal_holdings_in_different_accounts_are_not_deduplicated(self):
         rows = [("SYNTH-A", "100.25", "110.20"), ("SYNTH-B", "100.25", "110.20")]
         parsed = portfolio_intelligence_service.parse_portfolio_document(

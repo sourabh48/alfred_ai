@@ -1150,7 +1150,7 @@ def _classify_transaction(description: str, direction: str) -> tuple[str, str]:
     if _looks_like_loan_payment(text):
         return "loan", "loan"
 
-    text = re.sub(r"(?<=[A-Z])OLA", "", text)  # MOTOROLA and COCA COLA are not the taxi app; OLACABS is
+    text = re.sub(r"(?<=[A-Z])(?:OLA|UBER)", "", text)  # CHOCOLATE, MOTOROLA and a person's name ending in "uber" are not taxis; OLACABS is
     for classification, category, keywords in CLASSIFICATION_RULES:
         if any(keyword in text for keyword in keywords):
             return classification, category
@@ -1382,6 +1382,7 @@ def _extract_company_name(text: str) -> str:
     for keyword, label in BANK_NAME_RULES:
         if keyword in upper:
             return label
+    upper = upper.replace("CREDIT", "")  # not the company CRED
     for keyword in ("AMAZON", "FLIPKART", "MYNTRA", "SWIGGY", "ZOMATO", "GROWW", "ZERODHA", "CRED", "JIO", "NETFLIX", "SPOTIFY", "GOOGLE PLAY", "PLAYSTORE", "YOUTUBE"):
         if keyword in upper:
             return "Google Play" if keyword in {"GOOGLE PLAY", "PLAYSTORE"} else keyword.title()

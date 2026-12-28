@@ -1226,15 +1226,16 @@ class PortfolioIntelligenceService:
 
     def _guess_asset_type(self, line: str) -> str:
         lowered = line.lower()
-        if any(token in lowered for token in ["mutual fund", "nav", "sip", "scheme"]):
+        # Short words count only on their own: Navin Fluorine is a share, and so is Bondada.
+        if re.search(r"mutual fund|scheme|\b(?:nav|sip)\b", lowered):
             return "mutual_fund"
         if any(token in lowered for token in ["gold", "sovereign gold"]):
             return "gold"
         if any(token in lowered for token in ["reit"]):
             return "reit"
-        if any(token in lowered for token in ["bond", "debt", "fd", "debenture"]):
+        if re.search(r"debt|debenture|\b(?:bonds?|fd)\b", lowered):
             return "debt"
-        if any(token in lowered for token in ["crypto", "btc", "eth"]):
+        if re.search(r"crypto|\b(?:btc|eth)\b", lowered):
             return "crypto"
         if any(token in lowered for token in ["liquid", "savings", "cash"]):
             return "cash"

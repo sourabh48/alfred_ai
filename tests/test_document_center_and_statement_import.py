@@ -289,7 +289,13 @@ class DocumentCenterAndStatementImportTests(TestCase):
 
     def test_a_brand_that_only_ends_in_ola_is_not_a_taxi(self):
         self.assertEqual(classify_transaction_text("UPI-OLACABS-RIDE", "debit")["category"], "travel")
-        self.assertEqual(classify_transaction_text("UPI-MOTOROLA STORE", "debit")["category"], "other")
+        for name in ("MOTOROLA STORE", "CHOCOLATE HOUSE", "MADEUPUBERA"):  # audit 2026-12-28
+            self.assertEqual(classify_transaction_text(f"UPI-{name}", "debit")["category"], "other")
+        self.assertEqual(classify_transaction_text("UPI-UBER INDIA", "debit")["category"], "travel")
+
+    def test_the_word_credit_is_not_the_company_cred(self):
+        self.assertNotEqual(classify_transaction_text("CREDIT INTEREST CAPITALISED", "credit")["company_name"], "Cred")
+        self.assertEqual(classify_transaction_text("UPI-CRED-PAYMENT", "debit")["company_name"], "Cred")
 
     def test_merchant_profiles_reinterpret_legacy_google_play_rows(self):
         for index in range(2):
