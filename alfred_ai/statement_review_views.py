@@ -3,9 +3,11 @@ from django.db import OperationalError
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods
+from rest_framework.exceptions import ValidationError
 
 from apps.expenses.models import BankAccount, StatementUpload
 from apps.expenses.money import expense_money
+from apps.expenses.services import record_check
 from apps.expenses.services.statement_review import (
     StatementReviewConflict, confirm_statement, edit_statement_preview, statement_preview,
 )
@@ -70,3 +72,25 @@ def statement_review_view(request, pk):
             suggested = preview['account_number'] = accounts[0]
     return render(request, 'expenses/statement_review.html', {'upload': upload, 'preview': preview,
         'review_error': error, 'suggested_account': suggested}, status=response_status)
+
+
+@login_required
+@never_cache
+@require_http_methods(['GET', 'POST'])
+def record_check_view(request, pk):
+    upload = get_object_or_404(StatementUpload, pk=pk, user=request.user)
+    context, response_status = {'upload': upload}, 200
+    try:
+        if request.method == 'POST':
+            context['done'] = record_check.apply(upload, token=request.POST.get('token'), parts=request.POST.getlist('parts'),
+                                                 categories=request.POST.getlist('categories'))
+            upload.refresh_from_db()
+    except (ValueError, OperationalError, ValidationError) as error:
+        context['check_error'] = str(error) if isinstance(error, record_check.RecordCheckError) else 'Nothing was changed. Try again in a moment.'
+        response_status = 409
+    try:
+        context['result'] = record_check.compare(upload)
+    except (ValueError, OSError) as error:
+        context.setdefault('check_error', str(error) if isinstance(error, record_check.RecordCheckError) else 'This statement could not be read again.')
+        response_status = 409
+    return render(request, 'expenses/record_check.html', context, status=response_status)

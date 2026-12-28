@@ -117,10 +117,11 @@ def statement_preview(upload, *, page=1):
     snapshot = review['candidate']
     account, existing, dependency = _dependencies(upload.user, snapshot)
     virtual_account = account or SimpleNamespace(account_number=_normalize_account_number(snapshot['account_number']))
-    find_duplicate = duplicate_finder(existing, virtual_account)
+    items = _parsed(snapshot).transactions
+    find_duplicate = duplicate_finder(existing, virtual_account, items)
     preview = []
     duplicates = 0
-    for index, item in enumerate(_parsed(snapshot).transactions):
+    for index, item in enumerate(items):
         _, duplicate = find_duplicate(item)
         duplicates += int(duplicate)
         preview.append(dict(index=index, duplicate=duplicate, **snapshot['transactions'][index],

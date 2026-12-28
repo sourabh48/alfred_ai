@@ -15,7 +15,7 @@ from apps.reports.services import operational_logging_service, reporting_service
 
 from ..models import BankAccount, Expense, StatementUpload
 from ..money import expense_money, identity_values
-from .statement_import import clean_statement_file_name, clean_statement_text, StatementParseResult, parse_bank_statement, summarize_transactions
+from .statement_import import clean_statement_file_name, clean_statement_text, StatementParseResult, parse_bank_statement, returned_payments, summarize_transactions
 from alfred_ai.services.upload_limits import BACKGROUND_PARSER_SECONDS, parser_budget
 from .transaction_intelligence import (
     build_user_merchant_profiles,
@@ -526,11 +526,13 @@ def _import_statement_transactions(*, user, upload: StatementUpload, bank_accoun
         "external_reference",
         "raw_description",
         "transaction_identity",
+        "closing_balance",
     )
-    find_duplicate = duplicate_finder(existing_expenses, bank_account)
+    find_duplicate = duplicate_finder(existing_expenses, bank_account, parsed.transactions)
     merchant_profiles = build_user_merchant_profiles(user=user)
 
-    for item in parsed.transactions:
+    returned = returned_payments(parsed.transactions)
+    for position, item in enumerate(parsed.transactions):
         fingerprint, duplicate = find_duplicate(item)
         if duplicate:
             skipped_count += 1
@@ -553,11 +555,14 @@ def _import_statement_transactions(*, user, upload: StatementUpload, bank_accoun
             company_name=item.company_name,
             merchant_profiles=merchant_profiles,
         )
-        remember_transaction_profile(
-            merchant_profiles=merchant_profiles,
-            details=enriched,
-            direction=enriched["direction"],
-        )
+        if position in returned:
+            enriched.update(category="transfer", classification="other")  # the money came back: neither spending nor income
+        else:
+            remember_transaction_profile(
+                merchant_profiles=merchant_profiles,
+                details=enriched,
+                direction=enriched["direction"],
+            )
         to_create.append(
             Expense(
                 user=user,

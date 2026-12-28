@@ -15,7 +15,7 @@ from django.core.exceptions import ImproperlyConfigured, PermissionDenied, Reque
 from django.core.files.uploadhandler import FileUploadHandler, TemporaryFileUploadHandler
 from django.core.files.uploadedfile import UploadedFile, TemporaryUploadedFile
 from django.core.files import temp as django_tempfile
-from django.http import JsonResponse
+from django.http import Http404, JsonResponse
 from django.http.multipartparser import MultiPartParser, MultiPartParserError
 from django.db import transaction
 from rest_framework.exceptions import APIException
@@ -353,7 +353,7 @@ class UploadProtectionMiddleware:
                 return JsonResponse(commit_error, status=500)
 
     def process_exception(self, request, exception):
-        if getattr(request, "_bounded_upload", False):
+        if getattr(request, "_bounded_upload", False) and not isinstance(exception, Http404):  # "not found" is an answer, not a failure
             if isinstance(exception, PermissionDenied):
                 return JsonResponse({"detail": "You do not have permission to perform this action."}, status=403)
             if isinstance(exception, (UploadLimitExceeded, UploadStorageUnavailable, UploadProtectionUnavailable, UploadFormatError)):

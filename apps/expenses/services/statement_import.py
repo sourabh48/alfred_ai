@@ -1016,16 +1016,23 @@ def _extract_with_isolated_ocr(raw_bytes: bytes, page_limit: int) -> str:
 def _collect_transaction_groups(lines: list[str]) -> list[str]:
     groups: list[str] = []
     current: list[str] = []
+    page_break = None  # where the letterhead of a new page began inside this entry
 
     for raw_line in lines:
         line = _normalize_space(raw_line)
-        if not line or _is_statement_header(line):
+        if not line:
+            continue
+        if _is_statement_header(line):
+            # Lines between two heading lines are the letterhead too: a branch address ("... FOOD COURT") made its last entry food.
+            if line != ".":
+                page_break = len(current) if page_break is None else page_break
+                del current[max(page_break, 1):]
             continue
 
         if TXN_START_RE.match(line):
             if current:
                 groups.append(" ".join(current))
-            current = [line]
+            current, page_break = [line], None
             continue
 
         if current:
@@ -1334,6 +1341,20 @@ def _extract_loan_hints(full_text: str) -> dict:
         "lender": lender,
         "emi_amount": emi_amount,
     }
+
+
+def returned_payments(transactions) -> set[int]:
+    """Positions of payments the bank returned within three days, with their return: same reference, amount and text (a bounced EMI)."""
+    waiting, found = {}, set()
+    for position, item in enumerate(transactions):
+        if not item.external_reference.strip("0"):
+            continue
+        key = (item.external_reference, item.amount, item.raw_description)
+        if item.direction == "debit":
+            waiting[key] = position
+        elif key in waiting and (item.transaction_date - transactions[waiting[key]].transaction_date).days <= 3:
+            found |= {waiting.pop(key), position}
+    return found
 
 
 def _is_statement_header(line: str) -> bool:

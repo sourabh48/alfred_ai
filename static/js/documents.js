@@ -428,6 +428,7 @@ function renderStatementUploads(items) {
                 ${item.parser_notes ? `<div class="small mt-2">${Alfred.escapeHtml(item.parser_notes)}</div>` : ""}
                 <div class="list-actions mt-3">
                     ${item.extracted_payload?.import_review ? `<a class="btn btn-sm btn-outline-primary" href="/expenses/uploads/${Number(item.id)}/review/">Review extracted rows</a>` : ""}
+                    ${Number(item.imported_count) ? `<a class="btn btn-sm btn-outline-primary" href="/expenses/uploads/${Number(item.id)}/check/">Check my records</a>` : ""}
                     <button class="btn btn-sm btn-outline-primary" type="button" data-do="retryReviewItem" data-scope="statement_document" data-id="${item.id}">Retry</button>
                     <button class="btn btn-sm btn-outline-danger" type="button" data-do="deleteDocumentCenterItem" data-scope="statement_document" data-id="${item.id}" aria-label="Delete statement ${Alfred.escapeHtml(item.file_name)}">Delete</button>
                 </div>

@@ -298,7 +298,32 @@ def statements_due(user, today):
         if last and last < today - timedelta(days=35):
             items.append(_item(f"statement:{account.pk}:{last.isoformat()}", f"Upload a new statement for {account.display_name}",
                 f"The latest imported entry is from {last:%d %b %Y}; balances and reviews after that are estimates.", "/expenses/"))
+        gaps = _missing_months(user, account) if last else []
+        if gaps:
+            names = ", ".join(f"{month:%b %Y}" for month in gaps[:6]) + (f" and {len(gaps) - 6} more" if len(gaps) > 6 else "")
+            items.append(_item(f"statement-gap:{account.pk}:{gaps[0].isoformat()}:{len(gaps)}", f"No statement for {names}: {account.display_name}",
+                "Spending and averages leave these months out until you upload their statement.", "/documents/"))
     return items
+
+
+def _missing_months(user, account):
+    """Whole months between the first and last imported entry that no entry and no statement period covers."""
+    from apps.expenses.models import Expense, StatementUpload
+    months = set(Expense.objects.filter(user=user, bank_account=account, statement_upload__isnull=False).dates("transaction_date", "month"))
+    first, last = min(months), max(months)
+    following = lambda month: (month + timedelta(days=32)).replace(day=1)
+    for start, end in StatementUpload.objects.filter(user=user, bank_account=account, imported_count__gt=0, statement_start__isnull=False,
+                                                     statement_end__isnull=False).values_list("statement_start", "statement_end"):
+        month = max(start.replace(day=1), first)
+        while month <= min(end, last):
+            months.add(month)
+            month = following(month)
+    gaps, month = [], first
+    while month < last:
+        if month not in months:
+            gaps.append(month)
+        month = following(month)
+    return gaps
 
 # The seven checks below only read and report (owner request 2026-11-15). None carries an action: a correction,
 # posting, upload, restart or deletion always stays with the owner.

@@ -544,12 +544,38 @@ def build_reference_signature(
     )
 
 
-def duplicate_finder(existing_rows, bank_account):
+def duplicate_finder(existing_rows, bank_account, items):
     """A function giving each statement row's (fingerprint, is it already recorded), for the import and its preview alike.
 
     Equal rows printed without a balance (two metro rides at one fare) are separate purchases, so each repeat in the file gets
     its own fingerprint; reading the same file again finds every one of them (audit 2026-12-28).
+    A row printed with a running balance is known by its day, amount, direction and that balance, when its text starts the
+    same and names the same reference: a better reader may print the rest differently. Each recorded row answers for one
+    row of the file only, so a bounced payment and its return, or the same payment tried twice, are all kept.
     """
+    def printed(day, amount, direction, closing):
+        return day, expense_money(amount), direction, expense_money(closing)
+
+    def same_text(row, item):
+        old, new = _normalize_description(row["raw_description"]), _normalize_description(item.raw_description)
+        return old[:12] == new[:12] and _normalize_reference(item.external_reference) in _normalize_reference(row["raw_description"] + row["external_reference"])
+
+    in_file = defaultdict(list)
+    for item in items:
+        if item.closing_balance is not None:
+            in_file[printed(item.transaction_date, item.amount, item.direction, item.closing_balance)].append(item)
+    recorded, known_by_text = set(), []
+    for row in existing_rows:
+        waiting = [] if row["closing_balance"] is None else in_file[printed(
+            row["transaction_date"], identity_amount(row["transaction_identity"], "amount", row["amount"]), row["direction"],
+            identity_amount(row["transaction_identity"], "closing_balance", row["closing_balance"]))]
+        match = next((item for item in waiting if same_text(row, item)), None)
+        if match is None:
+            known_by_text.append(row)
+        else:
+            waiting.remove(match)
+            recorded.add(id(match))
+    existing_rows = known_by_text
     fingerprints = {row["transaction_fingerprint"] for row in existing_rows if row["transaction_fingerprint"]}
     signatures = {build_reference_signature(
         transaction_date=row["transaction_date"], amount=identity_amount(row["transaction_identity"], "amount", row["amount"]),
@@ -565,9 +591,9 @@ def duplicate_finder(existing_rows, bank_account):
             repeats[fingerprint] += 1
             if repeats[fingerprint] > 1:
                 fingerprint, older_forms = hashlib.sha256(f"{fingerprint}|{repeats[fingerprint]}".encode()).hexdigest(), []
-        duplicate = not fingerprints.isdisjoint([fingerprint, *older_forms]) or bool(signature[3] and signature in signatures)
+        duplicate = id(item) in recorded or not fingerprints.isdisjoint([fingerprint, *older_forms]) or bool(signature[3] and signature in signatures)
         fingerprints.add(fingerprint)
-        if signature[3]:
+        if signature[3] and item.closing_balance is None:
             signatures.add(signature)
         return fingerprint, duplicate
     return check
