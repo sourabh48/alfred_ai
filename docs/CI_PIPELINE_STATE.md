@@ -1,5 +1,11 @@
 # Development CI and integration pipeline
 
+## Upload test limit — 2026-12-24, COMMITTED_PUSHED → CI_FAILED (master `7c280efe` → `db2bcebc`, run #374)
+
+Nine of 11 jobs passed. Chrome group 0 failed on `test_career_application_kit_triage_drafts_and_offer_reading`, which timed out, and the summary job with
+it. Measured here with six copies at once, signing in alone took up to 31.2 seconds; the shared limit was 20 (1.7 seconds on a quiet PC). The shared
+limits of both Chrome test classes are now 45 seconds. A wait still ends as soon as its page is ready, and no check was removed.
+
 ## Dated instalments and backups under load — 2026-12-24, COMMITTED_PUSHED → CI_FAILED (master `2712b702` → `7c280efe`, run #373)
 
 Nine of 11 jobs passed. Chrome group 0 failed on one test, and the summary job with it: `test_uncertain_investment_table_upload_requires_owned_source_correction`

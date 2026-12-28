@@ -1,5 +1,18 @@
 # ALFRED execution state
 
+## Audit of the algorithms and functions — 2026-12-28 (branch `work/algo-audit-1228`; not pushed, needs the owner's OK)
+
+- Owner: "audit complete app algorithm and function and fix the issues also suggest what to add".
+- Read: the services for money, statements, cards, loans, budget, tax, investments, bike, trips, career, documents, research, mail, notes and
+  everyday tasks. Tax, gains, loan, yearly-return and share formulas were also recalculated with separate code on 8,940 made-up cases; none differed.
+- Fixed, each with a test that failed first: averages and scores use finished months only; a missing income no longer counts as "saves nothing"; an
+  older statement or entry no longer replaces a newer balance; two equal card purchases on one day are both kept; a corrected category is used for the
+  next statement; a short word inside a longer name no longer decides a category, company or asset type; bike estimates use the latest costs; mail undo
+  runs newest first; a long chat export keeps its newest messages; a very long number no longer breaks a unit conversion; wrong rent advice removed.
+- Earlier imports are not repaired: a wrong category from an old import stays until the owner corrects it.
+- Checked: the full backend list (4,241 tests, one skipped as before); all 316 Chrome tests, no failures.
+- No migration, no new package. Not checked: live provider answers, scan quality, model answers, capital losses set off across groups.
+
 ## Yearly return from dated instalments, and backups under load — 2026-12-24 (INV-03, SYNC-11; branch `work/sip-returns-1224`; pushed to master in `7c280efe` with the owner's OK)
 
 - Owner: "Yes, do both" (the backup copy and the yearly SIP return).
