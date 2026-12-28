@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+{% block title %}Household{% endblock %}
+
+{% block content %}
+<section class="alfred-hero cc-enter" aria-labelledby="householdTitle">
+    <h1 class="alfred-hero-title" id="householdTitle">Household</h1>
+    <p class="alfred-hero-copy">Where things are, when warranties and papers end, who owes whom, and your emergency card. It is encrypted on this PC and never sent anywhere. You can also say "I kept my passport in the top drawer" or "where is my passport?"</p>
+    <div class="d-flex gap-2 flex-wrap mt-3">
+        <a class="btn btn-outline-primary" href="{% url 'household_print' 'card' %}" target="_blank" rel="noopener">Print emergency card</a>
+        <a class="btn btn-outline-primary" href="{% url 'household_print' 'family' %}" target="_blank" rel="noopener">Print family sheet</a>
+    </div>
+    <p class="small mt-2 mb-0" id="householdStatus" role="status" aria-live="polite">Reading your list…</p>
+</section>
+
+<section class="surface-card cc-enter mb-4" style="--i:1" id="scamCheck" aria-labelledby="scamCheckTitle">
+    <h2 class="page-section-title" id="scamCheckTitle">Is this a scam?</h2>
+    <form id="scamForm">
+        <label class="form-label" for="scamText">Paste the message or link, or write what the caller said</label>
+        <textarea class="form-control mb-2" id="scamText" rows="3" maxlength="5000" required></textarea>
+        <button type="submit" class="btn btn-primary">Check it</button>
+        <span class="small ms-2">Checked on this PC; links are never opened.</span>
+    </form>
+    <div id="scamResult" class="mt-3" role="status" aria-live="polite"></div>
+</section>
+
+<section class="surface-card cc-enter mb-4" style="--i:2" aria-labelledby="endingsTitle">
+    <h2 class="page-section-title" id="endingsTitle">What ends when</h2>
+    <p class="page-section-copy mb-2">Warranties and papers from this page, and your vehicle papers. ALFRED tells you a month before; six months before for a passport.</p>
+    <ul class="home-attention-list mb-0" id="householdEndings"></ul>
+</section>
+
+<section class="surface-card cc-enter mb-4" style="--i:3" aria-labelledby="thingsTitle">
+    <h2 class="page-section-title" id="thingsTitle">Things and papers</h2>
+    <label class="visually-hidden" for="thingsFind">Find a thing</label>
+    <input class="form-control mb-2" id="thingsFind" type="search" placeholder="Find a thing or a place">
+    <ul class="home-attention-list mb-3" id="householdThings"></ul>
+    <details id="thingBox"><summary class="btn btn-outline-primary" id="thingSummary">Add a thing or paper</summary>
+        <form id="thingForm" class="row g-3 mt-1">
+            <div class="col-md-6"><label class="form-label" for="thingName">Name</label><input class="form-control" id="thingName" name="name" maxlength="80" placeholder="Fridge, passport, spare key" required></div>
+            <div class="col-md-6"><label class="form-label" for="thingPlace">Where it is</label><input class="form-control" id="thingPlace" name="place" maxlength="120" placeholder="Top drawer, bedroom"></div>
+            <div class="col-md-4"><label class="form-label" for="thingBought">Bought on</label><input class="form-control" id="thingBought" name="bought_on" type="date"></div>
+            <div class="col-md-4"><label class="form-label" for="thingEnds">Ends on</label><input class="form-control" id="thingEnds" name="ends_on" type="date"></div>
+            <div class="col-md-4"><label class="form-label" for="thingEnding">What ends</label><select class="form-select" id="thingEnding" name="ending"><option value="warranty">Warranty</option><option value="expiry">The paper itself</option></select></div>
+            <div class="col-12"><label class="form-label" for="thingNote">Note</label><input class="form-control" id="thingNote" name="note" maxlength="300"></div>
+            <div class="col-12"><button type="submit" class="btn btn-primary">Save</button></div>
+        </form>
+    </details>
+</section>
+
+<section class="surface-card cc-enter mb-4" style="--i:4" aria-labelledby="iouTitle">
+    <h2 class="page-section-title" id="iouTitle">Money lent and borrowed</h2>
+    <p class="page-section-copy mb-2">A private note between you and people you know. It is not counted in your spending or net worth, and ALFRED messages nobody. <strong id="iouTotals"></strong></p>
+    <ul class="home-attention-list mb-3" id="householdMoney"></ul>
+    <details id="moneyBox"><summary class="btn btn-outline-primary" id="moneySummary">Add money lent or borrowed</summary>
+        <form id="moneyForm" class="row g-3 mt-1">
+            <div class="col-md-4"><label class="form-label" for="moneyDirection">What happened</label><select class="form-select" id="moneyDirection" name="direction"><option value="lent">I lent money</option><option value="borrowed">I borrowed money</option></select></div>
+            <div class="col-md-8"><label class="form-label" for="moneyPerson">Person</label><input class="form-control" id="moneyPerson" name="person" maxlength="60" required></div>
+            <div class="col-md-4"><label class="form-label" for="moneyAmount">Amount</label><input class="form-control" id="moneyAmount" name="amount" inputmode="decimal" required></div>
+            <div class="col-md-4"><label class="form-label" for="moneyCurrency">Currency</label><select class="form-select" id="moneyCurrency" name="currency">{% for code, label in currencies %}<option value="{{ code }}"{% if code == "INR" %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
+            <div class="col-md-4"><label class="form-label" for="moneyGiven">On</label><input class="form-control" id="moneyGiven" name="given_on" type="date" required></div>
+            <div class="col-md-4"><label class="form-label" for="moneyDue">Return by</label><input class="form-control" id="moneyDue" name="due_on" type="date"></div>
+            <div class="col-md-8"><label class="form-label" for="moneyNote">Note</label><input class="form-control" id="moneyNote" name="note" maxlength="300"></div>
+            <div class="col-12"><button type="submit" class="btn btn-primary">Save</button></div>
+        </form>
+    </details>
+    <form id="repayForm" class="row g-3 mt-1" hidden>
+        <p class="col-12 mb-0" id="repayWho"></p>
+        <div class="col-md-4"><label class="form-label" for="repayAmount">Amount paid back</label><input class="form-control" id="repayAmount" name="amount" inputmode="decimal" required></div>
+        <div class="col-md-4"><label class="form-label" for="repayOn">On</label><input class="form-control" id="repayOn" name="on" type="date" required></div>
+        <div class="col-12 d-flex gap-2"><button type="submit" class="btn btn-primary">Save payment</button><button type="button" class="btn btn-outline-secondary" id="repayCancel">Cancel</button></div>
+    </form>
+</section>
+
+<section class="surface-card cc-enter mb-4" style="--i:5" id="householdCard" aria-labelledby="cardTitle">
+    <h2 class="page-section-title" id="cardTitle">Emergency card</h2>
+    <p class="page-section-copy mb-2">What a doctor or a stranger helping you should know. Print it for your wallet.</p>
+    <form id="cardForm" class="row g-3">
+        <div class="col-md-3"><label class="form-label" for="cardBlood">Blood group</label><input class="form-control" id="cardBlood" name="blood_group" maxlength="10"></div>
+        <div class="col-md-9"><label class="form-label" for="cardAllergies">Allergies</label><input class="form-control" id="cardAllergies" name="allergies" maxlength="300"></div>
+        <div class="col-md-6"><label class="form-label" for="cardConditions">Health conditions</label><input class="form-control" id="cardConditions" name="conditions" maxlength="300"></div>
+        <div class="col-md-6"><label class="form-label" for="cardMedicines">Medicines taken now</label><input class="form-control" id="cardMedicines" name="medicines" maxlength="500"></div>
+        <div class="col-md-6"><label class="form-label" for="cardContacts">People to call, with numbers</label><input class="form-control" id="cardContacts" name="contacts" maxlength="500"></div>
+        <div class="col-md-6"><label class="form-label" for="cardNotes">Anything else</label><input class="form-control" id="cardNotes" name="notes" maxlength="300"></div>
+        <div class="col-12"><button type="submit" class="btn btn-primary">Save card</button></div>
+    </form>
+</section>
+{% endblock %}
+
+{% block extra_js %}
+<script src="/static/js/household.js?v=1"></script>
+{% endblock %}

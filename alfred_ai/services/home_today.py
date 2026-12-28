@@ -47,8 +47,18 @@ def _vault_reminders(user, today):
     except (RuntimeError, OSError, sqlite3.Error):  # the private vault is unavailable (Linux, damaged key): Home says so
         LOGGER.warning("Chat reminders could not be read for Home")
         return [{"id": "reminder:unreadable", "title": "Your chat reminders could not be read",
-                 "detail": "The private memory vault on this PC is not available, so any reminders due today are not shown.",
+                 "detail": "The private memory vault on this PC is not available, so any reminders and household dates due today are not shown.",
                  "url": "/ai/insights/#chatReminders"}]
+
+
+def _household(user, today):
+    import sqlite3
+    from apps.ml_engine.services import task_bots
+    try:
+        return task_bots.household(user, today)
+    except (RuntimeError, OSError, sqlite3.Error):  # the same private vault: the reminders' row already says it cannot be read
+        LOGGER.warning("The household list could not be read for Home")
+        return []
 
 
 def _next_trip(user, today):
@@ -61,7 +71,7 @@ def _next_trip(user, today):
 def _sources():
     from apps.ml_engine.services import task_bots
     return (("Reminders", _vault_reminders), ("Instalments", lambda user, today: task_bots.bills_due(user, today, days=30)),
-            ("Vehicle papers and service", task_bots.paperwork), ("Trip steps", task_bots.travel_prep),
+            ("Vehicle papers and service", task_bots.paperwork), ("Household", _household), ("Trip steps", task_bots.travel_prep),
             ("Job follow-ups", task_bots.career_follow_ups), ("Value alerts", task_bots.value_alerts), ("Your next trip", _next_trip))
 
 

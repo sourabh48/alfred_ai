@@ -138,16 +138,13 @@ def fx_rates(user, today):
 
 
 def paperwork(user, today):
-    from apps.mobility.models import BikeDocument, BikeServiceRecord
-    items, seen = [], set()
-    for doc in BikeDocument.objects.filter(user=user, expiry_date__isnull=False, document_type__in=("insurance", "puc", "rc")).order_by("-expiry_date", "-id"):
-        key = (doc.bike_profile_id or doc.bike_name, doc.document_type)
-        if key in seen:
-            continue
-        seen.add(key)
+    from apps.mobility.models import BikeServiceRecord
+    from .household import paper_name, vehicle_papers
+    items = []
+    for doc in vehicle_papers(user):
         if doc.expiry_date <= today + timedelta(days=30):
             word = "expired" if doc.expiry_date < today else "expires"
-            items.append(_item(f"doc:{doc.pk}:{doc.expiry_date.isoformat()}", f"{doc.bike_name} {doc.document_type.upper()} {word} {doc.expiry_date:%d %b %Y}",
+            items.append(_item(f"doc:{doc.pk}:{doc.expiry_date.isoformat()}", f"{doc.bike_name} {paper_name(doc)} {word} {doc.expiry_date:%d %b %Y}",
                 "From your saved vehicle document. Renew it with the issuer and upload the new copy.", "/bike-service/"))
     seen = set()
     for service in BikeServiceRecord.objects.filter(user=user).order_by("-service_date", "-id"):
@@ -494,6 +491,11 @@ def chat_reminders(user, today):
     return due_items(user, today)
 
 
+def household(user, today):
+    from .household import due_items
+    return due_items(user, today)
+
+
 def market_watches(user, today):
     from .chat_reminders import watch_items
     return watch_items(user, today)
@@ -510,6 +512,7 @@ BOTS = {
     "value_alerts": ("Value alerts", 1, value_alerts, "Holdings whose value went below or above the limits you set."),
     "fx_rates": ("Exchange rates", 1, fx_rates, "Daily ECB reference rates, kept by date so other currencies show at the right day's rate; sends no personal data."),
     "paperwork": ("Documents and service", 1, paperwork, "Vehicle papers expiring and bike service due."),
+    "household": ("Household", 1, household, "Warranties and papers about to end, and money due back, from your Household page."),
     "career_follow_ups": ("Career follow-ups", 1, career_follow_ups, "Applications where a follow-up is due, and saved jobs that close within a week."),
     "new_jobs": ("New jobs", 1, new_jobs, "New openings at the companies you watch, and in the job search you asked to repeat."),
     "travel_prep": ("Travel preparation", 1, travel_prep, "Next steps for trips in the coming weeks."),

@@ -13,6 +13,7 @@ PARTS = (  # (heading, task bot); the daily review comes first and the bots' own
     ("Since yesterday", "since_yesterday"),
     ("Due this week", "bills_due"),
     ("Reminder", "chat_reminders"),
+    ("Household", "household"),
     ("Value alert", "value_alerts"),
     ("Career", "career_follow_ups"),
     ("Trip", "travel_prep"),
@@ -74,6 +75,29 @@ def build(user, today=None) -> list[dict]:
             seen.add(key)
             lines.append({"section": heading, "text": f"{item['title']}. {item['detail']}".strip(), "url": item["url"] or "/"})
     return lines[:LIMIT]
+
+
+WEEK = (("Money", ("money_review",)), ("Due in the next 7 days", ("bills_due",)), ("Papers, warranties and money due back", ("paperwork", "household")),
+        ("Trips", ("travel_prep",)), ("Career", ("career_follow_ups",)), ("Goals and subscriptions", ("goal_check", "subscriptions")))
+
+
+def week(user, today=None) -> list[dict]:
+    """L3-REVIEW: the week in one look, from the same checks. A part with nothing to say is left out; one that failed says so."""
+    from django.utils import timezone
+    from apps.ml_engine.services import task_bots
+
+    today, parts = today or timezone.localdate(), []
+    for title, bots in WEEK:
+        rows = []
+        for bot in bots:
+            try:
+                rows += task_bots.BOTS[bot][2](user, today)
+            except Exception:
+                logging.getLogger(__name__).exception("Weekly review part %s could not be read", bot)
+                rows.append({"title": f"{task_bots.BOTS[bot][0]} could not be read just now.", "detail": "", "url": "/settings/diagnostics/"})
+        if rows:
+            parts.append({"title": title, "rows": rows[:6], "more": max(len(rows) - 6, 0)})
+    return parts
 
 
 def as_text(lines) -> str:

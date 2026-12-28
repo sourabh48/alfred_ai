@@ -1,0 +1,265 @@
+"""Household (ALFRED 3.0: L3-WHERE, L3-EXPIRY, L3-INV, L3-IOU, L3-SOS, L3-LEGACY; owner 2026-12-28).
+
+Where things are kept, when warranties and papers end, money lent and borrowed, and the emergency card. All of it is
+private household data, so it lives in the person's encrypted local vault beside their reminders and is never sent anywhere.
+The lent-money ledger is a private note: it never enters spending, balances or net worth. No model reads or writes any of it.
+"""
+from __future__ import annotations
+
+import re
+from contextlib import contextmanager
+from copy import deepcopy
+from datetime import date, timedelta
+from decimal import Decimal, InvalidOperation
+from uuid import uuid4
+
+from alfred_ai.services.currency import CURRENCY_CHOICES, RUPEE, money_text
+
+from .chat_reminders import ReminderError, _store
+
+KEY = "household"
+URL = "/household/"
+LIMITS = {"things": 300, "money": 200}
+CARD = {"blood_group": 10, "allergies": 300, "conditions": 300, "medicines": 500, "contacts": 500, "notes": 300}
+LEAD = timedelta(days=30)
+PASSPORT_LEAD = timedelta(days=180)  # many countries refuse a passport with under six months left
+
+_WHAT = r"(?P<what>[^?!.,]{2,60}?)"
+KEEP = re.compile(rf"^(?:(?:remember|note)\s+(?:that\s+)?)?(?:i\s+(?:have\s+|'?ve\s+)?|i'?ve\s+)(?P<verb>kept|keep|put|stored)\s+(?:my|the|our)\s+{_WHAT}\s+"
+                  r"(?P<where>(?:in|on|under|behind|inside|at|with|near|next\s+to|above|below|on\s+top\s+of)\s+.{2,100})$", re.I)
+WHERE = re.compile(rf"^where(?:'s|\s+is|\s+are|\s+(?P<asked>(?:did|do|have)\s+i)\s+(?:keep|kept|put|store|stored|leave|left))\s+(?:my\s+|the\s+|our\s+)?{_WHAT}$", re.I)
+OWES_ME = re.compile(r"^(?:who\s+owes\s+me(?:\s+money)?|how\s+much\s+(?:money\s+)?(?:does|do|did)\s+(?P<who>.{1,60}?)\s+owe\s+me)$", re.I)
+I_OWE = re.compile(r"^(?:how\s+much|what)\s+(?:money\s+)?do\s+i\s+owe\s+(?P<who>.{1,60})$", re.I)
+NOT_THINGS = re.compile(r"\b(?:money|salary|savings?|income|funds?|investments?|trust|faith|promise|word|effort|career|job|name|eye|mind|hopes?)\b", re.I)
+
+
+class Stale(ReminderError):
+    """The page showed an older list: nothing is changed until it is read again."""
+
+
+def _read(state):
+    data = deepcopy(state.get(KEY) or {"revision": 0, "things": {}, "money": {}, "card": {}})
+    if not isinstance(data, dict) or type(data.get("revision")) is not int or not all(isinstance(data.get(part), dict) for part in ("things", "money", "card")):
+        raise RuntimeError("Your household list could not be verified.")
+    return data
+
+
+def load(user):
+    from .persistent_memory import _owner
+    store = _store()
+    with store._transaction() as db:
+        return _read(store._sync_state(db, _owner(user)))
+
+
+@contextmanager
+def _editing(user, revision=None):
+    from .persistent_memory import _owner
+    store, owner = _store(), _owner(user)
+    with store._transaction() as db:
+        state = store._sync_state(db, owner)
+        data = _read(state)
+        if revision is not None and revision != data["revision"]:
+            raise Stale("Your household list changed somewhere else. It has been read again; check it and retry.")
+        yield data
+        data["revision"] += 1
+        state[KEY] = data
+        store._write_sync_state(db, owner, state)
+
+
+def _text(value, limit, name, *, required=False):
+    if not isinstance(value, str) or len(value := " ".join(value.split())) > limit or (required and not value):
+        raise ReminderError(f"{name}: write {'1' if required else '0'} to {limit} characters.")
+    return value
+
+
+def _day(value, name, *, required=False):
+    if value in ("", None) and not required:
+        return ""
+    try:
+        return date.fromisoformat(value).isoformat()
+    except (TypeError, ValueError):
+        raise ReminderError(f"{name}: choose a date.") from None
+
+
+def _amount(value):
+    try:
+        amount = Decimal(str(value).replace(",", "").strip())
+        if amount.is_finite() and 0 < amount < Decimal("1000000000000") and amount == amount.quantize(Decimal("0.01")):
+            return str(amount.quantize(Decimal("0.01")))
+    except InvalidOperation:
+        pass
+    raise ReminderError("Amount: write a number above zero with up to two decimals.")
+
+
+def _thing(fields):
+    if set(fields) != {"name", "place", "bought_on", "ends_on", "ending", "note"} or fields["ending"] not in ("warranty", "expiry"):
+        raise ReminderError("Use the household form's own fields.")
+    thing = {"name": _text(fields["name"], 80, "Name", required=True), "place": _text(fields["place"], 120, "Where it is"),
+             "bought_on": _day(fields["bought_on"], "Bought on"), "ends_on": _day(fields["ends_on"], "Ends on"),
+             "ending": fields["ending"], "note": _text(fields["note"], 300, "Note")}
+    if thing["bought_on"] and thing["ends_on"] and thing["ends_on"] < thing["bought_on"]:
+        raise ReminderError("The end date is before the day it was bought.")
+    return thing
+
+
+def _money(fields):
+    if set(fields) != {"person", "direction", "amount", "currency", "given_on", "due_on", "note"} or fields["direction"] not in ("lent", "borrowed") \
+            or fields["currency"] not in dict(CURRENCY_CHOICES):
+        raise ReminderError("Use the household form's own fields.")
+    row = {"person": _text(fields["person"], 60, "Person", required=True), "direction": fields["direction"], "amount": _amount(fields["amount"]),
+           "currency": fields["currency"], "given_on": _day(fields["given_on"], "Date", required=True), "due_on": _day(fields["due_on"], "Return by"),
+           "note": _text(fields["note"], 300, "Note")}
+    if row["due_on"] and row["due_on"] < row["given_on"]:
+        raise ReminderError("The return date is before the day the money was given.")
+    return row
+
+
+def left(row):
+    return Decimal(row["amount"]) - sum((Decimal(paid["amount"]) for paid in row["paid"]), Decimal("0"))
+
+
+def change(user, action, fields, revision):
+    """One change from the page, checked against the list the person was looking at."""
+    if not isinstance(fields, dict) or type(revision) is not int:
+        raise ReminderError("Use the household form's own fields.")
+    fields = dict(fields)
+    with _editing(user, revision) as data:
+        if action == "save_card":
+            if set(fields) != set(CARD):
+                raise ReminderError("Use the emergency card's own fields.")
+            data["card"] = {name: _text(fields[name], limit, name.replace("_", " ").capitalize()) for name, limit in CARD.items()}
+            return
+        part = "money" if action.endswith("_money") else "things"
+        if action not in ("save_thing", "remove_thing", "save_money", "repay_money", "remove_money"):
+            raise ReminderError("This change is not supported.")
+        identity, rows = fields.pop("id", None), data[part]
+        if identity is not None and (not isinstance(identity, str) or identity not in rows):
+            raise ReminderError("That entry is no longer in your list.")
+        if action.startswith("remove"):
+            if identity is None or fields:
+                raise ReminderError("Choose what to remove.")
+            del rows[identity]
+        elif action == "repay_money":
+            if identity is None or set(fields) != {"amount", "on"}:
+                raise ReminderError("Give the amount and the day.")
+            amount, open_amount = _amount(fields["amount"]), left(rows[identity])
+            if Decimal(amount) > open_amount:
+                raise ReminderError(f"Only {money_text(open_amount, rows[identity]['currency'])} is still open.")
+            rows[identity]["paid"].append({"amount": amount, "on": _day(fields["on"], "Paid on", required=True)})
+        else:
+            row = _thing(fields) if part == "things" else _money(fields)
+            if identity is None and len(rows) >= LIMITS[part]:
+                raise ReminderError(f"This list holds up to {LIMITS[part]} entries. Remove one first.")
+            if part == "money":
+                row["paid"] = rows[identity]["paid"] if identity else []
+                if left(row) < 0:
+                    raise ReminderError("More than this amount has already been paid back.")
+            rows[identity or uuid4().hex[:12]] = row
+
+
+def vehicle_papers(user):
+    """The latest dated copy of each vehicle paper, one per vehicle and kind."""
+    from apps.mobility.models import BikeDocument
+    latest = {}
+    for doc in (BikeDocument.objects.filter(user=user, expiry_date__isnull=False).exclude(document_type="invoice").order_by("-expiry_date", "-id")
+                .only("id", "bike_profile_id", "bike_name", "document_type", "document_title", "expiry_date")):
+        kind = doc.document_title if doc.document_type == "other" else doc.document_type
+        latest.setdefault((doc.bike_profile_id or doc.bike_name, kind), doc)
+    return list(latest.values())
+
+
+def paper_name(doc):
+    return doc.document_title or "paper" if doc.document_type == "other" else {"registration": "RC"}.get(doc.document_type, doc.document_type.upper())
+
+
+def page(user, today):
+    data = load(user)
+    endings = [{"name": row["name"], "what": "Warranty" if row["ending"] == "warranty" else "Expires", "on": row["ends_on"], "url": ""}
+               for row in data["things"].values() if row["ends_on"]]
+    endings += [{"name": f"{doc.bike_name} {paper_name(doc)}", "what": "Expires", "on": doc.expiry_date.isoformat(), "url": "/bike-service/"} for doc in vehicle_papers(user)]
+    for row in endings:
+        row["days"] = (date.fromisoformat(row["on"]) - today).days
+    money = [{"id": key, **row, "left": str(left(row)), "amount_text": money_text(row["amount"], row["currency"]), "left_text": money_text(left(row), row["currency"])}
+             for key, row in data["money"].items()]
+    totals = {}
+    for row in money:
+        if Decimal(row["left"]):
+            side = totals.setdefault((row["direction"], row["currency"]), Decimal("0"))
+            totals[row["direction"], row["currency"]] = side + Decimal(row["left"])
+    return {"revision": data["revision"], "things": sorted(({"id": key, **row} for key, row in data["things"].items()), key=lambda row: row["name"].lower()),
+            "money": sorted(money, key=lambda row: (not Decimal(row["left"]), row["due_on"] or "9999", row["person"].lower())),
+            "totals": [{"direction": side, "text": money_text(total, currency)} for (side, currency), total in sorted(totals.items())],
+            "card": {name: data["card"].get(name, "") for name in CARD}, "endings": sorted(endings, key=lambda row: row["on"])}
+
+
+def due_items(user, today):
+    """What the daily check, Home and the briefing show. Never says where a thing is kept: these texts can reach a phone."""
+    from .task_bots import _item
+    data, items = load(user), []
+    for key, row in data["things"].items():
+        if not row["ends_on"]:
+            continue
+        ends = date.fromisoformat(row["ends_on"])
+        if ends > today + (PASSPORT_LEAD if "passport" in row["name"].lower() else LEAD) or (row["ending"] == "warranty" and ends < today):
+            continue  # an ended warranty leaves nothing to do; an expired paper still does
+        warranty = row["ending"] == "warranty"
+        word = "warranty ends" if warranty else "expired" if ends < today else "expires"
+        items.append(_item(f"thing:{key}:{ends.isoformat()}", f"{row['name']} {word} {ends:%d %b %Y}",
+                           "Check it now, while a repair is still covered." if warranty else "Renew it, then save the new date.", URL))
+    for key, row in data["money"].items():
+        due, still = row["due_on"] and date.fromisoformat(row["due_on"]), left(row)
+        if not due or not still or due > today + timedelta(days=3):
+            continue
+        amount = money_text(still, row["currency"])
+        items.append(_item(f"iou:{key}:{due.isoformat()}", f"{row['person']} owes you {amount}" if row["direction"] == "lent" else f"You owe {row['person']} {amount}",
+                           f"{'It was due' if due < today else 'Due'} {due:%d %b %Y}. ALFRED messages nobody about it.", URL))
+    return items
+
+
+def _words(text):
+    return {word.removesuffix("s") for word in re.findall(r"[^\W_]+", text.lower())}
+
+
+def run(user, text):
+    """A household sentence in the person's own words, or None. "I kept the spare key in the blue box", "where is my passport?" """
+    if (match := KEEP.match(text)) and not NOT_THINGS.search(match["what"]):
+        if match["verb"].lower() == "put" and not text.lower().startswith(("remember", "note")):
+            return None  # "I put my house on rent" is not a place
+        name, place = " ".join(match["what"].split()), _text(match["where"], 120, "Where it is")
+        with _editing(user) as data:
+            row = next((row for row in data["things"].values() if row["name"].lower() == name.lower()), None)
+            if row is None:
+                if len(data["things"]) >= LIMITS["things"]:
+                    raise ReminderError(f"This list holds up to {LIMITS['things']} entries. Remove one first.")
+                row = data["things"][uuid4().hex[:12]] = _thing({"name": name[:1].upper() + name[1:], "place": "", "bought_on": "", "ends_on": "", "ending": "expiry", "note": ""})
+            row["place"] = place
+        return f"Noted. {row['name']}: {place}."
+    if match := WHERE.match(text):
+        wanted = _words(match["what"])
+        found = [row for row in load(user)["things"].values() if row["place"] and wanted and (wanted <= _words(row["name"]) or _words(row["name"]) <= wanted)]
+        if found:
+            return " ".join(f"{row['name']}: {row['place']}." for row in found[:5])
+        return f"You have not told me where your {match['what']} is. Say \"I kept my {match['what']} in the top drawer\" and I will remember." if match["asked"] else None
+    if match := OWES_ME.match(text) or I_OWE.match(text):
+        side = "borrowed" if match.re is I_OWE else "lent"
+        who = _words(match["who"] or "")
+        rows = [row for row in load(user)["money"].values() if row["direction"] == side and left(row) and (not who or who <= _words(row["person"]))]
+        if rows:
+            return " ".join(f"{row['person']} owes you {money_text(left(row), row['currency'])}." if side == "lent"
+                            else f"You owe {row['person']} {money_text(left(row), row['currency'])}." for row in rows[:10])
+        return "Your household list has nobody who owes you money." if side == "lent" and not who else None
+    return None
+
+
+def family_sheet(user):
+    """What exists and where its papers are, for a printed sheet. No balances, account numbers, passwords or keys."""
+    from apps.expenses.models import BankAccount
+    from apps.investments.models import Investment
+    from apps.loans.models import Loan
+    accounts = [f"{row.bank_name or row.nickname or 'Bank'} ({row.get_account_type_display()})" for row in BankAccount.objects.filter(user=user, is_active=True)]
+    holdings = [f"{row.institution or row.asset_name} ({row.get_asset_type_display()})" for row in Investment.objects.filter(user=user)]
+    loans = [f"{row.lender or 'Lender not recorded'} ({row.get_loan_type_display()})" for row in Loan.objects.filter(user=user, status__in=("active", "foreclosure_pending"))]
+    papers = [f"{doc.bike_name} {paper_name(doc)}" for doc in vehicle_papers(user)]
+    parts = (("Bank accounts and cards", accounts), ("Investments", holdings), ("Loans", loans), ("Vehicle papers", papers))
+    return {"parts": [(title, sorted(set(rows), key=str.lower)) for title, rows in parts],
+            "places": sorted(((row["name"], row["place"]) for row in load(user)["things"].values() if row["place"]), key=lambda pair: pair[0].lower())}

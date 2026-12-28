@@ -307,11 +307,11 @@ class MemoryStore:
             return self._revoke(db, owner, identities, kind='reset')
 
     def clear_everyday(self, user):
-        """Remove my data: reminders, alarms, lists, routines, remembered approvals, the notes folder and the activity log."""
+        """Remove my data: reminders, alarms, lists, routines, the household list, remembered approvals, the notes folder and the activity log."""
         owner = _owner(user)
         with self._transaction() as db:
             state = self._sync_state(db, owner)
-            for key in ('chat_reminders', 'remembered_actions', 'notes_folder', 'activity_head'):
+            for key in ('chat_reminders', 'remembered_actions', 'notes_folder', 'activity_head', 'household'):
                 state.pop(key, None)
             self._write_sync_state(db, owner, state)
             db.execute('DELETE FROM activity_log WHERE owner=?', (owner,))

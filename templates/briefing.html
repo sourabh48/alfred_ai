@@ -24,7 +24,23 @@
     {% endif %}
 </section>
 
-<section class="cc-card cc-enter mb-4" style="--i:2" id="homeDigest" aria-labelledby="homeDigestTitle">
+<section class="cc-card cc-enter mb-4" style="--i:2" id="weekReview" aria-labelledby="weekReviewTitle">
+    <details{% if today.weekday == 6 %} open{% endif %}>
+        <summary class="page-section-title" id="weekReviewTitle">Your week</summary>
+        {% for part in week %}
+        <h3 class="h6 mt-3 mb-1">{{ part.title }}</h3>
+        <ul class="home-attention-list mb-0">
+            {% for row in part.rows %}<li><span><strong>{{ row.title }}</strong>{% if row.detail %}<br><small>{{ row.detail }}</small>{% endif %}</span>
+                {% if row.url %}<a class="btn btn-sm btn-outline-primary ms-auto" href="{{ row.url }}" aria-label="Open {{ row.title|truncatechars:60 }}">Open</a>{% endif %}</li>{% endfor %}
+        </ul>
+        {% if part.more %}<p class="small mb-0">and {{ part.more }} more</p>{% endif %}
+        {% empty %}
+        <p class="cc-empty mb-0 mt-2">Nothing to review this week.</p>
+        {% endfor %}
+    </details>
+</section>
+
+<section class="cc-card cc-enter mb-4" style="--i:3" id="homeDigest" aria-labelledby="homeDigestTitle">
     <details>
         <summary class="page-section-title" id="homeDigestTitle">Weather and news</summary>
         <p class="small mt-2">Read when you open this: the weather for the city in your Profile (Google, with your own Maps key) and top stories from Google News. Only the city name is sent.</p>

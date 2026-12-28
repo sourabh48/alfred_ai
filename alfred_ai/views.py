@@ -791,9 +791,9 @@ def dashboard_view(request):
 def briefing_view(request):
     """Today's briefing in full, read aloud on request, with weather and news (the Command Centre shows the first lines)."""
     from django.utils import timezone
-    from .services.briefing import build
+    from .services.briefing import build, week
     lines = build(request.user)
-    return render(request, "briefing.html", {"briefing_lines": lines, "today": timezone.localdate(),
+    return render(request, "briefing.html", {"briefing_lines": lines, "week": week(request.user), "today": timezone.localdate(),
                                              "briefing": " ".join(f"{line['section']}: {line['text']}" for line in lines)})
 
 
@@ -1200,6 +1200,29 @@ def investments_view(request):
 @login_required
 def family_view(request):
     return render(request, "family/list.html")
+
+@login_required
+def household_view(request):
+    from .services.currency import CURRENCY_CHOICES
+    return render(request, "household/list.html", {"currencies": CURRENCY_CHOICES})
+
+
+@login_required
+def household_print_view(request, sheet):
+    """The emergency card, or the family information sheet, as a plain page to print. Built when asked; never stored."""
+    from django.utils import timezone
+    from apps.ml_engine.services import household
+    if sheet not in ("card", "family"):
+        raise Http404
+    try:
+        data = {"family": household.family_sheet(request.user)} if sheet == "family" else {
+            "card": [(name.replace("_", " ").capitalize(), household.load(request.user)["card"].get(name, "")) for name in household.CARD]}
+    except (RuntimeError, OSError):  # the private vault cannot be opened
+        data = {"unavailable": True}
+    response = render(request, "household/print.html", {**data, "today": timezone.localdate()})
+    response["Cache-Control"] = "no-store"
+    return response
+
 
 @login_required
 def career_view(request):

@@ -382,11 +382,15 @@ def _command(text):
 
 def do(user, text, now=None):
     """Do the everyday task the text asks for and return what to say, or None when it asks for something else."""
-    from . import alarm_clock
+    from . import alarm_clock, household, scam_check
+    if said := scam_check.asked(text):  # a pasted message can be longer than any command
+        return said
     if not isinstance(text, str) or len(text) > 400:
         return None
     now = timezone.localtime(now)
     text = _command(text)
+    if said := household.run(user, text):
+        return said
     ringing = alarm_clock.ringing(user)
     if SNOOZE_IT.match(text):
         length = _duration(match["all"]) if (match := DURATION.search(text)) else SNOOZE

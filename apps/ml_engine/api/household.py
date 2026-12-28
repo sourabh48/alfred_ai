@@ -1,0 +1,48 @@
+from django.utils import timezone
+from django.utils.decorators import method_decorator
+from django.views.decorators.cache import never_cache
+from rest_framework.permissions import IsAuthenticated
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from ..services import household, scam_check
+from ..services.chat_reminders import ReminderError
+
+UNAVAILABLE = {"detail": "Your private household list cannot be opened on this PC right now. Nothing was changed."}
+
+
+@method_decorator(never_cache, name="dispatch")
+class HouseholdAPI(APIView):
+    """L3-WHERE/EXPIRY/IOU/SOS: GET the person's own household list; POST {action, revision, fields} makes one change."""
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        try:
+            return Response(household.page(request.user, timezone.localdate()))
+        except (RuntimeError, OSError):
+            return Response(UNAVAILABLE, status=503)
+
+    def post(self, request):
+        data = request.data if isinstance(request.data, dict) else {}
+        if set(data) != {"action", "revision", "fields"} or not isinstance(data["action"], str):
+            return Response({"detail": "Use the household form's own fields."}, status=400)
+        try:
+            household.change(request.user, data["action"], data["fields"], data["revision"])
+        except ReminderError as error:
+            return Response({"detail": str(error)}, status=409 if isinstance(error, household.Stale) else 400)
+        except (RuntimeError, OSError):
+            return Response(UNAVAILABLE, status=503)
+        return self.get(request)
+
+
+@method_decorator(never_cache, name="dispatch")
+class ScamCheckAPI(APIView):
+    """L3-SCAM: the warning signs in pasted text. Read on this PC; not saved, logged or sent."""
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        text = request.data.get("text") if isinstance(request.data, dict) and set(request.data) == {"text"} else None
+        try:
+            return Response(scam_check.check(text))
+        except ValueError as error:
+            return Response({"detail": str(error)}, status=400)
