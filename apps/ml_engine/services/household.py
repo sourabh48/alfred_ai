@@ -19,7 +19,7 @@ from .chat_reminders import ReminderError, _store
 
 KEY = "household"
 URL = "/household/"
-PARTS = ("things", "money", "card", "bills", "pantry", "recipes", "voice")  # one list and one revision; each part belongs to one module
+PARTS = ("things", "money", "card", "bills", "pantry", "recipes", "voice", "preferences", "decisions")  # one list and one revision; each part belongs to one module
 LIMITS = {"things": 300, "money": 200}
 CARD = {"blood_group": 10, "allergies": 300, "conditions": 300, "medicines": 500, "contacts": 500, "notes": 300}
 LEAD = timedelta(days=30)

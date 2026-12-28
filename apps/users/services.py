@@ -8,6 +8,7 @@ from django.core.files.storage import default_storage
 from django.db import transaction
 from django.db.models import Q
 
+from alfred_ai.services import web_push
 from alfred_ai.services.materialized_cache import invalidate_user_materialized_payloads
 from apps.behavioral.models import BehavioralSignal
 from apps.budgets.models import Budget, BudgetMoneySnapshot, SavingsGoal
@@ -81,6 +82,7 @@ def clear_user_fed_data(user) -> dict:
         store = MemoryStore(settings.ALFRED_MEMORY_DIR)
         memory_count = store.reset_owner(user)
         store.clear_everyday(user)
+    web_push.forget(user)
     career_resume_qs = CareerResume.objects.filter(user=user)
     statement_upload_qs = StatementUpload.objects.filter(user=user)
     investment_doc_qs = InvestmentImportDocument.objects.filter(user=user)
