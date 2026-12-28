@@ -42,10 +42,10 @@ class MemoryConflict(ValueError):
     """A reviewed memory changed before the operation could finish."""
 
 
-def _json(value):
+def _json(value, limit=8192):
     try:
         encoded = json.dumps(value, sort_keys=True, ensure_ascii=False, allow_nan=False)
-        if len(encoded.encode('utf-8')) > 8192:
+        if len(encoded.encode('utf-8')) > limit:
             raise ValueError()
         return encoded
     except (ValueError, TypeError):
@@ -186,7 +186,7 @@ class MemoryStore:
         return state
 
     def _write_sync_state(self, db, owner, state):
-        encrypted = self._cipher(db).encrypt(_json(state).encode())
+        encrypted = self._cipher(db).encrypt(_json(state, 4 * 1024 * 1024).encode())  # one person's lists together, not one memory
         db.execute('INSERT INTO memory_sync VALUES(?,?) ON CONFLICT(owner) DO UPDATE SET encrypted=excluded.encrypted', (owner, encrypted))
 
     def _sync_dirty(self, db, owner):
