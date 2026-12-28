@@ -4,8 +4,8 @@
 <section class="alfred-hero cc-enter mb-4">
     <h1 class="alfred-hero-title">Record check</h1>
     <p class="alfred-hero-copy">ALFRED read {{ upload.file_name }} again and compared it with your records. Nothing changes until you tick it and press the button.</p>
-    <a href="/documents/" class="btn btn-outline-secondary">Back to Documents</a>
-    {% if upload.original_file %}<a href="{{ upload.original_file.url }}" class="btn btn-outline-primary">Open the statement</a>{% endif %}
+    <p class="mt-3 mb-0"><a href="/documents/" class="btn btn-outline-secondary">Back to Documents</a>
+    {% if upload.original_file %}<a href="{{ upload.original_file.url }}" class="btn btn-outline-primary">Open the statement</a>{% endif %}</p>
 </section>
 {% if check_error %}<p class="alert alert-warning" role="alert">{{ check_error }}</p>{% endif %}
 {% if done %}<p class="alert alert-success" role="status">Done: {{ done.changed }} record(s) corrected and {{ done.added }} added.</p>{% endif %}

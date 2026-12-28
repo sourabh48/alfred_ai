@@ -13598,3 +13598,76 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
                 self.assertEqual(audit['violations'], [], (width, theme))
                 self.assertFalse(self.browser.execute_script('return document.documentElement.scrollWidth > innerWidth'), (width, theme))
                 self.browser.save_screenshot(str(self.artifacts/f'research-{width}-{theme}.png'))
+
+    def test_household_record_check_and_advance_tax_work_and_are_accessible(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from datetime import date
+        from apps.expenses.models import BankAccount, Expense, StatementUpload
+        from apps.expenses.services import record_check
+        from tests.test_record_check import ROWS, StatementParseResult
+        root = self.enterContext(TemporaryDirectory(prefix='alfred-browser-household-', ignore_cleanup_errors=True))
+        self.enterContext(override_settings(ALFRED_MEMORY_DIR=str(Path(root) / 'vault')))
+        owner = self.scenario['user']
+        account = BankAccount.objects.create(user=owner, account_number='5550001111', bank_name='Synthetic Bank', currency='INR')
+        upload = StatementUpload.objects.create(user=owner, bank_account=account, source='bank_statement', file_name='synthetic.pdf',
+            original_file=SimpleUploadedFile('synthetic.pdf', b'synthetic'), account_number='5550001111', imported_count=3)
+        self.addCleanup(lambda: upload.original_file.storage.delete(upload.original_file.name))
+        parsed = StatementParseResult(bank_name='Synthetic Bank', account_holder='', account_number='5550001111', statement_start=None, statement_end=None,
+            transactions=list(ROWS), statement_kind='bank_statement', parser_status='parsed', confidence=0.9, source_text='', loan_hints={})
+        self.enterContext(patch.object(record_check, 'parse_bank_statement', side_effect=lambda *args, **kwargs: parsed))
+        for item, day in ((ROWS[0], ROWS[0].transaction_date), (ROWS[3], date(2027, 1, 8))):  # the second is one day off
+            Expense.objects.create(user=owner, bank_account=account, statement_upload=upload, source='bank_statement', currency='INR', transaction_date=day,
+                **{name: getattr(item, name) for name in ('amount', 'closing_balance', 'direction', 'category', 'classification', 'merchant', 'raw_description', 'external_reference')})
+        axe = (Path(__file__).resolve().parents[1]/'artifacts/tools/package/axe.min.js').read_text(encoding='utf-8')
+        self.addCleanup(self.browser.execute_cdp_cmd, 'Emulation.clearDeviceMetricsOverride', {})
+
+        def check_page(name):
+            self.browser.execute_script(axe)
+            for width in (1440, 390):
+                self.browser.execute_cdp_cmd('Emulation.setDeviceMetricsOverride', dict(width=width, height=1100, deviceScaleFactor=1, mobile=False))
+                for theme in ('light', 'dark'):
+                    self.browser.execute_script('document.documentElement.dataset.theme=arguments[0]', theme)
+                    self.wait.until(lambda _: self.browser.execute_script("return document.getAnimations().filter(a=>a.effect.getTiming().iterations!==Infinity).every(a=>['finished','idle'].includes(a.playState))"))
+                    audit = self.browser.execute_async_script("const done=arguments[0];axe.run(document,{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa']}}).then(r=>done(r.violations.map(v=>[v.id,v.nodes.map(n=>n.target.join(' '))])));")
+                    self.assertEqual(audit, [], (name, width, theme))
+                    self.assertFalse(self.browser.execute_script('return document.documentElement.scrollWidth > innerWidth'), (name, width, theme))
+                    self.browser.save_screenshot(str(self.artifacts/f'{name}-{width}-{theme}.png'))
+            self.browser.execute_cdp_cmd('Emulation.clearDeviceMetricsOverride', {})
+
+        def type_in(field, value):
+            self.browser.find_element(self.By.ID, field).send_keys(value)
+
+        self.login()
+        self.browser.get(self.live_server_url + '/household/')
+        self.wait.until(lambda _: 'Nothing saved yet.' in self.text('householdThings'))
+        self.memory_click('#thingSummary')
+        type_in('thingName', 'Synthetic <b>passport</b>'); type_in('thingPlace', 'Top drawer')
+        self.memory_click('#thingForm button[type=submit]')
+        self.wait.until(lambda _: 'Synthetic <b>passport</b>: Top drawer' in self.text('householdThings'))  # shown as text, never markup
+        self.memory_click('#moneySummary')
+        type_in('moneyPerson', 'Synthetic friend'); type_in('moneyAmount', '500')
+        self.memory_click('#moneyForm button[type=submit]')
+        self.wait.until(lambda _: 'Synthetic friend owes you' in self.text('householdMoney'))
+        self.memory_click('[data-act="repay"]')
+        self.wait.until(lambda _: self.browser.find_element(self.By.ID, 'repayForm').is_displayed())
+        self.memory_click('#repayForm button[type=submit]')
+        self.wait.until(lambda _: 'settled' in self.text('householdMoney'))
+        type_in('scamText', 'Your KYC is suspended. Share the OTP now to avoid arrest.')
+        self.memory_click('#scamForm button[type=submit]')
+        self.wait.until(lambda _: self.browser.find_elements(self.By.CSS_SELECTOR, '#scamResult .alert-danger'))
+        check_page('household')
+
+        self.browser.get(self.live_server_url + f'/expenses/uploads/{upload.pk}/check/')
+        self.assertIn('4 entries in the statement, 2 in your records.', self.text('main', self.By.TAG_NAME))
+        check_page('record-check')
+        self.assertTrue(Expense.objects.filter(statement_upload=upload, transaction_date=date(2027, 1, 8)).exists())  # looking changes nothing
+        self.memory_click('form[data-live-refresh-hold] button[type=submit]')
+        self.wait.until(lambda _: '1 record(s) corrected and 2 added' in self.text('main', self.By.TAG_NAME))
+        self.assertIn('Your records match this statement.', self.text('main', self.By.TAG_NAME))
+
+        self.browser.get(self.live_server_url + '/tax-optimizer/')
+        self.wait.until(lambda _: self.text('advanceTaxStatus'))
+        self.browser.execute_script("const f=document.querySelector('[name=tax_deducted]').form;f.annual_income.value='3000000';f.tax_deducted.value='100000';f.requestSubmit()")
+        self.wait.until(lambda _: 'is left to pay under the cheaper regime' in self.text('advanceTaxStatus'))
+        self.assertEqual(len(self.browser.find_elements(self.By.CSS_SELECTOR, '#advanceTaxDates li')), 4)
+        check_page('advance-tax')

@@ -5,10 +5,10 @@
 <section class="alfred-hero cc-enter" aria-labelledby="householdTitle">
     <h1 class="alfred-hero-title" id="householdTitle">Household</h1>
     <p class="alfred-hero-copy">Where things are, when warranties and papers end, who owes whom, and your emergency card. It is encrypted on this PC and never sent anywhere. You can also say "I kept my passport in the top drawer" or "where is my passport?"</p>
-    <div class="d-flex gap-2 flex-wrap mt-3">
+    <p class="mt-3 mb-0">
         <a class="btn btn-outline-primary" href="{% url 'household_print' 'card' %}" target="_blank" rel="noopener">Print emergency card</a>
         <a class="btn btn-outline-primary" href="{% url 'household_print' 'family' %}" target="_blank" rel="noopener">Print family sheet</a>
-    </div>
+    </p>
     <p class="small mt-2 mb-0" id="householdStatus" role="status" aria-live="polite">Reading your list…</p>
 </section>
 

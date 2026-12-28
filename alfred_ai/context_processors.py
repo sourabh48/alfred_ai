@@ -21,7 +21,7 @@ MODULES = (
     ("/bike-service/", "vehicle", "Life", "Vehicles", "motorcycle"),
     ("/career/", "career", "Life", "Career", "briefcase"),
     ("/family/", "family", "Life", "Family", "people-roof"),
-    ("/household/", "family", "Life", "Household", "house"),
+    ("/household/", "family", "Life", "Household", "key"),
     ("/behavioral/", "family", "Life", "Mood and habits", "face-smile"),
     ("/relationship/", "family", "Life", "Relationship", "heart"),
     ("/documents/", "documents", "Files", "Documents", "folder-open"),

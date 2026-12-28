@@ -11,6 +11,7 @@ document.addEventListener("DOMContentLoaded", () => {
     form.financial_year.addEventListener("change", () => {
         form.qualified_80c.value = "";
         form.qualified_home_loan_interest.value = "";
+        form.tax_deducted.value = "";
     });
     loadTaxDashboard();
     Alfred.enableLiveRefresh("tax-live", loadTaxDashboard, { rootId: "taxRoot" });
