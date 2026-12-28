@@ -1278,7 +1278,7 @@ class PortfolioIntelligenceService:
             if p > 0:
                 entropy -= p * math.log(p)
 
-        # Normalize (max entropy for 7 asset types = log(7) ÃƒÂ¢Ã¢â‚¬Â°Ã‹â€  1.95)
+        # Normalize (max entropy for 7 asset types is log 7, about 1.95)
         max_entropy = math.log(7)
         return min(100, (entropy / max_entropy) * 100)
 

@@ -36,7 +36,7 @@ from .services.cashflow_treatment import (
 from .services.financial_intelligence import DISCRETIONARY_CATEGORIES, build_financial_intelligence
 from .services.statement_import import parse_bank_statement
 from .services.statement_lifecycle import apply_parsed_statement_upload, delete_statement_upload, queue_statement_retry, retry_statement_upload
-from .services.transaction_intelligence import sync_account_balance
+from .services.transaction_intelligence import newer_balance_recorded, sync_account_balance
 from apps.loans.services import loan_intelligence_service
 
 logger = logging.getLogger(__name__)
@@ -344,7 +344,8 @@ class ExpenseListCreateView(ListCreateAPIView):
             source=validated.get("source", "manual"),
             direction=validated.get("direction", "debit"),
         )
-        sync_account_balance(expense.bank_account, expense.closing_balance)
+        if not newer_balance_recorded(expense.bank_account, expense.transaction_date):
+            sync_account_balance(expense.bank_account, expense.closing_balance)
 
 
 EXPENSE_EXPORT_COLUMNS = ("id", "transaction_date", "direction", "classification", "category", "amount", "currency",

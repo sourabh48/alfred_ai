@@ -13,15 +13,16 @@ from apps.loans.services import loan_foreclosure_service, loan_intelligence_serv
 from apps.reports.models import SystemTicket
 from apps.reports.services import operational_logging_service, reporting_service
 
-from ..models import Expense, StatementUpload
-from ..money import expense_money, identity_amount, identity_values
+from ..models import BankAccount, Expense, StatementUpload
+from ..money import expense_money, identity_values
 from .statement_import import clean_statement_file_name, clean_statement_text, StatementParseResult, parse_bank_statement, summarize_transactions
 from alfred_ai.services.upload_limits import BACKGROUND_PARSER_SECONDS, parser_budget
 from .transaction_intelligence import (
     build_user_merchant_profiles,
-    build_reference_signature,
-    statement_row_fingerprints,
+    _normalize_account_number,
+    duplicate_finder,
     enrich_imported_expense,
+    newer_balance_recorded,
     remember_transaction_profile,
     resolve_bank_account,
     sync_account_balance,
@@ -74,6 +75,9 @@ def _post_reviewed_statement_upload(*, user, parsed: StatementParseResult, state
     if statement_kind == "loan_statement":
         latest_closing = None  # the amount owed, not cash: the loan itself records it
     with transaction.atomic():
+        known = BankAccount.objects.filter(user=user, account_number=_normalize_account_number(parsed.account_number)).first()
+        if parsed.transactions and newer_balance_recorded(known, parsed.transactions[-1].transaction_date):
+            latest_closing = None
         bank_account = resolve_bank_account(
             user=user,
             bank_name=parsed.bank_name,
@@ -523,43 +527,14 @@ def _import_statement_transactions(*, user, upload: StatementUpload, bank_accoun
         "raw_description",
         "transaction_identity",
     )
-    existing_fingerprints = {item["transaction_fingerprint"] for item in existing_expenses if item["transaction_fingerprint"]}
-    existing_reference_signatures = {
-        build_reference_signature(
-            transaction_date=item["transaction_date"],
-            amount=identity_amount(item["transaction_identity"], "amount", item["amount"]),
-            direction=item["direction"],
-            external_reference=item["external_reference"],
-            raw_description=item["raw_description"],
-        )
-        for item in existing_expenses
-        if item["external_reference"]
-    }
+    find_duplicate = duplicate_finder(existing_expenses, bank_account)
     merchant_profiles = build_user_merchant_profiles(user=user)
 
     for item in parsed.transactions:
-        fingerprint, *older_forms = statement_row_fingerprints(
-            bank_account=bank_account,
-            transaction_date=item.transaction_date,
-            amount=item.amount,
-            direction=item.direction,
-            external_reference=item.external_reference,
-            raw_description=item.raw_description,
-            closing_balance=item.closing_balance,
-        )
-        reference_signature = build_reference_signature(
-            transaction_date=item.transaction_date,
-            amount=item.amount,
-            direction=item.direction,
-            external_reference=item.external_reference,
-            raw_description=item.raw_description,
-        )
-        if not existing_fingerprints.isdisjoint([fingerprint, *older_forms]) or (reference_signature[3] and reference_signature in existing_reference_signatures):
+        fingerprint, duplicate = find_duplicate(item)
+        if duplicate:
             skipped_count += 1
             continue
-        existing_fingerprints.add(fingerprint)
-        if reference_signature[3]:
-            existing_reference_signatures.add(reference_signature)
 
         imported_transactions.append(item)
         enriched = enrich_imported_expense(

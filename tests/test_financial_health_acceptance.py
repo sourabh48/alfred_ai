@@ -1,4 +1,5 @@
 from datetime import date
+from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
@@ -62,6 +63,21 @@ class FinancialHealthAcceptanceTests(TestCase):
         self.assertEqual(fresh["summary"], original["summary"])
         self.assertEqual(fresh["charts"], original["charts"])
         self.assertNotIn("PRIVATE-HEALTH", str(fresh))
+
+    def test_scores_ignore_the_running_month_and_an_income_that_is_not_recorded(self):
+        """Audit 2026-12-28: a few days of the new month looked like a swing in spending, and no recorded income counted as saving nothing."""
+        Expense.objects.filter(user=self.user).delete()
+        def spend(day, amount):
+            Expense.objects.create(user=self.user, transaction_date=day, amount=amount, direction="debit",
+                                   classification="expense", category="groceries", merchant="Synthetic Shop")
+        for month in (9, 10, 11):
+            spend(date(2026, month, 10), 10000)
+        with patch("django.utils.timezone.localdate", return_value=date(2026, 12, 2)):
+            before = build_financial_intelligence(self.user)["summary"]
+            spend(date(2026, 12, 1), 100)
+            after = build_financial_intelligence(self.user)["summary"]
+        self.assertEqual((before["stability_score"], after["stability_score"]), (100, 100))
+        self.assertEqual(before["stress_score"], 0)
 
     def test_empty_and_loss_making_histories_are_distinct_and_scores_stay_bounded(self):
         Expense.objects.filter(user=self.user).delete()

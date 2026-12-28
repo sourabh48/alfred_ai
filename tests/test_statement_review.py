@@ -1,5 +1,6 @@
 """Synthetic review-before-write, stale/replay and source preservation acceptance."""
 from copy import deepcopy
+from datetime import date
 from decimal import Decimal
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -261,6 +262,61 @@ class StatementReviewTests(TestCase):
         self.assertEqual(account.current_balance, Decimal('-30000'))
         self.assertEqual(sorted(Expense.objects.values_list('amount', 'closing_balance')), [(Decimal('250.00'), Decimal('0.00')), (Decimal('900.00'), None)])
         self.assertEqual(build_financial_intelligence(self.owner)['balance_sheet']['total_liabilities'], 30000)
+
+    def test_an_older_statement_does_not_replace_a_newer_balance(self):
+        """Audit 2026-12-28: importing September after October put September's closing balance on the account."""
+        def statement(day, closing, reference):
+            parsed = parsed_fixture(closing=closing, reference=reference)
+            parsed.transactions[0].transaction_date = day
+            parsed.statement_start = parsed.statement_end = day
+            return apply_parsed_statement_upload(user=self.owner, parsed=parsed, statement_kind='bank_statement',
+                statement_file=SimpleUploadedFile('synthetic.pdf', b'%PDF synthetic ' + reference.encode())).upload
+        self.assertEqual(self.confirm(statement(date(2026, 10, 20), Decimal('900.00'), 'OCT-1')).status_code, 200)
+        older = statement(date(2026, 9, 20), Decimal('400.00'), 'SEP-1')
+        self.assertIsNone(statement_preview(older)['proposed_closing_balance'])
+        self.assertEqual(self.confirm(older).status_code, 200)
+        account = BankAccount.objects.get(user=self.owner)
+        self.assertEqual((account.current_balance, Expense.objects.count()), (Decimal('900.00'), 2))
+        typed = self.client.post('/api/expenses/', {'bank_account': account.pk, 'amount': '10', 'closing_balance': '5',
+            'transaction_date': '2026-08-01', 'description': 'Synthetic older entry'}, content_type='application/json')
+        self.assertEqual(typed.status_code, 201, typed.content)
+        account.refresh_from_db()
+        self.assertEqual(account.current_balance, Decimal('900.00'))
+
+    def test_two_equal_card_purchases_on_one_day_are_both_kept_and_still_found_again(self):
+        """Audit 2026-12-28: two metro rides at the same fare printed without a balance were saved as one."""
+        from apps.expenses.services.statement_import import _parse_credit_card_transactions
+        def card():
+            parsed = parsed_fixture()
+            parsed.transactions, parsed.statement_kind = _parse_credit_card_transactions(
+                ['01/09/2026| 10:15 SYNTHETIC RIDE 40.00', '01/09/2026| 18:40 SYNTHETIC RIDE 40.00']), 'credit_card_statement'
+            return apply_parsed_statement_upload(user=self.owner, parsed=parsed, statement_kind='credit_card_statement',
+                statement_file=SimpleUploadedFile('synthetic.pdf', b'%PDF synthetic card')).upload
+        first = card()
+        self.assertEqual((statement_preview(first)['duplicate_count'], statement_preview(first)['new_count']), (0, 2))
+        self.assertEqual(self.confirm(first).status_code, 200)
+        self.assertEqual(Expense.objects.count(), 2)
+        for row in Expense.objects.all():  # a new category must not make a row look new or doubled
+            self.assertEqual(self.client.patch(f'/api/expenses/{row.pk}/', {'category': 'travel'}, content_type='application/json').status_code, 200)
+        self.assertEqual(len(set(Expense.objects.values_list('transaction_fingerprint', flat=True))), 2)
+        self.assertEqual(statement_preview(card())['duplicate_count'], 2)
+
+    def test_a_category_the_owner_corrected_is_used_for_the_next_statement(self):
+        """Audit 2026-12-28: corrections on imported rows were ignored, because the category was guessed again from the bank's text."""
+        def statement(day, reference):
+            parsed = parsed_fixture(category='other', description='SYNTHETIC CORNER TRADERS', reference=reference)
+            parsed.transactions[0].transaction_date = day
+            parsed.transactions[0].merchant = parsed.transactions[0].company_name = parsed.transactions[0].counterparty = 'Synthetic Corner Traders'
+            parsed.statement_start = parsed.statement_end = day
+            upload = apply_parsed_statement_upload(user=self.owner, parsed=parsed, statement_kind='bank_statement',
+                statement_file=SimpleUploadedFile('synthetic.pdf', b'%PDF synthetic ' + reference.encode())).upload
+            self.assertEqual(self.confirm(upload).status_code, 200)
+            return Expense.objects.get(statement_upload=upload)
+        rows = [statement(date(2026, 9, day), f'TRADER-{day}') for day in (1, 8)]
+        self.assertEqual({row.category for row in rows}, {'other'})
+        for row in rows:
+            self.client.patch(f'/api/expenses/{row.pk}/', {'category': 'groceries'}, content_type='application/json')
+        self.assertEqual(statement(date(2026, 9, 15), 'TRADER-15').category, 'groceries')
 
     def test_retry_cannot_overwrite_confirmation_during_parsing(self):
         upload = self.stage()

@@ -202,7 +202,20 @@ class MailboxTests(TestCase):
         mailbox.undo_last(self.owner, "google")
         self.assertFalse(any(label in m["labels"] for m in self.fake.gmail.values()))
 
-    def test_outlook_mail_calendar_organising_and_undo(self):
+    def test_undo_restores_a_message_that_two_rules_changed(self):
+        """Audit 2026-12-28: changes were undone first to last, so the second rule's undo put the first rule's change back."""
+        self.connect("google", organize=True)
+        self.connect("microsoft", organize=True)
+        for name in ("First", "Second"):
+            mailbox.add_rule(self.owner, "google", {"name": name, "field": "subject", "contains": "invoice", "action": "read"})
+            mailbox.add_rule(self.owner, "microsoft", {"name": name, "field": "subject", "contains": "report", "action": "label", "label": name})
+        for provider in ("google", "microsoft"):
+            mailbox.propose(self.owner, provider)
+            mailbox.apply(self.owner, provider, [0, 1])
+            mailbox.undo_last(self.owner, provider)
+        self.assertIn("UNREAD", self.fake.gmail["g1"]["labels"])
+        self.assertEqual(self.fake.outlook["o2"]["categories"], ["Work"])
+
         self.connect("microsoft", organize=True)
         inbox = mailbox.inbox(self.owner, "microsoft")
         self.assertEqual({m["id"]: m["bucket"] for m in inbox["messages"]}, {"o1": "newsletters", "o2": "needs_reply"})

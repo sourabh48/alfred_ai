@@ -113,3 +113,13 @@ class MobilityRecordAcceptanceTests(TestCase):
         self.assertEqual(self.client.patch(f"/api/mobility/bike-refills/{refill.pk}/",{"trip_meter_km":100},content_type="application/json").status_code,200)
         changed=self.client.get("/api/mobility/bike-service-dashboard/").json()["summary"]
         self.assertEqual(changed["average_actual_mileage_kmpl"],20)
+
+    def test_the_next_service_estimate_follows_the_latest_costs_not_the_oldest(self):
+        """Audit 2026-12-28: records are read newest first, so "the last three" were the three oldest."""
+        from types import SimpleNamespace
+        services = [SimpleNamespace(cost=Decimal(cost), currency=None, service_type="routine", parsed_payload={}, bike_profile=None, odometer_km=None)
+                    for cost in ("3000", "3000", "3000", "900", "900", "900")]  # newest first
+        repairs = [SimpleNamespace(actual_cost=row.cost, currency=None) for row in services]
+        with patch("apps.mobility.services.bike_service_intelligence.service_cost_predictor.predict_cost", return_value=None):
+            self.assertEqual(bike_service_intelligence._routine_service_baseline(services), 3000)
+        self.assertEqual(bike_service_intelligence._blend_cost((1000, 1000), repairs), 2300)  # 65% of 3,000 and 35% of the usual 1,000

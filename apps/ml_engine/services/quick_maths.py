@@ -85,7 +85,10 @@ def quick_maths(query):
     text = LEAD.sub("", " ".join(query.split())).rstrip(" ?=.!")
     text = re.sub(r"(?<=\d),(?=\d)", "", text)
     if match := TO.match(text) or HOW_MANY.match(text):
-        return _convert(match)
+        try:
+            return _convert(match)
+        except DecimalException:  # more digits than can be shown exactly
+            return None
     asked = text
     for pattern, sign in OPERATORS:
         text = re.sub(pattern, sign, text, flags=re.I)

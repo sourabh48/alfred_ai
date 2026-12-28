@@ -443,10 +443,8 @@ def parse_bank_statement(file_obj: BinaryIO, user=None, *, ocr_page_limit: int |
         seen = {(item.transaction_date, item.raw_description, item.amount, item.direction) for item in transactions}
         for transaction in _parse_credit_card_transactions(full_text.splitlines()):
             key = (transaction.transaction_date, transaction.raw_description, transaction.amount, transaction.direction)
-            if key in seen:
-                continue
-            transactions.append(transaction)
-            seen.add(key)
+            if key not in seen:  # only rows the other reader already found; two equal purchases on one day are both real
+                transactions.append(transaction)
 
     preview_transaction_count = len(transactions) if preview_only else 0
     if preview_only:
@@ -1152,6 +1150,7 @@ def _classify_transaction(description: str, direction: str) -> tuple[str, str]:
     if _looks_like_loan_payment(text):
         return "loan", "loan"
 
+    text = re.sub(r"(?<=[A-Z])OLA", "", text)  # MOTOROLA and COCA COLA are not the taxi app; OLACABS is
     for classification, category, keywords in CLASSIFICATION_RULES:
         if any(keyword in text for keyword in keywords):
             return classification, category

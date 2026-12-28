@@ -369,7 +369,7 @@ def undo_last(user, provider) -> dict:
     if not batches:
         raise MailboxError("There is no batch to undo.")
     last, token, undone = batches[-1], _access(user, provider, box), []
-    for change in last["changes"]:
+    for change in reversed(last["changes"]):  # newest first: two rules may have changed the same message
         if change["result"] == "done":
             try:
                 _undo_one(token, provider, change)

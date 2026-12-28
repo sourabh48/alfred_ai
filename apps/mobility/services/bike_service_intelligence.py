@@ -563,7 +563,7 @@ class BikeServiceIntelligenceService:
 
     def _routine_service_baseline(self, service_records: list[BikeServiceRecord], *, profile=None) -> float:
         routine_costs = [float(item.cost) for item in service_records if item.service_type == "routine" and _rupee(item)]
-        heuristic = round(mean(routine_costs[-3:]), 2) if routine_costs else 1800.0
+        heuristic = round(mean(routine_costs[:3]), 2) if routine_costs else 1800.0
         latest_record = next((item for item in service_records if _rupee(item)), service_records[0] if service_records else None)
         if latest_record is None:
             return heuristic
@@ -601,7 +601,7 @@ class BikeServiceIntelligenceService:
         historical_costs = [float(item.actual_cost) for item in history if _rupee(item, "actual_cost")]
         midpoint = (cost_range[0] + cost_range[1]) / 2
         if historical_costs:
-            return round((mean(historical_costs[-3:]) * 0.65) + (midpoint * 0.35), 2)
+            return round((mean(historical_costs[:3]) * 0.65) + (midpoint * 0.35), 2)
         return round(midpoint, 2)
 
     def _match_rule(self, *parts: str) -> dict | None:

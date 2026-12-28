@@ -71,7 +71,7 @@ def parse(text: str) -> list[dict]:
         messages.append({"at": at.isoformat(timespec="seconds"), "sender": sender.strip()[:80], "text": words.strip()[:4000]})
     if not messages:
         raise ChatImportError("No messages were found in this export.")
-    return messages[:MAX_MESSAGES]
+    return messages[-MAX_MESSAGES:]  # the newest, as a saved chat keeps
 
 
 def read_upload(name: str, content: bytes) -> tuple[str, str]:

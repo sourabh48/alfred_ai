@@ -13,9 +13,9 @@ from django.db import transaction
 from django.utils import timezone
 
 from ..models import BankAccount, Expense, StatementUpload
-from ..money import expense_money, identity_amount
+from ..money import expense_money
 from .statement_import import ParsedTransaction, StatementParseResult, clean_statement_text
-from .transaction_intelligence import _normalize_account_number, statement_row_fingerprints, build_reference_signature
+from .transaction_intelligence import _normalize_account_number, duplicate_finder, newer_balance_recorded
 from .statement_evidence import file_reference
 
 SALT = 'alfred.statement-review.v1'
@@ -117,22 +117,13 @@ def statement_preview(upload, *, page=1):
     snapshot = review['candidate']
     account, existing, dependency = _dependencies(upload.user, snapshot)
     virtual_account = account or SimpleNamespace(account_number=_normalize_account_number(snapshot['account_number']))
-    fingerprints = {row['transaction_fingerprint'] for row in existing}
-    signatures = {build_reference_signature(transaction_date=row['transaction_date'],
-        amount=identity_amount(row['transaction_identity'], 'amount', row['amount']), direction=row['direction'],
-        external_reference=row['external_reference'], raw_description=row['raw_description']) for row in existing}
+    find_duplicate = duplicate_finder(existing, virtual_account)
     preview = []
     duplicates = 0
     for index, item in enumerate(_parsed(snapshot).transactions):
-        fingerprint, *older_forms = statement_row_fingerprints(bank_account=virtual_account, **{
-            field: getattr(item, field) for field in ('transaction_date', 'amount', 'direction',
-                                                     'external_reference', 'raw_description', 'closing_balance')})
-        signature = build_reference_signature(**{field: getattr(item, field) for field in (
-            'transaction_date', 'amount', 'direction', 'external_reference', 'raw_description')})
-        duplicate = not fingerprints.isdisjoint([fingerprint, *older_forms]) or (bool(signature[3]) and signature in signatures)
+        _, duplicate = find_duplicate(item)
         duplicates += int(duplicate)
-        fingerprints.add(fingerprint); signatures.add(signature)
-        preview.append(dict(index=index, duplicate=bool(duplicate), **snapshot['transactions'][index],
+        preview.append(dict(index=index, duplicate=duplicate, **snapshot['transactions'][index],
                             original=review['original']['transactions'][index]))
         preview[-1]['amount'] = str(expense_money(item.amount))
         preview[-1]['closing_balance'] = None if item.closing_balance is None else str(expense_money(item.closing_balance))
@@ -148,7 +139,8 @@ def statement_preview(upload, *, page=1):
         confidence=snapshot['confidence'], parser_notes=snapshot['parser_notes'], partial=bool(snapshot['preview_only']),
         unparsed_rows=snapshot.get('unparsed_rows') or [],
         account_number=snapshot['account_number'], bank_name=snapshot['bank_name'],
-        existing_account=account_data_public(account), proposed_closing_balance=preview[-1]['closing_balance'] if preview else None,
+        existing_account=account_data_public(account), proposed_closing_balance=preview[-1]['closing_balance'] if preview and not newer_balance_recorded(
+            account, _parsed(snapshot).transactions[-1].transaction_date) else None,
         rows=preview[(page-1)*PAGE_SIZE:page*PAGE_SIZE], page=page,
         pages=max(1, (len(preview)+PAGE_SIZE-1)//PAGE_SIZE), row_count=len(preview), duplicate_count=duplicates,
         new_count=len(preview)-duplicates, can_confirm=bool(preview) and bool(_normalize_account_number(snapshot['account_number']))

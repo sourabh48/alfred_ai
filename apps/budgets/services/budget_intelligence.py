@@ -325,7 +325,8 @@ class BudgetIntelligenceService:
         category_budgets = {}
 
         expenses = list(Expense.objects.in_rupee_totals().filter(user=user, transaction_date__lte=timezone.localdate()))
-        recent_months = sorted({(item.transaction_date.year, item.transaction_date.month) for item in expenses})[-3:]
+        months, today = sorted({(item.transaction_date.year, item.transaction_date.month) for item in expenses}), timezone.localdate()
+        recent_months = [month for month in months if month < (today.year, today.month)][-3:] or months[-3:]  # whole months, as in the baseline
         category_totals = defaultdict(Decimal)
         for expense, amount in variable_spend_rows(expenses, monthly_housing=user.rupee_rent_or_emi):
             if (expense.transaction_date.year, expense.transaction_date.month) in recent_months:

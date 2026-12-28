@@ -20,7 +20,7 @@
     {% if preview.unparsed_rows %}<details class="alert alert-warning" id="statementUnparsedRows" open><summary>{{ preview.unparsed_rows|length }} row(s) could not be read and will not be imported</summary><ul class="mb-0">{% for row in preview.unparsed_rows %}<li><code>{{ row.text }}</code> - {{ row.reason }}</li>{% endfor %}</ul></details>{% endif %}
     <p>{{ preview.row_count }} extracted rows; {{ preview.duplicate_count }} duplicates to skip; {{ preview.new_count }} new rows. Duplicate checks use the existing account-scoped identity rules.</p>
     <p>Existing account balance: {% if preview.existing_account %}{{ preview.existing_account.current_balance|default_if_none:"Unknown" }} ({{ preview.existing_account.currency|default:"currency not recorded" }}){% else %}New account or unresolved account{% endif %}.
-        Proposed recorded closing balance: {{ preview.proposed_closing_balance|default_if_none:"Not supplied" }}. Confirm the source date and denomination; no conversion or bank authentication is performed.</p>
+        Proposed recorded closing balance: {{ preview.proposed_closing_balance|default_if_none:"no change (not printed, or a later statement already set it)" }}. Confirm the source date and denomination; no conversion or bank authentication is performed.</p>
     <p>Confirming adds new transactions and records the supplied account closing balance. Separate loan postings and closures are not approved by this confirmation. Original extraction and corrections remain with the retained source.</p>
 </section>
 <form method="post" class="surface-card" data-live-refresh-hold="true">

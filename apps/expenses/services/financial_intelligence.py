@@ -160,7 +160,10 @@ def _build_financial_intelligence_uncached(user) -> dict:
     recent_transactions = _serialize_recent_transactions(expenses, transaction_relationships)
     manual_loans = _serialize_loans(loans, today)
     debt_trend = _build_debt_trend(monthly_buckets)
-    monthly_outflows = [float(bucket["outflow"]) for _, bucket in sorted(monthly_buckets.items())]
+    # Scores compare whole months: the first days of a new month would look like a swing in spending (audit 2026-12-28).
+    all_months = sorted(monthly_buckets.items())
+    whole_months = [item for item in all_months if item[0] < (today.year, today.month)] or all_months
+    monthly_outflows = [float(bucket["outflow"]) for _, bucket in whole_months]
     monthly_stress = [
         _build_monthly_stress_score(
             bucket["expense"],
@@ -168,7 +171,7 @@ def _build_financial_intelligence_uncached(user) -> dict:
             bucket["other"] + bucket["investment"],
             bucket["income"],
         )
-        for _, bucket in sorted(monthly_buckets.items())
+        for _, bucket in whole_months
     ]
     avg_monthly_outflow = mean(monthly_outflows) if monthly_outflows else 0.0
     volatility_ratio = _safe_ratio(_series_std(monthly_outflows), max(avg_monthly_outflow, 1))
@@ -189,7 +192,7 @@ def _build_financial_intelligence_uncached(user) -> dict:
         + (debt_service_ratio * 35)
         + (volatility_ratio * 28)
         + (_safe_ratio(len(spike_days), max(len(monthly_buckets), 1)) * 18)
-        + max(0.0, (0.12 - savings_rate) * 110)
+        + (max(0.0, (0.12 - savings_rate) * 110) if income_total else 0.0)  # no income on record is unknown, not "saves nothing"
     )
     health_score = _clamp((stability_score + discipline_score + liquidity_score + (100 - stress_score)) / 4)
     risk_level = _risk_level(stress_score)
@@ -622,8 +625,7 @@ def _build_canonical_financial_baseline_uncached(
     monthly_buckets = monthly_buckets or _build_monthly_buckets(expenses)
     # Averages use completed months: the month still running would count a few days as a whole month (audit 2026-12-22).
     # With no completed month yet, the running month is all there is.
-    as_of = reference_date or today
-    completed_month_keys = [key for key in sorted(monthly_buckets.keys()) if key < (as_of.year, as_of.month)]
+    completed_month_keys = [key for key in sorted(monthly_buckets.keys()) if key < (income_as_of.year, income_as_of.month)]
     recent_month_keys = completed_month_keys[-3:] or sorted(monthly_buckets.keys())[-3:]
     recent_buckets = [monthly_buckets[key] for key in recent_month_keys]
     current_key = (resolved_reference_date.year, resolved_reference_date.month)
@@ -1038,7 +1040,7 @@ def _build_spike_days(expenses: list[Expense]) -> list[dict]:
         if item.merchant:
             daily_merchants[item.transaction_date].append(item.merchant)
 
-    if len(daily_totals) < 3:
+    if len(daily_totals) < 3 or len(set(daily_totals.values())) == 1:  # equal days: none stands out (audit 2026-12-28)
         return []
 
     totals = [float(value) for value in daily_totals.values()]

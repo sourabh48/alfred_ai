@@ -96,7 +96,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         cls.addClassCleanup(tracker.stop)
         cls.browser = browser_support.DocumentReviewBrowserTests._create_driver(webdriver)
         cls.browser.set_window_size(1440, 1200)
-        cls.wait = WebDriverWait(cls.browser, 20, ignored_exceptions=(StaleElementReferenceException,))
+        cls.wait = WebDriverWait(cls.browser, 45, ignored_exceptions=(StaleElementReferenceException,))  # sign-in alone took 31 s with six copies on one PC (2026-12-28); a shorter limit fails slow CI machines, not faults
 
     @classmethod
     def tearDownClass(cls):

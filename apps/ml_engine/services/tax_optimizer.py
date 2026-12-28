@@ -297,7 +297,6 @@ class TaxOptimizerService:
             'taxable_hra': taxable_hra,
             'tax_saved': tax_saved,
             'monthly_exemption': exemption / 12,
-            'recommendation': self._hra_recommendation(basic_salary, hra_received, rent_paid, metro_city)
         }
 
     def recorded_home_loan_payments(self, user, *, financial_year=None) -> Dict[str, float] | None:
@@ -384,15 +383,6 @@ class TaxOptimizerService:
                 })
 
         return sorted(actions, key=lambda x: x['priority'])
-
-    def _hra_recommendation(self, basic: float, hra: float, rent: float, metro: bool) -> str:
-        """Generate recommendation for HRA optimization."""
-        ideal_rent = (basic * 0.6) if metro else (basic * 0.5)
-
-        if rent < ideal_rent:
-            return f"Consider increasing rent to ₹{ideal_rent:,.0f}/month for maximum HRA benefit"
-        else:
-            return "Your rent is optimized for maximum HRA exemption"
 
 
 # Singleton instance

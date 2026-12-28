@@ -37,6 +37,21 @@ class FinancialBaselineAlignmentTests(TestCase):
         january = resolve_canonical_financial_baseline(user, reference_date=date(2027, 1, 2))
         self.assertEqual(january["observed_average_monthly_variable_spend"], 21666.67)  # December is complete by then
 
+    def test_every_page_and_the_budget_average_the_same_finished_months(self):
+        """Audit 2026-12-28: Home left out a finished month when nothing was recorded since, so it disagreed with other pages;
+        budget suggestions counted the running month as a whole one."""
+        user = get_user_model().objects.create_user(username="same-months", monthly_income=100000, monthly_income_basis="monthly")
+        def spend(day, amount):
+            Expense.objects.create(user=user, transaction_date=day, amount=amount, direction="debit",
+                                   classification="expense", category="food", merchant="Synthetic Shop")
+        spend(date(2026, 10, 10), 10000); spend(date(2026, 11, 10), 30000)
+        with patch("django.utils.timezone.localdate", return_value=date(2026, 12, 5)):
+            home = build_financial_intelligence(user)["baseline"]["observed_average_monthly_variable_spend"]
+            self.assertEqual((home, resolve_canonical_financial_baseline(user)["observed_average_monthly_variable_spend"]), (20000, 20000))
+            spend(date(2026, 12, 3), 500)
+            suggested = budget_intelligence_service.suggest_budget(user)
+            self.assertEqual(suggested["category_budgets"]["food"]["historical_avg"], 20000)
+
     def test_travel_capacity_does_not_spend_cash_already_needed_for_living_costs(self):
         from apps.mobility.services.travel_advisor import travel_advisor
         before = (list(Expense.objects.values()), list(Investment.objects.values()), list(Loan.objects.values()))

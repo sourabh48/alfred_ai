@@ -10,7 +10,7 @@ from django.db.models import Avg
 from django.utils import timezone
 
 from apps.behavioral.models import BehavioralSignal
-from apps.expenses.models import BankAccount, Expense
+from apps.expenses.models import BankAccount, Expense, StatementTransactionEvidence
 from apps.expenses.money import expense_money, identity_amount, identity_values
 from apps.expenses.services.statement_import import classify_transaction_text
 from apps.ml_engine.core.alfred_inference import alfred_engine
@@ -164,7 +164,7 @@ def hydrate_expense_data(*, user, payload: dict, initial_data: dict | None = Non
 
     data["counterparty"] = counterparty
     data["company_name"] = company_name
-    data["transaction_fingerprint"] = build_transaction_fingerprint(
+    fingerprint = build_transaction_fingerprint(
         bank_account=data.get("bank_account", getattr(instance, "bank_account", None)),
         transaction_date=transaction_date,
         amount=identity["amount"],
@@ -173,6 +173,17 @@ def hydrate_expense_data(*, user, payload: dict, initial_data: dict | None = Non
         raw_description=data["raw_description"] if instance is not None else data.get("raw_description") or source_text,
         closing_balance=identity["closing_balance"],
     )
+    if instance is not None and instance.transaction_fingerprint and fingerprint == build_transaction_fingerprint(
+        bank_account=instance.bank_account,
+        transaction_date=instance.transaction_date,
+        amount=identity_amount(evidence, "amount", instance.amount),
+        direction=instance.direction,
+        external_reference=instance.external_reference,
+        raw_description=instance.raw_description,
+        closing_balance=identity_amount(evidence, "closing_balance", instance.closing_balance),
+    ):
+        fingerprint = instance.transaction_fingerprint  # nothing that identifies the row changed, so a repeated card row keeps its number
+    data["transaction_fingerprint"] = fingerprint
     data["is_emotional"] = emotional["is_emotional"]
     data["model_confidence"] = emotional["confidence"]
     data["ai_summary"] = _build_ai_summary(
@@ -306,8 +317,13 @@ def build_user_merchant_profiles(*, user, exclude_expense_id: int | None = None)
         }
     )
 
+    # What each imported row was filed as; a different category now means the owner corrected it (audit 2026-12-28).
+    filed = dict(StatementTransactionEvidence.objects.filter(expense__user=user).values_list("expense_id", "source_values__category"))
     for item in queryset.iterator():
-        sample = _normalize_protected_transaction_details(_history_sample_details(item), item.direction)
+        sample = _history_sample_details(item)
+        if filed.get(item.pk) and filed[item.pk] != item.category:
+            sample.update(classification=item.classification, category=item.category)
+        sample = _normalize_protected_transaction_details(sample, item.direction)
         keys = _merchant_profile_keys(
             merchant=sample["merchant"],
             company_name=sample["company_name"],
@@ -526,6 +542,41 @@ def build_reference_signature(
         _normalize_reference(external_reference),
         _normalize_description(raw_description)[:48],
     )
+
+
+def duplicate_finder(existing_rows, bank_account):
+    """A function giving each statement row's (fingerprint, is it already recorded), for the import and its preview alike.
+
+    Equal rows printed without a balance (two metro rides at one fare) are separate purchases, so each repeat in the file gets
+    its own fingerprint; reading the same file again finds every one of them (audit 2026-12-28).
+    """
+    fingerprints = {row["transaction_fingerprint"] for row in existing_rows if row["transaction_fingerprint"]}
+    signatures = {build_reference_signature(
+        transaction_date=row["transaction_date"], amount=identity_amount(row["transaction_identity"], "amount", row["amount"]),
+        direction=row["direction"], external_reference=row["external_reference"], raw_description=row["raw_description"],
+    ) for row in existing_rows if row["external_reference"]}
+    repeats = Counter()
+
+    def check(item) -> tuple[str, bool]:
+        row = {name: getattr(item, name) for name in ("transaction_date", "amount", "direction", "external_reference", "raw_description")}
+        fingerprint, *older_forms = statement_row_fingerprints(bank_account=bank_account, closing_balance=item.closing_balance, **row)
+        signature = build_reference_signature(**row)
+        if item.closing_balance is None:
+            repeats[fingerprint] += 1
+            if repeats[fingerprint] > 1:
+                fingerprint, older_forms = hashlib.sha256(f"{fingerprint}|{repeats[fingerprint]}".encode()).hexdigest(), []
+        duplicate = not fingerprints.isdisjoint([fingerprint, *older_forms]) or bool(signature[3] and signature in signatures)
+        fingerprints.add(fingerprint)
+        if signature[3]:
+            signatures.add(signature)
+        return fingerprint, duplicate
+    return check
+
+
+def newer_balance_recorded(bank_account: BankAccount | None, day) -> bool:
+    """An older statement or entry never replaces the balance a later one recorded (audit 2026-12-28)."""
+    return bank_account is not None and Expense.objects.filter(
+        bank_account=bank_account, closing_balance__isnull=False, transaction_date__gt=day).exists()
 
 
 def holds_loan_statements(bank_account: BankAccount) -> bool:

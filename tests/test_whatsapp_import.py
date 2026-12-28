@@ -40,7 +40,11 @@ class WhatsAppImportTests(TestCase):
         with self.assertRaisesRegex(chats.ChatImportError, "not a WhatsApp chat export"):
             chats.parse("hello\nworld")
 
-    def test_reimport_adds_only_new_messages_and_is_encrypted_and_owner_only(self):
+    def test_a_chat_longer_than_the_limit_keeps_its_newest_messages(self):
+        whole = chats.parse(ANDROID)
+        with patch.object(chats, "MAX_MESSAGES", 1):
+            self.assertEqual(chats.parse(ANDROID), whole[-1:])
+
         first = chats.import_chat(self.owner, "WhatsApp Chat with Synthetic Asha.txt", ANDROID.encode())
         self.assertEqual((first["title"], first["added"], first["skipped"]), ("Synthetic Asha", 3, 0))
         more = ANDROID + "14/12/2026, 07:30 - Synthetic Ravi: Paid it\n"

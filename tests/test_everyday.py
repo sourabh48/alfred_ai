@@ -36,6 +36,10 @@ class QuickMathsTests(SimpleTestCase):
             with self.subTest(text=text):
                 self.assertIsNone(quick_maths(text))
 
+    def test_a_number_too_long_to_convert_gives_no_answer_instead_of_an_error(self):
+        self.assertIsNone(quick_maths("convert " + "9" * 60 + " km to miles"))
+        self.assertIsNone(quick_maths("9" * 60 + " c to f"))
+
     def test_the_time_is_told(self):
         from apps.ml_engine.services.instant_answers import instant_answer
         with patch("django.utils.timezone.now", return_value=at(10, 20, 30)):

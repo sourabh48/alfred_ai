@@ -287,6 +287,10 @@ class DocumentCenterAndStatementImportTests(TestCase):
         self.assertEqual(details["merchant"], "Google Pay")
         self.assertEqual(details["company_name"], "Google Pay")
 
+    def test_a_brand_that_only_ends_in_ola_is_not_a_taxi(self):
+        self.assertEqual(classify_transaction_text("UPI-OLACABS-RIDE", "debit")["category"], "travel")
+        self.assertEqual(classify_transaction_text("UPI-MOTOROLA STORE", "debit")["category"], "other")
+
     def test_merchant_profiles_reinterpret_legacy_google_play_rows(self):
         for index in range(2):
             Expense.objects.create(

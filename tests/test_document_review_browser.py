@@ -64,8 +64,8 @@ class DocumentReviewBrowserTests(StaticLiveServerTestCase):
         cls.WebDriverException = WebDriverException
         cls.selenium = cls._create_driver(webdriver)
         cls.selenium.set_window_size(1440, 1200)
-        cls.selenium.set_script_timeout(18)
-        cls.wait = WebDriverWait(cls.selenium, 18)
+        cls.selenium.set_script_timeout(45)
+        cls.wait = WebDriverWait(cls.selenium, 45)  # sign-in alone took 31 s with six copies on one PC (2026-12-28); a shorter limit fails slow CI machines, not faults
 
     @classmethod
     def tearDownClass(cls):
