@@ -188,7 +188,7 @@ def synchronize(root=ROOT, *, write=False, audit=None):
     summary = '**Baseline: ' + str(verified) + '/143 (' + format(verified / 143 * 100, '.1f') + '%) verified.**\n\n'
     summary += ' | '.join(state + ': ' + str(counts[state]) for state in STATES) + '\n\nPR/CI: ' + pr[1]
     summary += '\n\nExtensions: **' + str(accepted_extensions) + '/' + str(len(extensions)) + ' accepted**; separate source-bound story ledger.'
-    summary += '\n\n2.0 completion stories: **' + str(accepted_completion) + '/' + str(len(completion)) + ' accepted**; all must be accepted before ALFRED 3.0 starts.'
+    summary += '\n\n2.0 completion stories: **' + str(accepted_completion) + '/' + str(len(completion)) + ' accepted**; the owner let ALFRED 3.0 work start on 2026-12-28 while the rest stays open.'
     summary += '\n\nAssistant stories (assistant, ALFRED Link, AI speed and phone app): **' + str(accepted_assistant) + '/' + str(len(assistant) - descoped_assistant) + ' accepted**, ' + str(descoped_assistant) + ' owner-descoped; separate ledger.'
     modules = ['| Module | Verified | Total | Verified % | Unaccepted | Partial | Missing | Approval | External |',
                '| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |']

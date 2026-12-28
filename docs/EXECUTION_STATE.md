@@ -1,6 +1,23 @@
 # ALFRED execution state
 
-## Audit of the algorithms and functions — 2026-12-28 (branch `work/algo-audit-1228`; not pushed, needs the owner's OK)
+## First ALFRED 3.0 features, and records that check themselves — 2026-12-28 (branch `work/life-1228`; not pushed, needs the owner's OK)
+
+- Owner: finish what is open in every chat, then build the best of 3.0, without questions. This lifts "3.0 starts after 2.0"; the open 2.0 items stay open.
+- Built from 3.0: the Household page (where things are, warranties and papers with their end dates, money lent and borrowed, the emergency card, a family
+  sheet), the scam check, and the weekly review in the briefing. All of it stays encrypted on this PC and nobody is messaged.
+- Record check: Documents can read a stored statement again and compare it with the records. It offers corrections and missing entries only when every
+  balance adds up, changes only what is ticked, keeps the old values, and never removes a record.
+- Statements: a page heading no longer lands inside an entry; a payment the bank returned is not spending; the same statement uploaded again is
+  recognised by its running balance; months without a statement are named.
+- Taxes: the four advance tax dates with amounts, from the cheaper regime less the tax already deducted; unknown stays unknown.
+- Investments: EPF, PPF, NPS and fixed deposits, with a maturity date announced a month before; one yearly return for all holdings whose instalments are complete.
+- Removed: `alfred_financial_brain.py` and `transaction_classifier.py`, which only tests used. The live figures those tests checked are still tested.
+- Migration investments 0015 (one new column, more choices) ran on a private copy of the owner's data in under a second. 240 addresses answered on that copy without an error.
+- Checked: the full backend list (4,268 tests, one skipped as before); all 317 Chrome tests, no failures.
+- Not built from the first 3.0 release: context and decision engine, bills, pantry, recipes, proactive assistant, voice notes, wall display, widget. Not built: withdrawals in the yearly return.
+- Next: the owner's OK to push and update the app. Then the owner opens Documents, "Check my records", and ticks what is right.
+
+## Audit of the algorithms and functions — 2026-12-28 (branch `work/algo-audit-1228`; pushed to master in `7d9e74cb` with the owner's OK)
 
 - Owner: "audit complete app algorithm and function and fix the issues also suggest what to add".
 - Read: the services for money, statements, cards, loans, budget, tax, investments, bike, trips, career, documents, research, mail, notes and

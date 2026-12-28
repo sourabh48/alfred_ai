@@ -26,7 +26,7 @@ PR/CI: last exact-head green on master: `952bc360` (CI #335, all 11 jobs passed,
 
 Extensions: **13/13 accepted**; separate source-bound story ledger.
 
-2.0 completion stories: **14/15 accepted**; all must be accepted before ALFRED 3.0 starts.
+2.0 completion stories: **14/15 accepted**; the owner let ALFRED 3.0 work start on 2026-12-28 while the rest stays open.
 
 Assistant stories (assistant, ALFRED Link, AI speed and phone app): **45/60 accepted**, 1 owner-descoped; separate ledger.
 
@@ -73,8 +73,8 @@ Change a status to ACCEPTED only with source-bound backend/UI/privacy evidence.
 
 ## 2.0 completion story ledger (owner, 2026-12-02)
 
-UI and finance stories from the merged Codex programme; definitions are in the requirements. All must be accepted
-before ALFRED 3.0 starts. This ledger counts toward neither the 143 nor the 13. Change a status to ACCEPTED only with
+UI and finance stories from the merged Codex programme; definitions are in the requirements. The owner let 3.0
+work start on 2026-12-28 while the rest stays open. This ledger counts toward neither the 143 nor the 13. Change a status to ACCEPTED only with
 source-bound backend, UI, privacy and money evidence.
 
 <!-- BEGIN COMPLETION ACCEPTANCE -->

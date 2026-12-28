@@ -1,5 +1,12 @@
 # Development CI and integration pipeline
 
+## Audit of the algorithms — 2026-12-28, COMMITTED_PUSHED → CI_FAILED (master `db2bcebc` → `7d9e74cb`, run #375)
+
+Nine of 11 jobs passed, all three Chrome groups among them. Backend part 1 reached its 30-minute limit while still running, and the summary job failed
+with it. No failed test is known: the public page shows no test names and the full log needs a sign-in, so a stuck test is not ruled out.
+The same part took 13 to 21 minutes in runs #369 to #374, and here the four parts now take 22 to 24 minutes each, side by side, without a failure. On branch
+`work/life-1228` the limit for these parts is 45 minutes instead of 30 (the Chrome parts already have 60). No test was removed or changed for it.
+
 ## Upload test limit — 2026-12-24, COMMITTED_PUSHED → CI_FAILED (master `7c280efe` → `db2bcebc`, run #374)
 
 Nine of 11 jobs passed. Chrome group 0 failed on `test_career_application_kit_triage_drafts_and_offer_reading`, which timed out, and the summary job with

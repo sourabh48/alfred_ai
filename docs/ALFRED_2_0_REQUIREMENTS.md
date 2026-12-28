@@ -235,7 +235,7 @@ Acceptance also requires applicable shared contracts/backend/Chrome/security.
 ## 2.0 completion stories (owner, 2026-12-02)
 
 The owner moved the 2.0 work from the earlier Codex programme here: a UI redesign and a finance upgrade. These stories
-must be accepted before ALFRED 3.0 starts (`docs/ALFRED_3_0_PROMPT.md` §1a holds the full scope). They are a third,
+had to be accepted before ALFRED 3.0 starts, a rule the owner lifted on 2026-12-28 (`docs/ALFRED_3_0_PROMPT.md` §1a holds the full scope). They are a third,
 separate ledger: they change neither the 143 original IDs nor the 13 extensions. Inspect and extend existing code
 first; LOAN-04 and LOAN-06 already cover foreclosure, prepayment and consolidation.
 
