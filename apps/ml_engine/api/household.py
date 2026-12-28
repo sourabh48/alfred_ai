@@ -13,12 +13,14 @@ UNAVAILABLE = {"detail": "Your private household list cannot be opened on this P
 
 @method_decorator(never_cache, name="dispatch")
 class HouseholdAPI(APIView):
-    """L3-WHERE/EXPIRY/IOU/SOS: GET the person's own household list; POST {action, revision, fields} makes one change."""
+    """L3-WHERE/EXPIRY/IOU/SOS: GET the person's own household list; POST {action, revision, fields} makes one change.
+    A part with its own page subclasses this and names its service, a module with page() and change()."""
     permission_classes = [IsAuthenticated]
+    service = household
 
     def get(self, request):
         try:
-            return Response(household.page(request.user, timezone.localdate()))
+            return Response(self.service.page(request.user, timezone.localdate()))
         except (RuntimeError, OSError):
             return Response(UNAVAILABLE, status=503)
 
@@ -27,7 +29,7 @@ class HouseholdAPI(APIView):
         if set(data) != {"action", "revision", "fields"} or not isinstance(data["action"], str):
             return Response({"detail": "Use the household form's own fields."}, status=400)
         try:
-            household.change(request.user, data["action"], data["fields"], data["revision"])
+            self.service.change(request.user, data["action"], data["fields"], data["revision"])
         except ReminderError as error:
             return Response({"detail": str(error)}, status=409 if isinstance(error, household.Stale) else 400)
         except (RuntimeError, OSError):

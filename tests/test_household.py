@@ -147,7 +147,7 @@ class HouseholdTests(TestCase):
         self.assertContains(self.client.get("/household/"), "Is this a scam?")
 
     def test_a_vault_that_cannot_be_opened_says_so_and_home_still_opens(self):
-        with patch.object(household, "load", side_effect=RuntimeError("synthetic")), patch.object(household, "_editing", side_effect=RuntimeError("synthetic")):
+        with patch.object(household, "load", side_effect=RuntimeError("synthetic")), patch.object(household, "editing", side_effect=RuntimeError("synthetic")):
             self.assertEqual(self.client.get(URL).status_code, 503)
             self.assertEqual(self.client.post(URL, {"action": "save_thing", "fields": thing(), "revision": 0}, content_type="application/json").status_code, 503)
             self.assertEqual(self.client.get("/").status_code, 200)

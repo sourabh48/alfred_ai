@@ -19,6 +19,7 @@ from .chat_reminders import ReminderError, _store
 
 KEY = "household"
 URL = "/household/"
+PARTS = ("things", "money", "card", "bills", "pantry", "recipes", "voice")  # one list and one revision; each part belongs to one module
 LIMITS = {"things": 300, "money": 200}
 CARD = {"blood_group": 10, "allergies": 300, "conditions": 300, "medicines": 500, "contacts": 500, "notes": 300}
 LEAD = timedelta(days=30)
@@ -38,8 +39,8 @@ class Stale(ReminderError):
 
 
 def _read(state):
-    data = deepcopy(state.get(KEY) or {"revision": 0, "things": {}, "money": {}, "card": {}})
-    if not isinstance(data, dict) or type(data.get("revision")) is not int or not all(isinstance(data.get(part), dict) for part in ("things", "money", "card")):
+    data = deepcopy(state.get(KEY) or {"revision": 0})
+    if not isinstance(data, dict) or type(data.get("revision")) is not int or not all(isinstance(data.setdefault(part, {}), dict) for part in PARTS):
         raise RuntimeError("Your household list could not be verified.")
     return data
 
@@ -52,7 +53,7 @@ def load(user):
 
 
 @contextmanager
-def _editing(user, revision=None):
+def editing(user, revision=None):
     from .persistent_memory import _owner
     store, owner = _store(), _owner(user)
     with store._transaction() as db:
@@ -123,7 +124,7 @@ def change(user, action, fields, revision):
     if not isinstance(fields, dict) or type(revision) is not int:
         raise ReminderError("Use the household form's own fields.")
     fields = dict(fields)
-    with _editing(user, revision) as data:
+    with editing(user, revision) as data:
         if action == "save_card":
             if set(fields) != set(CARD):
                 raise ReminderError("Use the emergency card's own fields.")
@@ -226,7 +227,7 @@ def run(user, text):
         if match["verb"].lower() == "put" and not text.lower().startswith(("remember", "note")):
             return None  # "I put my house on rent" is not a place
         name, place = " ".join(match["what"].split()), _text(match["where"], 120, "Where it is")
-        with _editing(user) as data:
+        with editing(user) as data:
             row = next((row for row in data["things"].values() if row["name"].lower() == name.lower()), None)
             if row is None:
                 if len(data["things"]) >= LIMITS["things"]:
