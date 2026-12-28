@@ -1,5 +1,10 @@
 # Development CI and integration pipeline
 
+## First ALFRED 3.0 features — 2026-12-29, MERGED_VERIFIED (master `7d9e74cb` → `97dc971e`, run #376)
+
+All 11 jobs passed. The four backend parts took 21 to 23 minutes and the three Chrome groups 25 to 28. No part needed more than the old 30-minute limit,
+so the slow part of run #375 did not come back and its cause stays unknown.
+
 ## Audit of the algorithms — 2026-12-28, COMMITTED_PUSHED → CI_FAILED (master `db2bcebc` → `7d9e74cb`, run #375)
 
 Nine of 11 jobs passed, all three Chrome groups among them. Backend part 1 reached its 30-minute limit while still running, and the summary job failed

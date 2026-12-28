@@ -1,6 +1,6 @@
 # ALFRED execution state
 
-## First ALFRED 3.0 features, and records that check themselves — 2026-12-28 (branch `work/life-1228`; not pushed, needs the owner's OK)
+## First ALFRED 3.0 features, and records that check themselves — 2026-12-28 (branch `work/life-1228`; pushed to master in `97dc971e` with the owner's OK)
 
 - Owner: finish what is open in every chat, then build the best of 3.0, without questions. This lifts "3.0 starts after 2.0"; the open 2.0 items stay open.
 - Built from 3.0: the Household page (where things are, warranties and papers with their end dates, money lent and borrowed, the emergency card, a family
@@ -15,7 +15,8 @@
 - Migration investments 0015 (one new column, more choices) ran on a private copy of the owner's data in under a second. 240 addresses answered on that copy without an error.
 - Checked: the full backend list (4,268 tests, one skipped as before); all 317 Chrome tests, no failures.
 - Not built from the first 3.0 release: context and decision engine, bills, pantry, recipes, proactive assistant, voice notes, wall display, widget. Not built: withdrawals in the yearly return.
-- Next: the owner's OK to push and update the app. Then the owner opens Documents, "Check my records", and ticks what is right.
+- GitHub run #376 passed all 11 jobs. The owner's app runs `97dc971e` since 2026-12-29; its data was backed up first and no record count changed.
+- Next: the owner opens Documents, "Check my records", and ticks what is right.
 
 ## Audit of the algorithms and functions — 2026-12-28 (branch `work/algo-audit-1228`; pushed to master in `7d9e74cb` with the owner's OK)
 
