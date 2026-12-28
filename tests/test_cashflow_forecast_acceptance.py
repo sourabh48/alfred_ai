@@ -91,6 +91,25 @@ class CashflowForecastAcceptanceTests(TestCase):
         self.assertEqual((backtest["range_hits"], backtest["samples"]), (2, 3))
         self.assertIsNone(service.forecast_finances(self.owner)["uncertainty"]["coverage_probability"])
 
+    def test_the_estimate_is_compared_with_repeating_last_month_and_checked_further_ahead(self):
+        # Estimates 20, 26.67, 33.33 against 30, 40, 20: off by 10, 13.33, 13.33. Repeating the month before: off by 0, 10, 20.
+        for month, amount in (("2025-05", "10"), ("2025-06", "20"), ("2025-07", "30"), ("2025-08", "30"), ("2025-09", "40"), ("2025-11", "20")):
+            self.spend(month, amount)
+        self.spend("2025-09", "90", category="income", direction="credit"); self.spend("2025-10", "70", category="income", direction="credit")
+        self.spend("2025-11", "120", category="income", direction="credit"); self.spend("2025-11", "5", category="income", direction="credit", user=self.other)
+        backtest = service.forecast_finances(self.owner)["backtest"]
+        self.assertEqual([row["predicted_expense"] for row in backtest["holdouts"]], [20, 26.67, 33.33])
+        self.assertEqual((backtest["mae"], backtest["repeat_last_month_mae"], backtest["error_percent"]), (12.22, 10, 41))
+        # October and December have no spending recorded, so they are unknown, not zero: only August plus three months can be checked.
+        self.assertEqual(backtest["further_ahead"], [{"months": 3, "samples": 1, "mae": 6.67}])
+        self.assertEqual(backtest["income"], {"assumed": 100, "months": 6, "recorded": 2, "mae": 15})
+
+    def test_no_accuracy_figure_without_a_month_to_check(self):
+        self.spend("2025-12", "20")
+        backtest = service.forecast_finances(self.owner)["backtest"]
+        self.assertEqual((backtest["mae"], backtest["repeat_last_month_mae"], backtest["error_percent"], backtest["further_ahead"]), (None, None, None, []))
+        self.assertEqual(backtest["income"], {"assumed": 100, "months": 1, "recorded": 0, "mae": None})
+
     def test_canonical_directions_fixed_bills_future_income_and_ownership(self):
         self.spend("2025-11", "10"); self.spend("2025-12", "20")
         for category, direction in (("transfer", "debit"), ("loan", "debit"), ("food", "credit")):

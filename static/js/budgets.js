@@ -82,13 +82,23 @@ function renderBudgetForecast(items, evidence) {
     const uncertainty = evidence.uncertainty || {};
     const backtest = evidence.backtest || {};
     const assumptionsOpen = document.querySelector('#budgetForecastEvidence details')?.open || false;
+    const checked = backtest.status === "OBSERVED_ERROR", months = count => `${Alfred.formatNumber(count, 0)} month${count === 1 ? "" : "s"}`;
+    const income = backtest.income || {};
+    // How far off the same method was on the person's own past months, next to the plainest guess there is.
+    const track = checked ? `<p data-forecast-track>Checked on your last ${months(backtest.samples)}: living costs were off by ${Alfred.formatCurrency(backtest.mae)} a month on average${backtest.error_percent == null ? "" : `, about ${Alfred.formatNumber(backtest.error_percent, 0)}% of a usual month`}. Just repeating the month before would have been off by ${Alfred.formatCurrency(backtest.repeat_last_month_mae)}${backtest.repeat_last_month_mae < backtest.mae ? ", so on your records this estimate did worse than that" : ""}.${backtest.samples < 6 ? " That is too few months to judge it." : ""}</p>` : "";
     Alfred.setHTML(document.getElementById("budgetForecastEvidence"), `
         <p>${items.length ? "A rough guide from your recent months, not a promise" : "Forecast unavailable: add your income and one full month of spending first"}.</p>
+        ${track}
         <details ${assumptionsOpen ? "open" : ""}><summary>How this estimate is made</summary>
         <p>Planning estimate as of ${Alfred.escapeHtml(evidence.as_of || "unavailable")}. Not calibrated.</p>
         <p>${Alfred.escapeHtml(evidence.method || "Forecast evidence is unavailable.")}</p>
         <p>${uncertainty.status === "HISTORICAL_RANGE" ? `Historical monthly living-spend range: ${Alfred.formatCurrency(uncertainty.expense_low)} to ${Alfred.formatCurrency(uncertainty.expense_high)}.` : "Uncertainty range unavailable: fewer than three completed recorded months."} ${Alfred.escapeHtml(uncertainty.method || "No calibrated prediction interval is available.")}</p>
         <p>${backtest.status === "OBSERVED_ERROR" ? `Walk-forward spending error (MAE): ${Alfred.formatCurrency(backtest.mae)} across ${Alfred.formatNumber(backtest.samples, 0)} held-out recorded months. The previous three-month range contained the actual month in ${Alfred.formatNumber(backtest.range_hits, 0)} of ${Alfred.formatNumber(backtest.samples, 0)}. This does not establish future forecast accuracy.` : "Chronological backtest unavailable: at least four completed recorded months are needed."}</p>
+        ${checked ? `<div class="table-responsive"><table class="table table-alfred table-sm mb-2"><caption class="small">Past months: what the estimate would have said, using only the months before</caption>
+            <thead><tr><th scope="col">Month</th><th scope="col" class="text-end">Estimate</th><th scope="col" class="text-end">Spent</th></tr></thead>
+            <tbody>${(backtest.holdouts || []).map(row => `<tr><td>${Alfred.escapeHtml(row.month)}</td><td class="text-end">${Alfred.formatCurrency(row.predicted_expense)}</td><td class="text-end">${Alfred.formatCurrency(row.actual_expense)}</td></tr>`).join("")}</tbody></table></div>
+        ${(backtest.further_ahead || []).map(row => `<p>${Alfred.formatNumber(row.months, 0)} months ahead it was off by ${Alfred.formatCurrency(row.mae)} on average (${months(row.samples)} checked).</p>`).join("")}` : ""}
+        ${income.assumed == null || !income.months ? "" : `<p>Income: the estimate uses ${Alfred.formatCurrency(income.assumed)} a month. ${income.recorded ? `Your records show income in ${Alfred.formatNumber(income.recorded, 0)} of the last ${months(income.months)}, ${Alfred.formatCurrency(income.mae)} away from that on average.` : `None of the last ${months(income.months)} has recorded income to check it against.`}</p>`}
             <ul>${(evidence.assumptions || []).map(item => `<li>${Alfred.escapeHtml(item)}</li>`).join("")}</ul>
             <ul>${(evidence.observations || []).map(row => `<li>${Alfred.escapeHtml(row.month)}: ${Alfred.formatCurrency(row.living_spend)}</li>`).join("") || "<li>No completed recorded living-spend months.</li>"}</ul>
         </details>`);
