@@ -44,12 +44,17 @@ class ChatReminderTests(TestCase):
                  "remind me to check in on mum tomorrow": ("check in on mum", "2027-03-11", None),
                  "remind me to file the return on 31 July 2027": ("file the return", "2027-07-31", None),
                  "remind me to call the bank in 3 days": ("call the bank", "2027-03-13", None),
-                 "remind me to water plants today": ("water plants", "2027-03-10", None)}
+                 "remind me to water plants today": ("water plants", "2027-03-10", None),
+                 "remind me on 31 december to pay rent": ("pay rent", "2027-12-31", None),
+                 "remind me in 2 days to call the bank": ("call the bank", "2027-03-12", None),
+                 "remind me tomorrow to check in on mum": ("check in on mum", "2027-03-11", None),
+                 "remind me every month on the 5th to pay rent": ("pay rent", "2027-04-05", 5)}
         for text, (task, due, monthly) in cases.items():
             with self.subTest(text=text):
                 fields = propose(self.owner, text, TODAY)["fields"]
                 self.assertEqual((fields["text"], fields["due"], fields["monthly_day"]), (task, due, monthly))
-        for text in ("remind me to pay rent", "remind me to pay rent on 1 January 2020", "remind me to pay on the 45th"):
+        for text in ("remind me to pay rent", "remind me to pay rent on 1 January 2020", "remind me to pay on the 45th",
+                     "remind me on 1 January 2020 to pay rent", "remind me on the 45th to pay rent"):
             with self.subTest(text=text), self.assertRaises(ActionError):
                 propose(self.owner, text, TODAY)
 

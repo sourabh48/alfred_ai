@@ -131,7 +131,7 @@ class EverydayTests(TestCase):
                 self.assertEqual((row["kind"], (moment - NOW).total_seconds(), row["text"]), ("timer", length, label))
 
     def test_other_requests_are_left_to_the_usual_chat(self):
-        for text in ("remind me to pay rent on the 5th", "remind me to water plants tomorrow", "add 450 lunch at Swiggy", "what is an alarm clock",
+        for text in ("remind me to pay rent on the 5th", "remind me to water plants tomorrow", "remind me on 31 december to pay rent", "remind me in 2 days to call the bank", "add 450 lunch at Swiggy", "what is an alarm clock",
                      "how much did I spend this month?", "turn off the hall light", "stop", "tell me when nifty falls below 22000",
                      "create a savings goal for a fire alarm", "add 500 alarm battery", "buy a kitchen timer", "why did my alarm company charge me 500", "add a savings goal of 1 lakh"):
             with self.subTest(text=text):

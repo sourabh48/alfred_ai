@@ -34,6 +34,9 @@ OWES_ME = re.compile(r"^(?:who\s+owes\s+me(?:\s+money)?|how\s+much\s+(?:money\s+
 I_OWE = re.compile(r"^(?:how\s+much|what)\s+(?:money\s+)?do\s+i\s+owe\s+(?P<who>.{1,60})$", re.I)
 NOT_THINGS = re.compile(r"\b(?:money|salary|savings?|income|funds?|investments?|trust|faith|promise|word|effort|career|job|name|eye|mind|hopes?)\b", re.I)
 
+# "On silent", "on charge", "at 24 degrees": how a thing is set or used, not where it is.
+NOT_PLACES = re.compile(r"^(?:in|on|at)\s+(?:silent|mute|vibrat\w+|loud|charge|charging|hold|standby|rent|lease|loan|sale|time|order|check|shape|touch|sync|use|do\s+not\s+disturb|(?:\w+\s+){1,2}mode|\d+\s*(?:°|degrees?|percent|%))(?!\w)", re.I)
+
 
 class Stale(ReminderError):
     """The page showed an older list: nothing is changed until it is read again."""
@@ -243,7 +246,7 @@ def _about(wanted, name):
 
 def run(user, text):
     """A household sentence in the person's own words, or None. "I kept the spare key in the blue box", "where is my passport?" """
-    if (match := KEEP.match(text)) and not NOT_THINGS.search(match["what"]):
+    if (match := KEEP.match(text)) and not NOT_THINGS.search(match["what"]) and not NOT_PLACES.match(match["where"]):
         if match["verb"].lower() == "put" and not text.lower().startswith(("remember", "note")):
             return None  # "I put my house on rent" is not a place
         name, place = " ".join(match["what"].split()), _text(match["where"], 120, "Where it is")
