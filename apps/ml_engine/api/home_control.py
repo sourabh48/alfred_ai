@@ -26,7 +26,7 @@ class HomeAssistantAPI(APIView):
     def post(self, request):
         data = request.data if isinstance(request.data, dict) else {}
         shapes = {"connect": {"action", "url", "token"}, "disconnect": {"action"}}
-        if data.get("action") not in shapes or set(data) != shapes[data["action"]]:
+        if str(data.get("action")) not in shapes or set(data) != shapes[data["action"]]:
             return Response({"detail": "Choose connect (with address and token) or disconnect."}, status=400)
         if data["action"] == "disconnect":
             home_control.disconnect(request.user)

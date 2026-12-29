@@ -1045,7 +1045,7 @@ def document_review_correction_api_view(request):
     except ObjectDoesNotExist:
         return JsonResponse({"error": "Document not found."}, status=404)
     except (ValueError, TypeError) as exc:
-        if isinstance(locals().get("payload"), dict) and payload.get("scope") in {"loan_document", "loan_closure_document"}:
+        if isinstance(locals().get("payload"), dict) and str(payload.get("scope")) in {"loan_document", "loan_closure_document"}:
             from .services.api_errors import safe_error_details
             return JsonResponse(safe_error_details(exc, "Check the loan document correction values.",
                                                   logger_name=__name__, field="error"), status=400)
@@ -1909,7 +1909,7 @@ def pair_api_view(request):
     work = {"options": lambda: mobile_devices.options(secret),
             "register": lambda: mobile_devices.register(secret, name=data.get("name"), credential=data.get("credential"),
                                                         device_key=data.get("device_key")),
-            "status": lambda: mobile_devices.phone_status(secret)}.get(action)
+            "status": lambda: mobile_devices.phone_status(secret)}.get(str(action))
     if work is None:
         return JsonResponse({"detail": "Choose options, register or status."}, status=400)
     return _phone_reply(request, work, action=f"pairing {action}")
@@ -1923,7 +1923,7 @@ def mobile_token_api_view(request):
     action, device = data.get("action"), data.get("device")
     work = {"refresh": lambda: mobile_devices.refresh(device, data.get("refresh"), data.get("stamp"), data.get("signature")),
             "challenge": lambda: mobile_devices.passkey_challenge(device),
-            "passkey": lambda: mobile_devices.passkey_sign_in(device, data.get("assertion"))}.get(action)
+            "passkey": lambda: mobile_devices.passkey_sign_in(device, data.get("assertion"))}.get(str(action))
     if work is None:
         return JsonResponse({"detail": "Choose refresh, challenge or passkey."}, status=400)
     return _phone_reply(request, work, action=f"sign-in {action}", device=device if isinstance(device, str) else None)
@@ -2130,7 +2130,7 @@ def mobile_uploads_api_view(request):
     action = data.get("action")
     work = {"begin": lambda user, device: mobile_uploads.begin(user, device, name=data.get("name"), size=data.get("size"),
                                                              sha256=data.get("sha256"), kind=data.get("kind")),
-            "finish": lambda user, device: mobile_uploads.finish(user, data.get("upload"))}.get(action)
+            "finish": lambda user, device: mobile_uploads.finish(user, data.get("upload"))}.get(str(action))
     if work is None:
         return JsonResponse({"detail": "Choose begin or finish."}, status=400)
     return _phone_signed_in(request, f"upload {action}", _upload_errors(work))

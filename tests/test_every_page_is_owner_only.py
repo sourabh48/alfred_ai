@@ -175,16 +175,20 @@ class OwnerOnlyWalkTests(TestCase):
 
     def test_a_bad_address_method_or_body_is_refused_and_never_a_server_error(self):
         broken = {}
-        bodies = ("{", "[]", "7", "null", "{}", '{"id": "x"}', '{"id": [1]}', '{"scope": "zqx", "id": 1}', '{"scope": ["zqx"], "id": 1}', '{"action": ["zqx"]}',
-                  *(json.dumps({"scope": scope, "id": MISSING}) for scope in NAMES["scope"]))
+        bodies = ("{", "[]", "7", "null", "{}", '{"id": "x"}', '{"id": [1]}', '{"scope": "zqx", "id": 1}', '{"scope": ["zqx"], "id": 1}', '{"action": ["zqx"]}')
         for path, item in routes():
             if path.startswith(SKIP):
                 continue
             wrong = [address.replace(NAMES["scope"][0], "zqx") for address in addresses(path, item, MINE)[:1] if "<str:scope>" in path]
             for address in dict.fromkeys(wrong + addresses(path, item, MINE) + addresses(path, item, MISSING)):
+                refused = set()  # a method that is not allowed needs no more bodies
                 for method, body in [("GET", ""), ("DELETE", ""), *((method, body) for method in ("POST", "PUT", "PATCH") for body in bodies)]:
+                    if method in refused:
+                        continue
                     with transaction.atomic():
                         response = self.client.generic(method, address, body, content_type="application/json")
+                    if response.status_code == 405:
+                        refused.add(method)
                     if response.status_code == 500:
                         broken.setdefault(f"{method} {address}", {})[body] = repr(response.exc_info[1])[:120] if getattr(response, "exc_info", None) else ""
                     elif wrong and address == wrong[0]:
@@ -192,6 +196,10 @@ class OwnerOnlyWalkTests(TestCase):
                     if response.streaming:
                         response.close()
         self.assertEqual(broken, {})
+        for scope in NAMES["scope"]:
+            for address in ("resolve", "retry"):
+                response = self.client.post(f"/api/documents/review-queue/{address}/", {"scope": scope, "id": MISSING}, content_type="application/json")
+                self.assertEqual(response.status_code, 404, f"{address} {scope}")
         for method in ("GET", "POST"):
             self.assertEqual(self.client.generic(method, f"/api/investments/{MINE}/instalments/{MINE}/").status_code, 405)
         for address in ("documents/review-queue/retry/", "operational/logs/client/", "settings/mailbox/", "loans/consolidate/"):
