@@ -64,7 +64,7 @@ class CashflowForecastAcceptanceTests(TestCase):
         self.assertEqual(uncertainty["status"], "HISTORICAL_RANGE")
         self.assertEqual((uncertainty["expense_low"], uncertainty["expense_high"]), (10, 30))
         self.assertEqual((uncertainty["savings_low"], uncertainty["savings_high"]), (60, 80))
-        self.assertIn("not a prediction interval", uncertainty["method"])
+        self.assertIn("not a limit on what comes next", uncertainty["method"])
         self.assertIsNone(uncertainty["coverage_probability"])
 
     def test_walk_forward_holdouts_use_only_earlier_observations(self):

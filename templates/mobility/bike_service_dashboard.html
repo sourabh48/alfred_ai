@@ -1,44 +1,43 @@
 {% extends "base.html" %}
-{% block title %}Vehicle Service{% endblock %}
+{% block title %}Your vehicles{% endblock %}
 
 {% block content %}
 <section class="alfred-hero fade-in" id="bikeServiceRoot" data-page-tabs="Overview,Insights,Service,Fuel,Documents,History,Trends,Setup">
     <div class="d-flex justify-content-between align-items-start flex-wrap gap-3">
         <div>
             <h1 class="alfred-hero-title">Your vehicles</h1>
-            <p class="alfred-hero-copy">Service history, fuel, documents and condition in one place. ALFRED flags work that is due and prepares a note for the workshop.</p>
+            <p class="alfred-hero-copy">Service, fuel and papers in one place. ALFRED tells you what is due and what to say at the workshop.</p>
             <nav aria-label="On this page" class="page-index">
                 <a href="#vehicleTasks">What is due</a>
                 <a href="#vehicleSetup">Vehicle details</a>
                 <a href="#vehicleService">Log a service</a>
                 <a href="#vehicleFuel">Fuel</a>
                 <a href="#vehicleDocuments">Documents</a>
+                <a href="#vehicleCondition">Condition check</a>
                 <a href="#vehicleInsights">Insights</a>
                 <a href="#vehicleHistory">History</a>
             </nav>
         </div>
         <div class="surface-card surface-card-accent" style="min-width: 300px;">
-            <p class="metric-kicker">Next Service</p>
+            <p class="metric-kicker">Next service</p>
             <div class="metric-value" id="bikeServiceNextValue">No data</div>
-            <p class="metric-caption mb-1" id="bikeServiceNextMeta">Log your latest service to activate due-date tracking.</p>
-            <p class="metric-caption mb-0" id="bikeServiceProjectionMeta">Projected service cost: INR 0</p>
+            <p class="metric-caption mb-1" id="bikeServiceNextMeta">Add your last service to see when the next one is due.</p>
+            <p class="metric-caption mb-0" id="bikeServiceProjectionMeta"></p>
         </div>
     </div>
-    <div id="bikeHeroSignalStrip" class="hero-signal-strip"></div>
 </section>
 
-<section class="soft-grid four-up mb-4" id="bikeServiceSummaryCards"></section>
+<section data-page-tab="Overview" class="soft-grid four-up mb-4" id="bikeServiceSummaryCards"></section>
 <div id="bikeServicePageAlert" class="d-none mb-4"></div>
 
 <section id="vehicleSetup" class="row g-4 mb-4" data-page-tab="Setup">
     <div class="col-xl-5">
-        <div class="surface-card surface-card-accent h-100">
-            <h2 class="page-section-title">Vehicle setup</h2>
-            <p class="page-section-copy mb-3">Select a known model or add your own vehicle. ALFRED will verify the name, attach defaults, and keep this as the source for documents and service imports.</p>
+        <div class="surface-card h-100">
+            <h2 class="page-section-title">Vehicle details</h2>
+            <p class="page-section-copy mb-3">Pick your model, or type it in yourself. Service bills and papers are matched to the vehicles saved here.</p>
             <form id="bikeProfileForm" class="soft-grid">
                 <input id="bikeProfileId" type="hidden">
                 <div class="surface-inset">
-                    <div class="panel-eyebrow">Identity And Catalog Match</div>
                     <div class="row g-3">
                     <div class="col-md-6">
                         <label class="form-label" for="bikeProfileVehicleType">Vehicle type</label>
@@ -55,7 +54,7 @@
                         <datalist id="bikeCatalogMakeOptions"></datalist>
                     </div>
                     <div class="col-md-6">
-                        <label class="form-label" for="bikeCatalogSelect">Official Catalog Model</label>
+                        <label class="form-label" for="bikeCatalogSelect">Model from the list</label>
                         <select id="bikeCatalogSelect" class="form-select" disabled>
                             <option value="">Choose a make first</option>
                         </select>
@@ -65,15 +64,15 @@
                         <input id="bikeProfileDisplayName" name="display_name" class="form-control" required>
                     </div>
                     <div class="col-md-6">
-                        <label class="form-label" for="bikeProfileModelName">Model Name</label>
+                        <label class="form-label" for="bikeProfileModelName">Model</label>
                         <input id="bikeProfileModelName" name="model_name" class="form-control" required>
                     </div>
                     <div class="col-md-6">
                         <label class="form-label" for="bikeProfileVariant">Variant</label>
-                        <input id="bikeProfileVariant" name="variant" class="form-control" placeholder="Optional variant / trim">
+                        <input id="bikeProfileVariant" name="variant" class="form-control" placeholder="Optional">
                     </div>
                     <div class="col-md-6">
-                        <label class="form-label" for="bikeProfileVehicleNumber">Vehicle Number</label>
+                        <label class="form-label" for="bikeProfileVehicleNumber">Registration number</label>
                         <input id="bikeProfileVehicleNumber" name="vehicle_number" class="form-control">
                     </div>
                     <div class="col-md-6">
@@ -95,18 +94,18 @@
                         </select>
                     </div>
                     <div class="col-md-6">
-                        <label class="form-label" for="bikeProfileUsagePattern">Usage pattern</label>
+                        <label class="form-label" for="bikeProfileUsagePattern">Used for</label>
                         <select id="bikeProfileUsagePattern" name="usage_pattern" class="form-select">
-                            <option value="personal">Personal / Lifestyle</option>
-                            <option value="essential">Essential Mobility</option>
-                            <option value="mixed">Mixed Personal + Utility</option>
-                            <option value="commercial">Commercial / Income Generating</option>
+                            <option value="personal">Personal</option>
+                            <option value="essential">Everyday travel I depend on</option>
+                            <option value="mixed">Personal and work</option>
+                            <option value="commercial">Earning money</option>
                         </select>
                     </div>
                     <div class="col-md-6">
-                        <label class="form-label" for="bikeProfileMarketValue">Estimated Market Value</label>
-                        <input id="bikeProfileMarketValue" name="estimated_market_value" type="number" step="0.01" class="form-control" placeholder="Optional market value">
-                        <label class="form-label mt-2" for="bikeProfileValueCurrency">Value currency</label>
+                        <label class="form-label" for="bikeProfileMarketValue">What it is worth today</label>
+                        <input id="bikeProfileMarketValue" name="estimated_market_value" type="number" step="0.01" class="form-control" placeholder="Optional">
+                        <label class="form-label mt-2" for="bikeProfileValueCurrency">Currency</label>
                         <select id="bikeProfileValueCurrency" name="value_currency" class="form-select">
                             <option value="INR">Indian rupee (INR)</option>
                             <option value="USD">US dollar (USD)</option>
@@ -117,9 +116,9 @@
                         <div class="form-text">Only INR (or not recorded) counts in rupee totals; nothing is converted.</div>
                     </div>
                     <div class="col-md-6">
-                        <label class="form-label" for="bikeProfileIncomeSupport">Monthly utility / income support</label>
-                        <input id="bikeProfileIncomeSupport" name="monthly_income_support" type="number" step="0.01" class="form-control" placeholder="Optional monthly value supported by this vehicle">
-                        <label class="form-label mt-2" for="bikeProfileIncomeSupportCurrency">Support currency</label>
+                        <label class="form-label" for="bikeProfileIncomeSupport">Money it earns or saves a month</label>
+                        <input id="bikeProfileIncomeSupport" name="monthly_income_support" type="number" step="0.01" class="form-control" placeholder="Optional">
+                        <label class="form-label mt-2" for="bikeProfileIncomeSupportCurrency">Currency</label>
                         <select id="bikeProfileIncomeSupportCurrency" name="income_support_currency" class="form-select">
                             <option value="INR">Indian rupee (INR)</option>
                             <option value="USD">US dollar (USD)</option>
@@ -138,8 +137,8 @@
                         <input id="bikeProfileFuelTank" name="fuel_tank_capacity_l" type="number" step="0.1" class="form-control" placeholder="Optional">
                     </div>
                     <div class="col-md-4">
-                        <label class="form-label" for="bikeProfileMileage">Expected mileage</label>
-                        <input id="bikeProfileMileage" name="expected_mileage_kmpl" type="number" step="0.1" class="form-control" placeholder="kmpl">
+                        <label class="form-label" for="bikeProfileMileage">Expected mileage (km per litre)</label>
+                        <input id="bikeProfileMileage" name="expected_mileage_kmpl" type="number" step="0.1" class="form-control" placeholder="Optional">
                     </div>
                     <div class="col-md-4">
                         <label class="form-label" for="bikeProfileFuelType">Fuel type</label>
@@ -161,11 +160,11 @@
                         <input id="bikeProfileServiceIntervalDays" name="service_interval_days" type="number" class="form-control" placeholder="Optional">
                     </div>
                     <div class="col-md-6">
-                        <label class="form-label" for="bikeProfileCruisingSpeed">Optimal cruising speed</label>
-                        <input id="bikeProfileCruisingSpeed" name="optimal_cruising_speed_kmph" type="number" class="form-control" placeholder="km/h">
+                        <label class="form-label" for="bikeProfileCruisingSpeed">Best cruising speed (km/h)</label>
+                        <input id="bikeProfileCruisingSpeed" name="optimal_cruising_speed_kmph" type="number" class="form-control" placeholder="Optional">
                     </div>
                     <div class="col-md-6">
-                        <label class="form-label" for="bikeProfilePrimary">Primary vehicle</label>
+                        <label class="form-label" for="bikeProfilePrimary">Main vehicle</label>
                         <select id="bikeProfilePrimary" name="is_primary" class="form-select">
                             <option value="true">Yes</option>
                             <option value="false">No</option>
@@ -175,21 +174,20 @@
                 </div>
                 <div id="bikeProfileFeedback" class="d-none alert mb-0"></div>
                 <div class="d-flex gap-2 flex-wrap">
-                    <button id="bikeProfileSubmit" class="btn btn-primary" type="submit">Save vehicle profile</button>
+                    <button id="bikeProfileSubmit" class="btn btn-primary" type="submit">Save vehicle</button>
                     <button id="bikeProfileCancel" class="btn btn-outline-secondary d-none" type="button">Cancel edit</button>
                 </div>
             </form>
             <div class="mt-4">
-                <div class="panel-eyebrow">Saved Fleet</div>
                 <h3 class="h6 fw-bold mb-3">Saved vehicles</h3>
                 <div id="bikeProfileList" class="data-stack"></div>
             </div>
         </div>
     </div>
     <div class="col-xl-7">
-        <div class="surface-card surface-card-accent h-100">
-            <h2 class="page-section-title">Primary vehicle profile</h2>
-            <p class="page-section-copy mb-3">Current vehicle identity, spec defaults, condition, and the latest insurance / PUC / RC snapshot.</p>
+        <div class="surface-card h-100">
+            <h2 class="page-section-title">Your main vehicle</h2>
+            <p class="page-section-copy mb-3">Its details, papers and condition.</p>
             <div id="bikeProfilePanel" class="data-stack"></div>
         </div>
     </div>
@@ -197,15 +195,14 @@
 
 <section id="vehicleFuel" class="row g-4 mb-4" data-page-tab="Fuel">
     <div class="col-xl-5">
-        <div class="surface-card surface-card-accent h-100">
-            <h2 class="page-section-title">Fuel refill and mileage tracker</h2>
-            <p class="page-section-copy mb-3">After each refill, enter the trip value since the previous refill. ALFRED will calculate actual mileage and compare it with the saved model benchmark.</p>
+        <div class="surface-card h-100">
+            <h2 class="page-section-title">Add a refill</h2>
+            <p class="page-section-copy mb-3">Enter the fuel and the kilometres since your last refill, and ALFRED works out your real mileage.</p>
             <form id="bikeRefillForm" class="soft-grid">
                 <div class="surface-inset">
-                    <div class="panel-eyebrow">Refill Input</div>
                     <div class="row g-3">
                     <div class="col-md-6">
-                        <label class="form-label" for="bikeRefillProfile">Vehicle profile</label>
+                        <label class="form-label" for="bikeRefillProfile">Vehicle</label>
                         <select id="bikeRefillProfile" class="form-select" required></select>
                         <input id="bikeRefillProfileId" name="bike_profile" type="hidden">
                         <input id="bikeRefillBikeName" name="bike_name" type="hidden">
@@ -216,12 +213,12 @@
                         <input id="bikeRefillDate" name="refill_date" type="date" class="form-control" required>
                     </div>
                     <div class="col-md-6">
-                        <label class="form-label" for="bikeRefillTripKm">Trip value since last refill</label>
-                        <input id="bikeRefillTripKm" name="trip_meter_km" type="number" step="any" min="0" class="form-control" placeholder="km">
+                        <label class="form-label" for="bikeRefillTripKm">Kilometres since the last refill</label>
+                        <input id="bikeRefillTripKm" name="trip_meter_km" type="number" step="any" min="0" class="form-control">
                     </div>
                     <div class="col-md-6">
-                        <label class="form-label" for="bikeRefillFuelLiters">Fuel filled</label>
-                        <input id="bikeRefillFuelLiters" name="fuel_liters" type="number" step="any" min="0" class="form-control" required placeholder="liters">
+                        <label class="form-label" for="bikeRefillFuelLiters">Fuel filled (litres)</label>
+                        <input id="bikeRefillFuelLiters" name="fuel_liters" type="number" step="any" min="0" class="form-control" required>
                     </div>
                     <div class="col-md-6">
                         <label class="form-label" for="bikeRefillOdometer">Odometer (km)</label>
@@ -241,11 +238,11 @@
                         <div class="form-text">Only INR (or not recorded) counts in rupee totals; nothing is converted.</div>
                     </div>
                     <div class="col-md-6">
-                        <label class="form-label" for="bikeRefillStation">Station / pump</label>
+                        <label class="form-label" for="bikeRefillStation">Petrol station</label>
                         <input id="bikeRefillStation" name="station_name" class="form-control">
                     </div>
                     <div class="col-md-6">
-                        <label class="form-label" for="bikeRefillFullTank">Full tank refill</label>
+                        <label class="form-label" for="bikeRefillFullTank">Filled to the top</label>
                         <select id="bikeRefillFullTank" name="is_full_tank" class="form-select">
                             <option value="true">Yes</option>
                             <option value="false">No</option>
@@ -258,68 +255,73 @@
                 </div>
                 </div>
                 <div id="bikeRefillFeedback" class="d-none alert mb-0"></div>
-                <button class="btn btn-primary" type="submit">Save refill log</button>
+                <button class="btn btn-primary" type="submit">Save refill</button>
             </form>
         </div>
     </div>
     <div class="col-xl-7">
-        <div class="surface-card surface-card-accent h-100">
-            <h2 class="page-section-title">Mileage intelligence</h2>
-            <p class="page-section-copy mb-3">Actual mileage is based on your refill history. Optimal mileage comes from the saved official catalog source or your custom profile value.</p>
+        <div class="surface-card h-100">
+            <h2 class="page-section-title">Mileage</h2>
+            <p class="page-section-copy mb-3">Worked out from your refills and compared with the figure saved for this vehicle.</p>
             <div id="bikeMileageInsightPanel" class="data-stack"></div>
         </div>
     </div>
 </section>
 
 <section id="vehicleCompliance" class="row g-4 mb-4" data-page-tab="Documents">
-    <div class="col-xl-12">
-        <div class="surface-card surface-card-accent h-100">
-            <h2 class="page-section-title">Document compliance</h2>
-            <p class="page-section-copy mb-3">Required vehicle documents, verification notes, and what still needs attention.</p>
+    <div class="col-xl-6">
+        <div class="surface-card h-100">
+            <h2 class="page-section-title">Papers this vehicle needs</h2>
+            <p class="page-section-copy mb-3">Insurance, PUC and registration, and when each one ends.</p>
             <div id="bikeComplianceList" class="data-stack"></div>
+        </div>
+    </div>
+    <div class="col-xl-6">
+        <div class="surface-card h-100">
+            <h2 class="page-section-title">Papers you added</h2>
+            <p class="page-section-copy mb-3">Every file you uploaded for your vehicles.</p>
+            <div id="bikeDocumentList" class="data-stack"></div>
         </div>
     </div>
 </section>
 
 <section id="vehicleService" class="row g-4 mb-4" data-page-tab="Service">
     <div class="col-xl-5">
-        <div class="surface-card surface-card-accent h-100">
-            <h2 class="page-section-title">Service log entry</h2>
-            <p class="page-section-copy mb-3">Import one or more service bills or work notes for automatic extraction, or add the service manually against a selected vehicle.</p>
+        <div class="surface-card h-100">
+            <h2 class="page-section-title">Add a service</h2>
+            <p class="page-section-copy mb-3">Upload the bill and ALFRED reads it, or fill in the form yourself.</p>
             <form id="bikeServiceImportForm" class="soft-grid mb-4" enctype="multipart/form-data">
                 <div class="surface-inset">
-                    <div class="panel-eyebrow">Import Bills Or Work Notes</div>
                     <div class="row g-3">
                     <div class="col-md-6">
-                        <label class="form-label" for="bikeServiceImportProfile">Vehicle profile</label>
+                        <label class="form-label" for="bikeServiceImportProfile">Vehicle</label>
                         <select id="bikeServiceImportProfile" name="bike_profile_id" class="form-select" required></select>
                     </div>
                     <div class="col-md-6">
-                        <label class="form-label" for="bikeServiceImportFile">Service bills / work notes</label>
+                        <label class="form-label" for="bikeServiceImportFile">Service bills</label>
                         <input id="bikeServiceImportFile" name="service_file" type="file" class="form-control" accept=".pdf,image/*" multiple required>
                     </div>
                     <div class="col-12">
-                        <label class="form-label" for="bikeServiceImportNotes">Import notes</label>
-                        <textarea id="bikeServiceImportNotes" name="notes" rows="2" class="form-control" placeholder="Optional notes for unclear bills or handwritten workshop notes"></textarea>
+                        <label class="form-label" for="bikeServiceImportNotes">Notes</label>
+                        <textarea id="bikeServiceImportNotes" name="notes" rows="2" class="form-control" placeholder="Optional"></textarea>
                     </div>
                 </div>
                 </div>
                 <div id="bikeServiceImportFeedback" class="d-none alert mb-0"></div>
-                <button class="btn btn-outline-primary" type="submit">Import from bills</button>
+                <button class="btn btn-outline-primary" type="submit">Read the bills</button>
             </form>
             <form id="bikeServiceRecordForm" class="soft-grid">
                 <div class="surface-inset">
-                    <div class="panel-eyebrow">Manual Service Entry</div>
                     <div class="row g-3">
                     <div class="col-md-6">
-                        <label class="form-label" for="bikeServiceProfile">Vehicle profile</label>
+                        <label class="form-label" for="bikeServiceProfile">Vehicle</label>
                         <select id="bikeServiceProfile" class="form-select" required></select>
                         <input id="bikeServiceProfileId" name="bike_profile" type="hidden">
                         <input id="bikeServiceBikeName" name="bike_name" type="hidden">
                         <input id="bikeServiceVehicleNumber" name="vehicle_number" type="hidden">
                     </div>
                     <div class="col-md-6">
-                        <label class="form-label" for="bikeServiceDate">Service Date</label>
+                        <label class="form-label" for="bikeServiceDate">Service date</label>
                         <input id="bikeServiceDate" name="service_date" type="date" class="form-control" required>
                     </div>
                     <div class="col-md-6">
@@ -351,15 +353,15 @@
                         <div class="form-text">Only INR (or not recorded) counts in rupee totals; nothing is converted.</div>
                     </div>
                     <div class="col-md-6">
-                        <label class="form-label" for="bikeServiceCenter">Service Center</label>
+                        <label class="form-label" for="bikeServiceCenter">Service centre</label>
                         <input id="bikeServiceCenter" name="service_center" class="form-control">
                     </div>
                     <div class="col-md-6">
-                        <label class="form-label" for="bikeServiceNextDate">Next Service Date</label>
+                        <label class="form-label" for="bikeServiceNextDate">Next service date</label>
                         <input id="bikeServiceNextDate" name="next_service_date" type="date" class="form-control">
                     </div>
                     <div class="col-md-6">
-                        <label class="form-label" for="bikeServiceNextKm">Next Service km</label>
+                        <label class="form-label" for="bikeServiceNextKm">Next service at (km)</label>
                         <input id="bikeServiceNextKm" name="next_service_km" type="number" class="form-control">
                     </div>
                     <div class="col-12">
@@ -369,24 +371,23 @@
                 </div>
                 </div>
                 <div id="bikeServiceRecordFeedback" class="d-none alert mb-0"></div>
-                <button class="btn btn-primary" type="submit">Save service log</button>
+                <button class="btn btn-primary" type="submit">Save service</button>
             </form>
         </div>
     </div>
     <div class="col-xl-7">
-        <div class="surface-card surface-card-accent h-100">
-            <h2 class="page-section-title">Fault report reader</h2>
-            <p class="page-section-copy mb-3">Describe the issue once. ALFRED will infer probable causes, next actions, workshop wording, and projected cost.</p>
+        <div class="surface-card h-100">
+            <h2 class="page-section-title">Report a problem</h2>
+            <p class="page-section-copy mb-3">Describe it once. ALFRED suggests the likely cause, what to do, what to say at the workshop and a rough cost.</p>
             <form id="bikeIssueForm" class="soft-grid">
                 <div class="surface-inset">
-                    <div class="panel-eyebrow">Diagnostic Intake</div>
                     <div class="row g-3">
                     <div class="col-md-6">
-                        <label class="form-label" for="bikeIssueTitle">Issue title</label>
+                        <label class="form-label" for="bikeIssueTitle">Problem</label>
                         <input id="bikeIssueTitle" name="title" class="form-control" required>
                     </div>
                     <div class="col-md-3">
-                        <label class="form-label" for="bikeIssueSystem">System</label>
+                        <label class="form-label" for="bikeIssueSystem">Part of the vehicle</label>
                         <select id="bikeIssueSystem" name="system" class="form-select">
                             <option value="general">General</option>
                             <option value="engine">Engine</option>
@@ -400,7 +401,7 @@
                         </select>
                     </div>
                     <div class="col-md-3">
-                        <label class="form-label" for="bikeIssueSeverity">Severity</label>
+                        <label class="form-label" for="bikeIssueSeverity">How serious</label>
                         <select id="bikeIssueSeverity" name="severity" class="form-select">
                             <option value="medium">Medium</option>
                             <option value="low">Low</option>
@@ -418,15 +419,15 @@
                         </select>
                     </div>
                     <div class="col-md-4">
-                        <label class="form-label" for="bikeIssueReportedAt">Reported at</label>
+                        <label class="form-label" for="bikeIssueReportedAt">Noticed on</label>
                         <input id="bikeIssueReportedAt" name="reported_at" type="datetime-local" class="form-control" required>
                     </div>
                     <div class="col-md-4">
-                        <label class="form-label" for="bikeIssueNextActionAt">Next action</label>
+                        <label class="form-label" for="bikeIssueNextActionAt">Remind me on</label>
                         <input id="bikeIssueNextActionAt" name="next_action_at" type="datetime-local" class="form-control">
                     </div>
                     <div class="col-md-4">
-                        <label class="form-label" for="bikeIssueProfile">Vehicle profile</label>
+                        <label class="form-label" for="bikeIssueProfile">Vehicle</label>
                         <select id="bikeIssueProfile" name="bike_profile" class="form-select"></select>
                     </div>
                     <div class="col-md-4">
@@ -434,14 +435,14 @@
                         <input id="bikeIssueOdometer" name="odometer_km" type="number" class="form-control">
                     </div>
                     <div class="col-md-4">
-                        <label class="form-label" for="bikeIssueTravelPlan">Trip link</label>
+                        <label class="form-label" for="bikeIssueTravelPlan">Trip</label>
                         <select id="bikeIssueTravelPlan" name="travel_plan" class="form-select">
-                            <option value="">Optional trip link</option>
+                            <option value="">No trip</option>
                         </select>
                     </div>
                     <div class="col-md-4">
                         <label class="form-label" for="bikeIssueActualCost">Actual cost</label>
-                        <input id="bikeIssueActualCost" name="actual_cost" type="number" step="0.01" class="form-control" placeholder="Optional when resolved">
+                        <input id="bikeIssueActualCost" name="actual_cost" type="number" step="0.01" class="form-control" placeholder="Once it is fixed">
                         <label class="form-label mt-2" for="bikeIssueCurrency">Cost currency</label>
                         <select id="bikeIssueCurrency" name="currency" class="form-select">
                             <option value="INR" selected>Indian rupee (INR)</option>
@@ -453,39 +454,38 @@
                         <div class="form-text">Only INR (or not recorded) counts in rupee totals; nothing is converted.</div>
                     </div>
                     <div class="col-md-6">
-                        <label class="form-label" for="bikeIssueSymptom">Fault report</label>
+                        <label class="form-label" for="bikeIssueSymptom">What happens</label>
                         <textarea id="bikeIssueSymptom" name="symptom" rows="3" class="form-control" placeholder="Brake squeal at low speed, chain noise after rain, hard start in mornings" required></textarea>
                     </div>
                     <div class="col-md-6">
-                        <label class="form-label" for="bikeIssueObservation">Observation</label>
+                        <label class="form-label" for="bikeIssueObservation">When it happens</label>
                         <textarea id="bikeIssueObservation" name="observation" rows="3" class="form-control" placeholder="Only after long rides, worsens with pillion, after washing, after rain"></textarea>
                     </div>
                 </div>
                 </div>
                 <div id="bikeIssueFeedback" class="d-none alert mb-0"></div>
-                <button class="btn btn-primary" type="submit">Create fault report</button>
+                <button class="btn btn-primary" type="submit">Save problem</button>
             </form>
         </div>
     </div>
 </section>
 
 <section id="vehicleDocuments" class="row g-4 mb-4" data-page-tab="Documents">
-    <div class="col-xl-6">
-        <div class="surface-card surface-card-accent h-100">
-            <h2 class="page-section-title">Vehicle documents</h2>
-            <p class="page-section-copy mb-3">Upload one or more insurance, PUC, RC, or invoice files. ALFRED extracts fields from each document instead of asking you to type them and rejects unrelated uploads.</p>
+    <div class="col-12">
+        <div class="surface-card h-100">
+            <h2 class="page-section-title">Add papers</h2>
+            <p class="page-section-copy mb-3">Upload insurance, PUC, registration or invoice files. ALFRED reads the numbers and dates for you.</p>
             <form id="bikeDocumentForm" class="soft-grid" enctype="multipart/form-data">
                 <div class="surface-inset">
-                    <div class="panel-eyebrow">Upload And Parse</div>
                     <div class="row g-3">
                     <div class="col-md-6">
-                        <label class="form-label" for="bikeDocumentProfile">Vehicle profile</label>
+                        <label class="form-label" for="bikeDocumentProfile">Vehicle</label>
                         <select id="bikeDocumentProfile" name="bike_profile_id" class="form-select" required></select>
                     </div>
                     <div class="col-md-6">
-                        <label class="form-label" for="bikeDocumentTypeOverride">Document type override</label>
+                        <label class="form-label" for="bikeDocumentTypeOverride">Kind of paper</label>
                         <select id="bikeDocumentTypeOverride" name="document_type_override" class="form-select">
-                            <option value="">Auto detect</option>
+                            <option value="">Let ALFRED work it out</option>
                             <option value="insurance">Insurance</option>
                             <option value="puc">PUC</option>
                             <option value="registration">Registration / RC</option>
@@ -496,37 +496,39 @@
                         </select>
                     </div>
                     <div class="col-12">
-                        <label class="form-label" for="bikeDocumentFile">Document files</label>
+                        <label class="form-label" for="bikeDocumentFile">Files</label>
                         <input id="bikeDocumentFile" name="document_file" type="file" class="form-control" accept=".pdf,image/*" multiple required>
                     </div>
                     <div class="col-12">
                         <label class="form-label" for="bikeDocumentNotes">Notes</label>
-                        <textarea id="bikeDocumentNotes" name="notes" rows="2" class="form-control" placeholder="Optional notes for unusual or handwritten documents"></textarea>
+                        <textarea id="bikeDocumentNotes" name="notes" rows="2" class="form-control" placeholder="Optional"></textarea>
                     </div>
                 </div>
                 </div>
                 <div id="bikeDocumentFeedback" class="d-none alert mb-0"></div>
-                <button class="btn btn-primary" type="submit">Upload and parse documents</button>
+                <button class="btn btn-primary" type="submit">Upload</button>
             </form>
         </div>
     </div>
-    <div class="col-xl-6">
-        <div class="surface-card surface-card-accent h-100">
-            <h2 class="page-section-title">Condition snapshot</h2>
-            <p class="page-section-copy mb-3">Log the vehicle's current condition so ALFRED can score readiness and push the right maintenance tasks.</p>
+</section>
+
+<section id="vehicleCondition" class="row g-4 mb-4" data-page-tab="Service">
+    <div class="col-12">
+        <div class="surface-card h-100">
+            <h2 class="page-section-title">Condition check</h2>
+            <p class="page-section-copy mb-3">Note how the vehicle is today. ALFRED turns weak spots into things to do.</p>
             <form id="bikeConditionForm" class="soft-grid">
                 <div class="surface-inset">
-                    <div class="panel-eyebrow">Condition Capture</div>
                     <div class="row g-3">
                     <div class="col-md-6">
-                        <label class="form-label" for="bikeConditionProfile">Vehicle profile</label>
+                        <label class="form-label" for="bikeConditionProfile">Vehicle</label>
                         <select id="bikeConditionProfile" class="form-select" required></select>
                         <input id="bikeConditionProfileId" name="bike_profile" type="hidden">
                         <input id="bikeConditionBikeName" name="bike_name" type="hidden">
                         <input id="bikeConditionVehicleNumber" name="vehicle_number" type="hidden">
                     </div>
                     <div class="col-md-6">
-                        <label class="form-label" for="bikeConditionCapturedAt">Captured at</label>
+                        <label class="form-label" for="bikeConditionCapturedAt">Checked on</label>
                         <input id="bikeConditionCapturedAt" name="captured_at" type="datetime-local" class="form-control" required>
                     </div>
                     <div class="col-md-6">
@@ -588,7 +590,7 @@
                         </select>
                     </div>
                     <div class="col-12">
-                        <label class="form-label" for="bikeConditionSymptoms">Observed symptoms</label>
+                        <label class="form-label" for="bikeConditionSymptoms">What you noticed</label>
                         <textarea id="bikeConditionSymptoms" name="observed_symptoms" rows="2" class="form-control"></textarea>
                     </div>
                     <div class="col-12">
@@ -598,7 +600,7 @@
                 </div>
                 </div>
                 <div id="bikeConditionFeedback" class="d-none alert mb-0"></div>
-                <button class="btn btn-primary" type="submit">Save condition snapshot</button>
+                <button class="btn btn-primary" type="submit">Save condition check</button>
             </form>
         </div>
     </div>
@@ -606,23 +608,23 @@
 
 <section id="vehicleInsights" class="row g-4 mb-4" data-page-tab="Insights">
     <div class="col-xl-4">
-        <div class="surface-card surface-card-accent h-100">
-            <h2 class="page-section-title">Service history intelligence</h2>
-            <p class="page-section-copy mb-3">Imported bills and manual logs are preserved together so ALFRED can build longer maintenance memory.</p>
+        <div class="surface-card h-100">
+            <h2 class="page-section-title">Service history</h2>
+            <p class="page-section-copy mb-3">What you have recorded so far.</p>
             <div id="bikeServiceHistorySummary" class="data-stack"></div>
         </div>
     </div>
     <div class="col-xl-4">
-        <div class="surface-card surface-card-accent h-100">
-            <h2 class="page-section-title">Route wear and service buffer</h2>
-            <p class="page-section-copy mb-3">Trip logs, route conditions, and open faults are folded into the next-service cost and component watch list.</p>
+        <div class="surface-card h-100">
+            <h2 class="page-section-title">Wear from your roads</h2>
+            <p class="page-section-copy mb-3">Rough roads, hills and rain wear parts sooner. Worked out from your trip notes.</p>
             <div id="bikeRouteWearPanel" class="data-stack"></div>
         </div>
     </div>
     <div class="col-xl-4">
-        <div class="surface-card surface-card-accent h-100">
-            <h2 class="page-section-title">Parts and performance impact</h2>
-            <p class="page-section-copy mb-3">How the parts changed in service history affect performance, reliability, mileage, and safety for the active vehicle.</p>
+        <div class="surface-card h-100">
+            <h2 class="page-section-title">Parts</h2>
+            <p class="page-section-copy mb-3">What was changed, and what it means for safety and mileage.</p>
             <div id="bikePartImpactBoard" class="data-stack"></div>
         </div>
     </div>
@@ -630,85 +632,78 @@
 
 <section id="vehicleTasks" class="row g-4 mb-4" data-page-tab="Overview">
     <div class="col-xl-4">
-        <div class="surface-card surface-card-accent">
-            <h2 class="page-section-title">Pending tasks</h2>
-            <p class="page-section-copy mb-3">Due work ordered by urgency.</p>
+        <div class="surface-card">
+            <h2 class="page-section-title">What is due</h2>
+            <p class="page-section-copy mb-3">Most urgent first.</p>
             <div id="bikeServiceTasks" class="data-stack"></div>
         </div>
     </div>
     <div class="col-xl-4">
-        <div class="surface-card surface-card-accent">
-            <h2 class="page-section-title">Observations</h2>
+        <div class="surface-card">
+            <h2 class="page-section-title">What ALFRED noticed</h2>
             <p class="page-section-copy mb-3">From your own service and trip history.</p>
             <div id="bikeServiceObservations" class="data-stack"></div>
         </div>
     </div>
     <div class="col-xl-4">
-        <div class="surface-card surface-card-accent">
-            <h2 class="page-section-title">Workshop brief</h2>
-            <p class="page-section-copy mb-3">What to say to the service center.</p>
+        <div class="surface-card">
+            <h2 class="page-section-title">For the workshop</h2>
+            <p class="page-section-copy mb-3">What to say when you drop it off.</p>
             <div id="bikeServiceBrief" class="data-stack"></div>
         </div>
     </div>
 </section>
 
 <section id="vehicleCharts" class="row g-4 mb-4" data-page-tab="Trends">
-    <div class="col-xl-6 col-xxl-3">
-        <div class="surface-card surface-card-accent h-100">
-            <h2 class="page-section-title">Service Cost Trend</h2>
+    <div class="col-xl-6">
+        <div class="surface-card h-100">
+            <h2 class="page-section-title">Service cost over time</h2>
             <div class="chart-box"><canvas id="bikeServiceCostChart"></canvas></div>
-            <p id="bikeServiceCostChartMeta" class="page-section-copy mt-3 mb-0">Live service spend from actual logs.</p>
+            <p id="bikeServiceCostChartMeta" class="page-section-copy mt-3 mb-0"></p>
         </div>
     </div>
-    <div class="col-xl-6 col-xxl-3">
-        <div class="surface-card surface-card-accent h-100">
-            <h2 class="page-section-title">Trip vs Service Cost</h2>
+    <div class="col-xl-6">
+        <div class="surface-card h-100">
+            <h2 class="page-section-title">Trips and service</h2>
             <div class="chart-box"><canvas id="bikeServiceMixChart"></canvas></div>
-            <p id="bikeServiceMixChartMeta" class="page-section-copy mt-3 mb-0">Live trip and service cost mix from stored history.</p>
+            <p id="bikeServiceMixChartMeta" class="page-section-copy mt-3 mb-0"></p>
         </div>
     </div>
-    <div class="col-xl-6 col-xxl-3">
-        <div class="surface-card surface-card-accent h-100">
-            <h2 class="page-section-title">Fault severity mix</h2>
+    <div class="col-xl-6">
+        <div class="surface-card h-100">
+            <h2 class="page-section-title">Open problems by seriousness</h2>
             <div class="chart-box chart-box-round"><canvas id="bikeServiceIssueChart"></canvas></div>
-            <p id="bikeServiceIssueChartMeta" class="page-section-copy mt-3 mb-0">Open fault distribution from actual issue reports.</p>
+            <p id="bikeServiceIssueChartMeta" class="page-section-copy mt-3 mb-0"></p>
         </div>
     </div>
-    <div class="col-xl-6 col-xxl-3">
-        <div class="surface-card surface-card-accent h-100">
-            <h2 class="page-section-title">Mileage vs optimal</h2>
+    <div class="col-xl-6">
+        <div class="surface-card h-100">
+            <h2 class="page-section-title">Mileage over time</h2>
             <div class="chart-box"><canvas id="bikeMileageChart"></canvas></div>
-            <p id="bikeMileageChartMeta" class="page-section-copy mt-3 mb-0">Live refill-based mileage compared with the saved benchmark.</p>
+            <p id="bikeMileageChartMeta" class="page-section-copy mt-3 mb-0"></p>
         </div>
     </div>
 </section>
 
 <section id="vehicleHistory" class="row g-4" data-page-tab="History">
-    <div class="col-xl-3">
-        <div class="surface-card surface-card-accent h-100">
-            <h2 class="page-section-title">Recent service logs</h2>
-            <p class="page-section-copy mb-3">Service history with spend and next due checkpoint.</p>
+    <div class="col-xl-4">
+        <div class="surface-card h-100">
+            <h2 class="page-section-title">Services</h2>
+            <p class="page-section-copy mb-3">What was done, what it cost and when the next one is due.</p>
             <div id="bikeServiceLogList" class="data-stack"></div>
         </div>
     </div>
-    <div class="col-xl-3">
-        <div class="surface-card surface-card-accent h-100">
-            <h2 class="page-section-title">Recent refills</h2>
-            <p class="page-section-copy mb-3">Trip-value and fuel-fill history used for mileage comparison.</p>
+    <div class="col-xl-4">
+        <div class="surface-card h-100">
+            <h2 class="page-section-title">Refills</h2>
+            <p class="page-section-copy mb-3">Fuel you added and the mileage it gave.</p>
             <div id="bikeRefillList" class="data-stack"></div>
         </div>
     </div>
-    <div class="col-xl-3">
-        <div class="surface-card surface-card-accent h-100">
-            <h2 class="page-section-title">Documents and renewals</h2>
-            <p class="page-section-copy mb-3">Insurance, PUC, RC, and other uploaded vehicle documents.</p>
-            <div id="bikeDocumentList" class="data-stack"></div>
-        </div>
-    </div>
-    <div class="col-xl-3">
-        <div class="surface-card surface-card-accent h-100">
-            <h2 class="page-section-title">Condition history</h2>
-            <p class="page-section-copy mb-3">Latest health snapshots scored by the adaptive advisor.</p>
+    <div class="col-xl-4">
+        <div class="surface-card h-100">
+            <h2 class="page-section-title">Condition checks</h2>
+            <p class="page-section-copy mb-3">How the vehicle was on each date.</p>
             <div id="bikeConditionList" class="data-stack"></div>
         </div>
     </div>
@@ -716,9 +711,9 @@
 
 <section id="vehicleFaultBoard" class="row g-4" data-page-tab="Service">
     <div class="col-12">
-        <div class="surface-card surface-card-accent h-100">
-            <h2 class="page-section-title">Fault board</h2>
-            <p class="page-section-copy mb-3">Probable cause, observation, suggestion, projected cost, and suggested wording per issue.</p>
+        <div class="surface-card h-100">
+            <h2 class="page-section-title">Problems you reported</h2>
+            <p class="page-section-copy mb-3">The likely cause, what to do and a rough cost for each.</p>
             <div id="bikeIssueBoard" class="data-stack"></div>
         </div>
     </div>
@@ -727,5 +722,5 @@
 
 {% block charts %}<script src="/static/vendor/chart.umd.min.js"></script>{% endblock %}
 {% block extra_js %}
-<script src="/static/js/bike_service.js?v=3.18"></script>
+<script src="/static/js/bike_service.js?v=3.20"></script>
 {% endblock %}

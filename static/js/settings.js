@@ -74,7 +74,7 @@ function renderSettingsProfile(profile = {}) {
     const why = { chosen: "your choice", country: "your country", language: "your browser language", default: "the default" }[inUse.basis] || "";
     Alfred.setTextIfChanged("settingsDisplayCurrencyInUse", inUse.currency ? `Now using ${inUse.currency} (${why}).` : "");
     Alfred.setTextIfChanged("settingsUsername", profile.username || "");
-    Alfred.setTextIfChanged("settingsProfileStatus", "Synced");
+    Alfred.setTextIfChanged("settingsProfileStatus", "Saved");
 }
 
 function submitProfileForm(event) {

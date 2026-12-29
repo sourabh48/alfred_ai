@@ -6,6 +6,7 @@ from pathlib import Path
 from django.conf import settings
 from django.utils import timezone
 
+from alfred_ai.services.currency import money_text
 from .income_intelligence import build_employment_income_signals
 from apps.ml_engine.inference_adapters.salary_predictor import MODEL_PATH, salary_predictor
 from apps.ml_engine.models import AdaptiveModelState
@@ -61,26 +62,26 @@ def build_salary_projection(user, profile, *, macro: dict, latest_resume=None, o
 
     projection_mode = "hybrid_model_backed" if model_runtime["available"] else "heuristic"
     projection_method = (
-        "Year 1 and the outer-year path are anchored to the trained salary predictor baseline, while growth still extends through the transparent heuristic rule."
+        "It starts from the pay ALFRED's own model expects for you, then adds a yearly raise worked out by a fixed rule."
         if model_runtime["available"]
-        else "No trained salary predictor is active in the live path, so the projection is fully heuristic."
+        else "It starts from your own income and adds a yearly raise worked out by a fixed rule."
     )
     insights = [
         (
-            f"Projection is using a model-backed salary anchor of INR {round(model_runtime['predicted_monthly_income'], 2):,.2f} "
-            "before applying the transparent outer-year growth rule."
+            f"It starts from {money_text(model_runtime['predicted_monthly_income'])} a month, the pay ALFRED's own model expects for you, "
+            f"and adds {growth_context['annual_growth'] * 100:.1f}% a year."
             if model_runtime["available"]
-            else f"Projection uses a heuristic annual growth rate of {growth_context['annual_growth'] * 100:.1f}% because no live salary model anchor is available."
+            else f"It starts from your income and adds {growth_context['annual_growth'] * 100:.1f}% a year, from a fixed rule."
         ),
-        f"Latest tracked India unemployment signal is {growth_context['unemployment']} and inflation is {growth_context['inflation']}.",
-        "Resume skills and profile experience adjust the heuristic growth inputs even when the salary-model anchor is unavailable.",
+        f"Unemployment in India is {growth_context['unemployment']}% and prices rise {growth_context['inflation']}% a year.",
+        "More skills and more experience raise the yearly figure.",
     ]
     if not projections:
         insights = ["Confirm your income in Settings to see a projection."]
     if growth_context["market_return"] < -5:
-        insights.append("Recent market weakness can tighten hiring budgets. Keep a stronger interview and savings buffer.")
+        insights.append("The share market is weak, and companies may hire less. Keep more savings before you move.")
     elif growth_context["market_return"] > 5:
-        insights.append("Risk appetite in the market looks better than average, which can support role-switch timing.")
+        insights.append("The share market is strong, which often helps hiring.")
     reasoning = build_projection_reasoning(
         model_runtime=model_runtime,
         inputs=inputs,
@@ -112,7 +113,7 @@ def build_salary_projection(user, profile, *, macro: dict, latest_resume=None, o
         "income_signals": inputs["income_signals"],
         "insights": insights[:5],
         "reasoning": reasoning,
-        "explainability_note": "Each reason below is tied to either the live salary-model baseline, explicit profile inputs, or verified macro evidence. It is not a confidence interval.",
+        "explainability_note": "An estimate from a fixed rule, not a promise.",
         "projection_confidence": build_projection_confidence(
             model_runtime=model_runtime,
             inputs=inputs,
@@ -267,23 +268,21 @@ def build_projection_confidence(*, model_runtime: dict, inputs: dict, macro: dic
         return {
             "status": "model_backed_baseline",
             "score": round(float(model_payload["confidence_estimate"] or 0), 1),
-            "label": "Model-backed baseline confidence",
+            "label": "Started from ALFRED's own model",
             "summary": (
-                f"Confidence applies only to the trained salary-model baseline used to anchor the projection start point "
-                f"({freshness_note}, {model_payload['sample_count']} samples)."
+                f"The starting pay comes from ALFRED's own model, trained on {model_payload['sample_count']} samples ({freshness_note})."
             ),
-            "method": "This score comes from the stored salary predictor training state. It is not a confidence interval for the full five-year trajectory.",
+            "method": "The score is about the starting pay only, not the five years.",
             "model": model_payload,
             "support": support,
         }
 
-    reason = model_payload.get("inference_reason") or model_payload.get("status") or "unavailable"
     return {
         "status": "unavailable",
         "score": None,
-        "label": "Heuristic projection",
-        "summary": f"Projection remains heuristic because no live salary-model baseline is available ({reason}).",
-        "method": "No prediction confidence score is attached because the current five-year path is heuristic.",
+        "label": "A fixed rule",
+        "summary": "An estimate from a fixed rule, not a promise.",
+        "method": "ALFRED cannot say how likely it is.",
         "model": model_payload,
         "support": support,
     }
@@ -293,39 +292,39 @@ def build_projection_reasoning(*, model_runtime: dict, inputs: dict, growth_cont
     model_payload = model_runtime["state"]
     reasoning = [
         {
-            "label": "Baseline source",
+            "label": "Starting point",
             "detail": (
-                f"Salary predictor baseline is active at INR {model_runtime['predicted_monthly_income']:,.2f} per month."
+                f"ALFRED's own model expects {money_text(model_runtime['predicted_monthly_income'])} a month for you."
                 if model_runtime["available"]
-                else f"Reported monthly income of INR {inputs['current_income']:,.2f} is being used because no live salary-model baseline is available."
+                else f"Your income of {money_text(inputs['current_income'])} a month."
             ),
             "source": "salary_model" if model_runtime["available"] else "reported_income",
         },
         {
-            "label": "Skills contribution",
-            "detail": f"{len(inputs['skills'])} tracked skill(s) contribute about {growth_context['skills_score'] * 100:.1f} percentage points to annual growth.",
+            "label": "Skills",
+            "detail": f"{len(inputs['skills'])} on your list add {growth_context['skills_score'] * 100:.1f}% a year.",
             "source": "profile_and_resume",
         },
         {
-            "label": "Experience contribution",
-            "detail": f"{inputs['experience_years']:.1f} years of experience contribute about {growth_context['experience_score'] * 100:.1f} percentage points to annual growth.",
+            "label": "Experience",
+            "detail": f"{inputs['experience_years']:.1f} years add {growth_context['experience_score'] * 100:.1f}% a year.",
             "source": "career_profile",
         },
         {
-            "label": "Macro pressure",
-            "detail": f"Verified macro drag is {growth_context['macro_drag'] * 100:.1f} points from unemployment {growth_context['unemployment']:.2f} and inflation {growth_context['inflation']:.2f}.",
+            "label": "The economy",
+            "detail": f"Unemployment of {growth_context['unemployment']:.1f}% and prices rising {growth_context['inflation']:.1f}% take off {growth_context['macro_drag'] * 100:.1f}% a year.",
             "source": "verified_macro_context",
         },
         {
-            "label": "Market signal",
-            "detail": f"Recent market return of {growth_context['market_return']:.2f}% adjusts the annual growth rule to {growth_context['annual_growth'] * 100:.2f}%.",
+            "label": "The share market",
+            "detail": f"It moved {growth_context['market_return']:.1f}% lately. All together: {growth_context['annual_growth'] * 100:.1f}% a year.",
             "source": "verified_market_context",
         },
     ]
     if model_runtime["available"]:
         reasoning.append(
             {
-                "label": "Model evidence",
+                "label": "ALFRED's own model",
                 "detail": (
                     f"The stored salary model is {model_payload['status']} with confidence {model_payload['confidence_estimate']:.1f}/100, "
                     f"quality {model_payload['quality_score']:.1f}/100, and {model_payload['sample_count']} training samples."
@@ -333,14 +332,6 @@ def build_projection_reasoning(*, model_runtime: dict, inputs: dict, growth_cont
                 "source": "model_training_state",
             }
         )
-    evidence_count = len(macro.get("evidence") or [])
-    reasoning.append(
-        {
-            "label": "Evidence coverage",
-            "detail": f"{evidence_count} verified evidence record(s) are attached to the current macro snapshot.",
-            "source": "evidence_cache",
-        }
-    )
     return reasoning
 
 

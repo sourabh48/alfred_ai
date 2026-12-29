@@ -81,21 +81,21 @@ def data_sources_snapshot(user):
     checked_at = timezone.now()
     groups = [
         ('Finance', [(BankAccount, 'Bank accounts'), (Expense, 'Transactions')], StatementUpload, 'uploaded_at',
-         [('Income and preferences', '/settings/'), ('Accounts and statements', '/expenses/')]),
-        ('Loans', [(Loan, 'Loans')], LoanImportDocument, 'created_at', [('Loans and EMI documents', '/loans/')]),
+         [('Your income', '/settings/'), ('Accounts and statements', '/expenses/')]),
+        ('Loans', [(Loan, 'Loans')], LoanImportDocument, 'created_at', [('Loans and their papers', '/loans/')]),
         ('Budgets and goals', [(Budget, 'Budgets'), (SavingsGoal, 'Savings goals')], None, None,
          [('Budgets and savings goals', '/budgets/')]),
         ('Investments', [(Investment, 'Holdings')], InvestmentImportDocument, 'updated_at',
-         [('Holdings and statement imports', '/investments/')]),
-        ('Career', [(CareerProfile, 'Profiles with a role or skills')], CareerResume, 'updated_at',
-         [('Profile, resume and applications', '/career/')]),
+         [('Investments', '/investments/')]),
+        ('Career', [(CareerProfile, 'Job details')], CareerResume, 'updated_at',
+         [('Your job, CV and applications', '/career/')]),
         ('Travel', [(BikeProfile, 'Vehicles'), (TravelPlan, 'Saved trips')], None, None,
-         [('Plan and reopen trips', '/mobility/'), ('Vehicle profile', '/bike-service/')]),
+         [('Trips', '/mobility/'), ('Vehicles', '/bike-service/')]),
     ]
     sources = []
     for label, models, document_model, timestamp, links in groups:
         source = dict(label=label, links=links, records=[], state='Needs data', has_data=False, reviews=[],
-                      imports=None, provenance='Your saved ALFRED records and local uploads.')
+                      imports=None)
         try:
             for model, name in models:
                 owned = model.objects.filter(user=user)
@@ -150,14 +150,14 @@ def data_sources_snapshot(user):
         except DatabaseError:
             source.update(state='Unavailable', records=[], imports=None, has_data=False, reviews=[])
         if source['state'] == 'Unavailable':
-            source['next_action'] = dict(label='Check local application diagnostics', url='/settings/diagnostics/')
+            source['next_action'] = dict(label='See App health', url='/settings/diagnostics/')
         elif source['state'] == 'Import needs attention':
-            source['next_action'] = dict(label='Check source issues in Documents', url='/documents/')
+            source['next_action'] = dict(label='See what went wrong', url='/documents/')
         elif source['reviews']:
             source['next_action'] = dict(label='Reopen expired review' if source['reviews'][0]['status'] == 'Expired'
-                else 'Review the latest extraction', url=source['reviews'][0]['url'])
+                else 'Check the newest file', url=source['reviews'][0]['url'])
         elif source['state'] == 'Review needed':
-            source['next_action'] = dict(label='Review extracted information', url='/documents/')
+            source['next_action'] = dict(label='Check what ALFRED read', url='/documents/')
         elif not source['has_data']:
             source['next_action'] = dict(label=f'Add {label.lower()} data', url=links[0][1])
         sources.append(source)

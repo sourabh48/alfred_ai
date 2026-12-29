@@ -16,11 +16,8 @@ TEXT_BYTES = max(256 * 1024, settings.ALFRED_DOCUMENT_KNOWLEDGE_MAX_TEXT_BYTES)
 PASSAGE_CHARS = 600
 OVERLAP_CHARS = 100
 RESULT_LIMIT = 6
-EVIDENCE_LIMITATION = ('These are unverified extracted excerpts, not current financial facts or answers. '
-    'Extraction can omit or misread text; review the original and current corrected records. '
-    'No authenticity, currency, completeness or confidence is inferred. ')
-LIMITATION = (EVIDENCE_LIMITATION + 'No text is sent to a model or added to persistent knowledge storage. '
-    'Bank PDFs use only the original text layer; scanned/image-only text is not searched.')
+EVIDENCE_LIMITATION = ('This is unverified text as ALFRED read it from the file. Check it against the original. ')
+LIMITATION = (EVIDENCE_LIMITATION + 'Nothing was sent to an AI, and scanned/image-only text is not searched.')
 
 
 def _terms(query):

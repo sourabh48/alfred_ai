@@ -1,5 +1,3 @@
-let relationshipChart;
-
 document.addEventListener("DOMContentLoaded", () => {
     if (!document.getElementById("relationshipRoot")) {
         return;
@@ -17,8 +15,7 @@ function loadRelationshipDashboard(options = {}) {
     ])
         .then(([profiles, alignment]) => {
             renderRelationshipHero(alignment);
-            renderRelationshipChart(profiles, alignment);
-            renderRelationshipInsights(alignment.insights || [alignment.message || "No relationship insights yet."]);
+            renderRelationshipInsights(alignment.insights || [alignment.message || "Nothing to say yet."]);
             renderRelationshipGrounding(alignment);
             renderRelationshipTable(profiles);
             if (!options.live) {
@@ -37,31 +34,7 @@ const alignmentLabel = alignment => (alignment.factors || []).length ? `${Alfred
 function renderRelationshipHero(alignment) {
     document.getElementById("relationshipScoreValue").textContent = alignmentLabel(alignment);
     document.getElementById("relationshipCompatibilityValue").textContent = alignment.compatibility || "Unknown";
-    document.getElementById("relationshipHeroCopy").textContent = alignment.message || "Relationship insights are active.";
-}
-
-function renderRelationshipChart(profiles, alignment) {
-    const latest = profiles[0];
-    const canvas = document.getElementById("relationshipRadar");
-    // Plot only the factors that were scored; unavailable factors are listed in the message instead.
-    const factors = alignment.factors || [];
-    document.getElementById("relationshipChartBox").hidden = !factors.length;
-    if (!factors.length) {
-        relationshipChart?.destroy();
-        relationshipChart = null;
-        return;
-    }
-    relationshipChart = Alfred.renderChart(relationshipChart, canvas, {
-        type: "bar",
-        data: {
-            labels: factors.map(item => item.label),
-            datasets: [{
-                label: latest?.partner_name ? `Alignment with ${latest.partner_name}` : "Alignment factors",
-                data: factors.map(item => item.score),
-            }],
-        },
-        options: { indexAxis: "y", scales: { x: { min: 0, max: 100 } } },
-    });
+    document.getElementById("relationshipHeroCopy").textContent = alignment.message || "";
 }
 
 function renderRelationshipInsights(items) {
@@ -83,6 +56,7 @@ function renderRelationshipGrounding(alignment) {
         <article class="metric-card metric-card--compact">
             <p class="metric-kicker">${Alfred.escapeHtml(item.label)}</p>
             <h3 class="metric-value" style="font-size:1.35rem;">${Alfred.formatNumber(item.score || 0, 0)}/100</h3>
+            <div class="progress my-2" aria-hidden="true"><div class="progress-bar" style="width: ${Math.max(0, Math.min(100, Number(item.score || 0)))}%;"></div></div>
             <p class="metric-caption">${Alfred.escapeHtml(item.detail || "")}</p>
         </article>
     `).join(""));
@@ -91,7 +65,7 @@ function renderRelationshipGrounding(alignment) {
         ["Monthly income", Number(history.monthly_income) > 0 ? Alfred.formatCurrency(history.monthly_income) : "Unavailable", "Income ALFRED used"],
         ["Monthly spend", history.spend_observed ? Alfred.formatCurrency(history.monthly_expenses || 0) : "Unavailable", "From your recent months"],
         ["Fixed load", Alfred.formatCurrency(history.fixed_load || 0), "Rent and loan payments"],
-        ["Outside figures", Alfred.formatNumber(freshness.fresh_records || 0, 0), `${Alfred.formatNumber(freshness.tracked_records || 0, 0)} records tracked`],
+        ["Outside figures", Alfred.formatNumber(freshness.fresh_records || 0, 0), `${Alfred.formatNumber(freshness.tracked_records || 0, 0)} kept`],
     ].map(([label, value, copy]) => `
         <article class="metric-card metric-card--compact">
             <p class="metric-kicker">${Alfred.escapeHtml(label)}</p>
@@ -102,9 +76,9 @@ function renderRelationshipGrounding(alignment) {
 
     const details = [
         `Loan payments each month: ${Alfred.formatCurrency(history.monthly_emi || 0)}`,
-        `Debt pressure: ${Number(history.monthly_income) > 0 ? `${Alfred.formatNumber(history.debt_pressure || 0, 0)}/100` : "unavailable"}`,
+        `Loans and rent against income: ${Number(history.monthly_income) > 0 ? `${Alfred.formatNumber(history.debt_pressure || 0, 0)}/100` : "unavailable"}`,
         `Savings rate: ${history.spend_observed ? `${Alfred.formatNumber(history.savings_rate || 0, 0)}%` : "unavailable"}`,
-        freshness.next_stale_after ? `Next evidence refresh due after ${Alfred.formatDateTime(freshness.next_stale_after)}` : "No outside figures are used yet.",
+        freshness.next_stale_after ? `Public prices are read again after ${Alfred.formatDateTime(freshness.next_stale_after)}` : "No outside figures are used yet.",
         ...((grounding.notes || []).map(item => item)),
     ];
     Alfred.setHTML(listTarget, details.map(item => `<li class="insight-item">${Alfred.escapeHtml(item)}</li>`).join(""));
@@ -115,11 +89,11 @@ function renderRelationshipGrounding(alignment) {
             <div class="d-flex justify-content-between gap-3 align-items-start">
                 <div>
                     <div class="fw-semibold">${Alfred.escapeHtml(item.source_name || item.title || "Evidence")}</div>
-                    <div class="muted small">${Alfred.escapeHtml(item.status || "unknown")} ${item.verified_at ? `| refreshed ${Alfred.formatDateTime(item.verified_at)}` : ""}</div>
+                    <div class="muted small">${Alfred.escapeHtml(item.status || "unknown")} ${item.verified_at ? `· read ${Alfred.formatDateTime(item.verified_at)}` : ""}</div>
                     <div class="muted small mt-2">${Alfred.escapeHtml(item.summary || "")}</div>
-                    ${item.stale_after ? `<div class="muted small mt-2">Next stale after ${Alfred.formatDateTime(item.stale_after)}</div>` : ""}
+                    ${item.stale_after ? `<div class="muted small mt-2">Read again after ${Alfred.formatDateTime(item.stale_after)}</div>` : ""}
                 </div>
-                ${item.source_url ? `<a href="${Alfred.safeHref(item.source_url)}" target="_blank" rel="noopener">Proof</a>` : ""}
+                ${item.source_url ? `<a href="${Alfred.safeHref(item.source_url)}" target="_blank" rel="noopener">Open the source</a>` : ""}
             </div>
         </div>
     `).join("") : `<div class="empty-state">No outside sources are used yet.</div>`);

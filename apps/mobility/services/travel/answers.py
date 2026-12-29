@@ -25,6 +25,41 @@ FACT_KEYS = ("route_result", "weather_result", "climate_result", "permit_result"
 NOT_FOUND = ("This trip's research doesn't answer that yet. Try ‘Recheck trip’ for fresh weather and routes, or check "
              "the official source linked in the plan.")
 
+# Facts ALFRED has no source for. Researching again never finds them, so these answers do not send the traveller round in circles.
+CLOSURE = re.compile(r"\b(?:road|route|highway|pass|ghat)s?\b.*\b(?:clos(?:ed?|ures?)|open|block(?:ed|s)?|shut)\b"
+                     r"|\b(?:clos(?:ed|ures?)|blocked)\b.*\b(?:road|route|highway|pass|ghat)s?\b|\b(?:road ?blocks?|landslides?)\b", re.I)
+BIKE_LEGAL = re.compile(r"\b(?:bikes?|motor ?cycles?|motorbikes?|two[- ]wheelers?)\b.*\b(?:allowed|banned|legal|permitted|prohibited|restricted)\b"
+                        r"|\b(?:allowed|banned|legal|permitted|prohibited|restricted)\b.*\b(?:bikes?|motor ?cycles?|motorbikes?|two[- ]wheelers?)\b", re.I)
+SCENIC = re.compile(r"\bscenic\b|\b(?:prettiest|most beautiful)\s+(?:road|route|way)\b", re.I)
+PERMIT = re.compile(r"\bpermits?\b|\binner line\b|\bentry permission\b", re.I)
+
+
+def unknown_answer(question, itinerary):
+    """What ALFRED can honestly say about closures, bike rules, scenery and permits; "" for any other question."""
+    place = itinerary.get("destination") or "this trip"
+    if CLOSURE.search(question):
+        return (f"ALFRED cannot tell whether the roads for {place} are open: it has no live source for closures. Check with the "
+                "state police, the district office or the closures link in the plan on the day you ride.")
+    if BIKE_LEGAL.search(question):
+        return ("ALFRED cannot confirm where motorcycles are allowed: route providers plan for cars and do not state bike rules. "
+                "Follow the road signs and check with the road authority. A rule you reviewed yourself stays on the route card.")
+    if SCENIC.search(question):
+        return ("ALFRED cannot rate how scenic a road is: its sources give distance and time, not views. Compare the provider "
+                "routes when more than one is listed, and look at the photos of the places on the way.")
+    if PERMIT.search(question):
+        known = _permit(itinerary)
+        if known:
+            return (f"{known['requirement']} That is from {known['authority']}, read on {str(known['last_verification'])[:10]}. "
+                    "ALFRED cannot see today's rules, quota or opening, so confirm on the official page before you go.")
+        return (f"ALFRED has no official permit reference for {place}, so it does not know whether you need one. "
+                "Check the permits link in the plan or ask the district or forest office.")
+    return ""
+
+
+def _permit(itinerary):
+    found = _payload(itinerary.get("permit_result")) or {}
+    return found if found.get("requirement") not in (None, "", "UNKNOWN") and found.get("last_verification") else None
+
 
 def _payload(result):
     return (result or {}).get("payload") if isinstance(result, dict) and result.get("success") else None
@@ -65,8 +100,11 @@ def _with_weekdays(item):
 def answer(question, itinerary, state):
     """A short answer from the trip's facts, NOT_FOUND when they do not hold it, or "" when the local model is unavailable."""
     question = str(question or "").strip()
-    if not settings.ALFRED_TRAVEL_LOCAL_READING or not itinerary or not QUESTION.search(question) or len(question) > 500:
+    if not itinerary or not QUESTION.search(question) or len(question) > 500:
         return ""
+    honest = unknown_answer(question, itinerary)
+    if honest or not settings.ALFRED_TRAVEL_LOCAL_READING:
+        return honest
     from apps.career.services.bullet_rewrite import LocalChat
 
     class Answerer(LocalChat):

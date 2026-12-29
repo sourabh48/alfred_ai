@@ -181,7 +181,7 @@ class CompensationBenchmarkTests(SimpleTestCase):
         result = self.benchmark("INR 18 LPA", "₹20,00,000", current_income_annual=1000000)
         self.assertEqual(result["comparison"], "below_benchmark")
         self.assertEqual(result["evidence_contract"]["assumed_period_count"], 1)
-        self.assertIn("did not state a pay period", result["summary"])
+        self.assertIn("did not say if the pay is by month or year", result["summary"])
 
     def test_snapshot_without_currency_is_not_labelled_inr(self):
         from apps.career.services.job_intelligence import JobPostingSnapshot
@@ -241,7 +241,7 @@ class BenchmarkLocationTests(SimpleTestCase):
         self.assertIsNone(result["comparison"])
         self.assertIn("Other locations", result["location_scope"])
         self.assertIn("Bengaluru", result["location_scope"])
-        self.assertIn("other locations", result["summary"])
+        self.assertIn("other places", result["summary"])
         self.assertNotIn("not in rupees", result["summary"])
 
     def test_active_filter_takes_priority_over_the_saved_city(self):
@@ -275,7 +275,7 @@ class BenchmarkDatedEvidenceTests(SimpleTestCase):
         contract = result["evidence_contract"]
         self.assertEqual((contract["observed_from"], contract["observed_to"], contract["undated_count"]), ("", "", 2))
         self.assertEqual(result["salary_observations"][0]["observed_at"], "")
-        self.assertIn("2 signal(s) have no source check date", result["summary"])
+        self.assertIn("2 without a check date", result["summary"])
 
     def test_fresh_read_is_fresh_but_old_read_is_stale_and_keeps_its_date(self):
         fresh = job_intelligence.compensation_benchmark(role="Engineer", job_snapshot=self.snapshot())

@@ -6,7 +6,7 @@
     <div class="d-flex justify-content-between align-items-start flex-wrap gap-3">
         <div>
             <h1 class="alfred-hero-title">Settings</h1>
-            <p class="alfred-hero-copy">Your account, privacy and connections. ALFRED handles routine maintenance.</p>
+            <p class="alfred-hero-copy">Your details, privacy and connections. Changes here never touch your records.</p>
             <nav aria-label="On this page" class="page-index">
                 <a href="#settingsProfile">Your details and income</a>
                 <a href="#settingsPreferences">What ALFRED should know</a>
@@ -27,13 +27,8 @@
                 <a href="#settingsOfflineMaps">Offline maps</a>
                 <a href="#settingsAccountData">Delete my data</a>
                 <a href="{% url 'diagnostics' %}">App health</a>
-                <a href="{% url 'design_system' %}">Design system</a>
+                <a href="{% url 'design_system' %}">Colours and controls</a>
             </nav>
-        </div>
-        <div class="surface-card" style="min-width: 260px;">
-            <p class="metric-kicker">Connected Members</p>
-            <div class="metric-value" id="settingsLinkedAccountCount">—</div>
-            <p class="metric-caption mb-0">Accounts connected by link code.</p>
         </div>
     </div>
 </section>
@@ -46,9 +41,9 @@
                     <h2 class="page-section-title mb-1">Your details and income</h2>
                     <p class="page-section-copy mb-0">Signed in as <strong id="settingsUsername">{{ request.user.username }}</strong></p>
                 </div>
-                <span class="status-pill status-stable" id="settingsProfileStatus">Ready</span>
+                <span class="status-pill status-stable" id="settingsProfileStatus"></span>
             </div>
-            {% if request.GET.welcome == "income" %}<div class="alert alert-info" role="status" id="settingsWelcomeIncome">Welcome to ALFRED. Start with your income below: your yearly CTC or monthly pay, and your actual in-hand pay if you know it. You can change it here any time, and ALFRED checks it against salary credits in the bank statements you add.</div>{% endif %}
+            {% if request.GET.welcome == "income" %}<div class="alert alert-info" role="status" id="settingsWelcomeIncome">Welcome to ALFRED. Start with your income: yearly CTC or monthly pay, and your in-hand pay if you know it. You can change it any time.</div>{% endif %}
             <form id="accountProfileForm" class="soft-grid" data-live-refresh-hold="true">
                 <div class="row g-3">
                     <div class="col-md-6">
@@ -85,9 +80,9 @@
                         {% if income_conflict %}<div class="form-text text-warning" id="settingsIncomeConflict" role="status">{{ income_conflict.message }}</div>{% endif %}
                     </div>
                     <div class="col-sm-6">
-                        <label class="form-label" for="settingsMonthlyIncomeBasis">Income period</label>
+                        <label class="form-label" for="settingsMonthlyIncomeBasis">This income is</label>
                         <select id="settingsMonthlyIncomeBasis" name="monthly_income_basis" class="form-select">
-                            <option value="">Choose a period</option>
+                            <option value="">Choose</option>
                             <option value="monthly">Per month</option>
                             <option value="annual">Per year</option>
                         </select>
@@ -96,9 +91,9 @@
                     <div class="col-sm-6">
                         <label class="form-label" for="settingsTakeHome">In-hand pay per month</label>
                         <input id="settingsTakeHome" name="take_home_monthly" type="number" min="0" step="0.01" class="form-control" aria-describedby="settingsTakeHomeHelp">
+                        <div class="form-text" id="settingsTakeHomeHelp">Leave it empty and ALFRED estimates it from your CTC, after PF, gratuity and tax, without the bonus.</div>
                         <label class="form-label mt-2" for="settingsAnnualBonus">Bonus per year (part of CTC)</label>
                         <input id="settingsAnnualBonus" name="annual_bonus" type="number" min="0" step="0.01" class="form-control">
-                        <div class="form-text" id="settingsTakeHomeHelp">With a yearly CTC and no in-hand pay, ALFRED estimates it after PF, gratuity, professional tax and income tax, leaving out the bonus. Same currency as your income.</div>
                     </div>
                     <div class="col-sm-6">
                         <label class="form-label" for="settingsVariableIncome">Variable income</label>
@@ -115,7 +110,7 @@
                     <div class="col-sm-6">
                         <label class="form-label" for="settingsRentOrEmi">Monthly housing cost</label>
                         <input id="settingsRentOrEmi" name="rent_or_emi" type="number" min="0" step="0.01" class="form-control">
-                        <div class="form-text">Exclude EMIs already recorded under Loans; those are counted separately.</div>
+                        <div class="form-text">Leave out EMIs you added under Loans. They are counted there.</div>
                         <label class="form-label mt-2" for="settingsRentCurrency">Housing cost currency</label>
                         <select id="settingsRentCurrency" name="rent_currency" class="form-select" aria-describedby="settingsCurrencyHelp">
                             <option value="">Not recorded</option>
@@ -134,7 +129,7 @@
                             <option value="">Automatic (country, then browser language)</option>
                             {% for code in display_currencies %}<option value="{{ code }}">{{ code }}</option>{% endfor %}
                         </select>
-                        <div id="settingsDisplayCurrencyHelp" class="form-text">Amounts in other currencies are shown as an approximate figure in this currency, using the European Central Bank's daily reference rate. Your records never change. <span id="settingsDisplayCurrencyInUse"></span></div>
+                        <div id="settingsDisplayCurrencyHelp" class="form-text">Uses the European Central Bank's daily rate. Your records never change. <span id="settingsDisplayCurrencyInUse"></span></div>
                     </div>
                 </div>
                 <div id="settingsProfileFeedback" class="d-none alert mb-0"></div>
@@ -157,11 +152,11 @@
 
             <div class="soft-grid">
                 <div class="d-flex flex-wrap gap-2">
-                    <button id="settingsGenerateInviteBtn" class="btn btn-primary" type="button">Generate link code</button>
+                    <button id="settingsGenerateInviteBtn" class="btn btn-primary" type="button">Make a link code</button>
                     <button id="settingsRefreshLinksBtn" class="btn btn-outline-secondary" type="button">Refresh</button>
                 </div>
                 <div id="settingsInviteCodePanel" class="family-link-code-panel d-none">
-                    <p class="metric-kicker mb-2">One-Time Code</p>
+                    <p class="metric-kicker mb-2">Your code</p>
                     <div class="family-link-code" id="settingsInviteCode"></div>
                     <p class="metric-caption mb-0" id="settingsInviteExpiry"></p>
                 </div>
@@ -182,9 +177,8 @@
 </section>
 
 <section class="surface-card mb-4" data-page-tab="Profile and family">
-    <h2 class="page-section-title mb-1">Connected family members</h2>
-    <p class="page-section-copy mb-3">Members appear here once a link code has been accepted.</p>
-    <p class="page-section-copy">Connecting an account does not share finances. Each person must choose to share their own financial summary with each member. Existing financial sharing is turned off until you choose again; your connections remain. You can stop sharing at any time.</p>
+    <h2 class="page-section-title mb-1">People you are connected with (<span id="settingsLinkedAccountCount">0</span>)</h2>
+    <p class="page-section-copy mb-3">Connecting shares no money details. Each person chooses what to share, with whom, and can stop at any time.</p>
     <div class="data-stack" id="settingsLinkedAccountsList" aria-live="polite"></div>
 </section>
 
@@ -222,19 +216,19 @@
 {% endblock %}
 
 {% block extra_js %}
-<script src="/static/js/settings.js?v=1.8"></script>
+<script src="/static/js/settings.js?v=1.9"></script>
 <script src="/static/js/preferences.js?v=1"></script>
 <script src="/static/js/gemini_key.js?v=4"></script>
 <script src="/static/js/online_services.js?v=5"></script>
 <script src="/static/js/local_models.js?v=3"></script>
-<script src="/static/js/ai_speed.js?v=1"></script>
+<script src="/static/js/ai_speed.js?v=2"></script>
 <script src="/static/js/voice_devices.js?v=4"></script>
 <script src="/static/js/offline_maps.js?v=3"></script>
 <script src="/static/js/google_sync.js?v=2"></script>
 <script src="/static/js/telegram.js?v=3"></script>
-<script src="/static/js/mailbox.js?v=3"></script>
+<script src="/static/js/mailbox.js?v=4"></script>
 <script src="/static/js/web_push.js?v=1"></script>
-<script src="/static/js/remote_access.js?v=3"></script>
+<script src="/static/js/remote_access.js?v=4"></script>
 <script src="/static/js/assistant_settings.js"></script>
 <script src="/static/js/assistant_rules.js?v=1"></script>
 <script src="/static/js/home_control.js"></script>

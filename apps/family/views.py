@@ -263,11 +263,9 @@ def _family_growth_payload(user, baseline: dict) -> dict:
         "insights": [
             *([] if shown_net_worth is not None
               else ["Family net worth is not known yet: add bank accounts, loans or investments"]),
-            f"Supporting {dependents.count()} dependents",
-            *(["The projection assumes 8% growth a year; it is not a forecast",
-               "Consider increasing SIP investments for faster growth"] if projections
-              else ["No growth projection is shown until net worth is positive"]),
-            "Emergency fund should cover 6 months of expenses",
+            *(["Growth of 8% a year is only an assumption. Real growth can be lower."] if projections
+              else ["The ten-year figure appears once you own more than you owe"]),
+            "Six months of costs in the bank is a good emergency fund",
         ],
     }
 

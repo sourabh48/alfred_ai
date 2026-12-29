@@ -15,7 +15,7 @@ class OverdraftNetWorthTests(TestCase):
         sheet = _build_balance_sheet(user=user, loans=[])
         self.assertEqual(sheet["assets"][0], {"label": "Cash and bank balances", "amount": 1000.0})
         liabilities = {row["label"]: row["amount"] for row in sheet["liabilities"]}
-        self.assertEqual(liabilities, {"Credit card liability": 100.0, "Overdrawn accounts": 250.5})
+        self.assertEqual(liabilities, {"Credit card balances": 100.0, "Overdrawn accounts": 250.5})
         self.assertEqual(sheet["net_worth"], 649.5)
 
 

@@ -47,29 +47,29 @@ function initDocumentSources() {
             const page=await Alfred.fetchJSON(path,options);
             if (!active || ticket!==generation) return;
             cursors[index]=page.page_cursor; nextCursor=page.next_cursor;
-            status.textContent=`${page.level==='documents' ? 'Documents'+(filtered ? ' · filters applied' : '') : page.document_name+' · linked records'} · Page ${index+1} · ${page.count} supported entries · checked ${page.checked_at}. Full-document Q&A is unsupported.`;
+            status.textContent=`${page.level==='documents' ? 'Documents'+(filtered ? ' that match' : '') : page.document_name+' · records made from it'} · page ${index+1} · ${page.count} in all`;
             knowledge.reset(page);
-            if (!page.items.length) items.textContent=filtered ? 'No documents match these filters. No answer or verified fact can be inferred from this list.' : 'No supported linked sources. No answer or verified fact can be inferred from this list.';
-            if (page.level==='records' && page.count) link(items,'Ask about selected reviewed records',`/ai/insights/?scope=financial_document&record_type=${page.kind}&document_id=${page.document_id}`);
+            if (!page.items.length) items.textContent=filtered ? 'No files match. Change the name or the dates.' : page.level==='documents' ? 'No files of this kind yet. Add one under Upload.' : 'ALFRED made no records from this file.';
+            if (page.level==='records' && page.count) link(items,'Ask ALFRED about these records',`/ai/insights/?scope=financial_document&record_type=${page.kind}&document_id=${page.document_id}`);
             page.items.forEach(item => {
                 const card=document.createElement('article'); card.className='mini-card';
-                const title=document.createElement('h3'); title.className='h6'; title.textContent=page.level==='documents' ? item.name : `${readable(item.record_type)} record #${item.record_id}`; card.append(title);
+                const title=document.createElement('h3'); title.className='h6'; title.textContent=page.level==='documents' ? item.name : `${readable(item.record_type)} ${item.record_id}`; card.append(title);
                 if (page.level==='documents') {
-                    const meta=document.createElement('p'); meta.textContent=`${readable(item.type)} · uploaded ${item.uploaded_at} · eligibility not checked until opened.`;
+                    const meta=document.createElement('p'); meta.textContent=`${readable(item.type)} · added ${Alfred.formatDateTime(item.uploaded_at)}`;
                     const open=document.createElement('button'); open.type='button'; open.className='btn btn-sm btn-outline-primary'; open.dataset.documentId=item.document_id;
-                    open.textContent='Review linked records'; open.addEventListener('click',() => reset(item.document_id)); card.append(meta,open);
+                    open.textContent='See the records'; open.addEventListener('click',() => reset(item.document_id)); card.append(meta,open);
                 } else {
-                    const eligibility=document.createElement('p'); eligibility.textContent=`${item.selectable ? 'Eligible reviewed fields' : 'Not eligible'}: ${readable(item.grounding?.status || item.verification)}. Freshness: ${readable(item.freshness)}. Confirmed fields: ${(item.grounding?.eligible_fields || []).map(readable).join(', ') || 'none'}.`;
-                    const original=document.createElement('p'); original.textContent=`Original evidence: ${typeof item.original_evidence==='string' ? readable(item.original_evidence) : Object.entries(item.original_evidence || {}).map(([field,value]) => `${readable(field)}: ${readable(value)}`).join('; ') || 'not retained'}. Corrected values take precedence; check the review page.`;
+                    const eligibility=document.createElement('p'); eligibility.textContent=`${item.selectable ? 'Ask ALFRED can use this' : 'Ask ALFRED cannot use this yet'}: ${readable(item.grounding?.status || item.verification)}. Checked by you: ${(item.grounding?.eligible_fields || []).map(readable).join(', ') || 'nothing yet'}.`;
+                    const original=document.createElement('p'); original.textContent=`In the file: ${typeof item.original_evidence==='string' ? readable(item.original_evidence) : Object.entries(item.original_evidence || {}).map(([field,value]) => `${readable(field)}: ${readable(value)}`).join('; ') || 'not kept'}. Your corrections always win.`;
                     card.append(eligibility,original);
-                    if (item.url) link(card,'Review current values and original evidence',item.url);
-                    if (item.selectable) link(card,'Choose sources in local assistant',`/ai/insights/?scope=financial_records&record_type=${item.record_type}&record_id=${item.record_id}`);
+                    if (item.url) link(card,'Check this record',item.url);
+                    if (item.selectable) link(card,'Ask ALFRED about it',`/ai/insights/?scope=financial_records&record_type=${item.record_type}&record_id=${item.record_id}`);
                 }
                 items.append(card);
             });
         } catch (error) {
             if (!active || ticket!==generation) return;
-            nextCursor=null; items.replaceChildren(); status.textContent=`Sources unavailable or changed. Refresh to recheck. ${error.name==='AbortError' ? 'The request took too long and stopped.' : error.message}`;
+            nextCursor=null; items.replaceChildren(); status.textContent=`This list could not be loaded, or it changed. Press Refresh. ${error.name==='AbortError' ? 'The request took too long and stopped.' : error.message}`;
             if ([401,403].includes(error.status)) window.dispatchEvent(new Event('pagehide'));
         } finally {
             clearTimeout(timer);
@@ -119,20 +119,20 @@ function initDocumentKnowledge() {
     form.addEventListener('submit',async event => {
         event.preventDefault(); if (!selected) return;
         controller?.abort(); const request=new AbortController(), ticket=++generation; controller=request;
-        results.replaceChildren(); results.setAttribute('aria-busy','true'); submit.disabled=true; query.disabled=true; status.textContent='Searching selected extraction…';
+        results.replaceChildren(); results.setAttribute('aria-busy','true'); submit.disabled=true; query.disabled=true; status.textContent='Searching this file…';
         const timer=setTimeout(() => request.abort(),30000);
         try {
             const page=selected;
             const answer=await Alfred.fetchJSON(`/api/ai/financial-documents/${page.kind}/${page.document_id}/search/`,{
                 method:'POST',signal:request.signal,body:JSON.stringify({query:query.value.trim(),catalog_token:page.catalog_token})});
             if (ticket!==generation) return;
-            const states={source_unavailable:'The original source is unavailable. Refresh sources before retrying.',
+            const states={source_unavailable:'The original file is not available. Press Refresh and try again.',
                 extraction_unavailable:'ALFRED keeps no searchable text for this document.',extraction_limit:'The text of this document is too long to search.'};
-            status.textContent=states[answer.status] || (answer.results.length ? `${answer.results.length} extraction excerpt${answer.results.length===1 ? '' : 's'} from ${answer.document_name}${answer.more_matches ? '; more matches exist — narrow your keywords' : ''}.` : 'No matching excerpt. This does not prove the information is absent from the original.');
+            status.textContent=states[answer.status] || (answer.results.length ? `Found ${answer.results.length} matching part${answer.results.length===1 ? '' : 's'} in ${answer.document_name}${answer.more_matches ? '. There are more: use more exact words' : ''}.` : 'Nothing matched. The file may still say it in other words.');
             const warning=document.createElement('p'); warning.textContent=answer.limitation; results.append(warning);
             answer.results.forEach(hit => {
                 const card=document.createElement('article'); card.className='surface-card';
-                const label=document.createElement('p'); label.textContent=`${answer.text_origin==='original_text_layer' ? 'Original PDF text layer' : 'Retained extraction'}, characters ${hit.start+1}–${hit.end}. Unverified source text.`;
+                const label=document.createElement('p'); label.textContent=`${answer.text_origin==='original_text_layer' ? 'Text in the PDF' : 'Text ALFRED read'}, characters ${hit.start+1} to ${hit.end}. Check it against the file.`;
                 const excerpt=document.createElement('p'); excerpt.className='text-break'; excerpt.style.whiteSpace='pre-wrap'; excerpt.textContent=hit.excerpt;
                 card.append(label,excerpt); if (window.AlfredTranslate) card.append(AlfredTranslate.controls(hit.excerpt));  // ASSIST2-017: original kept above
                 results.append(card);
@@ -140,12 +140,12 @@ function initDocumentKnowledge() {
             if (answer.source_url) {
                 const url=new URL(answer.source_url,location.origin);
                 if (url.origin===location.origin && url.pathname.startsWith('/media/')) {
-                    const link=document.createElement('a'); link.href=url.pathname; link.textContent='Review selected original file'; results.append(link);
+                    const link=document.createElement('a'); link.href=url.pathname; link.textContent='Open the original file'; results.append(link);
                 }
             }
         } catch (error) {
             if (ticket!==generation) return;
-            results.replaceChildren(); status.textContent=error.status===409 ? 'Selected extraction changed. Refresh sources and repeat your search.' : error.status===400 ? 'Use one to eight keywords of at least two characters. Refresh sources if the selection expired.' : 'Search unavailable. Your keywords are preserved; check your session and source before retrying.';
+            results.replaceChildren(); status.textContent=error.status===409 ? 'This file changed. Press Refresh and search again.' : error.status===400 ? 'Use one to eight words of at least two letters.' : 'Search is not available right now. Your words are still here; try again.';
             if ([401,403].includes(error.status)) window.dispatchEvent(new Event('pagehide'));
         } finally {
             clearTimeout(timer);
@@ -211,7 +211,7 @@ function loadDocumentCenter(options = {}) {
                 });
                 Alfred.upsertPageAlert(
                     "documentCenterRoot",
-                    `Some document panels could not refresh. Showing the last successful data where available. Failed: ${failures.map(result => result.label).join(", ")}.`,
+                    `Some lists could not be refreshed, so they may be old: ${failures.map(result => result.label).join(", ")}.`,
                     "warning"
                 );
                 return;
@@ -259,12 +259,12 @@ function loadDocumentResource(resource) {
 function documentCenterLabel(key) {
     const labels = {
         statementUploads: "Statements",
-        loanUploads: "Loan docs",
-        bikeDashboard: "Vehicle docs",
+        loanUploads: "Loan papers",
+        bikeDashboard: "Vehicle papers",
         careerFiles: "Career files",
-        chatgptImports: "ChatGPT imports",
-        reviewQueue: "Review queue",
-        diagnostics: "Diagnostics",
+        chatgptImports: "ChatGPT chats",
+        reviewQueue: "Waiting for review",
+        diagnostics: "Import log",
     };
     return labels[key] || key;
 }
@@ -357,7 +357,7 @@ function hydrateVehicleProfiles(profiles) {
     ["documentVehicleProfile", "documentServiceProfile"].forEach(id => {
         Alfred.syncSelectOptions(id, profiles, {
             includeBlank: !profiles.length,
-            blankLabel: "Add a vehicle profile first",
+            blankLabel: "Add a vehicle first",
             getValue: profile => profile.id,
             getLabel: profile => profile.display_name,
             disableWhenEmpty: true,
@@ -379,8 +379,7 @@ function renderDocumentSummary(statementUploads, loanUploads, vehicleDocuments, 
 
     Alfred.setTextIfChanged("documentConfidenceValue", avgConfidence);
     Alfred.setTextIfChanged("documentCenterMeta", statementUploads.length || loanUploads.length || vehicleDocuments.length || resumes.length || chatgptImports.length
-        ? `${statementUploads.length} statements | ${loanUploads.length} loan docs | ${vehicleDocuments.length} vehicle docs | ${resumes.length} career files | ${chatgptImports.length} chat imports tracked`
-        : "No recent uploads yet.");
+        ? "" : "No files yet.");
 
     const cards = [
         { label: "Statements", value: statementUploads.length, copy: "Bank and card statements" },
@@ -390,10 +389,10 @@ function renderDocumentSummary(statementUploads, loanUploads, vehicleDocuments, 
         { label: "ChatGPT chats", value: chatgptImports.length, copy: "Imported chats kept for your review" },
     ];
     Alfred.setHTMLIfChanged("documentCenterCards", cards.map(card => `
-        <article class="metric-card">
+        <article class="surface-card">
             <p class="metric-kicker">${Alfred.escapeHtml(card.label)}</p>
-            <h2 class="metric-value">${Alfred.escapeHtml(String(card.value))}</h2>
-            <p class="metric-caption">${Alfred.escapeHtml(card.copy)}</p>
+            <p class="metric-value">${Alfred.escapeHtml(String(card.value))}</p>
+            <p class="metric-caption mb-0">${Alfred.escapeHtml(card.copy)}</p>
         </article>
     `).join(""));
 }
@@ -401,7 +400,7 @@ function renderDocumentSummary(statementUploads, loanUploads, vehicleDocuments, 
 function renderStatementUploads(items) {
     const target = document.getElementById("documentStatementList");
     if (!items.length) {
-        Alfred.setHTMLIfChanged(target, `<div class="empty-state">No uploaded statements yet.</div>`);
+        Alfred.setHTMLIfChanged(target, `<div class="empty-state">No statements yet. Add one under Upload.</div>`);
         return;
     }
 
@@ -411,25 +410,24 @@ function renderStatementUploads(items) {
         const summary = previewInfo
             ? previewInfo
             : (importedCount
-                ? `${Alfred.formatNumber(importedCount, 0)} imported row${importedCount === 1 ? "" : "s"}`
-                : "Metadata retained for review");
-        const institution = item.bank_name || item.institution_name || "Unknown institution";
+                ? `${Alfred.formatNumber(importedCount, 0)} transaction${importedCount === 1 ? "" : "s"} added`
+                : "Nothing added yet");
+        const institution = item.bank_name || item.institution_name || "Bank not found";
         const period = item.statement_start || item.statement_end
-            ? `${item.statement_start || "?"} to ${item.statement_end || "?"}`
-            : "Statement period not recovered";
+            ? `${item.statement_start ? Alfred.formatDate(item.statement_start) : "?"} to ${item.statement_end ? Alfred.formatDate(item.statement_end) : "?"}`
+            : "Dates not found";
         return `
             <div class="mini-card">
                 <div class="fw-semibold">${Alfred.escapeHtml(item.file_name)}</div>
-                <div class="muted small">${Alfred.escapeHtml((item.source || "").replaceAll("_", " "))} | ${(Number(item.parse_confidence || 0) * 100).toFixed(0)}% | ${Alfred.formatDateTime(item.uploaded_at)}</div>
-                <div class="muted small mt-2">${Alfred.escapeHtml(item.parser_status_label || item.parser_status || "Unknown")} | ${Alfred.escapeHtml(summary)}</div>
-                <div class="muted small">${Alfred.escapeHtml(institution)}${item.account_number ? ` | ${Alfred.escapeHtml(maskAccount(item.account_number))}` : ""}</div>
-                <div class="muted small">${Alfred.escapeHtml(period)}</div>
-                ${item.extracted_payload?.background_retry?.state ? `<div class="small mt-2">Background retry: ${Alfred.escapeHtml(item.extracted_payload.background_retry.state)}</div>` : ""}
+                <div class="muted small">${Alfred.escapeHtml(institution)}${item.account_number ? ` · ${Alfred.escapeHtml(maskAccount(item.account_number))}` : ""} · ${Alfred.escapeHtml(period)}</div>
+                <div class="small mt-1">${Alfred.escapeHtml(summary)}</div>
+                <div class="muted small">Added ${Alfred.formatDateTime(item.uploaded_at)}</div>
+                ${item.extracted_payload?.background_retry?.state ? `<div class="small mt-2">Reading it again: ${Alfred.escapeHtml(item.extracted_payload.background_retry.state)}</div>` : ""}
                 ${item.parser_notes ? `<div class="small mt-2">${Alfred.escapeHtml(item.parser_notes)}</div>` : ""}
                 <div class="list-actions mt-3">
-                    ${item.extracted_payload?.import_review ? `<a class="btn btn-sm btn-outline-primary" href="/expenses/uploads/${Number(item.id)}/review/">Review extracted rows</a>` : ""}
+                    ${item.extracted_payload?.import_review ? `<a class="btn btn-sm btn-outline-primary" href="/expenses/uploads/${Number(item.id)}/review/">Check transactions</a>` : ""}
                     ${Number(item.imported_count) ? `<a class="btn btn-sm btn-outline-primary" href="/expenses/uploads/${Number(item.id)}/check/">Check my records</a>` : ""}
-                    <button class="btn btn-sm btn-outline-primary" type="button" data-do="retryReviewItem" data-scope="statement_document" data-id="${item.id}">Retry</button>
+                    <button class="btn btn-sm btn-outline-primary" type="button" data-do="retryReviewItem" data-scope="statement_document" data-id="${item.id}">Read again</button>
                     <button class="btn btn-sm btn-outline-danger" type="button" data-do="deleteDocumentCenterItem" data-scope="statement_document" data-id="${item.id}" aria-label="Delete statement ${Alfred.escapeHtml(item.file_name)}">Delete</button>
                 </div>
             </div>
@@ -440,24 +438,24 @@ function renderStatementUploads(items) {
 function renderLoanUploads(items) {
     const target = document.getElementById("documentLoanList");
     if (!items.length) {
-        Alfred.setHTMLIfChanged(target, `<div class="empty-state">No uploaded loan documents yet.</div>`);
+        Alfred.setHTMLIfChanged(target, `<div class="empty-state">No loan papers yet. Add one under Upload.</div>`);
         return;
     }
 
     Alfred.setHTMLIfChanged(target, items.slice(0, 10).map(item => {
         const linkedLoans = Array.isArray(item.linked_loans) ? item.linked_loans : [];
         const summary = linkedLoans.length
-            ? `${linkedLoans.length} loan record${linkedLoans.length === 1 ? "" : "s"} linked`
-            : "Saved for review";
+            ? `${linkedLoans.length} loan${linkedLoans.length === 1 ? "" : "s"} added or updated`
+            : "Nothing added yet";
         return `
             <div class="mini-card">
                 <div class="fw-semibold">${Alfred.escapeHtml(item.file_name || "Loan document")}</div>
-                <div class="muted small">${Alfred.escapeHtml(formatDocType(item.document_type || "other"))} | ${(Number(item.parse_confidence || 0) * 100).toFixed(0)}% | ${Alfred.formatDateTime(item.created_at)}</div>
-                <div class="muted small mt-2">${Alfred.escapeHtml(item.parser_status_label || item.parser_status || "Unknown")} | ${Alfred.escapeHtml(summary)}</div>
+                <div class="muted small">${Alfred.escapeHtml(formatDocType(item.document_type || "other"))} · added ${Alfred.formatDateTime(item.created_at)}</div>
+                <div class="small mt-1">${Alfred.escapeHtml(summary)}</div>
                 <div class="small mt-2">${Alfred.escapeHtml(item.summary || "")}</div>
                 <div class="list-actions mt-3">
-                    <button class="btn btn-sm btn-outline-primary" type="button" data-do="retryReviewItem" data-scope="loan_document" data-id="${item.id}">Retry</button>
-                    ${item.review_state ? `<a class="btn btn-sm btn-outline-primary" href="/loans/import-uploads/${Number(item.id)}/review/">${item.review_state === "confirmed" ? "View confirmed review" : "Review extracted loans"}</a>` : ""}
+                    <button class="btn btn-sm btn-outline-primary" type="button" data-do="retryReviewItem" data-scope="loan_document" data-id="${item.id}">Read again</button>
+                    ${item.review_state ? `<a class="btn btn-sm btn-outline-primary" href="/loans/import-uploads/${Number(item.id)}/review/">${item.review_state === "confirmed" ? "See what you confirmed" : "Check the loans"}</a>` : ""}
                     <button class="btn btn-sm btn-outline-danger" type="button" data-do="deleteDocumentCenterItem" data-scope="loan_document" data-id="${item.id}" aria-label="Delete ${Alfred.escapeHtml(item.file_name || "loan document")}">Delete</button>
                 </div>
             </div>
@@ -468,17 +466,17 @@ function renderLoanUploads(items) {
 function renderVehicleDocuments(items) {
     const target = document.getElementById("documentVehicleList");
     if (!items.length) {
-        Alfred.setHTMLIfChanged(target, `<div class="empty-state">No vehicle documents uploaded yet.</div>`);
+        Alfred.setHTMLIfChanged(target, `<div class="empty-state">No vehicle papers yet. Add one under Upload.</div>`);
         return;
     }
 
     Alfred.setHTMLIfChanged(target, items.slice(0, 10).map(item => `
         <div class="mini-card">
             <div class="fw-semibold">${Alfred.escapeHtml(item.document_type_label || item.document_type)}</div>
-            <div class="muted small">${Alfred.escapeHtml(item.bike_name || item.bike_profile_name || "Vehicle")} | ${(Number(item.parse_confidence || 0) * 100).toFixed(0)}% | ${Alfred.formatDateTime(item.created_at)}</div>
-            <div class="muted small mt-2">${Alfred.escapeHtml(item.verification_status_label || item.verification_status || "Unknown")}${item.expiry_date ? ` | Expires ${Alfred.formatDate(item.expiry_date)}` : ""}</div>
+            <div class="muted small">${Alfred.escapeHtml(item.bike_name || item.bike_profile_name || "Vehicle")} · added ${Alfred.formatDateTime(item.created_at)}</div>
+            <div class="muted small mt-2">${Alfred.escapeHtml(item.verification_status_label || item.verification_status || "Unknown")}${item.expiry_date ? ` · ends ${Alfred.formatDate(item.expiry_date)}` : ""}</div>
             <div class="list-actions mt-3">
-                <button class="btn btn-sm btn-outline-primary" type="button" data-do="retryReviewItem" data-scope="vehicle_document" data-id="${item.id}">Retry</button>
+                <button class="btn btn-sm btn-outline-primary" type="button" data-do="retryReviewItem" data-scope="vehicle_document" data-id="${item.id}">Read again</button>
                 <button class="btn btn-sm btn-outline-danger" type="button" data-do="deleteDocumentCenterItem" data-scope="vehicle_document" data-id="${item.id}" aria-label="Delete ${Alfred.escapeHtml(item.document_type_label || item.document_type)} for ${Alfred.escapeHtml(item.bike_name || item.bike_profile_name || "vehicle")}">Delete</button>
             </div>
         </div>
@@ -488,17 +486,17 @@ function renderVehicleDocuments(items) {
 function renderCareerFiles(items) {
     const target = document.getElementById("documentResumeList");
     if (!items.length) {
-        Alfred.setHTMLIfChanged(target, `<div class="empty-state">No career files uploaded yet.</div>`);
+        Alfred.setHTMLIfChanged(target, `<div class="empty-state">No CV yet. Add one under Upload.</div>`);
         return;
     }
 
     Alfred.setHTMLIfChanged(target, items.slice(0, 10).map(item => `
         <div class="mini-card">
             <div class="fw-semibold">${Alfred.escapeHtml(item.file_name || "Resume")}</div>
-            <div class="muted small">${(Number(item.parse_confidence || 0) * 100).toFixed(0)}% | ${Alfred.escapeHtml(item.parser_status_label || item.parser_status || "Unknown")}${item.created_at ? ` | ${Alfred.formatDateTime(item.created_at)}` : ""}</div>
+            <div class="muted small">${item.created_at ? `Added ${Alfred.formatDateTime(item.created_at)}` : ""}</div>
             <div class="muted small mt-2">${Alfred.escapeHtml(item.summary || "")}</div>
             <div class="list-actions mt-3">
-                <button class="btn btn-sm btn-outline-primary" type="button" data-do="retryReviewItem" data-scope="resume_document" data-id="${item.id}">Retry</button>
+                <button class="btn btn-sm btn-outline-primary" type="button" data-do="retryReviewItem" data-scope="resume_document" data-id="${item.id}">Read again</button>
                 <button class="btn btn-sm btn-outline-danger" type="button" data-do="deleteDocumentCenterItem" data-scope="resume_document" data-id="${item.id}" aria-label="Delete resume ${Alfred.escapeHtml(item.file_name || "Resume")}">Delete</button>
             </div>
         </div>
@@ -511,14 +509,14 @@ function renderChatGPTImports(items) {
         return;
     }
     if (!items.length) {
-        Alfred.setHTMLIfChanged(target, `<div class="empty-state">No ChatGPT imports saved yet.</div>`);
+        Alfred.setHTMLIfChanged(target, `<div class="empty-state">No chats yet. Paste one on the left.</div>`);
         return;
     }
 
     Alfred.setHTMLIfChanged(target, items.slice(0, 8).map(item => {
         const modules = Array.isArray(item.detected_modules) ? item.detected_modules : [];
         const moduleChips = modules.slice(0, 5).map(module => `
-            <span class="chip-neutral">${Alfred.escapeHtml(formatDocType(module.module || "context"))} ${Math.round(Number(module.confidence || 0) * 100)}%</span>
+            <span class="chip-neutral">${Alfred.escapeHtml(formatDocType(module.module || "context"))}</span>
         `).join("");
         const payload = item.parsed_payload || {};
         const sourceMeta = [
@@ -526,11 +524,11 @@ function renderChatGPTImports(items) {
             item.status_label || formatDocType(item.status || "review_ready"),
             payload.message_count ? `${Alfred.formatNumber(payload.message_count, 0)} messages` : "",
             payload.word_count ? `${Alfred.formatNumber(payload.word_count, 0)} words` : "",
-        ].filter(Boolean).join(" | ");
+        ].filter(Boolean).join(" · ");
         return `
             <div class="mini-card">
                 <div class="fw-semibold">${Alfred.escapeHtml(item.title || "ChatGPT import")}</div>
-                <div class="muted small">${Alfred.escapeHtml(item.source_label || "ChatGPT")} | ${Alfred.escapeHtml(sourceMeta)} | ${Alfred.formatDateTime(item.created_at)}</div>
+                <div class="muted small">${Alfred.escapeHtml(item.source_label || "ChatGPT")} · ${Alfred.escapeHtml(sourceMeta)} · ${Alfred.formatDateTime(item.created_at)}</div>
                 ${moduleChips ? `<div class="chip-row mt-2">${moduleChips}</div>` : ""}
                 <div class="small mt-2">${Alfred.escapeHtml(item.summary || item.preview || "Saved for review.")}</div>
             </div>
@@ -541,7 +539,7 @@ function renderChatGPTImports(items) {
 function renderDiagnostics(items) {
     const target = document.getElementById("documentDiagnosticsList");
     if (!items.length) {
-        Alfred.setHTMLIfChanged(target, `<div class="empty-state">No document or visualization issues have been logged recently.</div>`);
+        Alfred.setHTMLIfChanged(target, `<div class="empty-state">No problems. Every file you added was read.</div>`);
         return;
     }
 
@@ -549,14 +547,12 @@ function renderDiagnostics(items) {
         <div class="mini-card">
             <div class="d-flex justify-content-between gap-3 align-items-start">
                 <div>
-                    <div class="fw-semibold">${Alfred.escapeHtml(formatDocType(item.module || "general"))} | ${Alfred.escapeHtml(formatDocType(item.event_type || "event"))}</div>
-                    <div class="muted small">${Alfred.escapeHtml(item.severity || "info")} | ${Alfred.formatDateTime(item.created_at)}</div>
+                    <div class="fw-semibold">${Alfred.escapeHtml(item.file_name || formatDocType(item.event_type || "event"))}</div>
+                    <div class="muted small">${Alfred.escapeHtml(formatDocType(item.module || "general"))} · ${Alfred.formatDateTime(item.created_at)}</div>
                 </div>
                 <div class="alfred-chip">${Alfred.escapeHtml(formatDocType(item.category || "document"))}</div>
             </div>
             <div class="small mt-2">${Alfred.escapeHtml(item.message || "")}</div>
-            ${item.file_name ? `<div class="muted small mt-2">${Alfred.escapeHtml(item.file_name)}</div>` : ""}
-            ${item.payload?.parser_status ? `<div class="muted small mt-1">Status: ${Alfred.escapeHtml(item.payload.parser_status)} | Confidence: ${Alfred.escapeHtml(String(Math.round(Number(item.payload.parse_confidence || 0) * 100)))}%</div>` : ""}
         </div>
     `).join(""));
 }
@@ -566,7 +562,7 @@ function renderReviewQueue(items) {
     snapshotReviewQueueState();
     if (!items.length) {
         pruneReviewQueueState(new Set());
-        Alfred.setHTMLIfChanged(target, `<div class="empty-state">No low-confidence uploads are waiting for review right now.</div>`);
+        Alfred.setHTMLIfChanged(target, `<div class="empty-state">Nothing is waiting. ALFRED was sure about every file you added.</div>`);
         return;
     }
 
@@ -577,7 +573,7 @@ function renderReviewQueue(items) {
         const state = reviewQueueState.get(key) || {};
         const formId = `review-form-${item.scope}-${item.id}`;
         // An unavailable retry says what to do ("Upload the source again"); only the bare state was shown (in-app check 2026-12-12).
-        const retryState = item.background_retry?.state ? `Retry state: ${item.background_retry.state}${item.background_retry.resolution && item.background_retry.reason ? `. ${item.background_retry.reason}` : ""}` : "No queued retry state";
+        const retryState = item.background_retry?.state ? `Reading it again: ${item.background_retry.state}${item.background_retry.resolution && item.background_retry.reason ? `. ${item.background_retry.reason}` : ""}` : "";
         const acceptedCorrections = formatAcceptedCorrections(item);
         const reviewArtifacts = renderReviewArtifacts(item.review_artifacts, formId, item.review_fields || []);
         return `
@@ -585,21 +581,21 @@ function renderReviewQueue(items) {
                 <div class="d-flex justify-content-between gap-3 align-items-start">
                     <div>
                         <div class="fw-semibold">${Alfred.escapeHtml(item.file_name)}</div>
-                        <div class="muted small">${Alfred.escapeHtml(formatDocType(item.scope))} | ${(Number(item.parse_confidence || 0) * 100).toFixed(0)}% | ${Alfred.escapeHtml(item.parser_status || "unknown")}</div>
+                        <div class="muted small">${Alfred.escapeHtml(formatDocType(item.scope).replace(/ Document$/, ""))}${Number(item.parse_confidence || 0) ? ` · ALFRED is ${(Number(item.parse_confidence) * 100).toFixed(0)}% sure` : ""}</div>
                         <div class="small mt-2">${Alfred.escapeHtml(item.summary || "")}</div>
                         ${item.notes ? `<div class="small mt-2">${Alfred.escapeHtml(item.notes)}</div>` : ""}
-                        ${acceptedCorrections ? `<div class="small mt-2"><strong>Accepted correction:</strong><div class="mt-1">${acceptedCorrections}</div></div>` : ""}
+                        ${acceptedCorrections ? `<div class="small mt-2"><strong>Your correction:</strong><div class="mt-1">${acceptedCorrections}</div></div>` : ""}
                         ${reviewArtifacts}
-                        <div class="muted small mt-2">${Alfred.escapeHtml(retryState)}</div>
+                        ${retryState ? `<div class="muted small mt-2">${Alfred.escapeHtml(retryState)}</div>` : ""}
                     </div>
                     <div class="list-actions">
-                        <button class="btn btn-sm btn-outline-primary" type="button" data-do="retryReviewItem" data-scope="${item.scope}" data-id="${item.id}">Retry</button>
-                        ${item.scope === "investment_document" ? `<a class="btn btn-sm btn-outline-primary" href="/investments/import-uploads/${Number(item.id)}/review/">Review extracted holdings</a>` : ""}
+                        <button class="btn btn-sm btn-outline-primary" type="button" data-do="retryReviewItem" data-scope="${item.scope}" data-id="${item.id}">Read again</button>
+                        ${item.scope === "investment_document" ? `<a class="btn btn-sm btn-outline-primary" href="/investments/import-uploads/${Number(item.id)}/review/">Check the holdings</a>` : ""}
                         <button class="btn btn-sm btn-outline-danger" type="button" data-do="deleteDocumentCenterItem" data-scope="${item.scope}" data-id="${item.id}" aria-label="Delete ${Alfred.escapeHtml(item.file_name)}">Delete</button>
                     </div>
                 </div>
                 <details class="mt-3" data-review-key="${Alfred.escapeHtml(key)}"${state.open ? " open" : ""}>
-                    <summary class="small fw-semibold">Accept correction</summary>
+                    <summary class="small fw-semibold">Correct it yourself</summary>
                     <form id="${formId}" class="soft-grid mt-3" data-do="submitDocumentCorrection" data-scope="${item.scope}" data-id="${item.id}">
                         <div class="row g-3">
                             ${(item.review_fields || []).map(field => `
@@ -628,7 +624,7 @@ function renderReviewQueue(items) {
                             `).join("")}
                         </div>
                         <div class="mt-3">
-                            <button class="btn btn-sm btn-primary" type="submit">Save Correction</button>
+                            <button class="btn btn-sm btn-primary" type="submit">Save correction</button>
                         </div>
                     </form>
                 </details>
@@ -658,7 +654,7 @@ function submitStatementUpload(event) {
         form,
         fileFieldName: "statement",
         feedbackId: "documentStatementFeedback",
-        emptyMessage: "Choose at least one statement PDF first.",
+        emptyMessage: "Choose at least one PDF first.",
         pendingText: "Uploading...",
         itemLabel: "statement",
         successVerb: "processed",
@@ -679,7 +675,7 @@ function submitLoanUpload(event) {
         form,
         fileFieldName: "file",
         feedbackId: "documentLoanFeedback",
-        emptyMessage: "Choose at least one loan PDF first.",
+        emptyMessage: "Choose at least one PDF first.",
         pendingText: "Importing...",
         itemLabel: "loan document",
         successVerb: "processed",
@@ -700,7 +696,7 @@ function submitVehicleDocument(event) {
         form,
         fileFieldName: "document_file",
         feedbackId: "documentVehicleFeedback",
-        emptyMessage: "Choose at least one vehicle document first.",
+        emptyMessage: "Choose at least one file first.",
         pendingText: "Uploading...",
         itemLabel: "vehicle document",
         successVerb: "uploaded",
@@ -721,7 +717,7 @@ function submitServiceDocument(event) {
         form,
         fileFieldName: "service_file",
         feedbackId: "documentServiceFeedback",
-        emptyMessage: "Choose at least one service bill or work note first.",
+        emptyMessage: "Choose at least one bill first.",
         pendingText: "Importing...",
         itemLabel: "service file",
         successVerb: "imported",
@@ -742,7 +738,7 @@ function submitResumeDocument(event) {
         form,
         fileFieldName: "resume",
         feedbackId: "documentResumeFeedback",
-        emptyMessage: "Choose at least one resume or CV file first.",
+        emptyMessage: "Choose at least one CV first.",
         pendingText: "Uploading...",
         itemLabel: "career file",
         successVerb: "uploaded",
@@ -761,7 +757,7 @@ function submitChatGPTImport(event) {
     const form = event.currentTarget;
     const rawText = String(form.elements.raw_text?.value || "").trim();
     if (!rawText) {
-        showFormFeedback("documentChatGPTFeedback", "Paste a ChatGPT dashboard, transcript, or exported conversation JSON first.", "warning");
+        showFormFeedback("documentChatGPTFeedback", "Paste a chat first.", "warning");
         return;
     }
 
@@ -770,7 +766,7 @@ function submitChatGPTImport(event) {
         submitButton.disabled = true;
     }
     setDocumentCenterBusy(true);
-    showFormFeedback("documentChatGPTFeedback", "Importing chat context...", "info");
+    showFormFeedback("documentChatGPTFeedback", "Reading the chat...", "info");
 
     Alfred.fetchJSON("/api/reports/chatgpt-imports/", {
         method: "POST",
@@ -779,7 +775,7 @@ function submitChatGPTImport(event) {
         .then(result => {
             form.reset();
             document.getElementById("documentChatGPTSource").value = "ChatGPT";
-            showFormFeedback("documentChatGPTFeedback", `Imported ${result.title || "ChatGPT context"} for review.`, "success");
+            showFormFeedback("documentChatGPTFeedback", `Added ${result.title || "the chat"}. Check it in the list.`, "success");
             return loadDocumentCenter();
         })
         .catch(error => {
@@ -1015,8 +1011,8 @@ function retryReviewItem(scope, id) {
 
 function deleteDocumentCenterItem(scope, id) {
     const message = ["loan_document", "investment_document"].includes(scope)
-        ? (scope === "loan_document" ? "Delete this loan source and its extracted evidence? Your loans, balances and payments stay. Backups keep their own copy." : "Delete this investment source and its evidence? Your holdings stay. Backups keep their own copy.")
-        : "Delete this document, its stored file and the data derived directly from it where ALFRED can track that linkage? Backups made before now keep their own copy.";
+        ? (scope === "loan_document" ? "Delete this file and what ALFRED read from it? Your loans, balances and payments stay. Backups keep their own copy." : "Delete this file and what ALFRED read from it? Your holdings stay. Backups keep their own copy.")
+        : "Delete this file and the records made only from it? Backups made before now keep their own copy.";
     if (!window.confirm(message)) {
         return;
     }
@@ -1054,17 +1050,17 @@ function statementPreviewInfo(upload) {
     const totalPages = Number(progress.total_pages || processedPages || 0);
     const parts = [];
     if (importedCount) {
-        parts.push(`${Alfred.formatNumber(importedCount, 0)} preview row${importedCount === 1 ? "" : "s"} imported`);
+        parts.push(`${Alfred.formatNumber(importedCount, 0)} transaction${importedCount === 1 ? "" : "s"} added`);
     } else if (Number(payload.preview_transaction_count || 0)) {
         const previewCount = Number(payload.preview_transaction_count || 0);
-        parts.push(`${Alfred.formatNumber(previewCount, 0)} OCR preview row${previewCount === 1 ? "" : "s"} detected`);
+        parts.push(`${Alfred.formatNumber(previewCount, 0)} transaction${previewCount === 1 ? "" : "s"} found`);
     } else {
         parts.push("only part of the scanned text was read");
     }
     if (processedPages) {
-        parts.push(`${processedPages}/${totalPages || processedPages} pages processed`);
+        parts.push(`${processedPages} of ${totalPages || processedPages} pages read`);
     }
-    return `Partial OCR import | ${parts.join(" | ")}`;
+    return `Read in part: ${parts.join(", ")}`;
 }
 
 function formatAcceptedCorrections(item) {
@@ -1137,7 +1133,7 @@ function renderReviewArtifacts(artifacts, formId = "", reviewFields = []) {
     }).join("");
     return `
         <details class="mt-3">
-            <summary class="small fw-semibold">Review extraction evidence</summary>
+            <summary class="small fw-semibold">How ALFRED read it</summary>
             ${chips.length ? `<div class="chip-row mt-2">${chips.join("")}</div>` : ""}
             ${noteLine ? `<div class="muted small mt-2">${Alfred.escapeHtml(noteLine)}</div>` : ""}
             ${invoiceNote ? `<div class="muted small mt-2">${Alfred.escapeHtml(invoiceNote)}</div>` : ""}

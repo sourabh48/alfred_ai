@@ -7,7 +7,7 @@
 <section class="travel-workspace mb-4" id="travelPlanner" aria-label="AI Travel Planner">
     <div class="travel-chat surface-card">
         <header class="d-flex justify-content-between align-items-start gap-2 mb-3">
-            <div><p class="metric-kicker">YOUR NEXT CHAPTER</p><h2 class="page-section-title" id="plannerTitle">Let's find your kind of trip.</h2></div>
+            <div><p class="metric-kicker">Plan with ALFRED</p><h2 class="page-section-title" id="plannerTitle">Let's find your kind of trip.</h2></div>
             <button type="button" class="btn btn-sm btn-outline-primary" id="plannerNew">New chat</button>
         </header>
         <div id="plannerAlert" role="alert" hidden></div>
@@ -16,7 +16,7 @@
         <form id="plannerComposer" class="travel-composer">
             <label for="plannerInput" class="visually-hidden">Message ALFRED about your trip</label>
             <input id="plannerInput" type="text" class="form-control" maxlength="2000" autocomplete="off" placeholder="3 days, ₹15,000, somewhere peaceful…" required>
-            <button type="submit" class="btn btn-primary" id="plannerSend" disabled>Send</button>
+            <button type="submit" class="btn btn-primary" id="plannerSend" data-no-icon disabled>Send</button>
         </form>
         <div id="plannerResearch" class="travel-research mt-3" role="status" aria-live="polite"></div>
         <div class="travel-actions mt-3">
@@ -25,18 +25,18 @@
             <button type="button" class="btn btn-sm btn-primary" id="plannerSave" hidden>Save Travel Plan</button>
             <button type="button" class="btn btn-sm btn-outline-primary" data-planner-message="Recheck trip" id="plannerRecheck" hidden>Recheck Trip</button>
         </div>
-        <p class="small text-muted mt-3 mb-0">Your conversation and travel history stay local. Research sends only needed public place, city-coordinate, date, transport and search-category details. ALFRED researches and plans; you book externally. No bookings or payments are made here.</p>
+        <p class="small text-muted mt-3 mb-0">Your chat stays on this PC; only places, dates and how you travel go out for the search. ALFRED plans, you book.</p>
     </div>
     <aside class="travel-sidebar">
-        <section class="surface-card"><h2 class="h5">Trip in focus</h2><div id="plannerContext" class="small">Start with an idea. We'll fill in the details together.</div>
-            <label for="plannerVehicle" class="form-label small mt-3">Vehicle for this trip</label><select id="plannerVehicle" class="form-select"><option value="">Choose when relevant</option></select>
+        <section class="surface-card"><h2 class="h5">This trip</h2><div id="plannerContext" class="small">Start with an idea. We'll fill in the details together.</div>
+            <label for="plannerVehicle" class="form-label small mt-3">Vehicle for this trip</label><select id="plannerVehicle" class="form-select"><option value="">None</option></select>
             <details class="mt-3"><summary class="small">What ALFRED understood</summary><div id="plannerProvenance" class="small mt-2"></div></details>
         </section>
         <section class="surface-card"><h2 class="h5">Your plans</h2><div id="plannerPlans" class="travel-session-list"></div><details class="mt-3"><summary>Your conversations</summary><div id="plannerSessions" class="travel-session-list mt-2"></div></details></section>
-        <section class="surface-card"><h2 class="h5">Made for you</h2><p class="small mb-0">ALFRED learns from the trips you choose. Tell the chat when your preferences change.</p><div id="plannerStyle" class="travel-chips mt-2"></div><details class="mt-2"><summary class="small">Privacy and corrections</summary><a href="/settings/#travelPreferences">Review or forget travel preferences</a></details></section>
+        <section class="surface-card"><h2 class="h5">Made for you</h2><p class="small mb-0">ALFRED learns what you like from the trips you pick.</p><div id="plannerStyle" class="travel-chips mt-2"></div><details class="mt-2"><summary class="small">Change what it learned</summary><a href="/settings/#travelPreferences">Review or forget travel preferences</a></details></section>
     </aside>
 </section>
-<nav id="plannerTripActions" class="travel-actions mb-3" aria-label="Explore your selected trip" hidden><a class="btn btn-outline-primary" href="#plannerAttractions">Attractions & offbeat leads</a><a class="btn btn-outline-primary" href="#plannerStays">Find a stay</a><a class="btn btn-outline-primary" href="#plannerMapPanel">Map & routes</a><a class="btn btn-outline-primary" href="#tripToolsSection" id="plannerToolsLink" hidden>Bookings</a><a class="btn btn-primary" href="#plannerItinerary">Review itinerary</a></nav>
+<nav id="plannerTripActions" class="travel-actions mb-3" aria-label="Explore your selected trip" hidden><a class="btn btn-outline-primary" href="#plannerAttractions">Things to see</a><a class="btn btn-outline-primary" href="#plannerStays">Find a stay</a><a class="btn btn-outline-primary" href="#plannerMapPanel">Map & routes</a><a class="btn btn-outline-primary" href="#tripToolsSection" id="plannerToolsLink" hidden>Bookings</a><a class="btn btn-primary" href="#plannerItinerary">Review itinerary</a></nav>
 <section id="plannerSuggestions" class="surface-card mb-4" aria-labelledby="plannerSuggestionsTitle" hidden></section>
 <section id="plannerResults" class="mb-4" hidden aria-label="Destination recommendations">
     <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3"><h2 class="page-section-title mb-0">Places that fit your escape</h2><button type="button" class="btn btn-outline-primary" id="plannerCompare">Compare destinations</button></div>
@@ -104,23 +104,23 @@
 <section id="plannerReminders" class="surface-card mb-4" aria-label="Trip reminders"></section>
 <section id="plannerAffordability" class="surface-card mb-4" aria-label="Saved-trip affordability" hidden>
     <details id="plannerAffordabilityDetails"><summary>Can I afford this trip?</summary>
-        <p>Current cash with one month of protected obligations. Future income and spending before departure are not projected. These are private planning scenarios, not certified financial advice.</p>
-        <button id="plannerAffordabilityReload" type="button" class="btn btn-sm btn-outline-primary">Reload financial evidence</button>
+        <p>From the money you have now, keeping one month of bills aside. It does not count pay or spending before you leave.</p>
+        <button id="plannerAffordabilityReload" type="button" class="btn btn-sm btn-outline-primary">Work it out again</button>
         <p id="plannerAffordabilityStatus" role="status" aria-live="polite"></p>
         <div id="plannerAffordabilityBody"></div>
         <div id="plannerAffordabilityResult" role="status" aria-live="polite"></div>
     </details>
 </section>
 <section id="plannerEvidence" class="mb-4" hidden aria-label="Travel research, map and sources">
-    <h2 id="plannerEvidenceTitle" class="page-section-title">Travel research</h2>
+    <h2 id="plannerEvidenceTitle" class="page-section-title">What ALFRED found</h2>
     <div id="plannerResearchChoices" class="travel-actions mb-3" role="group" aria-label="Choose destination research"></div>
     <section class="surface-card mb-3" id="plannerMapPanel"><h3 class="h5">Map and routes</h3>
-        <p class="small">The map opens by itself with your route; its tiles come from the configured map provider for the area shown. Route lines do not establish motorcycle legality or current road conditions.</p>
-        <p id="plannerMapStatus" class="small" role="status">Available route geometry and places will appear here. Missing routes remain unverified.</p>
+        <p class="small">Check road conditions, and whether motorcycles are allowed, before you ride.</p>
+        <p id="plannerMapStatus" class="small" role="status">Your route and places show here.</p>
         <div id="plannerMap" hidden aria-label="Interactive route and place map"></div>
     </section>
     <div id="plannerEvidenceBody" class="travel-evidence-grid"></div>
-    <details id="plannerQuota" class="surface-card mt-3" hidden><summary>Lookups used so far</summary><button id="plannerLoadQuota" class="btn btn-sm btn-outline-primary mt-2">Load provider usage</button><div id="plannerQuotaBody"></div></details>
+    <details id="plannerQuota" class="surface-card mt-3" hidden><summary>Lookups used so far</summary><button id="plannerLoadQuota" class="btn btn-sm btn-outline-primary mt-2">Show lookups</button><div id="plannerQuotaBody"></div></details>
 </section>
 <section id="plannerExport" class="surface-card mb-4" hidden aria-label="Private itinerary export"><h2 class="h5">Take this trip with you</h2><p>Exports use your saved trip. Save recent itinerary changes to include them. Costs, checklists, reminders and linked documents stay in ALFRED.</p><button type="button" id="plannerExportPDF" class="btn btn-outline-primary">Download saved itinerary PDF</button> <button type="button" id="plannerExportGPX" class="btn btn-outline-primary">Download saved waypoints / GPX</button><p class="small mt-2 mb-0">GPX contains saved locations and only current source-backed route geometry. Waypoints alone are not road navigation. No recorded tracks or motorcycle legality are claimed.</p><button type="button" id="plannerPrepareICS" class="btn btn-outline-primary mt-2">Review calendar dates / times</button> <button type="button" id="plannerExportICS" class="btn btn-outline-primary mt-2" disabled>Download private calendar (.ics)</button><div id="plannerCalendar" class="mt-3" hidden role="group" aria-label="Calendar export date and time evidence"></div></section>
 <section id="plannerPostTrip" class="surface-card mb-4" hidden><h2 class="page-section-title">After your trip</h2><div id="plannerFeedback"></div><div id="plannerMedia"></div></section>

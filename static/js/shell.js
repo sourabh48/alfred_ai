@@ -15,6 +15,8 @@
         });
         if (remember) history.replaceState(history.state, "", `${location.pathname}${location.search}#tab-${tab.id}`);
         if (focus) tab.button.focus();
+        const bar = tab.button.parentElement;  // on a phone the chosen tab may sit past the edge of the bar
+        bar.scrollLeft = tab.button.offsetLeft - (bar.clientWidth - tab.button.offsetWidth) / 2;
         window.dispatchEvent(new Event("resize"));  // charts drawn while hidden take their real size now
     }
     function tabFor(element) { return tabs.find(t => t.panel.contains(element)); }
@@ -69,6 +71,26 @@
             const target = document.getElementById(decodeURIComponent(link.hash.slice(1)));
             if (target) reveal(target);
         });
+    }
+
+    // ---- Phones: a table wider than its card turns into one block per row, with each column's name beside its value.
+    const phone = matchMedia("(max-width: 767.98px)");
+    function stackTables() {
+        main.querySelectorAll(".table-responsive > table.table:not(.share-grid, .share-links)").forEach(table => {
+            if (!phone.matches) { table.classList.remove("is-stacked"); return; }
+            if (!table.offsetParent || !table.tHead) return;
+            if (table.scrollWidth > table.parentElement.clientWidth + 4) table.classList.add("is-stacked");
+            if (!table.classList.contains("is-stacked")) return;
+            const names = [...table.tHead.rows[0].cells].map(cell => cell.innerText.trim());
+            for (const body of table.tBodies) for (const row of body.rows) if (row.cells.length === names.length)
+                [...row.cells].forEach((cell, index) => { if (names[index]) cell.dataset.label = names[index]; });
+        });
+    }
+    if (main) {
+        let waiting = 0;
+        const later = () => { cancelAnimationFrame(waiting); waiting = requestAnimationFrame(stackTables); };
+        new MutationObserver(() => { if (phone.matches) later(); }).observe(main, {childList: true, subtree: true});
+        window.addEventListener("resize", later); later();
     }
 
     // ---- Sidebar favourites (owner brief 2026-12-22): a star beside each page pins it at the top, on this PC only.

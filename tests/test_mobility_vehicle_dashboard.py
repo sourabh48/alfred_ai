@@ -5,7 +5,7 @@ from django.contrib.auth import get_user_model
 from django.test import Client, TestCase
 from django.utils import timezone
 
-from apps.mobility.models import BikeConditionSnapshot, BikeProfile, BikeServiceRecord, FuelRefillLog, TravelPlan, TripLog
+from apps.mobility.models import BikeConditionSnapshot, BikeIssueReport, BikeProfile, BikeServiceRecord, FuelRefillLog, TravelPlan, TripLog
 from apps.mobility.services.bike_catalog import build_profile_payload, catalog_coverage_summary
 
 
@@ -359,15 +359,15 @@ class VehicleProfileLabelTests(TestCase):
                                              bike_class="commuter", expected_mileage_kmpl=60, verification_status="custom", is_primary=True)
         self.refill(profile, 120, 4)
         observations = self.dashboard()["observations"]
-        self.assertFalse(any("below-optimal" in line for line in observations), observations)
-        self.assertTrue(any("may be a class estimate" in line for line in observations), observations)
+        self.assertFalse(any("less than the" in line for line in observations), observations)
+        self.assertTrue(any("only a typical value" in line for line in observations), observations)
 
     def test_catalog_matched_vehicle_still_reports_below_benchmark_mileage(self):
         profile = BikeProfile.objects.create(user=self.user, display_name="Hunter 350", model_name="Hunter 350",
                                              bike_class="retro", expected_mileage_kmpl=36, verification_status="official", is_primary=True)
         self.refill(profile, 100, 4)
         observations = self.dashboard()["observations"]
-        self.assertTrue(any("below-optimal" in line for line in observations), observations)
+        self.assertTrue(any("less than the" in line for line in observations), observations)
 
     def test_summary_marks_an_unmatched_vehicles_benchmark_as_an_estimate(self):
         BikeProfile.objects.create(user=self.user, display_name="Workshop Special", model_name="Workshop Special",
@@ -401,6 +401,62 @@ class VehicleProfileLabelTests(TestCase):
         self.assertEqual(oil["window_basis"], "General 4,000 km or 180 days window, not your manufacturer's schedule. Check the owner's manual.")
         self.assertTrue(all(item["window_basis"] for item in insights))
 
+    def ride(self):
+        return BikeProfile.objects.create(user=self.user, display_name="Synthetic Ride", model_name="Synthetic Ride",
+                                          vehicle_type="motorcycle", bike_class="roadster", is_primary=True)
+
+    def service(self, profile, day, **fields):
+        return BikeServiceRecord.objects.create(user=self.user, bike_profile=profile, bike_name=profile.display_name, service_date=day, **fields)
+
+    def test_an_accessory_or_puncture_does_not_hide_the_next_service_but_a_routine_service_does(self):
+        from django.core.cache import cache
+        from apps.ml_engine.services.task_bots import paperwork
+        from apps.mobility.services.bike_service_intelligence import bike_service_intelligence
+        from apps.mobility.services.travel.bike import bike_context
+        today, profile = timezone.localdate(), self.ride()
+        due = today + timedelta(days=5)
+        self.service(profile, today - timedelta(days=60), service_type="routine", next_service_date=due, odometer_km=1000)
+        self.service(profile, today - timedelta(days=3), service_type="tyres", odometer_km=2000)
+        data = self.dashboard()
+        self.assertEqual((data["summary"]["next_service_date"], data["bike_profile"]["next_service_date"]), (due.isoformat(), due.isoformat()))
+        for tasks in (data["pending_tasks"], bike_service_intelligence.risk_snapshot(self.user)["pending_tasks"]):
+            self.assertIn("Synthetic Ride scheduled service", [item["title"] for item in tasks])
+        self.assertTrue(any(line.startswith("Recorded service due") for line in bike_context(profile, end_date=due.isoformat())["warnings"]))
+        self.assertIn("Synthetic Ride service due", str(paperwork(self.user, today)))
+        self.service(profile, today - timedelta(days=1), service_type="routine", odometer_km=2100)
+        cache.clear()
+        self.assertEqual(self.dashboard()["summary"]["next_service_date"], "")
+        self.assertNotIn("Synthetic Ride service due", str(paperwork(self.user, today)))
+
+    def test_a_bill_without_an_odometer_reading_is_not_counted_as_zero_kilometres(self):
+        from apps.mobility.services.travel.bike import bike_context
+        today, profile = timezone.localdate(), self.ride()
+        self.service(profile, today - timedelta(days=130), service_type="routine", notes="Engine oil change")  # stored as 0 km
+        FuelRefillLog.objects.create(user=self.user, bike_profile=profile, bike_name=profile.display_name, refill_date=today, odometer_km=20000)
+        oil = next(item for item in self.dashboard()["part_insights"] if item["label"] == "Engine Oil")
+        self.assertEqual((oil["km_since_service"], oil["status"]), (None, "watch"))  # by its age; 20,000 km would have made it due
+        profile.service_interval_km = 3000
+        self.assertFalse(any("mileage" in line for line in bike_context(profile, distance_km=100)["warnings"]))
+
+    def test_maintenance_estimates_are_checked_against_the_services_that_followed(self):
+        other = get_user_model().objects.create_user("synthetic_other_rider")
+        BikeServiceRecord.objects.create(user=other, bike_name="Foreign", service_date=date(2026, 1, 1), service_type="routine", cost=99999, notes="Engine oil change")
+        profile = self.ride()
+        self.service(profile, date(2026, 1, 1), odometer_km=1000, cost=1000, notes="Engine oil change", next_service_date=date(2026, 5, 1))
+        self.service(profile, date(2026, 5, 11), odometer_km=4500, cost=1200, notes="Engine oil change", next_service_date=date(2026, 9, 1))
+        self.service(profile, date(2026, 8, 20), odometer_km=8000, cost=1400, notes="Engine oil change")
+        for day, title in ((datetime(2026, 2, 1), "Oil leak"), (datetime(2025, 12, 1), "Smoke before any record")):
+            BikeIssueReport.objects.create(user=self.user, bike_profile=profile, title=title, system="engine", symptom="x", status="resolved",
+                                           reported_at=timezone.make_aware(day))
+        data = self.dashboard()
+        self.assertEqual(data["service_history_summary"]["track_record"], [
+            "Dates: over 2 services, the work was done 11 days from the due date on average, 1 late and 1 early.",
+            "Costs: over 2 services, the average of the earlier bills was off by ₹250, and simply repeating the last bill by ₹200. Too few services to judge it yet."])
+        parts = {item["label"]: item["own_record"] for item in data["part_insights"]}
+        self.assertEqual(parts["Engine Oil"], "Your records: this part was serviced 101 to 130 days apart (3,500 km). "
+                                              "Faults after this part was serviced: 1 sooner than the usual time, 0 later.")
+        self.assertEqual(parts["Battery And Charging"], "")
+
     def test_service_distance_uses_the_highest_recorded_odometer(self):
         """Audit 2026-12-22 (R3): an older condition snapshot hid the kilometres a later refill had recorded."""
         from apps.mobility.models import BikeConditionSnapshot, FuelRefillLog
@@ -415,5 +471,17 @@ class VehicleProfileLabelTests(TestCase):
         oil = next(item for item in data["part_insights"] if item["label"] == "Engine Oil")
         self.assertIn("4900 km since the last logged part-specific service.", str(oil))
         for tasks in (data["pending_tasks"], bike_service_intelligence.risk_snapshot(self.user)["pending_tasks"]):
-            task = next(item for item in tasks if item["title"] == "Odometer service checkpoint")
-            self.assertEqual((task["priority"], task["note"]), ("high", "100 km remain before the next logged service checkpoint."))
+            task = next(item for item in tasks if item["title"] == "Next service by distance")
+            self.assertEqual((task["priority"], task["note"]), ("high", "100 km left before the next service."))
+
+    def test_equally_urgent_tasks_start_with_the_earlier_date(self):
+        from apps.mobility.models import BikeDocument
+        from apps.mobility.services.bike_service_intelligence import bike_service_intelligence
+        today = timezone.localdate()
+        profile = BikeProfile.objects.create(user=self.user, display_name="Synthetic Ride", model_name="Synthetic Ride",
+            vehicle_type="motorcycle", bike_class="roadster", is_primary=True)
+        BikeServiceRecord.objects.create(user=self.user, bike_profile=profile, bike_name=profile.display_name, service_date=today, odometer_km=1000,
+            service_type="routine", cost=900, next_service_date=today + timedelta(days=20))
+        BikeDocument.objects.create(user=self.user, bike_profile=profile, bike_name=profile.display_name, document_type="insurance", expiry_date=today + timedelta(days=12))
+        tasks = bike_service_intelligence.risk_snapshot(self.user)["pending_tasks"]
+        self.assertEqual([item["title"] for item in tasks if item["due_at"]][:2], ["Insurance renewal", "Synthetic Ride scheduled service"])

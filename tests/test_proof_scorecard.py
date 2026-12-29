@@ -67,7 +67,7 @@ class ProofScorecardTests(TestCase):
                                          "slower: 2.0 s per answer, was 1.0 s.")
         self.client.force_login(self.owner)
         page = self.client.get("/settings/diagnostics/").content.decode()
-        self.assertIn("Proof scorecard", page)
+        self.assertIn("How good are its answers?", page)
         self.assertIn("52/100", page)
         self.assertIn("8 fewer right answers", page)
         tests_set.save({**first, "passed": 51, "total": 50})  # different questions: nothing to compare
@@ -91,7 +91,7 @@ class ProofScorecardTests(TestCase):
             second = self.client.post("/settings/diagnostics/", {"action": "scorecard"}).content.decode()
         self.addCleanup(tests_set._scorecard.update, running=False)
         self.assertIn("Started. It asks 100 made-up questions", first)
-        self.assertIn("already going", second)
+        self.assertIn("already running", second)
         thread.assert_called_once()
         with patch("alfred_ai.services.local_models.installed", return_value=["synthetic-main:4b"]), \
                 patch.object(tests_set, "run", return_value={"model": "synthetic-main:4b", "passed": 70, "total": 100}) as run, \

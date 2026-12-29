@@ -49,12 +49,7 @@ OWN = re.compile(r'\b(?:my|mine|i|me|we|our)\b', re.I)
 MEANING_SECONDS = 10  # a busy local model must not hold up a search: whole words answer instead
 EMBED_BATCH = 16
 FUSION = 60  # reciprocal rank fusion's usual constant: a passage high in both lists comes first
-LIMITATION = (EVIDENCE_LIMITATION + 'Only explicitly selected local encrypted copies are searched. '
-    'With no selection, the most relevant passages across all your retained copies are searched. '
-    'Passages are found by whole words and by meaning, using a small model on this PC; no verified memory, conversation history '
-    'or cloud service is used. Missing matches do not prove absence. '
-    'Linked financial sources are checked again on access; changed/unavailable copies are removed. '
-    'Uploaded originals remain encrypted with their index until deletion or expiry. Scanned PDFs are read by local OCR on this PC (first six pages), which can misread characters.')
+LIMITATION = (EVIDENCE_LIMITATION + 'Only the copies you keep here were searched, on this PC.')
 
 
 def source_revision(user, kind, document_id):

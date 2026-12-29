@@ -32,8 +32,8 @@ def native_readiness_snapshot():
         database_ok = True
     except Exception:
         database_ok = False
-    check("database", "Local database", database_ok, "Your account data is stored on this computer.",
-          "Restart ALFRED and check the server log if this continues.")
+    check("database", "Your records", database_ok, "Your account data is stored on this computer.",
+          "Restart ALFRED.")
     try:
         key = f"native:readiness:{uuid4().hex}"
         cache.set(key, "ok", timeout=15)
@@ -43,7 +43,7 @@ def native_readiness_snapshot():
         scheduler = cache.get("native:scheduler-heartbeat", {})
     except Exception:
         cache_ok, worker, scheduler = False, {}, {}
-    check("cache", "Shared local cache", cache_ok, "Pages and background jobs share current data.", "Restart ALFRED.")
+    check("cache", "Shared memory", cache_ok, "Pages and background jobs see the same figures.", "Restart ALFRED.")
     review_count = 0
     try:
         from huey.contrib.djhuey import HUEY
@@ -53,19 +53,19 @@ def native_readiness_snapshot():
     except Exception:
         pass  # Worker/queue health below still determines readiness.
     for key, label, heartbeat, age, detail in (
-        ("worker", "Background processing", worker, 15, "Document processing runs separately from the web pages."),
-        ("scheduler", "Scheduled jobs", scheduler, 150, "A current scheduler heartbeat confirms automatic retries and scheduled updates."),
+        ("worker", "Background jobs", worker, 15, "Reads your files while you use the pages."),
+        ("scheduler", "Scheduled jobs", scheduler, 150, "Runs the daily updates and reminders on time."),
     ):
         ready = native_heartbeat_ready(heartbeat, age)
-        action = "Allow a minute after startup; restart ALFRED if this persists."
+        action = "Wait a minute after starting. If it stays like this, restart ALFRED."
         if key == "worker" and review_count:
             ready = False
-            detail = f"{review_count} interrupted job(s) need review before retrying; other background work can continue."
+            detail = f"{review_count} job(s) stopped halfway. Everything else keeps running."
             action = "Run ALFRED.exe jobs to inspect interrupted work; check partial changes before using retry-job."
         check(key, label, ready, detail, action)
-    check("local_security", "Local access", not settings.DEBUG and len(settings.SECRET_KEY) >= 50,
-          "Debug mode is off and a signing key is configured. Sign in to access your data.",
-          "Start ALFRED using its native launcher.")
+    check("local_security", "Sign-in", not settings.DEBUG and len(settings.SECRET_KEY) >= 50,
+          "Only signed-in people can open your data.",
+          "Start ALFRED from its own icon.")
     ready_checks = [item for item in checks if item["ready"]]
     blocked = [item for item in checks if not item["ready"]]
     tasks = [item["manual_task"] for item in blocked]

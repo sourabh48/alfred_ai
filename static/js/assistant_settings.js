@@ -77,7 +77,7 @@ document.addEventListener("DOMContentLoaded", () => {  // APP2-015: the person's
             list.replaceChildren(...(data.items.length ? data.items.map(item => {
                 const row = Object.assign(document.createElement("li"), { className: "mb-2" });
                 const text = Object.assign(document.createElement("span"), {
-                    textContent: `${item.verdict === "up" ? "👍" : "👎"} ${item.question}${item.correction ? ` → ${item.correction}` : ""} ` });
+                    textContent: `${item.verdict === "up" ? "Helpful" : "Wrong"}: ${item.question}${item.correction ? ` → ${item.correction}` : ""} ` });
                 const undo = Object.assign(document.createElement("button"), { type: "button", className: "btn btn-outline-secondary btn-sm", textContent: "Undo" });
                 undo.setAttribute("aria-label", `Undo: ${item.question}`);
                 undo.addEventListener("click", async () => {

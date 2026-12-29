@@ -196,7 +196,7 @@ class TaskBotTests(Fixtures):
         BikeDocument.objects.create(user=self.user, bike_name="Synthetic bike", document_type="insurance", expiry_date=self.today + timedelta(days=10))
         BikeDocument.objects.create(user=self.user, bike_name="Synthetic bike", document_type="puc", expiry_date=self.today + timedelta(days=200))
         papers = task_bots.run(self.user, "paperwork", self.today)
-        self.assertEqual([item["title"] for item in papers["items"]], [f"Synthetic bike INSURANCE expires {self.today + timedelta(days=10):%d %b %Y}"])
+        self.assertEqual([item["title"] for item in papers["items"]], [f"Synthetic bike insurance expires {self.today + timedelta(days=10):%d %b %Y}"])
         applied = (self.today - timedelta(days=30)).isoformat()
         CareerJobAnalysis.objects.create(user=self.user, job_title="Synthetic Analyst", company="Example Co",
             extracted_payload={"application": {"stage": "applied", "history": [{"stage": "applied", "on": applied}], "follow_ups": []}})
@@ -444,11 +444,28 @@ class NoticeBotsTests(Fixtures):
         for bot in ("document_inbox", "evidence_check", "privacy_housekeeping"):
             self.assertEqual(self.items(bot, self.other), [])
 
+    def test_backup_guardian_counts_the_nightly_backup(self):
+        """Critic C-08: it said no backup was visible although the nightly one worked."""
+        from alfred_ai.services import auto_backup
+        def ids(nightly, folder=""):
+            with patch.object(auto_backup, "status", return_value=nightly), self.settings(ALFRED_BACKUP_DIR=folder):
+                return [item["id"] for item in self.items("backup_guardian")]
+        stamp = lambda days: (timezone.now() - timedelta(days=days)).strftime("%Y-%m-%d %H:%M UTC")
+        old = (timezone.localdate() - timedelta(days=20)).isoformat()
+        for folder in ("", "synthetic-missing-backups"):
+            with self.subTest(folder=folder):
+                self.assertEqual(ids({"last_ok": stamp(1), "error": ""}, folder), [])
+                self.assertEqual(ids({"last_ok": stamp(1), "last_try": stamp(0), "error": "TimeoutError"}, folder), [])
+                self.assertEqual(ids({"last_ok": stamp(20)}, folder), [f"backup:old:{old}"])
+                for nightly in ({}, {"last_try": stamp(0), "error": "Not set up"}, {"last_ok": "damaged"}, {"last_ok": 5}):
+                    self.assertEqual(ids(nightly, folder), ["backup:none"])
+
     def test_backup_guardian_reads_only_the_age_of_the_newest_complete_backup(self):
         import json, os, tempfile
         from pathlib import Path
         with self.settings(ALFRED_BACKUP_DIR=""):
-            self.assertEqual([item["id"] for item in self.items("backup_guardian")], ["backup:unset"])
+            item, = self.items("backup_guardian")
+            self.assertEqual((item["id"], item["url"]), ("backup:none", "/settings/#settingsBackupKey"))
             self.assertEqual(self.items("backup_guardian", self.other), [])  # only the person who runs this PC
         with tempfile.TemporaryDirectory() as folder, self.settings(ALFRED_BACKUP_DIR=folder):
             self.assertEqual([item["id"] for item in self.items("backup_guardian")], ["backup:none"])
@@ -509,3 +526,66 @@ class NoticeBotsTests(Fixtures):
                                       "privacy_housekeeping", "daily_review"])
         self.assertFalse(task_bots.NETWORK_BOTS & set(names[-7:]))
         self.assertEqual(self.client.get(URL).json()["bots"][-1]["label"], "Daily review")
+
+
+class SuggestionLevelTests(Fixtures):
+    """L3-PRO: the level the person chose, dismissals that hold until the facts change, and why each review is shown."""
+
+    def say(self, level):
+        return patch.object(task_bots.preferences, "known", return_value={"suggestions": level} if level else {})
+
+    def spend(self, merchant="Synthetic Store", category="other", amount="100"):
+        return Expense.objects.create(user=self.user, merchant=merchant, category=category, amount=amount, direction="debit", classification="expense",
+                                      transaction_date=self.today - timedelta(days=1), source="manual")
+
+    def scheduled(self, bot):
+        with patch.object(task_bots, "BOTS", {bot: task_bots.BOTS[bot]}):
+            task_bots.run_scheduled(self.today)
+        return [proposal for proposal in task_bots.pending(self.user) if proposal["bot"] == bot]
+
+    def test_a_dismissed_item_stays_away_until_its_own_facts_change(self):
+        self.spend(); self.spend()
+        with self.say(None):
+            first = self.scheduled("duplicates")
+            self.assertEqual(len(first[0]["items"]), 1)
+            task_bots.dismiss(self.user, first[0]["proposal_id"])
+            self.spend("Synthetic Cafe"); self.spend("Synthetic Cafe")
+            second = self.scheduled("duplicates")  # the new pair alone, not the dismissed one again
+            self.assertEqual(["Synthetic Cafe" in item["title"] for item in second[0]["items"]], [True])
+            self.assertEqual(task_bots.confirm(self.user, second[0]["proposal_id"], [second[0]["items"][0]["id"]], second[0]["fingerprint"], self.today)["applied"], [])
+            self.spend()  # a third entry: the facts changed
+            self.assertEqual([item["title"][:3] for item in self.scheduled("duplicates")[0]["items"]], ["3 x"])  # and the reviewed pair stays away too
+
+    def test_a_check_the_person_runs_shows_everything_and_the_timer_leaves_it_alone(self):
+        self.spend(); self.spend()
+        with self.say(None):
+            task_bots.dismiss(self.user, self.scheduled("duplicates")[0]["proposal_id"])
+            self.assertEqual(self.scheduled("duplicates"), [])
+            asked = task_bots.run(self.user, "duplicates", self.today)
+            self.assertTrue(asked["why"].startswith("You ran this check: "))
+            self.assertEqual([row["proposal_id"] for row in self.scheduled("duplicates")], [asked["proposal_id"]])
+
+    def test_only_answer_me_stops_ideas_but_not_dates(self):
+        self.spend(); self.spend()
+        with self.say(None):
+            self.assertTrue(self.scheduled("duplicates")[0]["why"].startswith("Daily check: "))
+        with self.say("answers"):
+            self.assertEqual(self.scheduled("duplicates"), [])  # the one already waiting is hidden too
+            self.assertIsNotNone(task_bots.run(self.user, "duplicates", self.today))  # asked for, so answered
+            BikeProfile.objects.create(user=self.user, display_name="Synthetic bike", model_name="Synthetic 350")
+            BikeServiceRecord.objects.create(user=self.user, bike_name="Synthetic bike", service_date=self.today - timedelta(days=200), next_service_date=self.today + timedelta(days=3))
+            self.assertEqual(len(self.scheduled("paperwork")), 1)
+        self.assertLessEqual(task_bots.ADVICE, set(task_bots.BOTS))
+
+    def test_suggest_things_prepares_no_steps(self):
+        for _ in range(2):
+            self.spend("Synthetic Cafe", "food")
+        self.spend("Synthetic Cafe", amount="55")
+        for level, prepared in (("suggestions", False), ("proposals", True), (None, True)):
+            with self.subTest(level=level), self.say(level):
+                proposal = self.scheduled("categorise")[0]
+                self.assertEqual(bool(proposal["items"][0]["action"]), prepared)
+        with self.say("suggestions"):
+            proposal = self.scheduled("categorise")[0]
+            task_bots.confirm(self.user, proposal["proposal_id"], [proposal["items"][0]["id"]], proposal["fingerprint"], self.today)
+        self.assertEqual(Expense.objects.filter(category="other").count(), 1)  # nothing was filed

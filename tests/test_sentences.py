@@ -1,0 +1,187 @@
+"""Ordinary sentences typed into Ask ALFRED, and where each must go. Synthetic person and records only.
+
+Each row is (sentence, route, words the reply must hold). Routes: done (at once), card (waits for Confirm), asks (says what
+is missing), instant (ALFRED's own figures) and model (no fixed answer: nothing was done, the model or research answers).
+"""
+from datetime import datetime
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
+
+from django.contrib.auth import get_user_model
+from django.test import TestCase, override_settings
+from django.utils import timezone
+
+from apps.investments.models import Investment
+from apps.ml_engine.api.memory import memory_store
+from apps.ml_engine.services import alarm_clock, everyday, household
+from apps.ml_engine.services.assistant_actions import ActionError, propose
+from apps.ml_engine.services.chat_reminders import ReminderError, listing_raw
+from apps.ml_engine.services.instant_answers import instant_answer
+from tests.test_persistent_memory import SyntheticEmbeddings
+
+NOW = timezone.make_aware(datetime(2027, 3, 10, 20, 30))  # Wednesday, half past eight in the evening
+
+ALARMS = (
+    ("set an alarm for 5 am tomorrow", "done", "5:00 am tomorrow"),
+    ("hey Alfred, set an alarm for 5 a.m. tomorrow.", "done", "5:00 am tomorrow"),
+    ("could you please set an alarm for 5:15 am?", "done", "5:15 am tomorrow"),
+    ("wake me up at 6", "done", "6:00 am tomorrow"),
+    ("wake me at half past six every weekday", "done", "6:30 am every weekday"),
+    ("wake me every morning at 6", "done", "6:00 am every day"),
+    ("wake me up in 20 minutes", "done", "8:50 pm today"),
+    ("wake me at 5 am for the 7 am flight tomorrow", "done", "5:00 am tomorrow, Thursday 11 March (7 am flight)"),
+    ("set an alarm for the 5 am flight at 3 am", "done", "3:00 am tomorrow"),
+    ("set an alarm for 6.30 am", "done", "6:30 am"),
+    ("set an alarm for 18:45", "done", "6:45 pm tomorrow"),
+    ("set an alarm at midnight", "done", "12:00 am tomorrow"),
+    ("set an alarm for noon on Sunday", "done", "12:00 pm on Sunday 14 March"),
+    ("set an alarm for 7 tomorrow evening", "done", "7:00 pm tomorrow"),
+    ("set an alarm for a quarter past 9 tonight", "done", "9:15 pm today"),
+    ("set an alarm for 1 tonight", "done", "1:00 am tomorrow"),
+    ("set an alarm for 8 tonight", "asks", "already passed"),
+    ("set an alarm for 6 am next Monday", "done", "Monday 15 March"),
+    ("set an alarm for 6 am the day after tomorrow", "done", "Friday 12 March"),
+    ("set an alarm for 6 am on the 31st", "done", "Wednesday 31 March"),
+    ("set an alarm for 7am and 8am", "asks", "one time at a time"),
+    ("set an alarm for 7 and 8", "asks", "one time at a time"),
+    ("set an alarm for 7 am on Monday and Thursday", "asks", "every Monday and Thursday"),
+    ("set an alarm for 6 am on 31 April", "asks", "does not exist"),
+    ("set an alarm for 7 am on 29 February", "done", "Tuesday 29 February"),
+    ("set an alarm for 25:00", "asks", "Say when"),
+    ("wake me when the match starts", "asks", "Say when"),
+    ("set an alarm for 6 am every month", "asks", "every Monday"),
+    ("is my alarm set for tomorrow", "done", "no alarms set"),
+    ("do I have any alarms", "done", "no alarms set"),
+    ("change my alarm to 7", "done", "cannot change a saved alarm"),
+    ("move my 6 am alarm to 7 am", "done", "cannot change a saved alarm"),
+    ("change my alarm company", "model", ""),
+    ("what is an alarm clock", "model", ""),
+    ("how do I set an alarm on my phone", "model", ""),
+    ("why did my alarm not ring", "model", ""),
+    ("the alarm rang at 6 today", "model", ""),
+    ("list alarm systems for home", "model", ""),
+)
+TIMERS = (
+    ("set a timer for 10 minutes", "done", "10 minutes, until 8:40 pm"),
+    ("10 minute pasta timer", "done", "Pasta timer set for 10 minutes"),
+    ("half hour timer", "done", "30 minutes"),
+    ("timer for an hour and a half", "done", "1 hour 30 minutes"),
+    ("start a 1 hour 30 minute timer", "done", "1 hour 30 minutes"),
+    ("set a timer for twenty five minutes", "done", "25 minutes"),
+    ("timer 5 min", "done", "5 minutes"),
+    ("set a timer", "asks", "Say how long"),
+    ("set a timer for 2 days", "asks", "Say how long"),
+    ("how long is left on my timer", "done", "no timers set"),
+    ("add 5 minutes to my timer", "done", "cannot change a saved timer"),
+    ("what is a pomodoro timer", "model", ""),
+    ("show me how to set a timer", "model", ""),
+)
+REMINDERS = (
+    ("remind me to call the bank at 6 pm", "done", "call the bank at 6:00 pm tomorrow"),
+    ("remind me to take medicine at 9 every night", "done", "take medicine at 9:00 pm every day"),
+    ("remind me every evening at 7 to walk", "done", "walk at 7:00 pm every day"),
+    ("remind me about the meeting at 3", "done", "about meeting at 3:00 pm tomorrow"),
+    ("remind me at 8 to take the bins out", "done", "take the bins out at 8:00 am tomorrow"),
+    ("remind me at 5 pm to meet Ravi at 7 pm", "done", "meet Ravi at 7 pm at 5:00 pm tomorrow"),
+    ("remind me to meet Ravi at 7 pm at 5 pm", "done", "meet Ravi at 7 pm at 5:00 pm tomorrow"),
+    ("remind me at 5 pm to book the 7 pm show", "done", "book the 7 pm show at 5:00 pm"),
+    ("remind me to book a table for 8 at 7 pm", "done", "book a table for 8 at 7:00 pm"),
+    ("remind me to buy 2 kg rice at 5 pm", "done", "buy 2 kg rice at 5:00 pm"),
+    ("remind me in 2 hours to check the oven", "done", "10:30 pm today"),
+    ("remind me tomorrow at 9 to call dad", "done", "9:00 am tomorrow"),
+    ("remind me to take medicine at 9 pm and 10 pm", "asks", "one time at a time"),
+    ("show my reminders", "done", "no reminders set"),
+    ("update my reminder for rent", "done", "cannot change a saved reminder"),
+    ("do you remember my birthday", "model", ""),
+)
+# Records in the person's name are read only when every word of the question fits; a look-alike goes to the model.
+OWN_FIGURES = tuple((text, "instant", words) for text, words in (
+    ("what's my net worth", "Your net worth is"), ("net worth", "Your net worth is"), ("What is my bank balance?", "bank balances"), ("how much cash do I have", "bank balances"),
+    ("how much money do I have in the bank", "bank balances"), ("cash", "bank balances"), ("how much do I owe", "You owe"), ("how much do I owe in total", "You owe"), ("total debt", "You owe"),
+    ("loan balance", "You owe"), ("my monthly income", "monthly income"), ("how much is my salary", "monthly income"), ("total EMIs", "monthly EMIs"), ("what are my emis", "monthly EMIs"),
+    ("when is my next EMI", "No EMI is due"), ("how many EMIs are left", "no EMIs are left"), ("how is my budget", "no budget"), ("how much budget is left", "no budget"), ("goals", "no savings goals"),
+    ("how are my savings goals doing", "no savings goals"), ("what is my next trip", "No saved trip"), ("how many days until my next trip", "No saved trip"),
+    ("daily briefing", "Nothing needs you"), ("What is in today's briefing?", "Nothing needs you"),
+    ("how much did I spend this month", "this month"), ("food expenses this month", "Food"), ("how much did I spend on food in the last 3 months", "from 11 Dec 2026 to 10 Mar 2027: Food"),
+    ("how much did I spend at Swiggy last month", "at Swiggy from 01 Feb 2027 to 28 Feb 2027"), ("how much did I spend last month", "from 01 Feb 2027 to 28 Feb 2027")))
+LOOK_ALIKES = tuple((text, "model", "") for text in (
+    "what is my credit card balance", "my PPF balance", "EPF balance", "what is my HDFC balance", "how much money is in my SBI account", "savings account balance", "what is a balance transfer",
+    "balance sheet of TCS", "what is a balance sheet", "how much cash can I deposit per day", "how much cash does Apple have", "what is cash flow", "what is net worth", "how is net worth calculated",
+    "what is the net worth of Mukesh Ambani", "what is an EMI", "what is debt", "what is a debt fund", "how much do I owe on my car loan", "when is my car loan EMI due", "how many goals did Messi score",
+    "who scored the most goals", "world cup goals today", "what are the goals of yoga", "when is the union budget", "Union budget 2027 highlights", "what is a budget", "food budget this month",
+    "what is the income of a CA", "20 percent of my salary", "salary of a pilot", "how much did mom spend this month", "what did India spend on defence this month",
+    "how much did I spend on petrol this month", "how much did I spend on petrol last month", "how much did India spend on defence last year", "how much did I spend from January to March",
+    "how much did I spend from my HDFC account last month", "how much can I spend this month", "expenses this year so far", "next trip of the space station", "White House briefing today"))
+DATES_AND_SUMS = (
+    ("what is 15% of 2 lakh", "instant", "30,000"), ("2+2", "instant", "2+2 = 4"), ("what's 1200/4", "instant", "= 300"), ("1,00,000 / 12", "instant", "8,333.3333"),
+    ("convert 10 km to miles", "instant", "6.2137 miles"), ("how many cm in 5 feet", "instant", "152.4 cm"), ("how many days until 31 December", "instant", "296 days"),
+    ("how many days until 29 February", "instant", "356 days"), ("how many days until 10 March", "instant", "That is today"), ("what day is 29 February 2028", "instant", "Tuesday"), ("what day is 31 April", "model", ""),
+    ("what day was 15 August 1947", "instant", "Friday"), ("how old is someone born on 29 February 2000", "instant", "27 years old"), ("what is today's date", "instant", "Wednesday 10 March 2027"),
+    ("what time is it", "instant", "8:30 pm"), ("what time is it in New York", "model", ""), ("how many days until Diwali", "model", ""), ("24/7", "model", ""), ("12-10-2026", "model", ""), ("11/12", "model", ""),
+    ("income tax on 12 lakh", "instant", "Estimated income tax"), ("my income tax", "model", ""))
+
+
+class SentenceTests(TestCase):
+    def setUp(self):
+        root = Path(self.enterContext(TemporaryDirectory(prefix="alfred-sentences-synthetic-")))
+        self.enterContext(override_settings(ALFRED_MEMORY_DIR=str(root / "vault")))
+        self.enterContext(patch("apps.ml_engine.services.persistent_memory.OllamaEmbeddings", return_value=SyntheticEmbeddings()))
+        for name in ("_sound", "_announce", "_tell"):
+            self.enterContext(patch.object(alarm_clock, name))
+        for state in (alarm_clock._waiting, alarm_clock._ringing, alarm_clock._stale):
+            state.clear()
+        self.user = get_user_model().objects.create_user("synthetic-sentences")
+        Investment.objects.create(user=self.user, asset_name="Synthetic Bank", asset_type="stock", invested_amount=1000, current_value=1200, currency="INR")
+
+    def route(self, text):
+        """The same order as Ask ALFRED: everyday tasks, then action cards, then ALFRED's own figures, then the model."""
+        try:
+            if said := everyday.run(self.user, text, NOW):
+                return "done", said
+            if card := propose(self.user, text, NOW.date(), smart=False):
+                return "card", card["summary"]
+        except (ReminderError, ActionError) as error:
+            return "asks", str(error)
+        with patch("django.utils.timezone.now", return_value=NOW):
+            answer = instant_answer(self.user, text, NOW.date())
+        return ("instant", answer["answer"]) if answer else ("model", "")
+
+    def check(self, rows):
+        for text, route, words in rows:
+            with self.subTest(text=text):
+                memory_store().clear_everyday(self.user)
+                household.change(self.user, "save_thing", {"name": "Passport", "place": "in the blue bag", "bought_on": "", "ends_on": "", "ending": "expiry", "note": ""}, 0)
+                household.change(self.user, "save_money", {"person": "Synthetic Rahul", "direction": "lent", "amount": "500", "currency": "INR",
+                                                           "given_on": "2027-03-01", "due_on": "", "note": ""}, 1)
+                said = self.route(text)
+                self.assertEqual(said[0], route, said)
+                self.assertIn(words, said[1])
+                if route in ("model", "asks", "card", "instant"):
+                    self.assertEqual(listing_raw(self.user), {})  # nothing was saved without a word about it
+
+    def test_alarms(self):
+        self.check(ALARMS)
+
+    def test_timers(self):
+        self.check(TIMERS)
+
+    def test_reminders(self):
+        self.check(REMINDERS)
+
+    def test_own_figures(self):
+        self.check(OWN_FIGURES)
+
+    def test_look_alikes_never_get_the_persons_own_figure(self):
+        self.check(LOOK_ALIKES)
+
+    def test_dates_and_sums(self):
+        self.check(DATES_AND_SUMS)
+
+    def test_all_but_one_never_cancels_that_one(self):
+        for hour in (5, 6, 7):
+            everyday.run(self.user, f"set an alarm for {hour} am tomorrow", NOW)
+        for text in ("cancel all alarms except the 6 am one", "cancel all alarms but the 6 am alarm", "delete all my alarms apart from 6 am"):
+            with self.subTest(text=text):
+                self.assertIn("one at a time", everyday.run(self.user, text, NOW))
+                self.assertEqual(len(listing_raw(self.user)), 3)

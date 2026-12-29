@@ -175,7 +175,7 @@ class VehicleAccountingTests(TestCase):
         intelligence, networth = self.assert_accounting(assets=100000, debt=40000, emi=2500)
 
         self.assertEqual(networth["loan_breakdown"], {"Car Loan": 40000})
-        self.assertEqual(intelligence["balance_sheet"]["liabilities"], [{"label": "Open loan liabilities", "amount": 40000}])
+        self.assertEqual(intelligence["balance_sheet"]["liabilities"], [{"label": "Loans still to pay", "amount": 40000}])
         self.assertEqual(intelligence["balance_sheet"]["vehicle_positions"][0]["recognized_value"], 100000)
 
     def test_unconfirmed_vehicle_loans_are_excluded_from_debt_and_recurring_emi(self):
