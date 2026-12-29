@@ -7840,13 +7840,28 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
             self.memory_click(f"{box} form button")
             self.wait.until(lambda _: words in read("[data-instalments-status]"))
         self.assertIn("10% a year", self.text("investmentPositionsBody"))
-        self.wait.until(lambda _: read("[data-instalments-list]").count("Remove the") == 0 and read("[data-instalments-list]").count("1,000") == 2)
+        self.wait.until(lambda _: read("[data-instalments-list]").count("paid in") == 2)
+        # Half was sold: the entries say so, and the return comes back once the cost of that half is known.
+        fund.invested_amount, fund.current_value = Decimal("1000"), Decimal("1210")
+        fund.save()
+        self.browser.refresh()
+        self.wait.until(lambda _: "Synthetic Dated Fund" in self.text("investmentPositionsBody"))
+        self.memory_click(f"{box} summary")
+        self.wait.until(lambda _: "add it as money taken out" in read("[data-instalments-status]"))
+        self.assertFalse(self.browser.find_element(self.By.CSS_SELECTOR, f'{box} [name="cost"]').is_displayed())
+        self.browser.execute_script("const kind = document.querySelector(arguments[0]); kind.value = 'true'; kind.dispatchEvent(new Event('change', {bubbles: true}))", f'{box} [name="taken_out"]')
+        for name, value in (("amount", "1100"), ("cost", "1000")):
+            self.browser.find_element(self.By.CSS_SELECTOR, f'{box} [name="{name}"]').send_keys(value)
+        self.browser.execute_script("document.querySelector(arguments[0]).value = arguments[1]", f'{box} [name="paid_on"]', (today - timedelta(days=365)).isoformat())
+        self.capture("investment-money-taken-out-form")
+        self.memory_click(f"{box} form button")
+        self.wait.until(lambda _: "Earned 10% a year" in read("[data-instalments-status]") and "taken out, had cost" in read("[data-instalments-list]"))
         self.assertTrue(self.browser.execute_script("const box = document.querySelector('#investmentPositionsBody').closest('.table-responsive'); return box.scrollWidth <= box.clientWidth + 1"), "the last columns are cut off")
         self.run_axe_light_dark("investment-instalments")
         self.capture("investment-instalments")
         self.memory_click(f"{box} [data-instalments-list] li button")
-        self.wait.until(lambda _: read("[data-instalments-list]").count("1,000") == 1)
-        self.assertEqual(Investment.objects.get(pk=fund.pk).invested_amount, Decimal("2000"))
+        self.wait.until(lambda _: read("[data-instalments-list]").count("paid in") == 1)
+        self.assertEqual(Investment.objects.values_list("invested_amount", "current_value").get(pk=fund.pk), (Decimal("1000"), Decimal("1210")))
 
     def test_inferred_loan_requires_explicit_confirmation_on_real_page(self):
         from django.utils import timezone

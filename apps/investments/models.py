@@ -76,11 +76,13 @@ class Investment(models.Model):
 
 
 class InvestmentInstalment(models.Model):
-    """Money the owner put into a holding on a date, typed in by them; used only for its yearly return."""
+    """Money the owner put into a holding, or took out of it, on a date; typed in by them and used only for its yearly return."""
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="investment_instalments")
     investment = models.ForeignKey(Investment, on_delete=models.CASCADE, related_name="instalments")
     paid_on = models.DateField()
-    amount = InvestmentMoneyField(max_digits=14, decimal_places=2)
+    amount = InvestmentMoneyField(max_digits=14, decimal_places=2)  # below zero: taken out
+    # Taken out only: what the part sold had cost, by which the invested amount went down; 0 for a dividend or interest.
+    cost = InvestmentMoneyField(max_digits=14, decimal_places=2, null=True, blank=True)
 
     class Meta:
         ordering = ["paid_on", "id"]
