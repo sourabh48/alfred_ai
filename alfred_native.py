@@ -113,6 +113,11 @@ def configure(data):
     load_local_environment(data)
     if getattr(sys, "frozen", False):  # ASSIST2-008: the installed app keeps downloaded voices with its data, not in the bundle
         os.environ.setdefault("ALFRED_SPEECH_MODEL_DIR", str(data / "ml_models" / "speech"))
+    key = config / "native.env"
+    kept = key.is_file() and "DJANGO_SECRET_KEY=" in key.read_text(encoding="utf-8", errors="replace")
+    if not kept and (started_before(data) or ((data / "db.sqlite3").exists() and not os.environ.get("DJANGO_SECRET_KEY"))):
+        raise StartRefused(restore_help(data, key, "The file with ALFRED's own key is missing or empty, and without it your sign-ins and saved connections "
+                                                   "cannot be opened.", key_only=True))
     secret_file = native_secret_file(data)
     os.environ.pop("DJANGO_SECRET_KEY_FALLBACKS", None)
     environ.Env.read_env(secret_file, overwrite=True)
@@ -230,6 +235,50 @@ class StartRefused(RuntimeError):
     """ALFRED must not open this data; the message is shown to the person."""
 
 
+def started_before(data):
+    """A start fills the static folder only after the database and the key are in place, so both must exist from then on."""
+    return any((data / "artifacts" / "native" / "static").glob("*"))
+
+
+def restore_help(data, path, problem, key_only=False):
+    """What is wrong, where the file is, and the restore commands that work today (docs/BACKUP_AND_RESTORE.md)."""
+    text = f"{problem} ALFRED did not start. It changed and deleted nothing, and it will not repair or replace this file by itself.\nThe file: {path}\n\n"
+    # The same places as auto_backup.nightly_folder() and backup_key.key_path(), which need Django; a finished check writes local-restore.json.
+    backups = sorted(found.parent for found in (data.parent / f"{data.name}-backups" / "nightly").glob("*/local-restore.json"))
+    key = data / "artifacts" / "backup-key" / "backup.key"
+    if not backups or not key.is_file():
+        return text + ("There is no backup on this PC that ALFRED can open. If you turned on backup to Cloudflare R2, follow \"Restore on a new PC after a loss\" in "
+                       "https://github.com/sourabh48/alfred_ai/blob/master/docs/BACKUP_AND_RESTORE.md")
+    restored = data.parent / f"{data.name}-restored-{backups[-1].name}"
+    def line(*words):
+        return "& " + " ".join(word if word.startswith("--") or word in ("restore", "start") else "'" + str(word).replace("'", "''") + "'" for word in map(str, words))
+    program = [sys.executable] if FROZEN else [sys.executable, Path(__file__).resolve()]
+    text += (f"To restore the newest backup on this PC ({backups[-1].name}), open PowerShell and run these two lines. The first puts the backup into a new folder; "
+             "the second starts ALFRED from that folder.\n"
+             f"{line(*program, 'restore', '--backup', backups[-1], '--key-file', key, '--restore', restored)}\n{line(*program, 'start', '--data-dir', restored)}\n\n"
+             "Anything recorded after that backup is not in it, so keep the old folder.")
+    return text + (f" To keep your newest records instead, run only the first line, then copy {restored / 'config' / 'native.env'} to the place named above "
+                   "and start ALFRED as usual." if key_only else "")
+
+
+def check_database(data):
+    """Refuse a damaged database, or one that is gone from a folder ALFRED has used: opening it would start an empty one."""
+    path = data / "db.sqlite3"
+    if not path.is_file() or not path.stat().st_size:
+        if started_before(data):
+            raise StartRefused(restore_help(data, path, "The database with your records is missing or empty."))
+        return
+    try:
+        with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True, timeout=30)) as connection:
+            sound = connection.execute("PRAGMA quick_check(1)").fetchone()[0] == "ok"
+    except sqlite3.DatabaseError as error:
+        if getattr(error, "sqlite_errorcode", 0) & 0xFF not in (sqlite3.SQLITE_CORRUPT, sqlite3.SQLITE_NOTADB):
+            return  # busy or not readable right now is not damage; the start itself reports it
+        sound = False
+    if not sound:
+        raise StartRefused(restore_help(data, path, "The database with your records is damaged."))
+
+
 UPGRADE_COPIES = 2
 
 
@@ -301,6 +350,7 @@ def serve(data, port):
     child = server = tray = https = None
     configured = False
     try:
+        check_database(data)
         configure(data)
         before_upgrade(data)
         configured = True

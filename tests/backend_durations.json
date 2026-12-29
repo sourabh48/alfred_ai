@@ -120,7 +120,7 @@
  "tests.test_windows_startup": 12.7,
  "tests.test_native_observation": 0.0,
  "tests.test_native_probe_runner": 8.72,
- "tests.test_native_runtime": 0.77,
+ "tests.test_native_runtime": 22.54,
  "tests.test_native_tray": 0.0,
  "tests.test_operational_hardening": 6.16,
  "tests.test_password_security": 9.16,
