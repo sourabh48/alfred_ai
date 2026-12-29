@@ -201,6 +201,8 @@ def run(user, text, today):
     """A bill sentence in the person's own words, or None: "paid the electricity bill", "when is my water bill due"."""
     if match := ADD.match(text):
         due, _ = _when(re.sub(r"^(?=\d|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s)", "on ", match["when"], flags=re.I), today)
+        if re.search(rf"\b(?:{_MONTHS})", match["when"], re.I) and not re.search(r"\d{4}", match["when"]) and due > today + timedelta(days=330):
+            due = _day_in(due.year - 1, due.month, due.day)  # "due 5 January" said on the 20th is late, not a year away
         name = " ".join(match["what"].split())
         row = _bill({"name": name[:1].upper() + name[1:], "kind": kind_of(name), "amount": match["amount"], "currency": RUPEE, "due_on": due.isoformat(), "repeat": "0", "late_fee": "", "upi": "",
                      "reference": "", "note": ""})

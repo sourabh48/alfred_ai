@@ -175,6 +175,11 @@ class BillsTests(TestCase):
         self.send("unpay_bill", {"id": identity})
         self.assertEqual(pay().json()["bills"][0]["due_on"], "2027-02-28")
 
+    def test_a_bill_said_after_its_day_is_late_and_not_a_year_away(self):
+        for when, due in (("5 january", "05 Jan 2027"), ("5 march", "05 Mar 2027"), ("5 january 2028", "05 Jan 2028"), ("on friday", "22 Jan 2027"), ("31 march", "31 Mar 2027")):
+            with self.subTest(when=when):
+                self.assertIn(f"due {due}", bills.run(self.owner, f"add water bill of 500 due {when}", TODAY))
+
     def test_a_file_is_read_and_not_kept_and_a_wrong_one_is_refused(self):
         text = b"BESCOM electricity bill\nConsumer No: 1234567890\nBill amount Rs. 1,840.00\nDue date: 05/02/2027\n"
         with patch("django.utils.timezone.localdate", return_value=TODAY):
