@@ -422,7 +422,7 @@ function renderJobMatchPanel(analysis) {
                         <div class="small mt-2">As it was when you checked this job.</div>
                         ${(fit.sources || []).map((source, index) => `<div class="mt-2 small"><strong>[${index + 1}] ${Alfred.escapeHtml(source.label || source.kind)}</strong>
                             <div>Skills: ${Alfred.escapeHtml((source.skills || []).join(", ") || "not known")}</div>
-                            <div>Experience: ${source.experience_years == null ? "not known" : Alfred.escapeHtml(source.experience_years)} years</div>
+                            <div>Experience: ${source.experience_years == null ? "not known" : `${Alfred.escapeHtml(source.experience_years)} years`}</div>
                             ${source.excerpt ? `<blockquote class="mt-2 mb-0">${Alfred.escapeHtml(source.excerpt)}</blockquote>` : ""}</div>`).join("") || "Nothing was saved."}
                     </details>
                     <div class="muted small mt-2"><strong>Pay:</strong> ${compensation.available ? Alfred.escapeHtml(`${formatCompensationAmount(compensation.market_min_annual, compensation.currency)} to ${formatCompensationAmount(compensation.market_max_annual || compensation.market_min_annual, compensation.currency)} a year`) : "Not given."}</div>

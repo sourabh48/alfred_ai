@@ -35,7 +35,7 @@ DEFAULT_UI_CONFIG: dict[str, Any] = {
             "highlights": [
                 "See spending, loans, investments and the statements behind them in one place.",
                 "Upload statements and loan papers; ALFRED reads them on this computer for you to check.",
-                "Keep the same account even after using Remove My Data to start fresh.",
+                "Keep the same account even after using Delete my data to start fresh.",
             ],
             "primary_cta": "Sign in",
             "secondary_cta": "Create account",
