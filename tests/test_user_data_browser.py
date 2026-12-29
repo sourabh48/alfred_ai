@@ -898,7 +898,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         CareerProfile.objects.create(user=type(owner).objects.get(username='no_income_tax_viewer'), role='Analyst', experience_years=1, skills='', last_salary=0)
         self.browser.get(self.live_server_url + '/career/')
         self.wait.until(lambda _: 'Confirm your income' in self.text('careerGrowthCopy'))
-        self.assertIn('Not recorded', self.text('careerIncomeValue'))
+        self.assertIn('Not known', self.text('careerIncomeValue'))
 
         # A salary that disagrees is shown beside the confirmed income, never swapped in for it.
         viewer = type(owner).objects.create_user('income_conflict_viewer', password=PASSWORD, monthly_income=amount, monthly_income_basis='monthly')
