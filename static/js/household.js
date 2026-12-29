@@ -1,9 +1,9 @@
-/* Household (3.0): things and where they are, what ends when, money lent, the emergency card and the scam check.
+/* Household (3.0): things and where they are, what ends when, subscriptions, money lent, the emergency card and the scam check.
    Every change carries the list's revision, so a second window never overwrites the first. */
 document.addEventListener("DOMContentLoaded", () => {
     const $ = id => document.getElementById(id), esc = value => Alfred.escapeHtml(String(value ?? ""));
     const API = "/api/ai/household/";
-    let data = null, editing = {thing: null, money: null}, repaying = null;
+    let data = null, editing = {thing: null, money: null, membership: null}, repaying = null, preview = null;
     const say = text => { $("householdStatus").textContent = text; };
     const day = iso => new Date(`${iso}T00:00`).toLocaleDateString("en-IN", {day: "numeric", month: "short", year: "numeric"});
     const left = days => days < 0 ? `${-days} day${days === -1 ? "" : "s"} ago` : days === 0 ? "today" : days > 730 ? `in ${Math.floor(days / 365.25)} years` : days > 90 ? `in ${Math.floor(days / 30.44)} months` : `in ${days} day${days === 1 ? "" : "s"}`;
@@ -11,18 +11,25 @@ document.addEventListener("DOMContentLoaded", () => {
 
     function things() {
         const wanted = $("thingsFind").value.trim().toLowerCase();
-        const rows = data.things.filter(row => !wanted || `${row.name} ${row.place} ${row.note}`.toLowerCase().includes(wanted));
+        const rows = data.things.filter(row => !wanted || `${row.name} ${row.place} ${row.note} ${row.brand} ${row.model} ${row.serial}`.toLowerCase().includes(wanted));
         Alfred.setHTMLIfChanged("householdThings", rows.map(row => `<li><span><strong>${esc(row.name)}</strong>${row.place ? `: ${esc(row.place)}` : ""}
-            <br><small>${[row.bought_on && `Bought ${day(row.bought_on)}`, row.ends_on && `${row.ending === "warranty" ? "Warranty ends" : "Expires"} ${day(row.ends_on)}`, esc(row.note)].filter(Boolean).join(" · ")}</small></span>
+            <br><small>${[esc([row.brand, row.model].filter(Boolean).join(" ")), row.serial && `Serial ${esc(row.serial)}`, row.price && esc(row.price_text), row.bought_on && `Bought ${day(row.bought_on)}`, row.ends_on && `${row.ending === "warranty" ? "Warranty ends" : "Expires"} ${day(row.ends_on)}`, row.document && `<a href="/documents/">${esc(row.document_text)}</a>`, esc(row.note)].filter(Boolean).join(" · ")}</small></span>
             <span class="ms-auto d-flex gap-1">${button("edit-thing", row.id, "Change", row.name)}${button("remove-thing", row.id, "Remove", row.name)}</span></li>`).join("")
             || `<li>${wanted ? "Nothing matches." : "Nothing saved yet."}</li>`);
     }
 
     function render(next) {
         data = next;
-        Alfred.setHTMLIfChanged("householdEndings", data.endings.map(row => `<li><span><strong>${esc(row.name)}</strong><br><small>${row.days < 0 && row.what === "Expires" ? "Expired" : esc(row.what)} ${day(row.on)}, ${left(row.days)}</small></span>
+        Alfred.setHTMLIfChanged("householdEndings", data.endings.map(row => `<li><span><strong>${esc(row.name)}</strong><br><small>${row.days < 0 && row.what !== "Warranty" ? (row.what === "Expires" ? "Expired" : "Ended") : esc(row.what)} ${day(row.on)}, ${left(row.days)}</small></span>
             ${row.days < 0 ? '<span class="status-pill status-high ms-auto">Ended</span>' : row.days <= 30 ? '<span class="status-pill status-guarded ms-auto">Soon</span>' : ""}</li>`).join("") || "<li>No dates saved yet.</li>");
         things();
+        Alfred.setHTMLIfChanged("thingDocument", `<option value="">None</option>${data.documents.map(row => `<option value="${esc(row.id)}">${esc(row.name)}</option>`).join("")}`);
+        Alfred.setHTMLIfChanged("memberList", data.memberships.map(row => `<li><span><strong>${esc(row.name)}</strong>${row.cost ? `: ${esc(row.cost_text)}` : ""}
+            <br><small>${[esc(row.kind_text), row.next_on ? `${row.every === "0" ? "Ends" : "Next renewal"} ${day(row.next_on)}` : "Date not known", row.every !== "0" && esc(row.every_text), row.cancel_at && `Cancel at: ${esc(row.cancel_at)}`, esc(row.note)].filter(Boolean).join(" · ")}</small></span>
+            <span class="ms-auto d-flex gap-1">${button("edit-membership", row.id, "Change", row.name)}${button("remove-membership", row.id, "Remove", row.name)}</span></li>`).join("") || "<li>Nothing saved yet.</li>");
+        $("memberSuggest").hidden = !data.suggestions.length;
+        Alfred.setHTMLIfChanged("memberSuggestions", data.suggestions.map(row => `<li><span><strong>${esc(row.name)}</strong><br><small>${esc(row.text)}</small></span>
+            <span class="ms-auto">${button("suggest", row.charge, "Check and add", row.name)}</span></li>`).join(""));
         $("iouTotals").textContent = data.totals.map(row => `${row.direction === "lent" ? "Owed to you" : "You owe"}: ${row.text}.`).join(" ");
         Alfred.setHTMLIfChanged("householdMoney", data.money.map(row => {
             const open = Number(row.left) > 0;
@@ -33,13 +40,13 @@ document.addEventListener("DOMContentLoaded", () => {
         if (!$("cardForm").contains(document.activeElement)) fill($("cardForm"), data.card);
     }
 
-    const fill = (form, row) => [...form.elements].forEach(field => { if (field.name) field.value = row[field.name] ?? ""; });
+    const fill = (form, row) => [...form.elements].forEach(field => { if (field.name) field.value = row[field.name] || field.dataset.start || ""; });  // a price not known yet keeps the usual currency ready
     const values = form => Object.fromEntries(new FormData(form));
     const load = async () => { render(await Alfred.fetchJSON(API)); say(""); };
 
-    async function send(action, fields, done) {
+    async function send(action, fields, done, revision = data.revision) {
         try {
-            render(await Alfred.fetchJSON(API, {method: "POST", body: JSON.stringify({action, fields, revision: data.revision})}));
+            render(await Alfred.fetchJSON(API, {method: "POST", body: JSON.stringify({action, fields, revision})}));
             say(done);
             return true;
         } catch (error) {
@@ -53,19 +60,44 @@ document.addEventListener("DOMContentLoaded", () => {
         const form = $(`${kind}Form`);
         editing[kind] = row?.id ?? null;
         if (row) fill(form, row); else form.reset();
+        if (form.elements.charge && !row) form.elements.charge.value = "";  // reset() leaves a hidden field as it is
         if (kind === "money" && !row) $("moneyGiven").valueAsDate = today();
-        $(`${kind}Summary`).textContent = row ? `Change ${row.name || row.person}` : kind === "thing" ? "Add a thing or paper" : "Add money lent or borrowed";
+        $(`${kind}Summary`).textContent = row ? `Change ${row.name || row.person}` : {thing: "Add a thing or paper", money: "Add money lent or borrowed", membership: "Add a subscription or membership"}[kind];
         $(`${kind}Box`).open = Boolean(row);
         if (row) form.elements[0].focus();
     }
     const today = () => { const now = new Date(); return new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())); };
 
-    for (const kind of ["thing", "money"]) $(`${kind}Form`).addEventListener("submit", async event => {
+    for (const kind of ["thing", "money", "membership"]) $(`${kind}Form`).addEventListener("submit", async event => {
         event.preventDefault();
         const fields = values(event.target);
         if (editing[kind]) fields.id = editing[kind];
         if (await send(`save_${kind}`, fields, "Saved.")) edit(kind, null);
     });
+    // CSV: the server reads the file and saves nothing; only the ticked rows go back to be added.
+    $("importForm").addEventListener("submit", async event => {
+        event.preventDefault();
+        const body = new FormData();
+        body.append("file", $("importFile").files[0]);
+        try { preview = await Alfred.fetchJSON(`${API}import/`, {method: "POST", body}); }
+        catch (error) { $("importRows").hidden = true; say(error.message || "The file could not be read."); $("householdStatus").scrollIntoView({block: "center"}); return; }
+        const {counts} = preview, words = {new: "", there: "Already in your list", twice: "Twice in this file", bad: "Cannot be used"};
+        $("importCounts").textContent = `${counts.new} new, ${counts.there} already in your list, ${counts.twice} twice in the file, ${counts.bad} cannot be used. Nothing is added yet.`;
+        Alfred.setHTML($("importList"), preview.rows.map((row, index) => {
+            const f = row.fields, about = f ? [f.place, f.brand, f.model, f.serial && `Serial ${f.serial}`, f.price && `${f.price} ${f.currency}`, f.bought_on && `Bought ${day(f.bought_on)}`,
+                f.ends_on && `${f.ending === "warranty" ? "Warranty ends" : "Expires"} ${day(f.ends_on)}`, f.note].filter(Boolean).join(" · ") : row.why;
+            return `<li><label class="d-flex gap-2 w-100"><input class="form-check-input flex-shrink-0" type="checkbox" data-row="${index}"${row.state === "new" ? " checked" : ""}${f ? "" : " disabled"}>
+                <span><strong>${esc(row.name || "No name")}</strong> <small>row ${row.row}</small>${words[row.state] ? ` <span class="status-pill ${row.state === "bad" ? "status-high" : "status-guarded"}">${words[row.state]}</span>` : ""}<br><small>${esc(about)}</small></span></label></li>`;
+        }).join(""));
+        $("importRows").hidden = false; $("importCounts").focus();
+    });
+    $("importRows").addEventListener("submit", async event => {
+        event.preventDefault();
+        const rows = [...document.querySelectorAll("[data-row]:checked")].map(box => preview.rows[box.dataset.row].fields);
+        if (await send("import_things", {rows}, `${rows.length} added.`, preview.revision)) { $("importRows").hidden = true; $("importForm").reset(); $("importBox").open = false; }
+        $("householdStatus").scrollIntoView({block: "center"});
+    });
+    $("importCancel").addEventListener("click", () => { $("importRows").hidden = true; });
     $("cardForm").addEventListener("submit", event => { event.preventDefault(); send("save_card", values(event.target), "Emergency card saved."); });
     $("repayForm").addEventListener("submit", async event => {
         event.preventDefault();
@@ -77,10 +109,18 @@ document.addEventListener("DOMContentLoaded", () => {
     document.addEventListener("click", event => {
         const target = event.target.closest("[data-act]");
         if (!target || !data) return;
-        const {act, id} = target.dataset, row = [...data.things, ...data.money].find(item => item.id === id);
+        const {act, id} = target.dataset;
+        if (act === "suggest") {
+            const found = data.suggestions.find(item => item.charge === id);
+            edit("membership", found);  // no id: this fills the form, and saving it is the person's own step
+            $("membershipSummary").textContent = `Add ${found.name}`;
+            return;
+        }
+        const row = [...data.things, ...data.money, ...data.memberships].find(item => item.id === id);
         if (!row) return;
         if (act === "edit-thing") edit("thing", row);
         else if (act === "edit-money") edit("money", row);
+        else if (act === "edit-membership") edit("membership", row);
         else if (act === "repay") {
             repaying = id;
             $("repayWho").textContent = `${row.person}: ${row.left_text} still open.`;

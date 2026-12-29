@@ -19,8 +19,10 @@ from .chat_reminders import ReminderError, _store
 
 KEY = "household"
 URL = "/household/"
-PARTS = ("things", "money", "card", "bills", "pantry", "recipes", "voice", "preferences", "decisions")  # one list and one revision; each part belongs to one module
-LIMITS = {"things": 300, "money": 200}
+PARTS = ("things", "money", "card", "bills", "pantry", "recipes", "voice", "preferences", "decisions", "memberships")  # one list and one revision; each part belongs to one module
+LIMITS = {"things": 300, "money": 200, "memberships": 100}
+DETAILS = {"brand": 60, "model": 60, "serial": 60, "price": 20, "currency": 3, "document": 40}  # added 2026-12-29: an older row has none of them, which means not known
+DOCUMENTS = {"vehicle": "mobility.BikeDocument", "statement": "expenses.StatementUpload", "loan": "loans.LoanImportDocument", "investment": "investments.InvestmentImportDocument"}
 PAID = 120  # repayments per entry: every list at its limit has to fit in the one record the vault keeps per person
 CARD = {"blood_group": 10, "allergies": 300, "conditions": 300, "medicines": 500, "contacts": 500, "notes": 300}
 LEAD = timedelta(days=30)
@@ -105,14 +107,40 @@ def _amount(value):
 
 
 def _thing(fields):
-    if set(fields) != {"name", "place", "bought_on", "ends_on", "ending", "note"} or fields["ending"] not in ("warranty", "expiry"):
+    given = set(fields) & set(DETAILS)
+    if set(fields) - given != {"name", "place", "bought_on", "ends_on", "ending", "note"} or given not in (set(), set(DETAILS)) or fields["ending"] not in ("warranty", "expiry"):
         raise ReminderError("Use the household form's own fields.")
     thing = {"name": _text(fields["name"], 80, "Name", required=True), "place": _text(fields["place"], 120, "Where it is"),
              "bought_on": _day(fields["bought_on"], "Bought on"), "ends_on": _day(fields["ends_on"], "Ends on"),
              "ending": fields["ending"], "note": _text(fields["note"], 300, "Note")}
     if thing["bought_on"] and thing["ends_on"] and thing["ends_on"] < thing["bought_on"]:
         raise ReminderError("The end date is before the day it was bought.")
+    if given:
+        thing.update({name: _text(fields[name], DETAILS[name], name.capitalize()) for name in DETAILS})
+        thing["price"] = _amount(thing["price"]) if thing["price"] else ""
+        if not thing["price"]:
+            thing["currency"] = ""
+        elif thing["currency"] not in dict(CURRENCY_CHOICES):
+            raise ReminderError("Choose the currency of the price.")
     return thing
+
+
+def documents(user):
+    """The person's own stored documents a thing can point to, newest first, as {"vehicle:12": name}."""
+    from django.apps import apps
+    found = {}
+    for kind, model in DOCUMENTS.items():
+        names = ("document_title", "bike_name", "document_type") if kind == "vehicle" else ("file_name",)
+        for doc in apps.get_model(model).objects.filter(user=user).order_by("-id").only(*names):
+            found[f"{kind}:{doc.pk}"] = (doc.document_title or f"{doc.bike_name} {paper_name(doc)}") if kind == "vehicle" else doc.file_name or f"{kind.capitalize()} document"
+    return found
+
+
+def _own_document(user, reference):
+    from django.apps import apps
+    kind, _, number = reference.partition(":")
+    if reference and (kind not in DOCUMENTS or not re.fullmatch(r"[0-9]{1,15}", number) or not apps.get_model(DOCUMENTS[kind]).objects.filter(user=user, pk=int(number)).exists()):
+        raise ReminderError("That document is not in your ALFRED any more. Choose another one.")
 
 
 def _money(fields):
@@ -133,6 +161,7 @@ def left(row):
 
 def change(user, action, fields, revision):
     """One change from the page, checked against the list the person was looking at."""
+    from . import memberships
     if not isinstance(fields, dict) or type(revision) is not int:
         raise ReminderError("Use the household form's own fields.")
     fields = dict(fields)
@@ -142,8 +171,17 @@ def change(user, action, fields, revision):
                 raise ReminderError("Use the emergency card's own fields.")
             data["card"] = {name: _text(fields[name], limit, name.replace("_", " ").capitalize()) for name, limit in CARD.items()}
             return
-        part = "money" if action.endswith("_money") else "things"
-        if action not in ("save_thing", "remove_thing", "save_money", "repay_money", "remove_money"):
+        if action == "import_things":  # exactly the rows the person ticked in the preview: all of them, or none
+            if set(fields) != {"rows"} or not isinstance(fields["rows"], list) or not fields["rows"] or not all(isinstance(row, dict) for row in fields["rows"]):
+                raise ReminderError("Tick at least one row to add.")
+            if len(data["things"]) + len(fields["rows"]) > LIMITS["things"]:
+                raise ReminderError(f"This list holds up to {LIMITS['things']} entries. Tick fewer rows, or remove some first.")
+            for row in fields["rows"]:
+                _own_document(user, (row := _thing(row)).get("document", ""))
+                data["things"][uuid4().hex[:12]] = row
+            return
+        part = {"money": "money", "membership": "memberships"}.get(action.rpartition("_")[2], "things")
+        if action not in ("save_thing", "remove_thing", "save_money", "repay_money", "remove_money", "save_membership", "remove_membership"):
             raise ReminderError("This change is not supported.")
         identity, rows = fields.pop("id", None), data[part]
         if identity is not None and (not isinstance(identity, str) or identity not in rows):
@@ -162,14 +200,15 @@ def change(user, action, fields, revision):
                 raise ReminderError(f"One entry holds up to {PAID} repayments. Remove it and add what is still open as a new one.")
             rows[identity]["paid"].append({"amount": amount, "on": _day(fields["on"], "Paid on", required=True)})
         else:
-            row = _thing(fields) if part == "things" else _money(fields)
+            row = _thing(fields) if part == "things" else _money(fields) if part == "money" else memberships.clean(fields)
+            _own_document(user, row.get("document", ""))
             if identity is None and len(rows) >= LIMITS[part]:
                 raise ReminderError(f"This list holds up to {LIMITS[part]} entries. Remove one first.")
             if part == "money":
                 row["paid"] = rows[identity]["paid"] if identity else []
                 if left(row) < 0:
                     raise ReminderError("More than this amount has already been paid back.")
-            rows[identity or uuid4().hex[:12]] = row
+            rows[identity or uuid4().hex[:12]] = {**rows.get(identity, {}), **row}
 
 
 def vehicle_papers(user):
@@ -188,10 +227,12 @@ def paper_name(doc):
 
 
 def page(user, today):
-    data = load(user)
+    from . import memberships
+    data, papers = load(user), documents(user)
     endings = [{"name": row["name"], "what": "Warranty" if row["ending"] == "warranty" else "Expires", "on": row["ends_on"], "url": ""}
                for row in data["things"].values() if row["ends_on"]]
     endings += [{"name": f"{doc.bike_name} {paper_name(doc)}", "what": "Expires", "on": doc.expiry_date.isoformat(), "url": "/bike-service/"} for doc in vehicle_papers(user)]
+    endings += memberships.endings(data["memberships"], today)
     for row in endings:
         row["days"] = (date.fromisoformat(row["on"]) - today).days
     money = [{"id": key, **row, "left": str(left(row)), "amount_text": money_text(row["amount"], row["currency"]), "left_text": money_text(left(row), row["currency"])}
@@ -201,7 +242,11 @@ def page(user, today):
         if Decimal(row["left"]):
             side = totals.setdefault((row["direction"], row["currency"]), Decimal("0"))
             totals[row["direction"], row["currency"]] = side + Decimal(row["left"])
-    return {"revision": data["revision"], "things": sorted(({"id": key, **row} for key, row in data["things"].items()), key=lambda row: row["name"].lower()),
+    return {"revision": data["revision"], "things": sorted(({"id": key, **dict.fromkeys(DETAILS, ""), **row, "price_text": money_text(row["price"], row["currency"]) if row.get("price") else "",
+                                                                 "document_text": papers.get(row.get("document"), "a document that is no longer in ALFRED") if row.get("document") else ""}
+                                                                for key, row in data["things"].items()), key=lambda row: row["name"].lower()),
+            "documents": [{"id": key, "name": name} for key, name in papers.items()], "memberships": memberships.listed(data["memberships"], today),
+            "suggestions": memberships.suggestions(user, data["memberships"], today),
             "money": sorted(money, key=lambda row: (not Decimal(row["left"]), row["due_on"] or "9999", row["person"].lower())),
             "totals": [{"direction": side, "text": money_text(total, currency)} for (side, currency), total in sorted(totals.items())],
             "card": {name: data["card"].get(name, "") for name in CARD}, "endings": sorted(endings, key=lambda row: row["on"])}
@@ -209,8 +254,10 @@ def page(user, today):
 
 def due_items(user, today):
     """What the daily check, Home and the briefing show. Never says where a thing is kept: these texts can reach a phone."""
+    from . import memberships
     from .task_bots import _item
-    data, items = load(user), []
+    data = load(user)
+    items = memberships.due(data["memberships"], today)
     for key, row in data["things"].items():
         if not row["ends_on"]:
             continue
