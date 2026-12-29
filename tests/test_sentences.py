@@ -135,6 +135,10 @@ SPENDS = (
     ("add 100 usd coffee", "asks", "other currencies"), ("spent 40 dollars on lunch", "asks", "other currencies"), ("add $40 lunch", "model", ""),
     ("add 5 lakh to my savings goal", "model", ""), ("record 3 hours of sleep", "model", ""), ("log 5 km run", "model", ""), ("add 2 and 3", "model", ""), ("add 5 to 10", "model", ""),
     ("spent 2 hours on homework", "model", ""), ("add 10 push ups to my routine", "model", ""), ("add 2 kg rice", "model", ""), ("add ₹100 for 2 kg rice", "card", "2 kg rice"))
+HOUSEHOLD = (
+    ("where is my passport", "done", "blue bag"), ("where are my keys", "model", ""), ("where did I keep my keys", "done", "where your keys are"), ("tell me where I kept my passport", "done", "blue bag"),
+    ("remind me where I kept my passport", "done", "blue bag"), ("how much does Rahul owe me", "done", "₹500"), ("does Rahul owe me money", "done", "₹500"), ("how much does Priya owe me", "done", "no open money lent to Priya"),
+    ("how much do I owe Rahul", "model", ""), ("where is the Taj Mahal", "model", ""))
 
 class SentenceTests(TestCase):
     def setUp(self):
@@ -188,6 +192,9 @@ class SentenceTests(TestCase):
 
     def test_spends_and_what_is_not_a_spend(self):
         self.check(SPENDS)
+
+    def test_household_questions(self):
+        self.check(HOUSEHOLD)
 
     def test_own_figures(self):
         self.check(OWN_FIGURES)

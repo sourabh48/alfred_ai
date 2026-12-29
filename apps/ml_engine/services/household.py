@@ -29,8 +29,8 @@ PASSPORT_LEAD = timedelta(days=180)  # many countries refuse a passport with und
 _WHAT = r"(?P<what>[^?!.,]{2,60}?)"
 KEEP = re.compile(rf"^(?:(?:remember|note)\s+(?:that\s+)?)?(?:i\s+(?:have\s+|'?ve\s+)?|i'?ve\s+)(?P<verb>kept|keep|put|stored)\s+(?:my|the|our)\s+{_WHAT}\s+"
                   r"(?P<where>(?:in|on|under|behind|inside|at|with|near|next\s+to|above|below|on\s+top\s+of)\s+.{2,100})$", re.I)
-WHERE = re.compile(rf"^where(?:'s|\s+is|\s+are|\s+(?P<asked>(?:did|do|have)\s+i)\s+(?:keep|kept|put|store|stored|leave|left))\s+(?:my\s+|the\s+|our\s+)?{_WHAT}$", re.I)
-OWES_ME = re.compile(r"^(?:who\s+owes\s+me(?:\s+money)?|how\s+much\s+(?:money\s+)?(?:does|do|did)\s+(?P<who>.{1,60}?)\s+owe\s+me)$", re.I)
+WHERE = re.compile(rf"^(?:(?:tell|remind)\s+me\s+)?where(?:'s|\s+is|\s+are|\s+(?P<asked>(?:(?:did|do|have)\s+)?i)\s+(?:keep|kept|put|store|stored|leave|left))\s+(?:my\s+|the\s+|our\s+)?{_WHAT}$", re.I)
+OWES_ME = re.compile(r"^(?:who\s+owes\s+me(?:\s+money)?|how\s+much\s+(?:money\s+)?(?:does|do|did)\s+(?P<who>.{1,60}?)\s+owe\s+me|(?:does|do)\s+(?P<who2>.{1,60}?)\s+owe\s+me(?:\s+(?:any\s+)?money)?)$", re.I)
 I_OWE = re.compile(r"^(?:how\s+much|what)\s+(?:money\s+)?do\s+i\s+owe\s+(?P<who>.{1,60})$", re.I)
 NOT_THINGS = re.compile(r"\b(?:money|salary|savings?|income|funds?|investments?|trust|faith|promise|word|effort|career|job|name|eye|mind|hopes?)\b", re.I)
 
@@ -260,15 +260,19 @@ def run(user, text):
         found = [row for row in load(user)["things"].values() if row["place"] and _about(wanted, row["name"])]
         if found:
             return " ".join(f"{row['name']}: {row['place']}." for row in found[:5])
-        return f"You have not told me where your {match['what']} is. Say \"I kept my {match['what']} in the top drawer\" and I will remember." if match["asked"] else None
+        many = "are" if re.search(r"[^s]s$", match["what"], re.I) else "is"
+        return f"You have not told me where your {match['what']} {many}. Say \"I kept my {match['what']} in the top drawer\" and I will remember." if match["asked"] else None
     if match := OWES_ME.match(text) or I_OWE.match(text):
         side = "borrowed" if match.re is I_OWE else "lent"
-        who = _words(match["who"] or "")
+        said = match["who"] or match.groupdict().get("who2") or ""
+        who = _words(said)
         rows = [row for row in load(user)["money"].values() if row["direction"] == side and left(row) and (not who or who <= _words(row["person"]))]
         if rows:
             return " ".join(f"{row['person']} owes you {money_text(left(row), row['currency'])}." if side == "lent"
                             else f"You owe {row['person']} {money_text(left(row), row['currency'])}." for row in rows[:10])
-        return "Your household list has nobody who owes you money." if side == "lent" and not who else None
+        if side == "borrowed":
+            return None
+        return f"Your household list has no open money lent to {said}." if said else "Your household list has nobody who owes you money."
     return None
 
 
