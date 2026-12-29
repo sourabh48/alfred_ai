@@ -198,6 +198,20 @@ def briefing_text(user):
     return _briefing(user, figures["glance"], attention, build(user))
 
 
+def today_list(user, figures=None, setup=None):
+    """"For you today" (Home and the wall display); Home passes the figures and set-up it has already read."""
+    from apps.ml_engine.services import task_bots
+    from .services.home_today import for_you_today
+
+    # Job failures are named in the status line under Home's blocks, so they are not listed a second time here.
+    attention = [item for item in _attention_items(user, (setup() if setup else _home_setup(user))["sources"]) if not item["key"].startswith("jobs:")]
+    try:
+        attention += (figures() if figures else _home_figures(user))["money_attention"]
+    except Exception:
+        LOGGER.exception("Money checks could not be read for Home's list")  # the money block says so itself
+    return for_you_today(user, attention, task_bots.pending(user))
+
+
 HOME_BLOCKS = {"glance": "At a glance", "today": "For you today", "money": "Your money", "goals": "Goals", "status": "PC status", "setup": "Get started"}
 
 
@@ -207,21 +221,9 @@ def home_blocks(user, known=None):
     from functools import cache as once
     from django.template.loader import render_to_string
     from django.utils import timezone
-    from apps.ml_engine.services import task_bots
-    from .services.home_today import for_you_today
 
     figures, setup = once(lambda: _home_figures(user)), once(lambda: _home_setup(user))
-
-    def today():
-        # Job failures are named in the status line under the blocks, so they are not listed a second time here.
-        attention = [item for item in _attention_items(user, setup()["sources"]) if not item["key"].startswith("jobs:")]
-        try:
-            attention += figures()["money_attention"]
-        except Exception:
-            LOGGER.exception("Money checks could not be read for Home's list")  # the money block says so itself
-        return for_you_today(user, attention, task_bots.pending(user))
-
-    readers = {"glance": figures, "today": today, "money": figures, "goals": lambda: {"goals": _home_goals(user), "today": timezone.localdate()},
+    readers = {"glance": figures, "today": lambda: today_list(user, figures, setup), "money": figures, "goals": lambda: {"goals": _home_goals(user), "today": timezone.localdate()},
                "status": lambda: {"jobs": _job_words()}, "setup": setup}
     found = {}
     for name, label in HOME_BLOCKS.items():
@@ -244,6 +246,28 @@ def home_blocks(user, known=None):
 def home_blocks_view(request):
     """What changed on Home: ?today=<version>&money=<version>... answers with only the blocks whose content differs."""
     response = JsonResponse({"blocks": home_blocks(request.user, {name: request.GET[name][:32] for name in HOME_BLOCKS if name in request.GET})})
+    response["Cache-Control"] = "no-store, private"
+    return response
+
+
+@login_required
+def display_view(request):
+    """The wall display: the page itself holds no records; they come from the call below."""
+    widgets = (("today", "bullseye", "For you today"), ("alarms", "bell", "Alarms and timers"), ("trip", "plane", "Next trip"), ("soon", "calendar-day", "Due soon"),
+               ("lists", "basket-shopping", "Shopping and to-do"), ("holidays", "umbrella-beach", "Holidays"), ("briefing", "newspaper", "Briefing"))
+    return render(request, "display.html", {"wall": True, "hide_sidebar": True, "widgets": widgets})
+
+
+@require_http_methods(["GET"])
+def display_api_view(request):
+    """The wall display's widgets: ?parts=today,trip. Private words are left out unless &details=1, which the page asks for
+    only on a tap. A plain 401 when sign-in has ended, so the page can tell that from a fault and clear itself."""
+    from .services import wall_display
+    if request.user.is_authenticated:
+        details = request.GET.get("details") == "1"
+        response = JsonResponse({"details": details, "parts": wall_display.read(request.user, request.GET.get("parts", "").split(","), details)})
+    else:
+        response = JsonResponse({"detail": "Sign in again."}, status=401)
     response["Cache-Control"] = "no-store, private"
     return response
 

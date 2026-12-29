@@ -22,7 +22,7 @@
     }
     // Plain fetch: a quiet check must not flash the page progress bar.
     async function call(body) {
-        const response = await fetch("/api/ai/alarms/", body
+        const response = await fetch(box.dataset.api, body
             ? {method: "POST", credentials: "same-origin", headers: {"Content-Type": "application/json", "X-CSRFToken": getCookie("csrftoken")}, body: JSON.stringify(body)}
             : {credentials: "same-origin", cache: "no-store"});
         if (!response.ok) throw new Error("ALFRED could not reach the alarm. Try again.");

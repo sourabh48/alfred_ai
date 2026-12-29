@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% block title %}Wall display{% endblock %}
+{% block body_class %}wall-page{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="/static/css/wall_display.css?v=1">{% endblock %}
+
+{% block content %}
+{# ALFRED 3.0 L3-DISPLAY, L3-WIDGET. No record is in this page's HTML: the widgets come from /api/display/, without private words until asked. #}
+<div class="wall" id="wall" data-view="full" data-idle-seconds="120" data-details-seconds="60">
+    <h1 class="visually-hidden">Wall display</h1>
+    <div class="wall-bar" id="wallBar">
+        <a class="btn btn-outline-secondary" href="/"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> <span>Back to ALFRED</span></a>
+        <p class="wall-status" id="wallStatus"><i class="fa-solid fa-lock" aria-hidden="true"></i> <span id="wallPrivacy">Private details are hidden</span></p>
+        <button type="button" class="btn btn-primary" id="wallDetails" data-no-icon>Show details for 1 minute</button>
+        <button type="button" class="btn btn-outline-secondary" id="homeCustomise" aria-haspopup="dialog" aria-controls="homeLayoutDialog"><i class="fa-solid fa-sliders" aria-hidden="true"></i> Customise</button>
+        <button type="button" class="btn btn-outline-secondary" id="workspaceTheme" aria-pressed="false" aria-label="Use dark appearance">Dark</button>
+        <button type="button" class="btn btn-outline-secondary" id="wallFull" data-no-icon hidden><i class="fa-solid fa-expand" aria-hidden="true"></i> <span>Full screen</span></button>
+    </div>
+    <p class="visually-hidden" id="wallSaid" role="status" aria-live="polite"></p>
+
+    <section class="cc-hero wall-hero" id="homeHero" aria-label="Clock and weather" data-no-page-index>
+        {% include "home/sky.html" %}
+        <div class="cc-hero-top">
+            <div class="cc-hero-copy">
+                <time class="wall-clock" id="wallClock"></time>
+                <p class="wall-date" id="wallDate"></p>
+                <p class="wall-next" id="wallNext"></p>
+                <p class="wall-next" id="wallSignIn" hidden><a class="btn btn-primary btn-lg" href="{% url 'login' %}?next=/display/">Sign in again</a></p>
+            </div>
+            <div class="cc-weather" id="homeWeather" hidden></div>
+            <p class="wall-no-weather" id="wallNoWeather" hidden></p>
+        </div>
+    </section>
+
+    <div class="wall-grid" id="homeBlocks" data-layout-key="alfred.wall.layout">
+        {% for part, icon, title in widgets %}
+        <section class="cc-card" id="wall-{{ part }}" data-part="{{ part }}" aria-labelledby="wall-{{ part }}-title">
+            <h2 class="cc-card-title" id="wall-{{ part }}-title"><i class="fa-solid fa-{{ icon }}" aria-hidden="true"></i>{{ title }}</h2>
+            <div class="wall-body" aria-busy="true"><div class="cc-skeleton-group" aria-hidden="true"><span class="cc-skeleton"></span><span class="cc-skeleton cc-skeleton-short"></span></div></div>
+        </section>
+        {% endfor %}
+    </div>
+</div>
+
+<dialog class="cc-layout" id="homeLayoutDialog" aria-labelledby="homeLayoutTitle">
+    <form method="dialog">
+        <header class="cc-layout-head">
+            <h2 id="homeLayoutTitle">Customise this display</h2>
+            <button class="notify-close" value="close" aria-label="Close" data-no-icon><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+        </header>
+        <p class="cc-card-note">Choose what shows and in what order. Saved on this screen only.</p>
+        <ol class="cc-layout-list" id="homeLayoutList"></ol>
+        <div class="cc-layout-item mb-2"><input class="form-check-input" type="checkbox" id="wallWeather"><label for="wallWeather">Weather beside the clock</label></div>
+        <fieldset class="wall-night">
+            <legend>Dim night look</legend>
+            <label for="wallNightFrom">From</label><input class="form-control" type="time" id="wallNightFrom">
+            <label for="wallNightTo">to</label><input class="form-control" type="time" id="wallNightTo">
+        </fieldset>
+        <p class="cc-card-note">Set both to the same time to keep it off.</p>
+        <p class="visually-hidden" id="homeLayoutStatus" role="status" aria-live="polite"></p>
+        <footer class="cc-layout-foot">
+            <button type="button" class="btn btn-outline-secondary btn-sm" id="homeLayoutReset">Reset to default</button>
+            <button class="btn btn-primary btn-sm" value="done">Done</button>
+        </footer>
+    </form>
+</dialog>
+{% endblock %}
+
+{% block extra_js %}
+<script src="/static/js/command_centre.js?v=8"></script>
+<script src="/static/js/wall_display.js?v=1"></script>
+{% endblock %}

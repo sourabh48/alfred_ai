@@ -167,7 +167,8 @@ class AlarmAPI(APIView):
     def get(self, request):
         from ..services import alarm_clock
         from ..services.everyday import describe
-        items = [dict(zip(("name", "when"), describe(row)), id=row["id"], kind=row["kind"]) for row in alarm_clock.ringing(request.user)]
+        words = request.query_params.get("names") != "hide"  # the wall display: guests can read it
+        items = [dict(zip(("name", "when"), describe(row, words=words)), id=row["id"], kind=row["kind"]) for row in alarm_clock.ringing(request.user)]
         return Response({"ringing": items, "next": alarm_clock.next_due(request.user)})
 
     def post(self, request):

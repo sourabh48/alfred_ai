@@ -61,9 +61,13 @@ def _household(user, today):
         return []
 
 
-def _next_trip(user, today):
+def next_trip(user, today):
     from apps.mobility.models import TravelPlan
-    trip = (TravelPlan.objects.filter(user=user, start_date__gte=today).exclude(status__in=("cancelled", "completed")).order_by("start_date").first())
+    return TravelPlan.objects.filter(user=user, start_date__gte=today).exclude(status__in=("cancelled", "completed")).order_by("start_date").first()
+
+
+def _next_trip(user, today):
+    trip = next_trip(user, today)
     return [{"id": f"trip:{trip.pk}:{trip.start_date.isoformat()}", "title": f"Trip: {trip.destination or trip.title}",
              "detail": "Your next trip starts. Open it for the plan and what is left to do.", "url": "/mobility/"}] if trip else []
 
