@@ -66,7 +66,7 @@ class FamilyAccountLinkTests(TestCase):
         self.assertNotContains(response, 'id="settingsDependentForm"')
         self.assertContains(response, 'id="settingsAcceptInviteForm"')
         self.assertNotContains(response, "Manual Dependents")
-        self.assertContains(response, "Connected Members")
+        self.assertContains(response, "People you are connected with")
         self.assertContains(response, 'id="settingsLinkedAccountsList"')
         self.assertContains(response, "/static/js/settings.js")
 

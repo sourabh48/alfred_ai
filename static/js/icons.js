@@ -9,7 +9,7 @@
         [/^(refresh|retry|reload|try again|check again)/, "rotate"], [/^(sync|reconcile)/, "arrows-rotate"],
         [/^(add|new|create)/, "plus"], [/^(edit|correct|rename|change)/, "pen"],
         [/^export/, "file-export"], [/^import/, "file-import"], [/^(search|find|look up)/, "magnifying-glass"],
-        [/^(send|email|apply)/, "paper-plane"], [/^connect/, "link"], [/^(approve|accept|confirm|mark)/, "check"],
+        [/^apply filter/, "filter"], [/^(send|email|apply)/, "paper-plane"], [/^connect/, "link"], [/^(approve|accept|confirm|mark)/, "check"],
         [/^(reject|decline|dismiss)/, "ban"], [/^(ask|chat)/, "comment-dots"], [/^(plan|route|directions)/, "route"],
         [/^(map|show map)/, "map"], [/^copy/, "copy"], [/^print/, "print"], [/^share/, "share-nodes"],
         [/^filter/, "filter"], [/^(reset|undo|restore)/, "arrow-rotate-left"], [/^back/, "arrow-left"],

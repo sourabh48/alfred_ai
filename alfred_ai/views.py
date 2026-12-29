@@ -185,7 +185,7 @@ def _home_figures(user):
 def _home_setup(user):
     from .services.data_sources import data_sources_snapshot
     setup = data_sources_snapshot(user)
-    steps = [dict(label=source["label"], done=source["has_data"] and not source.get("next_action"),
+    steps = [dict(label=source["label"], done=source["state"] != "Needs data",  # a file to check shows once, under For you today
                   action=source.get("next_action")) for source in setup["sources"]]
     return {"sources": setup["sources"], "setup_steps": steps, "setup_done": sum(step["done"] for step in steps)}
 
@@ -440,7 +440,7 @@ def _attention_items(user, sources):
     items = []
     # Each person may add their own Google Maps key; asked only when neither theirs nor a PC-wide one exists (owner 2026-11-14, 2026-11-19).
     if not personal_keys.own(user, "TRAVEL_GOOGLE_MAPS_API_KEY") and not os.environ.get("TRAVEL_GOOGLE_MAPS_API_KEY"):
-        items.append(dict(key="setup:maps", area="Set-up", tone="warning", text="Add your Google Maps Platform key so Travel can show maps, places, hotels, routes and weather.",
+        items.append(dict(key="setup:maps", area="Set-up", tone="warning", text="Add your Google Maps Platform key to see maps, places, hotels and weather in Travel.",
                           action="Add key", url="/settings/#settingsOnline"))
     if online_services.can_manage(user):
         if not social_login.configured():
@@ -449,7 +449,7 @@ def _attention_items(user, sources):
     for source in sources:
         if source["state"] in ("Review needed", "Import needs attention", "Unavailable") and source.get("next_action"):
             prefix = {"Review needed": "review", "Import needs attention": "failed"}.get(source["state"], "source")
-            items.append(dict(key=f"{prefix}:{source['label']}", area="Your data", tone="warning", text=f"{source['label']}: {source['state'].lower()}.",
+            items.append(dict(key=f"{prefix}:{source['label']}", area="Your data", tone="warning", text=f"{source['label']}: " + {"Review needed": "a file is waiting for you to check.", "Import needs attention": "ALFRED could not read a file."}.get(source["state"], "could not be read just now."),
                               action=source["next_action"]["label"], url=source["next_action"]["url"]))
     plan = current_budget_plan(user)
     # The figures are shown in rupees, so only a rupee plan is compared here (FIN-15: nothing is converted).

@@ -103,15 +103,18 @@ def set_push(user, on, hour=7) -> dict:
 
 
 def push_due() -> int:
-    """Each person who switched it on gets today's briefing once, at their hour, in the chats they linked; returns messages sent."""
+    """Each person who switched it on gets today's briefing once, at their hour or when their quiet hours end, in the chats they
+    linked; returns messages sent."""
     from django.utils import timezone
+    from alfred_ai.services import web_push
     from alfred_ai.services.briefing import as_text, build
     if not configured():
         return 0
     now, sent = timezone.localtime(), 0
     today = now.date().isoformat()
     for owner, setting in _load()["push"].items():
-        if setting["hour"] != now.hour or setting["last"] == today:
+        user = _user(int(owner))
+        if user is None or web_push.after_quiet(user, setting["hour"]) != now.hour or setting["last"] == today:
             continue
         with _lock:  # marked first, so a failed send is never repeated the same day
             state = _load()
@@ -119,8 +122,8 @@ def push_due() -> int:
                 continue
             state["push"][owner]["last"] = today
             _save(state)
-        user, chats = _user(int(owner)), [chat for chat, linked in state["links"].items() if linked == int(owner)]
-        lines = build(user, now.date()) if user is not None and chats else []
+        chats = [chat for chat, linked in state["links"].items() if linked == int(owner)]
+        lines = build(user, now.date()) if chats else []
         for chat in chats if lines else []:
             try:
                 send(chat, f"ALFRED briefing for {now:%A} {now.day} {now:%B}\n" + as_text(lines))

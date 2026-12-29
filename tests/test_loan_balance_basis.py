@@ -27,6 +27,6 @@ class LoanBalanceBasisTests(TestCase):
         sheet = _build_balance_sheet(user=user, loans=[recorded, estimated])
         self.assertEqual(sheet["loan_liability_recorded"], 40000.0)
         self.assertGreater(sheet["loan_liability_estimated"], 0)
-        loan_row = next(row for row in sheet["liabilities"] if row["label"] == "Open loan liabilities")
+        loan_row = next(row for row in sheet["liabilities"] if row["label"] == "Loans still to pay")
         self.assertEqual(loan_row["amount"], round(sheet["loan_liability_recorded"] + sheet["loan_liability_estimated"], 2))
         self.assertIn("assumes on-time EMIs", loan_row["note"])

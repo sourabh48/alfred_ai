@@ -67,7 +67,7 @@ def _chat_probe(reasoner, deadline):
             raise ValueError()
         duration = _seconds(final.get('eval_duration'))
         count = final.get('eval_count')
-        return {'state': 'running', 'detail': 'A synthetic prompt completed locally.',
+        return {'state': 'running', 'detail': 'It answered on this PC.',
                 'first_token_seconds': first_token, 'load_seconds': _seconds(final.get('load_duration')),
                 'output_tokens_per_second': round(count / duration, 2)
                 if type(count) is int and count > 0 and duration and duration > 0 else None}
@@ -80,19 +80,19 @@ def _chat_probe(reasoner, deadline):
 def benchmark_local_ai():
     deadline = local_deadline()
     results = []
-    for capability, model in (('Embeddings', OllamaEmbeddings.model), ('Local chat', settings.ALFRED_MEMORY_OLLAMA_MODEL)):
+    for capability, model in (('Reading your papers', OllamaEmbeddings.model), ('Answering you', settings.ALFRED_MEMORY_OLLAMA_MODEL)):
         result = {'label': capability, 'model': model, 'state': 'error'}
         started = time.monotonic()
         try:
-            if capability == 'Embeddings':
+            if capability == 'Reading your papers':
                 OllamaEmbeddings().embed('ALFRED synthetic diagnostic sample.', deadline=deadline)
-                result.update(state='running', detail='A synthetic embedding completed locally.')
+                result.update(state='running', detail='It works on this PC.')
             else:
                 result.update(_chat_probe(OllamaReasoner(), deadline))
         except EmbeddingUnavailable:
             # Only our fixed messages are displayed; provider response text never reaches the page.
-            result['detail'] = ('Inference unavailable within the 30-second budget. Open Ollama and check that this model '
-                                'is installed; retry after closing other model tasks. Existing data is preserved.')
+            result['detail'] = ('It did not answer within 30 seconds. Restart ALFRED, close other heavy '
+                                'programs and try again. Your data is safe.')
         result['elapsed_seconds'] = round(time.monotonic() - started, 3)
         results.append(result)
     try:

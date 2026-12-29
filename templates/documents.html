@@ -17,82 +17,82 @@
                 <a href="#docRecent">Recent files</a>
             </nav>
         </div>
-        <div class="surface-card" style="min-width: 280px;">
-            <p class="metric-kicker">Reading confidence</p>
+        <div class="surface-card" style="min-width: 260px;">
+            <p class="metric-kicker">How sure ALFRED is</p>
             <div class="metric-value" id="documentConfidenceValue">—</div>
-            <p class="metric-caption mb-1">How sure ALFRED is about what it read from your recent files</p>
+            <p class="metric-caption mb-1">About what it read from your newest files</p>
             <p class="metric-caption mb-0" id="documentCenterMeta">No recent uploads yet.</p>
         </div>
     </div>
 </section>
 
-<section class="soft-grid four-up mb-4" id="documentCenterCards"></section>
+<section data-page-tab="Overview" class="soft-grid four-up mb-4" id="documentCenterCards"></section>
 
 <section data-page-tab="Search" class="surface-card mb-4" aria-labelledby="documentSourcesTitle" data-live-refresh-hold="true">
     <h2 id="documentSourcesTitle" class="page-section-title">Check what ALFRED read</h2>
-    <p>Browse your bank, loan and investment files and check the records ALFRED made from them. Ask ALFRED answers only from records you have checked. Checking a record does not prove the bank or broker sent it, and ALFRED never guesses a currency.</p>
-    <label class="form-label" for="documentSourcesKind">Document type</label>
+    <p>Open a bank, loan or investment file and check the records ALFRED made from it. Ask ALFRED answers only from records you have checked.</p>
+    <label class="form-label" for="documentSourcesKind">Kind of file</label>
     <select id="documentSourcesKind" class="form-select mb-2">
         <option value="expense">Bank statements</option><option value="loan">Loan imports</option><option value="investment">Investment imports</option>
     </select>
     <form id="documentSourcesFilters" method="post" autocomplete="off" class="mb-3">
         {% csrf_token %}
         <div class="row g-2">
-            <div class="col-md-6"><label class="form-label" for="documentSourcesName">Document name contains</label>
+            <div class="col-md-6"><label class="form-label" for="documentSourcesName">File name contains</label>
                 <input id="documentSourcesName" type="search" class="form-control" maxlength="128" aria-describedby="documentSourcesFilterHelp"></div>
-            <div class="col-md-3"><label class="form-label" for="documentSourcesFrom">Uploaded from (UTC)</label>
+            <div class="col-md-3"><label class="form-label" for="documentSourcesFrom">Added from</label>
                 <input id="documentSourcesFrom" type="date" class="form-control" aria-describedby="documentSourcesFilterHelp"></div>
-            <div class="col-md-3"><label class="form-label" for="documentSourcesTo">Uploaded through (UTC)</label>
+            <div class="col-md-3"><label class="form-label" for="documentSourcesTo">Added until</label>
                 <input id="documentSourcesTo" type="date" class="form-control" aria-describedby="documentSourcesFilterHelp"></div>
         </div>
-        <p id="documentSourcesFilterHelp" class="small my-2">Dates cover whole days (UTC). This search looks at file names, not what is inside the files. If the list is too long, pick a shorter date range.</p>
-        <div class="list-actions"><button id="documentSourcesApply" type="submit" class="btn btn-outline-primary">Apply filters</button>
-            <button id="documentSourcesClear" type="button" class="btn btn-outline-secondary">Clear filters</button></div>
+        <p id="documentSourcesFilterHelp" class="small my-2">This looks at file names, not inside the files. Dates are whole days in world time (UTC).</p>
+        <div class="list-actions"><button id="documentSourcesApply" type="submit" class="btn btn-outline-primary">Find files</button>
+            <button id="documentSourcesClear" type="button" class="btn btn-outline-secondary">Clear</button></div>
     </form>
     <div class="list-actions mb-2">
-        <button type="button" id="documentSourcesRefresh" class="btn btn-outline-primary">Refresh sources</button>
-        <button type="button" id="documentSourcesDocuments" class="btn btn-outline-secondary" disabled>Back to documents</button>
-        <button type="button" id="documentSourcesPrevious" class="btn btn-outline-secondary" disabled>Previous page</button>
-        <button type="button" id="documentSourcesNext" class="btn btn-outline-secondary" disabled>Next page</button>
+        <button type="button" id="documentSourcesRefresh" class="btn btn-outline-primary">Refresh</button>
+        <button type="button" id="documentSourcesDocuments" class="btn btn-outline-secondary" disabled>Back to files</button>
+        <button type="button" id="documentSourcesPrevious" class="btn btn-outline-secondary" disabled>Previous</button>
+        <button type="button" id="documentSourcesNext" class="btn btn-outline-secondary" disabled>Next</button>
     </div>
     <p id="documentSourcesStatus" role="status" aria-live="polite"></p>
     <div id="documentSourcesItems" class="data-stack" aria-busy="false"></div>
     <form id="documentKnowledgeForm" method="post" autocomplete="off" class="mt-3" hidden>
         {% csrf_token %}
-        <label class="form-label" for="documentKnowledgeQuery">Find keywords in this selected document</label>
+        <label class="form-label" for="documentKnowledgeQuery">Find words in this file</label>
         <input id="documentKnowledgeQuery" type="search" class="form-control" maxlength="128" required aria-describedby="documentKnowledgeHelp">
-        <p id="documentKnowledgeHelp" class="small mt-2">Search only the selected bank PDF's original text layer or the selected loan/investment's retained extraction. Scanned bank text is unsupported. Use one to eight whole keywords, each at least two characters. Excerpts may contain extraction errors or old values; current corrected records take precedence. Nothing is sent to AI or retained again.</p>
-        <button class="btn btn-outline-primary" type="submit">Search selected extraction</button>
+        <p id="documentKnowledgeHelp" class="small mt-2">One to eight whole words. Scanned bank statements cannot be searched. The file may hold old values; your corrected records always win. Nothing is sent to an AI.</p>
+        <button class="btn btn-outline-primary" type="submit">Search this file</button>
         <p id="documentKnowledgeStatus" role="status" aria-live="polite" class="mt-2"></p>
         <div id="documentKnowledgeResults" class="data-stack" aria-busy="false"></div>
     </form>
     <fieldset id="documentCorpusIngest" class="mt-3" hidden>
         <legend class="h6">Keep a private searchable copy</legend>
-        <p class="small">Explicitly store this extraction and its keyword index encrypted on this Windows user account. It remains unverified text and never changes financial records, verified memories, conversation history or cloud sync. A changed or unavailable source invalidates the copy. Full Memory or account reset removes these copies too.</p>
-        <label class="form-label" for="documentCorpusDays">Keep for days (up to the limit shown below, or your shorter Memory retention)</label>
+        <p class="small">Keep this file's text, encrypted on this PC, so you can search it and ask about it below. It never changes your money records. Clearing Memory or resetting your account removes it.</p>
+        <label class="form-label" for="documentCorpusDays">Keep for how many days</label>
         <input id="documentCorpusDays" type="number" class="form-control mb-2" min="1" step="1" value="7">
-        <label class="form-check-label"><input id="documentCorpusConsent" type="checkbox" class="form-check-input me-2">I consent to keeping this selected document text locally for this retention period.</label>
-        <button id="documentCorpusStore" type="button" class="btn btn-outline-primary mt-2" disabled>Store selected extraction privately</button>
+        <label class="form-check-label"><input id="documentCorpusConsent" type="checkbox" class="form-check-input me-2">Keep this file's text on this PC for that long.</label>
+        <button id="documentCorpusStore" type="button" class="btn btn-outline-primary mt-2" disabled>Keep a searchable copy</button>
     </fieldset>
 </section>
 
 <section data-page-tab="Search" class="surface-card mb-4" aria-labelledby="documentCorpusTitle" data-live-refresh-hold="true">
     <h2 id="documentCorpusTitle" class="page-section-title">Documents ALFRED can search</h2>
-    <p>Search the private copies you stored, in your own words, or pick which copies to search. “What if my bike is stolen” finds the theft clause. Ask ALFRED reads them too when a question is about them. Each excerpt links to your original file. Your corrected records always win over what a file says. This finds text; it does not interpret or verify it.</p>
+    <p>Add a policy, contract or notes here and search it in your own words: “what if my bike is stolen” finds the theft clause. Ask ALFRED reads these files too.</p>
     <form id="documentCorpusUpload" method="post" enctype="multipart/form-data" class="mb-3" autocomplete="off">
         {% csrf_token %}
         <fieldset>
-            <legend class="h6">Add another private document</legend>
-            <p class="small">PDFs with selectable text, or plain .txt files, up to the limits shown below. Scanned PDFs are read on this PC by local OCR (first six pages); check misread numbers against the original. The original and its searchable copy are stored encrypted for your Windows account and deleted together. Storing a file never changes your money records or checks the text.</p>
-            <label for="documentCorpusFile" class="form-label">Private PDF or text file</label>
+            <legend class="h6">Add a file</legend>
+            <p class="small">A PDF or a plain .txt file. Scanned PDFs are read on this PC, first six pages only; check the numbers. Files are kept encrypted on this PC and never change your money records.</p>
+            <label for="documentCorpusFile" class="form-label">PDF or text file</label>
             <input id="documentCorpusFile" name="file" type="file" class="form-control mb-2" accept=".pdf,.txt,application/pdf,text/plain" required>
-            <label for="documentCorpusUploadDays" class="form-label">Keep for days (up to the limit shown below, or your shorter Memory retention)</label>
+            <label for="documentCorpusUploadDays" class="form-label">Keep for how many days</label>
             <input id="documentCorpusUploadDays" name="days" type="number" min="1" value="7" step="1" class="form-control mb-2" required>
-            <label class="form-check-label"><input id="documentCorpusUploadConsent" name="consent" type="checkbox" value="true" class="form-check-input me-2" required>I consent to storing this original and extracted text locally for this retention period.</label>
-            <button type="submit" class="btn btn-outline-primary mt-2">Store private document</button>
+            <label class="form-check-label"><input id="documentCorpusUploadConsent" name="consent" type="checkbox" value="true" class="form-check-input me-2" required>Keep this file on this PC for that long.</label>
+            <button type="submit" class="btn btn-outline-primary mt-2">Add file</button>
         </fieldset>
     </form>
-    <button id="documentCorpusRefresh" type="button" class="btn btn-outline-primary mb-2" disabled>Show or refresh private knowledge</button>
+    <button id="documentCorpusRefresh" type="button" class="btn btn-outline-primary mb-2" disabled>Refresh</button>
     <p id="documentCorpusLimits" class="small"></p>
     <div id="documentCorpusList" class="data-stack mb-3" aria-busy="false"></div>
     <form id="documentCorpusSearch" method="post" autocomplete="off">
@@ -102,16 +102,16 @@
         <button type="submit" class="btn btn-outline-primary">Search my documents</button>
     </form>
     <div class="mt-3">
-        <label for="documentCorpusContextMode" class="form-label">Question context</label>
+        <label for="documentCorpusContextMode" class="form-label">How much ALFRED reads</label>
         <select id="documentCorpusContextMode" class="form-select mb-2" aria-describedby="documentCorpusContextHelp">
             <option value="keywords">The best matching parts</option>
             <option value="full_extraction">All the text of the files I picked</option>
         </select>
-        <p id="documentCorpusContextHelp" class="small">The best matching parts are found with the search words above, or with your question when that box is empty. Whole-file mode reads all the text of the copies you picked, a long file part by part, which can take a few minutes. Beyond about 70 pages it says no. Some pages or scanned text may be missing.</p>
-        <label for="documentCorpusQuestion" class="form-label">Question about the selected documents (local AI)</label>
+        <p id="documentCorpusContextHelp" class="small">The best matching parts answer most questions. Reading whole files needs ticked files, can take a few minutes for a long one, and stops at about 70 pages.</p>
+        <label for="documentCorpusQuestion" class="form-label">Ask a question about these files</label>
         <input id="documentCorpusQuestion" type="text" class="form-control mb-2" maxlength="512" required autocomplete="off">
-        <p class="small">The local AI can only quote exact sentences from your files or say it cannot answer. It never makes up figures, settles conflicts between files or overrides your corrected records, and it cannot prove a file is genuine or complete. It stops at its time limit, never uses the cloud and saves nothing.</p>
-        <button id="documentCorpusAsk" type="button" class="btn btn-outline-primary">Ask using selected context locally</button>
+        <p class="small">The AI on this PC quotes exact sentences from your files, or says it cannot answer. Nothing leaves this PC.</p>
+        <button id="documentCorpusAsk" type="button" class="btn btn-outline-primary">Ask</button>
     </div>
     <p id="documentCorpusStatus" role="status" aria-live="polite" class="mt-2"></p>
     <div id="documentCorpusResults" class="data-stack" aria-busy="false"></div>
@@ -150,13 +150,13 @@
     <div class="col-xl-6">
         <div class="surface-card h-100">
             <h2 class="page-section-title" id="docUpload">Statements</h2>
-            <p class="page-section-copy mb-3">Upload one or more bank, credit-card, loan, investment, or other statements. ALFRED will classify each document, import transactions when possible, and still retain the statement metadata when parsing is partial.</p>
+            <p class="page-section-copy mb-3">Bank, card, loan or investment statements. ALFRED reads the transactions for you to check.</p>
             <form id="documentStatementForm" class="soft-grid" enctype="multipart/form-data">
                 <div class="row g-3">
                     <div class="col-md-5">
                         <label class="form-label" for="documentStatementKind">Statement type</label>
                         <select id="documentStatementKind" name="statement_kind" class="form-select">
-                            <option value="">Auto detect</option>
+                            <option value="">Let ALFRED work it out</option>
                             <option value="bank_statement">Bank Statement</option>
                             <option value="credit_card_statement">Credit Card Statement</option>
                             <option value="loan_statement">Loan Statement</option>
@@ -176,8 +176,8 @@
     </div>
     <div class="col-xl-6">
         <div class="surface-card h-100">
-            <h2 class="page-section-title">Loan Documents</h2>
-            <p class="page-section-copy mb-3">Upload one or more sanction letters, loan statements, repayment schedules, or loan books. ALFRED will detect the document type, infer loan type where possible, and update the loan registry.</p>
+            <h2 class="page-section-title">Loan papers</h2>
+            <p class="page-section-copy mb-3">Sanction letters, loan statements or repayment schedules. ALFRED adds or updates the loan after you check it.</p>
             <form id="documentLoanForm" class="soft-grid" enctype="multipart/form-data">
                 <div class="row g-3">
                     <div class="col-12">
@@ -186,7 +186,7 @@
                     </div>
                 </div>
                 <div id="documentLoanFeedback" class="d-none alert mb-0"></div>
-                <button class="btn btn-primary" type="submit">Import Loan Documents</button>
+                <button class="btn btn-primary" type="submit">Upload loan papers</button>
             </form>
         </div>
     </div>
@@ -195,18 +195,18 @@
 <section data-page-tab="Upload" class="row g-4 mb-4">
     <div class="col-xl-6">
         <div class="surface-card h-100">
-            <h2 class="page-section-title">Vehicle documents</h2>
-            <p class="page-section-copy mb-3">Upload one or more insurance, PUC, RC, and related vehicle documents from the same place.</p>
+            <h2 class="page-section-title">Vehicle papers</h2>
+            <p class="page-section-copy mb-3">Insurance, PUC and registration.</p>
             <form id="documentVehicleForm" class="soft-grid" enctype="multipart/form-data">
                 <div class="row g-3">
                     <div class="col-md-5">
-                        <label class="form-label" for="documentVehicleProfile">Vehicle profile</label>
+                        <label class="form-label" for="documentVehicleProfile">Vehicle</label>
                         <select id="documentVehicleProfile" name="bike_profile_id" class="form-select" required></select>
                     </div>
                     <div class="col-md-3">
-                        <label class="form-label" for="documentVehicleType">Type override</label>
+                        <label class="form-label" for="documentVehicleType">Kind of paper</label>
                         <select id="documentVehicleType" name="document_type_override" class="form-select">
-                            <option value="">Auto detect</option>
+                            <option value="">Let ALFRED work it out</option>
                             <option value="insurance">Insurance</option>
                             <option value="puc">PUC</option>
                             <option value="registration">Registration / RC</option>
@@ -215,32 +215,32 @@
                         </select>
                     </div>
                     <div class="col-md-4">
-                        <label class="form-label" for="documentVehicleFile">Document files</label>
+                        <label class="form-label" for="documentVehicleFile">Files</label>
                         <input id="documentVehicleFile" name="document_file" type="file" class="form-control" accept=".pdf,image/*" multiple required>
                     </div>
                 </div>
                 <div id="documentVehicleFeedback" class="d-none alert mb-0"></div>
-                <button class="btn btn-primary" type="submit">Upload vehicle documents</button>
+                <button class="btn btn-primary" type="submit">Upload vehicle papers</button>
             </form>
         </div>
     </div>
     <div class="col-xl-6">
         <div class="surface-card h-100">
             <h2 class="page-section-title">Service bills and notes</h2>
-            <p class="page-section-copy mb-3">Import one or more workshop bills or work notes and let ALFRED derive the service log automatically.</p>
+            <p class="page-section-copy mb-3">Workshop bills. ALFRED adds the service to your vehicle.</p>
             <form id="documentServiceForm" class="soft-grid" enctype="multipart/form-data">
                 <div class="row g-3">
                     <div class="col-md-5">
-                        <label class="form-label" for="documentServiceProfile">Vehicle profile</label>
+                        <label class="form-label" for="documentServiceProfile">Vehicle</label>
                         <select id="documentServiceProfile" name="bike_profile_id" class="form-select" required></select>
                     </div>
                     <div class="col-md-7">
-                        <label class="form-label" for="documentServiceFile">Bills / work notes</label>
+                        <label class="form-label" for="documentServiceFile">Bills</label>
                         <input id="documentServiceFile" name="service_file" type="file" class="form-control" accept=".pdf,image/*" multiple required>
                     </div>
                 </div>
                 <div id="documentServiceFeedback" class="d-none alert mb-0"></div>
-                <button class="btn btn-primary" type="submit">Import service files</button>
+                <button class="btn btn-primary" type="submit">Upload service bills</button>
             </form>
         </div>
     </div>
@@ -254,12 +254,12 @@
             <form id="documentResumeForm" class="soft-grid" enctype="multipart/form-data">
                 <div class="row g-3">
                     <div class="col-12">
-                        <label class="form-label" for="documentResumeFile">Resumes / CVs</label>
+                        <label class="form-label" for="documentResumeFile">CV</label>
                         <input id="documentResumeFile" name="resume" type="file" class="form-control" accept=".pdf,.doc,.docx,.txt,.md,.rtf,.html,.htm,.odt,image/*,application/pdf,text/plain,text/markdown,text/html,application/rtf,application/vnd.oasis.opendocument.text" multiple required>
                     </div>
                 </div>
                 <div id="documentResumeFeedback" class="d-none alert mb-0"></div>
-                <button class="btn btn-primary" type="submit">Upload resume files</button>
+                <button class="btn btn-primary" type="submit">Upload CV</button>
             </form>
         </div>
     </div>
@@ -274,14 +274,14 @@
                 <div class="row g-3">
                     <div class="col-md-5">
                         <label class="form-label" for="documentChatGPTTitle">Title</label>
-                        <input id="documentChatGPTTitle" name="title" class="form-control" placeholder="Optional import title">
+                        <input id="documentChatGPTTitle" name="title" class="form-control" placeholder="Optional">
                     </div>
                     <div class="col-md-3">
-                        <label class="form-label" for="documentChatGPTImportType">Import type</label>
+                        <label class="form-label" for="documentChatGPTImportType">What it is</label>
                         <select id="documentChatGPTImportType" name="import_type" class="form-select">
-                            <option value="chat_transcript">Chat Transcript</option>
-                            <option value="dashboard_export">Dashboard Export</option>
-                            <option value="mixed_context">Mixed Context</option>
+                            <option value="chat_transcript">A chat</option>
+                            <option value="dashboard_export">A dashboard</option>
+                            <option value="mixed_context">Both</option>
                         </select>
                     </div>
                     <div class="col-md-4">
@@ -289,18 +289,18 @@
                         <input id="documentChatGPTSource" name="source_label" class="form-control" value="ChatGPT">
                     </div>
                     <div class="col-12">
-                        <label class="form-label" for="documentChatGPTRawText">Chat / dashboard text</label>
+                        <label class="form-label" for="documentChatGPTRawText">Text</label>
                         <textarea id="documentChatGPTRawText" name="raw_text" class="form-control" rows="8" required></textarea>
                     </div>
                 </div>
                 <div id="documentChatGPTFeedback" class="d-none alert mb-0"></div>
-                <button class="btn btn-primary" type="submit">Import chat context</button>
+                <button class="btn btn-primary" type="submit">Add chat</button>
             </form>
         </div>
     </div>
     <div class="col-xl-5">
         <div class="surface-card h-100">
-            <h2 class="page-section-title">Recent chat imports</h2>
+            <h2 class="page-section-title">Chats you added</h2>
             <div id="documentChatGPTImportList" class="data-stack stack-scroll"></div>
         </div>
     </div>
@@ -341,7 +341,7 @@
     </div>
     <div class="col-md-6">
         <div class="surface-card h-100">
-            <h2 class="page-section-title">Recent vehicle documents</h2>
+            <h2 class="page-section-title">Recent vehicle papers</h2>
             <div id="documentVehicleList" class="data-stack stack-scroll stack-scroll-sm"></div>
         </div>
     </div>
@@ -356,9 +356,9 @@
 {% endblock %}
 
 {% block extra_js %}
-<script src="/static/js/document_corpus.js?v=5"></script>
+<script src="/static/js/document_corpus.js?v=6"></script>
 <script src="/static/js/translate.js?v=1"></script>
-<script src="/static/js/documents.js?v=2.16"></script>
+<script src="/static/js/documents.js?v=2.17"></script>
 <script src="/static/js/drive_import.js?v=1"></script>
 <script src="/static/js/whatsapp_chats.js?v=3"></script>
 {% endblock %}

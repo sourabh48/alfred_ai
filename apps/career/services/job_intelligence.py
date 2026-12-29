@@ -1095,7 +1095,7 @@ class JobIntelligenceService:
             evidence_contract = self._compensation_evidence_contract(observations, [], evidence, fallback_to_global=False, requested_location=location)
             return {
                 "available": False,
-                "summary": "No salary-bearing evidence is available from the current parsed role or configured job feeds.",
+                "summary": "No posting that ALFRED found gives the pay.",
                 "sample_count": 0,
                 "evidence": evidence,
                 "location_scope": location or "Global / Remote",
@@ -1139,28 +1139,27 @@ class JobIntelligenceService:
                 comparison = "within_benchmark"
         evidence_contract = self._compensation_evidence_contract(observations, selected, evidence, fallback_to_global=fallback_to_global, requested_location=location, currency_scope=located)
         summary = (
-            f"Compensation benchmark is evidence-backed from {len(selected)} salary-bearing opening signal(s) "
-            f"across {evidence_contract['selected_source_count']} source(s)."
+            f"From {len(selected)} posting{'' if len(selected) == 1 else 's'} that give{'s' if len(selected) == 1 else ''} the pay."
         )
         if comparison == "below_benchmark":
-            summary += " Your current annualized income sits below the current benchmark band."
+            summary += " You earn less than this range."
         elif comparison == "above_benchmark":
-            summary += " Your current annualized income is above the current benchmark band."
+            summary += " You earn more than this range."
         elif comparison == "within_benchmark":
-            summary += " Your current annualized income sits inside the current benchmark band."
+            summary += " You earn within this range."
         elif current_income_annual and currency != "INR":
-            summary += " This benchmark is not in rupees, so your income was not compared with it."
+            summary += " It is not in rupees, so your income was not compared with it."
         if fallback_to_global:
-            summary += f" No salary signal matched {location}, so this band comes from other locations"
+            summary += f" None was in {location}, so this range comes from other places"
             summary += " and your income was not compared with it." if current_income_annual else "."
         if excluded_currency_count:
-            summary += f" {excluded_currency_count} signal(s) in another or unstated currency were excluded and not converted."
+            summary += f" {excluded_currency_count} in another currency, or with none given, were left out and not converted."
         if evidence_contract["assumed_period_count"]:
-            summary += f" {evidence_contract['assumed_period_count']} signal(s) did not state a pay period and were treated as annual."
+            summary += f" {evidence_contract['assumed_period_count']} did not say if the pay is by month or year; ALFRED took it as yearly."
         if evidence_contract["observed_from"]:
-            summary += f" Sources were last checked between {evidence_contract['observed_from']} and {evidence_contract['observed_to']}."
+            summary += f" Checked between {evidence_contract['observed_from']} and {evidence_contract['observed_to']}."
         if evidence_contract["undated_count"]:
-            summary += f" {evidence_contract['undated_count']} signal(s) have no source check date."
+            summary += f" {evidence_contract['undated_count']} without a check date."
         return {
             "available": True,
             "summary": summary,
@@ -1588,14 +1587,14 @@ class JobIntelligenceService:
                 market_skill_counts[skill.lower()] = market_skill_counts.get(skill.lower(), 0) + 1
         study_queue: list[tuple[str, str, list[str]]] = []
         for skill in missing_skills[:4]:
-            study_queue.append((skill, "Latest job-match analysis marked this as a gap.", ["latest_job_analysis", "user_resume"]))
+            study_queue.append((skill, "A job you checked asks for it.", ["latest_job_analysis", "user_resume"]))
         for skill in self._role_study_defaults(role):
             if skill not in user_skills and all(existing[0] != skill for existing in study_queue):
-                study_queue.append((skill, "This is part of the normal capability ladder for your current role family and experience stage.", ["experience_stage", "role_family"]))
+                study_queue.append((skill, "People in your role usually know it.", ["experience_stage", "role_family"]))
         for skill, count in sorted(market_skill_counts.items(), key=lambda item: (-item[1], item[0])):
             if skill in user_skills or any(existing[0] == skill for existing in study_queue):
                 continue
-            study_queue.append((skill, f"This appeared in {count} live opening tag or title signal(s) from the configured job feed.", ["live_openings"]))
+            study_queue.append((skill, f"Asked for in {count} of the jobs open now.", ["live_openings"]))
             if len(study_queue) >= 6:
                 break
         tracks = [
@@ -1608,20 +1607,20 @@ class JobIntelligenceService:
             for skill, reason, grounded_in in study_queue[:5]
         ]
         if experience_years < 1.5:
-            stage, stage_note = "Foundation", "Focus on fundamentals, visible portfolio work, and one strong execution stack."
+            stage, stage_note = "Foundation", "Learn the basics well and finish one project you can show."
         elif experience_years < 4:
-            stage, stage_note = "Growth", "Close visible skill gaps, improve delivery depth, and make role-switch readiness concrete."
+            stage, stage_note = "Growth", "Fill the gaps that job postings keep asking for."
         elif experience_years < 8:
-            stage, stage_note = "Leverage", "Deepen domain depth, architecture, automation, and communication so growth compounds."
+            stage, stage_note = "Leverage", "Go deeper in your field, and practise explaining your work."
         else:
-            stage, stage_note = "Leadership", "Prioritize strategy, leadership leverage, mentoring, and selective deep-specialization."
-        signals = [f"Experience stage: {stage.lower()} at about {experience_years:.1f} years.", f"Current tracked skill count: {len(user_skills)}."]
+            stage, stage_note = "Leadership", "Lead, mentor and pick one field to be known for."
+        signals = [f"You have about {experience_years:.1f} years of experience.", f"You list {len(user_skills)} skill{'' if len(user_skills) == 1 else 's'}."]
         if missing_skills:
-            signals.append(f"Latest job analysis exposed {len(missing_skills)} explicit skill gap(s).")
+            signals.append(f"The last job you checked asks for {len(missing_skills)} skill{'' if len(missing_skills) == 1 else 's'} you do not list.")
         elif openings:
-            signals.append("No explicit skill gap is stored, so live opening signals are driving the next-study list.")
+            signals.append("These come from the jobs open now.")
         else:
-            signals.append("No recent opening or job-match signal is stored, so the list falls back to role-stage guidance.")
+            signals.append("These are common for your role. Check a job to make the list yours.")
         return {"experience_stage": stage, "focus_window": "Next 6 to 8 weeks", "stage_note": stage_note, "signals": signals, "tracks": tracks}
 
     def _parse_generic_page(self, soup: BeautifulSoup, job_url: str, domain: str, ld_json: dict) -> JobPostingSnapshot:

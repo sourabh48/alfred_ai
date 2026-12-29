@@ -95,8 +95,8 @@ class DiagnosticsViewTests(TestCase):
             self.assertEqual(self.client.get('/settings/diagnostics/').status_code, 302)
             self.client.force_login(self.user)
             response = self.client.get('/settings/diagnostics/')
-            self.assertContains(response, 'Unverified until tested')
-            self.assertContains(response, 'Test local AI now')
+            self.assertContains(response, 'Not tested yet today?')
+            self.assertContains(response, 'Test the AI now')
             self.assertNotContains(response, str(__file__))
             self.assertEqual(response.context['database_path'], '')
             self.assertIn('no-store', response['Cache-Control'])
@@ -111,5 +111,5 @@ class DiagnosticsViewTests(TestCase):
             token = client.cookies['csrftoken'].value
             self.assertEqual(client.post('/settings/diagnostics/', HTTP_X_CSRFTOKEN=token).status_code, 200)
             response = client.post('/settings/diagnostics/', HTTP_X_CSRFTOKEN=token)
-            self.assertContains(response, 'Wait one minute and retry')
+            self.assertContains(response, 'Wait one minute and try again')
             probe.assert_called_once_with()

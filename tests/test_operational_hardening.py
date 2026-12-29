@@ -660,7 +660,7 @@ class ProjectDetailsDashboardTests(TestCase):
         self.client.force_login(self.superuser)
         response = self.client.get("/reports/")
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "Superuser report library")
+        self.assertContains(response, "Only you, as the owner of this ALFRED")
 
     def test_main_dashboard_no_longer_shows_platform_status_block(self):
         self.client.force_login(self.user)

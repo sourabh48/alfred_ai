@@ -3,12 +3,14 @@ from datetime import date, timedelta
 from django.utils import timezone
 from decimal import Decimal, ROUND_HALF_UP
 from .money import decimal_amount
+from ..bike_service_intelligence import due_record
 
 
 def bike_context(bike, *, end_date=None, distance_km=None):
     end = date.fromisoformat(end_date) if end_date else timezone.localdate()
     warnings = []
-    service = bike.service_records.filter(user=bike.user).first()
+    records = bike.service_records.filter(user=bike.user)
+    service = due_record(records) or records.first()
     snapshot = bike.condition_snapshots.filter(user=bike.user).first()
     refill = bike.fuel_refill_logs.in_rupee_totals().filter(user=bike.user, fuel_liters__gt=0, total_cost__gt=0).first()
     if service:
@@ -18,7 +20,7 @@ def bike_context(bike, *, end_date=None, distance_km=None):
             warnings.append(f"Recorded service due by {due}; review before this trip." if service.next_service_date
                             else f"Service estimated due by {due} from the profile's {bike.service_interval_days}-day interval; confirm before this trip.")
         odometers = [n for n in [service.odometer_km, snapshot.odometer_km if snapshot else None, refill.odometer_km if refill else None] if n is not None]
-        due_km = service.next_service_km or (service.odometer_km+bike.service_interval_km if bike.service_interval_km else None)
+        due_km = service.next_service_km or (service.odometer_km+bike.service_interval_km if bike.service_interval_km and service.odometer_km else None)
         if due_km and odometers and max(odometers)+(distance_km or 0) >= due_km:
             warnings.append("The planned distance reaches the recorded service mileage threshold." if service.next_service_km
                             else "The planned distance reaches the service mileage estimated from the profile's interval.")

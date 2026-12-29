@@ -30,7 +30,7 @@ document.addEventListener("DOMContentLoaded", () => {
             ${list("What ALFRED does not know", card.missing.map(esc))}${list("Check before you decide", card.verify.map(esc))}
             <details class="mt-3"><summary>How this was worked out</summary>
                 ${list("Figures used", card.inputs.map(item => `${esc(item.name)}: <strong>${esc(item.value ?? "not set")}</strong>. <a href="${esc(item.url)}">${esc(item.from)}</a>`))}
-                ${list("The sums", card.calculation.map(esc), "ol")}${list("Taken as given", card.assumptions.map(esc))}</details>
+                ${list("The sums", card.calculation.map(esc), "ol")}${list("What ALFRED assumed", card.assumptions.map(esc))}</details>
             ${row.choice ? `<form class="row g-2 align-items-end mt-2" data-outcome><div class="col-md-8"><label class="form-label" for="outcome-${esc(row.id)}">How did it turn out? (optional)</label>
                 <input class="form-control" id="outcome-${esc(row.id)}" name="outcome" maxlength="300" autocomplete="off"></div><div class="col-md-4"><button class="btn btn-primary" type="submit">Mark as done</button></div></form>` : ""}
             <div class="d-flex flex-wrap gap-1 mt-3">${row.state === "open" ? button("acknowledge", "Got it", about) : ""}${row.choice ? "" : button("dismiss", "Not for me", about)}${button("remove", "Remove", about)}</div></article>`;

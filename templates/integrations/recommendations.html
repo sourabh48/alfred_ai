@@ -10,8 +10,8 @@
         </div>
         <div class="surface-card" style="min-width: 280px;">
             <p class="metric-kicker">What stands out</p>
-            <div class="metric-value" id="recommendationPersonaValue">Unknown</div>
-            <p class="metric-caption mb-1">Comfort with risk: <span id="recommendationRiskValue">Unknown</span></p>
+            <div class="metric-value" id="recommendationPersonaValue">—</div>
+            <p class="metric-caption mb-1">Comfort with risk: <span id="recommendationRiskValue">—</span></p>
             <p class="metric-caption mb-0" id="recommendationHeroCopy"></p>
         </div>
     </div>
@@ -87,7 +87,7 @@
     <div class="col-xl-5">
         <div class="surface-card">
             <h2 class="page-section-title">Insurance to think about</h2>
-            <p class="page-section-copy mb-3">From your household records. Prices need a quote from an insurer.</p>
+            <p class="page-section-copy mb-3">From what you told ALFRED about your family.</p>
             <div id="recommendationInsuranceList" class="data-stack"></div>
         </div>
     </div>
@@ -100,6 +100,6 @@
 {% endblock %}
 
 {% block extra_js %}
-<script src="/static/js/recommendations.js?v=2.8"></script>
-<script src="/static/js/decisions.js?v=1"></script>
+<script src="/static/js/recommendations.js?v=2.9"></script>
+<script src="/static/js/decisions.js?v=2"></script>
 {% endblock %}

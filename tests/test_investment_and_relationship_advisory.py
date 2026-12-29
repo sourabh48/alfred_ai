@@ -104,7 +104,7 @@ class InvestmentAndRelationshipAdvisoryTests(TestCase):
         self.assertTrue(payload["grounding"]["proof_contract"]["complete"])
         self.assertEqual(payload["grounding"]["proof_contract"]["refresh_contract"]["scheduled_refresh"], "refresh_due_records")
         self.assertTrue(payload["grounding"]["proof_contract"]["refresh_contract"]["stale_fallback"])
-        self.assertIn("Portfolio guidance is grounded", payload["grounding"]["notes"][0])
+        self.assertIn("What ALFRED noticed comes from your holdings", payload["grounding"]["notes"][0])
         self.assertFalse(payload["watchlist"]["available"])
         self.assertTrue(second.json()["_materialized"]["cached"])
 
@@ -125,7 +125,7 @@ class InvestmentAndRelationshipAdvisoryTests(TestCase):
         self.assertEqual(first.status_code, 200)
         payload = first.json()
         self.assertFalse(payload["_materialized"]["cached"])
-        self.assertEqual(payload["compatibility"], "Good")
+        self.assertEqual(payload["compatibility"], "Well")
         self.assertEqual(len(payload["factors"]), 4)
         self.assertEqual(payload["grounding"]["freshness"]["tracked_records"], 2)
         self.assertTrue(payload["grounding"]["freshness"]["proof_complete"])
@@ -190,7 +190,7 @@ class InvestmentAndRelationshipAdvisoryTests(TestCase):
         self.assertEqual(loan_summary["down_payment_total"], 500000.0)
         self.assertEqual(loan_summary["other_upfront_payments_total"], 150000.0)
         self.assertTrue(
-            any(item["label"] == "Home property acquisition-cost base (proxy)" for item in payload["balance_sheet"]["assets"])
+            any(item["label"] == "Your home (what it cost)" for item in payload["balance_sheet"]["assets"])
         )
 
     def test_home_purchase_price_drives_derived_down_payment_and_equity_math(self):

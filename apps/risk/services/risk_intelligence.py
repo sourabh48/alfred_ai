@@ -191,87 +191,87 @@ class RiskIntelligenceService:
         health_values = [float(item.illness_risk) for item in history]
         relocation_values = [float(item.relocation_risk) for item in history]
         coverage = {
-            "career": _category_coverage({"Manual layoff snapshot": bool(latest), "Job fit": available_fit is not None,
-                                          "External market evidence": market_usable}),
-            "financial": _category_coverage({"Income": bool(monthly_income), "Liquid runway": runway_known}),
-            "health": _category_coverage({"Manual illness snapshot": bool(latest), "Behavior log": bool(recent_behavior)}),
-            "relocation": _category_coverage({"Manual relocation snapshot": bool(latest), "Income": bool(monthly_income)}),
-            "mobility": _category_coverage({"Vehicle records": vehicle_records}),
+            "career": _category_coverage({"your layoff rating": bool(latest), "a job you checked": available_fit is not None,
+                                          "job market news": market_usable}),
+            "financial": _category_coverage({"income": bool(monthly_income), "savings": runway_known}),
+            "health": _category_coverage({"your illness rating": bool(latest), "a mood entry": bool(recent_behavior)}),
+            "relocation": _category_coverage({"your moving rating": bool(latest), "income": bool(monthly_income)}),
+            "mobility": _category_coverage({"vehicle records": vehicle_records}),
         }
 
         consolidated = [
             {
                 "key": "career",
-                "label": "Career / Layoff",
+                "label": "Job",
                 "score": round(career_score, 1),
                 "level": _covered_level(career_score, coverage["career"]),
                 "coverage": coverage["career"],
                 "trend": _trend(career_values),
-                "note": "Role-level job market, layoffs, and fit-gap pressure combined with your latest layoff snapshot.",
+                "note": "From the job market for your role, the last job you checked and your own rating.",
                 "drivers": [
-                    f"Manual layoff snapshot {manual_layoff:.0f}/100" if latest else (old_snapshot_note or "No manual layoff snapshot recorded"),
-                    f"External market risk {career_market['risk_score']:.0f}/100" if market_usable
-                    else ("External market evidence unavailable" if role else "Job role not set in Career; job market not scored"),
-                    f"Rule-based job-fit gap {fit_gap:.0f}/100" if available_fit is not None else "Job-fit evidence unavailable; not scored",
+                    f"You rated it {manual_layoff:.0f} of 100" if latest else (old_snapshot_note or "You have not rated it"),
+                    f"Job market risk {career_market['risk_score']:.0f} of 100" if market_usable
+                    else ("No news of the job market now" if role else "Add your role on the Career page"),
+                    f"The last job you checked: {fit_gap:.0f} of 100 short of a match" if available_fit is not None else "No job checked yet",
                 ],
             },
             {
                 "key": "financial",
-                "label": "Financial Pressure",
+                "label": "Money",
                 "score": round(financial_score, 1),
                 "level": _covered_level(financial_score, coverage["financial"]),
                 "coverage": coverage["financial"],
                 "trend": "not_tracked",
-                "note": "Debt burden, liquid runway, dependents, and macro labor pressure." if monthly_income else "Liquid runway, dependents, and macro labor pressure. Debt burden is left out because income is unknown.",
+                "note": "From your loans, savings, family and the job market." if monthly_income else "From your savings, family and the job market. Loans are left out because your income is not known.",
                 "drivers": [
-                    f"Debt burden {debt_burden:.1f}% of income" if monthly_income else "Income not set",
-                    f"Emergency runway {emergency_months:.1f} months" if runway_known else "Emergency runway unknown",
-                    f"Dependents {dependents}",
+                    f"Rent and EMIs take {debt_burden:.0f}% of income" if monthly_income else "Income not set",
+                    f"Savings cover {emergency_months:.1f} months" if runway_known else "Savings not known",
+                    f"{dependents} {'person depends' if dependents == 1 else 'people depend'} on you",
                 ],
             },
             {
                 "key": "health",
-                "label": "Health / Burnout",
+                "label": "Health",
                 "score": round(health_score, 1),
                 "level": _covered_level(health_score, coverage["health"]),
                 "coverage": coverage["health"],
                 "trend": _trend(health_values),
-                "note": "Illness risk blended with behavioral stress, sleep, workload, and inflation pressure.",
+                "note": "From your own rating, your stress, sleep and work hours, and rising prices.",
                 "drivers": [
-                    f"Manual illness snapshot {manual_illness:.0f}/100" if latest else (old_snapshot_note or "No manual illness snapshot recorded"),
-                    f"Average stress {avg_stress:.1f}/10" if recent_behavior else "No stress log recorded",
-                    f"Average sleep {avg_sleep:.1f}h" if logged_sleep else "No sleep hours recorded",
+                    f"You rated it {manual_illness:.0f} of 100" if latest else (old_snapshot_note or "You have not rated it"),
+                    f"Stress {avg_stress:.1f} of 10" if recent_behavior else "No mood entries yet",
+                    f"Sleep {avg_sleep:.1f} hours" if logged_sleep else "No sleep hours recorded",
                 ],
             },
             {
                 "key": "relocation",
-                "label": "Relocation / Cost Shift",
+                "label": "Moving home",
                 "score": round(relocation_score, 1),
                 "level": _covered_level(relocation_score, coverage["relocation"]),
                 "coverage": coverage["relocation"],
                 "trend": _trend(relocation_values),
-                "note": "Relocation pressure blended with rent burden, inflation, and market volatility." if monthly_income else "Relocation pressure blended with inflation and market volatility.",
+                "note": "From your own rating, rent, rising prices and the share market." if monthly_income else "From your own rating, rising prices and the share market.",
                 "drivers": [
-                    f"Manual relocation snapshot {manual_relocation:.0f}/100" if latest else (old_snapshot_note or "No manual relocation snapshot recorded"),
-                    f"Rent plus EMI burden {debt_burden:.1f}%" if monthly_income else "Rent plus EMI burden unknown without income",
-                    f"Inflation {inflation:.1f}%" if inflation else "Inflation evidence unavailable",
+                    f"You rated it {manual_relocation:.0f} of 100" if latest else (old_snapshot_note or "You have not rated it"),
+                    f"Rent and EMIs take {debt_burden:.0f}% of income" if monthly_income else "Add your income to count rent and EMIs",
+                    f"Prices rise {inflation:.1f}% a year" if inflation else "No price figures now",
                 ],
             },
             {
                 "key": "mobility",
-                "label": "Mobility / Vehicle Readiness",
+                "label": "Vehicles",
                 "score": round(mobility_risk, 1),
                 "level": _covered_level(mobility_risk, coverage["mobility"]),
                 "coverage": coverage["mobility"],
                 "trend": "not_tracked",
-                "note": "Vehicle faults, expired documents, and condition score from the service dashboard.",
+                "note": "From the open problems, papers and condition on the Vehicles page.",
                 "drivers": [
-                    *([f"Critical faults {mobility_summary.get('critical_faults', 0)}",
-                       f"Expired documents {mobility_summary.get('expired_documents', 0)}"] if vehicle_records else ["No vehicle records"]),
+                    *([f"Serious problems: {mobility_summary.get('critical_faults', 0)}",
+                       f"Expired papers: {mobility_summary.get('expired_documents', 0)}"] if vehicle_records else ["No vehicle records"]),
                     # Listed, not scored: a document not yet added to ALFRED is not proof it is missing (owner decision).
-                    *([f"Required documents not yet added: {mobility_summary['missing_required_documents']}"]
+                    *([f"Papers still to add: {mobility_summary['missing_required_documents']}"]
                       if mobility_summary.get("managed_vehicle_count") and mobility_summary.get("missing_required_documents") else []),
-                    f"Condition score {condition_score}/100" if condition_score else "No vehicle condition record",
+                    f"Condition {condition_score} of 100" if condition_score else "Condition not recorded",
                 ],
             },
         ]
@@ -350,9 +350,8 @@ class RiskIntelligenceService:
                     advisory_surface="risk_outlook",
                 ),
                 "notes": [
-                    "Risk Radar blends user-owned financial, behavioral, mobility, and manual risk snapshots with verified external context.",
-                    "External evidence grounds market and macro pressure only; the final category scores remain bounded and deterministic.",
-                    "Scores are uncalibrated heuristics, not predictions or diagnoses. Inputs that were never recorded add no risk and are listed as not yet recorded.",
+                    "Your own records count most; news and the economy add a little.",
+                    "A score is a simple sum, not a prediction and not medical advice. Anything you have not recorded adds nothing.",
                 ],
             },
         }
@@ -363,25 +362,25 @@ class RiskIntelligenceService:
             if item["key"] == "career" and item["score"] >= 55:
                 actions.append(
                     {
-                        "title": "Tighten career runway",
+                        "title": "Get ready to change jobs",
                         "priority": item["level"],
-                        "note": "Refresh the resume, apply to active openings, and use the job-match view to close missing-skill gaps.",
+                        "note": "Update your CV and see which skills the jobs open now ask for.",
                     }
                 )
             if item["key"] == "financial" and item["score"] >= 55:
                 actions.append(
                     {
-                        "title": "Increase financial buffer",
+                        "title": "Save more for hard times",
                         "priority": item["level"],
-                        "note": "Reduce optional spend and target at least 3 months of liquid runway against rent and EMI load.",
+                        "note": "Spend less on extras until your savings cover at least three months of rent and EMIs.",
                     }
                 )
             if item["key"] == "health" and item["score"] >= 55:
                 actions.append(
                     {
-                        "title": "Reduce burnout pressure",
+                        "title": "Rest more",
                         "priority": item["level"],
-                        "note": "Use lower-risk decision windows, protect sleep, and avoid large commitments during high-stress periods.",
+                        "note": "Protect your sleep and put off big decisions while stress is high.",
                     }
                 )
             if item["key"] == "mobility" and item["score"] >= 35:
@@ -389,7 +388,7 @@ class RiskIntelligenceService:
                 if pending:
                     actions.append(
                         {
-                            "title": "Close vehicle readiness gaps",
+                            "title": "Look after your vehicle",
                             "priority": item["level"],
                             "note": pending[0]["note"],
                         }
@@ -397,9 +396,9 @@ class RiskIntelligenceService:
         if latest_job_analysis and (latest_job_analysis.available_fit_score or 0) < 70:
             actions.append(
                 {
-                    "title": "Review job-fit evidence" if latest_job_analysis.available_fit_score is None else "Close job-fit gaps",
+                    "title": "Look at the last job again" if latest_job_analysis.available_fit_score is None else "Learn what that job asks for",
                     "priority": "guarded",
-                    "note": ("Overall job fit is unavailable. Review the saved resume and JD before prioritizing that role." if latest_job_analysis.available_fit_score is None else "The latest analyzed role is below a 70/100 fit. Address the missing skills before prioritizing that role."),
+                    "note": ("ALFRED could not score it. Check your CV and the job description." if latest_job_analysis.available_fit_score is None else "The last job you checked matches less than 70 of 100."),
                 }
             )
         return actions[:6]
@@ -450,12 +449,12 @@ class RiskIntelligenceService:
         insights = []
         top = max(consolidated, key=lambda item: item["score"]) if consolidated else None
         if top:
-            insights.append(f"Highest consolidated risk is {top['label'].lower()} at {top['score']:.0f}/100.")
+            insights.append(f"Your highest risk is {top['label'].lower()}, at {top['score']:.0f} of 100.")
         if monthly_income and liquid_cash is not None and liquid_cash < monthly_income * 2:
-            insights.append("Liquid cash is below roughly two months of income, which weakens your shock absorption.")
+            insights.append("Your savings are less than two months of income.")
         insights.extend(career_market.get("insights", [])[:2])
         if not insights:
-            insights.append("Risk signals are currently balanced, but keep logging snapshots so Alfred can adapt the baseline.")
+            insights.append("Nothing stands out right now.")
         return insights[:6]
 
 

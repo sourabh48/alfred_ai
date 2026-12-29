@@ -85,6 +85,6 @@ class CareerProjectionSimulationTests(TestCase):
         response = self.client.get("/career/")
 
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "What-If Simulation")
+        self.assertContains(response, "Try a change")
         self.assertContains(response, 'id="careerSimulationForm"')
         self.assertContains(response, 'id="careerSimulationPanel"')

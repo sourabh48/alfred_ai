@@ -252,9 +252,9 @@ class PortfolioIntelligenceService:
             risk_score += sum((fund["weight"] - MUTUAL_FUND_RISK) * float(fund["value"] / total_value) for fund in funds.values())
             risk_score = min(100, max(0, risk_score))
         held = sum(item.asset_type == "mutual_fund" for item in investments)
-        risk_basis = ("Rule-based checks of your recorded holdings using fixed asset-class risk weights"
+        risk_basis = ("Fixed checks of what you hold"
                       + (f"; {len(funds)} of {held} funds weighted by their AMFI category" if held else "")
-                      + ". General information, not personalised or certified investment advice.")
+                      + ". General information, not financial advice.")
 
         # Diversification score (0-100)
         diversification_score = self._calculate_diversification_score(asset_breakdown)
@@ -313,49 +313,48 @@ class PortfolioIntelligenceService:
             inflation_value = float("nan")
         if not freshness_snapshot(evidence)["proof_complete"] or market_values is None or not isfinite(inflation_value):
             return {
-                "suggestions": [{"type": "source_unavailable", "message": "Market guidance is unavailable: required source observations are missing, invalid or expired."}],
+                "suggestions": [{"type": "source_unavailable", "message": "Market figures could not be read just now, so nothing is said about the market."}],
                 "evidence": evidence, "freshness": freshness_snapshot(evidence),
                 "last_updated": timezone.now().isoformat(),
             }
         market_return, vix = market_values
 
-        market_trend = "bullish" if market_return >= 0 else "defensive"
         suggestions.append({
             "type": "market_overview",
             "message": (
-                f"Verified market context is {market_trend}: NIFTY 1-month return {market_return:.2f}%"
-                + (f", India VIX {vix:.2f}." if vix else ".")
+                f"Shares are {'up' if market_return >= 0 else 'down'} this month: NIFTY {market_return:+.2f}%"
+                + (f". The fear index (India VIX) is {vix:.2f}." if vix else ".")
             ),
         })
         if inflation_value:
             suggestions.append({
                 "type": "macro_context",
-                "message": f"Latest tracked inflation reference is {inflation_value:.2f}%, which matters for real-return planning and debt-vs-equity balance.",
+                "message": f"Prices rose {inflation_value:.2f}% in a year. Money that earns less than that buys less over time.",
             })
 
         mix = self._portfolio_mix(user)
         if mix["unknown_pct"]:
             suggestions.append({"type": "incomplete_exposure", "message":
-                f"Asset class is unknown for {mix['unknown_pct']:.1f}% of the recorded portfolio. "
-                "Portfolio rebalancing guidance waits for enough dated fund evidence."})
+                f"ALFRED does not know what {mix['unknown_pct']:.1f}% of your money is invested in. "
+                "It says nothing about the split until it does."})
         elif any(mix.values()):
             equity_percentage = mix["equity_pct"]
             if equity_percentage > 70:
                 suggestions.append({
                     "type": "rebalancing",
-                    "message": f"Your portfolio has {equity_percentage:.1f}% equity exposure. "
-                              "Consider diversifying into debt or gold for better risk management.",
+                    "message": f"{equity_percentage:.1f}% of your money is in shares. "
+                              "Some in deposits, bonds or gold would soften a fall.",
                 })
             elif equity_percentage < 25:
                 suggestions.append({
                     "type": "rebalancing",
-                    "message": f"Equity exposure is only {equity_percentage:.1f}%. If your horizon is long, you may be under-exposed to growth assets.",
+                    "message": f"Only {equity_percentage:.1f}% of your money is in shares. If you will not need it for many years, that may grow slowly.",
                 })
 
         if vix and vix >= 18:
             suggestions.append({
                 "type": "volatility",
-                "message": "Volatility is elevated. Fresh SIPs may be safer than large lump-sum deployment if your cash buffer is limited.",
+                "message": "Prices are jumping around more than usual. Small monthly amounts are safer than one large one.",
             })
 
         # No age-based suggestions: ALFRED records no age, and an assumed one would invent personal advice.
@@ -388,7 +387,7 @@ class PortfolioIntelligenceService:
             history_note = "" if not latest_nav_report["items"] or history_report["series"] else history_report["evidence"]["summary"] + " "
             return {
                 "available": False,
-                "summary": history_note + "Watchlist unavailable: required market or AMFI observations are missing, invalid or expired. Recorded holdings are unchanged.",
+                "summary": history_note + "Today's market or fund prices could not be read, so there is no list. Your holdings are unchanged.",
                 "algorithm": self._watchlist_algorithm_payload(),
                 "items": [],
                 "evidence": evidence,
@@ -869,16 +868,16 @@ class PortfolioIntelligenceService:
         if market_return >= 1.5 and (not vix or vix < 16):
             return {
                 "label": "constructive_equity",
-                "summary": "Broad market trend is constructive and volatility is contained, so diversified equity funds get a stronger regime fit.",
+                "summary": "The market is rising calmly, so funds spread across many shares score higher.",
             }
         if market_return < -1 or (vix and vix >= 18):
             return {
                 "label": "defensive_rotation",
-                "summary": "Near-term market stress is elevated, so gold, debt, and balanced funds get a stronger regime fit than high-beta equity funds.",
+                "summary": "The market is nervous, so gold, debt and balanced funds score higher than share funds.",
             }
         return {
             "label": "balanced_watch",
-            "summary": "Momentum is mixed, so Alfred prefers balanced, large-cap, and diversified funds over narrow high-beta bets.",
+            "summary": "The market has no clear direction, so balanced and large-company funds score higher.",
         }
 
     def _regime_fit_score(self, family: str, regime_label: str) -> float:

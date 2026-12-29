@@ -165,7 +165,7 @@ function loadBalanceSheet(options = {}) {
 }
 
 function refreshExpenseWorkspace() {
-    Alfred.setPageBusy("expenseRoot", true, { label: "Loading expense intelligence" });
+    Alfred.setPageBusy("expenseRoot", true, { label: "Loading your spending" });
     return Promise.all([
         loadTimeline({ surfaceError: false }),
         loadStatementUploads({ surfaceError: false }),
@@ -186,14 +186,14 @@ function renderSummary(summary) {
     }
 
     const cards = [
-        { key: "expense", label: "Spending", value: summary.expense_total, tone: "primary" },
-        { key: "loan", label: "Loan Payments", value: summary.loan_total, tone: "danger" },
+        { key: "expense", label: "Spending", value: summary.expense_total, meta: `From ${Alfred.formatNumber(Number(summary.transaction_count || 0), 0)} transactions you have recorded` },
+        { key: "loan", label: "Loan payments", value: summary.loan_total, meta: "EMIs and other money paid towards loans" },
         // Audit V1: investments and card bill payments are money out too; without them the cards did not add up.
         { key: "other", label: "Other money out", value: Number(summary.other_total || 0) + Number(summary.investment_total || 0)
-            + Number(summary.credit_card_payment_total || 0), tone: "secondary",
+            + Number(summary.credit_card_payment_total || 0),
           meta: `Investments ${formatCurrency(summary.investment_total || 0)} · card bills ${formatCurrency(summary.credit_card_payment_total || 0)} · other ${formatCurrency(summary.other_total || 0)}` },
-        { key: "income", label: "Money received", value: summary.income_total, tone: "success", meta: `Not counted: ${formatCurrency(summary.transfer_in_total || 0)} moved between your own accounts` },
-        { key: "unwanted", label: "Spending you could cut", value: summary.unwanted_total, tone: "warning", meta: `${summary.unwanted_count || 0} extras or impulse buys` },
+        { key: "income", label: "Money received", value: summary.income_total, meta: `Not counted: ${formatCurrency(summary.transfer_in_total || 0)} moved between your own accounts` },
+        { key: "unwanted", label: "Spending you could cut", value: summary.unwanted_total, meta: `${summary.unwanted_count || 0} extras or impulse buys` },
     ];
 
     ensureSummaryCards(target, cards);
@@ -206,11 +206,10 @@ function renderSummary(summary) {
         const valueNode = cardNode.querySelector('[data-role="value"]');
         const metaNode = cardNode.querySelector('[data-role="meta"]');
         if (labelNode) {
-            labelNode.className = `text-uppercase text-${card.tone} fw-semibold`;
             Alfred.setTextIfChanged(labelNode, card.label);
         }
         Alfred.setTextIfChanged(valueNode, formatCurrency(card.value));
-        Alfred.setTextIfChanged(metaNode, card.meta || `${summary.transaction_count} total transactions tracked`);
+        Alfred.setTextIfChanged(metaNode, card.meta);
     });
 }
 
@@ -224,14 +223,10 @@ function ensureSummaryCards(target, cards) {
     }
 
     Alfred.setHTML(target, cards.map(card => `
-        <div class="col-md-6 col-xl-${cards.length > 4 ? "4" : "3"}" data-expense-summary-key="${card.key}">
-            <div class="card shadow-sm border-0 h-100">
-                <div class="card-body">
-                    <small class="text-uppercase text-${card.tone} fw-semibold" data-role="label">${escapeHtml(card.label)}</small>
-                    <h3 class="fw-bold mt-2 mb-1" data-role="value">${formatCurrency(card.value)}</h3>
-                    <div class="text-muted small" data-role="meta">${escapeHtml(card.meta || "")}</div>
-                </div>
-            </div>
+        <div class="surface-card" data-expense-summary-key="${card.key}">
+            <p class="metric-kicker mb-2" data-role="label">${escapeHtml(card.label)}</p>
+            <p class="metric-value mb-0" data-role="value">${formatCurrency(card.value)}</p>
+            <p class="metric-caption mb-0" data-role="meta">${escapeHtml(card.meta || "")}</p>
         </div>
     `).join(""));
 }
@@ -286,7 +281,7 @@ function renderMonthlyWindow(windowData) {
 
     const items = Array.isArray(windowData.window) ? windowData.window : [];
     if (!items.length) {
-        Alfred.setHTMLIfChanged(railTarget, `<div class="empty-state">Import statements or add transactions to open the monthly expense window.</div>`);
+        Alfred.setHTMLIfChanged(railTarget, `<div class="empty-state">Add a statement or a transaction and your last six months show here.</div>`);
         return;
     }
 
@@ -300,16 +295,16 @@ function renderMonthlyWindow(windowData) {
             <article class="window-card">
                 <div class="d-flex justify-content-between align-items-start gap-3 mb-2">
                     <div class="fw-semibold">${escapeHtml(item.label || "")}</div>
-                    <span class="status-pill ${itemNet >= 0 ? "status-low" : "status-high"}">${itemNet >= 0 ? "Positive" : "Tight"}</span>
+                    <span class="status-pill ${itemNet >= 0 ? "status-low" : "status-high"}">${itemNet >= 0 ? "Money left" : "Overspent"}</span>
                 </div>
                 <div class="window-card-value">${formatCurrency(itemNet)}</div>
-                <div class="window-card-meta">Money left | ${Alfred.formatNumber(Number(item.transaction_count || 0), 0)} transactions</div>
+                <div class="window-card-meta">${Alfred.formatNumber(Number(item.transaction_count || 0), 0)} transactions</div>
                 <div class="window-card-strip mt-3">
                     <div class="window-card-fill" style="width: ${unwantedShare}%;"></div>
                 </div>
                 <div class="window-card-detail mt-3">
                     <span>Income ${formatCurrency(itemIncome)}</span>
-                    <span>Outflow ${formatCurrency(itemOutflow)}</span>
+                    <span>Money out ${formatCurrency(itemOutflow)}</span>
                     <span>Could cut ${formatCurrency(itemUnwanted)}</span>
                 </div>
             </article>
@@ -330,24 +325,19 @@ function renderUnwantedExpenses(unwanted) {
 
     Alfred.setHTMLIfChanged(summaryTarget, [
         {
-            label: "Current month",
+            label: "This month",
             value: formatCurrency(unwanted.current_month_total || 0),
-            meta: "Flagged for review or trimming",
-        },
-        {
-            label: "Overall flagged",
-            value: formatCurrency(unwanted.overall_total || 0),
-            meta: `${Alfred.formatNumber(Number(unwanted.count || 0), 0)} entries tracked`,
+            meta: `Out of ${formatCurrency(unwanted.overall_total || 0)} on all dates`,
         },
         {
             label: "Impulse buys",
             value: formatCurrency(unwanted.emotional_total || 0),
-            meta: "Purchases marked as made on impulse",
+            meta: "Marked as made on impulse, all dates",
         },
         {
             label: "Extras",
             value: formatCurrency(unwanted.discretionary_total || 0),
-            meta: "Eating out, shopping, trips, subscriptions, entertainment",
+            meta: "Eating out, shopping, trips and fun, all dates",
         },
     ].map(item => `
         <div class="insight-stat">
@@ -362,12 +352,12 @@ function renderUnwantedExpenses(unwanted) {
         chipsTarget,
         categories.length
             ? categories.map(item => `<span class="chip-neutral">${escapeHtml(item.label)} ${formatCurrency(item.amount)}</span>`).join("")
-            : `<span class="chip-neutral">No dominant flagged categories yet</span>`
+            : `<span class="chip-neutral">No category stands out yet</span>`
     );
 
     const items = Array.isArray(unwanted.items) ? unwanted.items : [];
     if (!items.length) {
-        Alfred.setHTMLIfChanged(listTarget, `<div class="empty-state">No flagged unwanted expenses yet.</div>`);
+        Alfred.setHTMLIfChanged(listTarget, `<div class="empty-state">Nothing to cut stands out yet.</div>`);
         return;
     }
 
@@ -376,14 +366,11 @@ function renderUnwantedExpenses(unwanted) {
             <div class="d-flex justify-content-between align-items-start gap-3">
                 <div>
                     <div class="fw-semibold">${escapeHtml(item.merchant || "Unspecified")}</div>
-                    <div class="muted small">${escapeHtml(item.signal || "Flagged")} | ${escapeHtml(item.category_label || item.category || "Other")} | ${formatDate(item.transaction_date)}</div>
+                    <div class="muted small">${escapeHtml(item.signal || "Worth a look")} · ${escapeHtml(item.category_label || item.category || "Other")} · ${formatDate(item.transaction_date)}</div>
                 </div>
-                <div class="text-end">
-                    <div class="fw-semibold">${formatCurrency(item.amount)}</div>
-                    <div class="muted small">Confidence ${(Number(item.model_confidence || 0) * 100).toFixed(0)}%</div>
-                </div>
+                <div class="fw-semibold text-end">${formatCurrency(item.amount)}</div>
             </div>
-            ${item.description ? `<div class="muted small mt-2">${escapeHtml(item.description)}</div>` : ""}
+            ${item.description && !sameText(item.description, item.merchant) ? `<div class="muted small mt-2">${escapeHtml(item.description)}</div>` : ""}
         </div>
     `).join(""));
 }
@@ -400,8 +387,8 @@ function renderLatestUpload(upload) {
     const statusCopy = previewInfo
         ? previewInfo
         : (upload.imported_count
-            ? `${upload.imported_count} new row${upload.imported_count === 1 ? "" : "s"}`
-            : `${upload.parser_status_label || upload.parser_status || "Review"} | metadata only`);
+            ? transactionCount(upload.imported_count)
+            : "no transactions added yet; check them below");
     // Every value here can come from a document, so it only ever reaches textContent.
     const line = text => {
         const element = document.createElement("div");
@@ -410,13 +397,12 @@ function renderLatestUpload(upload) {
     };
     const fileLine = document.createElement("div");
     const fileLabel = document.createElement("strong");
-    fileLabel.textContent = "Last import:";
+    fileLabel.textContent = "Last file:";
     fileLine.append(fileLabel, ` ${upload.file_name}`);
     const lines = [
         fileLine,
-        line(`${upload.source ? upload.source.replaceAll("_", " ") : "Statement"} | parser ${(Number(upload.parse_confidence || 0) * 100).toFixed(0)}%`),
-        line(`${upload.account_holder || upload.institution_name || "Account"} ${upload.account_number ? `| ${maskAccount(upload.account_number)}` : ""}`),
-        line(`${upload.statement_start || "?"} to ${upload.statement_end || "?"} | ${statusCopy}`),
+        line([upload.account_holder || upload.institution_name, upload.account_number && maskAccount(upload.account_number)].filter(Boolean).join(" · ")),
+        line(`${statementPeriod(upload)} · ${statusCopy}`),
     ];
     if (upload.parser_notes) {
         const note = line(upload.parser_notes);
@@ -426,38 +412,46 @@ function renderLatestUpload(upload) {
     target.replaceChildren(...lines);
 }
 
+// The bank's note often repeats the shop's name; saying it twice adds nothing.
+function sameText(first, second) {
+    return String(first || "").trim().toLowerCase() === String(second || "").trim().toLowerCase();
+}
+
+function transactionCount(count) {
+    return `${Alfred.formatNumber(count, 0)} ${count === 1 ? "transaction" : "transactions"}`;
+}
+
+function statementPeriod(item) {
+    return item.statement_start && item.statement_end ? `${formatDate(item.statement_start)} to ${formatDate(item.statement_end)}` : "Dates not found";
+}
+
 function renderStatementUploads(items) {
     const target = document.getElementById("statementUploadReviewList");
     if (!target) {
         return;
     }
     if (!items.length) {
-        Alfred.setHTML(target, `<div class="empty-state">No statement uploads tracked yet.</div>`);
+        Alfred.setHTML(target, `<div class="empty-state">No statements yet. Choose a file above and ALFRED lists its transactions for you to check.</div>`);
         return;
     }
 
     Alfred.setHTML(target, items.slice(0, 10).map(item => {
-        const parserLabel = item.parser_status_label || item.parser_status || "Unknown";
-        const toneClass = item.imported_count ? "text-success" : (item.parser_status === "needs_review" ? "text-warning" : "text-danger");
+        const [state, tone] = item.imported_count ? ["Added", "status-low"] : (item.parser_status === "failed" ? ["Could not be read", "status-high"] : ["Check it", "status-guarded"]);
         const previewInfo = statementPreviewInfo(item);
         const summary = previewInfo
             ? previewInfo
             : (item.imported_count
-                ? `${item.imported_count} row${item.imported_count === 1 ? "" : "s"} imported`
-                : "No transactions imported; the file is still listed");
+                ? `${transactionCount(item.imported_count)} added`
+                : "No transactions added yet");
         return `
-            <div class="data-row align-items-start">
-                <div class="data-label">
-                    <div class="fw-semibold">${escapeHtml(item.file_name || "Statement")}</div>
-                    <div class="muted small">${formatDateTime(item.uploaded_at)}</div>
-                </div>
-                <div class="data-value">
-                    <div class="${toneClass} fw-semibold">${escapeHtml(parserLabel)} | ${(Number(item.parse_confidence || 0) * 100).toFixed(0)}%</div>
-                    <div class="muted small">${escapeHtml(item.bank_name || item.institution_name || "Unknown institution")} ${item.account_number ? `| ${escapeHtml(maskAccount(item.account_number))}` : ""}</div>
-                    <div class="muted small">${escapeHtml(`${item.statement_start || "?"} to ${item.statement_end || "?"}`)} | ${escapeHtml(summary)}</div>
+            <div class="list-row">
+                <div class="list-row-main">
+                    <div class="fw-semibold">${escapeHtml(item.file_name || "Statement")} <span class="status-pill ${tone}">${state}</span></div>
+                    <div class="muted small">${escapeHtml([item.bank_name || item.institution_name || "Bank not known", item.account_number && maskAccount(item.account_number), statementPeriod(item)].filter(Boolean).join(" · "))}</div>
+                    <div class="muted small">${escapeHtml(summary)}. Uploaded ${formatDateTime(item.uploaded_at)}.</div>
                     ${item.parser_notes ? `<div class="small mt-1">${escapeHtml(item.parser_notes)}</div>` : ""}
-                    ${item.extracted_payload?.import_review ? `<a class="btn btn-outline-primary btn-sm mt-2" href="/expenses/uploads/${Number(item.id)}/review/">Review extracted rows</a>` : ""}
                 </div>
+                ${item.extracted_payload?.import_review ? `<a class="btn btn-outline-primary btn-sm" href="/expenses/uploads/${Number(item.id)}/review/">Check transactions</a>` : ""}
             </div>
         `;
     }).join(""));
@@ -470,11 +464,11 @@ function renderBalanceSheet(balanceSheet) {
         return;
     }
     const cards = [
-        { key: "assets", label: "What you own", value: balanceSheet.total_assets || 0, tone: "success", meta: "Bank balances and investments you track" },
-        { key: "liabilities", label: "What you owe", value: balanceSheet.total_liabilities || 0, tone: "danger", meta: "Loans and card balances still to pay" },
-        { key: "net-worth", label: "Net worth", value: balanceSheet.net_worth || 0, tone: (balanceSheet.net_worth || 0) >= 0 ? "primary" : "warning", meta: "What you own minus what you owe",
-          calc: [`What you own ${formatCurrency(balanceSheet.total_assets || 0)} − what you owe ${formatCurrency(balanceSheet.total_liabilities || 0)} = ${formatCurrency(balanceSheet.net_worth || 0)}`, "Each side is itemised under Assets and Liabilities below."] },
-        { key: "ratio", label: "Owned per ₹1 owed", value: `₹${Number(balanceSheet.asset_liability_ratio || 0).toFixed(2)}`, tone: "secondary", raw: true, meta: "Above ₹1 means you own more than you owe",
+        { key: "assets", label: "What you own", value: balanceSheet.total_assets || 0, meta: "Bank balances and investments you track" },
+        { key: "liabilities", label: "What you owe", value: balanceSheet.total_liabilities || 0, meta: "Loans and card balances still to pay" },
+        { key: "net-worth", label: "Net worth", value: balanceSheet.net_worth || 0, meta: "What you own minus what you owe",
+          calc: [`What you own ${formatCurrency(balanceSheet.total_assets || 0)} − what you owe ${formatCurrency(balanceSheet.total_liabilities || 0)} = ${formatCurrency(balanceSheet.net_worth || 0)}`, "Each part is listed on this page."] },
+        { key: "ratio", label: "Owned per ₹1 owed", value: `₹${Number(balanceSheet.asset_liability_ratio || 0).toFixed(2)}`, raw: true, meta: "Above ₹1 means you own more than you owe",
           calc: Number(balanceSheet.total_liabilities || 0) > 0 ? [`What you own ${formatCurrency(balanceSheet.total_assets || 0)} ÷ what you owe ${formatCurrency(balanceSheet.total_liabilities)} = ${escapeHtml(Number(balanceSheet.asset_liability_ratio || 0).toFixed(2))}`] : ["Nothing owed is recorded, so there is no ratio to work out."] },
     ];
 
@@ -488,7 +482,6 @@ function renderBalanceSheet(balanceSheet) {
         const valueNode = cardNode.querySelector('[data-role="value"]');
         const metaNode = cardNode.querySelector('[data-role="meta"]');
         if (labelNode) {
-            labelNode.className = `text-uppercase text-${card.tone} fw-semibold`;
             Alfred.setTextIfChanged(labelNode, card.label);
         }
         Alfred.setTextIfChanged(valueNode, card.raw ? String(card.value) : formatCurrency(card.value));
@@ -503,32 +496,30 @@ function renderBalanceSheet(balanceSheet) {
     const rows = [
         {
             key: "assets",
-            label: "Assets",
-            value: assets.map(item => `${Alfred.escapeHtml(item.label)} ${formatCurrency(item.amount)}${item.note ? ` (${Alfred.escapeHtml(item.note)})` : ""}`).join(" | ") || "No assets tracked",
+            label: "What you own",
+            value: sheetParts(assets.map(item => [item.label, formatCurrency(item.amount), item.note])) || "Nothing recorded yet",
         },
         {
             key: "liabilities",
-            label: "Liabilities",
-            value: liabilities.map(item => `${Alfred.escapeHtml(item.label)} ${formatCurrency(item.amount)}${item.note ? ` (${Alfred.escapeHtml(item.note)})` : ""}`).join(" | ") || "No liabilities tracked",
+            label: "What you owe",
+            value: sheetParts(liabilities.map(item => [item.label, formatCurrency(item.amount), item.note])) || "Nothing recorded yet",
         },
         {
             key: "home-ownership",
-            label: "Home ownership",
-            value: homeOwnership.length
-                ? homeOwnership.map(item => (
-                    `${Alfred.escapeHtml(item.lender || "Home loan")} | `
-                    + `Acquisition base ${formatCurrency(item.property_acquisition_cost || item.financed_asset_value)} | `
-                    + `Upfront cash ${formatCurrency(item.upfront_cash_invested || 0)} | `
-                    + `Loan left ${formatCurrency(item.current_loan_balance)} | `
-                    + `Equity ${formatCurrency(item.equity_built)} | `
-                    + `Recorded cost ${formatCurrency(item.interest_and_cost_paid_recorded)}`
-                )).join(" | ")
-                : "No home-loan-backed property position tracked",
+            label: "Your home",
+            value: homeOwnership.map(item => sheetParts([
+                ["Home cost", formatCurrency(item.property_acquisition_cost || item.financed_asset_value), item.lender && `Loan from ${item.lender}`],
+                ["Your own money paid at the start", formatCurrency(item.upfront_cash_invested || 0)],
+                ["Loan left", formatCurrency(item.current_loan_balance)],
+                ["The part you own", formatCurrency(item.equity_built)],
+                ["Interest and charges paid", formatCurrency(item.interest_and_cost_paid_recorded)],
+            ])).join("") || "No home loan recorded",
         },
         {
             key: "vehicles",
             label: "Vehicles",
-            value: vehicles.length ? vehicles.map(item => `${Alfred.escapeHtml(item.vehicle)} | ${item.recognized_value > 0 ? `Estimated asset ${formatCurrency(item.recognized_value)}` : "No positive market value recorded"} | Recorded running costs ${formatCurrency(item.recorded_running_cost_total || 0)} (all history)`).join(" | ") : "No vehicles tracked",
+            value: sheetParts(vehicles.map(item => [item.vehicle, item.recognized_value > 0 ? formatCurrency(item.recognized_value) : "Value not recorded",
+                `Running costs so far ${formatCurrency(item.recorded_running_cost_total || 0)}`])) || "No vehicles recorded",
         },
     ];
 
@@ -545,6 +536,11 @@ function renderBalanceSheet(balanceSheet) {
     });
 }
 
+// One line per part: its name, its amount on the right, and a short note beneath.
+function sheetParts(parts) {
+    return parts.length ? `<dl class="home-sheet">${parts.map(([name, amount, note]) => `<div><dt>${escapeHtml(name)}${note ? `<small>${escapeHtml(note)}</small>` : ""}</dt><dd>${escapeHtml(amount)}</dd></div>`).join("")}</dl>` : "";
+}
+
 function ensureBalanceSheetCards(target, cards) {
     const expectedKeys = cards.map(card => card.key);
     const currentNodes = Array.from(target.querySelectorAll("[data-balance-sheet-key]"));
@@ -555,15 +551,11 @@ function ensureBalanceSheetCards(target, cards) {
     }
 
     Alfred.setHTML(target, cards.map(card => `
-        <div class="col-md-6" data-balance-sheet-key="${card.key}">
-            <div class="card shadow-sm border-0 h-100">
-                <div class="card-body">
-                    <small class="text-uppercase text-${card.tone} fw-semibold" data-role="label">${escapeHtml(card.label)}</small>
-                    <h4 class="fw-bold mt-2 mb-1" data-role="value">${card.raw ? escapeHtml(card.value) : formatCurrency(card.value)}</h4>
-                    <div class="text-muted small" data-role="meta"></div>
-                    <div data-role="calc"></div>
-                </div>
-            </div>
+        <div class="surface-inset" data-balance-sheet-key="${card.key}">
+            <p class="metric-kicker mb-2" data-role="label">${escapeHtml(card.label)}</p>
+            <p class="metric-value mb-0" data-role="value">${card.raw ? escapeHtml(card.value) : formatCurrency(card.value)}</p>
+            <p class="metric-caption mb-0" data-role="meta"></p>
+            <div data-role="calc"></div>
         </div>
     `).join(""));
 }
@@ -578,10 +570,10 @@ function ensureBalanceSheetPanel(target, rows) {
     }
 
     Alfred.setHTML(target, rows.map(row => `
-        <div class="data-row" data-balance-sheet-row="${row.key}">
-            <div class="data-label" data-role="label">${escapeHtml(row.label)}</div>
-            <div class="data-value" data-role="value"></div>
-        </div>
+        <section data-balance-sheet-row="${row.key}">
+            <h6 class="metric-kicker mb-1" data-role="label">${escapeHtml(row.label)}</h6>
+            <div class="small" data-role="value"></div>
+        </section>
     `).join(""));
 }
 
@@ -602,31 +594,31 @@ function renderTimeline(timeline, meta = {}, options = {}) {
     const hasMore = Boolean(meta.has_more);
 
     if (summaryCard) {
-        const summaryConfigLabel = getUiConfig("expenses.timeline.filtered_total_label", "Filtered Expense Total");
+        const summaryConfigLabel = getUiConfig("expenses.timeline.filtered_total_label", "Spending");
         const activeClassification = String(meta.classification || "").trim().toLowerCase();
         let summaryLabel = summaryConfigLabel;
         let summaryValue = filteredExpenseTotal;
 
         if (activeClassification === "loan") {
-            summaryLabel = "Filtered Loan Total";
+            summaryLabel = "Loan payments";
             summaryValue = filteredLoanTotal;
         } else if (activeClassification === "other") {
-            summaryLabel = "Filtered Other Total";
+            summaryLabel = "Other money out";
             summaryValue = filteredOtherTotal;
         } else if (activeClassification === "expense") {
-            summaryLabel = "Filtered Expense Total";
+            summaryLabel = "Spending";
             summaryValue = filteredExpenseTotal;
         } else if (filteredOutflowTotal > 0) {
-            summaryLabel = "Filtered Cashflow Total";
+            summaryLabel = "Money out";
             summaryValue = filteredOutflowTotal;
         } else if (filteredCreditTotal > 0) {
-            summaryLabel = "Filtered Bank Credit Total";
+            summaryLabel = "Money in";
             summaryValue = filteredCreditTotal;
         }
 
         const breakdown = [
-            `Direct ${formatCurrency(filteredExpenseTotal)}`,
-            `Loan ${formatCurrency(filteredLoanTotal)}`,
+            `Spending ${formatCurrency(filteredExpenseTotal)}`,
+            `Loans ${formatCurrency(filteredLoanTotal)}`,
             `Other ${formatCurrency(filteredOtherTotal)}`,
         ];
         // Audit V1: the cashflow total also holds investments and card bill payments; shown so the parts add up.
@@ -634,27 +626,23 @@ function renderTimeline(timeline, meta = {}, options = {}) {
             if (Number(value || 0) > 0) breakdown.push(`${label} ${formatCurrency(Number(value))}`);
         });
         if (filteredCreditTotal > 0) {
-            breakdown.push(`Credits ${formatCurrency(filteredCreditTotal)}`);
+            breakdown.push(`Money in ${formatCurrency(filteredCreditTotal)}`);
         }
 
         Alfred.setHTML(summaryCard, `
             <div class="expense-filter-summary-label">${escapeHtml(summaryLabel)}</div>
             <div class="expense-filter-summary-value">${formatCurrency(summaryValue)}</div>
             <div class="expense-filter-summary-meta">
-                ${Alfred.formatNumber(matchingCount, 0)} ${matchingCount === 1 ? "result" : "results"} | ${Alfred.formatNumber(visibleCount, 0)} visible
-                <br>${escapeHtml(breakdown.join(" | "))}
+                ${Alfred.formatNumber(matchingCount, 0)} ${matchingCount === 1 ? "transaction" : "transactions"}
+                <br>${escapeHtml(breakdown.join(" · "))}
             </div>
         `);
     }
 
     if (metaBar) {
         const pieces = [
-            `${Alfred.formatNumber(matchingCount, 0)} matching`,
-            `${Alfred.formatNumber(visibleCount, 0)} visible`,
+            hasMore ? `Showing the newest ${Alfred.formatNumber(visibleCount, 0)} of ${transactionCount(matchingCount)}` : `Showing ${transactionCount(matchingCount)}`,
         ];
-        if (hasMore) {
-            pieces.push(`newest ${Alfred.formatNumber(visibleCount, 0)} shown`);
-        }
         if (meta.query) {
             pieces.push(`search "${meta.query}"`);
         }
@@ -664,7 +652,7 @@ function renderTimeline(timeline, meta = {}, options = {}) {
         if (meta.date_from || meta.date_to) {
             pieces.push(`${meta.date_from ? Alfred.formatDate(meta.date_from) : "earliest"} to ${meta.date_to ? Alfred.formatDate(meta.date_to) : "latest"}`);
         }
-        metaBar.textContent = pieces.join(" | ");
+        metaBar.textContent = pieces.join(" · ");
         const exportLink = document.getElementById("timelineExportBtn");
         if (exportLink) {
             const range = new URLSearchParams(Object.entries({ date_from: meta.date_from || "", date_to: meta.date_to || "" }).filter(([, value]) => value));
@@ -689,7 +677,7 @@ function renderTimeline(timeline, meta = {}, options = {}) {
             ? `
                 <div class="small mt-2">
                     Latest statement: ${escapeHtml(latestStatementUpload.file_name || "Statement")}
-                    ${latestStatementUpload.imported_count ? `| ${latestStatementUpload.imported_count} row${latestStatementUpload.imported_count === 1 ? "" : "s"} imported` : "| metadata saved for review"}
+                    · ${latestStatementUpload.imported_count ? `${transactionCount(latestStatementUpload.imported_count)} added` : "waiting for you to check"}
                 </div>
                 ${latestStatementUpload.parser_notes ? `<div class="small text-warning-emphasis mt-1">${escapeHtml(latestStatementUpload.parser_notes)}</div>` : ""}
             `
@@ -697,7 +685,7 @@ function renderTimeline(timeline, meta = {}, options = {}) {
         Alfred.setHTML(body, `
             <tr>
                 <td colspan="9" class="text-center text-muted py-4">
-                    No matching transactions. Adjust the filters, add one manually, or import a bank statement.
+                    No transactions here yet. Change the filters, add one yourself, or add a bank statement.
                     ${uploadHint}
                 </td>
             </tr>
@@ -710,7 +698,7 @@ function renderTimeline(timeline, meta = {}, options = {}) {
     const html = timeline.map(group => {
         const rows = group.items.map(item => {
             expenseIndex.set(item.id, item);
-            const amountClass = item.direction === "credit" ? "text-success" : "text-dark";
+            const amountClass = item.direction === "credit" ? "text-success" : "";
 
             return `
                 <tr>
@@ -726,7 +714,7 @@ function renderTimeline(timeline, meta = {}, options = {}) {
                         ? `${Alfred.escapeHtml(Alfred.formatApproximate(item.approximate, "amount", item.direction === "credit" ? "+" : "-"))}<div class="small text-muted fw-normal" data-expense-approximate>${formatCurrency(item.amount, item.currency)} as recorded, ${Alfred.escapeHtml(item.approximate.rate_date)} rate</div>`
                         : `${item.direction === "credit" ? "+" : "-"}${formatCurrency(item.amount, item.currency)}${item.approximate ? `<div class="small text-muted fw-normal" data-expense-approximate>${Alfred.escapeHtml(Alfred.formatApproximate(item.approximate, "amount"))} at the ${Alfred.escapeHtml(item.approximate.rate_date)} rate</div>` : ""}`}${item.currency && item.currency !== "INR" ? `<div class="small text-warning-emphasis fw-normal" data-expense-currency>Kept out of rupee totals</div>` : ""}</td>
                     <td>${escapeHtml(item.source_label)}</td>
-                    <td class="text-muted small">${escapeHtml(item.description || item.raw_description || "")}</td>
+                    <td class="text-muted small">${sameText(item.description || item.raw_description, item.merchant) ? "" : escapeHtml(item.description || item.raw_description || "")}</td>
                     <td class="text-end">
                         <button class="btn btn-sm btn-outline-primary me-1" type="button" data-do="openEditModal" data-id="${item.id}" aria-label="Edit ${escapeHtml(item.merchant || item.description || "transaction")} on ${formatDate(item.transaction_date)}">Edit</button>
                         <button class="btn btn-sm btn-outline-danger" type="button" data-do="deleteExpense" data-id="${item.id}" aria-label="Delete ${escapeHtml(item.merchant || item.description || "transaction")} on ${formatDate(item.transaction_date)}">Delete</button>
@@ -739,7 +727,7 @@ function renderTimeline(timeline, meta = {}, options = {}) {
         return `
             ${group.date === lastShownDay ? "" : `<tr class="table-light">
                 <td colspan="9" class="fw-semibold">
-                    ${formatDate(group.date)}<span class="text-muted fw-normal"> | Outflow ${formatCurrency(group.day_total)}</span>
+                    ${formatDate(group.date)}<span class="text-muted fw-normal"> · Money out ${formatCurrency(group.day_total)}</span>
                 </td>
             </tr>`}
             ${rows}
@@ -912,10 +900,10 @@ function summarizeStatementBatch(results) {
         extras.push(`${Alfred.formatNumber(skippedCount, 0)} duplicates skipped`);
     }
     if (metadataOnly) {
-        extras.push(`${metadataOnly} awaiting review; open Review extracted rows before confirming any transactions`);
+        extras.push(`${metadataOnly} waiting for you to check; choose Check transactions to add them`);
     }
     if (partialImports) {
-        extras.push(`${partialImports} partial OCR import${partialImports === 1 ? "" : "s"} still deepening in background`);
+        extras.push(`${partialImports} scanned ${partialImports === 1 ? "file is" : "files are"} still being read`);
     }
     if (metadataOnly && reviewNote) {
         extras.push(String(reviewNote));
@@ -923,7 +911,7 @@ function summarizeStatementBatch(results) {
 
     return {
         ...summary,
-        message: extras.length ? `${summary.message} ${extras.join(" | ")}.` : summary.message,
+        message: extras.length ? `${summary.message} ${extras.join(". ")}.` : summary.message,
     };
 }
 
@@ -963,8 +951,8 @@ function openEditModal(id) {
     form.elements.description.value = expense.description || expense.raw_description || "";
     document.getElementById("applyToMerchantRow").classList.toggle("d-none", !expense.merchant);
     document.getElementById("applyToMerchant").checked = false;
-    document.getElementById("expenseModalTitle").textContent = "Edit Transaction";
-    document.getElementById("expenseSubmitBtn").textContent = "Update Expense";
+    document.getElementById("expenseModalTitle").textContent = "Edit transaction";
+    document.getElementById("expenseSubmitBtn").textContent = "Save changes";
     document.getElementById("expenseFormError").classList.add("d-none");
     expenseModal.show();
 }
@@ -1014,17 +1002,17 @@ function statementPreviewInfo(upload) {
     const totalPages = Number(progress.total_pages || processedPages || 0);
     const parts = [];
     if (importedCount) {
-        parts.push(`${importedCount} preview row${importedCount === 1 ? "" : "s"} imported`);
+        parts.push(`${transactionCount(importedCount)} added so far`);
     } else if (Number(payload.preview_transaction_count || 0)) {
         const previewCount = Number(payload.preview_transaction_count || 0);
-        parts.push(`${previewCount} OCR preview row${previewCount === 1 ? "" : "s"} detected`);
+        parts.push(`${transactionCount(previewCount)} found so far`);
     } else {
         parts.push("only part of the scanned text was read");
     }
     if (processedPages) {
-        parts.push(`${processedPages}/${totalPages || processedPages} pages processed`);
+        parts.push(`${processedPages}/${totalPages || processedPages} pages read`);
     }
-    return `Partial OCR import | ${parts.join(" | ")}`;
+    return `Still reading this scan: ${parts.join(", ")}`;
 }
 
 function getUiConfig(path, fallback = "") {

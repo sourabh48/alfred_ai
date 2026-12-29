@@ -60,15 +60,15 @@ function renderBudgetHero(summary, plan) {
 
 function renderBudgetSummary(summary, affordability) {
     const cards = [
-        { title: "Living Spend", value: planMoney(summary.total_spent), copy: summary.percent_used == null ? "No positive budget for utilization" : `${Alfred.formatPercent(summary.percent_used)} of flexible budget used`,
-          calc: summary.percent_used == null ? [] : [`${planMoney(summary.total_spent)} spent ÷ ${planMoney(summary.total_budget)} flexible budget = ${Alfred.formatPercent(summary.percent_used)}`] },
-        { title: "Housing + Loan EMIs", value: Alfred.formatCurrency(summary.fixed_obligations), copy: "Reserved separately from flexible spending" },
-        { title: "Daily budget guide", value: affordability.safe_daily_spend == null ? "Unavailable" : Alfred.formatCurrency(affordability.safe_daily_spend), copy: `${affordability.days_remaining || 0} days left, including today`,
+        { title: "Everyday spending", value: planMoney(summary.total_spent), copy: summary.percent_used == null ? "No budget set for this month" : `${Alfred.formatPercent(summary.percent_used)} of your budget used`,
+          calc: summary.percent_used == null ? [] : [`${planMoney(summary.total_spent)} spent ÷ ${planMoney(summary.total_budget)} budget = ${Alfred.formatPercent(summary.percent_used)}`] },
+        { title: "Rent and loan EMIs", value: Alfred.formatCurrency(summary.fixed_obligations), copy: "Kept apart from your everyday budget. Transfers, investments and card bills are not counted either." },
+        { title: "You can spend a day", value: affordability.safe_daily_spend == null ? "Not known yet" : Alfred.formatCurrency(affordability.safe_daily_spend), copy: `${affordability.days_remaining || 0} days left, including today`,
           calc: affordability.safe_daily_spend == null ? [] : [`${Alfred.formatCurrency(affordability.remaining_budget)} of this month's budget left ÷ ${Number(affordability.days_remaining || 0)} days = ${Alfred.formatCurrency(affordability.safe_daily_spend)} a day`, ...(Number(affordability.remaining_budget) < 0 ? ["The budget is already used up, so the guide shows ₹0.00 rather than a negative amount."] : [])] },
     ];
 
     Alfred.setHTML(document.getElementById("budgetSummaryCards"), cards.map(card => `
-        <article class="metric-card">
+        <article class="surface-card">
             <p class="metric-kicker">${card.title}</p>
             <h2 class="metric-value">${card.value}</h2>
             <p class="metric-caption">${card.copy}</p>
@@ -90,17 +90,17 @@ function renderBudgetForecast(items, evidence) {
         <p>${items.length ? "A rough guide from your recent months, not a promise" : "Forecast unavailable: add your income and one full month of spending first"}.</p>
         ${track}
         <details ${assumptionsOpen ? "open" : ""}><summary>How this estimate is made</summary>
-        <p>Planning estimate as of ${Alfred.escapeHtml(evidence.as_of || "unavailable")}. Not calibrated.</p>
+        <p>Made on ${Alfred.escapeHtml(evidence.as_of || "an unknown date")}.</p>
         <p>${Alfred.escapeHtml(evidence.method || "Forecast evidence is unavailable.")}</p>
-        <p>${uncertainty.status === "HISTORICAL_RANGE" ? `Historical monthly living-spend range: ${Alfred.formatCurrency(uncertainty.expense_low)} to ${Alfred.formatCurrency(uncertainty.expense_high)}.` : "Uncertainty range unavailable: fewer than three completed recorded months."} ${Alfred.escapeHtml(uncertainty.method || "No calibrated prediction interval is available.")}</p>
-        <p>${backtest.status === "OBSERVED_ERROR" ? `Walk-forward spending error (MAE): ${Alfred.formatCurrency(backtest.mae)} across ${Alfred.formatNumber(backtest.samples, 0)} held-out recorded months. The previous three-month range contained the actual month in ${Alfred.formatNumber(backtest.range_hits, 0)} of ${Alfred.formatNumber(backtest.samples, 0)}. This does not establish future forecast accuracy.` : "Chronological backtest unavailable: at least four completed recorded months are needed."}</p>
+        <p>${uncertainty.status === "HISTORICAL_RANGE" ? `Your everyday spending has been between ${Alfred.formatCurrency(uncertainty.expense_low)} and ${Alfred.formatCurrency(uncertainty.expense_high)} a month.` : "No range yet: it needs three full months."} ${Alfred.escapeHtml(uncertainty.method || "")}</p>
+        <p>${checked ? `The real figure was inside that range ${Alfred.formatNumber(backtest.range_hits, 0)} times out of ${Alfred.formatNumber(backtest.samples, 0)}. The future can still differ.` : "Not tested yet: that needs four full months."}</p>
         ${checked ? `<div class="table-responsive"><table class="table table-alfred table-sm mb-2"><caption class="small">Past months: what the estimate would have said, using only the months before</caption>
             <thead><tr><th scope="col">Month</th><th scope="col" class="text-end">Estimate</th><th scope="col" class="text-end">Spent</th></tr></thead>
             <tbody>${(backtest.holdouts || []).map(row => `<tr><td>${Alfred.escapeHtml(row.month)}</td><td class="text-end">${Alfred.formatCurrency(row.predicted_expense)}</td><td class="text-end">${Alfred.formatCurrency(row.actual_expense)}</td></tr>`).join("")}</tbody></table></div>
         ${(backtest.further_ahead || []).map(row => `<p>${Alfred.formatNumber(row.months, 0)} months ahead it was off by ${Alfred.formatCurrency(row.mae)} on average (${months(row.samples)} checked).</p>`).join("")}` : ""}
         ${income.assumed == null || !income.months ? "" : `<p>Income: the estimate uses ${Alfred.formatCurrency(income.assumed)} a month. ${income.recorded ? `Your records show income in ${Alfred.formatNumber(income.recorded, 0)} of the last ${months(income.months)}, ${Alfred.formatCurrency(income.mae)} away from that on average.` : `None of the last ${months(income.months)} has recorded income to check it against.`}</p>`}
             <ul>${(evidence.assumptions || []).map(item => `<li>${Alfred.escapeHtml(item)}</li>`).join("")}</ul>
-            <ul>${(evidence.observations || []).map(row => `<li>${Alfred.escapeHtml(row.month)}: ${Alfred.formatCurrency(row.living_spend)}</li>`).join("") || "<li>No completed recorded living-spend months.</li>"}</ul>
+            <ul>${(evidence.observations || []).map(row => `<li>${Alfred.escapeHtml(row.month)}: ${Alfred.formatCurrency(row.living_spend)}</li>`).join("") || "<li>No full months yet.</li>"}</ul>
         </details>`);
     canvas.hidden = !items.length;
     if (!items.length) return;
@@ -133,10 +133,8 @@ function renderBudgetForecast(items, evidence) {
 function renderBudgetAffordability(affordability) {
     const panel = document.getElementById("budgetAffordabilityPanel");
     Alfred.setHTML(panel, [
-        ["Remaining Budget", affordability.remaining_budget == null ? "Unavailable" : Alfred.formatCurrency(affordability.remaining_budget)],
-        ["Days Remaining", Alfred.formatNumber(affordability.days_remaining, 0)],
-        ["Today's Spend", Alfred.formatCurrency(affordability.today_spending)],
-        ["Average Daily Spend", Alfred.formatCurrency(affordability.avg_daily_spending)],
+        ["Spent today", Alfred.formatCurrency(affordability.today_spending)],
+        ["Average a day this month", Alfred.formatCurrency(affordability.avg_daily_spending)],
     ].map(([label, value]) => `
         <div class="data-row">
             <div class="data-label">${label}</div>
@@ -144,17 +142,18 @@ function renderBudgetAffordability(affordability) {
         </div>
     `).join(""));
 
+    const words = { GOOD: "On track", WARNING: "Take care", OVER_BUDGET: "Over budget", PLAN_ONLY: "From your plan" };
     const tones = {
-        GOOD: "status-stable",
+        GOOD: "status-low",
         WARNING: "status-guarded",
         OVER_BUDGET: "status-high",
         PLAN_ONLY: "status-guarded",
         UNAVAILABLE: "status-guarded",
     };
     Alfred.setHTML(document.getElementById("budgetDailyStatus"), `
-        <div class="d-flex justify-content-between align-items-center flex-wrap gap-3">
-            <span class="status-pill ${tones[affordability.status] || "status-stable"}">${Alfred.escapeHtml(affordability.status || "UNKNOWN")}</span>
-            <span>${Alfred.escapeHtml(affordability.message || "No affordability signal yet.")}</span>
+        <div class="d-flex align-items-center flex-wrap gap-2">
+            <span class="status-pill ${tones[affordability.status] || "status-guarded"}">${words[affordability.status] || "Not known yet"}</span>
+            <span>${Alfred.escapeHtml(affordability.message || "")}</span>
         </div>
     `);
 }
@@ -162,7 +161,7 @@ function renderBudgetAffordability(affordability) {
 function renderBudgetCategories(items) {
     const body = document.getElementById("budgetCategoryBody");
     if (!items.length) {
-        Alfred.setHTML(body, `<tr><td colspan="5" class="text-center muted py-4">No category signals yet. Add a budget and some expenses first.</td></tr>`);
+        Alfred.setHTML(body, `<tr><td colspan="5" class="text-center muted py-4">Nothing to compare yet. Add a plan and some spending first.</td></tr>`);
         return;
     }
 

@@ -1,27 +1,27 @@
 {% extends "base.html" %}
-{% block title %}Review statement{% endblock %}
+{% block title %}Check a statement{% endblock %}
 {% block content %}
 <section class="alfred-hero mb-4">
-    <h1 class="alfred-hero-title">Review statement</h1>
-    <p class="alfred-hero-copy">{{ upload.file_name }} — extracted values remain unverified until you review their source.</p>
-    <a href="/expenses/" class="btn btn-outline-secondary">Back to Expenses</a>
-    <a href="/documents/" class="btn btn-outline-secondary">Documents and retry</a>
-    {% if upload.original_file %}<a href="{{ upload.original_file.url }}" class="btn btn-outline-primary">Open original source</a>{% endif %}
+    <h1 class="alfred-hero-title">Check a statement</h1>
+    <p class="alfred-hero-copy">{{ upload.file_name }}. Check what ALFRED read, then confirm.</p>
+    <a href="/expenses/" class="btn btn-outline-secondary">Back to Spending</a>
+    <a href="/documents/" class="btn btn-outline-secondary">Read it again in Documents</a>
+    {% if upload.original_file %}<a href="{{ upload.original_file.url }}" class="btn btn-outline-primary">Open the statement</a>{% endif %}
 </section>
 {% if review_error %}<p class="alert alert-warning" role="alert">{{ review_error }}</p>{% endif %}
 {% if preview %}
 <section class="surface-card mb-4">
-    <h2 class="h4">{{ preview.state|title }}</h2>
-    {% if preview.state == 'confirmed' %}<p role="status">This preview was confirmed. Reopening or repeating its confirmation does not import it twice.</p>{% else %}<p>No canonical financial records have been written from this preview.</p>{% endif %}
-    <p>Parser confidence: {% widthratio preview.confidence 1 100 %}%. {{ preview.parser_notes }}</p>
-    {% if preview.partial %}<p class="alert alert-warning">Partial extraction: only the extracted pages are shown. Retry the original for remaining pages; a retry requires a new review.</p>{% endif %}
-    {% if preview.expired %}<p class="alert alert-warning">This extraction's confirmation has expired. {% if preview.revision %}Keep this edited preview, open the original source and upload it again to prepare a fresh preview.{% else %}Retry the original source to prepare a new preview.{% endif %}</p>{% endif %}
-    {% if not preview.source_ok %}<p class="alert alert-warning">The retained source is missing, changed or unverified. Keep this preview and re-upload the original before confirming.</p>{% endif %}
-    {% if preview.unparsed_rows %}<details class="alert alert-warning" id="statementUnparsedRows" open><summary>{{ preview.unparsed_rows|length }} row(s) could not be read and will not be imported</summary><ul class="mb-0">{% for row in preview.unparsed_rows %}<li><code>{{ row.text }}</code> - {{ row.reason }}</li>{% endfor %}</ul></details>{% endif %}
-    <p>{{ preview.row_count }} extracted rows; {{ preview.duplicate_count }} duplicates to skip; {{ preview.new_count }} new rows. Duplicate checks use the existing account-scoped identity rules.</p>
-    <p>Existing account balance: {% if preview.existing_account %}{{ preview.existing_account.current_balance|default_if_none:"Unknown" }} ({{ preview.existing_account.currency|default:"currency not recorded" }}){% else %}New account or unresolved account{% endif %}.
-        Proposed recorded closing balance: {{ preview.proposed_closing_balance|default_if_none:"no change (not printed, or a later statement already set it)" }}. Confirm the source date and denomination; no conversion or bank authentication is performed.</p>
-    <p>Confirming adds new transactions and records the supplied account closing balance. Separate loan postings and closures are not approved by this confirmation. Original extraction and corrections remain with the retained source.</p>
+    <h2 class="page-section-title">{% if preview.state == 'confirmed' %}Done{% else %}{{ preview.new_count }} new transaction{{ preview.new_count|pluralize }} to add{% endif %}</h2>
+    {% if preview.state == 'confirmed' %}<p role="status">This preview was confirmed. Opening it again adds nothing twice.</p>{% else %}<p>Nothing is saved yet.</p>{% endif %}
+    <p>ALFRED is {% widthratio preview.confidence 1 100 %}% sure it read this correctly. {{ preview.parser_notes }}</p>
+    {% if preview.partial %}<p class="alert alert-warning">ALFRED read only some of the pages. Read the file again in Documents to get the rest.</p>{% endif %}
+    {% if preview.expired %}<p class="alert alert-warning">This check waited too long. {% if preview.revision %}Upload the statement again to start a new one; your corrections stay here to copy from.{% else %}Read the file again in Documents.{% endif %}</p>{% endif %}
+    {% if not preview.source_ok %}<p class="alert alert-warning">The file is missing or has changed. Upload it again before confirming.</p>{% endif %}
+    {% if preview.unparsed_rows %}<details class="alert alert-warning" id="statementUnparsedRows" open><summary>{{ preview.unparsed_rows|length }} line(s) could not be read and will not be added</summary><ul class="mb-0">{% for row in preview.unparsed_rows %}<li><code>{{ row.text }}</code> - {{ row.reason }}</li>{% endfor %}</ul></details>{% endif %}
+    <p>{{ preview.row_count }} lines read, {{ preview.duplicate_count }} already in ALFRED and skipped.</p>
+    <p>Balance in ALFRED now: {% if preview.existing_account %}{{ preview.existing_account.current_balance|default_if_none:"Unknown" }} ({{ preview.existing_account.currency|default:"currency not recorded" }}){% else %}a new account{% endif %}.
+        Balance after this: {{ preview.proposed_closing_balance|default_if_none:"no change (not printed, or a later statement already set it)" }}. </p>
+    <p>Confirming adds the new transactions and sets the account balance. It does not close or change a loan.</p>
 </section>
 <form method="post" class="surface-card" data-live-refresh-hold="true">
     {% csrf_token %}<input type="hidden" name="revision" value="{{ preview.revision }}">
@@ -29,23 +29,23 @@
     <label for="statementReviewAccount" class="form-label">Account number from this statement</label>
     <input id="statementReviewAccount" name="account_number" class="form-control mb-3" maxlength="64" value="{{ preview.account_number }}" required {% if preview.state == 'confirmed' %}readonly{% endif %}{% if suggested_account %} aria-describedby="statementSuggestedAccount"{% endif %}>
     {% if suggested_account %}<p id="statementSuggestedAccount" class="alert alert-info">This statement has no account number, so ALFRED filled in your only bank account. Change it if the statement is from another account, then save corrections to check for duplicates.</p>{% endif %}
-    <p>Page {{ preview.page }} of {{ preview.pages }}. Save corrections on each page before moving to another page. Original extracted values are shown under each row.</p>
+    <p>Page {{ preview.page }} of {{ preview.pages }}. Save each page before the next one.</p>
     <div class="table-responsive" role="region" aria-label="Statement rows" tabindex="0">
-    <table class="table"><thead><tr><th scope="col">Source and duplicate status</th><th scope="col">Date</th><th scope="col">Amount</th><th scope="col">Direction</th><th scope="col">Closing balance</th></tr></thead><tbody>
+    <table class="table table-alfred"><thead><tr><th scope="col">Transaction</th><th scope="col">Date</th><th scope="col">Amount</th><th scope="col">In or out</th><th scope="col">Closing balance</th></tr></thead><tbody>
     {% for row in preview.rows %}<tr>
-        <th scope="row">Row {{ row.index|add:1 }}: {% if row.duplicate %}Duplicate — will be skipped{% else %}New{% endif %}<br>{{ row.raw_description|truncatechars:180 }}
-            <div class="small fw-normal">Original: {{ row.original.transaction_date }}, {{ row.original.amount }}, {{ row.original.direction }}, closing {{ row.original.closing_balance|default_if_none:"Unknown" }}</div></th>
+        <th scope="row">{% if row.duplicate %}Already added, skipped{% else %}New{% endif %}<br>{{ row.raw_description|truncatechars:180 }}
+            <div class="small fw-normal">In the statement: {{ row.original.transaction_date }}, {{ row.original.amount }}, {{ row.original.direction }}, balance {{ row.original.closing_balance|default_if_none:"Unknown" }}</div></th>
         <td><label class="visually-hidden" for="reviewDate{{ row.index }}">Date, row {{ row.index|add:1 }}</label><input id="reviewDate{{ row.index }}" name="row-{{ row.index }}-transaction_date" type="date" class="form-control" value="{{ row.transaction_date }}" required></td>
         <td><label class="visually-hidden" for="reviewAmount{{ row.index }}">Amount, row {{ row.index|add:1 }}</label><input id="reviewAmount{{ row.index }}" name="row-{{ row.index }}-amount" type="number" min="0.01" step="0.01" class="form-control" value="{{ row.amount }}" required></td>
-        <td><label class="visually-hidden" for="reviewDirection{{ row.index }}">Direction, row {{ row.index|add:1 }}</label><select id="reviewDirection{{ row.index }}" name="row-{{ row.index }}-direction" class="form-select"><option value="debit" {% if row.direction == 'debit' %}selected{% endif %}>Debit</option><option value="credit" {% if row.direction == 'credit' %}selected{% endif %}>Credit</option></select></td>
+        <td><label class="visually-hidden" for="reviewDirection{{ row.index }}">In or out, row {{ row.index|add:1 }}</label><select id="reviewDirection{{ row.index }}" name="row-{{ row.index }}-direction" class="form-select"><option value="debit" {% if row.direction == 'debit' %}selected{% endif %}>Money out</option><option value="credit" {% if row.direction == 'credit' %}selected{% endif %}>Money in</option></select></td>
         <td><label class="visually-hidden" for="reviewClosing{{ row.index }}">Closing balance, row {{ row.index|add:1 }}</label><input id="reviewClosing{{ row.index }}" name="row-{{ row.index }}-closing_balance" type="number" step="0.01" class="form-control" value="{{ row.closing_balance|default_if_none:'' }}"></td>
-    </tr>{% empty %}<tr><td colspan="5">No supported transactions extracted. Retry the source; no balances will be guessed.</td></tr>{% endfor %}
+    </tr>{% empty %}<tr><td colspan="5">No transactions found. Read the file again in Documents, or add them by hand under Spending.</td></tr>{% endfor %}
     </tbody></table></div>
-    {% if preview.state == 'pending' %}<button type="submit" name="action" value="save" class="btn btn-outline-primary">Save corrections and review again</button>
-    <label class="d-block my-3"><input name="reviewed" type="checkbox" value="yes"> I reviewed all pages against the source and approve the displayed new transactions and account closing balance.</label>
-    <button type="submit" name="action" value="confirm" class="btn btn-primary" {% if not preview.can_confirm %}disabled{% endif %}>Confirm reviewed import</button>{% endif %}
-    <nav aria-label="Preview pages" class="mt-3">{% if preview.page > 1 %}<a href="?page={{ preview.page|add:-1 }}" class="btn btn-outline-secondary">Previous rows</a>{% endif %}
-        {% if preview.page < preview.pages %}<a href="?page={{ preview.page|add:1 }}" class="btn btn-outline-secondary">Next rows</a>{% endif %}</nav>
+    {% if preview.state == 'pending' %}<button type="submit" name="action" value="save" class="btn btn-outline-primary">Save my corrections</button>
+    <label class="d-block my-3"><input name="reviewed" type="checkbox" value="yes"> I compared every page with the statement. Add these transactions and this balance.</label>
+    <button type="submit" name="action" value="confirm" class="btn btn-primary" {% if not preview.can_confirm %}disabled{% endif %}>Confirm</button>{% endif %}
+    <nav aria-label="Preview pages" class="mt-3">{% if preview.page > 1 %}<a href="?page={{ preview.page|add:-1 }}" class="btn btn-outline-secondary">Previous page</a>{% endif %}
+        {% if preview.page < preview.pages %}<a href="?page={{ preview.page|add:1 }}" class="btn btn-outline-secondary">Next page</a>{% endif %}</nav>
 </form>
 {% endif %}
 {% endblock %}

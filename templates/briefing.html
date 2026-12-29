@@ -4,19 +4,19 @@
 {% block content %}
 <section class="alfred-hero cc-enter" aria-labelledby="briefingTitle">
     <h1 class="alfred-hero-title" id="briefingTitle">Today's briefing</h1>
-    <p class="alfred-hero-copy">{{ today|date:"l, j F Y" }}. Every line is copied from ALFRED's own records and links to its page; no model writes it.</p>
+    <p class="alfred-hero-copy">{{ today|date:"l, j F Y" }}. Straight from your own records.</p>
     <div class="d-flex gap-2 flex-wrap mt-3"><button type="button" class="btn btn-outline-primary" id="homeBriefingRead" hidden>Read my briefing</button></div>
     <p class="small mt-2 mb-0" id="homeBriefingStatus" role="status" aria-live="polite"></p>
     {{ briefing|json_script:"homeBriefingText" }}
 </section>
 
 <section class="cc-card cc-enter mb-4" style="--i:1" id="homeBriefing" aria-labelledby="homeBriefingListTitle">
-    <header class="cc-card-head"><h2 class="cc-card-title" id="homeBriefingListTitle"><i class="fa-regular fa-file-lines" aria-hidden="true"></i>All items{% if briefing_lines %} ({{ briefing_lines|length }}){% endif %}</h2></header>
+    <header class="cc-card-head"><h2 class="cc-card-title" id="homeBriefingListTitle"><i class="fa-regular fa-file-lines" aria-hidden="true"></i>For today</h2></header>
     {% if briefing_lines %}
     <ul class="home-attention-list mb-0">
         {% for line in briefing_lines %}
         <li><span><strong>{{ line.section }}:</strong> {{ line.text }}</span>
-            <a class="btn btn-sm btn-outline-primary ms-auto" href="{{ line.url }}" aria-label="Open {{ line.section }}: {{ line.text|truncatechars:60 }}">Open</a></li>
+            <a class="btn btn-sm btn-outline-primary ms-auto" data-no-icon href="{{ line.url }}" aria-label="Open {{ line.section }}: {{ line.text|truncatechars:60 }}">Open</a></li>
         {% endfor %}
     </ul>
     {% else %}
@@ -31,7 +31,7 @@
         <h3 class="h6 mt-3 mb-1">{{ part.title }}</h3>
         <ul class="home-attention-list mb-0">
             {% for row in part.rows %}<li><span><strong>{{ row.title }}</strong>{% if row.detail %}<br><small>{{ row.detail }}</small>{% endif %}</span>
-                {% if row.url %}<a class="btn btn-sm btn-outline-primary ms-auto" href="{{ row.url }}" aria-label="Open {{ row.title|truncatechars:60 }}">Open</a>{% endif %}</li>{% endfor %}
+                {% if row.url %}<a class="btn btn-sm btn-outline-primary ms-auto" data-no-icon href="{{ row.url }}" aria-label="Open {{ row.title|truncatechars:60 }}">Open</a>{% endif %}</li>{% endfor %}
         </ul>
         {% if part.more %}<p class="small mb-0">and {{ part.more }} more</p>{% endif %}
         {% empty %}
@@ -43,7 +43,7 @@
 <section class="cc-card cc-enter mb-4" style="--i:3" id="homeDigest" aria-labelledby="homeDigestTitle">
     <details>
         <summary class="page-section-title" id="homeDigestTitle">Weather and news</summary>
-        <p class="small mt-2">Read when you open this: the weather for the city in your Profile (Google, with your own Maps key) and top stories from Google News. Only the city name is sent.</p>
+        <p class="small mt-2">The weather in your city and the top stories from Google News. Only the city name is sent.</p>
         <p id="homeDigestStatus" class="small" role="status" aria-live="polite"></p>
         <p id="homeDigestWeather" class="mb-1"></p>
         <ul id="homeDigestNews" class="home-attention-list mb-0"></ul>

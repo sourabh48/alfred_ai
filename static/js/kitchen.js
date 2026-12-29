@@ -7,7 +7,8 @@ document.addEventListener("DOMContentLoaded", () => {
     const say = text => { $("kitchenStatus").textContent = text; };
     const day = iso => new Date(`${iso}T00:00`).toLocaleDateString("en-IN", {day: "numeric", month: "short", year: "numeric"});
     const button = (act, id, label, about) => `<button type="button" class="btn btn-sm btn-outline-secondary" data-act="${act}" data-id="${esc(id)}" aria-label="${label}: ${esc(about)}">${label}</button>`;
-    const badge = (tone, text) => `<span class="badge text-bg-${tone}">${esc(text)}</span>`;
+    const PILLS = {danger: "status-pill status-high", warning: "status-pill status-guarded", success: "status-pill status-low"};
+    const badge = (tone, text) => `<span class="${PILLS[tone] || "chip-neutral"}">${esc(text)}</span>`;
     const actions = html => `<span class="ms-auto d-flex flex-wrap gap-1 justify-content-end">${html}</span>`;
 
     function pantry() {
@@ -19,7 +20,7 @@ document.addEventListener("DOMContentLoaded", () => {
             ${row.low ? badge("warning", "Low") : ""} ${dated && row.days < 0 ? badge("danger", "Past its date") : dated && row.days <= 3 ? badge("warning", "Use soon") : ""} ${row.listed ? badge("secondary", "On your shopping list") : ""}
             <br><small>${[esc(row.place), row.best_before && `Best before ${day(row.best_before)}`, row.opened_on && `Opened ${day(row.opened_on)}`].filter(Boolean).join(" · ")}</small>
             <details><summary class="small">Last changes</summary><small>${row.history.map(move => `${day(move.on)}: ${esc(move.text)}`).join("<br>")}</small></details></span>
-            ${actions((row.listed ? "" : button("shop", row.id, "Add to shopping list", row.name)) + button("move", row.id, "Update", row.name) + button("edit-item", row.id, "Details", row.name) + button("remove-item", row.id, "Remove", row.name))}</li>`;
+            ${actions((row.listed ? "" : button("shop", row.id, "Add to shopping list", row.name)) + button("move", row.id, "Bought or used", row.name) + button("edit-item", row.id, "Change", row.name) + button("remove-item", row.id, "Remove", row.name))}</li>`;
         }).join("") || `<li>${wanted ? "Nothing matches." : "Nothing in your pantry list yet."}</li>`);
     }
 

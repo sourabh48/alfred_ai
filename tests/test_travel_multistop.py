@@ -259,6 +259,8 @@ class TravelMultiStopTests(TestCase):
         self.assertTrue(proposal["changed"])
         self.assertLess(proposal["suggested_distance_km"], proposal["current_distance_km"])
         self.assertIn(proposal["stops"], [[names[0], names[2], names[1]], [names[1], names[2], names[0]]])
+        self.assertLess(proposal["suggested_ride_hours"], proposal["current_ride_hours"])
+        self.assertEqual(sorted(proposal["equal_orders"]), sorted([[names[0], names[2], names[1]], [names[1], names[2], names[0]]]))
         self.assertIn("not a verified", proposal["basis"])
         session.refresh_from_db(); plan.refresh_from_db()
         self.assertEqual(session.itinerary, before)

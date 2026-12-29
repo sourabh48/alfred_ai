@@ -15,7 +15,7 @@ BASE = {"decimal_amounts": {"monthly_income": "60000.00", "liquid_cash": "120000
                             "net_worth": "320000.00"},
         "income_source": "salary_credits", "sample_months": 3, "observed_average_monthly_total_outflow": 50000}
 SHEET = {"assets": [{"label": "Cash and bank balances", "amount": 120000.0}, {"label": "Investments", "amount": 400000.0}],
-         "liabilities": [{"label": "Open loan liabilities", "amount": 200000.0}]}
+         "liabilities": [{"label": "Loans still to pay", "amount": 200000.0}]}
 
 
 def item(kind, amount, *, payment="0", basis="estimated", currency=None, name=None):

@@ -20,14 +20,14 @@
                 <a href="#careerNewsTitle">Job news</a>
                 <a href="#careerEconomy">The economy</a>
             </nav>
-            <a class="btn btn-outline-primary" href="{% url 'ai_insights' %}?scope=career">Review application progress with ALFRED</a>
+            <a class="btn btn-outline-primary btn-sm mt-2" href="{% url 'ai_insights' %}?scope=career">Ask ALFRED how my applications are going</a>
         </div>
         <div class="surface-card" style="min-width: 260px;">
-            <p class="metric-kicker">Current Role</p>
+            <p class="metric-kicker">Your role</p>
             <div class="metric-value" id="careerRoleValue">Profile pending</div>
             <p class="metric-caption mb-1">Current income: <span id="careerIncomeValue">Loading…</span></p>
             <p class="metric-caption text-warning mb-1 d-none" id="careerIncomeConflict" role="status"></p>
-            <p class="metric-caption mb-0" id="careerGrowthCopy">Update your profile to sharpen projections.</p>
+            <p class="metric-caption mb-0" id="careerGrowthCopy">Add your job details to see where your pay could go.</p>
         </div>
     </div>
 </section>
@@ -62,7 +62,7 @@
         <div id="careerInterviewPrepPanel"></div>
         <div id="careerApplicationKitPanel"></div>
         <details class="surface-card p-3 mb-3" id="careerOutcomeTool"><summary class="fw-semibold">Final decision and pay</summary>
-            <p class="small muted mt-2">Record your accepted or rejected decision and the salary evidence you reviewed. These are your reports, not independently verified employer decisions.</p>
+            <p class="small muted mt-2">Note how it ended and the pay you were offered.</p>
             <div id="careerOutcomeFormPanel"></div>
         </details>
     </div>
@@ -83,7 +83,7 @@
     <div class="col-xl-5">
         <div class="surface-card h-100">
             <h2 class="page-section-title" id="careerProfileTitle">Your job details</h2>
-            <p class="page-section-copy mb-3">Keep the profile fresh so projected income and recommendations stay relevant.</p>
+            <p class="page-section-copy mb-3">ALFRED uses these to suggest jobs and work out your pay path.</p>
             <form id="careerProfileForm" class="soft-grid">
                 <div class="row g-3">
                     <div class="col-md-6">
@@ -115,7 +115,7 @@
                 </div>
                 <div id="careerFormFeedback" class="d-none alert mb-0"></div>
                 <div class="d-flex flex-wrap gap-3 align-items-center">
-                    <button class="btn btn-primary" type="submit">Update career profile</button>
+                    <button class="btn btn-primary" type="submit">Save job details</button>
                 </div>
             </form>
         </div>
@@ -123,15 +123,15 @@
     <div class="col-xl-7">
         <div class="surface-card h-100">
             <h2 class="page-section-title" id="careerCvTitle">Your CV</h2>
-            <p class="page-section-copy mb-3">Upload one or more resumes so ALFRED can extract skills, strengths, weaknesses, and improve job-fit analysis. PDF, DOCX, TXT, HTML, RTF, ODT, and image-based CV files are accepted; scanned files move to review if OCR is not available on the server.</p>
+            <p class="page-section-copy mb-3">Upload your CV and ALFRED reads your skills and jobs from it. PDF, Word, text and picture files work.</p>
             <form id="careerResumeForm" class="soft-grid" enctype="multipart/form-data">
                 <div class="row g-3">
                     <div class="col-md-8">
-                        <label class="form-label" for="careerResumeFile">Resume files</label>
+                        <label class="form-label" for="careerResumeFile">CV files</label>
                         <input id="careerResumeFile" name="resume" type="file" class="form-control" accept=".pdf,.doc,.docx,.txt,.md,.rtf,.html,.htm,.odt,image/*,application/pdf,text/plain,text/markdown,text/html,application/rtf,application/vnd.oasis.opendocument.text" multiple required>
                     </div>
                     <div class="col-md-4 d-flex align-items-end">
-                        <button class="btn btn-primary w-100" type="submit">Upload resume files</button>
+                        <button class="btn btn-primary w-100" type="submit">Upload CV</button>
                     </div>
                 </div>
                 <div id="careerResumeFeedback" class="d-none alert mb-0"></div>
@@ -251,7 +251,7 @@
                     </select>
                 </div>
             </div>
-            <div class="muted small mb-3" id="careerOpeningsMeta">Openings will be narrowed by the filters you choose here.</div>
+            <div class="muted small mb-3" id="careerOpeningsMeta"></div>
             <p class="muted small">Remote work does not confirm country eligibility. Country filters include explicit local or worldwide locations; missing or ambiguous restrictions need review. Check the original posting before applying.</p>
             <div id="careerOpenings" class="data-stack"></div>
         </div>
@@ -259,38 +259,38 @@
     <div class="col-xl-5">
         <div class="surface-card">
             <h2 class="page-section-title" id="careerJobTitle">Check a job against your CV</h2>
-            <p class="page-section-copy mb-3">Paste a job link from a career portal or drop recruiter mail / JD text so ALFRED can compare the role against your resume and compensation baseline.</p>
+            <p class="page-section-copy mb-3">Paste a job link, a recruiter's email or a job description. ALFRED compares it with your CV and your pay.</p>
             <form id="careerJobMatchForm" class="soft-grid">
                 <div class="row g-3">
                     <div class="col-12">
-                        <label class="form-label" for="careerJobUrl">Job URL</label>
-                        <input id="careerJobUrl" name="job_url" type="url" class="form-control" placeholder="https://company.jobs/... or career portal link" required>
+                        <label class="form-label" for="careerJobUrl">Job link</label>
+                        <input id="careerJobUrl" name="job_url" type="url" class="form-control" placeholder="https://" required>
                     </div>
                 </div>
                 <div id="careerJobFeedback" class="d-none alert mb-0"></div>
-                <button class="btn btn-primary" type="submit" disabled>Analyze job link</button>
+                <button class="btn btn-primary" type="submit" disabled>Check this job</button>
             </form>
             <div class="section-divider my-4"></div>
             <form id="careerRecruiterForm" class="soft-grid" enctype="multipart/form-data">
                 <div class="row g-3">
                     <div class="col-12">
-                        <label class="form-label" for="careerRecruiterResume">Resume to compare</label>
+                        <label class="form-label" for="careerRecruiterResume">CV to compare</label>
                         <select id="careerRecruiterResume" name="resume_id" class="form-select" aria-describedby="careerRecruiterResumeStatus" disabled>
                             <option value="">Latest saved resume (manual profile if none)</option>
                         </select>
-                        <div id="careerRecruiterResumeStatus" class="small muted mt-1" role="status">Loading your saved resumes…</div>
-                        <button id="careerRecruiterResumeReload" class="btn btn-link btn-sm px-0" type="button">Reload resumes</button>
+                        <div id="careerRecruiterResumeStatus" class="small muted mt-1" role="status">Loading your saved CVs…</div>
+                        <button id="careerRecruiterResumeReload" class="btn btn-link btn-sm px-0" type="button">Reload CVs</button>
                     </div>
                     <div class="col-12">
-                        <label class="form-label" for="careerRecruiterText">Recruiter Mail / JD Text</label>
-                        <textarea id="careerRecruiterText" name="message_text" rows="4" class="form-control" placeholder="Paste recruiter email text or JD notes here."></textarea>
+                        <label class="form-label" for="careerRecruiterText">Recruiter's email or job description</label>
+                        <textarea id="careerRecruiterText" name="message_text" rows="4" class="form-control" placeholder="Paste it here"></textarea>
                     </div>
                     <div class="col-md-8">
-                        <label class="form-label" for="careerRecruiterFile">JD attachment</label>
+                        <label class="form-label" for="careerRecruiterFile">Or attach a file</label>
                         <input id="careerRecruiterFile" name="attachment" type="file" class="form-control" accept=".pdf,.doc,.docx,.txt,.html,.htm,.rtf,.odt,application/pdf,text/plain,text/html">
                     </div>
                     <div class="col-md-4 d-flex align-items-end">
-                        <button class="btn btn-outline-primary w-100" type="submit" disabled>Analyze recruiter lead</button>
+                        <button class="btn btn-outline-primary w-100" type="submit" disabled>Check it</button>
                     </div>
                 </div>
                 <div id="careerRecruiterFeedback" class="d-none alert mb-0" role="status" aria-live="polite"></div>
@@ -304,8 +304,8 @@
 <section class="row g-4 mb-4" data-page-tab="My profile">
     <div class="col-xl-7">
         <div class="surface-card h-100" id="careerProfileTool">
-            <h2 class="page-section-title">Master profile</h2>
-            <p class="small muted mt-2 mb-2">Facts copied from your CV, each with where it came from. Keep the ones that are true; drop the rest.</p>
+            <h2 class="page-section-title">Facts from your CV</h2>
+            <p class="small muted mt-2 mb-2">Each one with where it came from. Keep the ones that are true; drop the rest.</p>
             <div id="careerProfileBody"></div>
             <form id="careerGithubForm" class="d-flex flex-wrap gap-2 align-items-end mt-3">
                 <div><label class="form-label small mb-1" for="careerGithubUser">Your GitHub username</label>
@@ -318,7 +318,7 @@
     <div class="col-xl-5">
         <div class="surface-card h-100" id="careerRetroTool">
             <h2 class="page-section-title">Teach ALFRED from your corrections</h2>
-            <p class="small muted mt-2 mb-2">Tell ALFRED what it got wrong. Your local AI turns it into up to five changes to your triage brief; only the ones you tick are applied.</p>
+            <p class="small muted mt-2 mb-2">Tell ALFRED what it got wrong. The AI on this PC suggests up to five changes to how it sorts jobs for you. Only the ones you tick are used.</p>
             <form id="careerRetroForm">
                 <label class="form-label small mb-1" for="careerRetroText">Your corrections</label>
                 <textarea class="form-control form-control-sm mb-2" id="careerRetroText" rows="3" minlength="10" maxlength="3000" required placeholder="e.g. Stop suggesting jobs in Bangalore. I want Data Engineer roles, not analyst roles."></textarea>
@@ -332,27 +332,20 @@
 <section class="mb-4" data-page-tab="Pay path">
     <div class="surface-card">
             <h2 class="page-section-title">Next five years</h2>
-            <p class="page-section-copy mb-3">Projected income curve using the current profile, resume signals, and current macro context.</p>
+            <p class="page-section-copy mb-3">An estimate from your job details, your CV and the economy. Not a promise.</p>
             <div class="chart-box"><canvas id="salaryChart"></canvas></div>
             <div class="mt-4">
-                <h3 class="h6 fw-bold mb-3">Tips</h3>
+                <h3 class="h6 fw-bold mb-3">What this is based on</h3>
                 <ul class="insight-list" id="careerInsightList"></ul>
             </div>
     </div>
 </section>
 
 <section class="row g-4 mb-4" data-page-tab="Pay path">
-    <div class="col-xl-6">
-        <div class="surface-card h-100">
-            <h2 class="page-section-title">Summary</h2>
-            <p class="page-section-copy mb-3">The fields ALFRED is currently using to model growth.</p>
-            <div id="careerProfileSnapshot" class="data-stack"></div>
-        </div>
-    </div>
-    <div class="col-xl-6">
+    <div class="col-12">
         <div class="surface-card h-100">
             <h2 class="page-section-title" id="careerPathTitle">Where your pay could go</h2>
-            <p class="page-section-copy mb-3">Year-by-year view of the current projection.</p>
+            <p class="page-section-copy mb-3">Each year in rupees, and what it would buy at today's prices.</p>
             <div id="careerProjectionTable" class="data-stack"></div>
         </div>
     </div>
@@ -361,8 +354,8 @@
 <section class="row g-4 mb-4" data-page-tab="What if">
     <div class="col-xl-5">
         <div class="surface-card h-100">
-            <h2 class="page-section-title" id="careerWhatIfTitle">What-If Simulation</h2>
-            <p class="page-section-copy mb-3">Change one or more career inputs and compare the current projection against the simulated path.</p>
+            <h2 class="page-section-title" id="careerWhatIfTitle">Try a change</h2>
+            <p class="page-section-copy mb-3">Change one thing or more and see what it does to your pay path. Nothing is saved.</p>
             <form id="careerSimulationForm" class="soft-grid">
                 <div class="row g-3">
                     <div class="col-md-6">
@@ -370,8 +363,8 @@
                         <input id="simulationIncome" name="monthly_income" type="number" step="0.01" class="form-control" placeholder="Current income">
                     </div>
                     <div class="col-md-6">
-                        <label class="form-label" for="simulationVariableIncome">Variable income</label>
-                        <input id="simulationVariableIncome" name="variable_income" type="number" step="0.01" class="form-control" placeholder="Bonus or side income">
+                        <label class="form-label" for="simulationVariableIncome">Bonus or side income</label>
+                        <input id="simulationVariableIncome" name="variable_income" type="number" step="0.01" class="form-control" placeholder="Optional">
                     </div>
                     <div class="col-md-6">
                         <label class="form-label" for="simulationRentOrEmi">Monthly housing cost</label>
@@ -392,16 +385,16 @@
                     </div>
                 </div>
                 <div id="careerSimulationFeedback" class="d-none alert mb-0"></div>
-                <button class="btn btn-primary" type="submit">Run simulation</button>
+                <button class="btn btn-primary" type="submit">See the difference</button>
             </form>
         </div>
     </div>
     <div class="col-xl-7">
         <div class="surface-card h-100">
             <h2 class="page-section-title">Before and after</h2>
-            <p class="page-section-copy mb-3">Baseline projection vs the simulated scenario, with explicit assumptions and deltas.</p>
+            <p class="page-section-copy mb-3">Your pay path as it is, next to the one with your change.</p>
             <div id="careerSimulationPanel" class="data-stack">
-                <div class="empty-state">Run a simulation to compare baseline and scenario outcomes.</div>
+                <div class="empty-state">Change something on the left and press See the difference.</div>
             </div>
         </div>
     </div>
@@ -411,14 +404,14 @@
     <div class="col-xl-6">
         <div class="surface-card h-100">
             <h2 class="page-section-title" id="careerLearnTitle">What to learn next</h2>
-            <p class="page-section-copy mb-3">Study suggestions grounded in your experience stage, latest skill gaps, and current opening signals.</p>
+            <p class="page-section-copy mb-3">From your experience, the jobs you checked and the jobs open now.</p>
             <div id="careerStudyPlan" class="data-stack"></div>
         </div>
     </div>
     <div class="col-xl-6">
         <div class="surface-card h-100">
             <h2 class="page-section-title" id="careerNewsTitle">Layoff and job news</h2>
-            <p class="page-section-copy mb-3">Recent layoff and market-risk signals relevant to your role or the matched job.</p>
+            <p class="page-section-copy mb-3">News about jobs like yours.</p>
             <div id="careerLayoffNews" class="data-stack"></div>
         </div>
     </div>
@@ -428,14 +421,14 @@
     <div class="col-xl-6">
         <div class="surface-card h-100">
             <h2 class="page-section-title" id="careerEconomy">The economy right now</h2>
-            <p class="page-section-copy mb-3">External demand and inflation signals feeding the current projection.</p>
+            <p class="page-section-copy mb-3">Used in your pay path.</p>
             <div id="careerMacroContext" class="data-stack"></div>
         </div>
     </div>
     <div class="col-xl-6">
         <div class="surface-card h-100">
             <h2 class="page-section-title">Where these figures come from</h2>
-            <p class="page-section-copy mb-3">Source-backed records used to adjust growth and confidence.</p>
+            <p class="page-section-copy mb-3">Open any of them to check.</p>
             <div id="careerEvidenceList" class="data-stack"></div>
         </div>
     </div>
@@ -444,16 +437,9 @@
 <section class="row g-4 mb-4" data-page-tab="Market">
     <div class="col-xl-6">
         <div class="surface-card h-100">
-            <h2 class="page-section-title">Job risk timing</h2>
-            <p class="page-section-copy mb-3">When ALFRED believes you can take a larger career risk, and what should happen first.</p>
+            <h2 class="page-section-title">Is this a good time to move?</h2>
+            <p class="page-section-copy mb-3">From your savings, your monthly costs and the job market.</p>
             <div id="careerTimingPanel" class="data-stack"></div>
-        </div>
-    </div>
-    <div class="col-xl-6">
-        <div class="surface-card h-100">
-            <h2 class="page-section-title">Data used</h2>
-            <p class="page-section-copy mb-3">How career data is collected, verified, processed, and turned into the current guidance.</p>
-            <div id="careerDataPipeline" class="data-stack"></div>
         </div>
     </div>
 </section>
@@ -538,6 +524,6 @@
 
 {% block charts %}<script src="/static/vendor/chart.umd.min.js"></script>{% endblock %}
 {% block extra_js %}
-<script src="/static/js/career.js?v=3.25.0"></script>
+<script src="/static/js/career.js?v=3.27.0"></script>
 <script src="/static/js/career_tools.js?v=10"></script>
 {% endblock %}
