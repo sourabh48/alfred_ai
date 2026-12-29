@@ -7816,6 +7816,20 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.assertIn("nothing more", self.text("taxSummaryCards").lower())
         self.assertEqual(self.browser.find_element(self.By.ID, "taxFinancialYear").get_attribute("value"), "2025-26")
         self.capture("tax-policy-2025-26")
+        # HRA counts for the old regime, which then wins; at phone width nothing runs off the page.
+        self.browser.execute_script("""const f = document.getElementById('taxInputForm'); f.annual_income.value = 2500000; f.basic_salary.value = 100000;
+            f.hra_received.value = 50000; f.rent_paid.value = 50000; f.metro.value = 'true'; f.qualified_80c.value = 150000; f.qualified_home_loan_interest.value = 200000; f.requestSubmit();""")
+        self.wait.until(lambda _: self.text("taxRegimeValue") == "Old rules")
+        self.assertIn("3,10,440", self.text("taxAnnualValue"))
+        self.assertIn("4,80,000", self.text("taxBenefitPanel"))
+        self.assertIn("Extra NPS contribution", self.text("taxActionList"))
+        self.browser.set_window_size(390, 900)
+        self.run_axe_light_dark("tax-hra")
+        self.browser.execute_script("document.documentElement.dataset.theme = 'light'")
+        self.assertLessEqual(self.browser.execute_script("return document.documentElement.scrollWidth - document.documentElement.clientWidth"), 1)
+        for area in ("taxInputForm", "taxSummaryCards", "taxActionList", "taxBenefitPanel"):
+            self.browser.execute_script("document.getElementById(arguments[0]).scrollIntoView({block: 'start', behavior: 'instant'}); window.scrollBy(0, -90)", area)
+            self.capture(f"tax-hra-390-{area}")
 
     def test_capital_gains_card_works_out_tax_for_an_entered_sale(self):
         self.login()

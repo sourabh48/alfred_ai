@@ -68,7 +68,7 @@
                         <label class="form-label" for="taxDeducted">Tax your employer and bank will deduct this year (₹)</label>
                         <input id="taxDeducted" name="tax_deducted" type="number" min="0" step="0.01" class="form-control" aria-describedby="advanceTaxHelp">
                     </div>
-                    <p class="form-text mb-0" id="taxDeductionHelp">80C covers PF, PPF, ELSS, life insurance and home loan principal. Leave a box empty if you are not sure.</p>
+                    <p class="form-text mb-0" id="taxDeductionHelp">80C covers PF, PPF, ELSS, life insurance and home loan principal. Leave a box empty if you are not sure. The rent starts as the housing cost in your profile: clear it if that is a home loan EMI.</p>
                 </div>
                 <button class="btn btn-primary" type="submit">Work it out</button>
             </form>
@@ -88,7 +88,7 @@
     <div class="col-xl-6">
         <div class="surface-card h-100">
             <h2 class="page-section-title">Ways to pay less</h2>
-            <p class="page-section-copy mb-3">Shown only when it beats the cheaper rules. Rent relief (HRA) is not counted here, so with it the old rules may do better. Check that each step fits you.</p>
+            <p class="page-section-copy mb-3">Shown only when it beats the cheaper rules. Rent relief (HRA) counts under the old rules once your basic pay, HRA and rent are filled in. Check that each step fits you.</p>
             <ul class="insight-list" id="taxActionList"></ul>
         </div>
     </div>
@@ -174,5 +174,5 @@
 
 {% block charts %}<script src="/static/vendor/chart.umd.min.js"></script>{% endblock %}
 {% block extra_js %}
-<script src="/static/js/tax_optimizer.js?v=3.8"></script>
+<script src="/static/js/tax_optimizer.js?v=3.9"></script>
 {% endblock %}

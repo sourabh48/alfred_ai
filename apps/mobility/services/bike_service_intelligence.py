@@ -662,7 +662,7 @@ class BikeServiceIntelligenceService:
                     "title": "Next service by distance",
                     "priority": "high" if km_left <= 250 else ("medium" if km_left <= 750 else "low"),
                     "due_at": "",
-                    "note": f"{max(km_left, 0)} km left before the next service.",
+                    "note": f"{max(km_left, 0):,} km left before the next service.",
                 }
             )
         for issue in open_issues[:5]:
@@ -705,7 +705,7 @@ class BikeServiceIntelligenceService:
                     "note": latest_condition.ai_assessment or "Recent condition snapshot suggests a deeper inspection.",
                 }
             )
-        tasks.sort(key=lambda item: SEVERITY_ORDER.get(item["priority"], 0), reverse=True)
+        tasks.sort(key=lambda item: (-SEVERITY_ORDER.get(item["priority"], 0), item["due_at"] or "9"))  # of equals, the earlier date first
         return tasks[:6]
 
     def _build_observations(
