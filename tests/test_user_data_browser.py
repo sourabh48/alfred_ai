@@ -13694,6 +13694,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         owner = self.scenario['user']
         with household.editing(owner) as data:
             data['card'] = {'allergies': 'Peanuts'}
+            data['preferences'] = {'avoid': {'value': ['egg'], 'on': '2027-01-01'}}
         axe = (Path(__file__).resolve().parents[1]/'artifacts/tools/package/axe.min.js').read_text(encoding='utf-8')
         self.addCleanup(self.browser.execute_cdp_cmd, 'Emulation.clearDeviceMetricsOverride', {})
 
@@ -13731,6 +13732,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.memory_click('[data-act="open"]')
         self.wait.until(lambda _: self.browser.find_element(self.By.ID, 'recipeView').is_displayed())
         self.assertIn('Your emergency card names: peanuts (in Peanut powder).', self.text('viewAllergy'))
+        self.assertIn('Your food choices in Settings exclude: Egg (you avoid egg).', self.text('viewAllergy'))
         type_in('scaleServings', '8')
         self.memory_click('#scaleForm button[type=submit]')
         self.wait.until(lambda _: 'Peanut powder: 1.75 tsp' in self.text('viewLines'))

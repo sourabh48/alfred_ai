@@ -169,6 +169,18 @@ class KitchenTests(TestCase):
         self.assertEqual([(row["name"], row["allergy"]) for row in rows], [("Zebra rice", ""), ("Alpha kheer", "milk (in Milk)")])  # a warned recipe is never first
         self.assertEqual(self.client.get(URL, {"recipe": rows[1]["id"]}).json()["allergy"], "milk (in Milk)")
 
+    def test_the_persons_food_choices_are_named_apart_from_allergies(self):
+        """Critic C-24: the diet and foods to avoid from Settings were never used."""
+        with household.editing(self.owner) as data:
+            data["card"] = {"allergies": "Milk"}
+            data["preferences"] = {"diet": {"value": "vegetarian", "on": "2027-01-01"}, "avoid": {"value": ["mushrooms"], "on": "2027-01-01"}}
+        for name, food in (("Alpha curry", "Chicken"), ("Beta kheer", "Milk"), ("Gamma soup", "Button mushroom"), ("Zebra rice", "Rice")):
+            self.add_recipe(part(food, "100"), name=name)
+        rows = self.client.get(URL).json()["recipes"]
+        self.assertEqual([(row["name"], row["allergy"], row["choice"]) for row in rows], [
+            ("Zebra rice", "", ""), ("Alpha curry", "", "Chicken (not Vegetarian)"), ("Gamma soup", "", "Button mushroom (you avoid mushrooms)"), ("Beta kheer", "milk (in Milk)", "")])
+        self.assertEqual(self.client.get(URL, {"recipe": rows[1]["id"]}).json()["choice"], "Chicken (not Vegetarian)")
+
     def test_kitchen_sentences(self):
         self.assertEqual(self.say("what is running low?"), "Your kitchen list is empty. Say \"I bought 2 litres of milk\" to start it.")
         self.assertIsNone(self.say("do we have milk"))
