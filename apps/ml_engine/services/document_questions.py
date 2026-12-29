@@ -17,8 +17,9 @@ def schema(passages):
 
 
 SCHEMA = schema(6)
+PART_PASSAGES = 24  # a small model picks reliably from a short list, so a long file is read in parts of this many passages
 LIMITATION = ('The AI on this PC picked these sentences; it did not check that they are right. Read the file before you rely on them. Nothing was saved or sent out.')
-FULL_LIMITATION = ('The AI on this PC read all the text ALFRED has of these files and picked these sentences. Scanned pages may be missing. Read the file before you rely on them. Nothing was saved or sent out.')
+FULL_LIMITATION = ('The AI on this PC read all the text ALFRED has of these files, a long one part by part, and picked these sentences. Scanned pages may be missing. Read the file before you rely on them. Nothing was saved or sent out.')
 CONTEXT_LIMIT = ('These files are too long to read in full. No partial context or answer was accepted. Tick fewer or shorter files, or let ALFRED use the best matching parts.')
 
 
@@ -49,6 +50,25 @@ class DocumentQuestionReasoner(OllamaReasoner):
                 or self._digest(deadline=deadline) != before):
             raise EmbeddingUnavailable('Local document selection was incomplete or unavailable.')
         return message['content']
+
+
+def _selection(raw, count):
+    """The model's choice as (state, indices); ValueError when it is anything but complete, valid evidence."""
+    def unique_fields(pairs):
+        result = dict(pairs)
+        if len(result) != len(pairs): raise ValueError()
+        return result
+    if not isinstance(raw, str) or len(raw.encode()) > 8 * max_output_tokens():
+        raise ValueError()
+    selection = json.loads(raw, object_pairs_hook=unique_fields)
+    if not isinstance(selection, dict) or set(selection) != {'state', 'evidence'}:
+        raise ValueError()
+    state, indices = selection['state'], selection['evidence']
+    if (state not in ('evidence', 'insufficient', 'conflict') or not isinstance(indices, list)
+            or len(indices) > count or any(type(index) is not int or not 0 <= index < count for index in indices)
+            or len(set(indices)) != len(indices) or (state == 'insufficient' and indices)):
+        raise ValueError()
+    return state, indices
 
 
 def answer_question(corpus, user, identities, question, keywords=None, *, local=None, context_mode='keywords'):
@@ -86,40 +106,49 @@ def answer_question(corpus, user, identities, question, keywords=None, *, local=
         # Ranked best first: keep the most relevant passages that fit the model's context.
         while len(hits) > 1 and payload_bytes(payload) > limit:
             hits = hits[:-1]; payload = passages(hits)
-    if payload_bytes(payload) > limit:
-        if full_context:
-            response.update(status='context_limit', answer=CONTEXT_LIMIT)
-            return response
+    parts = [hits]
+    if full_context:
+        parts = [[]]
+        for hit in hits:
+            if parts[-1] and (len(parts[-1]) == PART_PASSAGES or payload_bytes(passages(parts[-1] + [hit])) > limit):
+                parts.append([])
+            parts[-1].append(hit)
+    elif payload_bytes(payload) > limit:
         raise ValueError('Narrow the keywords or select fewer documents before asking.')
     deadline = local_deadline()
-    raw = reasoner.select(payload, deadline=deadline)
-    if time.monotonic() >= deadline:
-        raise EmbeddingUnavailable('Local document selection exceeded its deadline.')
+    def choose(part):
+        raw = reasoner.select(passages(part), deadline=deadline)
+        if time.monotonic() >= deadline:
+            raise EmbeddingUnavailable('Local document selection exceeded its deadline.')
+        try:
+            state, indices = _selection(raw, len(part))
+        except (ValueError, TypeError, KeyError):
+            return 'invalid', []
+        return state, [part[index] for index in indices]
+    found, state, selected = [], 'insufficient', []
+    for part in parts:
+        state, selected = choose(part)
+        if state == 'invalid':
+            break
+        if selected:
+            found.append((state, selected))
+    if state != 'invalid' and found:
+        state, selected = found[0]
+        if len(found) > 1:  # answers from different parts of a long file are weighed against each other once more
+            together = [hit for _, chosen in found for hit in chosen]
+            if len(together) > PART_PASSAGES or payload_bytes(passages(together)) > limit:
+                response['answer'] = 'Too many places in the selected files match this question. Ask something more exact.'
+                state, selected = 'insufficient', []
+            else:
+                state, selected = choose(together)
     if not corpus.still_current(user, hits):
         raise SourceSelectionConflict()
     response['checked_at'] = timezone.now().isoformat()
     response['context_complete'] = full_context
-    try:
-        def unique_fields(pairs):
-            result = dict(pairs)
-            if len(result) != len(pairs): raise ValueError()
-            return result
-        if not isinstance(raw, str) or len(raw.encode()) > 8 * max_output_tokens():
-            raise ValueError()
-        selection = json.loads(raw, object_pairs_hook=unique_fields)
-        if not isinstance(selection, dict) or set(selection) != {'state', 'evidence'}:
-            raise ValueError()
-        state, indices = selection['state'], selection['evidence']
-        if (state not in ('evidence', 'insufficient', 'conflict') or not isinstance(indices, list)
-                or len(indices) > len(hits) or any(type(index) is not int or not 0 <= index < len(hits) for index in indices)
-                or len(set(indices)) != len(indices) or (state == 'insufficient' and indices)):
-            raise ValueError()
-        selected = [hits[index] for index in indices]
-        if state == 'insufficient':
-            return response
-        if (not every_document and {hit['id'] for hit in selected} != set(identities)) or (state == 'conflict' and len(selected) < 2):
-            raise ValueError()
-    except (ValueError, TypeError, KeyError):
+    if state == 'insufficient':
+        return response
+    if (state == 'invalid' or (not every_document and {hit['id'] for hit in selected} != set(identities))
+            or (state == 'conflict' and len(selected) < 2)):
         response['answer'] = 'The local model did not return valid, complete selected-source evidence. No answer was accepted.'
         return response
     response.update(results=selected, status='conflicting_evidence' if state == 'conflict' else 'excerpt_evidence',

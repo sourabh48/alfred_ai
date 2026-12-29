@@ -1,6 +1,7 @@
 """Account deletion must revoke local memory independently of family membership."""
 from pathlib import Path
 from django.conf import settings
+from django.db import transaction
 from django.db.models.signals import pre_delete
 from django.dispatch import receiver
 
@@ -12,6 +13,11 @@ def revoke_deleted_owner(sender, instance, **kwargs):
         store = MemoryStore(settings.ALFRED_MEMORY_DIR)
         store.reset_owner(instance)
         store.clear_everyday(instance)
+    from alfred_ai.services.upload_privacy import remove_unreferenced_files, stored_file_names
+    from apps.users.services import forget_private_files
+    forget_private_files(instance)
+    uploads = stored_file_names(instance.pk)
+    transaction.on_commit(lambda: remove_unreferenced_files(uploads))
 
 
 @receiver(pre_delete, sender='expenses.StatementUpload')

@@ -50,7 +50,6 @@ REFERENCE_NUMBER_RE = re.compile(
     r"\b(?:account|acct|loan|policy|invoice|bill|application|report|document|rc|registration)\s*(?:number|no\.?|id|#)?\s*[:#-]?\s*([A-Z0-9][A-Z0-9/-]{4,28})",
     re.IGNORECASE,
 )
-TABLE_SPLIT_RE = re.compile(r"\s{2,}|\t+")
 ISOLATED_OCR_TIMEOUT_SECONDS = max(30, int(os.getenv("DOCUMENT_ISOLATED_OCR_TIMEOUT_SECONDS", "60")))
 ISOLATED_PDF_OCR_WORKER = textwrap.dedent(
     """

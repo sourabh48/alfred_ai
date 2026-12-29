@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% block title %}Bills{% endblock %}
+
+{% block content %}
+<section class="alfred-hero cc-enter" aria-labelledby="billsTitle">
+    <h1 class="alfred-hero-title" id="billsTitle">Bills</h1>
+    <p class="alfred-hero-copy">What is due, when, and the late fee. ALFRED reminds you a week before and never pays for you. The list is encrypted on this PC. You can also say "add my electricity bill of 1840 due 5 January" or "paid the electricity bill".</p>
+    <p class="mt-2 mb-0"><strong id="billsTotal"></strong></p>
+    <p class="small mt-2 mb-0" id="billsStatus" role="status" aria-live="polite">Reading your bills…</p>
+</section>
+
+<section class="surface-card cc-enter mb-4" style="--i:1" aria-labelledby="billsDueTitle">
+    <h2 class="page-section-title" id="billsDueTitle">To pay</h2>
+    <ul class="home-attention-list mb-0" id="billsOpen"></ul>
+    <form id="payForm" class="row g-3 mt-1" hidden>
+        <p class="col-12 mb-0" id="payWho"></p>
+        <div class="col-md-4"><label class="form-label" for="payAmount">Amount paid</label><input class="form-control" id="payAmount" name="amount" inputmode="decimal" required></div>
+        <div class="col-md-4"><label class="form-label" for="payOn">Paid on</label><input class="form-control" id="payOn" name="on" type="date" required></div>
+        <div class="col-12 d-flex gap-2"><button type="submit" class="btn btn-primary">Mark as paid</button><button type="button" class="btn btn-outline-secondary" id="payCancel">Cancel</button></div>
+        <p class="col-12 small mb-0">This only ticks the bill off. The spending itself comes from your bank statement, so nothing is counted twice.</p>
+    </form>
+    <div id="billCode" class="mt-3" hidden></div>
+</section>
+
+<section class="surface-card cc-enter mb-4" style="--i:2" aria-labelledby="billAddTitle">
+    <h2 class="page-section-title" id="billAddTitle">Add a bill</h2>
+    <form id="readForm" class="row g-3 mb-3">
+        <div class="col-md-6"><label class="form-label" for="readFile">Read it from a PDF or photo</label><input class="form-control" id="readFile" name="file" type="file" accept=".pdf,.jpg,.jpeg,.png,.webp,.txt"></div>
+        <div class="col-md-6"><label class="form-label" for="readText">Or paste the bill's message</label><textarea class="form-control" id="readText" name="text" rows="2" maxlength="20000"></textarea></div>
+        <div class="col-12"><button type="submit" class="btn btn-outline-primary">Fill the form for me</button> <span class="small ms-2">Read on this PC and not kept. Check it before you save.</span></div>
+    </form>
+    <div id="readResult" role="status" aria-live="polite"></div>
+    <form id="billForm" class="row g-3">
+        <div class="col-md-6"><label class="form-label" for="billName">Biller</label><input class="form-control" id="billName" name="name" maxlength="80" required></div>
+        <div class="col-md-6"><label class="form-label" for="billKind">Kind</label><select class="form-select" id="billKind" name="kind">{% for key, label in kinds %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select></div>
+        <div class="col-md-4"><label class="form-label" for="billAmount">Amount, if known</label><input class="form-control" id="billAmount" name="amount" inputmode="decimal"></div>
+        <div class="col-md-4"><label class="form-label" for="billDue">Due on</label><input class="form-control" id="billDue" name="due_on" type="date" required></div>
+        <div class="col-md-4"><label class="form-label" for="billRepeat">How often</label><select class="form-select" id="billRepeat" name="repeat">{% for key, label in repeats %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select></div>
+        <div class="col-12"><details id="billMore"><summary>Late fee, UPI ID and more</summary>
+            <div class="row g-3 mt-1">
+                <div class="col-md-4"><label class="form-label" for="billLate">Late fee</label><input class="form-control" id="billLate" name="late_fee" inputmode="decimal"></div>
+                <div class="col-md-4"><label class="form-label" for="billCurrency">Currency</label><select class="form-select" id="billCurrency" name="currency">{% for code, label in currencies %}<option value="{{ code }}"{% if code == "INR" %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
+                <div class="col-md-4"><label class="form-label" for="billReference">Customer number</label><input class="form-control" id="billReference" name="reference" maxlength="60"></div>
+                <div class="col-md-6"><label class="form-label" for="billUpi">Biller's UPI ID</label><input class="form-control" id="billUpi" name="upi" maxlength="100" placeholder="name@bank" autocomplete="off" aria-describedby="billUpiHelp"><div class="form-text" id="billUpiHelp">Only one you have checked yourself on the biller's own site or app. ALFRED never copies it from a message.</div></div>
+                <div class="col-md-6"><label class="form-label" for="billNote">Note</label><input class="form-control" id="billNote" name="note" maxlength="300"></div>
+            </div>
+        </details></div>
+        <div class="col-12 d-flex gap-2"><button type="submit" class="btn btn-primary" id="billSave">Save bill</button><button type="button" class="btn btn-outline-secondary" id="billCancel" hidden>Cancel</button></div>
+    </form>
+</section>
+
+<section class="surface-card cc-enter mb-4" style="--i:3" aria-labelledby="billsPaidTitle">
+    <h2 class="page-section-title" id="billsPaidTitle">Paid</h2>
+    <ul class="home-attention-list mb-0" id="billsPaid"></ul>
+</section>
+{% endblock %}
+
+{% block extra_js %}
+<script src="/static/js/bills.js?v=1"></script>
+{% endblock %}

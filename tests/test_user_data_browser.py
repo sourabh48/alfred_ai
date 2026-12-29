@@ -1054,6 +1054,11 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         evidence = self.text("budgetForecastEvidence")
         self.assertIn("not a limit on what comes next", evidence)
         self.assertIn("not a promise", evidence)
+        self.assertIn("Checked on your last 2 months: living costs were off by", evidence)
+        self.assertIn("Just repeating the month before would have been off by", evidence)
+        self.assertIn("too few months to judge it", evidence)
+        self.assertIn("Income: the estimate uses", evidence)
+        self.assertEqual(len(self.browser.find_elements(self.By.CSS_SELECTOR, "#budgetForecastEvidence tbody tr")), 2)
         self.client.force_login(owner)
         data = self.client.get("/api/budgets/dashboard/").json()
         self.assertEqual(data["forecast"][0]["predicted_expense"], 6333.33)
@@ -7773,6 +7778,8 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.assertIn("FY 2025-26", self.text("taxPolicyCopy"))
         self.assertNotIn("Filing your return", self.text("taxPolicyNotice"))  # already on the filing year
         self.assertEqual(self.text("taxRegimeValue"), "New rules")
+        self.assertIn("Nothing here beats the new rules", self.text("taxActionList"))
+        self.assertIn("nothing more", self.text("taxSummaryCards").lower())
         self.assertEqual(self.browser.find_element(self.By.ID, "taxFinancialYear").get_attribute("value"), "2025-26")
         self.capture("tax-policy-2025-26")
 
@@ -7838,13 +7845,33 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
             self.memory_click(f"{box} form button")
             self.wait.until(lambda _: words in read("[data-instalments-status]"))
         self.assertIn("10% a year", self.text("investmentPositionsBody"))
-        self.wait.until(lambda _: read("[data-instalments-list]").count("Remove the") == 0 and read("[data-instalments-list]").count("1,000") == 2)
+        self.wait.until(lambda _: read("[data-instalments-list]").count("paid in") == 2)
+        # Half was sold: the entries say so, and the return comes back once the cost of that half is known.
+        fund.invested_amount, fund.current_value = Decimal("1000"), Decimal("1100")
+        fund.save()
+        self.browser.refresh()
+        self.wait.until(lambda _: "Synthetic Dated Fund" in self.text("investmentPositionsBody"))
+        self.memory_click(f"{box} summary")
+        self.wait.until(lambda _: "add it as money taken out" in read("[data-instalments-status]"))
+        self.assertFalse(self.browser.find_element(self.By.CSS_SELECTOR, f'{box} [name="cost"]').is_displayed())
+        self.browser.execute_script("const kind = document.querySelector(arguments[0]); kind.value = 'true'; kind.dispatchEvent(new Event('change', {bubbles: true}))", f'{box} [name="taken_out"]')
+        for name, value in (("amount", "1100"), ("cost", "1000")):
+            self.browser.find_element(self.By.CSS_SELECTOR, f'{box} [name="{name}"]').send_keys(value)
+        self.browser.execute_script("document.querySelector(arguments[0]).value = arguments[1]", f'{box} [name="paid_on"]', (today - timedelta(days=365)).isoformat())
+        self.capture("investment-money-taken-out-form")
+        self.memory_click(f"{box} form button")
+        self.wait.until(lambda _: "Earned 10% a year" in read("[data-instalments-status]") and "taken out, had cost" in read("[data-instalments-list]"))
         self.assertTrue(self.browser.execute_script("const box = document.querySelector('#investmentPositionsBody').closest('.table-responsive'); return box.scrollWidth <= box.clientWidth + 1"), "the last columns are cut off")
         self.run_axe_light_dark("investment-instalments")
         self.capture("investment-instalments")
+        self.browser.execute_cdp_cmd("Emulation.setDeviceMetricsOverride", {"width": 390, "height": 844, "deviceScaleFactor": 1, "mobile": True})
+        self.browser.execute_script("document.querySelector(arguments[0]).scrollIntoView({block: 'center'})", f"{box} form")
+        self.assertTrue(self.browser.execute_script("return document.documentElement.scrollWidth <= 391"), "the page scrolls sideways on a phone")
+        self.capture("investment-instalments-phone")
+        self.browser.execute_cdp_cmd("Emulation.clearDeviceMetricsOverride", {})
         self.memory_click(f"{box} [data-instalments-list] li button")
-        self.wait.until(lambda _: read("[data-instalments-list]").count("1,000") == 1)
-        self.assertEqual(Investment.objects.get(pk=fund.pk).invested_amount, Decimal("2000"))
+        self.wait.until(lambda _: read("[data-instalments-list]").count("paid in") == 1)
+        self.assertEqual(Investment.objects.values_list("invested_amount", "current_value").get(pk=fund.pk), (Decimal("1000"), Decimal("1100")))
 
     def test_inferred_loan_requires_explicit_confirmation_on_real_page(self):
         from django.utils import timezone
@@ -13628,6 +13655,225 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
                 self.assertFalse(self.browser.execute_script('return document.documentElement.scrollWidth > innerWidth'), (width, theme))
                 self.browser.save_screenshot(str(self.artifacts/f'research-{width}-{theme}.png'))
 
+    def test_kitchen_pantry_recipes_and_cooking_work_and_are_accessible(self):
+        from datetime import date, timedelta
+        from apps.ml_engine.services import household
+        root = self.enterContext(TemporaryDirectory(prefix='alfred-browser-kitchen-', ignore_cleanup_errors=True))
+        self.enterContext(override_settings(ALFRED_MEMORY_DIR=str(Path(root) / 'vault')))
+        owner = self.scenario['user']
+        with household.editing(owner) as data:
+            data['card'] = {'allergies': 'Peanuts'}
+        axe = (Path(__file__).resolve().parents[1]/'artifacts/tools/package/axe.min.js').read_text(encoding='utf-8')
+        self.addCleanup(self.browser.execute_cdp_cmd, 'Emulation.clearDeviceMetricsOverride', {})
+
+        def type_in(field, value):
+            box = self.browser.find_element(self.By.ID, field)
+            box.clear(); box.send_keys(value)
+
+        def add_food(name, amount, unit):
+            self.memory_click('#itemSummary')
+            type_in('itemName', name); type_in('itemQuantity', amount)
+            self.browser.execute_script("const f=document.getElementById('itemUnit');f.value=arguments[0];f.dispatchEvent(new Event('change'))", unit)
+
+        def save_food(shown):
+            self.memory_click('#itemForm button[type=submit]')
+            self.wait.until(lambda _: shown in self.text('pantryList'))
+
+        self.login()
+        self.browser.get(self.live_server_url + '/household/kitchen/')
+        self.wait.until(lambda _: 'Nothing in your pantry list yet.' in self.text('pantryList'))
+        self.assertIn('your card says "Peanuts".', self.text('kitchenAllergies'))
+        add_food('Synthetic <b>milk</b>', '2', 'l')  # shown as text, never markup
+        self.assertEqual(self.text('itemLowUnit'), 'litres')
+        type_in('itemLow', '1.8'); type_in('itemPlace', 'Fridge')
+        self.browser.execute_script("document.getElementById('itemBest').value=arguments[0]", (date.today() + timedelta(days=2)).isoformat())
+        save_food('Synthetic <b>milk</b>: 2 litres')
+        add_food('Eggs', '3', 'piece'); save_food('Eggs: 3 pieces')
+
+        self.memory_click('#recipeSummary')
+        type_in('recipeName', 'Synthetic pudding'); type_in('recipeSteps', 'Whisk the eggs.\nCook slowly.'); type_in('recipeCook', '30')
+        self.browser.execute_script("""const rows=[...document.querySelectorAll('[data-ingredient]')], put=(row,values)=>Object.entries(values).forEach(([name,value])=>{const f=row.querySelector(`[data-field=${name}]`); if(name==='spice') f.checked=value; else f.value=value;});
+            put(rows[0],{name:'Synthetic <b>milk</b>',quantity:'250',unit:'ml'}); put(rows[1],{name:'Egg',quantity:'2',unit:'piece'}); put(rows[2],{name:'Peanut powder',quantity:'1',unit:'tsp',spice:true});""")
+        self.memory_click('#recipeForm button[type=submit]')
+        self.wait.until(lambda _: 'Missing: Peanut powder' in self.text('recipeList'))
+        self.assertIn('Allergy warning', self.text('recipeList'))
+        self.memory_click('[data-act="open"]')
+        self.wait.until(lambda _: self.browser.find_element(self.By.ID, 'recipeView').is_displayed())
+        self.assertIn('Your emergency card names: peanuts (in Peanut powder).', self.text('viewAllergy'))
+        type_in('scaleServings', '8')
+        self.memory_click('#scaleForm button[type=submit]')
+        self.wait.until(lambda _: 'Peanut powder: 1.75 tsp' in self.text('viewLines'))
+        self.assertIn('you have only 3 pieces', self.text('viewLines'))
+        self.memory_click('#shopMissing')
+        self.wait.until(lambda _: 'On your shopping list' in self.text('pantryList') or 'Added to your shopping list.' in self.text('kitchenStatus'))
+
+        self.memory_click('#cookedOpen')
+        self.wait.until(lambda _: self.browser.find_element(self.By.ID, 'cookedForm').is_displayed())
+        self.assertIn('Eggs: 3 pieces', self.text('pantryList'))  # asking changes nothing
+        self.memory_click('[data-act="move"]')
+        self.wait.until(lambda _: self.browser.find_element(self.By.ID, 'moveForm').is_displayed())
+        self.browser.execute_script("document.querySelectorAll('#itemBox,#recipeBox').forEach(box=>box.open=true)")
+        self.browser.execute_script(axe)
+        for width in (1440, 390):
+            self.browser.execute_cdp_cmd('Emulation.setDeviceMetricsOverride', dict(width=width, height=4200, deviceScaleFactor=1, mobile=False))
+            for theme in ('light', 'dark'):
+                self.browser.execute_script('document.documentElement.dataset.theme=arguments[0]', theme)
+                self.wait.until(lambda _: self.browser.execute_script("return document.getAnimations().filter(a=>a.effect.getTiming().iterations!==Infinity).every(a=>['finished','idle'].includes(a.playState))"))
+                audit = self.browser.execute_async_script("const done=arguments[0];axe.run(document,{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa']}}).then(r=>done(r.violations.map(v=>[v.id,v.nodes.map(n=>n.target.join(' '))])));")
+                self.assertEqual(audit, [], (width, theme))
+                self.assertFalse(self.browser.execute_script('return document.documentElement.scrollWidth > innerWidth'), (width, theme))
+                self.browser.save_screenshot(str(self.artifacts/f'kitchen-{width}-{theme}.png'))
+        self.browser.execute_cdp_cmd('Emulation.clearDeviceMetricsOverride', {})
+
+        self.memory_click('#cookedForm button[type=submit]')
+        self.wait.until(lambda _: 'Eggs: none left' in self.text('pantryList'))
+        self.assertIn('Synthetic <b>milk</b>: 1.5 litres', self.text('pantryList'))
+        self.assertIn('Low', self.text('pantryList'))
+        self.assertEqual({row['quantity'] for row in household.load(owner)['pantry'].values()}, {'1.5', '0'})
+
+    def test_voice_notes_are_spoken_checked_filed_and_are_accessible(self):
+        from apps.ml_engine.services import household, speech
+        from apps.ml_engine.services.chat_reminders import listing
+        from apps.mobility.models import TravelPlan
+        root = self.enterContext(TemporaryDirectory(prefix='alfred-browser-notes-', ignore_cleanup_errors=True))
+        self.enterContext(override_settings(ALFRED_MEMORY_DIR=str(Path(root) / 'vault')))
+        owner, By = self.scenario['user'], self.By
+        for title in ('Synthetic hills', 'Synthetic <b>coast</b>'):
+            TravelPlan.objects.create(user=owner, title=title, destination='Syntheticabad')
+        # A tone stands in for the microphone and fixed words for Whisper: CI has neither.
+        self.enterContext(patch.object(speech, 'status', return_value={'listen': True, 'wake': False, 'speak': False, 'voices': []}))
+        heard = self.enterContext(patch.object(speech, 'transcribe', return_value='Pack a jacket for Synthetic hills tomorrow at 6 pm'))
+        axe = (Path(__file__).resolve().parents[1]/'artifacts/tools/package/axe.min.js').read_text(encoding='utf-8')
+        self.addCleanup(self.browser.execute_cdp_cmd, 'Emulation.clearDeviceMetricsOverride', {})
+
+        def act(name, text):
+            self.memory_click(f'#notesList li [data-act="{name}"][aria-label*="{text}"]')
+
+        self.login()
+        self.browser.get(self.live_server_url + '/household/notes/')
+        self.wait.until(lambda _: 'No notes yet.' in self.text('notesList'))
+        self.wait.until(lambda _: self.browser.find_element(By.ID, 'noteSpeak').is_displayed())
+        self.browser.execute_script("""
+            navigator.mediaDevices.getUserMedia = async () => {
+                const context = new AudioContext(), tone = context.createOscillator(), out = context.createMediaStreamDestination();
+                tone.connect(out); tone.start(); tone.stop(context.currentTime + 0.6);
+                window.__track = out.stream.getAudioTracks()[0]; return out.stream;
+            };""")
+        self.memory_click('#noteSpeak')
+        self.wait.until(lambda _: 'Check the words' in self.text('noteVoice'))
+        self.assertEqual(heard.call_args.args[0][:4], b'RIFF')
+        self.assertEqual(self.browser.execute_script('return window.__track.readyState'), 'ended')  # the microphone is off again
+        self.assertEqual(household.load(owner)['voice'], {})  # hearing alone saves nothing
+        self.memory_click('#noteSave')
+        self.wait.until(lambda _: 'linked to Trip: Synthetic hills' in self.text('notesStatus'))
+        box = self.browser.find_element(By.ID, 'noteText')
+        self.assertEqual(box.get_attribute('value'), '')
+        box.send_keys('Hotel in Syntheticabad <i>quoted</i> 900')
+        self.memory_click('#noteSave')
+        self.wait.until(lambda _: 'Choose below' in self.text('notesStatus'))  # two trips go there: both are offered, none is guessed
+        self.assertIn('Hotel in Syntheticabad <i>quoted</i> 900', self.text('notesList'))
+
+        self.browser.execute_script(axe)
+        for width in (1440, 390):
+            self.browser.execute_cdp_cmd('Emulation.setDeviceMetricsOverride', dict(width=width, height=1100, deviceScaleFactor=1, mobile=False))
+            for theme in ('light', 'dark'):
+                self.browser.execute_script('document.documentElement.dataset.theme=arguments[0]', theme)
+                self.wait.until(lambda _: self.browser.execute_script("return document.getAnimations().filter(a=>a.effect.getTiming().iterations!==Infinity).every(a=>['finished','idle'].includes(a.playState))"))
+                self.browser.execute_script("document.querySelector('[data-act=remind][aria-label*=Pack]').click()")
+                audit = self.browser.execute_async_script("const done=arguments[0];axe.run(document,{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa']}}).then(r=>done(r.violations.map(v=>[v.id,v.nodes.map(n=>n.target.join(' '))])));")
+                self.assertEqual(audit, [], (width, theme))
+                self.assertFalse(self.browser.execute_script('return document.documentElement.scrollWidth > innerWidth'), (width, theme))
+                for place in ('noteFormTitle', 'notesListTitle'):
+                    self.assertTrue(self.browser.execute_script("const box=document.querySelector('#notesStatus .alert').getBoundingClientRect();return box.top>=0&&box.bottom<=innerHeight"))
+                    self.browser.execute_script("document.getElementById(arguments[0]).scrollIntoView({behavior:'instant'})", place)
+                    self.browser.save_screenshot(str(self.artifacts/f'voice-notes-{place}-{width}-{theme}.png'))
+        self.browser.execute_cdp_cmd('Emulation.clearDeviceMetricsOverride', {})
+
+        act('link', 'coast')
+        self.wait.until(lambda _: 'Linked.' in self.text('notesStatus'))
+        self.assertIn('Trip: Synthetic <b>coast</b>', self.text('notesList'))
+        act('remind', 'Pack')
+        self.assertEqual(self.browser.find_element(By.ID, 'remindAt').get_attribute('value'), '18:00')
+        self.memory_click('#remindForm button[type=submit]')
+        self.wait.until(lambda _: 'Reminder saved for' in self.text('notesStatus'))
+        act('to-do', 'Hotel')
+        self.wait.until(lambda _: 'Added to your to-do list' in self.text('notesStatus'))
+        self.assertEqual([row['kind'] for row in listing(owner)['items']], ['reminder', 'list'])
+        self.browser.find_element(By.ID, 'notesFind').send_keys('jacket')
+        self.wait.until(lambda _: 'Hotel' not in self.text('notesList'))
+        act('remove', 'Pack')
+        self.assertEqual(len(household.load(owner)['voice']), 2)  # the first press only asks
+        act('remove', 'Pack')
+        self.wait.until(lambda _: 'Removed.' in self.text('notesStatus'))
+        self.assertEqual(len(household.load(owner)['voice']), 1)
+    def test_preferences_and_decision_cards_work_and_are_accessible(self):
+        from datetime import date
+        from apps.expenses.models import BankAccount
+        from apps.loans.models import Loan
+        root = self.enterContext(TemporaryDirectory(prefix='alfred-browser-decisions-', ignore_cleanup_errors=True))
+        self.enterContext(override_settings(ALFRED_MEMORY_DIR=str(Path(root) / 'vault')))
+        owner = type(self.scenario['user']).objects.create_user('decision_viewer', password=PASSWORD, country='India', monthly_income='80000', monthly_income_basis='monthly', rent_or_emi='20000')
+        bank = BankAccount.objects.create(user=owner, account_number='5550002222', bank_name='Synthetic Bank', currency='INR', current_balance='150000')
+        Loan.objects.create(user=owner, lender='Synthetic <b>Lender</b>', loan_type='personal', principal='300000', remaining_balance='100000', emi='5000', interest_rate=12,
+            tenure_months=36, start_date=date(2026, 1, 5), verification_status='confirmed', currency='INR')
+        axe = (Path(__file__).resolve().parents[1]/'artifacts/tools/package/axe.min.js').read_text(encoding='utf-8')
+        self.addCleanup(self.browser.execute_cdp_cmd, 'Emulation.clearDeviceMetricsOverride', {})
+
+        def check_page(name, target):
+            self.browser.execute_script(axe)
+            for width in (1440, 390):
+                self.browser.execute_cdp_cmd('Emulation.setDeviceMetricsOverride', dict(width=width, height=1700, deviceScaleFactor=1, mobile=False))
+                for theme in ('light', 'dark'):
+                    self.browser.execute_script("document.documentElement.dataset.theme=arguments[0];document.querySelector(arguments[1]).scrollIntoView({behavior:'instant'})", theme, target)
+                    self.wait.until(lambda _: self.browser.execute_script("return document.getAnimations().filter(a=>a.effect.getTiming().iterations!==Infinity).every(a=>['finished','idle'].includes(a.playState))"))
+                    audit = self.browser.execute_async_script("const done=arguments[0];axe.run(document,{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa']}}).then(r=>done(r.violations.map(v=>[v.id,v.nodes.map(n=>n.target.join(' '))])));")
+                    self.assertEqual(audit, [], (name, width, theme))
+                    self.assertFalse(self.browser.execute_script('return document.documentElement.scrollWidth > innerWidth'), (name, width, theme))
+                    self.browser.save_screenshot(str(self.artifacts/f'{name}-{width}-{theme}.png'))
+            self.browser.execute_cdp_cmd('Emulation.clearDeviceMetricsOverride', {})
+
+        def type_in(field, value):
+            self.browser.find_element(self.By.ID, field).send_keys(value)
+
+        def press(selector):
+            self.wait.until(lambda _: self.browser.find_elements(self.By.CSS_SELECTOR, selector))
+            self.memory_click(selector)
+
+        self.login('decision_viewer')
+        self.browser.get(self.live_server_url + '/settings/#settingsPreferences')
+        self.wait.until(lambda _: self.text('prefCautionSaid') == 'Not set.')
+        self.browser.execute_script("document.getElementById('prefCaution').value='careful'")
+        type_in('prefReserve', '5000')
+        press('#preferencesForm button[type=submit]')
+        self.wait.until(lambda _: self.text('preferencesStatus') == 'Saved.')
+        self.assertTrue(self.text('prefCautionSaid').startswith('You said this on'))
+        check_page('preferences', '#settingsPreferences')
+
+        self.browser.get(self.live_server_url + '/recommendations/')
+        self.wait.until(lambda _: 'Synthetic <b>Lender</b>' in self.browser.execute_script("return document.getElementById('prepayLoan').textContent"))
+        type_in('affordWhat', 'Synthetic phone'); type_in('affordAmount', '60000')
+        press('#affordForm button[type=submit]')
+        self.wait.until(lambda _: 'Save up first.' in self.text('decisionCards'))
+        self.assertIn('Do nothing for now', self.text('decisionCards'))
+        check_page('decision-card', '#decisions')
+        press('[data-decision=choose][data-option=later]')
+        self.wait.until(lambda _: 'You chose "Save up first, then pay"' in self.text('decisionCards'))
+        BankAccount.objects.filter(pk=bank.pk).update(current_balance='900000')
+        self.browser.refresh()
+        self.wait.until(lambda _: 'Out of date.' in self.text('decisionCards'))
+        press('[data-decision=recalculate]')
+        self.wait.until(lambda _: 'You can pay this now' in self.text('decisionCards'))
+        press('[data-decision=choose][data-option=now]')
+        self.wait.until(lambda _: self.browser.find_elements(self.By.CSS_SELECTOR, '[data-outcome] input'))
+        self.browser.find_element(self.By.CSS_SELECTOR, '[data-outcome] input').send_keys('Bought in a sale')
+        press('[data-outcome] button')
+        self.wait.until(lambda _: self.browser.execute_script("return document.getElementById('decisionPast').textContent.includes('Bought in a sale')"))
+        type_in('prepayReturn', '14')
+        press('#prepayForm button[type=submit]')
+        self.wait.until(lambda _: 'Synthetic <b>Lender</b>' in self.text('decisionCards') and 'Prepay ' in self.text('decisionCards'))
+        self.browser.execute_script("document.querySelectorAll('#decisions details').forEach(d=>d.open=true)")
+        check_page('decision-prepay', '#decisionCards')
+
     def test_household_record_check_and_advance_tax_work_and_are_accessible(self):
         from django.core.files.uploadedfile import SimpleUploadedFile
         from datetime import date
@@ -13700,3 +13946,153 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.wait.until(lambda _: 'is left to pay under the cheaper rules' in self.text('advanceTaxStatus'))
         self.assertEqual(len(self.browser.find_elements(self.By.CSS_SELECTOR, '#advanceTaxDates li')), 4)
         check_page('advance-tax')
+
+    def test_bills_page_reads_a_bill_saves_it_marks_it_paid_and_is_accessible(self):
+        from datetime import timedelta
+        from django.utils import timezone
+        root = self.enterContext(TemporaryDirectory(prefix='alfred-browser-bills-', ignore_cleanup_errors=True))
+        self.enterContext(override_settings(ALFRED_MEMORY_DIR=str(Path(root) / 'vault')))
+        axe = (Path(__file__).resolve().parents[1]/'artifacts/tools/package/axe.min.js').read_text(encoding='utf-8')
+        self.addCleanup(self.browser.execute_cdp_cmd, 'Emulation.clearDeviceMetricsOverride', {})
+        find = lambda selector: self.browser.find_element(self.By.CSS_SELECTOR, selector)
+        due = timezone.localdate() + timedelta(days=3)
+
+        self.login()
+        self.browser.get(self.live_server_url + '/bills/')
+        self.wait.until(lambda _: 'No bills to pay' in self.text('billsOpen'))
+        find('#readText').send_keys(f'Synthetic <b>Power</b> electricity bill. Amount payable Rs 1,840.00. Due date {due:%d-%m-%Y}.')
+        self.memory_click('#readForm button[type=submit]')
+        self.wait.until(lambda _: find('#billAmount').get_attribute('value') == '1840.00')
+        self.assertEqual(find('#billDue').get_attribute('value'), due.isoformat())
+        self.browser.execute_script("document.getElementById('billName').value='Synthetic <b>Power</b>'")
+        self.memory_click('#billMore summary')
+        find('#billUpi').send_keys('synthetic.power@examplebank')
+        self.browser.execute_script("document.getElementById('billRepeat').value='1'")
+        self.memory_click('#billSave')
+        self.wait.until(lambda _: 'Synthetic <b>Power</b>: ₹1,840.00' in self.text('billsOpen'))  # shown as text, never markup
+        self.assertIn('in 3 days', self.text('billsOpen'))
+        self.memory_click('[data-act="code"]')
+        self.wait.until(lambda _: self.browser.find_elements(self.By.CSS_SELECTOR, '#billCode svg'))
+        self.memory_click('[data-act="pay"]')
+        self.wait.until(lambda _: find('#payForm').is_displayed())
+        self.browser.execute_script(axe)
+        for width in (1440, 390):
+            self.browser.execute_cdp_cmd('Emulation.setDeviceMetricsOverride', dict(width=width, height=1100, deviceScaleFactor=1, mobile=False))
+            for theme in ('light', 'dark'):
+                self.browser.execute_script('document.documentElement.dataset.theme=arguments[0]', theme)
+                self.wait.until(lambda _: self.browser.execute_script("return document.getAnimations().filter(a=>a.effect.getTiming().iterations!==Infinity).every(a=>['finished','idle'].includes(a.playState))"))
+                audit = self.browser.execute_async_script("const done=arguments[0];axe.run(document,{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa']}}).then(r=>done(r.violations.map(v=>[v.id,v.nodes.map(n=>n.target.join(' '))])));")
+                self.assertEqual(audit, [], (width, theme))
+                self.assertFalse(self.browser.execute_script('return document.documentElement.scrollWidth > innerWidth'), (width, theme))
+                self.browser.save_screenshot(str(self.artifacts/f'bills-{width}-{theme}.png'))
+        self.browser.execute_cdp_cmd('Emulation.clearDeviceMetricsOverride', {})
+        self.memory_click('#payForm button[type=submit]')
+        self.wait.until(lambda _: '₹1,840.00 on' in self.text('billsPaid'))
+        self.assertIn('amount not entered', self.text('billsOpen'))  # next month's amount is unknown, not repeated
+        self.memory_click('#billsPaid [data-act="unpay"]')
+        self.wait.until(lambda _: 'Nothing marked as paid yet.' in self.text('billsPaid'))
+
+    def test_wall_display_hides_private_words_rests_and_clears_when_sign_in_ends(self):
+        from datetime import timedelta
+        from django.utils import timezone
+        from apps.loans.models import Loan
+        from apps.ml_engine.services import everyday, household
+        from apps.mobility.models import BikeDocument, TravelPlan
+        from tests.test_household import thing
+        root = self.enterContext(TemporaryDirectory(prefix='alfred-browser-wall-', ignore_cleanup_errors=True))
+        self.enterContext(override_settings(ALFRED_MEMORY_DIR=str(Path(root) / 'vault')))
+        owner, today = self.scenario['user'], timezone.localdate()
+        weather = {'ok': True, 'city': 'Synthetic City', 'high': 29, 'low': 18, 'rain_mm': 0, 'risks': [], 'sunrise': (timezone.now() - timedelta(hours=1)).isoformat(), 'sunset': (timezone.now() + timedelta(hours=6)).isoformat(), 'day': {'sky': 'partly', 'label': 'partly cloudy', 'humidity': 48},
+                   'night': {'sky': 'clear', 'label': 'clear', 'humidity': 61}, 'source': 'Weather by Google', 'as_of': timezone.now().isoformat(), 'stale': False, 'note': 'Forecast, not an official warning.', 'text': ''}
+        self.enterContext(patch('alfred_ai.services.daily_digest.weather', return_value=weather))
+        holidays = {'holidays': [{'date': '2999-01-01', 'name': 'Synthetic festival', 'national': True}], 'attribution': 'Synthetic calendar'}
+        self.enterContext(patch('apps.mobility.services.travel.trip_tools.holidays', return_value=holidays))
+        Loan.objects.create(user=owner, lender='Zebra Bank', loan_type='personal', principal='500000', emi='12345.00', interest_rate='10', start_date=today - timedelta(days=360), currency='INR')
+        BikeDocument.objects.create(user=owner, bike_name='Synthetic Falcon', document_type='insurance', expiry_date=today)
+        TravelPlan.objects.create(user=owner, title='Synthetic <b>honeymoon</b>', destination='Synthetic Hills', start_date=today + timedelta(days=2), status='planned')
+        household.change(owner, 'save_thing', thing(name='Synthetic passport', ends_on=(today + timedelta(days=5)).isoformat(), ending='expiry'), 0)
+        for said in ('set a 20 minute synthetic pasta timer', 'set an alarm for 5 am tomorrow', 'add synthetic milk, rice and soap to my shopping list'):
+            everyday.run(owner, said)
+        axe = (Path(__file__).resolve().parents[1]/'artifacts/tools/package/axe.min.js').read_text(encoding='utf-8')
+        self.addCleanup(self.browser.execute_cdp_cmd, 'Emulation.clearDeviceMetricsOverride', {})
+        self.addCleanup(self.browser.execute_cdp_cmd, 'Storage.clearDataForOrigin', {'origin': self.live_server_url, 'storageTypes': 'local_storage'})
+        run, by = self.browser.execute_script, self.By
+        words = lambda: self.text('main', by.TAG_NAME)
+        view = lambda: run('return wall.dataset.view')
+
+        def check_page(name, themes=('light', 'dark')):
+            for width, height in ((1440, 900), (1024, 768), (390, 844)):
+                self.browser.execute_cdp_cmd('Emulation.setDeviceMetricsOverride', dict(width=width, height=height, deviceScaleFactor=1, mobile=False))
+                for theme in themes:
+                    run('alfredSetTheme(arguments[0])', theme == 'dark')
+                    self.wait.until(lambda _: run("return document.getAnimations().filter(a=>a.effect.getTiming().iterations!==Infinity).every(a=>['finished','idle'].includes(a.playState))"))
+                    audit = self.browser.execute_async_script("const done=arguments[0];axe.run(document,{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa']}}).then(r=>done(r.violations.map(v=>[v.id,v.nodes.map(n=>n.target.join(' '))])));")
+                    self.browser.save_screenshot(str(self.artifacts/f'{name}-{width}-{theme}.png'))
+                    self.assertEqual(audit, [], (name, width, theme))
+                    self.assertFalse(run('return document.documentElement.scrollWidth > innerWidth'), (name, width, theme))
+            self.browser.execute_cdp_cmd('Emulation.clearDeviceMetricsOverride', {})
+
+        self.login()
+        self.browser.get(self.live_server_url + '/')
+        run("localStorage.setItem('alfred.wall', JSON.stringify({from: '00:00', to: '00:00'}))")  # no night look, whatever the clock says
+        self.browser.get(self.live_server_url + '/display/')
+        run(axe)
+        self.wait.until(lambda _: 'Vehicle paper' in words() and 'Synthetic festival' in words() and 'Synthetic City' in words())
+        self.wait.until(lambda _: '3 things on the list' in words())
+        for private in ('Zebra', 'Falcon', 'passport', 'pasta', 'milk', 'honeymoon', '\u20b9'):
+            self.assertNotIn(private, words())
+        check_page('wall')
+
+        # A tap shows the words, as text and never markup, and they go again by themselves.
+        run("wall.dataset.detailsSeconds = 600")
+        self.memory_click('#wallDetails')
+        self.wait.until(lambda _: 'Synthetic <b>honeymoon</b>' in words() and 'Zebra Bank' in words() and 'milk' in words())
+        self.wait.until(lambda _: 'Reminder' in self.text('wall-briefing') or 'Due this week' in self.text('wall-briefing') or 'Household' in self.text('wall-briefing'))
+        check_page('wall-details', ('light',))
+        self.memory_click('#wallDetails')
+        self.wait.until(lambda _: 'Zebra' not in words() and 'Private details are hidden' in words())
+        run("wall.dataset.detailsSeconds = 3")
+        self.memory_click('#wallDetails')
+        self.wait.until(lambda _: 'Zebra Bank' in words())
+        self.wait.until(lambda _: 'Zebra' not in words() and 'pasta' not in run('return document.documentElement.outerHTML'))
+
+        # The widgets and their order are this screen's own, and Home's layout is untouched.
+        self.memory_click('#homeCustomise')
+        self.memory_click('#layout-wall-holidays')
+        self.memory_click('[data-focus-key="wall-alarms:up"]')
+        self.browser.save_screenshot(str(self.artifacts/'wall-customise.png'))
+        self.memory_click('#homeLayoutDialog button[value=done]')
+        self.assertFalse(self.browser.find_element(by.ID, 'wall-holidays').is_displayed())
+        self.browser.refresh()
+        run(axe)
+        self.wait.until(lambda _: '3 things on the list' in words())
+        self.assertEqual(run("return document.querySelector('#homeBlocks section').id"), 'wall-alarms')
+        self.assertFalse(self.browser.find_element(by.ID, 'wall-holidays').is_displayed())
+        self.assertIsNone(run("return localStorage.getItem('alfred.home.layout')"))
+
+        # A record saved elsewhere arrives without a page load.
+        run("window.samePage = true")
+        everyday.run(owner, 'add synthetic tea to my shopping list')
+        self.wait.until(lambda _: '4 things on the list' in words())
+        self.assertTrue(run('return window.samePage'))
+
+        # Resting view after the idle time; the touch that wakes it presses nothing under it.
+        run("wall.dataset.idleSeconds = 1")
+        self.wait.until(lambda _: view() == 'rest')
+        self.assertFalse(self.browser.find_element(by.ID, 'homeBlocks').is_displayed())
+        self.assertIn('Timer', self.text('wallNext'))
+        check_page('wall-rest')
+        run("document.getElementById('wallNightFrom').value='00:00';document.getElementById('wallNightTo').value='23:59';document.getElementById('wallNightTo').dispatchEvent(new Event('change'))")
+        self.wait.until(lambda _: run("return wall.hasAttribute('data-night') && document.documentElement.dataset.theme === 'dark'"))
+        check_page('wall-night', ('dark',))
+        run("wall.dataset.idleSeconds = 600")
+        self.browser.find_element(by.ID, 'homeHero').click()
+        self.wait.until(lambda _: view() == 'full')
+        self.assertIn('Private details are hidden', words())
+
+        # Sign-in ends elsewhere: only the clock and the way back stay.
+        self.lose_session()
+        self.wait.until(lambda _: self.browser.find_element(by.ID, 'wallSignIn').is_displayed())
+        self.assertEqual(self.browser.find_elements(by.CSS_SELECTOR, '#homeBlocks, #homeWeather, #wallNext, #wallBar'), [])
+        self.assertTrue(self.text('wallClock'))
+        self.browser.save_screenshot(str(self.artifacts/'wall-signed-out.png'))

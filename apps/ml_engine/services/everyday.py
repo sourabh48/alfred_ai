@@ -270,11 +270,12 @@ def _matching(user, kind):
     return {key: row for key, row in rows.items() if row["kind"] == kind and not (kind == "alarm" and row["reminder"])}
 
 
-def describe(row, now=None):
-    """(name, when) of an alarm, timer or timed reminder, for the list and for answers."""
+def describe(row, now=None, *, words=True):
+    """(name, when) of an alarm, timer or timed reminder, for the list and for answers. words=False leaves out what the
+    person called it, for a screen a guest can read."""
     now = now or timezone.localtime()
     at = timezone.localtime(datetime.fromisoformat(row["at"]))
-    name = row["text"] or ("Timer" if row["kind"] == "timer" else "Alarm")
+    name = words and row["text"] or ("Timer" if row["kind"] == "timer" else "Reminder" if row["reminder"] else "Alarm")
     if row.get("missed"):
         return name, f"Missed at {spoken(at)} on {at.day} {at:%B}: ALFRED was off, or nobody stopped it"
     if row["kind"] == "timer":
@@ -332,20 +333,23 @@ def _split(name, what):
     return [part for part in (_label(p) for p in parts) if part]
 
 
+def add_to_list(user, name, new):
+    with editing(user) as items:
+        have = {row["text"].lower() for row in items.values() if row["kind"] == "list" and row["list"] == name}
+        fresh = [item for item in dict.fromkeys(new) if item.lower() not in have]
+        if sum(row["kind"] == "list" for row in items.values()) + len(fresh) > LIST_LIMIT:
+            raise ReminderError(f"Your lists hold up to {LIST_LIMIT} things. Remove some first.")
+        for place, item in enumerate(fresh):  # kept in the order said
+            items[uuid4().hex[:12]] = {"kind": "list", "list": name, "text": item, "created": (timezone.now() + timedelta(microseconds=place)).isoformat(timespec="microseconds")}
+    if not fresh:
+        return f"Already on your {name} list: {', '.join(new)}." if new else None
+    return f"Added to your {name} list: {', '.join(fresh)}."
+
+
 def _lists(user, text):
     if match := ADD_TO.match(text):
         name = _list_name(match)
-        new = _split(name, match["what"])
-        with editing(user) as items:
-            have = {row["text"].lower() for row in items.values() if row["kind"] == "list" and row["list"] == name}
-            fresh = [item for item in dict.fromkeys(new) if item.lower() not in have]
-            if sum(row["kind"] == "list" for row in items.values()) + len(fresh) > LIST_LIMIT:
-                raise ReminderError(f"Your lists hold up to {LIST_LIMIT} things. Remove some first.")
-            for place, item in enumerate(fresh):  # kept in the order said
-                items[uuid4().hex[:12]] = {"kind": "list", "list": name, "text": item, "created": (timezone.now() + timedelta(microseconds=place)).isoformat(timespec="microseconds")}
-        if not fresh:
-            return f"Already on your {name} list: {', '.join(new)}." if new else None
-        return f"Added to your {name} list: {', '.join(fresh)}."
+        return add_to_list(user, name, _split(name, match["what"]))
     if match := READ.match(text):
         name = _list_name(match)
         rows = [row["text"] for row in sorted(listing_raw(user).values(), key=lambda r: r.get("created", "")) if row["kind"] == "list" and row["list"] == name]
@@ -366,30 +370,35 @@ def _lists(user, text):
 
 def run(user, text, now=None):
     """The person's own words: a saved routine or one everyday task. What it changed goes into their activity log."""
+    from alfred_ai.services.live_version import bump_data_version
     from . import activity_log, routines
     before = listing(user)["revision"]
     said = routines.run(user, _command(text), now) if isinstance(text, str) and len(text) <= 400 else None
     said = said or do(user, text, now)
     if said and listing(user)["revision"] != before:
         activity_log.add(user, said, "you asked")
+        bump_data_version(user.pk)  # an open page (the wall's shopping list) reads again now
     return said
 
 
+LEAD = re.compile(r"^(?:(?:hey|hi|ok|okay)\s+)?(?:alfred\b[\s,.!]*)?(?:(?:please|pls|can you|could you|will you)\s+)*", re.I)
+
+
 def _command(text):
-    text = re.sub(r"^(?:(?:hey|hi|ok|okay)\s+)?(?:alfred\b[\s,.!]*)?(?:(?:please|pls|can you|could you|will you)\s+)*", "", " ".join(text.split()), flags=re.I)
+    text = LEAD.sub("", " ".join(text.split()))
     return re.sub(r"(?:[\s,]+please)?[\s.!?]*$", "", text, flags=re.I)
 
 
 def do(user, text, now=None):
     """Do the everyday task the text asks for and return what to say, or None when it asks for something else."""
-    from . import alarm_clock, household, scam_check
-    if said := scam_check.asked(text):  # a pasted message can be longer than any command
+    from . import alarm_clock, bills, household, kitchen, scam_check, voice_notes
+    if said := scam_check.asked(text) or voice_notes.run(user, text):  # a pasted message or a note can be longer than any command
         return said
     if not isinstance(text, str) or len(text) > 400:
         return None
     now = timezone.localtime(now)
     text = _command(text)
-    if said := household.run(user, text):
+    if said := household.run(user, text) or bills.run(user, text, now.date()) or kitchen.run(user, text):
         return said
     ringing = alarm_clock.ringing(user)
     if SNOOZE_IT.match(text):

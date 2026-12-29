@@ -66,7 +66,7 @@ class InvestmentDetailView(RetrieveUpdateDestroyAPIView):
 
 
 class InvestmentInstalmentsView(APIView):
-    """The dated instalments of one holding. They never change its invested amount, units or value."""
+    """The dated instalments of one holding, and money taken out. They never change its invested amount, units or value."""
     permission_classes = [IsAuthenticated]
 
     def get(self, request, pk):

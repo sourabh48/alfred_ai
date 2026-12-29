@@ -6,6 +6,7 @@ from datetime import date
 from decimal import Decimal, ROUND_HALF_UP
 from typing import Dict, List, Optional
 from django.utils import timezone
+from alfred_ai.services.currency import money_text
 from apps.loans.money import loan_money, loan_money_float
 
 from .tax_policy import calculate_income_tax, get_policy
@@ -88,6 +89,13 @@ class TaxOptimizerService:
         }
     }
 
+    # (section, most it allows, what to do); 80D is 25,000 for self and family plus 50,000 for senior parents.
+    STEPS = (
+        ('80C', Decimal(150000), 'Eligible savings such as PPF, ELSS or a tax-saver deposit'),
+        ('80CCD(1B)', Decimal(50000), 'Extra NPS contribution'),
+        ('80D', Decimal(75000), 'Health insurance: ₹25,000 for your family and ₹50,000 for parents aged 60 or more'),
+    )
+
     def calculate_tax(self, annual_income, regime: str = 'old', deductions=None, **policy_options) -> Dict:
         """Use the versioned Decimal policy; see returned year, scope and sources."""
         return calculate_income_tax(annual_income, regime, deductions, **policy_options)
@@ -132,139 +140,51 @@ class TaxOptimizerService:
 
     def suggest_tax_saving_investments(self, user, target_savings: Optional[float] = None,
                                       *, annual_income=None, deductions=None, **policy_options) -> Dict:
-        """
-        Suggest tax-saving investment strategy.
+        """Old-regime steps, only when taking them costs less tax than the cheaper regime does today.
 
-        Args:
-            user: Django user object
-            target_savings: Desired tax savings (optional)
-
-        Returns:
-            Dict with investment suggestions
+        The new regime allows none of these deductions, so a step that only lowers old-regime tax may save nothing.
         """
         policy = get_policy('old', **policy_options)
         if annual_income is None:
             annual_income = user.confirmed_annual_income
 
-        current_deductions = deductions or {}
+        used = dict(deductions or {})
+        current = after = self.calculate_tax(annual_income, 'old', used, **policy_options)['final_tax']
+        new_regime = self.calculate_tax(annual_income, 'new', used, **policy_options)['final_tax']
+        steps = []
+        for section, limit, action in self.STEPS:
+            room = limit - Decimal(str(used.get(section) or 0))
+            if room <= 0 or not after:
+                continue
+            used[section] = limit
+            before, after = after, self.calculate_tax(annual_income, 'old', used, **policy_options)['final_tax']
+            steps.append({'section': section, 'action': action, 'amount': room, 'tax_benefit': before - after})
 
-        # Calculate current tax
-        current_tax = self.calculate_tax(annual_income, 'old', current_deductions, **policy_options)
-
-        def saved(section, extra):
-            """Tax without this step minus tax with it, at this income (was a flat 30%, audit 2026-12-22)."""
-            more = {**current_deductions, section: Decimal(str(current_deductions.get(section) or 0)) + Decimal(str(extra))}
-            return float(current_tax['final_tax'] - self.calculate_tax(annual_income, 'old', more, **policy_options)['final_tax'])
-
-        # Suggest additional investments
-        suggestions = []
-
-        # 80C - Up to 1.5L
-        current_80c = float(current_deductions.get('80C', 0))
-        available_80c = 150000 - current_80c
-
-        if available_80c > 0:
-            suggestions.append({
-                'section': '80C',
-                'current_investment': current_80c,
-                'max_limit': 150000,
-                'available_limit': available_80c,
-                'tax_benefit': saved('80C', available_80c),
-                'instruments': [
-                    {
-                        'name': 'ELSS Mutual Fund',
-                        'recommended_amount': min(50000, available_80c),
-                        'lock_in': '3 years',
-                        'returns': '12-15% expected',
-                        'priority': 'High'
-                    },
-                    {
-                        'name': 'PPF',
-                        'recommended_amount': min(70000, available_80c),
-                        'lock_in': '15 years',
-                        'returns': '7-7.5% (tax-free)',
-                        'priority': 'Medium'
-                    },
-                    {
-                        'name': 'NPS Tier-1',
-                        'recommended_amount': min(50000, available_80c),
-                        'lock_in': 'Till retirement',
-                        'returns': '8-10% expected',
-                        'priority': 'Medium'
-                    }
-                ]
-            })
-
-        # 80CCD(1B) - Additional 50K for NPS
-        current_nps_additional = float(current_deductions.get('80CCD(1B)', 0))
-        available_nps = 50000 - current_nps_additional
-
-        if available_nps > 0:
-            suggestions.append({
-                'section': '80CCD(1B)',
-                'current_investment': current_nps_additional,
-                'max_limit': 50000,
-                'available_limit': available_nps,
-                'tax_benefit': saved('80CCD(1B)', available_nps),
-                'instruments': [{
-                    'name': 'NPS Additional Contribution',
-                    'recommended_amount': available_nps,
-                    'lock_in': 'Till retirement',
-                    'returns': '8-10% expected',
-                    'priority': 'High'
-                }]
-            })
-
-        # 80D - Health Insurance
-        current_80d = float(current_deductions.get('80D', 0))
-        # Assume max 75K (25K self + 50K parents if senior)
-        available_80d = 75000 - current_80d
-
-        if available_80d > 0:
-            suggestions.append({
-                'section': '80D',
-                'current_investment': current_80d,
-                'max_limit': 75000,
-                'available_limit': available_80d,
-                'tax_benefit': saved('80D', available_80d),
-                'instruments': [{
-                    'name': 'Health Insurance Premium',
-                    'recommended_amount': 25000,  # For self
-                    'lock_in': '1 year',
-                    'returns': 'Tax benefit + Health coverage',
-                    'priority': 'Critical'
-                }]
-            })
-
-        # Calculate total potential savings
-        total_additional_investment = sum(s['available_limit'] for s in suggestions)
-
-        # New tax with suggested investments
-        new_deductions = current_deductions.copy()
-        new_deductions['80C'] = 150000
-        new_deductions['80CCD(1B)'] = 50000
-        new_deductions['80D'] = 75000
-
-        optimized_tax = self.calculate_tax(annual_income, 'old', new_deductions, **policy_options)
-
-        potential_savings = current_tax['final_tax'] - optimized_tax['final_tax']
+        potential = min(current, new_regime) - after
+        if potential > 0:
+            message = (f"With all these steps the old rules cost {money_text(after)}, {money_text(potential)} less than "
+                       "the cheaper rules cost you now. Doing only some of them saves less, or nothing.")
+        else:
+            steps, potential = [], Decimal(0)
+            message = (f"Nothing here beats the new rules: they cost {money_text(new_regime)}, and the old rules still cost "
+                       f"{money_text(after)} after every step." if new_regime <= after
+                       else "The old rules already cost less, and nothing here lowers that further.")
 
         return {
             'calculation_status': 'ESTIMATED',
             'financial_year': policy.financial_year,
             'assumptions': [
                 'Only deductions confirmed for the selected financial year are used for the current tax estimate.',
-                'Each benefit is old-regime tax without that step minus tax with it, one step at a time, so they do not add up exactly. The new regime does not allow these deductions.',
-                'The 80D scenario assumes eligible self/family and senior-parent premiums.',
-                'Investment returns and lock-in descriptions are planning references, not verified offers.',
+                'Each benefit is the fall in old-regime tax after the steps before it. The new regime does not allow these deductions.',
+                'The 80D step assumes eligible self/family and senior-parent premiums.',
             ],
-            'current_tax': current_tax['final_tax'],
-            'optimized_tax': optimized_tax['final_tax'],
-            'potential_savings': potential_savings,
-            'required_investment': total_additional_investment,
-            'roi_on_tax_savings': (float(potential_savings) / total_additional_investment * 100) if total_additional_investment > 0 else 0,
-            'suggestions': suggestions,
-            'action_plan': self._create_investment_action_plan(suggestions, saved)
+            'current_tax': current,
+            'new_regime_tax': new_regime,
+            'optimized_tax': after,
+            'potential_savings': potential,
+            'required_investment': sum((step['amount'] for step in steps), Decimal(0)),
+            'message': message,
+            'action_plan': steps,
         }
 
     def calculate_hra_exemption(self, basic_salary: float, hra_received: float,
@@ -365,43 +285,6 @@ class TaxOptimizerService:
         points.append(f"New Regime Effective Rate: {new_tax['effective_tax_rate']:.2f}%")
 
         return points
-
-    def _create_investment_action_plan(self, suggestions: List[Dict], saved) -> List[Dict]:
-        """Create prioritized action plan for tax-saving investments."""
-        actions = []
-
-        for suggestion in suggestions:
-            section = suggestion['section']
-            available = suggestion['available_limit']
-
-            if section == '80D':
-                actions.append({
-                    'priority': 1,
-                    'action': 'Health insurance',
-                    'amount': min(25000, available),
-                    'tax_benefit': saved('80D', min(25000, available)),
-                    'urgency': 'High - Essential for health protection'
-                })
-
-            elif section == '80C' and available > 0:
-                actions.append({
-                    'priority': 2,
-                    'action': 'Tax-saving mutual funds (ELSS), locked for 3 years',
-                    'amount': min(50000, available),
-                    'tax_benefit': saved('80C', min(50000, available)),
-                    'urgency': 'High - Best returns with 3-year lock-in'
-                })
-
-            elif section == '80CCD(1B)':
-                actions.append({
-                    'priority': 3,
-                    'action': 'Extra money into NPS',
-                    'amount': available,
-                    'tax_benefit': saved('80CCD(1B)', available),
-                    'urgency': 'Medium - Good for retirement planning'
-                })
-
-        return sorted(actions, key=lambda x: x['priority'])
 
 
 # Singleton instance

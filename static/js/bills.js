@@ -1,0 +1,114 @@
+/* Bills (3.0): what is due, marking it paid, a UPI code to scan, and filling the form from a bill.
+   Every change carries the list's revision, so a second window never overwrites the first. */
+document.addEventListener("DOMContentLoaded", () => {
+    const $ = id => document.getElementById(id), esc = value => Alfred.escapeHtml(String(value ?? ""));
+    const API = "/api/ai/bills/";
+    let data = null, editing = null, paying = null;
+    const say = text => { $("billsStatus").textContent = text; };
+    const day = iso => new Date(`${iso}T00:00`).toLocaleDateString("en-IN", {day: "numeric", month: "short", year: "numeric"});
+    const left = days => days < 0 ? `${-days} day${days === -1 ? "" : "s"} late` : days === 0 ? "today" : `in ${days} day${days === 1 ? "" : "s"}`;
+    const today = () => { const now = new Date(); return new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())); };
+    const button = (act, row, label, tone = "outline-secondary") => `<button type="button" class="btn btn-sm btn-${tone}" data-act="${act}" data-id="${esc(row.id)}" aria-label="${label} ${esc(row.name)}">${label}</button>`;
+
+    function openRow(row) {
+        const facts = [row.late_fee_text && `Late fee ${esc(row.late_fee_text)}`, row.repeat !== "0" && esc(row.repeat_text), row.reference && `Customer ${esc(row.reference)}`, esc(row.note)].filter(Boolean).join(" · ");
+        const seen = row.seen_paid ? `<br><small>A payment of this amount went to ${esc(row.seen_paid.to)} on ${day(row.seen_paid.on)}. Was that this bill?</small>` : "";
+        return `<li class="flex-wrap"><span><strong>${esc(row.name)}</strong>: ${row.amount_text ? esc(row.amount_text) : "amount not entered"}
+            <br><small>${esc(row.kind_text)} · due ${day(row.due_on)}, ${left(row.days)}${facts ? ` · ${facts}` : ""}</small>${seen}</span>
+            <span class="ms-auto d-flex flex-wrap gap-1">${row.days < 0 ? '<span class="badge text-bg-danger align-self-center">Late</span>' : row.days <= 7 ? '<span class="badge text-bg-warning align-self-center">Soon</span>' : ""}
+            ${button("pay", row, "Paid", "primary")}${row.upi_link ? button("code", row, "UPI code") : ""}${button("edit", row, "Change")}${button("remove", row, "Remove")}</span></li>`;
+    }
+
+    function render(next) {
+        data = next;
+        const open = data.bills.filter(row => row.open), paid = data.bills.filter(row => row.paid.length);
+        $("billsTotal").textContent = open.length ? [data.totals.length ? `${data.totals.join(" and ")} to pay in the next 30 days.` : "", data.unknown ? `${data.unknown} bill${data.unknown === 1 ? " has" : "s have"} no amount yet.` : ""].filter(Boolean).join(" ") : "";
+        Alfred.setHTMLIfChanged("billsOpen", open.map(openRow).join("") || "<li>No bills to pay. Add the first one below.</li>");
+        Alfred.setHTMLIfChanged("billsPaid", paid.map(row => `<li class="flex-wrap"><span><strong>${esc(row.name)}</strong>: ${esc(row.paid[0].text)} on ${day(row.paid[0].on)}
+            ${row.paid.length > 1 ? `<details><summary class="small">${row.paid.length - 1} earlier</summary><ul class="small mb-0">${row.paid.slice(1).map(item => `<li>${esc(item.text)} on ${day(item.on)}</li>`).join("")}</ul></details>` : ""}</span>
+            <span class="ms-auto d-flex gap-1">${button("unpay", row, "Undo")}${row.open ? "" : button("remove", row, "Remove")}</span></li>`).join("") || "<li>Nothing marked as paid yet.</li>");
+    }
+
+    const fill = row => [...$("billForm").elements].forEach(field => { if (field.name) field.value = row[field.name] ?? ""; });
+    const load = async () => { render(await Alfred.fetchJSON(API)); say(""); };
+
+    async function send(action, fields, done) {
+        try {
+            render(await Alfred.fetchJSON(API, {method: "POST", body: JSON.stringify({action, fields, revision: data.revision})}));
+            say(done);
+            return true;
+        } catch (error) {
+            if (error.status === 409) await load().catch(() => {});
+            say(error.message || "Nothing was changed.");
+            return false;
+        }
+    }
+
+    function edit(row) {
+        editing = row?.id ?? null;
+        if (row) fill(row); else $("billForm").reset();
+        $("billAddTitle").textContent = row ? `Change ${row.name}` : "Add a bill";
+        $("billCancel").hidden = !row;
+        $("billMore").open = Boolean(row && (row.late_fee || row.upi || row.reference || row.note));
+        if (row) $("billName").focus();
+    }
+
+    $("billForm").addEventListener("submit", async event => {
+        event.preventDefault();
+        const fields = Object.fromEntries(new FormData(event.target));
+        if (editing) fields.id = editing;
+        if (await send("save_bill", fields, "Saved.")) { edit(null); $("readForm").reset(); Alfred.setHTML($("readResult"), ""); }
+    });
+    // A field left empty inside the closed box could not show its message.
+    $("billForm").addEventListener("invalid", () => { $("billMore").open = true; }, true);
+    $("billCancel").addEventListener("click", () => edit(null));
+    $("payForm").addEventListener("submit", async event => {
+        event.preventDefault();
+        if (await send("pay_bill", {...Object.fromEntries(new FormData(event.target)), id: paying}, "Marked as paid.")) { $("payForm").hidden = true; $("billCode").hidden = true; }
+    });
+    $("payCancel").addEventListener("click", () => { $("payForm").hidden = true; });
+
+    $("readForm").addEventListener("submit", async event => {
+        event.preventDefault();
+        const box = $("readResult"), file = $("readFile").files[0], text = $("readText").value.trim(), submit = event.target.querySelector("button");
+        if (!file && !text) { box.textContent = "Choose a file or paste the message first."; return; }
+        const body = new FormData();
+        if (file) body.append("file", file); else body.append("text", text);
+        submit.disabled = true; box.textContent = "Reading the bill…";
+        try {
+            const result = await Alfred.fetchJSON(`${API}read/`, {method: "POST", body});
+            edit(null); fill(result.fields); $("billMore").open = Boolean(result.fields.late_fee || result.fields.reference);
+            Alfred.setHTML(box, `${result.warning ? `<div class="alert alert-danger">${esc(result.warning)} Check with the biller before you pay.</div>` : ""}
+                <p>${result.missing.length ? `Not clear on the bill: ${esc(result.missing.join(", "))}. Please type ${result.missing.length === 1 ? "it" : "them"} in.` : "Filled in. Check it against the bill, then save."}</p>`);
+            $("billName").focus();
+        } catch (error) { box.textContent = error.message || "This could not be read. Type the bill in instead."; }
+        finally { submit.disabled = false; }
+    });
+
+    document.addEventListener("click", async event => {
+        const target = event.target.closest("[data-act]");
+        if (!target || !data) return;
+        const {act, id} = target.dataset, row = data.bills.find(item => item.id === id);
+        if (!row) return;
+        if (act === "edit") edit(row);
+        else if (act === "unpay") send("unpay_bill", {id}, "The payment mark was undone.");
+        else if (act === "pay") {
+            paying = id;
+            $("payWho").textContent = `${row.name}, due ${day(row.due_on)}`;
+            $("payAmount").value = row.amount;
+            if (row.seen_paid) $("payOn").value = row.seen_paid.on; else $("payOn").valueAsDate = today();
+            $("payForm").hidden = false; $("payAmount").focus();
+        } else if (act === "code") {
+            const box = $("billCode");
+            try {
+                const {svg} = await Alfred.fetchJSON(`${API}${encodeURIComponent(id)}/code/`);
+                Alfred.setHTML(box, `<p class="mb-2">Scan with any UPI app to pay <strong>${esc(row.amount_text)}</strong> to <strong>${esc(row.upi)}</strong>. Your app shows the name; check it before you approve.</p>
+                    <div style="width: 12rem">${svg}</div><a class="btn btn-sm btn-outline-primary mt-2" href="${esc(row.upi_link)}">Open in a UPI app on this device</a>`);
+            } catch (error) { box.textContent = error.message || "The code could not be made."; }
+            box.hidden = false; box.scrollIntoView({block: "nearest"});
+        } else if (target.dataset.sure) send("remove_bill", {id}, "Removed.");
+        else { target.dataset.sure = "1"; target.textContent = "Really remove?"; target.setAttribute("aria-label", `Really remove ${row.name}?`); }
+    });
+
+    load().catch(error => say(error.message || "Your bills could not be opened."));
+});

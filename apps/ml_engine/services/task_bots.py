@@ -10,8 +10,9 @@ from alfred_ai.services import personal_keys
 import calendar
 import json
 import logging
+import sqlite3
 from collections import defaultdict
-from datetime import timedelta
+from datetime import date, timedelta
 from decimal import Decimal
 from uuid import uuid4
 
@@ -82,7 +83,7 @@ def _next_due(day, after):
     return due
 
 
-def bills_due(user, today, days=7):
+def emis_due(user, today, days=7):
     from apps.loans.models import Loan
     from apps.loans.services.loan_intelligence import full_lender_name
     items = []
@@ -97,6 +98,39 @@ def bills_due(user, today, days=7):
                 f"Estimated from the day of your {'last recorded payment' if loan.last_payment_date else 'loan start date'}; "
                 "check your lender's schedule. ALFRED never pays for you.", "/loans/"))
     return items
+
+
+def cards_due(user, today, days=7):
+    """What is left to pay on each card's latest statement; an older one is carried into it by the bank."""
+    from alfred_ai.services.currency import money_text
+    from apps.loans.models import CreditCardStatement
+    from apps.loans.services.credit_cards import assess
+    latest = {}
+    for statement in CreditCardStatement.objects.filter(user=user, due_date__gte=today - timedelta(days=30)).select_related("card").order_by("statement_date", "id"):
+        latest[statement.card_id] = statement
+    items = []
+    for statement in sorted(latest.values(), key=lambda row: (row.due_date, row.pk)):
+        state = assess(statement, today=today)
+        if state["status"] in ("paid_in_full", "revolving") or statement.due_date > today + timedelta(days=days):
+            continue
+        show = lambda value: money_text(value, statement.card.currency)
+        late, open_minimum = state["status"] == "missed", state["paid"] < state["minimum_due"]
+        items.append(_item(f"card:{statement.pk}:{statement.due_date.isoformat()}",
+                           f"{statement.card.bank_name or 'Credit'} card: {show(state['left'])}, {'was due' if late else 'due'} {statement.due_date:%d %b}",
+                           (f"At least {show(state['minimum_due'] - state['paid'])} avoids a late fee; only the full amount avoids interest. " if open_minimum else "The minimum is paid; the rest avoids interest. ")
+                           + "Already paid? Record it on Loans. ALFRED never pays for you.", "/loans/"))
+    return items
+
+
+def bills_due(user, today, days=7):
+    """Loan instalments, card statements and the person's saved bills. A locked vault must not hide the first two."""
+    from . import bills
+    try:
+        saved = bills.due_items(user, today, days)
+    except (RuntimeError, OSError, sqlite3.Error):
+        logger.warning("The saved bills could not be read for the due list")
+        saved = []
+    return emis_due(user, today, days) + cards_due(user, today, days) + saved
 
 
 def fund_review(user, today):
@@ -485,12 +519,13 @@ def daily_review(user, today):
         lists.setdefault(proposal["bot"], proposal)  # newest pending list per bot
     lists.pop("daily_review", None)
     order = sorted(lists, key=lambda bot: (DAILY_FIRST.index(bot) if bot in DAILY_FIRST else len(DAILY_FIRST), list(BOTS).index(bot)))
-    items = []
-    for bot in order[:3]:
-        first, more = lists[bot]["items"][0], len(lists[bot]["items"]) - 1
-        items.append(_item(f"{bot}:{first['id']}", f"{BOTS[bot][0]}: {first['title']}",
-            first["detail"] + (f" ({more} more in that review.)" if more else ""), first["url"]))
-    return items
+    return [_first_of(bot, lists[bot]["items"]) for bot in order[:3]]
+
+
+def _first_of(bot, items):
+    first, more = items[0], len(items) - 1
+    return _item(f"{bot}:{first['id']}", f"{BOTS[bot][0]}: {first['title']}",
+                 first["detail"] + (f" ({more} more in that review.)" if more else ""), first["url"])
 
 
 def research_desk(user, today):
@@ -521,8 +556,8 @@ def chat_reminders(user, today):
 
 
 def household(user, today):
-    from .household import due_items
-    return due_items(user, today)
+    from . import household, kitchen
+    return household.due_items(user, today) + kitchen.due_items(user, today)
 
 
 def market_watches(user, today):
@@ -536,12 +571,12 @@ BOTS = {
     "research_watch": ("Stock research", 1, research_watch, "Refresh up to three recent stock searches daily; never trade."),
     "research_desk": ("Research desk", 1, research_desk, "New or changed buy, keep or sell calls from the daily research; never trades."),
     "money_review": ("Weekly money review", 7, money_review, "Last 7 days of spending against the week before."),
-    "bills_due": ("Bills and EMIs due", 1, bills_due, "Loan instalments due in the next 7 days."),
+    "bills_due": ("Bills and EMIs due", 1, bills_due, "Loan instalments, card payments and saved bills due in the next 7 days, and those already late."),
     "fund_review": ("Fund review", 1, fund_review, "Owned funds that dropped from their recent high (AMFI prices)."),
     "value_alerts": ("Value alerts", 1, value_alerts, "Holdings whose value went below or above the limits you set."),
     "fx_rates": ("Exchange rates", 1, fx_rates, "Daily ECB reference rates, kept by date so other currencies show at the right day's rate; sends no personal data."),
     "paperwork": ("Documents and service", 1, paperwork, "Vehicle papers expiring and bike service due."),
-    "household": ("Household", 1, household, "Warranties and papers about to end, and money due back, from your Household page."),
+    "household": ("Household", 1, household, "Warranties and papers about to end, money due back, and food running low or near its date, from your Household and Kitchen pages."),
     "career_follow_ups": ("Career follow-ups", 1, career_follow_ups, "Applications where a follow-up is due, and saved jobs that close within a week."),
     "new_jobs": ("New jobs", 1, new_jobs, "New openings at the companies you watch, and in the job search you asked to repeat."),
     "travel_prep": ("Travel preparation", 1, travel_prep, "Next steps for trips in the coming weeks."),
@@ -580,11 +615,47 @@ def _items(user, bot, today):
     return BOTS[bot][2](user, today)[:ITEM_LIMIT]
 
 
+# These lists hold text from the encrypted vault, and this log is not encrypted: it keeps such an item's id, link and
+# fingerprint only, and the words are read from the vault each time they are shown.
+VAULT_BOTS = ("household", "chat_reminders", "bills_due", "daily_review")
+
+
+def _from_vault(bot, key):
+    if bot == "daily_review":
+        bot, _, key = key.partition(":")
+    return bot in ("household", "chat_reminders") or (bot == "bills_due" and key.startswith("bill:"))
+
+
+def _stored(bot, items):
+    return [{name: item[name] for name in ("id", "url", "action")} if _from_vault(bot, item["id"]) else item for item in items]
+
+
+def _shown(user, bot, items, day):
+    """The stored items with their words. One removed from the vault since, or a vault that cannot be opened, shows nothing."""
+    live = {}
+    for source in {item["id"].partition(":")[0] if bot == "daily_review" else bot for item in items if "title" not in item}:
+        try:
+            found = _items(user, source, day)
+        except (RuntimeError, OSError, sqlite3.Error):
+            logger.warning("Private review text could not be read for %s", source)
+            continue
+        live.update({item["id"]: item for item in ([_first_of(source, found)] if found and bot == "daily_review" else found)})
+    return [item if "title" in item else live[item["id"]] for item in items if "title" in item or item["id"] in live]
+
+
+def _strip_stored_text():
+    """Rows written before the log stopped keeping vault text, for every account."""
+    for record in OperationalLog.objects.filter(module="assistant", scope=SCOPE, payload__bot__in=VAULT_BOTS, payload__read_live__isnull=True):
+        record.payload = {**record.payload, "items": _stored(record.payload["bot"], record.payload.get("items", [])), "read_live": True}
+        record.save(update_fields=["payload"])
+
+
 def _public(record):
     payload = record.payload
     return {"proposal_id": payload["proposal_id"], "bot": payload["bot"], "label": BOTS[payload["bot"]][0],
             "state": payload["state"], "created_at": record.created_at.isoformat(), "for_date": payload["for_date"],
-            "fingerprint": payload["fingerprint"], "items": payload["items"]}
+            "fingerprint": payload["fingerprint"],
+            "items": _shown(record.user, payload["bot"], payload["items"], date.fromisoformat(payload["for_date"]))}
 
 
 def run(user, bot, today=None, *, trigger="request"):
@@ -618,13 +689,14 @@ def _save_proposal(user, bot, today, trigger, items):
     record = operational_logging_service.log(user=user, module="assistant", category="background" if trigger == "schedule" else "api",
         scope=SCOPE, event_type=PENDING, message=f"{BOTS[bot][0]} prepared a review; nothing changes until the owner confirms.",
         payload=dict(proposal_id=uuid4().hex, bot=bot, state="pending", for_date=today.isoformat(), trigger=trigger,
-                     fingerprint=fingerprint, items=items))
+                     fingerprint=fingerprint, items=_stored(bot, items), **({"read_live": True} if bot in VAULT_BOTS else {})))
     return _public(record)
 
 
 def pending(user):
-    return [_public(record) for record in _records(user).filter(event_type=PENDING).order_by("-created_at", "-id")[:50]
-            if record.payload.get("bot") in BOTS]
+    shown = [_public(record) for record in _records(user).filter(event_type=PENDING).select_related("user").order_by("-created_at", "-id")[:50]
+             if record.payload.get("bot") in BOTS]
+    return [proposal for proposal in shown if proposal["items"]]
 
 
 def _pending_record(user, identity):
@@ -739,6 +811,7 @@ def run_scheduled(today=None):
     """Hourly Huey job: refresh every bot that is due for each active account; one failure never stops the rest."""
     today = today or timezone.localdate()
     ran = failed = 0
+    _strip_stored_text()
     for user in get_user_model().objects.filter(is_active=True).order_by("id"):
         for bot, (_, every, _, _) in BOTS.items():
             try:

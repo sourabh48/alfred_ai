@@ -746,23 +746,6 @@ function showLoanImportStatus(message, tone) {
     `);
 }
 
-function showLoanImportResult(payload) {
-    const loans = Array.isArray(payload.loans) ? payload.loans : [];
-    const chips = loans.map(item => {
-        const label = Alfred.escapeHtml(item.loan_type_label || formatLoanType(item.loan_type));
-        const lender = Alfred.escapeHtml(item.lender || "Unknown lender");
-        const accountRef = item.loan_account_number ? ` | ${Alfred.escapeHtml(item.loan_account_number)}` : "";
-        return `<span class="chip-neutral">${label} | ${lender}${accountRef}</span>`;
-    }).join("");
-
-    Alfred.setHTML(document.getElementById("loanImportStatus"), `
-        <div class="alert alert-success mb-0">
-            <div>${Alfred.escapeHtml(payload.message || "Loan PDF imported successfully.")}</div>
-            ${chips ? `<div class="chip-row mt-3">${chips}</div>` : ""}
-        </div>
-    `);
-}
-
 function summarizeLoanImportBatch(results) {
     const summary = Alfred.summarizeUploadBatch(results, { itemLabel: "loan document", successVerb: "processed" });
     const importedLoans = summary.succeeded.reduce((sum, result) => sum + Number(result.data?.loans?.length || 0), 0);
