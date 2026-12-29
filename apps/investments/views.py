@@ -122,7 +122,7 @@ class InvestmentSummaryView(APIView):
         context_freshness = freshness_snapshot(context.get("evidence") or [])
         if not context_freshness["proof_complete"]:
             payload["market_context"] = {**context, "freshness": context_freshness, "suggestions": [{
-                "type": "source_unavailable", "message": "Market guidance unavailable: source evidence expired or is missing. Recorded holdings are unchanged."
+                "type": "source_unavailable", "message": "Market figures could not be read just now, so nothing is said about the market. Your holdings are unchanged."
             }]}
         watchlist = payload.get("watchlist") or {}
         if watchlist.get("available"):
@@ -130,7 +130,7 @@ class InvestmentSummaryView(APIView):
             freshness = freshness_snapshot(evidence[:3])
             if len(evidence) < 3 or not freshness["proof_complete"]:
                 payload["watchlist"] = {**watchlist, "available": False, "items": [], "freshness": freshness,
-                    "summary": "Watchlist unavailable: cached source evidence expired. Recorded holdings are unchanged."}
+                    "summary": "Today's market or fund prices could not be read, so there is no list. Your holdings are unchanged."}
         payload["beginner"] = beginner_guide(request.user, payload["watchlist"])  # after the freshness check above
         # Display only, after the cache: the viewer's currency and today's rate are not part of the stored totals.
         summary = payload["summary"]

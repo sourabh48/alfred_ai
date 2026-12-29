@@ -1,3 +1,5 @@
+from django.conf import settings
+from django.contrib.sessions.middleware import SessionMiddleware
 from django.db import connection
 
 from alfred_ai.services.materialized_cache import invalidate_user_materialized_payloads
@@ -50,6 +52,19 @@ class UserDataCacheMiddleware:
             if wrote:
                 bump_data_version(user.id)
                 response["Clear-Site-Data"] = '"prefetchCache"'  # pages fetched ahead of a click show the old figures
+        return response
+
+
+class SignInCookieMiddleware(SessionMiddleware):
+    """Django deletes the sign-in cookie in its answer to any request whose session has ended. A call still running for the last
+    person then deleted the cookie the next person had just been given, and signed them out. Only signing out clears it."""
+
+    def process_response(self, request, response):
+        session = getattr(request, "session", None)
+        ended_elsewhere = session is not None and session.is_empty() and not session.modified  # signing out here marks it modified
+        response = super().process_response(request, response)
+        if ended_elsewhere:
+            response.cookies.pop(settings.SESSION_COOKIE_NAME, None)
         return response
 
 

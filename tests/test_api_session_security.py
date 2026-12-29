@@ -42,6 +42,25 @@ class ApiSessionSecurityTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["id"], self.user.pk)
 
+    def test_a_late_answer_for_an_ended_session_leaves_the_browsers_cookie_alone(self):
+        """A call still running for the last sign-in must not delete the cookie the next sign-in just got."""
+        name = settings.SESSION_COOKIE_NAME
+        self.client.force_login(self.user)
+        ended = self.client.cookies[name].value
+        self.client.force_login(get_user_model().objects.create_user(username="api_next_user"))
+        current = self.client.cookies[name].value
+        self.assertNotEqual(ended, current)
+        late = Client()
+        late.cookies[name] = ended
+        response = late.get("/api/users/profile/")
+        self.assertEqual(response.status_code, 403)  # the ended sign-in still opens nothing
+        self.assertNotIn(name, response.cookies)
+        self.assertEqual(self.client.get("/api/users/profile/").json()["username"], "api_next_user")
+        self.client.logout()
+        browser = Client()
+        browser.force_login(self.user)
+        self.assertEqual(browser.post("/logout/").cookies[name].value, "")  # signing out still clears it
+
     def test_session_authenticated_writes_without_csrf_are_rejected(self):
         self.client.force_login(self.user)
         response = self.client.patch("/api/users/profile/", json.dumps({"first_name": "Unauthorized"}),

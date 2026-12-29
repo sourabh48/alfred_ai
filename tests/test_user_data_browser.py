@@ -157,6 +157,30 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.memory_click('form.row.g-3 button[type="submit"]')
         self.wait.until(lambda driver: driver.find_elements(self.By.ID, "homeGreeting"))  # the Command Centre
 
+    def assert_table_reads_as_cards_on_a_phone(self, region):
+        """Below 768 px a table wider than its card becomes one card a row (shell.js), so there is nothing to scroll sideways:
+        every figure must be inside the card with its column's name beside it."""
+        self.wait.until(lambda _: self.browser.execute_script("return arguments[0].querySelector('table').classList.contains('is-stacked')", region))
+        self.browser.execute_async_script("requestAnimationFrame(()=>requestAnimationFrame(arguments[0]))")
+        found = self.browser.execute_script("""const r=arguments[0], t=r.querySelector('table'), box=r.getBoundingClientRect();
+            const names=[...t.tHead.rows[0].cells].map(c=>c.textContent.trim()), cells=[...t.tBodies].flatMap(b=>[...b.rows]).flatMap(row=>[...row.cells].map((c,i)=>[c,names[i]]));
+            return {cells:cells.length, overflow:r.scrollWidth-r.clientWidth,
+                bad:cells.filter(([c,name])=>{const q=c.getBoundingClientRect(), shown=getComputedStyle(c,'::before').content!=='none' ? c.dataset.label||'' : '';
+                    return !c.offsetParent || q.left<box.left-1 || q.right>box.right+1 || c.scrollWidth>c.clientWidth+1 || (name && shown.toLowerCase()!==name.toLowerCase());}).map(([c,name])=>[name,c.dataset.label,c.textContent])};""", region)
+        self.assertGreater(found["cells"], 0)
+        self.assertEqual(found["bad"], [])
+        self.assertLessEqual(found["overflow"], 1)
+
+    def assert_wide_table_scrolls_by_keyboard(self, region):
+        """Wider than a phone the table stays a table; when its card is too narrow (made so here) the arrow key must scroll it."""
+        from selenium.webdriver.common.keys import Keys
+        self.browser.execute_script("arguments[0].style.maxWidth='220px'", region)
+        self.wait.until(lambda _: self.browser.execute_script("const r=arguments[0];return !r.querySelector('table').classList.contains('is-stacked') && r.scrollWidth>r.clientWidth+20", region))
+        self.browser.execute_script("arguments[0].focus()", region)
+        region.send_keys(Keys.ARROW_RIGHT)
+        self.wait.until(lambda _: self.browser.execute_script("return arguments[0].scrollLeft > 0", region))
+        self.browser.execute_script("arguments[0].style.maxWidth='';arguments[0].scrollLeft=0", region)
+
     def open_money(self):
         """Money overview (/dashboard/): the charts, score and transactions that sat under Home until 2026-12-17."""
         self.browser.get(self.live_server_url + "/dashboard/")
@@ -1260,7 +1284,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
             element = self.browser.find_element(self.By.CSS_SELECTOR, f'#careerProfileForm [name="{field}"]')
             element.clear(); element.send_keys(value)
         self.memory_click('#careerProfileForm button[type=submit]')
-        self.wait.until(lambda _: 'updated' in self.text('careerFormFeedback'))
+        self.wait.until(lambda _: 'Job details saved.' in self.text('careerFormFeedback'))
         self.browser.refresh()
         self.wait.until(lambda _: self.browser.find_element(self.By.CSS_SELECTOR,
             '#careerProfileForm [name=last_salary]').get_attribute('value') == '12345.67')
@@ -1277,11 +1301,11 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         CareerResume.objects.create(user=owner, file_name='no-years-synthetic.pdf', parser_status='parsed', parse_confidence=0.7,
                                     extracted_payload={'role': 'QA Engineer', 'skills': ['Java'], 'experience_years': 0})
         self.login(); self.browser.get(self.live_server_url + '/career/')
-        self.wait.until(lambda _: 'Experience not stated in the CV' in self.text('careerResumePanel'))
-        self.assertNotIn('Experience 0', self.text('careerResumePanel'))
+        self.wait.until(lambda _: 'Role: QA Engineer · experience: not stated in the CV' in self.text('careerResumePanel'))
+        self.assertNotIn('experience: 0', self.text('careerResumePanel'))
         CareerResume.objects.filter(file_name='no-years-synthetic.pdf').delete(); self.browser.refresh()
         self.wait.until(lambda _: self.browser.find_elements(self.By.ID, 'careerResumeUseDetails'))
-        self.assertIn('Experience 3 years', self.text('careerResumePanel'))
+        self.assertIn('experience: 3 years', self.text('careerResumePanel'))
         self.assertNotIn('Kotlin', CareerProfile.objects.get(user=owner).skills or '')
         self.memory_click('#careerResumeUseDetails')
         # The dashboard reloads after the save; read the panel in one page script so an old node is never probed.
@@ -1424,11 +1448,10 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         band = self.browser.find_element(self.By.ID, 'memoryEvaluationScoreBands')
         self.assertEqual(band.get_attribute('role'), 'region')
         self.assertEqual(band.get_attribute('tabindex'), '0')
+        self.assert_wide_table_scrolls_by_keyboard(band)
         self.browser.execute_cdp_cmd('Emulation.setDeviceMetricsOverride', dict(width=390,height=900,deviceScaleFactor=1,mobile=True))
         self.addCleanup(self.browser.execute_cdp_cmd, 'Emulation.clearDeviceMetricsOverride', {})
-        self.browser.execute_script('arguments[0].focus()', band)
-        band.send_keys(Keys.ARROW_RIGHT)
-        self.wait.until(lambda _: self.browser.execute_script('return arguments[0].scrollLeft > 0', band))
+        self.assert_table_reads_as_cards_on_a_phone(band)
         self.browser.execute_script("document.getElementById('memoryEvaluationScoreBands').scrollIntoView({block:'center',behavior:'instant'})")
         self.capture('memory-evaluation-score-diagnostics')
         self.browser.execute_script("window.dispatchEvent(new Event('pagehide'))")
@@ -2270,8 +2293,9 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
             self.assertLessEqual(self.browser.execute_script('return document.documentElement.scrollWidth'),self.browser.execute_script('return window.innerWidth'))
             with patch('apps.ml_engine.api.views.serving_readiness_snapshot',side_effect=RuntimeError('SYNTHETIC-PRIVATE-DIAGNOSTIC')):
                 self.memory_click('#modelReadinessRefresh')
-                self.wait.until(lambda _: 'Readiness is unknown' in self.text('modelReadinessStatus'))
+                self.wait.until(lambda _: 'Local model readiness is unavailable.' in self.text('modelReadinessStatus'))
             self.assertEqual(self.text('modelReadinessItems'),'')
+            self.assertIn('Nothing was changed.',self.text('modelReadinessStatus'))
             self.assertNotIn('SYNTHETIC-PRIVATE',self.text('modelReadinessStatus'))
             train.assert_not_called(); load.assert_not_called()
 
@@ -2496,12 +2520,12 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.browser.find_element(self.By.ID, 'investmentCurrency').send_keys('US dollar (USD)')
         self.memory_click('#investmentForm button[type="submit"]')
         self.wait.until(lambda _: 'Position saved' in self.text('investmentFormFeedback') and self.active_requests == 0)
-        self.wait.until(lambda _: 'USD POSITIONS' in self.text('investmentSummaryCards').upper())  # titles are upper-cased by CSS
+        self.wait.until(lambda _: 'HELD IN USD' in self.text('investmentSummaryCards').upper())  # titles are upper-cased by CSS
         self.assertEqual(Investment.objects.get(asset_name='Synthetic dollar ETF').currency, 'USD')
         self.assertEqual(self.text('investmentHeroValue'), rupee_total)
         self.assertIn('$300.25', self.text('investmentSummaryCards'))
         self.assertIn('not in this total', self.text('investmentHeroCopy'))
-        self.wait.until(lambda _: 'Currency: USD' in self.text('investmentPositionsBody'))
+        self.wait.until(lambda _: 'In USD' in self.text('investmentPositionsBody'))
         self.browser.execute_script("document.getElementById('investmentSummaryCards').scrollIntoView({behavior:'instant',block:'center'});")
         self.capture('investment-other-currency')
 
@@ -2528,7 +2552,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
     def test_loan_in_another_currency_stays_out_of_rupee_totals(self):
         from apps.loans.models import Loan
         self.login(); self.browser.get(self.live_server_url + '/loans/')
-        self.wait.until(lambda _: 'RECORDED LOAN BALANCE' in self.text('loanSummaryCards').upper() and self.active_requests == 0)
+        self.wait.until(lambda _: 'LEFT TO PAY' in self.text('loanSummaryCards').upper() and self.active_requests == 0)
         rupee_cards = self.text('loanSummaryCards')
         fields = dict(manualLoanLender='Synthetic Dollar Lender', manualLoanPrincipal='500', manualLoanInterest='6',
                       manualLoanEmi='20.10', manualLoanTenure='24', manualLoanBalance='300.25')
@@ -2540,7 +2564,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.wait.until(lambda _: 'LOANS IN USD' in self.text('loanSummaryCards').upper() and self.active_requests == 0)
         self.assertEqual(Loan.objects.get(lender='Synthetic Dollar Lender').currency, 'USD')
         self.assertIn('$300.25', self.text('loanSummaryCards'))
-        rupee_balance = lambda text: text.upper().split('RECORDED LOAN BALANCE')[1].split('\n')[1]
+        rupee_balance = lambda text: text.upper().split('LEFT TO PAY')[1].split('\n')[1]
         self.assertEqual(rupee_balance(self.text('loanSummaryCards')), rupee_balance(rupee_cards))
         self.wait.until(lambda _: 'Recorded in USD' in self.text('loanTableBody'))
         self.assertIn('$20.10', self.text('loanTableBody'))
@@ -2631,7 +2655,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         Escape closes it, words that only contain a term are left alone, and it passes axe in both themes."""
         self.login(); self.browser.get(self.live_server_url + '/loans/')
         self.wait.until(lambda _: self.browser.find_elements(self.By.CSS_SELECTOR, '.metric-kicker .term-tip') and self.active_requests == 0)
-        kicker = next(item for item in self.browser.find_elements(self.By.CSS_SELECTOR, '.metric-kicker') if 'EMI' in item.text.upper())
+        kicker = next(item for item in self.browser.find_elements(self.By.CSS_SELECTOR, '.metric-kicker') if 'EMIS A MONTH' in item.text.upper())
         button = kicker.find_element(self.By.CSS_SELECTOR, '.term-tip')
         self.assertTrue(button.get_attribute('aria-label').startswith('What does'))
         self.assertEqual(kicker.text.strip().upper(), 'EMIS A MONTH')  # the label text itself is unchanged
@@ -7745,7 +7769,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
             self.assertNotIn(marker, self.browser.find_element(self.By.TAG_NAME, "body").text)
             self.capture("family-growth-safe-error")
         self.browser.refresh()
-        self.wait.until(lambda _: "10-year projection" in self.text("familySummaryCards").casefold())
+        self.wait.until(lambda _: "in ten years" in self.text("familySummaryCards").casefold())
         self.assertNotIn("temporarily unavailable", self.text("familyRoot"))
         self.capture("family-growth-safe-error-recovery")
 
@@ -8492,8 +8516,8 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         expected_year = 110000 * factor ** 12 + 5000 * factor * (factor ** 12 - 1) / (factor - 1)
         self.assertAlmostEqual(chart["values"][12], expected_year, places=2)
         assumptions = self.text("investmentGrowthAssumptions")
-        self.assertIn("Month 0", assumptions)
-        self.assertIn("beginning of each month", assumptions)
+        self.assertIn("Starts from today's recorded value.", assumptions)
+        self.assertIn("Each SIP is added at the start of its month, then grows at the yearly return you entered.", assumptions)
         (self.artifacts / "investment-growth-values.json").write_text(json.dumps(chart, indent=2), encoding="utf-8")
         self.browser.execute_script("document.getElementById('growthChart').scrollIntoView({behavior: 'instant', block: 'center'});")
         self.capture("investment-month-zero-projection")
@@ -8590,7 +8614,8 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.browser.get(self.live_server_url + "/investments/")
         self.wait.until(lambda driver: "1,10,000" in self.text("investmentHeroValue"))
         self.assertIn("10,000", self.text("investmentSummaryCards"))
-        self.assertIn("unrealized", self.text("investmentSummaryCards").lower())
+        self.assertIn("gain or loss so far", self.text("investmentSummaryCards").lower())
+        self.assertIn("Money you already took out is not counted.", self.text("investmentSummaryCards"))
         self.capture("investments")
 
     def test_empty_account_displays_missing_history_instead_of_a_bad_score(self):
@@ -9471,7 +9496,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
                 self.assertRegex(meters[key], r'^(Unknown|\d{1,3}%.*)$', key)
             self.assertIn('Prediction models finished', self.text('hudActivityList'))
             self.wait.until(lambda _: 'No reviews waiting' in self.text('taskBotsList'))
-            self.assertIn('none prepared today yet', self.text('reviewsToday'))
+            self.assertIn('nothing came up yet', self.text('reviewsToday'))
             self.browser.execute_script((Path(__file__).resolve().parents[1]/'artifacts/tools/package/axe.min.js').read_text(encoding='utf-8'))
             for theme in ('light', 'dark'):
                 self.browser.execute_script('document.documentElement.dataset.theme=arguments[0]', theme)
@@ -11805,8 +11830,9 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
                 self.capture(f'travel-savings-{width}-{theme}')
         region=self.browser.find_element(self.By.CSS_SELECTOR,'#plannerAffordabilityResult [role="region"]')
         self.browser.execute_script("arguments[0].scrollIntoView({block:'start',behavior:'instant'})",region)
-        region.send_keys(Keys.ARROW_RIGHT)
-        self.wait.until(lambda _: self.browser.execute_script('return arguments[0].scrollLeft>0',region))
+        self.assert_table_reads_as_cards_on_a_phone(region)
+        self.browser.execute_cdp_cmd('Emulation.setDeviceMetricsOverride',dict(width=1440,height=1100,deviceScaleFactor=1,mobile=False))
+        self.assert_wide_table_scrolls_by_keyboard(region)
         self.browser.execute_async_script('requestAnimationFrame(()=>requestAnimationFrame(arguments[0]))')
         self.capture('travel-savings-projection-keyboard-scroll')
         field=self.browser.find_element(self.By.ID,'future_monthly_contribution');field.clear();field.send_keys('200')
@@ -13020,6 +13046,39 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.browser.execute_script("document.getElementById('budgetDailyStatus').scrollIntoView({behavior:'instant',block:'center'});")
         self.capture("budget-no-income-mobile")
 
+    def test_a_late_answer_for_the_last_person_never_signs_out_the_next_one(self):
+        """The sign-in page of a signed-in person still asks for alarms. Its answer can come after the next person signed in;
+        it must not take the new sign-in away (seen 2026-12-30: the second person landed on the sign-in page again)."""
+        get_user_model().objects.create_user("synthetic_next_person", password=PASSWORD)
+        self.login()
+        asked, home, answered = threading.Event(), threading.Event(), threading.Event()
+        inner = BaseHandler.get_response
+
+        def late(handler, request):
+            if request.path == "/api/ai/alarms/" and not asked.is_set():
+                asked.set()
+                home.wait(30)  # the next person has signed in and their browser is already asking for Home
+                response = inner(handler, request)
+                answered.set()
+                return response
+            if request.path == "/" and asked.is_set() and not home.is_set():
+                home.set()
+                answered.wait(30)
+                time.sleep(1)  # the late answer reaches the browser while the sign-in page is still open
+            return inner(handler, request)
+
+        with patch.object(BaseHandler, "get_response", late):
+            self.browser.get(self.live_server_url + "/login/")
+            self.assertTrue(asked.wait(30), "the sign-in page no longer asks for alarms; hold another of its calls")
+            for name, value in (("username", "synthetic_next_person"), ("password", PASSWORD)):
+                self.browser.find_element(self.By.NAME, name).send_keys(value)
+            self.memory_click('form.row.g-3 button[type="submit"]')
+            self.wait.until(lambda _: self.browser.find_elements(self.By.ID, "homeGreeting"))
+        self.assertTrue(answered.is_set())
+        self.browser.get(self.live_server_url + "/budgets/")
+        self.assertNotIn("/login/", self.browser.current_url)
+        self.assertIn("synthetic_next_person", self.browser.find_element(self.By.TAG_NAME, "body").text)
+
     def test_expense_headings_and_summary_labels_remain_readable_in_both_themes(self):
         self.addCleanup(self.browser.execute_cdp_cmd, 'Emulation.clearDeviceMetricsOverride', {})
         self.login()
@@ -13230,7 +13289,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.browser.get(self.live_server_url + '/career/')
         self.wait.until(lambda _: len(self.browser.find_elements(self.By.CSS_SELECTOR, '#careerOpenings > .mini-card')) == 8)
         # Cards read as empty text while they fade in, after the count above is already right.
-        self.wait.until(lambda _: 'Location not specified' in self.text('careerOpenings'))
+        self.wait.until(lambda _: 'place not given' in self.text('careerOpenings'))
         self.assertIn('Remote work does not confirm country eligibility', self.browser.find_element(self.By.ID, 'careerRoot').text)
         def choose(filter_id, value):
             # A refresh rebuilds the options, so selecting retries instead of holding an old one.
