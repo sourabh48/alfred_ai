@@ -370,5 +370,6 @@
  "tests.test_auto_backup": 11.875,
  "tests.test_connected_accounts": 0.796,
  "tests.test_scanned_statements": 3.314,
- "tests.test_static_versions": 7.215
+ "tests.test_static_versions": 7.215,
+ "tests.test_user_data_reset_complete": 9.0
 }

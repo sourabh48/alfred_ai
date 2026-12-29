@@ -155,6 +155,13 @@ def remove(user, *, device_id=None, endpoint=None) -> dict:
     return status(user)
 
 
+def forget_messages(user) -> None:
+    """Alerts held for quiet hours, and which ones were sent; the devices stay subscribed."""
+    with _lock:
+        if _person_path(user).exists():
+            _write(_person_path(user), {**_person(user), "alerted": [], "held": []})
+
+
 def set_hour(user, hour) -> dict:
     if hour is not None and (isinstance(hour, bool) or not isinstance(hour, int) or not 0 <= hour <= 23):
         raise PushError("Choose an hour from 0 to 23, or no briefing.")

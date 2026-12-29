@@ -1,4 +1,5 @@
 """ALFRED 3.0 household list, weekly review and scam check. Synthetic people, places and messages only."""
+import json
 from datetime import date, timedelta
 from decimal import Decimal
 from pathlib import Path
@@ -13,6 +14,7 @@ from apps.loans.models import Loan
 from apps.mobility.models import BikeDocument
 from apps.ml_engine.services import everyday, household, scam_check, task_bots
 from apps.ml_engine.services.chat_reminders import ReminderError
+from apps.reports.models import OperationalLog
 from tests.test_persistent_memory import SyntheticEmbeddings
 
 URL = "/api/ai/household/"
@@ -46,6 +48,16 @@ class HouseholdTests(TestCase):
                 data["things"][f"{number:012d}"] = thing(name=f"Synthetic thing {number}", place="Top shelf in the hall", note="n" * 100)
         self.assertEqual(self.send("save_card", {name: "" for name in household.CARD}).status_code, 200)
         self.assertEqual(len(household.load(self.owner)["things"]), household.LIMITS["things"])
+
+    def test_all_lists_at_their_limits_fit_together_and_repayments_have_a_limit(self):
+        with household.editing(self.owner) as data:
+            data["things"]["synthetic"] = {**thing(), "note": "n" * 12_000_000}  # what every list at its own limit adds up to
+        saved = self.send("save_money", money(amount="100000")).json()
+        with household.editing(self.owner) as data:
+            data["money"][saved["money"][0]["id"]]["paid"] = [{"amount": "1.00", "on": "2027-03-02"}] * household.PAID
+        reply = self.send("repay_money", {"id": saved["money"][0]["id"], "amount": "1", "on": "2027-03-03"})
+        self.assertEqual(reply.status_code, 400)
+        self.assertIn("up to 120 repayments", reply.json()["detail"])
 
     def test_a_thing_is_saved_changed_and_removed_and_only_its_owner_sees_it(self):
         saved = self.send("save_thing", thing(place="Kitchen", ends_on="2027-04-01")).json()
@@ -101,6 +113,34 @@ class HouseholdTests(TestCase):
         self.assertEqual(sorted(item["title"] for item in task_bots.paperwork(self.owner, TODAY)),
                          [f"Synthetic bike {name} expires 15 Mar 2027" for name in ("INSURANCE", "LICENSE", "RC")])
         self.assertEqual(len(self.client.get(URL).json()["endings"]), 4)
+
+    def test_a_review_never_copies_words_of_the_private_list_into_the_plain_log(self):
+        today = timezone.localdate()
+        saved = self.send("save_thing", thing(name="Synthetic private paper", ending="expiry", ends_on=today.isoformat())).json()
+        plain = lambda: json.dumps(list(OperationalLog.objects.values_list("payload", "message")), default=str)
+        task_bots.run(self.owner, "household", today)
+        task_bots.run(self.owner, "daily_review", today)
+        self.assertNotIn("private paper", plain())
+        shown = {proposal["bot"]: proposal for proposal in task_bots.pending(self.owner)}
+        self.assertIn("Synthetic private paper expire", shown["household"]["items"][0]["title"])
+        self.assertIn("Household: Synthetic private paper expire", shown["daily_review"]["items"][0]["title"])
+        self.assertEqual(task_bots.pending(self.other), [])
+        # A row from before this change, kept after its list was replaced, for an account that is switched off now.
+        old = OperationalLog.objects.filter(payload__bot="household").first()
+        item = {"id": "thing:synthetic:2027-01-01", "title": "Old private paper", "detail": "Old private paper", "url": "/household/", "action": None}
+        old_row = OperationalLog.objects.create(user=self.other, module="assistant", scope=task_bots.SCOPE, event_type=task_bots.SUPERSEDED,
+                                                message="", payload={**{k: v for k, v in old.payload.items() if k != "read_live"}, "items": [item]})
+        get_user_model().objects.filter(pk=self.other.pk).update(is_active=False)
+        with patch.object(task_bots, "BOTS", {"household": task_bots.BOTS["household"]}):
+            task_bots.run_scheduled(today)
+        self.assertNotIn("private paper", plain())
+        old_row.refresh_from_db()
+        self.assertEqual(old_row.payload["items"][0]["id"], item["id"])
+        proposal = shown["household"]
+        self.assertEqual(task_bots.confirm(self.owner, proposal["proposal_id"], [proposal["items"][0]["id"]], proposal["fingerprint"], today)["applied"], [])
+        task_bots.run(self.owner, "daily_review", today)
+        self.send("remove_thing", {"id": saved["things"][0]["id"]})
+        self.assertEqual(task_bots.pending(self.owner), [])
 
     def test_chat_remembers_where_things_are_and_leaves_other_sentences_alone(self):
         self.assertEqual(everyday.run(self.owner, "Hey Alfred, I kept my passport in the top drawer."), "Noted. Passport: in the top drawer.")
