@@ -74,9 +74,9 @@ class BillReadAPI(APIView):
                     raise ReminderError("Choose a PDF, a photo or a text file of the bill.")
                 text = extract_document_text(read_upload_bytes(upload), upload.name).text
             return Response(bills.read(text, timezone.localdate()))
-        except UploadLimitExceeded:
-            return Response({"detail": "That file is larger than the upload limit."}, status=400)
-        except ValueError as error:
+        except UploadLimitExceeded as error:  # too large, or too slow to read: each says so itself
+            return Response({"detail": str(error.detail)}, status=400)
+        except (ValueError, RuntimeError) as error:  # RuntimeError: the separate reader gave up on this file
             return Response({"detail": str(error) if isinstance(error, ReminderError) else "This file could not be read. Type the bill in instead."}, status=400)
 
 

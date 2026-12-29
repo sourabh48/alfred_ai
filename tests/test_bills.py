@@ -168,6 +168,15 @@ class BillsTests(TestCase):
         self.client.logout()
         self.assertIn(self.client.post(f"{URL}read/", {"text": "x"}).status_code, (401, 403))
 
+    def test_a_file_the_reader_gives_up_on_is_said_plainly(self):
+        from alfred_ai.services.upload_limits import UploadTimeout
+        for problem, words in ((RuntimeError("synthetic"), "Type the bill in instead"), (UploadTimeout(), "takes longer to read")):
+            with self.subTest(problem=problem), patch("apps.ml_engine.api.household.extract_document_text", side_effect=problem):
+                answer = self.client.post(f"{URL}read/", {"file": SimpleUploadedFile("synthetic-bill.pdf", b"%PDF-1.4 broken")})
+                self.assertEqual(answer.status_code, 400)
+                self.assertIn(words, answer.json()["detail"])
+
+
 class ReadBillTests(SimpleTestCase):
     def read(self, text):
         found = bills.read(text, TODAY)
@@ -187,6 +196,22 @@ class ReadBillTests(SimpleTestCase):
                               ("Electricity bill amount Rs 500. Due date 31/01/2017", ["due date"]), ("Hello there", ["biller", "amount", "due date"])):
             with self.subTest(text=text):
                 self.assertEqual(self.read(text)[1], missing)
+
+    def test_zero_fees_credits_and_other_currencies(self):
+        due = " Due date 31/01/2027"
+        for text, amount, currency, fee in (
+                ("Amount payable Rs 1,840.50 Late fee Rs 0.00", "1840.50", "INR", ""), ("Amount payable Rs 500 Amount payable after due date Rs 0.00", "500.00", "INR", ""),
+                ("Amount payable: -250.00", "", "INR", ""), ("Amount payable Rs 250.00 CR", "", "INR", ""), ("Amount payable Rs. -250.00", "", "INR", ""),
+                ("Total due: $45.00", "45.00", "USD", ""), ("Total due USD 45.00", "45.00", "USD", ""), ("Amount payable: 45.00 EUR Late fee 5.00 EUR", "45.00", "EUR", "5.00"),
+                ("Total due AED 45.00", "", "INR", ""), ("Total due A$45.00", "", "INR", ""), ("Total due $45.00 (about Rs 3,800.00)", "", "INR", ""),
+                ("Amount payable Rs 99,99,99,99,99,99,999.00", "", "INR", "")):
+            with self.subTest(text=text):
+                fields = self.read(text + due)[0]
+                self.assertEqual((fields["amount"], fields["currency"], fields["late_fee"], fields["due_on"]), (amount, currency, fee, "2027-01-31"))
+
+    def test_the_amount_after_a_printed_date_is_the_late_one(self):
+        fields, missing = self.read("Electricity bill. Amount due before 31/01/2027 Rs 700.00. Amount payable after 31/01/2027 Rs 725.00")
+        self.assertEqual((fields["amount"], fields["late_fee"], fields["due_on"], missing), ("700.00", "25.00", "2027-01-31", []))
 
     def test_a_payment_address_in_a_message_is_never_copied_and_a_threat_is_flagged(self):
         found = bills.read("Dear customer your electricity power will be disconnected tonight at 9.30 pm because your last bill was not updated. Pay Rs 500 immediately to synthetic@examplebank or call 9000000000 and share the OTP", TODAY)
