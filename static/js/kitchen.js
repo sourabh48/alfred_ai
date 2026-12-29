@@ -180,4 +180,5 @@ document.addEventListener("DOMContentLoaded", () => {
 
     editItem(null); editRecipe(null);
     load().catch(error => say(error.message || "Your kitchen could not be opened."));
+    window.addEventListener("pageshow", event => { if (event.persisted) load().catch(error => say(error.message)); });  // Back shows the kept page: read the list again
 });

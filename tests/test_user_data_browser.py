@@ -2834,7 +2834,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         path = Path(video.video.path)
         self.browser.execute_script('window.confirm = () => true;')
         self.memory_click('#tripVideoGallery .btn-outline-danger')
-        self.wait.until(lambda _: 'No trip videos uploaded yet' in self.text('tripVideoGallery'))
+        self.wait.until(lambda _: 'No videos yet' in self.text('tripVideoGallery'))
         self.wait.until(lambda _: not path.exists())
         self.assertFalse(TripVideo.objects.exists())
 
@@ -14440,7 +14440,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.memory_click('[data-act="edit-money"]')
         bills.change(owner, 'save_bill', bill | {'name': 'Synthetic Water'}, now())  # another window
         self.browser.back()
-        self.wait.until(lambda _: 'Synthetic Power' in self.text('billsOpen'))
+        self.wait.until(lambda _: all(name in self.text('billsOpen') for name in ('Synthetic Power', 'Synthetic Water')))
         shown = self.browser.execute_script("return [document.getElementById('billName').value, document.getElementById('billAddTitle').textContent]")
         self.assertIn(shown, (['', 'Add a bill'], ['Synthetic Power', 'Change Synthetic Power']))
         self.browser.forward()

@@ -56,7 +56,7 @@ def report(user) -> list[dict]:
         ("Reddit", _key(user, "ALFRED_REDDIT_CLIENT_ID"), "Public share symbols whose posts are read."),
         ("SEC EDGAR", bool(getattr(user, "email", "")), "Public US share symbols, and your account email as the contact address the SEC asks for."),
         ("Cloudflare R2 backup", configured_profile() is not None, "Encrypted backups only; R2 cannot read them."),
-        ("Telegram", telegram_bot.configured(), "Messages in the chats you linked: public answers and Home notices without amounts, and your whole daily briefing with its amounts if you switched that on. Telegram's servers see that text."),
+        ("Telegram", telegram_bot.configured(), "Messages in the chats you linked: public answers and Home notices without amounts, and your daily briefing with its amounts if you switched that on; household, kitchen, bill and reminder items are only counted there. Telegram's servers see that text."),
         ("PostHog usage counts", usage_analytics.enabled(), "Page names and how local answers went (topic, fast or main model, seconds). Never amounts, names, questions or answers."),
     ]
     return [{"service": name, "on": bool(on), "receives": receives} for name, on, receives in rows]

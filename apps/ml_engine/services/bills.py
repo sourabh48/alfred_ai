@@ -1,6 +1,6 @@
 """Bills (ALFRED 3.0: L3-BILLS; owner 2026-12-29): what is due, how much, the late fee, and what was paid.
 
-Bills live in the person's encrypted household list and are never sent anywhere. ALFRED never pays: it shows a UPI code the
+Bills live in the person's encrypted household list; no outside AI gets them. ALFRED never pays: it shows a UPI code the
 person scans and approves in their own app. Marking a bill as paid changes no money record; the bank statement brings that.
 Reading a bill's photo, PDF or text uses fixed rules on this PC and only fills in the form.
 """

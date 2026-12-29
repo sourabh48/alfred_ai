@@ -85,7 +85,7 @@ class DocumentCenterAndStatementImportTests(TestCase):
 
         self.assertEqual(response.status_code, 201)
         payload = response.json()
-        self.assertIn("extracted for review", payload["detail"])
+        self.assertIn("No entries could be read", payload["detail"])
         self.assertEqual(payload["upload"]["parser_status"], "needs_review")
         self.assertEqual(payload["upload"]["source"], "credit_card_statement")
 
@@ -119,7 +119,7 @@ class DocumentCenterAndStatementImportTests(TestCase):
 
         self.assertEqual(response.status_code, 201)
         payload = response.json()
-        self.assertIn("extracted for review", payload["detail"])
+        self.assertIn("No entries could be read", payload["detail"])
         self.assertEqual(payload["imported_count"], 0)
         self.assertEqual(payload["upload"]["parser_status"], "failed")
         self.assertIn("PDF reader", payload["parser_notes"])

@@ -147,7 +147,7 @@ total has **How this is worked out**.
 ![Money in and out by month, and spending by category](assets/screens/money.webp)
 
 - **Net worth over time** is a line on Money overview. ALFRED saves one figure a day while it runs. Earlier days are not known, and days
-  when ALFRED was not running are left out.
+  when ALFRED was not running are left out. A dashed part means something was not known that day, such as a card's balance.
 - **EMIs, share of income** counts loan EMIs only, not rent or card bills. Money overview, Loans, Risk radar and Recommendations show the
   same figure. Without a known income there is no figure.
 - **Mood and habits** shows the stress you noted yourself, as the average of your latest notes. The weekly chart below it mixes your notes
@@ -180,6 +180,11 @@ them. The card also says how it was worked out and what ALFRED does not know.
 - **Out of date** means a figure behind the card changed. Press **Work it out again**.
 - If an important figure is missing, ALFRED recommends nothing. It uses fixed rules in rupees, not the AI. It pays, books and changes nothing.
 
+### Tax on things you sold
+
+On **Taxes**, **Tax on things you sold** works out the tax on shares, funds, gold or property you sold in 2025-26 or 2026-27, one tax year at a
+time. It does not cover company buybacks, money put into a new home or bonds, or people living abroad. Check the result before you file.
+
 ### Budgets, loans and investments
 
 **Budgets and goals** shows what is left this month and the monthly amount each goal needs.
@@ -208,8 +213,9 @@ guidance from fixed rules, not a prediction, and ALFRED never trades.
 
 ## Household
 
-What you save in Household, Kitchen and Voice notes is encrypted on this PC. No outside AI gets it. It leaves the PC in only two cases,
-and both are off until you turn them on: the encrypted off-PC backup, and the daily briefing in Telegram, which only says how many private items are waiting.
+What you save in Household, Kitchen and Voice notes is encrypted on this PC. No outside AI gets it. It leaves the PC in only three cases,
+and all are off until you turn them on: the encrypted off-PC backup; the daily briefing on your phone, which names bills, reminders and dates and is
+encrypted for that phone; and the daily briefing in Telegram, which only says how many private items are waiting.
 
 ### Things, papers and people
 
@@ -222,7 +228,8 @@ and both are off until you turn them on: the encrypted off-PC backup, and the da
 - **What ends when** lists the dates. ALFRED tells you a month before, or six months before for a passport.
 - **Subscriptions and memberships** shows what renews and what it costs. ALFRED may suggest steady monthly charges from your records.
   It never cancels anything for you.
-- **Money lent and borrowed** is a private note. It is not in your spending or net worth, and ALFRED messages nobody.
+- **Money lent and borrowed** is a private note. It is not in your spending or net worth, and ALFRED messages nobody. In the chat, say
+  "I lent Rahul 500" and press **Confirm**.
 - **Emergency card** holds what a doctor should know. **Print emergency card** makes one for your wallet. **Print family sheet** makes a page
   for your family, without balances, account numbers or passwords.
 

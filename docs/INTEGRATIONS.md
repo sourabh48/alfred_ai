@@ -62,7 +62,7 @@ Words used in the table:
 | Service | Code | What it receives | Notes |
 | --- | --- | --- | --- |
 | AMFI NAV | `investments/services/portfolio_intelligence.py` | Nothing personal | Public mutual fund prices, cached. |
-| Yahoo Finance (yfinance) | `investments/services/portfolio_intelligence.py` | Public share symbols | Quotes may be stale or missing. Not a broker feed. |
+| Yahoo Finance | `investments/services/portfolio_intelligence.py` | Public share symbols | Quotes may be stale or missing. Not a broker feed. |
 | FRED | `investments/services/research_sources.py` | Names of public economic series | Bundled free key. |
 | Alpha Vantage, Finnhub | `investments/services/research_sources.py` | Public share symbols | Shared free Alpha Vantage key; a person's own key gives their own quota. |
 | Reddit | `investments/services/research_social.py` | Public share symbols | Reads public posts for mood. |

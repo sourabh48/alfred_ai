@@ -677,8 +677,9 @@ class ExpenseStatementImportView(APIView):
         raw_file_retention = {"deleted": False, "reason": "retained_for_owner_review"}
 
         return Response({
-            "detail": "Statement extracted for review. No account, transaction, balance or loan was changed.",
-            "imported_count": 0, "skipped_count": 0, "account": None,
+            "detail": ("Statement extracted for review. No account, transaction, balance or loan was changed." if parsed.transactions else
+                       "No entries could be read from this file yet. Nothing was added; ALFRED will try again by itself."),
+            "entries_found": len(parsed.transactions), "imported_count": 0, "skipped_count": 0, "account": None,
             "upload": StatementUploadSerializer(upload).data, "raw_file_retention": raw_file_retention,
             "parser_notes": parsed.parser_notes,
             "review_url": f"/api/expenses/uploads/{upload.pk}/preview/",
@@ -694,8 +695,11 @@ class StatementUploadRetryView(APIView):
             return Response({"detail": "Statement upload not found."}, status=status.HTTP_404_NOT_FOUND)
 
         from .services.statement_review import StatementReviewConflict
+        pages = str(request.data.get("ocr_page_limit") or 8)
+        if not (pages.isascii() and pages.isdigit() and len(pages) <= 3 and 1 <= int(pages) <= 500):
+            return Response({"detail": "ocr_page_limit must be a whole number from 1 to 500."}, status=status.HTTP_400_BAD_REQUEST)
         try:
-            result = retry_statement_upload(upload, ocr_page_limit=int(request.data.get("ocr_page_limit") or 8))
+            result = retry_statement_upload(upload, ocr_page_limit=int(pages))
         except StatementReviewConflict:
             return Response({"detail": "The preview changed. Your edited preview is preserved; review it before retrying."}, status=409)
         if result is None:

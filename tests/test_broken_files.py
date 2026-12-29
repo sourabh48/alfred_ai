@@ -86,3 +86,11 @@ class BrokenFileTests(TestCase):
                         self.assertEqual(keeps.objects.count(), before)
                     if kind == "locked":
                         self.assertIn("password", said)
+                    if page == "statement" and reply.status_code == 201 and not reply.json()["entries_found"]:
+                        self.assertIn("No entries could be read", said)
+
+    def test_a_statement_is_read_again_only_with_a_real_page_count(self):
+        upload = StatementUpload.objects.create(user=self.user)
+        for pages in ("many", "-1", "0.5", "501", "9999999", [3], "\u0663"):
+            reply = self.client.post(f"/api/expenses/uploads/{upload.pk}/retry/", {"ocr_page_limit": pages}, content_type="application/json")
+            self.assertEqual((reply.status_code, "whole number" in str(reply.json())), (400, True), pages)
