@@ -227,7 +227,7 @@ class InvestmentMarketAcceptanceTests(TestCase):
         self.assertTrue(any(item["type"] == "market_overview" for item in suggestions))
         self.assertFalse(any(item["type"] == "age_based" for item in suggestions))
         self.assertNotIn("young investor", str(suggestions).lower())
-        self.assertContains(self.client.get("/investments/"), "not personalised or certified investment advice")
+        self.assertContains(self.client.get("/investments/"), "not financial advice")
 
     def test_expired_source_is_not_reused_from_owner_summary_cache(self):
         now = timezone.now()
