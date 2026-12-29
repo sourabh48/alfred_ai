@@ -7842,7 +7842,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.assertIn("10% a year", self.text("investmentPositionsBody"))
         self.wait.until(lambda _: read("[data-instalments-list]").count("paid in") == 2)
         # Half was sold: the entries say so, and the return comes back once the cost of that half is known.
-        fund.invested_amount, fund.current_value = Decimal("1000"), Decimal("1210")
+        fund.invested_amount, fund.current_value = Decimal("1000"), Decimal("1100")
         fund.save()
         self.browser.refresh()
         self.wait.until(lambda _: "Synthetic Dated Fund" in self.text("investmentPositionsBody"))
@@ -7859,9 +7859,14 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.assertTrue(self.browser.execute_script("const box = document.querySelector('#investmentPositionsBody').closest('.table-responsive'); return box.scrollWidth <= box.clientWidth + 1"), "the last columns are cut off")
         self.run_axe_light_dark("investment-instalments")
         self.capture("investment-instalments")
+        self.browser.execute_cdp_cmd("Emulation.setDeviceMetricsOverride", {"width": 390, "height": 844, "deviceScaleFactor": 1, "mobile": True})
+        self.browser.execute_script("document.querySelector(arguments[0]).scrollIntoView({block: 'center'})", f"{box} form")
+        self.assertTrue(self.browser.execute_script("return document.documentElement.scrollWidth <= 391"), "the page scrolls sideways on a phone")
+        self.capture("investment-instalments-phone")
+        self.browser.execute_cdp_cmd("Emulation.clearDeviceMetricsOverride", {})
         self.memory_click(f"{box} [data-instalments-list] li button")
         self.wait.until(lambda _: read("[data-instalments-list]").count("paid in") == 1)
-        self.assertEqual(Investment.objects.values_list("invested_amount", "current_value").get(pk=fund.pk), (Decimal("1000"), Decimal("1210")))
+        self.assertEqual(Investment.objects.values_list("invested_amount", "current_value").get(pk=fund.pk), (Decimal("1000"), Decimal("1100")))
 
     def test_inferred_loan_requires_explicit_confirmation_on_real_page(self):
         from django.utils import timezone
