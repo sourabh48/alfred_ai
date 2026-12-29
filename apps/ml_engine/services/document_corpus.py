@@ -40,6 +40,8 @@ MAX_OWNER_BYTES = MAX_GLOBAL_BYTES = max(32 * 1024 * 1024, settings.ALFRED_DOCUM
 MAX_RETENTION_DAYS = max(1, settings.ALFRED_DOCUMENT_KNOWLEDGE_RETENTION_DAYS)
 RESULT_LIMIT_ALL = max(RESULT_LIMIT, settings.ALFRED_DOCUMENT_KNOWLEDGE_RESULT_LIMIT)
 MAX_LINKED_RECORDS = 256
+# shortcut: a whole-file question reads at most this many passages, about 200,000 letters or 70 pages; raise it with the time limit.
+WHOLE_PASSAGES = 400
 MEANING_FLOOR = 0.25  # measured 2026-12-23 on made-up files: unrelated questions reached 0.23, related ones started at 0.36
 CHAT_FLOOR = 0.35  # a chat question reads a stored file only when a passage is plainly about it
 OWN_FLOOR = 0.27  # "my" or "I" makes it personal: such questions came to 0.28-0.60 of the right file (measured 2026-12-23)
@@ -543,7 +545,7 @@ class DocumentCorpus:
                 if full_context:
                     passages = (dict(start=start, end=end, excerpt=excerpt)
                         for start, end, excerpt in _passages(record['text']))
-                    matches.extend(dict(hit, **self._summary(record)) for hit in islice(passages, RESULT_LIMIT + 1))
+                    matches.extend(dict(hit, **self._summary(record)) for hit in islice(passages, WHOLE_PASSAGES + 1))
                 else:
                     matches.extend(dict(hit, **self._summary(record)) for hit in matching_passages(record['text'], terms, record['index']))
             live = self._live(db, user, records)
@@ -553,8 +555,9 @@ class DocumentCorpus:
             raise SourceSelectionConflict()
         if not full_context and not complete:
             self._index_soon(user)
-        return dict(results=matches[:RESULT_LIMIT], meaning=None if full_context else complete, more_matches=len(matches) > RESULT_LIMIT,
-            checked_at=timezone.now().isoformat(), result_limit=RESULT_LIMIT,
+        limit = WHOLE_PASSAGES if full_context else RESULT_LIMIT
+        return dict(results=matches[:limit], meaning=None if full_context else complete, more_matches=len(matches) > limit,
+            checked_at=timezone.now().isoformat(), result_limit=limit,
             full_text_qa=False, financial_authority=False, limitation=LIMITATION)
 
     def _search_all(self, user, owner, terms, asked=None):
