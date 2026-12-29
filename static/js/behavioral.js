@@ -37,7 +37,8 @@ function loadBehavioralDashboard() {
 
 function renderBehavioralHero(stress, fingerprint) {
     document.getElementById("behavioralFingerprintValue").textContent = fingerprint.fingerprint || "No data";
-    document.getElementById("behavioralStressValue").textContent = scoreText(stress.current_stress);
+    document.getElementById("behavioralStressValue").textContent = stress.own_average == null ? "\u2014"
+        : `${scoreText(stress.own_average)} of 10${stress.own_notes.length > 1 ? `, the average of ${stress.own_notes.map(note => scoreText(note)).join(", ")} (newest first)` : ""}`;
     document.getElementById("behavioralHeroCopy").textContent = fingerprint.message || stress.message || "";
 }
 
@@ -45,9 +46,9 @@ function renderBehavioralSummary(history, stress, fingerprint) {
     const linkedData = fingerprint.linked_data || {};
     const cards = [
         {
-            title: "Average stress",
+            title: "Notes and spending mixed",
             value: scoreText(stress.average_stress),
-            copy: `From what you log and your spending. Trend: ${(stress.trend || "unknown").toLowerCase()}`,
+            copy: `Not your stress alone: a week with both counts your note 65% and your spending 35%. Trend: ${(stress.trend || "unknown").toLowerCase()}`,
         },
         {
             title: "Transactions used",
@@ -81,7 +82,7 @@ function renderStressChart(values, windowLabels) {
         data: {
             labels,
             datasets: [{
-                label: "Stress",
+                label: "Notes and spending mixed",
                 data: ordered,
                 fill: true,
                 tension: 0.3,

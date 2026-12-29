@@ -8,13 +8,14 @@ from __future__ import annotations
 import re
 from datetime import date, timedelta
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
+from functools import lru_cache
 from uuid import uuid4
 
 from django.utils import timezone
 
 from . import household
 from .chat_reminders import ReminderError
-from .household import _day, _text, editing, load
+from .household import WORD, _day, _text, editing, load
 
 URL = "/household/kitchen/"
 LIMITS = {"pantry": 300, "recipes": 150}
@@ -72,12 +73,14 @@ def convert(number, unit, to):
     return number * SAME[unit][1] / SAME[to][1]
 
 
+@lru_cache(8192)  # every ingredient is compared with every food, so full lists ask for the same words a million times
 def _stem(word):
     return re.sub(r"y$", "i", re.sub(r"(?:es|s|e)$", "", word))  # tomato and tomatoes, chilli and chillies, berry and berries
 
 
+@lru_cache(8192)
 def _stems(text):
-    return {_stem(word) for word in re.findall(r"[^\W_]+", text.lower())}
+    return frozenset(_stem(word) for word in WORD.findall(text.lower()))
 
 
 def _find(pantry, name):
@@ -238,12 +241,12 @@ _FILLER = _stems("and or to the of with all any no not none nil na known allergi
 def _allergies(card, recipe):
     """Each allergy word on the emergency card with the recipe's words that contain it: "nut" also finds peanut and coconut."""
     foods, found = [row["name"] for row in recipe["ingredients"]] + ([recipe["allergens"]] if recipe["allergens"] else []), []
-    for word in dict.fromkeys(re.findall(r"[^\W_]+", card.get("allergies", "").lower())):
+    for word in dict.fromkeys(WORD.findall(card.get("allergies", "").lower())):
         stem, single = _stem(word), word.removesuffix("s")
         if stem in _FILLER:
             continue
         for food in foods:
-            for other in re.findall(r"[^\W_]+", food.lower()):
+            for other in WORD.findall(food.lower()):
                 if _stem(other) == stem or (len(single) >= 3 and single in other) or (len(stem) >= 4 and stem in _stem(other)):
                     found.append(f"{word} (in {food})")
                     break

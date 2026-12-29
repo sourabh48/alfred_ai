@@ -15,13 +15,13 @@ from alfred_ai.services.public_http import PublicHTTPError, PublicResponse
 URL = "/api/ai/update-check/"
 READ_COMMIT = update_check.current_commit  # the real reader, before setUp replaces it
 BUILD = "a" * 40
-RELEASE = {"tag_name": "v2.0.0", "html_url": "https://github.com/sourabh48/alfred_ai/releases/tag/v2.0.0", "published_at": "2026-12-01T10:00:00Z"}
+RELEASE = {"tag_name": "v2.0.0", "html_url": "https://github.com/sourabh48/alfred_ai/releases/tag/v2.0.0", "published_at": "2026-12-01T10:00:00Z", "draft": False, "prerelease": False}
 
 
-def github(status="ahead", release=RELEASE):
+def github(status="ahead", release=RELEASE, releases=None):
     def respond(method, url, **kwargs):
         assert method == "GET" and url.startswith("https://api.github.com/repos/sourabh48/alfred_ai/"), url
-        body = release if url.endswith("/releases/latest") else {"status": status}
+        body = ([release] if releases is None else releases) if url.endswith("/releases?per_page=10") else {"status": status}
         return PublicResponse(json.dumps(body).encode(), "application/json")
     return respond
 
@@ -43,7 +43,7 @@ class UpdateCheckTests(TestCase):
         self.assertEqual((body["state"], body["release"], body["current"], body["installs_nothing"]), ("newer", "v2.0.0", "aaaaaaa", True))
         self.assertIn("does not download or install", body["text"])
         self.assertEqual([call.args[1].rsplit("/repos/sourabh48/alfred_ai", 1)[1] for call in request.call_args_list],
-                         ["/releases/latest", f"/compare/{BUILD}...v2.0.0"])  # only release metadata, never an asset
+                         ["/releases?per_page=10", f"/compare/{BUILD}...v2.0.0"])  # only release metadata, never an asset
         for status, state in (("identical", "current"), ("behind", "current"), ("diverged", "diverged"), ("odd", "unknown")):
             with self.subTest(status=status):
                 self.assertEqual(self.ask(github(status))[0]["state"], state)
@@ -51,13 +51,25 @@ class UpdateCheckTests(TestCase):
             self.client.get(URL)
         again.assert_not_called()  # cached for six hours
 
+    def test_the_newest_release_is_taken_even_when_it_is_a_preview_and_drafts_are_left_out(self):
+        page = "https://github.com/sourabh48/alfred_ai/releases/tag/"
+        preview = {"tag_name": "v2.1.0-preview.1", "html_url": page + "v2.1.0-preview.1", "published_at": "2026-12-20T10:00:00Z", "draft": False, "prerelease": True}
+        draft = {**preview, "tag_name": "v9.0.0", "html_url": page + "v9.0.0", "published_at": None, "draft": True}
+        body, _ = self.ask(github(releases=[draft, RELEASE, preview]))
+        self.assertEqual((body["state"], body["release"], body["preview"]), ("newer", "v2.1.0-preview.1", True))
+        self.assertIn("A newer preview release, v2.1.0-preview.1", body["text"])
+        self.assertIn("latest release (v2.0.0)", self.ask(github("behind"))[0]["text"])  # a full release is not called a preview
+        self.assertEqual(self.ask(github(releases=[draft]))[0]["state"], "none")
+
     def test_failures_and_odd_replies_change_nothing(self):
         def down(*args, **kwargs):
-            raise PublicHTTPError("synthetic outage")
-        self.assertEqual(self.ask(down)[0]["state"], "failed")
+            raise PublicHTTPError("network_error")
+        self.assertIn("could not be reached", self.ask(down)[0]["text"])
         for release in ({"tag_name": "<script>", "html_url": RELEASE["html_url"]}, {"tag_name": "v2.0.0", "html_url": "https://evil.example/x"}):
             with self.subTest(release=release):
-                self.assertEqual(self.ask(github(release=release))[0]["state"], "failed")
+                body = self.ask(github(release={**RELEASE, **release}))[0]
+                self.assertEqual(body["state"], "failed")
+                self.assertIn("GitHub answered", body["text"])
         with patch.object(update_check, "current_commit", return_value=None):
             body, request = self.ask(github())
         self.assertEqual((body["state"], request.call_count), ("unknown", 1))

@@ -78,6 +78,8 @@ def ask(user, device, data, still_signed_in, *, language=None):
         proposal = prepare(user, query, timezone.localdate())
     except (ActionError, everyday.ReminderError) as exc:
         return {"answer": str(exc), "provider": "local_evidence", "sources": []}
+    except (RuntimeError, OSError):
+        raise MobileError(everyday.LOCKED, 503) from None
     if proposal:
         return {"proposal": {**proposal, "needs_passkey": proposal["action"] in MONEY_ACTIONS}}
     payload = {"query": query, "scope": "general", "cloud_consent": False, "query_sensitivity": "sensitive"}

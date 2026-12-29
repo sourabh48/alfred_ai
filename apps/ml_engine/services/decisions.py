@@ -245,6 +245,14 @@ def build(user, asked, facts=None, today=None):
 PREPAY = re.compile(r"\b(?:prepay|pre-pay|part[\s-]pay(?:ment)?|pay\s+off|foreclose|close\s+(?:my|our|the|this))\b", re.I)
 SHOULD = re.compile(r"\b(?:should|shall|better|worth|good idea|wise)\b", re.I)
 PERCENT = re.compile(r"(\d{1,2}(?:\.\d+)?)\s*(?:%|per\s?cent)", re.I)
+INVEST = re.compile(r"\b(?:invest\w*|earn\w*|returns?|fds?|deposits?|funds?|sips?|shares?|stocks?|ppf|nps)\b", re.I)
+
+
+def _return_said(query):
+    """The yearly return the person named for investing. A rate said nearer to the loan is the loan's own, which is on record."""
+    near = lambda rate, words: min((abs(word.start() - rate.start()) for word in words), default=1000)
+    invest, loans = list(INVEST.finditer(query)), list(re.finditer(r"\bloans?\b", query, re.I))
+    return next((rate[1] for rate in PERCENT.finditer(query) if near(rate, invest) < near(rate, loans)), None)
 
 
 def prepay_answer(user, query):
@@ -252,12 +260,15 @@ def prepay_answer(user, query):
     if not (isinstance(query, str) and len(query) <= 300 and SHOULD.search(query) and PREPAY.search(query) and re.search(r"\bloans?\b", query, re.I)
             and re.search(r"\b(?:i|my|our|we)\b", query, re.I)):
         return None
-    percent, figure = PERCENT.search(query), AMOUNT.search(WHEN.sub(" ", PERCENT.sub(" ", query)))
+    figure = AMOUNT.search(WHEN.sub(" ", PERCENT.sub(" ", query)))
     amount = Decimal(figure[1].replace(",", "")) * SCALE.get((figure[2] or "").lower(), 1) if figure else None
     named = next((loan for loan in _loans(user) if re.search(rf"\b{re.escape(loan.loan_type)}\b", query, re.I)
                   or (loan.lender and re.search(rf"\b{re.escape(loan.lender.split()[0])}\b", query, re.I))), None)
+    if named is None and (kind := re.search(r"\b(home|car|personal|education|business)\s+loan\b", query, re.I)):
+        return dict(provider="local_evidence", classification="owner_recorded_fact", financial_authority=False, grounding="canonical_prepay", sources=[], narrative_withheld=False, context_omitted=0,
+                    memory_retrieval_available=None, answer=f"You have no confirmed rupee {kind[1].lower()} loan that is still running. Add or confirm it on Loans, then ask again.")
     try:
-        asked = _checked(user, {"kind": "prepay", "loan": named and str(named.pk), "amount": amount, "expected": percent and percent[1]})
+        asked = _checked(user, {"kind": "prepay", "loan": named and str(named.pk), "amount": amount, "expected": _return_said(query)})
     except ReminderError:
         return None
     facts = affordability.facts(user)

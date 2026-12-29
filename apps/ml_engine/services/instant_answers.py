@@ -66,7 +66,7 @@ INTENTS = (  # first match wins: specific before general
 # Union budget) means it asks about something else, and a right-looking wrong figure is worse than the model's slower answer.
 _PLAIN = set("""a an the my me i we our us mine is are was do does did have has had got be it so how much many what what's whats which when show tell
     give say check see please hey hi hello ok okay alfred now right currently current today today's todays this month week month's so far of in on for to at and
-    with total all overall altogether left remaining still any there up add""".split())
+    with total all overall altogether left remaining still any there up add going doing remind""".split())
 VOCABULARY = {name: _PLAIN | set(words.split()) for name, words in {
     "briefing": "briefing daily morning evening brief changed since yesterday latest news read",
     "next_emi": "next upcoming emi emis due payment loan loans pay date day days until till before",
@@ -288,6 +288,8 @@ def _month_spend(user, query, today):
     from apps.expenses.models import Expense
     if re.search(r"\bthis week\b", query, re.I):  # Monday to today; the dates are in the answer
         start, period, ref = today - timedelta(days=today.weekday()), "this week", "week-spend"
+    elif re.search(r"\btoday\b", query, re.I) and not re.search(r"\bmonth\b", query, re.I):
+        start, period, ref = today, "today", "day-spend"
     else:
         start, period, ref = today.replace(day=1), "this month", "month-spend"
     kind = ref.replace("-", "_")

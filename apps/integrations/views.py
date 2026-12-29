@@ -235,7 +235,7 @@ def _build_recommendation_overview_payload(request) -> dict:
         history={
             "monthly_income": round(profile.get("income", 0), 2),
             "recurring_emi_burden": round(financial_baseline.get("recurring_emi_burden", 0), 2),
-            "debt_burden_ratio": round(profile.get("dti_ratio", 0), 2),
+            "debt_burden_ratio": round(profile.get("fixed_cost_ratio", 0), 2),
             "liquid_runway_months": round(financial_baseline.get("liquid_runway_months", 0), 2),
             "policy_state": "disabled",
         },

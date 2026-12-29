@@ -24,7 +24,11 @@ INDICES = {"nifty": ("NIFTY 50", "%5ENSEI"), "nifty 50": ("NIFTY 50", "%5ENSEI")
            "sensex": ("BSE SENSEX", "%5EBSESN")}
 ORDINAL = r"(?P<day>\d{1,2})(?:st|nd|rd|th)?"
 REMIND = re.compile(r"^(?:please\s+)?remind\s+me\s+(?:to\s+)?(?P<rest>.+?)\s*[.!]?$", re.I)
-WHEN_START = re.compile(r"\s(?=(?:on|every|each|in|by|today|tomorrow)\b)", re.I)
+WHEN_START = re.compile(r"\s(?=(?:on|every|each|in|by|this|next\s+week|today|tomorrow)\b)", re.I)
+DAY_FIRST = re.compile(r"\s+(?:to|that|about)\s+", re.I)  # "remind me tomorrow to call dad"
+ASKS = re.compile(r"^(?:please\s+)?remind\s+me\s+(?:what|where|who|whose|why|how|which|of)\b", re.I)  # a question, unless it names a day
+WEEKDAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
+ON_WEEKDAY = re.compile(rf"^(?:(?:on|by)\s+)?(?:this\s+)?(?P<weekday>{'|'.join(WEEKDAYS)})$", re.I)
 MONTHLY = re.compile(rf"^(?:(?:every|each)\s+month\s+on\s+the\s+{ORDINAL}|on\s+the\s+{ORDINAL.replace('day', 'day2')}\s+of\s+(?:every|each)\s+month)$", re.I)
 NEXT_DAY = re.compile(rf"^on\s+the\s+{ORDINAL}$", re.I)
 IN_DAYS = re.compile(r"^in\s+(?P<count>\d{1,3})\s+days?$", re.I)
@@ -59,8 +63,12 @@ def _when(text, today):
             raise ReminderError("Choose a day of the month from 1 to 31.")
         return next_monthly(day, today), day
     lower = text.lower()
-    if lower in ("today", "tomorrow"):
-        return today + timedelta(days=lower == "tomorrow"), None
+    if (day := lower.removeprefix("on ").removeprefix("by ")) in ("today", "tomorrow"):
+        return today + timedelta(days=day == "tomorrow"), None
+    if lower == "next week":
+        return today + timedelta(days=7), None
+    if match := ON_WEEKDAY.match(text):  # said on a Wednesday, "Wednesday" is the next one
+        return today + timedelta(days=(WEEKDAYS.index(match["weekday"].lower()) - today.weekday()) % 7 or 7), None
     if match := IN_DAYS.match(text):
         count = int(match.group("count"))
         if not 1 <= count <= 366:
@@ -89,13 +97,20 @@ def propose(user, text, today):
 
     if match := REMIND.match(text):
         rest, found, problem = match.group("rest"), None, None
-        for split in WHEN_START.finditer(rest):  # leftmost wording that reads as a time wins: "check in on mom tomorrow"
+        if split := DAY_FIRST.search(rest):
+            try:
+                found = (rest[split.end():], _when(rest[:split.start()], today))
+            except ReminderError as error:
+                problem = error if "passed" in str(error) else None
+        for split in () if found else WHEN_START.finditer(rest):  # leftmost wording that reads as a time wins: "check in on mom tomorrow"
             try:
                 found = (rest[:split.start()], _when(rest[split.end():], today))
                 break
             except ReminderError as error:
                 problem = problem or (error if "passed" in str(error) else None)
         if found is None:
+            if ASKS.match(text) and not problem:
+                return None
             raise problem or ReminderError("Say when, like \"on the 5th\", \"every month on the 5th\", \"tomorrow\" or \"on 31 March 2027\".")
         task, (due, monthly) = " ".join(found[0].split()).strip(" ."), found[1]
         if not 1 <= len(task) <= 200:
@@ -162,6 +177,11 @@ def editing(user):
         store._write_sync_state(db, owner, state)
 
 
+def saved_already(items, item):
+    """True when the same thing is there: a button pressed twice saves one."""
+    return any({name: value for name, value in row.items() if name != "created"} == item for row in items.values())
+
+
 def _validated(fields, keys):
     if not isinstance(fields, dict) or set(fields) != keys:
         raise ReminderError("Use the reviewed reminder fields.")
@@ -200,13 +220,14 @@ def apply(user, action, fields, today):
     store, owner = _store(), _owner(user)
     with store._transaction() as db:
         state, policy = _load(store, db, owner)
-        if sum(row["kind"] != "list" for row in policy["items"].values()) >= LIMIT:
-            raise ReminderError(f"You can keep up to {LIMIT} reminders and watches. Remove one first.")
-        identity = uuid4().hex[:12]
-        policy["items"][identity] = {**item, "created": timezone.now().isoformat(timespec="seconds")}
-        policy["revision"] += 1
-        state[KEY] = policy
-        store._write_sync_state(db, owner, state)
+        if not saved_already(policy["items"], item):
+            if sum(row["kind"] != "list" for row in policy["items"].values()) >= LIMIT:
+                raise ReminderError(f"You can keep up to {LIMIT} reminders and watches. Remove one first.")
+            identity = uuid4().hex[:12]
+            policy["items"][identity] = {**item, "created": timezone.now().isoformat(timespec="seconds")}
+            policy["revision"] += 1
+            state[KEY] = policy
+            store._write_sync_state(db, owner, state)
     return {"message": "Saved. It shows on Home and in your briefing when it is due." if item["kind"] == "reminder"
             else "Saved. ALFRED checks it once a day and tells you once.", "url": "/ai/insights/#chatReminders", "link_text": "See your reminders"}
 

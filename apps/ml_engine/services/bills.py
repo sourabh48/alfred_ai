@@ -15,7 +15,7 @@ from uuid import uuid4
 from alfred_ai.services.currency import CURRENCY_CHOICES, RUPEE, counts_in_rupees, money_text
 
 from .chat_reminders import ReminderError, _day_in, _when
-from .household import _amount, _day, _text, _words, editing, load
+from .household import _about, _amount, _day, _text, _words, editing, load
 
 URL = "/bills/"
 LIMIT, KEPT = 100, 36  # bills, and payments remembered for each
@@ -51,7 +51,17 @@ def _bill(fields, old=None):
            "note": _text(fields["note"], 300, "Note"), "paid": old["paid"] if old else []}
     # A bill of the 31st falls on 28 February and must go back to the 31st in March.
     row["day"] = old["day"] if old and old["due_on"] == row["due_on"] else date.fromisoformat(row["due_on"]).day
+    if row["repeat"] != "0" and _is_paid(row):
+        _move_on(row)
     return row
+
+
+def _is_paid(row):
+    return bool(row["paid"]) and row["paid"][-1]["due"] == row["due_on"]
+
+
+def _move_on(row):
+    row["due_on"], row["amount"] = _next(row), ""  # the next bill's amount is not known until it comes
 
 
 def _next(row):
@@ -61,13 +71,13 @@ def _next(row):
 
 
 def is_open(row):
-    return row["repeat"] != "0" or not row["paid"]
+    return row["repeat"] != "0" or not _is_paid(row)
 
 
 def _pay(row, amount, on):
     row["paid"] = [*row["paid"], {"amount": amount, "on": on, "due": row["due_on"], "asked": row["amount"]}][-KEPT:]
     if row["repeat"] != "0":
-        row["due_on"], row["amount"] = _next(row), ""  # the next bill's amount is not known until it comes
+        _move_on(row)
 
 
 def change(user, action, fields, revision):
@@ -97,7 +107,8 @@ def change(user, action, fields, revision):
             if not row["paid"]:
                 raise ReminderError("This bill has no payment to undo.")
             last = row["paid"][-1]
-            row.update(paid=row["paid"][:-1], due_on=last["due"], amount=last["asked"])
+            due = date.fromisoformat(last["due"])
+            row.update(paid=row["paid"][:-1], due_on=last["due"], amount=last["asked"], day=row["day"] if _day_in(due.year, due.month, row["day"]) == due else due.day)
         else:
             del rows[identity]
 
@@ -178,7 +189,7 @@ def due_items(user, today, days=7):
 
 def _named(rows, what):
     wanted = _words(what)
-    return [(key, row) for key, row in rows.items() if wanted and (wanted <= _words(row["name"]) or wanted <= _words(KINDS[row["kind"]]) or _words(row["name"]) <= wanted)]
+    return [(key, row) for key, row in rows.items() if _about(wanted, row["name"]) or (wanted and wanted <= _words(KINDS[row["kind"]]))]
 
 
 def _say(row):
@@ -190,6 +201,8 @@ def run(user, text, today):
     """A bill sentence in the person's own words, or None: "paid the electricity bill", "when is my water bill due"."""
     if match := ADD.match(text):
         due, _ = _when(re.sub(r"^(?=\d|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s)", "on ", match["when"], flags=re.I), today)
+        if re.search(rf"\b(?:{_MONTHS})", match["when"], re.I) and not re.search(r"\d{4}", match["when"]) and due > today + timedelta(days=330):
+            due = _day_in(due.year - 1, due.month, due.day)  # "due 5 January" said on the 20th is late, not a year away
         name = " ".join(match["what"].split())
         row = _bill({"name": name[:1].upper() + name[1:], "kind": kind_of(name), "amount": match["amount"], "currency": RUPEE, "due_on": due.isoformat(), "repeat": "0", "late_fee": "", "upi": "",
                      "reference": "", "note": ""})
@@ -223,9 +236,14 @@ def run(user, text, today):
 # Reading a bill. A value is filled in only when the bill prints one clear answer; anything else stays empty for the person.
 _MONTHS = "jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec"
 _DATE = rf"(?:\d{{1,2}}[-/.]\d{{1,2}}[-/.](?:\d{{4}}|\d{{2}})|\d{{1,2}}(?:st|nd|rd|th)?[\s-]+(?:{_MONTHS})[a-z]*\.?,?[\s-]+(?:\d{{4}}|\d{{2}})|(?:{_MONTHS})[a-z]*\.?\s+\d{{1,2}},?\s+\d{{4}}|\d{{4}}-\d{{2}}-\d{{2}})(?!\d)"
-_MONEY = r"(?:(?:₹|rs\.?|inr)\s*(\d[\d,]*(?:\.\d{1,2})?)|(\d[\d,]*\.\d{2})|(\d{1,3}(?:,\d{2,3})+))(?![\d%])"
+# Which currency a figure is in, by the mark that touches it. A bill in a currency ALFRED does not keep, or in two, has no clear amount.
+_MARKS = ((RUPEE, r"₹|(?<![a-z])(?:rs\.?|inr)(?![a-z])"), ("USD", r"(?<![a-z])(?:us)?\$|(?<![a-z])usd(?![a-z])"), ("EUR", r"€|(?<![a-z])eur(?![a-z])"), ("GBP", r"£|(?<![a-z])gbp(?![a-z])"),
+          ("", r"(?<![a-z])(?!us\$)[a-z]{1,3}\$|¥|(?<![a-z])(?:aed|sar|qar|kwd|bhd|sgd|aud|cad|nzd|hkd|chf|jpy|cny|thb|myr|lkr|npr|bdt)(?![a-z])"))
+_CREDIT = re.compile(r"(?<![\w-])-(?:₹|rs\.?\s*|inr\s*|\$|€|£)?\d[\d,]*(?:\.\d{1,2})?|\d[\d,]*(?:\.\d{1,2})?\s*cr(?![a-z])", re.I)  # money the biller owes back
+_MONEY = r"(?:(?:₹|rs\.?|inr|us\$|\$|usd|€|eur|£|gbp)\s*(\d[\d,]*(?:\.\d{1,2})?)|(\d[\d,]*\.\d{2})|(\d{1,3}(?:,\d{2,3})+))(?![\d%])"
 _GAP = r"[^\d₹]{0,60}?"
-DUE_LABELS = (r"(?:payment\s+)?due\s+(?:date|on|by)", r"(?:pay|payable|payment)\s+(?:on\s+or\s+)?before", r"pay\s+by", r"last\s+date")
+AFTER = r"(?:amount|payable|pay)\s+(?:(?:payable|due)\s+)?after(?:\s+(?:the\s+)?due\s+date)?"  # or after the date itself, which is taken out first
+DUE_LABELS = (r"(?:payment\s+)?due\s+(?:date|on|by|before)", r"(?:pay|payable|payment)\s+(?:on\s+or\s+)?before", r"pay\s+by", r"last\s+date")
 AMOUNT_LABELS = (r"(?:amount|total)\s+payable", r"total\s+(?:amount\s+)?due", r"amount\s+due", r"net\s+(?:amount\s+)?payable", r"(?:total\s+)?bill\s+amount", r"payable\s+amount", r"please\s+pay")
 REFERENCE = re.compile(r"(?:consumer|customer|account|\bca|\bcrn|\bk)\s*(?:number|no\.?|id)\s*[:.#-]?\s*([A-Z0-9][A-Z0-9/-]{4,24})\b", re.I)
 BILLERS = ("Tata Power", "Adani Electricity", "Torrent Power", "BSES Rajdhani", "BSES Yamuna", "BESCOM", "MSEDCL", "Mahavitaran", "TANGEDCO", "KSEB", "WBSEDCL", "CESC", "UPPCL", "TSSPDCL", "APSPDCL", "PSPCL",
@@ -253,6 +271,17 @@ def _one(labels, text, value):
     return set()
 
 
+def _prices(labels, text):
+    """The amounts printed after these labels; one that is zero or cannot be an amount fills nothing in."""
+    found = set()
+    for raw in _one(labels, text, _MONEY):
+        try:
+            found.add(_amount(raw))
+        except ReminderError:
+            continue
+    return found
+
+
 def read(text, today):
     """The form's fields as far as a bill's text prints them clearly, what is still missing, and a scam warning."""
     from . import scam_check
@@ -260,17 +289,21 @@ def read(text, today):
         raise ReminderError("Nothing could be read. Type the bill in instead.")
     text = text[:20000]
     dates = {day for raw in _one(DUE_LABELS, text, rf"({_DATE})") if (day := _printed_date(raw)) and abs((day - today).days) <= 400}
-    plain = re.sub(_DATE, " ", text, flags=re.I)  # a date between a label and its amount is not the amount
-    late = {_amount(raw) for raw in _one((r"(?:amount|payable|pay)\s+(?:payable\s+)?after\s+(?:the\s+)?due\s+date",), plain, _MONEY)}
-    plain = re.sub(rf"\b(?:amount|payable|pay)\s+(?:payable\s+)?after\s+(?:the\s+)?due\s+date\b{_GAP}{_MONEY}", " ", plain, flags=re.I)
-    fee = {_amount(raw) for raw in _one((r"late\s+(?:payment\s+)?(?:fee|charge|surcharge)s?", r"late\s+payment\s+surcharge"), plain, _MONEY)}
-    amounts = {_amount(raw) for raw in _one(AMOUNT_LABELS, plain, _MONEY) if Decimal(raw.replace(",", ""))}
+    plain = _CREDIT.sub(" 0.00 ", re.sub(_DATE, " ", text, flags=re.I))  # a date between a label and its amount is not the amount
+    marks = {code for code, mark in _MARKS if re.search(rf"(?:{mark})\s*\d|\d\s*(?:{mark})", plain, re.I)} or {RUPEE}
+    late = _prices((AFTER,), plain)
+    plain = re.sub(rf"\b{AFTER}\b{_GAP}{_MONEY}", " ", plain, flags=re.I)
+    fee = _prices((r"late\s+(?:payment\s+)?(?:fee|charge|surcharge)s?", r"late\s+payment\s+surcharge"), plain)
+    amounts = _prices(AMOUNT_LABELS, plain)
+    currency = marks.pop() if len(marks) == 1 else ""
+    if not currency:
+        currency, fee, late, amounts = RUPEE, set(), set(), set()
     amount = amounts.pop() if len(amounts) == 1 else ""
     if not fee and len(late) == 1 and amount and Decimal(next(iter(late))) > Decimal(amount):
         fee = {str(Decimal(late.pop()) - Decimal(amount))}
     kind, reference = kind_of(text), REFERENCE.search(text)
     biller = next((name for name in BILLERS if re.search(rf"\b{re.escape(name)}\b", text, re.I)), "")
-    fields = {"name": biller or (f"{KINDS[kind]} bill" if kind != "other" else ""), "kind": kind, "amount": amount, "currency": RUPEE, "due_on": dates.pop().isoformat() if len(dates) == 1 else "",
+    fields = {"name": biller or (f"{KINDS[kind]} bill" if kind != "other" else ""), "kind": kind, "amount": amount, "currency": currency, "due_on": dates.pop().isoformat() if len(dates) == 1 else "",
               "repeat": "0", "late_fee": fee.pop() if len(fee) == 1 else "", "upi": "", "reference": reference[1] if reference and re.search(r"\d", reference[1]) else "", "note": ""}
     missing = [label for name, label in (("name", "biller"), ("amount", "amount"), ("due_on", "due date")) if not fields[name]]
     warning = scam_check.check(text)
