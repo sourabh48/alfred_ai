@@ -8,6 +8,7 @@ from __future__ import annotations
 import re
 from datetime import date, timedelta
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
+from functools import lru_cache
 from uuid import uuid4
 
 from django.utils import timezone
@@ -72,12 +73,14 @@ def convert(number, unit, to):
     return number * SAME[unit][1] / SAME[to][1]
 
 
+@lru_cache(8192)  # every ingredient is compared with every food, so full lists ask for the same words a million times
 def _stem(word):
     return re.sub(r"y$", "i", re.sub(r"(?:es|s|e)$", "", word))  # tomato and tomatoes, chilli and chillies, berry and berries
 
 
+@lru_cache(8192)
 def _stems(text):
-    return {_stem(word) for word in WORD.findall(text.lower())}
+    return frozenset(_stem(word) for word in WORD.findall(text.lower()))
 
 
 def _find(pantry, name):

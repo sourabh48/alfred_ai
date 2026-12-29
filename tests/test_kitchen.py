@@ -218,6 +218,15 @@ class KitchenTests(TestCase):
             self.assertEqual((self.client.get(URL).status_code, self.client.get(URL, {"recipe": "x"}).status_code), (503, 503))
             self.assertEqual(self.client.post(URL, {"action": "save_item", "fields": item(), "revision": 0}, content_type="application/json").status_code, 503)
 
+    def test_full_lists_still_open_in_seconds(self):
+        food = {"name": "", "quantity": "1", "unit": "kg", "place": "", "best_before": "", "opened_on": "", "low_at": "", "history": []}
+        with household.editing(self.owner) as data:
+            data["pantry"] = {str(n): {**food, "name": f"Synthetic food number {n}"} for n in range(kitchen.LIMITS["pantry"])}
+            data["recipes"] = {str(n): kitchen._recipe(recipe(*[part(f"Synthetic missing {n} {m}", "1") for m in range(40)], name=f"Dish {n}")) for n in range(kitchen.LIMITS["recipes"])}
+        started = perf_counter()
+        self.assertEqual(len(kitchen.page(self.owner, date(2027, 3, 10))["recipes"][0]["missing"]), 40)
+        self.assertLess(perf_counter() - started, 5)  # it took 14 seconds, after every click
+
     def test_full_lists_fit_in_the_vault(self):
         entry = {"name": "x" * 60, "quantity": "999999.123", "unit": "piece", "place": "x" * 80, "best_before": "2027-03-10", "opened_on": "2027-03-10", "low_at": "1",
                  "history": [{"on": "2027-03-10", "kind": "wasted", "amount": "999999.123", "unit": "piece", "note": "x" * 80}] * kitchen.HISTORY}
