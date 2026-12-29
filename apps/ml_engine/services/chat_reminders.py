@@ -24,6 +24,7 @@ INDICES = {"nifty": ("NIFTY 50", "%5ENSEI"), "nifty 50": ("NIFTY 50", "%5ENSEI")
            "sensex": ("BSE SENSEX", "%5EBSESN")}
 ORDINAL = r"(?P<day>\d{1,2})(?:st|nd|rd|th)?"
 REMIND = re.compile(r"^(?:please\s+)?remind\s+me\s+(?:to\s+)?(?P<rest>.+?)\s*[.!]?$", re.I)
+WHEN_FIRST = re.compile(r"^(?P<when>(?:on|every|each|in|by|today|tomorrow)\b.*?),?\s+to\s+(?P<task>.+)$", re.I)
 WHEN_START = re.compile(r"\s(?=(?:on|every|each|in|by|today|tomorrow)\b)", re.I)
 MONTHLY = re.compile(rf"^(?:(?:every|each)\s+month\s+on\s+the\s+{ORDINAL}|on\s+the\s+{ORDINAL.replace('day', 'day2')}\s+of\s+(?:every|each)\s+month)$", re.I)
 NEXT_DAY = re.compile(rf"^on\s+the\s+{ORDINAL}$", re.I)
@@ -89,7 +90,12 @@ def propose(user, text, today):
 
     if match := REMIND.match(text):
         rest, found, problem = match.group("rest"), None, None
-        for split in WHEN_START.finditer(rest):  # leftmost wording that reads as a time wins: "check in on mom tomorrow"
+        if first := WHEN_FIRST.match(rest):  # "on 31 december to pay rent"
+            try:
+                found = (first.group("task"), _when(first.group("when"), today))
+            except ReminderError as error:
+                problem = error if "passed" in str(error) else None
+        for split in WHEN_START.finditer(rest) if found is None else ():  # leftmost wording that reads as a time wins: "check in on mom tomorrow"
             try:
                 found = (rest[:split.start()], _when(rest[split.end():], today))
                 break
