@@ -270,11 +270,12 @@ def _matching(user, kind):
     return {key: row for key, row in rows.items() if row["kind"] == kind and not (kind == "alarm" and row["reminder"])}
 
 
-def describe(row, now=None):
-    """(name, when) of an alarm, timer or timed reminder, for the list and for answers."""
+def describe(row, now=None, *, words=True):
+    """(name, when) of an alarm, timer or timed reminder, for the list and for answers. words=False leaves out what the
+    person called it, for a screen a guest can read."""
     now = now or timezone.localtime()
     at = timezone.localtime(datetime.fromisoformat(row["at"]))
-    name = row["text"] or ("Timer" if row["kind"] == "timer" else "Alarm")
+    name = words and row["text"] or ("Timer" if row["kind"] == "timer" else "Reminder" if row["reminder"] else "Alarm")
     if row.get("missed"):
         return name, f"Missed at {spoken(at)} on {at.day} {at:%B}: ALFRED was off, or nobody stopped it"
     if row["kind"] == "timer":
@@ -369,12 +370,14 @@ def _lists(user, text):
 
 def run(user, text, now=None):
     """The person's own words: a saved routine or one everyday task. What it changed goes into their activity log."""
+    from alfred_ai.services.live_version import bump_data_version
     from . import activity_log, routines
     before = listing(user)["revision"]
     said = routines.run(user, _command(text), now) if isinstance(text, str) and len(text) <= 400 else None
     said = said or do(user, text, now)
     if said and listing(user)["revision"] != before:
         activity_log.add(user, said, "you asked")
+        bump_data_version(user.pk)  # an open page (the wall's shopping list) reads again now
     return said
 
 

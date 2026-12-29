@@ -13868,3 +13868,108 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.assertIn('amount not entered', self.text('billsOpen'))  # next month's amount is unknown, not repeated
         self.memory_click('#billsPaid [data-act="unpay"]')
         self.wait.until(lambda _: 'Nothing marked as paid yet.' in self.text('billsPaid'))
+
+    def test_wall_display_hides_private_words_rests_and_clears_when_sign_in_ends(self):
+        from datetime import timedelta
+        from django.utils import timezone
+        from apps.loans.models import Loan
+        from apps.ml_engine.services import everyday, household
+        from apps.mobility.models import BikeDocument, TravelPlan
+        from tests.test_household import thing
+        root = self.enterContext(TemporaryDirectory(prefix='alfred-browser-wall-', ignore_cleanup_errors=True))
+        self.enterContext(override_settings(ALFRED_MEMORY_DIR=str(Path(root) / 'vault')))
+        owner, today = self.scenario['user'], timezone.localdate()
+        weather = {'ok': True, 'city': 'Synthetic City', 'high': 29, 'low': 18, 'rain_mm': 0, 'risks': [], 'sunrise': (timezone.now() - timedelta(hours=1)).isoformat(), 'sunset': (timezone.now() + timedelta(hours=6)).isoformat(), 'day': {'sky': 'partly', 'label': 'partly cloudy', 'humidity': 48},
+                   'night': {'sky': 'clear', 'label': 'clear', 'humidity': 61}, 'source': 'Weather by Google', 'as_of': timezone.now().isoformat(), 'stale': False, 'note': 'Forecast, not an official warning.', 'text': ''}
+        self.enterContext(patch('alfred_ai.services.daily_digest.weather', return_value=weather))
+        holidays = {'holidays': [{'date': '2999-01-01', 'name': 'Synthetic festival', 'national': True}], 'attribution': 'Synthetic calendar'}
+        self.enterContext(patch('apps.mobility.services.travel.trip_tools.holidays', return_value=holidays))
+        Loan.objects.create(user=owner, lender='Zebra Bank', loan_type='personal', principal='500000', emi='12345.00', interest_rate='10', start_date=today - timedelta(days=360), currency='INR')
+        BikeDocument.objects.create(user=owner, bike_name='Synthetic Falcon', document_type='insurance', expiry_date=today)
+        TravelPlan.objects.create(user=owner, title='Synthetic <b>honeymoon</b>', destination='Synthetic Hills', start_date=today + timedelta(days=2), status='planned')
+        household.change(owner, 'save_thing', thing(name='Synthetic passport', ends_on=(today + timedelta(days=5)).isoformat(), ending='expiry'), 0)
+        for said in ('set a 20 minute synthetic pasta timer', 'set an alarm for 5 am tomorrow', 'add synthetic milk, rice and soap to my shopping list'):
+            everyday.run(owner, said)
+        axe = (Path(__file__).resolve().parents[1]/'artifacts/tools/package/axe.min.js').read_text(encoding='utf-8')
+        self.addCleanup(self.browser.execute_cdp_cmd, 'Emulation.clearDeviceMetricsOverride', {})
+        self.addCleanup(self.browser.execute_cdp_cmd, 'Storage.clearDataForOrigin', {'origin': self.live_server_url, 'storageTypes': 'local_storage'})
+        run, by = self.browser.execute_script, self.By
+        words = lambda: self.text('main', by.TAG_NAME)
+        view = lambda: run('return wall.dataset.view')
+
+        def check_page(name, themes=('light', 'dark')):
+            for width, height in ((1440, 900), (1024, 768), (390, 844)):
+                self.browser.execute_cdp_cmd('Emulation.setDeviceMetricsOverride', dict(width=width, height=height, deviceScaleFactor=1, mobile=False))
+                for theme in themes:
+                    run('alfredSetTheme(arguments[0])', theme == 'dark')
+                    self.wait.until(lambda _: run("return document.getAnimations().filter(a=>a.effect.getTiming().iterations!==Infinity).every(a=>['finished','idle'].includes(a.playState))"))
+                    audit = self.browser.execute_async_script("const done=arguments[0];axe.run(document,{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa']}}).then(r=>done(r.violations.map(v=>[v.id,v.nodes.map(n=>n.target.join(' '))])));")
+                    self.browser.save_screenshot(str(self.artifacts/f'{name}-{width}-{theme}.png'))
+                    self.assertEqual(audit, [], (name, width, theme))
+                    self.assertFalse(run('return document.documentElement.scrollWidth > innerWidth'), (name, width, theme))
+            self.browser.execute_cdp_cmd('Emulation.clearDeviceMetricsOverride', {})
+
+        self.login()
+        self.browser.get(self.live_server_url + '/')
+        run("localStorage.setItem('alfred.wall', JSON.stringify({from: '00:00', to: '00:00'}))")  # no night look, whatever the clock says
+        self.browser.get(self.live_server_url + '/display/')
+        run(axe)
+        self.wait.until(lambda _: 'Vehicle paper' in words() and 'Synthetic festival' in words() and 'Synthetic City' in words())
+        self.wait.until(lambda _: '3 things on the list' in words())
+        for private in ('Zebra', 'Falcon', 'passport', 'pasta', 'milk', 'honeymoon', '\u20b9'):
+            self.assertNotIn(private, words())
+        check_page('wall')
+
+        # A tap shows the words, as text and never markup, and they go again by themselves.
+        run("wall.dataset.detailsSeconds = 600")
+        self.memory_click('#wallDetails')
+        self.wait.until(lambda _: 'Synthetic <b>honeymoon</b>' in words() and 'Zebra Bank' in words() and 'milk' in words())
+        self.wait.until(lambda _: 'Reminder' in self.text('wall-briefing') or 'Due this week' in self.text('wall-briefing') or 'Household' in self.text('wall-briefing'))
+        check_page('wall-details', ('light',))
+        self.memory_click('#wallDetails')
+        self.wait.until(lambda _: 'Zebra' not in words() and 'Private details are hidden' in words())
+        run("wall.dataset.detailsSeconds = 3")
+        self.memory_click('#wallDetails')
+        self.wait.until(lambda _: 'Zebra Bank' in words())
+        self.wait.until(lambda _: 'Zebra' not in words() and 'pasta' not in run('return document.documentElement.outerHTML'))
+
+        # The widgets and their order are this screen's own, and Home's layout is untouched.
+        self.memory_click('#homeCustomise')
+        self.memory_click('#layout-wall-holidays')
+        self.memory_click('[data-focus-key="wall-alarms:up"]')
+        self.browser.save_screenshot(str(self.artifacts/'wall-customise.png'))
+        self.memory_click('#homeLayoutDialog button[value=done]')
+        self.assertFalse(self.browser.find_element(by.ID, 'wall-holidays').is_displayed())
+        self.browser.refresh()
+        run(axe)
+        self.wait.until(lambda _: '3 things on the list' in words())
+        self.assertEqual(run("return document.querySelector('#homeBlocks section').id"), 'wall-alarms')
+        self.assertFalse(self.browser.find_element(by.ID, 'wall-holidays').is_displayed())
+        self.assertIsNone(run("return localStorage.getItem('alfred.home.layout')"))
+
+        # A record saved elsewhere arrives without a page load.
+        run("window.samePage = true")
+        everyday.run(owner, 'add synthetic tea to my shopping list')
+        self.wait.until(lambda _: '4 things on the list' in words())
+        self.assertTrue(run('return window.samePage'))
+
+        # Resting view after the idle time; the touch that wakes it presses nothing under it.
+        run("wall.dataset.idleSeconds = 1")
+        self.wait.until(lambda _: view() == 'rest')
+        self.assertFalse(self.browser.find_element(by.ID, 'homeBlocks').is_displayed())
+        self.assertIn('Timer', self.text('wallNext'))
+        check_page('wall-rest')
+        run("document.getElementById('wallNightFrom').value='00:00';document.getElementById('wallNightTo').value='23:59';document.getElementById('wallNightTo').dispatchEvent(new Event('change'))")
+        self.wait.until(lambda _: run("return wall.hasAttribute('data-night') && document.documentElement.dataset.theme === 'dark'"))
+        check_page('wall-night', ('dark',))
+        run("wall.dataset.idleSeconds = 600")
+        self.browser.find_element(by.ID, 'homeHero').click()
+        self.wait.until(lambda _: view() == 'full')
+        self.assertIn('Private details are hidden', words())
+
+        # Sign-in ends elsewhere: only the clock and the way back stay.
+        self.lose_session()
+        self.wait.until(lambda _: self.browser.find_element(by.ID, 'wallSignIn').is_displayed())
+        self.assertEqual(self.browser.find_elements(by.CSS_SELECTOR, '#homeBlocks, #homeWeather, #wallNext, #wallBar'), [])
+        self.assertTrue(self.text('wallClock'))
+        self.browser.save_screenshot(str(self.artifacts/'wall-signed-out.png'))
