@@ -196,7 +196,7 @@ class TaskBotTests(Fixtures):
         BikeDocument.objects.create(user=self.user, bike_name="Synthetic bike", document_type="insurance", expiry_date=self.today + timedelta(days=10))
         BikeDocument.objects.create(user=self.user, bike_name="Synthetic bike", document_type="puc", expiry_date=self.today + timedelta(days=200))
         papers = task_bots.run(self.user, "paperwork", self.today)
-        self.assertEqual([item["title"] for item in papers["items"]], [f"Synthetic bike INSURANCE expires {self.today + timedelta(days=10):%d %b %Y}"])
+        self.assertEqual([item["title"] for item in papers["items"]], [f"Synthetic bike insurance expires {self.today + timedelta(days=10):%d %b %Y}"])
         applied = (self.today - timedelta(days=30)).isoformat()
         CareerJobAnalysis.objects.create(user=self.user, job_title="Synthetic Analyst", company="Example Co",
             extracted_payload={"application": {"stage": "applied", "history": [{"stage": "applied", "on": applied}], "follow_ups": []}})

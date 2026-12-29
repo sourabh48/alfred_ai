@@ -87,7 +87,7 @@ class BudgetAcceptanceTests(TestCase):
         self.plan("100000")
         guide = self.dashboard()["daily_affordability"]
         self.assertEqual(guide["status"], "WARNING")
-        self.assertIn("exceeds", guide["message"].lower())
+        self.assertIn("more than you have left", guide["message"].lower())
         self.assertEqual(guide["financial_baseline"]["disposable_cash_flow"], 90000)
 
     def test_zero_plan_and_overspend_preserve_negative_remaining_and_unknown_utilization(self):

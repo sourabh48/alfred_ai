@@ -163,9 +163,9 @@ def build_behavioral_stress(user) -> dict:
     if not combined_series:
         message = "Nothing noted and no spending in the last seven weeks." + state
     elif transactions and manual_signal_count:
-        message = f"From {transactions} transactions and {manual_signal_count} days you noted." + state
+        message = f"From {transactions} transaction{'s' if transactions != 1 else ''} and {manual_signal_count} days you noted." + state
     elif transactions:
-        message = f"From {transactions} transactions." + state
+        message = f"From {transactions} transaction{'s' if transactions != 1 else ''}." + state
     else:
         message = "From the days you noted."
     window_labels = linked["window_labels"]

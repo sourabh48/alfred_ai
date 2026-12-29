@@ -111,5 +111,5 @@ class DiagnosticsViewTests(TestCase):
             token = client.cookies['csrftoken'].value
             self.assertEqual(client.post('/settings/diagnostics/', HTTP_X_CSRFTOKEN=token).status_code, 200)
             response = client.post('/settings/diagnostics/', HTTP_X_CSRFTOKEN=token)
-            self.assertContains(response, 'Wait one minute and retry')
+            self.assertContains(response, 'Wait one minute and try again')
             probe.assert_called_once_with()

@@ -104,7 +104,7 @@ class BehavioralLinkageTests(TestCase):
         self.assertEqual(payload["linked_data"]["transactions"], 24)
         self.assertGreater(len(payload["pressure_map"]), 0)
         self.assertGreater(len(payload["pattern_flags"]), 0)
-        self.assertIn("Linked", payload["message"])
+        self.assertIn("From 24 transactions", payload["message"])
         self.assertEqual(payload["grounding"]["freshness"]["tracked_records"], 2)
         self.assertTrue(payload["grounding"]["freshness"]["proof_complete"])
         self.assertTrue(payload["grounding"]["proof_contract"]["complete"])
@@ -317,12 +317,12 @@ class BehavioralDateAlignmentTests(TestCase):
     def test_recorded_low_sleep_still_warns_without_medical_certainty(self):
         self.log(1, stress=2, sleep=4)
         line = next(item for item in self.stress()["recommendations"] if "You slept little" in item)
-        self.assertIn("may be", line)
+        self.assertIn("Sleep on big money decisions", line)  # advice, never a claim about health
 
     def test_output_states_it_is_not_a_clinical_assessment(self):
         self.log(1)
         for path in ("/api/behavioral/stress/", "/api/behavioral/fingerprint/"):
-            self.assertIn("not a clinical", " ".join(self.client.get(path).json()["grounding"]["notes"]))
+            self.assertIn("not a medical opinion", " ".join(self.client.get(path).json()["grounding"]["notes"]))
 
     def test_other_accounts_logs_are_never_blended(self):
         other = get_user_model().objects.create_user("behavior_dates_other", password="Pass12345!")
@@ -407,7 +407,7 @@ class BehavioralIncomeGateTests(TestCase):
                                             "detail": "Add your income to see this."})
         stress = self.get("/api/behavioral/stress/")
         self.assertIsNotNone(stress["current_stress"])  # Spending windows still count.
-        self.assertIn("needs recorded income", stress["message"])
+        self.assertIn("Add your income", stress["message"])
         self.assertNotIn("pressure state is", stress["message"])
 
     def test_debits_awaiting_review_leave_cash_flow_pressure_unavailable(self):

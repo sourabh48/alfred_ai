@@ -111,7 +111,7 @@ class HouseholdTests(TestCase):
         BikeDocument.objects.create(user=self.owner, bike_name="Synthetic bike", document_type="puc", expiry_date=TODAY - timedelta(days=400))
         BikeDocument.objects.create(user=self.owner, bike_name="Synthetic bike", document_type="puc", expiry_date=TODAY + timedelta(days=200))
         self.assertEqual(sorted(item["title"] for item in task_bots.paperwork(self.owner, TODAY)),
-                         [f"Synthetic bike {name} expires 15 Mar 2027" for name in ("INSURANCE", "LICENSE", "RC")])
+                         [f"Synthetic bike {name} expires 15 Mar 2027" for name in ("RC", "insurance", "license")])
         self.assertEqual(len(self.client.get(URL).json()["endings"]), 4)
 
     def test_a_review_never_copies_words_of_the_private_list_into_the_plain_log(self):

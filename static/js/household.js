@@ -6,7 +6,7 @@ document.addEventListener("DOMContentLoaded", () => {
     let data = null, editing = {thing: null, money: null}, repaying = null;
     const say = text => { $("householdStatus").textContent = text; };
     const day = iso => new Date(`${iso}T00:00`).toLocaleDateString("en-IN", {day: "numeric", month: "short", year: "numeric"});
-    const left = days => days < 0 ? `${-days} day${days === -1 ? "" : "s"} ago` : days === 0 ? "today" : `in ${days} day${days === 1 ? "" : "s"}`;
+    const left = days => days < 0 ? `${-days} day${days === -1 ? "" : "s"} ago` : days === 0 ? "today" : days > 730 ? `in ${Math.floor(days / 365.25)} years` : days > 90 ? `in ${Math.floor(days / 30.44)} months` : `in ${days} day${days === 1 ? "" : "s"}`;
     const button = (act, id, label, about) => `<button type="button" class="btn btn-sm btn-outline-secondary" data-act="${act}" data-id="${esc(id)}" aria-label="${label} ${esc(about)}">${label}</button>`;
 
     function things() {

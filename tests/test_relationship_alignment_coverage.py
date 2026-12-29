@@ -111,7 +111,7 @@ class RelationshipCoverageTests(TestCase):
         payload = self.alignment(context=planning(None, None))
         self.assertEqual((payload["compatibility"], payload["alignment_score"], payload["factors"]), ("Unknown", 0, []))
         self.assertEqual(payload["coverage"]["status"], "insufficient_data")
-        self.assertIn("withheld", payload["message"])
+        self.assertIn("No score yet", payload["message"])
 
     def test_unset_partner_inputs_are_not_measured_zero(self):
         self.set_income()
