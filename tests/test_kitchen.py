@@ -189,6 +189,13 @@ class KitchenTests(TestCase):
             self.say("I bought 2 packets of milk")
         self.assertIsNone(self.say("do we have milk", self.other))
 
+    def test_names_in_indian_scripts_are_told_apart(self):
+        self.stock(name="तेल", quantity="2")  # oil
+        self.stock(name="तिल", quantity="5", unit="g")  # sesame
+        self.assertIn("5 g", self.say("do we have तिल"))
+        warned = kitchen._allergies({"allergies": "तिल"}, {"ingredients": [{"name": "तेल"}], "allergens": ""})
+        self.assertEqual(warned, "")
+
     def test_other_sentences_are_left_alone(self):
         self.say("I bought 2 litres of milk")
         before = household.load(self.owner)["pantry"]

@@ -15,7 +15,7 @@ from uuid import uuid4
 from alfred_ai.services.currency import CURRENCY_CHOICES, RUPEE, counts_in_rupees, money_text
 
 from .chat_reminders import ReminderError, _day_in, _when
-from .household import _amount, _day, _text, _words, editing, load
+from .household import _about, _amount, _day, _text, _words, editing, load
 
 URL = "/bills/"
 LIMIT, KEPT = 100, 36  # bills, and payments remembered for each
@@ -189,7 +189,7 @@ def due_items(user, today, days=7):
 
 def _named(rows, what):
     wanted = _words(what)
-    return [(key, row) for key, row in rows.items() if wanted and (wanted <= _words(row["name"]) or wanted <= _words(KINDS[row["kind"]]) or _words(row["name"]) <= wanted)]
+    return [(key, row) for key, row in rows.items() if _about(wanted, row["name"]) or (wanted and wanted <= _words(KINDS[row["kind"]]))]
 
 
 def _say(row):

@@ -228,8 +228,17 @@ def due_items(user, today):
     return items
 
 
+WORD = re.compile(r"(?:[^\W_]|[\u0900-\u0963\u0966-\u0dff])+")  # Indian vowel signs belong to the word: without them oil and sesame are one word
+
+
 def _words(text):
-    return {word.removesuffix("s") for word in re.findall(r"[^\W_]+", text.lower())}
+    return {word.removesuffix("s") for word in WORD.findall(text.lower())}
+
+
+def _about(wanted, name):
+    """True when the words asked for are the name, or part of one another. A name without letters is about nothing."""
+    have = _words(name)
+    return bool(wanted and have) and (wanted <= have or have <= wanted)
 
 
 def run(user, text):
@@ -248,7 +257,7 @@ def run(user, text):
         return f"Noted. {row['name']}: {place}."
     if match := WHERE.match(text):
         wanted = _words(match["what"])
-        found = [row for row in load(user)["things"].values() if row["place"] and wanted and (wanted <= _words(row["name"]) or _words(row["name"]) <= wanted)]
+        found = [row for row in load(user)["things"].values() if row["place"] and _about(wanted, row["name"])]
         if found:
             return " ".join(f"{row['name']}: {row['place']}." for row in found[:5])
         return f"You have not told me where your {match['what']} is. Say \"I kept my {match['what']} in the top drawer\" and I will remember." if match["asked"] else None

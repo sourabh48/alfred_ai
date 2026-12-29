@@ -180,6 +180,11 @@ class BillsTests(TestCase):
             with self.subTest(when=when):
                 self.assertIn(f"due {due}", bills.run(self.owner, f"add water bill of 500 due {when}", TODAY))
 
+    def test_names_in_indian_scripts_are_told_apart(self):
+        for name in ("तेल", "तिल"):
+            self.send("save_bill", bill(name=name, kind="other"))
+        self.assertIn("Marked as paid: तेल", bills.run(self.owner, "paid the तेल bill", TODAY))
+
     def test_a_file_is_read_and_not_kept_and_a_wrong_one_is_refused(self):
         text = b"BESCOM electricity bill\nConsumer No: 1234567890\nBill amount Rs. 1,840.00\nDue date: 05/02/2027\n"
         with patch("django.utils.timezone.localdate", return_value=TODAY):

@@ -159,6 +159,13 @@ class HouseholdTests(TestCase):
                 self.assertIsNone(everyday.run(self.owner, text))
         self.assertEqual(len(household.load(self.owner)["things"]), 2)
 
+    def test_a_name_without_letters_does_not_answer_every_question(self):
+        self.send("save_thing", thing(name="\U0001F511", place="Red box"))
+        self.send("save_thing", thing(name="चाबी", place="Drawer"))
+        self.assertIsNone(everyday.run(self.owner, "where is my passport?"))
+        self.assertEqual(everyday.run(self.owner, "where is my चाबी"), "चाबी: Drawer.")
+        self.assertIsNone(everyday.run(self.owner, "where is my चोबा"))
+
     def test_a_comma_is_never_read_away_and_a_mistyped_year_is_refused(self):
         for amount, saved in (("1,00,000", "100000.00"), ("1,234,567.50", "1234567.50"), ("1250.5", "1250.50")):
             self.assertEqual(household._amount(amount), saved)
