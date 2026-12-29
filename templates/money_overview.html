@@ -33,6 +33,13 @@
 
 <section class="dashboard-focus-strip mb-4" id="dashboardFocusStrip"></section>
 
+<section class="surface-card mb-4" id="netWorth" aria-labelledby="netWorthTitle">
+    <h2 class="page-section-title" id="netWorthTitle">Net worth over time</h2>
+    <p class="page-section-copy" id="netWorthText" role="status">Loading the saved days…</p>
+    <div class="chart-box chart-box-tall" id="netWorthBox" hidden><canvas id="netWorthChart"></canvas></div>
+    <div id="netWorthPartial"></div>
+</section>
+
 <section class="surface-card mb-4" id="dateTotals" aria-labelledby="dateTotalsTitle">
     <div class="conversation-header mb-3">
         <div>
@@ -112,5 +119,5 @@
 
 {% block charts %}<script src="/static/vendor/chart.umd.min.js"></script>{% endblock %}
 {% block extra_js %}
-<script src="/static/js/dashboard.js?v=2.8.1"></script>
+<script src="/static/js/dashboard.js?v=2.9.0"></script>
 {% endblock %}

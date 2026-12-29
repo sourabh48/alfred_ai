@@ -244,3 +244,17 @@ class BankAccountMoneySnapshot(models.Model):
     policy = models.CharField(max_length=30, default="expense-bank-money-v1")
     applied_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
+
+
+class NetWorthDay(models.Model):
+    """What a person owned and owed in rupees at the end of a day, as Money overview showed it. Written by services/net_worth_history.py only."""
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="net_worth_days")
+    day = models.DateField()
+    # Null: nothing on that side is known. Wider than one stored amount, because these are totals.
+    owned = models.DecimalField(max_digits=20, decimal_places=2, null=True)
+    owed = models.DecimalField(max_digits=20, decimal_places=2, null=True)
+    missing = models.JSONField(default=list)  # why the day is partial, in plain words; empty when it is complete
+
+    class Meta:
+        ordering = ["day"]
+        constraints = [models.UniqueConstraint(fields=["user", "day"], name="unique_net_worth_day")]

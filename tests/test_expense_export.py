@@ -8,7 +8,7 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase
 from rest_framework.test import APIClient
 
-from apps.expenses.models import BankAccount, Expense, StatementUpload
+from apps.expenses.models import BankAccount, Expense, NetWorthDay, StatementUpload
 
 
 class ExpenseExportTests(TestCase):
@@ -106,12 +106,13 @@ class FinancialExportTests(TestCase):
         holding = Investment.objects.create(user=self.user, asset_name="Owner Fund", account_number="INV00004321",
                                             invested_amount="1000.01", current_value="0.00")
         holding.instalments.create(user=self.user, paid_on=date(2026, 9, 1), amount="1000.01")
+        NetWorthDay.objects.create(user=self.user, day=date(2026, 9, 1), owned="1000.01", owed=None, missing=["1 credit card with no balance", "1 loan"])
         Budget.objects.create(user=self.user, month="2026-09", base_budget="5000.00", inflation_adjusted="5100.25", spent="0")
         BankAccount.objects.create(user=self.other, bank_name="FOREIGN-BANK", account_number="5555")
         Loan.objects.create(user=self.other, lender="FOREIGN-LENDER", principal="1", emi="1", interest_rate=1, tenure_months=1, start_date=date(2026, 1, 1))
         response, files, tables = self.export()
 
-        self.assertEqual(set(files), {"bank-accounts.csv", "expenses.csv", "loans.csv", "investments.csv", "investment-instalments.csv", "budgets.csv"})
+        self.assertEqual(set(files), {"bank-accounts.csv", "expenses.csv", "loans.csv", "investments.csv", "investment-instalments.csv", "net-worth.csv", "budgets.csv"})
         self.assertEqual(tables["bank-accounts.csv"][0]["account_number"], "****9012")
         self.assertEqual(tables["bank-accounts.csv"][0]["current_balance"], "0.10")
         self.assertEqual(tables["expenses.csv"][0]["closing_balance"], "")
@@ -122,6 +123,8 @@ class FinancialExportTests(TestCase):
         self.assertEqual((investment["account_number"], investment["invested_amount"], investment["current_value"]),
                          ("****4321", "1000.01", "0.00"))
         self.assertEqual(tables["budgets.csv"][0]["inflation_adjusted"], "5100.25")
+        worth = tables["net-worth.csv"][0]
+        self.assertEqual((worth["owned"], worth["owed"], worth["missing"]), ("1000.01", "", "1 credit card with no balance; 1 loan"))
         content = "".join(files.values())
         for private in ("1234-5678-9012", "LN998877", "INV00004321", "FOREIGN-BANK", "FOREIGN-LENDER"):
             self.assertNotIn(private, content)

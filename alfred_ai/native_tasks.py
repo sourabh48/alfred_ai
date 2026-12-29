@@ -42,6 +42,13 @@ def native_telegram_briefing():
     return sent
 
 
+@db_periodic_task(crontab(minute="*/5"))
+def native_net_worth_refresh():
+    # Today's saved net worth follows a changed record; the hourly task bots save it on every other day.
+    from apps.expenses.services.net_worth_history import refresh_changed
+    return refresh_changed()
+
+
 @db_periodic_task(crontab(minute="*/2"))
 def native_standing_questions():
     from apps.ml_engine.services.standing_questions import run_due
