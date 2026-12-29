@@ -439,7 +439,7 @@ class HomeBriefTests(TestCase):
         self.assertEqual(page.context["net_worth"], money["net_worth"])  # the headline and the breakdown are one figure
         figures = {item["label"]: item for item in money["figures"]}
         self.assertEqual((figures["Income a month"]["amount"], figures["EMIs a month"]["amount"]), (100000.0, 10000.0))
-        self.assertEqual({row["label"]: row["amount"] for row in money["liabilities"]}["Credit card liability"], 30000.0)
+        self.assertEqual({row["label"]: row["amount"] for row in money["liabilities"]}["Credit card balances"], 30000.0)
         self.assertEqual(figures["Money out"]["period"], f"{timezone.localdate():%B %Y}, so far")
         self.assertIsNone(money["chart"])  # one running month is no trend
         self.assertContains(page, "after two complete months")

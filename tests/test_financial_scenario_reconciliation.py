@@ -63,9 +63,9 @@ class WholeOwnerFinancialScenarioTests(TestCase):
         # The demat account and the fund are the same 200,000: counted once.
         self.assertEqual(assets["Investments"], 200000.0)
         # No purchase price is recorded, so the home is shown at the labelled loan-principal proxy.
-        self.assertEqual(assets["Home property acquisition-cost base (proxy)"], 3000000.0)
-        self.assertEqual(liabilities, {"Open loan liabilities": 2650000.0,   # 2,500,000 + 150,000
-                                       "Credit card liability": 30000.0, "Overdrawn accounts": 12500.5})
+        self.assertEqual(assets["Your home (what it cost)"], 3000000.0)
+        self.assertEqual(liabilities, {"Loans still to pay": 2650000.0,   # 2,500,000 + 150,000
+                                       "Credit card balances": 30000.0, "Overdrawn accounts": 12500.5})
         self.assertEqual(sheet["total_assets"], 3350000.0)        # 150,000 + 200,000 + 3,000,000
         self.assertEqual(sheet["total_liabilities"], 2692500.5)   # 2,650,000 + 30,000 + 12,500.50
         self.assertEqual(sheet["net_worth"], 657499.5)            # 3,350,000 - 2,692,500.50

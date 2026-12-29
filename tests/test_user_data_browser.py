@@ -1847,7 +1847,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.assertNotIn('assumes on-time EMIs', row_of(recorded.pk).text)
         self.browser.get(self.live_server_url + '/expenses/')
         liabilities = '#balanceSheetPanel [data-balance-sheet-row="liabilities"]'
-        self.wait.until(lambda _: 'Open loan liabilities' in self.browser.find_element(self.By.CSS_SELECTOR, liabilities).text)
+        self.wait.until(lambda _: 'Loans still to pay' in self.browser.find_element(self.By.CSS_SELECTOR, liabilities).text)
         self.assertIn('estimated from schedule (assumes on-time EMIs)',
                       self.browser.find_element(self.By.CSS_SELECTOR, liabilities).text)
 
@@ -2568,7 +2568,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.assertNotIn('Synthetic April Shop', self.text('timelineBody'))
         self.assertEqual(self.browser.find_element(self.By.ID, 'timelineDateFrom').get_attribute('value'), '2024-03-01')
         self.assertIn('1,500.5', self.text('timelineFilteredSummary'))  # the server's total for the two March rows
-        self.assertIn('2 matching', self.text('timelineMetaBar'))
+        self.assertIn('Showing 2 transactions', self.text('timelineMetaBar'))
         link = self.browser.find_element(self.By.ID, 'timelineExportBtn')
         self.assertTrue(link.get_attribute('href').endswith('/api/expenses/export/?date_from=2024-03-01&date_to=2024-03-31'), link.get_attribute('href'))
         self.assertEqual(link.text, 'Download these dates (CSV)')
@@ -2647,7 +2647,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.wait.until(lambda _: self.active_requests == 0 and rows() == 35)
         self.assertEqual(len(headers()), 1)
         self.assertFalse(more.is_displayed())
-        self.assertIn('35 matching | 35 visible', self.text('timelineMetaBar'))
+        self.assertIn('Showing 35 transactions', self.text('timelineMetaBar'))
         self.assertEqual(len(set(cell.text for cell in self.browser.find_elements(self.By.CSS_SELECTOR, '#timelineBody tr:not(.table-light) td:nth-child(2) .fw-semibold'))), 35)
 
     def test_money_overview_totals_for_chosen_dates_come_from_the_server(self):
@@ -12973,6 +12973,38 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.assertEqual(displayed["closing_balance"], 10.01)
         self.capture("expense-money-identity")
 
+    def test_spending_add_edit_and_delete_buttons_work(self):
+        """The page script once loaded before the shared one, so Add expense, Edit and Delete did nothing."""
+        from selenium.webdriver.support import expected_conditions as EC
+
+        self.login()
+        self.browser.get(self.live_server_url + "/expenses/")
+        self.memory_click('[data-do="openCreateModal"]')
+        self.wait.until(lambda _: self.browser.find_element(self.By.ID, "expenseMerchant").is_displayed())
+        self.browser.execute_script("document.getElementById('expenseMerchant').value='Corner Test Shop';document.getElementById('expenseAmount').value='125.50';"
+                                    "document.getElementById('expensePaymentMode').value='UPI';")
+        self.memory_click("#expenseSubmitBtn")
+        self.wait.until(lambda _: Expense.objects.filter(user=self.scenario["user"], merchant="Corner Test Shop").exists())
+        row = Expense.objects.get(user=self.scenario["user"], merchant="Corner Test Shop")
+        self.assertEqual(str(row.amount), "125.50")
+        self.memory_click("#page-tab-transactions")
+        self.wait.until(lambda _: self.browser.find_elements(self.By.CSS_SELECTOR, f'[data-do="openEditModal"][data-id="{row.pk}"]') and self.active_requests == 0)
+        self.memory_click(f'[data-do="openEditModal"][data-id="{row.pk}"]')
+        self.wait.until(lambda _: self.browser.find_element(self.By.ID, "expenseMerchant").is_displayed())
+        self.assertEqual(self.browser.find_element(self.By.ID, "expenseMerchant").get_attribute("value"), "Corner Test Shop")
+        self.memory_click('#expenseModal [data-bs-dismiss="modal"].btn-outline-secondary')
+        self.wait.until(lambda _: not self.browser.find_element(self.By.ID, "expenseMerchant").is_displayed())
+        self.browser.set_window_size(390, 900)  # on a phone each wide row becomes a card with the column names beside the values
+        try:
+            self.wait.until(lambda _: self.browser.find_elements(self.By.CSS_SELECTOR, '.is-stacked td[data-label="Amount"]'))
+            self.assertTrue(self.browser.execute_script("const b=document.getElementById('timelineBody').closest('.table-responsive');return b.scrollWidth<=b.clientWidth+1"))
+            self.capture("spending-transactions-phone")
+            self.memory_click(f'[data-do="deleteExpense"][data-id="{row.pk}"]')
+            self.wait.until(EC.alert_is_present()).accept()
+            self.wait.until(lambda _: not Expense.objects.filter(pk=row.pk).exists())
+        finally:
+            self.browser.set_window_size(1440, 1200)
+
     def test_expense_csv_download_contains_only_owner_values(self):
         import csv
         from io import StringIO
@@ -12988,6 +13020,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.addCleanup(self.browser.execute_cdp_cmd, "Page.setDownloadBehavior", {"behavior": "default"})
         self.login()
         self.browser.get(self.live_server_url + "/expenses/")
+        self.memory_click("#expenseExportMenu")
         self.memory_click("#expenseExportBtn")
         target = downloads / "alfred-expenses.csv"
         self.wait.until(lambda _: target.is_file() and not list(downloads.glob("*.crdownload")))
@@ -13013,6 +13046,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.addCleanup(self.browser.execute_cdp_cmd, "Page.setDownloadBehavior", {"behavior": "default"})
         self.login()
         self.browser.get(self.live_server_url + "/expenses/")
+        self.memory_click("#expenseExportMenu")
         self.memory_click("#financialExportBtn")
         target = downloads / "alfred-financial-data.zip"
         self.wait.until(lambda _: target.is_file() and not list(downloads.glob("*.crdownload")))

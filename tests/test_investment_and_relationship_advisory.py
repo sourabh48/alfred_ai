@@ -190,7 +190,7 @@ class InvestmentAndRelationshipAdvisoryTests(TestCase):
         self.assertEqual(loan_summary["down_payment_total"], 500000.0)
         self.assertEqual(loan_summary["other_upfront_payments_total"], 150000.0)
         self.assertTrue(
-            any(item["label"] == "Home property acquisition-cost base (proxy)" for item in payload["balance_sheet"]["assets"])
+            any(item["label"] == "Your home (what it cost)" for item in payload["balance_sheet"]["assets"])
         )
 
     def test_home_purchase_price_drives_derived_down_payment_and_equity_math(self):
