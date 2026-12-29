@@ -159,6 +159,16 @@ class HouseholdTests(TestCase):
                 self.assertIsNone(everyday.run(self.owner, text))
         self.assertEqual(len(household.load(self.owner)["things"]), 2)
 
+    def test_a_comma_is_never_read_away_and_a_mistyped_year_is_refused(self):
+        for amount, saved in (("1,00,000", "100000.00"), ("1,234,567.50", "1234567.50"), ("1250.5", "1250.50")):
+            self.assertEqual(household._amount(amount), saved)
+        for amount in ("12,50", "1,2,3", "1_000", "1e3", "5 lakh", ""):
+            with self.subTest(amount=amount), self.assertRaises(ReminderError):
+                household._amount(amount)
+        for day in ("0026-01-31", "0001-01-01", "9999-12-31"):  # "26" typed into the year of a date box is year 26
+            with self.subTest(day=day):
+                self.assertEqual(self.send("save_money", money(given_on=day)).status_code, 400)
+
     def test_chat_answers_who_owes_whom(self):
         self.assertEqual(everyday.run(self.owner, "who owes me money?"), "Your household list has nobody who owes you money.")
         self.send("save_money", money())

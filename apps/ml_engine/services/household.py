@@ -78,14 +78,22 @@ def _day(value, name, *, required=False):
     if value in ("", None) and not required:
         return ""
     try:
-        return date.fromisoformat(value).isoformat()
+        day = date.fromisoformat(value)
+        if 1900 <= day.year < 2200:  # "26" typed as the year of a date box is the year 26
+            return day.isoformat()
     except (TypeError, ValueError):
-        raise ReminderError(f"{name}: choose a date.") from None
+        pass
+    raise ReminderError(f"{name}: choose a date, with all four digits of the year.")
+
+
+# A comma only groups digits, the Indian or the Western way: "12,50" is not 1250.
+AMOUNT = re.compile(r"(?:\d+|\d{1,3}(?:,\d{2,3})*,\d{3})?(?:\.\d*)?")
 
 
 def _amount(value):
+    text = str(value).strip()
     try:
-        amount = Decimal(str(value).replace(",", "").strip())
+        amount = Decimal(text.replace(",", "") if AMOUNT.fullmatch(text) else "nan")
         if amount.is_finite() and 0 < amount < Decimal("1000000000000") and amount == amount.quantize(Decimal("0.01")):
             return str(amount.quantize(Decimal("0.01")))
     except InvalidOperation:
