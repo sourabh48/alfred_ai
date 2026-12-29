@@ -221,6 +221,16 @@ class HouseholdTests(TestCase):
             self.assertEqual(self.client.get("/").status_code, 200)
             self.assertContains(self.client.get("/household/print/card/"), "cannot be opened right now")
 
+    def test_a_locked_vault_never_breaks_the_chat_or_pretends_something_was_set(self):
+        from alfred_ai.services.mobile_chat import MobileError, ask
+        with patch("apps.ml_engine.api.memory.memory_store", side_effect=RuntimeError("synthetic")):
+            reply = self.client.post("/api/ai/actions/propose/", {"text": "wake me at 6"}, content_type="application/json")
+            self.assertEqual(reply.status_code, 503)
+            self.assertIn("Nothing was changed", reply.json()["detail"])
+            with patch("alfred_ai.services.mobile_chat._limit"), self.assertRaises(MobileError) as refused:
+                ask(self.owner, {"id": "synthetic-phone"}, {"query": "wake me at 6"}, lambda: None)
+            self.assertEqual(refused.exception.status, 503)
+
     def test_the_list_has_a_limit(self):
         with patch.dict(household.LIMITS, things=1):
             self.send("save_thing", thing())

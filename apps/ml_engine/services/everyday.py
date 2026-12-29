@@ -391,6 +391,9 @@ def _lists(user, text):
     return f"Taken off your {name} list: {', '.join(gone.values())}." if gone else f"That is not on your {name} list."
 
 
+LOCKED = "Your private lists cannot be opened on this PC right now. Nothing was changed."
+
+
 def run(user, text, now=None):
     """The person's own words: a saved routine or one everyday task. What it changed goes into their activity log."""
     from alfred_ai.services.live_version import bump_data_version
