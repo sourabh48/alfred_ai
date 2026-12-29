@@ -121,6 +121,13 @@ DATES_AND_SUMS = (
     ("what time is it", "instant", "8:30 pm"), ("what time is it in New York", "model", ""), ("how many days until Diwali", "model", ""), ("24/7", "model", ""), ("12-10-2026", "model", ""), ("11/12", "model", ""),
     ("income tax on 12 lakh", "instant", "Estimated income tax"), ("my income tax", "model", ""))
 
+SPENDS = (
+    ("add 250 lunch", "card", "for \"lunch\" on 10 Mar 2027, category food"), ("paid 2000 rent on 1 March", "card", "for \"rent\" on 01 Mar 2027, category rent"),
+    ("spent 500 on groceries on Monday", "card", "for \"groceries\" on 08 Mar 2027, category groceries"), ("spent 300 on fuel on 20 December", "card", "on 20 Dec 2026, category fuel"),
+    ("spent 300 on fuel on 29 February", "asks", "Write the day"), ("add 100 taxi on 1 April 2027", "asks", "not come yet"),
+    ("add 100 usd coffee", "asks", "other currencies"), ("spent 40 dollars on lunch", "asks", "other currencies"), ("add $40 lunch", "model", ""),
+    ("add 5 lakh to my savings goal", "model", ""), ("record 3 hours of sleep", "model", ""), ("log 5 km run", "model", ""), ("add 2 and 3", "model", ""), ("add 5 to 10", "model", ""),
+    ("spent 2 hours on homework", "model", ""), ("add 10 push ups to my routine", "model", ""), ("add 2 kg rice", "model", ""), ("add ₹100 for 2 kg rice", "card", "2 kg rice"))
 
 class SentenceTests(TestCase):
     def setUp(self):
@@ -168,6 +175,9 @@ class SentenceTests(TestCase):
 
     def test_reminders(self):
         self.check(REMINDERS)
+
+    def test_spends_and_what_is_not_a_spend(self):
+        self.check(SPENDS)
 
     def test_own_figures(self):
         self.check(OWN_FIGURES)
