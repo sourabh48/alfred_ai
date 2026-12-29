@@ -6,14 +6,14 @@
     <div class="d-flex justify-content-between align-items-start flex-wrap gap-3">
         <div>
             <h1 class="alfred-hero-title">Budgets and goals</h1>
-            <p class="alfred-hero-copy">Plan everyday spending and see what is left this month. Loan payments and rent up to your housing amount are already reserved; rent above that still counts. Transfers, investments, card bill payments and debits still to review are not counted as spending.</p>
-            <div class="d-flex flex-wrap gap-2 mt-2"><a id="budgetMonthTransactions" class="btn btn-sm btn-outline-primary" href="/expenses/#timelineFilterForm">This month's transactions</a><a class="btn btn-sm btn-outline-primary financial-export-link" href="/api/expenses/export/financial/" download="alfred-financial-data.zip" title="Bank accounts, transactions, loans, investments and budgets as CSV files in one ZIP. Account numbers show only their last 4 digits.">Export financial data (ZIP)</a></div>
+            <p class="alfred-hero-copy">Plan everyday spending and see what is left this month.</p>
+            <div class="d-flex flex-wrap gap-2 mt-2"><a id="budgetMonthTransactions" class="btn btn-sm btn-outline-primary" href="/expenses/#timelineFilterForm">This month's transactions</a><a class="btn btn-sm btn-outline-primary financial-export-link" href="/api/expenses/export/financial/" download="alfred-financial-data.zip" title="Bank accounts, transactions, loans, investments and budgets as CSV files in one ZIP. Account numbers show only their last 4 digits.">Download my money data (ZIP)</a></div>
         </div>
         <div class="surface-card" style="min-width: 260px;">
             <p class="metric-kicker">Your plan</p>
             <div class="metric-value" id="budgetPlanValue">—</div>
-            <p class="metric-caption mb-1">Remaining this month: <span id="budgetRemainingValue">—</span></p>
-            <p class="metric-caption mb-0" id="budgetMonthLabel">Awaiting budget data</p>
+            <p class="metric-caption mb-1">Left this month: <span id="budgetRemainingValue">—</span></p>
+            <p class="metric-caption mb-0" id="budgetMonthLabel">No plan yet</p>
         </div>
     </div>
 </section>
@@ -32,11 +32,11 @@
                         <input id="budgetMonth" name="month" class="form-control" placeholder="Apr 2026" required>
                     </div>
                     <div class="col-md-6">
-                        <label for="budgetBase" class="form-label">Base budget</label>
+                        <label for="budgetBase" class="form-label">Budget</label>
                         <input id="budgetBase" name="base_budget" type="number" step="0.01" class="form-control" required>
                     </div>
                     <div class="col-md-6">
-                        <label for="budgetInflation" class="form-label">Adjusted budget</label>
+                        <label for="budgetInflation" class="form-label">Budget after price rises</label>
                         <input id="budgetInflation" name="inflation_adjusted" type="number" step="0.01" class="form-control" required>
                     </div>
                     <div class="col-md-6">
@@ -48,11 +48,11 @@
                             <option value="GBP">Pound sterling (GBP)</option>
                             <option value="">Not recorded</option>
                         </select>
-                        <div id="budgetCurrencyHelp" class="form-text">The plan is compared only with spending in the same currency (INR includes not recorded). Nothing is converted.</div>
+                        <div id="budgetCurrencyHelp" class="form-text">Compared only with spending in the same currency.</div>
                     </div>
                 </div>
                 <div id="budgetPlanFeedback" class="d-none alert mb-0"></div>
-                <button class="btn btn-primary" type="submit">Save budget plan</button>
+                <button class="btn btn-primary" type="submit">Save plan</button>
             </form>
 
             <div class="mt-4">
@@ -63,11 +63,13 @@
     </div>
     <div class="col-xl-7">
         <div class="surface-card h-100">
+            <h2 class="page-section-title">Is today's spending on track?</h2>
+            <div id="budgetDailyStatus" class="mb-2">Add a plan or your income to see this.</div>
+            <div class="data-stack mb-4" id="budgetAffordabilityPanel"></div>
             <h2 class="page-section-title">The next few months</h2>
-            <p class="page-section-copy mb-3">An estimate from your recent living costs. It assumes your income and fixed bills stay the same, and leaves out investments, card payments and bills you have not recorded.</p>
+            <p class="page-section-copy mb-3">An estimate from your recent living costs, if your income and fixed bills stay the same. It leaves out investments and card payments.</p>
             <div class="chart-box mb-3"><canvas id="budgetForecastChart"></canvas></div>
             <div id="budgetForecastEvidence" class="small muted forecast-fine-print"></div>
-            <div class="mt-4 data-stack" id="budgetAffordabilityPanel"></div>
         </div>
     </div>
 </section>
@@ -76,7 +78,7 @@
     <div class="col-xl-7">
         <div class="surface-card h-100">
             <h2 class="page-section-title">Spending by category</h2>
-            <p class="page-section-copy mb-3">A suggested limit beside what you spent. The limits are ALFRED's planning guesses for your city, not checked local prices.</p>
+            <p class="page-section-copy mb-3">What you spent beside a suggested limit. The limits are ALFRED's guesses for your city.</p>
             <div class="table-responsive">
                 <table class="table table-alfred align-middle mb-0 metric-table">
                     <thead>
@@ -96,19 +98,15 @@
     <div class="col-xl-5">
         <div class="surface-card h-100">
             <h2 class="page-section-title">Suggestions</h2>
-            <p class="page-section-copy mb-3">Based on your recorded income, fixed bills and spending. Staying under a daily limit does not mean you can afford it: keep room for savings and bills you have not recorded.</p>
+            <p class="page-section-copy mb-3">From your income, fixed bills and spending. Keep room for savings and bills you have not added.</p>
             <ul class="insight-list mb-4" id="budgetSuggestionList"></ul>
-            <div>
-                <h3 class="h6 fw-bold mb-3">Is today's spending on track?</h3>
-                <div id="budgetDailyStatus" class="empty-state">Daily affordability will appear once budget data is available.</div>
-            </div>
         </div>
     </div>
 </section>
 
 <section data-page-tab="Savings goals" class="surface-card mt-4" id="savingsGoalsSection" aria-labelledby="savingsGoalsTitle">
     <h2 class="page-section-title" id="savingsGoalsTitle">Savings goals</h2>
-    <p class="page-section-copy mb-3">Set a target in its currency and update what you have saved. Progress is what you enter, not matched transactions; the monthly amount spreads what is left evenly until the target date.</p>
+    <p class="page-section-copy mb-3">Set a target and update what you have saved. ALFRED works out how much to put aside each month to reach it in time.</p>
     <form id="savingsGoalForm" class="row g-3 align-items-end mb-3">
         <div class="col-md-4">
             <label for="savingsGoalName" class="form-label">Goal name</label>
@@ -127,7 +125,7 @@
                 <option value="GBP">Pound sterling (GBP)</option>
                 <option value="">Not recorded</option>
             </select>
-            <div id="savingsGoalCurrencyHelp" class="visually-hidden">The goal amounts are in this currency; nothing is converted.</div>
+            <div id="savingsGoalCurrencyHelp" class="visually-hidden">Nothing is converted.</div>
         </div>
         <div class="col-md-2">
             <label for="savingsGoalSaved" class="form-label">Saved so far</label>
@@ -138,7 +136,7 @@
             <input id="savingsGoalDate" name="target_date" type="date" class="form-control">
         </div>
         <div class="col-12"><div class="form-text mt-0 mb-2" id="savingsGoalSavedHelp" aria-live="polite"></div>
-            <button class="btn btn-primary" type="submit">Add Goal</button>
+            <button class="btn btn-primary" type="submit">Add goal</button>
             <button class="btn btn-outline-secondary d-none" type="button" id="savingsGoalCancel">Cancel editing</button></div>
     </form>
     <div id="savingsGoalFeedback" class="d-none alert" role="status" aria-live="polite"></div>
@@ -147,7 +145,7 @@
 
 <section data-page-tab="Your profile" class="surface-card mt-4" id="financialProfileSection" aria-labelledby="financialProfileTitle">
     <h2 class="page-section-title" id="financialProfileTitle">Your financial profile</h2>
-    <p class="page-section-copy mb-3">Income, spending, what you own and what you owe in one place. Each figure says whether it is actual (from your records), estimated (entered by you) or projected (worked forward). Recorded and declared amounts are kept apart so nothing is counted twice.</p>
+    <p class="page-section-copy mb-3">Income, spending, what you own and what you owe in one place. Each figure says whether it is actual (from your records), estimated (you entered it) or projected (worked forward).</p>
     <div id="financialProfileResult" aria-live="polite"></div>
     <h3 class="h6 mt-4">Add what your records do not show</h3>
     <form id="declaredItemForm" class="row g-3 align-items-end mb-3">
@@ -176,5 +174,5 @@
 
 {% block charts %}<script src="/static/vendor/chart.umd.min.js"></script>{% endblock %}
 {% block extra_js %}
-<script src="/static/js/budgets.js?v=2.7.2"></script>
+<script src="/static/js/budgets.js?v=2.8"></script>
 {% endblock %}

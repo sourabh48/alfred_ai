@@ -216,13 +216,13 @@ class BudgetIntelligenceService:
         available = plan is not None or income_evidenced
         if not available:
             status = "UNAVAILABLE"
-            message = "Add a current budget plan or income evidence before calculating a daily guide."
+            message = "Add a plan for this month or your income to see a daily amount."
         elif not income_evidenced:
             status = "OVER_BUDGET" if remaining_budget < 0 else "PLAN_ONLY"
-            message = "This guide follows your saved plan only; income evidence is unavailable. It does not confirm affordability."
+            message = "This follows your plan only. Add your income to know whether you can afford it."
         elif plan is not None and monthly_budget > max(Decimal("0"), disposable):
             status = "OVER_BUDGET" if remaining_budget < 0 else "WARNING"
-            message = "Your plan exceeds recorded disposable cash flow. The daily guide follows the plan; check funding, savings and unrecorded bills separately."
+            message = "Your plan is more than you have left after rent and EMIs. Lower the plan, or check where the extra money comes from."
 
         return {
             "today_spending": money_float(today_spending),
@@ -271,12 +271,12 @@ class BudgetIntelligenceService:
             })
         observations = [{"month": f"{year:04}-{month:02}", "living_spend": money_float(amount)} for (year, month), amount in history]
         uncertainty = {"status": "UNAVAILABLE", "coverage_probability": None,
-                       "method": "At least three completed recorded months are needed for an observed range; no calibrated prediction interval is available."}
+                       "method": "It needs three full months."}
         if len(recent) >= 3:
             uncertainty.update(status="HISTORICAL_RANGE", expense_low=money_float(min(recent)), expense_high=money_float(max(recent)),
                 savings_low=money_float(monthly_income-fixed_obligations-max(recent)) if income_known else None,
                 savings_high=money_float(monthly_income-fixed_obligations-min(recent)) if income_known else None,
-                method="Range of the latest three completed recorded months; not a prediction interval or a bound on future spending.")
+                method="That is your last three full months, not a limit on what comes next.")
         holdouts = []
         errors = []
         for index in range(3, len(history)):
@@ -293,19 +293,19 @@ class BudgetIntelligenceService:
             "current_monthly_expense_avg": money_float(avg_expense) if recent else None,
             "trend": "held_constant" if recent else "unknown",
             "forecasts": forecasts,
-            "method": "Average of up to three completed recorded living-spend months; income and fixed costs held constant. Future and current partial months excluded.",
+            "method": "The average everyday spending of your last three full months. Income and fixed bills are kept the same.",
             "observations": observations,
             "uncertainty": uncertainty,
             "backtest": {"status": "OBSERVED_ERROR" if errors else "UNAVAILABLE", "samples": len(errors),
                          "mae": money_float(average(errors)) if errors else None, "holdouts": holdouts,
                          # Observed range coverage on this owner's own months: evidence for calibration, not a probability.
                          "range_hits": sum(row["within_observed_range"] for row in holdouts),
-                         "method": "Walk-forward one observed month ahead using only the preceding three observed months; sparse months are not filled with zero."},
+                         "method": "Each past month was estimated from the three months before it."},
             "calibration_status": "NOT_CALIBRATED",
-            "assumptions": ["Recorded months may be incomplete; missing months are unknown, not zero.",
-                            "Before investments, card settlements and unrecorded bills; not a forecast of bank balances.",
-                            "Observed spending error does not validate future income or fixed-cost assumptions."],
-            "insights": self._generate_forecast_insights(forecasts, "held_constant") if available else ["Add income evidence and a completed recorded spending month before using a forecast."],
+            "assumptions": ["A month with no records is left out, not counted as zero.",
+                            "It is before investments, card payments and bills you have not added, so it is not your future bank balance.",
+                            "If your income or fixed bills change, this changes too."],
+            "insights": self._generate_forecast_insights(forecasts, "held_constant") if available else ["Add your income and one full month of spending to see an estimate."],
             "financial_baseline": baseline,
         }
 

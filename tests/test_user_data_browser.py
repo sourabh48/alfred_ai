@@ -1051,15 +1051,15 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.login(); self.browser.get(self.live_server_url + "/budgets/")
         self.wait.until(lambda _: "rough guide" in self.text("budgetForecastEvidence"))
         self.memory_click('#budgetForecastEvidence summary')  # the method and its limits sit one click away, in plain view of anyone who asks
-        self.wait.until(lambda _: "Walk-forward spending error (MAE)" in self.text("budgetForecastEvidence"))
+        self.wait.until(lambda _: "this estimate was wrong by" in self.text("budgetForecastEvidence"))
         evidence = self.text("budgetForecastEvidence")
-        self.assertIn("not a prediction interval", evidence)
-        self.assertIn("Not calibrated", evidence)
+        self.assertIn("not a limit on what comes next", evidence)
+        self.assertIn("not a promise", evidence)
         self.client.force_login(owner)
         data = self.client.get("/api/budgets/dashboard/").json()
         self.assertEqual(data["forecast"][0]["predicted_expense"], 6333.33)
         self.assertEqual(data["forecast_evidence"]["backtest"]["samples"], 2)
-        self.assertIn(f"contained the actual month in {data['forecast_evidence']['backtest']['range_hits']} of 2", evidence)
+        self.assertIn(f"inside the range {data['forecast_evidence']['backtest']['range_hits']} times out of 2", evidence)
         self.assertTrue(self.browser.find_element(self.By.ID,"budgetForecastChart").is_displayed())
         self.assertNotIn(month_start(1).strftime("%Y-%m"), self.text("budgetForecastEvidence"))
         self.browser.execute_async_script("loadBudgetDashboard({live:true}).then(arguments[0]);")
@@ -1075,7 +1075,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.login(empty.username); self.browser.get(self.live_server_url + "/budgets/")
         self.wait.until(lambda _: "Forecast unavailable" in self.text("budgetForecastEvidence"))
         self.memory_click('#budgetForecastEvidence summary')
-        self.wait.until(lambda _: "Chronological backtest unavailable" in self.text("budgetForecastEvidence"))
+        self.wait.until(lambda _: "Not tested yet" in self.text("budgetForecastEvidence"))
         self.assert_hidden(self.By.ID, "budgetForecastChart")
         self.assertEqual(before, [list(model.objects.values()) for model in models])
         self.browser.execute_script("document.getElementById('budgetForecastEvidence').scrollIntoView({behavior:'instant',block:'start'});")
@@ -8433,8 +8433,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.wait.until(lambda driver: "10,000" in self.text("budgetSummaryCards"))
         self.assertIn("30,000", self.text("budgetPlanValue"))
         self.assertIn("20,000", self.text("budgetRemainingValue"))
-        self.assertIn("20,000", self.text("budgetAffordabilityPanel"))
-        self.assertIn("already reserved", self.text("budgetRoot"))
+        self.assertIn("Kept apart from your everyday budget", self.text("budgetSummaryCards"))
         self.assertIn("6,000", self.text("budgetCategoryBody"))
         self.assertIn("4,000", self.text("budgetCategoryBody"))
         self.capture("budget")
@@ -10475,7 +10474,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
             ('/expenses/', 'balanceSheetCards', 'Net worth', money_text(exact['net_worth']),
              [money_text(exact['total_assets']), money_text(exact['total_liabilities'])]),
             ('/loans/', 'loanSummaryCards', 'EMIs a month', money_text(base['recurring_emi_burden']), ['Demo Lender: ₹10,000.00 a month']),
-            ('/budgets/', 'budgetSummaryCards', 'Housing + Loan EMIs', money_text(base['fixed_obligations']), None),
+            ('/budgets/', 'budgetSummaryCards', 'Rent and loan EMIs', money_text(base['fixed_obligations']), None),
             ('/investments/', 'investmentSummaryCards', 'Unrealized Gain', '₹10,000.00', ['Latest value ₹1,10,000.00', 'invested ₹1,00,000.00']),
         ]
         for path, box, label, value, working in pages:
@@ -12830,7 +12829,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
             field=self.browser.find_element(self.By.ID,name); field.clear(); field.send_keys(value)
         self.memory_click('#budgetPlanForm button[type="submit"]')
         self.wait.until(lambda _: Budget.objects.filter(user=owner).count()==count+1)
-        self.wait.until(lambda _: "exceeds recorded disposable" in self.text("budgetDailyStatus"))
+        self.wait.until(lambda _: "more than you have left" in self.text("budgetDailyStatus"))
         row=Budget.objects.filter(user=owner).latest("id")
         self.assertEqual((row.inflation_adjusted,row.spent),(Decimal("100000.01"),Decimal("0.00")))
         self.client.force_login(owner)
@@ -12848,8 +12847,8 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         for name in ("budgetBase","budgetInflation"):
             field=self.browser.find_element(self.By.ID,name); field.clear(); field.send_keys("0")
         self.memory_click('#budgetPlanForm button[type="submit"]')
-        self.wait.until(lambda _: "No positive budget for utilization" in self.text("budgetSummaryCards"))
-        self.assertIn("OVER_BUDGET",self.text("budgetDailyStatus"))
+        self.wait.until(lambda _: "No budget set for this month" in self.text("budgetSummaryCards"))
+        self.assertIn("Over budget",self.text("budgetDailyStatus"))
         self.browser.set_window_size(390,844)
         self.browser.execute_script("document.getElementById('budgetSummaryCards').scrollIntoView({behavior:'instant',block:'center'});")
         self.capture("budget-zero-plan-mobile")
