@@ -555,8 +555,8 @@ def chat_reminders(user, today):
 
 
 def household(user, today):
-    from .household import due_items
-    return due_items(user, today)
+    from . import household, kitchen
+    return household.due_items(user, today) + kitchen.due_items(user, today)
 
 
 def market_watches(user, today):
@@ -575,7 +575,7 @@ BOTS = {
     "value_alerts": ("Value alerts", 1, value_alerts, "Holdings whose value went below or above the limits you set."),
     "fx_rates": ("Exchange rates", 1, fx_rates, "Daily ECB reference rates, kept by date so other currencies show at the right day's rate; sends no personal data."),
     "paperwork": ("Documents and service", 1, paperwork, "Vehicle papers expiring and bike service due."),
-    "household": ("Household", 1, household, "Warranties and papers about to end, and money due back, from your Household page."),
+    "household": ("Household", 1, household, "Warranties and papers about to end, money due back, and food running low or near its date, from your Household and Kitchen pages."),
     "career_follow_ups": ("Career follow-ups", 1, career_follow_ups, "Applications where a follow-up is due, and saved jobs that close within a week."),
     "new_jobs": ("New jobs", 1, new_jobs, "New openings at the companies you watch, and in the job search you asked to repeat."),
     "travel_prep": ("Travel preparation", 1, travel_prep, "Next steps for trips in the coming weeks."),

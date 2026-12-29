@@ -1,6 +1,6 @@
 from .research import ResearchExportAPI, ResearchRunAPI, ResearchRunsAPI, ResearchSitesAPI
 from django.urls import path
-from .household import BillCodeAPI, BillReadAPI, BillsAPI, HouseholdAPI, ScamCheckAPI
+from .household import KitchenAPI, BillCodeAPI, BillReadAPI, BillsAPI, HouseholdAPI, ScamCheckAPI
 from .assistant_actions import AssistantRulesAPI, NotesFolderAPI, AlarmAPI, AssistantActionCancelAPI, AssistantActionConfirmAPI, AssistantActionProposeAPI, ChatRemindersAPI, TaskBotsAPI
 from .image_questions import ImageQuestionAPI, ReceiptCardAPI, TranslateAPI
 from .daily_digest import BriefingAPI, DailyDigestAPI, UpdateCheckAPI
@@ -71,6 +71,7 @@ urlpatterns = [
     path("bills/", BillsAPI.as_view()),
     path("bills/read/", BillReadAPI.as_view()),
     path("bills/<str:identity>/code/", BillCodeAPI.as_view()),
+    path("kitchen/", KitchenAPI.as_view()),
     path("scam-check/", ScamCheckAPI.as_view()),
     path("alarms/", AlarmAPI.as_view()),
     path("rules/", AssistantRulesAPI.as_view()),

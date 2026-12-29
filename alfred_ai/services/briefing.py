@@ -77,7 +77,7 @@ def build(user, today=None) -> list[dict]:
     return lines[:LIMIT]
 
 
-WEEK = (("Money", ("money_review",)), ("Due in the next 7 days", ("bills_due",)), ("Papers, warranties and money due back", ("paperwork", "household")),
+WEEK = (("Money", ("money_review",)), ("Due in the next 7 days", ("bills_due",)), ("Papers, warranties, kitchen and money due back", ("paperwork", "household")),
         ("Trips", ("travel_prep",)), ("Career", ("career_follow_ups",)), ("Goals and subscriptions", ("goal_check", "subscriptions")))
 
 

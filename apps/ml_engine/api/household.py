@@ -8,7 +8,7 @@ from rest_framework.views import APIView
 from alfred_ai.services.document_extraction import extract_document_text
 from alfred_ai.services.upload_limits import UploadLimitExceeded, parser_budget, read_upload_bytes
 
-from ..services import bills, household, scam_check
+from ..services import bills, household, kitchen, scam_check
 from ..services.chat_reminders import ReminderError
 
 UNAVAILABLE = {"detail": "Your private household list cannot be opened on this PC right now. Nothing was changed."}
@@ -78,6 +78,21 @@ class BillReadAPI(APIView):
             return Response({"detail": "That file is larger than the upload limit."}, status=400)
         except ValueError as error:
             return Response({"detail": str(error) if isinstance(error, ReminderError) else "This file could not be read. Type the bill in instead."}, status=400)
+
+
+class KitchenAPI(HouseholdAPI):
+    """L3-PANTRY/CHEF: the pantry and recipes; GET ?recipe=&servings= gives one recipe's amounts for that many servings."""
+    service = kitchen
+
+    def get(self, request):
+        if "recipe" not in request.query_params:
+            return super().get(request)
+        try:
+            return Response(kitchen.plan(request.user, request.query_params["recipe"], request.query_params.get("servings", ""), timezone.localdate()))
+        except ReminderError as error:
+            return Response({"detail": str(error)}, status=400)
+        except (RuntimeError, OSError):
+            return Response(UNAVAILABLE, status=503)
 
 
 @method_decorator(never_cache, name="dispatch")

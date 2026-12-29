@@ -332,20 +332,23 @@ def _split(name, what):
     return [part for part in (_label(p) for p in parts) if part]
 
 
+def add_to_list(user, name, new):
+    with editing(user) as items:
+        have = {row["text"].lower() for row in items.values() if row["kind"] == "list" and row["list"] == name}
+        fresh = [item for item in dict.fromkeys(new) if item.lower() not in have]
+        if sum(row["kind"] == "list" for row in items.values()) + len(fresh) > LIST_LIMIT:
+            raise ReminderError(f"Your lists hold up to {LIST_LIMIT} things. Remove some first.")
+        for place, item in enumerate(fresh):  # kept in the order said
+            items[uuid4().hex[:12]] = {"kind": "list", "list": name, "text": item, "created": (timezone.now() + timedelta(microseconds=place)).isoformat(timespec="microseconds")}
+    if not fresh:
+        return f"Already on your {name} list: {', '.join(new)}." if new else None
+    return f"Added to your {name} list: {', '.join(fresh)}."
+
+
 def _lists(user, text):
     if match := ADD_TO.match(text):
         name = _list_name(match)
-        new = _split(name, match["what"])
-        with editing(user) as items:
-            have = {row["text"].lower() for row in items.values() if row["kind"] == "list" and row["list"] == name}
-            fresh = [item for item in dict.fromkeys(new) if item.lower() not in have]
-            if sum(row["kind"] == "list" for row in items.values()) + len(fresh) > LIST_LIMIT:
-                raise ReminderError(f"Your lists hold up to {LIST_LIMIT} things. Remove some first.")
-            for place, item in enumerate(fresh):  # kept in the order said
-                items[uuid4().hex[:12]] = {"kind": "list", "list": name, "text": item, "created": (timezone.now() + timedelta(microseconds=place)).isoformat(timespec="microseconds")}
-        if not fresh:
-            return f"Already on your {name} list: {', '.join(new)}." if new else None
-        return f"Added to your {name} list: {', '.join(fresh)}."
+        return add_to_list(user, name, _split(name, match["what"]))
     if match := READ.match(text):
         name = _list_name(match)
         rows = [row["text"] for row in sorted(listing_raw(user).values(), key=lambda r: r.get("created", "")) if row["kind"] == "list" and row["list"] == name]
@@ -382,14 +385,14 @@ def _command(text):
 
 def do(user, text, now=None):
     """Do the everyday task the text asks for and return what to say, or None when it asks for something else."""
-    from . import alarm_clock, bills, household, scam_check
+    from . import alarm_clock, bills, household, kitchen, scam_check
     if said := scam_check.asked(text):  # a pasted message can be longer than any command
         return said
     if not isinstance(text, str) or len(text) > 400:
         return None
     now = timezone.localtime(now)
     text = _command(text)
-    if said := household.run(user, text) or bills.run(user, text, now.date()):
+    if said := household.run(user, text) or bills.run(user, text, now.date()) or kitchen.run(user, text):
         return said
     ringing = alarm_clock.ringing(user)
     if SNOOZE_IT.match(text):
