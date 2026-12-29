@@ -25,6 +25,7 @@ REPLAY_SAFE = frozenset({
     "alfred_ai.native_tasks.native_intelligence_cleanup",
     "apps.integrations.tasks.refresh_verified_external_intelligence",
     "apps.integrations.tasks.cleanup_verified_external_intelligence",
+    "apps.investments.tasks.read_investment_document",  # only prepares the review again
 })
 
 

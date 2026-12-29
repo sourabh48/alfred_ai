@@ -358,7 +358,10 @@ def _spend_range(user, query, today):
         text = f"Spent{where} from {dates}: {', '.join(parts)} [spend-range]."
     else:
         text = f"You spent {money_text(sum(spent.values(), Decimal('0')), 'INR')}{where} from {dates} [spend-range]."
-    return _reply(text + " Rupee spends only, as on Budgets; transfers, investments and EMIs are not spending.", [source], "spend_range")
+    text += " Rupee spends only, as on Budgets; transfers, investments and EMIs are not spending."
+    if user.rupee_rent_or_emi and (not asked or "rent" in asked):  # left out above, so a month here is smaller than on Money
+        text += f" The {money_text(user.rupee_rent_or_emi, 'INR')} a month for rent in your profile is counted apart."
+    return _reply(text, [source], "spend_range")
 
 
 def _budget(user, today):

@@ -12,6 +12,8 @@ def read_investment_document(document_id):
     document = InvestmentImportDocument.objects.filter(pk=document_id).first()
     if document is None or not document.uploaded_file:
         return "missing"
+    if ((document.extracted_payload or {}).get("import_review") or {}).get("state") == "confirmed":
+        return "superseded"  # read again after a restart, but already confirmed
     try:
         with document.uploaded_file.open("rb") as source:
             parsed = portfolio_intelligence_service.parse_portfolio_document(source, user=document.user, filename=document.file_name)

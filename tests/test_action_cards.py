@@ -2,16 +2,19 @@
 nothing is written until the exact card is approved, money needs a fresh passkey on the phone, and nothing is ever sent."""
 from datetime import date
 from decimal import Decimal
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.test import TestCase
+from django.test import TestCase, override_settings
 
 from apps.career.models import CareerJobAnalysis, CareerResume
 from apps.expenses.models import Expense
 from apps.ml_engine.services import action_cards
 from apps.mobility.models import TravelPlan
+from apps.reports.models import OperationalLog
 
 TODAY = date(2026, 12, 3)  # a Thursday
 MESSAGE = ("Hi, I am a recruiter at Synthetic Corp. We have a Backend Engineer opening. What is your notice period? "
@@ -57,6 +60,23 @@ class ActionCardTests(TestCase):
         for text in ("Add an expense of 250 rupees for coffee today", "Log ₹250 spent on coffee"):
             fields = self.propose(text)["proposal"]["fields"]
             self.assertEqual((fields["amount"], fields["description"], fields["date"]), ("250.00", "coffee", "2026-12-03"), text)
+
+    def test_money_lent_is_a_private_note_saved_once_after_confirm(self):
+        from apps.ml_engine.services import household
+        with TemporaryDirectory(prefix="alfred-lent-synthetic-") as root, override_settings(ALFRED_MEMORY_DIR=str(Path(root) / "vault")):
+            card = self.propose("I lent Synthetic Asha 500 for lunch yesterday")["proposal"]
+            self.assertEqual(household.load(self.owner)["money"], {})
+            self.assertEqual(self.approve(card).status_code, 201)
+            self.assertTrue(self.approve(card).json()["already_applied"])
+            row, = household.load(self.owner)["money"].values()
+            self.assertEqual(row, {"person": "Synthetic Asha", "direction": "lent", "amount": "500.00", "currency": "INR", "given_on": "2026-12-02", "due_on": "", "note": "lunch", "paid": []})
+            self.assertEqual(household.load(self.other)["money"], {})
+            self.assertFalse(Expense.objects.exists())
+            self.assertNotIn("Asha", str(list(OperationalLog.objects.values())))  # who owes money stays in the vault
+            card = self.propose("I lent Synthetic Asha 700")["proposal"]
+            with patch("apps.ml_engine.services.household._store", side_effect=RuntimeError("synthetic")):
+                self.assertEqual(self.approve(card).status_code, 503)  # said plainly, and the same card still works
+            self.assertEqual(self.approve(card).status_code, 201)
 
     def test_plan_a_weekend_starts_a_trip_plan_for_the_coming_weekend_and_books_nothing(self):
         card = self.propose("plan a weekend in Coorg")["proposal"]

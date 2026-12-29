@@ -13,6 +13,7 @@ from apps.investments.tasks import download_amfi_history, read_investment_docume
 from apps.integrations.tasks import (
     cleanup_verified_external_intelligence, refresh_verified_external_intelligence,
 )
+from alfred_ai.services.job_lock import take_job
 from alfred_ai.services.auto_backup import backup_now  # noqa: F401  register Settings' Back up now
 from apps.ml_engine.continual.tasks import run_global_training_cycle
 from apps.mobility.tasks import research_travel, resume_travel_research, cleanup_travel_request_history
@@ -227,16 +228,10 @@ NOT_DONE = {"not_set_up", "monthly_limit", "off", "python_missing", "base_model_
 def _run_daily(name):
     """Run one daily job at a time and record when it last succeeded, or why it last did not (audit 2026-12-22: a backup
     that saved nothing was shown as active)."""
-    from alfred_native import parent_is_running
-    lock, mine = f"native:daily:{name}:running", os.getpid()
+    lock = f"native:daily:{name}:running"
     # Held as long as the worker that took it lives, however long the job is; a crashed worker's lock is taken over.
-    if not cache.add(lock, mine, timeout=24 * 3600):
-        holder = cache.get(lock)
-        if holder and parent_is_running(holder):
-            return {"status": "busy"}
-        cache.delete(lock)
-        if not cache.add(lock, mine, timeout=24 * 3600):
-            return {"status": "busy"}
+    if not take_job(lock, 24 * 3600):
+        return {"status": "busy"}
     try:
         # timeout=None keeps these across restarts; if the cache evicts one, the job just runs again.
         cache.set(f"native:daily:{name}:attempt", time.time(), timeout=None)

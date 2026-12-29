@@ -57,6 +57,9 @@ class AssistantActionConfirmAPI(APIView):
             return Response(result, status=200 if result["already_applied"] else 201)
         except (ActionError, DatabaseError) as error:
             return _failure(error)
+        except (RuntimeError, OSError):  # nothing was saved, so the same card can be confirmed again
+            from ..services.everyday import LOCKED
+            return Response({"detail": LOCKED}, status=503)
 
 
 @method_decorator(never_cache, name="dispatch")

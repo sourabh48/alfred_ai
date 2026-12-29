@@ -214,12 +214,13 @@ def apply(payload: dict) -> dict:
 def debate_due(*, reasoner=None, budget=BUDGET_SECONDS) -> dict:
     """Background job: debate open calls that have none for their current evidence, oldest first, within a time budget.
     One failure is recorded on that call so it is not retried until its evidence changes."""
+    from alfred_ai.services.job_lock import take_job
     from apps.reports.models import OperationalLog
     from .research_challenge import wait_seconds
     from .research_desk import PENDING, SCOPE, desk_settings
 
     # Held for a whole debate (up to 10 model calls plus the mood), so a slow model never runs two at once.
-    if not cache.add("research-desk:debating", 1, budget + 12 * wait_seconds()):
+    if not take_job("research-desk:debating", budget + 12 * wait_seconds()):
         return {"status": "busy", "debated": 0}
     started, done, failed = time.monotonic(), 0, 0
     try:
