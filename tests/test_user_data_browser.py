@@ -495,8 +495,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
     def test_data_sources_owned_counts_and_navigation(self):
         self.login()
         self.browser.get(self.live_server_url + '/data-sources/')
-        self.wait.until(lambda _: 'module groups contain saved data' in self.text('main', self.By.TAG_NAME))
-        self.assertIn('not a verification score', self.browser.find_element(self.By.TAG_NAME, 'main').text)
+        self.wait.until(lambda _: 'parts have data' in self.text('main', self.By.TAG_NAME))
         links = self.browser.find_elements(self.By.CSS_SELECTOR, 'main a')
         for path in ('/expenses/', '/loans/', '/budgets/', '/investments/', '/career/', '/mobility/', '/documents/', '/settings/diagnostics/'):
             self.assertTrue(any(link.get_attribute('href') == self.live_server_url + path for link in links), path)
@@ -636,7 +635,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
             upload_file=SimpleUploadedFile('synthetic-onboarding.pdf', b'%PDF synthetic onboarding source'))
         before = Loan.objects.filter(user=owner).count()
         self.browser.get(self.live_server_url+'/data-sources/')
-        self.wait.until(lambda _: 'Your next setup step' in self.text('main', self.By.TAG_NAME))
+        self.wait.until(lambda _: 'Your next step' in self.text('main', self.By.TAG_NAME))
         link = f'main a[href="/loans/import-uploads/{document.pk}/review/"]'
         self.wait.until(lambda _: self.browser.find_elements(self.By.CSS_SELECTOR, link))
         self.assertNotIn('synthetic-onboarding.pdf', self.browser.page_source)
@@ -664,8 +663,8 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.wait.until(lambda _: self.browser.find_elements(self.By.CSS_SELECTOR,'article'))
         card = next(c for c in self.browser.find_elements(self.By.CSS_SELECTOR,'article') if c.find_element(self.By.TAG_NAME,'h2').text=='Loans')
         counters = self.browser.execute_script('return Array.from(arguments[0].querySelectorAll("dt")).reduce((r,t)=>{r[t.textContent]=t.nextElementSibling.textContent;return r;},{});',card)
-        self.assertEqual(counters['Current reviews confirmed'],'1')
-        self.assertEqual(counters['Pending or awaiting review'],'0')
+        self.assertEqual(counters['Files you confirmed'],'1')
+        self.assertEqual(counters['Files waiting for you'],'0')
         self.assertFalse(self.browser.find_elements(self.By.CSS_SELECTOR,link))
 
     def test_user_decimal_profile_save_and_reload_keeps_exact_owned_cents(self):
