@@ -112,7 +112,7 @@ function loadTaxDashboard(queryOrOptions = taxDashboardQuery) {
             if (!live) {
                 renderTaxInputs(data.inputs);
             }
-            renderTaxActions(taxIncomeUnavailable(data) ? [] : data.tax_savings.action_plan || [], taxIncomeUnavailable(data));
+            renderTaxActions(data.tax_savings, taxIncomeUnavailable(data));
             renderTaxBenefits(data.hra, data.home_loan, taxIncomeUnavailable(data));
             renderAdvanceTax(data);
             renderTaxDeductions(data.deduction_catalog || []);
@@ -154,12 +154,12 @@ function renderTaxHero(data) {
 }
 
 function renderTaxSummary(data) {
-    const comparison = data.regime_comparison;
+    const comparison = data.regime_comparison, savings = data.tax_savings;
     const cards = [
         { title: "Old Regime Tax", value: Alfred.formatCurrency(comparison.old_regime.final_tax), copy: `Effective ${Alfred.formatNumber(comparison.old_regime.effective_tax_rate, 2)}%` },
         { title: "New Regime Tax", value: Alfred.formatCurrency(comparison.new_regime.final_tax), copy: `Effective ${Alfred.formatNumber(comparison.new_regime.effective_tax_rate, 2)}%` },
         { title: "Regime Savings", value: Alfred.formatCurrency(comparison.savings), copy: comparison.message },
-        { title: "Optimization Potential", value: Alfred.formatCurrency(data.tax_savings.potential_savings || 0), copy: `${Alfred.formatNumber(data.tax_savings.roi_on_tax_savings || 0, 1)}% ROI on tax-saving capital` },
+        { title: "You could still save", value: savings.action_plan.length ? Alfred.formatCurrency(savings.potential_savings) : "Nothing more", copy: savings.action_plan.length ? `By putting ${Alfred.formatCurrency(savings.required_investment)} into the steps below` : savings.message },
     ];
 
     const shown = taxIncomeUnavailable(data)
@@ -214,11 +214,10 @@ function renderTaxInputs(inputs) {
     if (gainsIncome && !gainsIncome.value) gainsIncome.value = inputs.annual_income || "";
 }
 
-function renderTaxActions(items, incomeUnavailable) {
-    const target = document.getElementById("taxActionList");
-    Alfred.setHTML(target, items.length
-        ? items.map(item => `<li class="insight-item">${Alfred.escapeHtml(`${item.action} • ${Alfred.formatCurrency(item.amount)} • old-regime tax saving ${Alfred.formatCurrency(item.tax_benefit)}`)}</li>`).join("")
-        : `<li class="insight-item">${incomeUnavailable ? "Tax benefits need a confirmed income." : "No tax-saving action items available."}</li>`);
+function renderTaxActions(savings, incomeUnavailable) {
+    const lines = incomeUnavailable ? ["Tax benefits need a confirmed income."]
+        : [savings.message, ...savings.action_plan.map(item => `${item.action} • ${Alfred.formatCurrency(item.amount)} • lowers old-regime tax by ${Alfred.formatCurrency(item.tax_benefit)}`)];
+    Alfred.setHTML(document.getElementById("taxActionList"), lines.map(line => `<li class="insight-item">${Alfred.escapeHtml(line)}</li>`).join(""));
 }
 
 function renderTaxBenefits(hra, homeLoan, incomeUnavailable) {
