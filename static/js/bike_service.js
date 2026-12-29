@@ -418,6 +418,7 @@ function renderServiceHistorySummary(summary) {
             ${renderInsightStatGrid(stats)}
         </div>
         <div class="detail-item">${Alfred.escapeHtml(summary.history_note || "Service-history intelligence will appear once a bill or manual log is stored.")}</div>
+        ${(summary.track_record || []).map(line => `<div class="detail-item">${Alfred.escapeHtml(line)}</div>`).join("")}
     `);
 }
 
@@ -557,6 +558,7 @@ function renderPartInsights(items) {
             ${item.km_since_service != null ? `<div class="muted small">Km since service: ${Alfred.formatNumber(item.km_since_service, 0)}</div>` : ""}
             <div class="muted small mt-2"><strong>Recommended action:</strong> ${Alfred.escapeHtml(item.recommended_action || "")}</div>
             ${item.window_basis ? `<div class="muted small mt-1">${Alfred.escapeHtml(item.window_basis)}</div>` : ""}
+            ${item.own_record ? `<div class="muted small mt-1">${Alfred.escapeHtml(item.own_record)}</div>` : ""}
             <div class="muted small mt-2">${(item.evidence || []).map(entry => Alfred.escapeHtml(entry)).join(" | ")}</div>
         </div>
     `).join(""));

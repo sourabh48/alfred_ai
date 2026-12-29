@@ -51,9 +51,9 @@ def compare_stop_orders(state, stops):
         if stop.get("selected_route_id") and type(stop.get("travel_hours")) in (int, float) and stop["travel_hours"] > 0:
             ride[0, i] = ride[i, 0] = stop["travel_hours"]  # provider duration from home; stop-to-stop legs stay estimates
 
-    def total(order):
+    def total(order, legs=distances):
         route = (0, *order, 0)
-        return sum(distances[a, b] for a, b in zip(route, route[1:]))
+        return sum(legs[a, b] for a, b in zip(route, route[1:]))
 
     original = tuple(range(1, len(points)))
     visits = [{"name": i, "visit_hours": 0, "score": 1} for i in original]  # nights are allotted after ordering
@@ -66,7 +66,7 @@ def compare_stop_orders(state, stops):
         best = optimise_route(0, 0, visits, ride)  # Some leg is over the daily limit; still order every stop.
     order = tuple(best["stops"])  # Ties retain the original order: it is searched first.
     return {"stops": [points[i]["name"] for i in order], "current_distance_km": total(original),
-        "suggested_distance_km": total(order), "suggested_ride_hours": round(best["ride_hours"], 1),
+        "suggested_distance_km": total(order), "current_ride_hours": round(total(original, ride), 1), "suggested_ride_hours": round(best["ride_hours"], 1),
         "fits_daily_riding_limit": fits, "equal_orders": [[points[i]["name"] for i in o] for o in best["equal_orders"]],
         "changed": order != original,
         "basis": "Fewest estimated riding hours among every order of these stops, preferring orders where each leg fits your daily riding limit in 07:00–18:00 daylight. Town-centre distance allowances, not a verified fastest, cheapest or legal road route. Applying rebuilds days, nights and budget and removes day edits; no booking or financial record is changed."}
