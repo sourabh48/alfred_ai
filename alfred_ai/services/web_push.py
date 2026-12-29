@@ -325,7 +325,7 @@ def _release_held(user, person, now) -> int:
 
 
 def _money(user, person, now) -> int:
-    from apps.ml_engine.services.money_alerts import collect
+    from apps.ml_engine.services.money_alerts import collect, unseen
     from apps.ml_engine.services.preferences import known
     from apps.ml_engine.services.task_bots import money_review
     answers_only = known(user).get("suggestions") == "answers"  # alerts still count as seen, so switching back brings no old ones
@@ -340,9 +340,11 @@ def _money(user, person, now) -> int:
                          "/expenses/", ask="How did my spending go this week compared with last week?")
     if not person["alerts"] or person["checked"] == hour:
         return sent
-    alerted = set(person["alerted"])
-    found = [alert for alert in collect(user, today) if alert["id"] not in alerted][:MAX_ALERTS_A_RUN]
+    now_there = collect(user, today)
+    over = not any(alert["id"].startswith("shortfall:") for alert in now_there)  # the next shortfall is a new one
+    kept = lambda told: [key for key in told if not (over and key.startswith("shortfall:"))]
+    found = unseen(now_there, kept(person["alerted"]), today)[:MAX_ALERTS_A_RUN]
     with _lock:  # marked first: an alert is never sent twice
         latest = _person(user)
-        _write(_person_path(user), {**latest, "checked": hour, "alerted": (latest["alerted"] + [a["id"] for a in found])[-500:]})
+        _write(_person_path(user), {**latest, "checked": hour, "alerted": (kept(latest["alerted"]) + [a["id"] for a in found])[-500:]})
     return sent + sum(send(user, alert["title"], alert["body"], "/expenses/", ask=alert["ask"]) for alert in found if not answers_only)

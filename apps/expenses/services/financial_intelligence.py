@@ -24,6 +24,7 @@ from apps.ml_engine.behavior.behavior_signature import GAP_UP_TO, STEADY_UP_TO, 
 from apps.ml_engine.behavior.insight_generator import insight_generator
 from apps.ml_engine.behavior.personalizer import personalizer
 from apps.mobility.models import BikeProfile, BikeServiceRecord, TripLog
+from .balance_roll_forward import owed_on_accounts
 from .financial_relationships import build_financial_relationships
 from .transaction_intelligence import _normalize_account_number
 
@@ -53,7 +54,7 @@ BASELINE_FORMULAS = {
     "savings_capacity": "monthly_income - fixed_obligations - observed_average_monthly_variable_spend",
     "liquid_cash": "Positive active non-credit bank balances.",
     "essential_monthly_outflow": "fixed_obligations + observed_average_monthly_variable_spend",
-    "liquid_runway_months": "liquid_cash / essential_monthly_outflow",
+    "liquid_runway_months": "(liquid_cash - known card debt and overdrafts) / essential_monthly_outflow; not known while a card's balance is not known",
     "total_assets": "Cash, investments, and recognized asset positions.",
     "total_liabilities": "Open loan, pending foreclosure, credit, and recognized liability positions.",
     "net_worth": "total_assets - total_liabilities",
@@ -587,6 +588,8 @@ def _empty_canonical_financial_baseline() -> dict:
         "liquid_cash": 0.0,
         "essential_monthly_outflow": 0.0,
         "liquid_runway_months": 0.0,
+        "card_debt": 0.0,
+        "unknown_cards": [],
         "pending_foreclosure_balance": 0.0,
         "total_assets": 0.0,
         "total_liabilities": 0.0,
@@ -720,8 +723,10 @@ def _build_canonical_financial_baseline_uncached(
         MONEY_QUANT,
         rounding=ROUND_HALF_UP,
     )
+    owing_cards, overdrawn_amount, unknown_cards = owed_on_accounts(accounts)
+    card_debt_amount = (sum((abs(_decimal_amount(account.current_balance)) for account in owing_cards), Decimal("0")) + overdrawn_amount).quantize(MONEY_QUANT, rounding=ROUND_HALF_UP)
     liquid_runway_months_amount = (
-        (liquid_cash_amount / essential_monthly_outflow_amount).quantize(PERCENT_QUANT, rounding=ROUND_HALF_UP)
+        (max(liquid_cash_amount - card_debt_amount, Decimal("0")) / essential_monthly_outflow_amount).quantize(PERCENT_QUANT, rounding=ROUND_HALF_UP)
         if essential_monthly_outflow_amount > 0
         else Decimal("0")
     )
@@ -809,10 +814,10 @@ def _build_canonical_financial_baseline_uncached(
             inputs=["fixed_obligations", "observed_average_monthly_variable_spend"],
         ),
         "liquid_runway_months": _baseline_metric_state(
-            "derived" if essential_monthly_outflow_amount > 0 and liquid_known else "unavailable",
+            "derived" if essential_monthly_outflow_amount > 0 and liquid_known and not unknown_cards else "unavailable",
             "canonical_baseline",
             "liquid_runway_months",
-            inputs=["liquid_cash", "essential_monthly_outflow"],
+            inputs=["liquid_cash", "bank_account.current_balance (cards and overdrafts)", "essential_monthly_outflow"],
         ),
         "pending_foreclosure_balance": _baseline_metric_state(
             "derived" if pending_foreclosure_balance_amount > 0 else "unavailable",
@@ -856,6 +861,7 @@ def _build_canonical_financial_baseline_uncached(
         "decimal_amounts": {
             "monthly_income": format(monthly_income_amount, '.2f'),
             "liquid_cash": format(liquid_cash_amount, '.2f'),
+            "card_debt": format(card_debt_amount, '.2f'),
             "recurring_emi_burden": format(recurring_emi_burden_amount, '.2f'),
             "essential_monthly_outflow": format(essential_monthly_outflow_amount, '.2f'),
             "total_assets": format(total_assets_amount, '.2f'),
@@ -889,6 +895,8 @@ def _build_canonical_financial_baseline_uncached(
         "liquid_cash": _money_float(liquid_cash_amount),
         "essential_monthly_outflow": _money_float(essential_monthly_outflow_amount),
         "liquid_runway_months": _percent_float(liquid_runway_months_amount),
+        "card_debt": _money_float(card_debt_amount),
+        "unknown_cards": [account.display_name for account in unknown_cards],
         "pending_foreclosure_balance": _money_float(pending_foreclosure_balance_amount),
         "total_assets": _money_float(total_assets_amount),
         "total_liabilities": _money_float(total_liabilities_amount),

@@ -79,7 +79,7 @@ class WholeOwnerFinancialScenarioTests(TestCase):
             "current_month_variable_spend": 12000.5,         # 8,000 + 4,000.50; the 20,000 own-account transfer is not spending
             "savings_capacity": 52999.5,                     # 65,000 - 12,000.50
             "essential_monthly_outflow": 47000.5,            # 35,000 + 12,000.50
-            "liquid_runway_months": 3.19,                    # 150,000 / 47,000.50
+            "liquid_runway_months": 2.29,                    # (150,000 - 30,000 card - 12,500.50 overdraft) / 47,000.50
             "total_assets": 3350000.0, "total_liabilities": 2692500.5, "net_worth": 657499.5,
         }
         self.assertEqual({key: base[key] for key in expected}, expected)

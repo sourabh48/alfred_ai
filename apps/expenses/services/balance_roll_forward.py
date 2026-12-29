@@ -43,6 +43,20 @@ def balance_roll_forward(account):
     }
 
 
+def owed_on_accounts(accounts):
+    """(cards with a balance owed, overdrawn total, cards whose balance is not known) in one currency's accounts. A 0 left by
+    an old import is not a balance, so that card counts as unknown."""
+    cards, overdrawn, unknown = [], Decimal("0"), []
+    for account in accounts:
+        if account.account_type != "credit":
+            overdrawn += max(-(account.current_balance or Decimal("0")), Decimal("0"))
+        elif account.current_balance is None or balance_check(account):
+            unknown.append(account)
+        elif account.current_balance:
+            cards.append(account)
+    return cards, overdrawn, unknown
+
+
 def balance_check(account):
     """Why a saved balance may come from an import fixed in the 2026-12-22 audit, or "". Nothing is written: the owner decides."""
     if account.current_balance is None:

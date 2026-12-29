@@ -73,6 +73,83 @@ class BillsTests(TestCase):
         BankAccount.objects.update(current_balance="5000")
         self.assertEqual(money_alerts.shortfall(self.owner, today), [])
 
+    def test_another_banks_card_bill_is_counted_and_a_counted_card_is_not_counted_twice(self):
+        """Any name with "card", "loan", "emi" or "rent" in it was left out: 90,000 due on 50,000 of cash raised no alert."""
+        from apps.ml_engine.services.affordability import facts
+        today = timezone.localdate()
+        BankAccount.objects.create(user=self.owner, account_number="SYN-B8", currency="INR", current_balance="50000")
+        first = BankAccount.objects.create(user=self.owner, account_number="SYN-C8", bank_name="First Bank", currency="INR", account_type="credit", current_balance="-7000")
+        CreditCardStatement.objects.create(user=self.owner, card=first, statement_date=today - timedelta(days=15), due_date=today + timedelta(days=2), statement_balance="7000", minimum_due="350")
+        due = (today + timedelta(days=3)).isoformat()
+        self.send("save_bill", bill(name="Second Bank credit card", kind="other", amount="90000", due_on=due))
+        for name in ("First Bank credit card", "Credit card"):  # the card already counted, by its bank or as the only one there is
+            self.send("save_bill", bill(name=name, kind="other", amount="7000", due_on=due))
+        alert, = money_alerts.shortfall(self.owner, today)
+        self.assertIn("Together that is ₹97,000.00.", alert["body"])
+        found = facts(self.owner, today)
+        self.assertEqual((found["owed"], found["bills"]["total"]), (7000, 90000))
+        self.assertIn("Second Bank credit card bill is counted", " ".join(found["notes"]))
+        BankAccount.objects.create(user=self.owner, account_number="SYN-C7", bank_name="Third Bank", currency="INR", account_type="credit", current_balance="-100")
+        self.assertEqual(facts(self.owner, today)["bills"]["total"], 97000)  # "Credit card" may now be either one
+        self.owner.rent_or_emi = "20000"; self.owner.save()
+        Loan.objects.create(user=self.owner, lender="First Bank", loan_type="personal", principal="100000", remaining_balance="90000", interest_rate=12, emi="5000", start_date=today - timedelta(days=100))
+        for name, counted in (("House rent", 0), ("Furniture rent", 700), ("Loan EMI", 0), ("Personal loan", 0), ("Car loan EMI", 700)):
+            with self.subTest(name=name):
+                self.assertEqual(self.only(bill(name=name, kind="other", amount="700", due_on=due), today), counted)
+
+    def only(self, fields, today):
+        from apps.ml_engine.services.affordability import facts
+        for row in self.client.get(URL).json()["bills"]:
+            self.send("remove_bill", {"id": row["id"]})
+        self.send("save_bill", fields)
+        return facts(self.owner, today)["bills"]["total"]
+
+    def test_a_monthly_bill_paid_under_the_companys_name_is_in_the_costs_already(self):
+        """An "Electricity" bill paid to BESCOM came off twice in "in 12 months" answers."""
+        from apps.ml_engine.services.affordability import facts
+        today = timezone.localdate()
+        month, due = today.replace(day=1), today + timedelta(days=9)
+        def pay(amount, months=(1, 2), day=None, merchant="BESCOM", category="utilities"):
+            Expense.objects.filter(user=self.owner).delete()
+            start = month
+            for back in range(1, max(months) + 1):
+                start = (start - timedelta(days=1)).replace(day=1)
+                if back in months:
+                    Expense.objects.create(user=self.owner, amount=amount, currency="INR", direction="debit", merchant=merchant, category=category, description="Synthetic",
+                                           transaction_date=start.replace(day=min(day or due.day, 28)))
+        monthly = bill(name="Electricity", amount="1800", due_on=due.isoformat())
+        def total(**payment):
+            pay(**payment)
+            return self.only(monthly, today)
+        self.assertEqual(total(amount="1650"), 0)
+        self.assertIn("BESCOM", " ".join(facts(self.owner, today, 12)["notes"]))
+        self.assertEqual(facts(self.owner, today, 12)["bills"]["total"], 0)
+        self.assertEqual(total(amount="1650", months=(1,), merchant="City Power Supply"), 0)  # its own kind in the words: one is enough
+        far = (due.day + 14) % 28 + 1
+        for weak in ({"amount": "6000"}, {"amount": "1650", "months": (1,)}, {"amount": "1650", "day": far}, {"amount": "1650", "category": "food"}, {"amount": "1650", "merchant": "City Water Board"}):
+            with self.subTest(weak=weak):
+                self.assertEqual(total(**weak), 1800)
+
+    def test_a_shortfall_is_told_once_until_it_is_clearly_worse_or_new(self):
+        """Paying one small bill sent the same alert again."""
+        today = timezone.localdate()
+        BankAccount.objects.create(user=self.owner, account_number="SYN-B7", currency="INR", current_balance="10000")
+        due = (today + timedelta(days=3)).isoformat()
+        self.send("save_bill", bill(name="Synthetic School", kind="other", amount="60000", due_on=due, repeat="0"))
+        self.send("save_bill", bill(name="Synthetic Phone", kind="mobile", amount="300", due_on=due, repeat="0"))
+        told = [alert["id"] for alert in money_alerts.shortfall(self.owner, today)]
+        fresh = lambda day=today: money_alerts.unseen(money_alerts.shortfall(self.owner, day), told, day)
+        self.assertEqual(fresh(), [])
+        phone = next(row["id"] for row in self.client.get(URL).json()["bills"] if row["name"] == "Synthetic Phone")
+        self.send("pay_bill", {"id": phone, "amount": "300", "on": today.isoformat()})
+        self.assertEqual(fresh(), [])
+        self.send("save_bill", bill(name="Synthetic Fees", kind="other", amount="1000", due_on=due, repeat="0"))
+        self.assertEqual(fresh(), [])
+        self.send("save_bill", bill(name="Synthetic Tax", kind="other", amount="40000", due_on=due, repeat="0"))
+        self.assertEqual(len(fresh()), 1)
+        self.assertEqual(len(fresh(today + timedelta(days=4))), 1)  # a new week, still unpaid
+        self.assertEqual(len(money_alerts.unseen(money_alerts.shortfall(self.owner, today), ["shortfall:12:2027-01-02,bill:ab:2027-01-02"], today)), 1)  # an id from an older version
+
     def test_a_bill_that_does_not_repeat_closes_once(self):
         identity = self.send("save_bill", bill(repeat="0")).json()["bills"][0]["id"]
         self.assertFalse(self.send("pay_bill", {"id": identity, "amount": "10", "on": "2027-01-21"}).json()["bills"][0]["open"])

@@ -1,5 +1,6 @@
 """APP2-012: money alerts sent by push. Each only reads records and suggests a question to ask in the chat; none changes
 a record. A missing figure means no alert, never a guess."""
+import re
 from datetime import timedelta
 from decimal import Decimal
 from statistics import median
@@ -9,6 +10,8 @@ from alfred_ai.services.currency import counts_in_rupees, money_text
 from . import bills
 
 RECENT_DAYS, UNUSUAL_TIMES = 3, Decimal("3")
+# A shortfall's id: its last due day, and its size in steps of a quarter. Two steps apart is always at least a quarter more.
+WORSE, SHORTFALL = Decimal("1.25"), re.compile(r"shortfall:(\d{4}-\d\d-\d\d):(-?\d+)")
 # The smallest spend worth an alert, about a thousand rupees in each FIN-15 currency; a fixed table, never an FX conversion.
 UNUSUAL_FLOORS = {"INR": Decimal("1000"), "USD": Decimal("12"), "EUR": Decimal("10"), "GBP": Decimal("10")}
 
@@ -78,7 +81,7 @@ def shortfall(user, today):
     due = {int(item["id"].split(":")[1]): item["id"].split(":")[2] for item in emis_due(user, today, days=7)}
     loans = list(Loan.objects.in_rupee_totals().filter(user=user, pk__in=due))
     cards = [(row, state["left"]) for row, state in card_statements_due(user, today, days=7) if counts_in_rupees(row.card.currency)]
-    unpaid = bills.unpaid(user, today, today + timedelta(days=7), counted=[*(["emi", "loan"] if loans else []), *(["card"] if cards else [])])
+    unpaid = bills.unpaid(user, today, today + timedelta(days=7), counted=[*map(bills.loan_words, loans), *(bills.card_words(row.card) for row, _ in cards)])
     kinds = [name for name, there in (("EMIs", loans), ("card payments", cards), ("bills", unpaid["ids"])) if there]
     if not kinds:
         return []
@@ -95,10 +98,21 @@ def shortfall(user, today):
         said.append("Card payments: " + ", ".join(f"{row.card.bank_name or 'Credit'} card {money_text(left)} due {row.due_date:%d %b}" for row, left in cards) + ".")
     said += [unpaid["text"]] if unpaid["text"] else []
     said.append((f"Together that is {money_text(total, 'INR')}. " if len(kinds) > 1 else "") + f"The cash ALFRED knows of is {money_text(Decimal(str(cash)), 'INR')}.")
-    ids = [*(f"{loan.pk}:{due[loan.pk]}" for loan in loans), *(f"card:{row.pk}:{row.due_date.isoformat()}" for row, _ in cards), *unpaid["ids"]]
-    return [_alert("shortfall:" + ",".join(sorted(ids)), "Possible shortfall (estimate)",
+    last = max([*(due[loan.pk] for loan in loans), *(row.due_date.isoformat() for row, _ in cards), *(key.rsplit(":", 1)[1] for key in unpaid["ids"])])
+    size = int((total - Decimal(str(cash))).ln() / WORSE.ln())
+    return [_alert(f"shortfall:{last}:{size}", "Possible shortfall (estimate)",
                    " ".join([*said, *unpaid["notes"], *(["EMI due dates are estimated from past payments."] if loans else []), "This is an estimate, not a forecast."]),
                    f"Can I cover my {', '.join(kinds)} due this week?")]
+
+
+def unseen(alerts, told, today):
+    """The alerts to send now. A shortfall already told, with days still to come, is told again only when it is at least a quarter bigger."""
+    earlier = [(match[1], int(match[2])) for match in map(SHORTFALL.fullmatch, told) if match and match[1] >= today.isoformat()]
+
+    def known(alert):
+        shortfall = SHORTFALL.fullmatch(alert["id"])
+        return alert["id"] in told or bool(shortfall and any(int(shortfall[2]) < size + 2 for _, size in earlier))
+    return [alert for alert in alerts if not known(alert)]
 
 
 def collect(user, today):

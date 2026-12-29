@@ -23,9 +23,10 @@ class AskedAmountTests(SimpleTestCase):
     def test_a_number_that_is_not_the_price_is_never_used(self):
         """Critic C-25: "iPhone 16 for 80000" was worked out for 16 rupees."""
         for text, amount in (("iPhone 16 for 80000", 80000), ("55 inch TV for Rs 45,000", 45000), ("samsung S24 at 70000", 70000), ("16gb laptop 55000", 55000), ("2024 car for 8 lakh", 800000),
-                             ("trip for 4 people for 80000", 80000), ("60000 phone in March 2027", 60000), ("sofa for 1,00,000/-", 100000), ("book for 500", 500), ("home loan in 2027", None)):
+                             ("trip for 4 people for 80000", 80000), ("60000 phone in March 2027", 60000), ("sofa for 1,00,000/-", 100000), ("book for 500", 500), ("home loan in 2027", None),
+                             ("RTX 4090 for 180000", 180000), ("phone for 4090", 4090), ("₹4090 phone", 4090), ("phone of 4090 rupees", 4090), ("Can I afford a 50000 phone", 50000), ("Can I spend 5000", 5000)):
             self.assertEqual(price_in(text), (amount, None), text)
-        for text, asks in (("iPhone 16", "What is the amount"), ("phone for 50k or 60k", "₹50,000 or ₹60,000"), ("house of 20 lakh with 50000 fees", "₹20,00,000 or ₹50,000"), ("$500 phone", "does not convert")):
+        for text, asks in (("iPhone 16", "What is the amount"), ("Can I afford an RTX 4090?", "What is the amount"), ("Can I afford a 4090 Ti", "What is the amount"), ("Can I afford a rtx 4090 card", "What is the amount"), ("phone for 50k or 60k", "₹50,000 or ₹60,000"), ("house of 20 lakh with 50000 fees", "₹20,00,000 or ₹50,000"), ("$500 phone", "does not convert")):
             amount, ask = price_in(text)
             self.assertIsNone(amount)
             self.assertIn(asks, ask)

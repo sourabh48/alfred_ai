@@ -19,6 +19,10 @@ NUMBER = re.compile(r"(?:(?P<mark>₹|\brs\.?|\binr|[$€£])\s*|(?<![\w.]))(?P<
                     r"(?:\s*(?P<after>rs|inr|rupees?|usd|eur|gbp|dollars?|euros?|pounds?)\b|(?P<dash>/-))?(?![A-Za-z])"
                     r"(?P<unit>[\s-]*(?:(?:inch(?:es)?|cm|mm|gb|tb|mah|mp|kgs?|g|km|tons?|lit(?:re|er)s?|l|bhk|cc|hp|stars?|seater|watts?|people|persons?|nights?|days?|weeks?|years?|months?|loans?|emis?)\b|%))?", re.I)
 NAMED = re.compile(r"\b(?:for|of|worth|costing|costs?|priced?|at|is)\s+(?:about\s+|around\s+|only\s+|just\s+)?$", re.I)  # "for 80000"
+# A number of up to four digits is a price only after one of these words or with a noun after it: "an RTX 4090" names a model.
+LEADS = {"a", "an", "the", "this", "that", "afford", "spend", "buy", "pay", "prepay", "invest", "about", "around", "only", "just", "under", "over", "upto", "to", "up", "with",
+         "and", "or", "plus", "extra", "another", "by", "it", "on", "amount", "price", "budget", "than", "between", "from"}
+MODEL = re.compile(r"\s*(?:(?:ti|super|xt|pro|max|ultra|plus|mini|gpu|graphics|series|model|edition)\b|[?.!,;]|$)", re.I)
 FOREIGN = re.compile(r"[$€£]|usd|eur|gbp|dollar|pound", re.I)
 YEAR = re.compile(r"\b(?:in|by|before|until|till|since|from)\s+(?:(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+)?(?:19|20)\d\d\b(?!\s*(?:rs|inr|rupee|k\b|lakh|/-))", re.I)
 SCALE = {"k": 1000, "thousand": 1000, "lakh": 100000, "lakhs": 100000, "lac": 100000, "lacs": 100000, "lpa": 100000,
@@ -57,8 +61,12 @@ def price_in(text):
         sure = mark or found["scale"] or found["dash"]
         if amount <= 0 or (found["unit"] and not sure):
             continue
-        year = found["n"].isdigit() and 1900 <= amount <= 2100
-        if sure or (not year and amount >= (100 if NAMED.search(text[:found.start()]) else 1000)):
+        year, named = found["n"].isdigit() and 1900 <= amount <= 2100, NAMED.search(text[:found.start()])
+        before = (re.findall(r"[^\W_]+", text[:found.start()]) or ["a"])[-1]
+        model = not named and "," not in found["n"] and (
+            len(found["n"]) < 5 and before.lower() not in LEADS or before.lower() in ("a", "an") and len(found["n"]) < 5 and MODEL.match(text[found.end():])
+            or before.isupper() and len(before) > 2 and before.lower() not in LEADS)
+        if sure or (not year and not model and amount >= (100 if named else 1000)):
             possible += [amount] if amount not in possible else []
         else:
             doubtful = True
@@ -75,24 +83,17 @@ def asked_amount(query):
 
 
 def _owed(user):
-    """(owed on cards and overdrawn accounts in rupees, where, cards with no known balance, card debt in other currencies): the
-    accounts and sizes the balance sheet counts as liabilities. An unknown balance is named, never zero."""
+    """(owed on cards and overdrawn accounts in rupees, where, the cards owed on, names of cards with no known balance, card debt in
+    other currencies): the accounts and sizes the balance sheet counts as liabilities."""
     from apps.expenses.models import BankAccount
-    from apps.expenses.services.balance_roll_forward import balance_check
+    from apps.expenses.services.balance_roll_forward import owed_on_accounts
     accounts = BankAccount.objects.filter(user=user, is_active=True)
-    cards, overdrawn, unknown = Decimal("0"), Decimal("0"), []
-    for account in accounts.in_rupee_totals():
-        if account.account_type != "credit":
-            overdrawn += max(-(account.current_balance or Decimal("0")), Decimal("0"))
-        elif account.current_balance is None or balance_check(account):  # a 0 left by an old import is not a balance
-            unknown.append(account.display_name)
-        else:
-            cards += abs(account.current_balance)
-    abroad = {}
+    cards, overdrawn, unknown = owed_on_accounts(accounts.in_rupee_totals())
+    on_cards, abroad = sum((abs(card.current_balance) for card in cards), Decimal("0")), {}
     for account in accounts.in_other_currencies().filter(account_type="credit"):
         abroad[account.currency] = abroad.get(account.currency, Decimal("0")) + abs(account.current_balance or Decimal("0"))
-    where = " and ".join(text for text, there in (("on cards", cards), ("on overdrawn accounts", overdrawn)) if there)
-    return cards + overdrawn, where, unknown, [f"{code} {amount:.2f}" for code, amount in sorted(abroad.items()) if amount]
+    where = " and ".join(text for text, there in (("on cards", on_cards), ("on overdrawn accounts", overdrawn)) if there)
+    return on_cards + overdrawn, where, cards, [card.display_name for card in unknown], [f"{code} {amount:.2f}" for code, amount in sorted(abroad.items()) if amount]
 
 
 def facts(user, today=None, ahead=0):
@@ -102,7 +103,7 @@ def facts(user, today=None, ahead=0):
     from alfred_ai.services.exchange_rates import home_currency
     from apps.budgets.models import SavingsGoal
     from apps.budgets.money import goal_progress
-    from apps.expenses.services.financial_intelligence import resolve_canonical_financial_baseline
+    from apps.expenses.services.financial_intelligence import _loan_counts_toward_recurring_emi, _loan_reporting_balance, resolve_canonical_financial_baseline
     from apps.loans.models import Loan
     from . import bills, preferences
     from .canonical_evidence import baseline_source
@@ -122,14 +123,14 @@ def facts(user, today=None, ahead=0):
                 goals += progress["monthly_needed"]
             else:
                 elsewhere += 1  # other currencies are not converted
-    owed, owed_on, unknown_cards, owed_abroad = _owed(user)
+    owed, owed_on, cards, unknown_cards, owed_abroad = _owed(user)
     abroad = [f"{row['currency']} {row['amount']}" for row in source["data"].get("other_currencies", {}).get("cash") or []]
-    emis = Loan.objects.confirmed().filter(user=user).exists()
     stated = preferences.known(user)
     reserve = stated.get("reserve") or Decimal("0")
     month = today.year * 12 + today.month - 1 + ahead
     until = _day_in(month // 12, month % 12 + 1, today.day) if ahead else today + timedelta(days=30)
-    counted = [word for word, there in (("emi", emis), ("loan", emis), ("rent", user.rupee_rent_or_emi), ("card", unknown_cards or "on cards" in owed_on)) if there]
+    loans = [loan for loan in Loan.objects.confirmed().filter(user=user).in_rupee_totals() if _loan_counts_toward_recurring_emi(loan, _loan_reporting_balance(loan, today=today))]
+    counted = [*map(bills.card_words, cards), *map(bills.loan_words, loans), *([("rent", set())] if user.rupee_rent_or_emi else [])]
     due = bills.unpaid(user, today, until, counted=counted, usual=True)  # card debt is taken off whole above, so card statements never join
     after_debt = None if cash is None else cash - owed
     most = None if cash is None else after_debt - due["total"]  # an unknown card can only lower this
@@ -150,12 +151,14 @@ def facts(user, today=None, ahead=0):
 
 
 def safe_baseline(user, today=None):
-    """The canonical baseline with the free money and monthly need used here, so Loans and Recommendations judge the safety cushion alike."""
+    """The canonical baseline with the free money and monthly need used here, so every page that gives advice judges the safety
+    cushion alike. `liquid_cash` is then what is free after card debt and unpaid bills; None while it is not known."""
     from apps.expenses.services.financial_intelligence import resolve_canonical_financial_baseline
     base, found = resolve_canonical_financial_baseline(user), facts(user, today)
     unknown = found["free"] is None
-    states = {**base["metric_states"], **({"liquid_cash": {**base["metric_states"].get("liquid_cash", {}), "status": "unavailable"}} if unknown else {})}
-    return {**base, "metric_states": states, "liquid_cash": None if unknown else found["free"], "essential_monthly_outflow": found["need"] or Decimal("0")}
+    states = {**base["metric_states"], **({key: {**base["metric_states"].get(key, {}), "status": "unavailable"} for key in ("liquid_cash", "liquid_runway_months")} if unknown else {})}
+    return {**base, "metric_states": states, "liquid_cash": None if unknown else found["free"], "essential_monthly_outflow": found["need"] or Decimal("0"),
+            "unknown_cards": found["unknown_cards"]}
 
 
 def reply(found):

@@ -156,11 +156,68 @@ def _seen_paid(user, rows, today):
     return found
 
 
+_FILLER = _words("credit card emi loan rent bill payment due monthly my the for to of bank ltd limited")
+_HOMES = _words("house home flat room")
+
+
+def card_words(account):
+    return "card", _words(f"{account.bank_name or ''} {account.nickname or ''} {(account.account_number or '')[-4:]}") - _FILLER
+
+
+def loan_words(loan):
+    from apps.loans.services.loan_intelligence import full_lender_name
+    return "loan", _words(f"{loan.lender} {full_lender_name(loan.lender) or ''} {loan.get_loan_type_display()}") - _FILLER
+
+
+def _already(name, counted):
+    """True when a bill's name says a card, loan or rent that is in the sum already, by its bank or as the only one there is;
+    None when it may be one; False when its name says none of these."""
+    words = _words(name)
+    kind = "card" if "card" in words else "loan" if words & {"emi", "loan"} else "rent" if "rent" in words else ""
+    known, rest = [theirs for what, theirs in counted if what == kind], words - _FILLER - (_HOMES if kind == "rent" else set())
+    if not known:
+        return False
+    return True if (any(rest <= theirs for theirs in known) if rest else len(known) == 1) else None
+
+
+def _in_costs(rows, user, month):
+    """{bill: who was paid} for the repeating bills the person's monthly costs already hold, from the full months those costs come
+    from. By the bill's own name or an earlier payment of it; otherwise by a similar amount near the due day, once when the
+    payment's words say the same kind of bill, in two months when only its category says it is a household bill."""
+    from apps.expenses.models import Expense
+    spent = [{**row, "text": f"{row['merchant']} {row['raw_description']} {row['description']}"} for row in
+             Expense.objects.filter(user=user, direction="debit", transaction_date__gte=month - timedelta(days=92), transaction_date__lt=month)
+             .in_rupee_totals().order_by("transaction_date", "id").values("id", "transaction_date", "amount", "category", "merchant", "raw_description", "description")]
+    held, used = {}, set()
+    repeating = {key: row for key, row in rows.items() if row["repeat"] != "0"}
+    for key, row in repeating.items():
+        name, before = _words(row["name"]), [(date.fromisoformat(entry["on"]), Decimal(entry["amount"])) for entry in row["paid"]]
+        same = [entry for entry in spent if (name and name <= _words(entry["text"])) or any(entry["amount"] == was and abs((entry["transaction_date"] - on).days) <= 10 for on, was in before)]
+        if same:
+            held[key] = same[-1]["merchant"]
+            used |= {entry["id"] for entry in same}
+    for key, row in repeating.items():
+        if key in held or not row["amount"] or row["currency"] != RUPEE or row["kind"] == "other":
+            continue
+        amount, months = Decimal(row["amount"]), {}
+        for entry in spent:  # one payment holds one bill
+            apart, kind = abs(entry["transaction_date"].day - row["day"]), kind_of(entry["text"])
+            if entry["id"] in used or min(apart, 31 - apart) > 10 or abs(entry["amount"] - amount) > amount * 2 / 5 or not (
+                    kind == row["kind"] or (kind == "other" and entry["category"] in ("utilities", "bills"))):
+                continue
+            best = months.get(entry["transaction_date"].month)
+            if best is None or abs(entry["amount"] - amount) < abs(best["amount"] - amount):
+                months[entry["transaction_date"].month] = entry
+        if len(months) > 1 or any(kind_of(entry["text"]) == row["kind"] for entry in months.values()):
+            held[key] = list(months.values())[-1]["merchant"]
+            used |= {entry["id"] for entry in months.values()}
+    return held
+
+
 def unpaid(user, today, until, *, counted=(), usual=False):
     """The rupee bills still to pay by that day, overdue ones too: {"total", "ids", "text": them by name, "notes": what is not
-    counted and why}. So that nothing counts twice, a bill named with a `counted` word ("emi", "card") is left out, and with
-    `usual` also one the person's monthly costs already hold."""
-    from apps.expenses.models import Expense
+    counted and why}. So that nothing counts twice, a bill for something in `counted` (card_words, loan_words) is left out, and
+    with `usual` also one the person's monthly costs already hold. When that is not sure the bill counts, and the note says so."""
     found = {"total": Decimal("0"), "ids": [], "text": "", "notes": []}
     try:
         rows = {key: row for key, row in load(user)["bills"].items() if is_open(row) and row["due_on"] <= until.isoformat()}
@@ -169,16 +226,7 @@ def unpaid(user, today, until, *, counted=(), usual=False):
         return {**found, "notes": ["Your saved bills could not be opened just now, so none is counted."]}
     if not rows:
         return found
-    paid, month = _seen_paid(user, rows, today), today.replace(day=1)
-    spent = [(row["transaction_date"], row["amount"], _words(f"{row['merchant']} {row['raw_description']}")) for row in  # the full months the monthly costs come from
-             Expense.objects.filter(user=user, direction="debit", transaction_date__gte=month - timedelta(days=92), transaction_date__lt=month)
-             .in_rupee_totals().values("transaction_date", "amount", "merchant", "raw_description")] if usual else []
-
-    def held(row):
-        name, before = _words(row["name"]), [(date.fromisoformat(entry["on"]), Decimal(entry["amount"])) for entry in row["paid"]]
-        return row["repeat"] != "0" and any((name and name <= words) or any(amount == was and abs((day - on).days) <= 10 for on, was in before)
-                                            for day, amount, words in spent)
-
+    paid, held = _seen_paid(user, rows, today), _in_costs(rows, user, today.replace(day=1)) if usual else {}
     named = []
     for key, row in sorted(rows.items(), key=lambda pair: pair[1]["due_on"]):
         name, dates = row["name"], [row["due_on"]]
@@ -186,10 +234,10 @@ def unpaid(user, today, until, *, counted=(), usual=False):
             dates.append(following)
         if row["currency"] != RUPEE:
             found["notes"].append(f"The {name} bill is in {row['currency']} and is not counted.")
-        elif _words(name) & set(counted):
+        elif (already := _already(name, counted)):
             found["notes"].append(f"The {name} bill is not counted again: your rent, EMIs and cards are already in the sum.")
-        elif held(row):
-            found["notes"].append(f"The {name} bill is not counted again: your monthly costs already hold it.")
+        elif key in held:
+            found["notes"].append(f"The {name} bill is not counted again: your monthly costs already hold it{f', paid to {held[key]}' if held[key] else ''}.")
         elif key in paid and len(dates) == 1:
             found["notes"].append(f"The {name} bill looks paid on {date.fromisoformat(paid[key]['on']):%d %b}, so it is not counted.")
         elif not row["amount"]:
@@ -198,6 +246,8 @@ def unpaid(user, today, until, *, counted=(), usual=False):
             times = len(dates) - (key in paid)
             found["total"] += Decimal(row["amount"]) * times
             found["ids"].append(f"bill:{key}:{row['due_on']}")
+            if already is None:
+                found["notes"].append(f"The {name} bill is counted. If it is a card, loan or rent already in the sum, it is counted twice; give it the same bank name.")
             named.append(f"{name} {money_text(row['amount'])}" + (f" × {times}" if times > 1 else f" due {date.fromisoformat(dates[-1]):%d %b}"))
     if named:
         found["text"] = f"Unpaid bills by {until:%d %b}: {', '.join(named)}."
