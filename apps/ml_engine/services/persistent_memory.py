@@ -311,7 +311,7 @@ class MemoryStore:
         owner = _owner(user)
         with self._transaction() as db:
             state = self._sync_state(db, owner)
-            for key in ('chat_reminders', 'remembered_actions', 'notes_folder', 'activity_head', 'household'):
+            for key in ('chat_reminders', 'remembered_actions', 'notes_folder', 'activity_head', 'household', 'investment_value_alerts'):
                 state.pop(key, None)
             self._write_sync_state(db, owner, state)
             db.execute('DELETE FROM activity_log WHERE owner=?', (owner,))

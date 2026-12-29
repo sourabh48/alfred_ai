@@ -148,6 +148,13 @@ def import_draft(url) -> dict:
             "cut": len(text.strip()) > LIMITS["text"]}
 
 
+def clear(user) -> None:
+    with _lock:
+        data = _load()
+        if data.pop(str(user.pk), None) is not None:
+            _save(data)
+
+
 def _words(text):
     return {word for word in re.findall(r"[a-z]{4,}", str(text).casefold()) if word not in STOP}
 
