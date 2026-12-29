@@ -1,0 +1,50 @@
+<section class="surface-card mb-4" id="settingsPreferences" aria-labelledby="settingsPreferencesTitle">
+    <h2 class="page-section-title mb-1" id="settingsPreferencesTitle">What ALFRED should know about you</h2>
+    {% include "settings/privacy_badge.html" with who="Only you. It is encrypted on this PC and never sent anywhere." %}
+    <p class="page-section-copy mb-3">Say it once and every part of ALFRED follows it. Leave a line empty and ALFRED treats it as unknown; it never guesses.</p>
+    <form id="preferencesForm" class="row g-3" data-live-refresh-hold="true">
+        <div class="col-md-6">
+            <label class="form-label" for="prefSuggestions">How much may ALFRED suggest?</label>
+            <select class="form-select" id="prefSuggestions" name="suggestions" aria-describedby="prefSuggestionsSaid prefSuggestionsHelp"><option value="">Not set</option></select>
+            <div class="form-text" id="prefSuggestionsSaid"></div>
+            <div class="form-text" id="prefSuggestionsHelp">"Only answer me" also stops money alerts and the Sunday summary. Your reminders, dates and app warnings still show.</div>
+        </div>
+        <fieldset class="col-md-6">
+            <legend class="form-label fs-6 mb-2">Quiet hours</legend>
+            <div class="d-flex gap-2">
+                <div class="flex-fill"><label class="visually-hidden" for="prefQuietFrom">Quiet from</label>
+                    <select class="form-select" id="prefQuietFrom"><option value="">From: off</option>{% for hour in "x"|rjust:24|make_list %}<option value="{{ forloop.counter0 }}">From {{ forloop.counter0|stringformat:"02d" }}:00</option>{% endfor %}</select></div>
+                <div class="flex-fill"><label class="visually-hidden" for="prefQuietTo">Quiet until</label>
+                    <select class="form-select" id="prefQuietTo"><option value="">Until: off</option>{% for hour in "x"|rjust:24|make_list %}<option value="{{ forloop.counter0 }}">Until {{ forloop.counter0|stringformat:"02d" }}:00</option>{% endfor %}</select></div>
+            </div>
+            <div class="form-text" id="prefQuietSaid"></div>
+            <div class="form-text">Notifications wait until quiet hours end. Security alerts and your own alarms still come.</div>
+        </fieldset>
+        <div class="col-md-6">
+            <label class="form-label" for="prefCaution">How careful are you with money?</label>
+            <select class="form-select" id="prefCaution" name="caution" aria-describedby="prefCautionSaid"><option value="">Not set</option></select>
+            <div class="form-text" id="prefCautionSaid"></div>
+        </div>
+        <div class="col-md-6">
+            <label class="form-label" for="prefReserve">Money to keep free each month (₹)</label>
+            <input class="form-control" id="prefReserve" name="reserve" inputmode="decimal" autocomplete="off" aria-describedby="prefReserveSaid prefReserveHelp">
+            <div class="form-text" id="prefReserveSaid"></div>
+            <div class="form-text" id="prefReserveHelp">ALFRED never counts this as spare when you ask what you can afford.</div>
+        </div>
+        <div class="col-md-6">
+            <label class="form-label" for="prefDiet">What you eat</label>
+            <select class="form-select" id="prefDiet" name="diet" aria-describedby="prefDietSaid"><option value="">Not set</option></select>
+            <div class="form-text" id="prefDietSaid"></div>
+        </div>
+        <div class="col-md-6">
+            <label class="form-label" for="prefAvoid">Foods you never eat, with commas between</label>
+            <input class="form-control" id="prefAvoid" name="avoid" maxlength="500" autocomplete="off" placeholder="mushroom, brinjal" aria-describedby="prefAvoidSaid prefAvoidHelp">
+            <div class="form-text" id="prefAvoidSaid"></div>
+            <div class="form-text" id="prefAvoidHelp">Put allergies on the emergency card in <a href="{% url 'household' %}">Household</a>.</div>
+        </div>
+        <div class="col-12">
+            <button class="btn btn-primary" type="submit">Save</button>
+            <span class="small ms-2" id="preferencesStatus" role="status" aria-live="polite"></span>
+        </div>
+    </form>
+</section>

@@ -635,9 +635,10 @@ def hybrid_answer(store,user,query,*,scope='general',document_id=None,transactio
             safe_error_details(exc,'Gemini could not answer; the local model answers instead.',logger_name=__name__)
     style, output_limit = answer_budget(query, scope, answer_style)
     if provider=='local' and not cloud_consent and not web_search and scope in ('general','finance'):
-        # "Can I afford X?" gets a fixed sum from the canonical baseline: model arithmetic about money is not reliable.
+        # "Can I afford X?" and "should I prepay my loan?" get a fixed sum from the canonical baseline: model arithmetic about money is not reliable.
         from .affordability import affordability_answer
-        affordable=affordability_answer(user,query)
+        from .decisions import prepay_answer
+        affordable=affordability_answer(user,query) or prepay_answer(user,query)
         if affordable: return affordable
     if scope in ('bank_statements','financial_records','financial_document','career') and cloud_consent:
         from django.core.exceptions import PermissionDenied

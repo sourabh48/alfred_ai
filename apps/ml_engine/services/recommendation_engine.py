@@ -13,9 +13,13 @@ from django.utils import timezone
 
 from apps.expenses.money import money_float
 from apps.expenses.services.financial_intelligence import resolve_canonical_financial_baseline
+from . import preferences
 
 NO_RETURN_SOURCE = "Not available: no verified, dated source for expected returns is attached."
 NO_PREMIUM_SOURCE = "Not available: get quotes from insurers; ALFRED does not estimate premiums or cover."
+
+
+STATED_RISK = {"careful": "conservative", "balanced": "moderate", "bold": "aggressive"}
 
 
 class FinancialRecommendationEngine:
@@ -109,7 +113,9 @@ class FinancialRecommendationEngine:
         profile['investments_current_value'] = float(investments.aggregate(Sum('current_value'))['current_value__sum'] or 0)
 
         # Risk profile
-        profile['risk_appetite'] = self._assess_risk_appetite(profile)
+        stated = STATED_RISK.get(preferences.known(user).get("caution"))  # what the person said in Settings wins over a guess
+        profile['risk_stated'] = stated is not None
+        profile['risk_appetite'] = stated or self._assess_risk_appetite(profile)
 
         # User persona
         profile['persona'] = self._determine_persona(profile)
@@ -262,7 +268,7 @@ class FinancialRecommendationEngine:
                 'suggested_allocation': suggested_allocation,
                 'expected_return': None,
                 'expected_return_status': NO_RETURN_SOURCE,
-                'match_reason': f"Matches your {risk_appetite} risk profile, worked out from your own records"
+                'match_reason': f"Matches your {risk_appetite} risk profile, " + ("as you said in Settings" if profile['risk_stated'] else "worked out from your own records")
             })
 
         # Sort by score

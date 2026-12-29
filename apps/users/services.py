@@ -95,7 +95,7 @@ def forget_private_files(user) -> None:
     agent_link.revoke(user)
     telegram_bot.unlink(user)
     telegram_bot.set_push(user, False)
-    web_push.forget_messages(user)
+    web_push.forget(user)
     skills.clear(user)
     for site in own_index.sites(user.pk):
         own_index.remove(user.pk, site["id"])

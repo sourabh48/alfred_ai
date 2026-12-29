@@ -330,6 +330,7 @@
                       "tests.test_user_data_browser.UserDataBrowserTests.test_voice_notes_are_spoken_checked_filed_and_are_accessible":  24.4,
                       "tests.test_user_data_browser.UserDataBrowserTests.test_household_record_check_and_advance_tax_work_and_are_accessible":  22.825,
                       "tests.test_user_data_browser.UserDataBrowserTests.test_kitchen_pantry_recipes_and_cooking_work_and_are_accessible":  21.718,
+                      "tests.test_user_data_browser.UserDataBrowserTests.test_preferences_and_decision_cards_work_and_are_accessible":  32.169,
                       "tests.test_user_data_browser.UserDataBrowserTests.test_verified_closure_exact_citation_file_liveness_and_metadata_limit":  7.984,
                       "tests.test_user_data_browser.UserDataBrowserTests.test_wall_display_hides_private_words_rests_and_clears_when_sign_in_ends":  43.514,
                       "tests.test_user_data_browser.UserDataBrowserTests.test_yahoo_market_observations_identity_expiry_and_recovery_on_investment_page":  7.828

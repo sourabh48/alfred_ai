@@ -11,7 +11,7 @@ from alfred_ai.services.upload_limits import UploadLimitExceeded, parser_budget,
 from ..services import bills, household, kitchen, scam_check, voice_notes
 from ..services.chat_reminders import ReminderError
 
-UNAVAILABLE = {"detail": "Your private household list cannot be opened on this PC right now. Nothing was changed."}
+UNAVAILABLE = {"detail": "Your private lists cannot be opened on this PC right now. Nothing was changed."}
 
 
 @method_decorator(never_cache, name="dispatch")

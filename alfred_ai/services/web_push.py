@@ -108,7 +108,7 @@ def _person(user) -> dict:
     data = _read(_person_path(user))
     return {"devices": [d for d in data.get("devices", []) if isinstance(d, dict)], "hour": data.get("hour"), "pushed": data.get("pushed", ""),
             "alerts": data.get("alerts") is True, "sunday": data.get("sunday") is True, "quiet": data.get("quiet") or None,
-            "alerted": list(data.get("alerted") or [])[-500:], "held": list(data.get("held") or [])[-MAX_HELD:],
+            "quiet_on": data.get("quiet_on", ""), "alerted": list(data.get("alerted") or [])[-500:], "held": list(data.get("held") or [])[-MAX_HELD:],
             "checked": data.get("checked", ""), "summary": data.get("summary", "")}
 
 
@@ -155,13 +155,6 @@ def remove(user, *, device_id=None, endpoint=None) -> dict:
     return status(user)
 
 
-def forget_messages(user) -> None:
-    """Alerts held for quiet hours, and which ones were sent; the devices stay subscribed."""
-    with _lock:
-        if _person_path(user).exists():
-            _write(_person_path(user), {**_person(user), "alerted": [], "held": []})
-
-
 def set_hour(user, hour) -> dict:
     if hour is not None and (isinstance(hour, bool) or not isinstance(hour, int) or not 0 <= hour <= 23):
         raise PushError("Choose an hour from 0 to 23, or no briefing.")
@@ -171,19 +164,50 @@ def set_hour(user, hour) -> dict:
     return status(user)
 
 
+def _check_quiet(quiet) -> None:
+    if quiet is not None and (not isinstance(quiet, list) or len(quiet) != 2 or quiet[0] == quiet[1]
+                              or any(isinstance(h, bool) or not isinstance(h, int) or not 0 <= h <= 23 for h in quiet)):
+        raise PushError("Choose two different hours for quiet hours, or none.")
+
+
+def _quiet_since(person, quiet) -> dict:
+    """The hours and the day they were chosen; saving the same hours again keeps that day."""
+    return {"quiet": quiet, "quiet_on": person["quiet_on"] if quiet == person["quiet"] else timezone.localdate().isoformat()}
+
+
+def quiet_hours(user) -> tuple:
+    """([from, to) hours or None, the day they were chosen or "")."""
+    person = _person(user)
+    return person["quiet"], person["quiet_on"]
+
+
+def set_quiet(user, quiet) -> None:
+    _check_quiet(quiet)
+    with _lock:
+        person = _person(user)
+        if quiet != person["quiet"]:
+            _write(_person_path(user), {**person, **_quiet_since(person, quiet)})
+
+
+def forget(user) -> None:
+    """Remove my data: the quiet hours and the texts still waiting go; the devices and which alerts are on stay."""
+    with _lock:
+        if _person_path(user).exists():
+            _write(_person_path(user), {**_person(user), "quiet": None, "quiet_on": "", "held": [], "alerted": []})
+
+
 def set_alerts(user, alerts, sunday, quiet) -> dict:
     """Money alerts and the Sunday summary on or off, and quiet hours [from, to) or None."""
     from apps.ml_engine.services.money_alerts import collect
     if not isinstance(alerts, bool) or not isinstance(sunday, bool):
         raise PushError("Turn money alerts and the Sunday summary on or off.")
-    if quiet is not None and (not isinstance(quiet, list) or len(quiet) != 2 or quiet[0] == quiet[1]
-                              or any(isinstance(h, bool) or not isinstance(h, int) or not 0 <= h <= 23 for h in quiet)):
-        raise PushError("Choose two different hours for quiet hours, or none.")
+    _check_quiet(quiet)
     # Turning alerts on counts what is already there as seen, so only new charges alert.
     seen = [alert["id"] for alert in collect(user, timezone.localdate())] if alerts and not _person(user)["alerts"] else []
     with _lock:
         person = _person(user)
-        _write(_person_path(user), {**person, "alerts": alerts, "sunday": sunday, "quiet": quiet, "alerted": (person["alerted"] + seen)[-500:]})
+        _write(_person_path(user), {**person, "alerts": alerts, "sunday": sunday, **_quiet_since(person, quiet),
+                                      "alerted": (person["alerted"] + seen)[-500:]})
     return status(user)
 
 

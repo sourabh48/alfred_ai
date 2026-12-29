@@ -6,7 +6,7 @@
     <div class="d-flex justify-content-between align-items-start flex-wrap gap-3">
         <div>
             <h1 class="alfred-hero-title">Recommendations</h1>
-            <p class="alfred-hero-copy">Ideas for investing and insurance, each with the reason behind it. ALFRED never suggests credit cards or personal loans. These are ideas to research, not financial advice.</p>
+            <p class="alfred-hero-copy">Compare a money decision, and see ideas for investing and insurance, each with the reason behind it. ALFRED never suggests credit cards or personal loans. These are ideas to research, not financial advice.</p>
         </div>
         <div class="surface-card" style="min-width: 280px;">
             <p class="metric-kicker">What stands out</p>
@@ -15,6 +15,45 @@
             <p class="metric-caption mb-0" id="recommendationHeroCopy"></p>
         </div>
     </div>
+</section>
+
+<section class="mb-4" id="decisions" aria-labelledby="decisionsTitle">
+    <div class="surface-card mb-3">
+        <h2 class="page-section-title" id="decisionsTitle">Decide with your own figures</h2>
+        <p class="page-section-copy mb-3">ALFRED puts the choices side by side, with the sums and what it does not know. It pays, books and changes nothing. Only you see this; it is encrypted on this PC.</p>
+        <div class="row g-4">
+            <form class="col-lg-6" id="affordForm" data-kind="afford">
+                <h3 class="h6">Can I afford it?</h3>
+                <div class="row g-2 align-items-end">
+                    <div class="col-12"><label class="form-label" for="affordWhat">What is it?</label>
+                        <input class="form-control" id="affordWhat" name="what" maxlength="60" autocomplete="off"></div>
+                    <div class="col-sm-6"><label class="form-label" for="affordAmount">Price (₹)</label>
+                        <input class="form-control" id="affordAmount" name="amount" inputmode="decimal" autocomplete="off" required></div>
+                    <div class="col-sm-6"><label class="form-label" for="affordMonths">Months from now (empty means now)</label>
+                        <input class="form-control" id="affordMonths" name="months" type="number" min="0" max="120" step="1"></div>
+                    <div class="col-12"><button class="btn btn-primary" type="submit">Compare the choices</button></div>
+                </div>
+            </form>
+            <form class="col-lg-6" id="prepayForm" data-kind="prepay">
+                <h3 class="h6">Prepay a loan, or keep the cash?</h3>
+                <div class="row g-2 align-items-end">
+                    <div class="col-12"><label class="form-label" for="prepayLoan">Loan</label>
+                        <select class="form-select" id="prepayLoan" name="loan"><option value="">The one with the highest interest</option></select></div>
+                    <div class="col-sm-6"><label class="form-label" for="prepayAmount">Amount (₹, empty means what is spare)</label>
+                        <input class="form-control" id="prepayAmount" name="amount" inputmode="decimal" autocomplete="off"></div>
+                    <div class="col-sm-6"><label class="form-label" for="prepayReturn">Or invest it at (% a year, optional)</label>
+                        <input class="form-control" id="prepayReturn" name="expected" type="number" min="0" max="30" step="0.1"></div>
+                    <div class="col-12"><button class="btn btn-primary" type="submit">Compare the choices</button></div>
+                </div>
+            </form>
+        </div>
+        <p class="mt-3 mb-0" id="decisionStatus" role="status"></p>
+    </div>
+    <div id="decisionCards"></div>
+    <details class="surface-card" id="decisionHistory" hidden>
+        <summary id="decisionHistoryTitle">Earlier decisions</summary>
+        <ul class="insight-list mt-3" id="decisionPast"></ul>
+    </details>
 </section>
 
 <section class="soft-grid four-up mb-4" id="recommendationSummaryCards"></section>
@@ -62,4 +101,5 @@
 
 {% block extra_js %}
 <script src="/static/js/recommendations.js?v=2.8"></script>
+<script src="/static/js/decisions.js?v=1"></script>
 {% endblock %}
