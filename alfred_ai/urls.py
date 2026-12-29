@@ -201,4 +201,5 @@ if getattr(settings, "ALFRED_NATIVE_RUNTIME", False):
     ]
 
 handler404 = "alfred_ai.views.not_found_view"
+handler400 = "alfred_ai.views.bad_request_view"
 handler500 = "alfred_ai.views.server_error_view"

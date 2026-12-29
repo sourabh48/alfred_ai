@@ -56,8 +56,11 @@ class BudgetSerializer(serializers.ModelSerializer):
         return value or None  # FIN-15: blank means not recorded, never a guessed INR
 
     def get_spent(self, budget):
-        from .services.budget_intelligence import budget_spent
-        value = budget_spent(budget)
+        from .services.budget_intelligence import budgets_spent
+        if not hasattr(self, "_spent"):  # a list adds its months up together
+            budgets = list(self.parent.instance) if self.parent else [budget]
+            self._spent = dict(zip((row.pk for row in budgets), budgets_spent(budgets)))
+        value = self._spent[budget.pk]
         return money_float(value) if value is not None else None
 
     def validate_month(self, value):

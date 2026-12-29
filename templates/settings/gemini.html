@@ -10,11 +10,11 @@
             <button class="btn btn-outline-primary" type="submit"><i class="fa-solid fa-key me-1" aria-hidden="true"></i>Save key</button>
             <button id="memoryReasoningKeyRemove" class="btn btn-outline-danger" type="button" hidden><i class="fa-solid fa-trash-can me-1" aria-hidden="true"></i>Remove key</button>
         </div>
-        <div id="memoryReasoningKeyHelp" class="form-text">Your own key from <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Google AI Studio</a>; it is free with a daily limit. On the free tier Google may keep and review the questions it receives, so only public questions are ever sent. Stored encrypted on this PC and never shown again. <span id="memoryReasoningKeyStatus">No key saved.</span></div>
+        <div id="memoryReasoningKeyHelp" class="form-text">Your own key from <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Google AI Studio</a>; it is free with a daily limit. On the free tier Google may keep and review the questions it receives, so only what is listed below is ever sent. Stored encrypted on this PC and never shown again. <span id="memoryReasoningKeyStatus">No key saved.</span></div>
     </form>
     <form id="memoryReasoningForm" data-live-refresh-hold="true">
         <label class="d-block mb-2"><input id="memoryReasoningEnabled" type="checkbox"> Use Gemini for public questions. Leave unticked for local-only answers.</label>
-        <p class="small text-muted">Used only with a saved key and this box ticked; then Gemini answers clearly public questions without asking each time. Personal and sensitive questions always stay on this PC. ALFRED sets the daily limits itself and counts what Google reports for each answer.</p>
+        <p class="small text-muted">Used only with a saved key and this box ticked; then Gemini answers clearly public questions without asking each time. It gets the question, public web results and law text for it, and up to three saved facts that fit the question and are marked Not private (findings you save from a research run are marked that way). Practice and comparison runs send made-up questions. Your records, documents, chats, personal and sensitive questions and every other saved fact stay on this PC. ALFRED sets the daily limits itself and counts what Google reports for each answer.</p>
         <button class="btn btn-outline-primary" type="submit">Save Gemini settings</button>
     </form>
     <p id="geminiFeedback" class="small mt-2 mb-0" role="status" aria-live="polite"></p>

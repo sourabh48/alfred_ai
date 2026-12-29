@@ -13,7 +13,7 @@ from django.contrib.auth.views import LoginView
 from django.shortcuts import render
 from django.shortcuts import redirect
 from django.contrib.auth.decorators import login_required
-from django.core.exceptions import ObjectDoesNotExist, PermissionDenied
+from django.core.exceptions import BadRequest, ObjectDoesNotExist, PermissionDenied
 from django.core.cache import cache
 from django.db import connection, models
 from django.http import Http404, HttpResponse, JsonResponse
@@ -21,6 +21,7 @@ from django.core.serializers.json import DjangoJSONEncoder
 from django.urls import reverse
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_http_methods
+from django.views.defaults import bad_request
 
 from alfred_ai.services.currency import money_text
 from apps.career.forms import CareerOpportunityOutcomeForm
@@ -30,7 +31,8 @@ from apps.integrations.services import verified_intelligence
 from apps.ml_engine.runtime_control import build_runtime_status
 from apps.reports.services import operational_logging_service
 from apps.users.forms import AlfredSignUpForm
-from .services.document_review import apply_correction, build_review_queue, delete_document, retry_review_item
+from .services.api_parsing import json_object
+from .services.document_review import SCOPE_MODULE_MAP, apply_correction, build_review_queue, delete_document, retry_review_item
 from .project_details import project_details_payload
 from .services.exchange_rates import DISPLAY_CURRENCIES
 
@@ -794,6 +796,12 @@ def not_found_view(request, exception):
     )
 
 
+def bad_request_view(request, exception):
+    if not request.path.startswith("/api/"):
+        return bad_request(request, exception)
+    return JsonResponse({"detail": str(exception) if isinstance(exception, BadRequest) else "That request could not be read."}, status=400)
+
+
 def server_error_view(request):
     return render(
         request,
@@ -1048,12 +1056,14 @@ def document_review_correction_api_view(request):
 @login_required
 @require_http_methods(["POST"])
 def document_review_retry_api_view(request):
-    payload = json.loads(request.body or "{}")
+    payload = json_object(request)
+    if str(payload.get("scope")) not in SCOPE_MODULE_MAP or type(payload.get("id")) not in (int, str) or not str(payload["id"]).isdecimal():
+        return JsonResponse({"error": "Choose one of your documents."}, status=400)
     try:
         item = retry_review_item(
             request.user,
-            scope=str(payload.get("scope") or ""),
-            document_id=int(payload.get("id") or 0),
+            scope=payload["scope"],
+            document_id=int(payload["id"]),
         )
     except ObjectDoesNotExist:
         return JsonResponse({"error": "Document not found."}, status=404)
@@ -1077,7 +1087,12 @@ def document_review_retry_api_view(request):
 @login_required
 @require_http_methods(["DELETE"])
 def document_center_item_delete_api_view(request, scope, pk):
-    delete_document(request.user, scope=scope, document_id=pk)
+    if scope not in SCOPE_MODULE_MAP:
+        return JsonResponse({"error": "Choose one of your documents."}, status=400)
+    try:
+        delete_document(request.user, scope=scope, document_id=pk)
+    except ObjectDoesNotExist:
+        return JsonResponse({"error": "Document not found."}, status=404)
     return JsonResponse({"success": True}, encoder=DjangoJSONEncoder)
 
 
@@ -1094,7 +1109,7 @@ def document_diagnostics_api_view(request):
 @login_required
 @require_http_methods(["POST"])
 def client_operational_log_api_view(request):
-    payload = json.loads(request.body or "{}")
+    payload = json_object(request)
     event = operational_logging_service.log(
         user=request.user,
         module=str(payload.get("module") or "frontend"),
@@ -1716,8 +1731,7 @@ def mailbox_api_view(request):
     result = {}
     if request.method == "POST":
         try:
-            data = json.loads(request.body or b"{}")
-            data = data if isinstance(data, dict) else {}
+            data = json_object(request)
             action, provider = data.get("action"), data.get("provider")
             if action == "inbox":
                 result = {"inbox": mailbox.inbox(request.user, provider)}
@@ -1758,8 +1772,7 @@ def library_api_view(request):
     result = {}
     try:
         if request.method == "POST":
-            data = json.loads(request.body or b"{}")
-            if not isinstance(data, dict) or data.get("action") != "disconnect":
+            if json_object(request).get("action") != "disconnect":
                 raise google_library.LibraryError("That action is not available.")
             google_library.disconnect(request.user)
         elif request.GET.get("contacts") is not None:
@@ -1797,8 +1810,7 @@ def web_push_api_view(request):
     extra = {}
     if request.method == "POST":
         try:
-            data = json.loads(request.body or b"{}")
-            data = data if isinstance(data, dict) else {}
+            data = json_object(request)
             action = data.get("action")
             if action == "subscribe":
                 web_push.subscribe(request.user, data.get("subscription"), str(data.get("name") or ""))
@@ -2243,8 +2255,7 @@ def whatsapp_chats_api_view(request):
             upload = request.FILES["chat"]
             extra = {"imported": chats.import_chat(request.user, upload.name, upload.read(chats.MAX_BYTES + 1))}
         elif request.method == "POST":
-            data = json.loads(request.body or b"{}")
-            data = data if isinstance(data, dict) else {}
+            data = json_object(request)
             action = data.get("action")
             if action == "summarise":
                 extra = {"summary": chats.summarise(request.user, data.get("id"))}

@@ -41,28 +41,44 @@ def current_budget_plan(user, *, today=None, budgets=None):
     return None
 
 
-def plan_spend_by_category(user, currency, start, end):
-    """Living spend per category from the owner's transactions in one currency (FIN-15: nothing is converted)."""
+def _living_spend(user, currency, start, end):
+    """(transaction, amount) for each living cost in one currency (FIN-15: nothing is converted)."""
     if counts_in_rupees(currency):
         compatible, housing = Expense.objects.in_rupee_totals(), user.rupee_rent_or_emi
     else:
         compatible = Expense.objects.filter(currency=currency)
         housing = user.rent_or_emi if user.rent_currency == currency else Decimal("0")
     rows = compatible.filter(user=user, transaction_date__gte=start, transaction_date__lte=end, direction="debit")
+    return variable_spend_rows(rows, monthly_housing=housing)
+
+
+def plan_spend_by_category(user, currency, start, end):
+    """Living spend per category from the owner's transactions in one currency."""
     spent = defaultdict(Decimal)
-    for expense, amount in variable_spend_rows(rows, monthly_housing=housing):
+    for expense, amount in _living_spend(user, currency, start, end):
         spent[expense.category] += amount
     return spent
 
 
 def budget_spent(plan, *, today=None):
     """What was spent in the plan's month, worked out from transactions each time it is read; None if the month is unreadable."""
-    start = plan_month(plan)
-    if start is None:
-        return None
-    today = today or timezone.localdate()
-    end = min(start.replace(day=calendar.monthrange(start.year, start.month)[1]), today)
-    return sum(plan_spend_by_category(plan.user, plan.currency, start, end).values(), Decimal("0"))
+    return budgets_spent([plan], today=today)[0]
+
+
+def budgets_spent(plans, *, today=None):
+    """budget_spent for each of one person's plans, in their order, from one read of the transactions per currency."""
+    today, months, spent = today or timezone.localdate(), [plan_month(plan) for plan in plans], {}
+    currencies = [None if counts_in_rupees(plan.currency) else plan.currency for plan in plans]
+    for currency in set(currencies):
+        wanted = {month for month, code in zip(months, currencies) if month and code == currency}
+        if not wanted:
+            continue
+        last = max(wanted)
+        end = min(last.replace(day=calendar.monthrange(last.year, last.month)[1]), today)
+        for expense, amount in _living_spend(plans[0].user, currency, min(wanted), end):
+            key = (currency, expense.transaction_date.replace(day=1))
+            spent[key] = spent.get(key, Decimal("0")) + amount
+    return [None if month is None else spent.get((currency, month), Decimal("0")) for month, currency in zip(months, currencies)]
 
 
 class BudgetIntelligenceService:
