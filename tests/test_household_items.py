@@ -12,7 +12,7 @@ from django.utils import timezone
 
 from alfred_ai.services import telegram_bot
 from apps.expenses.models import Expense, StatementUpload
-from apps.integrations.models import OperationalLog
+from apps.reports.models import OperationalLog
 from apps.ml_engine.services import everyday, household, household_import, memberships, task_bots
 from apps.mobility.models import BikeDocument
 from tests.test_household import thing
@@ -100,7 +100,7 @@ class HouseholdItemsTests(TestCase):
         self.send("save_thing", full(name="Phone", serial="SN-1"))
         seen = self.read("Item;Make;Serial No;Cost;Purchase date;Warranty ends;Expiry;Remarks\r\n"
                          "fridge;;;;;;;\r\nFridge;Otherco;;;;;;\r\nHandset;;sn-1;;;;;\r\n\r\nKettle;;;\"1,500\";03/04/2026;31-03-2028;;Hindi \u0915\u0947\u0924\u0932\u0940\r\nKettle;;;;;;;\r\n"
-                         "=HYPERLINK(1);;;;;;;\r\nLamp; @SUM(1);;;;;;\r\nTorch;;;-5;;;;\r\nBad day;;;;40/13/2026;;;\r\n;Nameless;;;;;;\r\nLicence;;;;;;2030-01-02;\r\nBoth;;;;;2030-01-02;2030-01-02;\r\n")
+                         "=HYPERLINK(1);;;;;;;\r\nLamp; @SUM(1);;;;;;\r\nTorch;;;-5;;;;\r\nBad day;;;;40/11/2026;;;\r\n;Nameless;;;;;;\r\nLicence;;;;;;2030-01-02;\r\nBoth;;;;;2030-01-02;2030-01-02;\r\n")
         self.assertEqual([(row["name"], row["state"]) for row in seen["rows"]],
                          [("fridge", "there"), ("Fridge", "new"), ("Handset", "there"), ("Kettle", "new"), ("Kettle", "twice"), ("=HYPERLINK(1)", "bad"), ("Lamp", "bad"), ("Torch", "bad"), ("Bad day", "bad"), ("", "bad"), ("Licence", "new"), ("Both", "bad")])
         self.assertEqual((seen["counts"], seen["rows"][3]["row"]), ({"new": 3, "there": 2, "twice": 1, "bad": 6}, 6))

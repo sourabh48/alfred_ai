@@ -20,7 +20,7 @@ MONTHLY_LEAD = timedelta(days=3)  # a month's notice for a monthly charge would 
 
 
 def clean(fields):
-    if set(fields) != FIELDS or fields["kind"] not in KINDS or fields["every"] not in EVERY or (fields["cost"] and fields["currency"] not in dict(CURRENCY_CHOICES)):
+    if set(fields) != FIELDS or not all(isinstance(value, str) for value in fields.values()) or fields["kind"] not in KINDS or fields["every"] not in EVERY or (fields["cost"] and fields["currency"] not in dict(CURRENCY_CHOICES)):
         raise ReminderError("Use the subscription form's own fields.")
     return {"name": _text(fields["name"], 80, "Name", required=True), "kind": fields["kind"], "ends_on": _day(fields["ends_on"], "Ends or renews on"), "every": fields["every"],
             "cost": _amount(fields["cost"]) if fields["cost"] else "", "currency": fields["currency"] if fields["cost"] else "",
