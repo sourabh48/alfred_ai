@@ -197,7 +197,7 @@ def _spent_float(value):
 
 def _build_budget_dashboard_payload(request) -> dict:
     """Build the active monthly budget plan plus AI-backed spending guidance."""
-    from .services.budget_intelligence import budget_intelligence_service, budget_spent, current_budget_plan, plan_spend_by_category
+    from .services.budget_intelligence import budget_intelligence_service, budgets_spent, current_budget_plan, plan_spend_by_category
 
     today = timezone.localdate()
     start_of_month = today.replace(day=1)
@@ -270,10 +270,10 @@ def _build_budget_dashboard_payload(request) -> dict:
             "month": budget.month,
             "base_budget": money_float(budget.base_budget),
             "inflation_adjusted": money_float(budget.inflation_adjusted),
-            "spent": _spent_float(budget_spent(budget, today=today)),
+            "spent": _spent_float(spent),
             "currency": budget.currency,
         }
-        for budget in budgets[:6]
+        for budget, spent in zip(budgets[:6], budgets_spent(budgets[:6], today=today))
     ]
 
     return {
