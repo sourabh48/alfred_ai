@@ -70,6 +70,9 @@ class ApplicationSmokeTests(TestCase):
                 self.assertNotContains(response, 'id="navbarClearDataBtn"')
                 if path == "/settings/":
                     self.assertContains(response, 'id="settingsClearDataBtn"', count=1)
+                    for part in ("disconnects your mail, Google, Telegram and smart home", "Google, Telegram and smart home connections",
+                                 "Your sign-in, paired phones and own service keys stay"):  # on the page and in the confirmation
+                        self.assertContains(response, part)
                 else:
                     self.assertNotContains(response, 'id="settingsClearDataBtn"')
 
