@@ -20,7 +20,7 @@ from tests.test_household import money, thing
 from tests.test_kitchen import item, recipe
 from tests.test_persistent_memory import SyntheticEmbeddings
 
-THEIRS, MINE = 910001, 910002
+THEIRS, MINE, MISSING = 910001, 910002, 910003
 NAMES = {"kind": ("expense", "investment", "loan", "bank_account", "budget", "career", "travel", "statement", "account", "profile"),
          "scope": ("statement_document", "investment_document", "loan_document", "loan_closure_document", "resume_document", "recruiter_document", "vehicle_document")}
 SKIP = ("admin/", "logout/", "auth/", "accounts/", "health/", "media/", "api/users/profile/clear-data/")  # sign-out, sign-in elsewhere, and this person's own reset
@@ -172,3 +172,29 @@ class OwnerOnlyWalkTests(TestCase):
                     self.assertNotIn(mark, response.content)
         self.assertEqual(self.client.get(f"/api/ai/bills/{self.private[2]}/code/").status_code, 400)
         self.assertEqual(household.load(self.first), before)
+
+    def test_a_bad_address_method_or_body_is_refused_and_never_a_server_error(self):
+        broken = {}
+        bodies = ("{", "[]", "7", "null", "{}", '{"id": "x"}', '{"id": [1]}', '{"scope": "zqx", "id": 1}', '{"scope": ["zqx"], "id": 1}', '{"action": ["zqx"]}',
+                  *(json.dumps({"scope": scope, "id": MISSING}) for scope in NAMES["scope"]))
+        for path, item in routes():
+            if path.startswith(SKIP):
+                continue
+            wrong = [address.replace(NAMES["scope"][0], "zqx") for address in addresses(path, item, MINE)[:1] if "<str:scope>" in path]
+            for address in dict.fromkeys(wrong + addresses(path, item, MINE) + addresses(path, item, MISSING)):
+                for method, body in [("GET", ""), ("DELETE", ""), *((method, body) for method in ("POST", "PUT", "PATCH") for body in bodies)]:
+                    with transaction.atomic():
+                        response = self.client.generic(method, address, body, content_type="application/json")
+                    if response.status_code == 500:
+                        broken.setdefault(f"{method} {address}", {})[body] = repr(response.exc_info[1])[:120] if getattr(response, "exc_info", None) else ""
+                    elif wrong and address == wrong[0]:
+                        self.assertIn(response.status_code, (400, 405), f"{method} {address}")
+                    if response.streaming:
+                        response.close()
+        self.assertEqual(broken, {})
+        for method in ("GET", "POST"):
+            self.assertEqual(self.client.generic(method, f"/api/investments/{MINE}/instalments/{MINE}/").status_code, 405)
+        for address in ("documents/review-queue/retry/", "operational/logs/client/", "settings/mailbox/", "loans/consolidate/"):
+            for body in ("{", "[]"):
+                response = self.client.post(f"/api/{address}", body, content_type="application/json")
+                self.assertEqual((response.status_code, "detail" in response.json()), (400, True), address)
