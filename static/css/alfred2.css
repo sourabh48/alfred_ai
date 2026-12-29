@@ -778,7 +778,7 @@ canvas[data-chart-keys]:focus-visible { outline: 3px solid var(--accent-glow); o
 @media (min-width: 992px) { .home-blocks > :is(#homeMail, #homeGoals) { flex-basis: 40%; } }
 .home-blocks > section { margin: 0; }
 .home-block-error[hidden] { display: none; }
-.home-blocks .alfred-core-lg { width: min(100%, 200px); } .home-setup-done::after { content: ","; } .home-setup-done:last-of-type::after { content: "."; }
+.home-blocks .alfred-core-lg { width: min(100%, 200px); }
 #taskBotsStatus:empty { display: none; }
 .today-list { list-style: none; margin: 0 0 .5rem; padding: 0; }
 .today-row { display: grid; grid-template-columns: 7.5rem minmax(0, 1fr) auto; gap: .2rem .9rem; align-items: baseline; padding: .6rem 0; border-top: 1px solid var(--alfred-stroke); font-size: .9rem; }
