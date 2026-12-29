@@ -202,7 +202,7 @@ function renderRiskSignals(signals) {
     ].map(([label, value]) => `
         <div class="data-row">
             <div class="data-label">${label}</div>
-            <div class="data-value">${Alfred.escapeHtml(String(value))}</div>
+            <div class="data-value text-nowrap">${Alfred.escapeHtml(String(value))}</div>
         </div>
     `).join(""));
 }
