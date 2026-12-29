@@ -11,10 +11,10 @@
     <link href="/static/vendor/bootstrap.min.css" rel="stylesheet">
     <link href="/static/vendor/fontawesome/css/all.min.css?v=6.7.2" rel="stylesheet">
     <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
-    <link rel="stylesheet" href="/static/css/style.css?v=2.9.8">
-    <link rel="stylesheet" href="/static/css/workspace.css?v=36">
+    <link rel="stylesheet" href="/static/css/style.css?v=2.9.9">
+    <link rel="stylesheet" href="/static/css/workspace.css?v=38">
     <link rel="stylesheet" href="/static/css/shell.css?v=13">
-    <link rel="stylesheet" href="/static/css/alfred2.css?v=39">
+    <link rel="stylesheet" href="/static/css/alfred2.css?v=42">
     {% block extra_css %}{% endblock %}
     <meta name="color-scheme" content="light dark">
     <script nonce="{{ csp_nonce }}">
@@ -94,7 +94,7 @@
 {{ ui_config|json_script:"alfred-ui-config" }}
 {{ live_version|json_script:"alfred-live-version" }}
 <script src="/static/js/app.js?v=3.5.1"></script>
-<script src="/static/js/icons.js?v=1"></script>
+<script src="/static/js/icons.js?v=2"></script>
 <script src="/static/js/workspace.js?v=25"></script>
 <script src="/static/js/glossary.js?v=1"></script>
 {% if request.user.is_authenticated %}
@@ -134,7 +134,7 @@
 {% if not wall %}<script src="/static/js/wake_word.js?v=3"></script>{% endif %}
 {% endif %}
 {% if not wall %}
-<script src="/static/js/shell.js?v=3"></script>
+<script src="/static/js/shell.js?v=4"></script>
 <script src="/static/js/desktop_app.js?v=1"></script>
 {% endif %}
 {% block extra_js %}{% endblock %}

@@ -187,59 +187,59 @@ def _career_timing_payload(user, profile, market: dict, latest_analysis=None, la
         readiness_level = "favorable"
         window_start = today
         window_end = today + timedelta(days=90)
-        summary = "Current conditions support a calculated career move if the role quality is strong."
-        next_step = "You can push for external interviews, internal role changes, or salary negotiations in this window."
+        summary = "Your savings and the job market make this a good time, if the job is right."
+        next_step = "You can take interviews, ask for a new role or ask for a raise."
     elif readiness_score >= 52:
         readiness_level = "build"
         window_start = today + timedelta(days=45)
         window_end = today + timedelta(days=180)
-        summary = "Build a little more buffer and close visible fit gaps before taking the bigger career risk."
-        next_step = "Use the next review window to raise cash runway, strengthen the resume, and improve job-fit before switching."
+        summary = "Soon. Save a little more and learn what the jobs you want ask for first."
+        next_step = "Add to your savings, improve your CV, then look again."
     else:
         readiness_level = "guarded"
         window_start = today + timedelta(days=120)
         window_end = today + timedelta(days=365)
-        summary = "Large career risk is better delayed until financial runway or market conditions improve."
-        next_step = "Prioritize stability, savings, and targeted upskilling before attempting a high-risk move."
+        summary = "Better to wait until your savings or the job market improve."
+        next_step = "Keep your job, save, and learn one skill at a time."
 
     moves = [
         {
             "label": "Job switch",
             "status": "go" if readiness_score >= 72 and fit_score >= 65 else ("prepare" if readiness_score >= 52 else "hold"),
-            "note": "Best used when runway and role-fit are both strong enough to absorb a slower search cycle.",
+            "note": "Best with savings that can carry a longer search.",
         },
         {
-            "label": "Promotion or compensation ask",
+            "label": "Ask for a raise or promotion",
             "status": "go" if readiness_score >= 58 else "prepare",
-            "note": "Lower financial risk than quitting, so this can usually happen earlier than a full switch.",
+            "note": "Safer than leaving, so it can come first.",
         },
         {
-            "label": "Skill upgrade or certification",
+            "label": "Learn a skill or get a certificate",
             "status": "go",
-            "note": "This is the safest risk to take because it improves leverage even in a weaker market.",
+            "note": "The safest step, even when few are hiring.",
         },
         {
-            "label": "Freelance or side-income bet",
+            "label": "Work on the side",
             "status": "go" if emergency_months >= 6 and market_risk < 55 else ("prepare" if emergency_months >= 3 else "hold"),
-            "note": "Best taken only when your liquid buffer can protect your base monthly obligations.",
+            "note": "Best once your savings cover your monthly costs.",
         },
     ]
 
     signals = [
-        f"Liquid runway is {emergency_months:.1f} months.",
-        f"Fixed monthly load is {fixed_load_ratio:.1f}% of income.",
-        f"External market risk is {market_risk:.0f}/100.",
-        f"Latest rule-based job-fit is {fit_score:.0f}/100, not a hiring probability.",
+        f"Your savings cover {emergency_months:.1f} months of costs.",
+        f"Fixed costs take {fixed_load_ratio:.0f}% of your income.",
+        f"Risk in the job market: {market_risk:.0f} of 100.",
+        f"The last job you checked matches {fit_score:.0f} of 100. That is not a chance of being hired.",
     ]
     blockers = []
     if emergency_months < 3:
-        blockers.append("Increase liquid runway before making a high-volatility move.")
+        blockers.append("Save more first: aim for at least three months of costs.")
     if market_risk >= 55:
-        blockers.append("Hiring conditions are still elevated-risk for this role.")
+        blockers.append("Few companies are hiring for this role now.")
     if fit_score < 65:
-        blockers.append("Close the visible skill or experience gaps before treating the matched role as a target.")
+        blockers.append("The last job you checked asks for skills you do not have yet.")
     if not blockers:
-        blockers.append("No major blocker is dominant right now, but keep evidence and runway under review.")
+        blockers.append("Nothing big stands in the way right now.")
 
     return {
         "readiness_score": round(readiness_score, 1),
@@ -254,53 +254,6 @@ def _career_timing_payload(user, profile, market: dict, latest_analysis=None, la
         "moves": moves,
         "income_source_summary": resolved_income_signals.get("source_summary", ""),
         "financial_baseline": baseline,
-    }
-
-
-def _career_data_pipeline_payload(profile, latest_resume, latest_analysis, projection, market, career_timing) -> dict:
-    resume_payload = latest_resume.extracted_payload if latest_resume else {}
-    job_payload = latest_analysis.extracted_payload if latest_analysis else {}
-    manual_skill_count = len([item for item in (profile.skills or "").split(",") if item.strip()])
-    evidence_count = len([item for item in [*(projection.get("evidence") or []), *(market.get("evidence") or [])] if item])
-    latest_fit = latest_analysis.available_fit_score if latest_analysis else None
-
-    return {
-        "collection": [
-            f"Manual profile inputs: role '{profile.role}', {profile.experience_years:.1f} years experience, and {manual_skill_count} listed skills.",
-            (
-                f"Latest resume upload '{latest_resume.file_name}' with parser status {latest_resume.get_parser_status_display().lower()} and confidence {latest_resume.parse_confidence * 100:.0f}%."
-                if latest_resume
-                else "No resume upload is currently available, so the profile is the primary source."
-            ),
-            (
-                f"Latest {job_payload.get('source_kind', 'job_link').replace('_', ' ')} analysis stored for {latest_analysis.job_title or 'the matched role'}."
-                if latest_analysis
-                else "No job-link analysis has been stored yet."
-            ),
-            "External evidence is pulled from verified macro, news, and job-opening sources with freshness metadata.",
-        ],
-        "processing": [
-            f"Profile and resume skills are normalized into a comparable skill set of {len(resume_payload.get('skills', [])) or projection['projection_basis']['skills_count']} items.",
-            "Job links are parsed for title, company, location, skill requirements, and experience expectations before fit scoring.",
-            f"Projection mode is {projection.get('projection_mode', 'heuristic').replace('_', ' ')}. {projection.get('projection_method', '')}",
-            (f"Career timing then blends market risk, financial runway, fixed monthly load, and job-fit into a readiness score of {career_timing['readiness_score']}/100."
-             if career_timing["readiness_score"] is not None else "Career timing gives no readiness score until income, fresh market evidence and a scored job comparison all exist."),
-        ],
-        "verification": [
-            "Resume files are stored with parser status and confidence instead of being silently trusted.",
-            "Job pages are rejected if the parser cannot extract enough structure to analyze the role reliably.",
-            "External records are cached with source URL, verified timestamp, and stale-after metadata.",
-            "Career timing uses active bank balances and active loan obligations only, so inactive accounts or closed loans do not distort the runway.",
-        ],
-        "current_state": [
-            f"Evidence records currently attached: {evidence_count}.",
-            f"Latest career timing review date is {career_timing['next_review_date']}.",
-            (
-                f"Latest matched job contributes a rule-based fit score of {latest_fit}/100, not a hiring probability."
-                if latest_fit is not None
-                else "Job-fit influence is unavailable; review the saved resume and JD evidence."
-            ),
-        ],
     }
 
 
@@ -1076,7 +1029,6 @@ def _career_dashboard_payload(request) -> dict:
     openings = job_intelligence.suggest_openings(role, skills, country=country, state=state)  # with no role, your skills alone
     career_timing = _career_timing_payload(request.user, profile, market, latest_analysis, latest_resume=latest_resume, income_signals=income_signals)
     study_recommendations = _study_recommendations_payload(profile, latest_resume, latest_analysis, openings["openings"])
-    data_pipeline = _career_data_pipeline_payload(profile, latest_resume, latest_analysis, projection, market, career_timing)
     compensation_benchmark = _compensation_benchmark_payload(
         request.user,
         profile,
@@ -1097,7 +1049,6 @@ def _career_dashboard_payload(request) -> dict:
         "market": market,
         "career_timing": career_timing,
         "study_recommendations": study_recommendations,
-        "data_pipeline": data_pipeline,
         "openings": openings["openings"],
         "openings_evidence": openings["evidence"],
         "openings_source_coverage": openings.get("source_coverage", {}),

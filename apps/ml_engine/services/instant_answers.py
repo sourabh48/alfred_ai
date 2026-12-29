@@ -78,7 +78,7 @@ VOCABULARY = {name: _PLAIN | set(words.split()) for name, words in {
     "owed": "owe owed debt debts loan loans outstanding balance balances liability liabilities money",
     "cash": "bank account accounts balance balances cash money available",
     "income": "income salary monthly earn",
-    "goals": "goal goals saving savings progress far close going track",
+    "goals": "goal goals saving savings progress far close going doing track",
     "trip": "next upcoming trip trips plan status where saved day days until till",
 }.items()}
 DEFINITION = re.compile(r"^what(?:'s|\s+is|\s+are)\s+(?:an?\s.*|(?:net ?worth|debts?|cash|money|income|salary|emis?|(?:bank )?balance|budgets?|liabilit\w+)\s*[?.!]*)$", re.I)

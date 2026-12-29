@@ -37,6 +37,15 @@ class BankingCurrencyTests(TestCase):
         self.assertEqual(self.client.patch(f"/api/expenses/{usd.json()['id']}/", {"currency": "EUR"}, content_type="application/json").status_code, 400)
         self.assertEqual(self.client.patch(f"/api/expenses/{legacy['id']}/", {"currency": "INR"}, content_type="application/json").json()["currency"], "INR")
 
+    def test_an_account_number_already_in_the_list_is_refused_with_a_reason(self):
+        add = lambda number: self.client.post("/api/expenses/accounts/", {"bank_name": "Synthetic Bank", "account_number": number}, content_type="application/json")
+        first = add("00001111").json()
+        again = add("00001111")
+        self.assertEqual((again.status_code, again.json()["account_number"]), (400, ["You already have an account with this number."]))
+        self.assertEqual(self.client.patch(f"/api/expenses/accounts/{first['id']}/", {"account_number": "00001111"}, content_type="application/json").status_code, 200)
+        self.client.force_login(get_user_model().objects.create_user("synthetic-banking-other"))
+        self.assertEqual(add("00001111").status_code, 201)  # another person's list is not consulted or revealed
+
     def test_a_confirmed_account_currency_prefills_new_postings_and_locks_once_used(self):
         account = BankAccount.objects.create(user=self.owner, bank_name="Synthetic Bank", account_number="SYN0001")
         old = Expense.objects.create(user=self.owner, bank_account=account, amount=Decimal("5.00"), transaction_date=date(2026, 9, 1))

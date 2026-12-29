@@ -16,8 +16,9 @@ from alfred_ai.services.currency import money_text
 from apps.expenses.models import BankAccount
 from apps.loans.models import Loan
 from apps.loans.services.prepayment import simulate
-from apps.ml_engine.services import decisions, household, preferences
+from apps.ml_engine.services import bills, decisions, household, kitchen, preferences, task_bots
 from apps.ml_engine.services.hybrid_intelligence import hybrid_answer
+from apps.reports.models import OperationalLog
 from tests.test_persistent_memory import SyntheticEmbeddings
 
 EMPTY = {"suggestions": "", "diet": "", "avoid": "", "reserve": "", "caution": "", "quiet": None}
@@ -128,7 +129,7 @@ class DecisionCardTests(DecisionFixtures):
         unknown = self.card(amount="160000")
         self.assertEqual(unknown["recommended"], "nothing")
         self.assertIn("loan or card debt", unknown["recommendation"])
-        self.assertIn("Your monthly income in rupees. Add it in Settings.", unknown["missing"])
+        self.assertIn("Your monthly income in rupees. Check the amount and its currency in Settings.", unknown["missing"])
         for card in (now, later, dated, unknown):
             self.assertEqual(card["options"][0]["key"], "nothing")
             for option in card["options"]:
@@ -243,7 +244,52 @@ class StatedCautionTests(DecisionFixtures):
             self.send("save", EMPTY | {"caution": caution}, url=PreferenceTests.url)
             data = self.client.get(page).json()  # not the cached page from before
             self.assertEqual(data["profile"]["risk_appetite"], level)
+            risks = {row["investment"]["risk"] for row in data["investments"]["recommendations"]}
+            self.assertEqual("High" in risks, caution == "bold", risks)
             self.assertIn("as you said in Settings", data["investments"]["recommendations"][0]["match_reason"])
+
+
+class DismissedPrivateItemTests(Fixtures):
+    """L3-PRO over the vault lists: the plain log keeps a keyed digest of what was answered, never its words."""
+
+    def setUp(self):
+        super().setUp()
+        self.day = timezone.localdate()
+        soon = (self.day + timedelta(days=5)).isoformat()
+        put = lambda module, action, fields: module.change(self.owner, action, fields, household.load(self.owner)["revision"])
+        self.put = put
+        self.thing = {"name": "Synthetic fridge", "place": "", "bought_on": "", "ends_on": soon, "ending": "warranty", "note": ""}
+        self.bill = {"name": "Synthetic Power", "kind": "electricity", "amount": "500", "currency": "INR", "due_on": soon, "repeat": "1", "late_fee": "", "upi": "", "reference": "", "note": ""}
+        put(household, "save_thing", self.thing); put(bills, "save_bill", self.bill)
+        put(kitchen, "save_item", {"name": "Synthetic milk", "quantity": "1", "unit": "l", "place": "", "best_before": "", "opened_on": "", "low_at": "2"})
+        self.key = lambda part: next(iter(household.load(self.owner)[part]))
+
+    def titles(self, days=0):
+        found = [task_bots.run(self.owner, bot, self.day + timedelta(days=days), trigger="schedule") for bot in ("household", "bills_due", "daily_review")]
+        return sorted(item["title"] for proposal in found if proposal for item in proposal["items"])
+
+    def test_answered_private_items_stay_away_until_their_facts_change(self):
+        self.assertEqual(len(self.titles()), 5)  # fridge, milk, bill, and the first of each list again in the daily review
+        for proposal in task_bots.pending(self.owner):
+            self.assertTrue(proposal["why"].startswith("Daily check: "))
+            task_bots.dismiss(self.owner, proposal["proposal_id"])
+        self.assertEqual(self.titles(1), [])
+        self.put(bills, "save_bill", self.bill | {"id": self.key("bills"), "amount": "900"})
+        self.assertEqual([title.split(",")[0] for title in self.titles(1)], ["Bills and EMIs due: Synthetic Power: ₹900.00", "Synthetic Power: ₹900.00"])
+        self.put(household, "save_thing", self.thing | {"id": self.key("things"), "name": "Synthetic freezer"})
+        self.put(kitchen, "move_item", {"id": self.key("pantry"), "kind": "used", "amount": "0.5", "unit": "l", "cause": "", "best_before": ""})
+        again = " ".join(self.titles(1))
+        self.assertIn("Synthetic freezer", again)
+        self.assertIn("Running low: Synthetic milk", again)
+        self.assertNotIn("Synthetic", str(list(OperationalLog.objects.values_list("payload", "message"))))
+
+    def test_an_older_row_without_a_digest_counts_by_id_and_an_odd_one_stops_nothing(self):
+        items = [{"id": item["id"], "url": item["url"], "action": None} for item in task_bots.household(self.owner, self.day)]
+        for old in (items[:1], 7, ["x", {"title": "x"}], None):
+            OperationalLog.objects.create(user=self.owner, module="assistant", scope=task_bots.SCOPE, event_type=task_bots.DISMISSED, message="",
+                                          payload={"bot": "household", "items": old, "read_live": True})
+        shown = task_bots.run(self.owner, "household", self.day, trigger="schedule")
+        self.assertEqual([item["id"] for item in shown["items"]], [items[1]["id"]])
 
 
 class DecisionChatTests(DecisionFixtures):

@@ -2,7 +2,7 @@
 {% block title %}Risk Radar{% endblock %}
 
 {% block content %}
-<section data-page-tabs="Overview,Signals and actions,Record,Economy and news" class="alfred-hero fade-in" id="riskRoot">
+<section data-page-tabs="Your risks,Rate them,News and economy" class="alfred-hero fade-in" id="riskRoot">
     <div class="d-flex justify-content-between align-items-start flex-wrap gap-3">
         <div>
             <h1 class="alfred-hero-title">Risk radar</h1>
@@ -10,30 +10,30 @@
             <nav aria-label="On this page" class="page-index">
                 <a href="#riskBoardTitle">All your risks</a>
                 <a href="#riskActions">What to do</a>
-                <a href="#riskRecord">Record how things stand</a>
-                <a href="#riskHistory">Past records</a>
+                <a href="#riskRecord">Rate your risks</a>
+                <a href="#riskHistory">Your past ratings</a>
                 <a href="#riskNews">News</a>
                 <a href="#riskEconomy">The economy</a>
             </nav>
         </div>
-        <div class="surface-card" style="min-width: 260px;">
-            <p class="metric-kicker">Highest Current Risk</p>
+        <div class="surface-card">
+            <p class="metric-kicker">Highest risk now</p>
             <div class="metric-value" id="riskHighestValue">&mdash;</div>
-            <p class="metric-caption mb-1">Category: <span id="riskHighestLabel">No data</span></p>
-            <p class="metric-caption mb-0" id="riskHeroCopy">Record how things stand to see changes over time.</p>
+            <p class="metric-caption mb-1" id="riskHighestLabel">No data</p>
+            <p class="metric-caption mb-0" id="riskHeroCopy">Rate your risks to see how they change.</p>
         </div>
     </div>
 </section>
 
-<section class="soft-grid three-up mb-4" id="riskSummaryCards"></section>
+<section data-page-tab="Your risks" class="soft-grid three-up mb-4" id="riskSummaryCards"></section>
 
-<section data-page-tab="Overview" class="surface-card mb-4">
+<section data-page-tab="Your risks" class="surface-card mb-4">
     <h2 class="page-section-title" id="riskBoardTitle">All your risks</h2>
     <p class="page-section-copy mb-3">Worked out from your own records and current news. Where something is missing, ALFRED gives no score.</p>
     <div id="riskBoard" class="data-stack"></div>
 </section>
 
-<section data-page-tab="Economy and news" class="row g-4 mb-4">
+<section data-page-tab="News and economy" class="row g-4 mb-4">
     <div class="col-xl-6">
         <div class="surface-card h-100">
             <h2 class="page-section-title" id="riskEconomy">The economy right now</h2>
@@ -43,83 +43,79 @@
     </div>
     <div class="col-xl-6">
         <div class="surface-card h-100">
-            <h2 class="page-section-title">Where these figures come from</h2>
-            <p class="page-section-copy mb-3">How recent each outside figure is, and its source.</p>
-            <div id="riskEvidenceFreshnessCards" class="soft-grid three-up mb-3"></div>
+            <h2 class="page-section-title">What the scores are based on</h2>
             <ul id="riskGroundingList" class="insight-list mb-3"></ul>
             <div id="riskEvidenceList" class="data-stack"></div>
         </div>
     </div>
 </section>
 
-<section data-page-tab="Signals and actions" class="row g-4 mb-4">
+<section data-page-tab="Your risks" class="row g-4 mb-4">
     <div class="col-xl-6">
         <div class="surface-card h-100">
-            <h2 class="page-section-title">Signals from each part of ALFRED</h2>
-            <p class="page-section-copy mb-3">What your records on other pages say.</p>
+            <h2 class="page-section-title">The figures behind them</h2>
+            <p class="page-section-copy mb-3">From your other pages.</p>
             <div id="riskSignalBoard" class="data-stack"></div>
         </div>
     </div>
     <div class="col-xl-6">
         <div class="surface-card h-100">
-            <h2 class="page-section-title" id="riskActions">Action queue</h2>
-            <p class="page-section-copy mb-3">Practical actions ordered by current risk pressure.</p>
+            <h2 class="page-section-title" id="riskActions">What to do</h2>
+            <p class="page-section-copy mb-3">Most urgent first.</p>
             <div id="riskActionList" class="data-stack"></div>
         </div>
     </div>
 </section>
 
-<section data-page-tab="Record" class="row g-4 mb-4">
+<section data-page-tab="Rate them" class="row g-4 mb-4">
     <div class="col-xl-5">
         <div class="surface-card h-100">
-            <h2 class="page-section-title" id="riskRecord">Record how things stand</h2>
-            <p class="page-section-copy mb-3">Rate these three yourself. ALFRED cannot work them out from your records.</p>
+            <h2 class="page-section-title" id="riskRecord">Rate your risks</h2>
+            <p class="page-section-copy mb-3">0 is no risk, 100 is certain. ALFRED cannot work these out from your records.</p>
             <form id="riskForm" class="soft-grid">
                 <div class="row g-3">
                     <div class="col-md-4">
-                        <label class="form-label" for="riskLayoff">Layoff risk</label>
-                        <input id="riskLayoff" name="layoff_risk" type="number" min="0" max="100" step="0.1" class="form-control" required>
+                        <label class="form-label" for="riskLayoff">Losing my job</label>
+                        <input id="riskLayoff" name="layoff_risk" type="number" min="0" max="100" step="1" class="form-control" required>
                     </div>
                     <div class="col-md-4">
-                        <label class="form-label" for="riskIllness">Illness risk</label>
-                        <input id="riskIllness" name="illness_risk" type="number" min="0" max="100" step="0.1" class="form-control" required>
+                        <label class="form-label" for="riskIllness">Falling ill</label>
+                        <input id="riskIllness" name="illness_risk" type="number" min="0" max="100" step="1" class="form-control" required>
                     </div>
                     <div class="col-md-4">
-                        <label class="form-label" for="riskRelocation">Relocation risk</label>
-                        <input id="riskRelocation" name="relocation_risk" type="number" min="0" max="100" step="0.1" class="form-control" required>
+                        <label class="form-label" for="riskRelocation">Having to move</label>
+                        <input id="riskRelocation" name="relocation_risk" type="number" min="0" max="100" step="1" class="form-control" required>
                     </div>
                 </div>
                 <div id="riskFormFeedback" class="d-none alert mb-0"></div>
-                <button class="btn btn-primary" type="submit">Save snapshot</button>
+                <button class="btn btn-primary" type="submit">Save my ratings</button>
             </form>
 
             <div class="mt-4">
-                <h3 class="h6 fw-bold mb-3">What you are doing about it</h3>
+                <h3 class="h6 fw-bold mb-3">In short</h3>
                 <ul class="insight-list" id="riskInsightList"></ul>
             </div>
         </div>
     </div>
     <div class="col-xl-7">
         <div class="surface-card h-100">
-            <h2 class="page-section-title">Risk chart</h2>
-            <p class="page-section-copy mb-3">Current category spread across the full consolidated risk stack.</p>
+            <h2 class="page-section-title">All risks in one picture</h2>
             <div class="chart-box chart-box-round"><canvas id="riskRadar"></canvas></div>
-            <p id="riskRadarMeta" class="page-section-copy mt-3 mb-0">Current category spread from live consolidated risk items.</p>
+            <p id="riskRadarMeta" class="page-section-copy mt-3 mb-0"></p>
         </div>
     </div>
 </section>
 
-<section data-page-tab="Record" class="surface-card">
-    <h2 class="page-section-title" id="riskHistory">Past records</h2>
-    <p class="page-section-copy mb-3">A chronological record of the snapshots ALFRED is tracking.</p>
+<section data-page-tab="Rate them" class="surface-card">
+    <h2 class="page-section-title" id="riskHistory">Your past ratings</h2>
     <div class="table-responsive">
         <table class="table table-alfred align-middle mb-0 metric-table">
             <thead>
                 <tr>
-                    <th>Captured</th>
-                    <th class="text-end">Layoff</th>
-                    <th class="text-end">Illness</th>
-                    <th class="text-end">Relocation</th>
+                    <th>Rated on</th>
+                    <th class="text-end">Losing my job</th>
+                    <th class="text-end">Falling ill</th>
+                    <th class="text-end">Having to move</th>
                 </tr>
             </thead>
             <tbody id="riskTableBody"></tbody>
@@ -127,14 +123,14 @@
     </div>
 </section>
 
-<section data-page-tab="Economy and news" class="surface-card mt-4">
+<section data-page-tab="News and economy" class="surface-card mt-4">
     <h2 class="page-section-title" id="riskNews">Related news</h2>
-    <p class="page-section-copy mb-3">Live layoff and hiring-market news relevant to the current consolidated risk view.</p>
+    <p class="page-section-copy mb-3">News that touches your risks.</p>
     <div id="riskNewsList" class="data-stack"></div>
 </section>
 {% endblock %}
 
 {% block charts %}<script src="/static/vendor/chart.umd.min.js"></script>{% endblock %}
 {% block extra_js %}
-<script src="/static/js/risk.js?v=2.6.5.1"></script>
+<script src="/static/js/risk.js?v=2.7"></script>
 {% endblock %}

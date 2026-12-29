@@ -40,7 +40,7 @@ class TaxOptimizerService:
     # Tax Deductions (Old Regime)
     DEDUCTIONS = {
         '80C': {
-            'name': 'Section 80C - Investments & Expenses',
+            'name': 'Savings and life insurance (80C)',
             'max_limit': 150000,
             'instruments': [
                 'PPF (Public Provident Fund)',
@@ -54,36 +54,36 @@ class TaxOptimizerService:
             ]
         },
         '80CCD(1B)': {
-            'name': 'Section 80CCD(1B) - Additional NPS',
+            'name': 'Extra NPS (80CCD(1B))',
             'max_limit': 50000,
             'instruments': ['NPS (Additional contribution beyond 80C)']
         },
         '80D': {
-            'name': 'Section 80D - Health Insurance',
+            'name': 'Health insurance (80D)',
             'max_limit': 75000,  # 25K self + 50K parents (senior citizens)
             'instruments': [
-                'Health Insurance Premium - Self & Family (max ₹25,000)',
-                'Health Insurance Premium - Parents (max ₹50,000 if senior)',
+                'You and your family up to ₹25,000',
+                'your parents up to ₹50,000 if they are seniors',
                 'Preventive Health Checkup (max ₹5,000)'
             ]
         },
         '80E': {
-            'name': 'Section 80E - Education Loan Interest',
+            'name': 'Education loan interest (80E)',
             'max_limit': None,  # No upper limit
             'instruments': ['Interest on Education Loan']
         },
         '80G': {
-            'name': 'Section 80G - Donations',
+            'name': 'Donations (80G)',
             'max_limit': None,  # Percentage of income
             'instruments': ['Donations to approved charities (50-100% deductible)']
         },
         '24B': {
-            'name': 'Section 24 - Home Loan Interest',
+            'name': 'Home loan interest (24B)',
             'max_limit': 200000,  # Self-occupied property
             'instruments': ['Interest on Home Loan']
         },
         'HRA': {
-            'name': 'HRA - House Rent Allowance',
+            'name': 'Rent, if you get HRA',
             'max_limit': None,  # Complex calculation
             'instruments': ['House Rent Allowance']
         }
@@ -121,13 +121,13 @@ class TaxOptimizerService:
 
         if savings > 0:
             recommendation = 'new'
-            message = f"New regime saves you ₹{abs(savings):,.0f} annually"
+            message = "The new rules cost you less"
         elif savings < 0:
             recommendation = 'old'
-            message = f"Old regime saves you ₹{abs(savings):,.0f} annually"
+            message = "The old rules cost you less"
         else:
             recommendation = 'either'
-            message = "Both regimes result in the same tax"
+            message = "The tax is the same under both"
 
         return {
             'old_regime': old_regime_tax,
@@ -162,13 +162,13 @@ class TaxOptimizerService:
 
         potential = min(current, new_regime) - after
         if potential > 0:
-            message = (f"All these steps together bring the old regime to {money_text(after)}, {money_text(potential)} less than "
-                       "the cheaper regime costs you now. Doing only some of them saves less, or nothing.")
+            message = (f"With all these steps the old rules cost {money_text(after)}, {money_text(potential)} less than "
+                       "the cheaper rules cost you now. Doing only some of them saves less, or nothing.")
         else:
             steps, potential = [], Decimal(0)
-            message = (f"No step here beats the new regime: its tax is {money_text(new_regime)}, and the old regime still comes to "
+            message = (f"Nothing here beats the new rules: they cost {money_text(new_regime)}, and the old rules still cost "
                        f"{money_text(after)} after every step." if new_regime <= after
-                       else "The old regime is already cheaper, and no step here lowers its tax further.")
+                       else "The old rules already cost less, and nothing here lowers that further.")
 
         return {
             'calculation_status': 'ESTIMATED',
@@ -187,8 +187,8 @@ class TaxOptimizerService:
             'action_plan': steps,
         }
 
-    def calculate_hra_exemption(self, basic_salary: float, hra_received: float,
-                                rent_paid: float, metro_city: bool = True, *,
+    def calculate_hra_exemption(self, basic_salary: Decimal, hra_received: Decimal,
+                                rent_paid: Decimal, metro_city: bool = True, *,
                                 annual_income=None, deductions=None, **policy_options) -> Dict:
         """
         Calculate HRA exemption as per IT rules.
@@ -213,10 +213,10 @@ class TaxOptimizerService:
         metro_percent = 50 if metro_city else 40
         condition_2 = annual_basic * metro_percent / 100  # 50% of basic (metro) or 40% (non-metro)
 
-        condition_3 = annual_rent - (annual_basic * 0.1)  # Rent - 10% of basic
+        condition_3 = annual_rent - annual_basic / 10  # Rent - 10% of basic
 
         # Exemption is minimum of three
-        exemption = max(0, min(condition_1, condition_2, condition_3))
+        exemption = max(Decimal(0), min(condition_1, condition_2, condition_3)).quantize(Decimal("0.01"), ROUND_HALF_UP)
 
         taxable_hra = annual_hra - exemption
         tax_saved = None  # needs the income: the saving depends on the slab
@@ -224,7 +224,7 @@ class TaxOptimizerService:
             others = {section: value for section, value in (deductions or {}).items() if section != 'HRA'}
             without, with_hra = (self.calculate_tax(annual_income, 'old', used, **policy_options)['final_tax']
                                  for used in (others, {**others, 'HRA': exemption}))
-            tax_saved = float(without - with_hra)
+            tax_saved = without - with_hra
 
         return {
             'status': 'estimated',
@@ -235,7 +235,7 @@ class TaxOptimizerService:
             'hra_exemption': exemption,
             'taxable_hra': taxable_hra,
             'tax_saved': tax_saved,
-            'monthly_exemption': exemption / 12,
+            'monthly_exemption': (exemption / 12).quantize(Decimal("0.01"), ROUND_HALF_UP),
         }
 
     def recorded_home_loan_payments(self, user, *, financial_year=None) -> Dict[str, float] | None:

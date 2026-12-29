@@ -1352,21 +1352,21 @@ def _build_balance_sheet(*, user, loans: list[Loan], payment_rows: list[dict] | 
                   if uncovered_accounts else "From investment records")},
     ]
     if home_loan_asset_proxy_total:
-        assets.append({"label": "Home property acquisition-cost base (proxy)", "amount": home_loan_asset_proxy_total})
+        assets.append({"label": "Your home (what it cost)", "amount": home_loan_asset_proxy_total})
     if vehicle_assets:
         assets.append({"label": "Vehicles (estimated current market value)", "amount": vehicle_assets})
 
     liabilities = []
     estimated_loan_liability_float = _money_float(estimated_loan_liability)
     if open_loan_liability:
-        row = {"label": "Open loan liabilities", "amount": open_loan_liability}
+        row = {"label": "Loans still to pay", "amount": open_loan_liability}
         if estimated_loan_liability:
             row["note"] = f"INR {estimated_loan_liability_float:,.2f} of loan balances is {SCHEDULE_ESTIMATE_LABEL[0].lower()}{SCHEDULE_ESTIMATE_LABEL[1:]}"
         liabilities.append(row)
     if pending_foreclosure_balance:
-        liabilities.append({"label": "Pending foreclosure liabilities", "amount": pending_foreclosure_balance})
+        liabilities.append({"label": "Loans being closed", "amount": pending_foreclosure_balance})
     if credit_liability:
-        liabilities.append({"label": "Credit card liability", "amount": credit_liability})
+        liabilities.append({"label": "Credit card balances", "amount": credit_liability})
     if overdrawn_liability:
         liabilities.append({"label": "Overdrawn accounts", "amount": overdrawn_liability})
 

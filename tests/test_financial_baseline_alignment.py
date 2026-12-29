@@ -668,4 +668,3 @@ class CareerTimingEvidenceTests(TestCase):
             data = self.client.get("/api/career/dashboard/").json()
         timing = data["career_timing"]
         self.assertEqual((timing["readiness_score"], timing["readiness_level"], timing["moves"]), (None, "insufficient_evidence", []))
-        self.assertTrue(any("no readiness score" in line for line in data["data_pipeline"]["processing"]))

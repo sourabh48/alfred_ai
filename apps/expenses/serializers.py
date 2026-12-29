@@ -62,6 +62,9 @@ class BankAccountSerializer(serializers.ModelSerializer):
         normalized = "".join(char for char in str(value) if char.isalnum())
         if not normalized:
             raise serializers.ValidationError("Account number is required.")
+        user = self.context["request"].user
+        if BankAccount.objects.filter(user=user, account_number=normalized).exclude(pk=getattr(self.instance, "pk", None)).exists():
+            raise serializers.ValidationError("You already have an account with this number.")
         return normalized
 
 

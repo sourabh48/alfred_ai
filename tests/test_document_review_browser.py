@@ -300,8 +300,8 @@ class DocumentReviewBrowserTests(StaticLiveServerTestCase):
             lambda driver: "jagadamba-mobile-photo-invoice.png"
             in driver.find_element(self.By.ID, "documentReviewQueue").text
         )
-        self._open_review_summary("Review extraction evidence")
-        self._open_review_summary("Accept correction")
+        self._open_review_summary("How ALFRED read it")
+        self._open_review_summary("Correct it yourself")
 
         self.wait.until(
             lambda driver: len(driver.find_elements(self.By.CSS_SELECTOR, "#documentReviewQueue svg rect")) >= 3
@@ -320,7 +320,7 @@ class DocumentReviewBrowserTests(StaticLiveServerTestCase):
             self.EC.presence_of_element_located(
                 (
                     self.By.XPATH,
-                    "//*[@id='documentReviewQueue']//form[contains(@id, 'review-form-vehicle_document')]//button[normalize-space()='Save Correction']",
+                    "//*[@id='documentReviewQueue']//form[contains(@id, 'review-form-vehicle_document')]//button[normalize-space()='Save correction']",
                 )
             )
         )
@@ -339,7 +339,7 @@ class DocumentReviewBrowserTests(StaticLiveServerTestCase):
                 f"Correction POST failed: {correction_error}; request={correction_request}; result={correction_result}"
             )
         self.wait.until(
-            lambda driver: "No low-confidence uploads are waiting for review right now."
+            lambda driver: "Nothing is waiting. ALFRED was sure about every file you added."
             in driver.find_element(self.By.ID, "documentReviewQueue").text
         )
 
@@ -369,8 +369,8 @@ class DocumentReviewBrowserTests(StaticLiveServerTestCase):
             lambda driver: "unknown-layout-bank-statement.pdf"
             in driver.find_element(self.By.ID, "documentReviewQueue").text
         )
-        self._open_review_summary("Review extraction evidence")
-        self._open_review_summary("Accept correction")
+        self._open_review_summary("How ALFRED read it")
+        self._open_review_summary("Correct it yourself")
 
         for field_name, value in (
             ("bank_name", "HDFC Bank"),
@@ -390,7 +390,7 @@ class DocumentReviewBrowserTests(StaticLiveServerTestCase):
             self.EC.presence_of_element_located(
                 (
                     self.By.XPATH,
-                    "//*[@id='documentReviewQueue']//form[contains(@id, 'review-form-statement_document')]//button[normalize-space()='Save Correction']",
+                    "//*[@id='documentReviewQueue']//form[contains(@id, 'review-form-statement_document')]//button[normalize-space()='Save correction']",
                 )
             )
         )

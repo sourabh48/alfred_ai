@@ -15,8 +15,8 @@ document.addEventListener("DOMContentLoaded", () => {
         const seen = row.seen_paid ? `<br><small>A payment of this amount went to ${esc(row.seen_paid.to)} on ${day(row.seen_paid.on)}. Was that this bill?</small>` : "";
         return `<li class="flex-wrap"><span><strong>${esc(row.name)}</strong>: ${row.amount_text ? esc(row.amount_text) : "amount not entered"}
             <br><small>${esc(row.kind_text)} · due ${day(row.due_on)}, ${left(row.days)}${facts ? ` · ${facts}` : ""}</small>${seen}</span>
-            <span class="ms-auto d-flex flex-wrap gap-1">${row.days < 0 ? '<span class="badge text-bg-danger align-self-center">Late</span>' : row.days <= 7 ? '<span class="badge text-bg-warning align-self-center">Soon</span>' : ""}
-            ${button("pay", row, "Paid", "primary")}${row.upi_link ? button("code", row, "UPI code") : ""}${button("edit", row, "Change")}${button("remove", row, "Remove")}</span></li>`;
+            <span class="ms-auto d-flex flex-wrap gap-1">${row.days < 0 ? '<span class="status-pill status-high align-self-center">Late</span>' : row.days <= 7 ? '<span class="status-pill status-guarded align-self-center">Soon</span>' : ""}
+            ${button("pay", row, "Mark as paid", "primary")}${row.upi_link ? button("code", row, "Show UPI code") : ""}${button("edit", row, "Change")}${button("remove", row, "Remove")}</span></li>`;
     }
 
     function render(next) {

@@ -165,6 +165,14 @@ class TelegramBriefingPushTests(TestCase):
         with self.at(7, day=12):
             self.assertEqual(telegram_bot.push_due(), 0)
 
+    def test_quiet_hours_move_the_briefing_to_their_end(self):
+        from alfred_ai.services import web_push
+        telegram_bot.set_push(self.owner, True, 6)
+        web_push.set_quiet(self.owner, [22, 8])
+        for hour, sent in ((6, 0), (7, 0), (8, 2), (9, 0)):
+            with self.subTest(hour=hour), self.at(hour):
+                self.assertEqual(telegram_bot.push_due(), sent)
+
     def test_a_failed_send_is_not_repeated_that_day_and_no_token_means_nothing(self):
         telegram_bot.set_push(self.owner, True, 7)
         self.sent.side_effect = OSError("offline")

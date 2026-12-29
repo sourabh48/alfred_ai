@@ -199,7 +199,7 @@ def _date_coverage(today: date) -> dict:
                   f"before planning for {following}.")
     filing = ""
     if 4 <= today.month <= 12 and previous in SUPPORTED_YEARS:
-        filing = (f"Filing your return for tax year {previous}? Choose {previous} under Financial Year so the "
+        filing = (f"Filing your return for tax year {previous}? Choose {previous} under Tax year so the "
                   "estimate uses that year's rules.")
     return {"current_tax_year": current, "latest_verified_year": latest, "supported_years": list(SUPPORTED_YEARS),
             "status": status, "notice": notice, "filing_hint": filing, "filing_year": previous if filing else ""}

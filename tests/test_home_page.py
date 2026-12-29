@@ -137,7 +137,7 @@ class HomePageTests(TestCase):
 
     def test_a_waiting_review_shows_once_and_what_was_handled_today_is_counted(self):
         from apps.ml_engine.services import task_bots
-        self.assertContains(self.client.get("/automations/"), "none prepared today yet")
+        self.assertContains(self.client.get("/automations/"), "nothing came up yet")
         items = [task_bots._item("dup:1", "Synthetic duplicate", "Two entries look the same.", "/expenses/")]
         with patch.dict(task_bots.BOTS, {"duplicates": ("Possible duplicates", 1, lambda user, today: items, "test")}):
             first = task_bots.run(self.user, "duplicates")
@@ -439,7 +439,7 @@ class HomeBriefTests(TestCase):
         self.assertEqual(page.context["net_worth"], money["net_worth"])  # the headline and the breakdown are one figure
         figures = {item["label"]: item for item in money["figures"]}
         self.assertEqual((figures["Income a month"]["amount"], figures["EMIs a month"]["amount"]), (100000.0, 10000.0))
-        self.assertEqual({row["label"]: row["amount"] for row in money["liabilities"]}["Credit card liability"], 30000.0)
+        self.assertEqual({row["label"]: row["amount"] for row in money["liabilities"]}["Credit card balances"], 30000.0)
         self.assertEqual(figures["Money out"]["period"], f"{timezone.localdate():%B %Y}, so far")
         self.assertIsNone(money["chart"])  # one running month is no trend
         self.assertContains(page, "after two complete months")

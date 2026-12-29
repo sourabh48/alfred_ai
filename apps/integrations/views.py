@@ -358,10 +358,11 @@ def tax_optimizer_overview(request):
     revision = "|".join(
         (
             POLICY_VERSION,
-            "confirmed-tax-deductions-v3",
+            "confirmed-tax-deductions-v4",
             policy.financial_year,
             _integration_dashboard_revision(request.user),
             _request_params_token(request, ["annual_income", "basic_salary", "hra_received", "rent_paid", "metro"]),
+            str("rent_paid" in request.query_params),  # absent fills in the profile's housing cost, blank does not
             str(deductions),
         )
     )
@@ -405,10 +406,10 @@ def _build_tax_optimizer_overview_payload(request, policy, deductions) -> dict:
     annual_income = amount(request.query_params.get("annual_income", financial_baseline.get("confirmed_annual_income", 0) or 0), "Annual income")
     # Only what the person entered, or rent already in their records; salary parts are never guessed (audit 2026-12-22).
     basic_salary, hra_received, rent_paid = (
-        float(value) if value not in (None, "") else None
+        amount(value) if value not in (None, "") else None
         for value in (request.query_params.get(key) for key in ("basic_salary", "hra_received", "rent_paid")))
-    if rent_paid is None:
-        rent_paid = financial_baseline.get("rent_burden") or None
+    if "rent_paid" not in request.query_params and financial_baseline.get("rent_burden"):  # first opening fills the form; a cleared field stays unknown
+        rent_paid = amount(financial_baseline["rent_burden"])
     missing = [label for label, value in (("monthly basic", basic_salary), ("monthly HRA", hra_received), ("monthly rent", rent_paid)) if value is None]
     metro_city = request.query_params.get("metro")
     if metro_city is None:
@@ -422,6 +423,11 @@ def _build_tax_optimizer_overview_payload(request, policy, deductions) -> dict:
     evidence_items = [tax_regime.evidence, nps_reference.evidence, ppf_reference.evidence]
     evidence_freshness = freshness_snapshot(evidence_items)
 
+    hra = {"status": "unavailable", "missing": missing} if missing else tax_optimizer.calculate_hra_exemption(
+        basic_salary=basic_salary, hra_received=hra_received, rent_paid=rent_paid, metro_city=metro_city,
+        annual_income=annual_income, deductions=deductions, financial_year=policy.financial_year,
+    )
+    counted = deductions if missing else {**deductions, "HRA": hra["hra_exemption"]}  # the new regime ignores it
     return {
         "annual_income": annual_income,
         "tax_policy": policy.metadata(),
@@ -438,17 +444,11 @@ def _build_tax_optimizer_overview_payload(request, policy, deductions) -> dict:
             **{field: deductions.get(section) for field, (section, _) in _TAX_DEDUCTION_INPUTS.items()},
         },
         "deductions": deductions,
-        "regime_comparison": tax_optimizer.compare_regimes(annual_income, deductions, financial_year=policy.financial_year),
+        "regime_comparison": tax_optimizer.compare_regimes(annual_income, counted, financial_year=policy.financial_year),
         "tax_savings": tax_optimizer.suggest_tax_saving_investments(
-            request.user, annual_income=annual_income, deductions=deductions, financial_year=policy.financial_year,
+            request.user, annual_income=annual_income, deductions=counted, financial_year=policy.financial_year,
         ),
-        "hra": {"status": "unavailable", "missing": missing} if missing else tax_optimizer.calculate_hra_exemption(
-            basic_salary=basic_salary,
-            hra_received=hra_received,
-            rent_paid=rent_paid,
-            metro_city=metro_city,
-            annual_income=annual_income, deductions=deductions, financial_year=policy.financial_year,
-        ),
+        "hra": hra,
         "deduction_catalog": [
             {
                 "section": section,

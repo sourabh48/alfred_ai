@@ -25,24 +25,24 @@ def diagnostics_view(request):
     try:
         executor = MigrationExecutor(connection)
         pending = len(executor.migration_plan(executor.loader.graph.leaf_nodes()))
-        checks.append(dict(label='Database schema', state='requires_user_action' if pending else 'running',
-                           detail=f'{pending} pending migration(s).' if pending else 'The selected database matches this source.',
-                           manual_task='Review migrations and make a private backup before approving an upgrade.' if pending else ''))
+        checks.append(dict(label='Your records file', state='requires_user_action' if pending else 'running',
+                           detail=f'{pending} change(s) to your database are waiting.' if pending else 'Your database matches this version of ALFRED.',
+                           manual_task='Make a backup, then restart ALFRED to finish the update.' if pending else ''))
         if not pending:
             research_failures = request.user.research_searches.exclude(error="").count()
     except Exception:
-        checks.append(dict(label='Database schema', state='error', detail='Schema inspection failed.',
-                           manual_task='Keep the existing data folder and backups. Check the local server log.'))
+        checks.append(dict(label='Your records file', state='error', detail='It could not be checked.',
+                           manual_task='Keep your data folder and backups as they are, and restart ALFRED.'))
     for item in checks:
-        item['state_label'] = item['state'].replace('_', ' ').capitalize()
+        item['state_label'] = {'running': 'Working', 'error': 'Not checked'}.get(item['state'], 'Needs you')
     error = ''
     results = None
     from apps.ml_engine.services.model_test_set import scorecard, start_scorecard
     scorecard_note = ''
     if request.method == 'POST' and request.POST.get('action') == 'scorecard':  # APP2-009
         started = start_scorecard(request.user, gemini=request.POST.get('gemini') == 'on')
-        scorecard_note = ('Started. It asks 100 made-up questions and can take several minutes; refresh this page to see the scores.'
-                          if started else 'A scorecard run is already going. Refresh this page later.')
+        scorecard_note = ('Started. It asks 100 made-up questions and can take several minutes; open this page again to see the scores.'
+                          if started else 'A test is already running. Come back later.')
     elif request.method == 'POST':
         try:
             acquired = cache.add('native:diagnostics:inference', True, timeout=60)
@@ -51,9 +51,9 @@ def diagnostics_view(request):
         if acquired:
             results = benchmark_local_ai()
         else:
-            error = 'A local inference test was recently started, or the cache is unavailable. Wait one minute and retry.'
+            error = 'A test was started a moment ago. Wait one minute and try again.'
     response = render(request, 'settings/diagnostics.html', {
-        'checks': checks, 'inference': results, 'diagnostic_error': error,
+        'checks': checks, 'all_working': all(item['state'] == 'running' for item in checks), 'inference': results, 'diagnostic_error': error,
         'research_failures': research_failures,
         'scorecard': scorecard(),
         'scorecard_note': scorecard_note,

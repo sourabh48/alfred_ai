@@ -38,7 +38,7 @@ function loadBehavioralDashboard() {
 function renderBehavioralHero(stress, fingerprint) {
     document.getElementById("behavioralFingerprintValue").textContent = fingerprint.fingerprint || "No data";
     document.getElementById("behavioralStressValue").textContent = scoreText(stress.current_stress);
-    document.getElementById("behavioralHeroCopy").textContent = fingerprint.message || stress.message || "No behavioral baseline yet.";
+    document.getElementById("behavioralHeroCopy").textContent = fingerprint.message || stress.message || "";
 }
 
 function renderBehavioralSummary(history, stress, fingerprint) {
@@ -57,7 +57,7 @@ function renderBehavioralSummary(history, stress, fingerprint) {
         {
             title: "How you decide",
             value: fingerprint.decision_style || "Unknown",
-            copy: fingerprint.spending_pattern || "Pattern unavailable",
+            copy: fingerprint.spending_pattern || "Not known yet",
         },
     ];
 
@@ -114,7 +114,7 @@ function renderFingerprintPanel(stress, fingerprint) {
         ["How ALFRED talks to you about it", fingerprint.coach_tone || "Still learning"],
         ["Month used", linkedData.reference_month || "Unknown"],
         ["Top categories", (linkedData.top_categories || []).join(", ") || "Not enough data"],
-        ["Highest spending day", linkedData.peak_day || "No spike day detected"],
+        ["Highest spending day", linkedData.peak_day || "No such day"],
     ].map(([label, value]) => `
         <div class="data-row">
             <div class="data-label">${label}</div>
@@ -189,7 +189,7 @@ function renderBehavioralHistory(items) {
         <div class="mini-card">
             <div class="d-flex justify-content-between align-items-start gap-3">
                 <div>
-                    <div class="fw-semibold">Stress ${Alfred.formatNumber(item.stress_score, 1)} | Sleep ${Alfred.formatNumber(item.sleep_hours, 1)}h</div>
+                    <div class="fw-semibold">Stress ${Alfred.formatNumber(item.stress_score, 1)}, slept ${Alfred.formatNumber(item.sleep_hours, 1)}h</div>
                     <div class="muted small">Work ${Alfred.formatNumber(item.work_hours, 1)}h</div>
                 </div>
                 <span class="muted small">${Alfred.formatDateTime(item.timestamp)}</span>

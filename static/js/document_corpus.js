@@ -15,6 +15,8 @@ function initDocumentCorpus(getSelected) {
     function node(tag, text, className='') {
         const element=document.createElement(tag); element.textContent=text; element.className=className; return element;
     }
+    const size=bytes=>bytes>=1048576 ? `${Math.round(bytes/104857.6)/10} MB` : `${Math.round(bytes/1024)} KB`;
+    const when=value=>new Date(value).toLocaleString([],{dateStyle:'medium',timeStyle:'short'});
     function controls() {
         [ingest,consent,days,refresh,query,question,ask,contextMode,...uploadForm.elements,...form.querySelectorAll('button'),...listing.querySelectorAll('input,button')]
             .forEach(control => { control.disabled=!active || busy; });
@@ -35,31 +37,25 @@ function initDocumentCorpus(getSelected) {
         uploadDays.value=String(Math.min(Number(uploadDays.value),data.maximum_retention_days));
         // The local model may take up to the owner's configured timeout; wait a little longer than the server.
         waitMs=(Number(data.local_ai_timeout_seconds)||30)*1000+15000;
-        limits.textContent=`Up to ${data.maximum_documents} copies. With none selected, the best ${data.result_limit} passages across all copies are searched. `+
-            `${data.maximum_text_bytes/1024} KiB of text and ${data.maximum_index_tokens} indexed words per document, `+
-            `${data.maximum_linked_records} linked records per source, ${data.maximum_owner_bytes/1048576} MiB encrypted storage per owner. `+
-            `General PDF/text uploads are at most ${data.maximum_upload_bytes/1024} KiB including the original. `+
-            `The combined original, text and index record is limited to ${data.maximum_record_bytes/1048576} MiB before encryption. `+
-            `Retention is at most ${data.maximum_retention_days} days and follows any shorter Memory retention policy. `+
-            'Remove retained copies before rolling back to an older app version. Protected backups have their own retention.';
+        limits.textContent=`Tick the files to search, or tick none to search them all. ALFRED keeps up to ${data.maximum_documents} files of up to ${size(data.maximum_upload_bytes)} each, for at most ${data.maximum_retention_days} days.`;
         data.documents.forEach(source => {
             const card=node('article','','surface-card');
             const label=node('label','','form-check-label'), check=document.createElement('input');
             check.type='checkbox'; check.value=source.id; check.className='form-check-input me-2'; check.checked=selected.has(source.id);
             check.addEventListener('change',()=>{
                 if (listing.querySelectorAll('input:checked').length>data.maximum_selected) {
-                    check.checked=false; status.textContent=`Select at most ${data.maximum_selected} private documents.`;
+                    check.checked=false; status.textContent=`Tick at most ${data.maximum_selected} files.`;
                 }
                 clearResults();
             });
             label.append(check,document.createTextNode(source.document_name)); card.append(label);
-            card.append(node('p',`${source.kind} · retained ${source.created_at} · expires ${source.expires_at}`,'small text-break'));
+            card.append(node('p',`Kept since ${when(source.created_at)}, until ${when(source.expires_at)}`,'small text-break'));
             original(card,source);
-            const remove=node('button','Remove private copy','btn btn-outline-danger ms-2'); remove.type='button';
+            const remove=node('button','Remove','btn btn-outline-danger ms-2'); remove.type='button';
             remove.setAttribute('aria-label',`Remove private copy of ${source.document_name}`);
             remove.addEventListener('click',()=>perform(async signal=>{
                 await Alfred.fetchJSON(base+source.id+'/',{method:'DELETE',signal});
-                return {listing:await Alfred.fetchJSON(base,{signal}), message:'Private copy removed. The original and financial records are unchanged.'};
+                return {listing:await Alfred.fetchJSON(base,{signal}), message:'Private copy removed. The original file and your records are unchanged.'};
             }));
             card.append(remove); listing.append(card);
         });
@@ -76,22 +72,21 @@ function initDocumentCorpus(getSelected) {
             }));
             card.append(remove); listing.append(card);
         });
-        if (!data.documents.length && !(data.scans||[]).length) listing.append(node('p','No current private document copies. Select an original above to store one.'));
+        if (!data.documents.length && !(data.scans||[]).length) listing.append(node('p','No files here yet. Add one above.'));
     }
     function renderResults(data) {
         if (data.context_mode==='full_extraction') {
             results.append(node('p', data.context_complete ?
-                'All selected retained extracted text was supplied to the local model. This does not verify original extraction or answer accuracy.' :
-                'Complete extracted context was not supplied; no answer was accepted.', 'small'));
+                'ALFRED read all the text of the files you ticked. Still check the answer against the file.' :
+                'The files were too long to read in full, so there is no answer.', 'small'));
         }
         data.results.forEach(hit=>{
             const card=node('article','','surface-card'); card.append(node('h3',hit.document_name,'h6'));
             if (hit.match) card.append(node('p',`Found by ${hit.match}`,'small text-body-secondary mb-1'));
             const quote=node('p',hit.excerpt,'text-break'); quote.style.whiteSpace='pre-wrap'; card.append(quote);
-            const when=value=>new Date(value).toLocaleString([],{dateStyle:'medium',timeStyle:'short'});
             const about=node('details','','small text-break mb-2'); about.append(node('summary','About this copy'),
-                node('p',`Extracted characters ${hit.start}–${hit.end} (end excluded). Original SHA-256: ${hit.source_fingerprint}`,'mb-1'),
-                node('p',`${hit.text_origin.replaceAll('_',' ')} · source checked ${when(data.checked_at)} · copy expires ${when(hit.expires_at)}`,'mb-1'));
+                node('p',`Characters ${hit.start} to ${hit.end} of the text. File fingerprint (SHA-256): ${hit.source_fingerprint}`,'mb-1'),
+                node('p',`${hit.text_origin.replaceAll('_',' ')} · checked ${when(data.checked_at)} · kept until ${when(hit.expires_at)}`,'mb-1'));
             card.append(about);
             original(card,hit); results.append(card);
         });
@@ -99,36 +94,36 @@ function initDocumentCorpus(getSelected) {
         results.append(node('p',data.limitation,'small'));
         if (data.results.length) {
             const remaining=Math.min(...data.results.map(hit=>Date.parse(hit.expires_at)))-Date.now();
-            expiryTimer=setTimeout(()=>{clearResults();status.textContent='Displayed copies expired. Refresh private knowledge before searching again.';},Math.max(0,Math.min(remaining,2147483647)));
+            expiryTimer=setTimeout(()=>{clearResults();status.textContent='These results are too old. Press Refresh and search again.';},Math.max(0,Math.min(remaining,2147483647)));
         }
     }
     async function perform(job) {
         if (!active || busy) return;
         const ticket=++generation, request=new AbortController(); controller=request; busy=true;
-        clearResults(); status.textContent='Checking private document knowledge…'; controls();
+        clearResults(); status.textContent='Searching your files…'; controls();
         const timer=setTimeout(()=>request.abort(),waitMs);
         try {
             const data=await job(request.signal);
             if (!active || ticket!==generation) return;
             if (data.listing) renderList(data.listing);
             if (data.results) renderResults(data);
-            status.textContent=data.answer || data.message || (data.results.length ? `${data.results.length} unverified excerpt${data.results.length===1 ? "" : "s"}.`+
-                (data.more_matches ? ' More matches exist; ask something more exact.' : '') : 'No matching excerpt. This does not prove absence from the original.');
+            status.textContent=data.answer || data.message || (data.results.length ? `Found ${data.results.length} matching part${data.results.length===1 ? "" : "s"}. Check each one against its file.`+
+                (data.more_matches ? ' More matches exist; ask something more exact.' : '') : 'Nothing matched. The file may still say it in other words.');
         } catch(error) {
             if (ticket!==generation) return;
             clearResults();
-            status.textContent=error.status===409 ? 'Private sources changed, expired or were cleared. Refresh and re-ingest the selected original.' :
-                error.code==='local_model_unavailable' ? 'The local model is unavailable or did not complete within its configured deadline. Your question and keywords are preserved; no cloud fallback or answer was accepted.' :
-                error.status===413 ? 'The document exceeds a processing or storage limit. Choose a smaller file.' :
-                error.status===400 ? 'Check explicit consent, retention, keywords, selected documents and storage limits. Your query is preserved.' :
-                'Encrypted document knowledge is unavailable. Existing vault data is preserved. Refresh and check your session before retrying.';
+            status.textContent=error.status===409 ? 'These files changed, or were removed. Press Refresh and add the file again.' :
+                error.code==='local_model_unavailable' ? 'The local AI did not answer in time. Your question is still here: try again, or look at App health.' :
+                error.status===413 ? 'This file is too big. Choose a smaller one.' :
+                error.status===400 ? 'Something is missing: check the box, the number of days, your search words and the ticked files.' :
+                'This is not available right now. Your files are safe. Reload the page and try again.';
             if ([401,403].includes(error.status)) window.dispatchEvent(new Event('pagehide'));
         } finally {
             clearTimeout(timer);
             if (ticket===generation) { controller=null; busy=false; controls(); }
         }
     }
-    refresh.addEventListener('click',()=>perform(async signal=>({listing:await Alfred.fetchJSON(base,{signal}),message:'Private knowledge list refreshed; sources and expiry checked.'})));
+    refresh.addEventListener('click',()=>perform(async signal=>({listing:await Alfred.fetchJSON(base,{signal}),message:'The list is up to date.'})));
     uploadFile.addEventListener('change',()=>{uploadConsent.checked=false;});
     uploadForm.addEventListener('submit',event=>{
         event.preventDefault();
@@ -139,11 +134,11 @@ function initDocumentCorpus(getSelected) {
             const saved=await Alfred.fetchJSON(base+'upload/',{method:'POST',body:data,signal});
             if (saved.status==='reading') {
                 uploadForm.reset();
-                return {listing:await Alfred.fetchJSON(base,{signal}),message:'This PDF is a scan. It is being read on this PC in the background; press Refresh to see when it is stored.'};
+                return {listing:await Alfred.fetchJSON(base,{signal}),message:'This PDF is a scan. It is being read on this PC in the background. Press Refresh to see when it is ready.'};
             }
-            if (!saved.stored) return {message:'No copy stored: no readable text was found, even with local OCR.'};
+            if (!saved.stored) return {message:'Not added: ALFRED found no readable text in it.'};
             uploadForm.reset();
-            return {listing:await Alfred.fetchJSON(base,{signal}),message:'Original and searchable extraction stored encrypted. Explicitly select the private document below.'};
+            return {listing:await Alfred.fetchJSON(base,{signal}),message:'File added, stored encrypted. Tick it below to search only this one.'};
         });
     });
     consent.addEventListener('change',controls);
@@ -155,8 +150,8 @@ function initDocumentCorpus(getSelected) {
         const payload={kind:selected.kind,document_id:selected.document_id,catalog_token:selected.catalog_token,consent:true,days:Number(days.value)};
         perform(async signal=>{
             const saved=await Alfred.fetchJSON(base,{method:'POST',body:JSON.stringify(payload),signal});
-            if (!saved.stored) return {message:'No copy stored: the original text is unavailable, unsupported or exceeds extraction limits.'};
-            return {listing:await Alfred.fetchJSON(base,{signal}),message:'Encrypted copy stored. Explicitly select it below to search. It remains unverified extraction.'};
+            if (!saved.stored) return {message:'Not added: ALFRED could not read its text, or it is too long.'};
+            return {listing:await Alfred.fetchJSON(base,{signal}),message:'Copy added, stored encrypted. Tick it below to search only this one.'};
         });
     });
     form.addEventListener('submit',event=>{
@@ -166,7 +161,7 @@ function initDocumentCorpus(getSelected) {
     });
     ask.addEventListener('click',()=>{
         const ids=[...listing.querySelectorAll('input:checked')].map(input=>input.value);
-        if (!ids.length && contextMode.value!=='keywords') { status.textContent='Select the documents to read in full, or use keywords to search all copies.'; return; }
+        if (!ids.length && contextMode.value!=='keywords') { status.textContent='Tick the files to read in full first.'; return; }
         if (!question.reportValidity()) return;
         const body={ids,question:question.value,context_mode:contextMode.value};
         if (contextMode.value==='keywords' && query.value.trim()) body.keywords=query.value;

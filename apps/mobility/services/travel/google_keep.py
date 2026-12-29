@@ -39,7 +39,7 @@ ADDRESSES = "_itinerary_addresses"  # planning-state key: place ID -> the Geocod
 REMOVED = "_destination_removed"  # planning-state key: suggestions were dropped, so opening the chat searches again
 NOTE = "Google's details are kept for one day only. Open this trip online to load them again."
 WEATHER_NOTE = "The saved forecast is no longer kept. Check the weather again before you go."
-ESTIMATE = "Estimated one-way road distance from town centres; not a verified route."
+ESTIMATE = "Rough distance by road; not a verified route."
 NO_DISTANCE = "No distance is kept for this trip. Open it online for current roads."
 GOOGLE_BASES = (  # research.py and the planner's route choice write these with a Google distance
     "Provider-calculated route; duration is a model estimate, closures and motorcycle legality unverified.",

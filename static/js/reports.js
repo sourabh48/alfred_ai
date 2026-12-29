@@ -10,23 +10,16 @@ document.addEventListener("DOMContentLoaded", () => {
 function loadReportsDashboard() {
     const requests = [
         Alfred.fetchJSON("/api/reports/"),
-        Alfred.fetchJSON("/api/expenses/dashboard/"),
         Alfred.fetchJSON("/api/reports/tickets/"),
     ];
 
     return Promise.all(requests)
         .then(results => {
-            const [reports, dashboard, tickets] = results;
-            renderReportsHero(reports, dashboard);
-            renderReportsSummary(reports, dashboard);
+            const [reports, tickets] = results;
+            renderReportsSummary(reports, tickets || []);
             renderReportsTable(reports);
-            renderCoveragePanel(dashboard);
-            if (document.getElementById("reportTicketActivity")) {
-                renderTicketActivity(tickets || []);
-            }
-            if (document.getElementById("reportTicketQueue")) {
-                renderTicketQueue(tickets || []);
-            }
+            renderTicketActivity(tickets || []);
+            renderTicketQueue(tickets || []);
             Alfred.clearPageAlert("reportsRoot");
         })
         .catch(error => {
@@ -34,27 +27,21 @@ function loadReportsDashboard() {
         });
 }
 
-function renderReportsHero(reports, dashboard) {
-    document.getElementById("reportCountValue").textContent = Alfred.formatNumber(reports.length, 0);
-    document.getElementById("reportHealthValue").textContent = Alfred.formatNumber(dashboard.summary.financial_health_score || 0, 0);
-    document.getElementById("reportHeroCopy").textContent = reports.length
-        ? `Latest report created ${Alfred.formatDateTime(reports[0].created_at)}`
-        : "Run generators to populate downloadable artifacts.";
+function openProblems(tickets) {
+    return tickets.filter(ticket => ticket.handled_by === "developer" && ticket.status !== "resolved");
 }
 
-function renderReportsSummary(reports, dashboard) {
+function renderReportsSummary(reports, tickets) {
     const cards = [
-        { title: "Reports", value: Alfred.formatNumber(reports.length, 0), copy: "Recorded output artifacts" },
-        { title: "Transactions", value: Alfred.formatNumber(dashboard.summary.transactions || 0, 0), copy: "Available for reporting" },
-        { title: "Recurring", value: Alfred.formatNumber((dashboard.recurring_commitments || []).length, 0), copy: "Commitments detected" },
-        { title: "Active Loans", value: Alfred.formatNumber(dashboard.loan_portfolio.active_loans || 0, 0), copy: "Debt positions in live dataset" },
+        ["Need a fix", openProblems(tickets).length, "Problems still open"],
+        ["Solved by ALFRED", tickets.filter(ticket => ticket.handled_by === "alfred").length, "Nothing for you to do"],
+        ["Report files", reports.length, reports.length ? `Newest ${Alfred.formatDateTime(reports[0].created_at)}` : "None saved yet"],
     ];
-
-    Alfred.setHTML(document.getElementById("reportSummaryCards"), cards.map(card => `
-        <article class="metric-card">
-            <p class="metric-kicker">${card.title}</p>
-            <h2 class="metric-value">${card.value}</h2>
-            <p class="metric-caption">${card.copy}</p>
+    Alfred.setHTML(document.getElementById("reportSummaryCards"), cards.map(([title, count, copy]) => `
+        <article class="surface-card">
+            <p class="metric-kicker">${title}</p>
+            <p class="metric-value">${Alfred.formatNumber(count, 0)}</p>
+            <p class="metric-caption mb-0">${copy}</p>
         </article>
     `).join(""));
 }
@@ -62,7 +49,7 @@ function renderReportsSummary(reports, dashboard) {
 function renderReportsTable(reports) {
     const body = document.getElementById("reportsTableBody");
     if (!reports.length) {
-        Alfred.setHTML(body, `<tr><td colspan="2" class="text-center muted py-4">No generated reports are stored yet.</td></tr>`);
+        Alfred.setHTML(body, `<tr><td colspan="2" class="text-center muted py-4">No report files yet.</td></tr>`);
         return;
     }
 
@@ -74,29 +61,11 @@ function renderReportsTable(reports) {
     `).join(""));
 }
 
-function renderCoveragePanel(dashboard) {
-    const panel = document.getElementById("reportCoveragePanel");
-    Alfred.setHTML(panel, [
-        ["Reference month", dashboard.summary.reference_month],
-        ["Health score", `${Alfred.formatNumber(dashboard.summary.financial_health_score || 0, 0)} / 100`],
-        ["Stress score", `${Alfred.formatNumber(dashboard.summary.stress_score || 0, 0)} / 100`],
-        ["Lifestyle diversity", `${Alfred.formatNumber(dashboard.summary.lifestyle_diversity_score || 0, 0)} / 100`],
-        ["Lifestyle risk", dashboard.summary.lifestyle_risk_level || "No data"],
-        ["Recent transactions", Alfred.formatNumber((dashboard.recent_transactions || []).length, 0)],
-        ["Recurring commitments", Alfred.formatNumber((dashboard.recurring_commitments || []).length, 0)],
-    ].map(([label, value]) => `
-        <div class="data-row">
-            <div class="data-label">${label}</div>
-            <div class="data-value">${Alfred.escapeHtml(String(value))}</div>
-        </div>
-    `).join(""));
-}
-
 function renderTicketActivity(tickets) {
     const target = document.getElementById("reportTicketActivity");
     const automated = tickets.filter(ticket => ticket.handled_by === "alfred").slice(0, 8);
     if (!automated.length) {
-        Alfred.setHTML(target, `<div class="empty-state">No ALFRED auto-handled tickets are recorded yet.</div>`);
+        Alfred.setHTML(target, `<div class="empty-state">Nothing yet. Small problems ALFRED solves by itself show here.</div>`);
         return;
     }
 
@@ -105,10 +74,9 @@ function renderTicketActivity(tickets) {
             <div class="d-flex justify-content-between align-items-start gap-3">
                 <div>
                     <div class="fw-semibold">${Alfred.escapeHtml(ticket.title)}</div>
-                    <div class="muted small">${Alfred.escapeHtml(ticket.module_label || ticket.module)} | ${Alfred.escapeHtml(ticket.severity_label || ticket.severity)} | ${Alfred.formatDateTime(ticket.created_at)}</div>
+                    <div class="muted small">${Alfred.escapeHtml(ticket.module_label || ticket.module)} · ${Alfred.escapeHtml(ticket.severity_label || ticket.severity)} · ${Alfred.formatDateTime(ticket.created_at)}</div>
                     <div class="muted small mt-2">${Alfred.escapeHtml(ticket.summary || "")}</div>
-                    <div class="small mt-2"><strong>Handled by:</strong> ${Alfred.escapeHtml(ticket.handled_by_label || ticket.handled_by || "Unknown")}</div>
-                    <div class="small"><strong>Resolution:</strong> ${Alfred.escapeHtml(ticket.resolution_summary || "Pending developer review.")}</div>
+                    <div class="small"><strong>What happened:</strong> ${Alfred.escapeHtml(ticket.resolution_summary || "Not looked at yet.")}</div>
                 </div>
                 <span class="status-pill ${ticket.handled_by === "alfred" ? "status-stable" : "status-high"}">${Alfred.escapeHtml(ticket.status_label || ticket.status)}</span>
             </div>
@@ -118,9 +86,9 @@ function renderTicketActivity(tickets) {
 
 function renderTicketQueue(tickets) {
     const target = document.getElementById("reportTicketQueue");
-    const developerQueue = tickets.filter(ticket => ticket.handled_by === "developer" && ticket.status !== "resolved");
+    const developerQueue = openProblems(tickets);
     if (!developerQueue.length) {
-        Alfred.setHTML(target, `<div class="empty-state">No open user tickets are in the queue right now.</div>`);
+        Alfred.setHTML(target, `<div class="empty-state">No open problems.</div>`);
         return;
     }
 
@@ -129,10 +97,9 @@ function renderTicketQueue(tickets) {
             <div class="d-flex justify-content-between align-items-start gap-3">
                 <div>
                     <div class="fw-semibold">${Alfred.escapeHtml(ticket.title)}</div>
-                    <div class="muted small">${Alfred.escapeHtml(ticket.module_label || ticket.module)} | ${Alfred.escapeHtml(ticket.severity_label || ticket.severity)} | ${Alfred.escapeHtml(ticket.username || "Unknown user")} | ${Alfred.formatDateTime(ticket.created_at)}</div>
+                    <div class="muted small">${Alfred.escapeHtml(ticket.module_label || ticket.module)} · ${Alfred.escapeHtml(ticket.severity_label || ticket.severity)} · ${Alfred.escapeHtml(ticket.username || "Unknown user")} · ${Alfred.formatDateTime(ticket.created_at)}</div>
                     <div class="muted small mt-2">${Alfred.escapeHtml(ticket.summary || "")}</div>
-                    <div class="small mt-2"><strong>Route:</strong> ${Alfred.escapeHtml(ticket.handled_by_label || ticket.handled_by || "Developer")}</div>
-                    <div class="small"><strong>Resolution:</strong> ${Alfred.escapeHtml(ticket.resolution_summary || "Pending developer review.")}</div>
+                    <div class="small"><strong>What happened:</strong> ${Alfred.escapeHtml(ticket.resolution_summary || "Not looked at yet.")}</div>
                 </div>
                 <span class="status-pill ${ticket.status === "resolved" ? "status-stable" : (ticket.status === "triaged" ? "status-guarded" : "status-high")}">${Alfred.escapeHtml(ticket.status_label || ticket.status)}</span>
             </div>
