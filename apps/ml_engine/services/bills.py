@@ -6,7 +6,9 @@ Reading a bill's photo, PDF or text uses fixed rules on this PC and only fills i
 """
 from __future__ import annotations
 
+import logging
 import re
+import sqlite3
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 from urllib.parse import quote, urlencode
@@ -17,6 +19,7 @@ from alfred_ai.services.currency import CURRENCY_CHOICES, RUPEE, counts_in_rupee
 from .chat_reminders import ReminderError, _day_in, _when
 from .household import _about, _amount, _day, _text, _words, editing, load
 
+logger = logging.getLogger(__name__)
 URL = "/bills/"
 LIMIT, KEPT = 100, 36  # bills, and payments remembered for each
 KINDS = {"electricity": "Electricity", "water": "Water", "gas": "Gas", "broadband": "Broadband", "mobile": "Mobile", "dth": "TV and DTH", "other": "Other"}
@@ -29,7 +32,7 @@ KIND_WORDS = (("electricity", r"electric\w*|\bkwh\b|units?\s+consumed|power\s+(?
 _WHAT = r"(?P<what>[^?!.,\d]{2,60}?)"
 PAID = re.compile(rf"^(?:i\s+(?:have\s+|just\s+)*|i'?ve\s+(?:just\s+)?)?paid\s+(?:my\s+|the\s+|our\s+)?{_WHAT}\s+bill(?:\s+(?P<when>today|yesterday))?$", re.I)
 DUE = re.compile(rf"^(?:when(?:'s|\s+is)\s+(?:my\s+|the\s+|our\s+)?{_WHAT}\s+bill(?:\s+payment)?\s+due|how\s+much\s+is\s+(?:my|the|our)\s+{_WHAT.replace('what', 'what2')}\s+bill)$", re.I)
-ADD = re.compile(rf"^add\s+(?:an?\s+|my\s+|the\s+|our\s+)?{_WHAT}\s+bill\s+(?:of|for)\s+(?:₹|rs\.?|inr)?\s*(?P<amount>\d[\d,]*(?:\.\d{{1,2}})?)(?:\s*rupees)?\s+due\s+(?P<when>.+)$", re.I)
+ADD = re.compile(rf"^(?P<do>add|update)\s+(?:(?:an?\s+|my\s+|the\s+|our\s+)?(?P<new>another|separate|second)\s+|an?\s+|my\s+|the\s+|our\s+)?{_WHAT}\s+bill\s+(?:of|for|to)\s+(?:₹|rs\.?|inr)?\s*(?P<amount>\d[\d,]*(?:\.\d{{1,2}})?)(?:\s*rupees)?\s+due\s+(?P<when>.+)$", re.I)
 
 
 def kind_of(text):
@@ -153,6 +156,54 @@ def _seen_paid(user, rows, today):
     return found
 
 
+def unpaid(user, today, until, *, counted=(), usual=False):
+    """The rupee bills still to pay by that day, overdue ones too: {"total", "ids", "text": them by name, "notes": what is not
+    counted and why}. So that nothing counts twice, a bill named with a `counted` word ("emi", "card") is left out, and with
+    `usual` also one the person's monthly costs already hold."""
+    from apps.expenses.models import Expense
+    found = {"total": Decimal("0"), "ids": [], "text": "", "notes": []}
+    try:
+        rows = {key: row for key, row in load(user)["bills"].items() if is_open(row) and row["due_on"] <= until.isoformat()}
+    except (RuntimeError, OSError, sqlite3.Error):
+        logger.warning("The saved bills could not be read for a money answer")
+        return {**found, "notes": ["Your saved bills could not be opened just now, so none is counted."]}
+    if not rows:
+        return found
+    paid, month = _seen_paid(user, rows, today), today.replace(day=1)
+    spent = [(row["transaction_date"], row["amount"], _words(f"{row['merchant']} {row['raw_description']}")) for row in  # the full months the monthly costs come from
+             Expense.objects.filter(user=user, direction="debit", transaction_date__gte=month - timedelta(days=92), transaction_date__lt=month)
+             .in_rupee_totals().values("transaction_date", "amount", "merchant", "raw_description")] if usual else []
+
+    def held(row):
+        name, before = _words(row["name"]), [(date.fromisoformat(entry["on"]), Decimal(entry["amount"])) for entry in row["paid"]]
+        return row["repeat"] != "0" and any((name and name <= words) or any(amount == was and abs((day - on).days) <= 10 for on, was in before)
+                                            for day, amount, words in spent)
+
+    named = []
+    for key, row in sorted(rows.items(), key=lambda pair: pair[1]["due_on"]):
+        name, dates = row["name"], [row["due_on"]]
+        while row["repeat"] != "0" and (following := _next({**row, "due_on": dates[-1]})) <= until.isoformat():
+            dates.append(following)
+        if row["currency"] != RUPEE:
+            found["notes"].append(f"The {name} bill is in {row['currency']} and is not counted.")
+        elif _words(name) & set(counted):
+            found["notes"].append(f"The {name} bill is not counted again: your rent, EMIs and cards are already in the sum.")
+        elif held(row):
+            found["notes"].append(f"The {name} bill is not counted again: your monthly costs already hold it.")
+        elif key in paid and len(dates) == 1:
+            found["notes"].append(f"The {name} bill looks paid on {date.fromisoformat(paid[key]['on']):%d %b}, so it is not counted.")
+        elif not row["amount"]:
+            found["notes"].append(f"No amount is entered for the {name} bill due {date.fromisoformat(row['due_on']):%d %b}, so it is not counted; add it on Bills.")
+        else:
+            times = len(dates) - (key in paid)
+            found["total"] += Decimal(row["amount"]) * times
+            found["ids"].append(f"bill:{key}:{row['due_on']}")
+            named.append(f"{name} {money_text(row['amount'])}" + (f" × {times}" if times > 1 else f" due {date.fromisoformat(dates[-1]):%d %b}"))
+    if named:
+        found["text"] = f"Unpaid bills by {until:%d %b}: {', '.join(named)}."
+    return found
+
+
 def page(user, today):
     data = load(user)
     rows, seen = data["bills"], _seen_paid(user, data["bills"], today)
@@ -204,6 +255,25 @@ def run(user, text, today):
         if re.search(rf"\b(?:{_MONTHS})", match["when"], re.I) and not re.search(r"\d{4}", match["when"]) and due > today + timedelta(days=330):
             due = _day_in(due.year - 1, due.month, due.day)  # "due 5 January" said on the 20th is late, not a year away
         name = " ".join(match["what"].split())
+        same = [] if match["new"] else [pair for pair in _named(load(user)["bills"], name) if is_open(pair[1])]
+        update = match["do"].lower() == "update"
+        if update and not same:
+            return f"You have no saved {name} bill to update. Say \"add\" instead of \"update\" to save it."
+        if update and len(same) > 1:
+            return "Which one? " + " ".join(_say(old) for _, old in same[:5]) + " Say its full name, or change it on the Bills page."
+        if update:
+            key, old = same[0]
+            if old["currency"] != RUPEE:
+                return f"{old['name']} is not in rupees. Change it on the Bills page."
+            with editing(user) as data:
+                now = data["bills"].get(key)
+                if now != old:
+                    raise ReminderError("That bill just changed somewhere else. Say it again.")
+                now.update(_bill({**{field: old[field] for field in FIELDS}, "amount": match["amount"], "due_on": due.isoformat()}, old))
+            return f"Updated. {_say(now)}"
+        if same:  # next month's copy of a saved bill: the person decides, never a silent second entry
+            return ("Already in your list: " + " ".join(_say(old) for _, old in same[:5]) + f" Nothing was saved. To put the new amount and date on it, say \"update my {name} bill to {match['amount']} due {match['when']}\". "
+                    f"For a second one, say \"add another {name} bill\" with its amount and date.")
         row = _bill({"name": name[:1].upper() + name[1:], "kind": kind_of(name), "amount": match["amount"], "currency": RUPEE, "due_on": due.isoformat(), "repeat": "0", "late_fee": "", "upi": "",
                      "reference": "", "note": ""})
         with editing(user) as data:

@@ -6,12 +6,21 @@ unlabelled rows); accounts in other currencies are named, not added. What is owe
 off first, from the balances the liabilities count. Otherwise the owner is told what to record. Nothing is bought, moved or saved.
 """
 import re
+from datetime import timedelta
 from decimal import Decimal, ROUND_HALF_UP
 
 from alfred_ai.services.currency import rupee_text
 
+from .chat_reminders import _day_in
+
 ASK = re.compile(r"\bafford\b|\bcan i (?:buy|spend|pay for)\b|\bshould i (?:buy|spend)\b", re.I)
-AMOUNT = re.compile(r"(?<![\w.])(\d[\d,]*(?:\.\d+)?)\s*(k|thousand|lakhs?|lacs?|lpa|crores?|cr)?\b", re.I)
+AMOUNT = re.compile(r"(?<![\w.])(\d[\d,]*(?:\.\d+)?)\s*(k|thousand|lakhs?|lacs?|lpa|crores?|cr)?\b", re.I)  # one plain figure; a price in free text is price_in
+NUMBER = re.compile(r"(?:(?P<mark>₹|\brs\.?|\binr|[$€£])\s*|(?<![\w.]))(?P<n>\d[\d,]*(?:\.\d+)?)(?!\d)(?:\s*(?P<scale>k|thousand|lakhs?|lacs?|lpa|crores?|cr)\b)?"
+                    r"(?:\s*(?P<after>rs|inr|rupees?|usd|eur|gbp|dollars?|euros?|pounds?)\b|(?P<dash>/-))?(?![A-Za-z])"
+                    r"(?P<unit>[\s-]*(?:(?:inch(?:es)?|cm|mm|gb|tb|mah|mp|kgs?|g|km|tons?|lit(?:re|er)s?|l|bhk|cc|hp|stars?|seater|watts?|people|persons?|nights?|days?|weeks?|years?|months?|loans?|emis?)\b|%))?", re.I)
+NAMED = re.compile(r"\b(?:for|of|worth|costing|costs?|priced?|at|is)\s+(?:about\s+|around\s+|only\s+|just\s+)?$", re.I)  # "for 80000"
+FOREIGN = re.compile(r"[$€£]|usd|eur|gbp|dollar|pound", re.I)
+YEAR = re.compile(r"\b(?:in|by|before|until|till|since|from)\s+(?:(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+)?(?:19|20)\d\d\b(?!\s*(?:rs|inr|rupee|k\b|lakh|/-))", re.I)
 SCALE = {"k": 1000, "thousand": 1000, "lakh": 100000, "lakhs": 100000, "lac": 100000, "lacs": 100000, "lpa": 100000,
          "crore": 10000000, "crores": 10000000, "cr": 10000000}  # "1 crore" read as 1 would be a wrong sum
 RESERVE_MONTHS = 6
@@ -35,15 +44,34 @@ def months_ahead(query, today):
     return ahead, f"in {MONTHS[month - 1].title()}" + (f" {today.year + (month < today.month)}" if ahead else "")
 
 
+def price_in(text):
+    """(the one amount of rupees the words name, None), (None, what to ask back) when that is not sure, or (None, None) when
+    no number is there. 16 in "iPhone 16", 55 in "55 inch" and 2027 in "in 2027" are not prices; two possible ones are asked about."""
+    text = WHEN.sub(" ", YEAR.sub(" ", text))  # "in 3 months" is a time, not the price
+    possible, doubtful = [], False
+    for found in NUMBER.finditer(text):
+        amount = Decimal(found["n"].replace(",", "")) * SCALE.get((found["scale"] or "").lower(), 1)
+        mark = f"{found['mark'] or ''}{found['after'] or ''}"
+        if FOREIGN.search(mark):
+            return None, "ALFRED works this out in rupees and does not convert prices. Ask again with the amount in rupees."
+        sure = mark or found["scale"] or found["dash"]
+        if amount <= 0 or (found["unit"] and not sure):
+            continue
+        year = found["n"].isdigit() and 1900 <= amount <= 2100
+        if sure or (not year and amount >= (100 if NAMED.search(text[:found.start()]) else 1000)):
+            possible += [amount] if amount not in possible else []
+        else:
+            doubtful = True
+    if len(possible) == 1:
+        return possible[0], None
+    if possible:
+        return None, f"Which amount do you mean: {' or '.join(rupee_text(amount) for amount in possible)}? Ask again with only that one."
+    return None, "What is the amount in rupees? Ask again with ₹ before it, for example ₹80,000." if doubtful else None
+
+
 def asked_amount(query):
-    """The price in an affordability question, or None when it is not one."""
-    if not ASK.search(query):
-        return None
-    for number, unit in AMOUNT.findall(WHEN.sub(" ", query)):  # "in 3 months" is a time, not the price
-        amount = Decimal(number.replace(",", "")) * SCALE.get(unit.lower(), 1)
-        if amount > 0:
-            return amount
-    return None
+    """The price in an affordability question, or None when it is not one or the price is not sure."""
+    return price_in(query)[0] if ASK.search(query) else None
 
 
 def _owed(user):
@@ -67,14 +95,16 @@ def _owed(user):
     return cards + overdrawn, where, unknown, [f"{code} {amount:.2f}" for code, amount in sorted(abroad.items()) if amount]
 
 
-def facts(user, today=None):
-    """The figures every money decision starts from, in Decimal rupees. None is unknown and never becomes zero."""
+def facts(user, today=None, ahead=0):
+    """The figures every money decision starts from, in Decimal rupees; `ahead` is how many months away the decision is.
+    None is unknown and never becomes zero."""
     from django.utils import timezone
     from alfred_ai.services.exchange_rates import home_currency
     from apps.budgets.models import SavingsGoal
     from apps.budgets.money import goal_progress
     from apps.expenses.services.financial_intelligence import resolve_canonical_financial_baseline
-    from . import preferences
+    from apps.loans.models import Loan
+    from . import bills, preferences
     from .canonical_evidence import baseline_source
     today = today or timezone.localdate()
     source = baseline_source(user) | {"ref": "canonical-finance", "classification": "canonical_financial_baseline"}
@@ -94,21 +124,38 @@ def facts(user, today=None):
                 elsewhere += 1  # other currencies are not converted
     owed, owed_on, unknown_cards, owed_abroad = _owed(user)
     abroad = [f"{row['currency']} {row['amount']}" for row in source["data"].get("other_currencies", {}).get("cash") or []]
+    emis = Loan.objects.confirmed().filter(user=user).exists()
     stated = preferences.known(user)
     reserve = stated.get("reserve") or Decimal("0")
-    most = None if cash is None else cash - owed  # an unknown card can only lower this
+    month = today.year * 12 + today.month - 1 + ahead
+    until = _day_in(month // 12, month % 12 + 1, today.day) if ahead else today + timedelta(days=30)
+    counted = [word for word, there in (("emi", emis), ("loan", emis), ("rent", user.rupee_rent_or_emi), ("card", unknown_cards or "on cards" in owed_on)) if there]
+    due = bills.unpaid(user, today, until, counted=counted, usual=True)  # card debt is taken off whole above, so card statements never join
+    after_debt = None if cash is None else cash - owed
+    most = None if cash is None else after_debt - due["total"]  # an unknown card can only lower this
     need = None if essentials is None else essentials + reserve
-    return {"source": source, "cash": cash, "owed": owed, "owed_on": owed_on, "unknown_cards": unknown_cards, "most": most, "free": None if unknown_cards else most,
+    return {"source": source, "cash": cash, "owed": owed, "owed_on": owed_on, "unknown_cards": unknown_cards, "after_debt": after_debt,
+            "bills": due, "most": most, "free": None if unknown_cards else most,
             "essentials": essentials, "income": income, "goals": goals, "reserve": reserve, "caution": stated.get("caution"),
-            "need": need, "cushion": None if need is None else need * RESERVE_MONTHS, "spare": None if need is None or income is None else income - need - goals,
+            "need": need, "cushion": None if need is None else need * RESERVE_MONTHS,
+            "spare": None if need is None or income is None else income - essentials - goals,  # what is kept free stays in the bank, so it counts as held
             "abroad": abroad, "owed_abroad": owed_abroad,
             "cash_fix": "Your bank balance in rupees. " + (
                 "Set your country in Settings so ALFRED knows which currency an unlabelled balance is in, "
                 "or open Spending, go to Bank accounts and set each account's currency." if home_currency(user)[0] is None else
                 "Open Spending, go to Bank accounts, check each balance and set its currency to INR."),
-            "notes": [text for text, there in (
+            "notes": [*due["notes"], *(text for text, there in (
                 (f"Money in other currencies is not counted: {', '.join(abroad)}.", abroad), (f"Card debt in other currencies is not counted: {', '.join(owed_abroad)}.", owed_abroad),
-                (f"{elsewhere} savings goal{'s' if elsewhere != 1 else ''} in other currencies not counted.", elsewhere)) if there]}
+                (f"{elsewhere} savings goal{'s' if elsewhere != 1 else ''} in other currencies not counted.", elsewhere)) if there)]}
+
+
+def safe_baseline(user, today=None):
+    """The canonical baseline with the free money and monthly need used here, so Loans and Recommendations judge the safety cushion alike."""
+    from apps.expenses.services.financial_intelligence import resolve_canonical_financial_baseline
+    base, found = resolve_canonical_financial_baseline(user), facts(user, today)
+    unknown = found["free"] is None
+    states = {**base["metric_states"], **({"liquid_cash": {**base["metric_states"].get("liquid_cash", {}), "status": "unavailable"}} if unknown else {})}
+    return {**base, "metric_states": states, "liquid_cash": None if unknown else found["free"], "essential_monthly_outflow": found["need"] or Decimal("0")}
 
 
 def reply(found):
@@ -128,11 +175,10 @@ def _later(found, amount, ahead, when):
     verdict = "Yes" if left >= cushion else "Tight" if left >= 0 else "No"
     return [f"{when[0].upper() + when[1:]} is {ahead} month{'s' if ahead != 1 else ''} away.",
             f"Each month: income {rupee_text(found['income'])} minus essential costs {rupee_text(found['essentials'])} (rent, EMIs and day-to-day) "
-            + (f"minus the {rupee_text(found['reserve'])} you keep free " if found["reserve"] else "")
             + f"minus savings goals {rupee_text(found['goals'])} leaves {rupee_text(spare)}.",
             f"By then you would hold about {rupee_text(free)} + {ahead} × {rupee_text(spare)} = {rupee_text(then)}.",
             f"After paying {rupee_text(amount)} you would have {rupee_text(left)}; a safe cushion is {RESERVE_MONTHS} months "
-            f"({rupee_text(cushion)}).",
+            + (f"of those costs and the {rupee_text(found['reserve'])} you keep free " if found["reserve"] else "") + f"({rupee_text(cushion)}).",
             f"{verdict}: " + {"Yes": "it fits and the cushion stays.", "Tight": "you could pay it, but you would be below the cushion.",
                               "No": "you would not have enough by then without a loan or card debt."}[verdict],
             "This is a scenario on today's figures (income, costs and EMIs as they are now); nothing is saved or changed, "
@@ -140,12 +186,15 @@ def _later(found, amount, ahead, when):
 
 
 def affordability_answer(user, query):
-    amount = asked_amount(query)
-    if amount is None:
+    amount, unsure = price_in(query) if ASK.search(query) else (None, None)
+    if amount is None and not unsure:
         return None
     from django.utils import timezone
     today = timezone.localdate()
-    found = facts(user, today)
+    ahead, when = months_ahead(query, today)
+    found = facts(user, today, ahead or 0)
+    if unsure:
+        return reply(found) | {"answer": unsure}
     cash, free, need = found["cash"], found["free"], found["need"]
     if cash is None:
         return reply(found) | {"answer": "ALFRED cannot answer this yet, because it does not know your bank balance in rupees. "
@@ -153,13 +202,15 @@ def affordability_answer(user, query):
     lines = [f"You hold {rupee_text(cash)} in your bank accounts [canonical-finance]."]
     if found["owed"]:
         lines.append(f"You owe {rupee_text(found['owed'])} {found['owed_on']}, so " + (
-            f"{rupee_text(found['most'])} is free to use." if found["most"] > 0 else "none of it is free to use."))
+            f"{rupee_text(found['after_debt'])} is free to use." if found["after_debt"] > 0 else "none of it is free to use."))
+    if found["bills"]["total"]:
+        lines.append(f"{found['bills']['text']} " + (f"That leaves {rupee_text(found['most'])}." if found["most"] > 0 else "That leaves nothing free."))
+    lines += found["bills"]["notes"]
     if found["abroad"]:
         lines.append(f"You also hold {', '.join(found['abroad'])} in other currencies; "
                      "that is not counted here, because exchange rates change and ALFRED does not convert your records.")
     if found["owed_abroad"]:
         lines.append(f"You also owe {', '.join(found['owed_abroad'])} on cards in other currencies; that is not taken off here.")
-    ahead, when = months_ahead(query, today)
     if free is None and (ahead or amount <= found["most"]):
         return reply(found) | {"answer": " ".join([*lines, f"ALFRED does not know what you owe on {', '.join(found['unknown_cards'])}, so it cannot say "
                                                    f"whether {rupee_text(amount)} is safe to spend. Add the card's balance on Spending, under Bank accounts, then ask again."])}

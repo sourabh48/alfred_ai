@@ -1244,7 +1244,8 @@ def family_view(request):
 @login_required
 def household_view(request):
     from .services.currency import CURRENCY_CHOICES
-    return render(request, "household/list.html", {"currencies": CURRENCY_CHOICES})
+    from apps.ml_engine.services.memberships import EVERY, KINDS
+    return render(request, "household/list.html", {"currencies": CURRENCY_CHOICES, "kinds": KINDS.items(), "every": EVERY.items()})
 
 
 @login_required

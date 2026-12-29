@@ -16,6 +16,7 @@ from django.utils import timezone
 from . import household
 from .chat_reminders import ReminderError
 from .household import WORD, _day, _text, editing, load
+from .preferences import food_conflicts
 
 URL = "/household/kitchen/"
 LIMITS = {"pantry": 300, "recipes": 150}
@@ -238,9 +239,19 @@ def scale(number, unit, spice, base, servings):
 _FILLER = _stems("and or to the of with all any no not none nil na known allergic allergy allergies severe mild food foods from products a an i am is in are my")
 
 
+def _foods(recipe):
+    return [row["name"] for row in recipe["ingredients"]] + ([recipe["allergens"]] if recipe["allergens"] else [])
+
+
+def _choices(data, recipe):
+    """What the recipe holds that the person's own food choices in Settings exclude. Words only, and never as strong as an allergy."""
+    stated = {name: row["value"] for name, row in data["preferences"].items()}
+    return ", ".join(dict.fromkeys(f"{food} ({rule})" for food, rule in food_conflicts(stated, _foods(recipe))))
+
+
 def _allergies(card, recipe):
     """Each allergy word on the emergency card with the recipe's words that contain it: "nut" also finds peanut and coconut."""
-    foods, found = [row["name"] for row in recipe["ingredients"]] + ([recipe["allergens"]] if recipe["allergens"] else []), []
+    foods, found = _foods(recipe), []
     for word in dict.fromkeys(WORD.findall(card.get("allergies", "").lower())):
         stem, single = _stem(word), word.removesuffix("s")
         if stem in _FILLER:
@@ -289,7 +300,7 @@ def plan(user, identity, servings, today):
     for line in lines:
         if line["id"] and Decimal(data["pantry"][line["id"]]["quantity"]):
             take[line["id"]] = take.get(line["id"], 0) + (line["take"] or 0)
-    return {"revision": data["revision"], "id": identity, "name": recipe["name"], "servings": servings, "own_servings": recipe["servings"], "allergy": _allergies(data["card"], recipe),
+    return {"revision": data["revision"], "id": identity, "name": recipe["name"], "servings": servings, "own_servings": recipe["servings"], "allergy": _allergies(data["card"], recipe), "choice": _choices(data, recipe),
             "lines": [{name: line[name] for name in ("name", "text", "state", "why")} for line in lines],
             "take": [{"id": key, "name": data["pantry"][key]["name"], "amount": _plain(amount) if amount else "",
                       "unit": UNITS[data["pantry"][key]["unit"]][1], "left": _said(Decimal(data["pantry"][key]["quantity"]), data["pantry"][key]["unit"])} for key, amount in take.items()],
@@ -311,10 +322,10 @@ def page(user, today):
     recipes = []
     for key, recipe in data["recipes"].items():
         lines = _lines(recipe, recipe["servings"], data["pantry"], today)
-        recipes.append({"id": key, **recipe, "allergy": _allergies(data["card"], recipe), "missing": [line["name"] for line in lines if line["state"] == "missing"],
+        recipes.append({"id": key, **recipe, "allergy": _allergies(data["card"], recipe), "choice": _choices(data, recipe), "missing": [line["name"] for line in lines if line["state"] == "missing"],
                         "check": [line["name"] for line in lines if line["state"] == "check"]})
     return {"revision": data["revision"], "pantry": sorted(pantry, key=lambda row: row["name"].lower()), "allergies": data["card"].get("allergies", ""),
-            "recipes": sorted(recipes, key=lambda row: (bool(row["allergy"]), len(row["missing"]), len(row["check"]), -(row["taste"] or 0), row["name"].lower()))}
+            "recipes": sorted(recipes, key=lambda row: (bool(row["allergy"]), bool(row["choice"]), len(row["missing"]), len(row["check"]), -(row["taste"] or 0), row["name"].lower()))}
 
 
 def due_items(user, today):

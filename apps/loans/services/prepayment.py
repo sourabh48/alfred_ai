@@ -49,7 +49,8 @@ def level_emi(balance: Decimal, months: int, rate: Decimal) -> Decimal:
     return low * CENT
 
 
-def simulate(*, balance, emi, annual_rate, amount, mode="reduce_tenure", expected_return=None) -> dict:
+def simulate(*, balance, emi, annual_rate, amount, mode="reduce_tenure", expected_return=None, fee=Decimal("0")) -> dict:
+    """fee: the lender's charge for prepaying, so that investing starts with the same money."""
     balance, emi, amount = loan_money(balance), loan_money(emi), loan_money(amount)
     rate = _monthly_rate(annual_rate)
     if balance <= 0 or emi <= 0:
@@ -80,7 +81,7 @@ def simulate(*, balance, emi, annual_rate, amount, mode="reduce_tenure", expecte
         "interest_saved": base_interest - after_interest, "months_saved": len(base) - len(after),
     }
     if expected_return is not None:
-        result["versus_investing"] = _versus_investing(base, after, amount, Decimal(str(expected_return)))
+        result["versus_investing"] = _versus_investing(base, after, amount + fee, Decimal(str(expected_return)))
     return result
 
 

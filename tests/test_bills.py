@@ -1,5 +1,6 @@
 """ALFRED 3.0 bills. Synthetic billers, numbers and addresses only."""
 from datetime import date, timedelta
+from decimal import Decimal
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
@@ -48,6 +49,29 @@ class BillsTests(TestCase):
         undone = self.send("unpay_bill", {"id": identity}).json()["bills"][0]
         self.assertEqual((undone["due_on"], len(undone["paid"])), ("2027-02-28", 1))
         self.assertEqual(Expense.objects.count(), 0)  # paying a bill here never writes a spend
+
+    def test_a_bill_the_cash_does_not_cover_raises_the_shortfall_alert(self):
+        """Critic C-26: only EMIs were counted."""
+        today = timezone.localdate()
+        BankAccount.objects.create(user=self.owner, account_number="SYN-B9", currency="INR", current_balance="1000")
+        self.send("save_bill", bill(due_on=(today + timedelta(days=3)).isoformat()))
+        self.send("save_bill", bill(name="Synthetic Water", amount="", due_on=(today + timedelta(days=4)).isoformat()))
+        alert, = money_alerts.shortfall(self.owner, today)
+        for text in ("Synthetic Power ₹1,840.50", "No amount is entered for the Synthetic Water bill", "₹1,000.00", "not a forecast"):
+            self.assertIn(text, alert["body"])
+        self.assertEqual(money_alerts.shortfall(self.other, today), [])
+        card = BankAccount.objects.create(user=self.owner, account_number="SYN-C9", bank_name="Synthetic Bank", currency="INR", account_type="credit", current_balance="-7000")
+        CreditCardStatement.objects.create(user=self.owner, card=card, statement_date=today - timedelta(days=15), due_date=today + timedelta(days=2), statement_balance="7000", minimum_due="350", amount_paid="1000")
+        self.send("save_bill", bill(name="Synthetic Bank card", amount="6000", due_on=(today + timedelta(days=2)).isoformat()))  # the same money again
+        body = money_alerts.shortfall(self.owner, today)[0]["body"]
+        self.assertIn("Card payments: Synthetic Bank card ₹6,000.00 due", body)
+        self.assertIn("Together that is ₹7,840.50.", body)
+        from apps.ml_engine.services.affordability import facts
+        self.assertEqual((facts(self.owner, today)["owed"], facts(self.owner, today)["bills"]["total"]), (7000, Decimal("1840.50")))  # card debt once, never the statement too
+        card.delete()
+        self.send("remove_bill", {"id": next(row["id"] for row in self.client.get(URL).json()["bills"] if row["name"] == "Synthetic Bank card")})
+        BankAccount.objects.update(current_balance="5000")
+        self.assertEqual(money_alerts.shortfall(self.owner, today), [])
 
     def test_a_bill_that_does_not_repeat_closes_once(self):
         identity = self.send("save_bill", bill(repeat="0")).json()["bills"][0]["id"]
@@ -157,6 +181,26 @@ class BillsTests(TestCase):
         self.assertIn("Which one?", say("I just paid my synthetic power bill"))
         self.assertEqual(sum(len(row["paid"]) for row in self.client.get(URL).json()["bills"]), 1)
 
+    def test_next_months_bill_said_in_chat_updates_the_saved_one_only_when_the_person_says_so(self):
+        identity = self.send("save_bill", bill(upi="synthetic@examplebank")).json()["bills"][0]["id"]
+        self.send("pay_bill", {"id": identity, "amount": "1840.50", "on": "2027-01-20"})
+        before = bills.load(self.owner)["bills"]
+        say = lambda text: bills.run(self.owner, text, TODAY)
+        answer = say("add my electricity bill of 1,910 due 28 February")
+        self.assertIn("Nothing was saved", answer)
+        self.assertIn("Synthetic Power", answer)
+        self.assertEqual(bills.load(self.owner)["bills"], before)
+        self.assertIn("Synthetic Power: ₹1,910", say("update my electricity bill to 1,910 due 27 February"))
+        row, = self.client.get(URL).json()["bills"]
+        self.assertEqual((row["id"], row["amount"], row["due_on"], row["repeat"], row["upi"], len(row["paid"])), (identity, "1910.00", "2027-02-27", "1", "synthetic@examplebank", 1))
+        self.assertIn("Saved.", say("add another electricity bill of 500 due 5 February"))
+        self.assertEqual(len(bills.load(self.owner)["bills"]), 2)
+        self.assertIn("Which one?", say("update my electricity bill to 1 due 5 February"))
+        self.assertIn("no saved water bill", say("update my water bill to 300 due 5 February"))
+        self.send("save_bill", bill(name="Synthetic Fibre", kind="broadband", currency="USD", amount="20"))
+        self.assertIn("not in rupees", say("update my synthetic fibre bill to 900 due 5 February"))
+        self.assertIn("Saved.", bills.run(self.other, "add my electricity bill of 300 due 5 February", TODAY))  # the other person's list is their own
+
     def test_changing_how_often_a_bill_comes_never_hides_or_repeats_a_payment(self):
         last = self.send("save_bill", bill(name="Synthetic last")).json()["bills"][0]["id"]
         self.send("pay_bill", {"id": last, "amount": "1840.50", "on": "2027-01-20"})
@@ -178,7 +222,7 @@ class BillsTests(TestCase):
     def test_a_bill_said_after_its_day_is_late_and_not_a_year_away(self):
         for when, due in (("5 january", "05 Jan 2027"), ("5 march", "05 Mar 2027"), ("5 january 2028", "05 Jan 2028"), ("on friday", "22 Jan 2027"), ("31 march", "31 Mar 2027")):
             with self.subTest(when=when):
-                self.assertIn(f"due {due}", bills.run(self.owner, f"add water bill of 500 due {when}", TODAY))
+                self.assertIn(f"due {due}", bills.run(self.owner, f"add another water bill of 500 due {when}", TODAY))
 
     def test_names_in_indian_scripts_are_told_apart(self):
         for name in ("तेल", "तिल"):

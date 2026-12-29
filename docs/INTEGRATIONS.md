@@ -12,7 +12,7 @@ Words used in the table:
 
 - **Implemented** means the adapter exists and has tests. It does not mean a key is set or a live call was checked.
 - **Live-checked** needs a dated receipt from a real call. Mock and fixture tests never count as live.
-- Free keys that can never charge (sign-in clients, FRED, Alpha Vantage, Reddit, OpenRouteService) ship encrypted
+- Free keys that can never charge (sign-in clients, FRED, Alpha Vantage, Finnhub, Reddit) ship encrypted
   inside the installer. Paid or limited keys are each person's own, saved in **Settings > Online services**.
 
 ### Local and private
@@ -52,7 +52,7 @@ Words used in the table:
 | Skyscanner | `providers/transport.py` | Airports, dates and traveller counts | Not available: the partner API is only for large businesses. Stays a website link. |
 | AeroDataBox | `providers/flight_status.py` | Flight numbers and dates of booked flights | ALFRED keeps to 250 lookups a month. |
 | Open-Meteo archive | `providers/weather.py` (`OpenMeteoClimate`) | Place and dates | Same-dates climate for trips past Google's ten-day forecast. Free for non-commercial use; CC BY 4.0. |
-| OpenRouteService | `travel/restrictions.py`, `gpx_export.py` | Route points | Bundled free key. |
+| OpenRouteService | `travel/restrictions.py`, `gpx_export.py` | Route points | Your own free key; not built in. |
 | Nager.Date | `providers/holidays.py` | Country and year | Public holidays. No key. |
 | NDMA SACHET | `providers/safety.py` | Nothing personal | Official disaster and weather alerts (RSS). |
 | Indian Rail, buses, permits | `providers/`, `travel/links.py` | Nothing | Links to official or verified websites only. No live seats, fares or permit availability. |
