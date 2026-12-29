@@ -26,7 +26,7 @@ def _today(user, today, details, groups):
     from alfred_ai.views import today_list
     from .currency import money_text
     found = today_list(user)
-    rows, private = [], 0
+    rows, private, alike = [], 0, {}
     for row in found["rows"] + found["more"]:
         kind = "unread" if row["key"] == "reminder:unreadable" else row["key"].split(":")[0]
         if row["group"] not in groups or kind == "trip":  # the trip has its own card
@@ -35,9 +35,11 @@ def _today(user, today, details, groups):
             text = f"You have spent {money_text(row['spent'])} of {money_text(row['limit'])}: {row['title']}." if row.get("spent") is not None else row["title"]
             rows.append({"text": text, "why": row["why"], "tone": row["tone"]})
         elif kind in GUEST_WORDS:
-            rows.append({"text": GUEST_WORDS[kind], "why": when(row["day"], today)[1] if row["day"] else "", "tone": row["tone"]})
+            said = (GUEST_WORDS[kind], when(row["day"], today)[1] if row["day"] else "", row["tone"])
+            alike[said] = alike.get(said, 0) + 1
         else:
             private += 1
+    rows += [{"text": f"{text} ({count})" if count > 1 else text, "why": why, "tone": tone} for (text, why, tone), count in alike.items()]
     return {"rows": rows[:SHOWN], "more": max(len(rows) - SHOWN, 0), "private": private}
 
 

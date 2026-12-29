@@ -13695,7 +13695,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
             everyday.run(owner, said)
         axe = (Path(__file__).resolve().parents[1]/'artifacts/tools/package/axe.min.js').read_text(encoding='utf-8')
         self.addCleanup(self.browser.execute_cdp_cmd, 'Emulation.clearDeviceMetricsOverride', {})
-        self.addCleanup(self.browser.execute_script, 'localStorage.clear()')
+        self.addCleanup(self.browser.execute_cdp_cmd, 'Storage.clearDataForOrigin', {'origin': self.live_server_url, 'storageTypes': 'local_storage'})
         run, by = self.browser.execute_script, self.By
         words = lambda: self.text('main', by.TAG_NAME)
         view = lambda: run('return wall.dataset.view')
@@ -13771,7 +13771,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.assertIn('Private details are hidden', words())
 
         # Sign-in ends elsewhere: only the clock and the way back stay.
-        self.browser.delete_all_cookies()
+        self.lose_session()
         self.wait.until(lambda _: self.browser.find_element(by.ID, 'wallSignIn').is_displayed())
         self.assertEqual(self.browser.find_elements(by.CSS_SELECTOR, '#homeBlocks, #homeWeather, #wallNext, #wallBar'), [])
         self.assertTrue(self.text('wallClock'))

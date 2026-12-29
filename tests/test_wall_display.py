@@ -86,6 +86,11 @@ class WallDisplayTests(TestCase):
         with patch("alfred_ai.views.today_list", return_value={"rows": [new], "more": []}):
             self.assertEqual(self.client.get("/api/display/?parts=today").json()["parts"]["today"], {"rows": [], "more": 0, "private": 1})
 
+    def test_alike_items_are_one_line_for_a_guest(self):
+        step = lambda n: dict(key=f"travel:{n}", group="soon", why="Coming up", title=f"Secret {n}", detail="", url="/", tone="", day=None)
+        with patch("alfred_ai.views.today_list", return_value={"rows": [step(1), step(2)], "more": [step(3)]}):
+            self.assertEqual(self.client.get("/api/display/?parts=soon").json()["parts"]["soon"], {"rows": [{"text": "Trip step (3)", "why": "", "tone": ""}], "more": 0, "private": 0})
+
     def test_another_person_sees_nothing_and_a_signed_out_page_gets_a_plain_401(self):
         self.fill()
         self.client.force_login(self.other)

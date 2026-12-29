@@ -13,12 +13,16 @@
 .wall-hero { margin: 0; padding: 1.5rem 2rem; display: grid; align-items: center; min-height: 15rem; }
 .wall-hero .cc-hero-top { align-items: center; gap: 1.5rem 3rem; }
 .wall-clock { display: block; font-size: clamp(4.5rem, 11vw, 9.5rem); font-weight: 650; line-height: .95; letter-spacing: -.045em; font-variant-numeric: tabular-nums; color: var(--alfred-ink); white-space: nowrap; }
+.wall-clock small { font-size: .32em; font-weight: 600; letter-spacing: 0; }
 .wall-date { margin: .6rem 0 0; font-size: clamp(1.25rem, 2.2vw, 1.9rem); font-weight: 550; color: var(--alfred-ink); }
 .wall-next { margin: .5rem 0 0; font-size: clamp(1.05rem, 1.5vw, 1.35rem); color: var(--alfred-muted); }
 .wall[data-view="full"] #wallNext { display: none; }  /* the widgets below already say it */
 .wall-hero .cc-weather { width: min(100%, 25rem); align-self: center; padding: 1.1rem 1.35rem; font-size: 1.1rem; }
 .wall-hero .cc-weather > strong { font-size: 1.35rem; } .wall-hero .cc-weather > i { font-size: 2.6rem; width: 3.4rem; }
 .wall-hero .cc-weather dt { font-size: .85rem; } .wall-hero .cc-weather dd { font-size: 1.2rem; } .wall-hero .cc-weather :is(p, small) { font-size: .85rem; }
+/* After dark the card is dark glass, so it does not glare on the night sky in the light theme. */
+.wall-hero[data-time="night"] .cc-weather { --alfred-ink: #fff; --alfred-muted: #ccd4ea; --alfred-surface-strong: #131836; --alfred-stroke: #ffffff26; }
+html .wall-hero[data-time="night"] .cc-weather > i { color: #d9defa; }
 .wall-no-weather { margin: 0; max-width: 20rem; font-size: .95rem; color: var(--alfred-muted); }
 .wall[data-no-weather] :is(.cc-weather, .wall-no-weather), .wall-no-weather[hidden] { display: none; }
 
@@ -30,7 +34,8 @@
 @media (min-width: 720px) { .wall-grid > [data-part="today"] { grid-column: span 2; } }
 .wall-body { font-size: 1.2rem; line-height: 1.35; overflow-wrap: anywhere; }
 .wall-body .cc-empty { margin: 0; font-size: 1.1rem; }
-.wall-body h3 { margin: 0 0 .15rem; font-size: 1.2rem; font-weight: 600; } .wall-body h3 ~ h3 { margin-top: .7rem; }
+[data-part="briefing"] .wall-list { font-size: 1.05rem; } [data-part="briefing"] .wall-list strong { font-weight: 500; } [data-part="briefing"] .wall-list span { font-size: .95rem; order: -1; flex-basis: 100%; }
+.wall-body h3 { margin: 0 0 .3rem; font-size: 1rem; font-weight: 600; color: var(--alfred-muted); } .wall-body h3 ~ h3 { margin-top: .7rem; }
 .wall-list { list-style: none; margin: 0; padding: 0; }
 .wall-list li { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 1rem; padding: .5rem 0; border-top: 1px solid var(--alfred-stroke); }
 .wall-list li:first-child { border-top: 0; padding-top: 0; }
@@ -38,16 +43,21 @@
 .wall-list li[data-tone="danger"] span { color: var(--bad); font-weight: 600; } .wall-list li[data-tone="warning"] span { color: var(--warn); font-weight: 600; }
 .wall-list .wall-timer { font-size: 1.5rem; font-weight: 650; color: var(--accent-ink); }
 .wall-more { margin: .35rem 0 0; font-size: 1.05rem; color: var(--alfred-muted); }
+.wall-body h3 + .wall-more { margin-top: 0; font-size: 1.2rem; color: var(--alfred-ink); }
 .wall-source { margin: .5rem 0 0; font-size: .8rem; color: var(--alfred-muted); }
 .wall-big { margin: 0; font-size: 2.6rem; font-weight: 700; line-height: 1.05; letter-spacing: -.02em; color: var(--accent-ink); }
 .wall-place { margin: .3rem 0 0; font-size: 1.35rem; font-weight: 600; }
+
+/* The sun or moon keeps clear of the clock and the weather card, or stays away where there is no room. */
+.wall[data-view="full"] .cc-orb { width: 90px; height: 90px; right: 37%; top: 1.4rem; }
+@media (max-width: 1279.98px) { .wall[data-view="full"] .cc-orb { display: none; } }
 
 /* The resting view is the same clock and sky, filling the screen. */
 .wall[data-view="rest"] :is(.wall-bar, .wall-grid) { display: none; }
 .wall[data-view="rest"] .wall-hero { position: fixed; inset: 0; z-index: 1000; min-height: 0; border: 0; border-radius: 0; padding: 6vh 6vw 22vh; cursor: none; touch-action: none; animation: cc-fade var(--t-page) var(--ease) both; }
 .wall[data-view="rest"] .cc-hero-art svg { height: 34%; }
-.wall[data-view="rest"] .cc-orb { width: 150px; height: 150px; right: 9vw; top: 9vh; }
-.wall[data-view="rest"] .wall-clock { font-size: clamp(5rem, 21vw, 21rem); }
+.wall[data-view="rest"] .cc-orb { width: 150px; height: 150px; right: 14vw; top: 42vh; }
+.wall[data-view="rest"] .wall-clock { font-size: clamp(6rem, 25vw, 24rem); }
 .wall[data-view="rest"] .wall-date { font-size: clamp(1.5rem, 3.4vw, 3rem); } .wall[data-view="rest"] .wall-next { font-size: clamp(1.2rem, 2.2vw, 2rem); }
 
 /* Night: a dark sky and quiet ink, still readable (each pair above 4.5:1). */
@@ -61,5 +71,8 @@ html .wall[data-night][data-view="rest"] .cc-weather > i { color: #8387a8 !impor
 
 @media (max-width: 767.98px) {
     .wall-status { order: 1; flex-basis: 100%; text-align: left; padding: 0; }
+    .wall-bar .btn { flex: 1 1 auto; justify-content: center; }
     .wall-hero { padding: 1.4rem 1.25rem; }
+    .wall-hero .cc-weather dl { grid-template-columns: repeat(2, 1fr); }
+    .wall[data-view="rest"] .cc-orb { top: auto; bottom: 20vh; width: 90px; height: 90px; }
 }

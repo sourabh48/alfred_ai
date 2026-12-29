@@ -190,7 +190,8 @@
     // ---- One tick a second
     function tick() {
         const now = new Date(), today = now.toDateString();
-        Alfred.setTextIfChanged($("wallClock"), clock(now));
+        Alfred.setHTMLIfChanged($("wallClock"), new Intl.DateTimeFormat([], {hour: "numeric", minute: "2-digit"}).formatToParts(now)
+            .map(part => part.type === "dayPeriod" ? `<small>${e(part.value)}</small>` : e(part.value)).join(""));
         if (today !== day) {
             $("wallDate").textContent = now.toLocaleDateString([], {weekday: "long", day: "numeric", month: "long"});
             if (day) reload();
