@@ -53,7 +53,6 @@ HOW_OFTEN = "ALFRED can do this every day, on the weekdays you name, or once a m
 
 def _schedule(text, now):
     """{"at", "time", "days", "monthly_day"} when the text is nothing but a repeating time, else None."""
-    text = re.sub(r"\b(?:every|each)\s+(morning|afternoon|evening|night)\b", r"every day in the \1", text, flags=re.I)
     text = re.sub(r"\b(?:(?:every|each)\s+week(?!\w)|weekly)", f"every {now:%A}", text, flags=re.I)
     month = MONTH.search(text)
     if month:
