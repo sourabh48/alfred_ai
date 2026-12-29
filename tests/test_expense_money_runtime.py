@@ -44,7 +44,7 @@ class ExpenseMoneyRuntimeTests(TestCase):
         self.assertEqual(row.closing_balance, Decimal("0.01"))
         self.assertIsInstance(ExpenseSerializer(row).data["amount"], float)
         for balance in (None, 0):
-            account = BankAccountSerializer(data={"account_number": f"NULL{balance}", "current_balance": balance})
+            account = BankAccountSerializer(data={"account_number": f"NULL{balance}", "current_balance": balance}, context=self.context)
             self.assertTrue(account.is_valid(), account.errors)
             saved = account.save(user=self.user)
             saved.refresh_from_db()
@@ -54,7 +54,7 @@ class ExpenseMoneyRuntimeTests(TestCase):
         for value in (True, "NaN", "Infinity", "1e100", "999999999999.995"):
             with self.subTest(value=value):
                 self.assertFalse(ExpenseSerializer(data={"amount": value}, context=self.context).is_valid())
-                self.assertFalse(BankAccountSerializer(data={"account_number": "BAD", "current_balance": value}).is_valid())
+                self.assertFalse(BankAccountSerializer(data={"account_number": "BAD", "current_balance": value}, context=self.context).is_valid())
 
     def test_metadata_edit_preserves_raw_half_cent_fingerprint(self):
         account = BankAccount.objects.create(user=self.user, account_number="MONEY0002")
