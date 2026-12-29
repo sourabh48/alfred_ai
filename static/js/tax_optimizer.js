@@ -47,7 +47,7 @@ function addCapitalGainRow() {
     Alfred.setHTML(row, `
         <td><select class="form-select" name="asset_type" aria-label="Asset, sale ${n}">${options}</select></td>
         <td><input class="form-control" type="date" name="bought" required aria-label="Bought on, sale ${n}"></td>
-        <td><input class="form-control" type="date" name="sold" required min="2026-04-01" max="2027-03-31" aria-label="Sold on, sale ${n}"></td>
+        <td><input class="form-control" type="date" name="sold" required min="2025-04-01" max="2027-03-31" aria-label="Sold on, sale ${n}"></td>
         <td><input class="form-control" type="number" name="cost" min="0" step="0.01" required aria-label="Cost, sale ${n}"></td>
         <td><input class="form-control" type="number" name="sale_value" min="0" step="0.01" required aria-label="Sale value, sale ${n}"></td>
         <td><input class="form-check-input" type="checkbox" name="stt_paid" checked aria-label="Sold on the exchange with STT paid, sale ${n}"></td>
@@ -91,14 +91,14 @@ function renderCapitalGains(target, data) {
     const review = data.needs_review.map(text => `<p class="mb-0 fw-semibold">${Alfred.escapeHtml(text)}</p>`).join("");
     Alfred.setHTML(target, `
         <div class="mini-card">
-            <div class="fw-semibold">All your tax for the year, about ${money(data.final_tax)}</div>
+            <div class="fw-semibold">All your tax for ${Alfred.escapeHtml(data.tax_year)}, about ${money(data.final_tax)}</div>
             <div class="muted small mt-1">With the tax on your other income. Rebate ${money(data.rebate)}, surcharge ${money(data.surcharge)} and cess ${money(data.cess)}.</div>
             ${buckets ? `<ul class="small mt-2 mb-0">${buckets}</ul>` : ""}
             ${setoffs ? `<ul class="small mt-2 mb-0">${setoffs}</ul>` : ""}
-            ${unused ? `<p class="small mt-2 mb-0">${money(unused)} of losses can be used in later years, if you file your return on time.</p>` : ""}
+            ${unused ? `<p class="small mt-2 mb-0">${money(unused)} of losses can be used in later years, if your return for ${Alfred.escapeHtml(data.tax_year)} is filed on time.</p>` : ""}
             ${earlier ? `<p class="small mt-2 mb-0">${money(earlier)} of earlier years' losses are still unused. Each can be used for eight years after the year it was made.</p>` : ""}
             ${review}
-            <p class="muted small mt-2 mb-0">Worked out from the Income-tax Act, 2025, sections ${Alfred.escapeHtml(Object.values(data.policy.sections).join(", "))}. Check it before you file.</p>
+            <p class="muted small mt-2 mb-0">Worked out from the ${Alfred.escapeHtml(data.policy.act)}, sections ${Alfred.escapeHtml(Object.values(data.policy.sections).join(", "))}. Check it before you file.</p>
         </div>`);
 }
 

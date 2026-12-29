@@ -32,7 +32,7 @@ KIND_WORDS = (("electricity", r"electric\w*|\bkwh\b|units?\s+consumed|power\s+(?
 _WHAT = r"(?P<what>[^?!.,\d]{2,60}?)"
 PAID = re.compile(rf"^(?:i\s+(?:have\s+|just\s+)*|i'?ve\s+(?:just\s+)?)?paid\s+(?:my\s+|the\s+|our\s+)?{_WHAT}\s+bill(?:\s+(?P<when>today|yesterday))?$", re.I)
 DUE = re.compile(rf"^(?:when(?:'s|\s+is)\s+(?:my\s+|the\s+|our\s+)?{_WHAT}\s+bill(?:\s+payment)?\s+due|how\s+much\s+is\s+(?:my|the|our)\s+{_WHAT.replace('what', 'what2')}\s+bill)$", re.I)
-ADD = re.compile(rf"^add\s+(?:an?\s+|my\s+|the\s+|our\s+)?{_WHAT}\s+bill\s+(?:of|for)\s+(?:₹|rs\.?|inr)?\s*(?P<amount>\d[\d,]*(?:\.\d{{1,2}})?)(?:\s*rupees)?\s+due\s+(?P<when>.+)$", re.I)
+ADD = re.compile(rf"^(?P<do>add|update)\s+(?:(?:an?\s+|my\s+|the\s+|our\s+)?(?P<new>another|separate|second)\s+|an?\s+|my\s+|the\s+|our\s+)?{_WHAT}\s+bill\s+(?:of|for|to)\s+(?:₹|rs\.?|inr)?\s*(?P<amount>\d[\d,]*(?:\.\d{{1,2}})?)(?:\s*rupees)?\s+due\s+(?P<when>.+)$", re.I)
 
 
 def kind_of(text):
@@ -255,6 +255,25 @@ def run(user, text, today):
         if re.search(rf"\b(?:{_MONTHS})", match["when"], re.I) and not re.search(r"\d{4}", match["when"]) and due > today + timedelta(days=330):
             due = _day_in(due.year - 1, due.month, due.day)  # "due 5 January" said on the 20th is late, not a year away
         name = " ".join(match["what"].split())
+        same = [] if match["new"] else [pair for pair in _named(load(user)["bills"], name) if is_open(pair[1])]
+        update = match["do"].lower() == "update"
+        if update and not same:
+            return f"You have no saved {name} bill to update. Say \"add\" instead of \"update\" to save it."
+        if update and len(same) > 1:
+            return "Which one? " + " ".join(_say(old) for _, old in same[:5]) + " Say its full name, or change it on the Bills page."
+        if update:
+            key, old = same[0]
+            if old["currency"] != RUPEE:
+                return f"{old['name']} is not in rupees. Change it on the Bills page."
+            with editing(user) as data:
+                now = data["bills"].get(key)
+                if now != old:
+                    raise ReminderError("That bill just changed somewhere else. Say it again.")
+                now.update(_bill({**{field: old[field] for field in FIELDS}, "amount": match["amount"], "due_on": due.isoformat()}, old))
+            return f"Updated. {_say(now)}"
+        if same:  # next month's copy of a saved bill: the person decides, never a silent second entry
+            return ("Already in your list: " + " ".join(_say(old) for _, old in same[:5]) + f" Nothing was saved. To put the new amount and date on it, say \"update my {name} bill to {match['amount']} due {match['when']}\". "
+                    f"For a second one, say \"add another {name} bill\" with its amount and date.")
         row = _bill({"name": name[:1].upper() + name[1:], "kind": kind_of(name), "amount": match["amount"], "currency": RUPEE, "due_on": due.isoformat(), "repeat": "0", "late_fee": "", "upi": "",
                      "reference": "", "note": ""})
         with editing(user) as data:

@@ -301,18 +301,20 @@ def recurring_charges(user, today):
     return charges
 
 
-def subscriptions(user, today):
-    """The same merchant charged in three or more different months of the last 120 days, at a steady amount."""
-    items = []
+def steady_charges(user, today):
+    """The same merchant charged in three or more different months of the last 120 days, at a steady amount: (merchant, currency, last charge, months)."""
     for (name, currency), rows in sorted(recurring_charges(user, today).items(), key=lambda pair: (pair[0][0], pair[0][1] or "")):
         months = {(row["transaction_date"].year, row["transaction_date"].month) for row in rows}
         amounts = [row["amount"] for row in rows]
         if len(months) >= 3 and max(amounts) <= min(amounts) * Decimal("1.1"):
-            last = rows[-1]
-            items.append(_item(f"subscription:{name}:{currency or 'none'}", f"{last['merchant']}: about {_amount(last['amount'], currency)} every month",
-                f"Charged in {len(months)} different months since {today - timedelta(days=120):%d %b}, last on {last['transaction_date']:%d %b}. "
-                "Still using it? Cancel with the provider if not; ALFRED never cancels for you.", "/expenses/"))
-    return items
+            yield name, currency, rows[-1], len(months)
+
+
+def subscriptions(user, today):
+    return [_item(f"subscription:{name}:{currency or 'none'}", f"{last['merchant']}: about {_amount(last['amount'], currency)} every month",
+                  f"Charged in {months} different months since {today - timedelta(days=120):%d %b}, last on {last['transaction_date']:%d %b}. "
+                  "Still using it? Cancel with the provider if not; ALFRED never cancels for you.", "/expenses/")
+            for name, currency, last, months in steady_charges(user, today)]
 
 
 def duplicates(user, today):
@@ -586,7 +588,7 @@ BOTS = {
     "value_alerts": ("Value alerts", 1, value_alerts, "Holdings whose value went below or above the limits you set."),
     "fx_rates": ("Exchange rates", 1, fx_rates, "Daily ECB reference rates, kept by date so other currencies show at the right day's rate; sends no personal data."),
     "paperwork": ("Documents and service", 1, paperwork, "Vehicle papers expiring and bike service due."),
-    "household": ("Household", 1, household, "Warranties and papers about to end, money due back, and food running low or near its date, from your Household and Kitchen pages."),
+    "household": ("Household", 1, household, "Warranties, papers, subscriptions and memberships about to end or renew, money due back, and food running low or near its date, from your Household and Kitchen pages."),
     "career_follow_ups": ("Career follow-ups", 1, career_follow_ups, "Applications where a follow-up is due, and saved jobs that close within a week."),
     "new_jobs": ("New jobs", 1, new_jobs, "New openings at the companies you watch, and in the job search you asked to repeat."),
     "travel_prep": ("Travel preparation", 1, travel_prep, "Next steps for trips in the coming weeks."),

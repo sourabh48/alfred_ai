@@ -165,6 +165,41 @@ class TelegramBriefingPushTests(TestCase):
         with self.at(7, day=12):
             self.assertEqual(telegram_bot.push_due(), 0)
 
+    def test_items_from_the_private_vault_go_out_only_as_a_count(self):
+        from datetime import date
+        from django.test import override_settings
+        from alfred_ai.services.briefing import as_text, build
+        from apps.ml_engine.services import bills, chat_reminders, household, task_bots
+        from tests.test_bills import bill
+        from tests.test_household import thing
+        from tests.test_persistent_memory import SyntheticEmbeddings
+        self.enterContext(override_settings(ALFRED_MEMORY_DIR=self.enterContext(TemporaryDirectory(prefix="alfred-telegram-vault-"))))
+        self.enterContext(patch("apps.ml_engine.services.persistent_memory.OllamaEmbeddings", return_value=SyntheticEmbeddings()))
+        today = date(2027, 3, 10)
+        bills.change(self.owner, "save_bill", bill(name="Synthetic Secret Power", due_on="2027-03-12"), 0)
+        household.change(self.owner, "save_thing", thing(name="Synthetic Secret Passport", ends_on="2027-03-15", ending="expiry"), household.load(self.owner)["revision"])
+        chat_reminders.apply(self.owner, "add_reminder", {"text": "see the Synthetic Secret Doctor", "due": "2027-03-10", "monthly_day": None}, today)
+        review = [{"bot": "household", "items": task_bots.household(self.owner, today)}]
+        telegram_bot.set_push(self.owner, True, 7)
+        with patch.object(task_bots, "pending", return_value=review), self.at(7):
+            here = as_text(build(self.owner, today))
+            self.assertEqual(telegram_bot.push_due(), 2)
+        text = self.sent.call_args.args[1]
+        for word in ("Secret Power", "Secret Passport", "Secret Doctor"):
+            self.assertIn(word, here)  # Home and the briefing page keep the words
+        self.assertNotIn("Secret", text)
+        self.assertNotIn("1,840", text)
+        self.assertIn("3 private items: open ALFRED", text)
+        self.assertIn("Synthetic Push Bank", text)
+        # A long day: the line about what is left out counts and names only the parts that may be sent.
+        many = [{"id": f"value:{n}", "title": f"Synthetic alert {n}", "detail": "", "url": "/investments/"} for n in range(14)]
+        with patch.object(task_bots, "BOTS", dict(task_bots.BOTS, value_alerts=("Value alerts", 1, lambda user, day: many, ""))), self.at(7, day=11):
+            self.assertEqual(telegram_bot.push_due(), 2)
+        text = self.sent.call_args.args[1]
+        self.assertRegex(text, r"Not shown: \d+ more: Value alert \d+\.\nPrivate: 3 private items: open ALFRED")
+        for word in ("Secret", "Household", "Reminder"):
+            self.assertNotIn(word, text)
+
     def test_quiet_hours_move_the_briefing_to_their_end(self):
         from alfred_ai.services import web_push
         telegram_bot.set_push(self.owner, True, 6)

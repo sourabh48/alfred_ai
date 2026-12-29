@@ -32,7 +32,13 @@ class DataBoundaryTests(TestCase):
         rows = report(self.user)
         self.assertEqual(self.on(), set())
         self.assertTrue(all(row["receives"] for row in rows))
-        self.assertIn("Never your records", next(row for row in rows if row["service"] == "Gemini (Google AI)")["receives"])
+        receives = next(row for row in rows if row["service"] == "Gemini (Google AI)")["receives"]
+        self.assertIn("Never your records", receives)
+        settings_page = (Path(__file__).resolve().parents[1] / "templates/settings/gemini.html").read_text(encoding="utf-8")
+        for same in ("up to three saved facts that fit the question and are marked Not private (findings you save from a research run are marked that way)",
+                     "public web results and law text for", "Practice and comparison runs send made-up questions"):
+            self.assertIn(same, receives)
+            self.assertIn(same, settings_page)
 
     def test_services_turn_on_from_settings_and_keys(self):
         os.environ.update(TRAVEL_AMADEUS_API_KEY="synthetic-amadeus-key", ALFRED_TELEGRAM_BOT_TOKEN="12345:" + "a" * 35,

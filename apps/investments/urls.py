@@ -48,5 +48,5 @@ urlpatterns = [
     path("growth/", InvestmentGrowthView.as_view()),
     path("<int:pk>/", InvestmentDetailView.as_view()),
     path("<int:pk>/instalments/", InvestmentInstalmentsView.as_view()),
-    path("<int:pk>/instalments/<int:instalment>/", InvestmentInstalmentsView.as_view()),
+    path("<int:pk>/instalments/<int:instalment>/", InvestmentInstalmentsView.as_view(http_method_names=["delete", "options"])),
 ]

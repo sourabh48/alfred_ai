@@ -898,7 +898,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         CareerProfile.objects.create(user=type(owner).objects.get(username='no_income_tax_viewer'), role='Analyst', experience_years=1, skills='', last_salary=0)
         self.browser.get(self.live_server_url + '/career/')
         self.wait.until(lambda _: 'Confirm your income' in self.text('careerGrowthCopy'))
-        self.assertIn('Not recorded', self.text('careerIncomeValue'))
+        self.assertIn('Not known', self.text('careerIncomeValue'))
 
         # A salary that disagrees is shown beside the confirmed income, never swapped in for it.
         viewer = type(owner).objects.create_user('income_conflict_viewer', password=PASSWORD, monthly_income=amount, monthly_income_basis='monthly')
@@ -7861,6 +7861,11 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.wait.until(lambda _: f"Earlier years' loss of {used} set off" in self.text("capitalGainsResult"))
         self.assertIn(f"{left} of earlier years' losses are still unused", self.text("capitalGainsResult"))
         self.assertNotIn("Enter their value on 31 January 2018", self.text("capitalGainsResult"))
+        # A sale date in the year before uses that year's Act.
+        self.browser.execute_script("arguments[0].querySelector('[name=sold]').value='2025-06-01';", row)
+        self.browser.find_element(self.By.CSS_SELECTOR, "#capitalGainsForm button[type=submit]").click()
+        self.wait.until(lambda _: "All your tax for 2025-26" in self.text("capitalGainsResult"))
+        self.assertIn("Income-tax Act, 1961, sections 2(42A)", self.text("capitalGainsResult"))
         self.run_axe_light_dark("tax-capital-gains")
         self.capture("tax-capital-gains")
 
@@ -13994,6 +13999,71 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.browser.execute_script("document.querySelectorAll('#decisions details').forEach(d=>d.open=true)")
         check_page('decision-prepay', '#decisionCards')
 
+    def test_household_details_csv_import_and_subscriptions_work_and_are_accessible(self):
+        from datetime import date, timedelta
+        from apps.expenses.models import Expense
+        from apps.ml_engine.services import household
+        from apps.mobility.models import BikeDocument
+        root = self.enterContext(TemporaryDirectory(prefix='alfred-browser-things-', ignore_cleanup_errors=True))
+        self.enterContext(override_settings(ALFRED_MEMORY_DIR=str(Path(root) / 'vault')))
+        owner, today = self.scenario['user'], date.today()
+        BikeDocument.objects.create(user=owner, bike_name='Synthetic', document_type='other', document_title='Synthetic fridge bill')
+        for back in (10, 41, 72):
+            Expense.objects.create(user=owner, amount='199.00', currency='INR', direction='debit', classification='expense', category='entertainment', merchant='Synthetic Tunes', transaction_date=today - timedelta(days=back))
+        listed = Path(root) / 'things.csv'
+        listed.write_text('Name,Brand,Serial,Price,Warranty ends\nSynthetic fridge,,,,\nSynthetic <b>kettle</b>,Kettleco,SN-1,1500,2099-03-31\n=1+1,,,,\n', encoding='utf-8')
+        axe = (Path(__file__).resolve().parents[1]/'artifacts/tools/package/axe.min.js').read_text(encoding='utf-8')
+        self.addCleanup(self.browser.execute_cdp_cmd, 'Emulation.clearDeviceMetricsOverride', {})
+
+        def type_in(field, value):
+            self.browser.find_element(self.By.ID, field).send_keys(value)
+
+        self.login()
+        self.browser.get(self.live_server_url + '/household/')
+        self.wait.until(lambda _: 'Nothing saved yet.' in self.text('householdThings'))
+        self.memory_click('#thingSummary')
+        type_in('thingName', 'Synthetic fridge'); type_in('thingBrand', 'Coolco'); type_in('thingPrice', '24999.50')
+        self.browser.execute_script("const s=document.getElementById('thingDocument'); s.value=[...s.options].find(o=>o.textContent==='Synthetic fridge bill').value")
+        self.memory_click('#thingForm button[type=submit]')
+        self.wait.until(lambda _: '₹24,999.50' in self.text('householdThings'))
+        self.assertIn('Synthetic fridge bill', self.text('householdThings'))
+
+        self.memory_click('#importBox summary')
+        type_in('importFile', str(listed))
+        self.memory_click('#importForm button[type=submit]')
+        self.wait.until(lambda _: '1 new, 1 already in your list, 0 twice in the file, 1 cannot be used.' in self.text('importCounts'))
+        self.assertIn('like a formula', self.text('importList'))
+        self.assertEqual(len(household.load(owner)['things']), 1)  # looking adds nothing
+
+        self.wait.until(lambda _: 'Synthetic Tunes' in self.text('memberSuggestions'))
+        self.memory_click('[data-act="suggest"]')
+        self.assertEqual(self.browser.find_element(self.By.ID, 'memberCost').get_attribute('value'), '199.00')
+        self.assertEqual(household.load(owner)['memberships'], {})
+        self.browser.execute_script("document.getElementById('thingBox').open=true")
+        self.browser.execute_script(axe)
+        for width in (1440, 390):
+            self.browser.execute_cdp_cmd('Emulation.setDeviceMetricsOverride', dict(width=width, height=4600, deviceScaleFactor=1, mobile=False))
+            for theme in ('light', 'dark'):
+                self.browser.execute_script('document.documentElement.dataset.theme=arguments[0]', theme)
+                self.wait.until(lambda _: self.browser.execute_script("return document.getAnimations().filter(a=>a.effect.getTiming().iterations!==Infinity).every(a=>['finished','idle'].includes(a.playState))"))
+                audit = self.browser.execute_async_script("const done=arguments[0];axe.run(document,{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa']}}).then(r=>done(r.violations.map(v=>[v.id,v.nodes.map(n=>n.target.join(' '))])));")
+                self.assertEqual(audit, [], (width, theme))
+                self.assertFalse(self.browser.execute_script('return document.documentElement.scrollWidth > innerWidth'), (width, theme))
+                self.browser.save_screenshot(str(self.artifacts/f'household-items-{width}-{theme}.png'))
+        self.browser.execute_cdp_cmd('Emulation.clearDeviceMetricsOverride', {})
+
+        self.memory_click('#membershipForm button[type=submit]')
+        self.wait.until(lambda _: 'Synthetic Tunes: ₹199.00' in self.text('memberList'))
+        self.assertFalse(self.browser.find_element(self.By.ID, 'memberSuggest').is_displayed())
+        self.assertIn('Synthetic Tunes', self.text('householdEndings'))
+        self.assertEqual(self.browser.execute_script("return document.querySelector('#membershipForm [name=charge]').value"), '')
+        self.memory_click('#importCancel')
+        self.memory_click('#importForm button[type=submit]')  # the list has changed since the first look
+        self.wait.until(lambda _: self.browser.find_element(self.By.ID, 'importRows').is_displayed())
+        self.memory_click('#importRows button[type=submit]')
+        self.wait.until(lambda _: 'Synthetic <b>kettle</b>' in self.text('householdThings'))  # shown as text, never markup
+        self.assertEqual(sorted(row['name'] for row in household.load(owner)['things'].values()), ['Synthetic <b>kettle</b>', 'Synthetic fridge'])
+
     def test_household_record_check_and_advance_tax_work_and_are_accessible(self):
         from django.core.files.uploadedfile import SimpleUploadedFile
         from datetime import date
@@ -14091,6 +14161,13 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.memory_click('#billSave')
         self.wait.until(lambda _: 'Synthetic <b>Power</b>: ₹1,840.00' in self.text('billsOpen'))  # shown as text, never markup
         self.assertIn('in 3 days', self.text('billsOpen'))
+        # Next month's copy of the same bill: the person chooses between updating it and a separate one.
+        after = due + timedelta(days=30)
+        self.browser.execute_script("const f=document.getElementById('billForm');f.name.value=arguments[0];f.amount.value='1910';f.due_on.value=arguments[1]", 'synthetic <b>power</b> ', after.isoformat())
+        self.memory_click('#billSave')
+        self.wait.until(lambda _: find('#billSame').is_displayed())
+        self.assertIn('Synthetic <b>Power</b>', self.text('billSameText'))
+        self.assertNotIn('1,910', self.text('billsOpen'))
         self.memory_click('[data-act="code"]')
         self.wait.until(lambda _: self.browser.find_elements(self.By.CSS_SELECTOR, '#billCode svg'))
         self.memory_click('[data-act="pay"]')
@@ -14105,12 +14182,19 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
                 self.assertEqual(audit, [], (width, theme))
                 self.assertFalse(self.browser.execute_script('return document.documentElement.scrollWidth > innerWidth'), (width, theme))
                 self.browser.save_screenshot(str(self.artifacts/f'bills-{width}-{theme}.png'))
+        self.browser.execute_script("document.documentElement.dataset.theme='light';document.getElementById('billSame').scrollIntoView({block:'center'})")
+        self.browser.save_screenshot(str(self.artifacts/'bills-390-same-bill.png'))
         self.browser.execute_cdp_cmd('Emulation.clearDeviceMetricsOverride', {})
         self.memory_click('#payForm button[type=submit]')
         self.wait.until(lambda _: '₹1,840.00 on' in self.text('billsPaid'))
         self.assertIn('amount not entered', self.text('billsOpen'))  # next month's amount is unknown, not repeated
         self.memory_click('#billsPaid [data-act="unpay"]')
         self.wait.until(lambda _: 'Nothing marked as paid yet.' in self.text('billsPaid'))
+        self.memory_click('#billSameUpdate')
+        self.wait.until(lambda _: 'Synthetic <b>Power</b>: ₹1,910.00' in self.text('billsOpen'))
+        self.assertEqual(len(self.browser.find_elements(self.By.CSS_SELECTOR, '#billsOpen > li')), 1)
+        self.assertIn('Every month', self.text('billsOpen'))
+        self.assertTrue(self.browser.find_elements(self.By.CSS_SELECTOR, '[data-act="code"]'))  # the UPI ID stays
 
     def test_wall_display_hides_private_words_rests_and_clears_when_sign_in_ends(self):
         from datetime import timedelta

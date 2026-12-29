@@ -1,6 +1,6 @@
 """Free service keys built into the installer (owner decision 2026-11-19).
 
-Only keys that can never charge anyone are allowed (sign-in clients, FRED, Alpha Vantage, Finnhub, Reddit, OpenRouteService).
+Only keys that can never charge anyone are allowed (sign-in clients, FRED, Alpha Vantage, Finnhub, Reddit).
 The builder's own config/local.env supplies them at build time; they are never committed. A person's own saved key
 always wins, and Settings shows "Built in" instead of any part of a built-in key.
 
