@@ -237,6 +237,8 @@ class FinancialRecommendationEngine:
         recommendations = []
 
         for inv_id, inv in self.ASSET_CLASSES.items():
+            if profile['risk_stated'] and risk_appetite == 'conservative' and inv['risk'] == 'High':
+                continue  # they said a sure result matters more
             score = 0
 
             # Risk alignment

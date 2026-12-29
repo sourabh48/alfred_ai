@@ -243,6 +243,8 @@ class StatedCautionTests(DecisionFixtures):
             self.send("save", EMPTY | {"caution": caution}, url=PreferenceTests.url)
             data = self.client.get(page).json()  # not the cached page from before
             self.assertEqual(data["profile"]["risk_appetite"], level)
+            risks = {row["investment"]["risk"] for row in data["investments"]["recommendations"]}
+            self.assertEqual("High" in risks, caution == "bold", risks)
             self.assertIn("as you said in Settings", data["investments"]["recommendations"][0]["match_reason"])
 
 
