@@ -1,0 +1,101 @@
+{% extends "base.html" %}
+{% block title %}Kitchen{% endblock %}
+
+{% block content %}
+<section class="alfred-hero cc-enter" aria-labelledby="kitchenTitle">
+    <h1 class="alfred-hero-title" id="kitchenTitle">Kitchen</h1>
+    <p class="alfred-hero-copy">What is in the kitchen, and your own recipes. It is encrypted on this PC and never sent anywhere. You can also say "I bought 2 litres of milk", "do we have milk?" or "what is running low?"</p>
+    <p class="small mt-2 mb-0" id="kitchenStatus" role="status" aria-live="polite">Reading your kitchen…</p>
+</section>
+
+<section class="surface-card cc-enter mb-4" style="--i:1" aria-labelledby="pantryTitle">
+    <h2 class="page-section-title" id="pantryTitle">Pantry</h2>
+    <p class="page-section-copy mb-2">Amounts change only when you say something was bought, used, wasted or counted again. Low stock and dates within 3 days also show in your daily Household check.</p>
+    <label class="visually-hidden" for="pantryFind">Find a food</label>
+    <input class="form-control mb-2" id="pantryFind" type="search" placeholder="Find a food or a place">
+    <ul class="home-attention-list mb-3" id="pantryList"></ul>
+    <form id="moveForm" class="row g-3 mb-3" hidden>
+        <h3 class="h6 col-12 mb-0" id="moveTitle"></h3>
+        <div class="col-md-3"><label class="form-label" for="moveKind">What happened</label><select class="form-select" id="moveKind" name="kind"><option value="bought">Bought more</option><option value="used">Used some</option><option value="wasted">Wasted some</option><option value="corrected">Counted again</option></select></div>
+        <div class="col-md-3"><label class="form-label" for="moveAmount" id="moveAmountLabel">How much</label><input class="form-control" id="moveAmount" name="amount" inputmode="decimal" required></div>
+        <div class="col-md-3"><label class="form-label" for="moveUnit">Unit</label><select class="form-select" id="moveUnit" name="unit">{% for key, label in units %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select></div>
+        <div class="col-md-3" id="moveCauseBox" hidden><label class="form-label" for="moveCause">Why</label><select class="form-select" id="moveCause" name="cause"><option value="">Choose</option>{% for cause in causes %}<option value="{{ cause }}">{{ cause|capfirst }}</option>{% endfor %}</select></div>
+        <div class="col-md-3" id="moveBestBox"><label class="form-label" for="moveBest">Best before</label><input class="form-control" id="moveBest" name="best_before" type="date"></div>
+        <div class="col-12 d-flex gap-2"><button type="submit" class="btn btn-primary">Save</button><button type="button" class="btn btn-outline-secondary" id="moveCancel">Cancel</button></div>
+    </form>
+    <details id="itemBox"><summary class="btn btn-outline-primary" id="itemSummary">Add a food</summary>
+        <form id="itemForm" class="row g-3 mt-1">
+            <div class="col-md-6"><label class="form-label" for="itemName">Name</label><input class="form-control" id="itemName" name="name" maxlength="60" placeholder="Milk, rice, eggs" required></div>
+            <div class="col-6 col-md-3" data-new><label class="form-label" for="itemQuantity">How much is there</label><input class="form-control" id="itemQuantity" name="quantity" inputmode="decimal" required></div>
+            <div class="col-6 col-md-3" data-new><label class="form-label" for="itemUnit">Unit</label><select class="form-select" id="itemUnit" name="unit">{% for key, label in units %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select></div>
+            <div class="col-md-6"><label class="form-label" for="itemPlace">Where it is kept</label><input class="form-control" id="itemPlace" name="place" maxlength="80" placeholder="Fridge, top shelf"></div>
+            <div class="col-md-6"><label class="form-label" for="itemLow">Tell me when below (<span id="itemLowUnit">g</span>)</label><input class="form-control" id="itemLow" name="low_at" inputmode="decimal"></div>
+            <div class="col-md-6"><label class="form-label" for="itemBest">Best before</label><input class="form-control" id="itemBest" name="best_before" type="date"></div>
+            <div class="col-md-6"><label class="form-label" for="itemOpened">Opened on</label><input class="form-control" id="itemOpened" name="opened_on" type="date"></div>
+            <div class="col-12"><button type="submit" class="btn btn-primary">Save</button></div>
+        </form>
+    </details>
+</section>
+
+<section class="surface-card cc-enter mb-4" style="--i:2" aria-labelledby="recipesTitle">
+    <h2 class="page-section-title" id="recipesTitle">What can I cook</h2>
+    <p class="page-section-copy mb-2">Your own recipes, with the ones you have everything for first. A name must be the same as in your pantry to count.</p>
+    <p class="mb-3"><strong>Allergies:</strong> <span id="kitchenAllergies"></span> ALFRED only matches words with your <a href="/household/#householdCard">emergency card</a>. It does not know that paneer is made from milk, so no warning never means a recipe is safe.</p>
+    <ul class="home-attention-list mb-3" id="recipeList"></ul>
+    <details id="recipeBox"><summary class="btn btn-outline-primary" id="recipeSummary">Add a recipe</summary>
+        <form id="recipeForm" class="row g-3 mt-1">
+            <div class="col-md-8"><label class="form-label" for="recipeName">Name</label><input class="form-control" id="recipeName" name="name" maxlength="80" required></div>
+            <div class="col-md-4"><label class="form-label" for="recipeServings">Servings</label><input class="form-control" id="recipeServings" name="servings" type="number" min="1" max="100" value="4" required></div>
+            <fieldset class="col-12"><legend class="h6">Ingredients</legend>
+                <p class="small mb-2">Leave the amount empty for "as needed". Tick Spice for salt, chilli and other strong flavours.</p>
+                <div id="recipeIngredients"></div>
+                <button type="button" class="btn btn-sm btn-outline-primary" id="ingredientAdd">Add an ingredient</button>
+            </fieldset>
+            <div class="col-12"><label class="form-label" for="recipeSteps">Steps, one on each line</label><textarea class="form-control" id="recipeSteps" name="steps" rows="5"></textarea></div>
+            <div class="col-6 col-md-3"><label class="form-label" for="recipePrep">Preparation, minutes</label><input class="form-control" id="recipePrep" name="prep_minutes" type="number" min="0" max="2880"></div>
+            <div class="col-6 col-md-3"><label class="form-label" for="recipeCook">Cooking, minutes</label><input class="form-control" id="recipeCook" name="cook_minutes" type="number" min="0" max="2880"></div>
+            <div class="col-md-6"><label class="form-label" for="recipeAllergens">Allergens in it</label><input class="form-control" id="recipeAllergens" name="allergens" maxlength="200" placeholder="Milk, nuts, gluten"></div>
+            <div class="col-md-9"><label class="form-label" for="recipeNotes">Your notes</label><input class="form-control" id="recipeNotes" name="notes" maxlength="500" placeholder="Less salt next time"></div>
+            <div class="col-md-3"><label class="form-label" for="recipeTaste">Taste</label><select class="form-select" id="recipeTaste" name="taste"><option value="">Not rated</option><option value="5">5, loved it</option><option value="4">4, good</option><option value="3">3, fine</option><option value="2">2, not much</option><option value="1">1, not again</option></select></div>
+            <div class="col-12"><button type="submit" class="btn btn-primary">Save recipe</button></div>
+        </form>
+    </details>
+    <datalist id="pantryNames"></datalist>
+    <template id="ingredientRow">
+        <div class="row g-2 align-items-end mb-2 border-bottom pb-2" data-ingredient>
+            <div class="col-12 col-md-5"><label class="form-label small w-100 mb-0">Ingredient<input class="form-control" data-field="name" maxlength="60" list="pantryNames"></label></div>
+            <div class="col-4 col-md-2"><label class="form-label small w-100 mb-0">Amount<input class="form-control" data-field="quantity" inputmode="decimal"></label></div>
+            <div class="col-8 col-md-2"><label class="form-label small w-100 mb-0">Unit<select class="form-select" data-field="unit">{% for key, label in units %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select></label></div>
+            <div class="col-6 col-md-1"><label class="form-check-label small"><input class="form-check-input me-1" type="checkbox" data-field="spice">Spice</label></div>
+            <div class="col-6 col-md-2 text-end"><button type="button" class="btn btn-sm btn-outline-secondary" data-drop>Remove</button></div>
+        </div>
+    </template>
+</section>
+
+<section class="surface-card mb-4" id="recipeView" aria-labelledby="viewTitle" hidden>
+    <h2 class="page-section-title" id="viewTitle" tabindex="-1"></h2>
+    <div id="viewAllergy"></div>
+    <p class="mb-2" id="viewFacts"></p>
+    <form id="scaleForm" class="d-flex flex-wrap gap-2 align-items-end mb-2">
+        <div><label class="form-label" for="scaleServings">Servings</label><input class="form-control" id="scaleServings" type="number" min="1" max="100" required></div>
+        <button type="submit" class="btn btn-outline-primary">Show amounts</button>
+    </form>
+    <p class="small">Amounts follow the servings. Whole things round to a half up to 3, then to a whole one. Spices change by three quarters as much, so twice the servings takes 1¾ times the spice: taste as you go. <strong>Cooking time and pan size do not scale:</strong> check it is cooked through, and use a bigger pan or two batches.</p>
+    <h3 class="h6">Ingredients</h3>
+    <ul class="home-attention-list mb-2" id="viewLines"></ul>
+    <p id="viewShop" hidden><button type="button" class="btn btn-sm btn-outline-primary" id="shopMissing">Add what is missing to my shopping list</button></p>
+    <h3 class="h6">Steps</h3>
+    <ol id="viewSteps"></ol>
+    <button type="button" class="btn btn-primary" id="cookedOpen">Cooked it</button>
+    <form id="cookedForm" class="mt-3" hidden>
+        <h3 class="h6">Take this out of the pantry?</h3>
+        <p class="small mb-2">Change an amount if you used more or less. Empty means nothing is taken out. Nothing changes until you confirm.</p>
+        <div class="row g-3 mb-3" id="cookedList"></div>
+        <div class="d-flex gap-2"><button type="submit" class="btn btn-primary">Yes, take these out</button><button type="button" class="btn btn-outline-secondary" id="cookedCancel">Cancel</button></div>
+    </form>
+</section>
+{% endblock %}
+
+{% block extra_js %}
+<script src="/static/js/kitchen.js?v=1"></script>
+{% endblock %}

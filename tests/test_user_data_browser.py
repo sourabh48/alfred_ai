@@ -13599,6 +13599,82 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
                 self.assertFalse(self.browser.execute_script('return document.documentElement.scrollWidth > innerWidth'), (width, theme))
                 self.browser.save_screenshot(str(self.artifacts/f'research-{width}-{theme}.png'))
 
+    def test_kitchen_pantry_recipes_and_cooking_work_and_are_accessible(self):
+        from datetime import date, timedelta
+        from apps.ml_engine.services import household
+        root = self.enterContext(TemporaryDirectory(prefix='alfred-browser-kitchen-', ignore_cleanup_errors=True))
+        self.enterContext(override_settings(ALFRED_MEMORY_DIR=str(Path(root) / 'vault')))
+        owner = self.scenario['user']
+        with household.editing(owner) as data:
+            data['card'] = {'allergies': 'Peanuts'}
+        axe = (Path(__file__).resolve().parents[1]/'artifacts/tools/package/axe.min.js').read_text(encoding='utf-8')
+        self.addCleanup(self.browser.execute_cdp_cmd, 'Emulation.clearDeviceMetricsOverride', {})
+
+        def type_in(field, value):
+            box = self.browser.find_element(self.By.ID, field)
+            box.clear(); box.send_keys(value)
+
+        def add_food(name, amount, unit):
+            self.memory_click('#itemSummary')
+            type_in('itemName', name); type_in('itemQuantity', amount)
+            self.browser.execute_script("const f=document.getElementById('itemUnit');f.value=arguments[0];f.dispatchEvent(new Event('change'))", unit)
+
+        def save_food(shown):
+            self.memory_click('#itemForm button[type=submit]')
+            self.wait.until(lambda _: shown in self.text('pantryList'))
+
+        self.login()
+        self.browser.get(self.live_server_url + '/household/kitchen/')
+        self.wait.until(lambda _: 'Nothing in your pantry list yet.' in self.text('pantryList'))
+        self.assertIn('your card says "Peanuts".', self.text('kitchenAllergies'))
+        add_food('Synthetic <b>milk</b>', '2', 'l')  # shown as text, never markup
+        self.assertEqual(self.text('itemLowUnit'), 'litres')
+        type_in('itemLow', '1.8'); type_in('itemPlace', 'Fridge')
+        self.browser.execute_script("document.getElementById('itemBest').value=arguments[0]", (date.today() + timedelta(days=2)).isoformat())
+        save_food('Synthetic <b>milk</b>: 2 litres')
+        add_food('Eggs', '3', 'piece'); save_food('Eggs: 3 pieces')
+
+        self.memory_click('#recipeSummary')
+        type_in('recipeName', 'Synthetic pudding'); type_in('recipeSteps', 'Whisk the eggs.\nCook slowly.'); type_in('recipeCook', '30')
+        self.browser.execute_script("""const rows=[...document.querySelectorAll('[data-ingredient]')], put=(row,values)=>Object.entries(values).forEach(([name,value])=>{const f=row.querySelector(`[data-field=${name}]`); if(name==='spice') f.checked=value; else f.value=value;});
+            put(rows[0],{name:'Synthetic <b>milk</b>',quantity:'250',unit:'ml'}); put(rows[1],{name:'Egg',quantity:'2',unit:'piece'}); put(rows[2],{name:'Peanut powder',quantity:'1',unit:'tsp',spice:true});""")
+        self.memory_click('#recipeForm button[type=submit]')
+        self.wait.until(lambda _: 'Missing: Peanut powder' in self.text('recipeList'))
+        self.assertIn('Allergy warning', self.text('recipeList'))
+        self.memory_click('[data-act="open"]')
+        self.wait.until(lambda _: self.browser.find_element(self.By.ID, 'recipeView').is_displayed())
+        self.assertIn('Your emergency card names: peanuts (in Peanut powder).', self.text('viewAllergy'))
+        type_in('scaleServings', '8')
+        self.memory_click('#scaleForm button[type=submit]')
+        self.wait.until(lambda _: 'Peanut powder: 1.75 tsp' in self.text('viewLines'))
+        self.assertIn('you have only 3 pieces', self.text('viewLines'))
+        self.memory_click('#shopMissing')
+        self.wait.until(lambda _: 'On your shopping list' in self.text('pantryList') or 'Added to your shopping list.' in self.text('kitchenStatus'))
+
+        self.memory_click('#cookedOpen')
+        self.wait.until(lambda _: self.browser.find_element(self.By.ID, 'cookedForm').is_displayed())
+        self.assertIn('Eggs: 3 pieces', self.text('pantryList'))  # asking changes nothing
+        self.memory_click('[data-act="move"]')
+        self.wait.until(lambda _: self.browser.find_element(self.By.ID, 'moveForm').is_displayed())
+        self.browser.execute_script("document.querySelectorAll('#itemBox,#recipeBox').forEach(box=>box.open=true)")
+        self.browser.execute_script(axe)
+        for width in (1440, 390):
+            self.browser.execute_cdp_cmd('Emulation.setDeviceMetricsOverride', dict(width=width, height=4200, deviceScaleFactor=1, mobile=False))
+            for theme in ('light', 'dark'):
+                self.browser.execute_script('document.documentElement.dataset.theme=arguments[0]', theme)
+                self.wait.until(lambda _: self.browser.execute_script("return document.getAnimations().filter(a=>a.effect.getTiming().iterations!==Infinity).every(a=>['finished','idle'].includes(a.playState))"))
+                audit = self.browser.execute_async_script("const done=arguments[0];axe.run(document,{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa']}}).then(r=>done(r.violations.map(v=>[v.id,v.nodes.map(n=>n.target.join(' '))])));")
+                self.assertEqual(audit, [], (width, theme))
+                self.assertFalse(self.browser.execute_script('return document.documentElement.scrollWidth > innerWidth'), (width, theme))
+                self.browser.save_screenshot(str(self.artifacts/f'kitchen-{width}-{theme}.png'))
+        self.browser.execute_cdp_cmd('Emulation.clearDeviceMetricsOverride', {})
+
+        self.memory_click('#cookedForm button[type=submit]')
+        self.wait.until(lambda _: 'Eggs: none left' in self.text('pantryList'))
+        self.assertIn('Synthetic <b>milk</b>: 1.5 litres', self.text('pantryList'))
+        self.assertIn('Low', self.text('pantryList'))
+        self.assertEqual({row['quantity'] for row in household.load(owner)['pantry'].values()}, {'1.5', '0'})
+
     def test_household_record_check_and_advance_tax_work_and_are_accessible(self):
         from django.core.files.uploadedfile import SimpleUploadedFile
         from datetime import date

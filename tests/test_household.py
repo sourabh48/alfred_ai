@@ -149,7 +149,7 @@ class HouseholdTests(TestCase):
         self.send("save_thing", thing(name="Synthetic toaster", ends_on=due))
         self.assertContains(self.client.get("/"), "Synthetic toaster warranty ends")
         page = self.client.get("/briefing/")
-        self.assertContains(page, "Papers, warranties and money due back")
+        self.assertContains(page, "Papers, warranties, kitchen and money due back")
         self.assertEqual(sum("Synthetic toaster" in line["text"] for line in page.context["briefing_lines"]), 1)
         self.assertContains(self.client.get("/household/"), "Is this a scam?")
 

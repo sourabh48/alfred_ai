@@ -1208,6 +1208,12 @@ def household_view(request):
 
 
 @login_required
+def kitchen_view(request):
+    from apps.ml_engine.services import kitchen
+    return render(request, "household/kitchen.html", {"units": [(key, names[1]) for key, names in kitchen.UNITS.items()], "causes": kitchen.CAUSES})
+
+
+@login_required
 def household_print_view(request, sheet):
     """The emergency card, or the family information sheet, as a plain page to print. Built when asked; never stored."""
     from django.utils import timezone
