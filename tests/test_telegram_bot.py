@@ -191,6 +191,14 @@ class TelegramBriefingPushTests(TestCase):
         self.assertNotIn("1,840", text)
         self.assertIn("3 private items: open ALFRED", text)
         self.assertIn("Synthetic Push Bank", text)
+        # A long day: the line about what is left out counts and names only the parts that may be sent.
+        many = [{"id": f"value:{n}", "title": f"Synthetic alert {n}", "detail": "", "url": "/investments/"} for n in range(14)]
+        with patch.object(task_bots, "BOTS", dict(task_bots.BOTS, value_alerts=("Value alerts", 1, lambda user, day: many, ""))), self.at(7, day=11):
+            self.assertEqual(telegram_bot.push_due(), 2)
+        text = self.sent.call_args.args[1]
+        self.assertRegex(text, r"Not shown: \d+ more: Value alert \d+\.\nPrivate: 3 private items: open ALFRED")
+        for word in ("Secret", "Household", "Reminder"):
+            self.assertNotIn(word, text)
 
     def test_quiet_hours_move_the_briefing_to_their_end(self):
         from alfred_ai.services import web_push

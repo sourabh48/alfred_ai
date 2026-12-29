@@ -4,7 +4,8 @@ Copyright (c) 2026 Life on our Trails. See NOTICE.txt.
 PORTABLE PACKAGE
 1. Extract the complete ZIP to a folder you can write to.
 2. Double-click ALFRED Launcher.exe (or Start ALFRED.cmd).
-3. Wait for the browser to open, then create your account or sign in.
+3. Wait for the browser to open, then sign in with Google, GitHub or
+   Microsoft. ALFRED has no password of its own.
 
 Keep ALFRED.exe, ALFRED Launcher.exe and the _internal folder together.
 Do not run directly inside the ZIP. Python, the application libraries, local

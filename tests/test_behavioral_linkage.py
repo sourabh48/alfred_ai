@@ -204,7 +204,7 @@ class EmptySpendingWindowTests(TestCase):
         active = [item["score"] for item in _build_derived_pressure_series(self.user) if item["has_activity"]]
         response = self.client.get("/api/behavioral/fingerprint/")
         self.assertEqual(response.status_code, 200)
-        behavior = next(item for item in response.json()["pressure_map"] if item["label"] == "Stress and spending")
+        behavior = next(item for item in response.json()["pressure_map"] if item["label"] == "Spending by week")
         self.assertEqual(behavior["score"], round(round(sum(active)/len(active), 2)*10, 1))
 
     def test_series_skips_missing_values_and_falls_back_only_when_empty(self):
@@ -248,6 +248,19 @@ class BehavioralDateAlignmentTests(TestCase):
         response = self.client.get("/api/behavioral/stress/")
         self.assertEqual(response.status_code, 200)
         return response.json()
+
+    def test_mood_and_risk_show_the_persons_own_notes_as_one_figure(self):
+        from tests.test_risk_evidence_coverage import market_payload
+        from apps.risk.services.risk_intelligence import risk_intelligence
+        self.debit(1)
+        for days_ago, score in ((3, 3), (2, 4), (1, 6)):
+            self.log(days_ago, stress=score)
+        self.log(1, stress=10, user=get_user_model().objects.create_user("synthetic-other-mood"))
+        payload = self.stress()
+        self.assertEqual((payload["own_average"], payload["own_notes"]), (4.3, [6.0, 4.0, 3.0]))
+        self.assertNotEqual(payload["current_stress"], 4.3)  # the mix with spending stays apart
+        with patch("apps.risk.services.risk_intelligence.job_intelligence.market_outlook", return_value=market_payload()):
+            self.assertEqual(risk_intelligence.build_outlook(self.user)["module_signals"]["average_stress"], payload["own_average"])
 
     def test_old_log_is_not_blended_with_this_weeks_spending(self):
         self.debit(1)
@@ -425,7 +438,7 @@ class BehavioralIncomeGateTests(TestCase):
                          (None, None, [], "Unknown"))
         fingerprint = self.get("/api/behavioral/fingerprint/")
         self.assertIsNone(fingerprint["stress_level"])
-        behavior = next(item for item in fingerprint["pressure_map"] if item["label"] == "Stress and spending")
+        behavior = next(item for item in fingerprint["pressure_map"] if item["label"] == "Spending by week")
         self.assertIsNone(behavior["score"])
 
     def test_no_data_at_all_is_unavailable_not_zero(self):
@@ -458,5 +471,5 @@ class BehavioralIncomeGateTests(TestCase):
         # Every strategy branch compares against the income-inflated stress average.
         self.assertEqual(fingerprint["strategy"], "")
         self.assertNotIn("stress-spending", fingerprint["message"])
-        behavior = next(item for item in fingerprint["pressure_map"] if item["label"] == "Stress and spending")
+        behavior = next(item for item in fingerprint["pressure_map"] if item["label"] == "Spending by week")
         self.assertNotIn("stress-spending", behavior["detail"])

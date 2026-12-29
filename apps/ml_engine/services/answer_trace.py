@@ -14,6 +14,7 @@ KINDS = {
 }
 STEPS = {  # answers ALFRED works out itself, by grounding
     "instant_month_spend": "Added this month's rupee spends by category, the way Budgets does.",
+    "instant_day_spend": "Added today's rupee spends by category, the way Budgets does.",
     "instant_week_spend": "Added this week's rupee spends (Monday to today) by category, the way Budgets does.",
     "instant_today": "Read today's date from this PC's clock and time zone.",
     "instant_weekday": "Worked out the weekday from the calendar.",

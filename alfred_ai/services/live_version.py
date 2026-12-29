@@ -23,7 +23,8 @@ SHARED_SCOPE_BY_APP = {
     "career": "financial",
 }
 # Diagnostics, not owner data: a failing panel logs on every reload and would otherwise reload every open tab.
-IGNORED_MODELS = frozenset({"reports.OperationalLog"})
+# The day's net worth is copied from records that already counted as changed.
+IGNORED_MODELS = frozenset({"reports.OperationalLog", "expenses.NetWorthDay"})
 
 
 def _key(user_id, scope="all"):

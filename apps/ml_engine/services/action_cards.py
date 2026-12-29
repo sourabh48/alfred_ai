@@ -12,10 +12,21 @@ from decimal import Decimal, InvalidOperation
 
 from alfred_ai.services.currency import money_text
 
+from .affordability import SCALE
+
 # "add an expense of 250 rupees for coffee today", "log ₹250 spent on coffee" (audit V13, 2026-12-09): the words are "coffee".
-EXPENSE = re.compile(r"^(?:please\s+)?(?:add|log|record|spent|paid)\s+(?:(?:an?\s+)?(?:expense|spend|spending|payment)\s+of\s+)?"
-                     r"(?:₹|rs\.?\s*|inr\s*)?(?P<amount>\d[\d,]*(?:\.\d{1,2})?)"
-                     r"(?:\s*(?:rupees|rs))?\s+(?:(?:spent|paid)\s+)?(?:for\s+|on\s+|at\s+)?(?P<what>[^\d\s].{0,79}?)(?:\s+(?P<when>today|yesterday))?\s*[.!]?$", re.I)
+EXPENSE = re.compile(r"^(?:please\s+)?(?P<verb>add|log|record|spent|paid)\s+(?:(?:an?\s+)?(?:expense|spend|spending|payment)\s+of\s+)?"
+                     r"(?P<rupees>₹|rs\.?\s*|inr\s*)?(?P<amount>\d[\d,]*(?:\.\d{1,2})?)(?:\s*(?P<scale>k|thousand|lakhs?|lacs?|crores?|cr)\b)?"
+                     r"(?:\s*(?P<rupees2>rupees|rs))?(?:\s*(?P<abroad>\$|€|£|(?:us\s+)?dollars?|euros?|pounds?|usd|eur|gbp|aed|sgd|aud|cad)(?!\w))?\s+(?:(?:spent|paid)\s+)?(?:for\s+|on\s+|at\s+)?(?P<what>[^\d\s].{0,79}?)(?:\s+(?P<when>today|yesterday))?\s*[.!]?$", re.I)
+# "log 5 km run" and "add 10 push ups to my routine" are not money, unless the person says rupees or "paid".
+NOT_MONEY = re.compile(r"^(?:(?:hours?|hrs?|minutes|mins?|days|nights|weeks|months|years|kms?|kilomet\w*|met(?:re|er)s|miles|steps|kgs?|kilos?|g|gms?|grams?|l|lit(?:re|er)s?|ml|cups|glasses|reps|laps|pages|points|"
+                       r"people|pieces|packets|bottles|dozen|degrees|percent|(?:push|pull|sit)[\s-]*ups?|squats|more|(?:and|to|or|x|plus|minus)\s+\d+)\b(?!['’])|[%+*/-])", re.I)
+NOT_A_SPEND = re.compile(r"\b(?:to|into)\s+(?:my|the|our)\s+(?:\S+\s+){0,3}(?:goals?|savings?|lists?|routines?|timer|alarm|budget|pantry|kitchen)\b", re.I)
+_MONTHS = "jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec"
+WEEKDAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
+ON_DAY = re.compile(rf"\s+(?:(?:on|last)\s+(?P<weekday>{'|'.join(WEEKDAYS)})|on\s+(?P<date>\d{{4}}-\d{{2}}-\d{{2}}|\d{{1,2}}(?:st|nd|rd|th)?\s+(?:{_MONTHS})[a-z]*(?:,?\s+\d{{4}})?"
+                    rf"|(?:{_MONTHS})[a-z]*\s+\d{{1,2}}(?:st|nd|rd|th)?(?:,?\s+\d{{4}})?))$", re.I)
+CODES = {"$": "USD", "d": "USD", "us": "USD", "€": "EUR", "eu": "EUR", "£": "GBP", "p": "GBP", "g": "GBP"}
 WEEKEND = re.compile(r"^(?:please\s+)?plan\s+(?:me\s+)?(?:a\s+)?weekend(?:\s+trip|\s+ride|\s+getaway)?\s+(?:in|to|at)\s+(?P<place>[^\d\s].{1,79}?)\s*[.!?]?$", re.I)
 RECRUITER = re.compile(r"^(?:please\s+)?draft\s+(?:a\s+|my\s+)?reply\s+to\s+(?:the\s+)?recruiter(?:\s+(?:at|from)\s+(?P<company>.{2,80}?))?\s*[.!?]?$", re.I)
 ACTIONS = ("add_expense", "plan_weekend", "draft_recruiter_reply")
@@ -36,20 +47,45 @@ def _home(user):
     return home_currency(user)[0] or None
 
 
+def _spent_on(what, today):
+    """(what it was for, the day) from "rent on 1 March" or "lunch on Monday": the latest such day that has come."""
+    found = ON_DAY.search(what)
+    if not found:
+        return what, None
+    if found["weekday"]:
+        return what[:found.start()], today - timedelta(days=(today.weekday() - WEEKDAYS.index(found["weekday"].lower())) % 7 or 7)
+    from .assistant_actions import ActionError, _target_date
+    try:
+        day = _target_date(found["date"], today - timedelta(days=364))  # without a year it is the last one, not the next
+    except ActionError:
+        raise CardError("Write the day like 5 March or 5 March 2027.") from None
+    if day > today:
+        raise CardError(f"{day:%d %b %Y} has not come yet. Add a spend once it is paid.")
+    return what[:found.start()], day
+
+
 def propose(user, text: str, today: date):
     """A proposal for one of the three cards, or None when the text is none of them."""
-    if match := EXPENSE.match(text):
+    if (match := EXPENSE.match(text)) and not NOT_A_SPEND.search(match["what"]) and (
+            match["verb"].lower() == "paid" or any(match[name] for name in ("rupees", "rupees2", "abroad", "scale")) or not NOT_MONEY.match(text[match.end("amount"):].strip())):
+        currency, code = _home(user), "INR" if match["rupees"] or match["rupees2"] else None
+        if match["abroad"]:
+            said = match["abroad"].lower()
+            code = next((name for start, name in CODES.items() if said.startswith(start)), said.upper()[:3])
+        if code and code != (currency or "INR"):
+            raise CardError("Add spends in other currencies on Expenses.")
         try:
-            amount = Decimal(match.group("amount").replace(",", "")).quantize(Decimal("0.01"))
+            amount = (Decimal(match.group("amount").replace(",", "")) * SCALE.get((match["scale"] or "").lower(), 1)).quantize(Decimal("0.01"))
         except InvalidOperation:
             raise CardError("Write the amount as a number, like add 250 lunch.") from None
         if not Decimal("0") < amount < LIMIT:
             raise CardError("Add amounts from ₹0.01 to under ₹10,00,000 here; use Expenses for anything larger.")
         from apps.expenses.services.statement_import import classify_transaction_text
-        what = " ".join(match.group("what").split())
+        what, day = _spent_on(" ".join(match.group("what").split()), today)
         category = classify_transaction_text(what, "debit")["category"] or "other"
-        day = today - timedelta(days=1) if (match.group("when") or "").lower() == "yesterday" else today
-        currency = _home(user)
+        if category == "other":  # "groceries" and "rent" name their own category
+            category = next((name for name in SPEND_CATEGORIES if re.search(rf"\b{name}\b", what, re.I)), "other")
+        day = day or (today - timedelta(days=1) if (match.group("when") or "").lower() == "yesterday" else today)
         fields = {"amount": str(amount), "description": what, "category": category, "date": day.isoformat(), "currency": currency}
         return {"action": "add_expense", "fields": fields,
                 "summary": f"Add a spend of {money_text(amount, currency)} for \"{what}\" on {day:%d %b %Y}, category {category}.",

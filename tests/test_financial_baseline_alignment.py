@@ -205,7 +205,7 @@ class FinancialBaselineAlignmentTests(TestCase):
         self.assertEqual(recommendation_profile["monthly_expenses"], baseline["observed_average_monthly_variable_spend"])
         self.assertEqual(recommendation_profile["monthly_savings"], baseline["savings_capacity"])
         self.assertEqual(recommendation_profile["total_emi"], baseline["recurring_emi_burden"])
-        self.assertEqual(recommendation_profile["dti_ratio"], baseline["debt_burden_ratio"])
+        self.assertEqual((recommendation_profile["dti_ratio"], recommendation_profile["fixed_cost_ratio"]), (baseline["loan_dti"], baseline["debt_burden_ratio"]))
 
         with patch(
             "apps.relationship.services.relationship_intelligence.verified_intelligence.world_bank_indicator",
@@ -241,7 +241,9 @@ class FinancialBaselineAlignmentTests(TestCase):
         self.assertEqual(risk["grounding"]["history"]["monthly_income"], baseline["monthly_income"])
         self.assertEqual(risk["grounding"]["history"]["monthly_emi"], baseline["recurring_emi_burden"])
         self.assertEqual(risk["grounding"]["history"]["fixed_obligations"], baseline["fixed_obligations"])
-        self.assertEqual(risk["module_signals"]["debt_burden_pct"], baseline["debt_burden_ratio"])
+        self.assertEqual((risk["module_signals"]["debt_burden_pct"], risk["module_signals"]["loan_dti"]), (baseline["debt_burden_ratio"], baseline["loan_dti"]))
+        self.assertNotEqual(baseline["debt_burden_ratio"], baseline["loan_dti"])  # rent is in the first only
+        self.assertTrue(any("Fixed costs (rent and EMIs) take" in line for item in risk["consolidated_risks"] for line in item["drivers"]))
         self.assertEqual(risk["module_signals"]["emergency_months"], round(baseline["liquid_runway_months"], 1))
 
         income_signals = build_employment_income_signals(user=self.user, profile=self.profile)

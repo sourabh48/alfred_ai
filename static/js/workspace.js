@@ -1,7 +1,7 @@
 // One chart look for every page: a colour-blind-safe palette chosen per theme, quiet axes, readable tooltips.
 // The palette lives in workspace.css (--series-1..8 per theme) so charts and legend dots share one source.
 // Charts whose values are rupees: their tooltips and axes carry ₹ in Indian digit grouping.
-const MONEY_CHARTS = new Set(["dashboardMonthlyChart", "dashboardCategoryChart", "expenseTrend", "budgetForecastChart", "loanTrendChart",
+const MONEY_CHARTS = new Set(["dashboardMonthlyChart", "netWorthChart", "dashboardCategoryChart", "expenseTrend", "budgetForecastChart", "loanTrendChart",
     "allocationChart", "growthChart", "gainsChart", "homeMoneyChart", "familyNetChart", "taxComparisonChart", "bikeServiceCostChart", "bikeServiceMixChart", "salaryChart"]);
 const chartTheme = {series: [], other: "", surface: "", gain: "", loss: "", ink: "", dark: false};
 // Colour follows the thing, not its position or rank, on every chart. The slots carry no red or green: those two mean

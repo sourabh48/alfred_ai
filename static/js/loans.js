@@ -60,7 +60,7 @@ function renderLoanSummary(payload) {
     const pendingForeclosureBalance = Number(summary.pending_foreclosure_balance || summary.pending_foreclosure_excluded_balance || 0);
     const homeSummary = summary.home_ownership_summary || {};
 
-    document.getElementById("loanDebtRatio").textContent = Alfred.formatPercent(behavior.debt_service_ratio);
+    document.getElementById("loanDebtRatio").textContent = behavior.loan_dti == null ? "Not known" : Alfred.formatPercent(behavior.loan_dti);
 
     const owed = summary.manual_loans.filter(item => item.counts_toward_liabilities);
     const paying = summary.manual_loans.filter(item => item.counts_toward_recurring_emi);

@@ -122,6 +122,14 @@ class RecordCheckTests(TestCase):
         self.assertEqual((page.context["result"].fixes, page.context["result"].missing), ([], []))
         self.assertContains(page, "do not follow from each other")
 
+    def test_an_entry_saved_a_day_off_from_another_statement_is_not_offered_again(self):
+        for item in ROWS[:3]:
+            self.record(item)
+        other = StatementUpload.objects.create(user=self.owner, bank_account=self.account, source="bank_statement", file_name="synthetic-2.pdf", account_number="1234567890")
+        saved = self.record(ROWS[3], transaction_date=ROWS[3].transaction_date + timedelta(days=1))
+        Expense.objects.filter(pk=saved.pk).update(statement_upload=other)
+        self.assertEqual(record_check.compare(self.upload).missing, [])
+
     def test_a_record_the_statement_lacks_is_shown_and_kept(self):
         for item in ROWS:
             self.record(item)

@@ -192,9 +192,10 @@ function renderRiskSignals(signals) {
     Alfred.setHTML(document.getElementById("riskSignalBoard"), [
         ["Risk in the job market", outOf(signals.career_market_risk, 100)],
         ["Match with the last job you checked", outOf(signals.job_fit_score, 100)],
-        ["Rent and EMIs, share of income", signals.debt_burden_pct == null ? "Not known" : `${Alfred.formatNumber(signals.debt_burden_pct, 0)}%`],
+        ["EMIs, share of income", signals.loan_dti == null ? "Not known" : Alfred.formatPercent(signals.loan_dti)],
+        ["Fixed costs (rent and EMIs), share of income", signals.debt_burden_pct == null ? "Not known" : Alfred.formatPercent(signals.debt_burden_pct)],
         ["Savings cover", signals.emergency_months == null ? "Not known" : `${Alfred.formatNumber(signals.emergency_months, 1)} months`],
-        ["Your stress", outOf(signals.average_stress, 10)],
+        ["Stress you noted", signals.average_stress == null ? "Not known" : `${Alfred.formatNumber(signals.average_stress, 1)} of 10`],
         ["Your sleep", signals.average_sleep == null ? "Not known" : `${Alfred.formatNumber(signals.average_sleep, 1)} hours`],
         ["Vehicle papers in order", signals.mobility_document_compliance == null ? "Not known" : `${Alfred.formatNumber(signals.mobility_document_compliance, 0)}%`],
         ["Vehicle condition", outOf(signals.mobility_condition_score, 100)],
