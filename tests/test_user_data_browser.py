@@ -14215,3 +14215,150 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.assertEqual(self.browser.find_elements(by.CSS_SELECTOR, '#homeBlocks, #homeWeather, #wallNext, #wallBar'), [])
         self.assertTrue(self.text('wallClock'))
         self.browser.save_screenshot(str(self.artifacts/'wall-signed-out.png'))
+
+    def test_a_double_click_saves_once_and_never_removes(self):
+        """A person who double-clicks every button: each Save makes one record and says it was saved; Remove still asks."""
+        from selenium.webdriver import ActionChains
+        from apps.family.models import Dependent
+        from apps.investments.models import Investment
+        from apps.loans.models import Loan
+        from apps.ml_engine.services import household
+        from unittest.mock import Mock
+        from tests.test_persistent_memory import SyntheticEmbeddings
+        root = self.enterContext(TemporaryDirectory(prefix='alfred-browser-double-', ignore_cleanup_errors=True))
+        self.enterContext(override_settings(ALFRED_MEMORY_DIR=str(Path(root) / 'vault'), ALFRED_MEMORY_MOCK_REASONING=False))
+        self.enterContext(patch('apps.ml_engine.services.persistent_memory.OllamaEmbeddings', return_value=SyntheticEmbeddings()))
+        self.enterContext(patch('apps.ml_engine.services.hybrid_intelligence.OllamaReasoner', return_value=Mock()))
+        self.enterContext(patch('apps.ml_engine.api.views.OllamaReasoner', return_value=Mock()))
+        owner, find = self.scenario['user'], lambda selector: self.browser.find_element(self.By.CSS_SELECTOR, selector)
+
+        def fill(values):
+            self.browser.execute_script("for (const [id, value] of Object.entries(arguments[0])) document.getElementById(id).value = value", values)
+
+        def double_click(selector):
+            self.wait.until(lambda _: self.browser.find_elements(self.By.CSS_SELECTOR, selector))
+            button = find(selector)
+            self.browser.execute_script("arguments[0].scrollIntoView({block:'center',behavior:'instant'})", button)
+            self.wait.until(lambda _: self.browser.execute_script("const r=arguments[0].getBoundingClientRect(), top=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2); return arguments[0].contains(top)", button))
+            ActionChains(self.browser).double_click(button).perform()
+
+        def settled():
+            time.sleep(0.5)
+            self.wait.until(lambda _: self.active_requests == 0)
+            time.sleep(0.5)  # a second save would have been sent and answered by now
+
+        self.login()
+        self.browser.get(self.live_server_url + '/household/')
+        self.wait.until(lambda _: 'Nothing saved yet.' in self.text('householdThings'))
+        self.memory_click('#moneySummary')
+        fill({'moneyPerson': 'Synthetic friend', 'moneyAmount': '500'})
+        double_click('#moneyForm button[type=submit]'); settled()
+        with self.subTest('household'):
+            self.assertEqual(len(household.load(owner)['money']), 1)
+            self.assertEqual(self.text('householdStatus'), 'Saved.')
+        double_click('[data-act="remove-money"]'); settled()
+        with self.subTest('household remove'):
+            self.assertEqual(len(household.load(owner)['money']), 1)
+            self.assertIn('Really remove?', self.text('householdMoney'))
+        time.sleep(0.6); self.memory_click('[data-act="remove-money"]')
+        self.wait.until(lambda _: 'Nothing lent or borrowed.' in self.text('householdMoney'))  # a second, separate click does remove
+
+        self.browser.get(self.live_server_url + '/bills/')
+        self.wait.until(lambda _: 'No bills to pay' in self.text('billsOpen'))
+        fill({'billName': 'Synthetic Power', 'billAmount': '1840', 'billDue': '2027-03-05'})
+        double_click('#billSave'); settled()
+        with self.subTest('bills'):
+            self.assertEqual(len(household.load(owner)['bills']), 1)
+            self.assertEqual(self.text('billsStatus'), 'Saved.')
+
+        self.browser.get(self.live_server_url + '/household/kitchen/')
+        self.wait.until(lambda _: 'Nothing in your pantry list yet.' in self.text('pantryList'))
+        self.memory_click('#itemSummary')
+        fill({'itemName': 'Synthetic rice', 'itemQuantity': '2'})
+        double_click('#itemForm button[type=submit]'); settled()
+        with self.subTest('kitchen'):
+            self.assertEqual(len(household.load(owner)['pantry']), 1)
+            self.assertEqual(self.text('kitchenStatus'), 'Saved.')
+
+        self.browser.get(self.live_server_url + '/expenses/'); settled()
+        self.browser.execute_script("bootstrap.Modal.getOrCreateInstance(document.getElementById('expenseModal')).show()")
+        self.wait.until(lambda _: find('#expenseSubmitBtn').is_displayed())
+        fill({'expenseTransactionDate': '2027-01-05', 'expenseAmount': '77.77', 'expensePaymentMode': 'cash', 'expenseMerchant': 'Synthetic double'})
+        double_click('#expenseSubmitBtn'); settled()
+        with self.subTest('spending'):
+            self.assertEqual(Expense.objects.filter(user=owner, amount='77.77').count(), 1)
+
+        self.browser.get(self.live_server_url + '/investments/'); settled()
+        fill({'investmentName': 'Synthetic double', 'investmentInvested': '100'})
+        self.browser.execute_script("const f=document.getElementById('investmentForm');for(let p=f;p;p=p.parentElement)if(p.tagName==='DETAILS')p.open=true;[...f.elements].forEach(e=>{if(e.required&&!e.value)e.value=e.type==='date'?'2027-01-05':'100'})")
+        double_click('#investmentForm button[type=submit]'); settled()
+        with self.subTest('investments'):
+            self.assertEqual(Investment.objects.filter(user=owner, asset_name='Synthetic double').count(), 1)
+
+        self.browser.get(self.live_server_url + '/loans/'); settled()
+        fill({'manualLoanLender': 'Synthetic double', 'manualLoanPrincipal': '100000', 'manualLoanInterest': '9', 'manualLoanEmi': '5000', 'manualLoanTenure': '24', 'manualLoanStart': '2026-01-05'})
+        self.browser.execute_script("const f=document.getElementById('loanForm'), m=f.closest('.modal'), o=f.closest('.offcanvas');for(let p=f;p;p=p.parentElement)if(p.tagName==='DETAILS')p.open=true;if(m)bootstrap.Modal.getOrCreateInstance(m).show();if(o)bootstrap.Offcanvas.getOrCreateInstance(o).show()")
+        time.sleep(0.6)
+        double_click('#loanForm button[type=submit]'); settled()
+        with self.subTest('loans'):
+            self.assertEqual(Loan.objects.filter(user=owner, lender='Synthetic double').count(), 1)
+
+        self.browser.get(self.live_server_url + '/family/'); settled()
+        fill({'dependentName': 'Synthetic double', 'dependentAge': '8', 'dependentRelation': 'Child'})
+        self.browser.execute_script("for(let p=document.getElementById('dependentForm');p;p=p.parentElement)if(p.tagName==='DETAILS')p.open=true")
+        double_click('#dependentForm button[type=submit]'); settled()
+        with self.subTest('family'):
+            self.assertEqual(Dependent.objects.filter(user=owner, name='Synthetic double').count(), 1)
+
+        self.browser.get(self.live_server_url + '/ai/insights/')
+        self.wait.until(lambda _: find('#intelligenceQuery').is_enabled())
+        self.wait.until(lambda _: 'Local AI is ready' in self.text('intelligenceLocalStatus'))
+        find('#intelligenceQuery').send_keys('add 88.88 synthetic double')
+        self.memory_click('#intelligenceForm button[type="submit"]')
+        double_click('#intelligenceAnswers [data-action-proposal] .btn-primary'); settled()
+        with self.subTest('chat'):
+            self.assertEqual(Expense.objects.filter(user=owner, amount='88.88').count(), 1)
+
+    def test_back_and_forward_show_the_records_as_they_are_now(self):
+        """Money, Bills, Kitchen, Household and Ask ALFRED with the browser's own Back and Forward buttons."""
+        from apps.ml_engine.services import bills, household
+        root = self.enterContext(TemporaryDirectory(prefix='alfred-browser-history-', ignore_cleanup_errors=True))
+        self.enterContext(override_settings(ALFRED_MEMORY_DIR=str(Path(root) / 'vault')))
+        owner, find = self.scenario['user'], lambda selector: self.browser.find_element(self.By.CSS_SELECTOR, selector)
+        now = lambda: household.load(owner)['revision']
+        iou = {'person': 'Synthetic friend', 'direction': 'lent', 'amount': '500', 'currency': 'INR', 'given_on': '2027-01-05', 'due_on': '', 'note': ''}
+        bill = {'name': 'Synthetic Power', 'kind': 'electricity', 'amount': '1840', 'currency': 'INR', 'due_on': '2027-03-05', 'repeat': '1', 'late_fee': '', 'upi': '', 'reference': '', 'note': ''}
+        household.change(owner, 'save_money', iou, now())
+        bills.change(owner, 'save_bill', bill, now())
+        pages = (('/dashboard/', lambda: self.text('dashboardSummaryCards')), ('/bills/', lambda: 'Synthetic Power' in self.text('billsOpen')),
+                 ('/household/kitchen/', lambda: 'pantry list yet' in self.text('pantryList')), ('/household/', lambda: 'Synthetic friend' in self.text('householdMoney')),
+                 ('/ai/insights/', lambda: find('#intelligenceQuery').is_enabled()))
+        self.login()
+        for address, ready in pages:
+            self.browser.get(self.live_server_url + address)
+            self.wait.until(lambda _: ready())
+        self.browser.get_log('browser')
+        for turn, order in ((self.browser.back, pages[-2::-1]), (self.browser.forward, pages[1:])):
+            for address, ready in order:
+                turn()
+                with self.subTest(page=address, turn=turn.__name__):
+                    self.wait.until(lambda _: self.browser.current_url.endswith(address))
+                    self.wait.until(lambda _: ready())
+        self.assertEqual([entry for entry in self.browser.get_log('browser') if entry['level'] == 'SEVERE'], [])
+
+        # A change left half done, then Back: the form and its heading still belong together, so a save cannot add a copy.
+        self.browser.get(self.live_server_url + '/bills/')
+        self.memory_click('[data-act="edit"]')
+        self.browser.execute_script("const f=document.getElementById('billAmount');f.focus();f.select()"); find('#billAmount').send_keys('1900')
+        self.browser.get(self.live_server_url + '/household/')
+        self.wait.until(lambda _: 'Synthetic friend' in self.text('householdMoney'))
+        self.memory_click('[data-act="edit-money"]')
+        bills.change(owner, 'save_bill', bill | {'name': 'Synthetic Water'}, now())  # another window
+        self.browser.back()
+        self.wait.until(lambda _: 'Synthetic Power' in self.text('billsOpen'))
+        shown = self.browser.execute_script("return [document.getElementById('billName').value, document.getElementById('billAddTitle').textContent]")
+        self.assertIn(shown, (['', 'Add a bill'], ['Synthetic Power', 'Change Synthetic Power']))
+        self.browser.forward()
+        self.wait.until(lambda _: 'Synthetic friend' in self.text('householdMoney'))
+        shown = self.browser.execute_script("return [document.getElementById('moneyPerson').value, document.getElementById('moneySummary').textContent]")
+        self.assertIn(shown, (['', 'Add money lent or borrowed'], ['Synthetic friend', 'Change Synthetic friend']))

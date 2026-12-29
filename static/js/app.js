@@ -42,6 +42,12 @@ function getUiConfig(path, fallback = "") {
     return current ?? fallback;
 }
 
+// The second half of a double click never saves again, and never answers "Really remove?" by itself.
+document.addEventListener("click", event => {
+    const button = event.detail > 1 && event.target.closest?.("button");
+    if (button && ((button.type === "submit" && button.form) || button.dataset.sure)) { event.preventDefault(); event.stopImmediatePropagation(); }
+}, true);
+
 let activeRequestCount = 0;
 let requestProgressTimer = null;
 let requestProgressValue = 0;
