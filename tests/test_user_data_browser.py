@@ -497,7 +497,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.browser.get(self.live_server_url + '/data-sources/')
         self.wait.until(lambda _: 'parts have data' in self.text('main', self.By.TAG_NAME))
         links = self.browser.find_elements(self.By.CSS_SELECTOR, 'main a')
-        for path in ('/expenses/', '/loans/', '/budgets/', '/investments/', '/career/', '/mobility/', '/documents/', '/settings/diagnostics/'):
+        for path in ('/expenses/', '/loans/', '/budgets/', '/investments/', '/career/', '/mobility/', '/documents/', '/settings/diagnostics/#memoryHealth'):
             self.assertTrue(any(link.get_attribute('href') == self.live_server_url + path for link in links), path)
         self.browser.execute_script((Path(__file__).resolve().parents[1]/'artifacts/tools/package/axe.min.js').read_text(encoding='utf-8'))
         audit = self.browser.execute_async_script("const done=arguments[0];axe.run(document,{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa']}}).then(r=>done({violations:r.violations,incomplete:r.incomplete}));")
@@ -7973,6 +7973,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.browser.refresh()
         self.wait.until(lambda _: "up ₹76,500.00 from" in self.text("netWorthText") and "up ₹8,500.00 from" in self.text("netWorthText"))
         self.assertIn("earlier days are not known", self.text("netWorthText"))
+        self.assertIn("(partial)", self.text("netWorthText"))
         self.assertIn(f"Left out: {why}.", self.text("netWorthPartial"))
         table = 'details.chart-table[data-chart="netWorthChart"]'
         self.browser.execute_script("document.querySelectorAll('#netWorth details').forEach(item => { item.open = true; })")

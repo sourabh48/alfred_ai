@@ -412,7 +412,7 @@ function renderBikeRefills(items) {
                     ${item.notes ? `<div class="muted small mt-2">${Alfred.escapeHtml(item.notes)}</div>` : ""}
                 </div>
                 <div class="text-end flex-shrink-0">
-                    <strong>${Alfred.formatCurrency(item.total_cost || 0, item.currency || "INR")}</strong>
+                    <strong>${Number(item.total_cost) ? Alfred.formatCurrency(item.total_cost, item.currency || "INR") : "Cost not entered"}</strong>
                     <div class="mt-2"><button class="btn btn-sm btn-outline-danger" type="button" data-do="deleteBikeRefill" data-id="${item.id}" aria-label="Delete fuel refill on ${Alfred.formatDate(item.refill_date)}">Delete</button></div>
                 </div>
             </div>
