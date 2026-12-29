@@ -331,6 +331,8 @@
     "tests.test_user_data_browser.UserDataBrowserTests.test_vehicle_card_shows_the_catalog_match_and_labels_class_estimates": 5.78,
                       "tests.test_user_data_browser.UserDataBrowserTests.test_ui2_long_pages_open_at_about_two_screens":  20.623,
                       "tests.test_user_data_browser.UserDataBrowserTests.test_bills_page_reads_a_bill_saves_it_marks_it_paid_and_is_accessible":  20.1,
+                      "tests.test_user_data_browser.UserDataBrowserTests.test_a_double_click_saves_once_and_never_removes":  28.0,
+                      "tests.test_user_data_browser.UserDataBrowserTests.test_back_and_forward_show_the_records_as_they_are_now":  18.0,
                       "tests.test_user_data_browser.UserDataBrowserTests.test_voice_notes_are_spoken_checked_filed_and_are_accessible":  24.4,
                       "tests.test_user_data_browser.UserDataBrowserTests.test_household_record_check_and_advance_tax_work_and_are_accessible":  22.825,
                       "tests.test_user_data_browser.UserDataBrowserTests.test_household_details_csv_import_and_subscriptions_work_and_are_accessible":  42.093,
