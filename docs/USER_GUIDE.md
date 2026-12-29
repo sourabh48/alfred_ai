@@ -180,7 +180,7 @@ them. The card also says how it was worked out and what ALFRED does not know.
 - **Out of date** means a figure behind the card changed. Press **Work it out again**.
 - If an important figure is missing, ALFRED recommends nothing. It uses fixed rules in rupees, not the AI. It pays, books and changes nothing.
 
-### Loans and investments
+### Budgets, loans and investments
 
 **Budgets and goals** shows what is left this month and the monthly amount each goal needs.
 
