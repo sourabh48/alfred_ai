@@ -419,7 +419,7 @@ function renderJobMatchPanel(analysis) {
                     <div class="small mt-2" data-fit-uncertainty>${(fit.uncertainty || ["This is an old check. Check the job again before you rely on the score."]).map(item => `<p class="mb-1">${Alfred.escapeHtml(item)}</p>`).join("")}</div>
                     <details class="mt-3 text-break" data-fit-sources ${sourcesOpen ? "open" : ""}>
                         <summary>What was compared</summary>
-                        <div class="small mt-2">As it was when you checked this job.</div>
+                        <div class="small mt-2">As it was when you checked this job.${analysis.source_document_name && !["job_page_url", "recruiter_message.txt"].includes(analysis.source_document_name) ? ` Job read from ${Alfred.escapeHtml(analysis.source_document_name)}.` : ""}</div>
                         ${(fit.sources || []).map((source, index) => `<div class="mt-2 small"><strong>[${index + 1}] ${Alfred.escapeHtml(source.label || source.kind)}</strong>
                             <div>Skills: ${Alfred.escapeHtml((source.skills || []).join(", ") || "not known")}</div>
                             <div>Experience: ${source.experience_years == null ? "not known" : `${Alfred.escapeHtml(source.experience_years)} years`}</div>
