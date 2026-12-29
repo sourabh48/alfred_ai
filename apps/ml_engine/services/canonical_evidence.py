@@ -402,7 +402,7 @@ def baseline_source(user):
         state=baseline['metric_states'][key]
         supported=((key=='rent_burden' and owner.rupee_rent_or_emi==owner.rent_or_emi) or (key=='monthly_income' and baseline['income_source']=='reported_monthly_income'
             and owner.rupee_monthly_income>0 and baseline['decimal_amounts']['monthly_income']==format(profile_money(owner.rupee_monthly_income),'.2f'))
-            or (key=='monthly_income' and paid)
+            or (key=='monthly_income' and (paid or baseline['income_source']=='reported_annual_ctc' and owner.rupee_monthly_income>0 and in_rupees[key]))
             or (key in ('liquid_cash','recurring_emi_burden') and in_rupees[key] is not None))
         value=owner.rent_or_emi if key=='rent_burden' else baseline['decimal_amounts'].get(key)
         available=supported and state['status']!='unavailable'

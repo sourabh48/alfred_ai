@@ -16,6 +16,7 @@ from django.test import SimpleTestCase, TestCase, override_settings
 from alfred_ai.services.ocr_process import ocr_command
 from apps.integrations.models import _encrypt_token, _decrypt_token
 import alfred_native
+from alfred_private_storage import private_directory
 from alfred_native import InstanceLock, data_directory, parent_is_running, stop, write_json
 from alfred_ai.services.native_web import create_native_server
 from scripts.verify_native_runtime import runtime_dashboard
@@ -142,6 +143,80 @@ class UpgradeSafetyTests(TestCase):
             self.assertIn("डेटा", result.stderr)
             self.assertNotIn("Traceback", result.stderr)
             self.assertEqual(blocked.read_text(), "synthetic file where the folder should be")
+
+    def test_a_damaged_database_or_a_lost_key_is_explained_and_never_replaced(self):
+        import sqlite3, subprocess, sys
+        def used_folder(root):
+            data = private_directory(Path(root) / "O'Neil data")
+            private_directory(data / "config")
+            (data / "config" / "native.env").write_text("DJANGO_SECRET_KEY=synthetic-key-for-a-test-only\n")
+            opened = sqlite3.connect(data / "db.sqlite3")
+            opened.executescript("CREATE TABLE ledger (amount TEXT); " + "INSERT INTO ledger VALUES (hex(randomblob(900)));" * 60); opened.close()
+            (data / "artifacts" / "native" / "static").mkdir(parents=True)
+            (data / "artifacts" / "native" / "static" / "app.js").write_text("")
+            return data
+        def torn(path):
+            content = bytearray(path.read_bytes()); content[4096 * 3:4096 * 6] = bytes(4096 * 3); path.write_bytes(content)
+        environment = {name: value for name, value in os.environ.items() if not name.startswith(("ALFRED_", "DJANGO_", "DB_", "PYTHONIO"))}
+        environment |= {"ALFRED_OLLAMA_PORT": "49126", "ALFRED_OLLAMA_ENGINE": "absent"}  # if ALFRED does start here, it reaches no real model engine
+        for number, (name, harm, words) in enumerate((("db.sqlite3", lambda path: path.write_bytes(b"synthetic garbage" * 500), "is damaged"), ("db.sqlite3", torn, "is damaged"),
+                                  ("db.sqlite3", lambda path: path.write_bytes(b""), "missing or empty"), ("db.sqlite3", Path.unlink, "missing or empty"),
+                                  ("config/native.env", Path.unlink, "own key is missing"), ("config/native.env", lambda path: path.write_bytes(bytes(80)), "own key is missing"))):
+            backed_up = number % 2 == 1  # each kind of harm once with a backup on this PC and once without
+            with self.subTest(name=name, words=words, backed_up=backed_up), TemporaryDirectory(prefix="alfred-damaged-synthetic-") as root:
+                data = used_folder(root)
+                path = data / name
+                if backed_up:
+                    for stamp in ("20260101T000000Z", "20260102T000000Z", "20260103T000000Z"):
+                        (Path(root) / f"{data.name}-backups" / "nightly" / stamp).mkdir(parents=True)
+                        if stamp != "20260103T000000Z":  # the newest one never finished its check
+                            (Path(root) / f"{data.name}-backups" / "nightly" / stamp / "local-restore.json").write_text("{}")
+                    (data / "artifacts" / "backup-key").mkdir()
+                    (data / "artifacts" / "backup-key" / "backup.key").write_text("synthetic")
+                harm(path)
+                before = {file: file.read_bytes() for file in (data / "db.sqlite3", data / "config" / "native.env") if file.exists()}
+                result = subprocess.run([sys.executable, alfred_native.__file__, "start", "--no-browser", "--port", "49125", "--data-dir", str(data)],
+                                        capture_output=True, encoding="utf-8", env=environment, timeout=200)
+                if result.returncode == 0:  # a failure of this test: do not leave that ALFRED running
+                    subprocess.run([sys.executable, alfred_native.__file__, "stop", "--data-dir", str(data)], env=environment, timeout=200)
+                self.assertEqual(result.returncode, 1, result.stdout)
+                for text in (words, "changed and deleted nothing", str(path)):
+                    self.assertIn(text, result.stderr)
+                self.assertNotIn("Traceback", result.stderr)
+                self.assertEqual({file: file.read_bytes() for file in (data / "db.sqlite3", data / "config" / "native.env") if file.exists()}, before)
+                if backed_up:
+                    self.assertIn("20260102T000000Z' --key-file", result.stderr)
+                    self.assertIn("O''Neil data-restored-20260102T000000Z'", result.stderr)
+                    self.assertNotIn("20260103", result.stderr)
+                else:
+                    self.assertIn("Restore on a new PC after a loss", result.stderr)
+
+    def test_the_restore_help_looks_where_backups_are_kept(self):
+        from alfred_ai.services import auto_backup, backup_key
+        with TemporaryDirectory() as directory, patch.dict(os.environ, {"ALFRED_DATA_DIR": str(Path(directory) / "data")}):
+            made = auto_backup.nightly_folder() / "20260102T000000Z"
+            made.mkdir(parents=True)
+            (made / "local-restore.json").write_text("{}")
+            backup_key.key_path().parent.mkdir(parents=True)
+            backup_key.key_path().write_text("synthetic")
+            text = alfred_native.restore_help(Path(directory) / "data", Path(directory) / "data" / "db.sqlite3", "Synthetic problem.")
+        self.assertIn(str(made), text)
+        self.assertIn(str(backup_key.key_path().name), text)
+        guide = (Path(__file__).resolve().parents[1] / "docs" / "BACKUP_AND_RESTORE.md").read_text(encoding="utf-8")
+        self.assertIn("### Restore on a new PC after a loss", guide)
+
+    def test_a_new_folder_and_a_busy_database_are_not_called_damaged(self):
+        import sqlite3
+        with TemporaryDirectory() as directory:
+            data = Path(directory)
+            alfred_native.check_database(data)  # a first start has no database yet
+            (data / "db.sqlite3").touch()
+            alfred_native.check_database(data)  # nor has one that was cut off before it made its tables
+            opened = sqlite3.connect(data / "db.sqlite3")
+            opened.executescript("CREATE TABLE ledger (amount TEXT); BEGIN EXCLUSIVE;")
+            with patch.object(alfred_native.sqlite3, "connect", side_effect=lambda *a, connect=sqlite3.connect, **k: connect(*a, **{**k, "timeout": 0})):
+                alfred_native.check_database(data)
+            opened.close()
 
     def test_starting_while_the_last_one_still_stops_waits_and_starts(self):
         with TemporaryDirectory() as directory:

@@ -886,7 +886,8 @@ function summarizeStatementBatch(results) {
     const summary = Alfred.summarizeUploadBatch(results, { itemLabel: "statement", successVerb: "processed" });
     const importedCount = summary.succeeded.reduce((sum, result) => sum + Number(result.data?.imported_count || 0), 0);
     const skippedCount = summary.succeeded.reduce((sum, result) => sum + Number(result.data?.skipped_count || 0), 0);
-    const metadataOnly = summary.succeeded.filter(result => Number(result.data?.imported_count || 0) === 0).length;
+    const unread = summary.succeeded.filter(result => result.data?.entries_found === 0).length;
+    const metadataOnly = summary.succeeded.filter(result => Number(result.data?.imported_count || 0) === 0).length - unread;
     const partialImports = summary.succeeded.filter(result => result.data?.upload?.extracted_payload?.preview_only).length;
     const reviewNote = summary.succeeded
         .map(result => result.data?.parser_notes)
@@ -901,6 +902,9 @@ function summarizeStatementBatch(results) {
     }
     if (metadataOnly) {
         extras.push(`${metadataOnly} waiting for you to check; choose Check transactions to add them`);
+    }
+    if (unread) {
+        extras.push(`No entries could be read from ${unread === 1 ? "one file" : `${unread} files`} yet. ALFRED will try again by itself; a clearer copy may work better`);
     }
     if (partialImports) {
         extras.push(`${partialImports} scanned ${partialImports === 1 ? "file is" : "files are"} still being read`);

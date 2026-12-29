@@ -352,8 +352,19 @@ class ConfirmedIncomeTests(SalaryEvidenceBase):
                 self.paid(user, 80000)
                 self.assertEqual(self.baseline(user)["income_source"], "salary_credits")
                 found = facts(user)
-                self.assertEqual((found["income"], found["income_paid"]), (Decimal("80000.00") if known else None, True))
+                self.assertEqual((found["income"], found["income_from"]), (Decimal("80000.00") if known else None, "salary_credits"))
                 self.assertEqual(baseline_source(user)["data"]["amounts"]["monthly_income"]["amount"], "80000.00" if known else None)
+
+    def test_chat_and_decisions_know_a_yearly_pay(self):
+        from apps.ml_engine.services.affordability import facts
+        for name, more, monthly in (("yearly", {}, "100000.00"), ("in_hand", {"take_home_monthly": 85000}, "85000.00"), ("abroad", {"income_currency": "USD"}, None)):
+            with self.subTest(name=name):
+                user = self.user(f"yearly_{name}", 1200000, "annual")
+                get_user_model().objects.filter(pk=user.pk).update(country="India", **more)
+                user.refresh_from_db()
+                self.assertEqual(facts(user)["income"], monthly and Decimal(monthly))
+                if monthly:
+                    self.assertEqual(self.baseline(user)["decimal_amounts"]["monthly_income"], monthly)
 
     def test_the_agreement_band_edges(self):
         for name, salary, conflict in (("above_edge", 112000, True), ("above_ok", 110000, False), ("below_ok", 56000, False), ("below_edge", 55000, True)):

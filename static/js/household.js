@@ -144,4 +144,5 @@ document.addEventListener("DOMContentLoaded", () => {
 
     edit("money", null);
     load().catch(error => say(error.message || "Your list could not be opened."));
+    window.addEventListener("pageshow", event => { if (event.persisted) load().catch(error => say(error.message)); });  // Back shows the kept page: read the list again
 });

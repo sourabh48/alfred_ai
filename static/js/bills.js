@@ -133,4 +133,5 @@ document.addEventListener("DOMContentLoaded", () => {
     });
 
     load().catch(error => say(error.message || "Your bills could not be opened."));
+    window.addEventListener("pageshow", event => { if (event.persisted) load().catch(error => say(error.message)); });  // Back shows the kept page: read the list again
 });

@@ -276,6 +276,8 @@ def _baseline(user, kind):
         return _reply(f"ALFRED does not know {missing} yet: the records it needs are missing or in another currency. "
                       f"Open {page} to add them [canonical-finance].", [source], kind)
     text = sentence.format(money_text(Decimal(str(value)), "INR")) + f" [{source['ref']}]."
+    if key == "monthly_income" and source["data"]["amounts"][key]["provenance"] == "reported_annual_ctc":
+        text += " It is worked out from the yearly pay in Settings; your in-hand pay can differ."
     if key == "net_worth":
         text += " It is your recorded assets minus your recorded debts; prices may be out of date."
     if key in ("net_worth", "total_liabilities"):
