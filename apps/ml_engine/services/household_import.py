@@ -95,6 +95,7 @@ def plan(user, raw):
             entry["why"] = str(error)
         else:
             entry["state"] = "there" if any(_same(fields, old) for old in data["things"].values()) else "twice" if any(_same(fields, old) for old in seen) else "new"
-            seen.append(fields)
+            if entry["state"] == "new":  # one that is already saved must not make another brand look like a repeat
+                seen.append(fields)
         rows.append(entry)
     return {"revision": data["revision"], "rows": rows, "counts": {state: sum(row["state"] == state for row in rows) for state in ("new", "there", "twice", "bad")}}

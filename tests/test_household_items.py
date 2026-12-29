@@ -165,14 +165,18 @@ class HouseholdItemsTests(TestCase):
             self.assertIsNone(task_bots.run(self.owner, "household", today + timedelta(days=ahead), trigger="schedule"))
         self.assertIsNotNone(task_bots.run(self.owner, "household", memberships.next_on(member(ends_on=(today + timedelta(days=2)).isoformat()), today + timedelta(days=3)), trigger="schedule"))  # the next month is a new renewal
 
-    def test_telegram_gets_only_a_count_of_household_items(self):
-        lines = [{"section": "Trip", "text": "Synthetic trip", "url": "/mobility/"}, {"section": "Household", "text": "Zebraflix renews", "url": "/household/"}, {"section": "Review", "text": "Low: Milk", "url": "/household/kitchen/"}]
-        text = telegram_bot.as_text(telegram_bot._without_household(lines)) if hasattr(telegram_bot, "as_text") else str(telegram_bot._without_household(lines))
-        self.assertIn("2 to look at", text)
-        self.assertIn("Synthetic trip", text)
-        for private in ("Zebraflix", "Milk"):
-            self.assertNotIn(private, text)
-        self.assertEqual(telegram_bot._without_household(lines[:1]), lines[:1])
+    def test_a_briefing_that_leaves_the_pc_gives_only_a_count_of_household_items(self):
+        from alfred_ai.services import briefing
+        soon = (timezone.localdate() + timedelta(days=2)).isoformat()
+        self.send("save_membership", member(name="Zebraflix", ends_on=soon))
+        self.send("save_membership", member(name="Quokka Club", kind="membership", every="0", ends_on=soon))
+        self.send("save_thing", thing(name="Yakmixer", ends_on=soon))
+        names = ("Zebraflix", "Quokka Club", "Yakmixer")
+        here, away = (briefing.as_text(briefing.build(self.owner, leaves_pc=leaves)) for leaves in (False, True))
+        for name in names:
+            self.assertIn(name, here)
+            self.assertNotIn(name, away)
+        self.assertIn("3 private items", away)
 
     def test_steady_charges_are_only_suggested_until_the_person_saves_one(self):
         today = timezone.localdate()
