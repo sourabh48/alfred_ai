@@ -377,32 +377,39 @@ def document_inbox(user, today):
 
 
 def backup_guardian(user, today):
-    from datetime import date
+    from datetime import datetime, timezone as zones
     from pathlib import Path
     from django.conf import settings
+    from django.utils import timezone
+    from alfred_ai.services import auto_backup
     from alfred_ai.services.online_services import can_manage
     if not can_manage(user):
         return []
-    if not settings.ALFRED_BACKUP_DIR:
-        return [_item("backup:unset", "ALFRED cannot see your backups",
-            "No backup folder is set, so ALFRED cannot tell when you last backed up. Set ALFRED_BACKUP_DIR in config/local.env "
-            "to the folder that holds your backups. ALFRED only reads the date; it never uploads or replaces anything.", DIAGNOSTICS)]
-    newest = None
-    try:
-        folder = Path(settings.ALFRED_BACKUP_DIR)
-        for path in [*folder.glob("backup.json"), *folder.glob("*/backup.json")]:
-            # shortcut: "complete" in backup.json is the proof used, as written by scripts/release_recovery.py; other backup tools need their own check
-            if path.stat().st_size <= 65536 and json.loads(path.read_text(encoding="utf-8")).get("complete") is True:
-                newest = max(newest or 0, path.stat().st_mtime)
-    except (OSError, ValueError, AttributeError):
-        return [_item("backup:unreadable", "The backup folder could not be read", "Check that the folder in ALFRED_BACKUP_DIR exists and opens.", DIAGNOSTICS)]
-    if newest is None:
-        return [_item("backup:none", "No complete backup found", "The backup folder holds no finished backup. Make one and keep the key with it.", DIAGNOSTICS)]
-    made = date.fromtimestamp(newest)
-    if (today - made).days <= BACKUP_MAX_AGE_DAYS:
+    page = "/settings/#settingsBackupKey"
+    try:  # the nightly backup writes its last good run here, after it was read back and checked
+        newest = datetime.strptime(auto_backup.status().get("last_ok") or "", "%Y-%m-%d %H:%M UTC").replace(tzinfo=zones.utc).timestamp()
+    except (TypeError, ValueError):
+        newest = None
+    unreadable = False
+    if settings.ALFRED_BACKUP_DIR:
+        try:
+            folder = Path(settings.ALFRED_BACKUP_DIR)
+            for path in [*folder.glob("backup.json"), *folder.glob("*/backup.json")]:
+                # shortcut: "complete" in backup.json is the proof used, as written by scripts/release_recovery.py; other backup tools need their own check
+                if path.stat().st_size <= 65536 and json.loads(path.read_text(encoding="utf-8")).get("complete") is True:
+                    newest = max(newest or 0, path.stat().st_mtime)
+        except (OSError, ValueError, AttributeError):
+            unreadable = True
+    made = newest and timezone.localdate(datetime.fromtimestamp(newest, zones.utc))
+    if made and (today - made).days <= BACKUP_MAX_AGE_DAYS:
         return []
+    if unreadable:
+        return [_item("backup:unreadable", "The backup folder could not be read", "Check that the folder in ALFRED_BACKUP_DIR exists and opens.", DIAGNOSTICS)]
+    if not made:
+        return [_item("backup:none", "No finished backup found", "Open Settings, Backup key, and turn on the nightly encrypted backup, "
+            "or make a backup yourself and keep its key with it.", page)]
     return [_item(f"backup:old:{made.isoformat()}", f"Your last complete backup is from {made.isoformat()}",
-        f"That is more than {BACKUP_MAX_AGE_DAYS} days ago. Make a new backup yourself; ALFRED never uploads or replaces live data.", DIAGNOSTICS)]
+        f"That is more than {BACKUP_MAX_AGE_DAYS} days ago. Open Settings, Backup key, to check the nightly backup, or make a new backup yourself.", page)]
 
 
 def evidence_check(user, today):
