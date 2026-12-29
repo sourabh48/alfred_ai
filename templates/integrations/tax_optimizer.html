@@ -68,7 +68,7 @@
                         <label class="form-label" for="taxDeducted">Tax your employer and bank will deduct this year (₹)</label>
                         <input id="taxDeducted" name="tax_deducted" type="number" min="0" step="0.01" class="form-control" aria-describedby="advanceTaxHelp">
                     </div>
-                    <p class="form-text mb-0" id="taxDeductionHelp">The comparison uses only amounts you confirm qualify for the selected year. Leave them blank if unverified.</p>
+                    <p class="form-text mb-0" id="taxDeductionHelp">The comparison uses only what you enter here for the selected year; leave a field blank if you are not sure. The rent starts as the housing cost in your profile: clear it if that is a home loan EMI.</p>
                 </div>
                 <button class="btn btn-primary" type="submit">Recalculate tax plan</button>
             </form>
@@ -88,7 +88,7 @@
     <div class="col-xl-6">
         <div class="surface-card h-100">
             <h2 class="page-section-title">Action plan</h2>
-            <p class="page-section-copy mb-3">Steps are shown only when they beat the cheaper regime. HRA is not counted here, so if you claim it the old regime may do better than shown. Check that each step applies to you.</p>
+            <p class="page-section-copy mb-3">Steps are shown only when they beat the cheaper regime. HRA counts for the old regime once you enter your basic, HRA and rent. Check that each step applies to you.</p>
             <ul class="insight-list" id="taxActionList"></ul>
         </div>
     </div>
@@ -174,5 +174,5 @@
 
 {% block charts %}<script src="/static/vendor/chart.umd.min.js"></script>{% endblock %}
 {% block extra_js %}
-<script src="/static/js/tax_optimizer.js?v=3.8"></script>
+<script src="/static/js/tax_optimizer.js?v=3.9"></script>
 {% endblock %}

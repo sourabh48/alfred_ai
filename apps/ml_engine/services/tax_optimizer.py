@@ -187,8 +187,8 @@ class TaxOptimizerService:
             'action_plan': steps,
         }
 
-    def calculate_hra_exemption(self, basic_salary: float, hra_received: float,
-                                rent_paid: float, metro_city: bool = True, *,
+    def calculate_hra_exemption(self, basic_salary: Decimal, hra_received: Decimal,
+                                rent_paid: Decimal, metro_city: bool = True, *,
                                 annual_income=None, deductions=None, **policy_options) -> Dict:
         """
         Calculate HRA exemption as per IT rules.
@@ -213,10 +213,10 @@ class TaxOptimizerService:
         metro_percent = 50 if metro_city else 40
         condition_2 = annual_basic * metro_percent / 100  # 50% of basic (metro) or 40% (non-metro)
 
-        condition_3 = annual_rent - (annual_basic * 0.1)  # Rent - 10% of basic
+        condition_3 = annual_rent - annual_basic / 10  # Rent - 10% of basic
 
         # Exemption is minimum of three
-        exemption = max(0, min(condition_1, condition_2, condition_3))
+        exemption = max(Decimal(0), min(condition_1, condition_2, condition_3)).quantize(Decimal("0.01"), ROUND_HALF_UP)
 
         taxable_hra = annual_hra - exemption
         tax_saved = None  # needs the income: the saving depends on the slab
@@ -224,7 +224,7 @@ class TaxOptimizerService:
             others = {section: value for section, value in (deductions or {}).items() if section != 'HRA'}
             without, with_hra = (self.calculate_tax(annual_income, 'old', used, **policy_options)['final_tax']
                                  for used in (others, {**others, 'HRA': exemption}))
-            tax_saved = float(without - with_hra)
+            tax_saved = without - with_hra
 
         return {
             'status': 'estimated',
@@ -235,7 +235,7 @@ class TaxOptimizerService:
             'hra_exemption': exemption,
             'taxable_hra': taxable_hra,
             'tax_saved': tax_saved,
-            'monthly_exemption': exemption / 12,
+            'monthly_exemption': (exemption / 12).quantize(Decimal("0.01"), ROUND_HALF_UP),
         }
 
     def recorded_home_loan_payments(self, user, *, financial_year=None) -> Dict[str, float] | None:
