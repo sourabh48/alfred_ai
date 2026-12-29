@@ -10,6 +10,14 @@ OPERATORS = ((r"\bplus\b", "+"), (r"\bminus\b", "-"), (r"\b(?:times|multiplied\s
              (r"\b(?:divided\s+by|over)\b|÷", "/"))
 PERCENT_OF = re.compile(r"(\d+(?:\.\d+)?)\s*(?:%|per\s?cent)\s+of\s+", re.I)
 SCALED = re.compile(r"(\d+(?:\.\d+)?)\s*(" + "|".join(sorted(SCALE, key=len, reverse=True)) + r")\b", re.I)
+_PCT = r"(?P<p>\d+(?:\.\d+)?)\s*(?:%|per\s?cent)"
+_AMOUNT = r"(?P<n>\d+(?:\.\d+)?)"
+_ADDED = r"(?P<name>[csi]?gst|vat|tax|tip|service\s+charge)"
+_TAKEN = r"(?P<name>discount|off)"
+PERCENT_ADDED = (re.compile(rf"^(?:add\s+)?{_PCT}\s*{_ADDED}\s+(?:on|to)\s+{_AMOUNT}$", re.I),
+                 re.compile(rf"^{_AMOUNT}\s*(?:\+|plus|with)\s*{_PCT}(?:\s*{_ADDED})?$", re.I))
+PERCENT_TAKEN = (re.compile(rf"^{_PCT}\s*{_TAKEN}\s+(?:on\s+)?{_AMOUNT}$", re.I),
+                 re.compile(rf"^{_AMOUNT}\s*(?:-|minus|less|with)\s*{_PCT}(?:\s*{_TAKEN})?$", re.I))
 SUM = re.compile(r"^[\d.+\-*/() ]+$")
 DATE_LIKE = re.compile(r"^\s*(?:\d{1,2}|(?:19|20)\d{2})[-/]\d{1,2}([-/]\d{1,4})?\s*$")  # "24/7", "2026-12-13"
 _UNITS = {  # kind: {name written in the answer: (how it is written in a question, size in the kind's base unit)}
@@ -78,6 +86,20 @@ def _convert(match):
     return f"{_plain(value)} {name} is {_plain(value * Decimal(size) / Decimal(to_size))} {to_name}."
 
 
+def _percent(text):
+    """"18% gst on 500", "500 + 18%", "20% off 1500": the share and what it makes, or None. A bare "500 with 5%" adds nothing."""
+    for patterns, sign in ((PERCENT_TAKEN, -1), (PERCENT_ADDED, 1)):
+        for pattern in patterns:
+            if (match := pattern.match(text)) and (match["name"] or not re.search(r"\bwith\b", text, re.I)):
+                share, amount = Decimal(match["p"]), Decimal(match["n"])
+                part = amount * share / 100
+                name = (match["name"] or "").lower()
+                label = {"off": " discount", "": ""}.get(name, f" {name.upper() if name.endswith('gst') or name == 'vat' else name}")
+                return (f"{_plain(share)}%{label} on {_plain(amount)} is {_plain(part)}, which "
+                        f"{'makes' if sign > 0 else 'leaves'} {_plain(amount + sign * part)}.")
+    return None
+
+
 def quick_maths(query):
     """The worked-out answer to a plain sum or unit conversion, or None for anything else."""
     if not isinstance(query, str) or len(query) > 120:
@@ -90,9 +112,14 @@ def quick_maths(query):
         except DecimalException:  # more digits than can be shown exactly
             return None
     asked = text
+    text = SCALED.sub(lambda m: format(Decimal(m[1]) * SCALE[m[2].lower()], "f"), re.sub(r"₹\s*|\brs\.?\s*(?=\d)", "", text, flags=re.I))
+    try:
+        if worked := _percent(text.strip()):
+            return worked
+    except DecimalException:
+        return None
     for pattern, sign in OPERATORS:
         text = re.sub(pattern, sign, text, flags=re.I)
-    text = SCALED.sub(lambda m: format(Decimal(m[1]) * SCALE[m[2].lower()], "f"), re.sub(r"₹|\brs\.?\s*(?=\d)", "", text, flags=re.I))
     text = PERCENT_OF.sub(r"\1/100*", text).strip()
     if not SUM.match(text) or DATE_LIKE.match(text) or "**" in text or "//" in text or len(re.findall(r"\d+(?:\.\d+)?", text)) < 2:
         return None

@@ -32,7 +32,14 @@ class QuickMathsTests(SimpleTestCase):
         for text, expected in cases.items():
             with self.subTest(text=text):
                 self.assertEqual(quick_maths(text), expected)
-        for text in ("24/7", "2026-12-13", "what is 5", "5 kg to km", "what is my balance", "9**9**9", "why is 5 + 5 ten", "()", "1 + ", "how many days in 5 weeks", None):
+        gst = "18% GST on 500 is 90, which makes 590."
+        for text, expected in {"18% gst on 500": gst, "what is 18 percent GST on Rs. 500?": gst, "add 18% gst to 500": gst, "500 + 18% gst": gst,
+                               "500 + 18%": "18% on 500 is 90, which makes 590.", "18% GST on ₹1,499.99": "18% GST on 1,499.99 is 269.9982, which makes 1,769.9882.",
+                               "20% off 1500": "20% discount on 1,500 is 300, which leaves 1,200.", "15% discount on 2 lakh": "15% discount on 200,000 is 30,000, which leaves 170,000.",
+                               "1500 - 10%": "10% on 1,500 is 150, which leaves 1,350.", "10% tip on 850": "10% tip on 850 is 85, which makes 935."}.items():
+            with self.subTest(text=text):
+                self.assertEqual(quick_maths(text), expected)
+        for text in ("500 with 5%", "18% gst", "what is the gst on 500", "8% interest on 500", "18% gst on my last bill", "24/7", "2026-12-13", "what is 5", "5 kg to km", "what is my balance", "9**9**9", "why is 5 + 5 ten", "()", "1 + ", "how many days in 5 weeks", None):
             with self.subTest(text=text):
                 self.assertIsNone(quick_maths(text))
 
