@@ -957,8 +957,8 @@ function submitLoanScenario(event) {
             ["Total repaid or paid", item => money(item.total_repaid)],
             ["Months to finish", item => plain(item.months)],
             ["Fees", item => money(item.fees)],
-            ["Cash left in the bank", item => money(item.cash_after)],
-            ["Emergency reserve (months of essential spending)", item => plain(item.emergency_months)],
+            ["Free money left (after card debt and unpaid bills)", item => money(item.cash_after)],
+            ["Emergency reserve (months of what you need)", item => plain(item.emergency_months)],
             ["Loan payments as % of income", item => item.debt_to_income == null ? "Not known" : `${e(String(item.debt_to_income))}%`],
             ...(a.wealth_at_horizon != null ? [["Value at the end of the same period", item => money(item.wealth_at_horizon)]] : []),
             ["Risk", item => item.risk.map(e).join(" ")],
@@ -1014,7 +1014,7 @@ function submitForeclosurePlan(event) {
                 <p class="mb-1">Keeping the EMI: ${money(keep.interest)} interest, last EMI in ${e(keep.closes)}.</p>
                 ${data.lock_in_ends ? `<p class="mb-1" id="loanForeclosurePlanLockIn">Lock-in: your contract allows closing from ${e(data.lock_in_ends)}.</p>` : ""}
                 ${data.contract?.prepayment_restrictions ? `<p class="mb-1">Prepayment restrictions: ${e(data.contract.prepayment_restrictions)}.</p>` : ""}
-                <p class="mb-1" data-fee-basis="${e(fees.basis)}">Foreclosure charge: ${e(String(fees.percent))}% + ${e(String(fees.gst_percent))}% GST, <strong>${fees.basis === "verified" ? "verified" : "estimated"}</strong>. ${e(fees.source)}</p>
+                <p class="mb-1" data-fee-basis="${e(fees.basis)}">Foreclosure charge: ${e(String(fees.percent))}% + ${e(String(fees.gst_percent))}% GST, <strong>${{verified: "verified", rule: "no charge under RBI rules"}[fees.basis] || "estimated"}</strong>. ${e(fees.source)}</p>
                 <p class="mb-1">${emergency}</p>
                 <p class="mb-0 small">${goal} Payments recorded this year: ${data.tracking.payments_this_year} (${money(data.tracking.paid_this_year)}).</p>
             </div>

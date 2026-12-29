@@ -1,6 +1,6 @@
 """FIN2-005: monthly foreclosure-fund planner. Read only; nothing here pays, saves or changes a record.
 
-Rules (ALFRED 3.0 prompt §1a): foreclosure is never assumed free; a saved amount is kept in a fund and never assumed
+Rules (ALFRED 3.0 prompt §1a): foreclosure is assumed free only where the RBI rules forbid a charge; a saved amount is kept in a fund and never assumed
 to reduce principal; estimates are never shown as lender-confirmed; the lender's own verified quote beats any estimate.
 Interest follows prepayment.schedule: monthly interest on the opening balance, rounded half up to the paisa.
 """
@@ -12,6 +12,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from apps.loans.services.prepayment import CENT, MAX_MONTHS, SAFE_RUNWAY_MONTHS, _monthly_rate, schedule
 
 GST = Decimal("18")
+FREE_FROM = date(2026, 1, 1)  # RBI's 2025 Directions: floating-rate loans to a person, not for business, sanctioned or renewed from this day
 ASSUMED_FEE = Decimal("4")  # shortcut: a typical Indian personal-loan foreclosure charge, used only until the lender's terms are entered
 
 
@@ -24,8 +25,20 @@ def _month(start: date, n: int) -> str:  # n = 0 is the first planned month
     return f"{start.year + year:04d}-{month + 1:02d}"
 
 
-def fee_terms(quote=None, entered_percent=None) -> dict:
-    """The foreclosure charge to plan with, labelled by where it came from. Never zero by assumption."""
+def no_charge_rule(loan) -> str:
+    """Why a lender in India may not charge a person for prepaying this loan, or "". A renewal date is not recorded, so only the start date counts."""
+    if loan.rate_type != "floating" or loan.currency not in (None, "", "INR"):
+        return ""
+    if loan.loan_type == "home":
+        return "No charge: RBI rules do not let lenders charge a person for prepaying a floating-rate home loan."
+    if loan.loan_type in ("personal", "car", "education") and loan.start_date >= FREE_FROM:
+        return "No charge: RBI rules do not let lenders charge a person for prepaying a floating-rate loan given from 1 January 2026, unless it is for business."
+    return ""
+
+
+def fee_terms(quote=None, entered_percent=None, *, free="", ask_rate=False) -> dict:
+    """The foreclosure charge to plan with, labelled by where it came from. Zero only by the lender's statement, the person's own
+    figure or `free`, the RBI rule that covers this loan."""
     if quote and quote.get("principal") and Decimal(str(quote["principal"])) > 0:
         charges, principal = Decimal(str(quote["charges"])), Decimal(str(quote["principal"]))
         tax = Decimal(str(quote.get("tax") or 0))
@@ -35,8 +48,11 @@ def fee_terms(quote=None, entered_percent=None) -> dict:
     if entered_percent not in (None, ""):
         return {"basis": "estimated", "percent": Decimal(str(entered_percent)), "gst_percent": GST,
                 "source": "The rate you entered, plus 18% GST. Ask your lender for a foreclosure statement to confirm it."}
+    if free:
+        return {"basis": "rule", "percent": Decimal("0"), "gst_percent": Decimal("0"), "source": f"{free} Not your lender's own statement."}
     return {"basis": "estimated", "percent": ASSUMED_FEE, "gst_percent": GST,
-            "source": "Assumed 4% plus 18% GST, a common personal-loan charge, because no lender terms are on file. Not your lender's figure."}
+            "source": "Assumed 4% plus 18% GST, a common personal-loan charge, because no lender terms are on file. Not your lender's figure."
+                      + (" A floating-rate home loan normally has no charge: add the rate type on Loans." if ask_rate else "")}
 
 
 def _fee(balance: Decimal, terms: dict) -> Decimal:
@@ -129,7 +145,7 @@ def plan(loan: dict, *, start: date, savings: list, terms: dict, other_loans=(),
         "keep_emi": {"closes": _month(start, len(keep) - 1), "months": len(keep), "interest": keep_interest},
         "fees": terms, "options": options, "recommendation": verdict, "fund_start": fund_start, "lock_in_ends": lock_in_ends,
         "emergency": {"status": emergency, "runway_months": runway, "target_months": SAFE_RUNWAY_MONTHS, "savings_capacity": capacity},
-        "rules": ["Foreclosure is never assumed free.", "Money you save stays in your fund; it is never assumed to reduce the principal.",
+        "rules": ["Foreclosure is assumed free only where the RBI rules forbid a charge.", "Money you save stays in your fund; it is never assumed to reduce the principal.",
                   "Estimated charges are never shown as your lender's.", "Your lender's verified foreclosure statement beats any estimate.",
                   "Part-prepayment is shown only as a comparison: confirm your lender applies it to principal first."],
     }
@@ -145,9 +161,10 @@ def closing_facts(user, loan, entered_fee_percent=None) -> dict:
     others = [dict(name=item.lender or item.get_loan_type_display(), rate=item.interest_rate)
               for item in Loan.objects.filter(user=user, verification_status="confirmed").in_rupee_totals().exclude(pk=loan.pk)
               if item.current_status == "active" and item.interest_rate is not None and item.remaining_balance]
-    return {"quote": quote, "others": others, "lock_in_ends": _month(loan.start_date.replace(day=1), loan.lock_in_months) if loan.lock_in_months else None,
+    ask_rate = loan.loan_type == "home" and not loan.rate_type
+    return {"quote": quote, "others": others, "ask_rate": ask_rate, "lock_in_ends": _month(loan.start_date.replace(day=1), loan.lock_in_months) if loan.lock_in_months else None,
             "terms": fee_terms(quote and {"principal": quote.outstanding_principal, "charges": quote.foreclosure_charges, "tax": quote.taxes_gst,
-                                          "date": (quote.statement_date or quote.created_at.date()).isoformat()}, entered_fee_percent)}
+                                          "date": (quote.statement_date or quote.created_at.date()).isoformat()}, entered_fee_percent, free=no_charge_rule(loan), ask_rate=ask_rate)}
 
 
 def dearest(rate, others):
@@ -172,7 +189,7 @@ def plan_for_loan(user, loan, *, savings, entered_fee_percent=None, today=None) 
     known = closing_facts(user, loan, entered_fee_percent)
     if not known["quote"]:
         missing.append("the lender's foreclosure terms (no verified foreclosure statement on file)")
-    missing += [label for label, absent in (("lock-in period", loan.lock_in_months is None),
+    missing += [label for label, absent in (("rate type (a floating-rate home loan normally has no charge)", known["ask_rate"]), ("lock-in period", loan.lock_in_months is None),
                                             ("prepayment restrictions", not loan.prepayment_restrictions)) if absent]
     result = {"loan_id": loan.pk, "currency": loan.currency or "INR", "missing": missing,
               "contract": {"apr": loan.apr, "rate_type": loan.rate_type or None, "processing_fee": loan.processing_fee,

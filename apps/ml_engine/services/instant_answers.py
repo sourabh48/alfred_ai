@@ -278,6 +278,11 @@ def _baseline(user, kind):
     text = sentence.format(money_text(Decimal(str(value)), "INR")) + f" [{source['ref']}]."
     if key == "net_worth":
         text += " It is your recorded assets minus your recorded debts; prices may be out of date."
+    if key in ("net_worth", "total_liabilities"):
+        from apps.expenses.services.financial_intelligence import resolve_canonical_financial_baseline
+        if cards := resolve_canonical_financial_baseline(user)["unknown_cards"]:
+            text += (f" ALFRED does not know what you owe on {', '.join(cards)}, so that is not counted and "
+                     f"{'your real net worth may be lower' if key == 'net_worth' else 'you may owe more'}. Add the balance on Spending, under Bank accounts.")
     if source["ref"] == "home-balance-sheet":
         text += " As on Home: rupee records only; accounts and loans in other currencies are kept apart, not converted."
     return _reply(text, [source], kind)

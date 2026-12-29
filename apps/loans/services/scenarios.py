@@ -73,7 +73,7 @@ class _Frame:
                      if cash_after is not None and self.essential > 0 and outflow > 0 else None)
         dti = ((self.emis + emi_change) * 100 / self.income).quantize(Decimal("0.1"), rounding=ROUND_HALF_UP) if self.income > 0 else None
         risks = [text for text, flag in (
-            ("Your bank balances do not cover this.", cash_after is not None and cash_after < 0),
+            ("Your free money does not cover this.", cash_after is not None and cash_after < 0),
             (f"Leaves under {SAFE_RUNWAY_MONTHS} months of essential spending.", emergency is not None and emergency < SAFE_RUNWAY_MONTHS),
             ("Loan payments would take over 40% of income.", dti is not None and dti > 40),
         ) if flag]

@@ -85,7 +85,7 @@ class PrepaymentApiTests(TestCase):
     def test_what_if_is_read_only_and_explains_its_assumptions(self):
         before = Loan.objects.values().get(pk=self.loan.pk)
         data = self.ask(self.loan, amount="50000", expected_return="8").json()
-        self.assertEqual((data["baseline"]["months"], data["currency"], data["liquidity"]["status"]), (12, None, "short"))  # its own EMI is essential spending; no bank balance recorded
+        self.assertEqual((data["baseline"]["months"], data["currency"], data["liquidity"]["status"]), (12, None, "unknown"))  # no bank balance recorded is unknown, not zero
         self.assertGreater(data["interest_saved"], 0)
         self.assertIn(data["versus_investing"]["better"], {"prepay", "invest", "equal"})
         self.assertEqual(len(data["assumptions"]), 3)

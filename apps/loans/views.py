@@ -719,7 +719,7 @@ def move_loan_to_another_lender(request, pk):
 def loan_prepayment(request, pk):
     """Read-only prepayment what-if for one active loan; nothing is written."""
     from decimal import Decimal, InvalidOperation
-    from apps.expenses.services.financial_intelligence import resolve_canonical_financial_baseline
+    from apps.ml_engine.services.affordability import safe_baseline
     from apps.loans.services.prepayment import liquidity_after, simulate
 
     loan = Loan.objects.filter(pk=pk, user=request.user).first()
@@ -745,7 +745,7 @@ def loan_prepayment(request, pk):
         message = str(exc) if isinstance(exc, ValueError) and str(exc) else "Enter a valid amount."
         return Response({"detail": message}, status=status.HTTP_400_BAD_REQUEST)
     if loan.currency in (None, "INR"):
-        liquidity = liquidity_after(resolve_canonical_financial_baseline(request.user), result["prepayment"])
+        liquidity = liquidity_after(safe_baseline(request.user), result["prepayment"])
     else:
         liquidity = {"status": "unknown", "detail": f"Bank balances are totalled in rupees; this loan is in {loan.currency}, with no conversion."}
     result.update(loan_id=loan.pk, currency=loan.currency, annual_interest_rate=loan.interest_rate,
@@ -834,7 +834,7 @@ def _exact_text(value):
 def loan_scenarios(request):
     """FIN2-006: two options side by side on the person's canonical figures and confirmed rupee loans; nothing is written."""
     from decimal import InvalidOperation
-    from apps.expenses.services.financial_intelligence import resolve_canonical_financial_baseline
+    from apps.ml_engine.services.affordability import safe_baseline
     from apps.loans.services.scenarios import KINDS, compare
 
     kind = request.query_params.get("kind") or ""
@@ -844,7 +844,7 @@ def loan_scenarios(request):
              for loan in Loan.objects.filter(user=request.user, verification_status="confirmed").in_rupee_totals().order_by("id")
              if loan.current_status == "active" and loan.remaining_balance and loan.emi and loan.interest_rate is not None]
     try:
-        result = compare(kind, request.query_params, baseline=resolve_canonical_financial_baseline(request.user), loans=loans)
+        result = compare(kind, request.query_params, baseline=safe_baseline(request.user), loans=loans)
     except (ValueError, InvalidOperation) as exc:
         message = str(exc) if isinstance(exc, ValueError) and str(exc) else "Enter valid amounts and percentages."
         return Response({"detail": message}, status=status.HTTP_400_BAD_REQUEST)

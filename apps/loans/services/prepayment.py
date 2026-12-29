@@ -100,7 +100,10 @@ def _versus_investing(base, after, amount, annual_return: Decimal) -> dict:
 
 
 def liquidity_after(baseline: dict, amount: Decimal) -> dict:
-    """Months of essential spending left in the bank after paying the amount, from the canonical baseline."""
+    """Months of essential spending still free after paying the amount, from affordability.safe_baseline."""
+    if (baseline.get("metric_states") or {}).get("liquid_cash", {}).get("status") == "unavailable":
+        cards = ", ".join(baseline.get("unknown_cards") or ())
+        return {"status": "unknown", "detail": f"ALFRED does not know {f'what you owe on {cards}' if cards else 'your bank balance'}, so it cannot say what this would leave. Add it on Spending, under Bank accounts."}
     cash = loan_money(baseline.get("liquid_cash") or 0)
     outflow = loan_money(baseline.get("essential_monthly_outflow") or 0)
     if outflow <= 0:
@@ -108,7 +111,7 @@ def liquidity_after(baseline: dict, amount: Decimal) -> dict:
     left = cash - amount
     runway = (max(left, Decimal("0")) / outflow).quantize(Decimal("0.1"), rounding=ROUND_HALF_UP)
     status = "short" if left < 0 else ("thin" if runway < SAFE_RUNWAY_MONTHS else "kept")
-    detail = {"short": "Your recorded bank balances do not cover this amount.",
-              "thin": f"This leaves {runway} months of essential spending, under the {SAFE_RUNWAY_MONTHS}-month emergency fund.",
-              "kept": f"This leaves {runway} months of essential spending."}[status]
+    detail = {"short": "Your free money does not cover this amount: bank balances, less card debt and unpaid bills.",
+              "thin": f"After card debt and unpaid bills this leaves {runway} months of what you need, under the {SAFE_RUNWAY_MONTHS}-month emergency fund.",
+              "kept": f"After card debt and unpaid bills this leaves {runway} months of what you need."}[status]
     return {"status": status, "liquid_cash": cash, "cash_after": left, "runway_months_after": runway, "detail": detail}

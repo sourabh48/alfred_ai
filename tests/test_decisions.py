@@ -225,6 +225,71 @@ class DecisionCardTests(DecisionFixtures):
         self.assertIn("would cost more than", both(charge="80000")[1]["recommendation"])
         self.assertIn("lock-in", both(lock_in=120)[1]["recommendation"])
 
+    def test_a_floating_home_loan_is_judged_without_a_charge_on_both_pages(self):
+        """RBI: no charge on a person for prepaying a floating-rate home loan; other floating loans given from 1 January 2026."""
+        BankAccount.objects.filter(pk=self.bank.pk).update(current_balance="260000.00")
+        loan = self.loan(loan_type="home", rate_type="floating", start_date=date(2025, 1, 5))
+        ask = lambda **query: self.client.get(f"/api/loans/{loan.pk}/foreclosure-plan/", {"saving": "20000"} | query).json()
+        fees, card = ask()["fees"], self.advice(loan=str(loan.pk))
+        self.assertEqual((fees["basis"], Decimal(fees["percent"]), card["recommended"]), ("rule", 0, "prepay"))
+        for text in (fees["source"], next(row for row in card["inputs"] if row["name"] == "Charge for prepaying")["from"]):
+            self.assertIn("RBI", text)
+        self.assertIn("no charge", card["recommendation"])
+        self.assertEqual(ask(fee_percent="2")["fees"]["basis"], "estimated")  # a rate the person entered comes first
+        for change, expected in (({"loan_type": "personal"}, 4), ({"start_date": date(2026, 1, 1)}, 0), ({"loan_type": "business"}, 4), ({"loan_type": "home", "rate_type": "fixed"}, 4), ({"rate_type": ""}, 4)):
+            Loan.objects.filter(pk=loan.pk).update(**change)
+            with self.subTest(change=change):
+                self.assertEqual(Decimal(ask()["fees"]["percent"]), expected)
+        self.assertIn("rate type", " ".join(ask()["missing"]))  # a home loan with no rate type: asked for, with the reason
+        self.assertIn("floating", ask()["fees"]["source"])
+        self.assertIn("fixed or floating", " ".join(self.advice(loan=str(loan.pk))["missing"]))
+        document = LoanClosureDocument.objects.create(loan=loan, file_name="synthetic.pdf", uploaded_file="synthetic.pdf", verification_status="verified")
+        LoanForeclosureSnapshot.objects.create(loan=loan, closure_document=document, document_type="foreclosure_statement", statement_date=timezone.localdate(),
+                                               outstanding_principal="200000", foreclosure_charges="2000")
+        Loan.objects.filter(pk=loan.pk).update(rate_type="floating")
+        self.assertEqual((ask()["fees"]["basis"], Decimal(ask()["fees"]["percent"])), ("verified", 1))  # the lender's own statement comes first
+
+    def test_every_page_measures_the_safety_cushion_after_card_debt(self):
+        """The planner said 1.7 months while the calculator on the same page, Home, Budgets and Risk left the card out."""
+        from alfred_ai.services import home_money
+        from apps.budgets.services.budget_intelligence import budget_intelligence_service
+        from apps.budgets.services.financial_profile import build_profile
+        from apps.expenses.services.financial_intelligence import resolve_canonical_financial_baseline
+        from apps.investments.services.beginner_guide import _not_ready
+        from apps.risk.services.risk_intelligence import risk_intelligence
+        loan = self.loan()  # 30,000 of essential costs a month
+        BankAccount.objects.filter(pk=self.bank.pk).update(current_balance="190000.00")
+        card = BankAccount.objects.create(user=self.owner, account_number="SYN-D4", nickname="Synthetic Card", currency="INR", account_type="credit", current_balance="-139000")
+        cache.clear()
+        plan = self.client.get(f"/api/loans/{loan.pk}/foreclosure-plan/", {"saving": "20000"}).json()
+        calculator = self.client.get(f"/api/loans/{loan.pk}/prepayment/", {"amount": "1000"}).json()["liquidity"]
+        scenario = self.client.get("/api/loans/scenarios/", {"kind": "prepay_home_or_keep_cash", "loan": loan.pk, "amount": "1000"}).json()
+        base = resolve_canonical_financial_baseline(self.owner)
+        self.assertEqual((plan["emergency"]["runway_months"], calculator["status"], str(calculator["cash_after"])), ("1.7", "thin", "50000.0"))
+        self.assertEqual(scenario["assumptions"]["liquid_cash"], "51000.00", scenario)
+        self.assertEqual((base["liquid_runway_months"], base["liquid_cash"]), (1.7, 190000))
+        self.assertIn("1.7 months", _not_ready(self.owner)[0])
+        self.assertIn("₹51,000", " ".join(budget_intelligence_service._generate_budget_recommendations(self.owner, 80000, 30000, 50000, {})))
+        profile = build_profile({**base, "sample_months": 3}, {}, [], [], today=timezone.localdate())["ratios"]
+        self.assertEqual(str(profile["emergency_months"]["value"]), "1.7")
+        note = next(row for row in home_money.money_panel(self.owner)["noticed"] if row.get("key") == "cushion")
+        self.assertIn("1.7 months", note["text"]); self.assertIn("card", note["why"])
+        BankAccount.objects.filter(pk=card.pk).update(current_balance=None)
+        cache.clear()
+        base = resolve_canonical_financial_baseline(self.owner)
+        self.assertEqual((base["metric_states"]["liquid_runway_months"]["status"], base["unknown_cards"]), ("unavailable", [card.display_name]))
+        self.assertEqual(self.client.get(f"/api/loans/{loan.pk}/prepayment/", {"amount": "1000"}).json()["liquidity"]["status"], "unknown")
+        self.assertIsNone(risk_intelligence.build_outlook(self.owner)["module_signals"]["emergency_months"])
+
+    def test_net_worth_in_chat_names_a_card_it_cannot_count(self):
+        from apps.ml_engine.services.instant_answers import _baseline
+        self.assertNotIn("does not know what you owe", _baseline(self.owner, "net_worth")["answer"])
+        BankAccount.objects.create(user=self.owner, account_number="SYN-D5", nickname="Synthetic Card", currency="INR", account_type="credit", current_balance=None)
+        cache.clear()
+        for kind in ("net_worth", "owed"):
+            answer = _baseline(self.owner, kind)["answer"]
+            self.assertIn("does not know what you owe on Synthetic Card", answer)
+
     def test_money_kept_free_each_month_is_still_held_later(self):
         """Critic C-29: it was taken off each month and never counted as held."""
         self.send("save", EMPTY | {"reserve": "5000"}, url=PreferenceTests.url)

@@ -167,7 +167,7 @@ def prepay(facts, loan, amount=None, expected=None, closing=None, *, today):
         if amount <= 0:
             return card("nothing", f"Keep the cash. Nothing is free above your {CUSHION} to prepay with.")
     terms, amount = closing["terms"], min(amount, loan.remaining_balance)
-    fee, verified = _fee(amount, terms), terms["basis"] == "verified"
+    fee, verified, waived = _fee(amount, terms), terms["basis"] == "verified", terms["basis"] == "rule"
     try:
         result = simulate(balance=loan.remaining_balance, emi=loan.emi, annual_rate=loan.interest_rate, amount=amount, expected_return=expected, fee=fee)
     except ValueError as error:
@@ -176,13 +176,14 @@ def prepay(facts, loan, amount=None, expected=None, closing=None, *, today):
     amount, before, after, saved = result["prepayment"], result["baseline"], result["after"], result["interest_saved"]
     left, net, dearer = None if free is None else free - amount - fee, saved - fee, dearest(loan.interest_rate, closing["others"])
     keep.update(cost=f"{money_text(before['total_interest'])} interest still to pay", time=f"{_plural(before['months'])} until the loan ends")
-    options.append({"key": "prepay", "title": f"Prepay {money_text(amount)}", "cost": f"{money_text(after['total_interest'])} interest still to pay, plus a charge of {'' if verified else 'about '}{money_text(fee)}",
+    options.append({"key": "prepay", "title": f"Prepay {money_text(amount)}", "cost": f"{money_text(after['total_interest'])} interest still to pay, " + ("and no charge for prepaying" if waived else f"plus a charge of {'' if verified else 'about '}{money_text(fee)}"),
                     "time": f"{_plural(after['months'])} until the loan ends" if after["months"] else "The loan ends now", "risk": _left_risk(facts, left), "left": _known(left),
                     "undo": "Cannot be undone: the lender keeps the money"})
     steps.append(f"Interest saved: {money_text(before['total_interest'])} - {money_text(after['total_interest'])} = {money_text(saved)}, and {_plural(result['months_saved'])} fewer.")
-    inputs.append({"name": "Charge for prepaying", "value": f"{terms['percent'].normalize():f}% + {terms['gst_percent'].normalize():f}% tax on it" + ("" if verified else " (assumed)"),
+    inputs.append({"name": "Charge for prepaying", "value": "None (RBI rules)" if waived else f"{terms['percent'].normalize():f}% + {terms['gst_percent'].normalize():f}% tax on it" + ("" if verified else " (assumed)"),
                    "from": terms["source"], "url": "/loans/"})
-    steps.append(f"After the {'' if verified else 'assumed '}charge: {money_text(saved)} - {money_text(fee)} = {money_text(net)}.")
+    if not waived:
+        steps.append(f"After the {'' if verified else 'assumed '}charge: {money_text(saved)} - {money_text(fee)} = {money_text(net)}.")
     versus = result.get("versus_investing")
     if versus:
         rate, gap, horizon = f"{expected.normalize():f}%", money_text(versus["difference"]), _plural(versus["horizon_months"])
@@ -193,7 +194,9 @@ def prepay(facts, loan, amount=None, expected=None, closing=None, *, today):
     rules = " ".join((loan.prepayment_restrictions or "").split())
     verify.append(f"Your lender's charge for prepaying{' today' if verified else ''}. It is worth it only if the charge is below {money_text(saved)}." + (f" Your loan terms say: {rules[:200]}" if rules else ""))
     verify.append("That the lender takes it off the principal, not the next EMIs.")
-    if not verified:
+    if closing["ask_rate"] and not verified:
+        missing.append("Whether this home loan's rate is fixed or floating. A floating one normally has no charge. Add the rate type on Loans.")
+    if not verified and not waived:
         missing.append("Your lender's prepayment charge and rules. Ask them for a foreclosure statement and add it on Loans.")
     invest_ahead = versus and versus["better"] == "invest"
     if facts["most"] is not None and amount > facts["most"]:
@@ -215,7 +218,8 @@ def prepay(facts, loan, amount=None, expected=None, closing=None, *, today):
             missing.append("How careful you are with money. Say it in Settings, under What ALFRED should know about you.")
             return card(None, f"{NOT_ENOUGH} {text}")
         return card("invest", text)
-    return card("prepay", f"Prepay {money_text(amount)}. It saves {money_text(net)} after {'your lender' if verified else 'an assumed charge; your lender'}'s charge{'' if verified else ' may differ'}, and keeps your {CUSHION}."
+    charged = " with no charge, under the RBI rules for floating-rate loans" if waived else " after your lender's charge" if verified else " after an assumed charge; your lender's charge may differ"
+    return card("prepay", f"Prepay {money_text(amount)}. It saves {money_text(net)}{charged}, and keeps your {CUSHION}."
                 + (f" Investing could end {gap} ahead, but only if your assumed return holds, and you said you are careful with money." if invest_ahead else ""))
 
 
