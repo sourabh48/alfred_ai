@@ -11,6 +11,7 @@ from django.core.cache import cache
 from django.db import transaction
 from django.utils import timezone
 
+from alfred_ai.services.job_lock import take_job
 from apps.behavioral.models import BehavioralSignal
 from apps.expenses.models import Expense
 from apps.mobility.models import BikeServiceRecord
@@ -151,7 +152,7 @@ def seed_model_states() -> list[AdaptiveModelState]:
 def run_training_cycle(*, trigger: str = "manual", force: bool = False, model_keys: list[str] | None = None) -> dict:
     seed_model_states()
     lock_key = "alfred:ml-training:global-lock"
-    if not cache.add(lock_key, trigger, timeout=60 * 60):
+    if not take_job(lock_key, 60 * 60):
         return {
             "status": "busy",
             "detail": "A previous ALFRED training cycle is still running.",

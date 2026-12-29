@@ -25,6 +25,7 @@ from django.core.cache import cache
 
 from alfred_ai.background import shared_task
 from alfred_ai.services import backup_key
+from alfred_ai.services.job_lock import take_job
 
 logger = logging.getLogger(__name__)
 KEEP = 7
@@ -63,7 +64,7 @@ def _record(**fields) -> None:
 
 
 def run(client=None) -> dict:
-    if not cache.add("alfred:auto-backup:running", 1, timeout=2 * 3600):
+    if not take_job("alfred:auto-backup:running", 2 * 3600):
         return {"status": "busy"}
     try:
         return _run(client)
