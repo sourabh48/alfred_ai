@@ -295,10 +295,10 @@ function renderMonthlyWindow(windowData) {
             <article class="window-card">
                 <div class="d-flex justify-content-between align-items-start gap-3 mb-2">
                     <div class="fw-semibold">${escapeHtml(item.label || "")}</div>
-                    <span class="status-pill ${itemNet >= 0 ? "status-low" : "status-high"}">${itemNet >= 0 ? "Positive" : "Tight"}</span>
+                    <span class="status-pill ${itemNet >= 0 ? "status-low" : "status-high"}">${itemNet >= 0 ? "Money left" : "Overspent"}</span>
                 </div>
                 <div class="window-card-value">${formatCurrency(itemNet)}</div>
-                <div class="window-card-meta">Money left · ${Alfred.formatNumber(Number(item.transaction_count || 0), 0)} transactions</div>
+                <div class="window-card-meta">${Alfred.formatNumber(Number(item.transaction_count || 0), 0)} transactions</div>
                 <div class="window-card-strip mt-3">
                     <div class="window-card-fill" style="width: ${unwantedShare}%;"></div>
                 </div>
@@ -327,22 +327,17 @@ function renderUnwantedExpenses(unwanted) {
         {
             label: "This month",
             value: formatCurrency(unwanted.current_month_total || 0),
-            meta: "Worth a second look",
-        },
-        {
-            label: "All dates",
-            value: formatCurrency(unwanted.overall_total || 0),
-            meta: `${Alfred.formatNumber(Number(unwanted.count || 0), 0)} transactions, all dates`,
+            meta: `Out of ${formatCurrency(unwanted.overall_total || 0)} on all dates`,
         },
         {
             label: "Impulse buys",
             value: formatCurrency(unwanted.emotional_total || 0),
-            meta: "Purchases marked as made on impulse",
+            meta: "Marked as made on impulse, all dates",
         },
         {
             label: "Extras",
             value: formatCurrency(unwanted.discretionary_total || 0),
-            meta: "Eating out, shopping, trips, subscriptions, entertainment",
+            meta: "Eating out, shopping, trips and fun, all dates",
         },
     ].map(item => `
         <div class="insight-stat">

@@ -7865,7 +7865,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.assertIn("you get no EMI reminders for them", self.text("loanVerificationNotice"))
         self.assertIn("1,00,000", self.text("loanSummaryCards"))
         self.assertNotIn("3,40,000", self.text("loanSummaryCards"))
-        self.assertIn("Excluded from financial totals", self.text("loanTableBody"))
+        self.assertIn("not in your totals yet", self.text("loanTableBody"))
         self.capture("loan-estimate-excluded")
         # The table redraws every second and the page scrolls smoothly, so the click retries from an instant scroll.
         self.memory_click(f'button[data-do="editLoan"][data-id="{loan.pk}"]')

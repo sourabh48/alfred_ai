@@ -1047,7 +1047,7 @@ html[data-theme="dark"] .btn-outline-dark { --bs-btn-color: #d3dff0; --bs-btn-bo
 .window-rail {
     display: grid;
     gap: 0.9rem;
-    grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
 }
 
 .window-card {

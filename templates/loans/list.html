@@ -243,7 +243,7 @@
                         <input id="manualLoanLender" name="lender" class="form-control" placeholder="Bank or NBFC">
                     </div>
                     <div class="col-md-6">
-                        <label class="form-label" for="manualLoanAccount">Loan Account Number</label>
+                        <label class="form-label" for="manualLoanAccount">Loan account number</label>
                         <input id="manualLoanAccount" name="loan_account_number" class="form-control" placeholder="Optional account reference">
                     </div>
                     <div class="col-md-6">
@@ -251,7 +251,7 @@
                         <input id="manualLoanPrincipal" type="number" step="0.01" name="principal" class="form-control" required>
                     </div>
                     <div class="col-md-6">
-                        <label class="form-label" for="manualLoanInterest">Interest Rate (%)</label>
+                        <label class="form-label" for="manualLoanInterest">Interest rate (%)</label>
                         <input id="manualLoanInterest" type="number" step="0.01" name="interest_rate" class="form-control" required>
                     </div>
                     <div class="col-md-6">
@@ -278,7 +278,7 @@
                         <div id="manualLoanCurrencyHelp" class="form-text">Only INR loans count in rupee totals and match bank payments. Other currencies are totalled separately; nothing is converted.</div>
                     </div>
                     <div class="col-md-6">
-                        <label class="form-label" for="manualLoanStart">Start Date</label>
+                        <label class="form-label" for="manualLoanStart">Start date</label>
                         <input id="manualLoanStart" type="date" name="start_date" class="form-control" required>
                     </div>
                     <div class="col-12 d-none" id="loanHomeFields">
@@ -286,12 +286,12 @@
                             <div class="col-md-6">
                                 <label class="form-label" for="manualLoanPurchasePrice">Property purchase price</label>
                                 <input id="manualLoanPurchasePrice" type="number" step="0.01" name="home_purchase_price" class="form-control" value="0" placeholder="Optional property buy price">
-                                <div class="form-text">If you know the property buy price, ALFRED derives the home down payment from purchase price minus financed loan amount.</div>
+                                <div class="form-text">ALFRED takes away the loan to find what you paid at the start.</div>
                             </div>
                             <div class="col-md-6">
                                 <label class="form-label" for="manualLoanDownPayment">Home down payment</label>
                                 <input id="manualLoanDownPayment" type="number" step="0.01" name="home_down_payment" class="form-control" value="0">
-                                <div class="form-text" id="loanDownPaymentHint">Enter the upfront cash used at purchase, or let ALFRED derive it automatically when purchase price is set.</div>
+                                <div class="form-text" id="loanDownPaymentHint">What you paid yourself. Filled in for you when you give the price.</div>
                             </div>
                             <div class="col-md-6">
                                 <label class="form-label" for="manualLoanUpfront">Other upfront home payments</label>
@@ -346,37 +346,29 @@
         <div class="surface-card h-100">
             <div class="row g-4">
                 <div class="col-lg-6">
-                    <h2 class="page-section-title">Loan Document Import</h2>
-                    <p class="page-section-copy mb-3">Upload one or more lender PDFs so ALFRED can extract lender, principal, EMI, tenure, rate, and outstanding balance.</p>
+                    <h2 class="page-section-title">Add from the lender's papers</h2>
+                    <p class="page-section-copy mb-3">Upload a loan statement or repayment schedule. ALFRED fills in the loan and you check it before it is saved.</p>
                     <div class="soft-grid">
-                        <div class="chip-row">
-                            <span class="chip-neutral">Lender</span>
-                            <span class="chip-neutral">Account Ref</span>
-                            <span class="chip-neutral">Principal</span>
-                            <span class="chip-neutral">Rate</span>
-                            <span class="chip-neutral">EMI</span>
-                            <span class="chip-neutral">Outstanding</span>
-                        </div>
                         <div>
                             <label class="form-label" for="loanPdfFile">Loan PDFs</label>
                             <input id="loanPdfFile" type="file" class="form-control" accept=".pdf,application/pdf" multiple>
                         </div>
                         <div class="d-flex flex-wrap gap-2">
-                            <button id="loanImportBtn" class="btn btn-primary" type="button">Extract loan PDFs for review</button>
-                            <button id="loanDetectBtn" class="btn btn-outline-primary" type="button">Detect from Expenses</button>
+                            <button id="loanImportBtn" class="btn btn-primary" type="button">Read the PDFs</button>
+                            <button id="loanDetectBtn" class="btn btn-outline-primary" type="button">Find loans in my spending</button>
                         </div>
-                        <div id="loanImportStatus" class="empty-state">Extract a lender statement or repayment schedule, review its terms, then explicitly confirm. Uploading does not change the loan book.</div>
+                        <div id="loanImportStatus" class="small muted">Nothing is added to your loans until you say so.</div>
                         <div id="loanImportHistory" class="data-stack"></div>
                     </div>
                 </div>
                 <div class="col-lg-6">
-                    <h2 class="page-section-title">Consolidate loans</h2>
-                    <p class="page-section-copy mb-3">Select active loans below and roll them into one new consolidated loan record.</p>
+                    <h2 class="page-section-title">Join loans into one</h2>
+                    <p class="page-section-copy mb-3">For when a bank paid off two or more loans and gave you one new loan. Tick the old ones under Loans first.</p>
                     <form id="loanConsolidationForm" class="soft-grid">
                         <div class="row g-3">
                             <div class="col-md-6">
-                                <label class="form-label" for="consolidationLender">New Lender</label>
-                                <input id="consolidationLender" name="lender" class="form-control" placeholder="Consolidating bank or NBFC" required>
+                                <label class="form-label" for="consolidationLender">New lender</label>
+                                <input id="consolidationLender" name="lender" class="form-control" placeholder="Bank or lender" required>
                             </div>
                             <div class="col-md-6">
                                 <label class="form-label" for="consolidationLoanType">Loan type</label>
@@ -390,15 +382,15 @@
                                 </select>
                             </div>
                             <div class="col-md-6">
-                                <label class="form-label" for="consolidationAccountNumber">New Loan Account Number</label>
+                                <label class="form-label" for="consolidationAccountNumber">New loan account number</label>
                                 <input id="consolidationAccountNumber" name="loan_account_number" class="form-control">
                             </div>
                             <div class="col-md-6">
-                                <label class="form-label" for="consolidationPrincipal">New principal</label>
+                                <label class="form-label" for="consolidationPrincipal">New loan amount</label>
                                 <input id="consolidationPrincipal" name="principal" type="number" step="0.01" class="form-control" required>
                             </div>
                             <div class="col-md-4">
-                                <label class="form-label" for="consolidationRate">Interest Rate (%)</label>
+                                <label class="form-label" for="consolidationRate">Interest rate (%)</label>
                                 <input id="consolidationRate" name="interest_rate" type="number" step="0.01" class="form-control" required>
                             </div>
                             <div class="col-md-4">
@@ -410,12 +402,12 @@
                                 <input id="consolidationTenure" name="tenure_months" type="number" class="form-control" required>
                             </div>
                             <div class="col-md-6">
-                                <label class="form-label" for="consolidationStartDate">Start Date</label>
+                                <label class="form-label" for="consolidationStartDate">Start date</label>
                                 <input id="consolidationStartDate" name="start_date" type="date" class="form-control" required>
                             </div>
                             <div class="col-md-6">
-                                <label class="form-label">Selected loan IDs</label>
-                                <div id="loanConsolidationSelection" class="detail-item">Select at least two active loans from the table below.</div>
+                                <label class="form-label">The old loans</label>
+                                <div id="loanConsolidationSelection" class="detail-item">Tick two or more under Loans first.</div>
                             </div>
                             <div class="col-12">
                                 <label class="form-label" for="consolidationNotes">Notes</label>
@@ -423,7 +415,7 @@
                             </div>
                         </div>
                         <div id="loanConsolidationFeedback" class="d-none alert mb-0"></div>
-                        <button class="btn btn-primary" type="submit">Consolidate selected loans</button>
+                        <button class="btn btn-primary" type="submit">Join these loans</button>
                     </form>
                 </div>
             </div>

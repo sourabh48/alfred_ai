@@ -895,7 +895,7 @@ html :is(select.form-control, .form-select):not([multiple]) { appearance: none; 
 .is-stacked > tbody > tr > [data-label]:has(> .btn)::before { content: none; }
 .is-stacked > tbody > tr > td > .btn { margin: .15rem .35rem .15rem 0 !important; }
 /* A transaction on a phone: who and how much on the first line, the rest small beneath. */
-.is-stacked > #timelineBody > tr:not(.table-light) { display: flex; flex-wrap: wrap; align-items: center; gap: .15rem .6rem; }
+.is-stacked > #timelineBody > tr:not(.table-light) { padding-inline: .75rem; display: flex; flex-wrap: wrap; align-items: center; gap: .15rem .6rem; }
 .is-stacked > #timelineBody > tr > [data-label] { min-height: 0; padding: 0 .1rem; font-size: .8rem; text-align: left !important; } .is-stacked > #timelineBody > tr > [data-label]::before { content: none; }
 .is-stacked > #timelineBody > tr > [data-label="Merchant"] { order: -2; flex: 1 1 55%; font-size: .95rem; } .is-stacked > #timelineBody > tr > [data-label="Amount"] { order: -1; flex: 0 1 auto; font-size: .95rem; text-align: right !important; }
 .is-stacked > #timelineBody > tr > :is([data-label="Description"], [data-label="Actions"]) { flex: 1 1 100%; } .is-stacked > #timelineBody > tr > [data-label="Source"] { color: var(--alfred-muted); }
