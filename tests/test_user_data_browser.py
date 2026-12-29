@@ -7775,6 +7775,8 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.assertIn("FY 2025-26", self.text("taxPolicyCopy"))
         self.assertNotIn("Filing your return", self.text("taxPolicyNotice"))  # already on the filing year
         self.assertEqual(self.text("taxRegimeValue"), "NEW")
+        self.assertIn("No step here beats the new regime", self.text("taxActionList"))
+        self.assertIn("nothing more", self.text("taxSummaryCards").lower())
         self.assertEqual(self.browser.find_element(self.By.ID, "taxFinancialYear").get_attribute("value"), "2025-26")
         self.capture("tax-policy-2025-26")
 

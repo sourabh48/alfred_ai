@@ -356,7 +356,7 @@ def tax_optimizer_overview(request):
     revision = "|".join(
         (
             POLICY_VERSION,
-            "confirmed-tax-deductions-v2",
+            "confirmed-tax-deductions-v3",
             policy.financial_year,
             _integration_dashboard_revision(request.user),
             _request_params_token(request, ["annual_income", "basic_salary", "hra_received", "rent_paid", "metro"]),
