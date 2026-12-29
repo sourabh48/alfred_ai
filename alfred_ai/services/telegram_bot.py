@@ -123,7 +123,7 @@ def push_due() -> int:
             state["push"][owner]["last"] = today
             _save(state)
         chats = [chat for chat, linked in state["links"].items() if linked == int(owner)]
-        lines = build(user, now.date()) if chats else []
+        lines = build(user, now.date(), leaves_pc=True) if chats else []
         for chat in chats if lines else []:
             try:
                 send(chat, f"ALFRED briefing for {now:%A} {now.day} {now:%B}\n" + as_text(lines))

@@ -40,6 +40,22 @@ class BriefingTests(TestCase):
         self.assertIn({"section": "Value alert", "text": "Value alerts could not be read just now.", "url": "/settings/diagnostics/"}, lines)
         self.assertTrue(any(line["section"] == "Due this week" for line in lines))
 
+    def test_money_due_comes_first_and_the_last_line_says_how_many_are_left_out(self):
+        from apps.ml_engine.services import task_bots
+        many = [{"id": f"r{n}", "title": f"Synthetic reminder {n}", "detail": "", "url": "/ai/insights/#chatReminders"} for n in range(13)]
+        with patch.object(task_bots, "BOTS", dict(task_bots.BOTS, chat_reminders=("Your reminders", 1, lambda user, today: many, ""))):
+            lines = build(self.owner, TODAY)
+        self.assertIn("Synthetic Bank", lines[0]["text"])
+        self.assertEqual(len(lines), 12)
+        self.assertEqual(lines[-1], {"section": "Not shown", "text": "3 more: Reminder 3.", "url": "/ai/insights/#chatReminders"})
+
+    def test_a_vehicle_paper_that_expired_after_it_was_saved_is_in_the_briefing(self):
+        from apps.mobility.models import BikeDocument
+        for user, name in ((self.owner, "Synthetic Falcon"), (Loan.objects.exclude(user=self.owner).get().user, "Not Yours Bike")):
+            BikeDocument.objects.create(user=user, bike_name=name, document_type="insurance", expiry_date=date(2027, 3, 1))
+        line, = [line for line in build(self.owner, TODAY) if line["url"] == "/bike-service/"]
+        self.assertIn("Synthetic Falcon insurance expired 01 Mar 2027", line["text"])
+
     def test_home_reads_the_briefing_aloud_and_links_to_its_page(self):
         self.client.force_login(self.owner)
         with patch("django.utils.timezone.localdate", return_value=TODAY):
