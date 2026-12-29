@@ -10,7 +10,7 @@ from statistics import mean
 from django.db.models import Count, Max, Q
 from django.utils import timezone
 
-from alfred_ai.services.currency import counts_in_rupees, rupee_amount
+from alfred_ai.services.currency import counts_in_rupees, rupee_amount, rupee_text
 from alfred_ai.services.materialized_cache import materialize_payload
 from apps.expenses.money import money_float
 from apps.expenses.services.financial_intelligence import _numeric_currency_payload
@@ -22,6 +22,27 @@ from .bike_catalog import build_maintenance_guidance, build_route_maintenance_gu
 def _rupee(item, field="cost"):
     """FIN-15: a record's amount for rupee totals; zero when recorded in another currency, never converted."""
     return rupee_amount(getattr(item, field) or 0, getattr(item, "currency", None))
+
+
+def due_record(records):
+    """The service record whose next date or distance still stands, from one vehicle's records, newest first.
+
+    A puncture or an accessory logged later says nothing about the next service; a later routine service replaces it."""
+    for record in records:
+        if record.next_service_date or record.next_service_km:
+            return record
+        if record.service_type == "routine":
+            break
+    return None
+
+
+def _span(values, unit):
+    low, high = min(values), max(values)
+    return f"{low:,} {unit}" if low == high else f"{low:,} to {high:,} {unit}"
+
+
+def _counted(count, word):
+    return f"{count} {word}{'' if count == 1 else 's'}"
 
 
 SERVICE_RULES = [
@@ -249,6 +270,7 @@ class BikeServiceIntelligenceService:
         open_issues = [item for item in scoped_issues if item.status != "resolved"]
         critical_issues = [item for item in open_issues if item.severity in {"high", "critical"}]
         latest_service = scoped_service_records[0] if scoped_service_records else None
+        due_service = due_record(scoped_service_records)
         latest_condition = scoped_condition_snapshots[0] if scoped_condition_snapshots else None
         total_service_cost = round(sum(_rupee(item) for item in scoped_service_records), 2)
         annual_service_cost = round(sum(_rupee(item) for item in scoped_service_records if (today - item.service_date).days <= 365), 2)
@@ -270,7 +292,7 @@ class BikeServiceIntelligenceService:
         part_insights = self._build_part_insights(scoped_service_records, scoped_issues, latest_condition, current_odometer, today)
         route_wear = self._build_route_wear(primary_profile, scoped_trip_logs, open_issues, projected_next_service_cost, today)
 
-        pending_tasks = self._build_pending_tasks(latest_service, open_issues, current_documents, latest_condition, today, now, current_odometer)
+        pending_tasks = self._build_pending_tasks(due_service, open_issues, current_documents, latest_condition, today, now, current_odometer)
         observations = self._build_observations(
             scoped_service_records,
             scoped_issues,
@@ -285,7 +307,7 @@ class BikeServiceIntelligenceService:
             estimated_benchmark=bool(primary_profile and primary_profile.verification_status == "custom"),
         )
         service_center_brief = self._build_service_center_brief(open_issues, latest_service, latest_condition)
-        bike_profile = self._build_bike_profile(primary_profile, latest_service, current_documents, latest_condition, modification_summary, estimated_range)
+        bike_profile = self._build_bike_profile(primary_profile, latest_service, due_service, current_documents, latest_condition, modification_summary, estimated_range)
         document_compliance = self._build_document_compliance(current_documents, today)
 
         return {
@@ -304,8 +326,8 @@ class BikeServiceIntelligenceService:
                 "route_service_buffer": route_wear["suggested_service_buffer"],
                 "route_wear_index": route_wear["wear_index"],
                 "route_distance_90d": route_wear["recent_distance_km"],
-                "next_service_date": latest_service.next_service_date.isoformat() if latest_service and latest_service.next_service_date else "",
-                "next_service_km": latest_service.next_service_km if latest_service else None,
+                "next_service_date": due_service.next_service_date.isoformat() if due_service and due_service.next_service_date else "",
+                "next_service_km": due_service.next_service_km if due_service else None,
                 "valid_documents": document_summary["valid_count"],
                 "expiring_documents": document_summary["expiring_soon_count"],
                 "expired_documents": document_summary["expired_count"],
@@ -386,11 +408,10 @@ class BikeServiceIntelligenceService:
             condition_queryset = condition_queryset.filter(Q(bike_profile_id=primary_profile.id) | Q(bike_profile__isnull=True))
             refill_queryset = refill_queryset.filter(Q(bike_profile_id=primary_profile.id) | Q(bike_profile__isnull=True))
 
-        latest_service = (
+        due_service = due_record(
             BikeServiceRecord.objects.filter(service_filter)
-            .only("service_date", "next_service_date", "next_service_km", "odometer_km", "bike_name")
+            .only("service_date", "service_type", "next_service_date", "next_service_km", "bike_name")
             .order_by("-service_date", "-id")
-            .first()
         )
         latest_condition = (
             condition_queryset
@@ -415,7 +436,7 @@ class BikeServiceIntelligenceService:
         readings = [rows.aggregate(top=Max("odometer_km"))["top"]
                     for rows in (BikeServiceRecord.objects.filter(service_filter), condition_queryset, refill_queryset)]
         current_odometer = max((km for km in readings if km is not None), default=None)
-        pending_tasks = self._build_pending_tasks(latest_service, open_issues, current_documents, latest_condition, today, now, current_odometer)
+        pending_tasks = self._build_pending_tasks(due_service, open_issues, current_documents, latest_condition, today, now, current_odometer)
 
         critical_faults = sum(1 for item in open_issues if item.severity in {"high", "critical"})
         service_count = BikeServiceRecord.objects.filter(service_filter).count()
@@ -613,20 +634,20 @@ class BikeServiceIntelligenceService:
                 return rule
         return None
 
-    def _build_pending_tasks(self, latest_service, open_issues, documents, latest_condition, today, now, current_odometer) -> list[dict]:
+    def _build_pending_tasks(self, due_service, open_issues, documents, latest_condition, today, now, current_odometer) -> list[dict]:
         tasks = []
-        if latest_service and latest_service.next_service_date:
-            days_left = (latest_service.next_service_date - today).days
+        if due_service and due_service.next_service_date:
+            days_left = (due_service.next_service_date - today).days
             tasks.append(
                 {
-                    "title": f"{latest_service.bike_name} scheduled service",
+                    "title": f"{due_service.bike_name} scheduled service",
                     "priority": "high" if days_left <= 7 else ("medium" if days_left <= 30 else "low"),
-                    "due_at": latest_service.next_service_date.isoformat(),
-                    "note": f"Next due date is {latest_service.next_service_date.isoformat()} and target km is {latest_service.next_service_km or 'not set'}.",
+                    "due_at": due_service.next_service_date.isoformat(),
+                    "note": f"Next due date is {due_service.next_service_date.isoformat()} and target km is {due_service.next_service_km or 'not set'}.",
                 }
             )
-        if latest_service and latest_service.next_service_km and current_odometer:
-            km_left = latest_service.next_service_km - current_odometer
+        if due_service and due_service.next_service_km and current_odometer:
+            km_left = due_service.next_service_km - current_odometer
             tasks.append(
                 {
                     "title": "Odometer service checkpoint",
@@ -759,6 +780,7 @@ class BikeServiceIntelligenceService:
         imported_bills = sum(1 for item in service_records if item.source_mode in {"bill_import", "work_note"})
         manual_logs = sum(1 for item in service_records if item.source_mode == "manual")
         average_cost = round(mean([item.cost for item in service_records if _rupee(item)]), 2) if any(_rupee(item) for item in service_records) else 0.0
+        track_record = self._service_track_record(service_records)
         recurring_centers = [center for center, _ in Counter(item.service_center for item in service_records if item.service_center).most_common(2)]
         return {
             "total_service_logs": len(service_records),
@@ -769,12 +791,37 @@ class BikeServiceIntelligenceService:
             "condition_snapshot_count": len(condition_snapshots),
             "fuel_refill_count": len(refill_logs),
             "recurring_centers": recurring_centers,
+            "track_record": track_record,
             "history_note": (
                 "Imported service bills, manual logs, and refill history are all retained, so Alfred can build a longer maintenance and mileage history for this vehicle."
                 if (service_records or refill_logs)
                 else "Start by importing a service bill, adding a manual service log, or storing a fuel refill to build maintenance history."
             ),
         }
+
+    def _service_track_record(self, service_records) -> list[str]:
+        """The due dates and the cost average, checked against the services that were really logged later."""
+        routine = sorted((item for item in service_records if item.service_type == "routine"), key=lambda item: (item.service_date, item.pk))
+        lines, offsets = [], []
+        for item in service_records:
+            done = next((later for later in routine if later.service_date > item.service_date), None)
+            if item.next_service_date and done:
+                offsets.append((done.service_date - item.next_service_date).days)
+        if offsets:
+            average = round(sum(abs(days) for days in offsets) / len(offsets))
+            lines.append(f"Due dates checked against {_counted(len(offsets), 'later service')}: done {_counted(average, 'day')} away from the date on average, "
+                         f"{sum(days > 0 for days in offsets)} late and {sum(days < 0 for days in offsets)} early.")
+        costs = [Decimal(_rupee(item)) for item in routine if _rupee(item)]
+        errors, repeats = [], []
+        for index in range(1, len(costs)):
+            window = costs[max(0, index - 3):index]
+            errors.append(abs(costs[index] - sum(window) / len(window)))
+            repeats.append(abs(costs[index] - window[-1]))
+        if errors:
+            line = (f"Cost checked on {_counted(len(errors), 'past routine service')}: the average of up to three earlier bills was off by {rupee_text(sum(errors) / len(errors))}, "
+                    f"repeating the last bill by {rupee_text(sum(repeats) / len(repeats))}.")
+            lines.append(line + (" That is too few to judge it." if len(errors) < 6 else ""))
+        return lines
 
     def _build_route_wear(self, profile, trip_logs, open_issues, projected_next_service_cost: float, today) -> dict:
         recent_logs = [item for item in trip_logs if item.log_date and (today - item.log_date).days <= 90]
@@ -948,8 +995,8 @@ class BikeServiceIntelligenceService:
             condition_value = getattr(latest_condition, rule["condition_field"], "") if latest_condition and rule["condition_field"] else ""
             days_since = (today - latest_part_service.service_date).days if latest_part_service else None
             km_since = (
-                max((current_odometer or 0) - (latest_part_service.odometer_km or 0), 0)
-                if latest_part_service and current_odometer is not None and latest_part_service.odometer_km is not None
+                max(current_odometer - latest_part_service.odometer_km, 0)
+                if latest_part_service and current_odometer and latest_part_service.odometer_km  # a bill without a reading is stored as 0: unknown
                 else None
             )
             due_by_days = bool(days_since is not None and rule["service_window_days"] and days_since >= rule["service_window_days"])
@@ -1006,6 +1053,7 @@ class BikeServiceIntelligenceService:
                     "confidence": round(min(confidence, 0.96), 2),
                     "evidence": evidence[:3],
                     "window_basis": self._part_window_basis(rule),
+                    "own_record": self._part_own_record(rule, matched_services, issues),
                 }
             )
 
@@ -1019,6 +1067,33 @@ class BikeServiceIntelligenceService:
         if not window:
             return "No fixed interval; status follows your logged condition and issues."
         return f"General {window} window, not your manufacturer's schedule. Check the owner's manual."
+
+    def _part_own_record(self, rule, services, issues) -> str:
+        """The general window beside what this vehicle's records show: gaps between services, and faults that came before or after it."""
+        visits = sorted({(item.service_date, item.odometer_km or 0) for item in services})
+        days, distances = [], []
+        for (day, km), (next_day, next_km) in zip(visits, visits[1:]):
+            if next_day > day:
+                days.append((next_day - day).days)
+                if km and next_km > km:
+                    distances.append(next_km - km)
+        parts = []
+        if days:
+            parts.append(f"Your records: this part was serviced {_span(days, 'days')} apart" + (f" ({_span(distances, 'km')})" if distances else "") + ".")
+        early = late = 0
+        for issue in issues:
+            if issue.system != rule["system"] and not any(keyword in self._issue_text(issue) for keyword in rule["keywords"]):
+                continue
+            reported = timezone.localtime(issue.reported_at).date()
+            before = [visit for visit in visits if visit[0] < reported]  # a fault noted on the day of a service is what it was serviced for
+            if not before:
+                continue
+            day, km = before[-1]
+            past = (reported - day).days >= rule["service_window_days"] or bool(km and issue.odometer_km and issue.odometer_km - km >= rule["service_window_km"])
+            early, late = early + (not past), late + past
+        if early or late:
+            parts.append(f"Faults logged after a service of this part: {early} inside this window, {late} after it.")
+        return " ".join(parts)
 
     def _refill_actual_mileage(self, refill_log: FuelRefillLog):
         if not refill_log or not refill_log.fuel_liters or not refill_log.trip_meter_km:
@@ -1122,7 +1197,7 @@ class BikeServiceIntelligenceService:
             "compliance_score": round(sum(compliance_points) / max(len(REQUIRED_DOCUMENT_TYPES), 1)),
         }
 
-    def _build_bike_profile(self, primary_profile, latest_service, current_documents, latest_condition, modification_summary, estimated_range) -> dict:
+    def _build_bike_profile(self, primary_profile, latest_service, due_service, current_documents, latest_condition, modification_summary, estimated_range) -> dict:
         documents_by_type = {document.document_type: document for document in current_documents}
         source = primary_profile or latest_service or latest_condition or next(iter(current_documents), None)
         insurance = documents_by_type.get("insurance")
@@ -1168,7 +1243,7 @@ class BikeServiceIntelligenceService:
             "official_source_name": getattr(primary_profile, "official_source_name", ""),
             "official_source_url": getattr(primary_profile, "official_source_url", ""),
             "last_service_date": latest_service.service_date.isoformat() if latest_service else "",
-            "next_service_date": latest_service.next_service_date.isoformat() if latest_service and latest_service.next_service_date else "",
+            "next_service_date": due_service.next_service_date.isoformat() if due_service and due_service.next_service_date else "",
             "insurance_number": insurance.document_number if insurance else "",
             "insurance_expiry": insurance.expiry_date.isoformat() if insurance and insurance.expiry_date else "",
             "insurance_status": insurance.get_verification_status_display() if insurance else "Missing",

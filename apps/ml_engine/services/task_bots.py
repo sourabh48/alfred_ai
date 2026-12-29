@@ -140,6 +140,7 @@ def fx_rates(user, today):
 def paperwork(user, today):
     from apps.investments.models import Investment
     from apps.mobility.models import BikeServiceRecord
+    from apps.mobility.services.bike_service_intelligence import due_record
     from .household import paper_name, vehicle_papers
     items = []
     for doc in vehicle_papers(user):
@@ -150,12 +151,10 @@ def paperwork(user, today):
     for holding in Investment.objects.filter(user=user, matures_on__range=(today, today + timedelta(days=30))).order_by("matures_on", "id"):
         items.append(_item(f"matures:{holding.pk}:{holding.matures_on.isoformat()}", f"{holding.asset_name} matures {holding.matures_on:%d %b %Y}",
             "Decide what to do with the money before the bank renews it on its own terms.", "/investments/"))
-    seen = set()
+    per_bike = {}
     for service in BikeServiceRecord.objects.filter(user=user).order_by("-service_date", "-id"):
-        key = service.bike_profile_id or service.bike_name
-        if key in seen:
-            continue
-        seen.add(key)
+        per_bike.setdefault(service.bike_profile_id or service.bike_name, []).append(service)
+    for service in filter(None, map(due_record, per_bike.values())):
         if service.next_service_date and service.next_service_date <= today + timedelta(days=14):
             items.append(_item(f"service:{service.pk}:{service.next_service_date.isoformat()}", f"{service.bike_name} service due {service.next_service_date:%d %b %Y}",
                 "The next-service date on your last service record.", "/bike-service/"))
