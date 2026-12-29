@@ -873,8 +873,8 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
             self.assertNotIn('INR', self.text(area))
 
         self.browser.get(self.live_server_url + '/recommendations/')
-        self.wait.until(lambda _: 'Unavailable' in self.text('recommendationSummaryCards'))
-        self.assertIn('needs a confirmed income', self.text('recommendationSummaryCards').lower())
+        self.wait.until(lambda _: 'Not known' in self.text('recommendationSummaryCards'))
+        self.assertIn('add or confirm your income in settings', self.text('recommendationSummaryCards').lower())
 
         # No income at all reads the same way as an unconfirmed one.
         type(owner).objects.create_user('no_income_tax_viewer', password=PASSWORD, monthly_income=0, monthly_income_basis='monthly')
