@@ -4,7 +4,9 @@ from datetime import timedelta
 from decimal import Decimal
 from statistics import median
 
-from alfred_ai.services.currency import money_text
+from alfred_ai.services.currency import counts_in_rupees, money_text
+
+from . import bills
 
 RECENT_DAYS, UNUSUAL_TIMES = 3, Decimal("3")
 # The smallest spend worth an alert, about a thousand rupees in each FIN-15 currency; a fixed table, never an FX conversion.
@@ -69,23 +71,34 @@ def price_rises(user, today):
 
 
 def shortfall(user, today):
-    """Rupee EMIs due in the next 7 days against the cash ALFRED knows of. An estimate: FIN-07 makes no accuracy claim."""
+    """Rupee EMIs, card statements and unpaid bills due in the next 7 days against the cash ALFRED knows of. An estimate: FIN-07 makes no accuracy claim."""
     from apps.loans.models import Loan
     from .canonical_evidence import baseline_source
-    from .task_bots import emis_due
+    from .task_bots import card_statements_due, emis_due
     due = {int(item["id"].split(":")[1]): item["id"].split(":")[2] for item in emis_due(user, today, days=7)}
     loans = list(Loan.objects.in_rupee_totals().filter(user=user, pk__in=due))
-    if not loans:
+    cards = [(row, state["left"]) for row, state in card_statements_due(user, today, days=7) if counts_in_rupees(row.card.currency)]
+    unpaid = bills.unpaid(user, today, today + timedelta(days=7), counted=[*(["emi", "loan"] if loans else []), *(["card"] if cards else [])])
+    kinds = [name for name, there in (("EMIs", loans), ("card payments", cards), ("bills", unpaid["ids"])) if there]
+    if not kinds:
         return []
     cash = baseline_source(user)["data"]["amounts"]["liquid_cash"]["amount"]
-    total = sum((loan.emi for loan in loans), Decimal("0"))
+    emis = sum((loan.emi for loan in loans), Decimal("0"))
+    total = emis + sum((left for _, left in cards), Decimal("0")) + unpaid["total"]
     if cash is None or total <= Decimal(str(cash)):
         return []
-    last = max(due[loan.pk] for loan in loans)
-    return [_alert("shortfall:" + ",".join(sorted(f"{loan.pk}:{due[loan.pk]}" for loan in loans)), "Possible shortfall (estimate)",
-                   f"EMIs of {money_text(total, 'INR')} are due by {last[8:]}/{last[5:7]} and the cash ALFRED knows of is "
-                   f"{money_text(Decimal(str(cash)), 'INR')}. Due dates are estimated from past payments; this is an estimate, not a forecast.",
-                   "Can I cover my EMIs due this week?")]
+    said = []
+    if loans:
+        last = max(due[loan.pk] for loan in loans)
+        said.append(f"EMIs of {money_text(emis, 'INR')} are due by {last[8:]}/{last[5:7]}.")
+    if cards:
+        said.append("Card payments: " + ", ".join(f"{row.card.bank_name or 'Credit'} card {money_text(left)} due {row.due_date:%d %b}" for row, left in cards) + ".")
+    said += [unpaid["text"]] if unpaid["text"] else []
+    said.append((f"Together that is {money_text(total, 'INR')}. " if len(kinds) > 1 else "") + f"The cash ALFRED knows of is {money_text(Decimal(str(cash)), 'INR')}.")
+    ids = [*(f"{loan.pk}:{due[loan.pk]}" for loan in loans), *(f"card:{row.pk}:{row.due_date.isoformat()}" for row, _ in cards), *unpaid["ids"]]
+    return [_alert("shortfall:" + ",".join(sorted(ids)), "Possible shortfall (estimate)",
+                   " ".join([*said, *unpaid["notes"], *(["EMI due dates are estimated from past payments."] if loans else []), "This is an estimate, not a forecast."]),
+                   f"Can I cover my {', '.join(kinds)} due this week?")]
 
 
 def collect(user, today):

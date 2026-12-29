@@ -92,9 +92,10 @@ def food_conflicts(stated, foods):
     with meat in it is not seen: say so wherever this is shown."""
     rules = [(_words(words), f"not {CHOICES['diet'][stated['diet']].split(' (')[0]}") for words in
              (_FOODS[group] for group in _NEVER.get(stated.get("diet"), ()))]
-    found = []
+    avoided, found = [(avoid, _words(avoid)) for avoid in stated.get("avoid", ())], []
     for food in foods:
-        own = next((avoid for avoid in stated.get("avoid", ()) if _words(avoid) and _words(avoid) <= _words(food)), None)
+        said = _words(food)
+        own = next((avoid for avoid, words in avoided if words and words <= said), None)
         plain = _words(_PLANT.sub(" ", food))
         rule = f"you avoid {own}" if own else next((text for words, text in rules if words & plain), None)
         if rule:

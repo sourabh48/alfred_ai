@@ -30,8 +30,8 @@ document.addEventListener("DOMContentLoaded", () => {
         $("kitchenAllergies").textContent = data.allergies ? `your card says "${data.allergies}".` : "your card names none.";
         Alfred.setHTMLIfChanged("pantryNames", data.pantry.map(row => `<option value="${esc(row.name)}"></option>`).join(""));
         Alfred.setHTMLIfChanged("recipeList", data.recipes.map(row => `<li class="flex-wrap${row.allergy ? " home-attention-danger" : ""}"><span><strong>${esc(row.name)}</strong>
-            ${row.allergy ? badge("danger", "Allergy warning") : ""} ${row.missing.length ? "" : row.check.length ? badge("secondary", "Check amounts") : badge("success", "You have everything")}
-            <br><small>${[row.allergy && `Allergy: ${esc(row.allergy)}`, row.missing.length && `Missing: ${esc(row.missing.join(", "))}`, row.check.length && `Check: ${esc(row.check.join(", "))}`, row.taste && `Taste ${row.taste} of 5`].filter(Boolean).join(" · ")}</small></span>
+            ${row.allergy ? badge("danger", "Allergy warning") : ""} ${row.choice ? badge("warning", "Not your food choice") : ""} ${row.missing.length ? "" : row.check.length ? badge("secondary", "Check amounts") : badge("success", "You have everything")}
+            <br><small>${[row.allergy && `Allergy, from your emergency card: ${esc(row.allergy)}`, row.choice && `From your food choices in Settings: ${esc(row.choice)}`, row.missing.length && `Missing: ${esc(row.missing.join(", "))}`, row.check.length && `Check: ${esc(row.check.join(", "))}`, row.taste && `Taste ${row.taste} of 5`].filter(Boolean).join(" · ")}</small></span>
             ${actions(button("open", row.id, "Open", row.name) + button("edit-recipe", row.id, "Change", row.name) + button("remove-recipe", row.id, "Remove", row.name))}</li>`).join("") || "<li>No recipes yet.</li>");
     }
 
@@ -129,7 +129,8 @@ document.addEventListener("DOMContentLoaded", () => {
         try { plan = await Alfred.fetchJSON(`${API}?${new URLSearchParams({recipe: id, servings})}`); }
         catch (error) { say(error.message || "The recipe could not be opened."); return false; }
         $("viewTitle").textContent = plan.name;
-        Alfred.setHTML($("viewAllergy"), plan.allergy ? `<div class="alert alert-danger" role="alert"><strong>Allergy warning.</strong> Your emergency card names: ${esc(plan.allergy)}. Do not cook this for yourself unless you are sure.</div>` : "");
+        Alfred.setHTML($("viewAllergy"), (plan.allergy ? `<div class="alert alert-danger" role="alert"><strong>Allergy warning.</strong> Your emergency card names: ${esc(plan.allergy)}. Do not cook this for yourself unless you are sure.</div>` : "")
+            + (plan.choice ? `<div class="alert alert-warning" role="alert"><strong>Not your food choice.</strong> Your food choices in Settings exclude: ${esc(plan.choice)}.</div>` : ""));
         $("viewFacts").textContent = [`Written for ${plan.own_servings}`, plan.prep_minutes !== "" && `Preparation ${plan.prep_minutes} min`, plan.cook_minutes !== "" && `Cooking ${plan.cook_minutes} min`,
             `Allergens: ${plan.allergens || "not written"}`, plan.taste && `Taste ${plan.taste} of 5`, plan.notes && `Notes: ${plan.notes}`].filter(Boolean).join(" · ");
         $("scaleServings").value = plan.servings;

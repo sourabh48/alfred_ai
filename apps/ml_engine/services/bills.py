@@ -6,7 +6,9 @@ Reading a bill's photo, PDF or text uses fixed rules on this PC and only fills i
 """
 from __future__ import annotations
 
+import logging
 import re
+import sqlite3
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 from urllib.parse import quote, urlencode
@@ -17,6 +19,7 @@ from alfred_ai.services.currency import CURRENCY_CHOICES, RUPEE, counts_in_rupee
 from .chat_reminders import ReminderError, _day_in, _when
 from .household import _about, _amount, _day, _text, _words, editing, load
 
+logger = logging.getLogger(__name__)
 URL = "/bills/"
 LIMIT, KEPT = 100, 36  # bills, and payments remembered for each
 KINDS = {"electricity": "Electricity", "water": "Water", "gas": "Gas", "broadband": "Broadband", "mobile": "Mobile", "dth": "TV and DTH", "other": "Other"}
@@ -150,6 +153,54 @@ def _seen_paid(user, rows, today):
             if same and entry["amount"] == Decimal(row["amount"]) and day >= due - timedelta(days=25) and day.isoformat() > last:
                 found[key] = {"on": day.isoformat(), "to": entry["merchant"] or "an unnamed payee"}
                 break
+    return found
+
+
+def unpaid(user, today, until, *, counted=(), usual=False):
+    """The rupee bills still to pay by that day, overdue ones too: {"total", "ids", "text": them by name, "notes": what is not
+    counted and why}. So that nothing counts twice, a bill named with a `counted` word ("emi", "card") is left out, and with
+    `usual` also one the person's monthly costs already hold."""
+    from apps.expenses.models import Expense
+    found = {"total": Decimal("0"), "ids": [], "text": "", "notes": []}
+    try:
+        rows = {key: row for key, row in load(user)["bills"].items() if is_open(row) and row["due_on"] <= until.isoformat()}
+    except (RuntimeError, OSError, sqlite3.Error):
+        logger.warning("The saved bills could not be read for a money answer")
+        return {**found, "notes": ["Your saved bills could not be opened just now, so none is counted."]}
+    if not rows:
+        return found
+    paid, month = _seen_paid(user, rows, today), today.replace(day=1)
+    spent = [(row["transaction_date"], row["amount"], _words(f"{row['merchant']} {row['raw_description']}")) for row in  # the full months the monthly costs come from
+             Expense.objects.filter(user=user, direction="debit", transaction_date__gte=month - timedelta(days=92), transaction_date__lt=month)
+             .in_rupee_totals().values("transaction_date", "amount", "merchant", "raw_description")] if usual else []
+
+    def held(row):
+        name, before = _words(row["name"]), [(date.fromisoformat(entry["on"]), Decimal(entry["amount"])) for entry in row["paid"]]
+        return row["repeat"] != "0" and any((name and name <= words) or any(amount == was and abs((day - on).days) <= 10 for on, was in before)
+                                            for day, amount, words in spent)
+
+    named = []
+    for key, row in sorted(rows.items(), key=lambda pair: pair[1]["due_on"]):
+        name, dates = row["name"], [row["due_on"]]
+        while row["repeat"] != "0" and (following := _next({**row, "due_on": dates[-1]})) <= until.isoformat():
+            dates.append(following)
+        if row["currency"] != RUPEE:
+            found["notes"].append(f"The {name} bill is in {row['currency']} and is not counted.")
+        elif _words(name) & set(counted):
+            found["notes"].append(f"The {name} bill is not counted again: your rent, EMIs and cards are already in the sum.")
+        elif held(row):
+            found["notes"].append(f"The {name} bill is not counted again: your monthly costs already hold it.")
+        elif key in paid and len(dates) == 1:
+            found["notes"].append(f"The {name} bill looks paid on {date.fromisoformat(paid[key]['on']):%d %b}, so it is not counted.")
+        elif not row["amount"]:
+            found["notes"].append(f"No amount is entered for the {name} bill due {date.fromisoformat(row['due_on']):%d %b}, so it is not counted; add it on Bills.")
+        else:
+            times = len(dates) - (key in paid)
+            found["total"] += Decimal(row["amount"]) * times
+            found["ids"].append(f"bill:{key}:{row['due_on']}")
+            named.append(f"{name} {money_text(row['amount'])}" + (f" × {times}" if times > 1 else f" due {date.fromisoformat(dates[-1]):%d %b}"))
+    if named:
+        found["text"] = f"Unpaid bills by {until:%d %b}: {', '.join(named)}."
     return found
 
 
