@@ -772,9 +772,9 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         # The seeded history has a large debit awaiting review, so income-based pressure is withheld.
         self.wait.until(lambda _: 'Money pressure' in self.text('behavioralPressureMap'))
         cash_flow = self.browser.find_element(self.By.XPATH,
-            "//div[@id='behavioralPressureMap']/div[contains(., 'Cash-flow pressure')]")
+            "//div[@id='behavioralPressureMap']/div[contains(., 'Money pressure')]")
         self.assertIn('— / 100', cash_flow.text)
-        self.assertIn('reviewed first', cash_flow.text)
+        self.assertIn('Give your waiting payments a category first', cash_flow.text)
         self.assertEqual(cash_flow.find_element(self.By.CSS_SELECTOR, '[role=progressbar]').get_attribute('aria-valuetext'), 'Unavailable')
         BehavioralSignal.objects.filter(user=user).delete()
         Expense.objects.filter(user=user).delete()
@@ -785,6 +785,39 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.assertIn('—', self.text('behavioralSummaryCards'))
         self.assertEqual(self.browser.execute_script("return Chart.getChart('stressChart').data.datasets[0].data.length"), 0)
         self.capture('behavioral-unavailable-pressure')
+        for score in (3, 4, 5):
+            BehavioralSignal.objects.create(user=user, stress_score=score)
+        cache.clear(); self.browser.refresh()
+        self.wait.until(lambda _: self.text('behavioralStressValue') == '4 of 10, the average of 5, 4, 3 (newest first)')
+        self.assertIn('Not your stress alone', self.text('behavioralSummaryCards'))
+        self.capture('behavioral-own-notes')
+
+    def test_the_emi_share_is_one_figure_on_money_loans_and_risk(self):
+        from datetime import timedelta
+        from django.utils import timezone
+        from apps.expenses.services.financial_intelligence import resolve_canonical_financial_baseline
+        from apps.loans.models import Loan
+        from tests.test_risk_evidence_coverage import market_payload
+        user = self.scenario['user']
+        self.enterContext(patch("apps.risk.services.risk_intelligence.job_intelligence.market_outlook", return_value=market_payload()))
+        type(user).objects.filter(pk=user.pk).update(rent_or_emi=30000)
+        Loan.objects.create(user=user, loan_type='personal', lender='Synthetic', principal=500000, interest_rate=10, tenure_months=60, emi=13300,
+                            remaining_balance=400000, start_date=timezone.localdate() - timedelta(days=60))
+        cache.clear()
+        base = resolve_canonical_financial_baseline(type(user).objects.get(pk=user.pk), fresh=True)
+        emis, fixed = f"{base['loan_dti']:.1f}%", f"{base['debt_burden_ratio']:.1f}%"
+        self.assertTrue(0 < base['loan_dti'] < base['debt_burden_ratio'])
+        self.login()
+        self.browser.get(self.live_server_url + '/loans/')
+        self.wait.until(lambda _: self.text('loanDebtRatio') == emis)
+        self.capture('emi-share-loans')
+        self.browser.get(self.live_server_url + '/dashboard/')
+        self.wait.until(lambda _: emis in self.text('dashboardFocusStrip'))
+        self.capture('emi-share-money')
+        self.browser.get(self.live_server_url + '/risk/')
+        self.wait.until(lambda _: emis in self.text('riskSignalBoard'))
+        self.assertIn(fixed, self.text('riskSignalBoard').split('Fixed costs (rent and EMIs), share of income')[1])
+        self.capture('emi-share-risk')
 
     def test_unconfirmed_income_is_flagged_until_the_owner_chooses_a_period(self):
         from datetime import timedelta

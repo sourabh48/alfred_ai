@@ -460,7 +460,7 @@ class UnknownIncomeIsNotZeroTests(SalaryEvidenceBase):
 
     def test_recommendations_do_not_read_unknown_income_as_budget_or_low_debt(self):
         engine = FinancialRecommendationEngine()
-        base = {"age": 35, "savings_rate": 10, "has_investments": False, "dti_ratio": 0, "dependents": 0}
+        base = {"age": 35, "savings_rate": 10, "has_investments": False, "fixed_cost_ratio": 0, "dependents": 0}
         unknown = {**base, "income": 0}
         known = {**base, "income": 50000}
         self.assertEqual(engine._assess_risk_appetite(unknown), "conservative")

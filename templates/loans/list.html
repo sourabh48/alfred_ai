@@ -12,9 +12,9 @@
             <div class="d-flex flex-wrap gap-2 mt-2"><a class="btn btn-sm btn-outline-primary" href="/expenses/?classification=loan#timelineFilterForm">Loan payments by date</a><a class="btn btn-sm btn-outline-primary financial-export-link" href="/api/expenses/export/financial/" download="alfred-financial-data.zip" title="Bank accounts, transactions, loans, investments and budgets as CSV files in one ZIP. Account numbers show only their last 4 digits.">Export financial data (ZIP)</a></div>
         </div>
         <div class="surface-card" style="min-width: 260px;">
-            <p class="metric-kicker">Share of income going to debt</p>
+            <p class="metric-kicker">EMIs, share of income</p>
             <div class="metric-value" id="loanDebtRatio">—</div>
-            <p class="metric-caption mb-0">Loan and card payments as a share of income across all recorded months.</p>
+            <p class="metric-caption mb-0">The EMIs of your active loans against your monthly income. Rent and card bills are not in it.</p>
         </div>
     </div>
 </section>
@@ -457,5 +457,5 @@
 
 {% block charts %}<script src="/static/vendor/chart.umd.min.js"></script>{% endblock %}
 {% block extra_js %}
-<script src="/static/js/loans.js?v=2.22"></script>
+<script src="/static/js/loans.js?v=2.23"></script>
 {% endblock %}

@@ -193,7 +193,8 @@ def _build_loan_summary_payload(request) -> dict:
         "behavior": {
             "stress_score": intelligence["summary"]["stress_score"],
             "financial_stress_score": intelligence["summary"].get("financial_stress_score", intelligence["summary"]["stress_score"]),
-            "debt_service_ratio": intelligence["summary"]["debt_service_ratio"],
+            # The one EMI share every page shows; None without an income, never 0%.
+            "loan_dti": intelligence["baseline"]["loan_dti"] if intelligence["baseline"]["monthly_income"] > 0 else None,
             "coach_tone": intelligence["behavior"]["coach_tone"],
         },
         "chart": {

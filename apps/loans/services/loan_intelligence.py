@@ -375,7 +375,7 @@ class LoanIntelligenceService:
         total_paid = sum(float(loan.total_paid or 0) for loan, _ in recurring_loans)
         total_monthly_emi = float(baseline.get("recurring_emi_burden", 0) or 0)
         monthly_income = float(baseline.get("monthly_income", 0) or 0)
-        dti_ratio = (total_monthly_emi / monthly_income * 100) if monthly_income > 0 else 0.0
+        dti_ratio = float(baseline.get("loan_dti", 0) or 0)
 
         # Get loan breakdown by type
         loan_breakdown = []

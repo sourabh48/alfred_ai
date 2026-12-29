@@ -104,7 +104,8 @@ class FinancialRecommendationEngine:
         active_loans = Loan.objects.filter(user=user, is_active=True, verification_status="confirmed").in_rupee_totals()
         profile['has_loans'] = active_loans.exists()
         profile['total_emi'] = float(baseline.get('recurring_emi_burden', 0) or 0)
-        profile['dti_ratio'] = float(baseline.get('debt_burden_ratio', 0) or 0)
+        profile['dti_ratio'] = float(baseline.get('loan_dti', 0) or 0)  # EMIs only, as on every page
+        profile['fixed_cost_ratio'] = float(baseline.get('debt_burden_ratio', 0) or 0)  # rent and EMIs
 
         # Investment analysis
         investments = Investment.objects.filter(user=user).in_rupee_totals()
@@ -150,10 +151,10 @@ class FinancialRecommendationEngine:
         if profile['has_investments']:
             score += 2
 
-        # DTI ratio (lower is better for risk taking); a ratio without income is not a low one
-        if profile['income'] > 0 and profile['dti_ratio'] < 25:
+        # Rent and EMIs against income (lower is better for risk taking); a ratio without income is not a low one
+        if profile['income'] > 0 and profile['fixed_cost_ratio'] < 25:
             score += 2
-        elif profile['income'] > 0 and profile['dti_ratio'] < 40:
+        elif profile['income'] > 0 and profile['fixed_cost_ratio'] < 40:
             score += 1
 
         if score >= 8:

@@ -2,6 +2,8 @@
 // header that names a term; hover or keyboard focus shows what it means. Wording only: no figure is read or worked out here.
 (() => {
     const TERMS = [
+        [/\bEMIs, share of income\b/i, "EMIs, share of income: how much of your monthly income your loan EMIs take. Lenders often prefer it under about 40%."],
+        [/\bfixed costs\b/i, "Fixed costs: rent and loan EMIs, which you must pay every month whatever else you spend."],
         [/\bEMIs?\b/i, "EMI (equated monthly instalment): the fixed amount you pay each month on a loan. It covers interest and part of the principal."],
         [/\bnet worth\b/i, "Net worth: everything you own (money in accounts, investments, other assets) minus everything you owe (loans, card dues)."],
         [/\bSIPs?\b/, "SIP (systematic investment plan): a fixed amount invested in a mutual fund on a set date every month."],
@@ -16,7 +18,6 @@
         [/\bmoney out\b/i, "Money out: everything that left your accounts in the period: spending, loan payments, investments and card bills. Moves between your own accounts are not counted."],
         [/\bcash ?flow\b/i, "Cash flow: money coming in minus money going out over a period."],
         [/\bemergency fund\b/i, "Emergency fund: savings kept aside for surprises, often three to six months of expenses."],
-        [/\bgoing to debt\b/i, "Share of income going to debt: how much of your income goes to loan and card payments. Lenders often prefer it under about 40%."],
         [/\ballocation\b/i, "Allocation: how your investments are split between kinds such as equity, debt and gold."],
         [/\binflation\b/i, "Inflation: how fast prices rise each year, which lowers what the same money can buy."],
         [/\butili[sz]ation\b/i, "Card utilisation: how much of a card's limit you are using. Staying low helps your credit record."],
