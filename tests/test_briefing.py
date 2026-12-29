@@ -69,6 +69,21 @@ class TodayCardTests(TestCase):
         line, = [line for line in build(self.owner, TODAY) if line["section"] == "Since yesterday"]
         self.assertEqual(line["text"], "Recorded for 09 Mar. 1 credit ₹50,000.00; 2 spends ₹200.00; 1 spend $20.00.")
 
+    def test_own_transfers_and_card_payments_are_not_spending_or_money_received(self):
+        """Critic C-09: a transfer to one's own account and a card payment were counted as spends."""
+        from datetime import timedelta
+        from apps.expenses.models import Expense
+        def add(amount, category, direction="debit"):
+            Expense.objects.create(user=self.owner, amount=amount, direction=direction, currency="INR", category=category,
+                                   transaction_date=TODAY - timedelta(days=1), description="Synthetic")
+        shown = lambda: [line["text"] for line in build(self.owner, TODAY) if line["section"] == "Since yesterday"]
+        add("100000", "transfer"); add("40000", "credit_card"); add("100000", "transfer", "credit")
+        self.assertEqual(shown(), [])
+        add("500", "food")
+        self.assertEqual(shown(), ["Recorded for 09 Mar. 1 spend ₹500.00."])
+        add("70000", "income", "credit")
+        self.assertEqual(shown(), ["Recorded for 09 Mar. 1 credit ₹70,000.00; 1 spend ₹500.00."])
+
     def test_the_phone_today_card_matches_home(self):
         # /api/m/home/ sends build(user) as section and text (its own test is in test_mobile_devices); Home's briefing page uses the same build.
         self.client.force_login(self.owner)

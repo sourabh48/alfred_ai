@@ -52,6 +52,7 @@ function addCapitalGainRow() {
         <td><input class="form-control" type="number" name="sale_value" min="0" step="0.01" required aria-label="Sale value, sale ${n}"></td>
         <td><input class="form-check-input" type="checkbox" name="stt_paid" checked aria-label="STT paid, sale ${n}"></td>
         <td><input class="form-control" type="number" name="indexed_cost" min="0" step="0.01" aria-label="Indexed cost, sale ${n}"></td>
+        <td><input class="form-control" type="number" name="value_2018" min="0" step="0.01" aria-label="Value on 31 January 2018, sale ${n}"></td>
         <td><button class="btn btn-sm btn-outline-danger" type="button" data-remove-sale aria-label="Remove sale ${n}">Remove</button></td>`);
 }
 
@@ -63,7 +64,7 @@ function submitCapitalGains(event) {
         return {
             asset_type: field("asset_type").value, bought: field("bought").value, sold: field("sold").value,
             cost: field("cost").value, sale_value: field("sale_value").value, stt_paid: field("stt_paid").checked,
-            indexed_cost: field("indexed_cost").value || null,
+            indexed_cost: field("indexed_cost").value || null, value_2018: field("value_2018").value || null,
         };
     });
     const target = document.getElementById("capitalGainsResult");
@@ -72,6 +73,7 @@ function submitCapitalGains(event) {
         body: JSON.stringify({
             regime: form.regime.value, annual_income: form.annual_income.value || 0,
             deductions_total: form.deductions_total.value || 0, age_group: form.age_group.value, sales,
+            brought_forward_short: form.brought_forward_short.value || 0, brought_forward_long: form.brought_forward_long.value || 0,
         }),
     }).then(data => renderCapitalGains(target, data))
         .catch(error => Alfred.setHTML(target, `<div class="alert alert-danger mb-0" role="alert">${Alfred.escapeHtml(error.message)}</div>`));
@@ -83,8 +85,9 @@ function renderCapitalGains(target, data) {
         .filter(([, value]) => Number(value))
         .map(([key, value]) => `<li>${Alfred.escapeHtml(data.sales.find(s => s.bucket === key)?.bucket_label || key)}: ${money(value)}</li>`)
         .join("");
-    const setoffs = data.loss_setoffs.map(item => `<li>Loss of ${money(item.amount)} set off</li>`).join("");
+    const setoffs = data.loss_setoffs.map(item => `<li>${item.loss_from.startsWith("earlier_") ? "Earlier years' loss" : "Loss"} of ${money(item.amount)} set off</li>`).join("");
     const unused = Number(data.unused_losses.short_term) + Number(data.unused_losses.long_term);
+    const earlier = Number(data.unused_brought_forward.short_term) + Number(data.unused_brought_forward.long_term);
     const review = data.needs_review.map(text => `<p class="mb-0 fw-semibold">${Alfred.escapeHtml(text)}</p>`).join("");
     Alfred.setHTML(target, `
         <div class="mini-card">
@@ -93,6 +96,7 @@ function renderCapitalGains(target, data) {
             ${buckets ? `<ul class="small mt-2 mb-0">${buckets}</ul>` : ""}
             ${setoffs ? `<ul class="small mt-2 mb-0">${setoffs}</ul>` : ""}
             ${unused ? `<p class="small mt-2 mb-0">${money(unused)} of losses are left to carry forward (file your return on time to keep them).</p>` : ""}
+            ${earlier ? `<p class="small mt-2 mb-0">${money(earlier)} of earlier years' losses are still unused. Each can be used for eight years after the year it was made.</p>` : ""}
             ${review}
             <p class="muted small mt-2 mb-0">Estimate under the Income-tax Act, 2025, sections ${Alfred.escapeHtml(Object.values(data.policy.sections).join(", "))}. Check with your tax filing before you rely on it.</p>
         </div>`);
@@ -112,7 +116,7 @@ function loadTaxDashboard(queryOrOptions = taxDashboardQuery) {
             if (!live) {
                 renderTaxInputs(data.inputs);
             }
-            renderTaxActions(taxIncomeUnavailable(data) ? [] : data.tax_savings.action_plan || [], taxIncomeUnavailable(data));
+            renderTaxActions(data.tax_savings, taxIncomeUnavailable(data));
             renderTaxBenefits(data.hra, data.home_loan, taxIncomeUnavailable(data));
             renderAdvanceTax(data);
             renderTaxDeductions(data.deduction_catalog || []);
@@ -154,12 +158,12 @@ function renderTaxHero(data) {
 }
 
 function renderTaxSummary(data) {
-    const comparison = data.regime_comparison;
+    const comparison = data.regime_comparison, savings = data.tax_savings;
     const cards = [
         { title: "Old Regime Tax", value: Alfred.formatCurrency(comparison.old_regime.final_tax), copy: `Effective ${Alfred.formatNumber(comparison.old_regime.effective_tax_rate, 2)}%` },
         { title: "New Regime Tax", value: Alfred.formatCurrency(comparison.new_regime.final_tax), copy: `Effective ${Alfred.formatNumber(comparison.new_regime.effective_tax_rate, 2)}%` },
         { title: "Regime Savings", value: Alfred.formatCurrency(comparison.savings), copy: comparison.message },
-        { title: "Optimization Potential", value: Alfred.formatCurrency(data.tax_savings.potential_savings || 0), copy: `${Alfred.formatNumber(data.tax_savings.roi_on_tax_savings || 0, 1)}% ROI on tax-saving capital` },
+        { title: "You could still save", value: savings.action_plan.length ? Alfred.formatCurrency(savings.potential_savings) : "Nothing more", copy: savings.action_plan.length ? `By putting ${Alfred.formatCurrency(savings.required_investment)} into the steps below` : savings.message },
     ];
 
     const shown = taxIncomeUnavailable(data)
@@ -214,11 +218,10 @@ function renderTaxInputs(inputs) {
     if (gainsIncome && !gainsIncome.value) gainsIncome.value = inputs.annual_income || "";
 }
 
-function renderTaxActions(items, incomeUnavailable) {
-    const target = document.getElementById("taxActionList");
-    Alfred.setHTML(target, items.length
-        ? items.map(item => `<li class="insight-item">${Alfred.escapeHtml(`${item.action} • ${Alfred.formatCurrency(item.amount)} • old-regime tax saving ${Alfred.formatCurrency(item.tax_benefit)}`)}</li>`).join("")
-        : `<li class="insight-item">${incomeUnavailable ? "Tax benefits need a confirmed income." : "No tax-saving action items available."}</li>`);
+function renderTaxActions(savings, incomeUnavailable) {
+    const lines = incomeUnavailable ? ["Tax benefits need a confirmed income."]
+        : [savings.message, ...savings.action_plan.map(item => `${item.action} • ${Alfred.formatCurrency(item.amount)} • lowers old-regime tax by ${Alfred.formatCurrency(item.tax_benefit)}`)];
+    Alfred.setHTML(document.getElementById("taxActionList"), lines.map(line => `<li class="insight-item">${Alfred.escapeHtml(line)}</li>`).join(""));
 }
 
 function renderTaxBenefits(hra, homeLoan, incomeUnavailable) {

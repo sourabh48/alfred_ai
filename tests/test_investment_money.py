@@ -13,7 +13,7 @@ from apps.investments.models import Investment, InvestmentImportDocument, Invest
 from apps.investments.serializers import InvestmentSerializer
 from apps.investments.views import _investment_allocation_payload, _portfolio_risk
 from apps.investments.services.portfolio_intelligence import portfolio_intelligence_service
-from alfred_ai.services.document_review import _apply_investment_correction, _upsert_retry_investments
+from alfred_ai.services.document_review import _apply_investment_correction
 from apps.users.services import clear_user_fed_data
 
 
@@ -65,19 +65,6 @@ class InvestmentMoneyRuntimeTests(TestCase):
     def test_risk_threshold_uses_exact_decimal_ratio(self):
         rows = [Investment(asset_type="equity", current_value=Decimal("65")), Investment(asset_type="cash", current_value=Decimal("35"))]
         self.assertEqual(_portfolio_risk(rows), "High")
-
-    def test_retry_failure_rolls_back_prior_rows_and_zero_preservation(self):
-        row = Investment.objects.create(user=self.user, asset_name="Keep", asset_type="cash", current_value=20)
-        with self.assertRaises(ValueError):
-            _upsert_retry_investments(self.user, [{"asset_name": "Keep", "current_value": "2.675"}, {"asset_name": "Invalid", "current_value": "NaN"}])
-        row.refresh_from_db()
-        self.assertEqual(row.current_value, 20)
-        _upsert_retry_investments(self.user, [{"asset_name": "Keep", "current_value": 0}], preserve_existing=True)
-        row.refresh_from_db()
-        self.assertEqual(row.current_value, 20)
-        _upsert_retry_investments(self.user, [{"asset_name": "Keep", "current_value": 0}], preserve_existing=True, primary_corrections={"current_value": 0})
-        row.refresh_from_db()
-        self.assertEqual(row.current_value, 0)
 
     def test_pdf_persistence_is_atomic_for_invalid_holdings(self):
         from apps.investments.services.import_review import investment_preview

@@ -320,15 +320,19 @@
                       "tests.test_user_data_browser.UserDataBrowserTests.test_travel_savings_stale_income_retains_draft_and_auth_loss_clears_private_data":  9.625,
                       "tests.test_user_data_browser.UserDataBrowserTests.test_user_decimal_profile_save_and_reload_keeps_exact_owned_cents":  6.765,
                       "tests.test_user_data_browser.UserDataBrowserTests.test_the_units_a_sip_bought_are_entered_on_the_holding":  7.0,
-                      "tests.test_user_data_browser.UserDataBrowserTests.test_dated_instalments_give_a_holding_its_yearly_return":  12.0,
+                      "tests.test_user_data_browser.UserDataBrowserTests.test_dated_instalments_give_a_holding_its_yearly_return":  26.0,
                       "tests.test_user_data_browser.UserDataBrowserTests.test_unconfirmed_income_is_flagged_until_the_owner_chooses_a_period":  6.765,
                       "tests.test_user_data_browser.UserDataBrowserTests.test_vehicle_service_and_refill_forms_keep_owned_cents_and_measurements":  10.797,
                       "tests.test_user_data_browser.UserDataBrowserTests.test_vehicle_value_and_running_costs_are_separate_on_real_page":  5.328,
     "tests.test_user_data_browser.UserDataBrowserTests.test_vehicle_card_shows_the_catalog_match_and_labels_class_estimates": 5.78,
                       "tests.test_user_data_browser.UserDataBrowserTests.test_ui2_long_pages_open_at_about_two_screens":  20.623,
+                      "tests.test_user_data_browser.UserDataBrowserTests.test_bills_page_reads_a_bill_saves_it_marks_it_paid_and_is_accessible":  20.1,
+                      "tests.test_user_data_browser.UserDataBrowserTests.test_voice_notes_are_spoken_checked_filed_and_are_accessible":  24.4,
                       "tests.test_user_data_browser.UserDataBrowserTests.test_household_record_check_and_advance_tax_work_and_are_accessible":  22.825,
+                      "tests.test_user_data_browser.UserDataBrowserTests.test_kitchen_pantry_recipes_and_cooking_work_and_are_accessible":  21.718,
                       "tests.test_user_data_browser.UserDataBrowserTests.test_preferences_and_decision_cards_work_and_are_accessible":  32.169,
                       "tests.test_user_data_browser.UserDataBrowserTests.test_verified_closure_exact_citation_file_liveness_and_metadata_limit":  7.984,
+                      "tests.test_user_data_browser.UserDataBrowserTests.test_wall_display_hides_private_words_rests_and_clears_when_sign_in_ends":  43.514,
                       "tests.test_user_data_browser.UserDataBrowserTests.test_yahoo_market_observations_identity_expiry_and_recovery_on_investment_page":  7.828
                   }
 }

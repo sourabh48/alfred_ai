@@ -42,13 +42,6 @@ class LoanPDFParser:
         (r"CREDIT\s+CARD", "credit_card"),
     ]
 
-    def parse_loan_pdf(self, pdf_file: BinaryIO, user=None, filename: str = "") -> List[Dict]:
-        """
-        Parse loan details from PDF.
-        Returns list of loan dictionaries.
-        """
-        return self.parse_document(pdf_file, user=user, filename=filename)["loans"]
-
     def parse_document(self, pdf_file: BinaryIO, user=None, filename: str = "") -> Dict:
         """Parse a loan document and return metadata plus extracted loan rows."""
         loans = []

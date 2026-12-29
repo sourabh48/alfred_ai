@@ -5,15 +5,7 @@
 {% block content %}
 {# Command Centre (owner reference images 2026-12-17): ALFRED's own data only; anything missing says so instead of a number. #}
 <section class="cc-hero cc-enter" id="homeHero" aria-labelledby="homeGreeting" data-no-page-index>
-    <div class="cc-hero-art" aria-hidden="true">
-        <span class="sky-stars"></span><span class="cc-orb"></span>
-        <span class="sky-clouds"><i></i><i></i><i></i></span>
-        <svg viewBox="0 0 1200 260" preserveAspectRatio="xMidYMax slice" focusable="false">
-            <path class="cc-ridge cc-ridge-far" d="M0 190 120 120 210 160 330 70 450 150 560 95 690 165 800 80 930 150 1050 105 1200 170V260H0Z"/>
-            <path class="cc-ridge cc-ridge-near" d="M0 225 150 165 260 205 400 140 520 200 660 150 790 210 930 160 1060 205 1200 175V260H0Z"/>
-        </svg>
-        <span class="sky-fall"></span>
-    </div>
+    {% include "home/sky.html" %}
     <div class="cc-hero-top">
         <div class="cc-hero-copy">
             <p class="cc-date">{{ today|date:"l, j F Y" }}</p>
@@ -145,5 +137,5 @@
 
 {% block extra_js %}
 <script src="/static/js/task_bots.js?v=9"></script>
-<script src="/static/js/command_centre.js?v=7"></script>
+<script src="/static/js/command_centre.js?v=8"></script>
 {% endblock %}

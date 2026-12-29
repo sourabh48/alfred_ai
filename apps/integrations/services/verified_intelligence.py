@@ -845,12 +845,14 @@ class VerifiedIntelligenceService:
         )
 
     def _use_or_refresh(self, scope: str, cache_key: str, title: str, source_name: str, source_url: str, ttl: timedelta, fetcher, query: str = "", force: bool = False) -> InsightResult:
-        self.cleanup_stale()
         record = (
             VerifiedExternalInsight.objects.filter(scope=scope, cache_key=cache_key, source_url=source_url, is_active=True)
             .order_by("-verified_at", "-id")
             .first()
         )
+        if record and record.status == "fresh" and not record.is_fresh:  # the daily clean-up does the rest of the table
+            record.status = "stale"
+            record.save(update_fields=["status"])
         if record and record.is_fresh and not force:
             return InsightResult(record.payload, self._serialize_evidence(record), True)
 

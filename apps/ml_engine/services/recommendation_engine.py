@@ -15,7 +15,6 @@ from apps.expenses.money import money_float
 from apps.expenses.services.financial_intelligence import resolve_canonical_financial_baseline
 from . import preferences
 
-NOT_AVAILABLE = "Not available"
 NO_RETURN_SOURCE = "Not available: no verified, dated source for expected returns is attached."
 NO_PREMIUM_SOURCE = "Not available: get quotes from insurers; ALFRED does not estimate premiums or cover."
 

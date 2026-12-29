@@ -5,7 +5,10 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from ..services import household, scam_check
+from alfred_ai.services.document_extraction import extract_document_text
+from alfred_ai.services.upload_limits import UploadLimitExceeded, parser_budget, read_upload_bytes
+
+from ..services import bills, household, kitchen, scam_check, voice_notes
 from ..services.chat_reminders import ReminderError
 
 UNAVAILABLE = {"detail": "Your private lists cannot be opened on this PC right now. Nothing was changed."}
@@ -35,6 +38,66 @@ class HouseholdAPI(APIView):
         except (RuntimeError, OSError):
             return Response(UNAVAILABLE, status=503)
         return self.get(request)
+
+
+class BillsAPI(HouseholdAPI):
+    """L3-BILLS: the person's bills. Paying stays in their own UPI app."""
+    service = bills
+
+
+@method_decorator(never_cache, name="dispatch")
+class BillCodeAPI(APIView):
+    """The UPI code for one bill, drawn on this PC."""
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, identity):
+        try:
+            return Response({"svg": bills.code(request.user, identity)})
+        except ReminderError as error:
+            return Response({"detail": str(error)}, status=400)
+        except (RuntimeError, OSError):
+            return Response(UNAVAILABLE, status=503)
+
+
+@method_decorator(never_cache, name="dispatch")
+class BillReadAPI(APIView):
+    """Fill the form from a bill's file or pasted text. Read on this PC by fixed rules; nothing is stored or sent."""
+    permission_classes = [IsAuthenticated]
+    TYPES = (".pdf", ".jpg", ".jpeg", ".png", ".webp", ".txt")
+
+    @parser_budget
+    def post(self, request):
+        upload, text = request.FILES.get("file"), request.data.get("text") if isinstance(request.data, dict) else None
+        try:
+            if upload:
+                if not upload.name.lower().endswith(self.TYPES):
+                    raise ReminderError("Choose a PDF, a photo or a text file of the bill.")
+                text = extract_document_text(read_upload_bytes(upload), upload.name).text
+            return Response(bills.read(text, timezone.localdate()))
+        except UploadLimitExceeded:
+            return Response({"detail": "That file is larger than the upload limit."}, status=400)
+        except ValueError as error:
+            return Response({"detail": str(error) if isinstance(error, ReminderError) else "This file could not be read. Type the bill in instead."}, status=400)
+
+
+class KitchenAPI(HouseholdAPI):
+    """L3-PANTRY/CHEF: the pantry and recipes; GET ?recipe=&servings= gives one recipe's amounts for that many servings."""
+    service = kitchen
+
+    def get(self, request):
+        if "recipe" not in request.query_params:
+            return super().get(request)
+        try:
+            return Response(kitchen.plan(request.user, request.query_params["recipe"], request.query_params.get("servings", ""), timezone.localdate()))
+        except ReminderError as error:
+            return Response({"detail": str(error)}, status=400)
+        except (RuntimeError, OSError):
+            return Response(UNAVAILABLE, status=503)
+
+
+class VoiceNotesAPI(HouseholdAPI):
+    """L3-VNOTE: the person's own notes. The recording never comes here, only the text they saved."""
+    service = voice_notes
 
 
 @method_decorator(never_cache, name="dispatch")

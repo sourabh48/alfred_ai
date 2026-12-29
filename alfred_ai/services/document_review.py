@@ -19,7 +19,7 @@ from apps.expenses.money import expense_money, money_float
 from apps.expenses.services.statement_import import clean_statement_text
 from apps.expenses.services.statement_lifecycle import delete_statement_upload, queue_statement_retry, retry_statement_upload
 from apps.investments.models import Investment, InvestmentImportDocument
-from apps.investments.money import INVESTMENT_MONEY_FIELDS, investment_money, investment_total_float
+from apps.investments.money import INVESTMENT_MONEY_FIELDS, investment_total_float
 from apps.investments.services import portfolio_intelligence_service
 from apps.loans.models import Loan, LoanClosureDocument, LoanImportDocument
 from apps.loans.money import loan_money, loan_money_float
@@ -1329,46 +1329,6 @@ def _retry_recruiter_document(user, document_id: int) -> dict:
             },
         )
     return serialized
-
-
-def _upsert_retry_investments(
-    user, investments_data: list[dict], *, preserve_existing: bool = False, primary_corrections: dict | None = None,
-) -> list[Investment]:
-    linked: list[Investment] = []
-    if not investments_data:
-        return linked
-    with transaction.atomic():
-        for index, item in enumerate(investments_data):
-            asset_name = (item.get("asset_name") or "").strip()
-            institution = (item.get("institution") or "").strip()
-            if not asset_name:
-                continue
-            defaults = {
-                key: item[key]
-                for key in ("asset_type", "risk_level", "notes")
-                if item.get(key) not in (None, "")
-            }
-            for key in ("invested_amount", "monthly_sip", "current_value", "annual_return_rate"):
-                if item.get(key) in (None, ""):
-                    continue
-                value = float(item[key]) if key == "annual_return_rate" else investment_money(item[key])
-                # Portfolio extraction uses zero when an amount was not found.
-                # Only an explicit correction should erase a saved amount.
-                if preserve_existing and value == 0 and not (index == 0 and key in (primary_corrections or {})):
-                    continue
-                defaults[key] = value
-            if "current_value" in defaults:
-                defaults["value_date"] = None  # the document's date is not read
-            investment, _ = Investment.objects.update_or_create(
-                user=user,
-                asset_name=asset_name,
-                institution=institution,
-                account_number=(item.get("account_number") or "").strip(),
-                defaults=defaults,
-                create_defaults={"asset_type": "equity", **defaults},
-            )
-            linked.append(investment)
-    return linked
 
 
 def _refresh_imported_service_records(document: BikeDocument, parsed, *, cost_accepted: bool = False, release_hold: bool = False) -> None:

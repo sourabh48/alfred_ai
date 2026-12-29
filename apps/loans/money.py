@@ -5,10 +5,6 @@ from django.core.exceptions import ValidationError
 from django.db import models
 
 
-LOAN_MONEY_FIELDS = (
-    "principal", "emi", "remaining_balance", "home_purchase_price",
-    "home_down_payment", "home_other_upfront_payments", "total_paid",
-)
 LOAN_MONEY_QUANT = Decimal("0.01")
 LOAN_MONEY_LIMIT = Decimal("999999999999.99")
 

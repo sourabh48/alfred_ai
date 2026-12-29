@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import shutil
 from pathlib import Path
 
 from django.conf import settings
@@ -8,10 +9,9 @@ from django.core.files.storage import default_storage
 from django.db import transaction
 from django.db.models import Q
 
-from alfred_ai.services import web_push
 from alfred_ai.services.materialized_cache import invalidate_user_materialized_payloads
 from apps.behavioral.models import BehavioralSignal
-from apps.budgets.models import Budget, BudgetMoneySnapshot, SavingsGoal
+from apps.budgets.models import Budget, BudgetMoneySnapshot, DeclaredItem, SavingsGoal
 from apps.career.models import CareerJobAnalysis, CareerProfile, CareerProfileMoneySnapshot, CareerResume, CareerResumeLearningMemory
 from apps.expenses.models import BankAccount, BankAccountMoneySnapshot, Expense, ExpenseMoneySnapshot, StatementUpload
 from apps.family.models import Dependent, FamilyAccountLink
@@ -34,6 +34,7 @@ from apps.mobility.models import (
     TripLog,
     TripPhoto,
     TripVideo,
+    UserDestinationHistory,
 )
 from apps.relationship.models import RelationshipProfile
 from apps.reports.models import ChatGPTImport, GeneratedReport, OperationalLog, SystemTicket
@@ -74,6 +75,32 @@ def _delete_generated_report_paths(paths: list[str]) -> None:
             logger.warning("User data reset could not remove generated artifact %s.", raw_path, exc_info=True)
 
 
+def forget_private_files(user) -> None:
+    """What a person's connected accounts, phone and chat imports keep outside the database. Sign-in, paired phones and
+    the person's own service keys stay: they are how the account is used, not what was put into it."""
+    from alfred_ai.services import agent_link, google_library, google_sync, mailbox, mobile_uploads, telegram_bot, web_push, whatsapp_import
+    from apps.career.services import career_mail
+    from apps.ml_engine.services import home_control, skills
+    from apps.ml_engine.services.research import own_index
+
+    for folder in (whatsapp_import._folder(user), mobile_uploads._root(user)):
+        if folder.exists():
+            shutil.rmtree(folder)
+    for provider in mailbox._load(user):
+        mailbox.disconnect(user, provider)
+    google_sync.disconnect(user)
+    google_library.disconnect(user)
+    career_mail.disconnect(user)
+    home_control.disconnect(user)
+    agent_link.revoke(user)
+    telegram_bot.unlink(user)
+    telegram_bot.set_push(user, False)
+    web_push.forget(user)
+    skills.clear(user)
+    for site in own_index.sites(user.pk):
+        own_index.remove(user.pk, site["id"])
+
+
 def clear_user_fed_data(user) -> dict:
     # Revoke memory recovery first; a vault failure must stop an account-data reset.
     memory_count = 0
@@ -82,7 +109,7 @@ def clear_user_fed_data(user) -> dict:
         store = MemoryStore(settings.ALFRED_MEMORY_DIR)
         memory_count = store.reset_owner(user)
         store.clear_everyday(user)
-    web_push.forget(user)
+    forget_private_files(user)
     career_resume_qs = CareerResume.objects.filter(user=user)
     statement_upload_qs = StatementUpload.objects.filter(user=user)
     investment_doc_qs = InvestmentImportDocument.objects.filter(user=user)
@@ -188,6 +215,7 @@ def clear_user_fed_data(user) -> dict:
         TripLog.objects.filter(user=user).delete()
         TravelPlanningSession.objects.filter(user=user).delete()
         TravelPreferenceProfile.objects.filter(user=user).delete()
+        UserDestinationHistory.objects.filter(user=user).delete()
         TravelPlan.objects.filter(user=user).delete()
         BikeProfile.objects.filter(user=user).delete()
 
@@ -198,6 +226,7 @@ def clear_user_fed_data(user) -> dict:
         BudgetMoneySnapshot.objects.filter(user=user).delete()
         Budget.objects.filter(user=user).delete()
         SavingsGoal.objects.filter(user=user).delete()
+        DeclaredItem.objects.filter(user=user).delete()
         Dependent.objects.filter(user=user).delete()
         family_link_qs.delete()
         RelationshipProfile.objects.filter(user=user).delete()
