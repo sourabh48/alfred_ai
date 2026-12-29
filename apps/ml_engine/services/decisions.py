@@ -9,13 +9,13 @@ from __future__ import annotations
 
 import re
 from datetime import date
-from decimal import ROUND_CEILING, ROUND_HALF_UP, Decimal, InvalidOperation
+from decimal import ROUND_CEILING, ROUND_DOWN, ROUND_HALF_UP, Decimal, InvalidOperation
 from uuid import uuid4
 
 from alfred_ai.services.currency import money_text
 
 from . import affordability
-from .affordability import AMOUNT, RESERVE_MONTHS, SCALE, WHEN
+from .affordability import RESERVE_MONTHS, price_in
 from .chat_reminders import ReminderError
 from .household import _amount, _text, editing, load
 
@@ -52,12 +52,17 @@ def _start(facts):
             ("Owed on cards and overdrawn accounts", None if facts["unknown_cards"] else facts["owed"], "The same balances your liabilities count", "/expenses/"),
             ("Essential costs a month", facts["essentials"], "Rent, EMIs and day-to-day spending", "/budgets/"),
             ("Money you keep free each month", facts["reserve"] or None, "You say it in Settings", "/settings/#settingsPreferences")]
+    due = facts["bills"]
+    if due["total"]:
+        rows.insert(2, ("Unpaid bills", due["total"], due["text"], "/bills/"))
     inputs = [{"name": name, "value": None if value is None else money_text(value), "from": source, "url": url} for name, value, source, url in rows]
     missing = [text for text, absent in (
         (facts["cash_fix"], facts["cash"] is None),
         (f"What you owe on {', '.join(facts['unknown_cards'])}. Add the balance on Spending, under Bank accounts.", facts["unknown_cards"]),
         ("A month of your spending in rupees. Add it on Spending.", facts["need"] is None)) if absent]
-    steps = [f"Free money: {money_text(facts['cash'])} in the bank - {money_text(facts['owed'])} owed {facts['owed_on']} = {money_text(facts['free'])}."] if facts["owed"] and facts["free"] is not None else []
+    steps = [f"Free money: {money_text(facts['cash'])} in the bank" + (f" - {money_text(facts['owed'])} owed {facts['owed_on']}" if facts["owed"] else "")
+             + (f" - {money_text(due['total'])} of unpaid bills" if due["total"] else "") + f" = {money_text(facts['free'])}."] if (facts["owed"] or due["total"]) and facts["free"] is not None else []
+    steps += [due["text"]] if due["text"] else []
     return inputs, missing, steps
 
 
@@ -86,7 +91,7 @@ def afford(facts, amount, ahead=0):
     wait = then = None
     if spare is not None and free is not None:
         steps.append(f"Spare each month: income {money_text(facts['income'])} - essential costs {money_text(facts['essentials'])}"
-                     + (f" - {money_text(facts['reserve'])} you keep free" if facts["reserve"] else "") + f" - goals {money_text(facts['goals'])} = {money_text(spare)}.")
+                     + f" - goals {money_text(facts['goals'])} = {money_text(spare)}.")
         short = cushion + amount - free
         wait = 0 if short <= 0 else int((short / spare).to_integral_value(rounding=ROUND_CEILING)) if spare > 0 else None
         wait = None if wait is not None and wait > MAX_WAIT else wait
@@ -125,9 +130,11 @@ def _name(loan):
     return f"{kind} from {full_lender_name(loan.lender)}" if loan.lender else kind
 
 
-def prepay(facts, loan, amount=None, expected=None, dearer=None, *, today):
-    """Prepay a loan, invest the money at a return the person entered, or keep the cash."""
-    from apps.loans.services.prepayment import simulate
+def prepay(facts, loan, amount=None, expected=None, closing=None, *, today):
+    """Prepay a loan, invest the money at a return the person entered, or keep the cash. `closing` is the foreclosure
+    planner's closing_facts: the charge, the lock-in and the dearer loans decide here exactly as they do on Loans."""
+    from apps.loans.services.foreclosure_planner import _fee, dearest
+    from apps.loans.services.prepayment import CENT, simulate
     free, cushion = facts["free"], facts["cushion"]
     inputs, missing, steps = _start(facts)
     inputs.append({"name": "How careful you are with money", "value": facts["caution"], "from": "You say it in Settings", "url": "/settings/#settingsPreferences"})
@@ -152,56 +159,63 @@ def prepay(facts, loan, amount=None, expected=None, dearer=None, *, today):
     if amount is None:
         if free is None or cushion is None:
             return card(None, NOT_ENOUGH)
-        amount = min(free - cushion, loan.remaining_balance)
+        over = max(free - cushion, Decimal("0"))  # the amount and its charge must both fit in this
+        amount = min((over / (1 + closing["terms"]["percent"] / 100 * (1 + closing["terms"]["gst_percent"] / 100))).quantize(CENT, rounding=ROUND_DOWN), loan.remaining_balance)
+        while amount > 0 and amount + _fee(amount, closing["terms"]) > over:  # each part of the charge is rounded to a paisa
+            amount -= CENT
         steps.append(f"Above the safe level: {money_text(max(free - cushion, Decimal('0')))}.")
         if amount <= 0:
             return card("nothing", f"Keep the cash. Nothing is free above your {CUSHION} to prepay with.")
+    terms, amount = closing["terms"], min(amount, loan.remaining_balance)
+    fee, verified = _fee(amount, terms), terms["basis"] == "verified"
     try:
-        result = simulate(balance=loan.remaining_balance, emi=loan.emi, annual_rate=loan.interest_rate, amount=amount, expected_return=expected)
+        result = simulate(balance=loan.remaining_balance, emi=loan.emi, annual_rate=loan.interest_rate, amount=amount, expected_return=expected, fee=fee)
     except ValueError as error:
         missing.append(str(error))
         return card(None, NOT_ENOUGH)
     amount, before, after, saved = result["prepayment"], result["baseline"], result["after"], result["interest_saved"]
-    left = None if free is None else free - amount
+    left, net, dearer = None if free is None else free - amount - fee, saved - fee, dearest(loan.interest_rate, closing["others"])
     keep.update(cost=f"{money_text(before['total_interest'])} interest still to pay", time=f"{_plural(before['months'])} until the loan ends")
-    options.append({"key": "prepay", "title": f"Prepay {money_text(amount)}", "cost": f"{money_text(after['total_interest'])} interest still to pay, plus any prepayment charge",
+    options.append({"key": "prepay", "title": f"Prepay {money_text(amount)}", "cost": f"{money_text(after['total_interest'])} interest still to pay, plus a charge of {'' if verified else 'about '}{money_text(fee)}",
                     "time": f"{_plural(after['months'])} until the loan ends" if after["months"] else "The loan ends now", "risk": _left_risk(facts, left), "left": _known(left),
                     "undo": "Cannot be undone: the lender keeps the money"})
     steps.append(f"Interest saved: {money_text(before['total_interest'])} - {money_text(after['total_interest'])} = {money_text(saved)}, and {_plural(result['months_saved'])} fewer.")
+    inputs.append({"name": "Charge for prepaying", "value": f"{terms['percent'].normalize():f}% + {terms['gst_percent'].normalize():f}% tax on it" + ("" if verified else " (assumed)"),
+                   "from": terms["source"], "url": "/loans/"})
+    steps.append(f"After the {'' if verified else 'assumed '}charge: {money_text(saved)} - {money_text(fee)} = {money_text(net)}.")
     versus = result.get("versus_investing")
     if versus:
         rate, gap, horizon = f"{expected.normalize():f}%", money_text(versus["difference"]), _plural(versus["horizon_months"])
-        options.append({"key": "invest", "title": f"Invest {money_text(amount)} at {rate} a year", "cost": keep["cost"], "time": keep["time"],
+        options.append({"key": "invest", "title": f"Invest {money_text(amount + fee)} at {rate} a year", "cost": keep["cost"], "time": keep["time"],
                         "risk": "The return is your assumption: it can be lower, or a loss", "left": _known(left), "undo": "Usually can be sold, perhaps at a loss or with tax and charges"})
-        steps.append(f"After {horizon}, with freed EMIs invested too: prepaying comes to {money_text(versus['prepay_path_value'])}, investing to {money_text(versus['invest_path_value'])}.")
+        steps.append(f"The {money_text(amount + fee)} is what prepaying takes, charge included. After {horizon}, with freed EMIs invested too: prepaying comes to {money_text(versus['prepay_path_value'])}, investing to {money_text(versus['invest_path_value'])}.")
         assumptions.append(f"Investments earn a steady {rate} a year, the figure you entered. Nobody can promise that.")
-    if loan.lock_in_months:
-        ends = loan.start_date.year * 12 + loan.start_date.month - 1 + loan.lock_in_months
-        if ends > today.year * 12 + today.month - 1:
-            verify.append(f"The lock-in: your terms allow prepaying only from about {date(ends // 12, ends % 12 + 1, 1):%B %Y}.")
     rules = " ".join((loan.prepayment_restrictions or "").split())
-    verify.append(f"Your lender's charge for prepaying. It is worth it only if the charge is below {money_text(saved)}." + (f" Your loan terms say: {rules[:200]}" if rules else ""))
+    verify.append(f"Your lender's charge for prepaying{' today' if verified else ''}. It is worth it only if the charge is below {money_text(saved)}." + (f" Your loan terms say: {rules[:200]}" if rules else ""))
     verify.append("That the lender takes it off the principal, not the next EMIs.")
-    if not rules:
-        missing.append("Your lender's prepayment charge and rules. Ask them, then add the terms on Loans.")
-    if dearer is not None:
-        verify.append(f"Your {_name(dearer)} costs more, at {dearer.interest_rate:g}% a year. Prepaying that one first saves more.")
+    if not verified:
+        missing.append("Your lender's prepayment charge and rules. Ask them for a foreclosure statement and add it on Loans.")
     invest_ahead = versus and versus["better"] == "invest"
     if facts["most"] is not None and amount > facts["most"]:
         return card("nothing", "Keep the cash. Your free money does not cover this amount.")
+    if left is not None and cushion is not None and left < cushion:
+        return card("nothing", f"Keep the cash. Paying this{' and its charge' if fee else ''} would take you below your {CUSHION}.")
+    if closing["lock_in_ends"] and f"{today:%Y-%m}" < closing["lock_in_ends"]:
+        return card("nothing", f"Do not prepay yet. The lock-in in your loan terms ends in {date.fromisoformat(closing['lock_in_ends'] + '-01'):%B %Y}.")
+    if dearer:
+        return card("nothing", f"Not this loan first. Your loan from {dearer['name']} charges {dearer['rate']:g}% a year against {loan.interest_rate:g}% here, so clear that one first.")
+    if net <= 0:
+        return card("nothing", f"Keep the cash. The {'' if verified else 'assumed '}charge of {money_text(fee)} would cost more than the {money_text(saved)} of interest it saves."
+                    if saved > 0 else "Keep the cash. Prepaying saves no interest on this loan.")
     if free is None or cushion is None:
         return card(None, NOT_ENOUGH)
-    if left < cushion:
-        return card("nothing", f"Keep the cash. Paying this would take you below your {CUSHION}.")
     if invest_ahead and facts["caution"] != "careful":
         text = f"On the return you entered, investing ends {gap} ahead after {horizon}. That return is not certain; the interest you save by prepaying is."
         if facts["caution"] is None:
             missing.append("How careful you are with money. Say it in Settings, under What ALFRED should know about you.")
             return card(None, f"{NOT_ENOUGH} {text}")
         return card("invest", text)
-    if saved <= 0:
-        return card("nothing", "Keep the cash. Prepaying saves no interest on this loan.")
-    return card("prepay", f"Prepay {money_text(amount)}. It saves {money_text(saved)} of interest, less your lender's charge, and keeps your {CUSHION}."
+    return card("prepay", f"Prepay {money_text(amount)}. It saves {money_text(net)} after {'your lender' if verified else 'an assumed charge; your lender'}'s charge{'' if verified else ' may differ'}, and keeps your {CUSHION}."
                 + (f" Investing could end {gap} ahead, but only if your assumed return holds, and you said you are careful with money." if invest_ahead else ""))
 
 
@@ -230,16 +244,17 @@ def build(user, asked, facts=None, today=None):
     """The card for one checked question, from today's records."""
     from django.utils import timezone
     today = today or timezone.localdate()
-    facts = facts or affordability.facts(user, today)
+    if facts is None or asked.get("months"):  # more bills fall due before a later month
+        facts = affordability.facts(user, today, asked.get("months") or 0)
     amount = Decimal(asked["amount"]) if asked["amount"] else None
     if asked["kind"] == "afford":
         return {"question": f"Can I afford {asked['what'] or 'this'} for {money_text(amount)}" + (f" in {_plural(asked['months'])}?" if asked["months"] else "?"),
                 **afford(facts, amount, asked["months"])}
     loans = _loans(user)
     loan = next((row for row in loans if str(row.pk) == asked["loan"]), None) if asked["loan"] else next(iter(loans), None)
-    dearer = loans[0] if loan and loans[0].interest_rate > loan.interest_rate else None
+    from apps.loans.services.foreclosure_planner import closing_facts
     return {"question": f"Should I prepay my {_name(loan)}?" if loan else "Should I prepay my loan?", "loan": str(loan.pk) if loan else asked["loan"],
-            **prepay(facts, loan, amount, Decimal(asked["expected"]) if asked["expected"] else None, dearer, today=today)}
+            **prepay(facts, loan, amount, Decimal(asked["expected"]) if asked["expected"] else None, closing_facts(user, loan) if loan else None, today=today)}
 
 
 PREPAY = re.compile(r"\b(?:prepay|pre-pay|part[\s-]pay(?:ment)?|pay\s+off|foreclose|close\s+(?:my|our|the|this))\b", re.I)
@@ -252,8 +267,9 @@ def prepay_answer(user, query):
     if not (isinstance(query, str) and len(query) <= 300 and SHOULD.search(query) and PREPAY.search(query) and re.search(r"\bloans?\b", query, re.I)
             and re.search(r"\b(?:i|my|our|we)\b", query, re.I)):
         return None
-    percent, figure = PERCENT.search(query), AMOUNT.search(WHEN.sub(" ", PERCENT.sub(" ", query)))
-    amount = Decimal(figure[1].replace(",", "")) * SCALE.get((figure[2] or "").lower(), 1) if figure else None
+    percent, (amount, unsure) = PERCENT.search(query), price_in(PERCENT.sub(" ", query))
+    if unsure:
+        return affordability.reply(affordability.facts(user)) | {"grounding": "canonical_prepay", "answer": unsure}
     named = next((loan for loan in _loans(user) if re.search(rf"\b{re.escape(loan.loan_type)}\b", query, re.I)
                   or (loan.lender and re.search(rf"\b{re.escape(loan.lender.split()[0])}\b", query, re.I))), None)
     try:

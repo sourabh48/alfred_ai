@@ -105,18 +105,18 @@ def plan(loan: dict, *, start: date, savings: list, terms: dict, other_loans=(),
         capacity = _money(baseline.get("savings_capacity") or 0) if baseline.get("monthly_income") else None
         outflow = Decimal(str(baseline.get("essential_monthly_outflow") or 0))
         known_cash = (baseline.get("metric_states") or {}).get("liquid_cash", {}).get("status") != "unavailable"  # no bank account is unknown, not zero
-        runway = (Decimal(str(baseline.get("liquid_cash") or 0)) / outflow).quantize(Decimal("0.1"), rounding=ROUND_HALF_UP) if outflow > 0 and known_cash else None
-    dearer = sorted((item for item in other_loans if Decimal(str(item["rate"])) > Decimal(str(loan["rate"]))), key=lambda item: -Decimal(str(item["rate"])))
+        runway = (max(Decimal(str(baseline.get("liquid_cash") or 0)), Decimal("0")) / outflow).quantize(Decimal("0.1"), rounding=ROUND_HALF_UP) if outflow > 0 and known_cash else None
+    dearer = dearest(loan["rate"], other_loans)
     affordable = [item for item in options if (capacity is None or item["saving"] <= capacity) and not item["before_lock_in"]]
     best = max(affordable, key=lambda item: item["net_saving"], default=None)
     if runway is not None and runway < SAFE_RUNWAY_MONTHS:
-        verdict = {"plan": "build_emergency_fund_first", "text": f"Build your emergency fund first: your bank balances cover {runway} months of "
-                   f"essential spending, under the {SAFE_RUNWAY_MONTHS}-month target. Keep paying the EMI meanwhile."}
+        verdict = {"plan": "build_emergency_fund_first", "text": f"Build your emergency fund first: your bank balances, less card debt and unpaid bills, cover {runway} months of "
+                   f"your monthly need, under the {SAFE_RUNWAY_MONTHS}-month target. Keep paying the EMI meanwhile."}
     elif options and not affordable and any(item["before_lock_in"] for item in options):
         verdict = {"plan": "wait_for_lock_in", "text": f"Do not foreclose before {lock_in_ends}: your loan's lock-in period does not allow it. "
                    "Keep paying the EMI and keep saving."}
     elif dearer:
-        verdict = {"plan": "clear_another_first", "text": f"Clear {dearer[0]['name']} first: it charges {dearer[0]['rate']}% against {loan['rate']}% here."}
+        verdict = {"plan": "clear_another_first", "text": f"Clear {dearer['name']} first: it charges {dearer['rate']}% against {loan['rate']}% here."}
     elif best is None or best["net_saving"] <= 0:
         verdict = {"plan": "do_not_foreclose", "text": "Do not foreclose: the charge would cost more than the interest it saves. Keep paying the EMI."
                    if options else "Do not foreclose yet: enter a monthly amount you can save."}
@@ -135,22 +135,42 @@ def plan(loan: dict, *, start: date, savings: list, terms: dict, other_loans=(),
     }
 
 
+def closing_facts(user, loan, entered_fee_percent=None) -> dict:
+    """What decides whether paying this loan early is worth it, for this planner and the decision card alike:
+    {"terms": the charge, "quote": the lender's verified statement or None, "lock_in_ends": "YYYY-MM" or None, "others": the other rupee loans}."""
+    from apps.loans.models import Loan, LoanForeclosureSnapshot
+
+    quote = (LoanForeclosureSnapshot.objects.filter(loan=loan, document_type="foreclosure_statement", closure_document__verification_status="verified",
+                                                    outstanding_principal__gt=0).order_by("-statement_date", "-id").first())
+    others = [dict(name=item.lender or item.get_loan_type_display(), rate=item.interest_rate)
+              for item in Loan.objects.filter(user=user, verification_status="confirmed").in_rupee_totals().exclude(pk=loan.pk)
+              if item.current_status == "active" and item.interest_rate is not None and item.remaining_balance]
+    return {"quote": quote, "others": others, "lock_in_ends": _month(loan.start_date.replace(day=1), loan.lock_in_months) if loan.lock_in_months else None,
+            "terms": fee_terms(quote and {"principal": quote.outstanding_principal, "charges": quote.foreclosure_charges, "tax": quote.taxes_gst,
+                                          "date": (quote.statement_date or quote.created_at.date()).isoformat()}, entered_fee_percent)}
+
+
+def dearest(rate, others):
+    """The other loan that charges most, when it charges more than this one."""
+    return max((item for item in others if Decimal(str(item["rate"])) > Decimal(str(rate))), key=lambda item: Decimal(str(item["rate"])), default=None)
+
+
 def plan_for_loan(user, loan, *, savings, entered_fee_percent=None, today=None) -> dict:
     """Gather the loan, the lender's quote on file, the other loans, the canonical baseline and the tracking records; then plan."""
     from django.utils import timezone
 
     from apps.budgets.models import SavingsGoal
-    from apps.expenses.services.financial_intelligence import resolve_canonical_financial_baseline
-    from apps.loans.models import Loan, LoanForeclosureSnapshot, LoanPaymentHistory
+    from apps.loans.models import LoanPaymentHistory
+    from apps.ml_engine.services import decisions
+    from apps.ml_engine.services.affordability import safe_baseline
 
     today = today or timezone.localdate()
     missing = [label for label, absent in (
         ("outstanding balance", loan.remaining_balance is None), ("EMI", not loan.emi), ("interest rate", loan.interest_rate is None),
         ("verified loan terms (this loan is an estimate)", loan.verification_status != "confirmed"),
     ) if absent]
-    quote = (LoanForeclosureSnapshot.objects.filter(loan=loan, document_type="foreclosure_statement", closure_document__verification_status="verified",
-                                                    outstanding_principal__gt=0).order_by("-statement_date", "-id").first())
-    if not quote:
+    known = closing_facts(user, loan, entered_fee_percent)
+    if not known["quote"]:
         missing.append("the lender's foreclosure terms (no verified foreclosure statement on file)")
     missing += [label for label, absent in (("lock-in period", loan.lock_in_months is None),
                                             ("prepayment restrictions", not loan.prepayment_restrictions)) if absent]
@@ -160,18 +180,19 @@ def plan_for_loan(user, loan, *, savings, entered_fee_percent=None, today=None) 
                            "lock_in_months": loan.lock_in_months, "source": loan.get_terms_source_display() if loan.terms_source else None}}
     if loan.remaining_balance is None or not loan.emi or loan.interest_rate is None:
         return {**result, "status": "needs_details", "detail": "Record the outstanding balance, EMI and interest rate first; they are never guessed."}
-    terms = fee_terms(quote and {"principal": quote.outstanding_principal, "charges": quote.foreclosure_charges, "tax": quote.taxes_gst,
-                                 "date": (quote.statement_date or quote.created_at.date()).isoformat()}, entered_fee_percent)
-    others = [dict(name=item.lender or item.get_loan_type_display(), rate=item.interest_rate)
-              for item in Loan.objects.filter(user=user, verification_status="confirmed").in_rupee_totals().exclude(pk=loan.pk)
-              if item.current_status == "active" and item.interest_rate is not None and item.remaining_balance]
     rupees = loan.currency in (None, "", "INR")
     goal = SavingsGoal.objects.filter(user=user, name__iexact=f"Foreclose {loan.lender}").first() if loan.lender else None
     start = date(today.year + today.month // 12, today.month % 12 + 1, 1)
     result.update(plan({"name": loan.lender or loan.get_loan_type_display(), "balance": loan.remaining_balance, "rate": loan.interest_rate,
-                        "emi": loan.emi}, start=start, savings=savings, terms=terms, other_loans=others if rupees else (),
-                       baseline=resolve_canonical_financial_baseline(user) if rupees else None, fund_start=goal.saved_amount if goal else 0,
-                       lock_in_ends=_month(loan.start_date.replace(day=1), loan.lock_in_months) if loan.lock_in_months else None))
+                        "emi": loan.emi}, start=start, savings=savings, terms=known["terms"], other_loans=known["others"] if rupees else (),
+                       baseline=safe_baseline(user, today) if rupees else None, fund_start=goal.saved_amount if goal else 0,
+                       lock_in_ends=known["lock_in_ends"]))
+    if rupees and result.get("recommendation", {}).get("plan") == "do_not_foreclose" and result["options"]:
+        # Closing later from savings can cost more than it saves while prepaying today does not: say what Recommendations says.
+        card = decisions.build(user, {"kind": "prepay", "loan": str(loan.pk), "amount": "", "expected": ""}, today=today)
+        if card["recommended"] == "prepay":
+            result["recommendation"] = {"plan": "prepay_part_now", "text": f"Do not save up to foreclose: by then the charge would cost more than the interest it saves. "
+                                        f"With the money you have free now, if your lender allows part-prepayment: {card['recommendation']}"}
     payments = LoanPaymentHistory.objects.filter(loan=loan, match_status="matched", payment_date__gte=today.replace(day=1).replace(month=1))
     result["tracking"] = {"goal": goal and {"name": goal.name, "saved": goal.saved_amount, "target": goal.target_amount},
                           "suggested_goal_name": f"Foreclose {loan.lender}" if loan.lender else "",

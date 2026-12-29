@@ -997,8 +997,8 @@ function submitForeclosurePlan(event) {
             <td class="text-end">${money(item.interest_avoided)}</td><td class="text-end">${money(item.fee)}</td><td class="text-end">${money(item.net_saving)}</td>
             <td class="text-end">${money(item.left_after_closing)}</td>
             <td>${item.part_prepay ? `${e(item.part_prepay.closes)}, saves ${money(item.part_prepay.net_saving)} after charges` : "Not repaid"}</td></tr>`).join("");
-        const emergency = { kept: `Emergency fund: ${e(String(data.emergency.runway_months))} months of essential spending in the bank (target ${e(String(data.emergency.target_months))}).`,
-            build_first: `Emergency fund: only ${e(String(data.emergency.runway_months))} months of essential spending in the bank, under the ${e(String(data.emergency.target_months))}-month target.`,
+        const emergency = { kept: `Emergency fund: ${e(String(data.emergency.runway_months))} months of what you need, after card debt and unpaid bills (target ${e(String(data.emergency.target_months))}).`,
+            build_first: `Emergency fund: only ${e(String(data.emergency.runway_months))} months of what you need, after card debt and unpaid bills, under the ${e(String(data.emergency.target_months))}-month target.`,
             unknown: "Emergency fund: not enough recorded balances and spending to check it." }[data.emergency.status];
         const month = best ? `<details class="chart-table" id="loanForeclosurePlanMonths"><summary>Month-by-month plan at ${money(best.saving)} a month</summary>
             <div class="table-responsive" tabindex="0"><table class="table table-sm mb-0"><caption>Month 1 is next month</caption>

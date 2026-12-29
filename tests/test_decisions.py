@@ -13,10 +13,10 @@ from django.utils import timezone
 
 from alfred_ai.services import web_push
 from alfred_ai.services.currency import money_text
-from apps.expenses.models import BankAccount
-from apps.loans.models import Loan
-from apps.loans.services.prepayment import simulate
+from apps.expenses.models import BankAccount, Expense
+from apps.loans.models import Loan, LoanClosureDocument, LoanForeclosureSnapshot
 from apps.ml_engine.services import bills, decisions, household, kitchen, preferences, task_bots
+from apps.ml_engine.services.affordability import affordability_answer
 from apps.ml_engine.services.hybrid_intelligence import hybrid_answer
 from apps.reports.models import OperationalLog
 from tests.test_persistent_memory import SyntheticEmbeddings
@@ -163,10 +163,10 @@ class DecisionCardTests(DecisionFixtures):
         loan = self.loan()  # 20,000 rent + 10,000 EMI, so the safe level is 1,80,000
         self.assertEqual(self.advice()["recommended"], "nothing")
         BankAccount.objects.filter(pk=self.bank.pk).update(current_balance="230000.00")
-        card, sums = self.advice(), simulate(balance=Decimal("200000"), emi=Decimal("10000"), annual_rate=12, amount=Decimal("50000"))
-        self.assertEqual((card["recommended"], pick(card, "prepay")["left"]), ("prepay", "₹1,80,000.00"))
-        self.assertIn(f"It saves {money_text(sums['interest_saved'])} of interest", card["recommendation"])
-        self.assertIn("prepayment charge", " ".join(card["missing"]))
+        card = self.advice()  # 50,000 is above the safe level: the amount and its assumed 4% + 18% GST charge fit in it
+        self.assertEqual((card["recommended"], pick(card, "prepay")["left"], pick(card, "prepay")["title"]), ("prepay", "₹1,80,000.01", "Prepay ₹47,746.37"))
+        self.assertIn("after an assumed charge", card["recommendation"])
+        self.assertIn("foreclosure statement", " ".join(card["missing"]))
         self.assertEqual(self.advice(amount="60000")["recommended"], "nothing")  # below the cushion
         BankAccount.objects.filter(pk=self.bank.pk).update(current_balance="150000.00")
         self.assertIn("does not cover", self.advice(amount="190000")["recommendation"])
@@ -190,8 +190,68 @@ class DecisionCardTests(DecisionFixtures):
         cheap = self.loan(interest_rate=9, loan_type="home", emi="2000")
         self.loan(lender="Costly Bank", interest_rate=18, emi="2000")
         BankAccount.objects.filter(pk=self.bank.pk).update(current_balance="250000.00")
-        self.assertIn("costs more, at 18% a year", " ".join(self.advice(loan=str(cheap.pk))["verify"]))
+        card = self.advice(loan=str(cheap.pk))
+        self.assertEqual(card["recommended"], "nothing")
+        self.assertIn("Costly Bank charges 18% a year against 9% here, so clear that one first", card["recommendation"])
         self.assertIn("Costly", self.advice()["question"])
+
+
+    def test_loans_and_recommendations_give_the_same_answer(self):
+        """Critic C-30: Recommendations said prepay while the foreclosure plan on Loans said do not."""
+        loan = self.loan()
+        document = LoanClosureDocument.objects.create(loan=loan, file_name="synthetic.pdf", uploaded_file="synthetic.pdf", verification_status="verified")
+        quote = LoanForeclosureSnapshot.objects.create(loan=loan, closure_document=document, document_type="foreclosure_statement", statement_date=timezone.localdate(),
+                                                       outstanding_principal="200000")
+        costly = self.loan(lender="Costly Bank", interest_rate=18, emi="2000", verification_status="estimated")
+
+        def both(cash="260000", charge="0", tax="0", lock_in=None, dearer=False):
+            BankAccount.objects.filter(pk=self.bank.pk).update(current_balance=cash)
+            LoanForeclosureSnapshot.objects.filter(pk=quote.pk).update(foreclosure_charges=charge, taxes_gst=tax)
+            Loan.objects.filter(pk=loan.pk).update(lock_in_months=lock_in)
+            Loan.objects.filter(pk=costly.pk).update(verification_status="confirmed" if dearer else "estimated")
+            plan = self.client.get(f"/api/loans/{loan.pk}/foreclosure-plan/", {"saving": "20000"}).json()["recommendation"]
+            return plan["plan"], self.advice(loan=str(loan.pk))
+
+        for expected, case in (("save_and_close", {}), ("prepay_part_now", {"charge": "20000", "tax": "3600"}), ("do_not_foreclose", {"charge": "80000", "tax": "14400"}),
+                               ("wait_for_lock_in", {"lock_in": 120}), ("clear_another_first", {"dearer": True}), ("build_emergency_fund_first", {"cash": "90000"})):
+            with self.subTest(expected=expected):
+                plan, card = both(**case)
+                self.assertEqual((plan, card["recommended"]), (expected, "prepay" if expected in ("save_and_close", "prepay_part_now") else "nothing"), card["recommendation"])
+        for charge in range(0, 100001, 5000):  # the edge between yes and no is the same on both pages
+            plan, card = both(charge=str(charge))
+            self.assertEqual(plan in ("save_and_close", "prepay_part_now"), card["recommended"] == "prepay", (charge, plan, card["recommendation"]))
+        self.assertIn("would cost more than", both(charge="80000")[1]["recommendation"])
+        self.assertIn("lock-in", both(lock_in=120)[1]["recommendation"])
+
+    def test_money_kept_free_each_month_is_still_held_later(self):
+        """Critic C-29: it was taken off each month and never counted as held."""
+        self.send("save", EMPTY | {"reserve": "5000"}, url=PreferenceTests.url)
+        self.assertEqual(pick(self.card(amount="60000", months=2), "later")["left"], "₹2,10,000.00")  # 1,50,000 + 2 × 60,000 - 60,000
+        answer = affordability_answer(self.owner, "Can I afford ₹60,000 in 2 months?")["answer"]
+        self.assertIn("₹1,50,000 + 2 × ₹60,000 = ₹2,70,000", answer)
+        self.assertIn("(₹1,50,000)", answer)  # and the cushion still holds six months of it
+
+    def test_unpaid_bills_are_counted_once_and_named(self):
+        """Critic C-26. An unknown amount, another currency, and a bill the monthly costs already hold are said, not counted."""
+        today = timezone.localdate()
+        blank = {"name": "Synthetic Tax", "kind": "other", "amount": "40000", "currency": "INR", "due_on": (today + timedelta(days=5)).isoformat(), "repeat": "0",
+                 "late_fee": "", "upi": "", "reference": "", "note": ""}
+        with patch("apps.ml_engine.services.bills._seen_paid", return_value={}):
+            for change in ({}, {"name": "Synthetic Water", "amount": ""}, {"name": "Synthetic Cloud", "currency": "USD"}, {"name": "Later Fees", "due_on": (today + timedelta(days=50)).isoformat()},
+                           {"name": "Synthetic Power", "amount": "1800", "repeat": "1"}, {"name": "House rent", "amount": "20000", "repeat": "1"}):
+                self.assertEqual(self.send("save_bill", blank | change, url="/api/ai/bills/").status_code, 200)
+            Expense.objects.create(user=self.owner, amount="1750", direction="debit", currency="INR", merchant="SYNTHETIC POWER LTD", category="utilities",
+                                   transaction_date=today.replace(day=1) - timedelta(days=10))
+            card, answer = self.card(), affordability_answer(self.owner, "Can I afford a phone for 30000?")["answer"]
+            later = self.card(months=2)
+        self.assertEqual((card["recommended"], pick(card, "now")["left"]), ("later", "₹80,000.00"))  # 1,50,000 - 40,000 - 30,000
+        self.assertIn("- ₹40,000.00 of unpaid bills = ₹1,10,000.00", " ".join(card["calculation"]))
+        for text in (answer, " ".join(card["calculation"] + card["assumptions"])):
+            for part in ("Synthetic Tax ₹40,000.00", "No amount is entered for the Synthetic Water bill", "Synthetic Cloud bill is in USD", "Synthetic Power bill is not counted again", "House rent bill is not counted again"):
+                self.assertIn(part, text)
+            self.assertNotIn("Later Fees", text)
+        self.assertIn("Later Fees", " ".join(later["calculation"]))
+        self.assertEqual(bills.unpaid(self.other, today, today + timedelta(days=60))["total"], 0)
 
 
 class DecisionHistoryTests(DecisionFixtures):

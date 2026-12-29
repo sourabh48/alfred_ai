@@ -7,7 +7,7 @@ from django.test import SimpleTestCase, TestCase, override_settings
 
 from alfred_ai.services.currency import rupee_text
 from apps.expenses.models import BankAccount
-from apps.ml_engine.services.affordability import asked_amount
+from apps.ml_engine.services.affordability import asked_amount, price_in
 from apps.ml_engine.services.hybrid_intelligence import hybrid_answer
 
 
@@ -19,6 +19,16 @@ class AskedAmountTests(SimpleTestCase):
         self.assertEqual(asked_amount("Can I afford ₹2,50,000 for a wedding?"), Decimal("250000"))
         for other in ("What is my balance?", "Can I afford it?", "What did I spend 30000 on?"):
             self.assertIsNone(asked_amount(other), other)
+
+    def test_a_number_that_is_not_the_price_is_never_used(self):
+        """Critic C-25: "iPhone 16 for 80000" was worked out for 16 rupees."""
+        for text, amount in (("iPhone 16 for 80000", 80000), ("55 inch TV for Rs 45,000", 45000), ("samsung S24 at 70000", 70000), ("16gb laptop 55000", 55000), ("2024 car for 8 lakh", 800000),
+                             ("trip for 4 people for 80000", 80000), ("60000 phone in March 2027", 60000), ("sofa for 1,00,000/-", 100000), ("book for 500", 500), ("home loan in 2027", None)):
+            self.assertEqual(price_in(text), (amount, None), text)
+        for text, asks in (("iPhone 16", "What is the amount"), ("phone for 50k or 60k", "₹50,000 or ₹60,000"), ("house of 20 lakh with 50000 fees", "₹20,00,000 or ₹50,000"), ("$500 phone", "does not convert")):
+            amount, ask = price_in(text)
+            self.assertIsNone(amount)
+            self.assertIn(asks, ask)
 
     def test_rupees_are_written_in_indian_grouping(self):
         self.assertEqual([rupee_text(v) for v in (0, 1000, 232000, 1500000, Decimal("-82000.4"))],
