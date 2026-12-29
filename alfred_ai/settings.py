@@ -180,6 +180,7 @@ MIDDLEWARE = [
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "alfred_ai.middleware.SessionRenewalMiddleware",
     "alfred_ai.middleware.VerifiedSignInMiddleware",
     "alfred_ai.middleware.PersonalKeysMiddleware",
     "alfred_ai.services.upload_limits.UploadProtectionMiddleware",
@@ -200,9 +201,9 @@ SESSION_COOKIE_HTTPONLY = env.bool("SESSION_COOKIE_HTTPONLY", default=True)
 SESSION_COOKIE_SAMESITE = env("SESSION_COOKIE_SAMESITE", default="Lax")
 CSRF_COOKIE_SAMESITE = env("CSRF_COOKIE_SAMESITE", default="Lax")
 # Owner 2026-11-19: no idle sign-out, no countdown and no sign-out when the browser closes; Sign out ends a session.
-# Fixed on purpose so older local.env timeout lines no longer apply. Each visit renews the year.
+# Fixed on purpose so older local.env timeout lines no longer apply. The first visit of a day renews the year (SessionRenewalMiddleware).
 SESSION_COOKIE_AGE = 365 * 24 * 60 * 60
-SESSION_SAVE_EVERY_REQUEST = True
+SESSION_SAVE_EVERY_REQUEST = False
 SESSION_EXPIRE_AT_BROWSER_CLOSE = False
 SECURE_HSTS_SECONDS = env.int("SECURE_HSTS_SECONDS", default=_default_hsts_seconds(LOCAL_RUNTIME))
 SECURE_HSTS_INCLUDE_SUBDOMAINS = env.bool(
