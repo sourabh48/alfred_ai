@@ -662,10 +662,13 @@ html[data-theme="light"] .term-tip-bubble { background: #ffffff; color: #1a1b2e;
     transition: transform 120ms ease-out; }
 @media (prefers-reduced-motion: reduce) { .voice-wave > i { transform: scaleY(.5); transition: none; } }
 
-/* Taxes > Capital gains: a full sale row (with its Remove button) fits a desktop card; narrower windows scroll the table. */
-#capitalGainsTable td > .form-control { min-width: 7.5rem; }
-#capitalGainsTable td > input[type="date"] { min-width: 9.25rem; }
-#capitalGainsTable td > [name="asset_type"] { min-width: 13rem; }
+/* Taxes > Capital gains: a full sale row (with its Remove button) fits a desktop card; narrower windows scroll the table, a phone stacks it. */
+#capitalGainsTable th { white-space: normal; vertical-align: bottom; }
+@media (min-width: 768px) {
+    #capitalGainsTable td > .form-control { min-width: 6.75rem; }
+    #capitalGainsTable td > input[type="date"] { min-width: 9.25rem; }
+    #capitalGainsTable td > [name="asset_type"] { min-width: 11.5rem; }
+}
 
 /* Legacy Bootstrap cards still in page markup (Spending) look like the redesign's cards, in both themes. */
 main .card { border-radius: var(--alfred-radius); border: 1px solid var(--alfred-stroke) !important; box-shadow: var(--alfred-shadow-soft) !important;
@@ -872,6 +875,8 @@ html :is(select.form-control, .form-select):not([multiple]) { appearance: none; 
 .status-pill { display: inline-block; padding: .2rem .65rem; font-size: .75rem; white-space: nowrap; }
 .status-pill::first-letter { text-transform: uppercase; }  /* "high" from a record reads as a word, not a code */
 .home-attention-list li > .btn, .list-row > .btn { flex: none; }
+/* Phones: a row's buttons go on their own line under its words, whole and from the left. */
+@media (max-width: 575.98px) { .home-attention-list li:has(> span > .btn) { flex-wrap: wrap; } .home-attention-list li > span:has(> .btn) { flex: 1 1 100%; flex-wrap: wrap; justify-content: flex-start !important; margin-left: 0 !important; } }
 .export-menu { width: min(22rem, calc(100vw - 2rem)); } .export-menu .dropdown-item { white-space: normal; padding-block: .55rem; } .export-menu small { display: block; color: var(--alfred-muted); }
 .home-sheet dt small { display: block; font-size: .78rem; }
 
@@ -893,6 +898,7 @@ html :is(select.form-control, .form-select):not([multiple]) { appearance: none; 
 .is-stacked > tbody > tr > [data-label]:is(:has(> :nth-child(3)), :has(> .btn)) { padding-left: .25rem; text-align: left !important; }
 .is-stacked > tbody > tr > [data-label]:has(> :nth-child(3))::before { position: static; display: block; width: auto; }
 .is-stacked > tbody > tr > [data-label]:has(> .btn)::before { content: none; }
+.is-stacked > tbody > tr > [data-label]:has(> .form-check-input) { min-height: 2.6rem; }  /* a name of two lines beside a small tick box */
 .is-stacked > tbody > tr > td > .btn { margin: .15rem .35rem .15rem 0 !important; }
 /* A transaction on a phone: who and how much on the first line, the rest small beneath. */
 .is-stacked > #timelineBody > tr:not(.table-light) { padding-inline: .75rem; display: flex; flex-wrap: wrap; align-items: center; gap: .15rem .6rem; }
