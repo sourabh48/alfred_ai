@@ -294,6 +294,7 @@
                       "tests.test_user_data_browser.UserDataBrowserTests.test_hotel_cards_show_a_photo_and_price_buttons_like_google_hotels":  11.504,
                       "tests.test_user_data_browser.UserDataBrowserTests.test_capital_gains_card_works_out_tax_for_an_entered_sale":  13.417,
                       "tests.test_user_data_browser.UserDataBrowserTests.test_bike_estimates_are_shown_beside_the_services_that_followed":  19.037,
+                      "tests.test_user_data_browser.UserDataBrowserTests.test_the_emi_share_is_one_figure_on_money_loans_and_risk":  16.705,
                       "tests.test_user_data_browser.UserDataBrowserTests.test_travel_discovery_novelty_sources_expiry_and_offline_reference":  7.547,
                       "tests.test_user_data_browser.UserDataBrowserTests.test_travel_editor_conflict_preserves_draft_and_lost_response_retry_is_idempotent":  8.25,
                       "tests.test_user_data_browser.UserDataBrowserTests.test_travel_editor_desktop_pointer_keyboard_undo_save_and_reopen":  14.281,
