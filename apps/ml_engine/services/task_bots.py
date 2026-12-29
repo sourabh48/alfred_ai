@@ -102,19 +102,21 @@ def emis_due(user, today, days=7):
     return items
 
 
-def cards_due(user, today, days=7):
-    """What is left to pay on each card's latest statement; an older one is carried into it by the bank."""
-    from alfred_ai.services.currency import money_text
+def card_statements_due(user, today, days=7):
+    """[(statement, its state)] with something left to pay, from each card's latest one; an older one is carried into it by the bank."""
     from apps.loans.models import CreditCardStatement
     from apps.loans.services.credit_cards import assess
     latest = {}
     for statement in CreditCardStatement.objects.filter(user=user, due_date__gte=today - timedelta(days=30)).select_related("card").order_by("statement_date", "id"):
         latest[statement.card_id] = statement
+    found = [(row, assess(row, today=today)) for row in sorted(latest.values(), key=lambda row: (row.due_date, row.pk)) if row.due_date <= today + timedelta(days=days)]
+    return [(row, state) for row, state in found if state["status"] not in ("paid_in_full", "revolving")]
+
+
+def cards_due(user, today, days=7):
+    from alfred_ai.services.currency import money_text
     items = []
-    for statement in sorted(latest.values(), key=lambda row: (row.due_date, row.pk)):
-        state = assess(statement, today=today)
-        if state["status"] in ("paid_in_full", "revolving") or statement.due_date > today + timedelta(days=days):
-            continue
+    for statement, state in card_statements_due(user, today, days):
         show = lambda value: money_text(value, statement.card.currency)
         late, open_minimum = state["status"] == "missed", state["paid"] < state["minimum_due"]
         items.append(_item(f"card:{statement.pk}:{statement.due_date.isoformat()}",

@@ -1,5 +1,6 @@
 """ALFRED 3.0 bills. Synthetic billers, numbers and addresses only."""
 from datetime import date, timedelta
+from decimal import Decimal
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
@@ -48,6 +49,29 @@ class BillsTests(TestCase):
         undone = self.send("unpay_bill", {"id": identity}).json()["bills"][0]
         self.assertEqual((undone["due_on"], len(undone["paid"])), ("2027-02-28", 1))
         self.assertEqual(Expense.objects.count(), 0)  # paying a bill here never writes a spend
+
+    def test_a_bill_the_cash_does_not_cover_raises_the_shortfall_alert(self):
+        """Critic C-26: only EMIs were counted."""
+        today = timezone.localdate()
+        BankAccount.objects.create(user=self.owner, account_number="SYN-B9", currency="INR", current_balance="1000")
+        self.send("save_bill", bill(due_on=(today + timedelta(days=3)).isoformat()))
+        self.send("save_bill", bill(name="Synthetic Water", amount="", due_on=(today + timedelta(days=4)).isoformat()))
+        alert, = money_alerts.shortfall(self.owner, today)
+        for text in ("Synthetic Power ₹1,840.50", "No amount is entered for the Synthetic Water bill", "₹1,000.00", "not a forecast"):
+            self.assertIn(text, alert["body"])
+        self.assertEqual(money_alerts.shortfall(self.other, today), [])
+        card = BankAccount.objects.create(user=self.owner, account_number="SYN-C9", bank_name="Synthetic Bank", currency="INR", account_type="credit", current_balance="-7000")
+        CreditCardStatement.objects.create(user=self.owner, card=card, statement_date=today - timedelta(days=15), due_date=today + timedelta(days=2), statement_balance="7000", minimum_due="350", amount_paid="1000")
+        self.send("save_bill", bill(name="Synthetic Bank card", amount="6000", due_on=(today + timedelta(days=2)).isoformat()))  # the same money again
+        body = money_alerts.shortfall(self.owner, today)[0]["body"]
+        self.assertIn("Card payments: Synthetic Bank card ₹6,000.00 due", body)
+        self.assertIn("Together that is ₹7,840.50.", body)
+        from apps.ml_engine.services.affordability import facts
+        self.assertEqual((facts(self.owner, today)["owed"], facts(self.owner, today)["bills"]["total"]), (7000, Decimal("1840.50")))  # card debt once, never the statement too
+        card.delete()
+        self.send("remove_bill", {"id": next(row["id"] for row in self.client.get(URL).json()["bills"] if row["name"] == "Synthetic Bank card")})
+        BankAccount.objects.update(current_balance="5000")
+        self.assertEqual(money_alerts.shortfall(self.owner, today), [])
 
     def test_a_bill_that_does_not_repeat_closes_once(self):
         identity = self.send("save_bill", bill(repeat="0")).json()["bills"][0]["id"]
