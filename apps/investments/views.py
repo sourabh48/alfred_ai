@@ -244,8 +244,7 @@ def _investment_summary_payload(user) -> dict:
                 advisory_surface="investment_summary",
             ),
             "notes": [
-                "Portfolio guidance is grounded in user-held positions plus verified market and macro context.",
-                "Advice remains allocation guidance, not a claim of advisor-licensed suitability.",
+                "What ALFRED noticed comes from your holdings and the public figures below. It is not advice from a licensed adviser.",
             ],
         },
     }

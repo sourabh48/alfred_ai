@@ -8209,11 +8209,9 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.browser.get(self.live_server_url + '/investments/')
         self.wait.until(lambda _: SCHEME in self.text('investmentWatchlistCards'))
         cards = self.text('investmentWatchlistCards')
-        self.assertIn('Quoted NAV: 106.0001', cards)
+        self.assertIn('Price 106.0001', cards)
         self.assertIn(timezone.localdate().isoformat(), cards)
-        self.assertIn('61 observations', cards)
-        self.assertIn('60-day observed window', cards)
-        self.assertIn('No currency conversion or holding revaluation', cards)
+        self.assertIn('61 daily prices over 60 days', cards)
         self.assertNotIn('PRIVATE-WATCHLIST-HOLDING', self.text('investmentPositionsBody'))
         links = self.browser.find_elements(self.By.CSS_SELECTOR, '#investmentWatchlistCards a')
         self.assertTrue(any('NAVOpen.txt' in link.get_attribute('href') for link in links))
@@ -8222,32 +8220,32 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
 
         market.evidence['status'] = 'stale'
         cache.clear(); self.browser.refresh()
-        self.wait.until(lambda _: 'Market guidance' in self.text('investmentRecommendationList') and 'Recorded holdings are unchanged' in self.text('investmentWatchlistSummary'))
-        self.assertEqual(self.text('investmentWatchlistMode'), 'Unavailable')
+        self.wait.until(lambda _: 'Market figures' in self.text('investmentRecommendationList') and 'Your holdings are unchanged' in self.text('investmentWatchlistSummary'))
+        self.assertEqual(self.text('investmentWatchlistMode'), 'Not known yet')
         self.assertNotIn(SCHEME, self.text('investmentWatchlistCards'))
-        self.assertNotIn('Verified market context is', self.text('investmentRecommendationList'))
+        self.assertNotIn('this month: NIFTY', self.text('investmentRecommendationList'))
         self.assertEqual(list(Investment.objects.values()), before)
 
         market.evidence['status'] = 'fresh'
         transport.fail = True
         cache.clear(); self.browser.refresh()
-        self.wait.until(lambda _: 'Recorded holdings are unchanged' in self.text('investmentWatchlistSummary'))
-        self.assertEqual(self.text('investmentWatchlistMode'), 'Unavailable')
-        self.assertIn('Recorded holdings are unchanged', self.text('investmentWatchlistSummary'))
+        self.wait.until(lambda _: 'Your holdings are unchanged' in self.text('investmentWatchlistSummary'))
+        self.assertEqual(self.text('investmentWatchlistMode'), 'Not known yet')
+        self.assertIn('Your holdings are unchanged', self.text('investmentWatchlistSummary'))
         self.assertEqual(list(Investment.objects.values()), before)
 
         transport.fail = False
         transport.latest = 'No synthetic observations available'
         cache.clear(); self.browser.refresh()
-        self.wait.until(lambda _: 'Recorded holdings are unchanged' in self.text('investmentWatchlistSummary'))
-        self.assertEqual(self.text('investmentWatchlistMode'), 'Unavailable')
-        self.assertNotIn('Quoted NAV:', self.text('investmentWatchlistCards'))
+        self.wait.until(lambda _: 'Your holdings are unchanged' in self.text('investmentWatchlistSummary'))
+        self.assertEqual(self.text('investmentWatchlistMode'), 'Not known yet')
+        self.assertNotIn('Price 1', self.text('investmentWatchlistCards'))
 
         stale = SyntheticAMFI(end=timezone.localdate() - timedelta(days=8))
         transport.latest, transport.rows = stale.latest, stale.rows
         cache.clear(); self.browser.refresh()
         self.wait.until(lambda _: 'no funds have recent' in self.text('investmentWatchlistSummary'))
-        self.assertEqual(self.text('investmentWatchlistMode'), 'Unavailable')
+        self.assertEqual(self.text('investmentWatchlistMode'), 'Not known yet')
         self.assertNotIn(SCHEME, self.text('investmentWatchlistCards'))
 
         fresh = SyntheticAMFI()
@@ -8292,8 +8290,8 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
 
         transport.charts['^NSEI']['chart']['result'][0]['meta']['symbol'] = 'FOREIGN'
         verified_intelligence.market_snapshot(force=True); cache.clear(); self.browser.refresh()
-        self.wait.until(lambda _: 'Recorded holdings are unchanged' in self.text('investmentWatchlistSummary'))
-        self.assertEqual(self.text('investmentWatchlistMode'), 'Unavailable')
+        self.wait.until(lambda _: 'Your holdings are unchanged' in self.text('investmentWatchlistSummary'))
+        self.assertEqual(self.text('investmentWatchlistMode'), 'Not known yet')
         self.assertNotIn(SCHEME, self.text('investmentWatchlistCards'))
         self.assertEqual(list(Investment.objects.values()), before)
 
@@ -8301,8 +8299,8 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         from django.utils import timezone
         transport.charts = SyntheticYahoo(end=timezone.now() - timedelta(days=8)).charts
         cache.clear(); verified_intelligence.market_snapshot(force=True); self.browser.refresh()
-        self.wait.until(lambda _: 'Recorded holdings are unchanged' in self.text('investmentWatchlistSummary'))
-        self.assertEqual(self.text('investmentWatchlistMode'), 'Unavailable')
+        self.wait.until(lambda _: 'Your holdings are unchanged' in self.text('investmentWatchlistSummary'))
+        self.assertEqual(self.text('investmentWatchlistMode'), 'Not known yet')
         transport.charts = SyntheticYahoo().charts
         cache.clear(); verified_intelligence.market_snapshot(force=True); self.browser.refresh()
         self.wait.until(lambda _: SCHEME in self.text('investmentWatchlistCards'))
@@ -10475,7 +10473,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
              [money_text(exact['total_assets']), money_text(exact['total_liabilities'])]),
             ('/loans/', 'loanSummaryCards', 'EMIs a month', money_text(base['recurring_emi_burden']), ['Demo Lender: ₹10,000.00 a month']),
             ('/budgets/', 'budgetSummaryCards', 'Rent and loan EMIs', money_text(base['fixed_obligations']), None),
-            ('/investments/', 'investmentSummaryCards', 'Unrealized Gain', '₹10,000.00', ['Latest value ₹1,10,000.00', 'invested ₹1,00,000.00']),
+            ('/investments/', 'investmentSummaryCards', 'Gain or loss so far', '₹10,000.00', ['Latest value ₹1,10,000.00', 'invested ₹1,00,000.00']),
         ]
         for path, box, label, value, working in pages:
             with self.subTest(page=path):

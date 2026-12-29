@@ -6,15 +6,15 @@
     <div class="d-flex justify-content-between align-items-start flex-wrap gap-3">
         <div>
             <h1 class="alfred-hero-title">Your investments</h1>
-            <p class="alfred-hero-copy">What you hold, how it is split, and how it could grow. Funds on the watchlist show why they were picked.</p>
+            <p class="alfred-hero-copy">What you hold, how it is split, and how it could grow.</p>
             <div data-currency-toggle class="mt-2"></div>
-            <div class="d-flex flex-wrap gap-2 mt-2"><a class="btn btn-sm btn-outline-primary financial-export-link" href="/api/expenses/export/financial/" download="alfred-financial-data.zip" title="Bank accounts, transactions, loans, investments and budgets as CSV files in one ZIP. Account numbers show only their last 4 digits.">Export financial data (ZIP)</a></div>
+            <div class="d-flex flex-wrap gap-2 mt-2"><a class="btn btn-sm btn-outline-primary financial-export-link" href="/api/expenses/export/financial/" download="alfred-financial-data.zip" title="Bank accounts, transactions, loans, investments and budgets as CSV files in one ZIP. Account numbers show only their last 4 digits.">Download my money data (ZIP)</a></div>
         </div>
         <div class="surface-card" style="min-width: 260px;">
-            <p class="metric-kicker">Portfolio Value</p>
+            <p class="metric-kicker">Worth today</p>
             <div class="metric-value" id="investmentHeroValue">—</div>
-            <p class="metric-caption mb-1">Risk state: <span id="investmentHeroRisk">No data</span></p>
-            <p class="metric-caption mb-0" id="investmentHeroCopy">Add your holdings to unlock allocation and growth analysis.</p>
+            <p class="metric-caption mb-1">Risk: <span id="investmentHeroRisk">not known yet</span></p>
+            <p class="metric-caption mb-0" id="investmentHeroCopy">Add what you hold to see how it is split.</p>
         </div>
     </div>
 </section>
@@ -25,7 +25,6 @@
     <div class="d-flex justify-content-between align-items-start mb-3">
         <div>
             <h2 class="page-section-title">Your holdings</h2>
-            <p class="page-section-copy">Every holding ALFRED is using for valuation, allocation, and risk analysis.</p>
         </div>
     </div>
     {% include "partials/table_search.html" with table_id="investmentPositionsBody" table_label="investments" %}
@@ -33,9 +32,9 @@
         <table class="table table-alfred align-middle mb-0 metric-table">
             <thead>
                 <tr>
-                    <th>Position</th>
+                    <th>Holding</th>
                     <th class="text-end">Invested</th>
-                    <th class="text-end">Current</th>
+                    <th class="text-end">Worth now</th>
                     <th class="text-end">Gain / loss</th>
                     <th class="text-end">SIP</th>
                     <th>Risk</th>
@@ -56,15 +55,15 @@
 </section>
 
 <section data-page-tab="Alerts" class="surface-card mb-4" aria-labelledby="investmentReviewTitle">
-    <h2 id="investmentReviewTitle" class="page-section-title">Local record-review reminders</h2>
-    <p class="page-section-copy">Remind me when a holding's record has not been edited recently. An edit date does not verify its price, statement or market freshness.</p>
+    <h2 id="investmentReviewTitle" class="page-section-title">Reminders to update a holding</h2>
+    <p class="page-section-copy">Remind me when I have not updated a holding for a while.</p>
     <form id="investmentReviewForm" class="row g-3 align-items-end">
-        <div class="col-md-5"><label class="form-check"><input id="investmentReviewEnabled" type="checkbox" class="form-check-input"> I opt in to encrypted local reminders</label></div>
-        <div class="col-md-3"><label for="investmentReviewDays" class="form-label">Review after</label><select id="investmentReviewDays" class="form-select"><option value="7">7 days</option><option value="30" selected>30 days</option><option value="90">90 days</option></select></div>
-        <div class="col-md-4 d-flex flex-wrap gap-2"><button class="btn btn-outline-primary" type="submit" disabled>Save choice</button><button id="investmentReviewCheck" class="btn btn-outline-secondary" type="button" disabled>Check records now</button></div>
+        <div class="col-md-5"><label class="form-check"><input id="investmentReviewEnabled" type="checkbox" class="form-check-input"> Turn on these reminders</label></div>
+        <div class="col-md-3"><label for="investmentReviewDays" class="form-label">Remind me after</label><select id="investmentReviewDays" class="form-select"><option value="7">7 days</option><option value="30" selected>30 days</option><option value="90">90 days</option></select></div>
+        <div class="col-md-4 d-flex flex-wrap gap-2"><button class="btn btn-outline-primary" type="submit" disabled>Save</button><button id="investmentReviewCheck" class="btn btn-outline-secondary" type="button" disabled>Check now</button></div>
     </form>
-    <p class="small mt-3">Off by default. Turning off clears current reminders. Up to 20 holdings/reminders, retained locally for at most 90 days. Checks run on request; no email, background delivery, monetary thresholds or trades.</p>
-    <p id="investmentReviewStatus" role="status" aria-live="polite">Loading local reminder policy…</p>
+    <p class="small mt-3">Off unless you turn it on. Reminders stay on this PC, show here only, and are cleared when you turn this off.</p>
+    <p id="investmentReviewStatus" role="status" aria-live="polite">Loading…</p>
     <ul id="investmentReviewItems" class="list-unstyled"></ul>
 </section>
 
@@ -85,31 +84,30 @@
     <div class="surface-card h-100">
         <div class="row g-4">
             <div class="col-lg-5">
-                <h2 class="page-section-title">Allocation</h2>
-                <p class="page-section-copy mb-3">Current asset mix by market value.</p>
+                <h2 class="page-section-title">How it is split</h2>
+                <p class="page-section-copy mb-3">How your money is split today.</p>
                 <div class="chart-box chart-box-round"><canvas id="allocationChart"></canvas></div>
             </div>
             <div class="col-lg-7">
-                <h2 class="page-section-title">Growth Outlook</h2>
-                <p class="page-section-copy mb-3" id="investmentGrowthAssumptions">Month 0 is your recorded current value. The next 12 months assume your monthly SIP is added at the beginning of each month, then grows at your entered annual return percentage divided by 12. Actual returns can differ; recorded values are not live market prices.</p>
+                <h2 class="page-section-title">Next 12 months</h2>
+                <p class="page-section-copy mb-3" id="investmentGrowthAssumptions">If you keep paying your SIPs and each holding earns the yearly return you entered. Real returns will differ.</p>
                 <div class="chart-box"><canvas id="growthChart"></canvas></div>
                 <p id="investmentGrowthStatus" role="status" hidden></p>
             </div>
         </div>
         <div class="mt-4">
             <h2 class="page-section-title">Gain or loss by holding</h2>
-            <p class="page-section-copy mb-3">Latest recorded value minus what you invested, for your 12 largest rupee holdings. The percentage is of the amount invested.</p>
+            <p class="page-section-copy mb-3">What each is worth now minus what you put in, for your 12 largest rupee holdings.</p>
             <div class="chart-box" hidden><canvas id="gainsChart" aria-label="Gain or loss by holding (chart; its values are in the table below it)" role="img"></canvas></div>
             <p class="cc-empty" id="gainsEmpty" hidden>Add a holding with the amount you invested to see what it gained or lost.</p>
         </div>
         <div class="mt-4">
-            <h3 class="h6 fw-bold mb-2">Portfolio guidance</h3>
-            <p class="page-section-copy mb-3" id="investmentGuidanceBasis">Rule-based checks of your recorded holdings using fixed asset-class risk weights. General information, not personalised or certified investment advice.</p>
+            <h3 class="h6 fw-bold mb-2">What ALFRED noticed</h3>
+            <p class="page-section-copy mb-3" id="investmentGuidanceBasis">Fixed checks of what you hold. General information, not financial advice.</p>
             <ul class="insight-list" id="investmentRecommendationList"></ul>
         </div>
         <div class="mt-4">
-            <h3 class="h6 fw-bold mb-3">Market grounding</h3>
-            <div class="soft-grid two-up mb-3" id="investmentGroundingCards"></div>
+            <h3 class="h6 fw-bold mb-3">Where the market figures come from</h3>
             <ul class="insight-list" id="investmentGroundingEvidence"></ul>
         </div>
     </div>
@@ -118,27 +116,27 @@
 <section data-page-tab="Add" class="row g-4 mb-4">
     <div class="col-xl-8">
         <div class="surface-card h-100">
-            <h2 class="page-section-title">Import portfolio PDF</h2>
-            <p class="page-section-copy mb-3">Extract a portfolio PDF, review its values and currency, then explicitly confirm. Uploading does not change holdings.</p>
+            <h2 class="page-section-title">Add from a PDF</h2>
+            <p class="page-section-copy mb-3">ALFRED reads your broker's PDF and shows what it found. Nothing is saved until you confirm.</p>
             <div class="row g-3 align-items-end mb-4">
                 <div class="col-lg-8">
                     <label class="form-label" for="investmentPdfFiles">Portfolio PDFs</label>
                     <input id="investmentPdfFiles" type="file" class="form-control" accept=".pdf,application/pdf" multiple>
                 </div>
                 <div class="col-lg-4 d-grid">
-                    <button id="uploadInvestmentPdfBtn" class="btn btn-primary" type="button">Extract for review</button>
+                    <button id="uploadInvestmentPdfBtn" class="btn btn-primary" type="button">Read the PDF</button>
                 </div>
             </div>
             <div id="investmentImportStatus" class="mb-4"></div>
             <div class="mb-4">
-                <h3 class="h6 fw-bold mb-3">Recent PDF imports</h3>
+                <h3 class="h6 fw-bold mb-3">PDFs you added</h3>
                 <div id="investmentImportList" class="data-stack stack-scroll stack-scroll-sm" role="region" aria-label="Recent portfolio imports" tabindex="0">
-                    <div class="empty-state">No portfolio imports tracked yet.</div>
+                    <div class="empty-state">No PDFs yet.</div>
                 </div>
             </div>
 
-            <h2 class="page-section-title">Add position</h2>
-            <p class="page-section-copy mb-3">Register each investment so ALFRED can calculate allocation, SIP exposure, and risk concentration.</p>
+            <h2 class="page-section-title">Add a holding</h2>
+            <p class="page-section-copy mb-3">Type in what you hold: shares, funds, deposits, PF, gold.</p>
             <form id="investmentForm" class="soft-grid">
                 <div class="row g-3">
                     <div class="col-md-6">
@@ -174,7 +172,7 @@
                         <input id="investmentRisk" name="risk_level" class="form-control" placeholder="Low, Moderate, High">
                     </div>
                     <div class="col-md-6">
-                        <label class="form-label" for="investmentInvested">Invested Amount</label>
+                        <label class="form-label" for="investmentInvested">Amount you put in</label>
                         <input id="investmentInvested" name="invested_amount" type="number" step="0.01" class="form-control" required>
                     </div>
                     <div class="col-md-8">
@@ -196,7 +194,7 @@
                         <input id="investmentUnits" name="units" type="number" step="0.0001" min="0" class="form-control">
                     </div>
                     <div class="col-md-6">
-                        <label class="form-label" for="investmentCurrent">Current Value</label>
+                        <label class="form-label" for="investmentCurrent">Worth now</label>
                         <input id="investmentCurrent" name="current_value" type="number" step="0.01" class="form-control" required>
                     </div>
                     <div class="col-md-6">
@@ -218,14 +216,14 @@
                             <option value="GBP">Pound sterling (GBP)</option>
                             <option value="">Not recorded</option>
                         </select>
-                        <div id="investmentCurrencyHelp" class="form-text">Only INR positions count in rupee totals. Other currencies are totalled separately; nothing is converted.</div>
+                        <div id="investmentCurrencyHelp" class="form-text">Only rupee holdings count in rupee totals. Other currencies are added up on their own.</div>
                     </div>
                     <div class="col-md-6">
                         <label class="form-label" for="investmentSip">Monthly SIP</label>
                         <input id="investmentSip" name="monthly_sip" type="number" step="0.01" class="form-control" value="0">
                     </div>
                     <div class="col-md-6">
-                        <label class="form-label" for="investmentReturn">Assumed annual return %</label>
+                        <label class="form-label" for="investmentReturn">Yearly return you expect (%)</label>
                         <input id="investmentReturn" name="annual_return_rate" type="number" step="0.01" class="form-control" value="0">
                     </div>
                     <div class="col-12">
@@ -234,7 +232,7 @@
                     </div>
                 </div>
                 <div id="investmentFormFeedback" class="d-none alert mb-0"></div>
-                <button class="btn btn-primary" type="submit">Save position</button>
+                <button class="btn btn-primary" type="submit">Save holding</button>
             </form>
         </div>
     </div>
@@ -247,13 +245,13 @@
             <p class="page-section-copy mb-0">Picked from official AMFI prices, how the market is doing now and what you already hold. A list to watch, not a promise of returns.</p>
         </div>
         <div class="surface-card surface-card--compact investment-watchlist-hero">
-            <p class="metric-kicker">Watchlist Mode</p>
-            <div class="metric-value" id="investmentWatchlistMode">Unavailable</div>
-            <p class="metric-caption mb-0" id="investmentWatchlistSummary">Waiting for verified market data.</p>
+            <p class="metric-kicker">The market now</p>
+            <div class="metric-value" id="investmentWatchlistMode">Not known yet</div>
+            <p class="metric-caption mb-0" id="investmentWatchlistSummary">Waiting for market prices.</p>
         </div>
     </div>
     <div class="soft-grid three-up mb-4" id="investmentWatchlistCards">
-        <div class="empty-state">No watchlist candidates yet.</div>
+        <div class="empty-state">No funds to watch yet.</div>
     </div>
     <div class="row g-4">
         <div class="col-xl-5">
@@ -264,7 +262,7 @@
         </div>
         <div class="col-xl-7">
             <div class="surface-card h-100">
-                <h3 class="h6 fw-bold mb-3">Evidence and proof</h3>
+                <h3 class="h6 fw-bold mb-3">Where this comes from</h3>
                 <ul class="insight-list" id="investmentWatchlistEvidence"></ul>
             </div>
         </div>
@@ -455,8 +453,8 @@
     <form id="researchDeskPaperForm" class="d-flex flex-wrap gap-2 align-items-end" data-live-refresh-hold="true">
         <div><label class="form-label small mb-1" for="researchDeskPaperCash">Pretend money to start with (rupees)</label>
             <input class="form-control form-control-sm" style="max-width:12rem" id="researchDeskPaperCash" inputmode="decimal" placeholder="e.g. 100000" required></div>
-        <button class="btn btn-outline-secondary btn-sm" type="submit">Start paper account</button>
-        <span class="small muted">Starting again closes the old paper trades.</span>
+        <button class="btn btn-outline-secondary btn-sm" type="submit">Start with pretend money</button>
+        <span class="small muted">Starting again closes your old practice trades.</span>
     </form>
 
 </section>
@@ -466,7 +464,7 @@
 {% block charts %}<script src="/static/vendor/chart.umd.min.js"></script>{% endblock %}
 {% block extra_js %}
 <script src="/static/js/share_charts.js?v=1"></script>
-<script src="/static/js/investments.js?v=2.25"></script>
+<script src="/static/js/investments.js?v=2.26"></script>
 <script src="/static/js/research_history.js?v=2"></script>
 <script src="/static/js/research_desk.js?v=8"></script>
 {% endblock %}

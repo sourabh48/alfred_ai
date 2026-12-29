@@ -149,7 +149,7 @@ class RiskEvidenceCoverageTests(TestCase):
                                          extracted_payload={"fit": {"score_status": "UNAVAILABLE"}})
         _, items = self.outlook()
         self.assertEqual(items["career"]["score"], 0)
-        self.assertIn("Job fit", items["career"]["coverage"]["missing_inputs"])
+        self.assertIn("a job you checked", items["career"]["coverage"]["missing_inputs"])
 
     def test_missing_job_fit_adds_no_career_risk(self):
         _, items = self.outlook()

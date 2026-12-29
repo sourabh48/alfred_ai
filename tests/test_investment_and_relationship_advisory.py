@@ -104,7 +104,7 @@ class InvestmentAndRelationshipAdvisoryTests(TestCase):
         self.assertTrue(payload["grounding"]["proof_contract"]["complete"])
         self.assertEqual(payload["grounding"]["proof_contract"]["refresh_contract"]["scheduled_refresh"], "refresh_due_records")
         self.assertTrue(payload["grounding"]["proof_contract"]["refresh_contract"]["stale_fallback"])
-        self.assertIn("Portfolio guidance is grounded", payload["grounding"]["notes"][0])
+        self.assertIn("What ALFRED noticed comes from your holdings", payload["grounding"]["notes"][0])
         self.assertFalse(payload["watchlist"]["available"])
         self.assertTrue(second.json()["_materialized"]["cached"])
 
