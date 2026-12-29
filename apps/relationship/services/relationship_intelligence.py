@@ -23,8 +23,8 @@ def build_relationship_alignment(user) -> RelationshipAlignment:
             {
                 "alignment_score": 0,
                 "compatibility": "Unknown",
-                "message": "No relationship profile found. Create one to unlock alignment, planning pressure, and shared-finance guidance.",
-                "insights": ["Add a partner profile so Alfred can compare household planning signals."],
+                "message": "Add your partner to see where you match.",
+                "insights": ["Add your partner's name and three rough scores."],
                 "factors": [],
                 "financial_baseline": baseline,
                 "grounding": {
@@ -43,7 +43,7 @@ def build_relationship_alignment(user) -> RelationshipAlignment:
                         advisory_surface="relationship_alignment",
                     ),
                     "notes": [
-                        "Relationship guidance is unavailable until a partner profile exists.",
+                        "Nothing to compare until you add your partner.",
                     ],
                 },
             }
@@ -98,18 +98,18 @@ def build_relationship_alignment(user) -> RelationshipAlignment:
 
     factors = []
     if savings_known and partner_score:
-        factors.append({"label": "Financial Alignment", "score": round(financial_alignment, 2), "weight": 0.32, "detail": "Partner score vs your current financial baseline."})
+        factors.append({"label": "Money skills", "score": round(financial_alignment, 2), "weight": 0.32, "detail": "Your partner's score beside yours. Closer is higher."})
     if savings_known:
-        factors.append({"label": "Savings Habit Fit", "score": round(habit_alignment, 2), "weight": 0.23, "detail": "Partner savings habit vs your observed savings capacity."})
+        factors.append({"label": "Saving habits", "score": round(habit_alignment, 2), "weight": 0.23, "detail": "Your partner's habit beside what you really save. Closer is higher."})
     if income_known and compatibility_input:
-        factors.append({"label": "Shared Resilience", "score": round(shared_resilience, 2), "weight": 0.3, "detail": "Compatibility input blended with debt and fixed-load resilience."})
+        factors.append({"label": "Room for shared plans", "score": round(shared_resilience, 2), "weight": 0.3, "detail": "How well you agree, and how much of your income is free of rent and loans."})
     if planning_known:
-        factors.append({"label": "Planning Pressure", "score": round(planning_pressure, 2), "weight": 0.15, "detail": "Lower inflation and volatility support easier shared planning."})
+        factors.append({"label": "Calm prices and markets", "score": round(planning_pressure, 2), "weight": 0.15, "detail": "Planning together is easier when prices and markets are calm."})
 
     scored = income_known and bool(factors)
     if scored:
-        weights = {"Financial Alignment": financial_alignment, "Savings Habit Fit": habit_alignment,
-                   "Shared Resilience": shared_resilience, "Planning Pressure": planning_pressure}
+        weights = {"Money skills": financial_alignment, "Saving habits": habit_alignment,
+                   "Room for shared plans": shared_resilience, "Calm prices and markets": planning_pressure}
         total_weight = sum(item["weight"] for item in factors)
         heuristic_score = round(sum(weights[item["label"]] * item["weight"] for item in factors) / total_weight, 2)
     else:
@@ -125,47 +125,41 @@ def build_relationship_alignment(user) -> RelationshipAlignment:
     )
     if ml_prediction is not None:
         alignment_score = round((heuristic_score * 0.7) + (float(ml_prediction) * 0.3), 2)
-        model_note = "A trained relationship-score regressor was available and used only as a bounded blend over the rule-based score."
+        model_note = "A small model on this PC adjusted the score a little."
     else:
         alignment_score = heuristic_score
-        model_note = "The score uses only bounded household-planning heuristics; a trained model is blended only when every input is present."
+        model_note = "The score comes from fixed rules."
 
     if not scored:
         compatibility = "Unknown"
     elif alignment_score >= 80:
-        compatibility = "Strong"
+        compatibility = "Very well"
     elif alignment_score >= 65:
-        compatibility = "Good"
+        compatibility = "Well"
     elif alignment_score >= 50:
-        compatibility = "Watch"
+        compatibility = "In part"
     else:
-        compatibility = "Fragile"
+        compatibility = "Little"
 
     insights = []
-    if savings_known and partner_score:
-        insights.append(f"Partner financial score is {partner_score:.0f} versus your current household baseline of {baseline_financial_score:.0f}.")
-    if savings_known:
-        insights.append(f"Savings habit alignment is {habit_alignment:.0f}/100 after comparing partner habit score with your current savings rate.")
-    if planning_known:
-        insights.append(f"Shared planning pressure is {100.0 - planning_pressure:.0f}/100 after considering inflation and market volatility context.")
     if not income_known:
-        insights.append("Add your income so Alfred can compare household signals; no alignment is inferred without it.")
+        insights.append("Add your income in Settings. ALFRED cannot compare without it.")
     elif debt_pressure >= 45:
-        insights.append("Debt and fixed-load pressure are elevated, so large shared commitments should be staged more carefully.")
+        insights.append("Loans and rent take a large part of your income. Take on big shared costs one at a time.")
     elif not savings_known:
-        insights.append("Add recent spending so Alfred can compare savings habits; fixed costs alone do not show what you save.")
+        insights.append("Add recent spending so ALFRED can see what you save.")
     elif savings_rate >= 25:
-        insights.append("Savings buffer is relatively healthy, which supports medium-term shared goals more safely.")
+        insights.append("You save well, so shared goals a few years away look reachable.")
     else:
-        insights.append("Savings runway is thin, so short-term affordability discussions matter more than long-horizon goals right now.")
+        insights.append("You save little now. Talk about this month's costs before the far-off goals.")
     if scored:
-        message = f"Alignment is {compatibility.lower()} based on partner inputs, current household cash-flow pressure, and shared planning context."
+        message = f"From your partner's scores, your own income and loans, and today's prices."
     elif income_known:
-        message = "Alignment is withheld until at least one household factor has data."
+        message = "No score yet: ALFRED has too little to compare."
     else:
-        message = "Alignment is withheld until your income is available."
+        message = "No score yet: add your income in Settings."
     if income_known and missing_inputs:
-        message += f" Not yet available: {', '.join(missing_inputs)}."
+        message += f" Still missing: {', '.join(missing_inputs)}."
 
     return RelationshipAlignment(
         {
@@ -197,9 +191,9 @@ def build_relationship_alignment(user) -> RelationshipAlignment:
                     advisory_surface="relationship_alignment",
                 ),
                 "notes": [
-                    "Relationship output is grounded in user-owned household cash-flow signals plus verified external affordability context.",
-                    "External evidence contextualizes planning pressure, not emotional compatibility.",
-                    "This is an uncalibrated planning heuristic, not a prediction of relationship outcomes.",
+                    "It uses your own records and public prices.",
+                    "It is about money plans only, not about how you feel for each other.",
+                    "It is a rough guide, not a prediction.",
                     *planning_context.get("notes", []),
                     model_note,
                 ],

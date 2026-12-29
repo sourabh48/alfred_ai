@@ -43,14 +43,14 @@ def build_behavioral_fingerprint(user) -> dict:
         return {
             "fingerprint": "No data",
             "stress_level": None,
-            "spending_pattern": "Pattern unavailable",
-            "decision_style": "Style unavailable",
-            "message": "Not enough behavioral data. Continue using Alfred to build your profile.",
-            "insights": ["Capture a few days of stress, sleep, and work data or import a statement to build your behavioral fingerprint."],
+            "spending_pattern": "Not known yet",
+            "decision_style": "Not known yet",
+            "message": "Nothing to go on yet.",
+            "insights": ["Note a few days here, or add a bank statement, to see your pattern."],
             "pattern_flags": [],
             "stress_drivers": [],
             "minute_details": [],
-            "strategy": "Import transaction history or log behavioral signals to activate the fingerprint engine.",
+            "strategy": "Add a bank statement or note a few days.",
             "coach_tone": None,
             "linked_data": linked["linked_data"],
             "pressure_map": [],
@@ -58,8 +58,7 @@ def build_behavioral_fingerprint(user) -> dict:
                 linked["linked_data"],
                 planning_context=planning_context,
                 notes=[
-                    "Behavioral fingerprinting has no user-owned pattern data yet; verified household context is attached only as a planning-pressure baseline.",
-                    "External evidence contextualizes affordability pressure while Alfred waits for personal behavioral signals.",
+                    "ALFRED has nothing of yours to work from yet.",
                 ],
             ),
         }
@@ -83,10 +82,10 @@ def build_behavioral_fingerprint(user) -> dict:
     reference_month = linked["linked_data"]["reference_month"]
     message_parts = []
     if transactions:
-        message_parts.append(f"Linked {transactions} transaction{'s' if transactions != 1 else ''} through {reference_month}.")
+        message_parts.append(f"From {transactions} transaction{'s' if transactions != 1 else ''} up to {reference_month}")
     if manual_signal_count:
         message_parts.append(
-            f"Blended {manual_signal_count} manual behavioral log{'s' if manual_signal_count != 1 else ''} into the current pressure view."
+            f"and {manual_signal_count} day{'s' if manual_signal_count != 1 else ''} you noted."
         )
     if behavior.get("strategy"):
         message_parts.append(behavior["strategy"])
@@ -96,7 +95,7 @@ def build_behavioral_fingerprint(user) -> dict:
         "stress_level": stress_level,
         "spending_pattern": spending_pattern,
         "decision_style": decision_style,
-        "message": " ".join(message_parts).strip() or "ALFRED linked your financial activity to the behavioral layer.",
+        "message": " ".join(message_parts).strip() or "From your own records.",
         "insights": insights,
         "pattern_flags": behavior.get("pattern_flags", []),
         "stress_drivers": behavior.get("stress_drivers", []),
@@ -109,8 +108,8 @@ def build_behavioral_fingerprint(user) -> dict:
             linked["linked_data"],
             planning_context=planning_context,
             notes=[
-                "Behavioral fingerprinting is grounded in linked transaction patterns, recurring commitments, spike days, and manual signals.",
-                "Verified household-planning evidence contextualizes affordability and decision pressure; it does not infer intent.",
+                "It comes from your spending, the payments that repeat, your costliest days and the days you noted.",
+                "Public prices are shown beside it. They do not change it.",
             ],
         ),
     }
@@ -159,19 +158,19 @@ def build_behavioral_stress(user) -> dict:
     transactions = linked["linked_data"]["transactions"]
     manual_signal_count = linked["linked_data"]["manual_signal_count"]
 
-    state = (f" Current financial pressure state is {summary['risk_level'].lower()}." if _income_metrics_known(summary)
+    state = (f" Money pressure now: {summary['risk_level'].lower()}." if _income_metrics_known(summary)
              else f" {_income_gap(summary)}")
     if not combined_series:
-        message = "No stress data in the last seven weeks: no manual logs and no counted spending." + state
+        message = "Nothing noted and no spending in the last seven weeks." + state
     elif transactions and manual_signal_count:
-        message = f"Derived from {transactions} linked transactions and {manual_signal_count} manual behavioral logs." + state
+        message = f"From {transactions} transactions and {manual_signal_count} days you noted." + state
     elif transactions:
-        message = f"Derived from {transactions} linked transactions." + state
+        message = f"From {transactions} transactions." + state
     else:
-        message = "Derived from manual behavioral logs."
+        message = "From the days you noted."
     window_labels = linked["window_labels"]
     if window_labels and window_labels[0] != _window_label(timezone.localdate(), 0):
-        message += f" Latest data is from {window_labels[0]}."
+        message += f" The newest is from {window_labels[0]}."
 
     return {
         "current_stress": round(combined_series[0], 2) if combined_series else None,
@@ -188,8 +187,8 @@ def build_behavioral_stress(user) -> dict:
             linked["linked_data"],
             planning_context=planning_context,
             notes=[
-                "Stress guidance is grounded in linked spending windows, recurring commitments, spike days, and manual behavioral logs.",
-                "Verified household-planning evidence contextualizes affordability and decision pressure; it does not override user-owned stress signals.",
+                "It comes from your weekly spending, the payments that repeat, your costliest days and the days you noted.",
+                "Public prices are shown beside it. They do not change it.",
             ],
         ),
     }
@@ -216,7 +215,7 @@ def _behavioral_grounding(linked_data: dict, *, notes: list[str], planning_conte
         "proof_contract": _behavioral_proof_contract(evidence, freshness),
         "notes": [
             *notes,
-            "Stress and pressure values are uncalibrated heuristics from your own records, not a clinical assessment or a prediction.",
+            "These are rough guides from your own records, not a medical opinion or a prediction.",
             *planning_context.get("notes", []),
         ],
     }
@@ -413,25 +412,25 @@ def _build_pressure_map(intelligence: dict, derived_pressure: list[dict]) -> lis
 
     return [
         {
-            "label": "Cash-flow pressure",
+            "label": "Money pressure",
             "score": round(float(summary.get("stress_score") or 0), 1) if income_known else None,
-            "detail": (f"{summary.get('risk_level', 'Unknown')} state driven by current savings and debt-service ratios."
+            "detail": (f"From what you save and what goes to loans."
                        if income_known else _income_gap(summary)),
         },
         {
-            "label": "Lifestyle pressure",
+            "label": "Extras",
             "score": round(float(summary.get("discretionary_ratio") or 0), 1),
-            "detail": f"{len(recurring_commitments)} recurring commitment{'s' if len(recurring_commitments) != 1 else ''} and variable discretionary outflow.",
+            "detail": f"Shopping, eating out and similar, beside {len(recurring_commitments)} regular payment{'s' if len(recurring_commitments) != 1 else ''}.",
         },
         {
-            "label": "Spike pressure",
+            "label": "Costly days",
             "score": min(round(len(spike_days) * 12.5, 1), 100.0),
-            "detail": "Based on detected high-intensity spend days in the linked transaction history.",
+            "detail": "How often one day costs far more than the rest.",
         },
         {
-            "label": "Behavior pressure",
+            "label": "Stress and spending",
             "score": round(avg_pressure * 10, 1) if avg_pressure is not None else None,
-            "detail": behavior.get("strategy") or "ALFRED is still calibrating the right behavioral response.",
+            "detail": behavior.get("strategy") or "From your stress notes and your spending.",
         },
     ]
 
@@ -471,8 +470,8 @@ def _income_metrics_known(summary: dict) -> bool:
 
 def _income_gap(summary: dict) -> str:
     if float(summary.get("history_review_required") or 0) > 0:
-        return "Cash-flow pressure needs your transactions reviewed first."
-    return "Cash-flow pressure needs recorded income."
+        return "Give your waiting payments a category first."
+    return "Add your income to see this."
 
 
 def _usable_behavior(summary: dict, behavior: dict) -> dict:
@@ -509,9 +508,9 @@ def _fallback_stress(summary: dict) -> float | None:
 def _derive_fingerprint(*, summary: dict, behavior: dict, stress_level: float | None, linked: dict,
                         income_known: bool) -> str:
     if (income_known and float(summary.get("debt_service_ratio") or 0) >= 28) or (stress_level or 0) >= 7:
-        return "Pressure-Weighted Planner"
+        return "Planning under pressure"
     if income_known and float(summary.get("stability_score") or 0) >= 75 and float(summary.get("savings_rate") or 0) >= 18:
-        return "Steady Builder"
+        return "Steady saver"
     if linked["linked_data"]["transactions"] >= 8:
         return behavior.get("personality") or "A mix of spending and saving"
     return "A mix of spending and saving"
@@ -523,23 +522,23 @@ def _derive_spending_pattern(*, summary: dict, linked: dict, income_known: bool)
     recurring_count = int(linked["linked_data"]["recurring_commitments"] or 0)
 
     if loan_ratio >= 22:
-        return "Debt-weighted"
+        return "Much of it goes to loans"
     if discretionary_ratio >= 35:
-        return "Lifestyle-heavy"
+        return "Much of it goes on extras"
     if recurring_count >= 3:
-        return "Commitment-led"
+        return "Mostly regular payments"
     if income_known and float(summary.get("savings_rate") or 0) >= 20:
-        return "Controlled"
+        return "Well under control"
     return "Mixed"
 
 
 def _derive_decision_style(*, summary: dict, behavior: dict, stress_level: float | None, income_known: bool) -> str:
     if (stress_level or 0) >= 7 or (income_known and str(summary.get("risk_level") or "").lower() == "high"):
-        return "Reactive"
+        return "Quickly, under pressure"
     if income_known and float(summary.get("discipline_score") or 0) >= 70 and float(summary.get("stability_score") or 0) >= 70:
-        return "Analytical"
+        return "By the numbers"
     if income_known and behavior.get("coach_tone") == "gentle":
-        return "Cautious"
+        return "Carefully"
     return "Balanced"
 
 
@@ -552,11 +551,11 @@ def _stress_recommendations_from_manual(signals: list[BehavioralSignal]) -> list
     avg_stress = mean(float(item.stress_score or 0) for item in signals)
     recommendations = []
     if avg_stress > 6:
-        recommendations.append("Manual stress logs are elevated. Delay non-essential spending while pressure is high.")
+        recommendations.append("You noted high stress lately. Put off buying what you do not need.")
     if logged_sleep and mean(logged_sleep) < 6:
-        recommendations.append("Sleep recovery is low in recent logs. Decision fatigue may be affecting financial choices.")
+        recommendations.append("You slept little lately. Sleep on big money decisions.")
     if avg_work > 10:
-        recommendations.append("Workload is elevated. Protect a lower-pressure window before making financial commitments.")
+        recommendations.append("You worked long days lately. Leave big money decisions for a calmer day.")
     return recommendations
 
 

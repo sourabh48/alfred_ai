@@ -46,8 +46,8 @@ class RelationshipCoverageTests(TestCase):
         self.set_income()
         payload = self.alignment()
         factors = {item["label"]: item["score"] for item in payload["factors"]}
-        expected = round(factors["Financial Alignment"]*.32 + factors["Savings Habit Fit"]*.23
-                         + factors["Shared Resilience"]*.3 + factors["Planning Pressure"]*.15, 2)
+        expected = round(factors["Money skills"]*.32 + factors["Saving habits"]*.23
+                         + factors["Room for shared plans"]*.3 + factors["Calm prices and markets"]*.15, 2)
         self.assertAlmostEqual(payload["alignment_score"], expected, places=1)
         self.assertEqual(payload["coverage"], {"status": "observed", "missing_inputs": []})
 
@@ -63,11 +63,10 @@ class RelationshipCoverageTests(TestCase):
         self.set_income()
         complete = self.alignment()
         payload = self.alignment(context=planning(None, None))
-        self.assertNotIn("Planning Pressure", [item["label"] for item in payload["factors"]])
+        self.assertNotIn("Calm prices and markets", [item["label"] for item in payload["factors"]])
         self.assertEqual(payload["coverage"]["status"], "partial")
         self.assertIn("Inflation context", payload["coverage"]["missing_inputs"])
         self.assertIn("Market volatility context", payload["coverage"]["missing_inputs"])
-        self.assertFalse(any("Shared planning pressure" in line for line in payload["insights"]))
         self.assertLess(payload["alignment_score"], complete["alignment_score"] + 15)
 
     def test_missing_spend_history_is_not_a_full_savings_rate(self):
@@ -75,11 +74,11 @@ class RelationshipCoverageTests(TestCase):
         self.set_income(spend=False)
         payload = self.alignment()
         labels = [item["label"] for item in payload["factors"]]
-        self.assertNotIn("Savings Habit Fit", labels)
-        self.assertNotIn("Financial Alignment", labels)
+        self.assertNotIn("Saving habits", labels)
+        self.assertNotIn("Money skills", labels)
         self.assertEqual(payload["coverage"]["status"], "partial")
         self.assertIn("Your spending history", payload["coverage"]["missing_inputs"])
-        self.assertFalse(any("Savings buffer" in line or "Savings habit alignment" in line for line in payload["insights"]))
+        self.assertFalse(any("You save well" in line or "You save little" in line for line in payload["insights"]))
         self.assertFalse(payload["grounding"]["history"]["spend_observed"])
         self.assertEqual(self.alignment(model=99.0)["alignment_score"], payload["alignment_score"])
 
@@ -93,7 +92,7 @@ class RelationshipCoverageTests(TestCase):
                                payment_mode="BANK", merchant="Synthetic salary", description="", raw_description="",
                                transaction_date=timezone.localdate()-timedelta(days=20), direction="credit", source="manual")
         payload = self.alignment()
-        self.assertNotIn("Savings Habit Fit", [item["label"] for item in payload["factors"]])
+        self.assertNotIn("Saving habits", [item["label"] for item in payload["factors"]])
         self.assertIn("Your spending history", payload["coverage"]["missing_inputs"])
         self.assertFalse(payload["grounding"]["history"]["spend_observed"])
 
@@ -103,9 +102,8 @@ class RelationshipCoverageTests(TestCase):
         for context, missing in ((planning(None, 15.0), "Inflation context"), (planning(5.0, None), "Market volatility context")):
             with self.subTest(missing=missing):
                 payload = self.alignment(context=context)
-                self.assertNotIn("Planning Pressure", [item["label"] for item in payload["factors"]])
+                self.assertNotIn("Calm prices and markets", [item["label"] for item in payload["factors"]])
                 self.assertEqual(payload["coverage"]["missing_inputs"], [missing])
-                self.assertFalse(any("Shared planning pressure" in line for line in payload["insights"]))
 
     def test_no_scored_factor_withholds_alignment(self):
         self.set_income(spend=False)
@@ -120,8 +118,8 @@ class RelationshipCoverageTests(TestCase):
         RelationshipProfile.objects.filter(pk=self.profile.pk).update(partner_financial_score=0, compatibility_score=0)
         payload = self.alignment()
         labels = [item["label"] for item in payload["factors"]]
-        self.assertNotIn("Financial Alignment", labels)
-        self.assertNotIn("Shared Resilience", labels)
+        self.assertNotIn("Money skills", labels)
+        self.assertNotIn("Room for shared plans", labels)
         self.assertIn("Partner financial score", payload["coverage"]["missing_inputs"])
         self.assertIn("Compatibility input", payload["coverage"]["missing_inputs"])
         self.assertFalse(any("Partner financial score is 0" in line for line in payload["insights"]))

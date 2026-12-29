@@ -125,7 +125,7 @@ class InvestmentAndRelationshipAdvisoryTests(TestCase):
         self.assertEqual(first.status_code, 200)
         payload = first.json()
         self.assertFalse(payload["_materialized"]["cached"])
-        self.assertEqual(payload["compatibility"], "Good")
+        self.assertEqual(payload["compatibility"], "Well")
         self.assertEqual(len(payload["factors"]), 4)
         self.assertEqual(payload["grounding"]["freshness"]["tracked_records"], 2)
         self.assertTrue(payload["grounding"]["freshness"]["proof_complete"])

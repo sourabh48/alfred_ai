@@ -730,15 +730,14 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.enterContext(patch("apps.relationship.services.relationship_intelligence.resolve_canonical_financial_baseline",
             return_value={"monthly_income": 0, "savings_rate": 0, "debt_burden_ratio": 0}))
         self.login(); self.browser.get(self.live_server_url + "/relationship/")
-        self.wait.until(lambda _: 'withheld' in self.text('relationshipHeroCopy'))
+        self.wait.until(lambda _: 'No score yet' in self.text('relationshipHeroCopy'))
         self.assertEqual(self.text('relationshipCompatibilityValue'), 'Unknown')
         self.assertEqual(self.text('relationshipScoreValue'), '—')
-        self.assertIsNone(self.browser.execute_script("return Chart.getChart('relationshipRadar') || null"))
         self.assertEqual(len(self.browser.find_elements(self.By.CSS_SELECTOR, '#relationshipFactorCards article')), 0)
         self.assertEqual(self.browser.find_element(self.By.ID, 'partnerFinancialScore').get_attribute('max'), '100')
-        self.wait.until(lambda _: 'Debt pressure' in self.browser.find_element(self.By.ID, 'relationshipGroundingList').get_attribute('textContent'))
+        self.wait.until(lambda _: 'Loans and rent' in self.browser.find_element(self.By.ID, 'relationshipGroundingList').get_attribute('textContent'))
         details = self.browser.find_element(self.By.ID, 'relationshipGroundingList').get_attribute('textContent')
-        self.assertIn('Debt pressure: unavailable', details)
+        self.assertIn('Loans and rent against income: unavailable', details)
         self.assertIn('Savings rate: unavailable', details)
 
     def test_relationship_page_plots_only_scored_factors_without_spend_history(self):
@@ -756,8 +755,8 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
             "payload": {"inflation": {"latest_value": 5.0}, "market": {"india_vix": 12.0}}, "evidence": [], "freshness": {}, "notes": []}))
         self.login(); self.browser.get(self.live_server_url + "/relationship/")
         self.wait.until(lambda _: 'Your spending history' in self.text('relationshipHeroCopy'))
-        labels = self.browser.execute_script("return Chart.getChart('relationshipRadar').data.labels")
-        self.assertEqual(labels, ['Shared Resilience', 'Planning Pressure'])
+        labels = self.browser.execute_script("return [...document.querySelectorAll('#relationshipFactorCards .metric-kicker')].map(p=>p.textContent)")
+        self.assertEqual(labels, ['Room for shared plans', 'Calm prices and markets'])
         self.assertTrue(self.text('relationshipScoreValue').endswith('%'))
         self.assertIn('Unavailable', self.browser.find_element(self.By.ID, 'relationshipGroundingMeta').get_attribute('textContent'))
         self.assertIn('Savings rate: unavailable', self.browser.find_element(self.By.ID, 'relationshipGroundingList').get_attribute('textContent'))
@@ -771,7 +770,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         user = self.scenario['user']
         self.login(); self.browser.get(self.live_server_url + "/behavioral/")
         # The seeded history has a large debit awaiting review, so income-based pressure is withheld.
-        self.wait.until(lambda _: 'Cash-flow pressure' in self.text('behavioralPressureMap'))
+        self.wait.until(lambda _: 'Money pressure' in self.text('behavioralPressureMap'))
         cash_flow = self.browser.find_element(self.By.XPATH,
             "//div[@id='behavioralPressureMap']/div[contains(., 'Cash-flow pressure')]")
         self.assertIn('— / 100', cash_flow.text)
@@ -781,7 +780,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         Expense.objects.filter(user=user).delete()
         Loan.objects.filter(user=user).delete()
         cache.clear(); self.browser.refresh()
-        self.wait.until(lambda _: 'No stress data' in self.text('behavioralHeroCopy') or 'Not enough behavioral data' in self.text('behavioralHeroCopy'))
+        self.wait.until(lambda _: 'Nothing noted' in self.text('behavioralHeroCopy') or 'Nothing to go on' in self.text('behavioralHeroCopy'))
         self.assertEqual(self.text('behavioralStressValue'), '—')
         self.assertIn('—', self.text('behavioralSummaryCards'))
         self.assertEqual(self.browser.execute_script("return Chart.getChart('stressChart').data.datasets[0].data.length"), 0)

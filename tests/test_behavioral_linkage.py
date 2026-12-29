@@ -145,7 +145,7 @@ class BehavioralLinkageTests(TestCase):
 
         self.assertEqual(payload["manual_signal_count"], 1)
         self.assertGreater(payload["current_stress"], 0)
-        self.assertIn("manual behavioral logs", payload["message"])
+        self.assertIn("days you noted", payload["message"])
 
 
 class EmptySpendingWindowTests(TestCase):
@@ -204,7 +204,7 @@ class EmptySpendingWindowTests(TestCase):
         active = [item["score"] for item in _build_derived_pressure_series(self.user) if item["has_activity"]]
         response = self.client.get("/api/behavioral/fingerprint/")
         self.assertEqual(response.status_code, 200)
-        behavior = next(item for item in response.json()["pressure_map"] if item["label"] == "Behavior pressure")
+        behavior = next(item for item in response.json()["pressure_map"] if item["label"] == "Stress and spending")
         self.assertEqual(behavior["score"], round(round(sum(active)/len(active), 2)*10, 1))
 
     def test_series_skips_missing_values_and_falls_back_only_when_empty(self):
@@ -289,9 +289,9 @@ class BehavioralDateAlignmentTests(TestCase):
     def test_message_says_when_latest_data_is_not_this_week(self):
         self.debit(22)
         payload = self.stress()
-        self.assertIn(f"Latest data is from {payload['weekly_labels'][0]}", payload["message"])
+        self.assertIn(f"The newest is from {payload['weekly_labels'][0]}", payload["message"])
         self.log(1)
-        self.assertNotIn("Latest data is from", self.stress()["message"])
+        self.assertNotIn("The newest is from", self.stress()["message"])
 
     def test_own_transfers_and_unreviewed_large_debits_are_not_pressure(self):
         self.debit(1, category="transfer", classification="other")
@@ -312,11 +312,11 @@ class BehavioralDateAlignmentTests(TestCase):
 
     def test_unset_sleep_is_not_a_low_sleep_warning(self):
         self.log(1, stress=2, sleep=0, work=0)
-        self.assertFalse(any("Sleep recovery" in line for line in self.stress()["recommendations"]))
+        self.assertFalse(any("You slept little" in line for line in self.stress()["recommendations"]))
 
     def test_recorded_low_sleep_still_warns_without_medical_certainty(self):
         self.log(1, stress=2, sleep=4)
-        line = next(item for item in self.stress()["recommendations"] if "Sleep recovery" in item)
+        line = next(item for item in self.stress()["recommendations"] if "You slept little" in item)
         self.assertIn("may be", line)
 
     def test_output_states_it_is_not_a_clinical_assessment(self):
@@ -399,12 +399,12 @@ class BehavioralIncomeGateTests(TestCase):
 
     def cash_flow(self):
         return next(item for item in self.get("/api/behavioral/fingerprint/")["pressure_map"]
-                    if item["label"] == "Cash-flow pressure")
+                    if item["label"] == "Money pressure")
 
     def test_no_recorded_income_leaves_cash_flow_pressure_unavailable(self):
         self.row(4000)
-        self.assertEqual(self.cash_flow(), {"label": "Cash-flow pressure", "score": None,
-                                            "detail": "Cash-flow pressure needs recorded income."})
+        self.assertEqual(self.cash_flow(), {"label": "Money pressure", "score": None,
+                                            "detail": "Add your income to see this."})
         stress = self.get("/api/behavioral/stress/")
         self.assertIsNotNone(stress["current_stress"])  # Spending windows still count.
         self.assertIn("needs recorded income", stress["message"])
@@ -415,7 +415,7 @@ class BehavioralIncomeGateTests(TestCase):
         self.row(4000)
         self.assertIsNotNone(self.cash_flow()["score"])
         self.row(500000, category="other", classification="other")
-        self.assertEqual(self.cash_flow()["detail"], "Cash-flow pressure needs your transactions reviewed first.")
+        self.assertEqual(self.cash_flow()["detail"], "Give your waiting payments a category first.")
         self.assertIsNone(self.cash_flow()["score"])
 
     def test_no_weekly_data_and_no_income_is_unavailable_not_zero(self):
@@ -425,7 +425,7 @@ class BehavioralIncomeGateTests(TestCase):
                          (None, None, [], "Unknown"))
         fingerprint = self.get("/api/behavioral/fingerprint/")
         self.assertIsNone(fingerprint["stress_level"])
-        behavior = next(item for item in fingerprint["pressure_map"] if item["label"] == "Behavior pressure")
+        behavior = next(item for item in fingerprint["pressure_map"] if item["label"] == "Stress and spending")
         self.assertIsNone(behavior["score"])
 
     def test_no_data_at_all_is_unavailable_not_zero(self):
@@ -458,5 +458,5 @@ class BehavioralIncomeGateTests(TestCase):
         # Every strategy branch compares against the income-inflated stress average.
         self.assertEqual(fingerprint["strategy"], "")
         self.assertNotIn("stress-spending", fingerprint["message"])
-        behavior = next(item for item in fingerprint["pressure_map"] if item["label"] == "Behavior pressure")
+        behavior = next(item for item in fingerprint["pressure_map"] if item["label"] == "Stress and spending")
         self.assertNotIn("stress-spending", behavior["detail"])
