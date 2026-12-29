@@ -1222,6 +1222,11 @@ def kitchen_view(request):
 
 
 @login_required
+def voice_notes_view(request):
+    return render(request, "household/notes.html")
+
+
+@login_required
 def household_print_view(request, sheet):
     """The emergency card, or the family information sheet, as a plain page to print. Built when asked; never stored."""
     from django.utils import timezone

@@ -13675,6 +13675,82 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.assertIn('Low', self.text('pantryList'))
         self.assertEqual({row['quantity'] for row in household.load(owner)['pantry'].values()}, {'1.5', '0'})
 
+    def test_voice_notes_are_spoken_checked_filed_and_are_accessible(self):
+        from apps.ml_engine.services import household, speech
+        from apps.ml_engine.services.chat_reminders import listing
+        from apps.mobility.models import TravelPlan
+        root = self.enterContext(TemporaryDirectory(prefix='alfred-browser-notes-', ignore_cleanup_errors=True))
+        self.enterContext(override_settings(ALFRED_MEMORY_DIR=str(Path(root) / 'vault')))
+        owner, By = self.scenario['user'], self.By
+        for title in ('Synthetic hills', 'Synthetic <b>coast</b>'):
+            TravelPlan.objects.create(user=owner, title=title, destination='Syntheticabad')
+        # A tone stands in for the microphone and fixed words for Whisper: CI has neither.
+        self.enterContext(patch.object(speech, 'status', return_value={'listen': True, 'wake': False, 'speak': False, 'voices': []}))
+        heard = self.enterContext(patch.object(speech, 'transcribe', return_value='Pack a jacket for Synthetic hills tomorrow at 6 pm'))
+        axe = (Path(__file__).resolve().parents[1]/'artifacts/tools/package/axe.min.js').read_text(encoding='utf-8')
+        self.addCleanup(self.browser.execute_cdp_cmd, 'Emulation.clearDeviceMetricsOverride', {})
+
+        def act(name, text):
+            self.memory_click(f'#notesList li [data-act="{name}"][aria-label*="{text}"]')
+
+        self.login()
+        self.browser.get(self.live_server_url + '/household/notes/')
+        self.wait.until(lambda _: 'No notes yet.' in self.text('notesList'))
+        self.wait.until(lambda _: self.browser.find_element(By.ID, 'noteSpeak').is_displayed())
+        self.browser.execute_script("""
+            navigator.mediaDevices.getUserMedia = async () => {
+                const context = new AudioContext(), tone = context.createOscillator(), out = context.createMediaStreamDestination();
+                tone.connect(out); tone.start(); tone.stop(context.currentTime + 0.6);
+                window.__track = out.stream.getAudioTracks()[0]; return out.stream;
+            };""")
+        self.memory_click('#noteSpeak')
+        self.wait.until(lambda _: 'Check the words' in self.text('noteVoice'))
+        self.assertEqual(heard.call_args.args[0][:4], b'RIFF')
+        self.assertEqual(self.browser.execute_script('return window.__track.readyState'), 'ended')  # the microphone is off again
+        self.assertEqual(household.load(owner)['voice'], {})  # hearing alone saves nothing
+        self.memory_click('#noteSave')
+        self.wait.until(lambda _: 'linked to Trip: Synthetic hills' in self.text('notesStatus'))
+        box = self.browser.find_element(By.ID, 'noteText')
+        self.assertEqual(box.get_attribute('value'), '')
+        box.send_keys('Hotel in Syntheticabad <i>quoted</i> 900')
+        self.memory_click('#noteSave')
+        self.wait.until(lambda _: 'Choose below' in self.text('notesStatus'))  # two trips go there: both are offered, none is guessed
+        self.assertIn('Hotel in Syntheticabad <i>quoted</i> 900', self.text('notesList'))
+
+        self.browser.execute_script(axe)
+        for width in (1440, 390):
+            self.browser.execute_cdp_cmd('Emulation.setDeviceMetricsOverride', dict(width=width, height=1100, deviceScaleFactor=1, mobile=False))
+            for theme in ('light', 'dark'):
+                self.browser.execute_script('document.documentElement.dataset.theme=arguments[0]', theme)
+                self.wait.until(lambda _: self.browser.execute_script("return document.getAnimations().filter(a=>a.effect.getTiming().iterations!==Infinity).every(a=>['finished','idle'].includes(a.playState))"))
+                self.browser.execute_script("document.querySelector('[data-act=remind][aria-label*=Pack]').click()")
+                audit = self.browser.execute_async_script("const done=arguments[0];axe.run(document,{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa']}}).then(r=>done(r.violations.map(v=>[v.id,v.nodes.map(n=>n.target.join(' '))])));")
+                self.assertEqual(audit, [], (width, theme))
+                self.assertFalse(self.browser.execute_script('return document.documentElement.scrollWidth > innerWidth'), (width, theme))
+                for place in ('noteFormTitle', 'notesListTitle'):
+                    self.assertTrue(self.browser.execute_script("const box=document.querySelector('#notesStatus .alert').getBoundingClientRect();return box.top>=0&&box.bottom<=innerHeight"))
+                    self.browser.execute_script("document.getElementById(arguments[0]).scrollIntoView({behavior:'instant'})", place)
+                    self.browser.save_screenshot(str(self.artifacts/f'voice-notes-{place}-{width}-{theme}.png'))
+        self.browser.execute_cdp_cmd('Emulation.clearDeviceMetricsOverride', {})
+
+        act('link', 'coast')
+        self.wait.until(lambda _: 'Linked.' in self.text('notesStatus'))
+        self.assertIn('Trip: Synthetic <b>coast</b>', self.text('notesList'))
+        act('remind', 'Pack')
+        self.assertEqual(self.browser.find_element(By.ID, 'remindAt').get_attribute('value'), '18:00')
+        self.memory_click('#remindForm button[type=submit]')
+        self.wait.until(lambda _: 'Reminder saved for' in self.text('notesStatus'))
+        act('to-do', 'Hotel')
+        self.wait.until(lambda _: 'Added to your to-do list' in self.text('notesStatus'))
+        self.assertEqual([row['kind'] for row in listing(owner)['items']], ['reminder', 'list'])
+        self.browser.find_element(By.ID, 'notesFind').send_keys('jacket')
+        self.wait.until(lambda _: 'Hotel' not in self.text('notesList'))
+        act('remove', 'Pack')
+        self.assertEqual(len(household.load(owner)['voice']), 2)  # the first press only asks
+        act('remove', 'Pack')
+        self.wait.until(lambda _: 'Removed.' in self.text('notesStatus'))
+        self.assertEqual(len(household.load(owner)['voice']), 1)
+
     def test_household_record_check_and_advance_tax_work_and_are_accessible(self):
         from django.core.files.uploadedfile import SimpleUploadedFile
         from datetime import date

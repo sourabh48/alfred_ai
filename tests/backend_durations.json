@@ -12,6 +12,7 @@
  "tests.test_local_diagnostics": 0.16,
  "tests.test_deposits_and_advance_tax": 1.1,
  "tests.test_bills": 15.0,
+ "tests.test_voice_notes": 32.6,
  "tests.test_household": 27.4,
  "tests.test_kitchen": 44.4,
  "tests.test_record_check": 0.3,
