@@ -65,7 +65,7 @@ function loadNetWorth() {
             data: { labels: days.map(row => `${Alfred.formatDate(row.day)}${row.missing.length ? " (partial)" : ""}`),
                 datasets: [series("Net worth", "net"), series("What you own", "owned"), series("What you owe", "owed")] },
             options: { responsive: true, plugins: { legend: { position: "bottom" } },
-                scales: { x: { ticks: { maxRotation: 0, maxTicksLimit: 8, callback(value) { return this.getLabelForValue(value).replace(" (partial)", ""); } } } } },
+                scales: { x: { ticks: { maxRotation: 0, maxTicksLimit: 8, autoSkipPadding: 60, callback(value) { return this.getLabelForValue(value).replace(" (partial)", ""); } } } } },
         });
     }).catch(error => { text.textContent = error.message || "The saved days could not be read. Nothing was changed."; });
 }
