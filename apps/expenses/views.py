@@ -23,7 +23,7 @@ from alfred_ai.pagination import OptionalPageNumberPagination
 from alfred_ai.services import record_parser_learning
 from alfred_ai.services.currency import counts_in_rupees
 from alfred_ai.services.exchange_rates import approximate
-from .models import BankAccount, Expense, StatementUpload, mask_account_number
+from .models import BankAccount, Expense, NetWorthDay, StatementUpload, mask_account_number
 from .money import money_float
 from .serializers import BankAccountSerializer, ExpenseSerializer, StatementUploadSerializer
 from .services.cashflow_treatment import (
@@ -412,6 +412,7 @@ class FinancialExportView(APIView):
                                              "invested_amount", "monthly_sip", "current_value", "nav_date", "value_date", "matures_on", "currency", "annual_return_rate",
                                              "risk_level", "notes", "created_at", "updated_at"), ("id",)),
             ("investment-instalments.csv", InvestmentInstalment, ("id", "investment_id", "paid_on", "amount", "cost", "investment__currency"), ("investment_id", "paid_on", "id")),
+            ("net-worth.csv", NetWorthDay, ("id", "day", "owned", "owed", "missing"), ("day",)),
             ("budgets.csv", Budget, ("id", "month", "base_budget", "inflation_adjusted", "spent", "currency"), ("month", "id")),
         )
         archive = BytesIO()
@@ -425,7 +426,7 @@ class FinancialExportView(APIView):
                         values = list(values)
                         for index in masked:
                             values[index] = mask_account_number(values[index] or "")
-                        writer.writerow([spreadsheet_safe(value) for value in values])
+                        writer.writerow([spreadsheet_safe("; ".join(value) if isinstance(value, list) else value) for value in values])
                     bundle.writestr(name, buffer.getvalue())
         response = HttpResponse(archive.getvalue(), content_type="application/zip")
         response["Content-Disposition"] = 'attachment; filename="alfred-financial-data.zip"'
@@ -459,6 +460,15 @@ class ExpenseDetailView(RetrieveUpdateDestroyAPIView):
             )
             if latest_id == expense.pk:
                 sync_account_balance(expense.bank_account, expense.closing_balance)
+
+
+class NetWorthView(APIView):
+    """The person's own saved days. Reading saves nothing."""
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        from .services.net_worth_history import history
+        return Response(history(request.user))
 
 
 class ExpenseTimelineView(APIView):

@@ -772,9 +772,9 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         # The seeded history has a large debit awaiting review, so income-based pressure is withheld.
         self.wait.until(lambda _: 'Money pressure' in self.text('behavioralPressureMap'))
         cash_flow = self.browser.find_element(self.By.XPATH,
-            "//div[@id='behavioralPressureMap']/div[contains(., 'Cash-flow pressure')]")
+            "//div[@id='behavioralPressureMap']/div[contains(., 'Money pressure')]")
         self.assertIn('— / 100', cash_flow.text)
-        self.assertIn('reviewed first', cash_flow.text)
+        self.assertIn('Give your waiting payments a category first', cash_flow.text)
         self.assertEqual(cash_flow.find_element(self.By.CSS_SELECTOR, '[role=progressbar]').get_attribute('aria-valuetext'), 'Unavailable')
         BehavioralSignal.objects.filter(user=user).delete()
         Expense.objects.filter(user=user).delete()
@@ -785,6 +785,39 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.assertIn('—', self.text('behavioralSummaryCards'))
         self.assertEqual(self.browser.execute_script("return Chart.getChart('stressChart').data.datasets[0].data.length"), 0)
         self.capture('behavioral-unavailable-pressure')
+        for score in (3, 4, 5):
+            BehavioralSignal.objects.create(user=user, stress_score=score)
+        cache.clear(); self.browser.refresh()
+        self.wait.until(lambda _: self.text('behavioralStressValue') == '4 of 10, the average of 5, 4, 3 (newest first)')
+        self.assertIn('Not your stress alone', self.text('behavioralSummaryCards'))
+        self.capture('behavioral-own-notes')
+
+    def test_the_emi_share_is_one_figure_on_money_loans_and_risk(self):
+        from datetime import timedelta
+        from django.utils import timezone
+        from apps.expenses.services.financial_intelligence import resolve_canonical_financial_baseline
+        from apps.loans.models import Loan
+        from tests.test_risk_evidence_coverage import market_payload
+        user = self.scenario['user']
+        self.enterContext(patch("apps.risk.services.risk_intelligence.job_intelligence.market_outlook", return_value=market_payload()))
+        type(user).objects.filter(pk=user.pk).update(rent_or_emi=30000)
+        Loan.objects.create(user=user, loan_type='personal', lender='Synthetic', principal=500000, interest_rate=10, tenure_months=60, emi=13300,
+                            remaining_balance=400000, start_date=timezone.localdate() - timedelta(days=60))
+        cache.clear()
+        base = resolve_canonical_financial_baseline(type(user).objects.get(pk=user.pk), fresh=True)
+        emis, fixed = f"{base['loan_dti']:.1f}%", f"{base['debt_burden_ratio']:.1f}%"
+        self.assertTrue(0 < base['loan_dti'] < base['debt_burden_ratio'])
+        self.login()
+        self.browser.get(self.live_server_url + '/loans/')
+        self.wait.until(lambda _: self.text('loanDebtRatio') == emis)
+        self.capture('emi-share-loans')
+        self.browser.get(self.live_server_url + '/dashboard/')
+        self.wait.until(lambda _: emis in self.text('dashboardFocusStrip'))
+        self.capture('emi-share-money')
+        self.browser.get(self.live_server_url + '/risk/')
+        self.wait.until(lambda _: emis in self.text('riskSignalBoard'))
+        self.assertIn(fixed, self.text('riskSignalBoard').split('Fixed costs (rent and EMIs), share of income')[1])
+        self.capture('emi-share-risk')
 
     def test_unconfirmed_income_is_flagged_until_the_owner_chooses_a_period(self):
         from datetime import timedelta
@@ -7783,6 +7816,20 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.assertIn("nothing more", self.text("taxSummaryCards").lower())
         self.assertEqual(self.browser.find_element(self.By.ID, "taxFinancialYear").get_attribute("value"), "2025-26")
         self.capture("tax-policy-2025-26")
+        # HRA counts for the old regime, which then wins; at phone width nothing runs off the page.
+        self.browser.execute_script("""const f = document.getElementById('taxInputForm'); f.annual_income.value = 2500000; f.basic_salary.value = 100000;
+            f.hra_received.value = 50000; f.rent_paid.value = 50000; f.metro.value = 'true'; f.qualified_80c.value = 150000; f.qualified_home_loan_interest.value = 200000; f.requestSubmit();""")
+        self.wait.until(lambda _: self.text("taxRegimeValue") == "Old rules")
+        self.assertIn("3,10,440", self.text("taxAnnualValue"))
+        self.assertIn("4,80,000", self.text("taxBenefitPanel"))
+        self.assertIn("Extra NPS contribution", self.text("taxActionList"))
+        self.browser.set_window_size(390, 900)
+        self.run_axe_light_dark("tax-hra")
+        self.browser.execute_script("document.documentElement.dataset.theme = 'light'")
+        self.assertLessEqual(self.browser.execute_script("return document.documentElement.scrollWidth - document.documentElement.clientWidth"), 1)
+        for area in ("taxInputForm", "taxSummaryCards", "taxActionList", "taxBenefitPanel"):
+            self.browser.execute_script("document.getElementById(arguments[0]).scrollIntoView({block: 'start', behavior: 'instant'}); window.scrollBy(0, -90)", area)
+            self.capture(f"tax-hra-390-{area}")
 
     def test_capital_gains_card_works_out_tax_for_an_entered_sale(self):
         self.login()
@@ -7900,6 +7947,45 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.memory_click(f"{box} [data-instalments-list] li button")
         self.wait.until(lambda _: read("[data-instalments-list]").count("paid in") == 1)
         self.assertEqual(Investment.objects.values_list("invested_amount", "current_value").get(pk=fund.pk), (Decimal("1000"), Decimal("1100")))
+
+    def test_net_worth_over_time_has_a_line_a_table_and_marked_partial_days(self):
+        from datetime import timedelta
+        from decimal import Decimal
+        from django.utils import timezone
+        from apps.expenses.models import NetWorthDay
+        today, user = timezone.localdate(), self.scenario["user"]
+        self.login()
+        self.open_money()
+        self.wait.until(lambda _: "Nothing is saved yet" in self.text("netWorthText"))
+        why = "1 credit card with no balance, or one that needs checking"
+        rows = [NetWorthDay(user=user, day=today - timedelta(days=back), owned=Decimal(500000 + (9 - back) * 7000), owed=None if back == 4 else Decimal(200000 - (9 - back) * 1500),
+                            missing=[why] if back in (0, 4, 5) else []) for back in range(9, -1, -1) if back != 7]
+        NetWorthDay.objects.bulk_create(rows[:1])
+        self.browser.refresh()
+        self.wait.until(lambda _: "The first day saved is" in self.text("netWorthText"))
+        self.assertFalse(self.browser.find_element(self.By.ID, "netWorthBox").is_displayed())
+        NetWorthDay.objects.bulk_create(rows[1:])
+        self.browser.refresh()
+        self.wait.until(lambda _: "up ₹76,500.00 from" in self.text("netWorthText") and "up ₹8,500.00 from" in self.text("netWorthText"))
+        self.assertIn("earlier days are not known", self.text("netWorthText"))
+        self.assertIn(f"Left out: {why}.", self.text("netWorthPartial"))
+        table = 'details.chart-table[data-chart="netWorthChart"]'
+        self.browser.execute_script("document.querySelectorAll('#netWorth details').forEach(item => { item.open = true; })")
+        cells = self.browser.execute_script("return [...document.querySelectorAll(arguments[0] + ' tbody tr')].map(row => [...row.children].map(cell => cell.textContent))", table)
+        self.assertEqual((len(cells), cells[0][1:], cells[4][2:]), (9, ["₹3,00,000.00", "₹5,00,000.00", "₹2,00,000.00"], ["₹5,35,000.00", "Not recorded"]))
+        self.assertEqual([("(partial)" in row[0]) for row in cells], [False] * 3 + [True] * 2 + [False] * 3 + [True])
+        for width in (1440, 390):
+            self.browser.execute_cdp_cmd("Emulation.setDeviceMetricsOverride", dict(width=width, height=1100, deviceScaleFactor=1, mobile=False))
+            self.assertFalse(self.browser.execute_script("return document.documentElement.scrollWidth > innerWidth"), width)
+            self.run_axe_light_dark(f"net-worth-{width}")
+            for theme in ("light", "dark"):
+                self.browser.execute_script("localStorage.setItem('alfred.appearance', arguments[0])", theme)
+                self.browser.refresh()
+                self.wait.until(lambda _: "up ₹76,500.00" in self.text("netWorthText"))
+                self.browser.execute_script("document.getElementById('netWorth').scrollIntoView()")
+                self.browser.execute_async_script("setTimeout(arguments[0], 1200)")
+                self.capture(f"net-worth-{width}-{theme}")
+        self.browser.execute_script("localStorage.removeItem('alfred.appearance')")
 
     def test_inferred_loan_requires_explicit_confirmation_on_real_page(self):
         from django.utils import timezone
@@ -9702,7 +9788,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         from alfred_ai.services.briefing import build
         from apps.loans.models import Loan
         due = timezone.localdate() + timedelta(days=2)
-        due = due if due.day <= 28 else due.replace(day=28)  # every month has the anchor day
+        due += timedelta(days=(due.month, due.day) == (2, 29))  # last year has no such day
         Loan.objects.create(user=self.scenario['user'], lender='Synthetic Briefing Bank', loan_type='personal', principal='50000', interest_rate='12',
                             tenure_months=12, emi='4500', remaining_balance='30000', start_date=due.replace(year=due.year - 1))
         self.login()
@@ -11065,7 +11151,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         link = self.browser.find_element(self.By.CSS_SELECTOR, '#updateCheckStatus a')
         self.assertEqual(link.get_attribute('href'), 'https://github.com/sourabh48/alfred_ai/releases/tag/v2.0.0')
         self.assertIn('does not download or install', self.text('updateCheckStatus'))
-        self.assertTrue(all('/releases/latest' in c.args[1] or '/compare/' in c.args[1] for c in request.call_args_list))
+        self.assertTrue(all('/releases?per_page=10' in c.args[1] or '/compare/' in c.args[1] for c in request.call_args_list))
         self.browser.execute_script((Path(__file__).resolve().parents[1]/'artifacts/tools/package/axe.min.js').read_text(encoding='utf-8'))
         for theme in ('light', 'dark'):
             self.browser.execute_script('document.documentElement.dataset.theme=arguments[0]', theme)
@@ -13105,7 +13191,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.wait.until(lambda _: target.is_file() and not list(downloads.glob("*.crdownload")))
         with zipfile.ZipFile(target) as bundle:
             files = {name: bundle.read(name).decode("utf-8") for name in bundle.namelist()}
-        self.assertEqual(set(files), {"bank-accounts.csv", "expenses.csv", "loans.csv", "investments.csv", "investment-instalments.csv", "budgets.csv"})
+        self.assertEqual(set(files), {"bank-accounts.csv", "expenses.csv", "loans.csv", "investments.csv", "investment-instalments.csv", "net-worth.csv", "budgets.csv"})
         self.assertIn("Zip Owner Bank", files["bank-accounts.csv"])
         self.assertIn("****3333", files["bank-accounts.csv"])
         content = "".join(files.values())

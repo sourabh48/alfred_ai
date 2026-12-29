@@ -228,7 +228,7 @@ function renderTaxActions(savings, incomeUnavailable) {
 function renderTaxBenefits(hra, homeLoan, incomeUnavailable) {
     const panel = document.getElementById("taxBenefitPanel");
     const rows = incomeUnavailable ? [["Tax saved on rent (HRA)", "Unavailable"]] : hra.status === "unavailable"
-        ? [["Tax saved on rent (HRA)", `Type your ${hra.missing.join(", ")} to see it.`]] : [
+        ? [["Tax saved on rent (HRA)", `Not counted yet. Type your ${hra.missing.join(", ")}.`]] : [
         ["HRA free of tax, a year", Alfred.formatCurrency(hra.hra_exemption || 0)],
         ["Tax saved on rent, old rules", Alfred.formatCurrency(hra.tax_saved || 0)],
         ["HRA free of tax, a month", Alfred.formatCurrency(hra.monthly_exemption || 0)],

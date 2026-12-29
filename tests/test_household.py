@@ -159,6 +159,23 @@ class HouseholdTests(TestCase):
                 self.assertIsNone(everyday.run(self.owner, text))
         self.assertEqual(len(household.load(self.owner)["things"]), 2)
 
+    def test_a_name_without_letters_does_not_answer_every_question(self):
+        self.send("save_thing", thing(name="\U0001F511", place="Red box"))
+        self.send("save_thing", thing(name="चाबी", place="Drawer"))
+        self.assertIsNone(everyday.run(self.owner, "where is my passport?"))
+        self.assertEqual(everyday.run(self.owner, "where is my चाबी"), "चाबी: Drawer.")
+        self.assertIsNone(everyday.run(self.owner, "where is my चोबा"))
+
+    def test_a_comma_is_never_read_away_and_a_mistyped_year_is_refused(self):
+        for amount, saved in (("1,00,000", "100000.00"), ("1,234,567.50", "1234567.50"), ("1250.5", "1250.50")):
+            self.assertEqual(household._amount(amount), saved)
+        for amount in ("12,50", "1,2,3", "1_000", "1e3", "5 lakh", ""):
+            with self.subTest(amount=amount), self.assertRaises(ReminderError):
+                household._amount(amount)
+        for day in ("0026-01-31", "0001-01-01", "9999-12-31"):  # "26" typed into the year of a date box is year 26
+            with self.subTest(day=day):
+                self.assertEqual(self.send("save_money", money(given_on=day)).status_code, 400)
+
     def test_chat_answers_who_owes_whom(self):
         self.assertEqual(everyday.run(self.owner, "who owes me money?"), "Your household list has nobody who owes you money.")
         self.send("save_money", money())
@@ -203,6 +220,16 @@ class HouseholdTests(TestCase):
             self.assertEqual(self.client.post(URL, {"action": "save_thing", "fields": thing(), "revision": 0}, content_type="application/json").status_code, 503)
             self.assertEqual(self.client.get("/").status_code, 200)
             self.assertContains(self.client.get("/household/print/card/"), "cannot be opened right now")
+
+    def test_a_locked_vault_never_breaks_the_chat_or_pretends_something_was_set(self):
+        from alfred_ai.services.mobile_chat import MobileError, ask
+        with patch("apps.ml_engine.api.memory.memory_store", side_effect=RuntimeError("synthetic")):
+            reply = self.client.post("/api/ai/actions/propose/", {"text": "wake me at 6"}, content_type="application/json")
+            self.assertEqual(reply.status_code, 503)
+            self.assertIn("Nothing was changed", reply.json()["detail"])
+            with patch("alfred_ai.services.mobile_chat._limit"), self.assertRaises(MobileError) as refused:
+                ask(self.owner, {"id": "synthetic-phone"}, {"query": "wake me at 6"}, lambda: None)
+            self.assertEqual(refused.exception.status, 503)
 
     def test_the_list_has_a_limit(self):
         with patch.dict(household.LIMITS, things=1):

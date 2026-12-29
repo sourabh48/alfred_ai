@@ -86,7 +86,7 @@ def _holidays(user, today, details):
         except ValueError as problem:  # its own plain reason, such as "Connect Google ..."
             if rows:
                 break
-            return {"error": "Set your country in Settings to see holidays." if str(problem) == "Choose a country." else str(problem)}
+            return {"error": "Set this PC's time zone in Windows to see your country's holidays." if str(problem) == "Choose a country." else str(problem)}
         cache.set(key, found, HOLIDAY_SECONDS)
         source = found["attribution"]
         rows += [{"text": day.get("english") or day["name"], "on": day["date"]} for day in found["holidays"] if day["national"] and day["date"] >= today.isoformat()]

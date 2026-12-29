@@ -368,6 +368,20 @@ class DecisionChatTests(DecisionFixtures):
                 self.assertIn(line, result["answer"])
         self.assertEqual(self.client.get(self.url).json()["cards"], [])
 
+    def test_the_loans_own_rate_is_not_the_return_on_an_investment(self):
+        self.loan(interest_rate="8.5")
+        BankAccount.objects.filter(pk=self.bank.pk).update(current_balance="230000.00")
+        for text, expected in (("Should I prepay my 8.5% personal loan or invest at 10%?", "10"), ("Should I prepay my personal loan at 8.5%?", ""),
+                               ("Is it better to invest at 10% or prepay my personal loan at 8.5%?", "10"), ("Should I prepay my personal loan or earn 7% in an FD?", "7")):
+            with self.subTest(text=text):
+                self.assertIn(" ".join(self.advice(expected=expected)["calculation"]), " ".join(self.say(text)["answer"].split()))
+                self.assertEqual("with freed EMIs invested too" in self.say(text)["answer"], bool(expected))
+
+    def test_a_loan_the_person_does_not_have_is_not_answered_with_another_one(self):
+        self.loan()
+        self.assertIn("no confirmed rupee car loan", self.say("Should I prepay my car loan?")["answer"])
+        self.assertIn("personal loan", self.say("Should I prepay my personal loan?")["answer"])
+
     def test_other_loan_questions_are_left_alone(self):
         for text in ("Should I take a loan close to my home?", "What is my loan balance?", "Prepay rules for loans"):
             self.assertIsNone(decisions.prepay_answer(self.owner, text))

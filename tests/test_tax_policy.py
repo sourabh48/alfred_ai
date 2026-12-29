@@ -316,6 +316,36 @@ class TaxOverviewTests(TestCase):
         self.assertEqual((full["action_plan"], full["potential_savings"]), ([], 0))
         self.assertIn("old rules already cost less", full["message"])
 
+    def test_the_hra_exemption_counts_for_the_old_regime_only(self):
+        """The page worked out the exemption but left it out of the comparison and the steps, so the old regime looked worse than it is."""
+        year = {"annual_income": "2500000", "financial_year": "2026-27", "qualified_home_loan_interest": "200000"}
+        salary = {"basic_salary": "100000", "hra_received": "50000", "metro": "true"}
+        taxes = lambda data: tuple(data["regime_comparison"][name]["final_tax"] for name in ("old_regime", "new_regime"))
+        without = self.client.get(self.url, {**year, **salary}).json()  # rent is unknown: named, never guessed
+        self.assertEqual((without["hra"], taxes(without)), ({"status": "unavailable", "missing": ["monthly rent"]}, (507000, 319800)))
+        # Rent 6,00,000 less a tenth of basic 1,20,000 is 4,80,000, the least of the three. Old regime: tax on 17,70,000.
+        counted = self.client.get(self.url, {**year, **salary, "rent_paid": "50000"}).json()
+        self.assertEqual((counted["hra"]["hra_exemption"], counted["hra"]["tax_saved"], taxes(counted)), (480000, 149760, (357240, 319800)))
+        self.assertEqual(counted["deductions"], {"24B": 200000})
+        self.assertEqual((counted["tax_savings"]["current_tax"], counted["tax_savings"]["optimized_tax"], counted["tax_savings"]["potential_savings"]),
+                         (357240, 271440, 48360))
+        # The housing cost in the profile may be a home loan EMI: it fills the form, but a cleared rent stays unknown.
+        type(self.user).objects.filter(pk=self.user.pk).update(rent_or_emi=50000)
+        self.assertEqual(self.client.get(self.url, {**year}).json()["inputs"]["rent_paid"], 50000)
+        self.assertIsNone(self.client.get(self.url, {**year, "rent_paid": ""}).json()["inputs"]["rent_paid"])  # not the answer kept for the first opening
+        cleared = self.client.get(self.url, {**year, **salary, "rent_paid": ""}).json()
+        self.assertEqual((cleared["hra"]["missing"], cleared["inputs"]["rent_paid"], taxes(cleared)), (["monthly rent"], None, (507000, 319800)))
+        # With 80C used as well the old regime is cheaper, and advance tax follows it.
+        ahead = self.client.get(self.url, {**year, **salary, "rent_paid": "50000", "qualified_80c": "150000", "tax_deducted": "0"}).json()
+        self.assertEqual((ahead["regime_comparison"]["recommendation"], taxes(ahead)), ("old", (310440, 319800)))
+        self.assertEqual((ahead["tax_savings"]["potential_savings"], ahead["advance_tax"]["left"]), (39000, 310440))
+
+    def test_the_hra_exemption_is_exact_to_the_paisa(self):
+        result = tax_optimizer.calculate_hra_exemption(Decimal("33333.33"), Decimal("20000.10"), Decimal("30000.05"), False)
+        self.assertEqual((result["hra_exemption"], result["taxable_hra"], result["monthly_exemption"]),
+                         (Decimal("159999.98"), Decimal("80001.22"), Decimal("13333.33")))
+        self.assertEqual(tax_optimizer.calculate_hra_exemption(Decimal(50000), Decimal(10000), Decimal(5000))["hra_exemption"], 0)
+
     def test_invalid_requests_return_400_even_after_valid_cached_request(self):
         self.assertEqual(self.client.get(self.url).status_code, 200)
         for params in ({"annual_income": "NaN"}, {"annual_income": "-1"}, {"annual_income": "bad"},

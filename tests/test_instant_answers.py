@@ -157,6 +157,13 @@ class InstantAnswerTests(TestCase):
                       result["answer"])
         self.assertIn("Fuel ₹250.25 [week-spend]", self.ask("fuel spend this week?")["answer"])  # last Sunday's 7000 is not counted
 
+    def test_today_counts_today_only(self):
+        for day, amount in ((self.today, "99.50"), (self.today - timedelta(days=1), "7000")):
+            Expense.objects.create(user=self.user, amount=Decimal(amount), category="fuel", currency="INR", transaction_date=day, description="Synthetic fuel")
+        result = self.ask("How much did I spend on fuel today?")
+        self.assertEqual(result["grounding"], "instant_day_spend")
+        self.assertIn("Fuel ₹99.50 [day-spend]", result["answer"])
+
     def test_median_answer_is_under_a_second(self):
         questions = ("How much did I spend this month?", "What's my bank balance?", "When is my next EMI?",
                      "Any bills due this week?", "my savings goals", "next trip status", "how much budget is left")

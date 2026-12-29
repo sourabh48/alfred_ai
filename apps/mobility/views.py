@@ -1033,7 +1033,8 @@ class BikeServiceDashboardView(APIView):
         service_records = BikeServiceRecord.objects.filter(user=request.user).select_related("bike_profile").order_by("-service_date", "-id")[:18]
         refill_logs = FuelRefillLog.objects.filter(user=request.user).select_related("bike_profile").order_by("-refill_date", "-id")[:18]
         issue_reports = BikeIssueReport.objects.filter(user=request.user).select_related("bike_profile", "bike_service", "travel_plan").order_by("-reported_at", "-id")[:12]
-        travel_plans = TravelPlan.objects.filter(user=request.user).select_related("vehicle_profile").order_by("start_date", "-id")[:20]
+        travel_plans = (TravelPlan.objects.filter(user=request.user).select_related("vehicle_profile")
+                        .annotate(log_count=Count("logs", distinct=True), photo_count=Count("photos", distinct=True)).order_by("start_date", "-id")[:20])
         documents = BikeDocument.objects.filter(user=request.user).select_related("bike_profile").order_by("expiry_date", "-id")[:15]
         conditions = BikeConditionSnapshot.objects.filter(user=request.user).select_related("bike_profile").order_by("-captured_at", "-id")[:12]
         return {

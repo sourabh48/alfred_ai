@@ -473,3 +473,15 @@ class VehicleProfileLabelTests(TestCase):
         for tasks in (data["pending_tasks"], bike_service_intelligence.risk_snapshot(self.user)["pending_tasks"]):
             task = next(item for item in tasks if item["title"] == "Next service by distance")
             self.assertEqual((task["priority"], task["note"]), ("high", "100 km left before the next service."))
+
+    def test_equally_urgent_tasks_start_with_the_earlier_date(self):
+        from apps.mobility.models import BikeDocument
+        from apps.mobility.services.bike_service_intelligence import bike_service_intelligence
+        today = timezone.localdate()
+        profile = BikeProfile.objects.create(user=self.user, display_name="Synthetic Ride", model_name="Synthetic Ride",
+            vehicle_type="motorcycle", bike_class="roadster", is_primary=True)
+        BikeServiceRecord.objects.create(user=self.user, bike_profile=profile, bike_name=profile.display_name, service_date=today, odometer_km=1000,
+            service_type="routine", cost=900, next_service_date=today + timedelta(days=20))
+        BikeDocument.objects.create(user=self.user, bike_profile=profile, bike_name=profile.display_name, document_type="insurance", expiry_date=today + timedelta(days=12))
+        tasks = bike_service_intelligence.risk_snapshot(self.user)["pending_tasks"]
+        self.assertEqual([item["title"] for item in tasks if item["due_at"]][:2], ["Insurance renewal", "Synthetic Ride scheduled service"])

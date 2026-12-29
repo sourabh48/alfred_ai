@@ -15,6 +15,7 @@ from .views import (
     StatementUploadListView,
     StatementUploadRetryView,
     ExpenseTimelineView,
+    NetWorthView,
 )
 
 urlpatterns = [
@@ -24,6 +25,7 @@ urlpatterns = [
     path("accounts/", BankAccountListCreateView.as_view()),
     path("accounts/<int:pk>/", BankAccountDetailView.as_view()),
     path("dashboard/", ExpenseDashboardView.as_view()),
+    path("net-worth/", NetWorthView.as_view()),
     path("timeline/", ExpenseTimelineView.as_view()),
     path("chart/", ExpenseChartView.as_view()),
     path("uploads/", StatementUploadListView.as_view()),

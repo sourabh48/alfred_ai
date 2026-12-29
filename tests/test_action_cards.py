@@ -99,6 +99,16 @@ class ActionCardTests(TestCase):
         self.assertEqual((spend["needs_passkey"], trip["needs_passkey"]), (True, False))
         self.assertFalse(Expense.objects.exists())
 
+    def test_a_lakh_is_never_read_as_one_rupee_and_a_foreign_home_never_takes_rupees(self):
+        amount = lambda text: self.propose(text)["proposal"]["fields"]["amount"]
+        for text, expected in (("paid 1.5 lakh for bike", "150000.00"), ("add ₹2k lunch", "2000.00"), ("spent 3 thousand on shoes", "3000.00"), ("paid rs 1,250.50 for cake", "1250.50")):
+            with self.subTest(text=text):
+                self.assertEqual(amount(text), expected)
+        self.assertIn("under ₹10,00,000", self.propose("paid 1 crore for a house")["detail"])
+        with patch("apps.ml_engine.services.action_cards._home", return_value="USD"):
+            self.assertIn("other currencies", self.propose("add ₹250 lunch")["detail"])
+            self.assertEqual(self.propose("add 40 dollars lunch")["proposal"]["fields"], {"amount": "40.00", "description": "lunch", "category": "food", "date": "2026-12-03", "currency": "USD"})
+
     def test_ordinary_questions_are_not_cards(self):
         for text in ("how much did I spend on lunch?", "add a savings goal Synthetic bike of 1000", "plan my retirement"):
             self.assertNotEqual((action_cards.propose(self.owner, text, TODAY) or {}).get("action"), "add_expense", text)

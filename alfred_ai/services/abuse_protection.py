@@ -54,7 +54,7 @@ class AbuseProtectionMiddleware(MiddlewareMixin):
                 if (request.content_type == 'multipart/form-data' and request.FILES) or EXPENSIVE_PATH.search(path) or document_search or path.startswith('/api/ai/document-corpus/') or (path.startswith('/api/ai/memories/') and request.method == 'POST'):
                     budget('EXPENSIVE-account', account, 'EXPENSIVE_ACCOUNT')
                     budget('EXPENSIVE-global', 'all', 'EXPENSIVE_GLOBAL')
-            retry = reserve_attempts(settings.ALFRED_ABUSE_THROTTLE_DIR, buckets)
+            retry = reserve_attempts(settings.ALFRED_ABUSE_THROTTLE_DIR, buckets, keep_open=True)
         except Exception as exc:
             message = 'Request protection is temporarily unavailable. Please try again.'
             error = safe_error_details(exc, message, logger_name=__name__)

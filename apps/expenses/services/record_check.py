@@ -4,6 +4,7 @@ Reading changes nothing. A correction is made only for the parts the owner ticks
 with the upload. Records the statement does not have are shown and never removed.
 """
 from collections import Counter, defaultdict
+from datetime import timedelta
 from hashlib import sha256
 from types import SimpleNamespace
 import json
@@ -80,7 +81,7 @@ def compare(upload):
     safe = not parsed.unparsed_rows and _adds_up(parsed.transactions)
     if missing:  # the same entry may have come from another, overlapping statement
         others = Expense.objects.filter(user=upload.user, bank_account=upload.bank_account, source="bank_statement",
-            transaction_date__in={row.transaction_date for row in missing}).exclude(statement_upload=upload)
+            transaction_date__range=(min(row.transaction_date for row in missing) - timedelta(days=DAYS), max(row.transaction_date for row in missing) + timedelta(days=DAYS))).exclude(statement_upload=upload)
         missing = _pair(others, missing)[2]
     returned = {id(parsed.transactions[position]) for position in returned_payments(parsed.transactions)}
     fixes, texts, groups = [], [], {}

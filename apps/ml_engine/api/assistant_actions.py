@@ -37,6 +37,8 @@ class AssistantActionProposeAPI(APIView):
             return Response({"proposal": None, "detail": str(error)})
         except DatabaseError as error:
             return _failure(error)
+        except (RuntimeError, OSError):  # said here, or the model would answer "wake me at 6" as if it were done
+            return Response({"detail": everyday.LOCKED}, status=503)
 
 
 @method_decorator(never_cache, name="dispatch")

@@ -875,11 +875,17 @@ def _claim_network_schedule(user, bot, today):
 
 
 def run_scheduled(today=None):
-    """Hourly Huey job: refresh every bot that is due for each active account; one failure never stops the rest."""
+    """Hourly Huey job: save today's net worth and refresh every bot that is due for each active account; one failure never stops the rest."""
+    from apps.expenses.services import net_worth_history
     today = today or timezone.localdate()
     ran = failed = 0
     _strip_stored_text()
     for user in get_user_model().objects.filter(is_active=True).order_by("id"):
+        try:
+            net_worth_history.record(user, today)
+        except Exception as error:
+            failed += 1
+            logger.warning("Net worth was not saved for one account (%s)", type(error).__name__)
         answers_only = _level(user) == "answers"
         for bot, (_, every, _, _) in BOTS.items():
             if answers_only and bot in ADVICE:
