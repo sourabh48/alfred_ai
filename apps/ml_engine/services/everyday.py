@@ -375,15 +375,18 @@ def run(user, text, now=None):
     return said
 
 
+LEAD = re.compile(r"^(?:(?:hey|hi|ok|okay)\s+)?(?:alfred\b[\s,.!]*)?(?:(?:please|pls|can you|could you|will you)\s+)*", re.I)
+
+
 def _command(text):
-    text = re.sub(r"^(?:(?:hey|hi|ok|okay)\s+)?(?:alfred\b[\s,.!]*)?(?:(?:please|pls|can you|could you|will you)\s+)*", "", " ".join(text.split()), flags=re.I)
+    text = LEAD.sub("", " ".join(text.split()))
     return re.sub(r"(?:[\s,]+please)?[\s.!?]*$", "", text, flags=re.I)
 
 
 def do(user, text, now=None):
     """Do the everyday task the text asks for and return what to say, or None when it asks for something else."""
-    from . import alarm_clock, household, scam_check
-    if said := scam_check.asked(text):  # a pasted message can be longer than any command
+    from . import alarm_clock, household, scam_check, voice_notes
+    if said := scam_check.asked(text) or voice_notes.run(user, text):  # a pasted message or a note can be longer than any command
         return said
     if not isinstance(text, str) or len(text) > 400:
         return None

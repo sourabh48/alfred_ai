@@ -5,7 +5,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from ..services import household, scam_check
+from ..services import household, scam_check, voice_notes
 from ..services.chat_reminders import ReminderError
 
 UNAVAILABLE = {"detail": "Your private household list cannot be opened on this PC right now. Nothing was changed."}
@@ -35,6 +35,11 @@ class HouseholdAPI(APIView):
         except (RuntimeError, OSError):
             return Response(UNAVAILABLE, status=503)
         return self.get(request)
+
+
+class VoiceNotesAPI(HouseholdAPI):
+    """L3-VNOTE: the person's own notes. The recording never comes here, only the text they saved."""
+    service = voice_notes
 
 
 @method_decorator(never_cache, name="dispatch")

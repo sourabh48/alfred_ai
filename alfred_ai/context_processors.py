@@ -22,6 +22,7 @@ MODULES = (
     ("/career/", "career", "Life", "Career", "briefcase"),
     ("/family/", "family", "Life", "Family", "people-roof"),
     ("/household/", "family", "Life", "Household", "key"),
+    ("/household/notes/", "family", "Life", "Voice notes", "microphone"),
     ("/behavioral/", "family", "Life", "Mood and habits", "face-smile"),
     ("/relationship/", "family", "Life", "Relationship", "heart"),
     ("/documents/", "documents", "Files", "Documents", "folder-open"),
