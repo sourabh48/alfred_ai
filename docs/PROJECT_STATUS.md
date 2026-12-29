@@ -254,6 +254,7 @@ For unchanged rows the dated code/test scope is retained from the completed audi
 - 2026-11-06 (`f586455`): each walk-forward month now records whether its actual living spend fell inside the prior three months' range, and the Budgets page shows the count (observed coverage, not a probability). Backend 51 and the forecast Chrome test PASS. Owner-authorized read of the owner's own forecast panel: 9 walk-forward months, the prior range held in **6 of 9**, average error about a quarter of a typical month; the forecast itself is UNAVAILABLE because the account has no income evidence. Amounts stay in local evidence (`F:\ALFRED\dev-evidence\post-audit\fin-07-20261106`), not in Git.
 - Next: no predictive-accuracy claim on this evidence. Revisit after more recorded months and income evidence on the owner's account; a better method needs held-out owner months to show improvement before it replaces the three-month average. Continue independent INV-07 development meanwhile.
 - DUMMY CHECK 2026-11-27 (owner: "check with dummy"; synthetic data in an isolated runtime, not real documents or outcomes): 18 synthetic months with festival peaks: the forecast switches on with profile income and with salary credits alone (observed income); walk-forward error 8–12% of a typical month, about the same as "same as last month"; the 3-month range held in 4–5 of 9 months. The three-month average does not model seasonality. No accuracy claim.
+- Extension 2026-12-29 (made-up data): Budgets shows how far the forecast was off in past months beside simply repeating last month, looks 3 and 6 months ahead, and does the same for income. `tests/test_cashflow_forecast_acceptance.py` and its Chrome test PASS. Real accuracy is still not established.
 
 ### FIN-08 — Expense categorization and merchant correction learning
 
@@ -372,6 +373,7 @@ For unchanged rows the dated code/test scope is retained from the completed audi
 - PAGE_CHECK 2026-11-06 (owner asked "you check"): on the owner's running app the tax page opens on tax year 2026-27 (Income-tax Act, 2025, rebate section 156), FY 2025-26 still selectable (Income-tax Act, 1961, section 87A), tax year 2027-28 is refused with a clear error, the filing hint shows on 2026-27 and hides once 2025-26 is chosen, no Budget-check record yet (first daily run pending). Tax estimates there read Unavailable because the owner's income is unverified (see FIN-07). No amounts recorded.
 - Next: reviewed actual tax cases once income is confirmed; exact-HEAD CI at the phase B push. Conditional eligibility stays caller-supplied; do not infer deductions.
 - SOURCE_AUDIT 2026-11-25 (master 7b10b3a): Capital gains were not covered. Added the same day for tax year 2026-27 only (apps/ml_engine/services/capital_gains.py, POST /api/integrations/tax/capital-gains/, a Capital gains card on the Taxes page; nothing is stored): rules read by hand from the gazetted Income-tax Act, 2025 (s.2(101) holding periods, s.76 debt funds and unlisted bonds, s.196 20%, s.197 12.5% with the pre-23-July-2024 land option, s.198 12.5% above INR 1,25,000, s.108(2) set-off, s.156 rebates) and Finance Act, 2026 Paragraph F / Table Sl. 10 (15% surcharge cap). Not covered: FY 2025-26, carried-forward losses, reinvestment exemptions, the 2018 grandfathered cost, non-residents and surcharge marginal relief. tests.test_capital_gains 8 PASS (hand-worked cases); Chrome card test with light/dark axe PASS.
+- Extension 2026-12-29 (made-up data): capital gains also cover FY 2025-26, use losses of earlier years and the 31 January 2018 value, and say what was left out. `tests/test_capital_gains.py` and its Chrome test PASS. The rules were read from published copies. Not covered: buybacks, reinvestment exemptions, non-residents and marginal relief on the surcharge.
 
 ### FIN-17 — Credit bureau reports and official score access
 
@@ -678,6 +680,7 @@ For unchanged rows the dated code/test scope is retained from the completed audi
 - Next: Preserve reviewed bank transaction dates at 98a3c89, recorded-label questions and current source/correction/revocation/citation safeguards. Arbitrary PDF/OCR Q&A still requires separately accepted extraction, retention, relevance and provenance; do not infer it from these bounded record questions. No implicit monetary totals, currency/authenticity inference or cloud fallback.
 - DUMMY CHECK 2026-11-27 (owner: "check with dummy"; synthetic data in an isolated runtime, not real documents or outcomes): a 40-page synthetic health policy with 10 planted facts and 3 trick questions (keywords present, answer absent), through the encrypted corpus and the local model: 13/13 after bb89629 (a keyword in an excerpt's overlap tail was returned cut mid-sentence, so "maternity" came back insufficient). About 0.8 s a question after the first. Scanned PDFs are still read only to page six; real long documents remain unseen.
 - CHECK 2026-12-23 (not accepted): the owner's own scanned statements, fund statement and bike bill are now read by the statement and bill readers. Questions over long real documents were not tried.
+- Extension 2026-12-29 (made-up data): a question about a whole file is read in parts, up to 400 passages (about 70 pages); before, it was six. `tests/test_document_full_context.py` and its Chrome test PASS. Not tried with the real model or a real long document.
 
 ### DOC-08 — Loan closure document Q&A and abstention
 
@@ -1289,6 +1292,7 @@ For unchanged rows the dated code/test scope is retained from the completed audi
 - Limitations/dependencies: Alternatives only after a current single-route result of at most 100 km. Distinct normalized geometries do not verify different roads/actual overlap, scenic quality, motorcycle legality, closures or traffic. No provider activation, new keys or long-route availability claim. A missing confirmed route requires review; no other route is silently substituted.
 - Local routing validation: request/GeoJSON coordinate shape, bounds and finite elevation are now checked before use; malformed responses are unavailable and cannot become LIVE cached/map routes. Cache v2 excludes legacy normalization while preserving old snapshots. The route-validation checkpoint above records 86 passing provider/planner/continuation tests; this does not establish alternate/scenic route quality.
 - Next: Preserve the accepted bounded selection unit; obtain independently reviewed legal/scenic route evidence before broader verification. Continue the independent TRAVEL-08 restriction evidence/abstention gap without claiming car routing is bike-legal.
+- Extension 2026-12-29: a question about scenery is answered with what ALFRED cannot know, without the model. `tests/test_travel_answers.py` PASS. No live source exists.
 
 ### TRAVEL-08 — Expressway avoidance and motorcycle road restrictions
 
@@ -1300,6 +1304,7 @@ For unchanged rows the dated code/test scope is retained from the completed audi
 - Acceptance: Local manual public-reference review/withdrawal, exact route/trip binding, owner/session/CSRF/revision controls, citations/expiry/receipt validation, all four qualified statuses, retry/draft handling, unchanged finance/itinerary and desktop/390px UI accepted with synthetic fixtures. VERIFIED describes an owner-reviewed reference, not independently verified law or legal clearance.
 - Limitations/dependencies: Indian government reference-host policy only; no automatic fetching/authentication or live provider activation. Prohibition/conditional claims only; whole-route permission unsupported. Highway avoidance is broader than expressways; motorcycle_legal/closures remain UNKNOWN. Independent authority authenticity, road/expressway coverage, current conditions, global rules and real-account/release acceptance remain incomplete.
 - Next: Obtain independently authenticated route-applicable restrictions or abstain; never label car routing bike-legal. Preserve this bounded workflow and continue the independent TRAVEL-09 road-detour/provenance gap.
+- Extension 2026-12-29: questions about closures and motorcycle rules are answered with what ALFRED cannot know, without the model. `tests/test_travel_answers.py` PASS. No live source exists.
 
 ### TRAVEL-09 — Route corridor stops and real detour distance
 
@@ -1394,6 +1399,7 @@ For unchanged rows the dated code/test scope is retained from the completed audi
 - Next: Maintain reviewed effective-date references and unknown state.
 - SCOPED_INSPECTION 2026-11-06: the Kerala forest reference was reviewed 2026-09-29 and now shows as stale with UNKNOWN confidence, as intended. No live permit or closure service exists to integrate.
 - SOURCE_AUDIT 2026-11-25 (master 7b10b3a): The dated reference list covered one place (Chembra Peak). Extended the same day to official pages read by hand on 2026-11-25: Chembra (rechecked), Kudremukh (Karnataka Aranya Vihaara), Arunachal Pradesh e-ILP, Nagaland ILP, Manipur ILP, Mizoram Inner Line Pass and Lakshadweep entry permit. Ladakh, Sikkim and Rohtang are not covered: their official portals could not be read (expired certificate or DNS failure). Every other place returns UNKNOWN; references stay stale-by-design with UNKNOWN confidence after 24 hours.
+- Extension 2026-12-29: a question about permits is answered with what ALFRED cannot know, without the model. `tests/test_travel_answers.py` PASS. No live source exists.
 
 ### TRAVEL-16 — Weather, horizons and replanning
 
@@ -1720,6 +1726,7 @@ For unchanged rows the dated code/test scope is retained from the completed audi
 - SCOPED_IMPLEMENTATION 2026-11-06: each part card now states its window, for example "General 4,000 km or 180 days window, not your manufacturer's schedule. Check the owner's manual." The 28–96% figure is relabelled "Evidence score" (it grows with logged services, issues and checks; not a measured probability). Backend test added; 44 bike backend tests and 3 bike Chrome tests PASS.
 - Next: evaluate predictions against real logged service outcomes before any accuracy claim.
 - DUMMY CHECK 2026-11-27 (owner: "check with dummy"; synthetic data in an isolated runtime, not real documents or outcomes): 27 walk-forward next-routine-service costs over 3 synthetic bikes (costs rising about 8% a year): 7.7% error, against 8.7% for "same as last service". Part due windows are fixed rules and were not scored (scoring them against invented intervals would be circular). Side note: the cost model's service-type scores have no entries for oil_chain, tyres, accessory or custom, which all score as routine. No accuracy claim.
+- Extension 2026-12-29 (made-up data): due dates, bills and part gaps are shown against the services that followed, and an accessory bill no longer hides the next service. `tests/test_mobility_vehicle_dashboard.py` and its Chrome test PASS. Real prediction accuracy is still not established.
 
 ### BIKE-04 — Insurance/service documents and invoice review
 

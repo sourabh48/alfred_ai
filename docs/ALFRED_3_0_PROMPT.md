@@ -1166,9 +1166,11 @@ slices.
 Every release must pass its own features' scenarios and tests and the §10 gates. 3.0 still starts only after the
 owner confirms the 2.0 gates (phase 0).
 
-**Owner, 2026-12-28:** 3.0 features may be built now, the most useful first, while the last 2.0 items stay open. Built and tested, not accepted yet: L3-WHERE,
-L3-INV (list, warranties and papers), L3-EXPIRY, L3-IOU (no reminders to other people), L3-SOS (printed card), L3-SCAM (text and links) and L3-REVIEW (in the
-briefing). They are on the Household page and in the briefing.
+**Owner, 2026-12-28:** 3.0 features may be built now, the most useful first, while the last 2.0 items stay open.
+All 16 features of the first release are built and tested with made-up data on `work/life-1228`; none is accepted by the owner yet.
+Parts of them left out: the financial-health method, scam checks of screenshots and the weekly scam tip, putting a suggestion off for later,
+money coming in and one suggestion in the weekly review, the emergency card on a phone's lock screen, country packs, Windows Hello and restoring
+a backup from inside the app.
 
 ---
 

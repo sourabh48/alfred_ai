@@ -1,5 +1,23 @@
 # ALFRED execution state
 
+## The first 3.0 release built, and a full check by a team of agents — 2026-12-30 (branch `work/life-1228`; not pushed)
+
+- Owner: "build one by one dont ask", then "distribute work among agents ... polish the app to best ready for next release". Developers, a designer, testers,
+  a security reviewer, a release checker and a critic worked in their own folders; every change was read before it was merged.
+- Built, so that all 16 features of the first 3.0 release have working code: bills, pantry and shopping list, own recipes, voice notes, a wall display, a phone
+  widget, what ALFRED should know about you, decision cards that show their sums, and suggestions with quiet hours. Also net worth over time, withdrawals in the
+  yearly return, capital gains for FY 2025-26 and earlier losses, and the 2.0 pieces named in the tracker rows FIN-07, FIN-16, DOC-07, BIKE-03 and TRAVEL-07/08/15.
+- Money, one answer everywhere: free money is bank balances less card debt and unpaid bills; a bill counts once; salary payments and yearly pay count as known
+  income; no charge is assumed for paying a floating-rate home loan early, as RBI rules say; an unknown card balance is named, never zero.
+- Faults found and fixed: a late answer for the last person signed the next one out; copies of uploads could stay in the temporary folder after a crash; a damaged
+  or missing database, or a lost key, now stops the start with the steps to restore; odd request bodies got a server error; Spending buttons did nothing;
+  the household store refused to save after about 40 items.
+- Migrations expenses 0008 (one new table) and investments 0016 (one blank column) ran on a private copy of the owner's data in about four seconds, kept all
+  7,281 rows and were undone again. `sentence-transformers` is no longer needed and left the requirements.
+- Checked on `4267e117`: the full backend list (4,485 tests, one skipped as before) and all 330 Chrome tests. One Chrome test still waited for an old label; it was corrected and passed.
+- Not checked: the packaged Windows build, start time on a quiet PC, voice notes with a real microphone, the wall display on a tablet, and real owner documents.
+- Next: the owner's OK for the push and the app update.
+
 ## First ALFRED 3.0 features, and records that check themselves — 2026-12-28 (branch `work/life-1228`; pushed to master in `97dc971e` with the owner's OK)
 
 - Owner: finish what is open in every chat, then build the best of 3.0, without questions. This lifts "3.0 starts after 2.0"; the open 2.0 items stay open.

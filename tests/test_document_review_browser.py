@@ -629,7 +629,7 @@ class DocumentReviewBrowserTests(StaticLiveServerTestCase):
 
     def _assert_last_import_panel_is_inert(self, expected_text):
         self.selenium.get(f"{self.live_server_url}/expenses/")
-        self.wait.until(lambda driver: "Last import:" in driver.find_element(self.By.ID, "lastUploadMeta").text)
+        self.wait.until(lambda driver: "Last file:" in driver.find_element(self.By.ID, "lastUploadMeta").text)
         state = self._settle_and_read_xss_state()
         # Each stage reports its own failure, so the file and PDF paths are proven separately.
         with self.subTest(expected=expected_text):
@@ -677,7 +677,7 @@ class DocumentReviewBrowserTests(StaticLiveServerTestCase):
         panel = self.selenium.find_element(self.By.ID, "lastUploadMeta").text
         self.assertIn("Rahul & Sons (Jan).pdf", panel)
         self.assertIn("****9012", panel)
-        self.assertIn("bank statement", panel)
+        self.assertIn("no transactions added yet", panel)
 
     def test_hostile_records_stay_inert_and_pages_respect_csp(self):
         from django.test import override_settings

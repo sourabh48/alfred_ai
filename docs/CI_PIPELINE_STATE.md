@@ -1,5 +1,10 @@
 # Development CI and integration pipeline
 
+## First 3.0 release built — 2026-12-30, LOCAL_ACCEPTED (branch `work/life-1228`, not pushed)
+
+Local runs on `4267e117`: 4,485 backend tests with one skipped, and all 330 Chrome tests (one needed its old label corrected). The push adds two migrations and drops one package, so the reviewed
+source in the workflow moves with it.
+
 ## First ALFRED 3.0 features — 2026-12-29, MERGED_VERIFIED (master `7d9e74cb` → `97dc971e`, run #376)
 
 All 11 jobs passed. The four backend parts took 21 to 23 minutes and the three Chrome groups 25 to 28. No part needed more than the old 30-minute limit,

@@ -105,7 +105,7 @@ time. If the price is not clear, ALFRED asks which amount you mean. It works in 
 
 ### What ALFRED should know about you
 
-Open **Settings**, **Profile and family**, **What ALFRED should know about you**. Say it once and every part of ALFRED follows it.
+Open **Settings**, **Preferences**, **What ALFRED should know about you**. Say it once and every part of ALFRED follows it.
 
 - **How much may ALFRED suggest?** *Only answer me* also stops money alerts and the Sunday summary.
 - **Quiet hours** hold notifications. Security alerts and your own alarms still come.
@@ -193,6 +193,8 @@ time. It does not cover company buybacks, money put into a new home or bonds, or
 
 **Loans** compares options before you decide: prepaying, closing early, or moving a loan to another bank with a
 top-up. These are calculations; ALFRED never pays anything and never closes a loan by itself.
+Set the rate type on each loan: for a floating-rate home loan ALFRED assumes no charge for paying early, as RBI rules say, and otherwise
+it assumes 4% plus tax until you add what your lender told you. Ask your lender before you pay.
 
 ![Prepayment check showing interest and months saved](assets/screens/loans.webp)
 
