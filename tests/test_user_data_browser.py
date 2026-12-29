@@ -11065,7 +11065,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         link = self.browser.find_element(self.By.CSS_SELECTOR, '#updateCheckStatus a')
         self.assertEqual(link.get_attribute('href'), 'https://github.com/sourabh48/alfred_ai/releases/tag/v2.0.0')
         self.assertIn('does not download or install', self.text('updateCheckStatus'))
-        self.assertTrue(all('/releases/latest' in c.args[1] or '/compare/' in c.args[1] for c in request.call_args_list))
+        self.assertTrue(all('/releases?per_page=10' in c.args[1] or '/compare/' in c.args[1] for c in request.call_args_list))
         self.browser.execute_script((Path(__file__).resolve().parents[1]/'artifacts/tools/package/axe.min.js').read_text(encoding='utf-8'))
         for theme in ('light', 'dark'):
             self.browser.execute_script('document.documentElement.dataset.theme=arguments[0]', theme)
