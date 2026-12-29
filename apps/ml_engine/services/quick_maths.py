@@ -11,7 +11,7 @@ OPERATORS = ((r"\bplus\b", "+"), (r"\bminus\b", "-"), (r"\b(?:times|multiplied\s
 PERCENT_OF = re.compile(r"(\d+(?:\.\d+)?)\s*(?:%|per\s?cent)\s+of\s+", re.I)
 SCALED = re.compile(r"(\d+(?:\.\d+)?)\s*(" + "|".join(sorted(SCALE, key=len, reverse=True)) + r")\b", re.I)
 SUM = re.compile(r"^[\d.+\-*/() ]+$")
-DATE_LIKE = re.compile(r"^\s*\d{1,4}[-/]\d{1,2}([-/]\d{1,4})?\s*$")  # "24/7", "2026-12-13"
+DATE_LIKE = re.compile(r"^\s*(?:\d{1,2}|(?:19|20)\d{2})[-/]\d{1,2}([-/]\d{1,4})?\s*$")  # "24/7", "2026-12-13"
 _UNITS = {  # kind: {name written in the answer: (how it is written in a question, size in the kind's base unit)}
     "length": {"mm": ("mm|millimet(?:er|re)s?", "0.001"), "cm": ("cms?|centimet(?:er|re)s?", "0.01"), "m": ("m|met(?:er|re)s?", "1"),
                "km": ("kms?|kilomet(?:er|re)s?", "1000"), "inches": ("in|inch(?:es)?", "0.0254"), "feet": ("ft|foot|feet", "0.3048"),

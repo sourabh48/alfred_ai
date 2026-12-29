@@ -30,7 +30,7 @@ NOT_SALARY_TAX = re.compile(r"\b(?:gains?|shares?|stocks?|ltcg|stcg|capital|gst|
 # person's own records need no model.
 _COUNT = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "nine": 9, "twelve": 12}
 SPEND_PERIOD = re.compile(r"\b(?:last|past|previous)\s+(?P<n>\d{1,2}|" + "|".join(_COUNT) + r")?\s*(?P<unit>days?|weeks?|months?|years?)\b", re.I)
-SPEND_AT = re.compile(r"\b(?:at|from)\s+(?P<name>[A-Za-z][\w&'.-]{1,40}(?:\s+[A-Z][\w&'.-]{1,40}){0,3})")
+SPEND_AT = re.compile(r"\b(?:at|from)\s+(?!(?i:my|the|an?|our|home|work|last|this|next|" + _MONTH + r")\b)(?P<name>[A-Za-z][\w&'.-]{1,40}(?:\s+[A-Z][\w&'.-]{1,40}){0,3})")
 DATED = ("weekday", "days_until", "in_week", "age")
 EMIS_LEFT = re.compile(r"\b(?:months?|emis?|instal+ments?)\b.*\b(?:left|remaining|to go)\b|\bhow many emis\b", re.I)
 LOAN_WORD = re.compile(r"\b(?:loans?|emis?|instal+ments?)\b", re.I)
@@ -62,6 +62,34 @@ INTENTS = (  # first match wins: specific before general
     ("goals", re.compile(r"\b(?:savings? )?goals?\b", re.I)),
     ("trip", re.compile(r"\b(?:next|upcoming) trip\b|\btrip (?:status|plan)\b", re.I)),
 )
+# An instant answer needs a question made only of its own words. One unknown word (a card, PPF, a bank's name, Messi, the
+# Union budget) means it asks about something else, and a right-looking wrong figure is worse than the model's slower answer.
+_PLAIN = set("""a an the my me i we our us mine is are was do does did have has had got be it so how much many what what's whats which when show tell
+    give say check see please hey hi hello ok okay alfred now right currently current today today's todays this month week month's so far of in on for to at and
+    with total all overall altogether left remaining still any there up add""".split())
+VOCABULARY = {name: _PLAIN | set(words.split()) for name, words in {
+    "briefing": "briefing daily morning evening brief changed since yesterday latest news read",
+    "next_emi": "next upcoming emi emis due payment loan loans pay date day days until till before",
+    "emi_total": "emi emis monthly per every each month come comes pay paying loan loans",
+    "budget": "budget budgets monthly month spent spend used use over under within",
+    "month_spend": "spend spent spending expense expenses money category categories monthly " + " ".join(
+        "food groceries grocery shopping bills utilities travel fuel health subscription subscriptions entertainment rent".split()),
+    "net_worth": "net worth networth",
+    "owed": "owe owed debt debts loan loans outstanding balance balances liability liabilities money",
+    "cash": "bank account accounts balance balances cash money available",
+    "income": "income salary monthly earn",
+    "goals": "goal goals saving savings progress far close going track",
+    "trip": "next upcoming trip trips plan status where saved day days until till",
+}.items()}
+DEFINITION = re.compile(r"^what(?:'s|\s+is|\s+are)\s+(?:an?\s.*|(?:net ?worth|debts?|cash|money|income|salary|emis?|(?:bank )?balance|budgets?|liabilit\w+)\s*[?.!]*)$", re.I)
+
+
+def _about_own(name, query):
+    """True when every word of the question belongs to this instant answer and it does not ask what a word means."""
+    query = query.replace("\u2019", "'").strip()
+    return not DEFINITION.match(query) and set(re.findall(r"[^\W_]+(?:'[^\W_]+)?", query.lower())) <= VOCABULARY[name]
+
+
 BASELINE = {"cash": ("liquid_cash", "You hold {} in your bank accounts", "your bank balances in rupees", "/expenses/", "Spending"),
             "net_worth": ("net_worth", "Your net worth is {}", "your net worth", "/", "Home"),
             "owed": ("total_liabilities", "You owe {} in total", "your total debt", "/loans/", "Loans"),
@@ -73,7 +101,8 @@ def intent(query):
     """The instant-answer kind for a short, plain personal question, or None (the model answers)."""
     if not isinstance(query, str) or len(query) > 120:
         return None
-    if MONTH_SPEND.search(query) and (SPEND_PERIOD.search(query) or SPEND_AT.search(query))             and not REASONING.search(SPEND_PERIOD.sub(" ", query)):
+    if MONTH_SPEND.search(query) and (SPEND_PERIOD.search(query) or SPEND_AT.search(query)) and not REASONING.search(SPEND_PERIOD.sub(" ", query)) \
+            and _about_own("month_spend", re.sub(r"\bthis year\b", " ", SPEND_PERIOD.sub(" ", SPEND_AT.sub(" ", query)), flags=re.I)):
         return "spend_range"
     if SAVE_TIME.search(query):  # before REASONING, which skips anything that says "save"
         return "save_time"
@@ -86,7 +115,7 @@ def intent(query):
         return "emis_left"  # audit V10: the EMI total never said how many were left
     from .affordability import AMOUNT
     for name, pattern in INTENTS:
-        if not pattern.search(query) or (name in DATED and not DATE.search(query)):
+        if not pattern.search(query) or (name in DATED and not DATE.search(query)) or (name in VOCABULARY and not _about_own(name, query)):
             continue
         if name == "income_tax" and (NOT_SALARY_TAX.search(query) or not AMOUNT.search(YEARS.sub(" ", DATE.sub(" ", query)))):
             continue
@@ -115,10 +144,15 @@ def _match_date(match, today):
     try:
         if year:
             return date(int(year), int(month), day)
-        found = date(today.year, int(month), day)
-        return found if found >= today else date(today.year + 1, int(month), day)
     except ValueError:
         return None
+    for ahead in range(9):  # 29 February comes back within eight years; 31 April never
+        try:
+            if (found := date(today.year + ahead, int(month), day)) >= today:
+                return found
+        except ValueError:
+            pass
+    return None
 
 
 def _calendar(kind, query, today):
