@@ -444,11 +444,28 @@ class NoticeBotsTests(Fixtures):
         for bot in ("document_inbox", "evidence_check", "privacy_housekeeping"):
             self.assertEqual(self.items(bot, self.other), [])
 
+    def test_backup_guardian_counts_the_nightly_backup(self):
+        """Critic C-08: it said no backup was visible although the nightly one worked."""
+        from alfred_ai.services import auto_backup
+        def ids(nightly, folder=""):
+            with patch.object(auto_backup, "status", return_value=nightly), self.settings(ALFRED_BACKUP_DIR=folder):
+                return [item["id"] for item in self.items("backup_guardian")]
+        stamp = lambda days: (timezone.now() - timedelta(days=days)).strftime("%Y-%m-%d %H:%M UTC")
+        old = (timezone.localdate() - timedelta(days=20)).isoformat()
+        for folder in ("", "synthetic-missing-backups"):
+            with self.subTest(folder=folder):
+                self.assertEqual(ids({"last_ok": stamp(1), "error": ""}, folder), [])
+                self.assertEqual(ids({"last_ok": stamp(1), "last_try": stamp(0), "error": "TimeoutError"}, folder), [])
+                self.assertEqual(ids({"last_ok": stamp(20)}, folder), [f"backup:old:{old}"])
+                for nightly in ({}, {"last_try": stamp(0), "error": "Not set up"}, {"last_ok": "damaged"}, {"last_ok": 5}):
+                    self.assertEqual(ids(nightly, folder), ["backup:none"])
+
     def test_backup_guardian_reads_only_the_age_of_the_newest_complete_backup(self):
         import json, os, tempfile
         from pathlib import Path
         with self.settings(ALFRED_BACKUP_DIR=""):
-            self.assertEqual([item["id"] for item in self.items("backup_guardian")], ["backup:unset"])
+            item, = self.items("backup_guardian")
+            self.assertEqual((item["id"], item["url"]), ("backup:none", "/settings/#settingsBackupKey"))
             self.assertEqual(self.items("backup_guardian", self.other), [])  # only the person who runs this PC
         with tempfile.TemporaryDirectory() as folder, self.settings(ALFRED_BACKUP_DIR=folder):
             self.assertEqual([item["id"] for item in self.items("backup_guardian")], ["backup:none"])

@@ -72,8 +72,8 @@ def shortfall(user, today):
     """Rupee EMIs due in the next 7 days against the cash ALFRED knows of. An estimate: FIN-07 makes no accuracy claim."""
     from apps.loans.models import Loan
     from .canonical_evidence import baseline_source
-    from .task_bots import bills_due
-    due = {int(item["id"].split(":")[1]): item["id"].split(":")[2] for item in bills_due(user, today, days=7)}
+    from .task_bots import emis_due
+    due = {int(item["id"].split(":")[1]): item["id"].split(":")[2] for item in emis_due(user, today, days=7)}
     loans = list(Loan.objects.in_rupee_totals().filter(user=user, pk__in=due))
     if not loans:
         return []

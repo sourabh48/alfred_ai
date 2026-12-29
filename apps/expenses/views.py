@@ -8,7 +8,7 @@ import sys
 import zipfile
 
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import Q, prefetch_related_objects
 from django.http import HttpResponse, StreamingHttpResponse
 from django.utils import timezone
 from rest_framework import status
@@ -300,7 +300,7 @@ class StatementUploadListView(ListAPIView):
     pagination_class = OptionalPageNumberPagination
 
     def get_queryset(self):
-        return StatementUpload.objects.filter(user=self.request.user).order_by("-uploaded_at", "-id")
+        return StatementUpload.objects.filter(user=self.request.user).select_related("bank_account").order_by("-uploaded_at", "-id")
 
 
 class StatementUploadDetailView(RetrieveUpdateDestroyAPIView):
@@ -320,7 +320,7 @@ class ExpenseListCreateView(ListCreateAPIView):
     pagination_class = OptionalPageNumberPagination
 
     def get_queryset(self):
-        queryset = Expense.objects.filter(user=self.request.user).order_by("-transaction_date", "-id")
+        queryset = Expense.objects.filter(user=self.request.user).select_related("bank_account", "statement_upload").order_by("-transaction_date", "-id")
 
         classification = self.request.query_params.get("classification")
         if classification:
@@ -411,7 +411,7 @@ class FinancialExportView(APIView):
             ("investments.csv", Investment, ("id", "asset_type", "asset_name", "institution", "account_number",
                                              "invested_amount", "monthly_sip", "current_value", "nav_date", "value_date", "matures_on", "currency", "annual_return_rate",
                                              "risk_level", "notes", "created_at", "updated_at"), ("id",)),
-            ("investment-instalments.csv", InvestmentInstalment, ("id", "investment_id", "paid_on", "amount", "investment__currency"), ("investment_id", "paid_on", "id")),
+            ("investment-instalments.csv", InvestmentInstalment, ("id", "investment_id", "paid_on", "amount", "cost", "investment__currency"), ("investment_id", "paid_on", "id")),
             ("budgets.csv", Budget, ("id", "month", "base_budget", "inflation_adjusted", "spent", "currency"), ("month", "id")),
         )
         archive = BytesIO()
@@ -468,10 +468,11 @@ class ExpenseTimelineView(APIView):
         base_queryset = Expense.objects.filter(user=request.user).order_by("-transaction_date", "-id")
         expenses = list(base_queryset)
         filtered_queryset, applied_filters = _apply_timeline_filters(base_queryset, request)
-        filtered_expenses = list(filtered_queryset)
+        filtered_expenses = list(filtered_queryset) if any(applied_filters.values()) else expenses
         limit = _parse_timeline_limit(request.query_params.get("limit"))
         offset = _parse_timeline_offset(request.query_params.get("offset"))
         visible_expenses = filtered_expenses[offset:offset + limit]
+        prefetch_related_objects(visible_expenses, "bank_account", "statement_upload")
 
         serializer = ExpenseSerializer(visible_expenses, many=True)
         # Every transaction is listed; only rupee ones are added together (FIN-15, no conversion).

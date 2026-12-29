@@ -10,14 +10,18 @@ from urllib.parse import urlsplit
 
 MAX_TEXT = 5000
 # One clause with no "not" or "never" before the verb: "the bank never asks you to share your OTP" is a warning, not a request.
-_PLAIN = r"(?:^|[.!?;,\n])(?:(?!\b(?:not|never|without|dont)\b|n['’]t\b)[^.!?;,\n])*?"
-SECRET = r"(?:otp|one[\s-]*time\s+pass\w*|upi\s*pin|atm\s*pin|m?pin|cvv|password)"
+_PLAIN = r"(?:^|[.!?;,\n])(?:(?!\b(?:not|never|without|dont)\b(?!\s+worry)|n['’]t\b(?!\s+worry))[^.!?;,\n])*?"
+# What a caller did, in the person's own words: "he asked for my OTP". A bank's warning says "you", "your", "if" or "no one" instead.
+_CALLER = (r"(?:^|[.!?;,\n])(?:(?!\b(?:not|never|without|dont|you|your|if|no|nobody|anyone|be|are)\b|n['’]t\b)[^.!?;,\n])*?"
+           r"(?<!\bi )(?<!\bi have )(?<!\bi just )(?<!\bwe )\b(?:(?:asked|wanted|demanded)\b|(?:ask|want|need|demand)(?:s|ing)\b(?=[^.!?;,\n]{0,40}\b(?:me|my|our|us)\b))"
+           r"(?:(?!\b(?:not|never|your|reset|change)\b|n['’]t\b)[^.!?;,\n]){0,50}")
+SECRET = r"(?:otp|one[\s-]*time\s+pass\w*|upi\s*pin|atm\s*pin|m?pin(?!\s*code\b)|cvv|password)"
 SIGNS = (  # (strong, title, why, pattern)
     (True, "Threat of arrest", "Police, CBI, customs and courts never arrest or question anyone on a video call. \"Digital arrest\" does not exist.",
      r"digital(?:ly)?\s+arrest|(?:arrest|warrant|\bfir\b|money\s+laundering|narcotic|illegal\s+drugs?).{0,120}(?:video\s*call|skype|whatsapp|parcel|aadha+r|stay\s+on)"
      r"|(?:parcel|courier|aadha+r|video\s*call).{0,120}(?:arrest|narcotic|money\s+laundering|illegal)"),
     (True, "Asks for an OTP, PIN or password", "No bank, shop or office ever needs these. Anyone who has them can empty the account.",
-     rf"{_PLAIN}\b(?:share|send|tell|give|provide|confirm|forward|reply\s+with|read\s+out)\b[^.!?;,\n]{{0,50}}\b{SECRET}\b"),
+     rf"{_PLAIN}\b(?:share|send|tell|give|provide|confirm|forward|reply\s+with|read\s+out)\b[^.!?;,\n]{{0,50}}\b{SECRET}\b|{_CALLER}\b{SECRET}\b"),
     (True, "Says you must approve or scan to receive money", "A UPI PIN, a collect request or a QR scan only ever sends money out. Receiving needs none of them.",
      r"(?:scan|upi\s*pin|\bqr\b|collect\s+request|approve|accept).{0,80}\b(?:receive|refund|cashback|credited|reward)\b|\b(?:receive|refund|cashback|reward)\b.{0,80}(?:scan|upi\s*pin|\bqr\b|collect\s+request)"),
     (True, "Asks you to install a remote or unknown app", "These apps let a stranger see your screen and your codes.",
@@ -43,10 +47,11 @@ SIGNS = tuple((strong, title, why, re.compile(pattern, re.I | re.S)) for strong,
 LINK = re.compile(r"\b(?:https?://|www\.)[^\s<>\"']+|\b(?:[a-z0-9-]+\.)+(?:com|in|net|org|info|xyz|top|online|site|shop|live|click|link|co|cc|ru|cn|app|io|me|ly|vip|club|buzz|icu)\b(?:/[^\s<>\"']*)?", re.I)
 SHORT = {"bit.ly", "tinyurl.com", "t.co", "cutt.ly", "is.gd", "rb.gy", "goo.gl", "ow.ly", "shorturl.at", "tiny.cc", "s.id", "t.ly", "rebrand.ly"}
 # A name in a link's address whose real sites are these. RBI moved Indian banks to .bank.in, so that ending is always theirs.
-BRANDS = {"sbi": ("sbi.co.in", "onlinesbi.sbi", "onlinesbi.com", "sbicard.com", "sbi"), "hdfc": ("hdfcbank.com", "hdfc.com", "hdfcfund.com", "hdfclife.com", "hdfcergo.com", "hdfcsec.com"),
+BRANDS = {"sbi": ("sbi.co.in", "onlinesbi.sbi", "onlinesbi.com", "sbicard.com", "sbimf.com", "sbilife.co.in", "sbigeneral.in", "sbi"), "hdfc": ("hdfcbank.com", "hdfc.com", "hdfcfund.com", "hdfclife.com", "hdfcergo.com", "hdfcsec.com", "hdfcsky.com"),
           "icici": ("icicibank.com", "icicidirect.com", "icicilombard.com", "iciciprulife.com", "icicipruamc.com"), "axisbank": ("axisbank.com", "axisbank.co.in"),
           "kotak": ("kotak.com", "kotaksecurities.com", "kotakmf.com", "kotaklife.com"), "paytm": ("paytm.com", "paytmbank.com", "paytmmoney.com"), "phonepe": ("phonepe.com",),
-          "gpay": (), "amazon": ("amazon.in", "amazon.com", "amzn.in", "amzn.to", "amazonpay.in"), "flipkart": ("flipkart.com",), "incometax": ("incometax.gov.in", "incometaxindia.gov.in"),
+          "gpay": (), "amazon": ("amzn.in", "amzn.to", "amazonpay.in", *(f"amazon.{end}" for end in (  # the shops in Amazon's own list of its sites
+              "in com com.au com.be com.br ca eg fr de ie it co.jp com.mx nl pl sg sa es se com.tr ae co.uk").split())), "flipkart": ("flipkart.com",), "incometax": ("incometax.gov.in", "incometaxindia.gov.in"),
           "uidai": ("uidai.gov.in",), "aadhaar": ("uidai.gov.in",), "epfo": ("epfindia.gov.in", "epfo.gov.in"), "irctc": ("irctc.co.in", "irctctourism.com"), "indiapost": ("indiapost.gov.in",),
           "fastag": ("npci.org.in", "nhai.org", "ihmcl.co.in"), "parivahan": ("parivahan.gov.in",), "netflix": ("netflix.com",), "whatsapp": ("whatsapp.com", "whatsapp.net")}
 REPORT = [{"label": "Lost money? Call 1930 at once", "url": "tel:1930"}, {"label": "Report a cyber crime (cybercrime.gov.in)", "url": "https://cybercrime.gov.in/"},
@@ -60,12 +65,15 @@ def _links(text):
     found = []
     for raw in dict.fromkeys(match.group().rstrip(".,;:!?)]}") for match in LINK.finditer(text)):
         try:
-            host = (urlsplit(raw if "://" in raw else f"http://{raw}").hostname or "").lower().removeprefix("www.")
+            address = urlsplit(raw if "://" in raw else f"http://{raw}")
+            host = (address.hostname or "").lower().removeprefix("www.")
         except ValueError:
             continue
         inside = lambda site: host == site or host.endswith(f".{site}")
         brand = next((name for name in BRANDS if re.search(rf"(?:^|[.-]){name}|{name}(?:$|[.-])", host)), None)
-        if re.fullmatch(r"[\d.]+", host):
+        if "@" in address.netloc:
+            found.append((True, "Link that hides where it goes", "In a web address, what comes before the @ is only there to fool you. The real site is the name after it."))
+        elif re.fullmatch(r"[\d.]+", host):
             found.append((True, "Link to a bare number address", f"{host} hides who owns the site. Real offices use their name."))
         elif "xn--" in host or not host.isascii():
             found.append((True, "Link with look-alike letters", f"{host} uses letters that only look like the real name."))

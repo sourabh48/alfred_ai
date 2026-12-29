@@ -173,8 +173,8 @@ function renderInvestmentSummary(data) {
     const analysis = data.analysis || {};
     const cards = [
         { title: "Invested", value: Alfred.formatCurrency(summary.total_invested || 0), copy: "Capital deployed so far" },
-        ...(summary.yearly_return?.percent == null ? [] : [{ title: "Earned a year", value: `${Alfred.formatNumber(summary.yearly_return.percent)}%`,
-          copy: `${summary.yearly_return.counted} of ${summary.yearly_return.of} holdings, those with every instalment recorded. It says nothing about future returns.` }]),
+        ...(!summary.yearly_return?.counted ? [] : [{ title: "Earned a year", value: summary.yearly_return.percent == null ? "No single rate" : `${Alfred.formatNumber(summary.yearly_return.percent)}%`,
+          copy: `${summary.yearly_return.counted} of ${summary.yearly_return.of} holdings, those whose payments and withdrawals match the invested amount. ${summary.yearly_return.percent == null ? "Together their dates and amounts fit no single yearly rate." : "It says nothing about future returns."}` }]),
         { title: "Unrealized Gain / Loss", value: Alfred.formatCurrency(summary.gain_loss || 0), copy: "Latest recorded value minus amount invested; excludes withdrawals and realized gains",
           calc: [`Latest value ${Alfred.formatCurrency(summary.total_value || 0)} − invested ${Alfred.formatCurrency(summary.total_invested || 0)} = ${Alfred.formatCurrency(summary.gain_loss || 0)}`] },
         { title: "Monthly SIP", value: Alfred.formatCurrency(summary.monthly_sip || 0), copy: "Recurring monthly contribution" },
@@ -470,13 +470,16 @@ function renderInvestmentPositions(items) {
                         <button class="btn btn-sm btn-outline-primary" aria-label="Save units of ${Alfred.escapeHtml(item.asset_name)}">Save</button>
                         <p class="mb-0 w-100" role="status" data-units-status>Copy both from your latest statement.</p>
                     </form></details>`}
-                <details class="small text-wrap" style="max-width:32rem" data-instalments="${Number(item.id)}"${openInstalments === Number(item.id) ? " open" : ""}><summary>Instalments and yearly return</summary>
+                <details class="small text-wrap" style="max-width:32rem" data-instalments="${Number(item.id)}"${openInstalments === Number(item.id) ? " open" : ""}><summary>Money in, money out and yearly return</summary>
                     <p class="mb-1" role="status" data-instalments-status>${yearlyReturnText(item)}</p>
                     <form class="d-flex flex-wrap align-items-end gap-2" data-instalments-form>
+                        <label>Kind<select class="form-select form-select-sm" name="taken_out"><option value="">Money paid in</option><option value="true">Money taken out</option></select></label>
                         <label>Amount<input class="form-control form-control-sm" name="amount" type="number" min="0.01" step="0.01" value="${Number(item.monthly_sip) > 0 ? Alfred.escapeHtml(item.monthly_sip) : ""}" required></label>
-                        <label>Paid on<input class="form-control form-control-sm" name="paid_on" type="date" required></label>
+                        <label hidden>What that part had cost you<input class="form-control form-control-sm" name="cost" type="number" min="0" step="0.01" aria-describedby="costHelp${Number(item.id)}" required disabled></label>
+                        <label>Date<input class="form-control form-control-sm" name="paid_on" type="date" required></label>
                         <label>Every month until (optional)<input class="form-control form-control-sm" name="monthly_until" type="date"></label>
-                        <button class="btn btn-sm btn-outline-primary" aria-label="Add instalments of ${Alfred.escapeHtml(item.asset_name)}">Add</button>
+                        <button class="btn btn-sm btn-outline-primary" aria-label="Add money paid into or taken out of ${Alfred.escapeHtml(item.asset_name)}">Add</button>
+                        <p class="mb-0 w-100" id="costHelp${Number(item.id)}" hidden>For a sale, copy what the sold part had cost from your statement. For a dividend or interest paid out to you, enter 0. Nothing here changes your invested amount, value, tax or net worth.</p>
                     </form>
                     <div data-instalments-list></div></details>
             </td>
@@ -495,13 +498,14 @@ let openInstalments = null;  // stays open when the table is drawn again
 function yearlyReturnText(item) {
     const found = item.yearly_return || {}, money = value => Alfred.escapeHtml(Alfred.formatCurrency(Math.abs(value), item.currency));
     return {
-        none: "Add the dates and amounts you paid to see what this earned per year.",
-        incomplete: `These ${Number(found.count)} instalments add up to ${money(found.total)}, ${money(found.missing)} ${found.missing > 0 ? "less" : "more"} than the invested amount. The yearly return appears once they match.`,
+        none: "Add the dates and amounts you paid in or took out to see what this earned per year.",
+        early: "On one of these dates more was taken out than had been paid in by then. Add the missing payments or correct the dates.",
+        incomplete: `${found.taken_out ? `What you paid in, less what the parts taken out had cost, comes to ${money(found.total)}` : `These ${Number(found.count)} payments add up to ${money(found.total)}`}, ${money(found.missing)} ${found.missing > 0 ? "less" : "more"} than the invested amount. The yearly return appears once they match.${found.missing < 0 ? " If you sold a part, add it as money taken out." : ""}`,
         undated: "The date of this value is not recorded, so a yearly return cannot be worked out.",
-        newer: "The latest instalment is newer than this value. The yearly return appears once the value is updated.",
-        short: "The first instalment is less than a year old, so a yearly return would mislead.",
-        unavailable: "No yearly return fits these instalments and this value. Check both.",
-        ready: `Earned ${Alfred.escapeHtml(found.percent)}% a year up to ${Alfred.formatDate(item.valued_on)}, counting when each instalment was paid. Right only if nothing was sold. It says nothing about future returns.`,
+        newer: "The latest entry is newer than this value. The yearly return appears once the value is updated.",
+        short: "The first payment is less than a year old, so a yearly return would mislead.",
+        unavailable: "There is no single yearly return for these dates and amounts, so none is shown. Check the entries and the value.",
+        ready: `Earned ${Alfred.escapeHtml(found.percent)}% a year up to ${Alfred.formatDate(item.valued_on)}, counting the date of every payment and withdrawal. Right only if every sale, dividend and interest paid out to you is in the list. It says nothing about future returns.`,
     }[found.state] || "";
 }
 
@@ -510,8 +514,8 @@ function listInstalments(box) {
     Alfred.fetchJSON(`/api/investments/${box.dataset.instalments}/instalments/`).then(({ instalments }) => {
         const money = value => Alfred.escapeHtml(Alfred.formatCurrency(value, box.closest("tr").dataset.currency || undefined));
         Alfred.setHTML(box.querySelector("[data-instalments-list]"), !instalments.length ? "" : `
-            <ul class="list-unstyled my-2 overflow-auto" style="max-height:12rem" tabindex="0" aria-label="Instalments">${instalments.map(row => `
-                <li>${Alfred.formatDate(row.paid_on)}: ${money(row.amount)} <button type="button" class="btn btn-sm btn-link" data-instalment-remove="${Number(row.id)}" aria-label="Remove the instalment of ${Alfred.formatDate(row.paid_on)}">Remove</button></li>`).join("")}</ul>
+            <ul class="list-unstyled my-2 overflow-auto" style="max-height:12rem" tabindex="0" aria-label="Money paid in and taken out">${instalments.map(row => `
+                <li>${Alfred.formatDate(row.paid_on)}: ${row.cost == null ? `${money(row.amount)} paid in` : `${money(-row.amount)} taken out, had cost ${money(row.cost)}`} <button type="button" class="btn btn-sm btn-link" data-instalment-remove="${Number(row.id)}" aria-label="Remove ${money(Math.abs(row.amount))} ${row.cost == null ? "paid in" : "taken out"} on ${Alfred.formatDate(row.paid_on)}">Remove</button></li>`).join("")}</ul>
             <button type="button" class="btn btn-sm btn-outline-secondary" data-instalment-remove="">Remove all</button>`);
     }).catch(error => { box.querySelector("[data-instalments-status]").textContent = error.message; });
 }
@@ -534,8 +538,16 @@ document.addEventListener("click", event => {
     const button = event.target.closest("[data-instalment-remove]");
     if (!button) return;
     const id = button.dataset.instalmentRemove;
-    if (!id && !window.confirm("Remove every instalment of this holding? Its invested amount, units and value stay as they are.")) return;
+    if (!id && !window.confirm("Remove every payment and withdrawal listed for this holding? Its invested amount, units and value stay as they are.")) return;
     changeInstalments(button.closest("[data-instalments]"), button, id ? `${id}/` : "", { method: "DELETE" });
+});
+
+document.addEventListener("change", event => {
+    const form = event.target.closest("[data-instalments-form]");
+    if (!form || event.target.name !== "taken_out") return;
+    const out = Boolean(event.target.value);
+    form.cost.disabled = form.cost.closest("label").hidden = form.querySelector("p").hidden = !out;
+    if (out) form.amount.value = "";  // the monthly amount filled in is for payments
 });
 
 document.addEventListener("submit", event => {

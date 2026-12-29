@@ -17,6 +17,7 @@ from .models import VerifiedExternalInsight
 from .services import verified_intelligence
 from .services.verified_intelligence import freshness_snapshot, proof_contract_payload
 from apps.loans.models import Loan
+from apps.ml_engine.services import preferences
 from apps.ml_engine.services.recommendation_engine import recommendation_engine
 from apps.ml_engine.services.tax_optimizer import advance_tax, tax_optimizer
 from apps.ml_engine.services.tax_policy import POLICY_VERSION, TaxPolicyError, amount, get_policy, policy_coverage
@@ -72,6 +73,7 @@ def _integration_dashboard_revision(user) -> str:
             getattr(user, "rent_or_emi", ""),
             getattr(user, "income_currency", ""),
             getattr(user, "rent_currency", ""),
+            preferences.known(user).get("caution"),
         )
     )
     return "|".join(
@@ -356,7 +358,7 @@ def tax_optimizer_overview(request):
     revision = "|".join(
         (
             POLICY_VERSION,
-            "confirmed-tax-deductions-v2",
+            "confirmed-tax-deductions-v3",
             policy.financial_year,
             _integration_dashboard_revision(request.user),
             _request_params_token(request, ["annual_income", "basic_salary", "hra_received", "rent_paid", "metro"]),

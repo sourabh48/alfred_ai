@@ -19,8 +19,9 @@ from .chat_reminders import ReminderError, _store
 
 KEY = "household"
 URL = "/household/"
-PARTS = ("things", "money", "card", "bills", "pantry", "recipes", "voice")  # one list and one revision; each part belongs to one module
+PARTS = ("things", "money", "card", "bills", "pantry", "recipes", "voice", "preferences", "decisions")  # one list and one revision; each part belongs to one module
 LIMITS = {"things": 300, "money": 200}
+PAID = 120  # repayments per entry: every list at its limit has to fit in the one record the vault keeps per person
 CARD = {"blood_group": 10, "allergies": 300, "conditions": 300, "medicines": 500, "contacts": 500, "notes": 300}
 LEAD = timedelta(days=30)
 PASSPORT_LEAD = timedelta(days=180)  # many countries refuse a passport with under six months left
@@ -60,7 +61,7 @@ def editing(user, revision=None):
         state = store._sync_state(db, owner)
         data = _read(state)
         if revision is not None and revision != data["revision"]:
-            raise Stale("Your household list changed somewhere else. It has been read again; check it and retry.")
+            raise Stale("This changed somewhere else. It has been read again; check it and retry.")
         yield data
         data["revision"] += 1
         state[KEY] = data
@@ -146,6 +147,8 @@ def change(user, action, fields, revision):
             amount, open_amount = _amount(fields["amount"]), left(rows[identity])
             if Decimal(amount) > open_amount:
                 raise ReminderError(f"Only {money_text(open_amount, rows[identity]['currency'])} is still open.")
+            if len(rows[identity]["paid"]) >= PAID:
+                raise ReminderError(f"One entry holds up to {PAID} repayments. Remove it and add what is still open as a new one.")
             rows[identity]["paid"].append({"amount": amount, "on": _day(fields["on"], "Paid on", required=True)})
         else:
             row = _thing(fields) if part == "things" else _money(fields)

@@ -121,9 +121,9 @@ PLANNED_MODEL_KEYS = {"rl_agent"}
 
 
 def seed_model_states() -> list[AdaptiveModelState]:
-    states = []
+    states, known = [], AdaptiveModelState.objects.in_bulk(field_name="model_key")
     for spec in TRAINING_SPECS:
-        state, _ = AdaptiveModelState.objects.get_or_create(
+        state = known.get(spec.key) or AdaptiveModelState.objects.get_or_create(
             model_key=spec.key,
             defaults={
                 "display_name": spec.label,
@@ -131,7 +131,7 @@ def seed_model_states() -> list[AdaptiveModelState]:
                 "notes": spec.description,
                 "freshness_hours": spec.refresh_hours,
             },
-        )
+        )[0]
         changed = False
         if state.display_name != spec.label:
             state.display_name = spec.label

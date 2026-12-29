@@ -153,7 +153,10 @@
                 make("small", `${w.source}${w.stale ? ", earlier reading" : ""}. ${w.note}`));
             weather.hidden = false;
         };
-        const readWeather = () => Alfred.fetchJSON("/api/ai/digest/?part=weather").then(({weather: w}) => { if (w?.ok) { latest = w; drawWeather(); } }).catch(() => {});
+        const readWeather = () => Alfred.fetchJSON("/api/ai/digest/?part=weather").then(({weather: w}) => {
+            if (w?.ok) { latest = w; drawWeather(); }
+            document.dispatchEvent(new CustomEvent("alfred:weather", {detail: w}));  // the wall display says why there is none
+        }).catch(() => {});
         readWeather();
         setInterval(drawWeather, 60000);
         setInterval(() => { if (!document.hidden) readWeather(); }, 3600000);
@@ -208,12 +211,12 @@
     }
 
     // Customise (owner brief 2026-12-17): which blocks show and in what order, saved on this PC only. The page's own order
-    // is the default. A layout saved for the older, smaller cards is carried over: a block takes the place of the first of its
+    // is the default; the wall display uses the same picker with its own key. A layout saved for the older, smaller cards is carried over: a block takes the place of the first of its
     // cards, and is hidden only if every card it replaced was hidden.
     const grid = $("homeBlocks"), dialog = $("homeLayoutDialog"), list = $("homeLayoutList");
     const CAME_FROM = {homeToday: ["homeFocus", "homeAttention", "homeReminders", "homeComingUp", "homeBriefing"], homeMoney: ["homeNoticed", "homeMoneyLink"]};
     if (grid && dialog && list) {
-        const KEY = "alfred.home.layout", OLD = "alfred.cc.layout";
+        const KEY = grid.dataset.layoutKey || "alfred.home.layout", OLD = grid.dataset.layoutKey ? "" : "alfred.cc.layout";
         const cards = [...grid.children].filter(card => card.id);
         const defaults = cards.map(card => card.id);
         const label = card => card.dataset.layoutLabel || card.querySelector("h2")?.textContent.trim().replace(/:.*$/, "") || card.id;

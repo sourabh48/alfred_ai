@@ -11,7 +11,12 @@
  "tests.test_data_sources": 0.209,
  "tests.test_local_diagnostics": 0.16,
  "tests.test_deposits_and_advance_tax": 1.1,
+ "tests.test_bills": 15.0,
+ "tests.test_voice_notes": 32.6,
  "tests.test_household": 27.4,
+ "tests.test_kitchen": 44.4,
+ "tests.test_wall_display": 9.0,
+ "tests.test_decisions": 30.0,
  "tests.test_record_check": 0.3,
  "tests.test_api_session_security": 17.95,
  "tests.test_assistant_actions": 15.311,
@@ -366,5 +371,6 @@
  "tests.test_auto_backup": 11.875,
  "tests.test_connected_accounts": 0.796,
  "tests.test_scanned_statements": 3.314,
- "tests.test_static_versions": 7.215
+ "tests.test_static_versions": 7.215,
+ "tests.test_user_data_reset_complete": 9.0
 }

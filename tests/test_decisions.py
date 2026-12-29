@@ -1,0 +1,267 @@
+"""ALFRED 3.0 stated preferences, decision cards and their history. Synthetic people and figures only."""
+import os
+from datetime import date, timedelta
+from decimal import Decimal
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
+
+from django.contrib.auth import get_user_model
+from django.core.cache import cache
+from django.test import TestCase, override_settings
+from django.utils import timezone
+
+from alfred_ai.services import web_push
+from alfred_ai.services.currency import money_text
+from apps.expenses.models import BankAccount
+from apps.loans.models import Loan
+from apps.loans.services.prepayment import simulate
+from apps.ml_engine.services import decisions, household, preferences
+from apps.ml_engine.services.hybrid_intelligence import hybrid_answer
+from tests.test_persistent_memory import SyntheticEmbeddings
+
+EMPTY = {"suggestions": "", "diet": "", "avoid": "", "reserve": "", "caution": "", "quiet": None}
+
+
+class Fixtures(TestCase):
+    url = "/api/ai/preferences/"
+
+    def setUp(self):
+        cache.clear()
+        root = Path(self.enterContext(TemporaryDirectory(prefix="alfred-decisions-synthetic-")))
+        self.enterContext(patch.dict(os.environ, {"ALFRED_DATA_DIR": str(root)}))
+        self.enterContext(override_settings(ALFRED_MEMORY_DIR=str(root / "vault")))
+        self.enterContext(patch("apps.ml_engine.services.persistent_memory.OllamaEmbeddings", return_value=SyntheticEmbeddings()))
+        users = get_user_model().objects
+        self.owner = users.create_user("synthetic-decider", country="India", monthly_income="80000", rent_or_emi="20000")
+        self.other = users.create_user("synthetic-decider-other", country="India")
+        self.client.force_login(self.owner)
+
+    def send(self, action, fields, revision=None, url=None):
+        url = url or self.url
+        revision = self.client.get(url).json()["revision"] if revision is None else revision
+        return self.client.post(url, {"action": action, "fields": fields, "revision": revision}, content_type="application/json")
+
+
+class PreferenceTests(Fixtures):
+    def test_only_what_was_said_is_kept_with_its_day_and_only_for_that_person(self):
+        self.assertEqual(set(self.client.get(self.url).json()["preferences"].values()), {None})
+        self.assertEqual(preferences.known(self.owner), {})
+        with patch("django.utils.timezone.localdate", return_value=timezone.localdate() - timedelta(days=9)):
+            earlier = timezone.localdate().isoformat()
+            self.send("save", EMPTY | {"caution": "careful", "reserve": "5,000", "avoid": "Mushrooms, brinjal, mushrooms", "quiet": [22, 7]})
+        data = self.send("save", EMPTY | {"caution": "careful", "reserve": "6000", "avoid": "", "quiet": [22, 7]}).json()["preferences"]
+        today = timezone.localdate().isoformat()
+        self.assertEqual(data["caution"], {"value": "careful", "on": earlier})  # unchanged, so it keeps its day
+        self.assertEqual(data["reserve"], {"value": "6000.00", "on": today})
+        self.assertEqual((data["avoid"], data["diet"], data["quiet"]), (None, None, {"value": [22, 7], "on": earlier}))
+        self.assertEqual(preferences.known(self.owner), {"caution": "careful", "reserve": Decimal("6000.00")})
+        self.assertEqual(web_push.status(self.owner)["quiet"], [22, 7])  # one place for quiet hours
+        self.client.force_login(self.other)
+        self.assertEqual(set(self.client.get(self.url).json()["preferences"].values()), {None})
+
+    def test_a_wrong_value_or_an_older_page_changes_nothing(self):
+        self.send("save", EMPTY | {"diet": "vegan"})
+        for wrong in ({"diet": "synthetic"}, {"reserve": "-1"}, {"quiet": [5, 5]}, {"quiet": "22-7"}, {"extra": 1}, {"suggestions": None}, {"avoid": 5}):
+            with self.subTest(wrong=wrong):
+                self.assertEqual(self.send("save", EMPTY | {"caution": "bold"} | wrong).status_code, 400)
+        self.assertEqual(self.send("save", EMPTY, revision=0).status_code, 409)
+        self.assertEqual(self.send("save", "text").status_code, 400)
+        self.assertEqual(preferences.known(self.owner), {"diet": "vegan"})
+
+    def test_remove_my_data_forgets_them(self):
+        from apps.users.services import clear_user_fed_data
+        self.send("save", EMPTY | {"caution": "bold", "quiet": [22, 7]})
+        clear_user_fed_data(self.owner)
+        self.assertEqual(set(self.client.get(self.url).json()["preferences"].values()), {None})
+
+    def test_diet_and_foods_to_avoid_are_hard_rules_on_whole_words(self):
+        clash = lambda stated, *foods: [food for food, _ in preferences.food_conflicts(stated, foods)]
+        self.assertEqual(clash({}, "chicken", "milk"), [])  # nothing stated, nothing assumed
+        self.assertEqual(clash({"diet": "vegetarian"}, "Boneless chicken", "eggs", "eggplant", "paneer"), ["Boneless chicken", "eggs"])
+        self.assertEqual(clash({"diet": "vegan"}, "milk", "coconut milk", "peanut butter", "ghee"), ["milk", "ghee"])
+        self.assertEqual(clash({"diet": "jain"}, "onions", "rice"), ["onions"])
+        self.assertEqual(preferences.food_conflicts({"avoid": ["mushrooms"]}, ["Button mushroom"]), [("Button mushroom", "you avoid mushrooms")])
+
+    def test_an_unreadable_vault_reads_as_nothing_said(self):
+        with patch.object(preferences, "load", side_effect=RuntimeError("synthetic")), self.assertLogs(preferences.logger, "WARNING"):
+            self.assertEqual(preferences.known(self.owner), {})
+
+
+def pick(card, key):
+    return next(option for option in card["options"] if option["key"] == key)
+
+
+class DecisionFixtures(Fixtures):
+    url = "/api/ai/decisions/"
+
+    def setUp(self):
+        super().setUp()
+        self.bank = BankAccount.objects.create(user=self.owner, account_number="SYN-D1", currency="INR", current_balance="150000.00")
+
+    def loan(self, **extra):
+        return Loan.objects.create(user=self.owner, **{"lender": "Synthetic Bank", "loan_type": "personal", "principal": "300000", "remaining_balance": "200000",
+                                   "emi": "10000", "interest_rate": 12, "tenure_months": 36, "start_date": date(2026, 1, 5), "verification_status": "confirmed"} | extra)
+
+    def card(self, **asked):
+        return decisions.build(self.owner, {"kind": "afford", "what": "phone", "amount": "30000", "months": 0} | asked)
+
+    def advice(self, **asked):
+        return self.card(**{"kind": "prepay", "loan": "", "amount": "", "expected": ""} | asked)
+
+    def ask(self, **fields):
+        return self.send("ask", {"kind": "afford", "what": "phone", "amount": "60,000", "months": ""} | fields).json()["cards"][0]
+
+
+class DecisionCardTests(DecisionFixtures):
+    def test_now_later_or_not_at_all_with_nothing_always_among_the_options(self):
+        now = self.card()  # 1,50,000 - 30,000 = 1,20,000 = six months of the 20,000 rent
+        self.assertEqual((now["recommended"], pick(now, "now")["left"], pick(now, "nothing")["left"]), ("now", "₹1,20,000.00", "₹1,50,000.00"))
+        later = self.card(amount="60000")  # 30,000 short, and 80,000 - 20,000 is spare each month
+        self.assertEqual((later["recommended"], pick(later, "later")["time"], pick(later, "later")["left"]), ("later", "1 month", "₹1,50,000.00"))
+        self.assertIn("Only 4.5 months", pick(later, "now")["risk"])
+        dated = self.card(amount="60000", months=2)
+        self.assertEqual((dated["recommended"], pick(dated, "later")["left"]), ("later", "₹2,10,000.00"))
+        self.assertEqual(self.card(amount="900000", months=1)["recommended"], "nothing")
+        get_user_model().objects.filter(pk=self.owner.pk).update(monthly_income="0")
+        self.owner.refresh_from_db()
+        unknown = self.card(amount="160000")
+        self.assertEqual(unknown["recommended"], "nothing")
+        self.assertIn("loan or card debt", unknown["recommendation"])
+        self.assertIn("Your monthly income in rupees. Add it in Settings.", unknown["missing"])
+        for card in (now, later, dated, unknown):
+            self.assertEqual(card["options"][0]["key"], "nothing")
+            for option in card["options"]:
+                self.assertEqual(set(option), {"key", "title", "cost", "time", "risk", "left", "undo"})
+                self.assertTrue(all(option.values()))
+
+    def test_card_debt_and_the_money_kept_free_count(self):
+        BankAccount.objects.create(user=self.owner, account_number="SYN-D2", nickname="Synthetic Card", currency="INR", account_type="credit", current_balance="-10000")
+        owing = self.card()
+        self.assertEqual((owing["recommended"], pick(owing, "now")["left"]), ("later", "₹1,10,000.00"))
+        self.assertIn("Free money: ₹1,50,000.00 in the bank - ₹10,000.00 owed on cards = ₹1,40,000.00.", owing["calculation"])
+        BankAccount.objects.filter(account_number="SYN-D2").delete()
+        self.send("save", EMPTY | {"reserve": "5000"}, url=PreferenceTests.url)
+        kept = self.card()  # the safe level is now 6 × 25,000
+        self.assertEqual(kept["recommended"], "later")
+        self.assertIn("₹1,50,000.00.", next(line for line in kept["calculation"] if line.startswith("Safe level")))
+
+    def test_a_missing_figure_is_named_and_never_filled_in(self):
+        BankAccount.objects.create(user=self.owner, account_number="SYN-D2", nickname="Synthetic Card", currency="INR", account_type="credit", current_balance=None)
+        unknown = self.card()
+        self.assertEqual((unknown["recommended"], unknown["recommendation"], pick(unknown, "now")["left"]), (None, decisions.NOT_ENOUGH, "Not known"))
+        self.assertIn("Synthetic Card", unknown["missing"][0])
+        BankAccount.objects.filter(user=self.owner).delete()
+        empty = self.card()
+        self.assertEqual((empty["recommended"], empty["inputs"][0]["value"]), (None, None))
+        self.assertIn("bank balance", empty["missing"][0])
+        self.assertEqual(self.advice()["recommended"], None)
+        self.assertIn("confirmed rupee loan", " ".join(self.advice()["missing"]))
+
+    def test_prepaying_keeps_the_cushion_and_shows_the_interest_sum(self):
+        loan = self.loan()  # 20,000 rent + 10,000 EMI, so the safe level is 1,80,000
+        self.assertEqual(self.advice()["recommended"], "nothing")
+        BankAccount.objects.filter(pk=self.bank.pk).update(current_balance="230000.00")
+        card, sums = self.advice(), simulate(balance=Decimal("200000"), emi=Decimal("10000"), annual_rate=12, amount=Decimal("50000"))
+        self.assertEqual((card["recommended"], pick(card, "prepay")["left"]), ("prepay", "₹1,80,000.00"))
+        self.assertIn(f"It saves {money_text(sums['interest_saved'])} of interest", card["recommendation"])
+        self.assertIn("prepayment charge", " ".join(card["missing"]))
+        self.assertEqual(self.advice(amount="60000")["recommended"], "nothing")  # below the cushion
+        BankAccount.objects.filter(pk=self.bank.pk).update(current_balance="150000.00")
+        self.assertIn("does not cover", self.advice(amount="190000")["recommendation"])
+        Loan.objects.filter(pk=loan.pk).update(verification_status="estimated")
+        self.assertIsNone(self.advice()["recommended"])
+
+    def test_an_assumed_return_never_decides_alone(self):
+        self.loan()
+        BankAccount.objects.filter(pk=self.bank.pk).update(current_balance="230000.00")
+        self.assertEqual(self.advice(expected="3")["recommended"], "prepay")
+        unset = self.advice(expected="20")
+        self.assertIsNone(unset["recommended"])
+        self.assertIn("How careful you are", " ".join(unset["missing"]))
+        self.assertIn("can be lower, or a loss", pick(unset, "invest")["risk"])
+        for caution, expected in (("careful", "prepay"), ("bold", "invest")):
+            self.send("save", EMPTY | {"caution": caution}, url=PreferenceTests.url)
+            self.assertEqual(self.advice(expected="20")["recommended"], expected)
+        self.assertIn("not certain", self.advice(expected="20")["recommendation"])
+
+    def test_a_dearer_loan_is_pointed_out(self):
+        cheap = self.loan(interest_rate=9, loan_type="home", emi="2000")
+        self.loan(lender="Costly Bank", interest_rate=18, emi="2000")
+        BankAccount.objects.filter(pk=self.bank.pk).update(current_balance="250000.00")
+        self.assertIn("costs more, at 18% a year", " ".join(self.advice(loan=str(cheap.pk))["verify"]))
+        self.assertIn("Costly", self.advice()["question"])
+
+
+class DecisionHistoryTests(DecisionFixtures):
+    def test_advice_choice_and_outcome_are_kept_for_that_person_only(self):
+        kept = self.ask()
+        self.assertEqual((kept["state"], kept["card"]["recommended"], kept["changed"]), ("open", "later", []))
+        self.assertEqual(self.send("done", {"id": kept["id"], "outcome": "x"}).status_code, 400)  # nothing chosen yet
+        self.assertEqual(self.send("choose", {"id": kept["id"], "option": "gamble"}).status_code, 400)
+        self.send("choose", {"id": kept["id"], "option": "now"})
+        done = self.send("done", {"id": kept["id"], "outcome": "Bought it in a sale"}).json()["cards"][0]
+        self.assertEqual((done["choice"], done["state"], done["outcome"], done["card"]["recommended"]), ("now", "done", "Bought it in a sale", "later"))
+        self.client.force_login(self.other)
+        self.assertEqual(self.client.get(self.url).json()["cards"], [])
+        self.assertEqual(self.send("remove", {"id": kept["id"]}).status_code, 400)
+        self.client.force_login(self.owner)
+        self.assertEqual(self.send("remove", {"id": kept["id"]}).json()["cards"], [])
+        self.bank.refresh_from_db()
+        self.assertEqual(self.bank.current_balance, Decimal("150000.00"))  # nothing here moves money
+
+    def test_changed_records_mark_a_card_and_an_older_page_cannot_undo_a_choice(self):
+        kept = self.ask()
+        old = self.client.get(self.url).json()["revision"]
+        self.send("choose", {"id": kept["id"], "option": "later"})
+        BankAccount.objects.filter(pk=self.bank.pk).update(current_balance="500000.00")
+        self.assertEqual(self.client.get(self.url).json()["cards"][0]["changed"], ["Money in the bank"])
+        for action, fields in (("recalculate", {"id": kept["id"]}), ("dismiss", {"id": kept["id"]})):
+            self.assertEqual(self.send(action, fields, revision=old).status_code, 409)
+        fresh, before = self.send("recalculate", {"id": kept["id"]}).json()["cards"]
+        self.assertEqual((fresh["card"]["recommended"], fresh["choice"], fresh["changed"]), ("now", "", []))
+        self.assertEqual((before["choice"], before["card"]["recommended"], before["replaced_by"]), ("later", "later", fresh["id"]))
+        self.assertEqual(self.send("recalculate", {"id": before["id"]}).status_code, 400)
+        self.assertEqual(self.send("dismiss", {"id": fresh["id"]}).json()["cards"][0]["state"], "dismissed")
+
+    def test_wrong_fields_change_nothing(self):
+        stranger = Loan.objects.create(user=self.other, principal="1000", remaining_balance="1000", emi="100", interest_rate=9, tenure_months=12,
+                                       start_date=date(2026, 1, 5), verification_status="confirmed")
+        for fields in ({"kind": "afford"}, {"kind": ["afford"]}, "text", {"kind": "afford", "what": "x", "amount": "-5", "months": ""}, {"kind": "afford", "what": "x", "amount": "5", "months": "1.5"},
+                       {"kind": "prepay", "loan": str(stranger.pk), "amount": "", "expected": ""}, {"kind": "prepay", "loan": "", "amount": "", "expected": "31"},
+                       {"kind": "prepay", "loan": "", "amount": "", "expected": "NaN"}):
+            with self.subTest(fields=fields):
+                self.assertEqual(self.send("ask", fields).status_code, 400)
+        self.assertEqual(self.client.get(self.url).json()["cards"], [])
+
+
+class StatedCautionTests(DecisionFixtures):
+    def test_what_the_person_said_wins_over_the_risk_level_worked_out_for_them(self):
+        page = "/api/integrations/recommendations/overview/?investment_amount=10000"
+        self.assertIn("worked out from your own records", self.client.get(page).json()["investments"]["recommendations"][0]["match_reason"])
+        for caution, level in (("careful", "conservative"), ("bold", "aggressive")):
+            self.send("save", EMPTY | {"caution": caution}, url=PreferenceTests.url)
+            data = self.client.get(page).json()  # not the cached page from before
+            self.assertEqual(data["profile"]["risk_appetite"], level)
+            self.assertIn("as you said in Settings", data["investments"]["recommendations"][0]["match_reason"])
+
+
+class DecisionChatTests(DecisionFixtures):
+    def say(self, text):
+        cache.clear()
+        return hybrid_answer(None, self.owner, text, scope="general")
+
+    def test_chat_gives_the_cards_answer_and_saves_nothing(self):
+        self.assertIn(self.card(amount="60000")["recommendation"], self.say("Can I afford a 60000 phone?")["answer"])
+        self.loan()
+        BankAccount.objects.filter(pk=self.bank.pk).update(current_balance="230000.00")
+        for text, asked in (("Should I prepay my loan?", {}), ("Should I prepay 50000 on my personal loan or invest at 20%?", {"amount": "50000", "expected": "20"})):
+            result, card = self.say(text), self.advice(**asked)
+            self.assertEqual((result["provider"], result["grounding"]), ("local_evidence", "canonical_prepay"))
+            for line in (card["question"], card["recommendation"], *card["calculation"], *card["missing"]):
+                self.assertIn(line, result["answer"])
+        self.assertEqual(self.client.get(self.url).json()["cards"], [])
+
+    def test_other_loan_questions_are_left_alone(self):
+        for text in ("Should I take a loan close to my home?", "What is my loan balance?", "Prepay rules for loans"):
+            self.assertIsNone(decisions.prepay_answer(self.owner, text))
