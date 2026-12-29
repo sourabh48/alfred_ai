@@ -81,7 +81,9 @@ class PreferenceTests(Fixtures):
         self.assertEqual(clash({}, "chicken", "milk"), [])  # nothing stated, nothing assumed
         self.assertEqual(clash({"diet": "vegetarian"}, "Boneless chicken", "eggs", "eggplant", "paneer"), ["Boneless chicken", "eggs"])
         self.assertEqual(clash({"diet": "vegan"}, "milk", "coconut milk", "peanut butter", "ghee"), ["milk", "ghee"])
-        self.assertEqual(clash({"diet": "jain"}, "onions", "rice"), ["onions"])
+        self.assertEqual(clash({"diet": "jain"}, "onions", "rice", "Sweet potatoes", "radishes"), ["onions", "Sweet potatoes", "radishes"])
+        self.assertEqual(clash({"diet": "vegetarian"}, "anchovies", "turkeys", "eggplants"), ["anchovies", "turkeys"])
+        self.assertEqual(clash({"avoid": ["cherries"]}, "Cherry"), ["Cherry"])
         self.assertEqual(preferences.food_conflicts({"avoid": ["mushrooms"]}, ["Button mushroom"]), [("Button mushroom", "you avoid mushrooms")])
 
     def test_an_unreadable_vault_reads_as_nothing_said(self):

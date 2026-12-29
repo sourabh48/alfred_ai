@@ -13,7 +13,7 @@ from decimal import Decimal
 from alfred_ai.services import web_push
 
 from .chat_reminders import ReminderError
-from .household import _amount, _text, _words, editing, load
+from .household import _amount, _text, editing, load
 
 logger = logging.getLogger(__name__)
 CHOICES = {
@@ -90,13 +90,14 @@ def change(user, action, fields, revision):
 def food_conflicts(stated, foods):
     """[(food, rule)] for each food name the person's own rules exclude. It matches words only, so a "vegetable stock cube"
     with meat in it is not seen: say so wherever this is shown."""
-    rules = [(_words(words), f"not {CHOICES['diet'][stated['diet']].split(' (')[0]}") for words in
+    from .kitchen import _stems  # here, because the kitchen reads this module; it knows anchovy and anchovies are one food
+    rules = [(_stems(words), f"not {CHOICES['diet'][stated['diet']].split(' (')[0]}") for words in
              (_FOODS[group] for group in _NEVER.get(stated.get("diet"), ()))]
-    avoided, found = [(avoid, _words(avoid)) for avoid in stated.get("avoid", ())], []
+    avoided, found = [(avoid, _stems(avoid)) for avoid in stated.get("avoid", ())], []
     for food in foods:
-        said = _words(food)
+        said = _stems(food)
         own = next((avoid for avoid, words in avoided if words and words <= said), None)
-        plain = _words(_PLANT.sub(" ", food))
+        plain = _stems(_PLANT.sub(" ", food))
         rule = f"you avoid {own}" if own else next((text for words, text in rules if words & plain), None)
         if rule:
             found.append((food, rule))
