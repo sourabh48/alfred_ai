@@ -11,6 +11,3 @@ class BaseModelAdapter:
 
     def preprocess(self, x):
         return x
-
-    def postprocess(self, output):
-        return output

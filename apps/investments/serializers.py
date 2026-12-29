@@ -32,24 +32,35 @@ class InvestmentReturnRateField(serializers.FloatField):
 
 
 class InvestmentInstalmentSerializer(serializers.ModelSerializer):
-    amount = InvestmentCurrencySerializerField()
+    amount = InvestmentCurrencySerializerField()  # typed above zero; kept and shown below zero when it was taken out
+    cost = InvestmentCurrencySerializerField(required=False, allow_null=True)
+    taken_out = serializers.BooleanField(required=False, default=False, write_only=True)
     monthly_until = serializers.DateField(required=False, allow_null=True, write_only=True)
 
     class Meta:
         model = InvestmentInstalment
-        fields = ("id", "paid_on", "amount", "monthly_until")
+        fields = ("id", "paid_on", "amount", "cost", "taken_out", "monthly_until")
 
     def validate_amount(self, value):
         if value <= 0:
-            raise serializers.ValidationError("An instalment must be more than zero.")
+            raise serializers.ValidationError("The amount must be more than zero.")
+        return value
+
+    def validate_cost(self, value):
+        if value is not None and value < 0:
+            raise serializers.ValidationError("What it had cost cannot be below zero.")
         return value
 
     def validate(self, attrs):
         until = attrs.get("monthly_until")
+        if attrs.pop("taken_out") != (attrs.get("cost") is not None):
+            raise serializers.ValidationError("Money taken out needs what that part had cost you, and only money taken out has it.")
+        if attrs.get("cost") is not None:
+            attrs["amount"] = -attrs["amount"]
         if max(attrs["paid_on"], until or attrs["paid_on"]) > timezone.localdate():
-            raise serializers.ValidationError("An instalment cannot be in the future.")
+            raise serializers.ValidationError("The date cannot be in the future.")
         if until and until < attrs["paid_on"]:
-            raise serializers.ValidationError("The last month cannot be before the first instalment.")
+            raise serializers.ValidationError("The last month cannot be before the first date.")
         return attrs
 
 

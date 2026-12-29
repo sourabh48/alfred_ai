@@ -17,10 +17,6 @@ app.config_from_object("django.conf:settings", namespace="CELERY")
 app.autodiscover_tasks(lambda: [config.name for config in django_apps.get_app_configs()])
 import_module("alfred_ai.tasks")
 
-@app.task(bind=True)
-def debug_task(self):
-    print(f"Request: {self.request!r}")
-
 @app.task(name="alfred_ai.celery_app.cleanup_memory_task")
 def cleanup_memory_task():
     try:

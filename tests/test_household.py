@@ -193,7 +193,7 @@ class HouseholdTests(TestCase):
         self.send("save_thing", thing(name="Synthetic toaster", ends_on=due))
         self.assertContains(self.client.get("/"), "Synthetic toaster warranty ends")
         page = self.client.get("/briefing/")
-        self.assertContains(page, "Papers, warranties and money due back")
+        self.assertContains(page, "Papers, warranties, kitchen and money due back")
         self.assertEqual(sum("Synthetic toaster" in line["text"] for line in page.context["briefing_lines"]), 1)
         self.assertContains(self.client.get("/household/"), "Is this a scam?")
 
@@ -222,7 +222,11 @@ class ScamCheckTests(SimpleTestCase):
                  "Scan this QR code to receive your refund of Rs 2000": "Says you must approve or scan to receive money", "Install AnyDesk so our engineer can help": "Asks you to install a remote or unknown app",
                  "Guaranteed returns of 5% weekly": "Promises sure or very high profit", "Like YouTube videos and earn Rs 5000 a day": "Pays for easy tasks",
                  "Congratulations! You have won Rs 25 lakh": "You won something you never entered", "Verify at http://sbi-kyc-update.xyz/login": "Link that borrows a known name",
-                 "Open http://203.0.113.9/pay": "Link to a bare number address", "Visit https://xn--sb-lka.com": "Link with look-alike letters"}
+                 "Open http://203.0.113.9/pay": "Link to a bare number address", "Visit https://xn--sb-lka.com": "Link with look-alike letters",
+                 "Update KYC at http://sbi.co.in@evil-site.example/kyc": "Link that hides where it goes", "See https://www.sbi.co.in:login@evil-site.example": "Link that hides where it goes",
+                 "Pay at https://sbimf.com.evil-site.xyz": "Link that borrows a known name",
+                 **dict.fromkeys(("just send me the OTP", "Don't worry just send me the OTP", "he asked for my OTP", "caller wanted my OTP", "The caller is asking for my UPI PIN",
+                                  "I got a call and he asked me for the CVV"), "Asks for an OTP, PIN or password")}
         for text, title in cases.items():
             with self.subTest(text=text):
                 self.assertIn(title, self.titles(text))
@@ -231,7 +235,10 @@ class ScamCheckTests(SimpleTestCase):
     def test_ordinary_bank_messages_are_not_called_scams_and_nothing_is_called_safe(self):
         for text in ("Rs 450.00 debited from a/c XX1234 at SYNTHETIC STORE on 10-Mar. Not you? Call the number on your card.",
                      "123456 is your OTP. Do not share it with anyone. The bank never asks you to share your OTP.", "Your statement is ready at https://www.onlinesbi.sbi",
-                     "See https://www.hdfcbank.com/offers or https://netbanking.hdfc.bank.in", "Lunch at one tomorrow?", "File your return at https://www.incometax.gov.in"):
+                     "See https://www.hdfcbank.com/offers or https://netbanking.hdfc.bank.in", "Lunch at one tomorrow?", "File your return at https://www.incometax.gov.in",
+                     "Never share your OTP", "Bank staff will not ask for your OTP or PIN", "If anyone asked for your OTP, call us", "Nobody from the bank asks for my OTP", "Beware of callers asking for OTP",
+                     "SBI asks you not to share your OTP", "You will be asked for an OTP at login", "I asked for my password reset", "The courier asked for my PIN code", "https://medium.com/@name/post",
+                     "Write to info@sbilife.co.in or see https://www.sbimf.com", "https://hdfcsky.com/a", "https://www.amazon.co.uk/dp/1"):
             with self.subTest(text=text):
                 result = scam_check.check(text)
                 self.assertEqual((result["level"], result["signs"]), ("none", []))
@@ -248,6 +255,6 @@ class ScamCheckTests(SimpleTestCase):
     def test_a_long_hostile_text_is_checked_quickly(self):
         import time
         started = time.perf_counter()
-        for text in ("share " * 2000, "a." * 5000, "account " * 1200, "won you " * 1200, "scan " * 2000):
+        for text in ("share " * 2000, "a." * 5000, "account " * 1200, "won you " * 1200, "scan " * 2000, "asked my " * 550, "he asks " * 620):
             scam_check.check(text)
         self.assertLess(time.perf_counter() - started, 2)

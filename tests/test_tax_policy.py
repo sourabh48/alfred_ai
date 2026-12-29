@@ -275,16 +275,46 @@ class TaxOverviewTests(TestCase):
         year = {"financial_year": "2025-26"}
         low = self.client.get(self.url, {"annual_income": "450000", **year}).json()  # the rebate already takes this tax to zero
         self.assertEqual(low["tax_savings"]["current_tax"], 0)
-        self.assertEqual([(s["tax_benefit"]) for s in low["tax_savings"]["suggestions"]], [0, 0, 0])
-        self.assertEqual({a["tax_benefit"] for a in low["tax_savings"]["action_plan"]}, {0})
+        self.assertEqual(low["tax_savings"]["action_plan"], [])
         self.assertEqual(low["hra"], {"status": "unavailable", "missing": ["monthly basic", "monthly HRA", "monthly rent"]})
         self.assertIsNone(low["inputs"]["basic_salary"])
-        # Taxable 8,50,000 is in the 20% slab: 20% plus 4% cess of 1,50,000 is 31,200.
         middle = self.client.get(self.url, {"annual_income": "900000", **year, "basic_salary": "30000", "hra_received": "12000", "rent_paid": "13000"}).json()
-        self.assertEqual({s["section"]: s["tax_benefit"] for s in middle["tax_savings"]["suggestions"]}["80C"], 31200)
         # HRA: least of 1,44,000 received, 1,80,000 (half of basic), and 1,56,000 - 36,000 = 1,20,000. 20.8% of that is 24,960.
         self.assertEqual((middle["hra"]["hra_exemption"], middle["hra"]["tax_saved"]), (120000, 24960))
         self.assertEqual(self.client.get(self.url, {"annual_income": "900000", "basic_salary": "", "hra_received": "", "rent_paid": ""}).status_code, 200)
+
+    def test_no_step_is_suggested_when_the_new_regime_stays_cheaper(self):
+        """Critic C-01: steps were priced on the old regime alone, so people were told to spend money that saves nothing."""
+        for income, new, old_after in (("1200000", 0, 91000), ("1500000", 97500, 171600), ("2500000", 319800, 483600)):
+            with self.subTest(income=income):
+                savings = self.client.get(self.url, {"annual_income": income, "financial_year": "2026-27"}).json()["tax_savings"]
+                self.assertEqual((savings["new_regime_tax"], savings["optimized_tax"]), (new, old_after))
+                self.assertEqual((savings["potential_savings"], savings["required_investment"], savings["action_plan"]), (0, 0, []))
+                self.assertIn("No step here beats the new regime", savings["message"])
+                self.assertNotIn("expected", str(savings))  # no promised returns
+
+    def test_steps_are_priced_against_the_cheaper_regime_when_the_old_one_can_win(self):
+        def plan(income, **deductions):
+            return tax_optimizer.suggest_tax_saving_investments(self.user, annual_income=income, deductions=deductions, financial_year="2026-27")
+        # Old regime now 3,51,000, new 3,19,800, old after every step 2,65,200: the real gain is 54,600, not 85,800.
+        behind = plan(2500000, HRA=500000, **{"24B": 200000})
+        self.assertEqual((behind["current_tax"], behind["new_regime_tax"], behind["optimized_tax"]), (351000, 319800, 265200))
+        self.assertEqual((behind["potential_savings"], behind["required_investment"]), (54600, 275000))
+        self.assertEqual([(step["section"], step["amount"], step["tax_benefit"]) for step in behind["action_plan"]],
+                         [("80C", 150000, 46800), ("80CCD(1B)", 50000, 15600), ("80D", 75000, 23400)])
+        self.assertIn("₹54,600.00 less", behind["message"])
+        # The old regime already wins: the gain is measured from it.
+        ahead = plan(2500000, HRA=800000, **{"24B": 200000, "80C": 150000})
+        self.assertEqual((ahead["current_tax"], ahead["potential_savings"]), (210600, 39000))
+        self.assertEqual([step["section"] for step in ahead["action_plan"]], ["80CCD(1B)", "80D"])
+        # The first two steps already take the tax to zero, so health cover is not sold as a saving.
+        zero = plan(1400000, HRA=450000, **{"24B": 200000})
+        self.assertEqual((zero["optimized_tax"], zero["potential_savings"], [step["section"] for step in zero["action_plan"]]),
+                         (0, 54600, ["80C", "80CCD(1B)"]))
+        # Every limit already used: nothing more to do, and no claim that the new regime is better.
+        full = plan(2500000, HRA=800000, **{"24B": 200000, "80C": 150000, "80CCD(1B)": 50000, "80D": 75000})
+        self.assertEqual((full["action_plan"], full["potential_savings"]), ([], 0))
+        self.assertIn("old regime is already cheaper", full["message"])
 
     def test_invalid_requests_return_400_even_after_valid_cached_request(self):
         self.assertEqual(self.client.get(self.url).status_code, 200)

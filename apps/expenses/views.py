@@ -411,7 +411,7 @@ class FinancialExportView(APIView):
             ("investments.csv", Investment, ("id", "asset_type", "asset_name", "institution", "account_number",
                                              "invested_amount", "monthly_sip", "current_value", "nav_date", "value_date", "matures_on", "currency", "annual_return_rate",
                                              "risk_level", "notes", "created_at", "updated_at"), ("id",)),
-            ("investment-instalments.csv", InvestmentInstalment, ("id", "investment_id", "paid_on", "amount", "investment__currency"), ("investment_id", "paid_on", "id")),
+            ("investment-instalments.csv", InvestmentInstalment, ("id", "investment_id", "paid_on", "amount", "cost", "investment__currency"), ("investment_id", "paid_on", "id")),
             ("budgets.csv", Budget, ("id", "month", "base_budget", "inflation_adjusted", "spent", "currency"), ("month", "id")),
         )
         archive = BytesIO()

@@ -83,7 +83,7 @@ def _next_due(day, after):
     return due
 
 
-def bills_due(user, today, days=7):
+def emis_due(user, today, days=7):
     from apps.loans.models import Loan
     from apps.loans.services.loan_intelligence import full_lender_name
     items = []
@@ -98,6 +98,39 @@ def bills_due(user, today, days=7):
                 f"Estimated from the day of your {'last recorded payment' if loan.last_payment_date else 'loan start date'}; "
                 "check your lender's schedule. ALFRED never pays for you.", "/loans/"))
     return items
+
+
+def cards_due(user, today, days=7):
+    """What is left to pay on each card's latest statement; an older one is carried into it by the bank."""
+    from alfred_ai.services.currency import money_text
+    from apps.loans.models import CreditCardStatement
+    from apps.loans.services.credit_cards import assess
+    latest = {}
+    for statement in CreditCardStatement.objects.filter(user=user, due_date__gte=today - timedelta(days=30)).select_related("card").order_by("statement_date", "id"):
+        latest[statement.card_id] = statement
+    items = []
+    for statement in sorted(latest.values(), key=lambda row: (row.due_date, row.pk)):
+        state = assess(statement, today=today)
+        if state["status"] in ("paid_in_full", "revolving") or statement.due_date > today + timedelta(days=days):
+            continue
+        show = lambda value: money_text(value, statement.card.currency)
+        late, open_minimum = state["status"] == "missed", state["paid"] < state["minimum_due"]
+        items.append(_item(f"card:{statement.pk}:{statement.due_date.isoformat()}",
+                           f"{statement.card.bank_name or 'Credit'} card: {show(state['left'])}, {'was due' if late else 'due'} {statement.due_date:%d %b}",
+                           (f"At least {show(state['minimum_due'] - state['paid'])} avoids a late fee; only the full amount avoids interest. " if open_minimum else "The minimum is paid; the rest avoids interest. ")
+                           + "Already paid? Record it on Loans. ALFRED never pays for you.", "/loans/"))
+    return items
+
+
+def bills_due(user, today, days=7):
+    """Loan instalments, card statements and the person's saved bills. A locked vault must not hide the first two."""
+    from . import bills
+    try:
+        saved = bills.due_items(user, today, days)
+    except (RuntimeError, OSError, sqlite3.Error):
+        logger.warning("The saved bills could not be read for the due list")
+        saved = []
+    return emis_due(user, today, days) + cards_due(user, today, days) + saved
 
 
 def fund_review(user, today):
@@ -523,8 +556,8 @@ def chat_reminders(user, today):
 
 
 def household(user, today):
-    from .household import due_items
-    return due_items(user, today)
+    from . import household, kitchen
+    return household.due_items(user, today) + kitchen.due_items(user, today)
 
 
 def market_watches(user, today):
@@ -538,12 +571,12 @@ BOTS = {
     "research_watch": ("Stock research", 1, research_watch, "Refresh up to three recent stock searches daily; never trade."),
     "research_desk": ("Research desk", 1, research_desk, "New or changed buy, keep or sell calls from the daily research; never trades."),
     "money_review": ("Weekly money review", 7, money_review, "Last 7 days of spending against the week before."),
-    "bills_due": ("Bills and EMIs due", 1, bills_due, "Loan instalments due in the next 7 days."),
+    "bills_due": ("Bills and EMIs due", 1, bills_due, "Loan instalments, card payments and saved bills due in the next 7 days, and those already late."),
     "fund_review": ("Fund review", 1, fund_review, "Owned funds that dropped from their recent high (AMFI prices)."),
     "value_alerts": ("Value alerts", 1, value_alerts, "Holdings whose value went below or above the limits you set."),
     "fx_rates": ("Exchange rates", 1, fx_rates, "Daily ECB reference rates, kept by date so other currencies show at the right day's rate; sends no personal data."),
     "paperwork": ("Documents and service", 1, paperwork, "Vehicle papers expiring and bike service due."),
-    "household": ("Household", 1, household, "Warranties and papers about to end, and money due back, from your Household page."),
+    "household": ("Household", 1, household, "Warranties and papers about to end, money due back, and food running low or near its date, from your Household and Kitchen pages."),
     "career_follow_ups": ("Career follow-ups", 1, career_follow_ups, "Applications where a follow-up is due, and saved jobs that close within a week."),
     "new_jobs": ("New jobs", 1, new_jobs, "New openings at the companies you watch, and in the job search you asked to repeat."),
     "travel_prep": ("Travel preparation", 1, travel_prep, "Next steps for trips in the coming weeks."),

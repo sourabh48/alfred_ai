@@ -21,12 +21,3 @@ def sklearn_runtime_status() -> tuple[bool, str]:
     except Exception as exc:
         return False, str(exc)
     return True, ""
-
-
-@lru_cache(maxsize=1)
-def torch_runtime_status() -> tuple[bool, str]:
-    try:
-        import torch  # noqa: F401
-    except Exception as exc:
-        return False, str(exc)
-    return True, ""

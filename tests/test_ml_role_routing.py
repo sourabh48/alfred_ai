@@ -75,12 +75,10 @@ class RoleRoutingTests(TestCase):
         with patch.dict(sys.modules, {"apps.ml_engine.inference_adapters.rl_agent": None, "stable_baselines3": None}):
             self.assertEqual(alfred_router.route("invest-rl", [0.1]), self.unavailable("invest-rl", "planned_not_implemented"))
 
-    def test_relationship_uses_the_trained_gated_model_not_the_untrained_torch_prototype(self):
+    def test_relationship_uses_the_trained_gated_model(self):
         self.state("relationship_model")
         model = Mock(predict=Mock(return_value=[72.5]))
-        with patch.dict(sys.modules, {"apps.ml_engine.inference_adapters.relationship_siamese": None}), patch(
-            VERIFIED_PAYLOAD, return_value={"model": model},
-        ):
+        with patch(VERIFIED_PAYLOAD, return_value={"model": model}):
             self.assertEqual(alfred_router.route("relationship", {"partner_financial_score": 60}), 72.5)
 
     def test_service_cost_role_serves_validated_model_and_reports_a_declined_prediction(self):

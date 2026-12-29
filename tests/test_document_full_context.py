@@ -84,17 +84,63 @@ class DocumentFullContextTests(TestCase):
         self.assertEqual(hit['source_fingerprint'], sha256(raw).hexdigest())
         self.assertEqual(self.corpus.original(self.owner, source['id'])[1], raw)
 
-    def test_passage_and_utf8_request_limits_refuse_before_any_inference(self):
-        # Too many passages, or (with a small configured context window) too many UTF-8 bytes for the prompt.
-        for text in ('Retained context. ' * 300, 'गग ' * 700):
-            with self.subTest(kind='unicode' if 'ग' in text else 'passages'), override_settings(ALFRED_LOCAL_AI_MAX_CONTEXT_TOKENS=2048):
-                identity = self.save_text(text)
-                result = self.ask([identity])
-                self.assertEqual(result['status'], 'context_limit')
-                self.assertFalse(result['context_complete'])
-                self.assertEqual(result['results'], [])
-                self.assertIn('No partial context', result['answer'])
+    def test_a_file_beyond_the_reading_limit_is_refused_before_any_inference(self):
+        identity = self.save_text('Retained context. ' * 300)
+        with patch('apps.ml_engine.services.document_corpus.WHOLE_PASSAGES', 10):
+            result = self.ask([identity])
+        self.assertEqual(result['status'], 'context_limit')
+        self.assertFalse(result['context_complete'])
+        self.assertEqual(result['results'], [])
+        self.assertIn('No partial context', result['answer'])
         self.local.select.assert_not_called()
+
+    def picks(self, *words):
+        """A stand-in model: selects the passages that hold any of the words."""
+        def select(payload, *, deadline):
+            chosen = [row['id'] for row in payload['passages'] if any(word in row['text'] for word in words)]
+            return json.dumps({'state': 'evidence' if chosen else 'insufficient', 'evidence': chosen})
+        self.local.select.side_effect = select
+
+    def test_a_long_file_is_read_part_by_part_to_its_last_page(self):
+        text = 'Administrative context only. ' * 900 + 'The waiting period is ninety days.'
+        identity = self.save_text(text)
+        self.picks('ninety days')
+        result = self.ask([identity], 'How long is the waiting period?')
+        self.assertEqual((result['status'], result['context_complete']), ('excerpt_evidence', True))
+        self.assertIn('ninety days', result['results'][0]['excerpt'])
+        parts = [call.args[0]['passages'] for call in self.local.select.call_args_list]
+        self.assertGreater(len(parts), 2)
+        self.assertTrue(all(len(part) <= 24 for part in parts))
+        self.assertEqual({row['text'] for part in parts for row in part}, {text[at:at + 600] for at in range(0, len(text), 500) if at + 100 < len(text)})
+        self.picks('nowhere')
+        self.assertEqual(self.ask([identity])['status'], 'insufficient_evidence')
+
+    def test_a_small_context_window_gets_smaller_parts(self):
+        identity = self.save_text('गग ' * 700)
+        self.picks('nowhere')
+        with override_settings(ALFRED_LOCAL_AI_MAX_CONTEXT_TOKENS=2048):
+            result = self.ask([identity])
+        self.assertEqual((result['status'], result['context_complete']), ('insufficient_evidence', True))
+        self.assertGreater(self.local.select.call_count, 1)
+        for call in self.local.select.call_args_list:
+            self.assertLessEqual(len(json.dumps(call.args[0], ensure_ascii=False).encode()), 4096)
+
+    def test_answers_from_different_parts_are_weighed_together_and_one_bad_part_gives_none(self):
+        identity = self.save_text('The period is thirty days. ' + 'Administrative context only. ' * 900 + 'The period is ninety days.')
+        self.picks('thirty days', 'ninety days')
+        pick = self.local.select.side_effect
+        def weigh(payload, *, deadline):
+            both = all(any(word in row['text'] for row in payload['passages']) for word in ('thirty', 'ninety'))
+            return '{"state":"conflict","evidence":[0,1]}' if both else pick(payload, deadline=deadline)
+        self.local.select.side_effect = weigh
+        result = self.ask([identity])
+        self.assertEqual(result['status'], 'conflicting_evidence')
+        self.assertEqual(len(result['results']), 2)
+        answers = iter(['{"state":"evidence","evidence":[0]}', 'not JSON'])
+        self.local.select.side_effect = lambda *args, **kwargs: next(answers)
+        result = self.ask([identity])
+        self.assertEqual((result['status'], result['results']), ('insufficient_evidence', []))
+        self.assertIn('No answer was accepted', result['answer'])
 
     def test_mode_and_keyword_ambiguity_are_rejected_before_private_reads(self):
         with patch.object(self.corpus, 'search') as search:

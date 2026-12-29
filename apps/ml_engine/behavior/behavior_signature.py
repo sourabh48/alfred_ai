@@ -22,10 +22,4 @@ class BehavioralSignature:
         }
         return sig
 
-    def compare_signatures(self, old_sig, new_sig):
-        diffs = {}
-        for key in old_sig:
-            diffs[key] = float(new_sig[key] - old_sig[key])
-        return diffs
-
 behavior_signature = BehavioralSignature()
