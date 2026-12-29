@@ -14,7 +14,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from alfred_ai.services.currency import RUPEE
-from apps.expenses.models import BankAccount, Expense
+from apps.expenses.models import NON_CASH_ACCOUNT_TYPES, BankAccount, Expense
 from apps.expenses.money import expense_money
 from apps.budgets.models import Budget
 from apps.budgets.money import budget_money
@@ -26,6 +26,7 @@ from .persistent_memory import _owner, MemoryConflict
 
 MODELS={'expense':Expense,'budget':Budget,'loan':Loan,'investment':Investment}
 KINDS=(*MODELS,'baseline')
+CASH_TYPES=[code for code,_ in BankAccount.ACCOUNT_TYPE_CHOICES if code not in NON_CASH_ACCOUNT_TYPES]  # a card's balance is owed, not held
 BASELINE_KEYS=('monthly_income','liquid_cash','recurring_emi_burden','total_assets','total_liabilities','net_worth')
 DOCUMENT_LIMIT=5
 CATALOG_SALT='alfred.financial-source-catalog.v1'
@@ -381,13 +382,13 @@ def baseline_source(user):
         states=[rupee_status(code) for code in rows]
         if not any(states) or any(state is None and not code for code,state in zip(rows,states)): return None
         return 'assumed_home' if 'assumed_home' in states else 'recorded'
-    def foreign(model,field):
+    def foreign(model,field,**kinds):
         totals={}
-        for code,amount in model.objects.filter(user=owner,is_active=True).exclude(currency__isnull=True).exclude(
+        for code,amount in model.objects.filter(user=owner,is_active=True,**kinds).exclude(currency__isnull=True).exclude(
                 currency__in=('',RUPEE)).values_list('currency',field):
             totals[code]=totals.get(code,Decimal('0'))+Decimal(str(amount or 0))
         return [dict(currency=code,amount=format(total.quantize(Decimal('0.01')),'f')) for code,total in sorted(totals.items())]
-    data['other_currencies']=dict(cash=foreign(BankAccount,'current_balance'),emi=foreign(Loan,'emi'))
+    data['other_currencies']=dict(cash=foreign(BankAccount,'current_balance',account_type__in=CASH_TYPES),emi=foreign(Loan,'emi'))
     data['limitations']+= [f"Not counted in rupee figures: {', '.join(f'{row['currency']} {row['amount']}' for row in rows)} {label}; nothing is converted."
                            for rows,label in ((data['other_currencies']['cash'],'in accounts held in that currency'),
                                               (data['other_currencies']['emi'],'of monthly EMIs on loans in that currency')) if rows]

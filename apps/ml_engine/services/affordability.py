@@ -2,7 +2,8 @@
 
 The local model's money sums are not reliable, so this question gets a fixed, checkable answer instead.
 Cash counts rupee accounts only (the FIN-15 rule baseline_source applies, with the owner's home currency for
-unlabelled rows); accounts in other currencies are named, not added. Otherwise the owner is told what to record. Nothing is bought, moved or saved.
+unlabelled rows); accounts in other currencies are named, not added. What is owed on cards and overdrawn accounts comes
+off first, from the balances the liabilities count. Otherwise the owner is told what to record. Nothing is bought, moved or saved.
 """
 import re
 from decimal import Decimal, ROUND_HALF_UP
@@ -45,29 +46,91 @@ def asked_amount(query):
     return None
 
 
-def _later(user, source, amount, cash, essentials, known, ahead, when, today):
-    """Cash projected to that month from income, essential costs (rent, EMIs, day-to-day) and savings goals; yes, tight or no."""
+def _owed(user):
+    """(owed on cards and overdrawn accounts in rupees, where, cards with no known balance, card debt in other currencies): the
+    accounts and sizes the balance sheet counts as liabilities. An unknown balance is named, never zero."""
+    from apps.expenses.models import BankAccount
+    from apps.expenses.services.balance_roll_forward import balance_check
+    accounts = BankAccount.objects.filter(user=user, is_active=True)
+    cards, overdrawn, unknown = Decimal("0"), Decimal("0"), []
+    for account in accounts.in_rupee_totals():
+        if account.account_type != "credit":
+            overdrawn += max(-(account.current_balance or Decimal("0")), Decimal("0"))
+        elif account.current_balance is None or balance_check(account):  # a 0 left by an old import is not a balance
+            unknown.append(account.display_name)
+        else:
+            cards += abs(account.current_balance)
+    abroad = {}
+    for account in accounts.in_other_currencies().filter(account_type="credit"):
+        abroad[account.currency] = abroad.get(account.currency, Decimal("0")) + abs(account.current_balance or Decimal("0"))
+    where = " and ".join(text for text, there in (("on cards", cards), ("on overdrawn accounts", overdrawn)) if there)
+    return cards + overdrawn, where, unknown, [f"{code} {amount:.2f}" for code, amount in sorted(abroad.items()) if amount]
+
+
+def facts(user, today=None):
+    """The figures every money decision starts from, in Decimal rupees. None is unknown and never becomes zero."""
+    from django.utils import timezone
+    from alfred_ai.services.exchange_rates import home_currency
     from apps.budgets.models import SavingsGoal
     from apps.budgets.money import goal_progress
-    income = source["data"]["amounts"]["monthly_income"]["amount"]
-    if income is None or not known or essentials <= 0:  # unknown is not zero: no projection without both figures
+    from apps.expenses.services.financial_intelligence import resolve_canonical_financial_baseline
+    from . import preferences
+    from .canonical_evidence import baseline_source
+    today = today or timezone.localdate()
+    source = baseline_source(user) | {"ref": "canonical-finance", "classification": "canonical_financial_baseline"}
+    amounts = source["data"]["amounts"]
+    cash, income = (None if amounts[key]["amount"] is None else Decimal(str(amounts[key]["amount"])) for key in ("liquid_cash", "monthly_income"))
+    base = resolve_canonical_financial_baseline(user)
+    essentials = Decimal(str(base["decimal_amounts"].get("essential_monthly_outflow") or 0))
+    if essentials <= 0 or (base["metric_states"].get("essential_monthly_outflow") or {}).get("status", "unavailable") == "unavailable":
+        essentials = None
+    goals, elsewhere = Decimal("0"), 0
+    for goal in SavingsGoal.objects.filter(user=user):
+        progress = goal_progress(goal.target_amount, goal.saved_amount, goal.target_date, today)
+        if progress["status"] == "open" and progress["monthly_needed"]:
+            if goal.currency in (None, "", "INR"):
+                goals += progress["monthly_needed"]
+            else:
+                elsewhere += 1  # other currencies are not converted
+    owed, owed_on, unknown_cards, owed_abroad = _owed(user)
+    abroad = [f"{row['currency']} {row['amount']}" for row in source["data"].get("other_currencies", {}).get("cash") or []]
+    stated = preferences.known(user)
+    reserve = stated.get("reserve") or Decimal("0")
+    most = None if cash is None else cash - owed  # an unknown card can only lower this
+    need = None if essentials is None else essentials + reserve
+    return {"source": source, "cash": cash, "owed": owed, "owed_on": owed_on, "unknown_cards": unknown_cards, "most": most, "free": None if unknown_cards else most,
+            "essentials": essentials, "income": income, "goals": goals, "reserve": reserve, "caution": stated.get("caution"),
+            "need": need, "cushion": None if need is None else need * RESERVE_MONTHS, "spare": None if need is None or income is None else income - need - goals,
+            "abroad": abroad, "owed_abroad": owed_abroad,
+            "cash_fix": "Your bank balance in rupees. " + (
+                "Set your country in Settings so ALFRED knows which currency an unlabelled balance is in, "
+                "or open Spending, go to Bank accounts and set each account's currency." if home_currency(user)[0] is None else
+                "Open Spending, go to Bank accounts, check each balance and set its currency to INR."),
+            "notes": [text for text, there in (
+                (f"Money in other currencies is not counted: {', '.join(abroad)}.", abroad), (f"Card debt in other currencies is not counted: {', '.join(owed_abroad)}.", owed_abroad),
+                (f"{elsewhere} savings goal{'s' if elsewhere != 1 else ''} in other currencies not counted.", elsewhere)) if there]}
+
+
+def reply(found):
+    """The chat's answer envelope for a sum ALFRED worked out from these figures."""
+    return dict(provider="local_evidence", classification="owner_recorded_fact", financial_authority=False, grounding="canonical_affordability",
+                sources=[found["source"]], narrative_withheld=False, context_omitted=0, memory_retrieval_available=None)
+
+
+def _later(found, amount, ahead, when):
+    """Free money projected to that month from income, essential costs (rent, EMIs, day-to-day) and savings goals; yes, tight or no."""
+    if found["spare"] is None:  # unknown is not zero: no projection without both figures
         return [f"To say whether it fits {when}, ALFRED needs your monthly income and a month of spending in rupees. "
                 "Add your income in Settings and your spending in Spending, then ask again. Nothing is saved."]
-    goals = Decimal("0")
-    for goal in SavingsGoal.objects.filter(user=user):
-        if goal.currency in (None, "", "INR"):  # other currencies are not converted
-            progress = goal_progress(goal.target_amount, goal.saved_amount, goal.target_date, today)
-            if progress["status"] == "open" and progress["monthly_needed"]:
-                goals += progress["monthly_needed"]
-    income = Decimal(str(income))
-    spare = income - essentials - goals
-    then = cash + spare * ahead
-    left, cushion = then - amount, essentials * RESERVE_MONTHS
+    free, spare, cushion = found["free"], found["spare"], found["cushion"]
+    then = free + spare * ahead
+    left = then - amount
     verdict = "Yes" if left >= cushion else "Tight" if left >= 0 else "No"
     return [f"{when[0].upper() + when[1:]} is {ahead} month{'s' if ahead != 1 else ''} away.",
-            f"Each month: income {rupee_text(income)} minus essential costs {rupee_text(essentials)} (rent, EMIs and day-to-day) "
-            f"minus savings goals {rupee_text(goals)} leaves {rupee_text(spare)}.",
-            f"By then you would hold about {rupee_text(cash)} + {ahead} × {rupee_text(spare)} = {rupee_text(then)}.",
+            f"Each month: income {rupee_text(found['income'])} minus essential costs {rupee_text(found['essentials'])} (rent, EMIs and day-to-day) "
+            + (f"minus the {rupee_text(found['reserve'])} you keep free " if found["reserve"] else "")
+            + f"minus savings goals {rupee_text(found['goals'])} leaves {rupee_text(spare)}.",
+            f"By then you would hold about {rupee_text(free)} + {ahead} × {rupee_text(spare)} = {rupee_text(then)}.",
             f"After paying {rupee_text(amount)} you would have {rupee_text(left)}; a safe cushion is {RESERVE_MONTHS} months "
             f"({rupee_text(cushion)}).",
             f"{verdict}: " + {"Yes": "it fits and the cushion stays.", "Tight": "you could pay it, but you would be below the cushion.",
@@ -80,50 +143,43 @@ def affordability_answer(user, query):
     amount = asked_amount(query)
     if amount is None:
         return None
-    from apps.expenses.services.financial_intelligence import resolve_canonical_financial_baseline
-    from .canonical_evidence import baseline_source
-
-    source = baseline_source(user) | {"ref": "canonical-finance", "classification": "canonical_financial_baseline"}
-    cash = source["data"]["amounts"]["liquid_cash"]["amount"]
-    reply = dict(provider="local_evidence", classification="owner_recorded_fact", financial_authority=False,
-                 grounding="canonical_affordability", sources=[source], narrative_withheld=False, context_omitted=0,
-                 memory_retrieval_available=None)
-    if cash is None:
-        from alfred_ai.services.exchange_rates import home_currency
-        fix = ("Set your country in Settings so ALFRED knows which currency an unlabelled balance is in, "
-               "or open Spending, go to Bank accounts and set each account's currency" if home_currency(user)[0] is None else
-               "Open Spending, go to Bank accounts, check each balance and set its currency to INR")
-        return reply | {"answer": "ALFRED cannot answer this yet, because it does not know your bank balance in rupees. "
-                        f"{fix}, then ask again."}
-    cash = Decimal(str(cash))
-    base = resolve_canonical_financial_baseline(user)
-    essentials = Decimal(str(base["decimal_amounts"].get("essential_monthly_outflow") or 0))
-    known = (base["metric_states"].get("essential_monthly_outflow") or {}).get("status", "unavailable") != "unavailable"
-    lines = [f"You hold {rupee_text(cash)} in your bank accounts [canonical-finance]."]
-    abroad = source["data"].get("other_currencies", {}).get("cash") or []
-    if abroad:
-        lines.append(f"You also hold {', '.join(row['currency'] + ' ' + row['amount'] for row in abroad)} in other currencies; "
-                     "that is not counted here, because exchange rates change and ALFRED does not convert your records.")
     from django.utils import timezone
     today = timezone.localdate()
+    found = facts(user, today)
+    cash, free, need = found["cash"], found["free"], found["need"]
+    if cash is None:
+        return reply(found) | {"answer": "ALFRED cannot answer this yet, because it does not know your bank balance in rupees. "
+                               f"{found['cash_fix'].split('. ', 1)[1][:-1]}, then ask again."}
+    lines = [f"You hold {rupee_text(cash)} in your bank accounts [canonical-finance]."]
+    if found["owed"]:
+        lines.append(f"You owe {rupee_text(found['owed'])} {found['owed_on']}, so " + (
+            f"{rupee_text(found['most'])} is free to use." if found["most"] > 0 else "none of it is free to use."))
+    if found["abroad"]:
+        lines.append(f"You also hold {', '.join(found['abroad'])} in other currencies; "
+                     "that is not counted here, because exchange rates change and ALFRED does not convert your records.")
+    if found["owed_abroad"]:
+        lines.append(f"You also owe {', '.join(found['owed_abroad'])} on cards in other currencies; that is not taken off here.")
     ahead, when = months_ahead(query, today)
+    if free is None and (ahead or amount <= found["most"]):
+        return reply(found) | {"answer": " ".join([*lines, f"ALFRED does not know what you owe on {', '.join(found['unknown_cards'])}, so it cannot say "
+                                                   f"whether {rupee_text(amount)} is safe to spend. Add the card's balance on Spending, under Bank accounts, then ask again."])}
     if ahead:  # APP2-013: a later month is a scenario on today's figures, never saved
-        return reply | {"grounding": "canonical_affordability_later", "scenario": True,
-                        "answer": " ".join(lines + _later(user, source, amount, cash, essentials, known, ahead, when, today))}
-    if amount > cash:
+        return reply(found) | {"grounding": "canonical_affordability_later", "scenario": True,
+                               "answer": " ".join(lines + _later(found, amount, ahead, when))}
+    if amount > found["most"]:
         lines.append(f"{rupee_text(amount)} is more than that, so paying it now would need a loan or card debt.")
-    elif known and essentials > 0:
-        months = lambda value: (value / essentials).quantize(Decimal("0.1"), rounding=ROUND_HALF_UP)
-        left = cash - amount
-        lines.append(f"Your usual essential costs (rent, EMIs and day-to-day spending) are about {rupee_text(essentials)} a month, "
-                     f"so that covers about {months(cash)} months.")
+    elif need is not None:
+        months = lambda value: (value / need).quantize(Decimal("0.1"), rounding=ROUND_HALF_UP)
+        left = free - amount
+        lines.append(f"Your usual essential costs (rent, EMIs and day-to-day spending) are about {rupee_text(found['essentials'])} a month, "
+                     + (f"and you keep {rupee_text(found['reserve'])} free each month, " if found["reserve"] else "")
+                     + f"so that covers about {months(free)} months.")
         lines.append(f"After paying {rupee_text(amount)} you would have {rupee_text(left)}, about {months(left)} months.")
-        cushion = essentials * RESERVE_MONTHS
-        lines.append(f"A safe cushion is {RESERVE_MONTHS} months ({rupee_text(cushion)}). " + (
-            "You would still have that, so this fits." if left >= cushion else
+        lines.append(f"A safe cushion is {RESERVE_MONTHS} months ({rupee_text(found['cushion'])}). " + (
+            "You would still have that, so this fits." if left >= found["cushion"] else
             "You would be below it, so it is safer to wait or save up for it first."))
     else:
-        lines.append(f"After paying {rupee_text(amount)} you would have {rupee_text(cash - amount)}. "
+        lines.append(f"After paying {rupee_text(amount)} you would have {rupee_text(free - amount)}. "
                      "Add a month of spending so ALFRED can tell how long that lasts.")
     lines.append("This is a guide from your own records; the choice is yours, and ALFRED buys nothing.")
-    return reply | {"answer": " ".join(lines)}
+    return reply(found) | {"answer": " ".join(lines)}
