@@ -168,6 +168,21 @@ class GlobalAbuseLimitTests(TestCase):
         with patch('django.utils.timezone.now', return_value=now + timedelta(seconds=601)):
             self.assertEqual(reserve_attempts(self.directory, buckets), 0)
 
+    def test_the_store_stays_open_between_requests_and_reopens_after_a_fault(self):
+        self.client.force_login(self.user)
+        from alfred_ai.services import throttling
+        with override_settings(ALFRED_API_ACCOUNT_LIMIT=4), patch('alfred_ai.services.throttling.Cache', wraps=Cache) as opened:
+            for _ in range(2):
+                self.assertEqual(self.client.get('/api/budgets/').status_code, 200)
+            self.assertEqual(opened.call_count, 1)
+            with patch.object(throttling, '_history', side_effect=OSError('synthetic')), self.assertLogs('alfred_ai.services.abuse_protection', level='ERROR'):
+                self.assertEqual(self.client.get('/api/budgets/').status_code, 503)
+            with ThreadPoolExecutor(3) as pool:  # other server threads share the count
+                codes = [reserve() for reserve in [pool.submit(throttling.reserve_attempts, self.directory, [('shared', 2, 600)], keep_open=True).result for _ in range(3)]]
+            self.assertEqual(sum(code == 0 for code in codes), 2)
+            self.assertEqual([self.client.get('/api/budgets/').status_code for _ in range(3)], [200, 200, 429])
+            self.assertEqual(opened.call_count, 2)
+
     def test_invalid_configuration_fails_closed(self):
         self.client.force_login(self.user)
         for config in ({'ALFRED_ABUSE_THROTTLE_DIR': ''}, {'ALFRED_ABUSE_THROTTLE_DIR': 'relative'}, {'ALFRED_API_ACCOUNT_LIMIT': 0}):
