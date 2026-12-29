@@ -162,6 +162,11 @@ def editing(user):
         store._write_sync_state(db, owner, state)
 
 
+def saved_already(items, item):
+    """True when the same thing is there: a button pressed twice saves one."""
+    return any({name: value for name, value in row.items() if name != "created"} == item for row in items.values())
+
+
 def _validated(fields, keys):
     if not isinstance(fields, dict) or set(fields) != keys:
         raise ReminderError("Use the reviewed reminder fields.")
@@ -200,13 +205,14 @@ def apply(user, action, fields, today):
     store, owner = _store(), _owner(user)
     with store._transaction() as db:
         state, policy = _load(store, db, owner)
-        if sum(row["kind"] != "list" for row in policy["items"].values()) >= LIMIT:
-            raise ReminderError(f"You can keep up to {LIMIT} reminders and watches. Remove one first.")
-        identity = uuid4().hex[:12]
-        policy["items"][identity] = {**item, "created": timezone.now().isoformat(timespec="seconds")}
-        policy["revision"] += 1
-        state[KEY] = policy
-        store._write_sync_state(db, owner, state)
+        if not saved_already(policy["items"], item):
+            if sum(row["kind"] != "list" for row in policy["items"].values()) >= LIMIT:
+                raise ReminderError(f"You can keep up to {LIMIT} reminders and watches. Remove one first.")
+            identity = uuid4().hex[:12]
+            policy["items"][identity] = {**item, "created": timezone.now().isoformat(timespec="seconds")}
+            policy["revision"] += 1
+            state[KEY] = policy
+            store._write_sync_state(db, owner, state)
     return {"message": "Saved. It shows on Home and in your briefing when it is due." if item["kind"] == "reminder"
             else "Saved. ALFRED checks it once a day and tells you once.", "url": "/ai/insights/#chatReminders", "link_text": "See your reminders"}
 

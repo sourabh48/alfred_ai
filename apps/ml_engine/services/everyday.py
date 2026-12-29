@@ -13,7 +13,7 @@ from uuid import uuid4
 
 from django.utils import timezone
 
-from .chat_reminders import LIMIT, ReminderError, editing, listing, listing_raw, next_monthly
+from .chat_reminders import saved_already, LIMIT, ReminderError, editing, listing, listing_raw, next_monthly
 from .instant_answers import DATE, _match_date
 
 LIST_LIMIT = 200
@@ -236,6 +236,8 @@ def _label(text, *noise):
 def _save(user, item):
     from . import alarm_clock
     with editing(user) as items:
+        if saved_already(items, item):
+            return
         if sum(row["kind"] != "list" for row in items.values()) >= LIMIT:
             raise ReminderError(f"You can keep up to {LIMIT} alarms, reminders and watches. Remove one first.")
         items[uuid4().hex[:12]] = {**item, "created": timezone.now().isoformat(timespec="seconds")}

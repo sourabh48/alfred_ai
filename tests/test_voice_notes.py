@@ -130,6 +130,13 @@ class VoiceNotesTests(TestCase):
         alarm = next(row for row in listing_raw(self.owner).values() if row["kind"] == "alarm")
         self.assertEqual(f"{timezone.localtime(datetime.fromisoformat(alarm['at'])):%Y-%m-%d %H:%M}", f"{soon} 18:00")
 
+    def test_save_pressed_twice_keeps_one_reminder(self):
+        soon = (timezone.localdate() + timedelta(days=1)).isoformat()
+        for at in ("18:00", ""):
+            for _ in range(2):
+                self.assertEqual(self.send("remind", {"text": "call the plumber", "on": soon, "at": at}).status_code, 200)
+        self.assertCountEqual([row["kind"] for row in listing_raw(self.owner).values()], ["alarm", "reminder"])
+
     def test_chat_takes_and_finds_notes(self):
         self.fill()
         self.assertEqual(everyday.run(self.owner, "Hey Alfred, take a note: the plumber's number is on the fridge. Is it 555?"), "Noted, and linked to Thing: Fridge.")
