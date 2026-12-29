@@ -9716,7 +9716,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         from alfred_ai.services.briefing import build
         from apps.loans.models import Loan
         due = timezone.localdate() + timedelta(days=2)
-        due = due if due.day <= 28 else due.replace(day=28)  # every month has the anchor day
+        due += timedelta(days=(due.month, due.day) == (2, 29))  # last year has no such day
         Loan.objects.create(user=self.scenario['user'], lender='Synthetic Briefing Bank', loan_type='personal', principal='50000', interest_rate='12',
                             tenure_months=12, emi='4500', remaining_balance='30000', start_date=due.replace(year=due.year - 1))
         self.login()
