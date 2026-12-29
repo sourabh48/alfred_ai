@@ -923,3 +923,5 @@ html :is(select.form-control, .form-select):not([multiple]) { appearance: none; 
     .form-check { display: flex; align-items: center; gap: .5rem; min-height: 44px; padding-left: 0; } .form-check .form-check-input { float: none; flex: none; margin: 0; }
     .term-tip { position: relative; } .term-tip::after { content: ""; position: absolute; inset: -11px; }
 }
+/* A list, form or search box straight under a card's title needs the same air as text does. */
+.page-section-title + :is(ul, form), .page-section-title + .visually-hidden + .form-control { margin-top: .75rem; }

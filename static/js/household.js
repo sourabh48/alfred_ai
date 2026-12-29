@@ -21,7 +21,7 @@ document.addEventListener("DOMContentLoaded", () => {
     function render(next) {
         data = next;
         Alfred.setHTMLIfChanged("householdEndings", data.endings.map(row => `<li><span><strong>${esc(row.name)}</strong><br><small>${row.days < 0 && row.what === "Expires" ? "Expired" : esc(row.what)} ${day(row.on)}, ${left(row.days)}</small></span>
-            ${row.days < 0 ? '<span class="badge text-bg-danger ms-auto">Ended</span>' : row.days <= 30 ? '<span class="badge text-bg-warning ms-auto">Soon</span>' : ""}</li>`).join("") || "<li>No dates saved yet.</li>");
+            ${row.days < 0 ? '<span class="status-pill status-high ms-auto">Ended</span>' : row.days <= 30 ? '<span class="status-pill status-guarded ms-auto">Soon</span>' : ""}</li>`).join("") || "<li>No dates saved yet.</li>");
         things();
         $("iouTotals").textContent = data.totals.map(row => `${row.direction === "lent" ? "Owed to you" : "You owe"}: ${row.text}.`).join(" ");
         Alfred.setHTMLIfChanged("householdMoney", data.money.map(row => {

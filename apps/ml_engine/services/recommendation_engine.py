@@ -15,8 +15,8 @@ from apps.expenses.money import money_float
 from apps.expenses.services.financial_intelligence import resolve_canonical_financial_baseline
 from . import preferences
 
-NO_RETURN_SOURCE = "Not available: no verified, dated source for expected returns is attached."
-NO_PREMIUM_SOURCE = "Not available: get quotes from insurers; ALFRED does not estimate premiums or cover."
+NO_RETURN_SOURCE = "Not available. ALFRED does not guess returns."
+NO_PREMIUM_SOURCE = "Not available. Ask an insurer for a quote; ALFRED does not guess prices or cover."
 
 
 STATED_RISK = {"careful": "conservative", "balanced": "moderate", "bold": "aggressive"}
@@ -370,11 +370,11 @@ class FinancialRecommendationEngine:
         reasons = []
         dependents = profile.get('dependents') or 0
         if dependents and 'has_dependents' in insurance['recommended_for']:
-            reasons.append(f"You have {dependents} dependent(s) recorded")
+            reasons.append(f"{dependents} {'person depends' if dependents == 1 else 'people depend'} on you")
         if insurance['name'] == 'Health insurance':
-            reasons.append("Medical costs can hit any household; no health cover is recorded in ALFRED")
+            reasons.append("Hospital bills can hit any family, and ALFRED has no health cover on record")
         if not profile.get('income'):
-            reasons.append("Confirm your income to judge affordability")
+            reasons.append("Add your income to see what you can afford")
         return "; ".join(reasons) if reasons else "Optional; nothing in your records makes this essential"
 
 

@@ -73,7 +73,7 @@ def afford(facts, amount, ahead=0):
     inputs += [{"name": "Income a month", "value": None if facts["income"] is None else money_text(facts["income"]), "from": "Your details in Settings", "url": "/settings/"},
                {"name": "Savings goals a month", "value": money_text(facts["goals"]), "from": "Your open goals", "url": "/budgets/"}]
     if facts["income"] is None:
-        missing.append("Your monthly income in rupees. Add it in Settings.")
+        missing.append("Your monthly income in rupees. Check the amount and its currency in Settings.")
     left = None if free is None else free - amount
     if left is not None:
         steps.append(f"Pay now: {money_text(free)} - {money_text(amount)} = {money_text(left)} left.")
