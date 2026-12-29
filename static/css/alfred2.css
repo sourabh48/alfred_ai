@@ -886,9 +886,19 @@ html :is(select.form-control, .form-select):not([multiple]) { appearance: none; 
 .is-stacked > thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .is-stacked > tbody > tr { padding: .6rem .1rem; border-top: 1px solid var(--alfred-stroke); }
 .is-stacked > tbody > tr:first-child { border-top: 0; }
-.is-stacked > tbody > tr > :is(td, th) { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; max-width: none !important; padding: .28rem .25rem; border: 0; white-space: normal; text-align: right; overflow-wrap: anywhere; }
-.is-stacked > tbody > tr > [data-label]::before { content: attr(data-label); flex: 0 0 auto; max-width: 45%; font-size: .8rem; font-weight: 400; text-align: left; color: var(--alfred-muted); }
-.is-stacked > tbody > tr > :is(td, th):not([data-label]) { display: block; text-align: left; }
+.is-stacked > tbody > tr > :is(td, th) { display: block; position: relative; max-width: none !important; padding: .28rem .25rem; border: 0; white-space: normal; text-align: left !important; overflow-wrap: anywhere; }
+.is-stacked > tbody > tr > [data-label] { min-height: 1.9rem; padding-left: 42%; text-align: right !important; }
+.is-stacked > tbody > tr > [data-label]::before { content: attr(data-label); position: absolute; left: .25rem; width: 40%; font-size: .8rem; font-weight: 400; text-align: left; color: var(--alfred-muted); }
+/* A cell that holds a small story (a loan and its lender) reads left to right under its name; buttons need no name. */
+.is-stacked > tbody > tr > [data-label]:is(:has(> :nth-child(3)), :has(> .btn)) { padding-left: .25rem; text-align: left !important; }
+.is-stacked > tbody > tr > [data-label]:has(> :nth-child(3))::before { position: static; display: block; width: auto; }
+.is-stacked > tbody > tr > [data-label]:has(> .btn)::before { content: none; }
+.is-stacked > tbody > tr > td > .btn { margin: .15rem .35rem .15rem 0 !important; }
+/* A transaction on a phone: who and how much on the first line, the rest small beneath. */
+.is-stacked > #timelineBody > tr:not(.table-light) { display: flex; flex-wrap: wrap; align-items: center; gap: .15rem .6rem; }
+.is-stacked > #timelineBody > tr > [data-label] { min-height: 0; padding: 0 .1rem; font-size: .8rem; text-align: left !important; } .is-stacked > #timelineBody > tr > [data-label]::before { content: none; }
+.is-stacked > #timelineBody > tr > [data-label="Merchant"] { order: -2; flex: 1 1 55%; font-size: .95rem; } .is-stacked > #timelineBody > tr > [data-label="Amount"] { order: -1; flex: 0 1 auto; font-size: .95rem; text-align: right !important; }
+.is-stacked > #timelineBody > tr > :is([data-label="Description"], [data-label="Actions"]) { flex: 1 1 100%; } .is-stacked > #timelineBody > tr > [data-label="Source"] { color: var(--alfred-muted); }
 .is-stacked > tbody > tr > td:empty { display: none; }
 
 @media (max-width: 767.98px) {
@@ -897,16 +907,16 @@ html :is(select.form-control, .form-select):not([multiple]) { appearance: none; 
     .alfred-hero .surface-card { padding: .75rem .9rem; }
     .alfred-hero .surface-card .metric-value { font-size: 1.2rem; margin-block: .15rem; }
     /* Figures two by two; an odd last one takes the whole row instead of leaving a hole. */
-    .soft-grid:is(.two-up, .three-up, .four-up):has(> * > .metric-value) { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem; }
-    .soft-grid:is(.two-up, .three-up, .four-up):has(> * > .metric-value) > :last-child:nth-child(odd) { grid-column: 1 / -1; }
-    .soft-grid > .surface-card:has(> .metric-value) { padding: .75rem .85rem; }
-    .soft-grid > .surface-card > .metric-value { font-size: 1.1rem; margin-block: .2rem; overflow-wrap: anywhere; }
-    .cc-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem; } .cc-stat { padding: .7rem .8rem; } .cc-stat-value { font-size: 1.15rem; }
+    .soft-grid:is(.two-up, .three-up, .four-up):has(> * > :is(.metric-value, .hero-signal-value, .insight-stat-value)) { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem; }
+    .soft-grid:is(.two-up, .three-up, .four-up):has(> * > :is(.metric-value, .hero-signal-value, .insight-stat-value)) > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+    .soft-grid > :is(.surface-card, .surface-inset, .hero-signal, .insight-stat):has(> :is(.metric-value, .hero-signal-value, .insight-stat-value)) { padding: .75rem .8rem; }
+    .soft-grid > * > :is(.metric-value, .hero-signal-value, .insight-stat-value) { font-size: clamp(.95rem, 4.2vw, 1.1rem); margin-block: .2rem; }
+    .cc-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem; } .cc-stat { padding: .65rem .7rem; } .cc-stat-value { font-size: clamp(.95rem, 4.2vw, 1.1rem); }
 }
 /* Fingers: everything you tap is at least 44 px high (small marks keep their size and get a larger target around them). */
 @media (max-width: 767.98px), (pointer: coarse) {
     .btn, .btn-sm, .form-control, .form-select, .form-control-sm, .form-select-sm, .page-tabs [role="tab"], .alfred-nav-list .nav-link, .dropdown-item, .career-chip, .ask-chip, .home-questions .cc-chip, .cc-cta { min-height: 44px; }
-    .btn { display: inline-flex; align-items: center; justify-content: center; } .btn.d-none, .btn[hidden] { display: none; }
+    .btn { display: inline-flex; align-items: center; justify-content: center; gap: .4em; } .btn > .alfred-btn-icon { margin-right: 0; } .btn.d-none, .btn[hidden] { display: none; }
     .notify-bell, .notify-close, .rail-toggle, .cc-layout-move, .nav-star { width: 44px; height: 44px; }
     .alfred-main summary, .alfred-main details > summary { padding-block: .7rem; }
     .page-index a, .cc-more, .auth-alt-links a, .alfred-main .btn-link { display: inline-flex; align-items: center; min-height: 44px; }

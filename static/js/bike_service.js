@@ -69,11 +69,10 @@ function loadBikeServiceDashboard(options = {}) {
             bikeState.catalogManufacturers = data.bike_catalog_manufacturers || bikeState.catalogManufacturers || [];
             showBikeServiceAlert("", "secondary");
             renderBikeServiceHero(summary, Boolean(profile.bike_name));
-            renderBikeHeroSignals(summary, profile, data.pending_tasks || []);
-            renderBikeServiceSummary(summary);
+            renderBikeServiceSummary(summary, Boolean(profile.bike_name));
             renderBikeProfileList(bikeState.profiles);
             renderBikeProfile(profile);
-            renderBikeMileageInsights(summary, profile, data.charts?.mileage_trend || {});
+            renderBikeMileageInsights(summary, profile);
             renderBikeCompliance(data.document_compliance || []);
             renderServiceHistorySummary(data.service_history_summary || {});
             renderRouteWearPanel(data.route_wear || {});
@@ -104,8 +103,8 @@ function renderBikeServiceHero(summary, hasVehicle) {
     const nextMeta = document.getElementById("bikeServiceNextMeta");
     Alfred.setTextIfChanged(nextValue, summary.next_service_date ? Alfred.formatDate(summary.next_service_date) : "No due date");
     Alfred.setTextIfChanged(nextMeta, summary.next_service_km
-        ? `Next checkpoint at ${Alfred.formatNumber(summary.next_service_km, 0)} km`
-        : "Upload a service bill or log a manual service to activate due-date tracking.");
+        ? `Or at ${Alfred.formatNumber(summary.next_service_km, 0)} km`
+        : "Add your last service, or upload its bill, to see when the next one is due.");
     if (!hasVehicle) {
         Alfred.setTextIfChanged("bikeServiceProjectionMeta", "");
         Alfred.setTextIfChanged(nextMeta, "Add your vehicle under Setup to see when its next service is due and what it may cost.");
@@ -116,94 +115,36 @@ function renderBikeServiceHero(summary, hasVehicle) {
     const routeBuffer = summary.route_service_buffer || 0;
     Alfred.setTextIfChanged(
         "bikeServiceProjectionMeta",
-        `Estimated service cost: ${Alfred.formatCurrency(projectedCost)}, or ${Alfred.formatCurrency(adjustedCost)} with your rough-road riding (${Alfred.formatCurrency(routeBuffer)} set aside). Estimates, not workshop quotes.`
+        `It may cost about ${Alfred.formatCurrency(projectedCost)}${routeBuffer ? `, or ${Alfred.formatCurrency(adjustedCost)} with the rough roads you ride` : ""}. An estimate, not a quote.`
     );
 }
 
-function renderBikeHeroSignals(summary, profile, tasks) {
-    const target = document.getElementById("bikeHeroSignalStrip");
-    if (!target) {
-        return;
-    }
-
-    if (!profile.bike_name) {
-        Alfred.setHTMLIfChanged(target, "");  // no vehicle yet: scores and gaps would be about nothing
-        return;
-    }
-
-    const actualMileage = Number(summary.average_actual_mileage_kmpl || 0);
-    const optimalMileage = Number(summary.expected_mileage_kmpl || 0);
-    const openFaults = Number(summary.open_faults || 0);
-    const criticalFaults = Number(summary.critical_faults || 0);
-    const activeVehicleLabel = profile.bike_name;
-    const activeVehicleMeta = [
-        profile.vehicle_type_label || humanizeToken(profile.vehicle_type),
-        profile.make,
-        profile.model_name,
-    ].filter(Boolean).join(" | ") || "Select or create a vehicle profile to activate service intelligence.";
-
-    const signals = [
-        {
-            label: "Active Vehicle",
-            value: activeVehicleLabel,
-            meta: activeVehicleMeta,
-        },
-        {
-            label: "Mileage Status",
-            value: actualMileage ? `${Alfred.formatNumber(actualMileage, 1)} kmpl` : (optimalMileage ? `${Alfred.formatNumber(optimalMileage, 1)} kmpl` : "No benchmark"),
-            meta: actualMileage && optimalMileage
-                ? `${summary.mileage_gap_kmpl >= 0 ? "+" : ""}${Alfred.formatNumber(summary.mileage_gap_kmpl || 0, 1)} kmpl vs ${summary.benchmark_is_estimate ? "class estimate" : "benchmark"}`
-                : (optimalMileage ? "Real-world comparison starts after refill logs." : "Save a vehicle benchmark to compare mileage."),
-        },
-        {
-            label: "Compliance",
-            value: `${Alfred.formatNumber(summary.document_compliance_score || 0, 0)}/100`,
-            meta: `${Alfred.formatNumber(summary.expiring_documents || 0, 0)} expiring | ${Alfred.formatNumber(summary.missing_required_documents || 0, 0)} missing required`,
-        },
-        {
-            label: "Risk Watch",
-            value: `${openFaults} open`,
-            meta: `${criticalFaults} critical/high | ${Alfred.formatNumber(tasks.length || 0, 0)} pending task${Number(tasks.length || 0) === 1 ? "" : "s"}`,
-        },
-    ];
-
-    Alfred.setHTMLIfChanged(target, signals.map(item => `
-        <article class="hero-signal">
-            <p class="hero-signal-label">${Alfred.escapeHtml(item.label)}</p>
-            <p class="hero-signal-value">${Alfred.escapeHtml(String(item.value))}</p>
-            <p class="hero-signal-meta">${Alfred.escapeHtml(item.meta)}</p>
-        </article>
-    `).join(""));
+function counted(count, one, many = `${one}s`) {
+    return `${Alfred.formatNumber(count || 0, 0)} ${Number(count || 0) === 1 ? one : many}`;
 }
 
-function renderBikeServiceSummary(summary) {
-    const actualMileage = Number(summary.average_actual_mileage_kmpl || 0);
-    const optimalMileage = Number(summary.expected_mileage_kmpl || 0);
-    const mileageGap = Number(summary.mileage_gap_kmpl || 0);
-    const mileageValue = actualMileage
-        ? `${Alfred.formatNumber(actualMileage, 1)} kmpl`
-        : (optimalMileage ? `${Alfred.formatNumber(optimalMileage, 1)} kmpl ${summary.benchmark_is_estimate ? "class estimate" : "optimal"}` : "No estimate");
-    const mileageCaption = actualMileage && optimalMileage
-        ? `${summary.benchmark_is_estimate ? "Class estimate" : "Optimal"} ${Alfred.formatNumber(optimalMileage, 1)} kmpl | gap ${mileageGap >= 0 ? "+" : ""}${Alfred.formatNumber(mileageGap, 1)}`
-        : (optimalMileage
-            ? `${Alfred.formatNumber(summary.refill_count || 0, 0)} refill logs | add refill history to compare`
-            : "Add a model and refill logs to compare mileage");
+function renderBikeServiceSummary(summary, hasVehicle) {
+    if (!hasVehicle) {
+        Alfred.setHTMLIfChanged("bikeServiceSummaryCards", "");  // no vehicle yet: the figures would be about nothing
+        return;
+    }
+    const actual = Number(summary.average_actual_mileage_kmpl || 0);
+    const expected = Number(summary.expected_mileage_kmpl || 0);
+    const expectedLabel = summary.benchmark_is_estimate ? "typical for this kind of vehicle, not its own figure" : "expected";
+    const papers = [[summary.expired_documents, "expired"], [summary.expiring_documents, "ending soon"], [summary.missing_required_documents, "missing"]]
+        .filter(([count]) => Number(count || 0)).map(([count, label]) => `${count} ${label}`);
     const cards = [
-        ["Lifetime Service Spend", Alfred.formatCurrency(summary.total_service_cost || 0), `${Alfred.formatNumber(summary.service_count || 0, 0)} service logs | ${Alfred.formatCurrency(summary.annual_service_cost || 0)} this year`],
-        ["Trip Costing", Alfred.formatCurrency(summary.trip_cost_total || 0), `${Alfred.formatNumber(summary.trip_distance_total || 0, 1)} km | ${summary.trip_cost_per_km ? `${Alfred.formatCurrency(summary.trip_cost_per_km)} / km` : "No cost/km yet"}`],
-        ["Mileage vs optimal", mileageValue, mileageCaption],
-        [
-            "Route Wear",
-            summary.route_wear_index ? `${Alfred.formatNumber(summary.route_wear_index, 1)}/100` : "No route signal",
-            `${Alfred.formatNumber(summary.route_distance_90d || 0, 1)} km in 90 days${summary.route_wear_index ? `, ${Alfred.formatCurrency(summary.route_service_buffer || 0)} set aside for wear` : ""}`,
-        ],
+        ["Papers", papers.length ? papers[0] : "All in order", papers.slice(1).join(", ") || (papers.length ? "See the Documents tab." : "Insurance, PUC and registration are valid.")],
+        ["Open problems", Alfred.formatNumber(summary.open_faults || 0, 0), Number(summary.critical_faults || 0) ? `${summary.critical_faults} serious` : "None serious"],
+        ["Mileage", actual || expected ? `${Alfred.formatNumber(actual || expected, 1)} km/l` : "Not known yet",
+            actual && expected ? `${Alfred.formatNumber(expected, 1)} km/l is ${expectedLabel}. From ${counted(summary.refill_count, "refill")}.` : (expected ? `The ${expectedLabel} figure. Add refills to see your own.` : "Add refills to see your own.")],
+        ["Spent on service", Alfred.formatCurrency(summary.total_service_cost || 0), `${counted(summary.service_count, "service")}, ${Alfred.formatCurrency(summary.annual_service_cost || 0)} this year`],
     ];
-
     Alfred.setHTMLIfChanged("bikeServiceSummaryCards", cards.map(card => `
-        <article class="metric-card">
+        <article class="surface-card">
             <p class="metric-kicker">${card[0]}</p>
-            <h2 class="metric-value">${card[1]}</h2>
-            <p class="metric-caption">${card[2]}</p>
+            <p class="metric-value">${card[1]}</p>
+            <p class="metric-caption mb-0">${card[2]}</p>
         </article>
     `).join(""));
 }
@@ -214,10 +155,10 @@ function renderBikeProfileList(items) {
         <div class="mini-card vehicle-mini-card ${bikeState.editingProfileId === item.id ? "is-editing" : ""}">
             <div class="d-flex justify-content-between gap-3 align-items-start">
                 <div>
-                    <div class="fw-semibold">${Alfred.escapeHtml(item.display_name)} ${item.is_primary ? `<span class="muted small">primary</span>` : ""}${bikeState.editingProfileId === item.id ? ` <span class="muted small">editing</span>` : ""}</div>
-                    <div class="muted small">${Alfred.escapeHtml(item.vehicle_type_label || "Vehicle")} | ${Alfred.escapeHtml(item.make || "Unknown make")} | ${Alfred.escapeHtml(item.bike_class || "Unknown class")} | ${Alfred.escapeHtml(item.verification_status_label || "Custom")}</div>
-                    <div class="muted small">${item.vehicle_number ? Alfred.escapeHtml(item.vehicle_number) : "Vehicle number not saved"}${item.expected_mileage_kmpl ? ` | ${Alfred.formatNumber(item.expected_mileage_kmpl, 1)} kmpl` : ""}</div>
-                    <div class="muted small">${Alfred.escapeHtml(item.usage_pattern_label || "Personal / Lifestyle")}${item.estimated_market_value ? ` | ${Alfred.formatCurrency(item.estimated_market_value, item.value_currency || "INR")}` : ""}</div>
+                    <div class="fw-semibold">${Alfred.escapeHtml(item.display_name)} ${item.is_primary ? `<span class="muted small">main vehicle</span>` : ""}${bikeState.editingProfileId === item.id ? ` <span class="muted small">editing</span>` : ""}</div>
+                    <div class="muted small">${[item.vehicle_type_label || "Vehicle", item.make, humanizeToken(item.bike_class)].filter(Boolean).map(Alfred.escapeHtml).join(" · ")}</div>
+                    <div class="muted small">${item.vehicle_number ? Alfred.escapeHtml(item.vehicle_number) : "No registration number"}${item.expected_mileage_kmpl ? ` · ${Alfred.formatNumber(item.expected_mileage_kmpl, 1)} km/l` : ""}</div>
+                    <div class="muted small">${Alfred.escapeHtml(item.usage_pattern_label || "Personal")}${item.estimated_market_value ? ` · worth about ${Alfred.formatCurrency(item.estimated_market_value, item.value_currency || "INR")}` : ""}</div>
                 </div>
                 <div class="list-actions">
                     <button class="btn btn-sm btn-outline-primary" type="button" data-do="editBikeProfile" data-id="${item.id}" aria-label="Edit vehicle ${Alfred.escapeHtml(item.display_name)}">Edit</button>
@@ -225,162 +166,81 @@ function renderBikeProfileList(items) {
                 </div>
             </div>
         </div>
-    `).join("") : `<div class="empty-state">No vehicle profiles saved yet. Add one to activate document parsing and vehicle-specific intelligence.</div>`);
+    `).join("") : `<div class="empty-state">No vehicle yet. Fill in the form and press Save vehicle.</div>`);
 }
 
 function renderBikeProfile(profile) {
     const target = document.getElementById("bikeProfilePanel");
+    if (!profile.bike_name) {
+        Alfred.setHTMLIfChanged(target, `<div class="empty-state">Save a vehicle and its details show here.</div>`);
+        return;
+    }
     const mods = profile.performance_modifications || [];
     const maintenanceGuidance = profile.maintenance_guidance || [];
-    const stats = [
-        {
-            label: "Vehicle",
-            value: profile.bike_name || "Not set",
-            meta: [profile.vehicle_type_label || humanizeToken(profile.vehicle_type), profile.verification_status_label || "Custom profile"].filter(Boolean).join(" | "),
-        },
-        {
-            label: "Make / Model",
-            value: [profile.make, profile.model_name].filter(Boolean).join(" ") || "Not set",
-            meta: profile.variant || "Variant not saved",
-        },
-        {
-            label: "Vehicle Number",
-            value: profile.vehicle_number || "Not set",
-            meta: profile.registration_number || "Registration number not parsed",
-        },
-        {
-            label: "Usage",
-            value: profile.usage_pattern_label || humanizeToken(profile.usage_pattern) || "Not set",
-            meta: profile.monthly_income_support ? `Utility support ${Alfred.formatCurrency(profile.monthly_income_support, profile.income_support_currency || "INR")}/month` : "No utility-income value linked",
-        },
-        {
-            label: "Fuel / Tank",
-            value: profile.fuel_type ? humanizeToken(profile.fuel_type) : "Not set",
-            meta: profile.fuel_tank_capacity_l ? `${Alfred.formatNumber(profile.fuel_tank_capacity_l, 1)} L tank` : "Tank capacity not saved",
-        },
-        {
-            label: "Engine / Class",
-            value: profile.engine_cc ? `${Alfred.formatNumber(profile.engine_cc, 0)} cc` : "Not saved",
-            meta: profile.bike_class ? humanizeToken(profile.bike_class) : "Class not saved",
-        },
-        {
-            label: "Mileage Benchmark",
-            value: profile.expected_mileage_kmpl ? `${Alfred.formatNumber(profile.expected_mileage_kmpl, 1)} kmpl` : "No benchmark",
-            // An unmatched vehicle's figures may be class defaults, not its own specification.
-            meta: profile.verification_status_code === "custom" && profile.expected_mileage_kmpl ? "Class estimate unless you entered it; not a model specification"
-                : profile.optimal_cruising_speed_kmph ? `Cruising ${Alfred.formatNumber(profile.optimal_cruising_speed_kmph, 0)} km/h` : "Cruising-speed target not saved",
-        },
-        {
-            label: "Estimated Range",
-            value: profile.estimated_range_km ? `${Alfred.formatNumber(profile.estimated_range_km, 0)} km` : "No range estimate",
-            meta: profile.service_interval_km ? `Service every ${Alfred.formatNumber(profile.service_interval_km, 0)} km` : "Service interval not saved",
-        },
-        {
-            label: "Insurance",
-            value: profile.insurance_status || "Missing",
-            meta: profile.insurance_expiry ? `Expires ${Alfred.formatDate(profile.insurance_expiry)}` : "Insurance expiry not saved",
-        },
-        {
-            label: "PUC",
-            value: profile.puc_status || "Missing",
-            meta: profile.puc_expiry ? `Expires ${Alfred.formatDate(profile.puc_expiry)}` : "PUC expiry not saved",
-        },
-        {
-            label: "Condition",
-            value: profile.condition_score ? `${Alfred.formatNumber(profile.condition_score, 0)}/100` : "No score",
-            meta: profile.condition_status || "No condition status yet",
-        },
-        {
-            label: "Market Value",
-            value: profile.estimated_market_value ? Alfred.formatCurrency(profile.estimated_market_value, profile.value_currency || "INR") : "Not set",
-            meta: profile.is_primary ? "Primary tracked vehicle" : "Secondary tracked vehicle",
-        },
-    ];
+    const custom = profile.verification_status_code === "custom";
+    const paper = (status, expiry) => [status || "Missing", expiry ? `${status === "Expired" ? "ended" : "ends"} ${Alfred.formatDate(expiry)}` : "No end date saved"];
+    // Only what is recorded: a row of "not saved" lines says nothing.
+    const rows = [
+        ["Vehicle", profile.bike_name, [profile.make, profile.model_name, profile.variant].filter(Boolean).join(" ")],
+        ["Details from", custom ? "What you typed" : (profile.verification_status_label || ""), custom ? "Custom / Unverified: the model is not in ALFRED's list" : (profile.official_source_name || "")],
+        ["Registration number", profile.vehicle_number || profile.registration_number, ""],
+        ["Used for", profile.usage_pattern_label || "", profile.monthly_income_support ? `Earns or saves ${Alfred.formatCurrency(profile.monthly_income_support, profile.income_support_currency || "INR")} a month` : ""],
+        ["Engine and fuel", [profile.engine_cc ? `${Alfred.formatNumber(profile.engine_cc, 0)} cc` : "", profile.fuel_type ? humanizeToken(profile.fuel_type) : ""].filter(Boolean).join(", "), profile.fuel_tank_capacity_l ? `${Alfred.formatNumber(profile.fuel_tank_capacity_l, 1)} litre tank` : ""],
+        // An unmatched vehicle's figures may be class defaults, not its own specification.
+        ["Expected mileage", profile.expected_mileage_kmpl ? `${Alfred.formatNumber(profile.expected_mileage_kmpl, 1)} km/l` : "", custom ? "Class estimate unless you entered it; not a model specification" : ""],
+        ["Range on a full tank", profile.estimated_range_km ? `${Alfred.formatNumber(profile.estimated_range_km, 0)} km` : "", ""],
+        ["Service every", profile.service_interval_km ? `${Alfred.formatNumber(profile.service_interval_km, 0)} km` : "", ""],
+        ["Insurance", ...paper(profile.insurance_status, profile.insurance_expiry)],
+        ["PUC", ...paper(profile.puc_status, profile.puc_expiry)],
+        ["Condition", profile.condition_score ? `${Alfred.formatNumber(profile.condition_score, 0)} out of 100` : "Not checked yet", profile.condition_score ? profile.condition_status : "Add a condition check under Service"],
+        ["Worth today", profile.estimated_market_value ? Alfred.formatCurrency(profile.estimated_market_value, profile.value_currency || "INR") : "", ""],
+    ].filter(([, value]) => value);
+    const notes = [profile.condition_assessment, mods.length ? `Changes found in your service notes: ${mods.join(", ")}. ${profile.modification_impact_note || ""}` : ""].filter(Boolean);
 
     Alfred.setHTMLIfChanged(target, `
-        <div class="surface-inset surface-inset-strong">
-            <div class="panel-eyebrow">Live Vehicle Snapshot</div>
-            ${renderInsightStatGrid(stats)}
-        </div>
-            <div class="detail-item">${Alfred.escapeHtml(profile.condition_assessment || "Log a condition snapshot to generate a condition assessment.")}</div>
-        <div class="detail-item">${Alfred.escapeHtml(profile.modification_impact_note || "No performance modification signal yet.")}</div>
-        <div class="detail-item">${mods.length ? `Detected modification signals: ${Alfred.escapeHtml(mods.join(", "))}` : "No performance-oriented modification keywords detected in your current service history."}</div>
-        ${maintenanceGuidance.length ? `<div class="surface-inset mt-3"><div class="panel-eyebrow">Manufacturer Guidance</div>${maintenanceGuidance.map(item => `<div class="detail-item"><strong>${Alfred.escapeHtml(item.label || "")}:</strong> ${Alfred.escapeHtml(item.interval || "")}. ${Alfred.escapeHtml(item.note || "")}${item.source_url ? ` <a class="proof-link" href="${Alfred.safeHref(item.source_url)}" target="_blank" rel="noopener">${Alfred.escapeHtml(item.source_name || "official proof")}</a>` : ""}</div>`).join("")}</div>` : ""}
-        ${profile.official_source_url ? `<div class="detail-item">Official proof: <a class="proof-link" href="${Alfred.safeHref(profile.official_source_url)}" target="_blank" rel="noopener">${Alfred.escapeHtml(profile.official_source_name || "official source")}</a></div>` : `<div class="detail-item">Official proof: no catalog proof linked yet for this vehicle.</div>`}
+        ${renderFacts(rows)}
+        ${notes.map(note => `<p class="muted small mb-0">${Alfred.escapeHtml(note)}</p>`).join("")}
+        ${maintenanceGuidance.length ? `<h3 class="h6 mt-3">What the maker advises</h3>${maintenanceGuidance.map(item => `<p class="muted small mb-1"><strong>${Alfred.escapeHtml(item.label || "")}:</strong> ${Alfred.escapeHtml(item.interval || "")}. ${Alfred.escapeHtml(item.note || "")}</p>`).join("")}` : ""}
+        ${profile.official_source_url ? `<p class="small mb-0"><a class="proof-link" href="${Alfred.safeHref(profile.official_source_url)}" target="_blank" rel="noopener">${Alfred.escapeHtml(profile.official_source_name || "Maker's page")}</a></p>` : ""}
     `);
 }
 
-function renderBikeMileageInsights(summary, profile, mileageChart) {
+function renderBikeMileageInsights(summary, profile) {
     const target = document.getElementById("bikeMileageInsightPanel");
-    const stats = [
-        {
-            label: "Latest Actual",
-            value: summary.latest_actual_mileage_kmpl ? `${Alfred.formatNumber(summary.latest_actual_mileage_kmpl, 1)} kmpl` : "No refill data",
-            meta: "Most recent full or partial refill checkpoint",
-        },
-        {
-            label: "Average Actual",
-            value: summary.average_actual_mileage_kmpl ? `${Alfred.formatNumber(summary.average_actual_mileage_kmpl, 1)} kmpl` : "Need refill history",
-            meta: `${Alfred.formatNumber(summary.refill_count || 0, 0)} refill log${Number(summary.refill_count || 0) === 1 ? "" : "s"}`,
-        },
-        {
-            label: "Saved Optimal",
-            value: summary.expected_mileage_kmpl ? `${Alfred.formatNumber(summary.expected_mileage_kmpl, 1)} kmpl` : "No benchmark saved",
-            meta: profile.official_source_name || "Custom profile benchmark",
-        },
-        {
-            label: "Mileage Gap",
-            value: summary.average_actual_mileage_kmpl && summary.expected_mileage_kmpl ? `${summary.mileage_gap_kmpl >= 0 ? "+" : ""}${Alfred.formatNumber(summary.mileage_gap_kmpl, 1)} kmpl` : "Not enough data",
-            meta: summary.average_actual_mileage_kmpl && summary.expected_mileage_kmpl ? "Average actual vs saved benchmark" : "Gap starts after refill logging",
-        },
-        {
-            label: "Fuel Spend",
-            value: Alfred.formatCurrency(summary.fuel_cost_total || 0),
-            meta: "Tracked only from your saved refill records",
-        },
-        {
-            label: "Estimated Range",
-            value: summary.estimated_range_km ? `${Alfred.formatNumber(summary.estimated_range_km, 0)} km / tank` : "No range estimate",
-            meta: profile.fuel_tank_capacity_l ? `${Alfred.formatNumber(profile.fuel_tank_capacity_l, 1)} L tank` : "Tank capacity not saved",
-        },
-    ];
-    const proofLine = profile.official_source_url
-        ? `<div class="detail-item">Compared with: <a class="proof-link" href="${Alfred.safeHref(profile.official_source_url)}" target="_blank" rel="noopener">${Alfred.escapeHtml(profile.official_source_name || "official source")}</a></div>`
-        : `<div class="detail-item">Compared with: a typical value, not an official one.</div>`;
-    const comparisonNote = summary.average_actual_mileage_kmpl && summary.expected_mileage_kmpl
-        ? `<div class="detail-item">${Alfred.escapeHtml(mileageComparisonNarrative(summary.average_actual_mileage_kmpl, summary.expected_mileage_kmpl, summary.benchmark_is_estimate))}</div>`
-        : `<div class="detail-item">Add refill logs after each fill-up to generate a real-world mileage comparison.</div>`;
-    const evidenceNote = mileageChart?.labels?.length
-        ? `<div class="detail-item">Comparison uses ${Alfred.escapeHtml(String(mileageChart.labels.length))} refill checkpoint(s) stored in your own account.</div>`
-        : "";
-
+    const actual = summary.average_actual_mileage_kmpl;
+    const expected = summary.expected_mileage_kmpl;
+    const kmpl = value => `${Alfred.formatNumber(value, 1)} km/l`;
+    const rows = [
+        ["Your average", actual ? kmpl(actual) : "Not known yet", counted(summary.refill_count, "refill")],
+        ["Last refill", summary.latest_actual_mileage_kmpl ? kmpl(summary.latest_actual_mileage_kmpl) : "", ""],
+        ["Expected", expected ? kmpl(expected) : "", summary.benchmark_is_estimate ? "A typical value for this kind of vehicle, not an official one" : (profile.official_source_name || "The figure you saved")],
+        ["Spent on fuel", Alfred.formatCurrency(summary.fuel_cost_total || 0), "From the refills you added"],
+        ["Range on a full tank", summary.estimated_range_km ? `${Alfred.formatNumber(summary.estimated_range_km, 0)} km` : "", ""],
+    ].filter(([, value]) => value);
     Alfred.setHTMLIfChanged(target, `
-        <div class="surface-inset surface-inset-strong">
-            <div class="panel-eyebrow">Mileage Comparison Summary</div>
-            ${renderInsightStatGrid(stats)}
-        </div>
-        ${comparisonNote}
-        ${proofLine}
-        ${evidenceNote}
+        ${renderFacts(rows)}
+        <p class="muted small mb-0">${actual && expected ? Alfred.escapeHtml(mileageComparisonNarrative(actual, expected, summary.benchmark_is_estimate)) : "Add a refill each time you fill up and ALFRED compares your real mileage with the expected figure."}</p>
+        ${profile.official_source_url ? `<p class="small mb-0"><a class="proof-link" href="${Alfred.safeHref(profile.official_source_url)}" target="_blank" rel="noopener">${Alfred.escapeHtml(profile.official_source_name || "Where the expected figure comes from")}</a></p>` : ""}
     `);
 }
 
 function mileageComparisonNarrative(actualMileage, optimalMileage, estimated = false) {
     const delta = Number(actualMileage || 0) - Number(optimalMileage || 0);
+    const gap = `${Alfred.formatNumber(Math.abs(delta), 1)} km/l`;
     if (estimated && Math.abs(delta) >= 3) {
         // A class estimate is not this vehicle's figure, so a gap from it says nothing about a fault.
-        return `Actual mileage differs from the saved benchmark by ${Alfred.formatNumber(delta, 1)} kmpl. This vehicle is not in the catalog, so the benchmark may be a class estimate; enter your own figure to compare against it.`;
+        return `You get ${gap} ${delta < 0 ? "less" : "more"} than the expected figure, but that figure is only a typical value. Enter your vehicle's own one under Setup to compare properly.`;
     }
     if (delta <= -5) {
-        return `Actual mileage is materially below the saved benchmark by ${Alfred.formatNumber(Math.abs(delta), 1)} kmpl. Check riding conditions, tyre pressure, load, chain condition, and recent service quality.`;
+        return `You get ${gap} less than expected. Check tyre pressure, the chain, the load you carry and when it was last serviced.`;
     }
     if (delta < 0) {
-        return `Actual mileage is slightly below the saved benchmark by ${Alfred.formatNumber(Math.abs(delta), 1)} kmpl. A few more refill logs will confirm whether the drop is persistent.`;
+        return `You get ${gap} less than expected. A few more refills will show whether it lasts.`;
     }
     if (delta >= 3) {
-        return `Actual mileage is currently above the saved benchmark by ${Alfred.formatNumber(delta, 1)} kmpl. Keep tracking in similar riding conditions to confirm the gain is stable.`;
+        return `You get ${gap} more than expected.`;
     }
-    return "Actual mileage is broadly aligned with the saved benchmark.";
+    return "Your mileage is about what is expected.";
 }
 
 function renderBikeCompliance(items) {
@@ -389,36 +249,27 @@ function renderBikeCompliance(items) {
         <div class="mini-card timeline-card">
             <div class="d-flex justify-content-between gap-3 align-items-start">
                 <div>
-                    <div class="fw-semibold">${Alfred.escapeHtml(item.label)} ${item.required ? `<span class="muted small">required</span>` : ""}</div>
-                    <div class="muted small">${item.document_number ? Alfred.escapeHtml(item.document_number) : "Document number not saved"}</div>
-                    <div class="muted small">${item.expiry_date ? `Expiry ${Alfred.formatDate(item.expiry_date)}` : "No expiry tracked"}</div>
-                    <div class="muted small mt-2">${Alfred.escapeHtml(item.note || "No verification note yet.")}</div>
+                    <div class="fw-semibold">${Alfred.escapeHtml(item.label)}</div>
+                    <div class="muted small">${item.document_number ? Alfred.escapeHtml(item.document_number) : "Number not saved"}</div>
+                    <div class="muted small">${item.expiry_date ? `Ends ${Alfred.formatDate(item.expiry_date)}` : "No end date saved"}</div>
+                    <div class="muted small mt-2">${Alfred.escapeHtml(item.note || "")}</div>
                 </div>
                 <span class="status-pill ${documentStatusTone(item.status)}">${Alfred.escapeHtml(item.status_label || item.status || "Unknown")}</span>
             </div>
         </div>
-    `).join("") : `<div class="empty-state">No document compliance records yet.</div>`);
+    `).join("") : `<div class="empty-state">No papers yet. Add your insurance, PUC and registration below.</div>`);
 }
 
 function renderServiceHistorySummary(summary) {
-    const target = document.getElementById("bikeServiceHistorySummary");
-    const stats = [
-        { label: "Service Logs", value: Alfred.formatNumber(summary.total_service_logs || 0, 0), meta: "Complete maintenance record count" },
-        { label: "Imported Bills", value: Alfred.formatNumber(summary.imported_service_bills || 0, 0), meta: "Auto-created from uploaded service files" },
-        { label: "Manual Logs", value: Alfred.formatNumber(summary.manual_service_logs || 0, 0), meta: "User-created maintenance entries" },
-        { label: "Fuel Refills", value: Alfred.formatNumber(summary.fuel_refill_count || 0, 0), meta: "Used for actual mileage tracking" },
-        { label: "Avg Service Cost", value: Alfred.formatCurrency(summary.average_service_cost || 0), meta: "Average spend per service record" },
-        { label: "Vehicle Docs", value: Alfred.formatNumber(summary.document_count || 0, 0), meta: "Uploaded and parsed vehicle proofs" },
-        { label: "Condition Checks", value: Alfred.formatNumber(summary.condition_snapshot_count || 0, 0), meta: "Saved health snapshots" },
-        { label: "Recurring Centers", value: (summary.recurring_centers || []).join(", ") || "No pattern yet", meta: "Most repeated workshop/service center names" },
-    ];
-    Alfred.setHTMLIfChanged(target, `
-        <div class="surface-inset surface-inset-strong">
-            <div class="panel-eyebrow">Maintenance Memory</div>
-            ${renderInsightStatGrid(stats)}
-        </div>
-        <div class="detail-item">${Alfred.escapeHtml(summary.history_note || "Service-history intelligence will appear once a bill or manual log is stored.")}</div>
-    `);
+    const centres = (summary.recurring_centers || []).join(", ");
+    Alfred.setHTMLIfChanged("bikeServiceHistorySummary", renderFacts([
+        ["Services", Alfred.formatNumber(summary.total_service_logs || 0, 0), `${Alfred.formatNumber(summary.imported_service_bills || 0, 0)} read from bills, ${Alfred.formatNumber(summary.manual_service_logs || 0, 0)} typed in`],
+        ["Average cost", summary.total_service_logs ? Alfred.formatCurrency(summary.average_service_cost || 0) : "", ""],
+        ["Usual workshop", centres, ""],
+        ["Refills", Alfred.formatNumber(summary.fuel_refill_count || 0, 0), ""],
+        ["Papers", Alfred.formatNumber(summary.document_count || 0, 0), ""],
+        ["Condition checks", Alfred.formatNumber(summary.condition_snapshot_count || 0, 0), ""],
+    ].filter(([, value]) => value)));
 }
 
 function renderRouteWearPanel(routeWear) {
@@ -434,46 +285,18 @@ function renderRouteWearPanel(routeWear) {
     const costFactors = routeWear.service_cost_guidance?.cost_factors || routeGuidance.cost_factors || [];
     const evidence = routeWear.evidence || [];
     const hasRouteLogs = Number(routeWear.recent_distance_km || 0) > 0 || Number(signals.recent_trip_count || 0) > 0;
-    const stats = [
-        {
-            label: "Wear Status",
-            value: routeWear.wear_status ? humanizeToken(routeWear.wear_status) : "No route signal",
-            meta: routeWear.wear_index != null ? `${Alfred.formatNumber(routeWear.wear_index, 1)}/100 wear index` : "Trip logs activate this score",
-        },
-        {
-            label: "90-Day Distance",
-            value: `${Alfred.formatNumber(routeWear.recent_distance_km || 0, 1)} km`,
-            meta: `${Alfred.formatNumber(signals.recent_trip_count || 0, 0)} recent trip log${Number(signals.recent_trip_count || 0) === 1 ? "" : "s"}`,
-        },
-        {
-            label: "Route-Adjusted Cost",
-            value: Alfred.formatCurrency(routeWear.route_adjusted_service_cost || 0),
-            meta: `Pressure ${Alfred.formatCurrency(routeWear.route_cost_pressure || 0)}`,
-        },
-        {
-            label: "Service Buffer",
-            value: Alfred.formatCurrency(routeWear.suggested_service_buffer || 0),
-            meta: routeWear.interval_consumed_pct != null
-                ? `${Alfred.formatNumber(routeWear.interval_consumed_pct, 1)}% of ${Alfred.formatNumber(routeWear.service_interval_km || 0, 0)} km interval`
-                : "No service interval saved",
-        },
-        {
-            label: "Tightened Interval",
-            value: routeGuidance.recommended_interval_km ? `${Alfred.formatNumber(routeGuidance.recommended_interval_km, 0)} km` : "Model interval",
-            meta: routeGuidance.service_interval_tightening_pct
-                ? `${Alfred.formatNumber(routeGuidance.service_interval_tightening_pct, 1)}% tighter than saved interval`
-                : "No route tightening needed yet",
-        },
-    ];
-    const signalChips = [
-        ["Rough", signals.rough_route_logs],
-        ["Hill", signals.hill_route_logs],
-        ["Rain", signals.rain_route_logs],
-        ["Dust", signals.dust_route_logs],
-        ["Highway", signals.highway_route_logs],
-        ["City", signals.city_stop_go_logs],
-        ["Load", signals.loaded_route_logs],
-    ].map(([label, value]) => `<span class="chip-neutral">${label} ${Alfred.formatNumber(value || 0, 0)}</span>`).join("");
+    if (!hasRouteLogs) {
+        Alfred.setHTMLIfChanged(target, `<div class="empty-state">Add notes to a trip in Travel (rough road, rain, hills) and ALFRED works out what wears sooner.</div>`);
+        return;
+    }
+    const roads = [["rough road", signals.rough_route_logs], ["hills", signals.hill_route_logs], ["rain", signals.rain_route_logs], ["dust", signals.dust_route_logs],
+        ["highway", signals.highway_route_logs], ["city traffic", signals.city_stop_go_logs], ["heavy load", signals.loaded_route_logs]].filter(([, count]) => Number(count || 0)).map(([label]) => label);
+    const rows = [
+        ["Wear", humanizeToken(routeWear.wear_status || "low"), routeWear.wear_index != null ? `${Alfred.formatNumber(routeWear.wear_index, 0)} out of 100` : ""],
+        ["Last 90 days", `${Alfred.formatNumber(routeWear.recent_distance_km || 0, 0)} km`, `${counted(signals.recent_trip_count, "trip note")}${roads.length ? `: ${roads.join(", ")}` : ""}`],
+        ["Next service, with this wear", Alfred.formatCurrency(routeWear.route_adjusted_service_cost || 0), `Set aside ${Alfred.formatCurrency(routeWear.suggested_service_buffer || 0)} more than usual`],
+        ["Better service every", routeGuidance.recommended_interval_km ? `${Alfred.formatNumber(routeGuidance.recommended_interval_km, 0)} km` : "", ""],
+    ].filter(([, value]) => value);
     const componentCards = componentPressure.length
         ? componentPressure.map(item => `
             <div class="mini-card timeline-card">
@@ -486,7 +309,7 @@ function renderRouteWearPanel(routeWear) {
                 </div>
             </div>
         `).join("")
-        : `<div class="empty-state">Component pressure appears after trip or fault history is available.</div>`;
+        : "";
     const actionCards = routeActions.length
         ? routeActions.map(action => `
             <div class="mini-card timeline-card">
@@ -494,46 +317,39 @@ function renderRouteWearPanel(routeWear) {
                     <div>
                         <div class="fw-semibold">${Alfred.escapeHtml(action.label || "")}</div>
                         <div class="muted small mt-2">${Alfred.escapeHtml(action.note || "")}</div>
-                        <div class="muted small mt-2">${Alfred.escapeHtml((action.components || []).join(" | "))}</div>
+                        <div class="muted small mt-2">${Alfred.escapeHtml((action.components || []).join(", "))}</div>
                         ${action.evidence ? `<div class="muted small mt-2">${Alfred.escapeHtml(action.evidence)}</div>` : ""}
                     </div>
                     <div class="text-end" style="min-width: 120px;">
                         <span class="status-pill ${routeWearTone(action.priority)}">${Alfred.escapeHtml(humanizeToken(action.priority || "watch"))}</span>
-                        <div class="muted small mt-2">${action.next_check_km ? `${Alfred.formatNumber(action.next_check_km, 0)} km check` : "No interval"}</div>
-                        <div class="muted small">${action.estimated_cost_range ? `Estimate ${Alfred.formatCurrency(action.estimated_cost_range.min || 0)}-${Alfred.formatCurrency(action.estimated_cost_range.max || 0)}` : ""}</div>
+                        <div class="muted small mt-2">${action.next_check_km ? `${Alfred.formatNumber(action.next_check_km, 0)} km check` : ""}</div>
+                        <div class="muted small">${action.estimated_cost_range ? `About ${Alfred.formatCurrency(action.estimated_cost_range.min || 0)} to ${Alfred.formatCurrency(action.estimated_cost_range.max || 0)}` : ""}</div>
                     </div>
                 </div>
             </div>
         `).join("")
-        : `<div class="empty-state">Route-specific actions appear after trip evidence is stored.</div>`;
+        : "";
     const costFactorLine = costFactors.length
-        ? `<div class="detail-item">Cost factors: ${costFactors.map(item => `${Alfred.escapeHtml(item.label || item.key || "Route")} ${Alfred.formatCurrency(item.estimated_pressure_cost || 0)}`).join(" | ")}</div>`
+        ? `<p class="muted small mb-0">What adds to the cost: ${costFactors.map(item => `${Alfred.escapeHtml(item.label || item.key || "Route")} ${Alfred.formatCurrency(item.estimated_pressure_cost || 0)}`).join(", ")}</p>`
         : "";
     const evidenceList = evidence.length
         ? evidence.map(item => `<div class="muted small">${Alfred.escapeHtml(item)}</div>`).join("")
-        : `<div class="muted small">No route evidence has been stored yet.</div>`;
+        : "";
 
     Alfred.setHTMLIfChanged(target, `
-        <div class="surface-inset surface-inset-strong">
-            <div class="panel-eyebrow">Route-Wear Contract</div>
-            ${renderInsightStatGrid(stats)}
-        </div>
-        <div class="chip-row">${signalChips}</div>
-        <div class="detail-item">${Alfred.escapeHtml(routeWear.recommendation || (hasRouteLogs ? "Route wear is being tracked from saved trip logs." : "Add trip logs with route notes to activate route-aware service costs."))}</div>
+        ${renderFacts(rows)}
+        ${routeWear.recommendation ? `<p class="mb-0">${Alfred.escapeHtml(routeWear.recommendation)}</p>` : ""}
         ${costFactorLine}
-        <div class="data-stack">${actionCards}</div>
-        <div class="data-stack">${componentCards}</div>
-        <div class="detail-item">
-            <div class="fw-semibold mb-2">Evidence</div>
-            ${evidenceList}
-        </div>
+        ${actionCards}
+        ${componentCards}
+        ${evidenceList ? `<details class="small"><summary>What this is based on</summary>${evidenceList}</details>` : ""}
     `);
 }
 
 function renderPartInsights(items) {
     const target = document.getElementById("bikePartImpactBoard");
     if (!items.length) {
-        Alfred.setHTMLIfChanged(target, `<div class="empty-state">No part-impact intelligence is available yet. Import a service bill or create a fault report first.</div>`);
+        Alfred.setHTMLIfChanged(target, `<div class="empty-state">Nothing yet. Add a service bill or report a problem, and the parts it touched show here.</div>`);
         return;
     }
 
@@ -548,16 +364,13 @@ function renderPartInsights(items) {
             </div>
             <div class="muted small mb-2">${Alfred.escapeHtml(item.performance_effect || "")}</div>
             <div class="chip-row mb-2">
-                <span class="chip-neutral" title="Grows with logged services, issues and condition checks; not a measured probability">Evidence score ${Alfred.formatNumber((Number(item.confidence || 0) * 100), 0)}%</span>
-                <span class="chip-neutral">${Alfred.formatNumber(item.service_count || 0, 0)} service hits</span>
-                <span class="chip-neutral">${Alfred.formatNumber(item.issue_count || 0, 0)} issue signals</span>
-                ${item.last_service_date ? `<span class="chip-neutral">Last ${Alfred.formatDate(item.last_service_date)}</span>` : `<span class="chip-neutral">No logged service yet</span>`}
+                <span class="chip-neutral">${item.last_service_date ? `Last done ${Alfred.formatDate(item.last_service_date)}` : "Not serviced yet"}</span>
+                ${item.km_since_service != null ? `<span class="chip-neutral">${Alfred.formatNumber(item.km_since_service, 0)} km ago</span>` : ""}
+                ${Number(item.issue_count || 0) ? `<span class="chip-neutral">${counted(item.issue_count, "problem")} reported</span>` : ""}
             </div>
-            ${item.days_since_service != null ? `<div class="muted small">Days since service: ${Alfred.formatNumber(item.days_since_service, 0)}</div>` : ""}
-            ${item.km_since_service != null ? `<div class="muted small">Km since service: ${Alfred.formatNumber(item.km_since_service, 0)}</div>` : ""}
-            <div class="muted small mt-2"><strong>Recommended action:</strong> ${Alfred.escapeHtml(item.recommended_action || "")}</div>
+            <div class="muted small mt-2"><strong>What to do:</strong> ${Alfred.escapeHtml(item.recommended_action || "")}</div>
             ${item.window_basis ? `<div class="muted small mt-1">${Alfred.escapeHtml(item.window_basis)}</div>` : ""}
-            <div class="muted small mt-2">${(item.evidence || []).map(entry => Alfred.escapeHtml(entry)).join(" | ")}</div>
+            ${(item.evidence || []).length ? `<details class="small mt-2"><summary>What this is based on</summary>${item.evidence.map(entry => `<div class="muted">${Alfred.escapeHtml(entry)}</div>`).join("")}</details>` : ""}
         </div>
     `).join(""));
 }
@@ -569,19 +382,19 @@ function renderBikeDocuments(items) {
             <div class="d-flex justify-content-between gap-3 align-items-start">
                 <div>
                     <div class="fw-semibold">${Alfred.escapeHtml(item.document_type_label)} <span class="muted small">${Alfred.escapeHtml(item.bike_name)}</span></div>
-                    <div class="muted small">${Alfred.escapeHtml(item.issuer || "Issuer not detected")}${item.document_number ? ` | ${Alfred.escapeHtml(item.document_number)}` : ""}</div>
-                    <div class="muted small">${item.issue_date ? `Issued ${Alfred.formatDate(item.issue_date)}` : "Issue date not detected"}${item.expiry_date ? ` | Expires ${Alfred.formatDate(item.expiry_date)}` : ""}</div>
-                    <div class="muted small">${Alfred.escapeHtml(item.verification_status_label)} | ${Alfred.escapeHtml(item.parser_status_label || "Parsed")}${item.parse_confidence ? ` | confidence ${Alfred.formatNumber(item.parse_confidence * 100, 0)}%` : ""}</div>
+                    <div class="muted small">${Alfred.escapeHtml(item.issuer || "Issuer not found")}${item.document_number ? ` · ${Alfred.escapeHtml(item.document_number)}` : ""}</div>
+                    <div class="muted small">${item.issue_date ? `Issued ${Alfred.formatDate(item.issue_date)}` : "Issue date not found"}${item.expiry_date ? ` · ends ${Alfred.formatDate(item.expiry_date)}` : ""}</div>
+                    <div class="muted small">${Alfred.escapeHtml(item.verification_status_label)}</div>
                     ${item.parser_notes ? `<div class="muted small mt-2">${Alfred.escapeHtml(item.parser_notes)}</div>` : ""}
                     ${item.document_url ? `<div class="mt-2"><a class="proof-link" href="${item.document_url}" target="_blank" rel="noopener">Open document</a></div>` : ""}
                 </div>
                 <div class="text-end">
-                    ${item.premium_amount ? `<strong>${Alfred.formatCurrency(item.premium_amount)}</strong><div class="muted small">premium/cost</div>` : ""}
+                    ${item.premium_amount ? `<strong>${Alfred.formatCurrency(item.premium_amount)}</strong><div class="muted small">Amount</div>` : ""}
                     <div class="mt-2"><button class="btn btn-sm btn-outline-danger" type="button" data-do="deleteBikeDocument" data-id="${item.id}" aria-label="Delete vehicle document from ${Alfred.escapeHtml(item.issuer || "unknown issuer")}">Delete</button></div>
                 </div>
             </div>
         </div>
-    `).join("") : `<div class="empty-state">No bike documents saved yet.</div>`);
+    `).join("") : `<div class="empty-state">No papers added yet.</div>`);
 }
 
 function renderBikeRefills(items) {
@@ -591,9 +404,9 @@ function renderBikeRefills(items) {
             <div class="d-flex justify-content-between gap-3 align-items-start">
                 <div style="min-width: 0; overflow-wrap: anywhere;">
                     <div class="fw-semibold">${Alfred.escapeHtml(item.bike_name)} <span class="muted small">${Alfred.formatDate(item.refill_date)}</span></div>
-                    <div class="muted small">${item.trip_meter_km ? `${Alfred.formatNumber(item.trip_meter_km, 1)} km` : "Trip value not saved"} | ${Alfred.escapeHtml(String(item.fuel_liters || 0))} L${item.odometer_km ? ` | ${Alfred.formatNumber(item.odometer_km, 0)} km odo` : ""}</div>
-                    <div class="muted small">${item.actual_mileage_kmpl ? `${Alfred.formatNumber(item.actual_mileage_kmpl, 1)} kmpl` : "Mileage not derivable yet"}${item.fuel_price_per_liter ? ` | ${Alfred.formatCurrency(item.fuel_price_per_liter)} / L` : ""}</div>
-                    <div class="muted small">${item.station_name ? Alfred.escapeHtml(item.station_name) : "Pump not saved"}${item.is_full_tank ? " | full tank" : " | partial refill"}</div>
+                    <div class="muted small">${[item.trip_meter_km ? `${Alfred.formatNumber(item.trip_meter_km, 1)} km` : "", `${Alfred.formatNumber(item.fuel_liters || 0, 2)} litres${item.is_full_tank ? ", full tank" : ""}`, item.odometer_km ? `odometer ${Alfred.formatNumber(item.odometer_km, 0)} km` : ""].filter(Boolean).join(" · ")}</div>
+                    <div class="muted small">${[item.actual_mileage_kmpl ? `${Alfred.formatNumber(item.actual_mileage_kmpl, 1)} km/l` : "Mileage not known", item.fuel_price_per_liter ? `${Alfred.formatCurrency(item.fuel_price_per_liter)} a litre` : ""].filter(Boolean).join(" · ")}</div>
+                    ${item.station_name ? `<div class="muted small">${Alfred.escapeHtml(item.station_name)}</div>` : ""}
                     ${item.notes ? `<div class="muted small mt-2">${Alfred.escapeHtml(item.notes)}</div>` : ""}
                 </div>
                 <div class="text-end flex-shrink-0">
@@ -602,7 +415,7 @@ function renderBikeRefills(items) {
                 </div>
             </div>
         </div>
-    `).join("") : `<div class="empty-state">No refill logs yet. Add a refill after each fill-up to compare actual mileage with the saved benchmark.</div>`);
+    `).join("") : `<div class="empty-state">No refills yet. Add one under Fuel each time you fill up.</div>`);
 }
 
 function renderBikeConditions(items) {
@@ -612,7 +425,7 @@ function renderBikeConditions(items) {
             <div class="d-flex justify-content-between gap-3 align-items-start">
                 <div>
                     <div class="fw-semibold">${Alfred.escapeHtml(item.bike_name)} <span class="muted small">${Alfred.escapeHtml(item.overall_status_label)}</span></div>
-                    <div class="muted small">${formatMaybeDateTime(item.captured_at)}${item.odometer_km ? ` | ${Alfred.formatNumber(item.odometer_km, 0)} km` : ""}</div>
+                    <div class="muted small">${formatMaybeDateTime(item.captured_at)}${item.odometer_km ? ` · ${Alfred.formatNumber(item.odometer_km, 0)} km` : ""}</div>
                     <div class="chip-row mt-2">
                         <span class="chip-neutral">Engine ${Alfred.escapeHtml(item.engine_status_label)}</span>
                         <span class="chip-neutral">Brakes ${Alfred.escapeHtml(item.brake_status_label)}</span>
@@ -626,7 +439,7 @@ function renderBikeConditions(items) {
                 </div>
             </div>
         </div>
-    `).join("") : `<div class="empty-state">No bike condition snapshots yet.</div>`);
+    `).join("") : `<div class="empty-state">No condition checks yet. Add one under Service.</div>`);
 }
 
 function renderBikeServiceTasks(tasks) {
@@ -640,17 +453,17 @@ function renderBikeServiceTasks(tasks) {
                 </div>
                 <div class="text-end">
                     <span class="status-pill ${statusTone(task.priority)}">${Alfred.escapeHtml(task.priority || "low")}</span>
-                    <div class="muted small mt-2">${task.due_at ? formatMaybeDateTime(task.due_at) : "No explicit due time"}</div>
+                    <div class="muted small mt-2">${task.due_at ? formatMaybeDateTime(task.due_at) : "No date"}</div>
                 </div>
             </div>
         </div>
-    `).join("") : `<div class="empty-state">No pending tasks. Upload a bill, document, or fault report to activate the planner.</div>`);
+    `).join("") : `<div class="empty-state">Nothing is due. Renewals, services and problems you report show here.</div>`);
 }
 
 function renderBikeServiceObservations(observations, suggestions) {
     const target = document.getElementById("bikeServiceObservations");
     const items = observations.concat(suggestions).slice(0, 6);
-    Alfred.setHTMLIfChanged(target, items.length ? items.map(item => `<div class="detail-item">${Alfred.escapeHtml(item)}</div>`).join("") : `<div class="empty-state">No observations yet.</div>`);
+    Alfred.setHTMLIfChanged(target, items.length ? items.map(item => `<div class="detail-item">${Alfred.escapeHtml(item)}</div>`).join("") : `<div class="empty-state">Nothing to point out yet.</div>`);
 }
 
 function renderBikeServiceBrief(brief) {
@@ -659,8 +472,8 @@ function renderBikeServiceBrief(brief) {
     Alfred.setHTMLIfChanged(target, `
         ${brief.opening ? `<div class="detail-item">“${Alfred.escapeHtml(brief.opening)}”</div>` : ""}
         <div class="detail-item">
-            <div class="fw-semibold mb-2">What to tell the service center</div>
-            ${points.length ? points.map(point => `<div class="muted small mb-2">${Alfred.escapeHtml(point)}</div>`).join("") : `<div class="muted">No faults reported yet.</div>`}
+            <div class="fw-semibold mb-2">What to tell them</div>
+            ${points.length ? points.map(point => `<div class="muted small mb-2">${Alfred.escapeHtml(point)}</div>`).join("") : `<div class="muted">No problems reported. A normal service is all they need to hear about.</div>`}
             ${brief.projected_total > 0 ? `<div class="fw-semibold">These faults may cost about ${Alfred.formatCurrency(brief.projected_total)}</div>` : ""}
         </div>
     `);
@@ -673,9 +486,9 @@ function renderBikeServiceLogs(items) {
             <div class="d-flex justify-content-between gap-3">
                 <div style="min-width: 0; overflow-wrap: anywhere;">
                     <div class="fw-semibold">${Alfred.escapeHtml(item.bike_name)} <span class="muted small">${Alfred.escapeHtml(item.service_type_label)}</span></div>
-                    <div class="muted small">${Alfred.formatDate(item.service_date)} | ${Alfred.formatNumber(item.odometer_km, 0)} km | ${Alfred.escapeHtml(item.service_center || "Service center not set")}</div>
-                    <div class="muted small">${item.next_service_date ? `Next ${Alfred.formatDate(item.next_service_date)}` : "No next date"}${item.next_service_km ? ` | ${Alfred.formatNumber(item.next_service_km, 0)} km` : ""}</div>
-                    <div class="muted small">${Alfred.escapeHtml(item.source_mode_label || "Manual")}${item.source_document_name ? ` | ${Alfred.escapeHtml(item.source_document_name)}` : ""}</div>
+                    <div class="muted small">${Alfred.formatDate(item.service_date)} · ${Alfred.formatNumber(item.odometer_km, 0)} km${item.service_center ? ` · ${Alfred.escapeHtml(item.service_center)}` : ""}</div>
+                    <div class="muted small">${item.next_service_date ? `Next ${Alfred.formatDate(item.next_service_date)}` : "No next date"}${item.next_service_km ? ` or ${Alfred.formatNumber(item.next_service_km, 0)} km` : ""}</div>
+                    ${item.source_document_name ? `<div class="muted small">From ${Alfred.escapeHtml(item.source_document_name)}</div>` : ""}
                     ${item.extracted_work_summary ? `<div class="muted small mt-2">${Alfred.escapeHtml(item.extracted_work_summary)}</div>` : ""}
                     ${item.notes ? `<div class="muted small mt-2">${Alfred.escapeHtml(item.notes)}</div>` : ""}
                 </div>
@@ -685,7 +498,7 @@ function renderBikeServiceLogs(items) {
                 </div>
             </div>
         </div>
-    `).join("") : `<div class="empty-state">No bike service logs yet.</div>`);
+    `).join("") : `<div class="empty-state">No services yet. Add one under Service.</div>`);
 }
 
 function renderBikeIssues(items) {
@@ -700,21 +513,21 @@ function renderBikeIssues(items) {
                         <span class="chip-neutral">${Alfred.escapeHtml(item.status_label)}</span>
                         <span class="chip-neutral">${Alfred.escapeHtml(item.severity_label)}</span>
                     </div>
-                    <div class="muted small mt-2">${formatMaybeDateTime(item.reported_at)}${item.next_action_at ? ` | next action ${formatMaybeDateTime(item.next_action_at)}` : ""}</div>
-                    <div class="muted small mt-2"><strong>Fault report:</strong> ${Alfred.escapeHtml(item.symptom)}</div>
-                    ${item.observation ? `<div class="muted small mt-2"><strong>Observation:</strong> ${Alfred.escapeHtml(item.observation)}</div>` : ""}
-                    ${item.probable_cause ? `<div class="muted small mt-2"><strong>Probable cause:</strong> ${Alfred.escapeHtml(item.probable_cause)}</div>` : ""}
-                    ${item.suggested_action ? `<div class="muted small mt-2"><strong>Suggestion:</strong> ${Alfred.escapeHtml(item.suggested_action)}</div>` : ""}
+                    <div class="muted small mt-2">${formatMaybeDateTime(item.reported_at)}${item.next_action_at ? ` · next step ${formatMaybeDateTime(item.next_action_at)}` : ""}</div>
+                    <div class="muted small mt-2"><strong>What happens:</strong> ${Alfred.escapeHtml(item.symptom)}</div>
+                    ${item.observation ? `<div class="muted small mt-2"><strong>When:</strong> ${Alfred.escapeHtml(item.observation)}</div>` : ""}
+                    ${item.probable_cause ? `<div class="muted small mt-2"><strong>Likely cause:</strong> ${Alfred.escapeHtml(item.probable_cause)}</div>` : ""}
+                    ${item.suggested_action ? `<div class="muted small mt-2"><strong>What to do:</strong> ${Alfred.escapeHtml(item.suggested_action)}</div>` : ""}
                     ${item.service_center_note ? `<div class="muted small mt-2"><strong>What to say:</strong> ${Alfred.escapeHtml(item.service_center_note)}</div>` : ""}
                 </div>
                 <div class="text-end" style="min-width: 130px;">
                     <strong>${Alfred.formatCurrency(item.projected_cost || 0)}</strong>
-                    <div class="muted small">Projected</div>
+                    <div class="muted small">rough cost</div>
                     <div class="mt-2"><button class="btn btn-sm btn-outline-danger" type="button" data-do="deleteBikeIssue" data-id="${item.id}" aria-label="Delete issue ${Alfred.escapeHtml(item.symptom)}">Delete</button></div>
                 </div>
             </div>
         </div>
-    `).join("") : `<div class="empty-state">No fault reports yet.</div>`);
+    `).join("") : `<div class="empty-state">No problems reported.</div>`);
 }
 
 function installBikeProfileFormGuards() {
@@ -1055,7 +868,7 @@ function setBikeProfileFormMode(profile) {
         cancelButton.classList.remove("d-none");
         return;
     }
-    submitButton.textContent = "Save vehicle profile";
+    submitButton.textContent = "Save vehicle";
     cancelButton.classList.add("d-none");
 }
 
@@ -1077,7 +890,7 @@ function resetBikeProfileForm() {
 function editBikeProfile(id) {
     const profile = bikeState.profiles.find(item => item.id === id);
     if (!profile) {
-        showBikeServiceAlert("The selected vehicle profile could not be found.", "warning");
+        showBikeServiceAlert("That vehicle could not be found.", "warning");
         return;
     }
     bikeState.editingProfileId = id;
@@ -1122,7 +935,7 @@ function renderBikeCharts(charts, benchmarkIsEstimate = false) {
     });
     setChartMeta(
         "bikeServiceCostChartMeta",
-        serviceLabels.length ? "Live service spend from stored service logs only." : "No live service-log data is available yet."
+        serviceLabels.length ? "" : "No services yet."
     );
 
     bikeServiceMixChart = drawChart(bikeServiceMixChart, "bikeServiceMixChart", "line", {
@@ -1134,7 +947,7 @@ function renderBikeCharts(charts, benchmarkIsEstimate = false) {
     });
     setChartMeta(
         "bikeServiceMixChartMeta",
-        mixLabels.length ? "Trip and service cost lines are built from saved monthly history, not demo data." : "No trip/service cost history is available yet."
+        mixLabels.length ? "" : "No trips or services with a cost yet."
     );
 
     bikeServiceIssueChart = drawChart(bikeServiceIssueChart, "bikeServiceIssueChart", "doughnut", {
@@ -1143,14 +956,14 @@ function renderBikeCharts(charts, benchmarkIsEstimate = false) {
     });
     setChartMeta(
         "bikeServiceIssueChartMeta",
-        issueValues.some(value => Number(value || 0) > 0) ? "Open fault distribution from current issue records." : "No open fault reports are active right now."
+        issueValues.some(value => Number(value || 0) > 0) ? "" : "No open problems."
     );
 
     bikeMileageChart = drawChart(bikeMileageChart, "bikeMileageChart", "line", {
         labels: mileageLabels,
         datasets: [
             {
-                label: "Actual mileage",
+                label: "Your mileage",
                 data: actualMileageValues,
                 fill: true,
                 tension: 0.25,
@@ -1158,7 +971,7 @@ function renderBikeCharts(charts, benchmarkIsEstimate = false) {
                 pointHoverRadius: 5,
             },
             {
-                label: benchmarkIsEstimate ? "Class estimate" : "Optimal benchmark",
+                label: benchmarkIsEstimate ? "Typical for this kind" : "Expected",
                 data: optimalMileageValues,
                 borderDash: [6, 6],
                 fill: false,
@@ -1172,8 +985,8 @@ function renderBikeCharts(charts, benchmarkIsEstimate = false) {
     setChartMeta(
         "bikeMileageChartMeta",
         actualMileageValues.length
-            ? `${actualMileageValues.length} refill checkpoint${actualMileageValues.length === 1 ? "" : "s"} compared against ${charts.mileage_trend?.source_name || "the saved benchmark"}.`
-            : "No refill-based mileage checkpoints are stored yet. Add a refill after each fill-up to activate the comparison."
+            ? `From ${counted(actualMileageValues.length, "refill")}.`
+            : "No refills yet. Add one each time you fill up."
     );
 }
 
@@ -1236,7 +1049,7 @@ function submitBikeServiceImport(event) {
     const fileInput = form.elements.service_file;
     const files = Array.from(fileInput?.files || []);
     if (!files.length) {
-        showBikeServiceFeedback("bikeServiceImportFeedback", "Choose at least one service bill or work note first.", "warning");
+        showBikeServiceFeedback("bikeServiceImportFeedback", "Choose at least one bill first.", "warning");
         return;
     }
 
@@ -1294,7 +1107,7 @@ function submitBikeServiceRecord(event) {
             form.reset();
             setBikeServiceDefaults();
             hydrateBikeProfileSelectors();
-            showBikeServiceFeedback("bikeServiceRecordFeedback", "Manual service log saved.", "success");
+            showBikeServiceFeedback("bikeServiceRecordFeedback", "Service saved.", "success");
             loadBikeServiceDashboard();
         })
         .catch(error => showBikeServiceFeedback("bikeServiceRecordFeedback", error.message, "danger"));
@@ -1317,7 +1130,7 @@ function submitBikeRefill(event) {
             form.reset();
             setBikeServiceDefaults();
             hydrateBikeProfileSelectors();
-            showBikeServiceFeedback("bikeRefillFeedback", "Fuel refill log saved. Mileage comparison updated.", "success");
+            showBikeServiceFeedback("bikeRefillFeedback", "Refill saved.", "success");
             loadBikeServiceDashboard();
         })
         .catch(error => showBikeServiceFeedback("bikeRefillFeedback", error.message, "danger"));
@@ -1337,7 +1150,7 @@ function submitBikeIssue(event) {
         .then(() => {
             form.reset();
             setBikeServiceDefaults();
-            showBikeServiceFeedback("bikeIssueFeedback", "Fault report created and analyzed.", "success");
+            showBikeServiceFeedback("bikeIssueFeedback", "Problem saved. See what ALFRED suggests below.", "success");
             loadBikeServiceDashboard();
         })
         .catch(error => showBikeServiceFeedback("bikeIssueFeedback", error.message, "danger"));
@@ -1349,7 +1162,7 @@ function submitBikeDocumentUpload(event) {
     const fileInput = form.elements.document_file;
     const files = Array.from(fileInput?.files || []);
     if (!files.length) {
-        showBikeServiceFeedback("bikeDocumentFeedback", "Choose at least one vehicle document first.", "warning");
+        showBikeServiceFeedback("bikeDocumentFeedback", "Choose at least one file first.", "warning");
         return;
     }
 
@@ -1404,34 +1217,34 @@ function submitBikeCondition(event) {
             form.reset();
             setBikeServiceDefaults();
             hydrateBikeProfileSelectors();
-            showBikeServiceFeedback("bikeConditionFeedback", "Condition snapshot saved.", "success");
+            showBikeServiceFeedback("bikeConditionFeedback", "Condition check saved.", "success");
             loadBikeServiceDashboard();
         })
         .catch(error => showBikeServiceFeedback("bikeConditionFeedback", error.message, "danger"));
 }
 
 function deleteBikeProfile(id) {
-    deleteBikeEntity(`/api/mobility/bikes/${id}/`, "Delete this vehicle profile? Linked service logs and documents will remain but lose the saved profile defaults.");
+    deleteBikeEntity(`/api/mobility/bikes/${id}/`, "Delete this vehicle? Its services and papers stay.");
 }
 
 function deleteBikeServiceRecord(id) {
-    deleteBikeEntity(`/api/mobility/bike-services/${id}/`, "Delete this bike service record?");
+    deleteBikeEntity(`/api/mobility/bike-services/${id}/`, "Delete this service?");
 }
 
 function deleteBikeRefill(id) {
-    deleteBikeEntity(`/api/mobility/bike-refills/${id}/`, "Delete this refill log?");
+    deleteBikeEntity(`/api/mobility/bike-refills/${id}/`, "Delete this refill?");
 }
 
 function deleteBikeIssue(id) {
-    deleteBikeEntity(`/api/mobility/bike-issues/${id}/`, "Delete this bike issue report?");
+    deleteBikeEntity(`/api/mobility/bike-issues/${id}/`, "Delete this problem?");
 }
 
 function deleteBikeDocument(id) {
-    deleteBikeEntity(`/api/mobility/bike-documents/${id}/`, "Delete this bike document?");
+    deleteBikeEntity(`/api/mobility/bike-documents/${id}/`, "Delete this paper?");
 }
 
 function deleteBikeCondition(id) {
-    deleteBikeEntity(`/api/mobility/bike-conditions/${id}/`, "Delete this condition snapshot?");
+    deleteBikeEntity(`/api/mobility/bike-conditions/${id}/`, "Delete this condition check?");
 }
 
 function deleteBikeEntity(url, promptText) {
@@ -1497,14 +1310,13 @@ function humanizeToken(value) {
         .trim();
 }
 
-function renderInsightStatGrid(items) {
-    return `<div class="insight-stat-grid">${items.map(item => `
-        <article class="insight-stat">
-            <p class="insight-stat-label">${Alfred.escapeHtml(item.label || "")}</p>
-            <p class="insight-stat-value">${Alfred.escapeHtml(String(item.value == null || item.value === "" ? "Not set" : item.value))}</p>
-            ${item.meta ? `<p class="insight-stat-meta">${Alfred.escapeHtml(item.meta)}</p>` : ""}
-        </article>
-    `).join("")}</div>`;
+// [name, value, note]: one quiet line for each fact.
+function renderFacts(rows) {
+    return rows.map(([label, value, note]) => `
+        <div class="data-row">
+            <span class="muted">${Alfred.escapeHtml(label)}</span>
+            <span class="text-end"><strong>${Alfred.escapeHtml(String(value))}</strong>${note ? `<br><span class="muted small">${Alfred.escapeHtml(note)}</span>` : ""}</span>
+        </div>`).join("");
 }
 
 function formatMaybeDateTime(value) {

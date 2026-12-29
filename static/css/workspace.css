@@ -90,7 +90,8 @@ html[data-theme="dark"] .detail-item { background: var(--alfred-surface-2); colo
 .table-alfred th { font-size: .8rem; color: var(--alfred-muted); }
 .table-alfred td { vertical-align: middle; }
 /* The extra-payment note wraps instead of pushing the Edit buttons out of view. */
-.table td.loan-extra-cell { min-width: 16rem; white-space: normal; }
+.table td.loan-extra-cell { white-space: normal; }
+.table td.loan-actions-cell { white-space: nowrap; }
 .loan-extra-cell > div { max-width: 22rem; }
 tr[hidden] { display: none !important; }
 @media (max-width: 767.98px) { #memoryRetentionForm { flex-wrap: wrap; } }

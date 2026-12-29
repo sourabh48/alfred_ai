@@ -1,7 +1,7 @@
 <div class="conversation-options mb-3" data-live-refresh-hold="true" data-table-controls="{{ table_id }}">
-    <div><label class="form-label" for="{{ table_id }}Search">Search displayed {{ table_label }}</label>
+    <div><label class="form-label" for="{{ table_id }}Search">Search your {{ table_label }}</label>
         <input id="{{ table_id }}Search" class="form-control" type="search" autocomplete="off"></div>
-    <div><label class="form-label" for="{{ table_id }}Sort">Order displayed records</label>
-        <select id="{{ table_id }}Sort" class="form-select"><option value="">Original order</option><option value="asc">Name / label A–Z</option><option value="desc">Name / label Z–A</option></select></div>
+    <div><label class="form-label" for="{{ table_id }}Sort">Order</label>
+        <select id="{{ table_id }}Sort" class="form-select"><option value="">As recorded</option><option value="asc">Name A to Z</option><option value="desc">Name Z to A</option></select></div>
     <p class="small text-muted mb-0" role="status" data-table-count></p>
 </div>

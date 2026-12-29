@@ -375,7 +375,7 @@ function renderUnwantedExpenses(unwanted) {
                 </div>
                 <div class="fw-semibold text-end">${formatCurrency(item.amount)}</div>
             </div>
-            ${item.description && item.description.trim().toLowerCase() !== (item.merchant || "").trim().toLowerCase() ? `<div class="muted small mt-2">${escapeHtml(item.description)}</div>` : ""}
+            ${item.description && !sameText(item.description, item.merchant) ? `<div class="muted small mt-2">${escapeHtml(item.description)}</div>` : ""}
         </div>
     `).join(""));
 }
@@ -415,6 +415,11 @@ function renderLatestUpload(upload) {
         lines.push(note);
     }
     target.replaceChildren(...lines);
+}
+
+// The bank's note often repeats the shop's name; saying it twice adds nothing.
+function sameText(first, second) {
+    return String(first || "").trim().toLowerCase() === String(second || "").trim().toLowerCase();
 }
 
 function transactionCount(count) {
@@ -714,7 +719,7 @@ function renderTimeline(timeline, meta = {}, options = {}) {
                         ? `${Alfred.escapeHtml(Alfred.formatApproximate(item.approximate, "amount", item.direction === "credit" ? "+" : "-"))}<div class="small text-muted fw-normal" data-expense-approximate>${formatCurrency(item.amount, item.currency)} as recorded, ${Alfred.escapeHtml(item.approximate.rate_date)} rate</div>`
                         : `${item.direction === "credit" ? "+" : "-"}${formatCurrency(item.amount, item.currency)}${item.approximate ? `<div class="small text-muted fw-normal" data-expense-approximate>${Alfred.escapeHtml(Alfred.formatApproximate(item.approximate, "amount"))} at the ${Alfred.escapeHtml(item.approximate.rate_date)} rate</div>` : ""}`}${item.currency && item.currency !== "INR" ? `<div class="small text-warning-emphasis fw-normal" data-expense-currency>Kept out of rupee totals</div>` : ""}</td>
                     <td>${escapeHtml(item.source_label)}</td>
-                    <td class="text-muted small">${escapeHtml(item.description || item.raw_description || "")}</td>
+                    <td class="text-muted small">${sameText(item.description || item.raw_description, item.merchant) ? "" : escapeHtml(item.description || item.raw_description || "")}</td>
                     <td class="text-end">
                         <button class="btn btn-sm btn-outline-primary me-1" type="button" data-do="openEditModal" data-id="${item.id}" aria-label="Edit ${escapeHtml(item.merchant || item.description || "transaction")} on ${formatDate(item.transaction_date)}">Edit</button>
                         <button class="btn btn-sm btn-outline-danger" type="button" data-do="deleteExpense" data-id="${item.id}" aria-label="Delete ${escapeHtml(item.merchant || item.description || "transaction")} on ${formatDate(item.transaction_date)}">Delete</button>
