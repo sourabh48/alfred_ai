@@ -275,7 +275,7 @@ class BenchmarkDatedEvidenceTests(SimpleTestCase):
         contract = result["evidence_contract"]
         self.assertEqual((contract["observed_from"], contract["observed_to"], contract["undated_count"]), ("", "", 2))
         self.assertEqual(result["salary_observations"][0]["observed_at"], "")
-        self.assertIn("2 signal(s) have no source check date", result["summary"])
+        self.assertIn("2 without a check date", result["summary"])
 
     def test_fresh_read_is_fresh_but_old_read_is_stale_and_keeps_its_date(self):
         fresh = job_intelligence.compensation_benchmark(role="Engineer", job_snapshot=self.snapshot())

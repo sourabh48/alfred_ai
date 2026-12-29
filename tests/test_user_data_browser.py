@@ -867,7 +867,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         CareerProfile.objects.create(user=type(owner).objects.get(username='no_income_tax_viewer'), role='Analyst', experience_years=1, skills='', last_salary=0)
         self.browser.get(self.live_server_url + '/career/')
         self.wait.until(lambda _: 'Confirm your income' in self.text('careerGrowthCopy'))
-        self.assertIn('Not recorded', self.text('careerProfileSnapshot'))
+        self.assertIn('Not recorded', self.text('careerIncomeValue'))
 
         # A salary that disagrees is shown beside the confirmed income, never swapped in for it.
         viewer = type(owner).objects.create_user('income_conflict_viewer', password=PASSWORD, monthly_income=amount, monthly_income_basis='monthly')
@@ -899,12 +899,12 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         before = list(CareerProfile.objects.order_by("pk").values())
         self.login(); self.browser.get(self.live_server_url + "/career/")
         self.wait.until(lambda _: len(self.browser.find_elements(self.By.CSS_SELECTOR, '#careerOpenings [data-opening-source-status]')) == 3)
-        self.wait.until(lambda _: 'Fresh feed evidence' in self.text('careerOpenings'))
+        self.wait.until(lambda _: 'Read from the site today' in self.text('careerOpenings'))
         text = self.text('careerOpenings')
-        self.assertIn('Fresh feed evidence', text)
-        self.assertIn('Stale cached lead', text)
-        self.assertIn('Unverified lead', text)
-        self.assertIn('Availability is unverified', self.text('careerOpeningsMeta'))
+        self.assertIn('Read from the site today', text)
+        self.assertIn('An older copy', text)
+        self.assertIn('No check date', text)
+        self.assertIn('Check on the site', self.text('careerOpeningsMeta'))
         self.assertIn('Suggested for your role', self.browser.find_element(self.By.ID, 'careerRoot').text)
         self.assertEqual(len(self.browser.find_elements(self.By.CSS_SELECTOR, '#careerOpenings img')), 0)
         self.assertFalse(self.browser.execute_script('return Boolean(window.discoveryLeak)'))
@@ -916,7 +916,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         from alfred_ai.services.public_http import PublicHTTPError
         mocks[0].side_effect = PublicHTTPError('timeout'); cache.clear(); self.browser.refresh()
         self.wait.until(lambda _: not self.browser.find_elements(self.By.CSS_SELECTOR, '#careerOpenings [data-opening-source-status="fresh"]'))
-        self.wait.until(lambda _: 'Stale cached lead' in self.text('careerOpenings'))
+        self.wait.until(lambda _: 'An older copy' in self.text('careerOpenings'))
         mocks[0].side_effect = None; mocks[0].return_value = feed(); cache.clear(); self.browser.refresh()
         self.wait.until(lambda _: self.browser.find_elements(self.By.CSS_SELECTOR, '#careerOpenings [data-opening-source-status="fresh"]'))
         self.assertEqual(list(CareerProfile.objects.order_by('pk').values()), before)
@@ -982,11 +982,11 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         def completed_panel(_):
             text = self.text("careerJobMatchPanel")
             return text if all(value in text for value in (
-                "Rule-based fit score 80", "React", "not a hiring probability", "No salary-bearing evidence")) else False
+                "Rule-based fit score 80", "React", "not a hiring probability", "Not given.")) else False
         panel = self.wait.until(completed_panel)
         self.assertIn("React", panel)
         self.assertIn("not a hiring probability", panel)
-        self.assertIn("No salary-bearing evidence", panel)
+        self.assertIn("Not given.", panel)
         self.browser.execute_async_script("""
             const done=arguments[0], original=Alfred.fetchJSON;
             Alfred.fetchJSON=(...args)=>original(...args).then(data=>new Promise(resolve=>{

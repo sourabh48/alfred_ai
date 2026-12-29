@@ -43,7 +43,7 @@ document.addEventListener("DOMContentLoaded", () => {
 });
 
 function loadCareerDashboard(options = {}) {
-    Alfred.setPageBusy("careerRoot", true, { label: "Loading career intelligence" });
+    Alfred.setPageBusy("careerRoot", true, { label: "Loading your career" });
     const query = careerDashboardQueryString();
     return Alfred.fetchJSON(`/api/career/dashboard/${query}`)
         .then(data => {
@@ -65,8 +65,6 @@ function loadCareerDashboard(options = {}) {
             renderCareerMacroContext(projection.macro_context || {}, projection.projection_basis || {});
             renderCareerEvidence([...(projection.evidence || []), ...(data.market?.evidence || []), data.openings_evidence].filter(Boolean));
             renderCareerTiming(timing);
-            renderCareerDataPipeline(data.data_pipeline || {});
-            renderCareerSnapshot(profile);
             renderCareerProjectionTable(projection || {});
             renderResumePanel(data.latest_resume);
             renderJobMatchPanel(data.latest_job_analysis);
@@ -150,13 +148,15 @@ function renderCareerHero(profile, projection, timing) {
         return;
     }
     if (timing?.window_start && timing?.window_end) {
-        document.getElementById("careerGrowthCopy").textContent = `${timing.summary} Window ${Alfred.formatDate(timing.window_start)} to ${Alfred.formatDate(timing.window_end)}.`;
+        document.getElementById("careerGrowthCopy").textContent = timing.summary;
         return;
     }
     document.getElementById("careerGrowthCopy").textContent = latest
-        ? `Year 5 projection ${Alfred.formatCurrency(latest.projected_income)}`
-        : (projection.message || "Create a profile to unlock projections.");
+        ? `${Alfred.formatCurrency(latest.projected_income)} a month in five years`
+        : (projection.message || "Add your job details to see where your pay could go.");
 }
+
+const CAREER_TIMING = {favorable: "Yes", build: "Soon", guarded: "Not yet"};
 
 function renderCareerSummary(profile, projection, resume, jobAnalysis, market, timing, experience) {
     const latest = (projection.projections || []).at(-1);
@@ -169,13 +169,13 @@ function renderCareerSummary(profile, projection, resume, jobAnalysis, market, t
         <span class="d-block small">Months that overlap count once: ${experience.months} months ÷ 12 = ${Alfred.formatNumber(experience.years, 1)} years, as of ${Alfred.formatDate(experience.as_of)}.</span></details>` : "";
     const cards = [
         { title: "Experience", value: `${Alfred.formatNumber(experience ? experience.years : profile.experience_years, 1)} yrs`,
-          copy: `${Alfred.escapeHtml(profile.role || "Role pending")}${experience ? " · from your CV's job dates" : ""}${warnings}${apply}${working}` },
-        { title: "Resume Parse", value: resume ? `${Alfred.formatNumber((resume.parse_confidence || 0) * 100, 0)}%` : "No resume", copy: resume ? (resume.parser_status_label || "Parsed") : "Upload a resume" },
-        { title: "Rule-based Job Fit", value: jobAnalysis ? (jobAnalysis.fit_score == null ? "Unavailable" : `${Alfred.formatNumber(jobAnalysis.fit_score, 0)}/100`) : "No comparison", copy: jobAnalysis ? `${Alfred.escapeHtml(jobAnalysis.company || jobAnalysis.source_name || "Latest analysis")} · Not a hiring probability` : "Provide a job description" },
+          copy: `${Alfred.escapeHtml(profile.role || "Role not added")}${experience ? " · from your CV's job dates" : ""}${warnings}${apply}${working}` },
+        { title: "Your CV", value: resume ? (resume.parser_status === "parsed" ? "Read" : "Check it") : "Not added", copy: resume ? Alfred.escapeHtml(resume.file_name || "") : "Upload one below" },
+        { title: "Last job you checked", value: jobAnalysis ? (jobAnalysis.fit_score == null ? "No score" : `${Alfred.formatNumber(jobAnalysis.fit_score, 0)} of 100 match`) : "None yet", copy: jobAnalysis ? `${Alfred.escapeHtml(jobAnalysis.company || jobAnalysis.source_name || "")} · not a chance of being hired` : "Check one under Find jobs" },
         {
-            title: "Career Timing",
-            value: timing?.readiness_score != null ? `${Alfred.formatNumber(timing.readiness_score, 0)}/100` : "Not enough data",
-            copy: timing?.summary || projectionConfidence.summary || (latest ? `Year 5 projection ${Alfred.formatCurrency(latest.projected_income || 0)}` : "Projection pending"),
+            title: "Good time to move?",
+            value: timing?.readiness_score != null ? (CAREER_TIMING[timing.readiness_level] || "Not yet") : "Not enough data",
+            copy: timing?.summary || projectionConfidence.summary || (latest ? `${Alfred.formatCurrency(latest.projected_income || 0)} a month in five years` : "Add your job details first"),
         },
     ];
 
@@ -193,9 +193,9 @@ function renderCareerSummary(profile, projection, resume, jobAnalysis, market, t
             });
     };
     Alfred.setHTML(summary, cards.map(card => `
-        <article class="metric-card">
+        <article class="surface-card">
             <p class="metric-kicker">${card.title}</p>
-            <h2 class="metric-value">${card.value}</h2>
+            <p class="metric-value">${card.value}</p>
             <div class="metric-caption">${card.copy}</div>
         </article>
     `).join(""));
@@ -208,7 +208,7 @@ function renderCareerChart(items) {
         data: {
             labels: items.map(item => `Year ${item.year}`),
             datasets: [{
-                label: "Projected income",
+                label: "Pay a month",
                 data: items.map(item => item.projected_income),
                 fill: true,
                 tension: 0.3,
@@ -222,22 +222,8 @@ function renderCareerChart(items) {
 
 function renderCareerInsights(projectionInsights, marketInsights, timing) {
     const target = document.getElementById("careerInsightList");
-    const items = [...projectionInsights, ...(timing?.signals || []), ...marketInsights].slice(0, 7);
+    const items = [...projectionInsights, ...marketInsights].slice(0, 5);
     Alfred.setHTML(target, items.map(item => `<li class="insight-item surface-card">${Alfred.escapeHtml(item)}</li>`).join(""));
-}
-
-function renderCareerSnapshot(profile) {
-    Alfred.setHTML(document.getElementById("careerProfileSnapshot"), [
-        ["Role", profile.role || "Profile pending"],
-        ["Experience", `${Alfred.formatNumber(profile.experience_years, 1)} years`],
-        ["Skills", profile.skills || "No skills listed yet."],
-        ["Current income", Number(profile.last_salary) > 0 ? Alfred.formatCurrency(profile.last_salary, profile.salary_currency || "INR") : "Not recorded"],
-    ].map(([label, value]) => `
-        <div class="data-row">
-            <div class="data-label">${label}</div>
-            <div class="data-value">${Alfred.escapeHtml(String(value))}</div>
-        </div>
-    `).join(""));
 }
 
 function renderCareerProjectionTable(projection) {
@@ -246,60 +232,30 @@ function renderCareerProjectionTable(projection) {
     const projectionConfidence = projection?.projection_confidence || {};
     const reasoning = Array.isArray(projection?.reasoning) ? projection.reasoning : [];
     if (!items.length) {
-        Alfred.setHTML(target, `<div class="empty-state">Projection data is not available yet.</div>`);
+        Alfred.setHTML(target, `<div class="empty-state">Add your job details and income to see this.</div>`);
         return;
     }
 
-    const confidenceHeader = projectionConfidence?.label
-        ? `
-            <div class="mini-card">
-                <div class="fw-semibold">${Alfred.escapeHtml(projectionConfidence.label)}</div>
-                <div class="muted small mt-1">${Alfred.escapeHtml(
-                    projectionConfidence.score != null
-                        ? `${Alfred.formatNumber(projectionConfidence.score, 1)}/100`
-                        : "Not attached"
-                )}</div>
-                <div class="muted small mt-2">${Alfred.escapeHtml(projectionConfidence.summary || "")}</div>
-                <div class="muted small mt-2">${Alfred.escapeHtml(projectionConfidence.method || "")}</div>
-            </div>
-        `
-        : "";
-
-    const reasoningPanel = reasoning.length ? `
-        <div class="mini-card">
-            <div class="fw-semibold">Why the projection moves this way</div>
-            <div class="muted small mt-1">${Alfred.escapeHtml(projection.explainability_note || "")}</div>
-            <div class="data-stack mt-3">
-                ${reasoning.map(item => `
-                    <div class="data-row">
-                        <div class="data-label">${Alfred.escapeHtml(item.label || "")}</div>
-                        <div class="data-value">${Alfred.escapeHtml(item.detail || "")} <div class="muted small mt-1">${Alfred.escapeHtml(item.source || "")}</div></div>
-                    </div>
-                `).join("")}
-            </div>
-        </div>
-    ` : "";
-
-    Alfred.setHTML(target, `${confidenceHeader}${reasoningPanel}${items.map(item => `
-        <div class="mini-card">
-            <div class="d-flex justify-content-between align-items-start gap-3">
-                <div>
-                    <div class="fw-semibold">Year ${item.year}</div>
-                    <div class="muted small">Real ${Alfred.formatCurrency(item.real_income_estimate || item.projected_income)}</div>
-                </div>
-                <strong>${Alfred.formatCurrency(item.projected_income)}</strong>
-            </div>
-        </div>
-    `).join("")}`);
+    // The chart above draws the same years; here they are exact, with what the money would buy.
+    Alfred.setHTML(target, `
+        ${items.map(item => `
+            <div class="data-row">
+                <span>Year ${item.year}</span>
+                <span class="text-end"><strong>${Alfred.formatCurrency(item.projected_income)}</strong> a month<br><span class="muted small">${Alfred.formatCurrency(item.real_income_estimate || item.projected_income)} at today's prices</span></span>
+            </div>`).join("")}
+        ${reasoning.length ? `<details class="mt-2"><summary>How this is worked out</summary>
+            ${reasoning.map(item => `<p class="small mt-2 mb-0"><strong>${Alfred.escapeHtml(item.label || "")}:</strong> ${Alfred.escapeHtml(item.detail || "")}</p>`).join("")}
+            <p class="muted small mt-2 mb-0">${Alfred.escapeHtml(projectionConfidence.summary || "")}</p></details>` : ""}
+    `);
 }
 
 function renderCareerMacroContext(context, basis) {
+    const percent = value => value == null ? "Not known" : `${Alfred.formatNumber(value, 1)}%`;
     Alfred.setHTML(document.getElementById("careerMacroContext"), [
-        ["Unemployment", context.unemployment?.latest_value ?? "N/A", context.unemployment?.latest_year || "Latest available"],
-        ["Inflation", context.inflation?.latest_value ?? "N/A", context.inflation?.latest_year || "Latest available"],
-        ["Market 1M Return", context.market?.one_month_return_pct ?? "N/A", "India market snapshot"],
-        ["Skill Count", basis.skills_count ?? 0, "Manual profile skill count"],
-        ["Macro Drag", `${Alfred.formatNumber(basis.macro_drag || 0, 1)} pts`, "Pressure applied to growth rate"],
+        ["Unemployment", percent(context.unemployment?.latest_value), context.unemployment?.latest_year || ""],
+        ["Rise in prices (inflation)", percent(context.inflation?.latest_value), context.inflation?.latest_year || ""],
+        ["Share market, last month", percent(context.market?.one_month_return_pct), "India"],
+        ["Taken off your yearly raise for this", percent(basis.macro_drag || 0), ""],
     ].map(([label, value, note]) => `
         <div class="data-row">
             <div class="data-label">${label}</div>
@@ -314,17 +270,17 @@ function renderCareerEvidence(items) {
     Alfred.setHTML(target, unique.length ? unique.map(item => `
         <div class="mini-card">
             <div class="fw-semibold">${Alfred.escapeHtml(item.title || item.source_name)}</div>
-            <div class="muted small">${Alfred.escapeHtml(item.source_name || "Source")} | refreshed ${Alfred.formatDateTime(item.verified_at)}</div>
+            <div class="muted small">${Alfred.escapeHtml(item.source_name || "Source")} · checked ${Alfred.formatDateTime(item.verified_at)}</div>
             <div class="muted small mt-2">${Alfred.escapeHtml(item.summary || "")}</div>
             <div class="mt-2"><a href="${Alfred.safeHref(item.source_url)}" target="_blank" rel="noopener">Open source</a></div>
         </div>
-    `).join("") : `<div class="empty-state">No evidence records available yet.</div>`);
+    `).join("") : `<div class="empty-state">No sources yet.</div>`);
 }
 
 function renderCareerTiming(timing) {
     const target = document.getElementById("careerTimingPanel");
     if (!timing || (!timing.summary && !timing.window_start)) {
-        Alfred.setHTML(target, `<div class="empty-state">Career timing guidance will appear once Alfred has enough profile, market, and financial data.</div>`);
+        Alfred.setHTML(target, `<div class="empty-state">Add your job details, CV and income to see this.</div>`);
         return;
     }
 
@@ -332,16 +288,16 @@ function renderCareerTiming(timing) {
         <div class="mini-card">
             <div class="d-flex justify-content-between align-items-start gap-3">
                 <div>
-                    <div class="fw-semibold">${timing.readiness_score != null ? `Readiness ${Alfred.formatNumber(timing.readiness_score, 0)}/100` : "Readiness: not enough data yet"}</div>
+                    <div class="fw-semibold">${timing.readiness_score != null ? (CAREER_TIMING[timing.readiness_level] || "Not yet") : "Not enough data yet"}</div>
                     <div class="muted small mt-1">${Alfred.escapeHtml(timing.summary || "")}</div>
-                    <div class="muted small mt-2">${timing.window_start ? `Window ${Alfred.formatDate(timing.window_start)} to ${Alfred.formatDate(timing.window_end)} | ` : ""}review again on ${Alfred.formatDate(timing.next_review_date)}</div>
+                    <div class="muted small mt-2">${timing.window_start ? `Best between ${Alfred.formatDate(timing.window_start)} and ${Alfred.formatDate(timing.window_end)}. ` : ""}Look again on ${Alfred.formatDate(timing.next_review_date)}.</div>
                     <div class="muted small mt-2">${Alfred.escapeHtml(timing.next_step || "")}</div>
                 </div>
-                <span class="status-pill ${careerTone(timing.readiness_level)}">${Alfred.escapeHtml(timing.readiness_level === "insufficient_evidence" ? "needs data" : (timing.readiness_level || "guarded"))}</span>
+                ${timing.readiness_score != null ? `<span class="chip-neutral">${Alfred.formatNumber(timing.readiness_score, 0)} of 100</span>` : ""}
             </div>
         </div>
         ${(timing.signals || []).length ? `<div class="mini-card surface-card">
-            <div class="fw-semibold mb-2">Current signals</div>
+            <div class="fw-semibold mb-2">What this is based on</div>
             <ul class="insight-list mb-0">
                 ${timing.signals.map(item => `<li class="insight-item surface-card">${Alfred.escapeHtml(item)}</li>`).join("")}
             </ul>
@@ -353,7 +309,7 @@ function renderCareerTiming(timing) {
             </ul>
         </div>
         ${(timing.moves || []).length ? `<div class="mini-card">
-            <div class="fw-semibold mb-2">Recommended move types</div>
+            <div class="fw-semibold mb-2">What you could do</div>
             <div class="data-stack">
                 ${timing.moves.map(item => `
                     <div class="data-row">
@@ -366,69 +322,45 @@ function renderCareerTiming(timing) {
     `);
 }
 
-function renderCareerDataPipeline(pipeline) {
-    const target = document.getElementById("careerDataPipeline");
-    const sections = [
-        ["Collected", pipeline.collection || []],
-        ["Processed", pipeline.processing || []],
-        ["Verified", pipeline.verification || []],
-        ["Current State", pipeline.current_state || []],
-    ].filter(([, items]) => items.length);
-
-    Alfred.setHTML(target, sections.length ? sections.map(([label, items]) => `
-        <div class="mini-card">
-            <div class="fw-semibold mb-2">${Alfred.escapeHtml(label)}</div>
-            <ul class="insight-list mb-0">
-                ${items.map(item => `<li class="insight-item">${Alfred.escapeHtml(item)}</li>`).join("")}
-            </ul>
-        </div>
-    `).join("") : `<div class="empty-state">Collection and processing details are not available yet.</div>`);
-}
-
 function renderResumePanel(resume) {
     const target = document.getElementById("careerResumePanel");
     if (!resume) {
-        Alfred.setHTML(target, `<div class="empty-state">No parsed resume yet. Upload one to unlock stronger strengths, weaknesses, and job-fit analysis.</div>`);
+        Alfred.setHTML(target, `<div class="empty-state">No CV yet. Upload one above and ALFRED reads your skills and jobs from it.</div>`);
         return;
     }
     const payload = resume.extracted_payload || {};
     const skillChips = (payload.skills || []).length
         ? `<div class="d-flex flex-wrap gap-2 mt-2">${payload.skills.map(skill => `<span class="status-pill neutral">${Alfred.escapeHtml(skill)}</span>`).join("")}</div>`
-        : `<div class="muted small mt-2">No skill list extracted.</div>`;
+        : `<div class="muted small mt-2">No skills found in it.</div>`;
     const linksBlock = (payload.links || []).length
         ? `<div class="mt-3">${payload.links.slice(0, 4).map(link => `<div><a href="${Alfred.safeHref(link)}" target="_blank" rel="noopener">${Alfred.escapeHtml(link)}</a></div>`).join("")}</div>`
-        : `<div class="muted small mt-3">No portfolio, LinkedIn, or project link detected.</div>`;
-    const extractionMethod = payload.extraction_method
-        ? payload.extraction_method.replaceAll("_", " ")
-        : "unknown";
+        : `<div class="muted small mt-3">None found.</div>`;
     const extractionNotes = (payload.extraction_notes || []).length
         ? `<div class="muted small mt-2">${Alfred.escapeHtml(payload.extraction_notes.join(" "))}</div>`
         : "";
     Alfred.setHTML(target, `
         <div class="mini-card">
             <div class="fw-semibold">${Alfred.escapeHtml(resume.file_name || "Latest resume")}</div>
-            <div class="muted small">${Alfred.escapeHtml(resume.parser_status_label || "Parsed")} | confidence ${Alfred.formatNumber((resume.parse_confidence || 0) * 100, 0)}%</div>
             <div class="muted small mt-2">${Alfred.escapeHtml(resume.summary || "")}</div>
-            <div class="muted small mt-2">Role ${Alfred.escapeHtml(payload.role || "Unknown")} | Experience ${payload.experience_years ? `${Alfred.formatNumber(payload.experience_years, 1)} years` : "not stated in the CV"}</div>
-            <div class="muted small mt-2">Extraction path ${Alfred.escapeHtml(extractionMethod)}</div>
+            <div class="muted small mt-2">Role: ${Alfred.escapeHtml(payload.role || "not found")} · experience: ${payload.experience_years ? `${Alfred.formatNumber(payload.experience_years, 1)} years` : "not stated in the CV"}</div>
             ${skillChips}
             <div class="mt-3">
                 <div class="fw-semibold small mb-2">Strengths</div>
                 ${renderCareerBulletList(resume.strengths)}
             </div>
             <div class="mt-3">
-                <div class="fw-semibold small mb-2">Weaknesses</div>
+                <div class="fw-semibold small mb-2">What could be better</div>
                 ${renderCareerBulletList(resume.weaknesses)}
             </div>
             <div class="mt-3">
-                <div class="fw-semibold small mb-2">Detected links</div>
+                <div class="fw-semibold small mb-2">Links in it</div>
                 ${linksBlock}
             </div>
             ${extractionNotes}
             ${resume.parser_status !== "parsed" && (payload.role || payload.experience_years || (payload.skills || []).length) ? `
             <div class="mt-3">
                 ${payload.profile_confirmed_at ? `<div class="muted small">You confirmed these details for your profile.</div>` : `
-                <div class="muted small mb-2">This read was weak, so your profile was not changed. If the details above are right, you can use them; empty profile fields are filled and skills are added.</div>
+                <div class="muted small mb-2">ALFRED was not sure, so your job details were not changed. If the details above are right, you can use them; empty profile fields are filled and skills are added.</div>
                 <button type="button" class="btn btn-outline-primary btn-sm" id="careerResumeUseDetails">Use these details in my profile</button>`}
                 <div id="careerResumeUseFeedback" class="d-none alert mt-2 mb-0" role="status" aria-live="polite"></div>
             </div>` : ""}
@@ -455,7 +387,7 @@ function renderCareerBulletList(value) {
         .map(item => item.trim())
         .filter(Boolean);
     if (!items.length) {
-        return `<div class="muted small">None detected.</div>`;
+        return `<div class="muted small">None found.</div>`;
     }
     return `<ul class="insight-list mb-0">${items.map(item => `<li class="insight-item">${Alfred.escapeHtml(item)}</li>`).join("")}</ul>`;
 }
@@ -463,7 +395,7 @@ function renderCareerBulletList(value) {
 function renderJobMatchPanel(analysis) {
     const target = document.getElementById("careerJobMatchPanel");
     if (!analysis) {
-        Alfred.setHTML(target, `<div class="empty-state">No job link analyzed yet.</div>`);
+        Alfred.setHTML(target, `<div class="empty-state">No job checked yet.</div>`);
         return;
     }
     const payload = analysis.extracted_payload || {};
@@ -480,29 +412,27 @@ function renderJobMatchPanel(analysis) {
             <div class="d-flex justify-content-between align-items-start gap-3">
                 <div>
                     <div class="fw-semibold">${Alfred.escapeHtml(analysis.job_title || "Job role")} <span class="muted small">${Alfred.escapeHtml(analysis.company || analysis.source_name || "")}</span></div>
-                    <div class="muted small">${Alfred.escapeHtml(analysis.location || "Location not detected")}</div>
-                    <div class="muted small mt-1">Source ${Alfred.escapeHtml(payload.job_snapshot?.source_kind || "job_page")} | ${Alfred.escapeHtml(analysis.source_document_name || "Saved job source")}</div>
+                    <div class="muted small">${Alfred.escapeHtml(analysis.location || "Place not given")}</div>
                     <div class="muted small mt-2">${Alfred.escapeHtml(analysis.summary || "")}</div>
-                    <div class="muted small mt-2"><strong>Matched listed terms${fit.sources?.length ? " [1, 2]" : ""}:</strong> ${fit.matched_skills?.length ? Alfred.escapeHtml(fit.matched_skills.join(", ")) : "No overlap established."}</div>
-                    <div class="muted small mt-2"><strong>Not listed in saved skills${fit.sources?.length ? " [1, 2]" : ""}:</strong> ${fit.missing_skills?.length ? Alfred.escapeHtml(fit.missing_skills.join(", ")) : "No additional term extracted; this does not confirm full coverage."}</div>
-                    <div class="small mt-2" data-fit-uncertainty>${(fit.uncertainty || ["Legacy comparison has no saved uncertainty or source references; analyze it again before relying on the score."]).map(item => `<p class="mb-1">${Alfred.escapeHtml(item)}</p>`).join("")}</div>
+                    <div class="muted small mt-2"><strong>You have:</strong> ${fit.matched_skills?.length ? Alfred.escapeHtml(fit.matched_skills.join(", ")) : "No match found."}</div>
+                    <div class="muted small mt-2"><strong>Not in your CV:</strong> ${fit.missing_skills?.length ? Alfred.escapeHtml(fit.missing_skills.join(", ")) : "Nothing found. Read the posting to be sure."}</div>
+                    <div class="small mt-2" data-fit-uncertainty>${(fit.uncertainty || ["This is an old check. Check the job again before you rely on the score."]).map(item => `<p class="mb-1">${Alfred.escapeHtml(item)}</p>`).join("")}</div>
                     <details class="mt-3 text-break" data-fit-sources ${sourcesOpen ? "open" : ""}>
-                        <summary>Saved comparison sources</summary>
-                        <div class="small mt-2">Captured with this analysis; not live or independently verified source claims.</div>
+                        <summary>What was compared</summary>
+                        <div class="small mt-2">As it was when you checked this job.</div>
                         ${(fit.sources || []).map((source, index) => `<div class="mt-2 small"><strong>[${index + 1}] ${Alfred.escapeHtml(source.label || source.kind)}</strong>
-                            <div>${Alfred.escapeHtml(source.kind || "")} ${source.record_id ? `record ${Alfred.escapeHtml(source.record_id)}` : ""} · Saved skills: ${Alfred.escapeHtml((source.skills || []).join(", ") || "Unavailable")}</div>
-                            <div>Experience field: ${source.experience_years == null ? "Unavailable" : Alfred.escapeHtml(source.experience_years)} years</div>
-                            ${source.excerpt ? `<blockquote class="mt-2 mb-0">${Alfred.escapeHtml(source.excerpt)}</blockquote>` : ""}</div>`).join("") || "No saved source references."}
+                            <div>Skills: ${Alfred.escapeHtml((source.skills || []).join(", ") || "not known")}</div>
+                            <div>Experience: ${source.experience_years == null ? "not known" : Alfred.escapeHtml(source.experience_years)} years</div>
+                            ${source.excerpt ? `<blockquote class="mt-2 mb-0">${Alfred.escapeHtml(source.excerpt)}</blockquote>` : ""}</div>`).join("") || "Nothing was saved."}
                     </details>
-                    <div class="muted small mt-2"><strong>Compensation:</strong> ${compensation.available ? Alfred.escapeHtml(`${formatCompensationAmount(compensation.market_min_annual, compensation.currency)} to ${formatCompensationAmount(compensation.market_max_annual || compensation.market_min_annual, compensation.currency)} annual`) : "No salary-bearing evidence detected yet."}</div>
+                    <div class="muted small mt-2"><strong>Pay:</strong> ${compensation.available ? Alfred.escapeHtml(`${formatCompensationAmount(compensation.market_min_annual, compensation.currency)} to ${formatCompensationAmount(compensation.market_max_annual || compensation.market_min_annual, compensation.currency)} a year`) : "Not given."}</div>
                     <div class="muted small mt-2">${Alfred.escapeHtml(analysis.strengths || "")}</div>
                     <div class="muted small mt-2">${Alfred.escapeHtml(analysis.gaps || "")}</div>
-                    <div class="mt-2">${jobHref ? `<a href="${Alfred.escapeHtml(jobHref)}" target="_blank" rel="noopener">Open job link</a>` : "Job link unavailable"}</div>
+                    <div class="mt-2">${jobHref ? `<a href="${Alfred.escapeHtml(jobHref)}" target="_blank" rel="noopener">Open the posting</a>` : "No link"}</div>
                 </div>
                 <div class="text-end">
-                    <div class="metric-value" style="font-size:1.6rem;">${analysis.fit_score == null ? "Unavailable" : `${Alfred.formatNumber(analysis.fit_score, 0)}/100`}</div>
-                    <div class="muted small">Rule-based fit</div>
-                    <div class="mt-2 muted small">Risk ${Alfred.formatNumber(analysis.market_risk_score || 0, 0)}/100</div>
+                    <div class="metric-value" style="font-size:1.6rem;">${analysis.fit_score == null ? "No score" : `${Alfred.formatNumber(analysis.fit_score, 0)}/100`}</div>
+                    <div class="muted small">match</div>
                 </div>
             </div>
         </div>
@@ -1906,28 +1836,28 @@ function formatCompensationAmount(value, currency) {
 function renderCompensationBenchmark(benchmark) {
     const target = document.getElementById("careerCompensationPanel");
     if (!benchmark || !benchmark.available) {
-        Alfred.setHTML(target, `<div class="mini-card"><div class="fw-semibold">Compensation Benchmark</div><div class="muted small mt-2">${Alfred.escapeHtml(benchmark?.summary || "Salary evidence will appear when Alfred finds pay-bearing job signals.")}</div></div>`);
+        Alfred.setHTML(target, `<div class="mini-card"><div class="fw-semibold">What jobs like this pay</div><div class="muted small mt-2">${Alfred.escapeHtml(benchmark?.summary || "This fills in when ALFRED finds postings that give the pay.")}</div></div>`);
         return;
     }
     const observations = (benchmark.salary_observations || []).map(item => {
         const link = openingSourceLink(item.url);
-        const band = `${formatCompensationAmount(item.salary_min_annual, item.currency)} to ${formatCompensationAmount(item.salary_max_annual || item.salary_min_annual, item.currency)} annual`;
-        return `<li class="insight-item surface-card">${Alfred.escapeHtml(item.source || "Source")} | ${Alfred.escapeHtml(item.location || "Location not specified")} | ${Alfred.escapeHtml(band)} | ${item.observed_at ? `Checked ${Alfred.escapeHtml(Alfred.formatDate(item.observed_at))}` : "Check date unavailable"}${link ? ` · <a href="${Alfred.escapeHtml(link)}" target="_blank" rel="noopener">Source</a>` : ""}</li>`;
+        const band = `${formatCompensationAmount(item.salary_min_annual, item.currency)} to ${formatCompensationAmount(item.salary_max_annual || item.salary_min_annual, item.currency)} a year`;
+        return `<li class="insight-item surface-card"><strong>${Alfred.escapeHtml(item.source || "Source")}</strong>, ${Alfred.escapeHtml(item.location || "place not given")}<br>${Alfred.escapeHtml(band)}${item.observed_at ? ` · checked ${Alfred.escapeHtml(Alfred.formatDate(item.observed_at))}` : ""}${link ? ` · <a href="${Alfred.escapeHtml(link)}" target="_blank" rel="noopener">Source</a>` : ""}</li>`;
     }).join("");
     Alfred.setHTML(target, `
         <div class="mini-card">
             <div class="d-flex justify-content-between align-items-start gap-3">
                 <div>
-                    <div class="fw-semibold">Compensation Benchmark</div>
-                    <div class="muted small mt-1">${Alfred.escapeHtml(benchmark.location_scope || "Global / Remote")} | ${benchmark.sample_count || 0} evidence point(s)</div>
+                    <div class="fw-semibold">What jobs like this pay</div>
+                    <div class="muted small mt-1">${Alfred.escapeHtml(benchmark.location_scope || "Worldwide and remote")} · from ${benchmark.sample_count || 0} posting${benchmark.sample_count === 1 ? "" : "s"}</div>
                     <div class="muted small mt-2">${Alfred.escapeHtml(benchmark.summary || "")}</div>
                 </div>
                 <div class="text-end">
                     <div class="metric-value" style="font-size:1.4rem;">${Alfred.escapeHtml(formatCompensationAmount(benchmark.market_mid_annual || benchmark.market_min_annual, benchmark.currency))}</div>
-                    <div class="muted small">Mid benchmark / year</div>
+                    <div class="muted small">middle, a year</div>
                 </div>
             </div>
-            <div class="muted small mt-3"><strong>Band:</strong> ${Alfred.escapeHtml(formatCompensationAmount(benchmark.market_min_annual, benchmark.currency))} to ${Alfred.escapeHtml(formatCompensationAmount(benchmark.market_max_annual || benchmark.market_min_annual, benchmark.currency))} annual</div>
+            <div class="muted small mt-3"><strong>Range:</strong> ${Alfred.escapeHtml(formatCompensationAmount(benchmark.market_min_annual, benchmark.currency))} to ${Alfred.escapeHtml(formatCompensationAmount(benchmark.market_max_annual || benchmark.market_min_annual, benchmark.currency))} a year</div>
             ${observations ? `<ul class="insight-list mb-0 mt-3">${observations}</ul>` : ""}
         </div>
     `);
@@ -1936,7 +1866,7 @@ function renderCompensationBenchmark(benchmark) {
 function renderStudyPlan(plan) {
     const target = document.getElementById("careerStudyPlan");
     if (!plan || !(plan.tracks || []).length) {
-        Alfred.setHTML(target, `<div class="empty-state">Study recommendations will appear once Alfred has enough profile, resume, or job-gap data.</div>`);
+        Alfred.setHTML(target, `<div class="empty-state">Add your job details or check a job, and suggestions show here.</div>`);
         return;
     }
 
@@ -1947,7 +1877,7 @@ function renderStudyPlan(plan) {
             <div class="muted small mt-2">${Alfred.escapeHtml(plan.focus_window || "")}</div>
         </div>
         <div class="mini-card">
-            <div class="fw-semibold mb-2">Why this list exists</div>
+            <div class="fw-semibold mb-2">What this is based on</div>
             <ul class="insight-list mb-0">
                 ${(plan.signals || []).map(item => `<li class="insight-item">${Alfred.escapeHtml(item)}</li>`).join("")}
             </ul>
@@ -1958,7 +1888,6 @@ function renderStudyPlan(plan) {
                     <div>
                         <div class="fw-semibold">${Alfred.escapeHtml(item.skill || "Skill")}</div>
                         <div class="muted small mt-1">${Alfred.escapeHtml(item.reason || "")}</div>
-                        <div class="muted small mt-2">${Alfred.escapeHtml((item.grounded_in || []).join(" | "))}</div>
                     </div>
                     <span class="status-pill ${careerPriorityTone(item.priority)}">${Alfred.escapeHtml(item.priority || "medium")}</span>
                 </div>
@@ -1972,10 +1901,10 @@ function renderLayoffNews(items) {
     Alfred.setHTML(target, items.length ? items.map(item => `
         <div class="mini-card">
             <div class="fw-semibold">${Alfred.escapeHtml(item.title || "News item")}</div>
-            <div class="muted small">${Alfred.escapeHtml(item.source || "Unknown source")} | ${Alfred.escapeHtml(item.published || "No publish time")}</div>
+            <div class="muted small">${Alfred.escapeHtml(item.source || "Unknown source")}${item.published ? ` · ${Alfred.escapeHtml(item.published)}` : ""}</div>
             <div class="mt-2"><a href="${Alfred.safeHref(item.link)}" target="_blank" rel="noopener">Open article</a></div>
         </div>
-    `).join("") : `<div class="empty-state">No layoff news items were pulled from the configured feed right now.</div>`);
+    `).join("") : `<div class="empty-state">No news about jobs like yours right now.</div>`);
 }
 
 function openingSourceLink(value) {
@@ -1993,25 +1922,23 @@ function renderOpenings(items, counts = {}) {
         const filteredCount = Number(counts.filtered_candidates ?? items.length);
         const totalCount = Number(counts.total_candidates ?? filteredCount);
         meta.textContent = filteredCount === totalCount
-            ? `${filteredCount} job lead${filteredCount === 1 ? "" : "s"} matched your search. Availability is unverified.`
-            : `${filteredCount} of ${totalCount} job leads match the active location filter. Availability is unverified.`;
+            ? `${filteredCount} job${filteredCount === 1 ? "" : "s"} found. Check on the site that it is still open.`
+            : `${filteredCount} of ${totalCount} jobs are in the place you picked. Check on the site that it is still open.`;
     }
     Alfred.setHTML(target, items.length ? items.map(item => {
         const link = openingSourceLink(item.url), proof = openingSourceLink(item.source_evidence?.source_url);
-        const labels = {fresh:"Fresh feed evidence; opening availability is unverified.", stale:"Stale cached lead; recheck the source.", unknown:"Unverified lead; freshness evidence is missing.", unavailable:"Source unavailable; cached lead only."};
+        const labels = {fresh:"Read from the site today.", stale:"An older copy. Check the site.", unknown:"No check date. Look at the site first.", unavailable:"The site did not answer; this is an older copy."};
         return `
         <div class="mini-card surface-card">
             <div class="fw-semibold">${Alfred.escapeHtml(item.title || "Opening")}</div>
-            <div class="muted small">${Alfred.escapeHtml(item.company || "Unknown company")} | ${Alfred.escapeHtml(item.location || "Location not specified")}</div>
-            <div class="muted small">${Alfred.escapeHtml(item.category || "")}${item.salary ? ` | ${Alfred.escapeHtml(item.salary)}` : ""}</div>
-            <div class="muted small mt-2">${item.tags?.length ? Alfred.escapeHtml(item.tags.join(", ")) : ""}</div>
-            <div class="muted small mt-2">${Alfred.escapeHtml(item.portal_name || "Source")} | rule-based relevance ${Alfred.formatNumber(item.relevance_score || 0, 0)}/100; not a hiring probability</div>
-            <div class="muted small mt-2" data-opening-source-status="${Alfred.escapeHtml(item.source_status || "unknown")}">${Alfred.escapeHtml(labels[item.source_status] || labels.unknown)} ${item.source_evidence?.verified_at ? `Checked ${Alfred.escapeHtml(item.source_evidence.verified_at)}.` : ""} ${item.source_evidence?.stale_after ? `Evidence expires ${Alfred.escapeHtml(item.source_evidence.stale_after)}.` : ""}</div>
-            <div class="muted small mt-2">${item.publication_date ? `Posted ${Alfred.escapeHtml(item.publication_date)}.` : "Posting date not stated."}</div>
-            <div class="muted small mt-2">${(item.match_reasons || []).length ? Alfred.escapeHtml(item.match_reasons.join(" ")) : "No direct title or skill overlap with your role and tracked skills."}</div>
-            <div class="mt-2">${link ? `<a href="${Alfred.escapeHtml(link)}" target="_blank" rel="noopener">View posting</a>` : "Posting link unavailable"}${proof ? ` · <a href="${Alfred.escapeHtml(proof)}" target="_blank" rel="noopener">Source feed</a>` : ""}</div>
+            <div class="muted small">${Alfred.escapeHtml(item.company || "Company not given")} · ${Alfred.escapeHtml(item.location || "place not given")}</div>
+            ${item.salary || item.category ? `<div class="small">${[item.salary, item.category].filter(Boolean).map(Alfred.escapeHtml).join(" · ")}</div>` : ""}
+            ${item.tags?.length ? `<div class="muted small mt-1">${Alfred.escapeHtml(item.tags.join(", "))}</div>` : ""}
+            <div class="muted small mt-1">${(item.match_reasons || []).length ? Alfred.escapeHtml(item.match_reasons.join(" ")) : "Nothing in the title or skills matches yours."} Match ${Alfred.formatNumber(item.relevance_score || 0, 0)} of 100, from ${Alfred.escapeHtml(item.portal_name || "the posting")}.</div>
+            <div class="muted small mt-1" data-opening-source-status="${Alfred.escapeHtml(item.source_status || "unknown")}">${Alfred.escapeHtml(labels[item.source_status] || labels.unknown)} ${item.source_evidence?.verified_at ? `Checked ${Alfred.escapeHtml(Alfred.formatDate(item.source_evidence.verified_at))}.` : ""} ${item.publication_date ? `Posted ${Alfred.escapeHtml(Alfred.formatDate(item.publication_date))}.` : ""}</div>
+            <div class="mt-2">${link ? `<a href="${Alfred.escapeHtml(link)}" target="_blank" rel="noopener">View posting</a>` : "No link"}${proof ? ` · <a href="${Alfred.escapeHtml(proof)}" target="_blank" rel="noopener">Where it was found</a>` : ""}</div>
         </div>
-    `; }).join("") : `<div class="empty-state">No source-backed job leads are available for this search.</div>`);
+    `; }).join("") : `<div class="empty-state">No jobs found. Try another role, or another place.</div>`);
 }
 
 function hydrateCareerForm(profile) {
@@ -2034,7 +1961,7 @@ function submitCareerProfile(event) {
         body: JSON.stringify(payload),
     })
         .then(() => {
-            showCareerFeedback("careerFormFeedback", "Career profile updated.", "success");
+            showCareerFeedback("careerFormFeedback", "Job details saved.", "success");
             loadCareerDashboard();
         })
         .catch(error => showCareerFeedback("careerFormFeedback", error.message, "danger"));
@@ -2046,7 +1973,7 @@ function submitCareerResume(event) {
     const fileInput = form.elements.resume;
     const files = Array.from(fileInput?.files || []);
     if (!files.length) {
-        showCareerFeedback("careerResumeFeedback", "Choose at least one resume or CV file first.", "warning");
+        showCareerFeedback("careerResumeFeedback", "Choose your CV first.", "warning");
         return;
     }
 
@@ -2162,7 +2089,7 @@ function submitCareerRecruiterLead(event) {
     const textValue = form.elements.message_text?.value?.trim() || "";
     const attachment = form.elements.attachment?.files?.[0];
     if (!textValue && !attachment) {
-        showCareerFeedback("careerRecruiterFeedback", "Paste recruiter mail text or choose a JD attachment first.", "warning");
+        showCareerFeedback("careerRecruiterFeedback", "Paste the text or choose a file first.", "warning");
         return;
     }
     const selected = form.elements.resume_id.value;
@@ -2170,7 +2097,7 @@ function submitCareerRecruiterLead(event) {
     const button = form.querySelector("button[type='submit']");
     button.disabled = true;
     form.dataset.submitting = "true";
-    showCareerFeedback("careerRecruiterFeedback", "Analyzing the selected resume and recruiter evidence…", "info");
+    showCareerFeedback("careerRecruiterFeedback", "Comparing it with your CV…", "info");
     Alfred.fetchJSON("/api/career/recruiter-match/", {
         method: "POST",
         body,
@@ -2253,7 +2180,7 @@ function renderSimulationPanel(simulation) {
     const baseline = simulation?.baseline || careerSimulationBaseline;
     const scenario = simulation?.scenario || null;
     if (!baseline) {
-        Alfred.setHTML(target, `<div class="empty-state">Projection data is not available yet.</div>`);
+        Alfred.setHTML(target, `<div class="empty-state">Add your job details and income to see this.</div>`);
         return;
     }
 
@@ -2262,47 +2189,37 @@ function renderSimulationPanel(simulation) {
     const scenarioYear1 = scenario?.projections?.[0]?.projected_income || 0;
     const scenarioYear5 = scenario?.projections?.at(-1)?.projected_income || 0;
     const assumptions = simulation?.assumptions || null;
-    const baselineReasoning = Array.isArray(baseline.reasoning) ? baseline.reasoning.slice(0, 3) : [];
-    const scenarioReasoning = Array.isArray(scenario?.reasoning) ? scenario.reasoning.slice(0, 3) : [];
 
     Alfred.setHTML(target, `
         <div class="soft-grid two-up">
             <div class="mini-card">
-                <div class="fw-semibold">Baseline</div>
-                <div class="muted small mt-1">${Alfred.escapeHtml(baseline.projection_mode || "Estimate")}</div>
-                <div class="mt-3">Year 1 <strong>${baselineYear1 > 0 ? Alfred.formatCurrency(baselineYear1) : "Unavailable"}</strong></div>
-                <div class="mt-2">Year 5 <strong>${baselineYear5 > 0 ? Alfred.formatCurrency(baselineYear5) : "Unavailable"}</strong></div>
-                <div class="muted small mt-3">${Alfred.escapeHtml(baseline.projection_method || "")}</div>
-                ${baselineReasoning.length ? `<div class="muted small mt-3">${baselineReasoning.map(item => Alfred.escapeHtml(item.label || "")).join(" | ")}</div>` : ""}
+                <div class="fw-semibold">As it is</div>
+                <div class="mt-3">Year 1 <strong>${baselineYear1 > 0 ? Alfred.formatCurrency(baselineYear1) : "Not known"}</strong></div>
+                <div class="mt-2">Year 5 <strong>${baselineYear5 > 0 ? Alfred.formatCurrency(baselineYear5) : "Not known"}</strong></div>
             </div>
             <div class="mini-card">
-                <div class="fw-semibold">Scenario</div>
-                <div class="muted small mt-1">${scenario ? Alfred.escapeHtml(scenario.projection_mode || "Estimate") : "Run a scenario"}</div>
-                <div class="mt-3">Year 1 <strong>${scenario ? (scenarioYear1 > 0 ? Alfred.formatCurrency(scenarioYear1) : "Unavailable") : "Not simulated"}</strong></div>
-                <div class="mt-2">Year 5 <strong>${scenario ? (scenarioYear5 > 0 ? Alfred.formatCurrency(scenarioYear5) : "Unavailable") : "Not simulated"}</strong></div>
-                <div class="muted small mt-3">${scenario ? Alfred.escapeHtml(scenario.projection_method || "") : "Scenario details appear here after a run."}</div>
-                ${scenarioReasoning.length ? `<div class="muted small mt-3">${scenarioReasoning.map(item => Alfred.escapeHtml(item.label || "")).join(" | ")}</div>` : ""}
+                <div class="fw-semibold">With your change</div>
+                <div class="mt-3">Year 1 <strong>${scenario ? (scenarioYear1 > 0 ? Alfred.formatCurrency(scenarioYear1) : "Not known") : "—"}</strong></div>
+                <div class="mt-2">Year 5 <strong>${scenario ? (scenarioYear5 > 0 ? Alfred.formatCurrency(scenarioYear5) : "Not known") : "—"}</strong></div>
             </div>
         </div>
-        <div class="mini-card">
-            <div class="fw-semibold mb-2">Change Summary</div>
+        ${scenario ? `<div class="mini-card">
+            <div class="fw-semibold mb-2">The difference a month</div>
             <div class="data-stack">
                 <div class="data-row">
-                    <div class="data-label">Year 1 delta</div>
-                    <div class="data-value">${scenario ? (simulation.delta?.year_1_projected_income == null ? "Unavailable" : Alfred.formatCurrency(simulation.delta.year_1_projected_income)) : "Run a scenario"}</div>
+                    <div class="data-label">In year 1</div>
+                    <div class="data-value">${simulation.delta?.year_1_projected_income == null ? "Not known" : Alfred.formatCurrency(simulation.delta.year_1_projected_income)}</div>
                 </div>
                 <div class="data-row">
-                    <div class="data-label">Year 5 delta</div>
-                    <div class="data-value">${scenario ? (simulation.delta?.year_5_projected_income == null ? "Unavailable" : Alfred.formatCurrency(simulation.delta.year_5_projected_income)) : "Run a scenario"}</div>
+                    <div class="data-label">In year 5</div>
+                    <div class="data-value">${simulation.delta?.year_5_projected_income == null ? "Not known" : Alfred.formatCurrency(simulation.delta.year_5_projected_income)}</div>
                 </div>
             </div>
-        </div>
+        </div>` : ""}
         ${assumptions ? `
             <div class="mini-card">
-                <div class="fw-semibold mb-2">Assumptions</div>
-                <div class="muted small">Macro context locked: ${assumptions.macro_context_locked ? "Yes" : "No"}</div>
-                <div class="muted small mt-2">Source: ${Alfred.escapeHtml(assumptions.macro_source || "")}</div>
-                <div class="muted small mt-2">Overridden fields: ${Alfred.escapeHtml((assumptions.overridden_fields || []).join(", ") || "None")}</div>
+                <div class="fw-semibold mb-2">What you changed</div>
+                <div class="muted small">${Alfred.escapeHtml((assumptions.overridden_fields || []).join(", ").replaceAll("_", " ") || "Nothing")}</div>
                 <div class="muted small mt-2">${Alfred.escapeHtml(assumptions.explainability_note || "")}</div>
             </div>
         ` : ""}

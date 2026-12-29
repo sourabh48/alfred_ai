@@ -17,16 +17,9 @@ def schema(passages):
 
 
 SCHEMA = schema(6)
-LIMITATION = ('Extractive local AI selection, not independently verified facts or a financial calculation. '
-    'Only the selected retrieved excerpts were considered; omitted text may change their meaning. '
-    'Review original files and corrected canonical records. No question, answer or document is sent to a cloud provider, '
-    'saved as a verified memory or added to conversation history.')
-FULL_LIMITATION = ('Whole-extraction mode requires all selected retained extracted text to fit the bounded local request. '
-    'Extraction can omit pages, OCR or context from the original; complete extraction, authenticity and answer accuracy are not established. '
-    'The model selects quotations, never financial calculations or verified facts. Review original files and corrected canonical records. '
-    'No question, answer or document is sent to a cloud provider, saved as a verified memory or added to conversation history.')
-CONTEXT_LIMIT = ('The complete selected extraction does not fit the local context limit. No partial context or answer was accepted. '
-    'Select fewer or shorter documents, or explicitly switch to keyword excerpts.')
+LIMITATION = ('The AI on this PC picked these sentences; it did not check that they are right. Read the file before you rely on them. Nothing was saved or sent out.')
+FULL_LIMITATION = ('The AI on this PC read all the text ALFRED has of these files and picked these sentences. Scanned pages may be missing. Read the file before you rely on them. Nothing was saved or sent out.')
+CONTEXT_LIMIT = ('These files are too long to read in full. No partial context or answer was accepted. Tick fewer or shorter files, or let ALFRED use the best matching parts.')
 
 
 class DocumentQuestionReasoner(OllamaReasoner):

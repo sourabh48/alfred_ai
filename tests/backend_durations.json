@@ -12,6 +12,7 @@
  "tests.test_local_diagnostics": 0.16,
  "tests.test_deposits_and_advance_tax": 1.1,
  "tests.test_household": 27.4,
+ "tests.test_design": 3.0,
  "tests.test_record_check": 0.3,
  "tests.test_api_session_security": 17.95,
  "tests.test_assistant_actions": 15.311,

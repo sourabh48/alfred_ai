@@ -48,7 +48,7 @@ class DocumentCenterAndStatementImportTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Your documents")
         self.assertContains(response, "Statements")
-        self.assertContains(response, "Loan Documents")
+        self.assertContains(response, "Loan papers")
 
     def test_statement_upload_persists_parser_metadata_even_without_transactions(self):
         parsed = StatementParseResult(
