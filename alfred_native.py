@@ -19,7 +19,7 @@ import time
 import urllib.error
 import urllib.request
 import uuid
-from alfred_private_storage import private_directory
+from alfred_private_storage import PrivateStorageUnavailable, private_directory
 
 
 FROZEN = getattr(sys, "frozen", False)
@@ -333,7 +333,8 @@ def serve(data, port):
                 if getattr(error, "winerror", None) not in (10048, 10013) and error.errno != 98:
                     raise
         if server is None:
-            raise RuntimeError("No free local port. Use --port to choose another port.")
+            raise StartRefused(f"Other programs are using every port ALFRED tried ({port} to {candidate}). Your data was not changed. "
+                               "Close them or restart the PC, then start ALFRED again.")
         thread = threading.Thread(target=server.run, name="alfred-web", daemon=True)
         thread.start()
         state.update(status="running", worker_pid=child.pid, started_at=time.time())
@@ -411,19 +412,25 @@ def serve(data, port):
 
 
 def start(data, port, open_browser):
-    state = running_state(data)
+    try:
+        state = running_state(data)
+        child = spawn("serve", data, "--port", str(port)) if state is None else None
+    except (OSError, PrivateStorageUnavailable) as error:
+        raise StartRefused(f"ALFRED cannot use its data folder {data}, so it did not start ({error}). "
+                           "Check that the drive is connected and that you may write there, then start ALFRED again.") from error
     if state is None:
-        child = spawn("serve", data, "--port", str(port))
         deadline = time.monotonic() + 180
         while time.monotonic() < deadline:
             state = running_state(data)
             if state:
                 break
             if child.poll() not in (None, 0):
-                raise RuntimeError(read_state(data).get("error") or f"ALFRED could not start. See {runtime_directory(data) / 'server.log'}")
+                raise StartRefused(read_state(data).get("error") or f"ALFRED could not start. The reason is at the end of {runtime_directory(data) / 'server.log'}")
+            if child.poll() == 0 and read_state(data).get("status") == "stopped":  # it met an ALFRED that was still stopping
+                child = spawn("serve", data, "--port", str(port))
             time.sleep(0.5)
         if state is None:
-            raise RuntimeError(f"ALFRED is still starting or failed. See {runtime_directory(data) / 'server.log'}")
+            raise StartRefused(f"ALFRED is still starting, or still finishing its last jobs. Wait a few minutes and start it again; the details are in {runtime_directory(data) / 'server.log'}")
     url = f"http://127.0.0.1:{state['port']}/"
     print(f"ALFRED is running: {url}\nData folder: {data}")
     if open_browser:
@@ -522,13 +529,19 @@ def main():
 
 
 if __name__ == "__main__":
+    for stream in (sys.stdout, sys.stderr):
+        if stream is not None:  # a Windows account named in Hindi is in every path printed below; the old code page cannot write it
+            stream.reconfigure(encoding="utf-8", errors="replace")
     try:
         if FROZEN and Path(sys.executable).stem == "ALFRED Launcher":
             from alfred_launcher import main as launcher_main
             raise SystemExit(launcher_main())
         raise SystemExit(main())
     except Exception as error:
-        logging.exception("ALFRED failed")
+        if isinstance(error, StartRefused) and "serve" not in sys.argv[1:2]:
+            print(error, file=sys.stderr)  # the launcher shows this text in its window: the reason only, no Python details
+        else:
+            logging.exception("ALFRED failed")
         if FROZEN and sys.stderr is None:
             import ctypes
             ctypes.windll.user32.MessageBoxW(0, str(error), "ALFRED could not start", 0x10)
