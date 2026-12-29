@@ -121,6 +121,13 @@ DATES_AND_SUMS = (
     ("what time is it", "instant", "8:30 pm"), ("what time is it in New York", "model", ""), ("how many days until Diwali", "model", ""), ("24/7", "model", ""), ("12-10-2026", "model", ""), ("11/12", "model", ""),
     ("income tax on 12 lakh", "instant", "Estimated income tax"), ("my income tax", "model", ""))
 
+DATED_REMINDERS = (
+    ("remind me tomorrow to call dad", "card", "Remind you to call dad on Thu 11 Mar 2027"), ("remind me every month on the 5th to pay rent", "card", "pay rent every month on day 5"),
+    ("remind me in 3 days to renew the pass", "card", "renew the pass on Sat 13 Mar 2027"), ("remind me on Friday to call the bank", "card", "call the bank on Fri 12 Mar 2027"),
+    ("remind me to call the bank by Friday", "card", "call the bank on Fri 12 Mar 2027"), ("remind me to call the bank on Wednesday", "card", "on Wed 17 Mar 2027"),
+    ("remind me to send the form by tomorrow", "card", "Remind you to send the form on Thu 11 Mar 2027"), ("remind me next week to call mum", "card", "call mum on Wed 17 Mar 2027"),
+    ("remind me to talk to Asha on 29 February", "card", "talk to Asha on Tue 29 Feb 2028"), ("remind me to go to the bank on 31 March", "card", "go to the bank on Wed 31 Mar 2027"),
+    ("remind me to pay rent", "asks", "Say when"), ("remind me what I spent this month", "instant", "this month"), ("remind me why the sky is blue", "model", ""), ("remind me of my net worth", "instant", "Your net worth is"))
 SPENDS = (
     ("add 250 lunch", "card", "for \"lunch\" on 10 Mar 2027, category food"), ("paid 2000 rent on 1 March", "card", "for \"rent\" on 01 Mar 2027, category rent"),
     ("spent 500 on groceries on Monday", "card", "for \"groceries\" on 08 Mar 2027, category groceries"), ("spent 300 on fuel on 20 December", "card", "on 20 Dec 2026, category fuel"),
@@ -175,6 +182,9 @@ class SentenceTests(TestCase):
 
     def test_reminders(self):
         self.check(REMINDERS)
+
+    def test_reminders_for_a_day(self):
+        self.check(DATED_REMINDERS)
 
     def test_spends_and_what_is_not_a_spend(self):
         self.check(SPENDS)
