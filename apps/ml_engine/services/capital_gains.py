@@ -9,7 +9,11 @@ before 23 July 2024 may use 20% on indexed gains instead), s.198 (long-term equi
 INR 1,25,000), s.108(2) (short-term losses against any capital gain, long-term losses only against
 long-term gains), s.156 (rebates; new-regime rebate only against slab tax, s.198(7) none against s.198
 tax) and Finance Act, 2026 Part I-B Paragraph F / Table Sl. 10 (surcharge on these gains at most 15%;
-25%/37% bands tested on income excluding them). Amounts stay Decimal; this is a planning estimate.
+25%/37% bands tested on income excluding them). Added 2026-12-29 from published copies of the Act and the
+Income Tax Department's loss FAQ, not the gazette: s.111 (losses brought forward, up to eight years, short-term
+against any capital gain and long-term only against long-term gains) and s.90(7) (equity bought before 1 February
+2018 costs the higher of what was paid and the lower of its 31 January 2018 value and the sale value).
+Amounts stay Decimal; this is a planning estimate.
 """
 from dataclasses import dataclass
 from datetime import date
@@ -29,6 +33,7 @@ RATES = {"s196": D("0.20"), "s197": D("0.125"), "s198": D("0.125")}
 INDEXED_RATE = D("0.20")
 LAND_OPTION_CUTOFF = date(2024, 7, 23)
 SPECIFIED_FUND_CUTOFF = date(2023, 4, 1)
+GRANDFATHER_CUTOFF = date(2018, 2, 1)
 ASSET_TYPES = {
     "listed_equity": "Listed shares, equity-oriented fund or business trust units",
     "listed_other": "Other listed securities, UTI units or zero-coupon bonds",
@@ -56,10 +61,17 @@ class Sale:
     indexed_cost: object
     bucket: str
     long_term: bool
+    value_2018: object = None
 
     @property
     def gain(self):
-        return self.sale_value - self.cost
+        if self.value_2018 is None:
+            return self.sale_value - self.cost
+        return self.sale_value - max(self.cost, min(self.value_2018, self.sale_value))  # s.90(7)
+
+    @property
+    def lacks_2018_value(self):
+        return self.bucket == "s198" and self.bought < GRANDFATHER_CUTOFF and self.value_2018 is None
 
 
 def _date(value, field):
@@ -105,7 +117,11 @@ def classify(raw):
         long_term = _held_longer_than(bought, sold, months)
         equity = asset_type == "listed_equity" and stt_paid
         bucket = ("s198" if equity else "s197") if long_term else ("s196" if equity else "slab")
-    return Sale(asset_type, bought, sold, cost, sale_value, stt_paid, indexed, bucket, long_term)
+    value_2018 = raw.get("value_2018")
+    value_2018 = amount(value_2018, "Value on 31 January 2018") if value_2018 not in (None, "") else None
+    if value_2018 is not None and not (bucket == "s198" and bought < GRANDFATHER_CUTOFF):
+        raise TaxPolicyError("The 31 January 2018 value applies only to shares and equity funds bought before 1 February 2018 and sold with STT.")
+    return Sale(asset_type, bought, sold, cost, sale_value, stt_paid, indexed, bucket, long_term, value_2018)
 
 
 def _net_buckets(sales, short_order, long_order):
@@ -126,6 +142,19 @@ def _net_buckets(sales, short_order, long_order):
     unused = {"short_term": -sum(min(net[k], ZERO) for k in SHORT_BUCKETS),
               "long_term": -sum(min(net[k], ZERO) for k in LONG_BUCKETS)}
     return {k: max(v, ZERO) for k, v in net.items()}, setoffs, unused
+
+
+def _use_brought_forward(net, setoffs, brought, short_order, long_order):
+    """Then use losses from earlier years against what is left of this year's gains (s.111(2))."""
+    net, setoffs, left = dict(net), list(setoffs), dict(brought)
+    for kind, order in (("long_term", long_order), ("short_term", short_order)):
+        for target in order:
+            used = min(left[kind], net[target])
+            if used > 0:
+                left[kind] -= used
+                net[target] -= used
+                setoffs.append({"loss_from": f"earlier_{kind}", "set_off_against": target, "amount": used})
+    return net, setoffs, left
 
 
 def _land_relief(sales, setoffs):
@@ -203,7 +232,7 @@ def _tax(net, *, ordinary_taxable, regime, resident, age_group, land_relief):
 
 
 def calculate_capital_gains_tax(sales, *, annual_income=0, deductions_total=0, regime="new", income_type="salary",
-                                resident=True, age_group="under_60"):
+                                resident=True, age_group="under_60", brought_forward_short=0, brought_forward_long=0):
     """Total tax for ordinary income plus the tax year's capital gains, choosing the cheapest legal set-off order."""
     if regime not in ("old", "new") or income_type not in ("salary", "ordinary"):
         raise TaxPolicyError("Choose the old or new regime and salary or ordinary income.")
@@ -214,6 +243,8 @@ def calculate_capital_gains_tax(sales, *, annual_income=0, deductions_total=0, r
     parsed = [classify(raw) for raw in sales]
     policy = get_policy(regime, financial_year=TAX_YEAR)
     income, deductions = amount(annual_income, "Annual income"), amount(deductions_total, "Deductions")
+    brought = {"short_term": amount(brought_forward_short, "Short-term loss from earlier years"),
+               "long_term": amount(brought_forward_long, "Long-term loss from earlier years")}
     with localcontext() as context:
         context.prec = 40
         standard = min(income, policy.standard_deduction) if income_type == "salary" else ZERO
@@ -222,12 +253,13 @@ def calculate_capital_gains_tax(sales, *, annual_income=0, deductions_total=0, r
         for short_order in permutations(BUCKET_LABELS):
             for long_order in permutations(LONG_BUCKETS):
                 net, setoffs, unused = _net_buckets(parsed, short_order, long_order)
+                net, setoffs, brought_left = _use_brought_forward(net, setoffs, brought, short_order, long_order)
                 relief, review = _land_relief(parsed, setoffs)
                 result = _tax(net, ordinary_taxable=ordinary_taxable, regime=regime, resident=resident,
                               age_group=age_group, land_relief=relief)
                 if best is None or result["final_tax"] < best[0]["final_tax"]:
-                    best = (result, net, setoffs, unused, review)
-    result, net, setoffs, unused, review = best
+                    best = (result, net, setoffs, unused, brought_left, review)
+    result, net, setoffs, unused, brought_left, review = best
     review = review or bool(result["land_indexation_relief"] and result["basic_exemption_used_against_gains"]["s197"])
     return {
         **result,
@@ -236,14 +268,17 @@ def calculate_capital_gains_tax(sales, *, annual_income=0, deductions_total=0, r
                    "gain": s.gain, "term": "long" if s.long_term else "short", "bucket": s.bucket,
                    "bucket_label": BUCKET_LABELS[s.bucket]} for s in parsed],
         "net_gains": net, "loss_setoffs": setoffs, "unused_losses": unused,
-        "needs_review": ["The land or building indexation option interacts with loss set-off or the unused basic "
-                         "exemption here; check it with the indexed cost by hand."] if review else [],
+        "unused_brought_forward": brought_left,
+        "needs_review": (["The land or building indexation option interacts with loss set-off or the unused basic "
+                          "exemption here; check it with the indexed cost by hand."] if review else [])
+                        + (["Some shares or equity funds here were bought before 1 February 2018. Enter their value on 31 January 2018: "
+                            "it can raise the cost and lower the tax."] if any(s.lacks_2018_value for s in parsed) else []),
         "policy": {"version": POLICY_VERSION, "act": "Income-tax Act, 2025", "verified_at": "2026-11-25",
                    "sources": [INCOME_TAX_ACT_2025_SOURCE, FINANCE_ACT_2026_SOURCE],
                    "sections": {"holding_period": "2(101)", "specified_funds": "76", "short_term_equity": "196",
                                 "long_term_other": "197", "long_term_equity": "198", "loss_set_off": "108(2)",
+                                "earlier_losses": "111", "cost_before_2018": "90(7)",
                                 "rebate": "156"},
-                   "not_covered": ["carried-forward losses from earlier years", "exemptions for reinvestment",
-                                   "non-residents", "grandfathered cost for equity bought before 1 February 2018",
+                   "not_covered": ["exemptions for reinvestment", "non-residents",
                                    "surcharge marginal relief", "dividend income"]},
     }

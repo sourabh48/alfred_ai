@@ -116,7 +116,7 @@
 
 <section class="surface-card mt-4" id="capitalGainsCard" aria-labelledby="capitalGainsTitle">
     <h2 class="page-section-title" id="capitalGainsTitle">Capital gains</h2>
-    <p class="page-section-copy mb-3">Tax year 2026-27 (Income-tax Act, 2025) for a resident. Enter each sale; nothing is saved. Losses are set off in the order that costs least. Not covered: losses carried from earlier years, reinvestment exemptions and the 2018 grandfathered cost for older shares.</p>
+    <p class="page-section-copy mb-3">Tax year 2026-27 (Income-tax Act, 2025) for a resident. Enter each sale; nothing is saved. Losses are set off in the order that costs least. Not covered: exemptions for buying a house or bonds with the gain, and people living abroad.</p>
     <form id="capitalGainsForm">
         <div class="row g-3 mb-3">
             <div class="col-md-3">
@@ -143,15 +143,26 @@
                     <option value="80_plus">80 or more</option>
                 </select>
             </div>
+            <div class="col-md-3">
+                <label class="form-label" for="cgEarlierShort">Short-term loss from earlier years (₹)</label>
+                <input id="cgEarlierShort" name="brought_forward_short" type="number" min="0" step="0.01" class="form-control" value="0" aria-describedby="cgEarlierHelp">
+            </div>
+            <div class="col-md-3">
+                <label class="form-label" for="cgEarlierLong">Long-term loss from earlier years (₹)</label>
+                <input id="cgEarlierLong" name="brought_forward_long" type="number" min="0" step="0.01" class="form-control" value="0" aria-describedby="cgEarlierHelp">
+            </div>
+            <div class="col-md-6 d-flex align-items-end">
+                <p class="form-text mb-2" id="cgEarlierHelp">Only losses from the last eight years that you reported in a return filed on time.</p>
+            </div>
         </div>
         <div class="table-responsive" tabindex="0" role="region" aria-label="Sales">
             <table class="table align-middle" id="capitalGainsTable">
                 <caption class="visually-hidden">Sales in tax year 2026-27</caption>
-                <thead><tr><th scope="col">Asset</th><th scope="col">Bought</th><th scope="col">Sold</th><th scope="col">Cost (₹)</th><th scope="col">Sale value (₹)</th><th scope="col">STT paid</th><th scope="col">Indexed cost (₹)</th><th scope="col"><span class="visually-hidden">Remove</span></th></tr></thead>
+                <thead><tr><th scope="col">Asset</th><th scope="col">Bought</th><th scope="col">Sold</th><th scope="col">Cost (₹)</th><th scope="col">Sale value (₹)</th><th scope="col">STT paid</th><th scope="col">Indexed cost (₹)</th><th scope="col">Value on 31 Jan 2018 (₹)</th><th scope="col"><span class="visually-hidden">Remove</span></th></tr></thead>
                 <tbody id="capitalGainsRows"></tbody>
             </table>
         </div>
-        <p class="form-text">Indexed cost is optional, only for land or a building bought before 23 July 2024: ALFRED then uses 20% on the indexed gain when that is lower.</p>
+        <p class="form-text">Indexed cost is optional, only for land or a building bought before 23 July 2024: ALFRED then uses 20% on the indexed gain when that is lower. The 31 January 2018 value is only for shares and equity funds bought before 1 February 2018: the highest price that day, or the fund's NAV.</p>
         <div class="d-flex gap-2 flex-wrap">
             <button class="btn btn-outline-secondary" type="button" id="capitalGainsAdd">Add a sale</button>
             <button class="btn btn-primary" type="submit">Work out the tax</button>

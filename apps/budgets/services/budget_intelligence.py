@@ -18,7 +18,7 @@ from apps.budgets.money import allocate_budget
 from apps.expenses.money import money_float
 from apps.expenses.models import Expense
 from apps.expenses.services.financial_intelligence import resolve_canonical_financial_baseline
-from apps.expenses.services.cashflow_treatment import variable_spend_rows
+from apps.expenses.services.cashflow_treatment import classify_cashflow, variable_spend_rows
 
 
 def plan_month(plan):
@@ -252,6 +252,10 @@ class BudgetIntelligenceService:
             if expense.transaction_date < today.replace(day=1):
                 by_month[(expense.transaction_date.year, expense.transaction_date.month)] += amount
         history = sorted(by_month.items())[-12:]
+        income_by_month = defaultdict(Decimal)
+        for expense in expenses:
+            if expense.transaction_date < today.replace(day=1) and classify_cashflow(expense).counts_income:
+                income_by_month[(expense.transaction_date.year, expense.transaction_date.month)] += expense.amount
         def average(values):
             return (sum(values, Decimal("0")) / len(values)).quantize(Decimal(".01"), rounding=ROUND_HALF_UP)
         recent = [amount for _, amount in history[-3:]]
@@ -278,15 +282,25 @@ class BudgetIntelligenceService:
                 savings_high=money_float(monthly_income-fixed_obligations-min(recent)) if income_known else None,
                 method="Range of the latest three completed recorded months; not a prediction interval or a bound on future spending.")
         holdouts = []
-        errors = []
+        errors, repeat_errors = [], []
+        far_errors = {3: [], 6: []}  # the page looks six months ahead, so one month ahead alone would flatter it
         for index in range(3, len(history)):
             window = [amount for _, amount in history[index-3:index]]
             predicted = average(window)
             actual = history[index][1]
             errors.append(abs(actual-predicted))
+            repeat_errors.append(abs(actual-window[-1]))
+            last_year, last_month = history[index-1][0]
+            for ahead, found in far_errors.items():
+                month = last_year * 12 + last_month - 1 + ahead
+                later = by_month.get((month // 12, month % 12 + 1))
+                if later is not None:
+                    found.append(abs(later-predicted))
             holdouts.append({"month": observations[index]["month"], "training_through": observations[index-1]["month"],
                              "predicted_expense": money_float(predicted), "actual_expense": money_float(actual),
                              "within_observed_range": min(window) <= actual <= max(window)})
+        typical = average([amount for _, amount in history[3:]]) if errors else Decimal("0")
+        income_seen = [income_by_month[month] for month, _ in history if month in income_by_month]
         return {
             "as_of": today.isoformat(),
             "status": "PLANNING_ESTIMATE" if available else "UNAVAILABLE",
@@ -300,6 +314,13 @@ class BudgetIntelligenceService:
                          "mae": money_float(average(errors)) if errors else None, "holdouts": holdouts,
                          # Observed range coverage on this owner's own months: evidence for calibration, not a probability.
                          "range_hits": sum(row["within_observed_range"] for row in holdouts),
+                         "error_percent": round(float(average(errors) / typical * 100)) if typical else None,
+                         # The plainest guess there is: next month costs what this month did. The average must beat it to be worth using.
+                         "repeat_last_month_mae": money_float(average(repeat_errors)) if errors else None,
+                         "further_ahead": [{"months": ahead, "samples": len(found), "mae": money_float(average(found))}
+                                           for ahead, found in far_errors.items() if found],
+                         "income": {"assumed": money_float(monthly_income) if income_known else None, "months": len(history), "recorded": len(income_seen),
+                                    "mae": money_float(average([abs(amount-monthly_income) for amount in income_seen])) if income_known and income_seen else None},
                          "method": "Walk-forward one observed month ahead using only the preceding three observed months; sparse months are not filled with zero."},
             "calibration_status": "NOT_CALIBRATED",
             "assumptions": ["Recorded months may be incomplete; missing months are unknown, not zero.",

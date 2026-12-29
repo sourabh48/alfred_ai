@@ -107,10 +107,10 @@
             <option value="keywords">The best matching parts</option>
             <option value="full_extraction">All the text of the files I picked</option>
         </select>
-        <p id="documentCorpusContextHelp" class="small">The best matching parts are found with the search words above, or with your question when that box is empty. Whole-file mode uses all the text of the copies you picked, or says no if it is too long. Some pages or scanned text may be missing.</p>
+        <p id="documentCorpusContextHelp" class="small">The best matching parts are found with the search words above, or with your question when that box is empty. Whole-file mode reads all the text of the copies you picked, a long file part by part, which can take a few minutes. Beyond about 70 pages it says no. Some pages or scanned text may be missing.</p>
         <label for="documentCorpusQuestion" class="form-label">Question about the selected documents (local AI)</label>
         <input id="documentCorpusQuestion" type="text" class="form-control mb-2" maxlength="512" required autocomplete="off">
-        <p class="small">The local AI can only quote exact sentences from your files or say it cannot answer. It never makes up figures, settles conflicts between files or overrides your corrected records, and it cannot prove a file is genuine or complete. It stops after 30 seconds, never uses the cloud and saves nothing.</p>
+        <p class="small">The local AI can only quote exact sentences from your files or say it cannot answer. It never makes up figures, settles conflicts between files or overrides your corrected records, and it cannot prove a file is genuine or complete. It stops at its time limit, never uses the cloud and saves nothing.</p>
         <button id="documentCorpusAsk" type="button" class="btn btn-outline-primary">Ask using selected context locally</button>
     </div>
     <p id="documentCorpusStatus" role="status" aria-live="polite" class="mt-2"></p>
