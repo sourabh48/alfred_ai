@@ -105,7 +105,9 @@ jobs:
           # ml_engine 0006 research runs: additive table only, reversible by dropping it (pinned 2026-12-22).
           # loans 0020 balance transfer (two blank columns) and investments 0013 value date (one blank column): additive only.
           # investments 0014 dated instalments: additive table only, reversible by dropping it (pinned 2026-12-24).
-          python scripts/release_gate.py preflight --release-id "ci-$env:GITHUB_RUN_ID" --candidate $env:GITHUB_SHA --baseline $baseline --reviewed-source 8503cbe80007a3121fe0327e3141af114cdaa3e8 --output artifacts/release-ci
+          # expenses 0008 daily net worth (one table) and investments 0016 instalment cost (one blank column): additive only; sentence-transformers left
+          # requirements.txt because nothing uses it (pinned 2026-12-30).
+          python scripts/release_gate.py preflight --release-id "ci-$env:GITHUB_RUN_ID" --candidate $env:GITHUB_SHA --baseline $baseline --reviewed-source a915d5fe7148b0dca74394e7c11b6389f9feb826 --output artifacts/release-ci
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python scripts/release_gate.py validate --output artifacts/release-ci --profile backend --shard-index ${{ matrix.part }} --shard-count 4
           if ($LASTEXITCODE -ne 0) {
