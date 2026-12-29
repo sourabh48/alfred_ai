@@ -24,7 +24,7 @@ from django.test import SimpleTestCase, override_settings
 from django.utils import timezone
 
 from alfred_ai.safe_cache import CacheIntegrityError, SafeDisk, StrictDisk
-from alfred_ai.services.throttling import CHECK_SECONDS, STORE, reserve_attempts
+from alfred_ai.services.throttling import CHECK_SECONDS, STORE, _close_all, reserve_attempts
 from alfred_private_storage import PrivateStorageUnavailable, current_sid, owner_sid, private_directory, replace_acl, verify_private
 
 
@@ -307,6 +307,20 @@ class ThrottlingStoreTests(Base):
         results = [process.communicate(timeout=180) for process in started]
         self.assertEqual([process.returncode for process in started], [0, 0, 0, 0], results[0][1][-500:])
         self.assertEqual(sum(int(out.strip().splitlines()[-1]) for out, _ in results), 6)
+
+    def test_a_store_kept_open_shares_its_limit_with_other_processes_and_keeps_it_after_a_crash_and_a_restart(self):
+        path = str(self.root / "kept-open")
+        self.addCleanup(_close_all)
+        code = ("import os,django;os.environ['DJANGO_SETTINGS_MODULE']='alfred_ai.settings';django.setup();"
+                "from alfred_ai.services.throttling import reserve_attempts;"
+                f"print(sum(reserve_attempts({path!r},[('key',7,600)],keep_open=True)==0 for _ in range(4)),flush=True);os._exit(1)")  # ends without closing, like a crash
+        run = lambda: subprocess.Popen([sys.executable, "-c", code], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, cwd=str(Path(__file__).resolve().parents[1]))
+        mine = sum(reserve_attempts(path, [("key", 7, 600)], keep_open=True) == 0 for _ in range(2))
+        results = [process.communicate(timeout=180) for process in [run(), run()]]
+        self.assertEqual(mine + sum(int(out.strip().splitlines()[-1]) for out, _ in results), 7, results[0][1][-500:])
+        self.assertGreater(reserve_attempts(path, [("key", 7, 600)], keep_open=True), 0)  # seen here, in the process that never closed it
+        _close_all()
+        self.assertGreater(reserve_attempts(path, [("key", 7, 600)], keep_open=True), 0)  # and after a restart
 
     def test_simultaneous_first_requests_to_a_new_store_all_succeed(self):
         # A page load sends several requests at once, and the first ones after an upgrade find no store yet.
