@@ -209,7 +209,7 @@ guidance from fixed rules, not a prediction, and ALFRED never trades.
 ## Household
 
 What you save in Household, Kitchen and Voice notes is encrypted on this PC. No outside AI gets it. It leaves the PC in only two cases,
-and both are off until you turn them on: the encrypted off-PC backup, and the daily briefing in Telegram, which can name what is due.
+and both are off until you turn them on: the encrypted off-PC backup, and the daily briefing in Telegram, which only says how many private items are waiting.
 
 ### Things, papers and people
 
