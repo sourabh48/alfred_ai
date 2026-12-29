@@ -29,17 +29,21 @@ def _trip_outlook(user, today):
 
 
 def _since_yesterday(user, today):
-    """APP2-005: what was recorded for yesterday, spends and credits apart, each currency on its own. Nothing recorded
-    gives no line: an empty day is unknown, not zero."""
+    """APP2-005: what was recorded for yesterday, spends and credits apart, each currency on its own. Spending means what it
+    does in Budgets: own transfers, card and loan payments, investments and entries still to be checked are left out, and so
+    is a transfer coming in. Nothing to show gives no line: an empty day is unknown, not zero."""
+    from collections import defaultdict
     from datetime import timedelta
-    from django.db.models import Count, Sum
     from alfred_ai.services.currency import money_text
     from apps.expenses.models import Expense
-    yesterday = today - timedelta(days=1)
-    rows = (Expense.objects.filter(user=user, transaction_date=yesterday).values("direction", "currency")
-            .annotate(rows=Count("id"), total=Sum("amount")).order_by("direction", "currency"))
-    parts = [f"{row['rows']} {'spend' if row['direction'] == 'debit' else 'credit'}{'s' if row['rows'] > 1 else ''} "
-             f"{money_text(row['total'], row['currency'])}" for row in rows]
+    from apps.expenses.services.cashflow_treatment import classify_cashflow
+    yesterday, amounts = today - timedelta(days=1), defaultdict(list)
+    for row in Expense.objects.filter(user=user, transaction_date=yesterday):
+        kind = {"expense": "spend", "other": "spend", "income": "credit", "other_credit": "credit"}.get(classify_cashflow(row).bucket)
+        if kind:
+            amounts[kind, row.currency or ""].append(row.amount)
+    parts = [f"{len(found)} {kind}{'s' if len(found) > 1 else ''} {money_text(sum(found), currency or None)}"
+             for (kind, currency), found in sorted(amounts.items())]
     return [{"id": f"yesterday:{yesterday.isoformat()}", "title": f"Recorded for {yesterday:%d %b}", "detail": "; ".join(parts) + ".",
              "url": "/expenses/"}] if parts else []
 
