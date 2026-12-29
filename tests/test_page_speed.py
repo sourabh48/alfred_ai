@@ -12,7 +12,7 @@ from django.utils import timezone
 
 from apps.budgets.models import Budget
 from apps.expenses.models import BankAccount, Expense, StatementUpload
-from apps.mobility.models import BikeDocument, BikeProfile
+from apps.mobility.models import BikeDocument, BikeProfile, TravelPlan
 
 
 class PageSpeedTests(TestCase):
@@ -28,6 +28,7 @@ class PageSpeedTests(TestCase):
             upload = StatementUpload.objects.create(user=self.user, bank_account=bank, file_name="synthetic.pdf")
             Expense.objects.create(user=self.user, bank_account=bank, statement_upload=upload, amount=Decimal("10"), currency="INR", merchant="Synthetic shop",
                                    transaction_date=self.today - timedelta(days=n))
+            TravelPlan.objects.create(user=self.user, title="Synthetic trip", destination="Coorg", start_date=self.today, end_date=self.today)
             BikeDocument.objects.create(user=self.user, bike_profile=bike, bike_name="Synthetic bike", document_type="invoice", issue_date=self.today - timedelta(days=n + 1))
 
     def queries(self, path):
@@ -37,7 +38,7 @@ class PageSpeedTests(TestCase):
         return [query["sql"] for query in found]
 
     def test_more_records_never_mean_more_reads(self):
-        paths = ("/api/expenses/", "/api/expenses/uploads/", "/api/expenses/timeline/", "/api/mobility/bike-service-dashboard/")
+        paths = ("/api/expenses/", "/api/expenses/uploads/", "/api/expenses/timeline/", "/api/mobility/bike-service-dashboard/", "/api/mobility/travel-plans/")
         self.add(2)
         self.client.get("/family/")  # the first visit of the day renews the sign-in
         few = {path: len(self.queries(path)) for path in paths}
