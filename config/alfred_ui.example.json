@@ -13,7 +13,7 @@
     "create_account_label": "Create account"
   },
   "prompts": {
-    "remove_data_confirm": "Remove all Alfred data for this account, including uploaded documents and cached summaries? Your login stays active, and you can start fresh afterward.",
+    "remove_data_confirm": "Remove all Alfred data for this account, including uploaded documents, private lists and saved chats? Your mail, Google, Telegram and smart home connections, and any AI app you linked, are disconnected. Your sign-in, paired phones and own service keys stay. This cannot be undone.",
     "remove_data_success": "Your Alfred data has been removed.",
     "remove_data_failure": "Could not remove your Alfred data."
   },
