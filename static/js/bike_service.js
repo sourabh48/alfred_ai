@@ -406,7 +406,7 @@ function renderBikeRefills(items) {
             <div class="d-flex justify-content-between gap-3 align-items-start">
                 <div style="min-width: 0; overflow-wrap: anywhere;">
                     <div class="fw-semibold">${Alfred.escapeHtml(item.bike_name)} <span class="muted small">${Alfred.formatDate(item.refill_date)}</span></div>
-                    <div class="muted small">${[item.trip_meter_km ? `${Alfred.formatNumber(item.trip_meter_km, 1)} km` : "", `${Alfred.formatNumber(item.fuel_liters || 0, 2)} litres${item.is_full_tank ? ", full tank" : ""}`, item.odometer_km ? `odometer ${Alfred.formatNumber(item.odometer_km, 0)} km` : ""].filter(Boolean).join(" · ")}</div>
+                    <div class="muted small">${[item.trip_meter_km ? `${Alfred.formatNumber(item.trip_meter_km, 1)} km` : "", `${Alfred.formatNumber(item.fuel_liters || 0, 3)} litres${item.is_full_tank ? ", full tank" : ""}`, item.odometer_km ? `odometer ${Alfred.formatNumber(item.odometer_km, 0)} km` : ""].filter(Boolean).join(" · ")}</div>
                     <div class="muted small">${[item.actual_mileage_kmpl ? `${Alfred.formatNumber(item.actual_mileage_kmpl, 1)} km/l` : "Mileage not known", item.fuel_price_per_liter ? `${Alfred.formatCurrency(item.fuel_price_per_liter)} a litre` : ""].filter(Boolean).join(" · ")}</div>
                     ${item.station_name ? `<div class="muted small">${Alfred.escapeHtml(item.station_name)}</div>` : ""}
                     ${item.notes ? `<div class="muted small mt-2">${Alfred.escapeHtml(item.notes)}</div>` : ""}
