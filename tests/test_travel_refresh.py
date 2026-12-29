@@ -251,7 +251,7 @@ class TravelSelectiveRefreshTests(TestCase):
         self.providers["routing"].fetch.assert_not_called()
         self.assertFalse(refreshed["route_result"]["success"])
         self.assertNotEqual(refreshed["distance_km"], destination["distance_km"])
-        self.assertIn("Estimated", refreshed["distance_basis"])
+        self.assertIn("not a verified route", refreshed["distance_basis"])
 
     def test_date_change_preserves_independent_evidence_and_edited_days(self):
         session = send_message(self.itinerary().id, self.user, "Make day 2 relaxed")

@@ -357,6 +357,7 @@ def serve(data, port):
         from django.core.management import call_command
         from django.core.wsgi import get_wsgi_application
         from alfred_ai.services.native_web import create_native_server
+        from alfred_ai.services.upload_limits import clear_abandoned_uploads
         from alfred_ai.tasks import production_probe_task
 
         with closing(sqlite3.connect(data / "db.sqlite3", timeout=30)) as connection:
@@ -364,6 +365,7 @@ def serve(data, port):
         call_command("migrate", interactive=False, verbosity=1)
         after_upgrade(data)
         call_command("prune_private_memory", verbosity=0)
+        clear_abandoned_uploads()
         call_command("sync_private_memory", seconds=5, verbosity=0)
         call_command("checkpoint_knowledge_hub", seconds=2, verbosity=0)
         call_command("collectstatic", interactive=False, verbosity=0)

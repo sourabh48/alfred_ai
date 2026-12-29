@@ -8,6 +8,7 @@ import os
 import shutil
 import tempfile
 import time
+import weakref
 import zipfile
 
 from django.conf import settings
@@ -145,25 +146,45 @@ class BoundedUploadHandler(FileUploadHandler):
         return None
 
 
+def _discard(stream, directory):
+    """The file first: Windows cannot remove a folder while a file in it is open."""
+    try:
+        stream.close()
+    finally:
+        shutil.rmtree(directory, ignore_errors=True)
+
+
+def clear_abandoned_uploads():
+    """Remove copies of uploads that a crash or a power cut left in the temporary folder. A day old: nothing still reads those."""
+    for prefix in ('alfred-upload-', 'alfred-parser-', 'alfred-ocr-'):
+        for directory in Path(settings.FILE_UPLOAD_TEMP_DIR or tempfile.gettempdir()).glob(prefix + '?' * 8):  # the names tempfile gives
+            try:
+                old = directory.stat().st_mtime < time.time() - 86400
+            except OSError:
+                continue
+            if old:
+                shutil.rmtree(directory, ignore_errors=True)
+
+
 class PrivateTemporaryUploadedFile(TemporaryUploadedFile):
     def __init__(self, name, content_type, size, charset, content_type_extra):
-        self._private_directory = tempfile.TemporaryDirectory(prefix='alfred-upload-', dir=settings.FILE_UPLOAD_TEMP_DIR)
-        stream = None
+        directory, stream = tempfile.mkdtemp(prefix='alfred-upload-', dir=settings.FILE_UPLOAD_TEMP_DIR), None
         try:
-            root = private_directory(Path(self._private_directory.name))
+            root = private_directory(Path(directory))
             stream = django_tempfile.NamedTemporaryFile(suffix='.upload' + os.path.splitext(name)[1], dir=root)
             UploadedFile.__init__(self, stream, name, content_type, size, charset, content_type_extra)
         except BaseException:
             if stream is not None:
                 stream.close()
-            self._private_directory.cleanup()
+            shutil.rmtree(directory, ignore_errors=True)
             raise
+        self._discard = weakref.finalize(self, _discard, stream, directory)  # also when nobody closes it, and at exit
 
     def close(self):
         try:
             super().close()
         finally:
-            self._private_directory.cleanup()
+            self._discard()
 
 
 class PrivateTemporaryUploadHandler(TemporaryFileUploadHandler):

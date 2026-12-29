@@ -45,7 +45,7 @@ class InvestmentGroundingTests(TestCase):
         self.assertIsNone(current['currency']); self.assertEqual(current['source_document_ids'],[self.document.pk])
         self.assertNotEqual(source['data']['amounts']['monthly_sip']['evidence_status'],'owner_confirmed_document_field')
         self.assertEqual(InvestmentDocumentEvidence.objects.get().source_values['current_value'],'1.23')
-        self.assertTrue(self.client.get(source['url']).content.find(b'Review source document')>=0)
+        self.assertTrue(self.client.get(source['url']).content.find(b'Check it against the document')>=0)
 
     def test_confirmed_sources_use_exact_owner_citation_and_allowlisted_local_prompt_only(self):
         self.confirm(); before=list(type(self.investment).objects.values())

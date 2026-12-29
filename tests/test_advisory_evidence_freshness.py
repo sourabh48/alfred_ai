@@ -114,7 +114,7 @@ class AdvisoryEvidenceFreshnessTests(TestCase):
         self.assertTrue(payload["grounding"]["proof_contract"]["complete"])
         self.assertEqual(payload["grounding"]["proof_contract"]["refresh_contract"]["scheduled_refresh"], "refresh_due_records")
         self.assertEqual(payload["grounding"]["history"]["tracked_snapshots"], 0)
-        self.assertIn("External evidence grounds market and macro pressure only", payload["grounding"]["notes"][1])
+        self.assertIn("news and the economy add a little", payload["grounding"]["notes"][0])
 
     def test_job_feeds_keep_postings_that_mention_a_cloud_skill(self):
         # A posting asking for AWS is a search interest, not AWS runtime activation.

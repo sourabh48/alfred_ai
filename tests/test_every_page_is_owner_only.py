@@ -71,6 +71,8 @@ class OwnerOnlyWalkTests(TestCase):
     def setUp(self):
         root = Path(self.enterContext(TemporaryDirectory(prefix="alfred-walk-synthetic-")))
         self.enterContext(override_settings(ALFRED_MEMORY_DIR=str(root / "vault"), MEDIA_ROOT=str(root / "media"), ALFRED_API_ACCOUNT_LIMIT=100000,
+                                            ALFRED_ABUSE_THROTTLE_DIR=str(root / "limits"),  # these calls must not use up the limits of the tests after it
+                                           
                                             ALFRED_EXPENSIVE_ACCOUNT_LIMIT=100000, ALFRED_API_GLOBAL_LIMIT=100000, ALFRED_EXPENSIVE_GLOBAL_LIMIT=100000))
         self.enterContext(patch("apps.ml_engine.services.persistent_memory.OllamaEmbeddings", return_value=SyntheticEmbeddings()))
         self.enterContext(patch.dict("os.environ", {"ALFRED_DATA_DIR": str(root)}))

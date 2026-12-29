@@ -46,6 +46,24 @@ class UploadHTTPTests(TestCase):
                 self.assertFalse(list(self.directory.glob("*.upload*")))
         self.assertEqual(CareerResume.objects.count(), 2)
 
+    def test_an_upload_nobody_closed_and_one_left_by_a_crash_do_not_stay_on_the_disk(self):
+        import gc, os, time
+        from alfred_ai.services.upload_limits import PrivateTemporaryUploadedFile, clear_abandoned_uploads
+        dropped = PrivateTemporaryUploadedFile("synthetic.pdf", "application/pdf", 0, None, None)
+        dropped.write(b"synthetic")
+        dropped.itself = dropped  # a cycle, as a request and its files are
+        self.assertEqual(len(list(self.directory.iterdir())), 1)
+        del dropped
+        gc.collect()
+        self.assertEqual(list(self.directory.iterdir()), [])
+        for name in ("alfred-upload-abcd1234", "alfred-parser-abcd1234", "alfred-upload-new45678", "alfred-upload-tests-abcd1234", "someone-elses"):
+            (self.directory / name).mkdir()
+            (self.directory / name / "copy.pdf").write_bytes(b"synthetic")
+            if "new" not in name:
+                os.utime(self.directory / name, (time.time() - 90000,) * 2)
+        clear_abandoned_uploads()
+        self.assertEqual({item.name for item in self.directory.iterdir()}, {"alfred-upload-new45678", "alfred-upload-tests-abcd1234", "someone-elses"})
+
     def test_oversized_actual_file_is_rejected_before_parser_or_record_write(self):
         with patch("apps.career.views.resume_intelligence.parse") as parser:
             response = self.upload(1025)
