@@ -10,6 +10,7 @@ from alfred_ai.services import personal_keys
 import calendar
 import json
 import logging
+import re
 from collections import defaultdict
 from datetime import timedelta
 from decimal import Decimal
@@ -24,6 +25,7 @@ from django.utils.crypto import constant_time_compare, salted_hmac
 
 from apps.reports.models import OperationalLog
 from apps.reports.services import operational_logging_service
+from . import preferences
 from .assistant_actions import ActionConflict, ActionError
 
 SCOPE = "assistant_bot"
@@ -559,6 +561,11 @@ BOTS = {
     "privacy_housekeeping": ("Privacy housekeeping", 7, privacy_housekeeping, "Original files kept longer than 90 days."),
     "daily_review": ("Daily review", 1, daily_review, "The three most pressing items from the other bots."),  # keep last: it reads the others
 }
+# Ideas ALFRED has by itself. "Only answer me" in Settings stops these; the person's own reminders, dates, watches and limits, and the
+# app's health and backup warnings, still come.
+ADVICE = {"research_watch", "research_desk", "money_review", "fund_review", "travel_prep", "categorise", "budget_pace", "goal_check",
+          "subscriptions", "duplicates", "statements_due", "daily_review"}
+DAY_COUNTS = {"budget_pace", "subscriptions", "career_follow_ups", "daily_review"}  # their details count days, which is no new fact
 
 
 def catalog():
@@ -574,17 +581,38 @@ def _records(user):
     return OperationalLog.objects.filter(user=user, module="assistant", scope=SCOPE)
 
 
-def _items(user, bot, today):
+def _level(user):
+    return preferences.known(user).get("suggestions")
+
+
+def _fact(bot, item):
+    """What an answered item is about: the item as it stood, so it returns once its own facts change and not on the next day."""
+    key = re.sub(r"(budget:\d+):[\d-]+$", r"\1", item["id"])
+    return (key,) if bot == "chat_reminders" else (key, item["title"]) if bot in DAY_COUNTS else (key, item["title"], item["detail"])
+
+
+def _items(user, bot, today, whole=True):
+    """The bot's list now. `whole` keeps what the person already dismissed or marked as reviewed: they asked for the check themselves."""
     if bot not in BOTS:
         raise ActionError("Choose one of ALFRED's bots.")
-    return BOTS[bot][2](user, today)[:ITEM_LIMIT]
+    items = BOTS[bot][2](user, today)
+    if items and not whole:
+        answered = {_fact(bot, item) for record in _records(user).filter(event_type__in=(CONFIRMED, DISMISSED), payload__bot=bot) for item in record.payload["items"]
+                    if record.event_type == DISMISSED or item["id"] in record.payload.get("reviewed", [])}
+        items = [item for item in items if _fact(bot, item) not in answered]
+    items = items[:ITEM_LIMIT]
+    if any(item.get("action") for item in items) and _level(user) in ("answers", "suggestions"):
+        items = [{**item, "action": None} for item in items]  # the person wants ideas at most, not prepared steps
+    return items
 
 
 def _public(record):
     payload = record.payload
+    _, every, _, about = BOTS[payload["bot"]]
+    why = f"{'You ran this check' if payload.get('trigger') == 'request' else 'Daily check' if every == 1 else 'Weekly check'}: {about}"
     return {"proposal_id": payload["proposal_id"], "bot": payload["bot"], "label": BOTS[payload["bot"]][0],
             "state": payload["state"], "created_at": record.created_at.isoformat(), "for_date": payload["for_date"],
-            "fingerprint": payload["fingerprint"], "items": payload["items"]}
+            "fingerprint": payload["fingerprint"], "items": payload["items"], "why": why}
 
 
 def run(user, bot, today=None, *, trigger="request"):
@@ -593,14 +621,16 @@ def run(user, bot, today=None, *, trigger="request"):
     if bot == "new_jobs":
         from apps.career.services import job_watch
         job_watch.refresh(user, today, seconds=120 if trigger == "schedule" else 45)
-    items = _items(user, bot, today)
+    # A list the person asked for stays whole while it waits; the timer alone leaves out what they answered.
+    whole = trigger == "request" or _records(user).filter(event_type=PENDING, payload__bot=bot, payload__whole=True).exists()
+    items = _items(user, bot, today, whole)
     if bot == "research_watch" and not items:
         return None  # a cooldown or outage must not remove an unread successful review
-    return _save_proposal(user, bot, today, trigger, items)
+    return _save_proposal(user, bot, today, trigger, items, whole)
 
 
 @transaction.atomic
-def _save_proposal(user, bot, today, trigger, items):
+def _save_proposal(user, bot, today, trigger, items, whole):
     get_user_model().objects.select_for_update().get(pk=user.pk)
     fingerprint = _fingerprint(user, bot, items)
     pending = _records(user).select_for_update().filter(event_type=PENDING, payload__bot=bot)
@@ -613,18 +643,21 @@ def _save_proposal(user, bot, today, trigger, items):
         return _public(same)
     if not items:
         return None
-    if trigger == "schedule" and _records(user).filter(payload__bot=bot, payload__fingerprint=fingerprint).exclude(event_type=PENDING).exists():
+    if trigger == "schedule" and _records(user).filter(payload__bot=bot, payload__fingerprint=fingerprint, event_type__in=(CONFIRMED, DISMISSED)).exists():
         return None  # the owner already confirmed or dismissed this exact list; it returns only when something changes
     record = operational_logging_service.log(user=user, module="assistant", category="background" if trigger == "schedule" else "api",
         scope=SCOPE, event_type=PENDING, message=f"{BOTS[bot][0]} prepared a review; nothing changes until the owner confirms.",
         payload=dict(proposal_id=uuid4().hex, bot=bot, state="pending", for_date=today.isoformat(), trigger=trigger,
-                     fingerprint=fingerprint, items=items))
+                     fingerprint=fingerprint, items=items, whole=whole))
     return _public(record)
 
 
 def pending(user):
-    return [_public(record) for record in _records(user).filter(event_type=PENDING).order_by("-created_at", "-id")[:50]
-            if record.payload.get("bot") in BOTS]
+    records = [record for record in _records(user).filter(event_type=PENDING).order_by("-created_at", "-id")[:50] if record.payload.get("bot") in BOTS]
+    unasked = lambda record: record.payload["bot"] in ADVICE and record.payload.get("trigger") == "schedule"
+    if any(map(unasked, records)) and _level(user) == "answers":  # an idea from before they said so
+        records = [record for record in records if not unasked(record)]
+    return [_public(record) for record in records]
 
 
 def _pending_record(user, identity):
@@ -688,7 +721,7 @@ def confirm(user, identity, item_ids, fingerprint, today=None):
         raise ActionError("Choose items from this proposal.")
     # Stock notices show an already completed check. Acknowledgment must not run another check.
     stock_notice = payload["bot"] == "research_watch" and all(not item["action"] for item in items.values())
-    if not stock_notice and _fingerprint(user, payload["bot"], _items(user, payload["bot"], today or timezone.localdate())) != payload["fingerprint"]:
+    if not stock_notice and _fingerprint(user, payload["bot"], _items(user, payload["bot"], today or timezone.localdate(), payload.get("whole", True))) != payload["fingerprint"]:
         raise ActionConflict("Your records changed after this review. Run the bot again for a fresh one.")
     results = []
     for key in item_ids:
@@ -740,7 +773,10 @@ def run_scheduled(today=None):
     today = today or timezone.localdate()
     ran = failed = 0
     for user in get_user_model().objects.filter(is_active=True).order_by("id"):
+        answers_only = _level(user) == "answers"
         for bot, (_, every, _, _) in BOTS.items():
+            if answers_only and bot in ADVICE:
+                continue
             try:
                 if bot in NETWORK_BOTS:
                     if not _claim_network_schedule(user, bot, today):

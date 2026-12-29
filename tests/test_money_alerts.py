@@ -124,6 +124,17 @@ class MoneyAlertTests(TestCase):
         web_push.set_alerts(self.user, True, False, None)
         self.assertEqual(web_push.push_due(), 0)
 
+    def test_only_answer_me_sends_no_alert_and_switching_back_brings_no_old_one(self):
+        web_push.subscribe(self.user, device()[1], "Computer")
+        web_push.set_alerts(self.user, True, True, None)
+        self.spend("600.00"); self.spend("600.00")
+        now = timezone.localtime()
+        sunday = (now + timedelta(days=(6 - now.weekday()) % 7)).replace(hour=18, minute=0)  # the summary's hour
+        with patch("apps.ml_engine.services.preferences.known", return_value={"suggestions": "answers"}), patch.object(web_push.timezone, "localtime", return_value=sunday):
+            self.assertEqual(web_push.push_due(), 0)
+        with patch.object(web_push.timezone, "localtime", return_value=sunday + timedelta(hours=1)):
+            self.assertEqual(web_push.push_due(), 0)
+
     def test_sunday_summary_once_at_the_briefing_hour_and_a_computer_opens_ask_alfred(self):
         key, laptop = device()
         web_push.subscribe(self.user, laptop, "Computer")

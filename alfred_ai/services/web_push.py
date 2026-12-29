@@ -218,6 +218,12 @@ def _quiet(person, hour) -> bool:
     return start <= hour < end if start < end else hour >= start or hour < end
 
 
+def after_quiet(user, hour) -> int:
+    """The hour itself, or the hour quiet hours end when it falls inside them."""
+    person = _person(user)
+    return person["quiet"][1] if _quiet(person, hour) else hour
+
+
 def _hkdf(salt: bytes, ikm: bytes, info: bytes, length: int) -> bytes:
     prk = hmac.new(salt, ikm, hashlib.sha256).digest()
     return hmac.new(prk, info + b"\x01", hashlib.sha256).digest()[:length]  # one block is enough for 32 bytes or fewer
@@ -320,13 +326,15 @@ def _release_held(user, person, now) -> int:
 
 def _money(user, person, now) -> int:
     from apps.ml_engine.services.money_alerts import collect
+    from apps.ml_engine.services.preferences import known
     from apps.ml_engine.services.task_bots import money_review
+    answers_only = known(user).get("suggestions") == "answers"  # alerts still count as seen, so switching back brings no old ones
     sent, today, hour = 0, now.date(), now.strftime("%Y-%m-%dT%H")
     if person["sunday"] and now.weekday() == 6 and now.hour == (SUNDAY_HOUR if person["hour"] is None else person["hour"]) \
             and person["summary"] != today.isoformat():
         with _lock:
             _write(_person_path(user), {**_person(user), "summary": today.isoformat()})
-        items = money_review(user, today)
+        items = [] if answers_only else money_review(user, today)
         if items:
             sent += send(user, "Your week in money", "\n".join(f"{item['title']}. {item['detail']}" for item in items),
                          "/expenses/", ask="How did my spending go this week compared with last week?")
@@ -337,4 +345,4 @@ def _money(user, person, now) -> int:
     with _lock:  # marked first: an alert is never sent twice
         latest = _person(user)
         _write(_person_path(user), {**latest, "checked": hour, "alerted": (latest["alerted"] + [a["id"] for a in found])[-500:]})
-    return sent + sum(send(user, alert["title"], alert["body"], "/expenses/", ask=alert["ask"]) for alert in found)
+    return sent + sum(send(user, alert["title"], alert["body"], "/expenses/", ask=alert["ask"]) for alert in found if not answers_only)

@@ -11,6 +11,7 @@
                     {% if item.action %}<label><input type="checkbox" class="form-check-input" data-bot-item="{{ item.id }}"{% if item.action.type == "categorise" %} checked{% endif %}> {% if item.action.type == "recheck" %}Recheck weather and route now{% elif item.action.type == "categorise" %}File under {{ item.action.label }}{% else %}Add reminder at {{ item.action.local_time|slice:":10" }} {{ item.action.local_time|slice:"11:" }}{% if item.action.enable %} (turns on reminders for this trip){% endif %}{% endif %}</label>{% endif %}</li>
                 {% endfor %}
             </ul>
+            <p><small>Why you see this. {{ row.review.why }}</small></p>
             <p><button type="button" class="btn btn-sm btn-primary" data-bot-confirm="{{ row.review.proposal_id }}" aria-label="Confirm the ticked items in {{ row.review.label }}">Confirm</button>
             <button type="button" class="btn btn-sm btn-outline-secondary" data-bot-dismiss="{{ row.review.proposal_id }}" aria-label="Dismiss {{ row.review.label }}">Dismiss</button> <small>Confirm does only the ticked steps. Voice never confirms.</small></p>
         </details>
