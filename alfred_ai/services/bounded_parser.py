@@ -15,7 +15,7 @@ from django.conf import settings
 from alfred_private_storage import private_directory
 
 from .ocr_process import hidden_process_options, ocr_command
-from .upload_limits import DEFAULTS, UploadFormatError, UploadLimitExceeded, UploadProtectionUnavailable, UploadTimeout, check_document_resources, check_text_budget, limit, upload_deadline
+from .upload_limits import DEFAULTS, PdfLocked, UploadFormatError, UploadLimitExceeded, UploadProtectionUnavailable, UploadTimeout, check_document_resources, check_text_budget, limit, upload_deadline
 from .api_errors import safe_error_details
 from .upload_limits import begin_upload_writes
 
@@ -77,6 +77,8 @@ def run_bounded_parser(kind, raw_bytes, filename, *, seconds=None, **options):
         result = json.loads(output.read_text(encoding="utf-8"))
         if result.get("error") == "limit":
             raise UploadLimitExceeded()
+        if result.get("error") == "locked":
+            raise PdfLocked()
         if result.get("error") == "format":
             raise UploadFormatError()
         if result.get("error") == "protection":
@@ -169,6 +171,8 @@ def run_worker(directory):
             raise UploadLimitExceeded()
     except (UploadLimitExceeded, MemoryError):
         payload = '{"error":"limit"}'
+    except PdfLocked:
+        payload = '{"error":"locked"}'
     except (zipfile.BadZipFile, zipfile.LargeZipFile):
         payload = '{"error":"format"}'
     except OSError:

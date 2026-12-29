@@ -17,7 +17,7 @@ from xml.etree import ElementTree
 import zipfile
 
 from pypdf import PdfReader
-from .upload_limits import upload_deadline
+from .upload_limits import PdfLocked, upload_deadline
 
 from alfred_ai.services.currency import INR_AMOUNT
 from alfred_ai.services.pdf_recovery import rebuild_orphaned_pdf
@@ -349,10 +349,7 @@ OCR_REPLACE_MARGIN = 0.1
 OCR_GOOD_PAGE = 0.6
 
 
-PDF_PASSWORD_MESSAGE = (
-    "This PDF is locked with a password. Open it with its password, choose Print, then Microsoft Print to PDF, "
-    "and upload that unlocked copy."
-)
+PDF_PASSWORD_MESSAGE = PdfLocked.default_detail
 
 
 def pdf_is_password_locked(raw_bytes: bytes) -> bool:

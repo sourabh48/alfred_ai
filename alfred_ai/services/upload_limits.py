@@ -97,6 +97,11 @@ class UploadFormatError(APIException):
     default_detail = "Document format is invalid or unsupported. Check the file and try again."
 
 
+class PdfLocked(UploadFormatError):
+    default_detail = ("This PDF is locked with a password. Open it with its password, choose Print, then Microsoft Print to PDF, "
+                      "and upload that unlocked copy.")
+
+
 class CountingStream:
     """Count the actual framed stream, including boundaries and form fields."""
     def __init__(self, stream, maximum):
@@ -244,6 +249,8 @@ def check_document_resources(raw_bytes, filename):
             # Existing damaged-PDF recovery remains available in the bounded worker.
             return
         with document:
+            if document.needs_pass:
+                raise PdfLocked()
             if (document.page_count > limit("ALFRED_UPLOAD_PDF_PAGES")
                     or document.xref_length() > limit("ALFRED_UPLOAD_PDF_OBJECTS")):
                 raise UploadLimitExceeded()
