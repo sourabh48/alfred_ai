@@ -49,6 +49,16 @@ class HouseholdTests(TestCase):
         self.assertEqual(self.send("save_card", {name: "" for name in household.CARD}).status_code, 200)
         self.assertEqual(len(household.load(self.owner)["things"]), household.LIMITS["things"])
 
+    def test_all_lists_at_their_limits_fit_together_and_repayments_have_a_limit(self):
+        with household.editing(self.owner) as data:
+            data["things"]["synthetic"] = {**thing(), "note": "n" * 12_000_000}  # what every list at its own limit adds up to
+        saved = self.send("save_money", money(amount="100000")).json()
+        with household.editing(self.owner) as data:
+            data["money"][saved["money"][0]["id"]]["paid"] = [{"amount": "1.00", "on": "2027-03-02"}] * household.PAID
+        reply = self.send("repay_money", {"id": saved["money"][0]["id"], "amount": "1", "on": "2027-03-03"})
+        self.assertEqual(reply.status_code, 400)
+        self.assertIn("up to 120 repayments", reply.json()["detail"])
+
     def test_a_thing_is_saved_changed_and_removed_and_only_its_owner_sees_it(self):
         saved = self.send("save_thing", thing(place="Kitchen", ends_on="2027-04-01")).json()
         row = saved["things"][0]
