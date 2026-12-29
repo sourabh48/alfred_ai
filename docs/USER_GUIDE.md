@@ -6,6 +6,7 @@ How to use ALFRED day to day. Every picture shows a made-up sample account; no p
 - [Ask ALFRED](#ask-alfred)
 - [Bring in your data](#bring-in-your-data)
 - [Money](#money)
+- [Household](#household)
 - [Career](#career)
 - [Travel](#travel)
 - [Research](#research)
@@ -14,7 +15,8 @@ How to use ALFRED day to day. Every picture shows a made-up sample account; no p
 
 Three rules hold on every page:
 
-1. **You decide.** ALFRED prepares; nothing is saved, sent, booked or paid until you press the button that says so.
+1. **You decide.** ALFRED prepares; nothing is sent, booked or paid until you press the button that says so. Small things you ask for
+   in plain words, such as an alarm, a list item, a note or a bill to remember, are saved at once.
 2. **Figures come from your records.** Totals are calculated from what you entered or imported, never by the AI.
 3. **Unknown is not zero.** Missing or old information says so.
 
@@ -57,8 +59,11 @@ messages, rename, reopen and delete them. A reopened answer is history, so ask a
 ### Alarms, timers and lists
 
 Say or type "set an alarm for 5 am tomorrow", "timer for 10 minutes", "remind me to call the bank at 6 pm" or "add milk to my shopping
-list". ALFRED does it at once. An alarm rings on this PC with Stop and Snooze on every page, so ALFRED must be running. Quick sums and
-conversions work too: "18% of 2,450", "18% GST on 500", "5 miles to km".
+list". ALFRED does it at once. An alarm rings on this PC with Stop and Snooze on every page, so ALFRED must be running and the sound up.
+It rings for ten minutes at most. If the PC was off at that time, ALFRED tells you which alarm you missed.
+
+Quick sums and conversions work too: "18% of 2,450", "20% off 1500", "5 miles to km". "18% GST on 500" gives the tax and the total.
+These are exact sums, not the AI's.
 
 ### Reminders and watches
 
@@ -69,7 +74,10 @@ the chat, where you can remove them.
 
 Say "every Monday at 8 am, summarise my spending", "tell me when there is news about electric scooters" or
 "watch https://example.com/offers for changes every Friday". The answer shows on **Home** when
-it is ready. Pause or remove it beside the chat.
+it is ready and stays there for a day. Pause or remove it beside the chat.
+
+A question can run every day, on the weekdays you name, or once a month. "Every hour" or "every two weeks" does not work. For news, only
+the topic's words go to Google News. A web page is opened without signing in, and a site that forbids automatic reading is left alone.
 
 ### Routines
 
@@ -88,6 +96,23 @@ These stay with the AI on this PC.
 
 ALFRED may ask "Should I remember this?" about a lasting fact in a saved chat. Nothing is kept until you press **Remember**. On a reminder
 or home-device card you can tick **Don't ask again**. **Settings**, **Mail and assistant** lists what you allowed and what ALFRED did.
+
+### Can I afford it?
+
+Ask "can I afford a phone for 30000?". ALFRED takes your bank balances, less card debt and unpaid bills, and compares what is left with six
+months of your basic costs plus the money you want to keep free. A bill that your monthly costs already hold is not counted a second
+time. If the price is not clear, ALFRED asks which amount you mean. It works in rupees and does not convert another currency.
+
+### What ALFRED should know about you
+
+Open **Settings**, **Profile and family**, **What ALFRED should know about you**. Say it once and every part of ALFRED follows it.
+
+- **How much may ALFRED suggest?** *Only answer me* also stops money alerts and the Sunday summary.
+- **Quiet hours** hold notifications. Security alerts and your own alarms still come.
+- **How careful are you with money?** and **Money to keep free each month** are used in money answers.
+- **What you eat** and **Foods you never eat** mark recipes in Kitchen. Allergies go on the emergency card in Household instead.
+
+Press **Save**. An empty line means unknown; ALFRED does not guess it. Only you see this, and it is encrypted on this PC.
 
 ## Bring in your data
 
@@ -121,6 +146,42 @@ total has **How this is worked out**.
 
 ![Money in and out by month, and spending by category](assets/screens/money.webp)
 
+- **Net worth over time** is a line on Money overview. ALFRED saves one figure a day while it runs. Earlier days are not known, and days
+  when ALFRED was not running are left out.
+- **EMIs, share of income** counts loan EMIs only, not rent or card bills. Money overview, Loans, Risk radar and Recommendations show the
+  same figure. Without a known income there is no figure.
+- **Mood and habits** shows the stress you noted yourself, as the average of your latest notes. The weekly chart below it mixes your notes
+  with your spending, and says so.
+
+### Bills
+
+**Bills** keeps what is due, when, and the late fee. ALFRED reminds you a week before.
+
+1. Under **Add a bill**, choose a PDF or photo, or paste the bill's message, and press **Fill the form for me**. You can also just type.
+2. Check every field and press **Save bill**. If the bill is already in your list, choose **Update that bill** or **Save as a separate bill**.
+3. After you pay, press **Mark as paid**. **Undo** in the **Paid** list takes it back.
+
+You can also say "add my electricity bill of 1840 due 5 January", "paid the electricity bill" or "when is my electricity bill due?".
+
+- ALFRED never pays a bill. Marking it as paid only ticks it off; the spending comes from your bank statement, so nothing counts twice.
+- **Show UPI code** appears only if you typed the biller's UPI ID yourself. ALFRED never copies one from a message.
+- A bill that repeats moves to its next date. Its amount stays empty until you enter it.
+- The bill file is read on this PC and not kept. The list is encrypted here.
+
+### Decide with your own figures
+
+On **Recommendations**, **Decide with your own figures** answers two questions: **Can I afford it?** and **Prepay a loan, or keep the
+cash?** Fill in the amount and press **Compare the choices**.
+
+A card puts the choices side by side: cost, time, risk, the free money left and whether it can be undone. Doing nothing is always one of
+them. The card also says how it was worked out and what ALFRED does not know.
+
+- **Choose this** keeps your decision. Later, press **Mark as done** and write how it turned out.
+- **Out of date** means a figure behind the card changed. Press **Work it out again**.
+- If an important figure is missing, ALFRED recommends nothing. It uses fixed rules in rupees, not the AI. It pays, books and changes nothing.
+
+### Loans and investments
+
 **Budgets and goals** shows what is left this month and the monthly amount each goal needs.
 
 ![Savings goals with progress and the monthly amount](assets/screens/budgets.webp)
@@ -144,6 +205,57 @@ guidance from fixed rules, not a prediction, and ALFRED never trades.
   rupee shares recorded by exchange symbol; only the symbols go to the price source.
 
 ![Investment totals, allocation and growth outlook](assets/screens/investments.webp)
+
+## Household
+
+What you save in Household, Kitchen and Voice notes is encrypted on this PC. No outside AI gets it. It leaves the PC in only two cases,
+and both are off until you turn them on: the encrypted off-PC backup, and the daily briefing in Telegram, which can name what is due.
+
+### Things, papers and people
+
+**Household** remembers where things are, when warranties and papers end, and who owes whom.
+
+- **Is this a scam?** Paste a message or write what a caller said, and press **Check it**. It is checked on this PC and links are never opened.
+  Finding no warning sign does not prove that a message is safe.
+- **Add a thing or paper** keeps its place, dates, brand, serial number, price and its bill in ALFRED. **Add many from a CSV file** reads a
+  spreadsheet, and nothing is added until you tick the rows and press **Add the ticked ones**.
+- **What ends when** lists the dates. ALFRED tells you a month before, or six months before for a passport.
+- **Subscriptions and memberships** shows what renews and what it costs. ALFRED may suggest steady monthly charges from your records.
+  It never cancels anything for you.
+- **Money lent and borrowed** is a private note. It is not in your spending or net worth, and ALFRED messages nobody.
+- **Emergency card** holds what a doctor should know. **Print emergency card** makes one for your wallet. **Print family sheet** makes a page
+  for your family, without balances, account numbers or passwords.
+
+In the chat, say "I kept my passport in the top drawer", then "where is my passport?". A notification never says where a thing is kept.
+
+### Kitchen
+
+**Kitchen** keeps what is in your pantry and your own recipes. Start with **Add a food**, then **Add a recipe**. You can also say "I bought 2
+litres of milk", "do we have milk?" or "what is running low?".
+
+- **Bought or used** changes an amount. Amounts change only when you say so.
+- Open a recipe and press **Show amounts** for another number of servings. Cooking time does not change with it.
+- **Add what is missing to my shopping list** does that. **Cooked it** takes the ingredients out of the pantry after you confirm.
+- **Allergy warning** comes from your emergency card. **Not your food choice** comes from your food choices in Settings.
+
+ALFRED only matches words. It does not know that paneer is made from milk, so a recipe without a warning may still not be safe for you.
+
+### Voice notes
+
+On **Voice notes**, press **Speak** or type. Check the words, choose what the note is about, and press **Save**. ALFRED can link a note to a
+trip, loan, bill, thing or person. In the chat, say "take a note: the plumber comes on Friday", or ask "what did I note about the plumber?".
+
+**Remind me**, **Add to shopping list** and **Add to to-do list** turn a note into something to do. The recording is not kept. One
+recording can last 30 seconds, and you can keep 200 notes.
+
+### Wall display
+
+**Wall display** is a full-screen page for a tablet or a second screen: the time, weather, today's list, alarms, your next trip and more.
+
+- Private details stay hidden. **Show details for 1 minute** shows them, and **Hide details now** ends that early.
+- **Customise** chooses what shows and in what order, and sets the dim night look. This is saved on that screen only.
+- After two quiet minutes it shows only the clock, the weather and one next line.
+- When your sign-in ends, only the clock stays. Press **Sign in again**.
 
 ## Career
 
@@ -198,6 +310,7 @@ could not check. Only the words of your question leave this PC, so leave out nam
 | Your question is still in the box | The answer did not finish. Press **Retry question**; nothing was saved twice. |
 | A file could not be read | Open it in **Documents** and choose **Retry**, or enter the values yourself. |
 | Chat history is unavailable | Choose **Reload chats**. Your draft stays. |
+| You want a newer version | Open **App health** and press **Look for an update**. It names the newest version on GitHub and says if it is a preview. It installs nothing. |
 | A figure looks wrong | Open **How this is worked out**, then the record it names, and correct it there. |
 
 Backups: [Backup and restore](BACKUP_AND_RESTORE.md). Privacy: [Data privacy and storage](DATA_PRIVACY_AND_STORAGE.md).
