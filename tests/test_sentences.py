@@ -139,6 +139,11 @@ HOUSEHOLD = (
     ("where is my passport", "done", "blue bag"), ("where are my keys", "model", ""), ("where did I keep my keys", "done", "where your keys are"), ("tell me where I kept my passport", "done", "blue bag"),
     ("remind me where I kept my passport", "done", "blue bag"), ("how much does Rahul owe me", "done", "₹500"), ("does Rahul owe me money", "done", "₹500"), ("how much does Priya owe me", "done", "no open money lent to Priya"),
     ("how much do I owe Rahul", "model", ""), ("where is the Taj Mahal", "model", ""))
+SCAMS = (
+    ("Hey Alfred, is this a scam: share your OTP to get the refund", "done", "OTP"), ("is this a scam? I got a call from CBI and they want me on a video call", "done", "Threat of arrest"),
+    ("is this fraud? someone took 5000 from my account", "done", "1930"), ("is it safe to invest in gold", "model", ""), ("is it safe to eat eggs every day", "model", ""),
+    ("is this real gold or not, I paid 5000", "model", ""), ("is this link safe http://sbi-kyc-update.xyz/login", "done", "borrows a known name"))
+
 
 class SentenceTests(TestCase):
     def setUp(self):
@@ -195,6 +200,9 @@ class SentenceTests(TestCase):
 
     def test_household_questions(self):
         self.check(HOUSEHOLD)
+
+    def test_scam_questions(self):
+        self.check(SCAMS)
 
     def test_own_figures(self):
         self.check(OWN_FIGURES)

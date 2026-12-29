@@ -19,6 +19,7 @@ SECRET = r"(?:otp|one[\s-]*time\s+pass\w*|upi\s*pin|atm\s*pin|m?pin(?!\s*code\b)
 SIGNS = (  # (strong, title, why, pattern)
     (True, "Threat of arrest", "Police, CBI, customs and courts never arrest or question anyone on a video call. \"Digital arrest\" does not exist.",
      r"digital(?:ly)?\s+arrest|(?:arrest|warrant|\bfir\b|money\s+laundering|narcotic|illegal\s+drugs?).{0,120}(?:video\s*call|skype|whatsapp|parcel|aadha+r|stay\s+on)"
+     r"|\b(?:cbi|police|customs|narcotics|enforcement\s+directorate)\b.{0,120}(?:video\s*call|skype)"
      r"|(?:parcel|courier|aadha+r|video\s*call).{0,120}(?:arrest|narcotic|money\s+laundering|illegal)"),
     (True, "Asks for an OTP, PIN or password", "No bank, shop or office ever needs these. Anyone who has them can empty the account.",
      rf"{_PLAIN}\b(?:share|send|tell|give|provide|confirm|forward|reply\s+with|read\s+out)\b[^.!?;,\n]{{0,50}}\b{SECRET}\b|{_CALLER}\b{SECRET}\b"),
@@ -56,8 +57,9 @@ BRANDS = {"sbi": ("sbi.co.in", "onlinesbi.sbi", "onlinesbi.com", "sbicard.com", 
           "fastag": ("npci.org.in", "nhai.org", "ihmcl.co.in"), "parivahan": ("parivahan.gov.in",), "netflix": ("netflix.com",), "whatsapp": ("whatsapp.com", "whatsapp.net")}
 REPORT = [{"label": "Lost money? Call 1930 at once", "url": "tel:1930"}, {"label": "Report a cyber crime (cybercrime.gov.in)", "url": "https://cybercrime.gov.in/"},
           {"label": "Report a suspicious call or message (Chakshu)", "url": "https://sancharsaathi.gov.in/sfc/"}]
-ASKED = re.compile(r"^(?:(?:is|could|can)\s+(?:this|it)(?:\s+(?:message|sms|link|email|call|text))?(?:\s+be)?|check(?:\s+if)?\s+(?:this|it)(?:\s+(?:message|sms|link|email|text))?(?:\s+is)?(?:\s+for)?)"
-                   r"\s+(?:an?\s+)?(?:scams?|fraud|fake|phishing|genuine|real|safe)\b[\s:?,.\-]*(?P<text>.*)$", re.I | re.S)
+ASKED = re.compile(r"^(?:(?:is|could|can)\s+(?:this|it)(?P<message>\s+(?:message|sms|link|email|call|text))?(?:\s+be)?|check(?:\s+if)?\s+(?:this|it)(?:\s+(?:message|sms|link|email|text))?(?:\s+is)?(?:\s+for)?)"
+                   r"\s+(?:an?\s+)?(?:scams?|fraud|fake|phishing|(?P<plain>genuine|real|safe))\b(?P<gap>[\s:?,.\-]*)(?P<text>.*)$", re.I | re.S)
+LOST = re.compile(r"\b(?:took|taken|stole|stolen|lost|withdrew|withdrawn|debited|deducted|gone)\b.{0,60}\b(?:account|money|bank|card|wallet|rs|rupees)\b", re.I | re.S)
 
 
 def _links(text):
@@ -99,9 +101,14 @@ def check(text):
 
 def asked(text):
     """The answer to "is this a scam: ..." in chat, or None when the text asks for something else."""
-    match = ASKED.match(text.strip()) if isinstance(text, str) else None
+    from .everyday import LEAD
+    match = ASKED.match(LEAD.sub("", text.strip())) if isinstance(text, str) else None
     if not match or len(match["text"].strip()) < 8:
         return None
+    if match["plain"] and not match["message"] and match["gap"].isspace() and not LINK.search(match["text"]):
+        return None  # "is it safe to invest in gold" is no message to check
     result = check(match["text"])
+    if result["level"] == "none" and LOST.search(match["text"]):
+        return "If money left your account without your OK, call 1930 at once, then your bank, and report it at cybercrime.gov.in. " + result["summary"]
     signs = " ".join(f"{number}. {sign['title']}: {sign['why']}" for number, sign in enumerate(result["signs"], 1))
     return " ".join(part for part in (result["summary"], signs, "If money already left, call 1930 at once and report it at cybercrime.gov.in." if result["level"] != "none" else "") if part)
