@@ -333,6 +333,7 @@
                       "tests.test_user_data_browser.UserDataBrowserTests.test_bills_page_reads_a_bill_saves_it_marks_it_paid_and_is_accessible":  20.1,
                       "tests.test_user_data_browser.UserDataBrowserTests.test_voice_notes_are_spoken_checked_filed_and_are_accessible":  24.4,
                       "tests.test_user_data_browser.UserDataBrowserTests.test_household_record_check_and_advance_tax_work_and_are_accessible":  22.825,
+                      "tests.test_user_data_browser.UserDataBrowserTests.test_household_details_csv_import_and_subscriptions_work_and_are_accessible":  42.093,
                       "tests.test_user_data_browser.UserDataBrowserTests.test_kitchen_pantry_recipes_and_cooking_work_and_are_accessible":  21.718,
                       "tests.test_user_data_browser.UserDataBrowserTests.test_preferences_and_decision_cards_work_and_are_accessible":  32.169,
                       "tests.test_user_data_browser.UserDataBrowserTests.test_verified_closure_exact_citation_file_liveness_and_metadata_limit":  7.984,

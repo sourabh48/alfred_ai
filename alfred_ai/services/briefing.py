@@ -7,11 +7,12 @@ from __future__ import annotations
 
 import logging
 
-PARTS = (  # (heading, task bot); the daily review comes first and the bots' own items that repeat it are left out
+PARTS = (  # (heading, task bot); money due comes first, then the daily review; the bots' own items that repeat it are left out
     ("Review", "daily_review"),
     ("Calendar", "google_calendar"),
     ("Since yesterday", "since_yesterday"),
     ("Due this week", "bills_due"),
+    ("Papers and service", "paperwork"),
     ("Reminder", "chat_reminders"),
     ("Household", "household"),
     ("Value alert", "value_alerts"),
@@ -58,12 +59,14 @@ OWN = {"trip_outlook": ("Trip weather and permits", _trip_outlook),  # briefing-
        "since_yesterday": ("Yesterday's records", _since_yesterday)}
 
 
-def build(user, today=None) -> list[dict]:
+def build(user, today=None, *, leaves_pc=False) -> list[dict]:
+    """leaves_pc: for a channel whose servers can read the text. Items from the private vault become a count."""
+    from collections import Counter
     from django.utils import timezone
     from apps.ml_engine.services import task_bots
 
     today = today or timezone.localdate()
-    lines, seen = [], set()
+    due, lines, seen, private = [], [], set(), 0
     for heading, bot in PARTS:
         name, reader = OWN[bot] if bot in OWN else (task_bots.BOTS[bot][0], task_bots.BOTS[bot][2])
         try:
@@ -77,8 +80,23 @@ def build(user, today=None) -> list[dict]:
             if key in seen:
                 continue
             seen.add(key)
-            lines.append({"section": heading, "text": f"{item['title']}. {item['detail']}".strip(), "url": item["url"] or "/"})
-    return lines[:LIMIT]
+            if leaves_pc and task_bots._from_vault(bot, item["id"]):
+                private += 1
+                continue
+            line = {"section": heading, "text": f"{item['title']}. {item['detail']}".strip(), "url": item["url"] or "/"}
+            if bot == "bills_due" or item["id"].startswith("bills_due:"):
+                due.append((key.rsplit(":", 1)[-1], line))  # these ids end in the due date
+            else:
+                lines.append(line)
+    lines = [line for _, line in sorted(due, key=lambda pair: pair[0])] + lines
+    room = LIMIT - bool(private)
+    if len(lines) > room:
+        left = lines[room - 1:]
+        counts = ", ".join(f"{section} {count}" for section, count in Counter(line["section"] for line in left).items())
+        lines = lines[:room - 1] + [{"section": "Not shown", "text": f"{len(left)} more: {counts}.", "url": left[0]["url"]}]
+    if private:
+        lines.append({"section": "Private", "text": f"{private} private item{'s' if private > 1 else ''}: open ALFRED to read.", "url": "/briefing/"})
+    return lines
 
 
 WEEK = (("Money", ("money_review",)), ("Due in the next 7 days", ("bills_due",)), ("Papers, warranties, kitchen and money due back", ("paperwork", "household")),

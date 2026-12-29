@@ -355,7 +355,7 @@ From the configured development environment, into a new output folder:
 
 To seal the free keys into a copy for other people (owner decision 2026-11-19), set
 `$env:ALFRED_BUNDLE_KEYS_FROM = "<data folder>\config\local.env"` before the PyInstaller step. Only keys that can
-never charge are sealed (sign-in clients, FRED, Alpha Vantage, Reddit, OpenRouteService); Google Maps and other
+never charge are sealed (sign-in clients, FRED, Alpha Vantage, Finnhub, Reddit); Google Maps and other
 paid keys are always left out. The sealed file lives only in `build/` and the bundle, never in Git. Someone who
 unpacks the installer can still recover them, so only free keys belong there.
 

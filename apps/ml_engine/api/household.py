@@ -8,7 +8,7 @@ from rest_framework.views import APIView
 from alfred_ai.services.document_extraction import extract_document_text
 from alfred_ai.services.upload_limits import UploadLimitExceeded, parser_budget, read_upload_bytes
 
-from ..services import bills, household, kitchen, scam_check, voice_notes
+from ..services import bills, household, household_import, kitchen, scam_check, voice_notes
 from ..services.chat_reminders import ReminderError
 
 UNAVAILABLE = {"detail": "Your private lists cannot be opened on this PC right now. Nothing was changed."}
@@ -38,6 +38,23 @@ class HouseholdAPI(APIView):
         except (RuntimeError, OSError):
             return Response(UNAVAILABLE, status=503)
         return self.get(request)
+
+
+@method_decorator(never_cache, name="dispatch")
+class ThingsImportAPI(APIView):
+    """L3-INV: what a CSV file of things holds, for the person to approve row by row. Nothing is saved here."""
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        upload = request.FILES.get("file")
+        if upload is None:
+            return Response({"detail": "Choose a CSV file."}, status=400)
+        try:
+            return Response(household_import.plan(request.user, upload.read(household_import.MAX_BYTES + 1)))
+        except ReminderError as error:
+            return Response({"detail": str(error)}, status=400)
+        except (RuntimeError, OSError):
+            return Response(UNAVAILABLE, status=503)
 
 
 class BillsAPI(HouseholdAPI):

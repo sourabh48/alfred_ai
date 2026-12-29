@@ -14,7 +14,7 @@
             <input class="form-check-input" type="checkbox" id="telegramPushOn" aria-describedby="telegramPushHelp">
             <label class="form-check-label" for="telegramPushOn">Send me today's briefing in my linked Telegram chats</label>
         </div>
-        <p class="small mb-2" id="telegramPushHelp"><strong>Off unless you turn it on.</strong> The briefing goes in full: EMIs due with their amounts and lenders, value alerts, career follow-ups and trip steps. Telegram's servers can read that text. Only on days with something to report.</p>
+        <p class="small mb-2" id="telegramPushHelp"><strong>Off unless you turn it on.</strong> The briefing goes with its words and amounts: EMIs and card payments due, yesterday's totals, calendar entries, vehicle papers, open reviews, value alerts, career follow-ups and trip steps. Telegram's servers can read that text. Your saved bills, reminders, household and kitchen items stay on this PC; only their number is sent. Only on days with something to report.</p>
         <div class="d-flex flex-wrap align-items-end gap-2">
             <div><label class="form-label small mb-1" for="telegramPushHour">At</label>
                 <select class="form-select form-select-sm" id="telegramPushHour">{% for hour in "x"|rjust:24|make_list %}<option value="{{ forloop.counter0 }}">{{ forloop.counter0|stringformat:"02d" }}:00</option>{% endfor %}</select></div>
