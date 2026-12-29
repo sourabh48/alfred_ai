@@ -103,7 +103,7 @@ class TaxPolicy:
             "scope": "Ordinary slab-rate income only; salary standard deduction only for salary income.",
             "deduction_basis": "Amounts must already qualify under the section; gross payments are not proof of eligibility.",
             "rounding": "Paise, half up; statutory return-filing rounding is not applied.",
-            # Capital gains for tax year 2026-27 are computed separately in capital_gains.py.
+            # Capital gains are computed separately in capital_gains.py.
             "excluded": ["special-rate income", "capital gains", "lottery winnings", "agricultural integration", "loss set-offs", "tax credits"],
         }
 

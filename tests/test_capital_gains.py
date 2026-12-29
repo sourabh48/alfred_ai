@@ -111,7 +111,8 @@ class CapitalGainsTaxTests(SimpleTestCase):
                 calculate_capital_gains_tax([sale("listed_equity", day, "2026-06-01", 1, 2, stt_paid=stt, value_2018=1)])
         with self.assertRaises(TaxPolicyError):
             calculate_capital_gains_tax([sale("listed_equity", "2020-01-01", "2026-06-01", 1, 2)], brought_forward_long=-1)
-        for bad in (sale("listed_equity", "2025-01-01", "2026-03-31", 1, 2),          # sold before tax year 2026-27
+        for bad in (sale("listed_equity", "2024-01-01", "2025-03-31", 1, 2),          # sold before 2025-26
+                    sale("listed_equity", "2024-01-01", "2027-04-01", 1, 2),          # sold after 2026-27
                     sale("debt_fund", "2022-01-01", "2026-06-01", 1, 2, stt_paid=False),
                     sale("listed_equity", "2020-01-01", "2026-06-01", 1, 2, indexed_cost=1),
                     sale("listed_equity", "2026-07-01", "2026-06-01", 1, 2),
@@ -120,3 +121,63 @@ class CapitalGainsTaxTests(SimpleTestCase):
                 calculate_capital_gains_tax([bad])
         with self.assertRaises(TaxPolicyError):
             calculate_capital_gains_tax([])
+
+
+class CapitalGains2025To26Tests(SimpleTestCase):
+    """Sales from 1 April 2025 to 31 March 2026: Income-tax Act, 1961, worked out by hand."""
+
+    def test_the_sale_date_chooses_the_year_on_both_edges(self):
+        for sold, year, act, section in (("2025-04-01", "2025-26", "Income-tax Act, 1961", "112A"), ("2026-03-31", "2025-26", "Income-tax Act, 1961", "112A"),
+                                         ("2026-04-01", "2026-27", "Income-tax Act, 2025", "198"), ("2027-03-31", "2026-27", "Income-tax Act, 2025", "198")):
+            result = calculate_capital_gains_tax([sale("listed_equity", "2020-01-01", sold, 100, 200)])
+            self.assertEqual((result["tax_year"], result["policy"]["act"]), (year, act))
+            self.assertIn(f"(section {section},", result["sales"][0]["bucket_label"])
+
+    def test_sales_from_two_years_are_refused(self):
+        with self.assertRaisesMessage(TaxPolicyError, "two tax years, 2025-26 and 2026-27"):
+            calculate_capital_gains_tax([sale("listed_equity", "2020-01-01", "2026-04-01", 1, 2), sale("listed_equity", "2020-01-01", "2026-03-31", 1, 2)])
+
+    def test_long_term_equity_above_the_exemption(self):
+        # 10,00,000 - 75,000 = 9,25,000: 20,000 + 12,500 = 32,500. Gain 3,00,000 - 1,25,000 at 12.5% = 21,875.
+        # Total 12,25,000: s.87A leaves 25,000 of the slab tax and nothing off the gains. 46,875 with 4% cess = 48,750.
+        result = calculate_capital_gains_tax([sale("listed_equity", "2024-01-10", "2025-06-01", 100000, 400000)], annual_income=1000000)
+        self.assertEqual((result["rebate"], result["final_tax"]), (D("7500"), D("48750.00")))
+
+    def test_rebate_covers_short_term_equity_only_under_the_old_rules(self):
+        # New: 6,75,000 - 75,000 = 6,00,000, slab tax 10,000 is rebated; 2,00,000 at 20% = 40,000 is not. With cess 41,600.
+        gain = [sale("listed_equity", "2025-05-01", "2025-11-01", 100000, 300000)]
+        new = calculate_capital_gains_tax(gain, annual_income=675000, regime="new")
+        self.assertEqual((new["rebate"], new["final_tax"]), (D("10000"), D("41600.00")))
+        # Old: 3,00,000 - 50,000 = 2,50,000 uses the exemption; 40,000 - 12,500 = 27,500, with cess 28,600. Total 4,50,000 is under 5,00,000.
+        old = calculate_capital_gains_tax(gain, annual_income=300000, regime="old")
+        self.assertEqual((old["rebate"], old["final_tax"]), (D("12500"), D("28600.00")))
+
+    def test_losses_of_the_year_and_of_earlier_years(self):
+        # 20,00,000 - 75,000 = 19,25,000, gold 1,00,000 less the 50,000 share loss: 19,75,000, slab tax 1,95,000.
+        # Long-term shares 3,00,000 - 1,00,000 earlier loss - 1,25,000 = 75,000 at 12.5% = 9,375. 2,04,375 with cess = 2,12,550.
+        result = calculate_capital_gains_tax([
+            sale("listed_equity", "2025-05-01", "2025-11-01", 150000, 100000),
+            sale("other", "2025-05-01", "2025-11-01", 100000, 200000, stt_paid=False),
+            sale("listed_equity", "2020-05-01", "2025-11-01", 100000, 400000),
+        ], annual_income=2000000, brought_forward_long=100000)
+        self.assertEqual(result["loss_setoffs"], [{"loss_from": "s196", "set_off_against": "slab", "amount": D("50000")},
+                                                  {"loss_from": "earlier_long_term", "set_off_against": "s198", "amount": D("100000")}])
+        self.assertEqual(result["final_tax"], D("212550.00"))
+        unused = calculate_capital_gains_tax([sale("other", "2020-05-01", "2025-11-01", 200000, 100000, stt_paid=False),
+                                              sale("other", "2025-05-01", "2025-11-01", 100000, 200000, stt_paid=False)])
+        self.assertEqual((unused["unused_losses"]["long_term"], unused["net_gains"]["slab"]), (D("100000"), D("100000")))
+
+    def test_surcharge_on_gains_stops_at_fifteen_percent(self):
+        # 2,10,75,000 - 75,000 = 2,10,00,000: tax 58,80,000 + 25% = 73,50,000. Gain 11,25,000: 1,25,000 + 15% = 1,43,750. With cess 77,93,500.
+        result = calculate_capital_gains_tax([sale("listed_equity", "2020-05-01", "2025-11-01", 100000, 1225000)], annual_income=21075000)
+        self.assertEqual((result["surcharge_rate_ordinary"], result["surcharge_rate_gains"]), (D("0.25"), D("0.15")))
+        self.assertEqual(result["final_tax"], D("7793500.00"))
+
+    def test_holding_periods_and_indexed_land(self):
+        buckets = [calculate_capital_gains_tax([sale(asset, bought, sold, 100, 200, stt_paid=asset == "listed_equity")])["sales"][0]["bucket"]
+                   for asset, bought, sold in (("listed_equity", "2024-04-10", "2025-04-10"), ("listed_equity", "2024-04-10", "2025-04-11"),
+                                               ("other", "2023-06-01", "2025-06-01"), ("other", "2023-06-01", "2025-06-02"), ("debt_fund", "2023-04-01", "2026-03-31"))]
+        self.assertEqual(buckets, ["s196", "s198", "slab", "s197", "slab"])
+        # 12.5% of 30,00,000 = 3,75,000; 20% of (50,00,000 - 32,00,000) = 3,60,000 is lower.
+        land = calculate_capital_gains_tax([sale("land_building", "2015-06-01", "2025-06-01", 2000000, 5000000, stt_paid=False, indexed_cost=3200000)], annual_income=1500000)
+        self.assertEqual(land["special_rate_tax"]["s197"], D("360000"))

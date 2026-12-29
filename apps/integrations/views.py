@@ -383,7 +383,7 @@ def tax_optimizer_overview(request):
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
 def capital_gains_tax(request):
-    """Tax year 2026-27 capital gains estimate from sales the person enters; nothing is stored."""
+    """Capital gains estimate for one tax year, chosen by the sale dates the person enters; nothing is stored."""
     from apps.ml_engine.services.capital_gains import calculate_capital_gains_tax
 
     data = request.data

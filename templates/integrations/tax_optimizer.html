@@ -116,7 +116,7 @@
 
 <section class="surface-card mt-4" id="capitalGainsCard" aria-labelledby="capitalGainsTitle">
     <h2 class="page-section-title" id="capitalGainsTitle">Tax on things you sold</h2>
-    <p class="page-section-copy mb-3">The tax on shares, funds, gold or property you sold in 2026-27. Nothing you type here is saved. It does not cover money put into a new home or bonds, or people living abroad.</p>
+    <p class="page-section-copy mb-3">The tax on shares, funds, gold or property you sold in 2025-26 or 2026-27. The sale dates choose the year, so enter one year at a time. Nothing you type here is saved. It does not cover money put into a new home or bonds, shares a company bought back in 2025-26, or people living abroad.</p>
     <form id="capitalGainsForm">
         <div class="row g-3 mb-3">
             <div class="col-md-3">
@@ -157,7 +157,7 @@
         </div>
         <div class="table-responsive" tabindex="0" role="region" aria-label="Sales">
             <table class="table align-middle" id="capitalGainsTable">
-                <caption class="visually-hidden">Sales in tax year 2026-27</caption>
+                <caption class="visually-hidden">Sales in one tax year, 2025-26 or 2026-27</caption>
                 <thead><tr><th scope="col">Asset</th><th scope="col">Bought</th><th scope="col">Sold</th><th scope="col">Cost (₹)</th><th scope="col">Sale value (₹)</th><th scope="col">Sold on the exchange</th><th scope="col">Indexed cost (₹)</th><th scope="col">Value on 31 Jan 2018 (₹)</th><th scope="col"><span class="visually-hidden">Remove</span></th></tr></thead>
                 <tbody id="capitalGainsRows"></tbody>
             </table>
@@ -174,5 +174,5 @@
 
 {% block charts %}<script src="/static/vendor/chart.umd.min.js"></script>{% endblock %}
 {% block extra_js %}
-<script src="/static/js/tax_optimizer.js?v=3.9"></script>
+<script src="/static/js/tax_optimizer.js?v=4.0"></script>
 {% endblock %}
