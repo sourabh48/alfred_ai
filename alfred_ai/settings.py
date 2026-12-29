@@ -173,7 +173,7 @@ MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
     "django.middleware.csp.ContentSecurityPolicyMiddleware",
     "alfred_ai.static_versions.KeptStaticFilesMiddleware",
-    "django.contrib.sessions.middleware.SessionMiddleware",
+    "alfred_ai.middleware.SignInCookieMiddleware",
 
     "corsheaders.middleware.CorsMiddleware",
 
