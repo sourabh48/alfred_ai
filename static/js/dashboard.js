@@ -47,17 +47,19 @@ function loadNetWorth() {
         if (!days.length) text.textContent = "Nothing is saved yet. ALFRED saves your net worth once a day, starting within an hour of your first account, investment, loan or card.";
         else if (!drawn) text.textContent = `The first day saved is ${Alfred.formatDate(days[0].day)}. The line appears once a second day is saved; earlier days are not known.`;
         else {
+            const partial = new Set(days.filter(row => row.missing.length).map(row => row.day)), when = day => `${Alfred.formatDate(day)}${partial.has(day) ? " (partial)" : ""}`;
             const moves = changes.map(({ since, to, amount }) => Number(amount)
-                ? `${Number(amount) > 0 ? "up" : "down"} ${Alfred.formatCurrency(Math.abs(Number(amount)))} from ${Alfred.formatDate(since)} to ${Alfred.formatDate(to)}`
-                : `no change from ${Alfred.formatDate(since)} to ${Alfred.formatDate(to)}`).join("; ");
-            text.textContent = `${moves ? `Net worth: ${moves}. ` : ""}The line starts on ${Alfred.formatDate(days[0].day)}, the first day saved; earlier days are not known. Days when ALFRED was not running are left out. Adding or correcting a record also moves the line.`;
+                ? `${Number(amount) > 0 ? "up" : "down"} ${Alfred.formatCurrency(Math.abs(Number(amount)))} from ${when(since)} to ${when(to)}`
+                : `no change from ${when(since)} to ${when(to)}`).join("; ");
+            text.textContent = `${moves ? `Net worth: ${moves}. ` : ""}The line starts on ${Alfred.formatDate(days[0].day)}, the first day saved; earlier days are not known. Days when ALFRED was not running are left out. Adding or correcting a record also moves the line.${partial.size ? " Dashed parts are partial days." : ""}`;
         }
         renderPartialDays(days);
         box.hidden = !drawn;
         const table = document.querySelector('details.chart-table[data-chart="netWorthChart"]');
         if (table) table.hidden = !drawn;
         if (!drawn) return;
-        const series = (label, key) => ({ label, data: days.map(row => row[key] === null ? null : Number(row[key])), tension: 0 });
+        const series = (label, key) => ({ label, data: days.map(row => row[key] === null ? null : Number(row[key])), tension: 0,
+            segment: { borderDash: ctx => days[ctx.p0DataIndex]?.missing.length || days[ctx.p1DataIndex]?.missing.length ? [5, 4] : undefined } });
         netWorthChart = Alfred.renderChart(netWorthChart, document.getElementById("netWorthChart"), {
             type: "line",
             data: { labels: days.map(row => `${Alfred.formatDate(row.day)}${row.missing.length ? " (partial)" : ""}`),

@@ -46,6 +46,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
     function edit(row) {
         editing = row?.id ?? null;
+        $("billSame").hidden = true;
         if (row) fill(row); else $("billForm").reset();
         $("billAddTitle").textContent = row ? `Change ${row.name}` : "Add a bill";
         $("billCancel").hidden = !row;
@@ -53,11 +54,32 @@ document.addEventListener("DOMContentLoaded", () => {
         if (row) $("billName").focus();
     }
 
-    $("billForm").addEventListener("submit", async event => {
-        event.preventDefault();
-        const fields = Object.fromEntries(new FormData(event.target));
-        if (editing) fields.id = editing;
+    const formFields = () => Object.fromEntries(new FormData($("billForm")));
+    async function save(fields) {
         if (await send("save_bill", fields, "Saved.")) { edit(null); $("readForm").reset(); Alfred.setHTML($("readResult"), ""); }
+    }
+    // Next month's copy of a bill already in the list: the person chooses, so one bill never becomes two by accident.
+    const plain = value => String(value ?? "").trim().toLowerCase();
+    const sameBill = fields => data.bills.find(row => row.open && ((plain(row.name) === plain(fields.name) && row.kind === fields.kind) || (plain(fields.reference) && plain(row.reference) === plain(fields.reference))));
+    $("billForm").addEventListener("submit", event => {
+        event.preventDefault();
+        if (!data) return;
+        const fields = formFields(), same = editing ? null : sameBill(fields);
+        if (!same) { save(editing ? {...fields, id: editing} : fields); return; }
+        $("billSameText").textContent = `${same.name} is already in your list: ${same.amount_text || "amount not entered"}, due ${day(same.due_on)}. Is this the same bill?`;
+        $("billSame").dataset.id = same.id;
+        $("billSame").hidden = false;
+        $("billSameUpdate").focus();
+    });
+    $("billForm").addEventListener("input", () => { $("billSame").hidden = true; });
+    $("billSameNew").addEventListener("click", () => save(formFields()));
+    $("billSameUpdate").addEventListener("click", () => {
+        const old = data.bills.find(row => row.id === $("billSame").dataset.id), fields = formFields();
+        if (!old) { $("billSame").hidden = true; say("That bill is no longer in your list."); return; }
+        // What the new bill does not say stays as saved, except the amount: an old amount is not the new one.
+        for (const name of ["late_fee", "upi", "reference", "note"]) fields[name] = fields[name] || old[name];
+        if (fields.repeat === "0") fields.repeat = old.repeat;
+        save({...fields, name: old.name, kind: old.kind, id: old.id});
     });
     // A field left empty inside the closed box could not show its message.
     $("billForm").addEventListener("invalid", () => { $("billMore").open = true; }, true);

@@ -51,9 +51,11 @@ More pictures and steps: [User guide](docs/USER_GUIDE.md).
 
 ## What it does
 
-- **Finance:** income, spending, loans, net worth, budgets and savings goals, kept in `Decimal`. Tax-year
-  2026-27 rules, reconciliation and a financial ZIP export. Each record keeps its own currency; totals never
-  convert. Converted amounts are display-only approximations.
+- **Finance:** income, spending, bills, loans, net worth over time, budgets and savings goals, kept in `Decimal`. Tax rules
+  for 2025-26 and 2026-27, reconciliation and a financial ZIP export. Each record keeps its own currency; totals never
+  convert. Converted amounts are display-only approximations. Decision cards compare choices with your own figures.
+- **Household:** where things are, when warranties and papers end, an emergency card, the pantry and your recipes,
+  voice notes and a full-screen wall display. Household records are encrypted on this PC.
 - **Documents:** bank, loan and investment statements are read on the PC, and you review the result before
   it is saved.
 - **Career:** a tracker for every application, job search across company boards, CV matching, drafts and interview
@@ -63,8 +65,9 @@ More pictures and steps: [User guide](docs/USER_GUIDE.md).
 - **Investments:** your portfolios, imports and research. Guidance is general and rule-based. There is no
   automatic trading.
 - **Research:** public sources compared side by side, with what could not be checked. Your records are never sent.
-- **Assistant:** answers from your own records with citations, local speech in and out (Whisper and Piper),
-  and every action waits for your confirmation.
+- **Assistant:** answers from your own records with citations, and local speech in and out (Whisper and Piper).
+  Alarms, timers, lists, notes and bills to remember are saved as soon as you ask. Money records, trips and messages
+  wait for your confirmation.
 
 Third-party credits are in [NOTICE.txt](NOTICE.txt); design boundaries are in the
 [architecture](docs/ARCHITECTURE.md#alfred-20-integration-boundaries).
@@ -78,17 +81,19 @@ Third-party credits are in [NOTICE.txt](NOTICE.txt); design boundaries are in th
 - Everyday use: [User guide](docs/USER_GUIDE.md).
 - Backups: [Backup and restore](docs/BACKUP_AND_RESTORE.md).
 
-ALFRED is local or LAN-hosted and should not be exposed to the public internet. See
+ALFRED is local or LAN-hosted and should not be exposed to the public internet. For your phone away from home, use the
+built-in Remote access in Settings, which pairs each phone. To report a security problem, see [SECURITY.md](SECURITY.md). See also
 [local hosting](docs/NATIVE_WINDOWS.md#local-hosting) and [data privacy and storage](docs/DATA_PRIVACY_AND_STORAGE.md).
 
 ### Keys (owner decision 2026-11-19)
 
 1. **Your own keys** go in Settings > Online services, encrypted per person. That page lists each key, what
    ALFRED uses it for and where to get it (Google Maps Platform, flight prices, market research and others).
-2. **Built-in free keys** (Google, GitHub and Microsoft sign-in, FRED, Alpha Vantage, Reddit, OpenRouteService)
+2. **Built-in free keys** (Google, GitHub and Microsoft sign-in, FRED, Alpha Vantage, Finnhub, Reddit)
    are sealed into the installer at build time from the builder's private `config/local.env`. They are never
    committed. Sign-in redirect URI: `http://localhost:8000/auth/<google|github|microsoft>/callback/`.
 3. **Sign-in** is only through Google, GitHub or Microsoft and confirms your email. There is no password.
+   Only a copy with no sign-in keys at all, such as a fresh checkout, shows a username and password form.
 4. **Career email** uses one of your own sign-in addresses, after you grant send access on Google's or
    Microsoft's own screen. Every email still needs its own review and Send.
 

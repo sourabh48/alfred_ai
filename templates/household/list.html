@@ -4,7 +4,7 @@
 {% block content %}
 <section class="alfred-hero cc-enter" aria-labelledby="householdTitle">
     <h1 class="alfred-hero-title" id="householdTitle">Household</h1>
-    <p class="alfred-hero-copy">Where things are, when warranties and papers end, who owes whom, and your emergency card. It is encrypted on this PC and never sent anywhere. You can also say "I kept my passport in the top drawer" or "where is my passport?"</p>
+    <p class="alfred-hero-copy">Where things are, when warranties, papers and subscriptions end, who owes whom, and your emergency card. It is encrypted on this PC and never sent anywhere. You can also say "I kept my passport in the top drawer" or "where is my passport?"</p>
     <p class="mt-3 mb-0">
         <a class="btn btn-outline-primary" href="{% url 'household_print' 'card' %}" target="_blank" rel="noopener">Print emergency card</a>
         <a class="btn btn-outline-primary" href="{% url 'household_print' 'family' %}" target="_blank" rel="noopener">Print family sheet</a>
@@ -25,7 +25,7 @@
 
 <section class="surface-card cc-enter mb-4" style="--i:2" aria-labelledby="endingsTitle">
     <h2 class="page-section-title" id="endingsTitle">What ends when</h2>
-    <p class="page-section-copy mb-2">Warranties and papers from this page, and your vehicle papers. ALFRED tells you a month before; six months before for a passport.</p>
+    <p class="page-section-copy mb-2">Warranties, papers, subscriptions and memberships from this page, and your vehicle papers. ALFRED tells you a month before, six months before for a passport, and 3 days before a monthly renewal.</p>
     <ul class="home-attention-list mb-0" id="householdEndings"></ul>
 </section>
 
@@ -41,13 +41,57 @@
             <div class="col-md-4"><label class="form-label" for="thingBought">Bought on</label><input class="form-control" id="thingBought" name="bought_on" type="date"></div>
             <div class="col-md-4"><label class="form-label" for="thingEnds">Ends on</label><input class="form-control" id="thingEnds" name="ends_on" type="date"></div>
             <div class="col-md-4"><label class="form-label" for="thingEnding">What ends</label><select class="form-select" id="thingEnding" name="ending"><option value="warranty">Warranty</option><option value="expiry">The paper itself</option></select></div>
+            <div class="col-md-4"><label class="form-label" for="thingBrand">Brand</label><input class="form-control" id="thingBrand" name="brand" maxlength="60"></div>
+            <div class="col-md-4"><label class="form-label" for="thingModel">Model</label><input class="form-control" id="thingModel" name="model" maxlength="60"></div>
+            <div class="col-md-4"><label class="form-label" for="thingSerial">Serial number</label><input class="form-control" id="thingSerial" name="serial" maxlength="60" autocomplete="off"></div>
+            <div class="col-md-4"><label class="form-label" for="thingPrice">Price paid</label><input class="form-control" id="thingPrice" name="price" maxlength="20" inputmode="decimal"></div>
+            <div class="col-md-4"><label class="form-label" for="thingCurrency">Currency of the price</label><select class="form-select" id="thingCurrency" name="currency" data-start="INR">{% for code, label in currencies %}<option value="{{ code }}"{% if code == "INR" %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
+            <div class="col-md-4"><label class="form-label" for="thingDocument">Its bill or paper in ALFRED</label><select class="form-select" id="thingDocument" name="document"><option value="">None</option></select></div>
             <div class="col-12"><label class="form-label" for="thingNote">Note</label><input class="form-control" id="thingNote" name="note" maxlength="300"></div>
+            <div class="col-12"><button type="submit" class="btn btn-primary">Save</button></div>
+        </form>
+    </details>
+    <details class="mt-2" id="importBox"><summary class="btn btn-outline-primary">Add many from a CSV file</summary>
+        <form id="importForm" class="mt-3">
+            <label class="form-label" for="importFile">CSV file from your spreadsheet</label>
+            <input class="form-control mb-2" id="importFile" type="file" accept=".csv,text/csv" required aria-describedby="importHelp">
+            <p class="small" id="importHelp">The first row holds the column names. ALFRED knows: Name, Place, Brand, Model, Serial, Price, Currency, Bought on, Warranty ends, Expires on and Note. Only Name is needed. The file is read on this PC and nothing is added until you approve it.</p>
+            <button type="submit" class="btn btn-outline-primary">Check the file</button>
+        </form>
+        <form id="importRows" class="mt-3" hidden>
+            <p class="mb-2" id="importCounts" role="status" tabindex="-1"></p>
+            <ul class="home-attention-list mb-3" id="importList"></ul>
+            <div class="d-flex gap-2"><button type="submit" class="btn btn-primary">Add the ticked ones</button><button type="button" class="btn btn-outline-secondary" id="importCancel">Cancel</button></div>
+        </form>
+    </details>
+</section>
+
+<section class="surface-card cc-enter mb-4" style="--i:4" id="memberships" aria-labelledby="membersTitle">
+    <h2 class="page-section-title" id="membersTitle">Subscriptions and memberships</h2>
+    <p class="page-section-copy mb-2">What renews or ends, and what it costs. ALFRED never cancels anything for you.</p>
+    <ul class="home-attention-list mb-3" id="memberList"></ul>
+    <div id="memberSuggest" hidden>
+        <h3 class="h6">Steady monthly charges in your records</h3>
+        <p class="small mb-2">These may be subscriptions. Nothing is added until you check one and save it.</p>
+        <ul class="home-attention-list mb-3" id="memberSuggestions"></ul>
+    </div>
+    <details id="membershipBox"><summary class="btn btn-outline-primary" id="membershipSummary">Add a subscription or membership</summary>
+        <form id="membershipForm" class="row g-3 mt-1">
+            <div class="col-md-6"><label class="form-label" for="memberName">Name</label><input class="form-control" id="memberName" name="name" maxlength="80" placeholder="Music app, gym, club" required></div>
+            <div class="col-md-6"><label class="form-label" for="memberKind">What it is</label><select class="form-select" id="memberKind" name="kind">{% for key, label in kinds %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select></div>
+            <div class="col-md-6"><label class="form-label" for="memberEnds">Ends or renews on</label><input class="form-control" id="memberEnds" name="ends_on" type="date"></div>
+            <div class="col-md-6"><label class="form-label" for="memberEvery">What happens then</label><select class="form-select" id="memberEvery" name="every">{% for key, label in every %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select></div>
+            <div class="col-md-6"><label class="form-label" for="memberCost">Cost each time, if you know it</label><input class="form-control" id="memberCost" name="cost" maxlength="20" inputmode="decimal"></div>
+            <div class="col-md-6"><label class="form-label" for="memberCurrency">Currency of the cost</label><select class="form-select" id="memberCurrency" name="currency" data-start="INR">{% for code, label in currencies %}<option value="{{ code }}"{% if code == "INR" %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
+            <div class="col-md-6"><label class="form-label" for="memberCancel">Where to cancel it</label><input class="form-control" id="memberCancel" name="cancel_at" maxlength="200" placeholder="Account page, or a phone number"></div>
+            <div class="col-md-6"><label class="form-label" for="memberNote">Note</label><input class="form-control" id="memberNote" name="note" maxlength="300"></div>
+            <input type="hidden" name="charge">
             <div class="col-12"><button type="submit" class="btn btn-primary">Save</button></div>
         </form>
     </details>
 </section>
 
-<section class="surface-card cc-enter mb-4" style="--i:4" aria-labelledby="iouTitle">
+<section class="surface-card cc-enter mb-4" style="--i:5" aria-labelledby="iouTitle">
     <h2 class="page-section-title" id="iouTitle">Money lent and borrowed</h2>
     <p class="page-section-copy mb-2">A private note between you and people you know. It is not counted in your spending or net worth, and ALFRED messages nobody. <strong id="iouTotals"></strong></p>
     <ul class="home-attention-list mb-3" id="householdMoney"></ul>
@@ -71,7 +115,7 @@
     </form>
 </section>
 
-<section class="surface-card cc-enter mb-4" style="--i:5" id="householdCard" aria-labelledby="cardTitle">
+<section class="surface-card cc-enter mb-4" style="--i:6" id="householdCard" aria-labelledby="cardTitle">
     <h2 class="page-section-title" id="cardTitle">Emergency card</h2>
     <p class="page-section-copy mb-2">What a doctor or a stranger helping you should know. Print it for your wallet.</p>
     <form id="cardForm" class="row g-3">
@@ -87,5 +131,5 @@
 {% endblock %}
 
 {% block extra_js %}
-<script src="/static/js/household.js?v=2"></script>
+<script src="/static/js/household.js?v=3"></script>
 {% endblock %}

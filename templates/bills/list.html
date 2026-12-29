@@ -47,6 +47,10 @@
         </details></div>
         <div class="col-12 d-flex gap-2"><button type="submit" class="btn btn-primary" id="billSave">Save bill</button><button type="button" class="btn btn-outline-secondary" id="billCancel" hidden>Cancel</button></div>
     </form>
+    <div id="billSame" role="group" aria-labelledby="billSameText" class="mt-3" hidden>
+        <p class="mb-2" id="billSameText"></p>
+        <div class="d-flex flex-wrap gap-2"><button type="button" class="btn btn-primary" id="billSameUpdate">Update that bill</button><button type="button" class="btn btn-outline-secondary" id="billSameNew">Save as a separate bill</button></div>
+    </div>
 </section>
 
 <section class="surface-card cc-enter mb-4" style="--i:3" aria-labelledby="billsPaidTitle">
@@ -56,5 +60,5 @@
 {% endblock %}
 
 {% block extra_js %}
-<script src="/static/js/bills.js?v=2"></script>
+<script src="/static/js/bills.js?v=3"></script>
 {% endblock %}

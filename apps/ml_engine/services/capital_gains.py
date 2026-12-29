@@ -1,6 +1,6 @@
-"""Capital gains tax for a resident individual, tax year 2026-27 (Income-tax Act, 2025).
+"""Capital gains tax for a resident individual: sales in 2026-27 (Income-tax Act, 2025) or 2025-26 (Income-tax Act, 1961).
 
-Read by hand on 2026-11-25 from the gazetted Income-tax Act, 2025 and Finance Act, 2026:
+2026-27, read by hand on 2026-11-25 from the gazetted Income-tax Act, 2025 and Finance Act, 2026:
 s.2(101) holding periods (12 months for listed securities, equity-oriented fund and UTI units and
 zero-coupon bonds; 24 months otherwise), s.76 (specified mutual funds bought on/after 1 April 2023,
 market-linked debentures and unlisted bonds/debentures from 23 July 2024: always short-term, slab
@@ -13,6 +13,15 @@ tax) and Finance Act, 2026 Part I-B Paragraph F / Table Sl. 10 (surcharge on the
 Income Tax Department's loss FAQ, not the gazette: s.111 (losses brought forward, up to eight years, short-term
 against any capital gain and long-term only against long-term gains) and s.90(7) (equity bought before 1 February
 2018 costs the higher of what was paid and the lower of its 31 January 2018 value and the sale value).
+
+2025-26 (assessment year 2026-27), checked 2026-12-29. From the gazettes: Finance (No. 2) Act, 2024 ss.3, 18, 21 and
+29-31 (s.2(42A) 12 or 24 months; s.46A company buybacks; s.50AA always short-term, with the "over 65% in debt" fund
+meaning from this assessment year; s.111A 20%; s.112 12.5%, or 20% indexed for land or building bought before 23 July
+2024; s.112A 12.5% above INR 1,25,000), Finance Act, 2025 s.20 (s.87A: new-regime rebate only against slab tax) and
+Finance Act, 2026 s.2(4)-(6) and Part I-A Paragraph F (surcharge on these gains at most 15%, 25%/37% bands excluding
+them, 4% cess). From published copies, not the gazette: ss.70 and 74 (loss set-off, eight assessment years), s.80
+(only losses from a return filed on time) and s.112A(6) (no rebate against s.112A tax). From published summaries only:
+s.55(2)(ac) (31 January 2018 value). Every rate, limit and order of use came out the same as 2026-27, so both years share the arithmetic below.
 Amounts stay Decimal; this is a planning estimate.
 """
 from dataclasses import dataclass
@@ -22,12 +31,9 @@ from itertools import permutations
 
 from .tax_policy import (
     D, FINANCE_ACT_2026_SOURCE, INCOME_TAX_ACT_2025_SOURCE, PAISE, ZERO, TaxPolicyError,
-    _slab_tax, amount, get_policy, slabs_for,
+    _slab_tax, amount, get_policy, slabs_for, tax_year_for,
 )
 
-TAX_YEAR = "2026-27"
-YEAR_START, YEAR_END = date(2026, 4, 1), date(2027, 3, 31)
-POLICY_VERSION = "india-capital-gains-2026-27-v1"
 EQUITY_EXEMPTION = D("125000")
 RATES = {"s196": D("0.20"), "s197": D("0.125"), "s198": D("0.125")}
 INDEXED_RATE = D("0.20")
@@ -44,9 +50,42 @@ ASSET_TYPES = {
 }
 MAX_SALES = 200
 SHORT_BUCKETS, LONG_BUCKETS = ("slab", "s196"), ("s197", "s198")
-BUCKET_LABELS = {
-    "slab": "Short-term gains taxed at slab rates", "s196": "Short-term equity gains (section 196, 20%)",
-    "s197": "Long-term gains (section 197, 12.5%)", "s198": "Long-term equity gains (section 198, 12.5% above INR 1,25,000)",
+# Buckets carry the 2025 Act's section numbers; the 1961 Act's are 111A, 112 and 112A.
+BUCKETS = ("slab", "s196", "s197", "s198")
+
+
+def _labels(short_equity, long_other, long_equity):
+    return {
+        "slab": "Short-term gains taxed at slab rates", "s196": f"Short-term equity gains (section {short_equity}, 20%)",
+        "s197": f"Long-term gains (section {long_other}, 12.5%)",
+        "s198": f"Long-term equity gains (section {long_equity}, 12.5% above INR 1,25,000)",
+    }
+
+
+_NOT_COVERED = ["exemptions for reinvestment", "non-residents", "surcharge marginal relief", "dividend income"]
+YEARS = {
+    "2025-26": {
+        "labels": _labels("111A", "112", "112A"),
+        "policy": {"version": "india-capital-gains-2025-26-v1", "act": "Income-tax Act, 1961", "verified_at": "2026-12-29",
+                   "sources": ["https://egazette.gov.in/WriteReadData/2024/256436.pdf",  # Finance (No. 2) Act, 2024
+                               "https://egazette.gov.in/WriteReadData/2025/262125.pdf",  # Finance Act, 2025
+                               FINANCE_ACT_2026_SOURCE,
+                               "https://indiankanoon.org/doc/1628473/", "https://indiankanoon.org/doc/1129438/",  # ss.70, 74
+                               "https://indiankanoon.org/doc/1502697/", "https://indiankanoon.org/doc/73220/"],  # ss.80, 112A
+                   "sections": {"holding_period": "2(42A)", "specified_funds": "50AA", "short_term_equity": "111A",
+                                "long_term_other": "112", "long_term_equity": "112A", "loss_set_off": "70",
+                                "earlier_losses": "74", "cost_before_2018": "55(2)(ac)", "rebate": "87A"},
+                   "not_covered": [*_NOT_COVERED, "shares bought back by the company"]},
+    },
+    "2026-27": {
+        "labels": _labels("196", "197", "198"),
+        "policy": {"version": "india-capital-gains-2026-27-v1", "act": "Income-tax Act, 2025", "verified_at": "2026-11-25",
+                   "sources": [INCOME_TAX_ACT_2025_SOURCE, FINANCE_ACT_2026_SOURCE],
+                   "sections": {"holding_period": "2(101)", "specified_funds": "76", "short_term_equity": "196",
+                                "long_term_other": "197", "long_term_equity": "198", "loss_set_off": "108(2)",
+                                "earlier_losses": "111", "cost_before_2018": "90(7)", "rebate": "156"},
+                   "not_covered": _NOT_COVERED},
+    },
 }
 
 
@@ -98,8 +137,8 @@ def classify(raw):
     bought, sold = _date(raw.get("bought"), "Purchase date"), _date(raw.get("sold"), "Sale date")
     if bought > sold:
         raise TaxPolicyError("A sale date cannot be before its purchase date.")
-    if not YEAR_START <= sold <= YEAR_END:
-        raise TaxPolicyError("Only sales made in tax year 2026-27 (1 April 2026 to 31 March 2027) are supported.")
+    if tax_year_for(sold) not in YEARS:
+        raise TaxPolicyError("Only sales made from 1 April 2025 to 31 March 2027 (2025-26 or 2026-27) are supported.")
     stt_paid = raw.get("stt_paid", False)
     if not isinstance(stt_paid, bool):
         raise TaxPolicyError("Say whether securities transaction tax was paid (true or false).")
@@ -126,7 +165,7 @@ def classify(raw):
 
 def _net_buckets(sales, short_order, long_order):
     """Net each bucket, then set off remaining losses in the given orders (s.108(2))."""
-    net = {key: sum((s.gain for s in sales if s.bucket == key), ZERO) for key in BUCKET_LABELS}
+    net = {key: sum((s.gain for s in sales if s.bucket == key), ZERO) for key in BUCKETS}
     setoffs = []
     # Long-term losses first: they can only use long-term gains, short-term losses can use any.
     for loss_buckets, order in ((LONG_BUCKETS, long_order), (SHORT_BUCKETS, short_order)):
@@ -179,8 +218,8 @@ def _surcharge_rates(total, excluding_gains, regime):
     return rate, min(rate, D("0.15"))
 
 
-def _tax(net, *, ordinary_taxable, regime, resident, age_group, land_relief):
-    policy = get_policy(regime, financial_year=TAX_YEAR)
+def _tax(net, *, tax_year, ordinary_taxable, regime, resident, age_group, land_relief):
+    policy = get_policy(regime, financial_year=tax_year)
     slabs = slabs_for(policy, resident=resident, age_group=age_group)
     ordinary = ordinary_taxable + net["slab"]
     special_gains = net["s196"] + net["s197"] + net["s198"]
@@ -233,7 +272,7 @@ def _tax(net, *, ordinary_taxable, regime, resident, age_group, land_relief):
 
 def calculate_capital_gains_tax(sales, *, annual_income=0, deductions_total=0, regime="new", income_type="salary",
                                 resident=True, age_group="under_60", brought_forward_short=0, brought_forward_long=0):
-    """Total tax for ordinary income plus the tax year's capital gains, choosing the cheapest legal set-off order."""
+    """Total tax for ordinary income plus one tax year's capital gains (the sale dates choose it), in the cheapest legal set-off order."""
     if regime not in ("old", "new") or income_type not in ("salary", "ordinary"):
         raise TaxPolicyError("Choose the old or new regime and salary or ordinary income.")
     if not isinstance(resident, bool) or age_group not in ("under_60", "60_to_79", "80_plus"):
@@ -241,7 +280,11 @@ def calculate_capital_gains_tax(sales, *, annual_income=0, deductions_total=0, r
     if not isinstance(sales, list) or not 1 <= len(sales) <= MAX_SALES:
         raise TaxPolicyError(f"Enter between 1 and {MAX_SALES} sales.")
     parsed = [classify(raw) for raw in sales]
-    policy = get_policy(regime, financial_year=TAX_YEAR)
+    tax_year, *others = sorted({tax_year_for(sale.sold) for sale in parsed})
+    if others:
+        raise TaxPolicyError(f"These sales are from two tax years, {tax_year} and {others[0]}. Each year is taxed on its own, so work them out one year at a time.")
+    rules = YEARS[tax_year]
+    policy = get_policy(regime, financial_year=tax_year)
     income, deductions = amount(annual_income, "Annual income"), amount(deductions_total, "Deductions")
     brought = {"short_term": amount(brought_forward_short, "Short-term loss from earlier years"),
                "long_term": amount(brought_forward_long, "Long-term loss from earlier years")}
@@ -250,12 +293,12 @@ def calculate_capital_gains_tax(sales, *, annual_income=0, deductions_total=0, r
         standard = min(income, policy.standard_deduction) if income_type == "salary" else ZERO
         ordinary_taxable = max(ZERO, income - standard - deductions)
         best = None
-        for short_order in permutations(BUCKET_LABELS):
+        for short_order in permutations(BUCKETS):
             for long_order in permutations(LONG_BUCKETS):
                 net, setoffs, unused = _net_buckets(parsed, short_order, long_order)
                 net, setoffs, brought_left = _use_brought_forward(net, setoffs, brought, short_order, long_order)
                 relief, review = _land_relief(parsed, setoffs)
-                result = _tax(net, ordinary_taxable=ordinary_taxable, regime=regime, resident=resident,
+                result = _tax(net, tax_year=tax_year, ordinary_taxable=ordinary_taxable, regime=regime, resident=resident,
                               age_group=age_group, land_relief=relief)
                 if best is None or result["final_tax"] < best[0]["final_tax"]:
                     best = (result, net, setoffs, unused, brought_left, review)
@@ -263,22 +306,15 @@ def calculate_capital_gains_tax(sales, *, annual_income=0, deductions_total=0, r
     review = review or bool(result["land_indexation_relief"] and result["basic_exemption_used_against_gains"]["s197"])
     return {
         **result,
-        "tax_year": TAX_YEAR, "calculation_status": "ESTIMATED", "standard_deduction": standard,
+        "tax_year": tax_year, "calculation_status": "ESTIMATED", "standard_deduction": standard,
         "sales": [{"asset_type": s.asset_type, "bought": s.bought.isoformat(), "sold": s.sold.isoformat(),
                    "gain": s.gain, "term": "long" if s.long_term else "short", "bucket": s.bucket,
-                   "bucket_label": BUCKET_LABELS[s.bucket]} for s in parsed],
+                   "bucket_label": rules["labels"][s.bucket]} for s in parsed],
         "net_gains": net, "loss_setoffs": setoffs, "unused_losses": unused,
         "unused_brought_forward": brought_left,
         "needs_review": (["The land or building indexation option interacts with loss set-off or the unused basic "
                           "exemption here; check it with the indexed cost by hand."] if review else [])
                         + (["Some shares or equity funds here were bought before 1 February 2018. Enter their value on 31 January 2018: "
                             "it can raise the cost and lower the tax."] if any(s.lacks_2018_value for s in parsed) else []),
-        "policy": {"version": POLICY_VERSION, "act": "Income-tax Act, 2025", "verified_at": "2026-11-25",
-                   "sources": [INCOME_TAX_ACT_2025_SOURCE, FINANCE_ACT_2026_SOURCE],
-                   "sections": {"holding_period": "2(101)", "specified_funds": "76", "short_term_equity": "196",
-                                "long_term_other": "197", "long_term_equity": "198", "loss_set_off": "108(2)",
-                                "earlier_losses": "111", "cost_before_2018": "90(7)",
-                                "rebate": "156"},
-                   "not_covered": ["exemptions for reinvestment", "non-residents",
-                                   "surcharge marginal relief", "dividend income"]},
+        "policy": rules["policy"],
     }

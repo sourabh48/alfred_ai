@@ -129,6 +129,35 @@ class UpgradeSafetyTests(TestCase):
             with patch.object(alfred_native, "spawn", side_effect=refused), self.assertRaisesRegex(RuntimeError, "Synthetic reason."):
                 alfred_native.start(data, 49124, False)
 
+    def test_a_folder_that_cannot_be_used_is_named_without_python_details(self):
+        import subprocess, sys
+        with TemporaryDirectory() as directory:
+            blocked = Path(directory) / "डेटा"  # a Windows account named in Hindi puts such a name in every path
+            blocked.write_text("synthetic file where the folder should be")
+            environment = {name: value for name, value in os.environ.items() if name not in ("PYTHONIOENCODING", "PYTHONUTF8")}
+            result = subprocess.run([sys.executable, alfred_native.__file__, "start", "--no-browser", "--data-dir", str(blocked)],
+                                    capture_output=True, encoding="utf-8", env=environment, timeout=60)
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("ALFRED cannot use its data folder", result.stderr)
+            self.assertIn("डेटा", result.stderr)
+            self.assertNotIn("Traceback", result.stderr)
+            self.assertEqual(blocked.read_text(), "synthetic file where the folder should be")
+
+    def test_starting_while_the_last_one_still_stops_waits_and_starts(self):
+        with TemporaryDirectory() as directory:
+            data, started = Path(directory), []
+            write_json(alfred_native.runtime_directory(data) / "runtime.json", {"status": "stopping"})
+            def spawned(*_):
+                started.append(1)
+                return Mock(poll=Mock(return_value=0 if len(started) == 1 else None))  # the first meets the lock and leaves
+            def asleep(_):
+                write_json(alfred_native.runtime_directory(data) / "runtime.json", {"status": "stopped"})
+            with patch.object(alfred_native, "spawn", side_effect=spawned), patch.object(alfred_native.time, "sleep", side_effect=asleep), \
+                    patch.object(alfred_native, "running_state", side_effect=lambda _: {"port": 49124} if len(started) == 2 else None), \
+                    patch.object(alfred_native.time, "monotonic", side_effect=range(0, 2000, 10)):
+                self.assertEqual(alfred_native.start(data, 49124, False), 0)
+            self.assertEqual(len(started), 2)
+
 
 class NativeRuntimeBoundaryTests(SimpleTestCase):
     def test_listener_binds_this_computer_only(self):

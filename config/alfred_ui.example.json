@@ -7,7 +7,7 @@
   "navigation": {
     "menu_label": "Menu",
     "signed_in_prefix": "Signed in as",
-    "remove_data_label": "Remove My Data",
+    "remove_data_label": "Delete my data",
     "sign_in_label": "Sign in",
     "sign_out_label": "Sign out",
     "create_account_label": "Create account"
@@ -25,7 +25,7 @@
       "highlights": [
         "See spending, loans, investments and the statements behind them in one place.",
         "Upload statements and loan papers; ALFRED reads them on this computer for you to check.",
-        "Keep the same account even after using Remove My Data to start fresh."
+        "Keep the same account even after using Delete my data to start fresh."
       ],
       "primary_cta": "Sign in",
       "secondary_cta": "Create account"

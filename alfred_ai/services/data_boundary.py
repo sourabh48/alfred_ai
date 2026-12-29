@@ -29,7 +29,8 @@ def report(user) -> list[dict]:
         gemini = False
     sign_in = {item["id"] for item in social_login.configured()}
     rows = [
-        ("Gemini (Google AI)", gemini, "Public questions only, and public web results for them. Never your records, documents, saved memories or chat history."),
+        ("Gemini (Google AI)", gemini, "Clearly public questions, with public web results and law text for them, and up to three saved facts that fit the question and are marked Not private "
+         "(findings you save from a research run are marked that way). Practice and comparison runs send made-up questions. Never your records, documents, chats or any other saved fact."),
         ("Google sign-in", "google" in sign_in, "Your Google account's name and email when you sign in."),
         ("GitHub sign-in", "github" in sign_in, "Your GitHub account's name and email when you sign in."),
         ("Microsoft sign-in", "microsoft" in sign_in, "Your Microsoft account's name and email when you sign in."),

@@ -8,7 +8,7 @@ import sys
 import zipfile
 
 from django.db import transaction
-from django.db.models import Q, prefetch_related_objects
+from django.db.models import Q
 from django.http import HttpResponse, StreamingHttpResponse
 from django.utils import timezone
 from rest_framework import status
@@ -41,6 +41,8 @@ from apps.loans.services import loan_intelligence_service
 
 logger = logging.getLogger(__name__)
 
+TIMELINE_TOTAL_FIELDS = ("user", "transaction_date", "amount", "currency", "direction", "category", "classification", "is_emotional", "model_confidence",
+                         "merchant", "description", "raw_description", "counterparty", "company_name")
 FLOW_GRANULARITIES = {"monthly", "quarterly", "yearly"}
 
 
@@ -64,12 +66,7 @@ def _month_label(month_key: tuple[int, int]) -> str:
     return date(month_key[0], month_key[1], 1).strftime("%b %Y")
 
 
-def _build_monthly_window(expenses: list[Expense]) -> dict:
-    if expenses:
-        reference_date = max(item.transaction_date for item in expenses)
-    else:
-        reference_date = timezone.localdate()
-
+def _month_buckets(expenses: list[Expense]) -> dict[tuple[int, int], dict]:
     buckets: dict[tuple[int, int], dict] = defaultdict(empty_cashflow_bucket)
 
     for expense in expenses:
@@ -77,8 +74,11 @@ def _build_monthly_window(expenses: list[Expense]) -> dict:
         add_expense_to_cashflow_bucket(bucket, expense)
         if _is_unwanted_expense(expense):
             bucket["unwanted_total"] += expense.amount
+    return buckets
 
-    reference_key = _month_key(reference_date)
+
+def _build_monthly_window(buckets: dict[tuple[int, int], dict]) -> dict:
+    reference_key = max(buckets, default=_month_key(timezone.localdate()))
     previous_key = _shift_month_key(reference_key, -1)
     reference_bucket = buckets.get(reference_key, empty_cashflow_bucket())
     previous_bucket = buckets.get(previous_key, empty_cashflow_bucket())
@@ -203,7 +203,7 @@ def _parse_timeline_limit(raw_value) -> int:
 def _parse_timeline_offset(raw_value) -> int:
     """Rows already shown, for "Show more"; a malformed or negative value is refused, not read as zero."""
     raw = str(raw_value or "0").strip()
-    if not raw.isdigit():
+    if not raw.isdecimal():
         raise ValidationError({"offset": "Use a whole number of rows, such as 60."})
     return int(raw)
 
@@ -242,7 +242,7 @@ def _apply_timeline_filters(queryset, request):
     source = str(request.query_params.get("source") or "").strip()
 
     if transaction_id:
-        if transaction_id.isdigit():
+        if transaction_id.isdecimal():
             queryset = queryset.filter(id=int(transaction_id))
         else:
             queryset = queryset.none()
@@ -476,38 +476,33 @@ class ExpenseTimelineView(APIView):
 
     def get(self, request):
         base_queryset = Expense.objects.filter(user=request.user).order_by("-transaction_date", "-id")
-        expenses = list(base_queryset)
         filtered_queryset, applied_filters = _apply_timeline_filters(base_queryset, request)
-        filtered_expenses = list(filtered_queryset) if any(applied_filters.values()) else expenses
+        # The totals need every row but few of its fields; only the page shown is read in full.
+        expenses = list(base_queryset.only(*TIMELINE_TOTAL_FIELDS))
+        filtered_expenses = list(filtered_queryset.only(*TIMELINE_TOTAL_FIELDS)) if any(applied_filters.values()) else expenses
         limit = _parse_timeline_limit(request.query_params.get("limit"))
         offset = _parse_timeline_offset(request.query_params.get("offset"))
-        visible_expenses = filtered_expenses[offset:offset + limit]
-        prefetch_related_objects(visible_expenses, "bank_account", "statement_upload")
+        rows_wanted = filtered_queryset.select_related("bank_account", "statement_upload")[offset:offset + limit]
+        visible_expenses = list(rows_wanted) if offset < len(filtered_expenses) else []
 
         serializer = ExpenseSerializer(visible_expenses, many=True)
         # Every transaction is listed; only rupee ones are added together (FIN-15, no conversion).
         rupee_expenses = [expense for expense in expenses if counts_in_rupees(expense.currency)]
-        monthly_window = _build_monthly_window(rupee_expenses)
+        buckets = _month_buckets(rupee_expenses)
+        # Every rupee entry is in exactly one month, so the months add up to the overall totals.
+        cashflow = {key: sum((bucket[key] for bucket in buckets.values()), zero) for key, zero in empty_cashflow_bucket().items()}
+        monthly_window = _build_monthly_window(buckets)
         unwanted_expenses = _build_unwanted_expenses(rupee_expenses, monthly_window)
 
         grouped: dict[str, list[dict]] = defaultdict(list)
         summary = {
-            **empty_cashflow_bucket(),
-            "emotional_total": Decimal("0"),
-            "unwanted_total": Decimal("0"),
-            "unwanted_count": 0,
+            **cashflow,
+            "emotional_total": unwanted_expenses["emotional_total"],
+            "unwanted_count": unwanted_expenses["count"],
             "accounts_tracked": BankAccount.objects.filter(user=request.user, is_active=True).count(),
             "transaction_count": len(expenses),
             "other_currency_transaction_count": len(expenses) - len(rupee_expenses),
         }
-
-        for expense in rupee_expenses:
-            add_expense_to_cashflow_bucket(summary, expense)
-            if expense.direction == "debit" and expense.is_emotional:
-                summary["emotional_total"] += expense.amount
-            if _is_unwanted_expense(expense):
-                summary["unwanted_total"] += expense.amount
-                summary["unwanted_count"] += 1
 
         # Display only: each transaction in another currency gets its approximate value at its own day's rate.
         rows, display_currency_block = approximate(request, serializer.data, ("amount",), date_key="transaction_date")
@@ -527,7 +522,8 @@ class ExpenseTimelineView(APIView):
         ]
 
         latest_upload = StatementUpload.objects.filter(user=request.user).first()
-        filtered_cashflow = rounded_cashflow_bucket(summarize_cashflow([e for e in filtered_expenses if counts_in_rupees(e.currency)]))
+        filtered_cashflow = rounded_cashflow_bucket(cashflow if filtered_expenses is expenses else summarize_cashflow(
+            [e for e in filtered_expenses if counts_in_rupees(e.currency)]))
 
         return Response(
             {
