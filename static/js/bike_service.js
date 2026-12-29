@@ -934,27 +934,6 @@ function normalizeCatalogMake(value) {
         .trim();
 }
 
-function buildCatalogManufacturersFromModels(models) {
-    const grouped = new Map();
-    (models || []).forEach(item => {
-        const make = item.make || "";
-        if (!make) {
-            return;
-        }
-        if (!grouped.has(make)) {
-            grouped.set(make, { make, model_count: 0, vehicle_types: new Set() });
-        }
-        const entry = grouped.get(make);
-        entry.model_count += 1;
-        if (item.vehicle_type) {
-            entry.vehicle_types.add(item.vehicle_type);
-        }
-    });
-    return Array.from(grouped.values())
-        .map(item => ({ ...item, vehicle_types: Array.from(item.vehicle_types).sort() }))
-        .sort((left, right) => left.make.localeCompare(right.make));
-}
-
 function hydrateBikeProfileSelectors() {
     ["bikeServiceProfile", "bikeServiceImportProfile", "bikeDocumentProfile", "bikeConditionProfile", "bikeIssueProfile", "bikeRefillProfile"].forEach(id => {
         const target = document.getElementById(id);

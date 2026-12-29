@@ -15,7 +15,6 @@ import fitz  # PyMuPDF
 
 SOURCE = "https://www.ncrb.mha.gov.in/uploads/SankalanPortal/DownloadPDF/BNS2023.pdf"
 SECTIONS = 358
-NUMBERED = re.compile(r"^\s*(\d{1,3})\.\s*(.*)$", re.S)
 SENTENCE_END = re.compile(r"[.;:—–]\)?\s*$")
 TITLE = re.compile(r"^(?:CHAPTER\b|Of [a-z])|^[^a-z]*[A-Z]{3}[^a-z]*$")  # a chapter or group title ("Of hurt"), not "Z."
 BROKEN = re.compile(r"[.;:]\s+([A-Z][^.;:]*)$")  # "...State Government. Printing": a heading starts mid-line

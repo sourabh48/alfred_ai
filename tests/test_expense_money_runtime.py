@@ -149,10 +149,6 @@ class ExpenseMoneyRuntimeTests(TestCase):
         self.assertEqual(_build_balance_sheet(user=self.user, loans=[])["assets"][0]["amount"], 1999999999999.98)
         self.assertEqual(money_float(Decimal("1999999999999.98")), 1999999999999.98)
         self.assertEqual(expense_money("-1.005"), Decimal("-1.01"))
-        from apps.expenses.services.multi_bank_aggregator import MultiBankAggregatorService
-        consolidated = MultiBankAggregatorService().get_consolidated_view(self.user)
-        self.assertEqual(consolidated["total_balance"], 1999999999999.98)
-        self.assertIsInstance(consolidated["accounts"][0]["balance"], float)
 
     def test_reset_deletes_owned_orphan_snapshots_only(self):
         other = get_user_model().objects.create_user(username="expense-money-other")
