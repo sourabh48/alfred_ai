@@ -7861,6 +7861,11 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.wait.until(lambda _: f"Earlier years' loss of {used} set off" in self.text("capitalGainsResult"))
         self.assertIn(f"{left} of earlier years' losses are still unused", self.text("capitalGainsResult"))
         self.assertNotIn("Enter their value on 31 January 2018", self.text("capitalGainsResult"))
+        # A sale date in the year before uses that year's Act.
+        self.browser.execute_script("arguments[0].querySelector('[name=sold]').value='2025-06-01';", row)
+        self.browser.find_element(self.By.CSS_SELECTOR, "#capitalGainsForm button[type=submit]").click()
+        self.wait.until(lambda _: "All your tax for 2025-26" in self.text("capitalGainsResult"))
+        self.assertIn("Income-tax Act, 1961, sections 2(42A)", self.text("capitalGainsResult"))
         self.run_axe_light_dark("tax-capital-gains")
         self.capture("tax-capital-gains")
 
