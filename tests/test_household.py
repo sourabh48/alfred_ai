@@ -159,6 +159,13 @@ class HouseholdTests(TestCase):
                 self.assertIsNone(everyday.run(self.owner, text))
         self.assertEqual(len(household.load(self.owner)["things"]), 2)
 
+    def test_a_setting_or_habit_is_not_saved_as_a_place(self):
+        for text in ("I keep my phone on silent at night", "I keep my laptop on charge", "I keep my phone in airplane mode", "I kept the flat on rent"):
+            with self.subTest(text=text):
+                self.assertIsNone(everyday.run(self.owner, text))
+        self.assertEqual(household.load(self.owner)["things"], {})
+        self.assertEqual(everyday.run(self.owner, "I keep my phone on the charging table"), "Noted. Phone: on the charging table.")
+
     def test_chat_answers_who_owes_whom(self):
         self.assertEqual(everyday.run(self.owner, "who owes me money?"), "Your household list has nobody who owes you money.")
         self.send("save_money", money())
