@@ -450,11 +450,11 @@ class VehicleProfileLabelTests(TestCase):
                                            reported_at=timezone.make_aware(day))
         data = self.dashboard()
         self.assertEqual(data["service_history_summary"]["track_record"], [
-            "Due dates checked against 2 later services: done 11 days away from the date on average, 1 late and 1 early.",
-            "Cost checked on 2 past routine services: the average of up to three earlier bills was off by ₹250, repeating the last bill by ₹200. That is too few to judge it."])
+            "Dates: over 2 services, the work was done 11 days from the due date on average, 1 late and 1 early.",
+            "Costs: over 2 services, the average of the earlier bills was off by ₹250, and simply repeating the last bill by ₹200. Too few services to judge it yet."])
         parts = {item["label"]: item["own_record"] for item in data["part_insights"]}
         self.assertEqual(parts["Engine Oil"], "Your records: this part was serviced 101 to 130 days apart (3,500 km). "
-                                              "Faults logged after a service of this part: 1 inside this window, 0 after it.")
+                                              "Faults after this part was serviced: 1 sooner than the usual time, 0 later.")
         self.assertEqual(parts["Battery And Charging"], "")
 
     def test_service_distance_uses_the_highest_recorded_odometer(self):

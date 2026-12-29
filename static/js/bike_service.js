@@ -270,7 +270,7 @@ function renderServiceHistorySummary(summary) {
         ["Papers", Alfred.formatNumber(summary.document_count || 0, 0), ""],
         ["Condition checks", Alfred.formatNumber(summary.condition_snapshot_count || 0, 0), ""],
     ].filter(([, value]) => value))
-        + (summary.track_record || []).map(line => `<p class="muted small mt-2 mb-0">${Alfred.escapeHtml(line)}</p>`).join(""));
+        + ((summary.track_record || []).length ? `<h3 class="h6 mt-3 mb-1">How close ALFRED's dates and costs were</h3>${summary.track_record.map(line => `<p class="muted small mb-1">${Alfred.escapeHtml(line)}</p>`).join("")}` : ""));
 }
 
 function renderRouteWearPanel(routeWear) {

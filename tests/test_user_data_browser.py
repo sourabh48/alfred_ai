@@ -7829,8 +7829,8 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.login(); self.browser.get(self.live_server_url + "/bike-service/")
         shown = lambda name: self.browser.execute_script("return document.getElementById(arguments[0]).textContent;", name)
         self.wait.until(lambda _: "Your records: this part was serviced 130 days apart (3,500 km)." in shown("bikePartImpactBoard"))
-        self.assertIn("Due dates checked against 1 later service: done 10 days away from the date on average, 1 late and 0 early.", shown("bikeServiceHistorySummary"))
-        self.assertIn("off by ₹200, repeating the last bill by ₹200. That is too few to judge it.", shown("bikeServiceHistorySummary"))
+        self.assertIn("Dates: over 1 service, the work was done 10 days from the due date on average, 1 late and 0 early.", shown("bikeServiceHistorySummary"))
+        self.assertIn("off by ₹200, and simply repeating the last bill by ₹200. Too few services to judge it yet.", shown("bikeServiceHistorySummary"))
 
     def test_the_units_a_sip_bought_are_entered_on_the_holding(self):
         """Audit 2026-12-22 (I5): units stayed as first recorded, so a monthly SIP's value stopped growing."""

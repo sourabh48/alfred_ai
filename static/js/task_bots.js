@@ -24,8 +24,8 @@
         const data = await Alfred.fetchJSON("/api/ai/bots/");
         proposals = data.proposals;
         if ($("taskBots").dataset.inline) return;  // Home's list draws the reviews itself (templates/home/today_row.html)
-        if ($("taskBots").dataset.recovery === "true" && !$("taskBotsRun").childElementCount) Alfred.setHTMLIfChanged("taskBotsRun", '<button type="button" class="btn btn-sm btn-primary" data-bot-run-all="1">Run all bots</button>'
-            + `<details class="mt-2"><summary>Run one bot</summary><div class="d-flex flex-wrap gap-2 mt-2">${data.bots.map(b => `<button type="button" class="btn btn-sm btn-outline-primary" data-bot-run="${esc(b.name)}" title="${esc(b.description)}">Run ${esc(b.label)}</button>`).join("")}</div></details>`);
+        if ($("taskBots").dataset.recovery === "true" && !$("taskBotsRun").childElementCount) Alfred.setHTMLIfChanged("taskBotsRun", '<button type="button" class="btn btn-sm btn-primary" data-bot-run-all="1">Run all checks</button>'
+            + `<details class="mt-2"><summary>Run one check</summary><div class="d-flex flex-wrap gap-2 mt-2">${data.bots.map(b => `<button type="button" class="btn btn-sm btn-outline-primary" data-bot-run="${esc(b.name)}" title="${esc(b.description)}">Run ${esc(b.label)}</button>`).join("")}</div></details>`);
         // The daily review already shows the first item of each review; a notice-only review it repeats is folded, not shown twice.
         const daily = proposals.filter(p => p.bot === "daily_review");
         const shown = new Set(daily.flatMap(p => p.items.map(item => item.id.split(":")[0])));

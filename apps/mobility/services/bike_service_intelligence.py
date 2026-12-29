@@ -816,7 +816,7 @@ class BikeServiceIntelligenceService:
                 offsets.append((done.service_date - item.next_service_date).days)
         if offsets:
             average = round(sum(abs(days) for days in offsets) / len(offsets))
-            lines.append(f"Due dates checked against {_counted(len(offsets), 'later service')}: done {_counted(average, 'day')} away from the date on average, "
+            lines.append(f"Dates: over {_counted(len(offsets), 'service')}, the work was done {_counted(average, 'day')} from the due date on average, "
                          f"{sum(days > 0 for days in offsets)} late and {sum(days < 0 for days in offsets)} early.")
         costs = [Decimal(_rupee(item)) for item in routine if _rupee(item)]
         errors, repeats = [], []
@@ -825,9 +825,9 @@ class BikeServiceIntelligenceService:
             errors.append(abs(costs[index] - sum(window) / len(window)))
             repeats.append(abs(costs[index] - window[-1]))
         if errors:
-            line = (f"Cost checked on {_counted(len(errors), 'past routine service')}: the average of up to three earlier bills was off by {rupee_text(sum(errors) / len(errors))}, "
-                    f"repeating the last bill by {rupee_text(sum(repeats) / len(repeats))}.")
-            lines.append(line + (" That is too few to judge it." if len(errors) < 6 else ""))
+            line = (f"Costs: over {_counted(len(errors), 'service')}, the average of the earlier bills was off by {rupee_text(sum(errors) / len(errors))}, "
+                    f"and simply repeating the last bill by {rupee_text(sum(repeats) / len(repeats))}.")
+            lines.append(line + (" Too few services to judge it yet." if len(errors) < 6 else ""))
         return lines
 
     def _build_route_wear(self, profile, trip_logs, open_issues, projected_next_service_cost: float, today) -> dict:
@@ -1099,7 +1099,7 @@ class BikeServiceIntelligenceService:
             past = (reported - day).days >= rule["service_window_days"] or bool(km and issue.odometer_km and issue.odometer_km - km >= rule["service_window_km"])
             early, late = early + (not past), late + past
         if early or late:
-            parts.append(f"Faults logged after a service of this part: {early} inside this window, {late} after it.")
+            parts.append(f"Faults after this part was serviced: {early} sooner than the usual time, {late} later.")
         return " ".join(parts)
 
     def _refill_actual_mileage(self, refill_log: FuelRefillLog):
