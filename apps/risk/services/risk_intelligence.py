@@ -221,7 +221,7 @@ class RiskIntelligenceService:
                 "note": "From your loans, savings, family and the job market." if monthly_income else "From your savings, family and the job market. Loans are left out because your income is not known.",
                 "drivers": [
                     f"Fixed costs (rent and EMIs) take {debt_burden:.1f}% of income" if monthly_income else "Income not set",
-                    f"Savings cover {emergency_months:.1f} months" if runway_known else "Savings not known",
+                    f"Savings, less card debt, cover {emergency_months:.1f} months" if runway_known else "Card debt not known" if liquid_known and baseline.get("unknown_cards") else "Savings not known",
                     f"{dependents} {'person depends' if dependents == 1 else 'people depend'} on you",
                 ],
             },

@@ -151,6 +151,8 @@ def _career_timing_payload(user, profile, market: dict, latest_analysis=None, la
     missing = []
     if monthly_income <= 0:
         missing.append("your income and bank balances")
+    elif baseline.get("unknown_cards"):  # an unknown card is not the same as no savings
+        missing.append(f"what you owe on {', '.join(baseline['unknown_cards'])}")
     if (market.get("measured") is False or "risk_score" not in market  # no role recorded: the market was never scored
             or not freshness_snapshot(market.get("evidence") or [])["proof_complete"]):
         missing.append("fresh job-market evidence for your role")

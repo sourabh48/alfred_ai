@@ -8,8 +8,8 @@ from decimal import Decimal
 
 from django.utils import timezone
 
-from apps.expenses.services.financial_intelligence import resolve_canonical_financial_baseline
 from apps.loans.services.prepayment import SAFE_RUNWAY_MONTHS, liquidity_after
+from apps.ml_engine.services.affordability import safe_baseline
 
 from ..models import Investment
 from .fund_prices import nav_is_fresh
@@ -84,17 +84,17 @@ def dated_navs(rows, today):
 
 def _not_ready(user):
     """(why new money should not go into funds yet, what could not be checked), from the owner's canonical figures."""
-    baseline = resolve_canonical_financial_baseline(user)
+    baseline = safe_baseline(user)
     known = lambda name: (baseline["metric_states"].get(name) or {}).get("status") not in (None, "unavailable")
     cash = liquidity_after(baseline, Decimal("0")) if known("liquid_cash") else {"status": "unknown"}
     if known("loan_dti") and baseline["loan_dti"] > MAX_LOAN_DTI:
         return (f"Bring your loans down first: EMIs take {baseline['loan_dti']:.0f}% of your income, over the {MAX_LOAN_DTI}% limit "
                 "ALFRED uses. New fund picks wait until then."), ""
-    if cash["status"] == "thin":
-        return (f"Build your emergency fund first: your bank balances cover {cash['runway_months_after']} months of essential spending, "
+    if cash["status"] in ("thin", "short"):
+        return (f"Build your emergency fund first: your bank balances, less card debt and unpaid bills, cover {cash['runway_months_after']} months of what you need, "
                 f"under the {SAFE_RUNWAY_MONTHS}-month target. New fund picks wait until then."), ""
     missing = [label for label, ok in (("emergency savings", cash["status"] != "unknown"), ("EMIs against income", known("loan_dti"))) if not ok]
-    return "", f" ALFRED could not check your {' or '.join(missing)}: add your bank balance, spending and income." if missing else ""
+    return "", f" ALFRED could not check your {' or '.join(missing)}: add your bank and card balances, spending and income." if missing else ""
 
 
 def beginner_guide(user, watchlist):

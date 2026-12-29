@@ -163,14 +163,14 @@ class ResearchDeskTests(TestCase):
         self.assertEqual(self.suggestions_on(TODAY)["WEAK.NS"]["fit"]["state"], "not_needed")
         research_desk.save_settings(self.user, profile={"loss": "high", "horizon": "over_5"})
         baseline = {"metric_states": {"liquid_runway_months": {"status": "derived"}},
-                    "decimal_amounts": {"liquid_cash": "30000.00", "essential_monthly_outflow": "10000.00"}}
-        with patch("apps.expenses.services.financial_intelligence.resolve_canonical_financial_baseline", return_value=baseline):
+                    "liquid_cash": Decimal("30000.00"), "essential_monthly_outflow": Decimal("10000.00")}
+        with patch("apps.ml_engine.services.affordability.safe_baseline", return_value=baseline):
             good = self.suggestions_on(TODAY)["GOOD.NS"]
             fit = good["fit"]
             self.assertEqual((fit["state"], good["status"]), ("does_not_fit", "Not for you yet"))
             self.assertIn("GOOD.NS: Buy a little (new), but not for you yet", [item["title"] for item in research_desk.notices(self.user, TODAY)])
             self.assertIn("about 3.0 months", fit["reasons"][0])
-            baseline["decimal_amounts"]["liquid_cash"] = "90000.00"
+            baseline["liquid_cash"] = Decimal("90000.00")
             self.assertEqual(self.suggestions_on(TODAY)["GOOD.NS"]["fit"]["state"], "fits")
             SavingsGoal.objects.create(user=self.user, name="Synthetic deposit", target_amount=Decimal("500000"),
                                        saved_amount=Decimal("1000"), target_date=TODAY + timedelta(days=400))

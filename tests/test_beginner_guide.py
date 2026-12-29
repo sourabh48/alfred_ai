@@ -58,7 +58,7 @@ class BeginnerGuideTests(TestCase):
         observed = {"liquid_cash": {"status": "observed"}, "loan_dti": {"status": "derived"}}
         def result(**figures):
             baseline = {"liquid_cash": 600000, "essential_monthly_outflow": 100000, "loan_dti": 40.0, "metric_states": observed} | figures
-            with patch.object(guide, "resolve_canonical_financial_baseline", return_value=baseline):
+            with patch.object(guide, "safe_baseline", return_value=baseline):
                 return guide.beginner_guide(user, watchlist)
         ready = result()  # exactly six months and exactly 40% are fine
         self.assertEqual((len(ready["picks"]), ready["picks_reason"], ready["note"]), (1, "", guide.NOTE))

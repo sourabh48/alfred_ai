@@ -63,7 +63,8 @@ def money_panel(user) -> dict:
              # This month is unfinished, so the change between the two full months before it would read as its own.
              trend=dict(trends["outflow"], **({"change": None} if running else {})) if spent and (trends.get("outflow") or {}).get("values") else None),
         figure("EMIs a month", "recurring_emi_burden", "Active loans", "/loans/", "Add a loan if you have one", trends.get("loan") if base["recurring_emi_burden"] else None),
-        figure("Emergency cushion", "liquid_runway_months", "Bank money ÷ essential costs", "/budgets/", "Add a bank balance and your costs",
+        figure("Emergency cushion", "liquid_runway_months", "Bank money less card debt ÷ essential costs", "/budgets/",
+               f"Add what you owe on {', '.join(base['unknown_cards'])}" if base.get("unknown_cards") else "Add a bank balance and your costs",
                text=f"{runway:g} month{'' if runway == 1 else 's'}"),
     ]
     if any(note.get("key") == "cushion" for note in notes):  # a low cushion is a note, with its reason: said once
@@ -86,9 +87,10 @@ def noticed(data: dict) -> list[dict]:
     from alfred_ai.services.currency import money_text
     base, charts, found = data["baseline"], data["charts"], []
     known = lambda key: (base["metric_states"].get(key) or {}).get("status", "unavailable") != "unavailable"
-    if known("liquid_runway_months") and known("liquid_cash") and 0 < base["liquid_runway_months"] < 3:
-        found.append(dict(key="cushion", text=f"Your bank money covers about {base['liquid_runway_months']:g} months of essential costs.",
-                          why=f"{money_text(_decimal(base['liquid_cash']))} in the bank against {money_text(_decimal(base['essential_monthly_outflow']))} of essential costs a month. Many people aim for three to six months.",
+    if known("liquid_runway_months") and known("liquid_cash") and base["liquid_cash"] and base["liquid_runway_months"] < 3:
+        less = f", less {money_text(_decimal(base['card_debt']))} owed on cards and overdrafts," if base.get("card_debt") else ""
+        found.append(dict(key="cushion", text=f"Your bank money{', less card debt,' if base.get('card_debt') else ''} covers about {base['liquid_runway_months']:g} months of essential costs.",
+                          why=f"{money_text(_decimal(base['liquid_cash']))} in the bank{less} against {money_text(_decimal(base['essential_monthly_outflow']))} of essential costs a month. Many people aim for three to six months.",
                           url="/expenses/#bankAccountsPanel", link="See the balances"))
     if known("loan_dti") and base["loan_dti"] >= 40:
         found.append(dict(text=f"EMIs take {base['loan_dti']:g}% of your monthly income.",

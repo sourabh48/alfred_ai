@@ -60,13 +60,13 @@ class BudgetAcceptanceTests(TestCase):
         self.assertGreaterEqual(limits["utilities"], Decimal("3333.33"))
 
     def test_emergency_fund_advice_counts_the_cash_already_held_and_says_unknown_plainly(self):
-        target = "apps.budgets.services.budget_intelligence.resolve_canonical_financial_baseline"
+        target = "apps.ml_engine.services.affordability.safe_baseline"
         advice = lambda: [line for line in budget_intelligence_service._generate_budget_recommendations(
             self.owner, 80000, 30000, 50000, {}) if "6 months" in line][0]
         held = {"essential_monthly_outflow": 38666.67, "liquid_cash": 150000, "metric_states": {"liquid_cash": {"status": "observed"}}}
         with patch(target, return_value=held):
             self.assertEqual(advice(), "A safety cushion of 6 months' essential costs is about ₹2,32,000. "
-                                           "You hold ₹1,50,000 in the bank, so about ₹82,000 to go.")
+                                           "You have ₹1,50,000 free after card debt and unpaid bills, so about ₹82,000 to go.")
         with patch(target, return_value={**held, "liquid_cash": 300000}):
             self.assertIn("already covers", advice())
         with patch(target, return_value={**held, "metric_states": {}}):

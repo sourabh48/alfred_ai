@@ -13394,7 +13394,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.assertIn('Not for you yet', card.text)  # the personal answer leads, not the general research call
         self.assertIn('Strongest reason against', card.text)
         self.assertIn('Betting markets (Polymarket; what bettors price, not a forecast, not scored)', card.text)
-        self.assertIn('Fits you? Not now. Your bank balances cover about', card.text)  # the scenario's own records
+        self.assertIn('Fits you? Not now. Your bank balances, less card debt and unpaid bills, cover about', card.text)  # the scenario's own records
         self.capture('research-desk-suggestion')
         self.memory_click('[data-desk-profile]')  # the owner answers the two questions only when asked
         self.assertTrue(self.browser.execute_script("return document.getElementById('researchDeskProfile').open && document.activeElement.id === 'researchDeskLoss'"))

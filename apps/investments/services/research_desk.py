@@ -541,24 +541,23 @@ def personal_fit(user, settings, today) -> dict:
     """Whether putting more money into one share suits the owner now. Fixed rules on local records; never an amount.
     Missing answers or records make it unknown, never a yes."""
     from apps.budgets.models import SavingsGoal
-    from apps.expenses.services.financial_intelligence import resolve_canonical_financial_baseline
+    from apps.ml_engine.services.affordability import safe_baseline
 
     profile, missing, against = settings["profile"], [], []
     if not profile.get("loss"):
         missing.append("how big a fall you could sit through")
     if not profile.get("horizon"):
         missing.append("when you may need this money")
-    baseline, months = resolve_canonical_financial_baseline(user), None
+    baseline, months = safe_baseline(user), None
     if baseline.get("metric_states", {}).get("liquid_runway_months", {}).get("status") == "derived":
         try:
-            exact = baseline["decimal_amounts"]
-            months = (Decimal(exact["liquid_cash"]) / Decimal(exact["essential_monthly_outflow"])).quantize(Decimal("0.1"))
+            months = (max(Decimal(baseline["liquid_cash"]), Decimal("0")) / Decimal(baseline["essential_monthly_outflow"])).quantize(Decimal("0.1"))
         except (KeyError, TypeError, ArithmeticError):
             months = None
     if months is None:
-        missing.append("your current bank balances and monthly spending (add a recent statement)")
+        missing.append("your current bank and card balances and monthly spending (add a recent statement)")
     elif months < RESERVE_MONTHS:
-        against.append(f"Your bank balances cover about {months} months of essential spending and loan payments; "
+        against.append(f"Your bank balances, less card debt and unpaid bills, cover about {months} months of essential spending and loan payments; "
                        f"keep at least {RESERVE_MONTHS} months aside before buying single shares.")
     if profile.get("loss") == "low":
         against.append("You said a fall of more than a tenth would worry you; single shares often fall a fifth or more in a year.")
@@ -574,7 +573,7 @@ def personal_fit(user, settings, today) -> dict:
     if missing:
         return {"state": "unknown", "reasons": ["ALFRED needs " + "; ".join(missing) + " to check this."], "missing": missing}
     return {"state": "fits", "missing": [], "reasons": [
-        f"Your bank balances cover about {months} months of essentials, no savings goal is due within 3 years, "
+        f"Your bank balances, less card debt and unpaid bills, cover about {months} months of essentials, no savings goal is due within 3 years, "
         f"and you said: {LOSS[profile['loss']].lower()}; money needed {HORIZON[profile['horizon']].lower()}."]}
 
 
