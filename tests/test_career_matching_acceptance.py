@@ -85,7 +85,7 @@ class CareerMatchingRulesTests(SimpleTestCase):
         from apps.risk.services import risk_intelligence
         row = CareerJobAnalysis(fit_score=0, extracted_payload={"fit": {"score_status": "UNAVAILABLE"}})
         actions = risk_intelligence._build_actions([], {}, {}, row)
-        self.assertEqual(actions[0]["title"], "Review job-fit evidence")
+        self.assertEqual(actions[0]["title"], "Look at the last job again")
         self.assertNotIn("70/100", actions[0]["note"])
 
     def test_unbounded_experience_text_cannot_create_infinite_years(self):
