@@ -14016,6 +14016,13 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.memory_click('#billSave')
         self.wait.until(lambda _: 'Synthetic <b>Power</b>: ₹1,840.00' in self.text('billsOpen'))  # shown as text, never markup
         self.assertIn('in 3 days', self.text('billsOpen'))
+        # Next month's copy of the same bill: the person chooses between updating it and a separate one.
+        after = due + timedelta(days=30)
+        self.browser.execute_script("const f=document.getElementById('billForm');f.name.value=arguments[0];f.amount.value='1910';f.due_on.value=arguments[1]", 'synthetic <b>power</b> ', after.isoformat())
+        self.memory_click('#billSave')
+        self.wait.until(lambda _: find('#billSame').is_displayed())
+        self.assertIn('Synthetic <b>Power</b>', self.text('billSameText'))
+        self.assertNotIn('1,910', self.text('billsOpen'))
         self.memory_click('[data-act="code"]')
         self.wait.until(lambda _: self.browser.find_elements(self.By.CSS_SELECTOR, '#billCode svg'))
         self.memory_click('[data-act="pay"]')
@@ -14030,12 +14037,19 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
                 self.assertEqual(audit, [], (width, theme))
                 self.assertFalse(self.browser.execute_script('return document.documentElement.scrollWidth > innerWidth'), (width, theme))
                 self.browser.save_screenshot(str(self.artifacts/f'bills-{width}-{theme}.png'))
+        self.browser.execute_script("document.documentElement.dataset.theme='light';document.getElementById('billSame').scrollIntoView({block:'center'})")
+        self.browser.save_screenshot(str(self.artifacts/'bills-390-same-bill.png'))
         self.browser.execute_cdp_cmd('Emulation.clearDeviceMetricsOverride', {})
         self.memory_click('#payForm button[type=submit]')
         self.wait.until(lambda _: '₹1,840.00 on' in self.text('billsPaid'))
         self.assertIn('amount not entered', self.text('billsOpen'))  # next month's amount is unknown, not repeated
         self.memory_click('#billsPaid [data-act="unpay"]')
         self.wait.until(lambda _: 'Nothing marked as paid yet.' in self.text('billsPaid'))
+        self.memory_click('#billSameUpdate')
+        self.wait.until(lambda _: 'Synthetic <b>Power</b>: ₹1,910.00' in self.text('billsOpen'))
+        self.assertEqual(len(self.browser.find_elements(self.By.CSS_SELECTOR, '#billsOpen > li')), 1)
+        self.assertIn('Every month', self.text('billsOpen'))
+        self.assertTrue(self.browser.find_elements(self.By.CSS_SELECTOR, '[data-act="code"]'))  # the UPI ID stays
 
     def test_wall_display_hides_private_words_rests_and_clears_when_sign_in_ends(self):
         from datetime import timedelta

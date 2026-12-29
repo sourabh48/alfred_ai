@@ -157,6 +157,26 @@ class BillsTests(TestCase):
         self.assertIn("Which one?", say("I just paid my synthetic power bill"))
         self.assertEqual(sum(len(row["paid"]) for row in self.client.get(URL).json()["bills"]), 1)
 
+    def test_next_months_bill_said_in_chat_updates_the_saved_one_only_when_the_person_says_so(self):
+        identity = self.send("save_bill", bill(upi="synthetic@examplebank")).json()["bills"][0]["id"]
+        self.send("pay_bill", {"id": identity, "amount": "1840.50", "on": "2027-01-20"})
+        before = bills.load(self.owner)["bills"]
+        say = lambda text: bills.run(self.owner, text, TODAY)
+        answer = say("add my electricity bill of 1,910 due 28 February")
+        self.assertIn("Nothing was saved", answer)
+        self.assertIn("Synthetic Power", answer)
+        self.assertEqual(bills.load(self.owner)["bills"], before)
+        self.assertIn("Synthetic Power: ₹1,910", say("update my electricity bill to 1,910 due 27 February"))
+        row, = self.client.get(URL).json()["bills"]
+        self.assertEqual((row["id"], row["amount"], row["due_on"], row["repeat"], row["upi"], len(row["paid"])), (identity, "1910.00", "2027-02-27", "1", "synthetic@examplebank", 1))
+        self.assertIn("Saved.", say("add another electricity bill of 500 due 5 February"))
+        self.assertEqual(len(bills.load(self.owner)["bills"]), 2)
+        self.assertIn("Which one?", say("update my electricity bill to 1 due 5 February"))
+        self.assertIn("no saved water bill", say("update my water bill to 300 due 5 February"))
+        self.send("save_bill", bill(name="Synthetic Fibre", kind="broadband", currency="USD", amount="20"))
+        self.assertIn("not in rupees", say("update my synthetic fibre bill to 900 due 5 February"))
+        self.assertIn("Saved.", bills.run(self.other, "add my electricity bill of 300 due 5 February", TODAY))  # the other person's list is their own
+
     def test_a_file_is_read_and_not_kept_and_a_wrong_one_is_refused(self):
         text = b"BESCOM electricity bill\nConsumer No: 1234567890\nBill amount Rs. 1,840.00\nDue date: 05/02/2027\n"
         with patch("django.utils.timezone.localdate", return_value=TODAY):
