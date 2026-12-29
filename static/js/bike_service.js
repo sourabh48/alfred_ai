@@ -115,7 +115,7 @@ function renderBikeServiceHero(summary, hasVehicle) {
     const routeBuffer = summary.route_service_buffer || 0;
     Alfred.setTextIfChanged(
         "bikeServiceProjectionMeta",
-        `It may cost about ${Alfred.formatCurrency(projectedCost)}${routeBuffer ? `, or ${Alfred.formatCurrency(adjustedCost)} with the rough roads you ride` : ""}. An estimate, not a quote.`
+        `It may cost about ${Alfred.formatCurrency(projectedCost)}${routeBuffer && adjustedCost !== projectedCost ? `, or ${Alfred.formatCurrency(adjustedCost)} with the rough roads you ride` : ""}. An estimate, not a quote.`
     );
 }
 
@@ -214,7 +214,7 @@ function renderBikeMileageInsights(summary, profile) {
         ["Your average", actual ? kmpl(actual) : "Not known yet", counted(summary.refill_count, "refill")],
         ["Last refill", summary.latest_actual_mileage_kmpl ? kmpl(summary.latest_actual_mileage_kmpl) : "", ""],
         ["Expected", expected ? kmpl(expected) : "", summary.benchmark_is_estimate ? "A typical value for this kind of vehicle, not an official one" : (profile.official_source_name || "The figure you saved")],
-        ["Spent on fuel", Alfred.formatCurrency(summary.fuel_cost_total || 0), "From the refills you added"],
+        ["Spent on fuel", Number(summary.fuel_cost_total) ? Alfred.formatCurrency(summary.fuel_cost_total) : "", "From the refills you added"],
         ["Range on a full tank", summary.estimated_range_km ? `${Alfred.formatNumber(summary.estimated_range_km, 0)} km` : "", ""],
     ].filter(([, value]) => value);
     Alfred.setHTMLIfChanged(target, `
@@ -451,9 +451,9 @@ function renderBikeServiceTasks(tasks) {
                     <div class="fw-semibold">${Alfred.escapeHtml(task.title)}</div>
                     <div class="muted small">${Alfred.escapeHtml(task.note || "")}</div>
                 </div>
-                <div class="text-end">
-                    <span class="status-pill ${statusTone(task.priority)}">${Alfred.escapeHtml(task.priority || "low")}</span>
-                    <div class="muted small mt-2">${task.due_at ? formatMaybeDateTime(task.due_at) : "No date"}</div>
+                <div class="text-end text-nowrap">
+                    <span class="status-pill ${statusTone(task.priority)}">${{critical: "Now", high: "Soon"}[task.priority] || "Later"}</span>
+                    ${task.due_at ? `<div class="muted small mt-2">${formatMaybeDateTime(task.due_at)}</div>` : ""}
                 </div>
             </div>
         </div>

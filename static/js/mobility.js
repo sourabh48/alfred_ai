@@ -32,7 +32,6 @@ function loadMobilityDashboard() {
             mobilityState.profiles = data.bike_profiles || [];
 
             showRootAlert("", "secondary");
-            renderHero(data.summary || {}, data.condition_snapshot);
             renderSummaryCards(data.summary || {});
             renderTravelPlans(mobilityState.plans);
             renderTripLogs(mobilityState.logs);
@@ -59,26 +58,17 @@ function loadWorldPlaces() {
         .catch(() => { delete list.dataset.loaded; });
 }
 
-function renderHero(summary, conditionSnapshot) {
-    document.getElementById("mobilityTripHero").textContent = `Upcoming trips: ${Alfred.formatNumber(summary.upcoming_trips || 0, 0)} | mapped points: ${Alfred.formatNumber(summary.mapped_points || 0, 0)}`;
-    document.getElementById("mobilityConditionMeta").textContent = conditionSnapshot
-        ? `Latest bike condition ${Alfred.escapeHtml(conditionSnapshot.overall_status_label)} | score ${Alfred.formatNumber(conditionSnapshot.overall_score || 0, 0)}`
-        : "No bike condition snapshot logged yet.";
-    document.getElementById("mobilityDocumentMeta").textContent = `Expiring documents: ${Alfred.formatNumber(summary.expiring_documents || 0, 0)}`;
-}
-
 function renderSummaryCards(summary) {
     const cards = [
-        ["Upcoming Trips", Alfred.formatNumber(summary.upcoming_trips || 0, 0), `${Alfred.formatNumber(summary.completed_trips || 0, 0)} completed`],
-        ["Distance Logged", `${Alfred.formatNumber(summary.total_trip_distance_km || 0, 1)} km`, `${Alfred.formatNumber(summary.trip_logs || 0, 0)} journal entries`],
-        ["Countries Visited", Alfred.formatNumber(summary.countries_visited || 0, 0), `${Alfred.formatNumber(summary.states_visited || 0, 0)} states or regions`],
-        ["Photo Trail", Alfred.formatNumber(summary.photo_count || 0, 0), `${Alfred.formatNumber(summary.mapped_points || 0, 0)} mapped points`],
-        ["Bike Service Link", summary.condition_score ? `${Alfred.formatNumber(summary.condition_score, 0)}/100` : "No data", `${Alfred.escapeHtml(summary.condition_status || "No status")} | ${Alfred.formatNumber(summary.expiring_documents || 0, 0)} documents due`],
+        ["Coming up", Alfred.formatNumber(summary.upcoming_trips || 0, 0), `${Alfred.formatNumber(summary.completed_trips || 0, 0)} done`],
+        ["Distance", `${Alfred.formatNumber(summary.total_trip_distance_km || 0, 1)} km`, `${Alfred.formatNumber(summary.trip_logs || 0, 0)} notes`],
+        ["Countries", Alfred.formatNumber(summary.countries_visited || 0, 0), `${Alfred.formatNumber(summary.states_visited || 0, 0)} states or regions`],
+        ["Photos", Alfred.formatNumber(summary.photo_count || 0, 0), `${Alfred.formatNumber(summary.mapped_points || 0, 0)} places on the map`],
     ];
     Alfred.setHTMLIfChanged("mobilitySummaryCards", cards.map(card => `
-        <article class="metric-card">
+        <article class="surface-card">
             <p class="metric-kicker">${card[0]}</p>
-            <h2 class="metric-value">${card[1]}</h2>
+            <p class="metric-value">${card[1]}</p>
             <p class="metric-caption">${card[2]}</p>
         </article>
     `).join(""));
@@ -162,14 +152,14 @@ function renderTravelPlans(items) {
                 <div class="trip-card-body">
                     <p class="trip-when">${Alfred.escapeHtml(tripTiming(item))}</p>
                     <h3 class="h5 mb-1">${Alfred.escapeHtml(item.title)}</h3>
-                    <div class="muted small">${item.place?.flag ? `<span role="img" aria-label="${Alfred.escapeHtml(item.place.country)}">${Alfred.escapeHtml(item.place.flag)}</span> ` : ""}${Alfred.escapeHtml(item.destination || "Destination not set")} · ${Alfred.escapeHtml(item.transport_mode_label)}</div>
+                    <div class="muted small">${Alfred.escapeHtml(item.destination || "No place yet")}${item.place?.country && !String(item.destination).includes(item.place.country) ? `, ${Alfred.escapeHtml(item.place.country)}` : ""} · ${Alfred.escapeHtml(item.transport_mode_label)}</div>
                     ${item.start_date ? `<div class="muted small">${Alfred.formatDate(item.start_date)} to ${Alfred.formatDate(item.end_date || item.start_date)}</div>` : ""}
                     ${item.vehicle_profile_name ? `<div class="muted small">Vehicle: ${Alfred.escapeHtml(item.vehicle_profile_name)}</div>` : ""}
                     <ul class="trip-card-stats" aria-label="Trip totals">
                         <li><strong>${Alfred.formatNumber(item.duration_days, 0)}</strong> days</li>
-                        <li><strong>${Alfred.formatNumber(item.log_count || 0, 0)}</strong> logs</li>
-                        <li><strong>${Alfred.formatNumber(item.photo_count || 0, 0)}</strong> photos</li>
-                        <li><strong>${Alfred.formatNumber(distance, 1)}</strong> km</li>
+                        ${item.log_count ? `<li><strong>${Alfred.formatNumber(item.log_count, 0)}</strong> note${item.log_count === 1 ? "" : "s"}</li>` : ""}
+                        ${item.photo_count ? `<li><strong>${Alfred.formatNumber(item.photo_count, 0)}</strong> photo${item.photo_count === 1 ? "" : "s"}</li>` : ""}
+                        ${distance ? `<li><strong>${Alfred.formatNumber(distance, 1)}</strong> km</li>` : ""}
                     </ul>
                     <div class="d-flex justify-content-between align-items-end gap-2 flex-wrap">
                         <div>
@@ -178,14 +168,14 @@ function renderTravelPlans(items) {
                                 ? `<strong>${Alfred.escapeHtml(Alfred.formatApproximate(item.approximate, "budget"))}</strong><div class="muted small">${Alfred.formatCurrency(item.budget, item.budget_currency || "INR")} as planned</div>`
                                 : `<strong>${Alfred.formatCurrency(item.budget, item.budget_currency || "INR")}</strong>`}
                             ${item.approximate && item.budget && !Alfred.showHomeCurrency() ? `<div class="muted small" title="${Alfred.escapeHtml(Alfred.approximateNote(mobilityState.display))}">${Alfred.escapeHtml(Alfred.formatApproximate(item.approximate, "budget"))} approx.</div>` : ""}
-                            <div class="muted small">Logged spend ${Alfred.formatCurrency(spend, planCurrency)}</div>
+                            ${spend ? `<div class="muted small">Spent ${Alfred.formatCurrency(spend, planCurrency)}</div>` : ""}
                         </div>
                         <div><button class="btn btn-sm btn-outline-primary" type="button" data-do="openPlan" data-id="${item.id}">Open plan</button> <button class="btn btn-sm btn-outline-danger" type="button" data-do="deleteTravelPlan" data-id="${item.id}" aria-label="Delete ${Alfred.escapeHtml(item.title)}">Delete</button></div>
                     </div>
                 </div>
             </article>
         `;
-    }).join("") : `<div class="empty-state">No travel plans saved yet.</div>`);
+    }).join("") : `<div class="empty-state">No trips yet. Tell ALFRED your idea under Plan a trip.</div>`);
 }
 
 function renderTripLogs(items) {
@@ -195,14 +185,13 @@ function renderTripLogs(items) {
             <div class="d-flex justify-content-between align-items-start gap-3">
                 <div>
                     <div class="fw-semibold">${Alfred.escapeHtml(item.title)}</div>
-                    <div class="muted small">${Alfred.escapeHtml(item.travel_plan_title)} | ${Alfred.formatDate(item.log_date)} | ${Alfred.escapeHtml(item.location_name || "Unknown location")}</div>
-                    <div class="muted small">${Alfred.formatNumber(item.distance_km || 0, 1)} km | ${Alfred.formatCurrency(item.spend_amount || 0, item.currency || "INR")} | ${Alfred.escapeHtml(item.mood || "No mood set")}</div>
-                    ${item.latitude !== null && item.longitude !== null ? `<div class="muted small">Coordinates ${Alfred.formatNumber(item.latitude, 4)}, ${Alfred.formatNumber(item.longitude, 4)}</div>` : ""}
+                    <div class="muted small">${[item.travel_plan_title, Alfred.formatDate(item.log_date), item.location_name].filter(Boolean).map(Alfred.escapeHtml).join(" · ")}</div>
+                    <div class="muted small">${[Number(item.distance_km) ? `${Alfred.formatNumber(item.distance_km, 1)} km` : "", Number(item.spend_amount) ? Alfred.formatCurrency(item.spend_amount, item.currency || "INR") : "", item.mood].filter(Boolean).map(Alfred.escapeHtml).join(" · ")}</div>
                 </div>
                 <button class="btn btn-sm btn-outline-danger" type="button" data-do="deleteTripLog" data-id="${item.id}" aria-label="Delete trip log ${Alfred.escapeHtml(item.title)}">Delete</button>
             </div>
         </div>
-    `).join("") : `<div class="empty-state">No trip logs captured yet.</div>`);
+    `).join("") : `<div class="empty-state">No notes yet.</div>`);
 }
 
 function renderPhotoGallery(items) {
@@ -219,14 +208,14 @@ function renderPhotoGallery(items) {
                 <button class="btn btn-sm btn-outline-danger mt-3" type="button" data-do="deleteTripPhoto" data-id="${item.id}" aria-label="Delete photo ${Alfred.escapeHtml(item.caption || item.location_name || item.travel_plan_title)}">Delete</button>
             </div>
         </article>
-    `).join("") : `<div class="empty-state w-100">No trip photos uploaded yet.</div>`);
+    `).join("") : `<div class="empty-state w-100">No photos yet.</div>`);
 }
 
 function renderHeatmap(points) {
     const target = document.getElementById("tripHeatmap");
     const validPoints = points.filter(point => point.latitude !== null && point.longitude !== null);
     if (!validPoints.length) {
-        Alfred.setHTMLIfChanged(target, `<div class="empty-state">Add log or photo coordinates to generate the travel heat map.</div>`);
+        Alfred.setHTMLIfChanged(target, `<div class="empty-state">Add a note or photo with a place on the map and it shows here.</div>`);
         return;
     }
     const latitudes = validPoints.map(point => Number(point.latitude));
@@ -405,7 +394,7 @@ function loadTripVideos() {
                     <button class="btn btn-sm btn-outline-danger mt-3" type="button" data-do="deleteTripVideo" data-id="${item.id}" aria-label="Delete video ${Alfred.escapeHtml(item.caption || "Trip video")}">Delete</button>
                 </div>
             </article>
-        `).join("") : `<div class="empty-state w-100">No trip videos uploaded yet.</div>`))
+        `).join("") : `<div class="empty-state w-100">No videos yet.</div>`))
         .catch(error => showFeedback("tripVideoFeedback", error.message, "danger"));
 }
 function submitTripVideo(event) {

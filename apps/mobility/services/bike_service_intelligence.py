@@ -631,17 +631,17 @@ class BikeServiceIntelligenceService:
                     "title": f"{latest_service.bike_name} scheduled service",
                     "priority": "high" if days_left <= 7 else ("medium" if days_left <= 30 else "low"),
                     "due_at": latest_service.next_service_date.isoformat(),
-                    "note": f"Next due date is {latest_service.next_service_date.isoformat()} and target km is {latest_service.next_service_km or 'not set'}.",
+                    "note": f"Or at {latest_service.next_service_km:,} km, whichever comes first." if latest_service.next_service_km else "The date you set at the last service.",
                 }
             )
         if latest_service and latest_service.next_service_km and current_odometer:
             km_left = latest_service.next_service_km - current_odometer
             tasks.append(
                 {
-                    "title": "Odometer service checkpoint",
+                    "title": "Next service by distance",
                     "priority": "high" if km_left <= 250 else ("medium" if km_left <= 750 else "low"),
                     "due_at": "",
-                    "note": f"{max(km_left, 0)} km remain before the next logged service checkpoint.",
+                    "note": f"{max(km_left, 0)} km left before the next service.",
                 }
             )
         for issue in open_issues[:5]:
@@ -672,7 +672,7 @@ class BikeServiceIntelligenceService:
                         "title": f"{document.get_document_type_display()} renewal",
                         "priority": "critical" if days_left < 0 else ("high" if days_left <= 7 else "medium"),
                         "due_at": document.expiry_date.isoformat(),
-                        "note": document.verification_notes or f"Document for {document.bike_name} needs review.",
+                        "note": document.verification_notes or f"Renew it for {document.bike_name}.",
                     }
                 )
         if latest_condition and latest_condition.overall_status in {"service", "urgent"}:

@@ -137,7 +137,7 @@ def candidates_for(user, state, limit=3, *, destinations=None, origin_coordinate
             continue
         d["distance_km"] = km
         d["travel_hours"] = travel_hours(km)
-        d["distance_basis"] = "Estimated one-way road distance from town centres; not a verified route."
+        d["distance_basis"] = "Rough distance by road; not a verified route."
         budget = budget_for(state, d)
         d["budget"] = budget
         match = sorted(styles.intersection(d["styles"]))
@@ -163,14 +163,14 @@ def candidates_for(user, state, limit=3, *, destinations=None, origin_coordinate
             score -= 8 * destination_preference.get("confidence", .5)
         disliked_styles = [s for s in d["styles"] if profile.preferences.get(s, {}).get("value") is False]
         score -= min(20, len(disliked_styles)*5)
-        reasons = ["Expected estimate fits your budget." if budget_fit else "A lower-cost stay or shorter trip may be needed.",
-                   "Fits your available duration under these travel assumptions." if time_fit else "Travel distance/time needs closer review."]
+        reasons = ["Fits your budget." if budget_fit else "A lower-cost stay or shorter trip may be needed.",
+                   "Near enough for the days you have." if time_fit else "It may be too far for the days you have."]
         if match:
             reasons.append("Matches: " + ", ".join(match) + ".")
         if visits:
             reasons.append(f"You have {visits} recorded visit(s), {recent} dated within the last year; novelty setting: {novelty.replace('_', ' ')}.")
         else:
-            reasons.append("No visit found in your saved trips, logs or photo locations; this is not proof you have never been.")
+            reasons.append("New to your records; that is not proof you have never been.")
         d.update(score=round(score), fit="Strong fit" if score >= 75 else "Worth considering" if score >= 55 else "Needs adjustments",
                  why=reasons, novelty="Previously recorded" if visits else "New in your records",
                  factors={"Budget": "Within estimate" if budget_fit else "Over target", "Time": "Good" if time_fit else "Review travel time",

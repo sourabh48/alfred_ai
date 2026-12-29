@@ -415,5 +415,5 @@ class VehicleProfileLabelTests(TestCase):
         oil = next(item for item in data["part_insights"] if item["label"] == "Engine Oil")
         self.assertIn("4900 km since the last logged part-specific service.", str(oil))
         for tasks in (data["pending_tasks"], bike_service_intelligence.risk_snapshot(self.user)["pending_tasks"]):
-            task = next(item for item in tasks if item["title"] == "Odometer service checkpoint")
-            self.assertEqual((task["priority"], task["note"]), ("high", "100 km remain before the next logged service checkpoint."))
+            task = next(item for item in tasks if item["title"] == "Next service by distance")
+            self.assertEqual((task["priority"], task["note"]), ("high", "100 km left before the next service."))
