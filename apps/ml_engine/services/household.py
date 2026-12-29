@@ -60,7 +60,7 @@ def editing(user, revision=None):
         state = store._sync_state(db, owner)
         data = _read(state)
         if revision is not None and revision != data["revision"]:
-            raise Stale("Your household list changed somewhere else. It has been read again; check it and retry.")
+            raise Stale("This changed somewhere else. It has been read again; check it and retry.")
         yield data
         data["revision"] += 1
         state[KEY] = data

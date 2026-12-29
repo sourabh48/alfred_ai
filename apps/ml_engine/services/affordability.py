@@ -181,5 +181,7 @@ def affordability_answer(user, query):
     else:
         lines.append(f"After paying {rupee_text(amount)} you would have {rupee_text(free - amount)}. "
                      "Add a month of spending so ALFRED can tell how long that lasts.")
-    lines.append("This is a guide from your own records; the choice is yours, and ALFRED buys nothing.")
+    from .decisions import afford
+    lines.append(afford(found, amount)["recommendation"])  # the same card Recommendations shows
+    lines.append("This is a guide from your own records; the choice is yours, and ALFRED buys nothing. The options are side by side on Recommendations.")
     return reply(found) | {"answer": " ".join(lines)}

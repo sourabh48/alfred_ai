@@ -8,7 +8,7 @@ from rest_framework.views import APIView
 from ..services import household, scam_check
 from ..services.chat_reminders import ReminderError
 
-UNAVAILABLE = {"detail": "Your private household list cannot be opened on this PC right now. Nothing was changed."}
+UNAVAILABLE = {"detail": "Your private lists cannot be opened on this PC right now. Nothing was changed."}
 
 
 @method_decorator(never_cache, name="dispatch")
