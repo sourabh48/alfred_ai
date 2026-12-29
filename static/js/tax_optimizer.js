@@ -50,9 +50,9 @@ function addCapitalGainRow() {
         <td><input class="form-control" type="date" name="sold" required min="2026-04-01" max="2027-03-31" aria-label="Sold on, sale ${n}"></td>
         <td><input class="form-control" type="number" name="cost" min="0" step="0.01" required aria-label="Cost, sale ${n}"></td>
         <td><input class="form-control" type="number" name="sale_value" min="0" step="0.01" required aria-label="Sale value, sale ${n}"></td>
-        <td><input class="form-check-input" type="checkbox" name="stt_paid" checked aria-label="STT paid, sale ${n}"></td>
+        <td><input class="form-check-input" type="checkbox" name="stt_paid" checked aria-label="Sold on the exchange with STT paid, sale ${n}"></td>
         <td><input class="form-control" type="number" name="indexed_cost" min="0" step="0.01" aria-label="Indexed cost, sale ${n}"></td>
-        <td><button class="btn btn-sm btn-outline-danger" type="button" data-remove-sale aria-label="Remove sale ${n}">Remove</button></td>`);
+        <td><button class="btn btn-sm btn-outline-danger" type="button" data-no-icon data-remove-sale aria-label="Remove sale ${n}">Remove</button></td>`);
 }
 
 function submitCapitalGains(event) {
@@ -88,13 +88,13 @@ function renderCapitalGains(target, data) {
     const review = data.needs_review.map(text => `<p class="mb-0 fw-semibold">${Alfred.escapeHtml(text)}</p>`).join("");
     Alfred.setHTML(target, `
         <div class="mini-card">
-            <div class="fw-semibold">Estimated total tax: ${money(data.final_tax)}</div>
-            <div class="muted small mt-1">Includes tax on your other income, rebate ${money(data.rebate)}, surcharge ${money(data.surcharge)} and cess ${money(data.cess)}.</div>
+            <div class="fw-semibold">All your tax for the year, about ${money(data.final_tax)}</div>
+            <div class="muted small mt-1">With the tax on your other income. Rebate ${money(data.rebate)}, surcharge ${money(data.surcharge)} and cess ${money(data.cess)}.</div>
             ${buckets ? `<ul class="small mt-2 mb-0">${buckets}</ul>` : ""}
             ${setoffs ? `<ul class="small mt-2 mb-0">${setoffs}</ul>` : ""}
-            ${unused ? `<p class="small mt-2 mb-0">${money(unused)} of losses are left to carry forward (file your return on time to keep them).</p>` : ""}
+            ${unused ? `<p class="small mt-2 mb-0">${money(unused)} of losses can be used in later years, if you file your return on time.</p>` : ""}
             ${review}
-            <p class="muted small mt-2 mb-0">Estimate under the Income-tax Act, 2025, sections ${Alfred.escapeHtml(Object.values(data.policy.sections).join(", "))}. Check with your tax filing before you rely on it.</p>
+            <p class="muted small mt-2 mb-0">Worked out from the Income-tax Act, 2025, sections ${Alfred.escapeHtml(Object.values(data.policy.sections).join(", "))}. Check it before you file.</p>
         </div>`);
 }
 
@@ -133,21 +133,21 @@ function renderTaxHero(data) {
         ? comparison.old_regime.final_tax
         : comparison.new_regime.final_tax;
 
-    document.getElementById("taxRegimeValue").textContent = String(comparison.recommendation || "either").toUpperCase();
+    document.getElementById("taxRegimeValue").textContent = {old: "Old rules", new: "New rules"}[comparison.recommendation] || "Both the same";
     document.getElementById("taxAnnualValue").textContent = Alfred.formatCurrency(recommendedTax || 0);
-    document.getElementById("taxHeroCopy").textContent = comparison.message || "Tax comparison ready.";
+    document.getElementById("taxHeroCopy").textContent = comparison.message || "";
     if (taxIncomeUnavailable(data)) {
         document.getElementById("taxRegimeValue").textContent = "Unavailable";
         document.getElementById("taxAnnualValue").textContent = "Unavailable";
-        document.getElementById("taxHeroCopy").textContent = "Confirm your income in Settings, or enter an annual income here, to estimate tax.";
+        document.getElementById("taxHeroCopy").textContent = "Confirm your income in Settings, or type it below.";
     }
     const policy = data.tax_policy;
     const year = policy.assessment_year ? `FY ${policy.financial_year} · AY ${policy.assessment_year}` : `Tax year ${policy.financial_year}`;
-    document.getElementById("taxPolicyCopy").textContent = `${year} (${policy.act}). Official-source rules verified ${policy.verified_at}; salary planning estimate before return-filing rounding.`;
+    document.getElementById("taxPolicyCopy").textContent = `${year} (${policy.act}). Rules checked on the official site on ${Alfred.formatDate(policy.verified_at)}. An estimate, not your tax return.`;
     const coverage = data.tax_policy_coverage || {};
     const notice = document.getElementById("taxPolicyNotice");
     const check = coverage.budget_check;
-    const checked = check ? `Official Budget site last checked ${check.checked_at.slice(0, 10)}: latest Budget ${check.latest_budget_year}.` : "";
+    const checked = check ? `Budget site last looked at on ${Alfred.formatDate(check.checked_at)}; the latest Budget is ${check.latest_budget_year}.` : "";
     const filing = coverage.filing_year === policy.financial_year ? "" : coverage.filing_hint;
     notice.textContent = [coverage.notice, filing, checked].filter(Boolean).join(" ");
     notice.hidden = !notice.textContent;
@@ -156,19 +156,19 @@ function renderTaxHero(data) {
 function renderTaxSummary(data) {
     const comparison = data.regime_comparison;
     const cards = [
-        { title: "Old Regime Tax", value: Alfred.formatCurrency(comparison.old_regime.final_tax), copy: `Effective ${Alfred.formatNumber(comparison.old_regime.effective_tax_rate, 2)}%` },
-        { title: "New Regime Tax", value: Alfred.formatCurrency(comparison.new_regime.final_tax), copy: `Effective ${Alfred.formatNumber(comparison.new_regime.effective_tax_rate, 2)}%` },
-        { title: "Regime Savings", value: Alfred.formatCurrency(comparison.savings), copy: comparison.message },
-        { title: "Optimization Potential", value: Alfred.formatCurrency(data.tax_savings.potential_savings || 0), copy: `${Alfred.formatNumber(data.tax_savings.roi_on_tax_savings || 0, 1)}% ROI on tax-saving capital` },
+        { title: "Old rules", value: Alfred.formatCurrency(comparison.old_regime.final_tax), copy: `${Alfred.formatNumber(comparison.old_regime.effective_tax_rate, 1)}% of your income` },
+        { title: "New rules", value: Alfred.formatCurrency(comparison.new_regime.final_tax), copy: `${Alfred.formatNumber(comparison.new_regime.effective_tax_rate, 1)}% of your income` },
+        { title: "The difference", value: Alfred.formatCurrency(Math.abs(comparison.savings)), copy: "a year" },
+        { title: "More you could save", value: Alfred.formatCurrency(data.tax_savings.potential_savings || 0), copy: "Under the old rules; see Ways to pay less" },
     ];
 
     const shown = taxIncomeUnavailable(data)
         ? cards.map(card => ({ ...card, value: "Unavailable", copy: "Needs a confirmed income." }))
         : cards;
     Alfred.setHTML(document.getElementById("taxSummaryCards"), shown.map(card => `
-        <article class="metric-card">
+        <article class="surface-card">
             <p class="metric-kicker">${card.title}</p>
-            <h2 class="metric-value">${card.value}</h2>
+            <p class="metric-value">${card.value}</p>
             <p class="metric-caption">${Alfred.escapeHtml(card.copy)}</p>
         </article>
     `).join(""));
@@ -176,6 +176,7 @@ function renderTaxSummary(data) {
 
 function renderTaxChart(comparison, incomeUnavailable) {
     const canvas = document.getElementById("taxComparisonChart");
+    document.getElementById("taxComparisonCard").hidden = incomeUnavailable;
     if (incomeUnavailable) {
         taxComparisonChart?.destroy();
         taxComparisonChart = null;
@@ -185,9 +186,9 @@ function renderTaxChart(comparison, incomeUnavailable) {
     taxComparisonChart = Alfred.renderChart(taxComparisonChart, canvas, {
         type: "bar",
         data: {
-            labels: ["Old Regime", "New Regime"],
+            labels: ["Old rules", "New rules"],
             datasets: [{
-                label: "Annual tax",
+                label: "Tax for the year",
                 data: [comparison.old_regime.final_tax, comparison.new_regime.final_tax],
                 alfredByPoint: true,
                 borderRadius: 10,
@@ -217,22 +218,22 @@ function renderTaxInputs(inputs) {
 function renderTaxActions(items, incomeUnavailable) {
     const target = document.getElementById("taxActionList");
     Alfred.setHTML(target, items.length
-        ? items.map(item => `<li class="insight-item">${Alfred.escapeHtml(`${item.action} • ${Alfred.formatCurrency(item.amount)} • old-regime tax saving ${Alfred.formatCurrency(item.tax_benefit)}`)}</li>`).join("")
-        : `<li class="insight-item">${incomeUnavailable ? "Tax benefits need a confirmed income." : "No tax-saving action items available."}</li>`);
+        ? items.map(item => `<li class="insight-item"><strong>${Alfred.escapeHtml(item.action)}</strong><br>Put in ${Alfred.formatCurrency(item.amount)}, pay ${Alfred.formatCurrency(item.tax_benefit)} less tax.</li>`).join("")
+        : `<li class="insight-item">${incomeUnavailable ? "This needs your income." : "Nothing more to save here."}</li>`);
 }
 
 function renderTaxBenefits(hra, homeLoan, incomeUnavailable) {
     const panel = document.getElementById("taxBenefitPanel");
-    const rows = incomeUnavailable ? [["HRA estimate", "Unavailable"]] : hra.status === "unavailable"
-        ? [["HRA estimate", `Unavailable. Enter your ${hra.missing.join(", ")}.`]] : [
-        ["HRA exemption", Alfred.formatCurrency(hra.hra_exemption || 0)],
-        ["HRA tax saved (old regime)", Alfred.formatCurrency(hra.tax_saved || 0)],
-        ["Monthly HRA shield", Alfred.formatCurrency(hra.monthly_exemption || 0)],
+    const rows = incomeUnavailable ? [["Tax saved on rent (HRA)", "Unavailable"]] : hra.status === "unavailable"
+        ? [["Tax saved on rent (HRA)", `Type your ${hra.missing.join(", ")} to see it.`]] : [
+        ["HRA free of tax, a year", Alfred.formatCurrency(hra.hra_exemption || 0)],
+        ["Tax saved on rent, old rules", Alfred.formatCurrency(hra.tax_saved || 0)],
+        ["HRA free of tax, a month", Alfred.formatCurrency(hra.monthly_exemption || 0)],
     ];
 
     if (homeLoan) {
-        rows.push(["Recorded home loan principal", Alfred.formatCurrency(homeLoan.principal_paid)]);
-        rows.push(["Recorded home loan interest", Alfred.formatCurrency(homeLoan.interest_paid)]);
+        rows.push(["Home loan paid back", Alfred.formatCurrency(homeLoan.principal_paid)]);
+        rows.push(["Home loan interest paid", Alfred.formatCurrency(homeLoan.interest_paid)]);
     }
 
     Alfred.setHTML(panel, rows.map(([label, value]) => `
@@ -248,7 +249,7 @@ function renderAdvanceTax(data) {
     document.getElementById("advanceTaxStatus").textContent = !known ? "Confirm your income to see the amounts."
         : plan.status === "unknown" ? "Enter the tax that will be deducted this year to see the amounts."
         : plan.status === "not_needed" ? `About ${Alfred.formatCurrency(plan.left)} is left to pay, so no advance tax is needed.`
-        : `About ${Alfred.formatCurrency(plan.left)} is left to pay under the cheaper regime. Pay it on the Income Tax website.`;
+        : `About ${Alfred.formatCurrency(plan.left)} is left to pay under the cheaper rules. Pay it on the Income Tax website.`;
     Alfred.setHTML(document.getElementById("advanceTaxDates"), plan.instalments.map(row => `<li><span><strong>${Alfred.formatDate(row.date)}</strong><br>
         <small>${known && row.amount !== null ? `${Alfred.formatCurrency(row.amount)}, ${Alfred.formatCurrency(row.total)} in all by then` : `${row.share}% of the tax by then`}</small></span>
         ${row.passed ? '<span class="ms-auto small">Date passed</span>' : ""}</li>`).join(""));
@@ -258,9 +259,9 @@ function renderTaxDeductions(items) {
     const target = document.getElementById("taxDeductionList");
     Alfred.setHTML(target, items.map(item => `
         <div class="mini-card">
-            <div class="fw-semibold">${Alfred.escapeHtml(item.section)} • ${Alfred.escapeHtml(item.name)}</div>
-            <div class="muted small mt-1">Max limit ${item.max_limit === null ? "Variable" : Alfred.formatCurrency(item.max_limit)}</div>
-            <div class="muted small mt-2">${Alfred.escapeHtml(item.instruments.slice(0, 2).join(" • "))}</div>
+            <div class="fw-semibold">${Alfred.escapeHtml(item.name)}</div>
+            <div class="muted small mt-1">${item.max_limit === null ? "No fixed limit" : `Up to ${Alfred.formatCurrency(item.max_limit)} a year`}</div>
+            <div class="muted small mt-2">${Alfred.escapeHtml(item.instruments.slice(0, 2).join(", "))}</div>
         </div>
     `).join(""));
 }

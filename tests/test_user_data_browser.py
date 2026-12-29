@@ -7761,7 +7761,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
     def test_tax_planning_uses_selected_year_and_income(self):
         self.login()
         self.browser.get(self.live_server_url + "/tax-optimizer/")
-        self.wait.until(lambda _: "Official-source rules verified" in self.text("taxPolicyCopy"))
+        self.wait.until(lambda _: "Rules checked on the official site" in self.text("taxPolicyCopy"))
         # The default follows today's date: tax year 2026-27 under the Income-tax Act, 2025.
         self.assertIn("Tax year 2026-27 (Income-tax Act, 2025)", self.text("taxPolicyCopy"))
         self.assertEqual(self.browser.find_element(self.By.ID, "taxFinancialYear").get_attribute("value"), "2026-27")
@@ -7774,7 +7774,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.wait.until(lambda _: "97,500" in self.text("taxAnnualValue"))
         self.assertIn("FY 2025-26", self.text("taxPolicyCopy"))
         self.assertNotIn("Filing your return", self.text("taxPolicyNotice"))  # already on the filing year
-        self.assertEqual(self.text("taxRegimeValue"), "NEW")
+        self.assertEqual(self.text("taxRegimeValue"), "New rules")
         self.assertEqual(self.browser.find_element(self.By.ID, "taxFinancialYear").get_attribute("value"), "2025-26")
         self.capture("tax-policy-2025-26")
 
@@ -7784,7 +7784,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.wait.until(lambda _: self.browser.find_elements(self.By.CSS_SELECTOR, "#capitalGainsRows tr"))
         row = self.browser.find_element(self.By.CSS_SELECTOR, "#capitalGainsRows tr")
         self.wait.until(lambda _: self.browser.find_element(self.By.ID, "cgIncome").get_attribute("value") != ""
-                        or "Official-source rules verified" in self.text("taxPolicyCopy"))
+                        or "Rules checked on the official site" in self.text("taxPolicyCopy"))
         self.browser.execute_script(
             "document.getElementById('cgIncome').value='1000000';"
             # Dates by script so the test does not depend on the browser's date-entry format.
@@ -13702,6 +13702,6 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.browser.get(self.live_server_url + '/tax-optimizer/')
         self.wait.until(lambda _: self.text('advanceTaxStatus'))
         self.browser.execute_script("const f=document.querySelector('[name=tax_deducted]').form;f.annual_income.value='3000000';f.tax_deducted.value='100000';f.requestSubmit()")
-        self.wait.until(lambda _: 'is left to pay under the cheaper regime' in self.text('advanceTaxStatus'))
+        self.wait.until(lambda _: 'is left to pay under the cheaper rules' in self.text('advanceTaxStatus'))
         self.assertEqual(len(self.browser.find_elements(self.By.CSS_SELECTOR, '#advanceTaxDates li')), 4)
         check_page('advance-tax')
