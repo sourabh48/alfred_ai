@@ -135,7 +135,7 @@ class BillsTests(TestCase):
         today = timezone.localdate()
         BankAccount.objects.create(user=self.owner, account_number="SYN-B7", currency="INR", current_balance="10000")
         due = (today + timedelta(days=3)).isoformat()
-        self.send("save_bill", bill(name="Synthetic School", kind="other", amount="60000", due_on=due, repeat="0"))
+        self.send("save_bill", bill(name="Synthetic School", kind="other", amount="66000", due_on=due, repeat="0"))
         self.send("save_bill", bill(name="Synthetic Phone", kind="mobile", amount="300", due_on=due, repeat="0"))
         told = [alert["id"] for alert in money_alerts.shortfall(self.owner, today)]
         fresh = lambda day=today: money_alerts.unseen(money_alerts.shortfall(self.owner, day), told, day)
@@ -143,11 +143,12 @@ class BillsTests(TestCase):
         phone = next(row["id"] for row in self.client.get(URL).json()["bills"] if row["name"] == "Synthetic Phone")
         self.send("pay_bill", {"id": phone, "amount": "300", "on": today.isoformat()})
         self.assertEqual(fresh(), [])
+        self.assertEqual(fresh(today + timedelta(days=4)), [])  # nor once it is overdue: the same shortfall
         self.send("save_bill", bill(name="Synthetic Fees", kind="other", amount="1000", due_on=due, repeat="0"))
         self.assertEqual(fresh(), [])
         self.send("save_bill", bill(name="Synthetic Tax", kind="other", amount="40000", due_on=due, repeat="0"))
         self.assertEqual(len(fresh()), 1)
-        self.assertEqual(len(fresh(today + timedelta(days=4))), 1)  # a new week, still unpaid
+        self.assertEqual(len(fresh(today + timedelta(days=4))), 1)  # worse, and now overdue
         self.assertEqual(len(money_alerts.unseen(money_alerts.shortfall(self.owner, today), ["shortfall:12:2027-01-02,bill:ab:2027-01-02"], today)), 1)  # an id from an older version
 
     def test_a_bill_that_does_not_repeat_closes_once(self):

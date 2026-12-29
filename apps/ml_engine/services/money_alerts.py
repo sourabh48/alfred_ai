@@ -106,12 +106,13 @@ def shortfall(user, today):
 
 
 def unseen(alerts, told, today):
-    """The alerts to send now. A shortfall already told, with days still to come, is told again only when it is at least a quarter bigger."""
-    earlier = [(match[1], int(match[2])) for match in map(SHORTFALL.fullmatch, told) if match and match[1] >= today.isoformat()]
+    """The alerts to send now. A shortfall already told is told again only when it is at least a quarter bigger, or when that one's
+    last day has passed and something new is due."""
+    earlier = [(match[1], int(match[2])) for match in map(SHORTFALL.fullmatch, told) if match]
 
     def known(alert):
         shortfall = SHORTFALL.fullmatch(alert["id"])
-        return alert["id"] in told or bool(shortfall and any(int(shortfall[2]) < size + 2 for _, size in earlier))
+        return alert["id"] in told or bool(shortfall and any(last >= min(shortfall[1], today.isoformat()) and int(shortfall[2]) < size + 2 for last, size in earlier))
     return [alert for alert in alerts if not known(alert)]
 
 
