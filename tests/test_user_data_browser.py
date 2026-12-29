@@ -7948,6 +7948,45 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.wait.until(lambda _: read("[data-instalments-list]").count("paid in") == 1)
         self.assertEqual(Investment.objects.values_list("invested_amount", "current_value").get(pk=fund.pk), (Decimal("1000"), Decimal("1100")))
 
+    def test_net_worth_over_time_has_a_line_a_table_and_marked_partial_days(self):
+        from datetime import timedelta
+        from decimal import Decimal
+        from django.utils import timezone
+        from apps.expenses.models import NetWorthDay
+        today, user = timezone.localdate(), self.scenario["user"]
+        self.login()
+        self.open_money()
+        self.wait.until(lambda _: "Nothing is saved yet" in self.text("netWorthText"))
+        why = "1 credit card with no balance, or one that needs checking"
+        rows = [NetWorthDay(user=user, day=today - timedelta(days=back), owned=Decimal(500000 + (9 - back) * 7000), owed=None if back == 4 else Decimal(200000 - (9 - back) * 1500),
+                            missing=[why] if back in (0, 4, 5) else []) for back in range(9, -1, -1) if back != 7]
+        NetWorthDay.objects.bulk_create(rows[:1])
+        self.browser.refresh()
+        self.wait.until(lambda _: "The first day saved is" in self.text("netWorthText"))
+        self.assertFalse(self.browser.find_element(self.By.ID, "netWorthBox").is_displayed())
+        NetWorthDay.objects.bulk_create(rows[1:])
+        self.browser.refresh()
+        self.wait.until(lambda _: "up ₹76,500.00 from" in self.text("netWorthText") and "up ₹8,500.00 from" in self.text("netWorthText"))
+        self.assertIn("earlier days are not known", self.text("netWorthText"))
+        self.assertIn(f"Left out: {why}.", self.text("netWorthPartial"))
+        table = 'details.chart-table[data-chart="netWorthChart"]'
+        self.browser.execute_script("document.querySelectorAll('#netWorth details').forEach(item => { item.open = true; })")
+        cells = self.browser.execute_script("return [...document.querySelectorAll(arguments[0] + ' tbody tr')].map(row => [...row.children].map(cell => cell.textContent))", table)
+        self.assertEqual((len(cells), cells[0][1:], cells[4][2:]), (9, ["₹3,00,000.00", "₹5,00,000.00", "₹2,00,000.00"], ["₹5,35,000.00", "Not recorded"]))
+        self.assertEqual([("(partial)" in row[0]) for row in cells], [False] * 3 + [True] * 2 + [False] * 3 + [True])
+        for width in (1440, 390):
+            self.browser.execute_cdp_cmd("Emulation.setDeviceMetricsOverride", dict(width=width, height=1100, deviceScaleFactor=1, mobile=False))
+            self.assertFalse(self.browser.execute_script("return document.documentElement.scrollWidth > innerWidth"), width)
+            self.run_axe_light_dark(f"net-worth-{width}")
+            for theme in ("light", "dark"):
+                self.browser.execute_script("localStorage.setItem('alfred.appearance', arguments[0])", theme)
+                self.browser.refresh()
+                self.wait.until(lambda _: "up ₹76,500.00" in self.text("netWorthText"))
+                self.browser.execute_script("document.getElementById('netWorth').scrollIntoView()")
+                self.browser.execute_async_script("setTimeout(arguments[0], 1200)")
+                self.capture(f"net-worth-{width}-{theme}")
+        self.browser.execute_script("localStorage.removeItem('alfred.appearance')")
+
     def test_inferred_loan_requires_explicit_confirmation_on_real_page(self):
         from django.utils import timezone
         from apps.loans.models import Loan
@@ -13152,7 +13191,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.wait.until(lambda _: target.is_file() and not list(downloads.glob("*.crdownload")))
         with zipfile.ZipFile(target) as bundle:
             files = {name: bundle.read(name).decode("utf-8") for name in bundle.namelist()}
-        self.assertEqual(set(files), {"bank-accounts.csv", "expenses.csv", "loans.csv", "investments.csv", "investment-instalments.csv", "budgets.csv"})
+        self.assertEqual(set(files), {"bank-accounts.csv", "expenses.csv", "loans.csv", "investments.csv", "investment-instalments.csv", "net-worth.csv", "budgets.csv"})
         self.assertIn("Zip Owner Bank", files["bank-accounts.csv"])
         self.assertIn("****3333", files["bank-accounts.csv"])
         content = "".join(files.values())

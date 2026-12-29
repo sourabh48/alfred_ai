@@ -1,6 +1,7 @@
 let dashboardMonthlyChart;
 let arrived = false;
 let dashboardCategoryChart;
+let netWorthChart;
 
 document.addEventListener("DOMContentLoaded", () => {
     if (!document.getElementById("dashboardRoot")) {
@@ -27,6 +28,7 @@ function loadCareerFollowUpReminder() {
 
 function loadDashboard() {
     loadCareerFollowUpReminder();
+    loadNetWorth();
     Alfred.setPageBusy("dashboardRoot", true, { label: "Loading dashboard intelligence" });
     return Alfred.fetchJSON("/api/expenses/dashboard/")
         .then(renderDashboard)
@@ -35,6 +37,51 @@ function loadDashboard() {
             Alfred.upsertPageAlert("dashboardRoot", error.message, "danger");
         })
         .finally(() => Alfred.setPageBusy("dashboardRoot", false));
+}
+
+// One figure a day, saved by ALFRED in the background. It loads on its own, so a failure here never hides the rest.
+function loadNetWorth() {
+    const text = document.getElementById("netWorthText"), box = document.getElementById("netWorthBox");
+    return Alfred.fetchJSON("/api/expenses/net-worth/").then(({ days, changes }) => {
+        const drawn = days.length > 1;
+        if (!days.length) text.textContent = "Nothing is saved yet. ALFRED saves your net worth once a day, starting within an hour of your first account, investment, loan or card.";
+        else if (!drawn) text.textContent = `The first day saved is ${Alfred.formatDate(days[0].day)}. The line appears once a second day is saved; earlier days are not known.`;
+        else {
+            const moves = changes.map(({ since, to, amount }) => Number(amount)
+                ? `${Number(amount) > 0 ? "up" : "down"} ${Alfred.formatCurrency(Math.abs(Number(amount)))} from ${Alfred.formatDate(since)} to ${Alfred.formatDate(to)}`
+                : `no change from ${Alfred.formatDate(since)} to ${Alfred.formatDate(to)}`).join("; ");
+            text.textContent = `${moves ? `Net worth: ${moves}. ` : ""}The line starts on ${Alfred.formatDate(days[0].day)}, the first day saved; earlier days are not known. Days when ALFRED was not running are left out. Adding or correcting a record also moves the line.`;
+        }
+        renderPartialDays(days);
+        box.hidden = !drawn;
+        const table = document.querySelector('details.chart-table[data-chart="netWorthChart"]');
+        if (table) table.hidden = !drawn;
+        if (!drawn) return;
+        const series = (label, key) => ({ label, data: days.map(row => row[key] === null ? null : Number(row[key])), tension: 0 });
+        netWorthChart = Alfred.renderChart(netWorthChart, document.getElementById("netWorthChart"), {
+            type: "line",
+            data: { labels: days.map(row => `${Alfred.formatDate(row.day)}${row.missing.length ? " (partial)" : ""}`),
+                datasets: [series("Net worth", "net"), series("What you own", "owned"), series("What you owe", "owed")] },
+            options: { responsive: true, plugins: { legend: { position: "bottom" } },
+                scales: { x: { ticks: { maxRotation: 0, maxTicksLimit: 8, callback(value) { return this.getLabelForValue(value).replace(" (partial)", ""); } } } } },
+        });
+    }).catch(error => { text.textContent = error.message || "The saved days could not be read. Nothing was changed."; });
+}
+
+// Partial days that lack the same things in a row are said once.
+function renderPartialDays(days) {
+    const runs = [];
+    days.forEach((row, index) => {
+        const why = row.missing.join("; "), last = runs[runs.length - 1];
+        if (!why) return;
+        if (last && last.why === why && last.end === index - 1) { last.end = index; return; }
+        runs.push({ why, start: index, end: index });
+    });
+    const span = run => run.start === run.end ? Alfred.formatDate(days[run.start].day) : `${Alfred.formatDate(days[run.start].day)} to ${Alfred.formatDate(days[run.end].day)}`;
+    const latest = runs.length && runs[runs.length - 1].end === days.length - 1 ? runs.pop() : null;
+    Alfred.setHTMLIfChanged(document.getElementById("netWorthPartial"), `
+        ${latest ? `<p class="small mb-0 mt-2"><strong>Partial: ${span(latest)}.</strong> Left out: ${Alfred.escapeHtml(latest.why)}.</p>` : ""}
+        ${runs.length ? `<details class="small mt-2"><summary>Earlier partial days</summary><ul class="mb-0">${runs.reverse().map(run => `<li>${span(run)}. Left out: ${Alfred.escapeHtml(run.why)}.</li>`).join("")}</ul></details>` : ""}`);
 }
 
 function renderDashboard(data) {

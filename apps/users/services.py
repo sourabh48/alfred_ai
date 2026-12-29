@@ -13,7 +13,7 @@ from alfred_ai.services.materialized_cache import invalidate_user_materialized_p
 from apps.behavioral.models import BehavioralSignal
 from apps.budgets.models import Budget, BudgetMoneySnapshot, DeclaredItem, SavingsGoal
 from apps.career.models import CareerJobAnalysis, CareerProfile, CareerProfileMoneySnapshot, CareerResume, CareerResumeLearningMemory
-from apps.expenses.models import BankAccount, BankAccountMoneySnapshot, Expense, ExpenseMoneySnapshot, StatementUpload
+from apps.expenses.models import BankAccount, BankAccountMoneySnapshot, Expense, ExpenseMoneySnapshot, NetWorthDay, StatementUpload
 from apps.family.models import Dependent, FamilyAccountLink
 from apps.integrations.models import EmailConnection, VerifiedExternalInsight
 from apps.investments.models import FundPortfolioSnapshot, Investment, InvestmentImportDocument, InvestmentInstalment, InvestmentMoneySnapshot, ResearchDecision, ResearchSearch
@@ -145,6 +145,7 @@ def clear_user_fed_data(user) -> dict:
         "bank_accounts": BankAccount.objects.filter(user=user).count(),
         "statement_uploads": statement_upload_qs.count(),
         "expenses": Expense.objects.filter(user=user).count(),
+        "net_worth_days": NetWorthDay.objects.filter(user=user).count(),
         "expense_money_snapshots": ExpenseMoneySnapshot.objects.filter(user=user).count(),
         "bank_account_money_snapshots": BankAccountMoneySnapshot.objects.filter(user=user).count(),
         "loans": Loan.objects.filter(user=user).count(),
@@ -183,6 +184,7 @@ def clear_user_fed_data(user) -> dict:
 
         ExpenseMoneySnapshot.objects.filter(user=user).delete()
         BankAccountMoneySnapshot.objects.filter(user=user).delete()
+        NetWorthDay.objects.filter(user=user).delete()
         Expense.objects.filter(user=user).delete()
         statement_upload_qs.delete()
         BankAccount.objects.filter(user=user).delete()
