@@ -341,6 +341,20 @@ class ConfirmedIncomeTests(SalaryEvidenceBase):
         self.assertEqual(baseline["income_source"], "salary_credits")
         self.assertIsNone(baseline["income_conflict"])
 
+    def test_chat_and_decisions_know_the_income_that_salary_payments_show(self):
+        from apps.ml_engine.services.affordability import facts
+        from apps.ml_engine.services.canonical_evidence import baseline_source
+        for name, country, known in (("paid_home", "India", True), ("paid_abroad", "Germany", False)):
+            with self.subTest(name=name):
+                user = self.user(name, 100000, "monthly")
+                get_user_model().objects.filter(pk=user.pk).update(country=country)
+                user.refresh_from_db()
+                self.paid(user, 80000)
+                self.assertEqual(self.baseline(user)["income_source"], "salary_credits")
+                found = facts(user)
+                self.assertEqual((found["income"], found["income_paid"]), (Decimal("80000.00") if known else None, True))
+                self.assertEqual(baseline_source(user)["data"]["amounts"]["monthly_income"]["amount"], "80000.00" if known else None)
+
     def test_the_agreement_band_edges(self):
         for name, salary, conflict in (("above_edge", 112000, True), ("above_ok", 110000, False), ("below_ok", 56000, False), ("below_edge", 55000, True)):
             with self.subTest(name=name):

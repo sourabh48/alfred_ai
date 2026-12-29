@@ -396,10 +396,13 @@ def baseline_source(user):
         recurring_emi_burden=in_rupees_status(list(Loan.objects.filter(user=owner,is_active=True).values_list('currency',flat=True))),
         rent_burden=rupee_status(owner.rent_currency),
         monthly_income=rupee_status(owner.income_currency))
+    paid=baseline['income_source']=='salary_credits' and home==RUPEE  # rupee salary payments in the statements, as Money and Recommendations show
+    if paid: in_rupees['monthly_income']='assumed_home'
     for key in (*BASELINE_KEYS,'rent_burden'):
         state=baseline['metric_states'][key]
         supported=((key=='rent_burden' and owner.rupee_rent_or_emi==owner.rent_or_emi) or (key=='monthly_income' and baseline['income_source']=='reported_monthly_income'
             and owner.rupee_monthly_income>0 and baseline['decimal_amounts']['monthly_income']==format(profile_money(owner.rupee_monthly_income),'.2f'))
+            or (key=='monthly_income' and paid)
             or (key in ('liquid_cash','recurring_emi_burden') and in_rupees[key] is not None))
         value=owner.rent_or_emi if key=='rent_burden' else baseline['decimal_amounts'].get(key)
         available=supported and state['status']!='unavailable'

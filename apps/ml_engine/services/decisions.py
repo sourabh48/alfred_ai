@@ -75,7 +75,7 @@ def afford(facts, amount, ahead=0):
     """Pay now, save up first, or leave it. `ahead` is the month the person named, 0 for now."""
     free, cushion, spare = facts["free"], facts["cushion"], facts["spare"]
     inputs, missing, steps = _start(facts)
-    inputs += [{"name": "Income a month", "value": None if facts["income"] is None else money_text(facts["income"]), "from": "Your details in Settings", "url": "/settings/"},
+    inputs += [{"name": "Income a month", "value": None if facts["income"] is None else money_text(facts["income"]), **({"from": "Salary payments in your statements", "url": "/expenses/"} if facts["income_paid"] else {"from": "Your details in Settings", "url": "/settings/"})},
                {"name": "Savings goals a month", "value": money_text(facts["goals"]), "from": "Your open goals", "url": "/budgets/"}]
     if facts["income"] is None:
         missing.append("Your monthly income in rupees. Check the amount and its currency in Settings.")

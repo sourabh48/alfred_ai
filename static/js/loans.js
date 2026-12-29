@@ -996,7 +996,7 @@ function submitForeclosurePlan(event) {
         const rows = data.options.map(item => `<tr${item === best ? ' class="table-active"' : ""}><th scope="row">${money(item.saving)}</th><td>${e(item.closes)}${item.before_lock_in ? " (inside the lock-in)" : ""}</td>
             <td class="text-end">${money(item.interest_avoided)}</td><td class="text-end">${money(item.fee)}</td><td class="text-end">${money(item.net_saving)}</td>
             <td class="text-end">${money(item.left_after_closing)}</td>
-            <td>${item.part_prepay ? `${e(item.part_prepay.closes)}, saves ${money(item.part_prepay.net_saving)} after charges` : "Not repaid"}</td></tr>`).join("");
+            <td>${item.part_prepay ? `${e(item.part_prepay.closes)}, ${item.part_prepay.net_saving < 0 ? `costs ${money(-item.part_prepay.net_saving)} more` : `saves ${money(item.part_prepay.net_saving)}`} after charges` : "Not repaid"}</td></tr>`).join("");
         const emergency = { kept: `Emergency fund: ${e(String(data.emergency.runway_months))} months of what you need, after card debt and unpaid bills (target ${e(String(data.emergency.target_months))}).`,
             build_first: `Emergency fund: only ${e(String(data.emergency.runway_months))} months of what you need, after card debt and unpaid bills, under the ${e(String(data.emergency.target_months))}-month target.`,
             unknown: "Emergency fund: not enough recorded balances and spending to check it." }[data.emergency.status];

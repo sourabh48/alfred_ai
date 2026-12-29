@@ -136,7 +136,7 @@ def facts(user, today=None, ahead=0):
     need = None if essentials is None else essentials + reserve
     return {"source": source, "cash": cash, "owed": owed, "owed_on": owed_on, "unknown_cards": unknown_cards, "after_debt": after_debt,
             "bills": due, "most": most, "free": None if unknown_cards else most,
-            "essentials": essentials, "income": income, "goals": goals, "reserve": reserve, "caution": stated.get("caution"),
+            "essentials": essentials, "income": income, "income_paid": base["income_source"] == "salary_credits", "goals": goals, "reserve": reserve, "caution": stated.get("caution"),
             "need": need, "cushion": None if need is None else need * RESERVE_MONTHS,
             "spare": None if need is None or income is None else income - essentials - goals,  # what is kept free stays in the bank, so it counts as held
             "abroad": abroad, "owed_abroad": owed_abroad,
