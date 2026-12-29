@@ -288,6 +288,8 @@ def _month_spend(user, query, today):
     from apps.expenses.models import Expense
     if re.search(r"\bthis week\b", query, re.I):  # Monday to today; the dates are in the answer
         start, period, ref = today - timedelta(days=today.weekday()), "this week", "week-spend"
+    elif re.search(r"\btoday\b", query, re.I) and not re.search(r"\bmonth\b", query, re.I):
+        start, period, ref = today, "today", "day-spend"
     else:
         start, period, ref = today.replace(day=1), "this month", "month-spend"
     kind = ref.replace("-", "_")
