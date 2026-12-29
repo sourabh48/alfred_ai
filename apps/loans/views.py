@@ -598,7 +598,7 @@ def _build_networth_payload(user) -> dict:
     assets_breakdown = {
         "cash": asset_lookup.get("Cash and bank balances", 0.0),
         "investments": asset_lookup.get("Investments", 0.0),
-        "home_property_acquisition_cost": asset_lookup.get("Home property acquisition-cost base (proxy)", 0.0),
+        "home_property_acquisition_cost": asset_lookup.get("Your home (what it cost)", 0.0),
         "vehicles": asset_lookup.get("Vehicles (estimated current market value)", 0.0),
         # Compatibility alias; totals use the canonical asset rows only.
         "utility_and_income_supporting_vehicles": asset_lookup.get("Vehicles (estimated current market value)", 0.0),
@@ -606,13 +606,13 @@ def _build_networth_payload(user) -> dict:
     }
 
     liabilities_breakdown = {
-        "loans": liability_lookup.get("Open loan liabilities", 0.0),
+        "loans": liability_lookup.get("Loans still to pay", 0.0),
         "pending_foreclosure_balance": round(
             balance_sheet.get("pending_foreclosure_balance", balance_sheet.get("pending_foreclosure_excluded_balance", 0.0)),
             2,
         ),
         "pending_foreclosure_excluded_balance": round(balance_sheet.get("pending_foreclosure_excluded_balance", 0.0), 2),
-        "credit_card_liability": liability_lookup.get("Credit card liability", 0.0),
+        "credit_card_liability": liability_lookup.get("Credit card balances", 0.0),
         "overdrawn_accounts": liability_lookup.get("Overdrawn accounts", 0.0),
         "lifestyle_vehicle_burden": 0.0,
         "total": total_debt,

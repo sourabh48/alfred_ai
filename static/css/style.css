@@ -51,7 +51,7 @@ h1, h2, h3, h4, h5, h6,
 .alfred-brand strong,
 .alfred-hero-title,
 .metric-value {
-    font-family: "Space Grotesk", sans-serif;
+    font-family: inherit;
 }
 
 .alfred-layout {
@@ -349,7 +349,7 @@ h1, h2, h3, h4, h5, h6,
 }
 
 .status-code {
-    font-family: "Space Grotesk", sans-serif;
+    font-family: inherit;
     font-size: clamp(3.4rem, 8vw, 5.6rem);
     line-height: 1;
     color: var(--alfred-primary);
@@ -391,7 +391,7 @@ h1, h2, h3, h4, h5, h6,
 }
 
 .expense-filter-summary-value {
-    font-family: "Space Grotesk", sans-serif;
+    font-family: inherit;
     font-size: 1.5rem;
     font-weight: 700;
     line-height: 1.1;
@@ -539,8 +539,6 @@ html[data-theme="dark"] .status-buy { background: #123d30; color: #8fe0bf; }
 html[data-theme="dark"] .status-neutral { background: #253650; color: #d3dff0; }
 html[data-theme="dark"] .status-warn { background: #43300f; color: #ffcf8a; }
 html[data-theme="dark"] .status-bad { background: #46201c; color: #ffb4aa; }
-/* Bootstrap's #0d6efd outline text is 4.15:1 on the grey page background; a deeper blue passes 4.5:1 there and on cards. */
-html:not([data-theme="dark"]) .btn-outline-primary { --bs-btn-color: #0a58ca; --bs-btn-border-color: #0a58ca; }
 /* Bootstrap's dark outline button is near-black text on ALFRED's dark cards; give it light ink there. */
 html[data-theme="dark"] .btn-outline-dark { --bs-btn-color: #d3dff0; --bs-btn-border-color: #7d93b2; --bs-btn-hover-color: #10213a;
     --bs-btn-hover-bg: #d3dff0; --bs-btn-hover-border-color: #d3dff0; --bs-btn-active-color: #10213a; --bs-btn-active-bg: #d3dff0;
@@ -668,7 +666,7 @@ html[data-theme="dark"] .btn-outline-dark { --bs-btn-color: #d3dff0; --bs-btn-bo
     border-radius: 0.85rem;
     background: rgba(255, 255, 255, 0.92);
     border: 1px solid rgba(16, 37, 63, 0.1);
-    font-family: "Space Grotesk", sans-serif;
+    font-family: inherit;
     font-size: 1.35rem;
     font-weight: 700;
     letter-spacing: 0.08em;
@@ -763,7 +761,7 @@ html[data-theme="dark"] .btn-outline-dark { --bs-btn-color: #d3dff0; --bs-btn-bo
 
 .hero-signal-value {
     margin: 0.35rem 0 0.2rem;
-    font-family: "Space Grotesk", sans-serif;
+    font-family: inherit;
     font-size: 1.2rem;
     font-weight: 700;
     line-height: 1.1;
@@ -816,7 +814,7 @@ html[data-theme="dark"] .btn-outline-dark { --bs-btn-color: #d3dff0; --bs-btn-bo
 
 .insight-stat-value {
     margin: 0.35rem 0 0.15rem;
-    font-family: "Space Grotesk", sans-serif;
+    font-family: inherit;
     font-size: 1.15rem;
     font-weight: 700;
     line-height: 1.1;
@@ -848,16 +846,6 @@ html[data-theme="dark"] .btn-outline-dark { --bs-btn-color: #d3dff0; --bs-btn-bo
 .timeline-card {
     background:
         linear-gradient(180deg, rgba(255, 255, 255, 0.98), rgba(246, 249, 255, 0.9));
-}
-
-.timeline-card::before {
-    content: "";
-    display: block;
-    width: 2.4rem;
-    height: 3px;
-    margin-bottom: 0.85rem;
-    border-radius: 999px;
-    background: linear-gradient(90deg, var(--alfred-primary), rgba(24, 88, 214, 0.12));
 }
 
 .proof-link {
@@ -1075,7 +1063,7 @@ html[data-theme="dark"] .btn-outline-dark { --bs-btn-color: #d3dff0; --bs-btn-bo
 
 .window-card-value {
     margin: 0;
-    font-family: "Space Grotesk", sans-serif;
+    font-family: inherit;
     font-size: 1.35rem;
     font-weight: 700;
     line-height: 1.05;
@@ -1381,7 +1369,7 @@ body.alfred-body {
 }
 
 .alfred-upload-progress-percent {
-    font-family: "Space Grotesk", sans-serif;
+    font-family: inherit;
     font-size: 1rem;
     font-weight: 700;
     color: var(--alfred-primary);
@@ -1554,7 +1542,7 @@ body.alfred-body {
 }
 
 .auth-form-section-title {
-    font-family: "Space Grotesk", sans-serif;
+    font-family: inherit;
     font-size: 1rem;
     font-weight: 700;
 }
@@ -1641,7 +1629,7 @@ body.alfred-body {
 
 .dashboard-focus-value {
     margin-top: 0.35rem;
-    font-family: "Space Grotesk", sans-serif;
+    font-family: inherit;
     font-size: 1.35rem;
     font-weight: 700;
     line-height: 1.1;

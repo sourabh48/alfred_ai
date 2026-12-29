@@ -256,7 +256,7 @@ function renderLoanTable(loans) {
                     ${statusCopy}
                     ${nearlyPaidCopy}
                     ${consolidationCopy}
-                    ${item.is_active ? `<button class="btn btn-sm btn-soft-primary mt-2" type="button" data-do="openLoanMove" data-id="${item.id}" aria-label="${Alfred.escapeHtml(item.lender || "Loan")} ${Alfred.escapeHtml(item.loan_type || "")}: moved to another bank">Moved to another bank</button>` : ""}
+                    ${item.is_active ? `<button class="btn btn-sm btn-outline-primary mt-2" type="button" data-do="openLoanMove" data-id="${item.id}" aria-label="${Alfred.escapeHtml(item.lender || "Loan")} ${Alfred.escapeHtml(item.loan_type || "")}: moved to another bank">Moved to another bank</button>` : ""}
                 </td>
                 <td class="text-end">${money(item.emi)}</td>
                 <td class="text-end">${money(item.estimated_balance)}${item.balance_label ? `<div class="muted small" data-balance-basis="estimated">${Alfred.escapeHtml(item.balance_label)}</div>` : ""}</td>
@@ -295,7 +295,7 @@ function renderDetectedRepayments(items) {
                     ${item.linked_loan ? `<div class="muted small">Matched loan: ${Alfred.escapeHtml(item.linked_loan)}${item.match_status === "review" ? " | waiting for your review" : item.match_status ? ` | ${Alfred.escapeHtml(item.match_status)}` : ""}</div>` : ""}
                     ${item.match_status === "review" && item.payment_id ? `
                         <div class="d-flex flex-wrap gap-2 mt-2">
-                            <button class="btn btn-sm btn-soft-primary" type="button" data-loan-payment-review="accept" data-payment-id="${Number(item.payment_id)}" aria-label="Accept: this ${Alfred.formatCurrency(item.amount)} payment on ${Alfred.formatDate(item.date)} is to ${Alfred.escapeHtml(item.linked_loan)}">Accept</button>
+                            <button class="btn btn-sm btn-outline-primary" type="button" data-loan-payment-review="accept" data-payment-id="${Number(item.payment_id)}" aria-label="Accept: this ${Alfred.formatCurrency(item.amount)} payment on ${Alfred.formatDate(item.date)} is to ${Alfred.escapeHtml(item.linked_loan)}">Accept</button>
                             <button class="btn btn-sm btn-outline-secondary" type="button" data-loan-payment-review="reject" data-payment-id="${Number(item.payment_id)}" aria-label="Reject: this ${Alfred.formatCurrency(item.amount)} payment on ${Alfred.formatDate(item.date)} is not to ${Alfred.escapeHtml(item.linked_loan)}">Reject</button>
                         </div>` : ""}
                 </div>

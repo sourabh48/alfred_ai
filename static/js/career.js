@@ -729,7 +729,7 @@ function renderCareerApplication(item) {
              <div>Compared: ${Alfred.escapeHtml(fresh.used_label || "the resume saved with this match")} (used by this match) with ${Alfred.escapeHtml(fresh.current_label || "your current resume")} (current).</div>
              ${skills("Skills added since", fresh.added_skills)}${skills("Skills removed since", fresh.removed_skills)}
              ${fresh.affected?.length ? `<div>Saved decisions based on the old match: ${Alfred.escapeHtml(fresh.affected.join(", "))}. A re-check archives them; run triage again afterwards.</div>` : ""}
-             ${fresh.can_recheck ? `<button class="btn btn-outline-dark btn-sm mt-2" type="button" id="careerMatchRecheck">Re-check with my current resume</button>` : "Run the job match again before relying on its fit."}</div>`
+             ${fresh.can_recheck ? `<button class="btn btn-outline-secondary btn-sm mt-2" type="button" id="careerMatchRecheck">Re-check with my current resume</button>` : "Run the job match again before relying on its fit."}</div>`
         : (fresh.status === "current" ? `<p class="small muted" id="careerMatchCurrent">This match uses your current resume.</p>` : "");
     // Notes typed but not saved survive the redraw after another change to the same application.
     const typed = [...target.querySelectorAll("#careerDetailsForm[data-id] [name]")].filter(field => field.form.dataset.id === String(item.id) && field.value !== field.defaultValue)
@@ -2112,7 +2112,7 @@ function submitCareerJobMatch(event) {
         .catch(error => {
             showCareerFeedback("careerJobFeedback", error.message, error.code === "already_saved" ? "warning" : "danger");
             if (error.code !== "already_saved") return;
-            const open = Object.assign(document.createElement("button"), {type: "button", className: "btn btn-outline-dark btn-sm d-block mt-2", textContent: "Open it"});
+            const open = Object.assign(document.createElement("button"), {type: "button", className: "btn btn-outline-secondary btn-sm d-block mt-2", textContent: "Open it"});
             open.addEventListener("click", () => openCareerApplication(error.payload.existing_id));
             document.getElementById("careerJobFeedback").append(open);
         })
