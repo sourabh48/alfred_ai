@@ -494,7 +494,7 @@ class BikeServiceIntelligenceService:
             return "expired", f"Expired {count} ago."
         return ("expiring_soon", f"Expires in {count}.") if days <= 30 else ("valid", f"Valid for another {count}.")
 
-    def _date_document(self, document: BikeDocument, today) -> None:
+    def date_document(self, document: BikeDocument, today) -> None:
         """The status saved at upload grows old: a paper that was valid then may have expired since. Not saved."""
         if document.expiry_date and document.verification_status in {"valid", "expiring_soon", "expired"}:
             document.verification_status, note = self._expiry_status(document.expiry_date, today)
@@ -1336,7 +1336,7 @@ class BikeServiceIntelligenceService:
         documents_by_type = {}
         today = timezone.localdate()
         for document in documents:
-            self._date_document(document, today)
+            self.date_document(document, today)
             key = (self._document_vehicle_key(document), document.document_type)
             current = documents_by_type.get(key)
             if current is None or self._document_sort_key(document) > self._document_sort_key(current):

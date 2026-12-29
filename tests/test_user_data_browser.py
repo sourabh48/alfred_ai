@@ -697,12 +697,12 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         RiskSignal.objects.filter(user=self.scenario['user']).delete()
         BehavioralSignal.objects.filter(user=self.scenario['user']).delete()
         self.login(); self.browser.get(self.live_server_url + "/risk/")
-        self.wait.until(lambda _: 'Health / Burnout' in self.text('riskBoard'))
+        self.wait.until(lambda _: 'Health' in self.text('riskBoard'))
         board = self.text('riskBoard')
         self.assertIn('No sleep hours recorded', board)
-        self.assertIn('Not yet recorded: Manual illness snapshot, Behavior log', board)
+        self.assertIn('To score this better, add your illness rating, a mood entry.', board)
         self.assertIn('NOT ENOUGH DATA YET', board.upper())
-        self.assertNotIn('Average sleep 0.0h', board)
+        self.assertNotIn('Sleep 0.0 hours', board)
         self.assertNotIn('insufficient', board.lower())
 
     def test_risk_page_shows_uncomputed_scores_and_unknown_cash_as_unknown(self):
@@ -717,8 +717,8 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.wait.until(lambda _: 'unknown until a bank account' in self.text('riskGroundingList'))
         self.assertEqual(self.text('riskHighestValue'), '—')
         cards = self.text('riskSummaryCards')
-        self.assertIn('N/A', cards)
-        self.assertNotIn('0/100', cards)
+        self.assertIn('Not known', cards)
+        self.assertNotIn('0 of 100', cards)
 
     def test_relationship_page_withholds_alignment_without_income(self):
         from apps.relationship.models import RelationshipProfile

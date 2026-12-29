@@ -80,10 +80,10 @@ class RiskEvidenceCoverageTests(TestCase):
         self.assertEqual(items["health"]["score"], 0)
         self.assertEqual(items["mobility"]["score"], 0)
         self.assertEqual(items["financial"]["score"], 0)
-        self.assertEqual(result["summary"]["highest_label"], "Career / Layoff")
+        self.assertEqual(result["summary"]["highest_label"], "Job")
         self.assertEqual(result["summary"]["insufficient_category_count"], 4)
-        self.assertNotIn("Average sleep 0.0h", items["health"]["drivers"])
-        self.assertNotIn("Condition score 0/100", items["mobility"]["drivers"])
+        self.assertNotIn("Sleep 0.0 hours", items["health"]["drivers"])
+        self.assertNotIn("Condition 0 of 100", items["mobility"]["drivers"])
         self.assertEqual(result["action_items"], [])
 
     def test_no_job_role_means_no_news_search_and_no_career_score(self):
@@ -93,7 +93,7 @@ class RiskEvidenceCoverageTests(TestCase):
         outlook.assert_not_called()
         self.assertEqual(items["career"]["coverage"]["status"], "insufficient_data")
         self.assertEqual(items["career"]["score"], 0)
-        self.assertIn("Job role not set in Career; job market not scored", items["career"]["drivers"])
+        self.assertIn("Add your role on the Career page", items["career"]["drivers"])
         self.assertEqual(result["summary"]["highest_label"], "No data")
         self.assertEqual(result["related_news"], [])
 
@@ -113,15 +113,15 @@ class RiskEvidenceCoverageTests(TestCase):
                    return_value={"status": "insufficient_data", "available_inputs": [], "missing_inputs": ["x"]}):
             result, _ = self.outlook()
         self.assertEqual(result["summary"]["highest_label"], "No data")
-        self.assertFalse(any("Highest consolidated risk" in line for line in result["insights"]))
+        self.assertFalse(any("Your highest risk" in line for line in result["insights"]))
 
     def test_recorded_short_sleep_and_stress_still_raise_health_risk(self):
         BehavioralSignal.objects.create(user=self.user, stress_score=8, sleep_hours=4, work_hours=11)
         _, items = self.outlook()
         self.assertEqual(items["health"]["score"], 8*5.5 + 2*8 + 2*3)
         self.assertEqual(items["health"]["coverage"]["status"], "partial")
-        self.assertIn("Behavior log", items["health"]["coverage"]["available_inputs"])
-        self.assertIn("Manual illness snapshot", items["health"]["coverage"]["missing_inputs"])
+        self.assertIn("a mood entry", items["health"]["coverage"]["available_inputs"])
+        self.assertIn("your illness rating", items["health"]["coverage"]["missing_inputs"])
 
     def test_unset_sleep_field_is_not_zero_hours(self):
         BehavioralSignal.objects.create(user=self.user, stress_score=2)
@@ -142,7 +142,7 @@ class RiskEvidenceCoverageTests(TestCase):
         BehavioralSignal.objects.create(user=self.user, stress_score=1, sleep_hours=8, work_hours=8)
         _, items = self.outlook()
         self.assertEqual(items["health"]["coverage"]["status"], "observed")
-        self.assertIn("Manual illness snapshot 0/100", items["health"]["drivers"])
+        self.assertIn("You rated it 0 of 100", items["health"]["drivers"])
 
     def test_abstained_job_fit_is_not_scored_as_a_gap(self):
         CareerJobAnalysis.objects.create(user=self.user, job_url="https://example.test/a", fit_score=0,
@@ -154,30 +154,30 @@ class RiskEvidenceCoverageTests(TestCase):
     def test_missing_job_fit_adds_no_career_risk(self):
         _, items = self.outlook()
         self.assertEqual(items["career"]["score"], 0)
-        self.assertIn("Job-fit evidence unavailable; not scored", items["career"]["drivers"])
+        self.assertIn("No job checked yet", items["career"]["drivers"])
 
     def test_failed_feeds_are_not_market_evidence(self):
         failed = {"title": "Synthetic feed", "source_url": "https://example.test/failed", "status": "failed"}
         market = {**market_payload(evidence=[failed]), "insights": ["No strong external layoff spike was found."]}
         result, items = self.outlook(market=market)
         self.assertEqual(items["career"]["coverage"]["status"], "insufficient_data")
-        self.assertIn("External market evidence unavailable", items["career"]["drivers"])
+        self.assertIn("No news of the job market now", items["career"]["drivers"])
         self.assertEqual(result["summary"]["highest_label"], "No data")
         self.assertFalse(any("layoff spike" in line for line in result["insights"]))
 
     def test_stale_feed_still_counts_as_market_evidence(self):
         stale = {"title": "Synthetic feed", "source_url": "https://example.test/stale", "status": "stale"}
         _, items = self.outlook(market=market_payload(risk_score=20, evidence=[stale]))
-        self.assertIn("External market evidence", items["career"]["coverage"]["available_inputs"])
-        self.assertIn("External market risk 20/100", items["career"]["drivers"])
+        self.assertIn("job market news", items["career"]["coverage"]["available_inputs"])
+        self.assertIn("Job market risk 20 of 100", items["career"]["drivers"])
 
     def test_unavailable_inflation_is_not_reported_as_zero(self):
         _, items = self.outlook()
-        self.assertIn("Inflation evidence unavailable", items["relocation"]["drivers"])
+        self.assertIn("No price figures now", items["relocation"]["drivers"])
         market = market_payload()
         market["macro_context"]["inflation"]["latest_value"] = 5.649
         _, items = self.outlook(market=market)
-        self.assertIn("Inflation 5.6%", items["relocation"]["drivers"])
+        self.assertIn("Prices rise 5.6% a year", items["relocation"]["drivers"])
 
     def test_no_vehicle_reports_unknown_not_zero_compliance(self):
         result, _ = self.outlook()
@@ -221,7 +221,7 @@ class RiskEvidenceCoverageTests(TestCase):
         self.user.monthly_income = 50000
         self.user.save(update_fields=["monthly_income"])
         result, _ = self.outlook()
-        self.assertFalse(any("Liquid cash" in line for line in result["insights"]), result["insights"])
+        self.assertFalse(any("Your savings are" in line for line in result["insights"]), result["insights"])
         self.assertIsNone(result["grounding"]["history"]["liquid_cash"])
 
     def test_recorded_low_liquid_cash_is_still_reported(self):
@@ -229,7 +229,7 @@ class RiskEvidenceCoverageTests(TestCase):
         self.user.save(update_fields=["monthly_income"])
         BankAccount.objects.create(user=self.user, account_number="SYNTHETIC-RISK-1", current_balance="1000.00")
         result, _ = self.outlook()
-        self.assertTrue(any("Liquid cash" in line for line in result["insights"]), result["insights"])
+        self.assertTrue(any("Your savings are" in line for line in result["insights"]), result["insights"])
         self.assertEqual(result["grounding"]["history"]["liquid_cash"], 1000.0)
 
     def test_account_without_an_entered_balance_or_only_credit_is_unknown_cash(self):
@@ -241,14 +241,14 @@ class RiskEvidenceCoverageTests(TestCase):
             result, items = self.outlook()
             with self.subTest(kind):
                 self.assertIsNone(result["grounding"]["history"]["liquid_cash"])
-                self.assertFalse(any("Liquid cash" in line for line in result["insights"]))
-                self.assertIn("Emergency runway unknown", items["financial"]["drivers"])
+                self.assertFalse(any("Your savings are" in line for line in result["insights"]))
+                self.assertIn("Savings not known", items["financial"]["drivers"])
                 self.assertEqual(items["financial"]["score"], 40 * 0.7)
 
     def test_no_vehicle_shows_no_measured_fault_counts(self):
         _, items = self.outlook()
         self.assertEqual(items["mobility"]["drivers"][:1], ["No vehicle records"])
-        self.assertFalse(any(line.startswith(("Critical faults", "Expired documents")) for line in items["mobility"]["drivers"]))
+        self.assertFalse(any(line.startswith(("Serious problems", "Expired papers")) for line in items["mobility"]["drivers"]))
 
     def test_insufficient_category_drives_no_news_search_or_action(self):
         from apps.family.models import Dependent
@@ -291,7 +291,7 @@ class RiskEvidenceCoverageTests(TestCase):
                    return_value={"summary": summary, "pending_tasks": []}):
             _, items = self.outlook()
         self.assertEqual(items["mobility"]["score"], 0)
-        self.assertIn("Required documents not yet added: 3", items["mobility"]["drivers"])
+        self.assertIn("Papers still to add: 3", items["mobility"]["drivers"])
 
     def test_unrecorded_inputs_are_not_reported_as_zero_in_grounding(self):
         result, _ = self.outlook()
