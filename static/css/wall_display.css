@@ -56,9 +56,11 @@ html .wall-hero[data-time="night"] .cc-weather > i { color: #d9defa; }
 .wall[data-view="rest"] :is(.wall-bar, .wall-grid) { display: none; }
 .wall[data-view="rest"] .wall-hero { position: fixed; inset: 0; z-index: 1000; min-height: 0; border: 0; border-radius: 0; padding: 6vh 6vw 22vh; cursor: none; touch-action: none; animation: cc-fade var(--t-page) var(--ease) both; }
 .wall[data-view="rest"] .cc-hero-art svg { height: 34%; }
-.wall[data-view="rest"] .cc-orb { width: 150px; height: 150px; right: 14vw; top: 42vh; }
+.wall[data-view="rest"] .cc-orb { width: 150px; height: 150px; right: 14vw; top: 52vh; }
 .wall[data-view="rest"] .wall-clock { font-size: clamp(6rem, 25vw, 24rem); }
 .wall[data-view="rest"] .wall-date { font-size: clamp(1.5rem, 3.4vw, 3rem); } .wall[data-view="rest"] .wall-next { font-size: clamp(1.2rem, 2.2vw, 2rem); }
+
+.wall[data-ended] .wall-hero { flex: 1; }  /* signed out: the clock is all there is */
 
 /* Night: a dark sky and quiet ink, still readable (each pair above 4.5:1). */
 html .wall[data-night][data-view="rest"] .wall-hero { background: #04050b; }

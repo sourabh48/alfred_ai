@@ -119,7 +119,7 @@
         document.querySelectorAll("dialog[open]").forEach(dialog => dialog.close());
         [$("homeBlocks"), $("homeWeather"), $("wallNoWeather"), $("wallNext"), $("wallBar")].forEach(node => node.remove());
         delete $("homeHero").dataset.sky; delete $("homeHero").dataset.time;
-        $("wallSignIn").hidden = false;
+        wall.dataset.ended = ""; $("wallSignIn").hidden = false;
         say("Sign-in has ended. Sign in again.");
     }
     const check = () => read([], false).then(() => { if (signedOut) location.reload(); else if (silentSince) reload(); }).catch(quiet);

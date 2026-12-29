@@ -13682,7 +13682,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         root = self.enterContext(TemporaryDirectory(prefix='alfred-browser-wall-', ignore_cleanup_errors=True))
         self.enterContext(override_settings(ALFRED_MEMORY_DIR=str(Path(root) / 'vault')))
         owner, today = self.scenario['user'], timezone.localdate()
-        weather = {'ok': True, 'city': 'Synthetic City', 'high': 29, 'low': 18, 'rain_mm': 0, 'risks': [], 'sunrise': '', 'sunset': '', 'day': {'sky': 'partly', 'label': 'partly cloudy', 'humidity': 48},
+        weather = {'ok': True, 'city': 'Synthetic City', 'high': 29, 'low': 18, 'rain_mm': 0, 'risks': [], 'sunrise': (timezone.now() - timedelta(hours=1)).isoformat(), 'sunset': (timezone.now() + timedelta(hours=6)).isoformat(), 'day': {'sky': 'partly', 'label': 'partly cloudy', 'humidity': 48},
                    'night': {'sky': 'clear', 'label': 'clear', 'humidity': 61}, 'source': 'Weather by Google', 'as_of': timezone.now().isoformat(), 'stale': False, 'note': 'Forecast, not an official warning.', 'text': ''}
         self.enterContext(patch('alfred_ai.services.daily_digest.weather', return_value=weather))
         holidays = {'holidays': [{'date': '2999-01-01', 'name': 'Synthetic festival', 'national': True}], 'attribution': 'Synthetic calendar'}
