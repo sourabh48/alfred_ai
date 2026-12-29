@@ -281,10 +281,10 @@ class TravelPlanSerializer(BlankCurrencyIsNotRecorded, serializers.ModelSerializ
         return attrs
 
     def get_log_count(self, obj):
-        return getattr(obj, "log_count", obj.logs.count())
+        return obj.log_count if hasattr(obj, "log_count") else obj.logs.count()
 
     def get_photo_count(self, obj):
-        return getattr(obj, "photo_count", obj.photos.count())
+        return obj.photo_count if hasattr(obj, "photo_count") else obj.photos.count()
 
 
 class TripLogSerializer(BlankCurrencyIsNotRecorded, serializers.ModelSerializer):
