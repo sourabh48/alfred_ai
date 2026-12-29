@@ -5,8 +5,7 @@ from statistics import mean
 
 from django.utils import timezone
 
-from apps.behavioral.models import BehavioralSignal
-from apps.behavioral.services import STRESS_WINDOWS
+from apps.behavioral.services import NOTES_SHOWN, recent_notes
 from apps.career.models import CareerJobAnalysis, CareerProfile
 from apps.career.services import job_intelligence
 from apps.career.services.application_book import OWN_ENTRY
@@ -120,11 +119,8 @@ class RiskIntelligenceService:
         manual_illness = float(latest.illness_risk) if latest else 0.0
         manual_relocation = float(latest.relocation_risk) if latest else 0.0
 
-        # The same window as the Behavioral page, so a months-old log cannot read as current burnout.
-        recent_behavior = list(
-            BehavioralSignal.objects.filter(user=user, timestamp__date__gte=timezone.localdate() - timedelta(days=(STRESS_WINDOWS * 7) - 1))
-            .order_by("-timestamp", "-id").values_list("stress_score", "sleep_hours", "work_hours")[:7]
-        )
+        # The same notes and average as the Mood page, so a months-old log cannot read as current burnout.
+        recent_behavior = [(note.stress_score, note.sleep_hours, note.work_hours) for note in recent_notes(user)[:NOTES_SHOWN]]
         avg_stress = mean(row[0] for row in recent_behavior) if recent_behavior else 0.0
         # These model fields default to 0, which means "not logged" rather than a measured zero.
         logged_sleep = [row[1] for row in recent_behavior if row[1] > 0]
@@ -239,7 +235,7 @@ class RiskIntelligenceService:
                 "note": "From your own rating, your stress, sleep and work hours, and rising prices.",
                 "drivers": [
                     f"You rated it {manual_illness:.0f} of 100" if latest else (old_snapshot_note or "You have not rated it"),
-                    f"Stress {avg_stress:.1f} of 10" if recent_behavior else "No mood entries yet",
+                    f"Stress you noted {avg_stress:.1f} of 10" if recent_behavior else "No mood entries yet",
                     f"Sleep {avg_sleep:.1f} hours" if logged_sleep else "No sleep hours recorded",
                 ],
             },

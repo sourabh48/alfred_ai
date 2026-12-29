@@ -11,7 +11,7 @@
         <div class="surface-card" style="min-width: 260px;">
             <p class="metric-kicker">Your pattern now</p>
             <div class="metric-value" id="behavioralFingerprintValue">No data</div>
-            <p class="metric-caption mb-1">Stress now: <span id="behavioralStressValue">—</span></p>
+            <p class="metric-caption mb-1">Stress you noted: <span id="behavioralStressValue">—</span></p>
             <p class="metric-caption mb-0" id="behavioralHeroCopy">Log a few days to see your pattern.</p>
         </div>
     </div>
@@ -51,7 +51,7 @@
     </div>
     <div class="col-xl-7">
         <div class="surface-card mb-4">
-            <h2 class="page-section-title">Stress by week</h2>
+            <h2 class="page-section-title">Notes and spending mixed, by week</h2>
             <div class="chart-box"><canvas id="stressChart"></canvas></div>
         </div>
         <div class="surface-card">
@@ -77,5 +77,5 @@
 
 {% block charts %}<script src="/static/vendor/chart.umd.min.js"></script>{% endblock %}
 {% block extra_js %}
-<script src="/static/js/behavioral.js?v=2.8"></script>
+<script src="/static/js/behavioral.js?v=2.9"></script>
 {% endblock %}
