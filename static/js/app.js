@@ -458,7 +458,6 @@ function safeHref(value) {
 }
 
 const clientIssueRegistry = new Map();
-const SESSION_REFRESH_THROTTLE_MS = 60000;
 
 function clientBackgroundTasksDisabled() {
     return navigator.webdriver === true || document.body.dataset.disableClientBackgroundTasks === "true";

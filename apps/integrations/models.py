@@ -90,17 +90,6 @@ class EmailConnection(models.Model):
     def get_refresh_token(self) -> str:
         return _decrypt_token(self.refresh_token)
 
-    def set_access_token(self, value: str | None) -> None:
-        self.access_token = _encrypt_token(value)
-
-    def set_refresh_token(self, value: str | None) -> None:
-        self.refresh_token = _encrypt_token(value)
-
-    def clear_tokens(self) -> None:
-        self.access_token = ""
-        self.refresh_token = ""
-        self.token_expires_at = None
-
 
 class VerifiedExternalInsight(models.Model):
     """Cached, source-backed external intelligence with freshness tracking."""
