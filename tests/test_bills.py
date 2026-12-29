@@ -168,7 +168,6 @@ class BillsTests(TestCase):
         self.client.logout()
         self.assertIn(self.client.post(f"{URL}read/", {"text": "x"}).status_code, (401, 403))
 
-
 class ReadBillTests(SimpleTestCase):
     def read(self, text):
         found = bills.read(text, TODAY)
