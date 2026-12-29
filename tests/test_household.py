@@ -130,10 +130,14 @@ class HouseholdTests(TestCase):
         item = {"id": "thing:synthetic:2027-01-01", "title": "Old private paper", "detail": "Old private paper", "url": "/household/", "action": None}
         old_row = OperationalLog.objects.create(user=self.other, module="assistant", scope=task_bots.SCOPE, event_type=task_bots.SUPERSEDED,
                                                 message="", payload={**{k: v for k, v in old.payload.items() if k != "read_live"}, "items": [item]})
+        odd = [OperationalLog.objects.create(user=self.other, module="assistant", scope=task_bots.SCOPE, event_type=task_bots.SUPERSEDED, message="",
+                                             payload={"bot": bot, "items": items})
+               for bot, items in (("household", [{"title": "Old private paper"}]), ("daily_review", ["Old private paper"]), ("household", 7), ("household", [{"id": "thing:x"}]))]
         get_user_model().objects.filter(pk=self.other.pk).update(is_active=False)
         with patch.object(task_bots, "BOTS", {"household": task_bots.BOTS["household"]}):
-            task_bots.run_scheduled(today)
+            self.assertEqual(task_bots.run_scheduled(today)["failed"], 0)  # the third row cannot be read at all; the others are still cleaned
         self.assertNotIn("private paper", plain())
+        self.assertEqual([OperationalLog.objects.get(pk=row.pk).payload["items"] for row in odd], [[], [], 7, [{"id": "thing:x", "url": None, "action": None}]])
         old_row.refresh_from_db()
         self.assertEqual(old_row.payload["items"][0]["id"], item["id"])
         proposal = shown["household"]

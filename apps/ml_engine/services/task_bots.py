@@ -634,7 +634,7 @@ def _from_vault(bot, key):
 
 
 def _stored(bot, items):
-    return [{name: item[name] for name in ("id", "url", "action")} if _from_vault(bot, item["id"]) else item for item in items]
+    return [{name: item.get(name) for name in ("id", "url", "action")} if _from_vault(bot, item["id"]) else item for item in items]
 
 
 def _shown(user, bot, items, day):
@@ -651,10 +651,14 @@ def _shown(user, bot, items, day):
 
 
 def _strip_stored_text():
-    """Rows written before the log stopped keeping vault text, for every account."""
+    """Rows written before the log stopped keeping vault text, for every account. An entry without an id cannot be looked up, so it goes."""
     for record in OperationalLog.objects.filter(module="assistant", scope=SCOPE, payload__bot__in=VAULT_BOTS, payload__read_live__isnull=True):
-        record.payload = {**record.payload, "items": _stored(record.payload["bot"], record.payload.get("items", [])), "read_live": True}
-        record.save(update_fields=["payload"])
+        try:
+            items = [item for item in record.payload.get("items") or [] if isinstance(item, dict) and isinstance(item.get("id"), str)]
+            record.payload = {**record.payload, "items": _stored(record.payload["bot"], items), "read_live": True}
+            record.save(update_fields=["payload"])
+        except Exception as error:  # one odd old row must not stop everyone's checks
+            logger.warning("An old review row could not be cleaned (%s)", type(error).__name__)
 
 
 def _public(record):

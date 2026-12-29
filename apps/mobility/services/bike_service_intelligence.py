@@ -407,7 +407,7 @@ class BikeServiceIntelligenceService:
         current_documents = self._current_documents(
             list(
                 document_queryset
-                .only("document_type", "expiry_date", "verification_status", "verification_notes", "document_number", "bike_name", "vehicle_number", "bike_profile_id", "updated_at", "created_at")
+                .only("document_type", "expiry_date", "issue_date", "verification_status", "verification_notes", "document_number", "bike_name", "vehicle_number", "bike_profile_id", "updated_at", "created_at")
                 .order_by("expiry_date", "-id")
             )
         )

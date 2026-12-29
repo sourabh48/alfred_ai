@@ -121,7 +121,7 @@ class BudgetListCreateView(ListCreateAPIView):
     permission_classes = [IsAuthenticated]
 
     def get_queryset(self):
-        return Budget.objects.filter(user=self.request.user)
+        return Budget.objects.filter(user=self.request.user).select_related("user")
 
     def perform_create(self, serializer):
         serializer.save(user=self.request.user)

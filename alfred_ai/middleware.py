@@ -53,6 +53,21 @@ class UserDataCacheMiddleware:
         return response
 
 
+class SessionRenewalMiddleware:
+    """A visit renews the year's sign-in, once a day: saving the session on every request made each one wait for a disk write."""
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        from django.utils import timezone
+        response = self.get_response(request)
+        today = timezone.now().date().isoformat()
+        if request.user.is_authenticated and request.session.get("renewed") != today:
+            request.session["renewed"] = today
+        return response
+
+
 class PersonalKeysMiddleware:
     """Each page uses the signed-in person's own keys for paid or limited services (owner decision 2026-11-19)."""
 
