@@ -157,6 +157,24 @@ class BillsTests(TestCase):
         self.assertIn("Which one?", say("I just paid my synthetic power bill"))
         self.assertEqual(sum(len(row["paid"]) for row in self.client.get(URL).json()["bills"]), 1)
 
+    def test_changing_how_often_a_bill_comes_never_hides_or_repeats_a_payment(self):
+        last = self.send("save_bill", bill(name="Synthetic last")).json()["bills"][0]["id"]
+        self.send("pay_bill", {"id": last, "amount": "1840.50", "on": "2027-01-20"})
+        self.send("save_bill", {"id": last, **bill(name="Synthetic last", due_on="2027-02-28", amount="900", repeat="0")})  # one more, then it ends
+        self.assertTrue(self.row()["open"])
+        self.send("pay_bill", {"id": last, "amount": "900", "on": "2027-02-20"})
+        self.assertFalse(self.row()["open"])
+        self.send("save_bill", {"id": last, **bill(name="Synthetic last", due_on="2027-02-28", amount="900", repeat="1")})  # it does come again
+        self.assertEqual((self.row()["open"], self.row()["due_on"], self.row()["amount"]), (True, "2027-03-31", ""))  # a bill of the 31st
+
+    def test_an_undone_payment_brings_back_its_own_day_of_the_month(self):
+        identity = self.send("save_bill", bill()).json()["bills"][0]["id"]
+        pay = lambda: self.send("pay_bill", {"id": identity, "amount": "5", "on": "2027-01-20"})
+        pay()
+        self.send("save_bill", {"id": identity, **bill(due_on="2027-03-02")})
+        self.send("unpay_bill", {"id": identity})
+        self.assertEqual(pay().json()["bills"][0]["due_on"], "2027-02-28")
+
     def test_a_file_is_read_and_not_kept_and_a_wrong_one_is_refused(self):
         text = b"BESCOM electricity bill\nConsumer No: 1234567890\nBill amount Rs. 1,840.00\nDue date: 05/02/2027\n"
         with patch("django.utils.timezone.localdate", return_value=TODAY):

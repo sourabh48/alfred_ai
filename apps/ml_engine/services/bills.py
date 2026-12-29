@@ -51,7 +51,17 @@ def _bill(fields, old=None):
            "note": _text(fields["note"], 300, "Note"), "paid": old["paid"] if old else []}
     # A bill of the 31st falls on 28 February and must go back to the 31st in March.
     row["day"] = old["day"] if old and old["due_on"] == row["due_on"] else date.fromisoformat(row["due_on"]).day
+    if row["repeat"] != "0" and _is_paid(row):
+        _move_on(row)
     return row
+
+
+def _is_paid(row):
+    return bool(row["paid"]) and row["paid"][-1]["due"] == row["due_on"]
+
+
+def _move_on(row):
+    row["due_on"], row["amount"] = _next(row), ""  # the next bill's amount is not known until it comes
 
 
 def _next(row):
@@ -61,13 +71,13 @@ def _next(row):
 
 
 def is_open(row):
-    return row["repeat"] != "0" or not row["paid"]
+    return row["repeat"] != "0" or not _is_paid(row)
 
 
 def _pay(row, amount, on):
     row["paid"] = [*row["paid"], {"amount": amount, "on": on, "due": row["due_on"], "asked": row["amount"]}][-KEPT:]
     if row["repeat"] != "0":
-        row["due_on"], row["amount"] = _next(row), ""  # the next bill's amount is not known until it comes
+        _move_on(row)
 
 
 def change(user, action, fields, revision):
@@ -97,7 +107,8 @@ def change(user, action, fields, revision):
             if not row["paid"]:
                 raise ReminderError("This bill has no payment to undo.")
             last = row["paid"][-1]
-            row.update(paid=row["paid"][:-1], due_on=last["due"], amount=last["asked"])
+            due = date.fromisoformat(last["due"])
+            row.update(paid=row["paid"][:-1], due_on=last["due"], amount=last["asked"], day=row["day"] if _day_in(due.year, due.month, row["day"]) == due else due.day)
         else:
             del rows[identity]
 
