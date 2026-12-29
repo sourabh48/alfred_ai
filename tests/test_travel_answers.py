@@ -44,6 +44,23 @@ class AnswerTests(TestCase):
                 self.assertEqual(answers.answer("will it rain?", ITINERARY, STATE), "")
         ask.assert_not_called()
 
+    def test_closures_bike_rules_scenery_and_permits_say_what_is_unknown_without_the_model(self):
+        trip = {**ITINERARY, "destination": "Tawang"}
+        with patch(ASK, side_effect=AssertionError("the model must not guess this")), override_settings(ALFRED_TRAVEL_LOCAL_READING=False):
+            for question, words in (("Is the road open?", "no live source for closures"), ("any landslides on the way?", "no live source for closures"),
+                                    ("are bikes allowed on the expressway?", "cannot confirm where motorcycles are allowed"),
+                                    ("which is the most scenic route?", "cannot rate how scenic"),
+                                    ("do I need a permit?", "no official permit reference for Tawang")):
+                reply = answers.answer(question, trip, STATE)
+                self.assertIn(words, reply, question)
+                self.assertNotIn("Recheck", reply)  # checking again would never find it
+            self.assertEqual(answers.answer("will it rain?", trip, STATE), "")
+            from apps.mobility.services.travel.providers.permits import PermitProvider
+            known = answers.answer("do I need a permit?", {**trip, "permit_result": PermitProvider().lookup("Tawang").as_dict()}, STATE)
+        self.assertIn("Inner Line Permit", known)
+        self.assertIn("read on 2026-11-25", known)
+        self.assertIn("confirm on the official page", known)
+
     def test_the_chat_replies_with_the_answer_when_nothing_else_acted_on_the_question(self):
         user = get_user_model().objects.create_user("synthetic-travel-answers")
         session = new_session(user)
