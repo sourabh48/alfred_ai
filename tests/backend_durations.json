@@ -376,6 +376,5 @@
  "tests.test_scanned_statements": 3.314,
  "tests.test_static_versions": 7.215,
  "tests.test_user_data_reset_complete": 9.0,
- "tests.test_every_page_is_owner_only": 45.0,
- "tests.test_page_speed": 15.0
+ "tests.test_every_page_is_owner_only": 45.0
 }
