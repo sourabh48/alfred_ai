@@ -102,13 +102,6 @@ def set_push(user, on, hour=7) -> dict:
     return push_setting(user)
 
 
-def _without_household(lines) -> list[dict]:
-    """The page promises the household list is never sent anywhere, so a chat gets only how many of its items wait."""
-    own = [line for line in lines if str(line["url"]).startswith("/household/")]
-    rest = [line for line in lines if line not in own]
-    return rest + ([{"section": "Household", "text": f"{len(own)} to look at. Open ALFRED on your PC to see {'it' if len(own) == 1 else 'them'}."}] if own else [])
-
-
 def push_due() -> int:
     """Each person who switched it on gets today's briefing once, at their hour or when their quiet hours end, in the chats they
     linked; returns messages sent."""
@@ -133,7 +126,7 @@ def push_due() -> int:
         lines = build(user, now.date(), leaves_pc=True) if chats else []
         for chat in chats if lines else []:
             try:
-                send(chat, f"ALFRED briefing for {now:%A} {now.day} {now:%B}\n" + as_text(_without_household(lines)))
+                send(chat, f"ALFRED briefing for {now:%A} {now.day} {now:%B}\n" + as_text(lines))
                 sent += 1
             except Exception:
                 LOGGER.warning("A Telegram briefing was not sent.")
