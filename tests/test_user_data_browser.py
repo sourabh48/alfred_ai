@@ -13599,6 +13599,74 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
                 self.assertFalse(self.browser.execute_script('return document.documentElement.scrollWidth > innerWidth'), (width, theme))
                 self.browser.save_screenshot(str(self.artifacts/f'research-{width}-{theme}.png'))
 
+    def test_preferences_and_decision_cards_work_and_are_accessible(self):
+        from datetime import date
+        from apps.expenses.models import BankAccount
+        from apps.loans.models import Loan
+        root = self.enterContext(TemporaryDirectory(prefix='alfred-browser-decisions-', ignore_cleanup_errors=True))
+        self.enterContext(override_settings(ALFRED_MEMORY_DIR=str(Path(root) / 'vault')))
+        owner = type(self.scenario['user']).objects.create_user('decision_viewer', password=PASSWORD, country='India', monthly_income='80000', monthly_income_basis='monthly', rent_or_emi='20000')
+        bank = BankAccount.objects.create(user=owner, account_number='5550002222', bank_name='Synthetic Bank', currency='INR', current_balance='150000')
+        Loan.objects.create(user=owner, lender='Synthetic <b>Lender</b>', loan_type='personal', principal='300000', remaining_balance='100000', emi='5000', interest_rate=12,
+            tenure_months=36, start_date=date(2026, 1, 5), verification_status='confirmed', currency='INR')
+        axe = (Path(__file__).resolve().parents[1]/'artifacts/tools/package/axe.min.js').read_text(encoding='utf-8')
+        self.addCleanup(self.browser.execute_cdp_cmd, 'Emulation.clearDeviceMetricsOverride', {})
+
+        def check_page(name, target):
+            self.browser.execute_script(axe)
+            for width in (1440, 390):
+                self.browser.execute_cdp_cmd('Emulation.setDeviceMetricsOverride', dict(width=width, height=1700, deviceScaleFactor=1, mobile=False))
+                for theme in ('light', 'dark'):
+                    self.browser.execute_script("document.documentElement.dataset.theme=arguments[0];document.querySelector(arguments[1]).scrollIntoView({behavior:'instant'})", theme, target)
+                    self.wait.until(lambda _: self.browser.execute_script("return document.getAnimations().filter(a=>a.effect.getTiming().iterations!==Infinity).every(a=>['finished','idle'].includes(a.playState))"))
+                    audit = self.browser.execute_async_script("const done=arguments[0];axe.run(document,{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa']}}).then(r=>done(r.violations.map(v=>[v.id,v.nodes.map(n=>n.target.join(' '))])));")
+                    self.assertEqual(audit, [], (name, width, theme))
+                    self.assertFalse(self.browser.execute_script('return document.documentElement.scrollWidth > innerWidth'), (name, width, theme))
+                    self.browser.save_screenshot(str(self.artifacts/f'{name}-{width}-{theme}.png'))
+            self.browser.execute_cdp_cmd('Emulation.clearDeviceMetricsOverride', {})
+
+        def type_in(field, value):
+            self.browser.find_element(self.By.ID, field).send_keys(value)
+
+        def press(selector):
+            self.wait.until(lambda _: self.browser.find_elements(self.By.CSS_SELECTOR, selector))
+            self.memory_click(selector)
+
+        self.login('decision_viewer')
+        self.browser.get(self.live_server_url + '/settings/#settingsPreferences')
+        self.wait.until(lambda _: self.text('prefCautionSaid') == 'Not set.')
+        self.browser.execute_script("document.getElementById('prefCaution').value='careful'")
+        type_in('prefReserve', '5000')
+        press('#preferencesForm button[type=submit]')
+        self.wait.until(lambda _: self.text('preferencesStatus') == 'Saved.')
+        self.assertTrue(self.text('prefCautionSaid').startswith('You said this on'))
+        check_page('preferences', '#settingsPreferences')
+
+        self.browser.get(self.live_server_url + '/recommendations/')
+        self.wait.until(lambda _: 'Synthetic <b>Lender</b>' in self.browser.execute_script("return document.getElementById('prepayLoan').textContent"))
+        type_in('affordWhat', 'Synthetic phone'); type_in('affordAmount', '60000')
+        press('#affordForm button[type=submit]')
+        self.wait.until(lambda _: 'Save up first.' in self.text('decisionCards'))
+        self.assertIn('Do nothing for now', self.text('decisionCards'))
+        check_page('decision-card', '#decisions')
+        press('[data-decision=choose][data-option=later]')
+        self.wait.until(lambda _: 'You chose "Save up first, then pay"' in self.text('decisionCards'))
+        BankAccount.objects.filter(pk=bank.pk).update(current_balance='900000')
+        self.browser.refresh()
+        self.wait.until(lambda _: 'Out of date.' in self.text('decisionCards'))
+        press('[data-decision=recalculate]')
+        self.wait.until(lambda _: 'You can pay this now' in self.text('decisionCards'))
+        press('[data-decision=choose][data-option=now]')
+        self.wait.until(lambda _: self.browser.find_elements(self.By.CSS_SELECTOR, '[data-outcome] input'))
+        self.browser.find_element(self.By.CSS_SELECTOR, '[data-outcome] input').send_keys('Bought in a sale')
+        press('[data-outcome] button')
+        self.wait.until(lambda _: self.browser.execute_script("return document.getElementById('decisionPast').textContent.includes('Bought in a sale')"))
+        type_in('prepayReturn', '14')
+        press('#prepayForm button[type=submit]')
+        self.wait.until(lambda _: 'Synthetic <b>Lender</b>' in self.text('decisionCards') and 'Prepay ' in self.text('decisionCards'))
+        self.browser.execute_script("document.querySelectorAll('#decisions details').forEach(d=>d.open=true)")
+        check_page('decision-prepay', '#decisionCards')
+
     def test_household_record_check_and_advance_tax_work_and_are_accessible(self):
         from django.core.files.uploadedfile import SimpleUploadedFile
         from datetime import date
