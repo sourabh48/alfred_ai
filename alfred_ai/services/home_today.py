@@ -70,7 +70,7 @@ def _next_trip(user, today):
 
 def _sources():
     from apps.ml_engine.services import task_bots
-    return (("Reminders", _vault_reminders), ("Instalments", lambda user, today: task_bots.bills_due(user, today, days=30)),
+    return (("Reminders", _vault_reminders), ("Instalments, cards and bills", lambda user, today: task_bots.bills_due(user, today, days=30)),
             ("Vehicle papers and service", task_bots.paperwork), ("Household", _household), ("Trip steps", task_bots.travel_prep),
             ("Job follow-ups", task_bots.career_follow_ups), ("Value alerts", task_bots.value_alerts), ("Your next trip", _next_trip))
 

@@ -1,0 +1,278 @@
+"""Bills (ALFRED 3.0: L3-BILLS; owner 2026-12-29): what is due, how much, the late fee, and what was paid.
+
+Bills live in the person's encrypted household list and are never sent anywhere. ALFRED never pays: it shows a UPI code the
+person scans and approves in their own app. Marking a bill as paid changes no money record; the bank statement brings that.
+Reading a bill's photo, PDF or text uses fixed rules on this PC and only fills in the form.
+"""
+from __future__ import annotations
+
+import re
+from datetime import date, datetime, timedelta
+from decimal import Decimal
+from urllib.parse import quote, urlencode
+from uuid import uuid4
+
+from alfred_ai.services.currency import CURRENCY_CHOICES, RUPEE, counts_in_rupees, money_text
+
+from .chat_reminders import ReminderError, _day_in, _when
+from .household import _amount, _day, _text, _words, editing, load
+
+URL = "/bills/"
+LIMIT, KEPT = 100, 36  # bills, and payments remembered for each
+KINDS = {"electricity": "Electricity", "water": "Water", "gas": "Gas", "broadband": "Broadband", "mobile": "Mobile", "dth": "TV and DTH", "other": "Other"}
+REPEATS = {"0": "Once", "1": "Every month", "2": "Every 2 months", "3": "Every 3 months", "6": "Every 6 months", "12": "Every year"}
+FIELDS = {"name", "kind", "amount", "currency", "due_on", "repeat", "late_fee", "upi", "reference", "note"}
+UPI = re.compile(r"[A-Za-z0-9._-]{2,64}@[A-Za-z][A-Za-z0-9]{1,30}")
+KIND_WORDS = (("electricity", r"electric\w*|\bkwh\b|units?\s+consumed|power\s+(?:bill|supply|distribution)"), ("broadband", r"broadband|fib(?:er|re)|internet"),
+              ("dth", r"\bdth\b|set[\s-]?top|satellite\s+tv|tata\s+play|dish\s+tv|sun\s+direct|\btv\b"), ("gas", r"\bgas\b|\bpng\b|\blpg\b|\bscm\b"),
+              ("water", r"\bwater\b|kilolit|sewerage"), ("mobile", r"\bmobile\b|postpaid|prepaid|\bsim\b|\bphone\b"))
+_WHAT = r"(?P<what>[^?!.,\d]{2,60}?)"
+PAID = re.compile(rf"^(?:i\s+(?:have\s+|just\s+)*|i'?ve\s+(?:just\s+)?)?paid\s+(?:my\s+|the\s+|our\s+)?{_WHAT}\s+bill(?:\s+(?P<when>today|yesterday))?$", re.I)
+DUE = re.compile(rf"^(?:when(?:'s|\s+is)\s+(?:my\s+|the\s+|our\s+)?{_WHAT}\s+bill(?:\s+payment)?\s+due|how\s+much\s+is\s+(?:my|the|our)\s+{_WHAT.replace('what', 'what2')}\s+bill)$", re.I)
+ADD = re.compile(rf"^add\s+(?:an?\s+|my\s+|the\s+|our\s+)?{_WHAT}\s+bill\s+(?:of|for)\s+(?:₹|rs\.?|inr)?\s*(?P<amount>\d[\d,]*(?:\.\d{{1,2}})?)(?:\s*rupees)?\s+due\s+(?P<when>.+)$", re.I)
+
+
+def kind_of(text):
+    """The one kind of bill the words name most, or "other"."""
+    counts = {kind: len(re.findall(words, text, re.I)) for kind, words in KIND_WORDS}
+    best = max(counts.values())
+    return next(kind for kind, count in counts.items() if count == best) if best else "other"
+
+
+def _bill(fields, old=None):
+    if set(fields) != FIELDS or fields["kind"] not in KINDS or fields["repeat"] not in REPEATS or fields["currency"] not in dict(CURRENCY_CHOICES):
+        raise ReminderError("Use the bill form's own fields.")
+    upi = _text(fields["upi"], 100, "UPI ID")
+    if upi and not UPI.fullmatch(upi):
+        raise ReminderError("UPI ID: write it like name@bank, or leave it empty.")
+    row = {"name": _text(fields["name"], 80, "Biller", required=True), "kind": fields["kind"], "amount": _amount(fields["amount"]) if fields["amount"] else "",
+           "currency": fields["currency"], "due_on": _day(fields["due_on"], "Due on", required=True), "repeat": fields["repeat"],
+           "late_fee": _amount(fields["late_fee"]) if fields["late_fee"] else "", "upi": upi, "reference": _text(fields["reference"], 60, "Customer number"),
+           "note": _text(fields["note"], 300, "Note"), "paid": old["paid"] if old else []}
+    # A bill of the 31st falls on 28 February and must go back to the 31st in March.
+    row["day"] = old["day"] if old and old["due_on"] == row["due_on"] else date.fromisoformat(row["due_on"]).day
+    return row
+
+
+def _next(row):
+    due = date.fromisoformat(row["due_on"])
+    months = due.year * 12 + due.month - 1 + int(row["repeat"])
+    return _day_in(months // 12, months % 12 + 1, row["day"]).isoformat()
+
+
+def is_open(row):
+    return row["repeat"] != "0" or not row["paid"]
+
+
+def _pay(row, amount, on):
+    row["paid"] = [*row["paid"], {"amount": amount, "on": on, "due": row["due_on"], "asked": row["amount"]}][-KEPT:]
+    if row["repeat"] != "0":
+        row["due_on"], row["amount"] = _next(row), ""  # the next bill's amount is not known until it comes
+
+
+def change(user, action, fields, revision):
+    """One change from the page, checked against the list the person was looking at."""
+    if not isinstance(fields, dict) or type(revision) is not int:
+        raise ReminderError("Use the bill form's own fields.")
+    fields = dict(fields)
+    identity = fields.pop("id", None)
+    with editing(user, revision) as data:
+        rows = data["bills"]
+        if identity is not None and (not isinstance(identity, str) or identity not in rows):
+            raise ReminderError("That bill is no longer in your list.")
+        if action == "save_bill":
+            if identity is None and len(rows) >= LIMIT:
+                raise ReminderError(f"This list holds up to {LIMIT} bills. Remove one first.")
+            rows[identity or uuid4().hex[:12]] = _bill(fields, rows.get(identity))
+        elif identity is None or action not in ("pay_bill", "unpay_bill", "remove_bill"):
+            raise ReminderError("This change is not supported.")
+        elif action == "pay_bill":
+            if set(fields) != {"amount", "on"} or not is_open(rows[identity]):
+                raise ReminderError("Give the amount and the day you paid.")
+            _pay(rows[identity], _amount(fields["amount"]), _day(fields["on"], "Paid on", required=True))
+        elif fields:
+            raise ReminderError("Use the bill form's own fields.")
+        elif action == "unpay_bill":
+            row = rows[identity]
+            if not row["paid"]:
+                raise ReminderError("This bill has no payment to undo.")
+            last = row["paid"][-1]
+            row.update(paid=row["paid"][:-1], due_on=last["due"], amount=last["asked"])
+        else:
+            del rows[identity]
+
+
+def upi_link(row):
+    """The payment the person's own UPI app opens and asks them to approve, or "" when it cannot be made."""
+    if not row["upi"] or not row["amount"] or row["currency"] != RUPEE or not is_open(row):
+        return ""
+    return "upi://pay?" + urlencode({"pa": row["upi"], "pn": row["name"][:20], "am": row["amount"], "cu": "INR"}, quote_via=quote, safe="@")
+
+
+def code(user, identity):
+    from alfred_ai.services import qr
+    row = load(user)["bills"].get(identity)
+    link = upi_link(row) if row else ""
+    if not link:
+        raise ReminderError("A payment code needs the bill's amount in rupees and its UPI ID.")
+    try:
+        return qr.svg(link, label="UPI code that pays this bill")
+    except ValueError:
+        raise ReminderError("The UPI ID is too long for a code. Pay from your UPI app instead.") from None
+
+
+def _seen_paid(user, rows, today):
+    """A payment of exactly this amount near the due date, for the person to confirm. It is a hint, never a decision."""
+    from apps.expenses.models import Expense
+    waiting = {key: row for key, row in rows.items() if row["amount"] and is_open(row)}
+    if not waiting:
+        return {}
+    amounts = {Decimal(row["amount"]) for row in waiting.values()}
+    spent = list(Expense.objects.filter(user=user, direction="debit", amount__in=amounts, transaction_date__gte=min(date.fromisoformat(row["due_on"]) for row in waiting.values()) - timedelta(days=25),
+                                        transaction_date__lte=today).order_by("transaction_date", "id").values("amount", "currency", "transaction_date", "merchant"))
+    found = {}
+    for key, row in waiting.items():
+        due, last = date.fromisoformat(row["due_on"]), row["paid"][-1]["on"] if row["paid"] else ""
+        for entry in spent:
+            same = counts_in_rupees(entry["currency"]) if row["currency"] == RUPEE else entry["currency"] == row["currency"]
+            day = entry["transaction_date"]
+            if same and entry["amount"] == Decimal(row["amount"]) and day >= due - timedelta(days=25) and day.isoformat() > last:
+                found[key] = {"on": day.isoformat(), "to": entry["merchant"] or "an unnamed payee"}
+                break
+    return found
+
+
+def page(user, today):
+    data = load(user)
+    rows, seen = data["bills"], _seen_paid(user, data["bills"], today)
+    show = lambda value, row: money_text(value, row["currency"]) if value else ""
+    out, totals, unknown = [], {}, 0
+    for key, row in rows.items():
+        days, still = (date.fromisoformat(row["due_on"]) - today).days, is_open(row)
+        out.append({"id": key, **{name: row[name] for name in FIELDS}, "open": still, "days": days, "kind_text": KINDS[row["kind"]], "repeat_text": REPEATS[row["repeat"]],
+                    "amount_text": show(row["amount"], row), "late_fee_text": show(row["late_fee"], row), "upi_link": upi_link(row), "seen_paid": seen.get(key),
+                    "paid": [{"on": paid["on"], "text": show(paid["amount"], row)} for paid in reversed(row["paid"])]})
+        if still and days <= 30:
+            if row["amount"]:
+                totals[row["currency"]] = totals.get(row["currency"], Decimal("0")) + Decimal(row["amount"])
+            else:
+                unknown += 1
+    return {"revision": data["revision"], "bills": sorted(out, key=lambda row: (not row["open"], row["due_on"], row["name"].lower())),
+            "totals": [money_text(total, currency) for currency, total in sorted(totals.items())], "unknown": unknown}
+
+
+def due_items(user, today, days=7):
+    """Open bills due within these days, and overdue ones, for Home, the briefing, the weekly review and the daily check."""
+    from .task_bots import _item
+    items = []
+    for key, row in sorted(load(user)["bills"].items(), key=lambda pair: pair[1]["due_on"]):
+        due = date.fromisoformat(row["due_on"])
+        if not is_open(row) or due > today + timedelta(days=days):
+            continue
+        late = f"A late fee of {money_text(row['late_fee'], row['currency'])} applies after that day." if row["late_fee"] else ""
+        last = f"The last one was {money_text(row['paid'][-1]['amount'], row['currency'])}. " if row["paid"] else ""
+        items.append(_item(f"bill:{key}:{row['due_on']}", f"{row['name']}: {money_text(row['amount'], row['currency']) if row['amount'] else 'amount not entered'}, {'was due' if due < today else 'due'} {due:%d %b}",
+                           " ".join(part for part in (late, "" if row["amount"] else last + "Add the amount when the bill comes.", "Mark it as paid when it is; ALFRED never pays for you.") if part), URL))
+    return items
+
+
+def _named(rows, what):
+    wanted = _words(what)
+    return [(key, row) for key, row in rows.items() if wanted and (wanted <= _words(row["name"]) or wanted <= _words(KINDS[row["kind"]]) or _words(row["name"]) <= wanted)]
+
+
+def _say(row):
+    amount = money_text(row["amount"], row["currency"]) if row["amount"] else "the amount is not entered yet"
+    return f"{row['name']}: {amount}, due {date.fromisoformat(row['due_on']):%d %b %Y}." if is_open(row) else f"{row['name']}: already paid."
+
+
+def run(user, text, today):
+    """A bill sentence in the person's own words, or None: "paid the electricity bill", "when is my water bill due"."""
+    if match := ADD.match(text):
+        due, _ = _when(re.sub(r"^(?=\d|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s)", "on ", match["when"], flags=re.I), today)
+        name = " ".join(match["what"].split())
+        row = _bill({"name": name[:1].upper() + name[1:], "kind": kind_of(name), "amount": match["amount"], "currency": RUPEE, "due_on": due.isoformat(), "repeat": "0", "late_fee": "", "upi": "",
+                     "reference": "", "note": ""})
+        with editing(user) as data:
+            if len(data["bills"]) >= LIMIT:
+                raise ReminderError(f"This list holds up to {LIMIT} bills. Remove one first.")
+            data["bills"][uuid4().hex[:12]] = row
+        return f"Saved. {_say(row)} If it repeats, choose how often on the Bills page."
+    if match := DUE.match(text):
+        found = _named(load(user)["bills"], match["what"] or match["what2"])
+        return " ".join(_say(row) for _, row in found[:5]) or None
+    if match := PAID.match(text):
+        found = [pair for pair in _named(load(user)["bills"], match["what"]) if is_open(pair[1])]
+        if not found:
+            return None  # not one of the saved bills: the spend card or the model answers as before
+        if len(found) > 1:
+            return "Which one? " + " ".join(_say(row) for _, row in found[:5]) + " Say its full name, or mark it on the Bills page."
+        key, row = found[0]
+        if not row["amount"]:
+            return f"How much was {row['name']}? Its amount is not entered, so mark it as paid on the Bills page."
+        on = today - timedelta(days=(match["when"] or "").lower() == "yesterday")
+        with editing(user) as data:
+            now = data["bills"].get(key)
+            if now != row:
+                raise ReminderError("That bill just changed somewhere else. Say it again.")
+            _pay(now, row["amount"], on.isoformat())
+        return f"Marked as paid: {row['name']}, {money_text(row['amount'], row['currency'])}. Your bank statement brings the spending itself." + (f" Next one is due {date.fromisoformat(now['due_on']):%d %b %Y}." if row["repeat"] != "0" else "")
+    return None
+
+
+# Reading a bill. A value is filled in only when the bill prints one clear answer; anything else stays empty for the person.
+_MONTHS = "jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec"
+_DATE = rf"(?:\d{{1,2}}[-/.]\d{{1,2}}[-/.](?:\d{{4}}|\d{{2}})|\d{{1,2}}(?:st|nd|rd|th)?[\s-]+(?:{_MONTHS})[a-z]*\.?,?[\s-]+(?:\d{{4}}|\d{{2}})|(?:{_MONTHS})[a-z]*\.?\s+\d{{1,2}},?\s+\d{{4}}|\d{{4}}-\d{{2}}-\d{{2}})(?!\d)"
+_MONEY = r"(?:(?:₹|rs\.?|inr)\s*(\d[\d,]*(?:\.\d{1,2})?)|(\d[\d,]*\.\d{2})|(\d{1,3}(?:,\d{2,3})+))(?![\d%])"
+_GAP = r"[^\d₹]{0,60}?"
+DUE_LABELS = (r"(?:payment\s+)?due\s+(?:date|on|by)", r"(?:pay|payable|payment)\s+(?:on\s+or\s+)?before", r"pay\s+by", r"last\s+date")
+AMOUNT_LABELS = (r"(?:amount|total)\s+payable", r"total\s+(?:amount\s+)?due", r"amount\s+due", r"net\s+(?:amount\s+)?payable", r"(?:total\s+)?bill\s+amount", r"payable\s+amount", r"please\s+pay")
+REFERENCE = re.compile(r"(?:consumer|customer|account|\bca|\bcrn|\bk)\s*(?:number|no\.?|id)\s*[:.#-]?\s*([A-Z0-9][A-Z0-9/-]{4,24})\b", re.I)
+BILLERS = ("Tata Power", "Adani Electricity", "Torrent Power", "BSES Rajdhani", "BSES Yamuna", "BESCOM", "MSEDCL", "Mahavitaran", "TANGEDCO", "KSEB", "WBSEDCL", "CESC", "UPPCL", "TSSPDCL", "APSPDCL", "PSPCL",
+           "Airtel", "JioFiber", "Jio", "BSNL", "ACT Fibernet", "Hathway", "Tata Play", "Dish TV", "Sun Direct", "Indraprastha Gas", "Mahanagar Gas", "Gujarat Gas", "Adani Gas", "GAIL Gas", "Indane", "Bharatgas",
+           "HP Gas", "BWSSB", "Delhi Jal Board", "Vodafone Idea")
+
+
+def _printed_date(text):
+    text = re.sub(r"(?<=\d)(?:st|nd|rd|th)\b|[.,]", lambda m: "" if m.group()[0].isalpha() else " ", re.sub(r"(?<=\d)[-/.](?=\d)", "/", text), flags=re.I)
+    text = " ".join(re.sub(rf"\b({_MONTHS})[a-z]*", lambda m: m.group(1).title(), text.replace("-", " "), flags=re.I).split())
+    for pattern in ("%d/%m/%Y", "%d/%m/%y", "%Y/%m/%d", "%d %b %Y", "%d %b %y", "%b %d %Y"):  # India prints the day first
+        try:
+            return datetime.strptime(text, pattern).date()
+        except ValueError:
+            continue
+    return None
+
+
+def _one(labels, text, value):
+    """The value after the first label that has one, and only when the bill does not contradict itself there."""
+    for label in labels:
+        found = {read for match in re.finditer(rf"\b{label}\b{_GAP}{value}", text, re.I) if (read := next((group for group in match.groups() if group), None))}
+        if found:
+            return found
+    return set()
+
+
+def read(text, today):
+    """The form's fields as far as a bill's text prints them clearly, what is still missing, and a scam warning."""
+    from . import scam_check
+    if not isinstance(text, str) or not text.strip():
+        raise ReminderError("Nothing could be read. Type the bill in instead.")
+    text = text[:20000]
+    dates = {day for raw in _one(DUE_LABELS, text, rf"({_DATE})") if (day := _printed_date(raw)) and abs((day - today).days) <= 400}
+    plain = re.sub(_DATE, " ", text, flags=re.I)  # a date between a label and its amount is not the amount
+    late = {_amount(raw) for raw in _one((r"(?:amount|payable|pay)\s+(?:payable\s+)?after\s+(?:the\s+)?due\s+date",), plain, _MONEY)}
+    plain = re.sub(rf"\b(?:amount|payable|pay)\s+(?:payable\s+)?after\s+(?:the\s+)?due\s+date\b{_GAP}{_MONEY}", " ", plain, flags=re.I)
+    fee = {_amount(raw) for raw in _one((r"late\s+(?:payment\s+)?(?:fee|charge|surcharge)s?", r"late\s+payment\s+surcharge"), plain, _MONEY)}
+    amounts = {_amount(raw) for raw in _one(AMOUNT_LABELS, plain, _MONEY) if Decimal(raw.replace(",", ""))}
+    amount = amounts.pop() if len(amounts) == 1 else ""
+    if not fee and len(late) == 1 and amount and Decimal(next(iter(late))) > Decimal(amount):
+        fee = {str(Decimal(late.pop()) - Decimal(amount))}
+    kind, reference = kind_of(text), REFERENCE.search(text)
+    biller = next((name for name in BILLERS if re.search(rf"\b{re.escape(name)}\b", text, re.I)), "")
+    fields = {"name": biller or (f"{KINDS[kind]} bill" if kind != "other" else ""), "kind": kind, "amount": amount, "currency": RUPEE, "due_on": dates.pop().isoformat() if len(dates) == 1 else "",
+              "repeat": "0", "late_fee": fee.pop() if len(fee) == 1 else "", "upi": "", "reference": reference[1] if reference and re.search(r"\d", reference[1]) else "", "note": ""}
+    missing = [label for name, label in (("name", "biller"), ("amount", "amount"), ("due_on", "due date")) if not fields[name]]
+    warning = scam_check.check(text)
+    # A payment address is never copied from a message: that is how a fake bill gets paid.
+    return {"fields": fields, "missing": missing, "warning": warning["summary"] if warning["level"] == "high" else ""}

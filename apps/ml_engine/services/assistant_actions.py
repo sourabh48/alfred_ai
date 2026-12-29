@@ -84,7 +84,7 @@ def _amount(match, key):
 
 
 def _target_date(text, today):
-    text = text.strip().rstrip(".!").replace(",", "")
+    text = re.sub(r"(?<=\d)(?:st|nd|rd|th)\b", "", text.strip().rstrip(".!").replace(",", ""), flags=re.I)
     for pattern in ("%Y-%m-%d", "%d %B %Y", "%d %b %Y", "%B %d %Y", "%b %d %Y"):
         try:
             return datetime.strptime(text, pattern).date()
@@ -96,6 +96,14 @@ def _target_date(text, today):
             return month.replace(day=calendar.monthrange(month.year, month.month)[1])
         except ValueError:
             pass
+    for year in (today.year, today.year + 1):  # "5 January" is the next one
+        for pattern in ("%d %B %Y", "%d %b %Y", "%B %d %Y", "%b %d %Y"):
+            try:
+                found = datetime.strptime(f"{text} {year}", pattern).date()
+            except ValueError:
+                continue
+            if found >= today:
+                return found
     raise ActionError("Write the date like 31 March 2027, March 2027 or 2027-03-31.")
 
 

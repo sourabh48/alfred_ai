@@ -372,7 +372,8 @@ def _due_soon(user):
 
 # Item kinds by id prefix (task_bots ids end in the due date when there is one), for the Command Centre timeline.
 ITEM_KINDS = {"reminder": ("Reminder", "bell"), "doc": ("Vehicle papers", "file-shield"), "service": ("Service", "screwdriver-wrench"),
-              "career": ("Career", "briefcase"), "travel": ("Trip", "plane"), "loan": ("EMI", "indian-rupee-sign")}
+              "career": ("Career", "briefcase"), "travel": ("Trip", "plane"), "loan": ("EMI", "indian-rupee-sign"),
+              "bill": ("Bill", "file-invoice-dollar"), "card": ("Card", "credit-card")}
 
 
 def _dated(item):
@@ -1205,6 +1206,13 @@ def family_view(request):
 def household_view(request):
     from .services.currency import CURRENCY_CHOICES
     return render(request, "household/list.html", {"currencies": CURRENCY_CHOICES})
+
+
+@login_required
+def bills_view(request):
+    from apps.ml_engine.services.bills import KINDS, REPEATS
+    from .services.currency import CURRENCY_CHOICES
+    return render(request, "bills/list.html", {"currencies": CURRENCY_CHOICES, "kinds": KINDS.items(), "repeats": REPEATS.items()})
 
 
 @login_required

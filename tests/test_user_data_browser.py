@@ -13671,3 +13671,48 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.wait.until(lambda _: 'is left to pay under the cheaper regime' in self.text('advanceTaxStatus'))
         self.assertEqual(len(self.browser.find_elements(self.By.CSS_SELECTOR, '#advanceTaxDates li')), 4)
         check_page('advance-tax')
+
+    def test_bills_page_reads_a_bill_saves_it_marks_it_paid_and_is_accessible(self):
+        from datetime import timedelta
+        from django.utils import timezone
+        root = self.enterContext(TemporaryDirectory(prefix='alfred-browser-bills-', ignore_cleanup_errors=True))
+        self.enterContext(override_settings(ALFRED_MEMORY_DIR=str(Path(root) / 'vault')))
+        axe = (Path(__file__).resolve().parents[1]/'artifacts/tools/package/axe.min.js').read_text(encoding='utf-8')
+        self.addCleanup(self.browser.execute_cdp_cmd, 'Emulation.clearDeviceMetricsOverride', {})
+        find = lambda selector: self.browser.find_element(self.By.CSS_SELECTOR, selector)
+        due = timezone.localdate() + timedelta(days=3)
+
+        self.login()
+        self.browser.get(self.live_server_url + '/bills/')
+        self.wait.until(lambda _: 'No bills to pay' in self.text('billsOpen'))
+        find('#readText').send_keys(f'Synthetic <b>Power</b> electricity bill. Amount payable Rs 1,840.00. Due date {due:%d-%m-%Y}.')
+        self.memory_click('#readForm button[type=submit]')
+        self.wait.until(lambda _: find('#billAmount').get_attribute('value') == '1840.00')
+        self.assertEqual(find('#billDue').get_attribute('value'), due.isoformat())
+        self.browser.execute_script("document.getElementById('billName').value='Synthetic <b>Power</b>'")
+        self.memory_click('#billMore summary')
+        find('#billUpi').send_keys('synthetic.power@examplebank')
+        self.browser.execute_script("document.getElementById('billRepeat').value='1'")
+        self.memory_click('#billSave')
+        self.wait.until(lambda _: 'Synthetic <b>Power</b>: ₹1,840.00' in self.text('billsOpen'))  # shown as text, never markup
+        self.assertIn('in 3 days', self.text('billsOpen'))
+        self.memory_click('[data-act="code"]')
+        self.wait.until(lambda _: self.browser.find_elements(self.By.CSS_SELECTOR, '#billCode svg'))
+        self.memory_click('[data-act="pay"]')
+        self.wait.until(lambda _: find('#payForm').is_displayed())
+        self.browser.execute_script(axe)
+        for width in (1440, 390):
+            self.browser.execute_cdp_cmd('Emulation.setDeviceMetricsOverride', dict(width=width, height=1100, deviceScaleFactor=1, mobile=False))
+            for theme in ('light', 'dark'):
+                self.browser.execute_script('document.documentElement.dataset.theme=arguments[0]', theme)
+                self.wait.until(lambda _: self.browser.execute_script("return document.getAnimations().filter(a=>a.effect.getTiming().iterations!==Infinity).every(a=>['finished','idle'].includes(a.playState))"))
+                audit = self.browser.execute_async_script("const done=arguments[0];axe.run(document,{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa']}}).then(r=>done(r.violations.map(v=>[v.id,v.nodes.map(n=>n.target.join(' '))])));")
+                self.assertEqual(audit, [], (width, theme))
+                self.assertFalse(self.browser.execute_script('return document.documentElement.scrollWidth > innerWidth'), (width, theme))
+                self.browser.save_screenshot(str(self.artifacts/f'bills-{width}-{theme}.png'))
+        self.browser.execute_cdp_cmd('Emulation.clearDeviceMetricsOverride', {})
+        self.memory_click('#payForm button[type=submit]')
+        self.wait.until(lambda _: '₹1,840.00 on' in self.text('billsPaid'))
+        self.assertIn('amount not entered', self.text('billsOpen'))  # next month's amount is unknown, not repeated
+        self.memory_click('#billsPaid [data-act="unpay"]')
+        self.wait.until(lambda _: 'Nothing marked as paid yet.' in self.text('billsPaid'))

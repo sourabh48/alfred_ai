@@ -22,7 +22,7 @@ STEPS = {  # answers ALFRED works out itself, by grounding
     "instant_income_tax": "Ran ALFRED's dated tax rules for that income, as the Tax page does: standard deduction, slabs, 87A rebate and marginal relief, surcharge, 4% cess.",
     "instant_budget": "Took this month's budget and subtracted what Budgets counts as spent.",
     "instant_next_emi": "Estimated each active loan's next due date from its last payment or start date.",
-    "instant_bills_due": "Listed the EMIs whose estimated due date falls in the next 7 days.",
+    "instant_bills_due": "Listed the EMIs, card payments and saved bills due in the next 7 days, and those already late.",
     "instant_goals": "Read each savings goal's target and what you recorded as saved.",
     "instant_trip": "Read the next steps of your saved trips.",
     "instant_briefing": "Built today's briefing from the same checks Home uses: reviews, yesterday's records, bills, reminders, alerts and trips.",

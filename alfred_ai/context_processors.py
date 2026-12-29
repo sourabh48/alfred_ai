@@ -11,6 +11,7 @@ MODULES = (
     ("/dashboard/", "finance", "Money", "Money overview", "chart-pie"),
     ("/expenses/", "finance", "Money", "Spending and accounts", "receipt"),
     ("/budgets/", "goals", "Money", "Budgets and goals", "bullseye"),
+    ("/bills/", "wealth", "Money", "Bills", "file-invoice-dollar"),
     ("/loans/", "loans", "Money", "Loans and cards", "hand-holding-dollar"),
     ("/investments/", "investments", "Money", "Investments", "arrow-trend-up"),
     ("/recommendations/", "wealth", "Money", "Recommendations", "lightbulb"),
