@@ -90,7 +90,7 @@ def _behavioral_dashboard_revision(user) -> str:
     return "|".join(
         str(value or "")
         for value in (
-            "behavioral-dashboard-v2",
+            "behavioral-dashboard-v3",
             signal_meta["count"],
             signal_meta["max_id"],
             signal_meta["latest_signal"],

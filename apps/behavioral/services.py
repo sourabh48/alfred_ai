@@ -21,6 +21,7 @@ from apps.integrations.services.verified_intelligence import freshness_snapshot,
 from .models import BehavioralSignal
 
 STRESS_WINDOWS = 7
+NOTES_SHOWN = 7
 # Texts built from savings or from the monthly stress score, which reads a missing income as no income.
 INCOME_DERIVED_TEXT = (
     "You save less than 10%",
@@ -85,7 +86,7 @@ def build_behavioral_fingerprint(user) -> dict:
         message_parts.append(f"From {transactions} transaction{'s' if transactions != 1 else ''} up to {reference_month}")
     if manual_signal_count:
         message_parts.append(
-            f"and {manual_signal_count} day{'s' if manual_signal_count != 1 else ''} you noted."
+            f"{'and' if transactions else 'From'} {manual_signal_count} day{'s' if manual_signal_count != 1 else ''} you noted."
         )
     if behavior.get("strategy"):
         message_parts.append(behavior["strategy"])
@@ -115,6 +116,12 @@ def build_behavioral_fingerprint(user) -> dict:
     }
 
 
+def recent_notes(user) -> list[BehavioralSignal]:
+    """The person's own notes of the last seven weeks, newest first. Mood and Risk both average the first NOTES_SHOWN."""
+    first = timezone.localdate() - timedelta(days=(STRESS_WINDOWS * 7) - 1)
+    return list(BehavioralSignal.objects.filter(user=user, timestamp__date__gte=first).order_by("-timestamp", "-id"))
+
+
 def build_behavioral_stress(user) -> dict:
     linked = _build_linked_behavior_data(user)
     intelligence = linked["intelligence"]
@@ -124,6 +131,8 @@ def build_behavioral_stress(user) -> dict:
 
     if not linked["has_behavior_data"]:
         return {
+            "own_average": None,
+            "own_notes": [],
             "current_stress": None,
             "average_stress": None,
             "trend": "Unknown",
@@ -172,7 +181,11 @@ def build_behavioral_stress(user) -> dict:
     if window_labels and window_labels[0] != _window_label(timezone.localdate(), 0):
         message += f" The newest is from {window_labels[0]}."
 
+    own_notes = [note.stress_score for note in linked["manual_signal_objects"]]
     return {
+        "own_average": round(mean(own_notes), 1) if own_notes else None,
+        "own_notes": own_notes,
+        # Notes and spending mixed, for the weekly chart; never shown as the person's stress.
         "current_stress": round(combined_series[0], 2) if combined_series else None,
         "average_stress": round(mean(combined_series), 2) if combined_series else None,
         "trend": trend,
@@ -233,11 +246,8 @@ def _behavioral_proof_contract(evidence: list[dict], freshness: dict) -> dict:
 def _build_linked_behavior_data(user) -> dict:
     intelligence = build_financial_intelligence(user)
     today = timezone.localdate()
-    recent_signals = list(
-        BehavioralSignal.objects.filter(user=user, timestamp__date__gte=today - timedelta(days=(STRESS_WINDOWS * 7) - 1))
-        .order_by("-timestamp", "-id")
-    )
-    manual_signal_objects = recent_signals[:7]
+    recent_signals = recent_notes(user)
+    manual_signal_objects = recent_signals[:NOTES_SHOWN]
     manual_series = _manual_window_scores(recent_signals, today)
     derived_pressure = _build_derived_pressure_series(user)
     linked_transactions = int(intelligence["summary"].get("transactions") or 0)
@@ -428,9 +438,9 @@ def _build_pressure_map(intelligence: dict, derived_pressure: list[dict]) -> lis
             "detail": "How often one day costs far more than the rest.",
         },
         {
-            "label": "Stress and spending",
+            "label": "Spending by week",
             "score": round(avg_pressure * 10, 1) if avg_pressure is not None else None,
-            "detail": behavior.get("strategy") or "From your stress notes and your spending.",
+            "detail": behavior.get("strategy") or "From your weekly spending alone: how much, on loans and on extras.",
         },
     ]
 

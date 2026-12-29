@@ -40,7 +40,7 @@ function loadDashboard() {
 function renderDashboard(data) {
     renderHero(data.summary, data.behavior);
     renderSummaryCards(data.summary, data.loan_portfolio, data.charts.trends || {});
-    renderFocusStrip(data.summary, data.loan_portfolio);
+    renderFocusStrip(data.summary, data.loan_portfolio, data.baseline || {});
     renderMonthlyChart(data.charts);
     renderCategoryChart(data.charts);
     renderBehavior(data.summary, data.behavior);
@@ -51,7 +51,7 @@ function renderDashboard(data) {
     arrived = true;
 }
 
-function renderFocusStrip(summary, loanPortfolio) {
+function renderFocusStrip(summary, loanPortfolio, baseline) {
     const target = document.getElementById("dashboardFocusStrip");
     if (!target) {
         return;
@@ -66,9 +66,9 @@ function renderFocusStrip(summary, loanPortfolio) {
             tone: summary.current_month_net >= 0 ? "success" : "danger",
         },
         {
-            label: "Share of income going to debt",
-            value: summary.history_income > 0 ? Alfred.formatPercent(summary.debt_service_ratio) : "—",
-            meta: "All recorded months; includes loan and card payments",
+            label: "EMIs, share of income",
+            value: baseline.monthly_income > 0 ? Alfred.formatPercent(baseline.loan_dti) : "—",
+            meta: "Active loan EMIs against your monthly income; no rent or card bills",
             tone: "primary",
         },
         {

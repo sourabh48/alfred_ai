@@ -5,8 +5,7 @@ from statistics import mean
 
 from django.utils import timezone
 
-from apps.behavioral.models import BehavioralSignal
-from apps.behavioral.services import STRESS_WINDOWS
+from apps.behavioral.services import NOTES_SHOWN, recent_notes
 from apps.career.models import CareerJobAnalysis, CareerProfile
 from apps.career.services import job_intelligence
 from apps.career.services.application_book import OWN_ENTRY
@@ -120,11 +119,8 @@ class RiskIntelligenceService:
         manual_illness = float(latest.illness_risk) if latest else 0.0
         manual_relocation = float(latest.relocation_risk) if latest else 0.0
 
-        # The same window as the Behavioral page, so a months-old log cannot read as current burnout.
-        recent_behavior = list(
-            BehavioralSignal.objects.filter(user=user, timestamp__date__gte=timezone.localdate() - timedelta(days=(STRESS_WINDOWS * 7) - 1))
-            .order_by("-timestamp", "-id").values_list("stress_score", "sleep_hours", "work_hours")[:7]
-        )
+        # The same notes and average as the Mood page, so a months-old log cannot read as current burnout.
+        recent_behavior = [(note.stress_score, note.sleep_hours, note.work_hours) for note in recent_notes(user)[:NOTES_SHOWN]]
         avg_stress = mean(row[0] for row in recent_behavior) if recent_behavior else 0.0
         # These model fields default to 0, which means "not logged" rather than a measured zero.
         logged_sleep = [row[1] for row in recent_behavior if row[1] > 0]
@@ -224,7 +220,7 @@ class RiskIntelligenceService:
                 "trend": "not_tracked",
                 "note": "From your loans, savings, family and the job market." if monthly_income else "From your savings, family and the job market. Loans are left out because your income is not known.",
                 "drivers": [
-                    f"Rent and EMIs take {debt_burden:.0f}% of income" if monthly_income else "Income not set",
+                    f"Fixed costs (rent and EMIs) take {debt_burden:.1f}% of income" if monthly_income else "Income not set",
                     f"Savings cover {emergency_months:.1f} months" if runway_known else "Savings not known",
                     f"{dependents} {'person depends' if dependents == 1 else 'people depend'} on you",
                 ],
@@ -239,7 +235,7 @@ class RiskIntelligenceService:
                 "note": "From your own rating, your stress, sleep and work hours, and rising prices.",
                 "drivers": [
                     f"You rated it {manual_illness:.0f} of 100" if latest else (old_snapshot_note or "You have not rated it"),
-                    f"Stress {avg_stress:.1f} of 10" if recent_behavior else "No mood entries yet",
+                    f"Stress you noted {avg_stress:.1f} of 10" if recent_behavior else "No mood entries yet",
                     f"Sleep {avg_sleep:.1f} hours" if logged_sleep else "No sleep hours recorded",
                 ],
             },
@@ -253,7 +249,7 @@ class RiskIntelligenceService:
                 "note": "From your own rating, rent, rising prices and the share market." if monthly_income else "From your own rating, rising prices and the share market.",
                 "drivers": [
                     f"You rated it {manual_relocation:.0f} of 100" if latest else (old_snapshot_note or "You have not rated it"),
-                    f"Rent and EMIs take {debt_burden:.0f}% of income" if monthly_income else "Add your income to count rent and EMIs",
+                    f"Fixed costs (rent and EMIs) take {debt_burden:.1f}% of income" if monthly_income else "Add your income to count rent and EMIs",
                     f"Prices rise {inflation:.1f}% a year" if inflation else "No price figures now",
                 ],
             },
@@ -316,6 +312,7 @@ class RiskIntelligenceService:
                 "career_market_risk": round(career_market["risk_score"], 1),
                 "job_fit_score": round(available_fit, 1) if available_fit is not None else None,
                 "debt_burden_pct": round(debt_burden, 1) if monthly_income else None,
+                "loan_dti": float(baseline.get("loan_dti", 0) or 0) if monthly_income else None,
                 "emergency_months": round(emergency_months, 1) if runway_known else None,
                 "average_stress": round(avg_stress, 1) if recent_behavior else None,
                 "average_sleep": round(avg_sleep, 1) if logged_sleep else None,

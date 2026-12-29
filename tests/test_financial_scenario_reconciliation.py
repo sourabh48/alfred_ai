@@ -180,6 +180,8 @@ class GoldenRentFixtureTests(TestCase):
                          (-250000.0, 500000.0, -250000.0, 500000.0, 15000.0, 15.0))
         loans = self.client.get("/api/loans/metrics/").json()
         self.assertEqual((loans["monthly_emi_burden"], loans["debt_to_income_ratio"]), (15000.0, 15.0))
+        self.assertEqual(self.client.get("/api/loans/summary/").json()["behavior"]["loan_dti"], 15.0)  # the Loans page heading
+        self.assertEqual(recommendation_engine.build_user_profile(self.user)["dti_ratio"], 15.0)
         today = timezone.localdate()
         self.assertEqual(sum(plan_spend_by_category(self.user, "INR", today.replace(day=1), today).values()), Decimal("30000.00"))
         for question, figure in (("what is my net worth", "-250000"), ("how much do i owe", "500000"), ("what are my emis", "15000"),
