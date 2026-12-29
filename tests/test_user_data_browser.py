@@ -4819,6 +4819,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.enterContext(patch('apps.ml_engine.services.persistent_memory.OllamaEmbeddings', return_value=SyntheticEmbeddings()))
         local = Mock(select=Mock(return_value='{"state":"conflict","evidence":[0,1]}'))
         self.enterContext(patch('apps.ml_engine.services.document_questions.DocumentQuestionReasoner', return_value=local))
+        self.enterContext(patch('apps.ml_engine.services.document_corpus.WHOLE_PASSAGES', 6))
         corpus = DocumentCorpus(MemoryStore(root/'vault', embedder=SyntheticEmbeddings()))
         owner = self.scenario['user']
         text = 'Exit load applies for thirty days. ' + 'Administrative context only. ' * 24 + '\nException: the period is ninety days. <img src=x onerror="window.fullContextLeak=true">'
@@ -7803,8 +7804,35 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         expected = self.browser.execute_script("return Alfred.formatCurrency(48750);")
         self.wait.until(lambda _: expected in self.text("capitalGainsResult"))
         self.assertIn("198", self.text("capitalGainsResult"))
+        # Shares from before February 2018 and a loss from an earlier year.
+        self.browser.execute_script("arguments[0].querySelector('[name=bought]').value='2015-01-10';", row)
+        self.browser.find_element(self.By.CSS_SELECTOR, "#capitalGainsForm button[type=submit]").click()
+        self.wait.until(lambda _: "Enter their value on 31 January 2018" in self.text("capitalGainsResult"))
+        row.find_element(self.By.NAME, "value_2018").send_keys("350000")
+        earlier = self.browser.find_element(self.By.ID, "cgEarlierLong")
+        earlier.clear(); earlier.send_keys("80000")
+        self.browser.find_element(self.By.CSS_SELECTOR, "#capitalGainsForm button[type=submit]").click()
+        used, left = (self.browser.execute_script("return Alfred.formatCurrency(arguments[0]);", value) for value in (50000, 30000))
+        self.wait.until(lambda _: f"Earlier years' loss of {used} set off" in self.text("capitalGainsResult"))
+        self.assertIn(f"{left} of earlier years' losses are still unused", self.text("capitalGainsResult"))
+        self.assertNotIn("Enter their value on 31 January 2018", self.text("capitalGainsResult"))
         self.run_axe_light_dark("tax-capital-gains")
         self.capture("tax-capital-gains")
+
+    def test_bike_estimates_are_shown_beside_the_services_that_followed(self):
+        from datetime import date
+        from apps.mobility.models import BikeProfile, BikeServiceRecord
+        owner = self.scenario["user"]
+        BikeProfile.objects.filter(user=owner).update(is_primary=False)
+        bike = BikeProfile.objects.create(user=owner, display_name="Synthetic Checked Ride", model_name="Synthetic Checked Ride", is_primary=True)
+        for day, km, cost, due in ((date(2026, 1, 1), 1000, 1000, date(2026, 5, 1)), (date(2026, 5, 11), 4500, 1200, None)):
+            BikeServiceRecord.objects.create(user=owner, bike_profile=bike, bike_name=bike.display_name, service_date=day, odometer_km=km,
+                                             cost=cost, next_service_date=due, notes="Engine oil change")
+        self.login(); self.browser.get(self.live_server_url + "/bike-service/")
+        shown = lambda name: self.browser.execute_script("return document.getElementById(arguments[0]).textContent;", name)
+        self.wait.until(lambda _: "Your records: this part was serviced 130 days apart (3,500 km)." in shown("bikePartImpactBoard"))
+        self.assertIn("Due dates checked against 1 later service: done 10 days away from the date on average, 1 late and 0 early.", shown("bikeServiceHistorySummary"))
+        self.assertIn("off by ₹200, repeating the last bill by ₹200. That is too few to judge it.", shown("bikeServiceHistorySummary"))
 
     def test_the_units_a_sip_bought_are_entered_on_the_holding(self):
         """Audit 2026-12-22 (I5): units stayed as first recorded, so a monthly SIP's value stopped growing."""
@@ -8859,7 +8887,11 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         revision = session.revision
         self.memory_click('#plannerCompareOrder')
         self.wait.until(lambda _: 'not a verified' in self.text('plannerOrderProposal'))
-        self.assertIn('\u2192', self.text('plannerOrderProposal'))
+        proposal = self.text('plannerOrderProposal')
+        self.assertIn('\u2192', proposal)
+        self.assertRegex(proposal, r'Current order: ~\d+ km, ~[\d.]+ hours on the road, breaks included\. Suggested order: ~\d+ km, ~[\d.]+ hours\.')
+        self.assertIn('each ride stays inside your daily riding limit', proposal)
+        self.assertRegex(proposal, r'Just as short: .+ \u2192 Northeast point \u2192 ')
         session.refresh_from_db(); session.plan.refresh_from_db()
         self.assertEqual(session.revision, revision)
         self.assertEqual(session.itinerary, before)

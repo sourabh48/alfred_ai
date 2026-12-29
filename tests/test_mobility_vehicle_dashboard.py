@@ -5,7 +5,7 @@ from django.contrib.auth import get_user_model
 from django.test import Client, TestCase
 from django.utils import timezone
 
-from apps.mobility.models import BikeConditionSnapshot, BikeProfile, BikeServiceRecord, FuelRefillLog, TravelPlan, TripLog
+from apps.mobility.models import BikeConditionSnapshot, BikeIssueReport, BikeProfile, BikeServiceRecord, FuelRefillLog, TravelPlan, TripLog
 from apps.mobility.services.bike_catalog import build_profile_payload, catalog_coverage_summary
 
 
@@ -400,6 +400,62 @@ class VehicleProfileLabelTests(TestCase):
         oil = next(item for item in insights if item["label"] == "Engine Oil")
         self.assertEqual(oil["window_basis"], "General 4,000 km or 180 days window, not your manufacturer's schedule. Check the owner's manual.")
         self.assertTrue(all(item["window_basis"] for item in insights))
+
+    def ride(self):
+        return BikeProfile.objects.create(user=self.user, display_name="Synthetic Ride", model_name="Synthetic Ride",
+                                          vehicle_type="motorcycle", bike_class="roadster", is_primary=True)
+
+    def service(self, profile, day, **fields):
+        return BikeServiceRecord.objects.create(user=self.user, bike_profile=profile, bike_name=profile.display_name, service_date=day, **fields)
+
+    def test_an_accessory_or_puncture_does_not_hide_the_next_service_but_a_routine_service_does(self):
+        from django.core.cache import cache
+        from apps.ml_engine.services.task_bots import paperwork
+        from apps.mobility.services.bike_service_intelligence import bike_service_intelligence
+        from apps.mobility.services.travel.bike import bike_context
+        today, profile = timezone.localdate(), self.ride()
+        due = today + timedelta(days=5)
+        self.service(profile, today - timedelta(days=60), service_type="routine", next_service_date=due, odometer_km=1000)
+        self.service(profile, today - timedelta(days=3), service_type="tyres", odometer_km=2000)
+        data = self.dashboard()
+        self.assertEqual((data["summary"]["next_service_date"], data["bike_profile"]["next_service_date"]), (due.isoformat(), due.isoformat()))
+        for tasks in (data["pending_tasks"], bike_service_intelligence.risk_snapshot(self.user)["pending_tasks"]):
+            self.assertIn("Synthetic Ride scheduled service", [item["title"] for item in tasks])
+        self.assertTrue(any(line.startswith("Recorded service due") for line in bike_context(profile, end_date=due.isoformat())["warnings"]))
+        self.assertIn("Synthetic Ride service due", str(paperwork(self.user, today)))
+        self.service(profile, today - timedelta(days=1), service_type="routine", odometer_km=2100)
+        cache.clear()
+        self.assertEqual(self.dashboard()["summary"]["next_service_date"], "")
+        self.assertNotIn("Synthetic Ride service due", str(paperwork(self.user, today)))
+
+    def test_a_bill_without_an_odometer_reading_is_not_counted_as_zero_kilometres(self):
+        from apps.mobility.services.travel.bike import bike_context
+        today, profile = timezone.localdate(), self.ride()
+        self.service(profile, today - timedelta(days=130), service_type="routine", notes="Engine oil change")  # stored as 0 km
+        FuelRefillLog.objects.create(user=self.user, bike_profile=profile, bike_name=profile.display_name, refill_date=today, odometer_km=20000)
+        oil = next(item for item in self.dashboard()["part_insights"] if item["label"] == "Engine Oil")
+        self.assertEqual((oil["km_since_service"], oil["status"]), (None, "watch"))  # by its age; 20,000 km would have made it due
+        profile.service_interval_km = 3000
+        self.assertFalse(any("mileage" in line for line in bike_context(profile, distance_km=100)["warnings"]))
+
+    def test_maintenance_estimates_are_checked_against_the_services_that_followed(self):
+        other = get_user_model().objects.create_user("synthetic_other_rider")
+        BikeServiceRecord.objects.create(user=other, bike_name="Foreign", service_date=date(2026, 1, 1), service_type="routine", cost=99999, notes="Engine oil change")
+        profile = self.ride()
+        self.service(profile, date(2026, 1, 1), odometer_km=1000, cost=1000, notes="Engine oil change", next_service_date=date(2026, 5, 1))
+        self.service(profile, date(2026, 5, 11), odometer_km=4500, cost=1200, notes="Engine oil change", next_service_date=date(2026, 9, 1))
+        self.service(profile, date(2026, 8, 20), odometer_km=8000, cost=1400, notes="Engine oil change")
+        for day, title in ((datetime(2026, 2, 1), "Oil leak"), (datetime(2025, 12, 1), "Smoke before any record")):
+            BikeIssueReport.objects.create(user=self.user, bike_profile=profile, title=title, system="engine", symptom="x", status="resolved",
+                                           reported_at=timezone.make_aware(day))
+        data = self.dashboard()
+        self.assertEqual(data["service_history_summary"]["track_record"], [
+            "Due dates checked against 2 later services: done 11 days away from the date on average, 1 late and 1 early.",
+            "Cost checked on 2 past routine services: the average of up to three earlier bills was off by ₹250, repeating the last bill by ₹200. That is too few to judge it."])
+        parts = {item["label"]: item["own_record"] for item in data["part_insights"]}
+        self.assertEqual(parts["Engine Oil"], "Your records: this part was serviced 101 to 130 days apart (3,500 km). "
+                                              "Faults logged after a service of this part: 1 inside this window, 0 after it.")
+        self.assertEqual(parts["Battery And Charging"], "")
 
     def test_service_distance_uses_the_highest_recorded_odometer(self):
         """Audit 2026-12-22 (R3): an older condition snapshot hid the kilometres a later refill had recorded."""

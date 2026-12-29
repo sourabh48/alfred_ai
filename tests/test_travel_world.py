@@ -21,6 +21,24 @@ class WorldMatchingTests(SimpleTestCase):
         self.assertIsNone(world.match_text("Trip around NPL"))  # ISO codes count only as a whole upper-case part
         self.assertEqual(world.match_text("Kathmandu, NPL")["country_code"], "NP")
 
+    def test_everyday_country_names_and_well_known_cities_are_recognised(self):
+        where = lambda text: (lambda place: place and (place["country_code"], place["state"]))(world.match_text(text))
+        for text in ("UK", "uk", "the UK", "London, U.K.", "London", "Edinburgh, Great Britain"):
+            self.assertEqual(where(text), ("GB", ""), text)
+        for text in ("USA", "usa", "US", "Boston, America"):
+            self.assertEqual(where(text), ("US", ""), text)
+        self.assertEqual([where(text) for text in ("Dubai", "UAE", "The Netherlands", "Hong Kong")],
+                         [("AE", "Dubai"), ("AE", ""), ("NL", ""), ("HK", "")])
+        self.assertEqual([where(text) for text in ("Bengaluru", "Kochi", "Ooty", "New Delhi")],
+                         [("IN", "Karnataka"), ("IN", "Kerala"), ("IN", "Tamil Nadu"), ("IN", "")])
+        self.assertEqual([where(text) for text in ("Beach house, Mumbai", "Mumbai, India")], [("IN", "Maharashtra")] * 2)
+
+    def test_a_country_or_state_written_beside_a_city_wins(self):
+        where = lambda text: (lambda place: (place["country_code"], place["state"]))(world.match_text(text))
+        self.assertEqual([where(text) for text in ("London, Ontario", "Hyderabad, Pakistan", "Paris, Texas", "Kochi, Japan")],
+                         [("CA", "Ontario"), ("PK", ""), ("US", "Texas"), ("JP", "Kōchi")])
+        self.assertIsNone(world.match_text("us"))  # the word, not the country
+
     def test_ambiguous_or_unknown_names_stay_unmatched_unless_the_country_settles_them(self):
         self.assertIsNone(world.match_text("Punjab"))  # India and Pakistan both have one
         self.assertEqual(world.match_text("Punjab, Pakistan")["country_code"], "PK")
