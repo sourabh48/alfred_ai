@@ -178,7 +178,7 @@ def enrich_candidate(user, state, destination):
                                 "freshness":d.get("origin_geocoding_result",{}).get("freshness","STATIC_REFERENCE")}
         km = approximate_road_km(value(state,"origin"), d, origin)
         d.update(distance_km=km, travel_hours=travel_hours(km),
-                 distance_basis="Estimated one-way road distance from town centres; not a verified route.")
+                 distance_basis="Rough distance by road; not a verified route.")
         route_parameters = {"start":[origin[1],origin[0]],"end":[d["lon"],d["lat"]],
             "mode":value(state,"transport_mode","mixed"),"avoid_expressways":value(state,"avoid_expressways",False),
             "avoid_tolls":value(state,"avoid_tolls",False),"preference":value(state,"route_preference","recommended")}

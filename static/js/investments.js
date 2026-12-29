@@ -146,17 +146,20 @@ function loadInvestmentDashboard() {
         });
 }
 
+function riskWords(level) {
+    return { LOW: "Low", MODERATE: "Medium", MEDIUM: "Medium", HIGH: "High" }[String(level || "").toUpperCase()] || "Not known yet";
+}
+
 function renderInvestmentHero(data) {
     const summary = data.summary || {};
     const analysis = data.analysis || {};
     const watchlistItems = data.watchlist?.items || [];
     const copyParts = [
-        `${summary.positions || 0} positions`,
-        `diversification ${Alfred.formatNumber(analysis.diversification_score || 0)} / 100`,
+        `${summary.positions || 0} ${summary.positions === 1 ? "holding" : "holdings"}`,
     ];
 
     if (watchlistItems.length) {
-        copyParts.push(`${watchlistItems.length} watchlist candidates`);
+        copyParts.push(`${watchlistItems.length} funds to watch`);
     }
     const otherPositions = (summary.other_currencies || []).reduce((count, group) => count + group.positions, 0);
     if (otherPositions) {
@@ -164,25 +167,25 @@ function renderInvestmentHero(data) {
     }
 
     document.getElementById("investmentHeroValue").textContent = Alfred.formatCurrency(summary.total_value || 0);
-    document.getElementById("investmentHeroRisk").textContent = analysis.risk_level || summary.risk || "No data";
-    document.getElementById("investmentHeroCopy").textContent = copyParts.join(" | ");
+    document.getElementById("investmentHeroRisk").textContent = riskWords(analysis.risk_level || summary.risk);
+    document.getElementById("investmentHeroCopy").textContent = copyParts.join(", ");
 }
 
 function renderInvestmentSummary(data) {
     const summary = data.summary || {};
     const analysis = data.analysis || {};
     const cards = [
-        { title: "Invested", value: Alfred.formatCurrency(summary.total_invested || 0), copy: "Capital deployed so far" },
+        { title: "Invested", value: Alfred.formatCurrency(summary.total_invested || 0), copy: "What you have paid in" },
         ...(!summary.yearly_return?.counted ? [] : [{ title: "Earned a year", value: summary.yearly_return.percent == null ? "No single rate" : `${Alfred.formatNumber(summary.yearly_return.percent)}%`,
           copy: `${summary.yearly_return.counted} of ${summary.yearly_return.of} holdings, those whose payments and withdrawals match the invested amount. ${summary.yearly_return.percent == null ? "Together their dates and amounts fit no single yearly rate." : "It says nothing about future returns."}` }]),
-        { title: "Unrealized Gain / Loss", value: Alfred.formatCurrency(summary.gain_loss || 0), copy: "Latest recorded value minus amount invested; excludes withdrawals and realized gains",
+        { title: "Gain or loss so far", value: Alfred.formatCurrency(summary.gain_loss || 0), copy: "Worth now minus what you put in. Money you already took out is not counted.",
           calc: [`Latest value ${Alfred.formatCurrency(summary.total_value || 0)} − invested ${Alfred.formatCurrency(summary.total_invested || 0)} = ${Alfred.formatCurrency(summary.gain_loss || 0)}`] },
-        { title: "Monthly SIP", value: Alfred.formatCurrency(summary.monthly_sip || 0), copy: "Recurring monthly contribution" },
-        { title: "Risk / Diversification", value: `${analysis.risk_level || summary.risk || "No data"}`, copy: `${Alfred.formatNumber(analysis.diversification_score || 0)} diversification score` },
+        { title: "Monthly SIP", value: Alfred.formatCurrency(summary.monthly_sip || 0), copy: "What you invest every month" },
+        { title: "How well spread", value: `${Alfred.formatNumber(analysis.diversification_score || 0, 0)} / 100`, copy: "Higher means your money sits in more kinds of investment" },
         ...(summary.other_currencies || []).map(group => ({
-            title: `${Alfred.escapeHtml(group.currency)} positions`,
+            title: `Held in ${Alfred.escapeHtml(group.currency)}`,
             value: group.approximate && Alfred.showHomeCurrency() ? `${Alfred.formatApproximate(group.approximate, "total_value")} <small class="text-muted">(${Alfred.formatCurrency(group.total_value, group.currency)})</small>` : Alfred.formatCurrency(group.total_value, group.currency),
-            copy: `${group.positions} position(s), invested ${Alfred.formatCurrency(group.total_invested, group.currency)}. Kept out of rupee totals.${group.approximate ? ` ${Alfred.formatApproximate(group.approximate, "total_value")} in your currency.` : ""} ${Alfred.approximateNote(summary.display_currency)}`,
+            copy: `${group.positions} ${group.positions === 1 ? "holding" : "holdings"}, put in ${Alfred.formatCurrency(group.total_invested, group.currency)}. Kept out of rupee totals.${group.approximate ? ` ${Alfred.formatApproximate(group.approximate, "total_value")} in your currency.` : ""} ${Alfred.approximateNote(summary.display_currency)}`,
         })),
     ];
     const display = summary.display_currency || {};
@@ -192,7 +195,7 @@ function renderInvestmentSummary(data) {
     }
 
     Alfred.setHTML(document.getElementById("investmentSummaryCards"), cards.map(card => `
-        <article class="metric-card">
+        <article class="surface-card">
             <p class="metric-kicker">${card.title}</p>
             <h2 class="metric-value">${card.value}</h2>
             <p class="metric-caption">${card.copy}</p>
@@ -285,7 +288,7 @@ function renderInvestmentRecommendations(items, marketItems) {
     const target = document.getElementById("investmentRecommendationList");
     const combined = [...items, ...(marketItems || []).map(item => item.message)];
     if (!combined.length) {
-        Alfred.setHTML(target, `<li class="insight-item">Add holdings to unlock portfolio guidance.</li>`);
+        Alfred.setHTML(target, `<li class="insight-item">Add what you hold to see this.</li>`);
         return;
     }
 
@@ -293,21 +296,7 @@ function renderInvestmentRecommendations(items, marketItems) {
 }
 
 function renderInvestmentGrounding(grounding) {
-    const cardsTarget = document.getElementById("investmentGroundingCards");
     const evidenceTarget = document.getElementById("investmentGroundingEvidence");
-    const history = grounding.history || {};
-    const freshness = grounding.freshness || {};
-    const cards = [
-        { title: "Evidence Records", value: Alfred.formatNumber(freshness.tracked_records || 0, 0), copy: `${Alfred.formatNumber(freshness.fresh_records || 0, 0)} currently fresh` },
-    ];
-    Alfred.setHTML(cardsTarget, cards.map(card => `
-        <article class="metric-card metric-card--compact">
-            <p class="metric-kicker">${card.title}</p>
-            <h3 class="metric-value" style="font-size:1.35rem;">${card.value}</h3>
-            <p class="metric-caption">${Alfred.escapeHtml(card.copy)}</p>
-        </article>
-    `).join(""));
-
     const notes = grounding.notes || [];
     const evidence = grounding.evidence || [];
     const evidenceItems = [
@@ -319,7 +308,7 @@ function renderInvestmentGrounding(grounding) {
             return `<li class="insight-item">${Alfred.escapeHtml(item.note)}</li>`;
         }
         const proof = item.proof || {};
-        return `<li class="insight-item"><strong>${Alfred.escapeHtml(proof.source_name || proof.title || "Evidence")}</strong>: ${Alfred.escapeHtml(proof.summary || "")}${proof.source_url ? ` <a href="${Alfred.safeHref(proof.source_url)}" target="_blank" rel="noopener">Proof</a>` : ""}</li>`;
+        return `<li class="insight-item"><strong>${Alfred.escapeHtml(proof.source_name || proof.title || "Evidence")}</strong>: ${Alfred.escapeHtml(proof.summary || "")}${proof.source_url ? ` <a href="${Alfred.safeHref(proof.source_url)}" target="_blank" rel="noopener">Open the source</a>` : ""}</li>`;
     }).join(""));
 }
 
@@ -370,12 +359,12 @@ function renderInvestmentWatchlist(watchlist) {
     const regimeLabel = watchlist.regime?.label
         ? watchlist.regime.label.replaceAll("_", " ")
         : "unavailable";
-    modeTarget.textContent = watchlist.available ? titleCase(regimeLabel) : "Unavailable";
-    summaryTarget.textContent = watchlist.summary || "Waiting for verified market data.";
+    modeTarget.textContent = watchlist.available ? titleCase(regimeLabel) : "Not known yet";
+    summaryTarget.textContent = watchlist.summary || "Waiting for market prices.";
 
     const items = Array.isArray(watchlist.items) ? watchlist.items : [];
     if (!items.length) {
-        Alfred.setHTML(cardsTarget, `<div class="empty-state">No proof-backed watchlist candidates are available right now.</div>`);
+        Alfred.setHTML(cardsTarget, `<div class="empty-state">No funds to watch right now.</div>`);
     } else {
         Alfred.setHTML(cardsTarget, items.map(item => {
             const score = clamp(item.short_horizon_score || 0, 0, 100);
@@ -393,9 +382,9 @@ function renderInvestmentWatchlist(watchlist) {
                         <div>
                             <p class="metric-kicker mb-1">${Alfred.escapeHtml(item.family_label || item.family || "Fund")}</p>
                             <h3 class="investment-watch-title mb-1">${Alfred.escapeHtml(item.scheme_name || "Mutual fund")}</h3>
-                            <p class="metric-caption mb-0">${Alfred.escapeHtml(item.fund_house || "Fund house unavailable")}</p>
-                            <p class="metric-caption mb-0">Quoted NAV: ${Alfred.escapeHtml(item.nav_source_value ?? String(item.nav ?? "unavailable"))} · Source date: ${Alfred.escapeHtml(item.nav_date || "unknown")}</p>
-                            <p class="metric-caption mb-0">${Alfred.escapeHtml(String(item.observation_count ?? "Unknown"))} observations · ${Alfred.escapeHtml(String(item.history_days ?? "Unknown"))}-day observed window. No currency conversion or holding revaluation.</p>
+                            <p class="metric-caption mb-0">${Alfred.escapeHtml(item.fund_house || "Fund house not known")}</p>
+                            <p class="metric-caption mb-0">Price ${Alfred.escapeHtml(item.nav_source_value ?? String(item.nav ?? "unavailable"))} on ${Alfred.escapeHtml(item.nav_date || "unknown")}</p>
+                            <p class="metric-caption mb-0">${Alfred.escapeHtml(String(item.observation_count ?? "Unknown"))} daily prices over ${Alfred.escapeHtml(String(item.history_days ?? "Unknown"))} days</p>
                         </div>
                         <div class="investment-watch-score">
                             <span>${Alfred.formatNumber(score, 1)} / 100</span>
@@ -406,10 +395,10 @@ function renderInvestmentWatchlist(watchlist) {
                         <div class="investment-score-fill" style="width: ${score}%;"></div>
                     </div>
                     <div class="investment-watch-metrics">
-                        ${renderWatchMetric("10D", formatSignedPercent(item.return_10d_pct))}
-                        ${renderWatchMetric("30D", formatSignedPercent(item.return_30d_pct))}
-                        ${renderWatchMetric("Volatility", `${Alfred.formatNumber(item.realized_volatility_pct || 0, 2)}%`)}
-                        ${renderWatchMetric("Drawdown", formatSignedPercent(item.max_drawdown_pct))}
+                        ${renderWatchMetric("10 days", formatSignedPercent(item.return_10d_pct))}
+                        ${renderWatchMetric("30 days", formatSignedPercent(item.return_30d_pct))}
+                        ${renderWatchMetric("Price swings", `${Alfred.formatNumber(item.realized_volatility_pct || 0, 2)}%`)}
+                        ${renderWatchMetric("Worst fall", formatSignedPercent(item.max_drawdown_pct))}
                     </div>
                     <ul class="investment-watch-notes mt-3">${reasons}</ul>
                     <div class="chip-row mt-3">${proofChips}</div>
@@ -438,7 +427,7 @@ function renderInvestmentWatchlist(watchlist) {
             <li class="insight-item">
                 <strong>${Alfred.escapeHtml(item.source_name || item.title || "Evidence")}</strong>:
                 ${Alfred.escapeHtml(item.summary || "")}
-                ${item.source_url ? ` <a href="${Alfred.safeHref(item.source_url)}" target="_blank" rel="noopener">Proof</a>` : ""}
+                ${item.source_url ? ` <a href="${Alfred.safeHref(item.source_url)}" target="_blank" rel="noopener">Open the source</a>` : ""}
             </li>
         `).join("")
         : `<li class="insight-item">No external proof items are available right now.</li>`);
@@ -447,7 +436,7 @@ function renderInvestmentWatchlist(watchlist) {
 function renderInvestmentPositions(items) {
     const body = document.getElementById("investmentPositionsBody");
     if (!items.length) {
-        Alfred.setHTML(body, `<tr><td colspan="6" class="text-center muted py-4">No registered positions yet.</td></tr>`);
+        Alfred.setHTML(body, `<tr><td colspan="6" class="text-center muted py-4">Nothing added yet. Use the Add tab to enter a holding or a PDF.</td></tr>`);
         return;
     }
 
@@ -455,9 +444,8 @@ function renderInvestmentPositions(items) {
         <tr data-currency="${Alfred.escapeHtml(item.currency || "")}">
             <td>
                 <div class="fw-semibold">${Alfred.escapeHtml(item.asset_name)}</div>
-                <div class="muted small">${Alfred.escapeHtml(["epf", "ppf", "nps"].includes(item.asset_type) ? item.asset_type.toUpperCase() : item.asset_type.replaceAll("_", " "))} | ${Alfred.escapeHtml(item.institution || "Unspecified institution")}${item.matures_on ? ` | matures ${Alfred.formatDate(item.matures_on)}` : ""}</div>
-                <div class="muted small">Account: ${Alfred.escapeHtml(item.account_number ? `…${item.account_number.slice(-4)}` : "not recorded")}</div>
-                <div class="muted small" data-position-currency>Currency: ${Alfred.escapeHtml(item.currency || "not recorded, shown in ₹")}</div>
+                <div class="muted small">${Alfred.escapeHtml(["epf", "ppf", "nps"].includes(item.asset_type) ? item.asset_type.toUpperCase() : titleCase(item.asset_type.replaceAll("_", " ")))} ${item.institution ? ` · ${Alfred.escapeHtml(item.institution)}` : ""}${item.account_number ? ` …${Alfred.escapeHtml(item.account_number.slice(-4))}` : ""}${item.matures_on ? ` · matures ${Alfred.formatDate(item.matures_on)}` : ""}</div>
+                ${item.currency === "INR" ? "" : `<div class="muted small" data-position-currency>${item.currency ? `In ${Alfred.escapeHtml(item.currency)}` : "Currency not recorded, shown in ₹"}</div>`}
                 ${item.nav_state === "stale" ? `<div class="small text-danger" data-nav-state="stale">Value uses the ${item.coingecko_id ? "CoinGecko" : "AMFI"} price of ${Alfred.escapeHtml(item.nav_date)}. No newer price has arrived, so it may be out of date.</div>`
                     : item.nav_state === "waiting" ? `<div class="muted small" data-nav-state="waiting">Waiting for a fresh ${item.coingecko_id ? "CoinGecko" : "AMFI"} price. The value shown is the one you entered.</div>`
                     : item.nav_state === "current" ? `<div class="muted small" data-nav-state="current">Valued at the ${item.coingecko_id ? "CoinGecko" : "AMFI"} price of ${Alfred.escapeHtml(item.nav_date)}.</div>` : ""}

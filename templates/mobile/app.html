@@ -495,8 +495,8 @@
             }
             if (!privately) {  // APP2-015: rate or correct; teaches ALFRED for you only, undo on the PC
                 const rate = document.createElement("form"), said = Object.assign(document.createElement("p"), { className: "muted" });
-                const up = Object.assign(document.createElement("button"), { type: "button", className: "secondary", textContent: "👍 Helpful" });
-                const down = Object.assign(document.createElement("button"), { type: "button", className: "secondary", textContent: "👎 Wrong" });
+                const up = Object.assign(document.createElement("button"), { type: "button", className: "secondary", textContent: "Helpful" });
+                const down = Object.assign(document.createElement("button"), { type: "button", className: "secondary", textContent: "Wrong" });
                 const fix = Object.assign(document.createElement("input"), { type: "text", maxLength: 1000, hidden: true, placeholder: "That's wrong, it's…" });
                 fix.setAttribute("aria-label", "The right answer");
                 const save = Object.assign(document.createElement("button"), { type: "submit", textContent: "Save correction", hidden: true });

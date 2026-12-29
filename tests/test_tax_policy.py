@@ -290,7 +290,7 @@ class TaxOverviewTests(TestCase):
                 savings = self.client.get(self.url, {"annual_income": income, "financial_year": "2026-27"}).json()["tax_savings"]
                 self.assertEqual((savings["new_regime_tax"], savings["optimized_tax"]), (new, old_after))
                 self.assertEqual((savings["potential_savings"], savings["required_investment"], savings["action_plan"]), (0, 0, []))
-                self.assertIn("No step here beats the new regime", savings["message"])
+                self.assertIn("Nothing here beats the new rules", savings["message"])
                 self.assertNotIn("expected", str(savings))  # no promised returns
 
     def test_steps_are_priced_against_the_cheaper_regime_when_the_old_one_can_win(self):
@@ -314,7 +314,7 @@ class TaxOverviewTests(TestCase):
         # Every limit already used: nothing more to do, and no claim that the new regime is better.
         full = plan(2500000, HRA=800000, **{"24B": 200000, "80C": 150000, "80CCD(1B)": 50000, "80D": 75000})
         self.assertEqual((full["action_plan"], full["potential_savings"]), ([], 0))
-        self.assertIn("old regime is already cheaper", full["message"])
+        self.assertIn("old rules already cost less", full["message"])
 
     def test_invalid_requests_return_400_even_after_valid_cached_request(self):
         self.assertEqual(self.client.get(self.url).status_code, 200)

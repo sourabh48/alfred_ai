@@ -40,7 +40,7 @@ document.addEventListener("DOMContentLoaded", () => {
 });
 
 function loadLoanPage({ live = false } = {}) {
-    if (!live) Alfred.setPageBusy("loanPlannerRoot", true, { label: "Loading loan workspace" });
+    if (!live) Alfred.setPageBusy("loanPlannerRoot", true, { label: "Loading your loans" });
     return Alfred.fetchJSON("/api/loans/summary/")
         .then(payload => {
             // Interaction can begin after the background request was sent.
@@ -67,12 +67,12 @@ function renderLoanSummary(payload) {
     const leftOut = Number(summary.unconfirmed_loan_count || 0) ? [`${Number(summary.unconfirmed_loan_count)} estimated loan(s) awaiting your review are left out.`] : [];
     const cards = [
         {
-            kicker: "Active Loans",
+            kicker: "Active loans",
             value: summary.active_loans,
-            caption: "Registered loans still marked active.",
+            caption: "Loans you are still paying.",
         },
         {
-            kicker: "Recorded Loan Balance",
+            kicker: "Left to pay",
             value: Alfred.formatCurrency(summary.manual_total_outstanding),
             caption: pendingForeclosureBalance
                 ? `${Alfred.formatCurrency(pendingForeclosureBalance)} is pending foreclosure verification and still counted in liabilities.`
@@ -80,22 +80,22 @@ function renderLoanSummary(payload) {
             calc: [...owed.map(item => `${Alfred.escapeHtml(item.lender || "Loan")}: ${Alfred.formatCurrency(item.estimated_balance)}`), `Total: ${Alfred.formatCurrency(summary.manual_total_outstanding)}`, ...leftOut],
         },
         {
-            kicker: "Planned EMI",
+            kicker: "EMIs a month",
             value: Alfred.formatCurrency(summary.manual_total_emi),
-            caption: "Sum of configured monthly EMI commitments.",
+            caption: "All your loan EMIs together.",
             calc: [...paying.map(item => `${Alfred.escapeHtml(item.lender || "Loan")}: ${Alfred.formatCurrency(item.emi)} a month`), `Total: ${Alfred.formatCurrency(summary.manual_total_emi)} a month`, ...leftOut],
         },
         {
             kicker: "Repayments found in statements",
             value: Alfred.formatCurrency(summary.detected_repayment_total),
-            caption: summary.projected_payoff_months == null ? "At least one loan's EMI never repays it at its recorded rate." : `${summary.projected_payoff_months} estimated months to repay registered loans.`,
-        },
-        {
-            kicker: "Loans being closed early",
-            value: summary.foreclosure_pending_count,
-            caption: `${summary.reconciled_foreclosures} closure payment match${summary.reconciled_foreclosures === 1 ? "" : "es"} confirmed from statements.`,
+            caption: summary.projected_payoff_months == null ? "At least one loan's EMI never repays it at its recorded rate." : `${summary.projected_payoff_months} months until every loan is paid, at today's EMIs.`,
         },
     ];
+    if (summary.foreclosure_pending_count || summary.reconciled_foreclosures) cards.push({
+        kicker: "Loans being closed early",
+        value: summary.foreclosure_pending_count,
+        caption: `${summary.reconciled_foreclosures} closing payment${summary.reconciled_foreclosures === 1 ? "" : "s"} found in your statements.`,
+    });
     (summary.other_currencies || []).forEach(group => cards.push({
         kicker: `Loans in ${Alfred.escapeHtml(group.currency)}`,
         value: group.approximate && Alfred.showHomeCurrency() ? `${Alfred.formatApproximate(group.approximate, "outstanding")} <small class="text-muted">(${Alfred.formatCurrency(group.outstanding, group.currency)})</small>` : Alfred.formatCurrency(group.outstanding, group.currency),
@@ -109,9 +109,9 @@ function renderLoanSummary(payload) {
     if (Number(homeSummary.positions || 0) > 0) {
         const purchasePrice = Number(homeSummary.purchase_price_total || 0);
         cards.push({
-            kicker: "Home Equity",
+            kicker: "Home you own so far",
             value: Alfred.formatCurrency(homeSummary.equity_built_total || 0),
-            caption: `${purchasePrice ? `${Alfred.formatCurrency(purchasePrice)} purchase price | ` : ""}${Alfred.formatCurrency(homeSummary.upfront_cash_invested_total || 0)} upfront cash | ${Alfred.formatCurrency(homeSummary.property_acquisition_cost_total || 0)} acquisition base.`,
+            caption: `Out of ${Alfred.formatCurrency(homeSummary.property_acquisition_cost_total || purchasePrice)} the home cost you.`,
         });
     }
 
@@ -202,7 +202,7 @@ function renderLoanTable(loans) {
     if (!loans.length) {
         selectedLoanIds.clear();
         resetForeclosureForm();
-        Alfred.setHTML(target, `<tr><td colspan="7" class="text-center muted py-4">No manual loans registered yet.</td></tr>`);
+        Alfred.setHTML(target, `<tr><td colspan="7" class="text-center muted py-4">No loans yet. Add one under Add a loan, or upload a statement and ALFRED will look for EMIs.</td></tr>`);
         renderConsolidationSelection();
         return;
     }
@@ -225,30 +225,30 @@ function renderLoanTable(loans) {
             ? `<div class="small text-warning-emphasis" data-loan-nearly-paid>Nearly paid: ${money(item.remaining_balance)} left. ALFRED does not close loans on its own; close it with the lender's closure letter when it is done.</div>`
             : "";
         const consolidationCopy = item.consolidated_into_id
-            ? `<div class="muted small">${item.closure_reason === "balance_transfer" ? "Moved" : "Consolidated"} into loan #${item.consolidated_into_id}</div>`
+            ? `<div class="muted small">${item.closure_reason === "balance_transfer" ? "Moved" : "Joined"} into loan #${item.consolidated_into_id}</div>`
             : item.transferred_balance != null
-                ? `<div class="muted small" data-loan-moved>${money(item.transferred_balance)} closed your old loan | Top-up ${money(item.top_up_amount)}</div>`
+                ? `<div class="muted small" data-loan-moved>${money(item.transferred_balance)} closed your old loan · top-up ${money(item.top_up_amount)}</div>`
                 : "";
         const homeCashCopy = item.loan_type === "home" && (
             Number(item.home_purchase_price || 0) > 0
             || Number(item.home_down_payment || 0) > 0
             || Number(item.home_other_upfront_payments || 0) > 0
         )
-            ? `<div class="muted small">${Number(item.home_purchase_price || 0) > 0 ? `Purchase price ${money(item.home_purchase_price || 0)} | ` : ""}Down payment ${item.transferred_balance != null && !Number(item.home_down_payment) ? "not recorded" : money(item.home_down_payment || 0)} | Other upfront ${money(item.home_other_upfront_payments || 0)}</div>`
+            ? `<div class="muted small">${Number(item.home_purchase_price || 0) > 0 ? `Price ${money(item.home_purchase_price || 0)} · ` : ""}paid at the start ${item.transferred_balance != null && !Number(item.home_down_payment) ? "not recorded" : money(Number(item.home_down_payment || 0) + Number(item.home_other_upfront_payments || 0))}</div>`
             : "";
         const terms = [item.apr != null ? `APR ${Alfred.escapeHtml(String(item.apr))}%` : "", item.rate_type ? Alfred.escapeHtml(item.rate_type) : "",
             item.processing_fee != null ? `Processing fee ${money(item.processing_fee)}` : "", item.insurance_charges != null ? `Insurance ${money(item.insurance_charges)}` : "",
             item.lock_in_months != null ? `Lock-in ${item.lock_in_months} months` : "", item.prepayment_restrictions ? `Prepayment: ${Alfred.escapeHtml(item.prepayment_restrictions)}` : ""].filter(Boolean);
-        const termsCopy = `<div class="muted small" data-loan-terms>${terms.length ? `${terms.join(" | ")}${item.terms_source === "document" ? " (from a reviewed document)" : " (entered by you)"}` : "Contract terms not recorded"}</div>`;
+        const termsCopy = `<div class="muted small" data-loan-terms>${terms.length ? `${terms.join(" · ")}${item.terms_source === "document" ? " (from its papers)" : " (entered by you)"}` : "Contract terms not recorded"}</div>`;
         return `
             <tr>
                 <td>
-                    ${item.is_active && confirmed ? `<input type="checkbox" class="form-check-input" aria-label="Select loan ${item.id} for consolidation" ${selectedLoanIds.has(item.id) ? "checked" : ""} data-do="toggleLoanSelection" data-id="${item.id}">` : `<span class="muted small">-</span>`}
+                    ${item.is_active && confirmed ? `<input type="checkbox" class="form-check-input" aria-label="Pick ${loanLabel} to join with another loan" ${selectedLoanIds.has(item.id) ? "checked" : ""} data-do="toggleLoanSelection" data-id="${item.id}">` : `<span class="muted small">-</span>`}
                 </td>
                 <td>
                     <div class="fw-semibold">${loanLabel}</div>
-                    <div class="small ${confirmed ? "muted" : "text-warning-emphasis"}">${Alfred.escapeHtml(item.verification_label)}${confirmed ? "" : " | Excluded from financial totals"}</div>
-                    <div class="muted small">${Alfred.escapeHtml(item.lender || "Unspecified lender")}</div>
+                    <div class="small ${confirmed ? "muted" : "text-warning-emphasis"}">${Alfred.escapeHtml(item.verification_label)}${confirmed ? "" : " · not in your totals yet"}</div>
+                    <div class="muted small">${Alfred.escapeHtml(item.lender || "Lender not recorded")}</div>
                     ${accountRef}
                     ${currencyCopy}
                     ${homeCashCopy}
@@ -256,19 +256,18 @@ function renderLoanTable(loans) {
                     ${statusCopy}
                     ${nearlyPaidCopy}
                     ${consolidationCopy}
-                    ${item.is_active ? `<button class="btn btn-sm btn-soft-primary mt-2" type="button" data-do="openLoanMove" data-id="${item.id}" aria-label="${Alfred.escapeHtml(item.lender || "Loan")} ${Alfred.escapeHtml(item.loan_type || "")}: moved to another bank">Moved to another bank</button>` : ""}
+                    ${item.is_active ? `<button class="btn btn-sm btn-outline-primary mt-2" type="button" data-do="openLoanMove" data-id="${item.id}" aria-label="${Alfred.escapeHtml(item.lender || "Loan")} ${Alfred.escapeHtml(item.loan_type || "")}: moved to another bank">Moved to another bank</button>` : ""}
                 </td>
                 <td class="text-end">${money(item.emi)}</td>
                 <td class="text-end">${money(item.estimated_balance)}${item.balance_label ? `<div class="muted small" data-balance-basis="estimated">${Alfred.escapeHtml(item.balance_label)}</div>` : ""}</td>
                 <td class="text-end">${confirmed ? item.months_remaining ?? `<span class="text-warning-emphasis" title="The EMI does not cover the interest">Never at this EMI</span>` : `<span class="muted" title="Worked out from guessed terms">-</span>`}</td>
                 <td class="small loan-extra-cell">
                     ${confirmed ? `<div>${money(item.recommended_prepayment)}</div>
-                    <div class="muted">An example, not advice: check it in Prepayment what-if, which also shows the cash it leaves you.</div>
-                    <div class="muted">Projected end: ${item.projected_end_date ? Alfred.formatDate(item.projected_end_date) : "none; the EMI does not repay this loan"}</div>` : "Review loan terms first"}
+                    <div class="muted">Ends around: ${item.projected_end_date ? Alfred.formatDate(item.projected_end_date) : "none; the EMI does not repay this loan"}</div>` : "Review loan terms first"}
                 </td>
-                <td class="text-end">
+                <td class="loan-actions-cell">
                     <button class="btn btn-sm btn-outline-primary me-2" type="button" data-do="editLoan" data-id="${item.id}" aria-label="Edit ${Alfred.escapeHtml(item.lender || "loan")} ${Alfred.escapeHtml(item.loan_type || "")}">Edit</button>
-                    ${item.is_active && confirmed ? `<button class="btn btn-sm btn-outline-secondary me-2" type="button" data-do="prepareForeclosure" data-id="${item.id}">Foreclose</button>` : ""}
+                    ${item.is_active && confirmed ? `<button class="btn btn-sm btn-outline-secondary me-2" type="button" data-do="prepareForeclosure" data-id="${item.id}">Close early</button>` : ""}
                     <button class="btn btn-sm btn-outline-danger" type="button" data-do="deleteLoan" data-id="${item.id}" aria-label="Delete ${Alfred.escapeHtml(item.lender || "loan")} ${Alfred.escapeHtml(item.loan_type || "")}">Delete</button>
                 </td>
             </tr>
@@ -295,7 +294,7 @@ function renderDetectedRepayments(items) {
                     ${item.linked_loan ? `<div class="muted small">Matched loan: ${Alfred.escapeHtml(item.linked_loan)}${item.match_status === "review" ? " | waiting for your review" : item.match_status ? ` | ${Alfred.escapeHtml(item.match_status)}` : ""}</div>` : ""}
                     ${item.match_status === "review" && item.payment_id ? `
                         <div class="d-flex flex-wrap gap-2 mt-2">
-                            <button class="btn btn-sm btn-soft-primary" type="button" data-loan-payment-review="accept" data-payment-id="${Number(item.payment_id)}" aria-label="Accept: this ${Alfred.formatCurrency(item.amount)} payment on ${Alfred.formatDate(item.date)} is to ${Alfred.escapeHtml(item.linked_loan)}">Accept</button>
+                            <button class="btn btn-sm btn-outline-primary" type="button" data-loan-payment-review="accept" data-payment-id="${Number(item.payment_id)}" aria-label="Accept: this ${Alfred.formatCurrency(item.amount)} payment on ${Alfred.formatDate(item.date)} is to ${Alfred.escapeHtml(item.linked_loan)}">Accept</button>
                             <button class="btn btn-sm btn-outline-secondary" type="button" data-loan-payment-review="reject" data-payment-id="${Number(item.payment_id)}" aria-label="Reject: this ${Alfred.formatCurrency(item.amount)} payment on ${Alfred.formatDate(item.date)} is not to ${Alfred.escapeHtml(item.linked_loan)}">Reject</button>
                         </div>` : ""}
                 </div>
@@ -334,7 +333,7 @@ function renderLoanImportHistory(items) {
         return;
     }
     if (!items.length) {
-        Alfred.setHTML(target, `<div class="empty-state">No loan import history saved yet.</div>`);
+        Alfred.setHTML(target, `<div class="empty-state">No papers read yet.</div>`);
         return;
     }
 
@@ -461,7 +460,7 @@ function resetForeclosureForm() {
     const form = document.getElementById("loanForeclosureForm");
     form.reset();
     document.getElementById("foreclosureLoanId").value = "";
-    document.getElementById("foreclosureLoanMeta").textContent = "Pick an active loan in Your loans above to start foreclosure.";
+    document.getElementById("foreclosureLoanMeta").textContent = "Pick a loan under Loans, then press Close early.";
     document.getElementById("loanForeclosureFeedback").classList.add("d-none");
 }
 
@@ -524,7 +523,7 @@ function renderConsolidationSelection() {
     const selected = [...selectedLoanIds].map(id => loanIndex.get(id)).filter(Boolean);
     if (!selected.length) {
         document.getElementById("consolidationPrincipal").value = "";
-        Alfred.setHTML(target, "Select at least two active loans in Your loans above.");
+        Alfred.setHTML(target, "Tick two or more under Loans first.");
         return;
     }
 
@@ -808,7 +807,7 @@ function updateHomeLoanDerivedFields() {
     const isHomeLoan = String(form.elements.loan_type.value || "").toLowerCase() === "home";
     if (!isHomeLoan) {
         form.elements.home_down_payment.readOnly = false;
-        hint.textContent = "Enter the upfront cash used at purchase, or let ALFRED derive it automatically when purchase price is set.";
+        hint.textContent = "What you paid yourself. Filled in for you when you give the price.";
         summary.textContent = "For home loans, ALFRED uses the purchase price when you provide it. Otherwise it falls back to financed loan amount plus down payment to estimate the acquisition-cost base.";
         return;
     }
@@ -830,11 +829,11 @@ function updateHomeLoanDerivedFields() {
         form.elements.home_down_payment.value = downPayment ? downPayment.toFixed(2) : "0";
         form.elements.home_down_payment.readOnly = true;
         hint.textContent = purchasePrice >= principal
-            ? "Down payment is being derived automatically from purchase price minus financed loan amount."
-            : "Purchase price is below financed loan amount. ALFRED will ask you to correct this before saving.";
+            ? "The price less the loan."
+            : "The price is less than the loan. Check both before you save.";
     } else {
         form.elements.home_down_payment.readOnly = false;
-        hint.textContent = "Enter the upfront cash used at purchase, or let ALFRED derive it automatically when purchase price is set.";
+        hint.textContent = "What you paid yourself. Filled in for you when you give the price.";
         downPayment = Number(form.elements.home_down_payment.value || 0);
     }
 
@@ -843,8 +842,8 @@ function updateHomeLoanDerivedFields() {
     const acquisitionCost = Math.max(purchaseBase + otherUpfront, 0);
 
     summary.textContent = purchasePrice > 0
-        ? `Tracked purchase price ${Alfred.formatCurrency(purchasePrice)} minus financed loan amount ${Alfred.formatCurrency(principal)} gives a derived down payment of ${Alfred.formatCurrency(downPayment)}. With other upfront cash of ${Alfred.formatCurrency(otherUpfront)}, Alfred uses an acquisition-cost base of ${Alfred.formatCurrency(acquisitionCost)} for net worth and home equity tracking.`
-        : `Without a tracked purchase price, Alfred falls back to financed loan amount ${Alfred.formatCurrency(principal)} plus down payment ${Alfred.formatCurrency(downPayment)} and other upfront cash ${Alfred.formatCurrency(otherUpfront)} to estimate an acquisition-cost base of ${Alfred.formatCurrency(acquisitionCost)}.`;
+        ? `The home cost ${Alfred.formatCurrency(acquisitionCost)}: ${Alfred.formatCurrency(principal)} from the loan and ${Alfred.formatCurrency(upfrontCash)} from you.`
+        : `Without the price, ALFRED adds the loan and what you paid: ${Alfred.formatCurrency(acquisitionCost)} in all.`;
 }
 
 Alfred.onAction({

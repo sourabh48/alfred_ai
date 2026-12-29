@@ -60,7 +60,7 @@ function renderFocusStrip(summary, loanPortfolio) {
 
     const items = [
         {
-            label: "Cash left in transactions",
+            label: "Left this month",
             value: Alfred.formatCurrency(summary.current_month_net),
             meta: `${summary.reference_month}: money received minus money out, from your transactions only`,
             tone: summary.current_month_net >= 0 ? "success" : "danger",
@@ -151,15 +151,6 @@ function renderSummaryCards(summary, loanPortfolio, trends) {
             caption: `${loanPortfolio.active_loans} active loan${loanPortfolio.active_loans === 1 ? "" : "s"}`,
         },
     ];
-    const homeSummary = loanPortfolio.home_ownership_summary || {};
-    if (Number(homeSummary.positions || 0) > 0) {
-        cards.push({
-            kicker: "Home cost on record",
-            value: Alfred.formatCurrency(homeSummary.property_acquisition_cost_total || 0),
-            caption: `${Alfred.formatCurrency(homeSummary.down_payment_total || 0)} down payment | ${Alfred.formatCurrency(homeSummary.other_upfront_payments_total || 0)} other upfront`,
-        });
-    }
-
     Alfred.setHTML(document.getElementById("dashboardSummaryCards"), cards.map(card => `
         <article class="metric-card">
             <p class="metric-kicker">${card.kicker}</p>

@@ -129,7 +129,7 @@ class DecisionCardTests(DecisionFixtures):
         unknown = self.card(amount="160000")
         self.assertEqual(unknown["recommended"], "nothing")
         self.assertIn("loan or card debt", unknown["recommendation"])
-        self.assertIn("Your monthly income in rupees. Add it in Settings.", unknown["missing"])
+        self.assertIn("Your monthly income in rupees. Check the amount and its currency in Settings.", unknown["missing"])
         for card in (now, later, dated, unknown):
             self.assertEqual(card["options"][0]["key"], "nothing")
             for option in card["options"]:

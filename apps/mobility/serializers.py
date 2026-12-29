@@ -8,6 +8,7 @@ from rest_framework import serializers
 from apps.expenses.money import NumericMoneySerializerField, money_float
 
 from .models import BikeConditionSnapshot, BikeDocument, BikeIssueReport, BikeProfile, BikeServiceRecord, FuelRefillLog, TravelPlan, TripLog, TripPhoto, TripVideo
+from .services.bike_service_intelligence import bike_service_intelligence
 
 
 class BlankCurrencyIsNotRecorded:
@@ -574,6 +575,10 @@ class BikeDocumentSerializer(BlankCurrencyIsNotRecorded, serializers.ModelSerial
             "created_at",
             "updated_at",
         )
+
+    def to_representation(self, instance):
+        bike_service_intelligence.date_document(instance, timezone.localdate())  # every list shows today's status
+        return super().to_representation(instance)
 
     def get_document_url(self, obj):
         request = self.context.get("request")

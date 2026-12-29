@@ -258,9 +258,9 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         from selenium.webdriver.common.keys import Keys
         self.login()
         with patch('alfred_ai.diagnostics_views.benchmark_local_ai', return_value=[{
-                'label': 'Local chat', 'state': 'error', 'detail': 'Synthetic local model outage.', 'elapsed_seconds': .1}]) as probe:
+                'label': 'Answering you', 'state': 'error', 'detail': 'Synthetic local model outage.', 'elapsed_seconds': .1}]) as probe:
             self.browser.get(self.live_server_url + '/settings/diagnostics/')
-            self.wait.until(lambda _: 'Unverified until tested' in self.browser.find_element(self.By.TAG_NAME, 'body').text)
+            self.wait.until(lambda _: 'Not tested yet today?' in self.browser.find_element(self.By.TAG_NAME, 'body').text)
             probe.assert_not_called()
             self.browser.find_element(self.By.CSS_SELECTOR, 'main form button').send_keys(Keys.ENTER)
             self.wait.until(lambda _: 'Synthetic local model outage.' in self.browser.execute_script('return document.body.innerText'))
@@ -495,8 +495,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
     def test_data_sources_owned_counts_and_navigation(self):
         self.login()
         self.browser.get(self.live_server_url + '/data-sources/')
-        self.wait.until(lambda _: 'module groups contain saved data' in self.text('main', self.By.TAG_NAME))
-        self.assertIn('not a verification score', self.browser.find_element(self.By.TAG_NAME, 'main').text)
+        self.wait.until(lambda _: 'parts have data' in self.text('main', self.By.TAG_NAME))
         links = self.browser.find_elements(self.By.CSS_SELECTOR, 'main a')
         for path in ('/expenses/', '/loans/', '/budgets/', '/investments/', '/career/', '/mobility/', '/documents/', '/settings/diagnostics/'):
             self.assertTrue(any(link.get_attribute('href') == self.live_server_url + path for link in links), path)
@@ -636,7 +635,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
             upload_file=SimpleUploadedFile('synthetic-onboarding.pdf', b'%PDF synthetic onboarding source'))
         before = Loan.objects.filter(user=owner).count()
         self.browser.get(self.live_server_url+'/data-sources/')
-        self.wait.until(lambda _: 'Your next setup step' in self.text('main', self.By.TAG_NAME))
+        self.wait.until(lambda _: 'Your next step' in self.text('main', self.By.TAG_NAME))
         link = f'main a[href="/loans/import-uploads/{document.pk}/review/"]'
         self.wait.until(lambda _: self.browser.find_elements(self.By.CSS_SELECTOR, link))
         self.assertNotIn('synthetic-onboarding.pdf', self.browser.page_source)
@@ -664,15 +663,15 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.wait.until(lambda _: self.browser.find_elements(self.By.CSS_SELECTOR,'article'))
         card = next(c for c in self.browser.find_elements(self.By.CSS_SELECTOR,'article') if c.find_element(self.By.TAG_NAME,'h2').text=='Loans')
         counters = self.browser.execute_script('return Array.from(arguments[0].querySelectorAll("dt")).reduce((r,t)=>{r[t.textContent]=t.nextElementSibling.textContent;return r;},{});',card)
-        self.assertEqual(counters['Current reviews confirmed'],'1')
-        self.assertEqual(counters['Pending or awaiting review'],'0')
+        self.assertEqual(counters['Files you confirmed'],'1')
+        self.assertEqual(counters['Files waiting for you'],'0')
         self.assertFalse(self.browser.find_elements(self.By.CSS_SELECTOR,link))
 
     def test_user_decimal_profile_save_and_reload_keeps_exact_owned_cents(self):
         from decimal import Decimal
         self.login()
         self.browser.get(self.live_server_url + '/settings/')
-        self.wait.until(lambda _: self.text('settingsProfileStatus') == 'Synced')
+        self.wait.until(lambda _: self.text('settingsProfileStatus') == 'Saved')
         values = {'monthly_income': '10000.01', 'variable_income': '200.02', 'rent_or_emi': '1000.03'}
         for field, amount in values.items():
             element = self.browser.find_element(self.By.CSS_SELECTOR, f'#accountProfileForm [name="{field}"]')
@@ -680,7 +679,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.memory_click('#accountProfileForm button[type=submit]')
         self.wait.until(lambda _: 'Profile saved' in self.text('settingsProfileFeedback'))
         self.browser.refresh()
-        self.wait.until(lambda _: self.text('settingsProfileStatus') == 'Synced')
+        self.wait.until(lambda _: self.text('settingsProfileStatus') == 'Saved')
         self.scenario['user'].refresh_from_db()
         for field, amount in values.items():
             self.assertEqual(getattr(self.scenario['user'], field), Decimal(amount))
@@ -697,12 +696,12 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         RiskSignal.objects.filter(user=self.scenario['user']).delete()
         BehavioralSignal.objects.filter(user=self.scenario['user']).delete()
         self.login(); self.browser.get(self.live_server_url + "/risk/")
-        self.wait.until(lambda _: 'Health / Burnout' in self.text('riskBoard'))
+        self.wait.until(lambda _: 'Health' in self.text('riskBoard'))
         board = self.text('riskBoard')
         self.assertIn('No sleep hours recorded', board)
-        self.assertIn('Not yet recorded: Manual illness snapshot, Behavior log', board)
+        self.assertIn('To score this better, add your illness rating, a mood entry.', board)
         self.assertIn('NOT ENOUGH DATA YET', board.upper())
-        self.assertNotIn('Average sleep 0.0h', board)
+        self.assertNotIn('Sleep 0.0 hours', board)
         self.assertNotIn('insufficient', board.lower())
 
     def test_risk_page_shows_uncomputed_scores_and_unknown_cash_as_unknown(self):
@@ -717,8 +716,8 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.wait.until(lambda _: 'unknown until a bank account' in self.text('riskGroundingList'))
         self.assertEqual(self.text('riskHighestValue'), '—')
         cards = self.text('riskSummaryCards')
-        self.assertIn('N/A', cards)
-        self.assertNotIn('0/100', cards)
+        self.assertIn('Not known', cards)
+        self.assertNotIn('0 of 100', cards)
 
     def test_relationship_page_withholds_alignment_without_income(self):
         from apps.relationship.models import RelationshipProfile
@@ -731,15 +730,14 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.enterContext(patch("apps.relationship.services.relationship_intelligence.resolve_canonical_financial_baseline",
             return_value={"monthly_income": 0, "savings_rate": 0, "debt_burden_ratio": 0}))
         self.login(); self.browser.get(self.live_server_url + "/relationship/")
-        self.wait.until(lambda _: 'withheld' in self.text('relationshipHeroCopy'))
+        self.wait.until(lambda _: 'No score yet' in self.text('relationshipHeroCopy'))
         self.assertEqual(self.text('relationshipCompatibilityValue'), 'Unknown')
         self.assertEqual(self.text('relationshipScoreValue'), '—')
-        self.assertIsNone(self.browser.execute_script("return Chart.getChart('relationshipRadar') || null"))
         self.assertEqual(len(self.browser.find_elements(self.By.CSS_SELECTOR, '#relationshipFactorCards article')), 0)
         self.assertEqual(self.browser.find_element(self.By.ID, 'partnerFinancialScore').get_attribute('max'), '100')
-        self.wait.until(lambda _: 'Debt pressure' in self.browser.find_element(self.By.ID, 'relationshipGroundingList').get_attribute('textContent'))
+        self.wait.until(lambda _: 'Loans and rent' in self.browser.find_element(self.By.ID, 'relationshipGroundingList').get_attribute('textContent'))
         details = self.browser.find_element(self.By.ID, 'relationshipGroundingList').get_attribute('textContent')
-        self.assertIn('Debt pressure: unavailable', details)
+        self.assertIn('Loans and rent against income: unavailable', details)
         self.assertIn('Savings rate: unavailable', details)
 
     def test_relationship_page_plots_only_scored_factors_without_spend_history(self):
@@ -757,8 +755,8 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
             "payload": {"inflation": {"latest_value": 5.0}, "market": {"india_vix": 12.0}}, "evidence": [], "freshness": {}, "notes": []}))
         self.login(); self.browser.get(self.live_server_url + "/relationship/")
         self.wait.until(lambda _: 'Your spending history' in self.text('relationshipHeroCopy'))
-        labels = self.browser.execute_script("return Chart.getChart('relationshipRadar').data.labels")
-        self.assertEqual(labels, ['Shared Resilience', 'Planning Pressure'])
+        labels = self.browser.execute_script("return [...document.querySelectorAll('#relationshipFactorCards .metric-kicker')].map(p=>p.textContent)")
+        self.assertEqual(labels, ['Room for shared plans', 'Calm prices and markets'])
         self.assertTrue(self.text('relationshipScoreValue').endswith('%'))
         self.assertIn('Unavailable', self.browser.find_element(self.By.ID, 'relationshipGroundingMeta').get_attribute('textContent'))
         self.assertIn('Savings rate: unavailable', self.browser.find_element(self.By.ID, 'relationshipGroundingList').get_attribute('textContent'))
@@ -772,7 +770,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         user = self.scenario['user']
         self.login(); self.browser.get(self.live_server_url + "/behavioral/")
         # The seeded history has a large debit awaiting review, so income-based pressure is withheld.
-        self.wait.until(lambda _: 'Cash-flow pressure' in self.text('behavioralPressureMap'))
+        self.wait.until(lambda _: 'Money pressure' in self.text('behavioralPressureMap'))
         cash_flow = self.browser.find_element(self.By.XPATH,
             "//div[@id='behavioralPressureMap']/div[contains(., 'Cash-flow pressure')]")
         self.assertIn('— / 100', cash_flow.text)
@@ -782,7 +780,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         Expense.objects.filter(user=user).delete()
         Loan.objects.filter(user=user).delete()
         cache.clear(); self.browser.refresh()
-        self.wait.until(lambda _: 'No stress data' in self.text('behavioralHeroCopy') or 'Not enough behavioral data' in self.text('behavioralHeroCopy'))
+        self.wait.until(lambda _: 'Nothing noted' in self.text('behavioralHeroCopy') or 'Nothing to go on' in self.text('behavioralHeroCopy'))
         self.assertEqual(self.text('behavioralStressValue'), '—')
         self.assertIn('—', self.text('behavioralSummaryCards'))
         self.assertEqual(self.browser.execute_script("return Chart.getChart('stressChart').data.datasets[0].data.length"), 0)
@@ -799,7 +797,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         type(owner).objects.filter(pk=owner.pk).update(monthly_income=amount, monthly_income_basis='unconfirmed')
         self.login()
         self.browser.get(self.live_server_url + '/settings/')
-        self.wait.until(lambda _: self.text('settingsProfileStatus') == 'Synced')
+        self.wait.until(lambda _: self.text('settingsProfileStatus') == 'Saved')
         self.assertIn('unverified', self.text('incomeBasisNotice'))
         period = Select(self.browser.find_element(self.By.ID, 'settingsMonthlyIncomeBasis'))
         self.assertEqual(period.first_selected_option.get_attribute('value'), '')
@@ -808,7 +806,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.memory_click('#accountProfileForm button[type=submit]')
         self.wait.until(lambda _: 'Profile saved' in self.text('settingsProfileFeedback'))
         self.browser.refresh()
-        self.wait.until(lambda _: self.text('settingsProfileStatus') == 'Synced')
+        self.wait.until(lambda _: self.text('settingsProfileStatus') == 'Saved')
         self.assertIn('unverified', self.text('incomeBasisNotice'))
 
         period = Select(self.browser.find_element(self.By.ID, 'settingsMonthlyIncomeBasis'))
@@ -816,7 +814,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.memory_click('#accountProfileForm button[type=submit]')
         self.wait.until(lambda _: 'Profile saved' in self.text('settingsProfileFeedback'))
         self.browser.refresh()
-        self.wait.until(lambda _: self.text('settingsProfileStatus') == 'Synced')
+        self.wait.until(lambda _: self.text('settingsProfileStatus') == 'Saved')
         self.assertFalse(self.browser.find_elements(self.By.ID, 'incomeBasisNotice'))
         period = Select(self.browser.find_element(self.By.ID, 'settingsMonthlyIncomeBasis'))
         self.assertEqual(period.first_selected_option.get_attribute('value'), 'annual')
@@ -853,21 +851,21 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.wait.until(lambda _: self.text('taxRegimeValue').lower() == 'unavailable')
         self.assertFalse(self.browser.execute_script("return Boolean(window.Chart && Chart.getChart('taxComparisonChart'))"))
         self.browser.get(self.live_server_url + '/recommendations/')
-        self.wait.until(lambda _: 'savings rate unavailable' in self.text('recommendationHeroCopy'))
+        self.wait.until(lambda _: 'needs your income' in self.text('recommendationSummaryCards').lower())
         # No invented return, premium or cover figure reaches the page.
         self.wait.until(lambda _: self.browser.find_elements(self.By.CSS_SELECTOR, '#recommendationInvestmentsList [data-expected-return]'))
         returns = {e.text for e in self.browser.find_elements(self.By.CSS_SELECTOR, '#recommendationInvestmentsList [data-expected-return]')}
         self.assertTrue(returns)
         self.assertTrue(all(text.startswith('Not available') for text in returns), returns)
         premiums = [e.text for e in self.browser.find_elements(self.By.CSS_SELECTOR, '#recommendationInsuranceList [data-premium-status]')]
-        self.assertEqual(len(premiums), 3)
+        self.assertEqual(len(premiums), 1)  # said once under the list
         self.assertTrue(all('Not available' in text for text in premiums))
 
         from apps.career.models import CareerProfile
         CareerProfile.objects.create(user=type(owner).objects.get(username='no_income_tax_viewer'), role='Analyst', experience_years=1, skills='', last_salary=0)
         self.browser.get(self.live_server_url + '/career/')
         self.wait.until(lambda _: 'Confirm your income' in self.text('careerGrowthCopy'))
-        self.assertIn('Not recorded', self.text('careerProfileSnapshot'))
+        self.assertIn('Not recorded', self.text('careerIncomeValue'))
 
         # A salary that disagrees is shown beside the confirmed income, never swapped in for it.
         viewer = type(owner).objects.create_user('income_conflict_viewer', password=PASSWORD, monthly_income=amount, monthly_income_basis='monthly')
@@ -899,12 +897,12 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         before = list(CareerProfile.objects.order_by("pk").values())
         self.login(); self.browser.get(self.live_server_url + "/career/")
         self.wait.until(lambda _: len(self.browser.find_elements(self.By.CSS_SELECTOR, '#careerOpenings [data-opening-source-status]')) == 3)
-        self.wait.until(lambda _: 'Fresh feed evidence' in self.text('careerOpenings'))
+        self.wait.until(lambda _: 'Read from the site today' in self.text('careerOpenings'))
         text = self.text('careerOpenings')
-        self.assertIn('Fresh feed evidence', text)
-        self.assertIn('Stale cached lead', text)
-        self.assertIn('Unverified lead', text)
-        self.assertIn('Availability is unverified', self.text('careerOpeningsMeta'))
+        self.assertIn('Read from the site today', text)
+        self.assertIn('An older copy', text)
+        self.assertIn('No check date', text)
+        self.assertIn('Check on the site', self.text('careerOpeningsMeta'))
         self.assertIn('Suggested for your role', self.browser.find_element(self.By.ID, 'careerRoot').text)
         self.assertEqual(len(self.browser.find_elements(self.By.CSS_SELECTOR, '#careerOpenings img')), 0)
         self.assertFalse(self.browser.execute_script('return Boolean(window.discoveryLeak)'))
@@ -916,7 +914,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         from alfred_ai.services.public_http import PublicHTTPError
         mocks[0].side_effect = PublicHTTPError('timeout'); cache.clear(); self.browser.refresh()
         self.wait.until(lambda _: not self.browser.find_elements(self.By.CSS_SELECTOR, '#careerOpenings [data-opening-source-status="fresh"]'))
-        self.wait.until(lambda _: 'Stale cached lead' in self.text('careerOpenings'))
+        self.wait.until(lambda _: 'An older copy' in self.text('careerOpenings'))
         mocks[0].side_effect = None; mocks[0].return_value = feed(); cache.clear(); self.browser.refresh()
         self.wait.until(lambda _: self.browser.find_elements(self.By.CSS_SELECTOR, '#careerOpenings [data-opening-source-status="fresh"]'))
         self.assertEqual(list(CareerProfile.objects.order_by('pk').values()), before)
@@ -982,11 +980,11 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         def completed_panel(_):
             text = self.text("careerJobMatchPanel")
             return text if all(value in text for value in (
-                "Rule-based fit score 80", "React", "not a hiring probability", "No salary-bearing evidence")) else False
+                "Rule-based fit score 80", "React", "not a hiring probability", "Not given.")) else False
         panel = self.wait.until(completed_panel)
         self.assertIn("React", panel)
         self.assertIn("not a hiring probability", panel)
-        self.assertIn("No salary-bearing evidence", panel)
+        self.assertIn("Not given.", panel)
         self.browser.execute_async_script("""
             const done=arguments[0], original=Alfred.fetchJSON;
             Alfred.fetchJSON=(...args)=>original(...args).then(data=>new Promise(resolve=>{
@@ -1052,10 +1050,10 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.login(); self.browser.get(self.live_server_url + "/budgets/")
         self.wait.until(lambda _: "rough guide" in self.text("budgetForecastEvidence"))
         self.memory_click('#budgetForecastEvidence summary')  # the method and its limits sit one click away, in plain view of anyone who asks
-        self.wait.until(lambda _: "Walk-forward spending error (MAE)" in self.text("budgetForecastEvidence"))
+        self.wait.until(lambda _: "this estimate was wrong by" in self.text("budgetForecastEvidence"))
         evidence = self.text("budgetForecastEvidence")
-        self.assertIn("not a prediction interval", evidence)
-        self.assertIn("Not calibrated", evidence)
+        self.assertIn("not a limit on what comes next", evidence)
+        self.assertIn("not a promise", evidence)
         self.assertIn("Checked on your last 2 months: living costs were off by", evidence)
         self.assertIn("Just repeating the month before would have been off by", evidence)
         self.assertIn("too few months to judge it", evidence)
@@ -1065,7 +1063,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         data = self.client.get("/api/budgets/dashboard/").json()
         self.assertEqual(data["forecast"][0]["predicted_expense"], 6333.33)
         self.assertEqual(data["forecast_evidence"]["backtest"]["samples"], 2)
-        self.assertIn(f"contained the actual month in {data['forecast_evidence']['backtest']['range_hits']} of 2", evidence)
+        self.assertIn(f"inside the range {data['forecast_evidence']['backtest']['range_hits']} times out of 2", evidence)
         self.assertTrue(self.browser.find_element(self.By.ID,"budgetForecastChart").is_displayed())
         self.assertNotIn(month_start(1).strftime("%Y-%m"), self.text("budgetForecastEvidence"))
         self.browser.execute_async_script("loadBudgetDashboard({live:true}).then(arguments[0]);")
@@ -1081,7 +1079,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.login(empty.username); self.browser.get(self.live_server_url + "/budgets/")
         self.wait.until(lambda _: "Forecast unavailable" in self.text("budgetForecastEvidence"))
         self.memory_click('#budgetForecastEvidence summary')
-        self.wait.until(lambda _: "Chronological backtest unavailable" in self.text("budgetForecastEvidence"))
+        self.wait.until(lambda _: "Not tested yet" in self.text("budgetForecastEvidence"))
         self.assert_hidden(self.By.ID, "budgetForecastChart")
         self.assertEqual(before, [list(model.objects.values()) for model in models])
         self.browser.execute_script("document.getElementById('budgetForecastEvidence').scrollIntoView({behavior:'instant',block:'start'});")
@@ -1166,7 +1164,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
                    "reason": "Upload the source again to retry extraction. Saved fields and OCR evidence remain available for review."}}
         CareerJobAnalysis.objects.filter(pk=row.pk).update(parser_status="needs_review", extracted_payload=missing, updated_at=timezone.now())
         self.browser.refresh()
-        self.wait.until(lambda _: "Retry state: unavailable. Upload the source again" in self.text("documentReviewQueue"))
+        self.wait.until(lambda _: "Reading it again: unavailable. Upload the source again" in self.text("documentReviewQueue"))
         CareerJobAnalysis.objects.filter(pk=row.pk).update(extracted_payload=row.extracted_payload)
         CareerJobAnalysis.objects.filter(pk=row.pk).update(parser_status="needs_review", updated_at=timezone.now())
         self.browser.refresh()
@@ -1852,7 +1850,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.assertNotIn('assumes on-time EMIs', row_of(recorded.pk).text)
         self.browser.get(self.live_server_url + '/expenses/')
         liabilities = '#balanceSheetPanel [data-balance-sheet-row="liabilities"]'
-        self.wait.until(lambda _: 'Open loan liabilities' in self.browser.find_element(self.By.CSS_SELECTOR, liabilities).text)
+        self.wait.until(lambda _: 'Loans still to pay' in self.browser.find_element(self.By.CSS_SELECTOR, liabilities).text)
         self.assertIn('estimated from schedule (assumes on-time EMIs)',
                       self.browser.find_element(self.By.CSS_SELECTOR, liabilities).text)
 
@@ -2221,17 +2219,17 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         with patch('apps.ml_engine.api.views.run_training_cycle') as train, patch('joblib.load') as load:
             self.login(); self.browser.get(self.live_server_url+'/settings/diagnostics/')
             self.memory_click('#modelReadinessPanel summary')
-            self.wait.until(lambda _: 'Registry checked' in self.text('modelReadinessStatus'))
+            self.wait.until(lambda _: 'Checked' in self.text('modelReadinessStatus'))
             text=self.text('modelReadinessItems')
-            self.assertIn('Expense forecaster · Registry eligible',text)
-            self.assertIn('Fallback:',text); self.assertIn('recent median',text)
+            self.assertIn('Expense forecaster · Ready to use',text)
+            self.assertIn('Until then:',text); self.assertIn('recent median',text)
             self.assertIn('does not prove',self.text('modelReadinessScope'))
             self.assertNotIn('SYNTHETIC-PRIVATE',text); self.assertNotIn(str(root),text)
             self.assertEqual(self.browser.find_elements(self.By.CSS_SELECTOR,'[data-ml-runtime-action]'),[])
             self.capture('model-readiness-desktop')
             state.next_refresh_due_at=timezone.now()-timedelta(seconds=1); state.save()
             self.memory_click('#modelReadinessRefresh')
-            self.wait.until(lambda _: 'Expense forecaster · Fallback' in self.text('modelReadinessItems'))
+            self.wait.until(lambda _: 'Expense forecaster · Using the plain calculation' in self.text('modelReadinessItems'))
             self.assertIn('Freshness gates block',self.text('modelReadinessItems'))
             self.browser.set_window_size(390,844)
             self.browser.execute_script("document.getElementById('modelReadinessPanel').scrollIntoView({behavior:'instant',block:'start'})")
@@ -2480,7 +2478,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         store_table()
         before = list(Investment.objects.filter(user=self.scenario['user']).values_list('currency', 'current_value'))
         self.login(); self.browser.get(self.live_server_url + '/settings/')
-        self.wait.until(lambda _: self.text('settingsProfileStatus') == 'Synced')
+        self.wait.until(lambda _: self.text('settingsProfileStatus') == 'Saved')
         self.browser.find_element(self.By.ID, 'settingsDisplayCurrency').send_keys('USD')
         self.memory_click('#accountProfileForm button[type=submit]')
         self.wait.until(lambda _: 'Profile saved' in self.text('settingsProfileFeedback'))
@@ -2573,7 +2571,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.assertNotIn('Synthetic April Shop', self.text('timelineBody'))
         self.assertEqual(self.browser.find_element(self.By.ID, 'timelineDateFrom').get_attribute('value'), '2024-03-01')
         self.assertIn('1,500.5', self.text('timelineFilteredSummary'))  # the server's total for the two March rows
-        self.assertIn('2 matching', self.text('timelineMetaBar'))
+        self.assertIn('Showing 2 transactions', self.text('timelineMetaBar'))
         link = self.browser.find_element(self.By.ID, 'timelineExportBtn')
         self.assertTrue(link.get_attribute('href').endswith('/api/expenses/export/?date_from=2024-03-01&date_to=2024-03-31'), link.get_attribute('href'))
         self.assertEqual(link.text, 'Download these dates (CSV)')
@@ -2596,14 +2594,14 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.assertTrue(self.browser.find_elements(self.By.CSS_SELECTOR, 'a[href="/expenses/?classification=loan#timelineFilterForm"]'))
 
     def test_finance_terms_explain_themselves_on_hover_and_keyboard_focus(self):
-        """Term help (owner brief 2026-12-18): a "?" after a finance label such as Planned EMI explains the term on focus,
+        """Term help (owner brief 2026-12-18): a "?" after a finance label such as EMIs a month explains the term on focus,
         Escape closes it, words that only contain a term are left alone, and it passes axe in both themes."""
         self.login(); self.browser.get(self.live_server_url + '/loans/')
         self.wait.until(lambda _: self.browser.find_elements(self.By.CSS_SELECTOR, '.metric-kicker .term-tip') and self.active_requests == 0)
         kicker = next(item for item in self.browser.find_elements(self.By.CSS_SELECTOR, '.metric-kicker') if 'EMI' in item.text.upper())
         button = kicker.find_element(self.By.CSS_SELECTOR, '.term-tip')
         self.assertTrue(button.get_attribute('aria-label').startswith('What does'))
-        self.assertEqual(kicker.text.strip().upper(), 'PLANNED EMI')  # the label text itself is unchanged
+        self.assertEqual(kicker.text.strip().upper(), 'EMIS A MONTH')  # the label text itself is unchanged
         self.browser.execute_script('arguments[0].focus()', button)
         tip = self.wait.until(lambda _: (lambda el: el if el.is_displayed() else None)(self.browser.find_element(self.By.ID, 'termTip')))
         self.assertIn('equated monthly instalment', tip.text)
@@ -2652,7 +2650,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.wait.until(lambda _: self.active_requests == 0 and rows() == 35)
         self.assertEqual(len(headers()), 1)
         self.assertFalse(more.is_displayed())
-        self.assertIn('35 matching | 35 visible', self.text('timelineMetaBar'))
+        self.assertIn('Showing 35 transactions', self.text('timelineMetaBar'))
         self.assertEqual(len(set(cell.text for cell in self.browser.find_elements(self.By.CSS_SELECTOR, '#timelineBody tr:not(.table-light) td:nth-child(2) .fw-semibold'))), 35)
 
     def test_money_overview_totals_for_chosen_dates_come_from_the_server(self):
@@ -4402,11 +4400,11 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.browser.get(self.live_server_url+'/documents/')
         self.wait.until(lambda _: self.browser.find_element(self.By.ID,'documentSourcesKind').is_enabled())
         Select(self.browser.find_element(self.By.ID,'documentSourcesKind')).select_by_value('investment')
-        self.wait.until(lambda _: '7 supported entries' in self.text('documentSourcesStatus'))
+        self.wait.until(lambda _: '7 in all' in self.text('documentSourcesStatus'))
         self.memory_click('#documentSourcesNext')
-        self.wait.until(lambda _: 'Page 2' in self.text('documentSourcesStatus'))
+        self.wait.until(lambda _: 'page 2' in self.text('documentSourcesStatus'))
         self.memory_click(f'#documentSourcesItems button[data-document-id="{document.pk}"]')
-        self.wait.until(lambda _: 'linked records' in self.text('documentSourcesStatus'))
+        self.wait.until(lambda _: 'records made from it' in self.text('documentSourcesStatus'))
         self.memory_click('#documentSourcesItems a[href*="scope=financial_document"]')
         self.wait.until(lambda _: '7 linked records' in self.text('intelligenceSourcesStatus'))
         self.assertEqual(self.browser.find_element(self.By.ID,'intelligenceScope').get_property('value'),'financial_document')
@@ -4628,16 +4626,16 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.browser.get(self.live_server_url+'/documents/')
         self.wait.until(lambda _: self.browser.find_element(self.By.ID,'documentSourcesKind').is_enabled())
         Select(self.browser.find_element(self.By.ID,'documentSourcesKind')).select_by_value('investment')
-        self.wait.until(lambda _: '7 supported entries' in self.text('documentSourcesStatus'))
+        self.wait.until(lambda _: '7 in all' in self.text('documentSourcesStatus'))
         self.browser.find_element(self.By.ID,'documentSourcesName').send_keys('report')
         self.browser.execute_script("document.getElementById('documentSourcesFrom').value='2026-10-20';document.getElementById('documentSourcesTo').value='2026-10-20';")
         self.memory_click('#documentSourcesApply')
-        self.wait.until(lambda _: '6 supported entries' in self.text('documentSourcesStatus'))
+        self.wait.until(lambda _: '6 in all' in self.text('documentSourcesStatus'))
         return row,documents,service,local
 
     def test_document_metadata_filters_pages_names_dates_and_privacy(self):
         row,documents,service,local=self.document_metadata_filter_fixture()
-        self.assertIn('filters applied',self.text('documentSourcesStatus'))
+        self.assertIn('Documents that match',self.text('documentSourcesStatus'))
         self.assertEqual(len(self.browser.find_elements(self.By.CSS_SELECTOR,'#documentSourcesItems article')),5)
         self.assertFalse(self.browser.execute_script('return Boolean(window.filterLeak)'))
         draft=self.browser.find_element(self.By.ID,'documentChatGPTRawText'); draft.send_keys('SYNTHETIC unsent upload draft')
@@ -4648,11 +4646,11 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
                 return original.apply(this,arguments);};
         ''')
         self.memory_click('#documentSourcesNext')
-        self.wait.until(lambda _: 'Page 2' in self.text('documentSourcesStatus'))
+        self.wait.until(lambda _: 'page 2' in self.text('documentSourcesStatus'))
         self.assertEqual(len(self.browser.find_elements(self.By.CSS_SELECTOR,'#documentSourcesItems article')),1)
         self.assertTrue(self.browser.find_element(self.By.CSS_SELECTOR,f'#documentSourcesItems button[data-document-id="{documents[5].pk}"]').is_displayed())
         self.memory_click('#documentSourcesPrevious')
-        self.wait.until(lambda _: 'Page 1' in self.text('documentSourcesStatus'))
+        self.wait.until(lambda _: 'page 1' in self.text('documentSourcesStatus'))
         self.browser.execute_script("document.getElementById('documentSourcesFilters').scrollIntoView({block:'center',behavior:'instant'})")
         self.capture('document-filters-desktop')
         self.browser.execute_cdp_cmd('Emulation.setDeviceMetricsOverride',{'width':390,'height':844,'deviceScaleFactor':1,'mobile':True})
@@ -4662,20 +4660,20 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.capture('document-filters-mobile')
         name=self.browser.find_element(self.By.ID,'documentSourcesName'); name.clear(); name.send_keys('absent')
         self.memory_click('#documentSourcesApply')
-        self.wait.until(lambda _: '0 supported entries' in self.text('documentSourcesStatus'))
-        self.assertIn('No documents match',self.text('documentSourcesItems'))
+        self.wait.until(lambda _: '0 in all' in self.text('documentSourcesStatus'))
+        self.assertIn('No files match',self.text('documentSourcesItems'))
         self.assertFalse(self.browser.find_element(self.By.ID,'documentSourcesNext').is_enabled())
         self.assertEqual(draft.get_property('value'),'SYNTHETIC unsent upload draft')
         self.browser.execute_script("document.getElementById('documentSourcesFrom').value='2026-10-21';")
         self.memory_click('#documentSourcesApply')
-        self.wait.until(lambda _: 'Sources unavailable or changed' in self.text('documentSourcesStatus'))
+        self.wait.until(lambda _: 'This list could not be loaded' in self.text('documentSourcesStatus'))
         self.assertEqual(name.get_property('value'),'absent')
         self.assertEqual(self.browser.find_element(self.By.ID,'documentSourcesFrom').get_property('value'),'2026-10-21')
         requests=self.browser.execute_script('return window.documentFilterRequests')
         self.assertTrue(requests); self.assertTrue(all(item['method']=='POST' and '?' not in item['url'] for item in requests))
         self.assertEqual(self.browser.current_url.split('#tab-')[0],self.live_server_url+'/documents/')  # no filter in the URL; the open tab may be
         self.memory_click('#documentSourcesClear')
-        self.wait.until(lambda _: '7 supported entries' in self.text('documentSourcesStatus'))
+        self.wait.until(lambda _: '7 in all' in self.text('documentSourcesStatus'))
         for identity in ('documentSourcesName','documentSourcesFrom','documentSourcesTo'):
             self.assertEqual(self.browser.find_element(self.By.ID,identity).get_property('value'),'')
         name.send_keys('SYNTHETIC-PRIVATE-DRAFT')
@@ -4684,7 +4682,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
             self.assertEqual(self.browser.find_element(self.By.ID,identity).get_property('value'),'')
         self.assertEqual(self.text('documentSourcesItems'),''); self.assertEqual(self.text('documentSourcesStatus'),'')
         self.browser.execute_script("window.dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true}))")
-        self.wait.until(lambda _: '7 supported entries' in self.text('documentSourcesStatus'))
+        self.wait.until(lambda _: '7 in all' in self.text('documentSourcesStatus'))
         self.assertEqual(name.get_property('value'),''); local.reason.assert_not_called()
 
     def test_document_filters_stale_refresh_and_reviewed_question_selection(self):
@@ -4694,19 +4692,19 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         before=resolve_canonical_financial_baseline(owner,fresh=True)['decimal_amounts']
         type(documents[0]).objects.filter(pk=documents[5].pk).update(file_name='Synthetic report revised.pdf')
         self.memory_click('#documentSourcesNext')
-        self.wait.until(lambda _: 'Sources unavailable or changed' in self.text('documentSourcesStatus'))
+        self.wait.until(lambda _: 'This list could not be loaded' in self.text('documentSourcesStatus'))
         self.assertEqual(self.text('documentSourcesItems'),'')
         self.assertEqual(self.browser.find_element(self.By.ID,'documentSourcesName').get_property('value'),'report')
         self.memory_click('#documentSourcesRefresh')
-        self.wait.until(lambda _: '6 supported entries' in self.text('documentSourcesStatus'))
+        self.wait.until(lambda _: '6 in all' in self.text('documentSourcesStatus'))
         self.memory_click(f'#documentSourcesItems button[data-document-id="{documents[0].pk}"]')
-        self.wait.until(lambda _: 'linked records' in self.text('documentSourcesStatus'))
+        self.wait.until(lambda _: 'records made from it' in self.text('documentSourcesStatus'))
         self.assertFalse(self.browser.find_element(self.By.ID,'documentSourcesName').is_enabled())
         self.memory_click('#documentSourcesDocuments')
-        self.wait.until(lambda _: '6 supported entries' in self.text('documentSourcesStatus'))
+        self.wait.until(lambda _: '6 in all' in self.text('documentSourcesStatus'))
         self.assertEqual(self.browser.find_element(self.By.ID,'documentSourcesName').get_property('value'),'report')
         self.memory_click(f'#documentSourcesItems button[data-document-id="{documents[0].pk}"]')
-        self.wait.until(lambda _: 'linked records' in self.text('documentSourcesStatus'))
+        self.wait.until(lambda _: 'records made from it' in self.text('documentSourcesStatus'))
         self.memory_click('#documentSourcesItems a[href*="scope=financial_document"]')
         self.wait.until(lambda _: '1 linked records' in self.text('intelligenceSourcesStatus'))
         self.memory_click(f'#intelligenceSourceItems input[value="{row.pk}"]')
@@ -4743,7 +4741,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.wait.until(lambda _: self.browser.find_element(self.By.ID,'documentKnowledgeQuery').is_displayed())
         query=self.browser.find_element(self.By.ID,'documentKnowledgeQuery'); query.send_keys('exit load')
         self.memory_click('#documentKnowledgeForm button[type="submit"]')
-        self.wait.until(lambda _: '1 extraction excerpt' in self.text('documentKnowledgeStatus'))
+        self.wait.until(lambda _: 'Found 1 matching part' in self.text('documentKnowledgeStatus'))
         self.wait.until(lambda _: document.extracted_text in self.text('documentKnowledgeResults'))
         self.assertIn(LIMITATION,self.text('documentKnowledgeResults'))
         self.assertFalse(self.browser.execute_script('return Boolean(window.knowledgeLeak)'))
@@ -4759,16 +4757,16 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.assertLessEqual(self.browser.execute_script('return document.documentElement.scrollWidth'),self.browser.execute_script('return window.innerWidth'))
         query.clear(); query.send_keys('missing keywords')
         self.memory_click('#documentKnowledgeForm button[type="submit"]')
-        self.wait.until(lambda _: 'does not prove' in self.text('documentKnowledgeStatus'))
+        self.wait.until(lambda _: 'Nothing matched' in self.text('documentKnowledgeStatus'))
         self.assertNotIn(document.extracted_text,self.text('documentKnowledgeResults'))
         document.extracted_text='Changed retained extraction'; document.save()
         query.clear(); query.send_keys('exit load')
         self.memory_click('#documentKnowledgeForm button[type="submit"]')
-        self.wait.until(lambda _: 'Selected extraction changed' in self.text('documentKnowledgeStatus'))
+        self.wait.until(lambda _: 'This file changed' in self.text('documentKnowledgeStatus'))
         self.assertEqual(self.text('documentKnowledgeResults'),'')
         self.assertEqual(query.get_property('value'),'exit load')
         self.memory_click('#documentSourcesRefresh')
-        self.wait.until(lambda _: 'linked records' in self.text('documentSourcesStatus') and self.browser.find_element(self.By.ID,'documentKnowledgeQuery').is_displayed())
+        self.wait.until(lambda _: 'records made from it' in self.text('documentSourcesStatus') and self.browser.find_element(self.By.ID,'documentKnowledgeQuery').is_displayed())
         self.assertEqual(query.get_property('value'),'')
         self.memory_click('#documentSourcesDocuments')
         self.wait.until(lambda _: 'Documents' in self.text('documentSourcesStatus'))
@@ -4836,10 +4834,10 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         Select(mode).select_by_value('full_extraction')
         self.memory_click('#documentCorpusAsk')
         # Whole-extraction reads named documents only; keyword questions may search every copy.
-        self.assertIn('Select the documents to read in full', self.text('documentCorpusStatus'))
+        self.assertIn('Tick the files to read in full first', self.text('documentCorpusStatus'))
         local.select.assert_not_called()
         self.memory_click('#documentCorpusRefresh')
-        self.wait.until(lambda _: 'list refreshed' in self.text('documentCorpusStatus'))
+        self.wait.until(lambda _: 'list is up to date' in self.text('documentCorpusStatus'))
         self.assertNotIn('FOREIGN-PRIVATE', self.text('documentCorpusList'))
         self.memory_click(f'#documentCorpusList input[value="{small["id"]}"]')
         self.browser.execute_script("""
@@ -4857,9 +4855,9 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.browser.execute_script("document.getElementById('documentCorpusResults').scrollIntoView({block:'center',behavior:'instant'})")
         self.wait.until(lambda _: 'ninety days' in self.text('documentCorpusResults'))
         self.assertIn('ninety days', self.text('documentCorpusResults'))
-        self.assertIn('All selected retained extracted text was supplied', self.text('documentCorpusResults'))
+        self.assertIn('ALFRED read all the text', self.text('documentCorpusResults'))
         self.browser.execute_script("document.querySelectorAll('#documentCorpusResults details').forEach(box => { box.open = true; })")
-        self.assertIn('Original SHA-256', self.text('documentCorpusResults'))
+        self.assertIn('SHA-256', self.text('documentCorpusResults'))
         self.assertFalse(self.browser.find_elements(self.By.CSS_SELECTOR, '#documentCorpusResults img'))
         self.assertFalse(self.browser.execute_script('return Boolean(window.fullContextLeak)'))
         self.browser.execute_script("document.getElementById('documentCorpusResults').scrollIntoView({block:'center',behavior:'instant'})")
@@ -4888,7 +4886,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.memory_click(f'#documentCorpusList input[value="{small["id"]}"]')
         local.select.side_effect = EmbeddingUnavailable('Synthetic local outage')
         self.memory_click('#documentCorpusAsk')
-        self.wait.until(lambda _: 'local model is unavailable' in self.text('documentCorpusStatus'))
+        self.wait.until(lambda _: 'did not answer in time' in self.text('documentCorpusStatus'))
         self.assertEqual(self.text('documentCorpusResults'), '')
         self.assertEqual(question.get_attribute('value'), 'For how long does the exit load apply?')
         local.select.side_effect = None
@@ -4900,7 +4898,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
             return '{"state":"conflict","evidence":[0,1]}'
         local.select.side_effect = revoke
         self.memory_click('#documentCorpusAsk')
-        self.wait.until(lambda _: 'sources changed' in self.text('documentCorpusStatus'))
+        self.wait.until(lambda _: 'files changed' in self.text('documentCorpusStatus'))
         self.assertEqual(self.text('documentCorpusResults'), '')
         self.assertEqual(before, [list(model.objects.values()) for model in financial_models])
         self.browser.execute_script("window.dispatchEvent(new Event('pagehide'))")
@@ -4934,7 +4932,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.assertEqual({passage['document'] for passage in local.select.call_args.args[0]['passages']},{0,1})
         self.assertFalse(self.browser.execute_script('return Boolean(window.questionLeak)'))
         self.memory_click('#documentCorpusRefresh')
-        self.wait.until(lambda _: 'list refreshed' in self.text('documentCorpusStatus'))
+        self.wait.until(lambda _: 'list is up to date' in self.text('documentCorpusStatus'))
         self.memory_click(f'#documentCorpusList input[value="{sources[0]["id"]}"]')
         self.memory_click('#documentCorpusAsk')
         self.wait.until(lambda _: 'selected these exact unverified excerpts' in self.text('documentCorpusStatus'))
@@ -4942,7 +4940,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.wait.until(lambda _: 'thirty days' in self.text('documentCorpusResults'))
         self.assertIn('thirty days',self.text('documentCorpusResults'))
         self.browser.execute_script("document.querySelectorAll('#documentCorpusResults details').forEach(box => { box.open = true; })")
-        self.assertIn('Original SHA-256',self.text('documentCorpusResults'))
+        self.assertIn('SHA-256',self.text('documentCorpusResults'))
         self.assertFalse(self.browser.execute_script('return Boolean(window.questionLeak)'))
         self.assertFalse(self.browser.find_elements(self.By.CSS_SELECTOR,'#documentCorpusResults img'))
         self.browser.execute_script("document.getElementById('documentCorpusResults').scrollIntoView({block:'center',behavior:'instant'});")
@@ -4977,14 +4975,14 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
             return '{"state":"conflict","evidence":[0,1]}'
         local.select.side_effect=revoke
         self.memory_click('#documentCorpusAsk')
-        self.wait.until(lambda _: 'sources changed' in self.text('documentCorpusStatus'))
+        self.wait.until(lambda _: 'files changed' in self.text('documentCorpusStatus'))
         self.assertEqual(self.text('documentCorpusResults'),'')
         self.assertEqual(question.get_property('value'),'For how long does the exit load apply?')
         self.memory_click('#documentCorpusRefresh')
-        self.wait.until(lambda _: 'list refreshed' in self.text('documentCorpusStatus'))
+        self.wait.until(lambda _: 'list is up to date' in self.text('documentCorpusStatus'))
         local.select.side_effect=EmbeddingUnavailable('synthetic offline')
         self.memory_click('#documentCorpusAsk')
-        self.wait.until(lambda _: 'local model is unavailable' in self.text('documentCorpusStatus'))
+        self.wait.until(lambda _: 'did not answer in time' in self.text('documentCorpusStatus'))
         self.assertEqual(self.text('documentCorpusResults'),'')
         self.browser.execute_script("window.dispatchEvent(new Event('pagehide'))")
         self.assertEqual(question.get_property('value'),'')
@@ -5036,10 +5034,10 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
                     self.wait.until(lambda _: vault_ready.is_set())
                     release_catalog.set()
                     self.wait.until(lambda _: 'Documents' in self.text('documentSourcesStatus'))
-                    self.assertIn('Checking private document knowledge', self.text('documentCorpusStatus'))
+                    self.assertIn('Searching your files', self.text('documentCorpusStatus'))
                     self.assertFalse(self.browser.find_element(self.By.ID,'documentCorpusRefresh').is_enabled())
                     release_vault.set()
-                    expected = 'list refreshed' if mode == 'list' else 'Original and searchable extraction stored encrypted'
+                    expected = 'list is up to date' if mode == 'list' else 'File added, stored encrypted'
                     self.wait.until(lambda _: expected in self.text('documentCorpusStatus'))
                     if mode == 'upload': self.assertIn(text_file.name,self.text('documentCorpusList'))
                 finally:
@@ -5051,7 +5049,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.wait.until(lambda _: self.browser.find_elements(self.By.CSS_SELECTOR,source))
         self.assertTrue(self.browser.find_element(self.By.CSS_SELECTOR,'#documentCorpusList input').is_selected())
         self.memory_click(source)
-        self.wait.until(lambda _: 'linked records' in self.text('documentSourcesStatus'))
+        self.wait.until(lambda _: 'records made from it' in self.text('documentSourcesStatus'))
         self.assertFalse(self.browser.find_element(self.By.CSS_SELECTOR,'#documentCorpusList input').is_selected())
 
     def test_general_private_document_upload_pdf_text_and_owner_originals(self):
@@ -5073,7 +5071,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.memory_click('#documentCorpusUpload button')
         self.assertFalse(self.browser.execute_script("return performance.getEntriesByType('resource').some(e=>e.name.includes('/document-corpus/upload/'))"))
         self.memory_click('#documentCorpusUploadConsent'); self.memory_click('#documentCorpusUpload button')
-        self.wait.until(lambda _: 'Original and searchable extraction stored encrypted' in self.text('documentCorpusStatus'))
+        self.wait.until(lambda _: 'File added, stored encrypted' in self.text('documentCorpusStatus'))
         self.assertEqual(self.browser.find_element(self.By.ID,'documentCorpusFile').get_property('value'),'')
         self.assertFalse(self.browser.find_element(self.By.ID,'documentCorpusUploadConsent').is_selected())
         corpus=DocumentCorpus(MemoryStore(root/'vault',embedder=SyntheticEmbeddings())); owner=self.scenario['user']
@@ -5085,7 +5083,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.memory_click('#documentCorpusList input')
         query=self.browser.find_element(self.By.ID,'documentCorpusQuery'); query.send_keys('local policy')
         self.memory_click('#documentCorpusSearch button')
-        self.wait.until(lambda _: '1 unverified excerpt' in self.text('documentCorpusStatus'))
+        self.wait.until(lambda _: 'Found 1 matching part' in self.text('documentCorpusStatus'))
         self.browser.execute_script("document.getElementById('documentCorpusResults').scrollIntoView({block:'center',behavior:'instant'});")
         self.wait.until(lambda _: quote in self.text('documentCorpusResults'))
         self.assertIn(quote,self.text('documentCorpusResults'))
@@ -5108,16 +5106,16 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
             self.capture('general-private-corpus-'+theme+'-390px')
         self.browser.refresh(); self.wait.until(lambda _: self.browser.find_element(self.By.ID,'documentCorpusRefresh').is_enabled())
         self.settle_page(); self.memory_click('#documentCorpusRefresh')
-        self.wait.until(lambda _: 'list refreshed' in self.text('documentCorpusStatus'))
+        self.wait.until(lambda _: 'list is up to date' in self.text('documentCorpusStatus'))
         self.wait.until(lambda _: 'Synthetic local notes.txt' in self.text('documentCorpusList'))
         self.browser.find_element(self.By.ID,'documentCorpusFile').send_keys(str(pdf_file))
         self.memory_click('#documentCorpusUploadConsent'); self.memory_click('#documentCorpusUpload button')
-        self.wait.until(lambda _: 'Original and searchable extraction stored encrypted' in self.text('documentCorpusStatus'))
+        self.wait.until(lambda _: 'File added, stored encrypted' in self.text('documentCorpusStatus'))
         for check in self.browser.find_elements(self.By.CSS_SELECTOR,'#documentCorpusList input'):
             self.memory_click(f'#documentCorpusList input[value="{check.get_property("value")}"]')
         query=self.browser.find_element(self.By.ID,'documentCorpusQuery'); query.send_keys('maintenance waiver')
         self.memory_click('#documentCorpusSearch button')
-        self.wait.until(lambda _: '1 unverified excerpt' in self.text('documentCorpusStatus'))
+        self.wait.until(lambda _: 'Found 1 matching part' in self.text('documentCorpusStatus'))
         self.wait.until(lambda _: 'Annual maintenance waiver applies.' in self.text('documentCorpusResults'))
         self.browser.execute_script("document.querySelectorAll('#documentCorpusResults details').forEach(box => { box.open = true; })")
         self.assertIn('uploaded pdf text layer',self.text('documentCorpusResults'))
@@ -5196,20 +5194,20 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.wait.until(lambda _: self.browser.find_element(self.By.ID,'documentCorpusConsent').is_displayed())
         self.assertFalse(self.browser.find_element(self.By.ID,'documentCorpusStore').is_enabled())
         self.memory_click('#documentCorpusConsent'); self.memory_click('#documentCorpusStore')
-        self.wait.until(lambda _: 'Encrypted copy stored' in self.text('documentCorpusStatus'))
+        self.wait.until(lambda _: 'Copy added, stored encrypted' in self.text('documentCorpusStatus'))
         self.assertFalse(self.browser.find_elements(self.By.CSS_SELECTOR,'#documentCorpusList input:checked'))
         self.browser.refresh(); self.wait.until(lambda _: self.browser.find_element(self.By.ID,'documentCorpusRefresh').is_enabled())
         self.settle_page(); self.memory_click('#documentCorpusRefresh')
-        self.wait.until(lambda _: 'list refreshed' in self.text('documentCorpusStatus'))
+        self.wait.until(lambda _: 'list is up to date' in self.text('documentCorpusStatus'))
         self.assertNotIn('Foreign private',self.text('documentCorpusList'))
         self.memory_click('#documentCorpusList input')
         query=self.browser.find_element(self.By.ID,'documentCorpusQuery'); query.send_keys('exit load')
         self.memory_click('#documentCorpusSearch button')
-        self.wait.until(lambda _: '1 unverified excerpt' in self.text('documentCorpusStatus'))
+        self.wait.until(lambda _: 'Found 1 matching part' in self.text('documentCorpusStatus'))
         self.wait.until(lambda _: quote in self.text('documentCorpusResults'))
         self.browser.execute_script("document.querySelectorAll('#documentCorpusResults details').forEach(box => { box.open = true; })")
-        self.assertIn('Original SHA-256',self.text('documentCorpusResults'))
-        self.assertIn('Extracted characters 0',self.text('documentCorpusResults'))
+        self.assertIn('SHA-256',self.text('documentCorpusResults'))
+        self.assertIn('Characters 0',self.text('documentCorpusResults'))
         self.assertFalse(self.browser.execute_script('return Boolean(window.corpusLeak)'))
         self.assertFalse(self.browser.find_elements(self.By.CSS_SELECTOR,'#documentCorpusResults img'))
         link=self.browser.find_element(self.By.CSS_SELECTOR,'#documentCorpusResults a').get_attribute('href')
@@ -5230,7 +5228,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         preserved=store.key_file.with_suffix('.preserved'); store.key_file.rename(preserved)
         try:
             self.memory_click('#documentCorpusSearch button')
-            self.wait.until(lambda _: 'unavailable' in self.text('documentCorpusStatus'))
+            self.wait.until(lambda _: 'not available' in self.text('documentCorpusStatus'))
             self.assertEqual(self.text('documentCorpusResults'),'')
             self.assertEqual(query.get_property('value'),'exit load')
             self.assertFalse(store.key_file.exists())
@@ -5238,24 +5236,24 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
             preserved.rename(store.key_file)
         document.extracted_text='Corrected extraction'; document.save()
         self.memory_click('#documentCorpusSearch button')
-        self.wait.until(lambda _: 'sources changed' in self.text('documentCorpusStatus'))
+        self.wait.until(lambda _: 'files changed' in self.text('documentCorpusStatus'))
         self.assertEqual(self.text('documentCorpusResults'),'')
         self.memory_click('#documentCorpusRefresh')
-        self.wait.until(lambda _: 'No current private document copies' in self.text('documentCorpusList'))
+        self.wait.until(lambda _: 'No files here yet' in self.text('documentCorpusList'))
         Select(self.browser.find_element(self.By.ID,'documentSourcesKind')).select_by_value('investment')
         self.wait.until(lambda _: self.browser.find_elements(self.By.CSS_SELECTOR,f'#documentSourcesItems button[data-document-id="{document.pk}"]'))
         self.memory_click(f'#documentSourcesItems button[data-document-id="{document.pk}"]')
         self.wait.until(lambda _: self.browser.find_element(self.By.ID,'documentCorpusConsent').is_displayed())
         self.memory_click('#documentCorpusConsent'); self.memory_click('#documentCorpusStore')
-        self.wait.until(lambda _: 'Encrypted copy stored' in self.text('documentCorpusStatus'))
+        self.wait.until(lambda _: 'Copy added, stored encrypted' in self.text('documentCorpusStatus'))
         self.memory_click('#documentCorpusList button')
         self.wait.until(lambda _: 'Private copy removed' in self.text('documentCorpusStatus'))
         self.assertEqual(corpus.list(owner)['documents'],[])
         self.memory_click('#documentCorpusStore')
-        self.wait.until(lambda _: 'Encrypted copy stored' in self.text('documentCorpusStatus'))
+        self.wait.until(lambda _: 'Copy added, stored encrypted' in self.text('documentCorpusStatus'))
         self.assertEqual(self.memory_post('reset',{'confirm':True})['status'],200)
         self.memory_click('#documentCorpusRefresh')
-        self.wait.until(lambda _: 'No current private document copies' in self.text('documentCorpusList'))
+        self.wait.until(lambda _: 'No files here yet' in self.text('documentCorpusList'))
         self.assertEqual(corpus.list(foreign)['documents'][0]['id'],foreign_id)
         self.assertEqual(list(Investment.objects.order_by('pk').values()),before)
         embedder.embed.assert_not_called()
@@ -5278,9 +5276,9 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.wait.until(lambda _: self.browser.find_element(self.By.ID,'documentKnowledgeQuery').is_displayed())
         query=self.browser.find_element(self.By.ID,'documentKnowledgeQuery'); query.send_keys('maintenance waiver')
         self.memory_click('#documentKnowledgeForm button[type="submit"]')
-        self.wait.until(lambda _: '1 extraction excerpt' in self.text('documentKnowledgeStatus'))
+        self.wait.until(lambda _: 'Found 1 matching part' in self.text('documentKnowledgeStatus'))
         # The new card fades in from opacity 0, and .text omits it until the first animation frame.
-        results=self.wait.until(lambda _: text if 'Original PDF text layer' in (text:=self.text('documentKnowledgeResults')) else False)
+        results=self.wait.until(lambda _: text if 'Text in the PDF' in (text:=self.text('documentKnowledgeResults')) else False)
         self.assertIn('Annual maintenance waiver applies.',results)
         self.browser.execute_script("document.getElementById('documentKnowledgeForm').scrollIntoView({block:'center',behavior:'instant'})")
         self.capture('bank-text-layer-search-desktop')
@@ -5290,7 +5288,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.assertLessEqual(self.browser.execute_script('return document.documentElement.scrollWidth'),self.browser.execute_script('return window.innerWidth'))
         document.original_file.save('scanned.pdf',SimpleUploadedFile('scanned.pdf',image_pdf()))
         self.memory_click('#documentSourcesRefresh')
-        self.wait.until(lambda _: 'linked records' in self.text('documentSourcesStatus') and query.is_displayed())
+        self.wait.until(lambda _: 'records made from it' in self.text('documentSourcesStatus') and query.is_displayed())
         query.send_keys('maintenance waiver'); self.memory_click('#documentKnowledgeForm button[type="submit"]')
         self.wait.until(lambda _: 'keeps no searchable text' in self.text('documentKnowledgeStatus'))
         # textContent, because .text would also pass while a leaked card was still at opacity 0.
@@ -5317,36 +5315,36 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.browser.get(self.live_server_url+'/documents/')
         self.wait.until(lambda _: self.browser.find_element(self.By.ID,'documentSourcesKind').is_enabled())
         Select(self.browser.find_element(self.By.ID,'documentSourcesKind')).select_by_value('investment')
-        self.wait.until(lambda _: '7 supported entries' in self.text('documentSourcesStatus'))
+        self.wait.until(lambda _: '7 in all' in self.text('documentSourcesStatus'))
         self.assertEqual(len(self.browser.find_elements(self.By.CSS_SELECTOR,'#documentSourcesItems article')),5)
         draft=self.browser.find_element(self.By.ID,'documentChatGPTRawText'); draft.send_keys('SYNTHETIC unsent upload draft')
         # Membership changes invalidate the old list instead of dropping a newly eligible document.
         added=InvestmentImportDocument.objects.create(user=owner,file_name='Synthetic added.pdf',parser_status='parsed',
             uploaded_file=SimpleUploadedFile('new.pdf',b'%PDF-SYNTHETIC-ADDED'))
         self.memory_click('#documentSourcesNext')
-        self.wait.until(lambda _: 'Sources unavailable or changed' in self.text('documentSourcesStatus'))
+        self.wait.until(lambda _: 'This list could not be loaded' in self.text('documentSourcesStatus'))
         self.assertEqual(self.text('documentSourcesItems'),'')
         self.assertEqual(draft.get_property('value'),'SYNTHETIC unsent upload draft')
         self.memory_click('#documentSourcesRefresh')
         self.wait.until(lambda _: '8 supported entries' in self.text('documentSourcesStatus'))
         self.memory_click('#documentSourcesNext')
-        self.wait.until(lambda _: 'Page 2' in self.text('documentSourcesStatus'))
+        self.wait.until(lambda _: 'page 2' in self.text('documentSourcesStatus'))
         self.assertIn('<img src=x onerror=',self.text('documentSourcesItems'))
         self.assertFalse(self.browser.execute_script('return Boolean(window.discoveryLeak)'))
         self.memory_click(f'#documentSourcesItems button[data-document-id="{document.pk}"]')
-        self.wait.until(lambda _: 'linked records' in self.text('documentSourcesStatus'))
-        self.assertIn('7 supported entries',self.text('documentSourcesStatus'))
-        self.assertIn('Eligible reviewed fields: reviewed fields only',self.text('documentSourcesItems'))
+        self.wait.until(lambda _: 'records made from it' in self.text('documentSourcesStatus'))
+        self.assertIn('7 in all',self.text('documentSourcesStatus'))
+        self.assertIn('Ask ALFRED can use this: reviewed fields only',self.text('documentSourcesItems'))
         self.assertIn('not retained',self.text('documentSourcesItems'))
         self.memory_click('#documentSourcesNext')
-        self.wait.until(lambda _: 'Page 2' in self.text('documentSourcesStatus'))
+        self.wait.until(lambda _: 'page 2' in self.text('documentSourcesStatus'))
         self.assertEqual(len(self.browser.find_elements(self.By.CSS_SELECTOR,'#documentSourcesItems article')),2)
         last=linked[-1]; detail=service.evidence(owner,document.pk,last.pk)
         service.review(owner,document.pk,last.pk,revision=detail['revision'],fields=['current_value'],confirm=True,revoke=True)
         self.memory_click('#documentSourcesRefresh')
-        self.wait.until(lambda _: 'Page 1' in self.text('documentSourcesStatus'))
+        self.wait.until(lambda _: 'page 1' in self.text('documentSourcesStatus'))
         self.memory_click('#documentSourcesNext')
-        self.wait.until(lambda _: 'Not eligible: owner review required' in self.text('documentSourcesItems'))
+        self.wait.until(lambda _: 'cannot use this yet: owner review required' in self.text('documentSourcesItems'))
         self.assertEqual(draft.get_property('value'),'SYNTHETIC unsent upload draft')
         self.browser.execute_script("document.getElementById('documentSourcesStatus').scrollIntoView({block:'start',behavior:'instant'})")
         self.capture('document-discovery-records-desktop')
@@ -7767,7 +7765,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
     def test_tax_planning_uses_selected_year_and_income(self):
         self.login()
         self.browser.get(self.live_server_url + "/tax-optimizer/")
-        self.wait.until(lambda _: "Official-source rules verified" in self.text("taxPolicyCopy"))
+        self.wait.until(lambda _: "Rules checked on the official site" in self.text("taxPolicyCopy"))
         # The default follows today's date: tax year 2026-27 under the Income-tax Act, 2025.
         self.assertIn("Tax year 2026-27 (Income-tax Act, 2025)", self.text("taxPolicyCopy"))
         self.assertEqual(self.browser.find_element(self.By.ID, "taxFinancialYear").get_attribute("value"), "2026-27")
@@ -7780,8 +7778,8 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.wait.until(lambda _: "97,500" in self.text("taxAnnualValue"))
         self.assertIn("FY 2025-26", self.text("taxPolicyCopy"))
         self.assertNotIn("Filing your return", self.text("taxPolicyNotice"))  # already on the filing year
-        self.assertEqual(self.text("taxRegimeValue"), "NEW")
-        self.assertIn("No step here beats the new regime", self.text("taxActionList"))
+        self.assertEqual(self.text("taxRegimeValue"), "New rules")
+        self.assertIn("Nothing here beats the new rules", self.text("taxActionList"))
         self.assertIn("nothing more", self.text("taxSummaryCards").lower())
         self.assertEqual(self.browser.find_element(self.By.ID, "taxFinancialYear").get_attribute("value"), "2025-26")
         self.capture("tax-policy-2025-26")
@@ -7792,7 +7790,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.wait.until(lambda _: self.browser.find_elements(self.By.CSS_SELECTOR, "#capitalGainsRows tr"))
         row = self.browser.find_element(self.By.CSS_SELECTOR, "#capitalGainsRows tr")
         self.wait.until(lambda _: self.browser.find_element(self.By.ID, "cgIncome").get_attribute("value") != ""
-                        or "Official-source rules verified" in self.text("taxPolicyCopy"))
+                        or "Rules checked on the official site" in self.text("taxPolicyCopy"))
         self.browser.execute_script(
             "document.getElementById('cgIncome').value='1000000';"
             # Dates by script so the test does not depend on the browser's date-entry format.
@@ -7920,7 +7918,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.assertIn("you get no EMI reminders for them", self.text("loanVerificationNotice"))
         self.assertIn("1,00,000", self.text("loanSummaryCards"))
         self.assertNotIn("3,40,000", self.text("loanSummaryCards"))
-        self.assertIn("Excluded from financial totals", self.text("loanTableBody"))
+        self.assertIn("not in your totals yet", self.text("loanTableBody"))
         self.capture("loan-estimate-excluded")
         # The table redraws every second and the page scrolls smoothly, so the click retries from an instant scroll.
         self.memory_click(f'button[data-do="editLoan"][data-id="{loan.pk}"]')
@@ -8265,11 +8263,9 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.browser.get(self.live_server_url + '/investments/')
         self.wait.until(lambda _: SCHEME in self.text('investmentWatchlistCards'))
         cards = self.text('investmentWatchlistCards')
-        self.assertIn('Quoted NAV: 106.0001', cards)
+        self.assertIn('Price 106.0001', cards)
         self.assertIn(timezone.localdate().isoformat(), cards)
-        self.assertIn('61 observations', cards)
-        self.assertIn('60-day observed window', cards)
-        self.assertIn('No currency conversion or holding revaluation', cards)
+        self.assertIn('61 daily prices over 60 days', cards)
         self.assertNotIn('PRIVATE-WATCHLIST-HOLDING', self.text('investmentPositionsBody'))
         links = self.browser.find_elements(self.By.CSS_SELECTOR, '#investmentWatchlistCards a')
         self.assertTrue(any('NAVOpen.txt' in link.get_attribute('href') for link in links))
@@ -8278,32 +8274,32 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
 
         market.evidence['status'] = 'stale'
         cache.clear(); self.browser.refresh()
-        self.wait.until(lambda _: 'Market guidance' in self.text('investmentRecommendationList') and 'Recorded holdings are unchanged' in self.text('investmentWatchlistSummary'))
-        self.assertEqual(self.text('investmentWatchlistMode'), 'Unavailable')
+        self.wait.until(lambda _: 'Market figures' in self.text('investmentRecommendationList') and 'Your holdings are unchanged' in self.text('investmentWatchlistSummary'))
+        self.assertEqual(self.text('investmentWatchlistMode'), 'Not known yet')
         self.assertNotIn(SCHEME, self.text('investmentWatchlistCards'))
-        self.assertNotIn('Verified market context is', self.text('investmentRecommendationList'))
+        self.assertNotIn('this month: NIFTY', self.text('investmentRecommendationList'))
         self.assertEqual(list(Investment.objects.values()), before)
 
         market.evidence['status'] = 'fresh'
         transport.fail = True
         cache.clear(); self.browser.refresh()
-        self.wait.until(lambda _: 'Recorded holdings are unchanged' in self.text('investmentWatchlistSummary'))
-        self.assertEqual(self.text('investmentWatchlistMode'), 'Unavailable')
-        self.assertIn('Recorded holdings are unchanged', self.text('investmentWatchlistSummary'))
+        self.wait.until(lambda _: 'Your holdings are unchanged' in self.text('investmentWatchlistSummary'))
+        self.assertEqual(self.text('investmentWatchlistMode'), 'Not known yet')
+        self.assertIn('Your holdings are unchanged', self.text('investmentWatchlistSummary'))
         self.assertEqual(list(Investment.objects.values()), before)
 
         transport.fail = False
         transport.latest = 'No synthetic observations available'
         cache.clear(); self.browser.refresh()
-        self.wait.until(lambda _: 'Recorded holdings are unchanged' in self.text('investmentWatchlistSummary'))
-        self.assertEqual(self.text('investmentWatchlistMode'), 'Unavailable')
-        self.assertNotIn('Quoted NAV:', self.text('investmentWatchlistCards'))
+        self.wait.until(lambda _: 'Your holdings are unchanged' in self.text('investmentWatchlistSummary'))
+        self.assertEqual(self.text('investmentWatchlistMode'), 'Not known yet')
+        self.assertNotIn('Price 1', self.text('investmentWatchlistCards'))
 
         stale = SyntheticAMFI(end=timezone.localdate() - timedelta(days=8))
         transport.latest, transport.rows = stale.latest, stale.rows
         cache.clear(); self.browser.refresh()
         self.wait.until(lambda _: 'no funds have recent' in self.text('investmentWatchlistSummary'))
-        self.assertEqual(self.text('investmentWatchlistMode'), 'Unavailable')
+        self.assertEqual(self.text('investmentWatchlistMode'), 'Not known yet')
         self.assertNotIn(SCHEME, self.text('investmentWatchlistCards'))
 
         fresh = SyntheticAMFI()
@@ -8348,8 +8344,8 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
 
         transport.charts['^NSEI']['chart']['result'][0]['meta']['symbol'] = 'FOREIGN'
         verified_intelligence.market_snapshot(force=True); cache.clear(); self.browser.refresh()
-        self.wait.until(lambda _: 'Recorded holdings are unchanged' in self.text('investmentWatchlistSummary'))
-        self.assertEqual(self.text('investmentWatchlistMode'), 'Unavailable')
+        self.wait.until(lambda _: 'Your holdings are unchanged' in self.text('investmentWatchlistSummary'))
+        self.assertEqual(self.text('investmentWatchlistMode'), 'Not known yet')
         self.assertNotIn(SCHEME, self.text('investmentWatchlistCards'))
         self.assertEqual(list(Investment.objects.values()), before)
 
@@ -8357,8 +8353,8 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         from django.utils import timezone
         transport.charts = SyntheticYahoo(end=timezone.now() - timedelta(days=8)).charts
         cache.clear(); verified_intelligence.market_snapshot(force=True); self.browser.refresh()
-        self.wait.until(lambda _: 'Recorded holdings are unchanged' in self.text('investmentWatchlistSummary'))
-        self.assertEqual(self.text('investmentWatchlistMode'), 'Unavailable')
+        self.wait.until(lambda _: 'Your holdings are unchanged' in self.text('investmentWatchlistSummary'))
+        self.assertEqual(self.text('investmentWatchlistMode'), 'Not known yet')
         transport.charts = SyntheticYahoo().charts
         cache.clear(); verified_intelligence.market_snapshot(force=True); self.browser.refresh()
         self.wait.until(lambda _: SCHEME in self.text('investmentWatchlistCards'))
@@ -8489,8 +8485,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.wait.until(lambda driver: "10,000" in self.text("budgetSummaryCards"))
         self.assertIn("30,000", self.text("budgetPlanValue"))
         self.assertIn("20,000", self.text("budgetRemainingValue"))
-        self.assertIn("20,000", self.text("budgetAffordabilityPanel"))
-        self.assertIn("already reserved", self.text("budgetRoot"))
+        self.assertIn("Kept apart from your everyday budget", self.text("budgetSummaryCards"))
         self.assertIn("6,000", self.text("budgetCategoryBody"))
         self.assertIn("4,000", self.text("budgetCategoryBody"))
         self.capture("budget")
@@ -8498,7 +8493,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.browser.get(self.live_server_url + "/loans/")
         self.wait.until(lambda driver: "1,00,000" in self.text("loanSummaryCards"))
         self.assertIn("10,000", self.text("loanSummaryCards"))
-        self.assertIn("Recorded Loan Balance".lower(), self.text("loanSummaryCards").lower())
+        self.assertIn("Left to pay".lower(), self.text("loanSummaryCards").lower())
         self.capture("loans")
 
         self.browser.get(self.live_server_url + "/investments/")
@@ -8611,7 +8606,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.assertEqual(self.browser.find_element(self.By.ID,"bikeRefillDate").get_attribute("value"),"2026-01-01")
         self.memory_click("#bikeRefillList button")
         self.wait.until(lambda driver: driver.switch_to.alert).accept()
-        self.wait.until(lambda _: "No refill logs yet" in self.text("bikeRefillList"))
+        self.wait.until(lambda _: "No refills yet" in self.text("bikeRefillList"))
         self.assertFalse(FuelRefillLog.objects.filter(pk=refill.pk).exists())
         self.assertTrue(FuelRefillLog.objects.filter(user=foreign).exists())
         self.assertTrue(BikeServiceRecord.objects.filter(pk=service.pk).exists())
@@ -10407,7 +10402,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         text = self.text('proofScorecard')
         self.assertIn('74/100', text)
         self.assertIn('6 fewer right answers', text)
-        self.assertIn('online, for comparison', text)
+        self.assertIn('online, to compare', text)
         self.assertIn('(38 not sent)', text)
         self.assertLess(text.index('synthetic-main:4b'), text.index('gemini:gemini-synthetic'))
         self.browser.execute_script((Path(__file__).resolve().parents[1]/'artifacts/tools/package/axe.min.js').read_text(encoding='utf-8'))
@@ -10534,9 +10529,9 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         pages = [
             ('/expenses/', 'balanceSheetCards', 'Net worth', money_text(exact['net_worth']),
              [money_text(exact['total_assets']), money_text(exact['total_liabilities'])]),
-            ('/loans/', 'loanSummaryCards', 'Planned EMI', money_text(base['recurring_emi_burden']), ['Demo Lender: ₹10,000.00 a month']),
-            ('/budgets/', 'budgetSummaryCards', 'Housing + Loan EMIs', money_text(base['fixed_obligations']), None),
-            ('/investments/', 'investmentSummaryCards', 'Unrealized Gain', '₹10,000.00', ['Latest value ₹1,10,000.00', 'invested ₹1,00,000.00']),
+            ('/loans/', 'loanSummaryCards', 'EMIs a month', money_text(base['recurring_emi_burden']), ['Demo Lender: ₹10,000.00 a month']),
+            ('/budgets/', 'budgetSummaryCards', 'Rent and loan EMIs', money_text(base['fixed_obligations']), None),
+            ('/investments/', 'investmentSummaryCards', 'Gain or loss so far', '₹10,000.00', ['Latest value ₹1,10,000.00', 'invested ₹1,00,000.00']),
         ]
         for path, box, label, value, working in pages:
             with self.subTest(page=path):
@@ -12890,7 +12885,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
             field=self.browser.find_element(self.By.ID,name); field.clear(); field.send_keys(value)
         self.memory_click('#budgetPlanForm button[type="submit"]')
         self.wait.until(lambda _: Budget.objects.filter(user=owner).count()==count+1)
-        self.wait.until(lambda _: "exceeds recorded disposable" in self.text("budgetDailyStatus"))
+        self.wait.until(lambda _: "more than you have left" in self.text("budgetDailyStatus"))
         row=Budget.objects.filter(user=owner).latest("id")
         self.assertEqual((row.inflation_adjusted,row.spent),(Decimal("100000.01"),Decimal("0.00")))
         self.client.force_login(owner)
@@ -12908,8 +12903,8 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         for name in ("budgetBase","budgetInflation"):
             field=self.browser.find_element(self.By.ID,name); field.clear(); field.send_keys("0")
         self.memory_click('#budgetPlanForm button[type="submit"]')
-        self.wait.until(lambda _: "No positive budget for utilization" in self.text("budgetSummaryCards"))
-        self.assertIn("OVER_BUDGET",self.text("budgetDailyStatus"))
+        self.wait.until(lambda _: "No budget set for this month" in self.text("budgetSummaryCards"))
+        self.assertIn("Over budget",self.text("budgetDailyStatus"))
         self.browser.set_window_size(390,844)
         self.browser.execute_script("document.getElementById('budgetSummaryCards').scrollIntoView({behavior:'instant',block:'center'});")
         self.capture("budget-zero-plan-mobile")
@@ -13032,6 +13027,38 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.assertEqual(displayed["closing_balance"], 10.01)
         self.capture("expense-money-identity")
 
+    def test_spending_add_edit_and_delete_buttons_work(self):
+        """The page script once loaded before the shared one, so Add expense, Edit and Delete did nothing."""
+        from selenium.webdriver.support import expected_conditions as EC
+
+        self.login()
+        self.browser.get(self.live_server_url + "/expenses/")
+        self.memory_click('[data-do="openCreateModal"]')
+        self.wait.until(lambda _: self.browser.find_element(self.By.ID, "expenseMerchant").is_displayed())
+        self.browser.execute_script("document.getElementById('expenseMerchant').value='Corner Test Shop';document.getElementById('expenseAmount').value='125.50';"
+                                    "document.getElementById('expensePaymentMode').value='UPI';")
+        self.memory_click("#expenseSubmitBtn")
+        self.wait.until(lambda _: Expense.objects.filter(user=self.scenario["user"], merchant="Corner Test Shop").exists())
+        row = Expense.objects.get(user=self.scenario["user"], merchant="Corner Test Shop")
+        self.assertEqual(str(row.amount), "125.50")
+        self.memory_click("#page-tab-transactions")
+        self.wait.until(lambda _: self.browser.find_elements(self.By.CSS_SELECTOR, f'[data-do="openEditModal"][data-id="{row.pk}"]') and self.active_requests == 0)
+        self.memory_click(f'[data-do="openEditModal"][data-id="{row.pk}"]')
+        self.wait.until(lambda _: self.browser.find_element(self.By.ID, "expenseMerchant").is_displayed())
+        self.assertEqual(self.browser.find_element(self.By.ID, "expenseMerchant").get_attribute("value"), "Corner Test Shop")
+        self.memory_click('#expenseModal [data-bs-dismiss="modal"].btn-outline-secondary')
+        self.wait.until(lambda _: not self.browser.find_element(self.By.ID, "expenseMerchant").is_displayed())
+        self.browser.set_window_size(390, 900)  # on a phone each wide row becomes a card with the column names beside the values
+        try:
+            self.wait.until(lambda _: self.browser.find_elements(self.By.CSS_SELECTOR, '.is-stacked td[data-label="Amount"]'))
+            self.assertTrue(self.browser.execute_script("const b=document.getElementById('timelineBody').closest('.table-responsive');return b.scrollWidth<=b.clientWidth+1"))
+            self.capture("spending-transactions-phone")
+            self.memory_click(f'[data-do="deleteExpense"][data-id="{row.pk}"]')
+            self.wait.until(EC.alert_is_present()).accept()
+            self.wait.until(lambda _: not Expense.objects.filter(pk=row.pk).exists())
+        finally:
+            self.browser.set_window_size(1440, 1200)
+
     def test_expense_csv_download_contains_only_owner_values(self):
         import csv
         from io import StringIO
@@ -13047,6 +13074,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.addCleanup(self.browser.execute_cdp_cmd, "Page.setDownloadBehavior", {"behavior": "default"})
         self.login()
         self.browser.get(self.live_server_url + "/expenses/")
+        self.memory_click("#expenseExportMenu")
         self.memory_click("#expenseExportBtn")
         target = downloads / "alfred-expenses.csv"
         self.wait.until(lambda _: target.is_file() and not list(downloads.glob("*.crdownload")))
@@ -13072,6 +13100,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.addCleanup(self.browser.execute_cdp_cmd, "Page.setDownloadBehavior", {"behavior": "default"})
         self.login()
         self.browser.get(self.live_server_url + "/expenses/")
+        self.memory_click("#expenseExportMenu")
         self.memory_click("#financialExportBtn")
         target = downloads / "alfred-financial-data.zip"
         self.wait.until(lambda _: target.is_file() and not list(downloads.glob("*.crdownload")))
@@ -13946,7 +13975,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.browser.get(self.live_server_url + '/tax-optimizer/')
         self.wait.until(lambda _: self.text('advanceTaxStatus'))
         self.browser.execute_script("const f=document.querySelector('[name=tax_deducted]').form;f.annual_income.value='3000000';f.tax_deducted.value='100000';f.requestSubmit()")
-        self.wait.until(lambda _: 'is left to pay under the cheaper regime' in self.text('advanceTaxStatus'))
+        self.wait.until(lambda _: 'is left to pay under the cheaper rules' in self.text('advanceTaxStatus'))
         self.assertEqual(len(self.browser.find_elements(self.By.CSS_SELECTOR, '#advanceTaxDates li')), 4)
         check_page('advance-tax')
 

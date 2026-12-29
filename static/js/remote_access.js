@@ -42,7 +42,7 @@
     function devices(list) {
         $("remoteAccessDevices").innerHTML = list.map(d => `<li class="mb-2"><strong>${esc(d.name)}</strong>
             ${d.revoked ? " (removed)" : ` · last used ${esc(when(d.last_seen))} · passkey ${esc(when(d.passkey_at))}
-            <button type="button" class="btn btn-outline-danger btn-sm rounded-pill ms-1" data-revoke="${esc(d.id)}" aria-label="Remove ${esc(d.name)}">Remove</button>`}
+            <button type="button" class="btn btn-outline-danger btn-sm ms-1" data-revoke="${esc(d.id)}" aria-label="Remove ${esc(d.name)}">Remove</button>`}
             ${d.audit.length ? `<details><summary>Recent actions</summary><ul class="mb-0">${d.audit.map(a => `<li>${esc(when(a.at))}: ${esc(a.action)} (${esc(a.status)})</li>`).join("")}</ul></details>` : ""}</li>`).join("")
             || "<li>No phones paired.</li>";
     }
@@ -91,11 +91,11 @@
         return Alfred.fetchJSON(FILES, body ? { method: "POST", body: JSON.stringify(body) } : undefined).then(data => {
             $("remoteAccessLibraryRule").checked = data.rules.library;
             $("remoteAccessRuleLog").innerHTML = data.rules.log.map(entry => `<li class="mb-1">${esc(when(new Date(entry.at * 1000).toISOString()))} · ${esc(entry.did)}: <strong>${esc(entry.file)}</strong>${entry.undone ? " · undone"
-                : ` <button type="button" class="btn btn-outline-secondary btn-sm rounded-pill ms-1" data-undo-file="${esc(entry.upload)}" aria-label="Undo: ${esc(entry.file)}">Undo</button>`}</li>`).join("");
+                : ` <button type="button" class="btn btn-outline-secondary btn-sm ms-1" data-undo-file="${esc(entry.upload)}" aria-label="Undo: ${esc(entry.file)}">Undo</button>`}</li>`).join("");
             $("remoteAccessFileList").innerHTML = data.files.map(f => `<li class="mb-2"><strong>${esc(f.name)}</strong> from ${esc(f.device || "a phone")}
                 · ${esc(when(f.at && new Date(f.at * 1000).toISOString()))} · ${esc(scanned[f.scan] || f.scan)}${f.state === "draft" ? " · draft to approve" : ""}${f.state === "filed" ? " · in your document library (your rule)" : ""}${f.note ? ` · ${esc(f.note)}` : ""}
-                <a class="btn btn-outline-primary btn-sm rounded-pill ms-1" href="${FILES}?open=${encodeURIComponent(f.id)}" aria-label="Open ${esc(f.name)}">Open</a>
-                <button type="button" class="btn btn-outline-danger btn-sm rounded-pill ms-1" data-remove-file="${esc(f.id)}" aria-label="Remove ${esc(f.name)}">Remove</button></li>`).join("")
+                <a class="btn btn-outline-primary btn-sm ms-1" href="${FILES}?open=${encodeURIComponent(f.id)}" aria-label="Open ${esc(f.name)}">Open</a>
+                <button type="button" class="btn btn-outline-danger btn-sm ms-1" data-remove-file="${esc(f.id)}" aria-label="Remove ${esc(f.name)}">Remove</button></li>`).join("")
                 || "<li>No files from phones.</li>";
         });
     }

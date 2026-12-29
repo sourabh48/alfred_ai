@@ -489,8 +489,8 @@ document.addEventListener("DOMContentLoaded", () => {
         }
         if (!historical && typeof result.answer === "string" && result.answer.trim()) {  // APP2-015: rate or correct; teaches ALFRED for you only
             const rate = document.createElement("form"); rate.className = "answer-feedback d-flex flex-wrap gap-2 mt-2 align-items-center";
-            const up = Object.assign(document.createElement("button"), { type: "button", className: "btn btn-outline-secondary btn-sm", textContent: "👍 Helpful" });
-            const down = Object.assign(document.createElement("button"), { type: "button", className: "btn btn-outline-secondary btn-sm", textContent: "👎 Wrong" });
+            const up = Object.assign(document.createElement("button"), { type: "button", className: "btn btn-outline-secondary btn-sm", textContent: "Helpful" });
+            const down = Object.assign(document.createElement("button"), { type: "button", className: "btn btn-outline-secondary btn-sm", textContent: "Wrong" });
             const fix = Object.assign(document.createElement("input"), { type: "text", className: "form-control form-control-sm w-auto flex-grow-1", maxLength: 1000, hidden: true, placeholder: "That's wrong, it's…" });
             fix.setAttribute("aria-label", "The right answer");
             const save = Object.assign(document.createElement("button"), { type: "submit", className: "btn btn-primary btn-sm", textContent: "Save correction", hidden: true });

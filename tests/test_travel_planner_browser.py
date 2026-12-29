@@ -548,9 +548,9 @@ class TravelPlannerBrowserTests(StaticLiveServerTestCase):
         TravelPlan.objects.create(user=self.user,title="Abroad",destination="Kathmandu, Nepal",status="planned",start_date=timezone.localdate()+timedelta(days=9),end_date=timezone.localdate()+timedelta(days=12))
         self.browser.get(self.live_server_url+"/mobility/")
         cards=lambda: self.browser.execute_script("return document.getElementById('mobilitySummaryCards').textContent.replace(/\s+/g,' ')")
-        self.wait.until(lambda _: "Countries Visited 1 1 states or regions" in cards())
-        flags=[e.get_attribute("aria-label") for e in self.browser.find_elements(self.By.CSS_SELECTOR,'#travelPlanList .trip-card [role="img"]')]
-        self.assertEqual(sorted(flags),["India","Nepal"])
+        self.wait.until(lambda _: "Countries 1 1 states or regions" in cards())
+        self.wait.until(lambda _: "Goa, India" in self.text("travelPlanList"))
+        self.assertIn("Kathmandu, Nepal ·",self.text("travelPlanList"))
         self.browser.execute_script("document.getElementById('logLocation').focus()")
         self.wait.until(lambda _: self.browser.execute_script("return [...document.querySelectorAll('#worldPlaces option')].some(o => o.value === 'Goa, India')"))
         self.assertTrue(self.browser.execute_script("return document.documentElement.scrollWidth <= innerWidth+1"))

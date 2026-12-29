@@ -11,7 +11,7 @@
         <div class="surface-card" style="min-width: 260px; max-width: 420px;">
             <p class="metric-kicker">Your match</p>
             <div class="metric-value" id="relationshipScoreValue">—</div>
-            <p class="metric-caption mb-1">Overall: <span id="relationshipCompatibilityValue">Unknown</span></p>
+            <p class="metric-caption mb-1">You match: <span id="relationshipCompatibilityValue">Unknown</span></p>
             <p class="metric-caption mb-0" id="relationshipHeroCopy">Add your partner to see where you match.</p>
         </div>
     </div>
@@ -65,9 +65,8 @@
     <div class="col-xl-7">
         <div class="surface-card">
             <h2 class="page-section-title">Where you match</h2>
-            <div class="chart-box" id="relationshipChartBox" hidden><canvas id="relationshipRadar"></canvas></div>
-            <ul class="insight-list mt-3" id="relationshipInsightList"></ul>
             <div class="soft-grid two-up mt-3" id="relationshipFactorCards"></div>
+            <ul class="insight-list mt-3" id="relationshipInsightList"></ul>
         </div>
     </div>
 </section>
@@ -80,7 +79,6 @@
 </details>
 {% endblock %}
 
-{% block charts %}<script src="/static/vendor/chart.umd.min.js"></script>{% endblock %}
 {% block extra_js %}
-<script src="/static/js/relationship.js?v=2.6"></script>
+<script src="/static/js/relationship.js?v=2.7"></script>
 {% endblock %}

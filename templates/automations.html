@@ -39,10 +39,9 @@
 
 <section class="surface-card cc-enter mb-4" style="--i:2" id="taskBots" aria-labelledby="taskBotsTitle">
     <h2 class="page-section-title" id="taskBotsTitle">ALFRED's checks</h2>
-    <p class="small">ALFRED checks automatically while the app is running. Review suggested changes below. <a href="/settings/diagnostics/#botRecovery">Having an issue?</a></p>
-    <p class="page-section-copy">ALFRED's bots run by themselves every hour while ALFRED is on (fund prices once a day, weekly reviews once a week) and prepare a review when something needs you. Nothing changes until you confirm, and ALFRED never pays, books, trades or sends anything.</p>
-    <p class="small mb-2" id="reviewsToday"><strong>Reviews handled today:</strong> {% if automations.today.total %}{{ automations.today.handled }} of {{ automations.today.total }} prepared today{% else %}none prepared today yet{% endif %}.</p>
-    <div class="d-flex flex-wrap gap-2" id="taskBotsRun" role="group" aria-label="Run a bot now"></div>
+    <p class="small">Every hour ALFRED looks through your records and puts what needs you here. Nothing changes until you confirm. <a href="/settings/diagnostics/#botRecovery">Something missing?</a></p>
+    <p class="small mb-2" id="reviewsToday"><strong>Done today:</strong> {% if automations.today.total %}{{ automations.today.handled }} of {{ automations.today.total }} {% else %}nothing came up yet{% endif %}.</p>
+    <div class="d-flex flex-wrap gap-2" id="taskBotsRun" role="group" aria-label="Run a check now"></div>
     <p class="small mt-2" id="taskBotsStatus" role="status" aria-live="polite"></p>
     <div id="taskBotsList"></div>
 </section>

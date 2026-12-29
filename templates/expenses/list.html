@@ -18,8 +18,13 @@
         </nav>
     </div>
     <div class="d-flex flex-wrap gap-2">
-        <a id="expenseExportBtn" class="btn btn-outline-primary text-nowrap" href="/api/expenses/export/" download="alfred-expenses.csv" title="Download all your transactions as CSV">Export all (CSV)</a>
-        <a id="financialExportBtn" class="btn btn-outline-primary text-nowrap" href="/api/expenses/export/financial/" download="alfred-financial-data.zip" title="Download bank accounts, transactions, loans, investments and budgets as CSV files in one ZIP. Account numbers show only their last 4 digits.">Export financial data (ZIP)</a>
+        <div class="dropdown">
+            <button id="expenseExportMenu" class="btn btn-outline-secondary dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">Download</button>
+            <ul class="dropdown-menu dropdown-menu-end export-menu" aria-labelledby="expenseExportMenu">
+                <li><a id="expenseExportBtn" class="dropdown-item" href="/api/expenses/export/" download="alfred-expenses.csv"><span class="fw-semibold">Transactions</span><small>Every transaction, as one CSV file</small></a></li>
+                <li><a id="financialExportBtn" class="dropdown-item" href="/api/expenses/export/financial/" download="alfred-financial-data.zip"><span class="fw-semibold">All your money records</span><small>Accounts, transactions, loans, investments and budgets, as a ZIP. Account numbers show only their last 4 digits.</small></a></li>
+            </ul>
+        </div>
         <button class="btn btn-primary text-nowrap" type="button" data-do="openCreateModal">Add expense</button>
     </div>
 </div>
@@ -60,13 +65,13 @@
     </div>
     <div class="card-body">
         <div id="statementUploadReviewList" class="data-stack stack-scroll stack-scroll-sm">
-            <div class="empty-state">No statement uploads tracked yet.</div>
+            <div class="empty-state">No statements yet. Choose a file above and ALFRED lists its transactions for you to check.</div>
         </div>
     </div>
 </div>
 
 <p data-page-tab="This month" class="small text-muted mb-2">These totals cover every date you have recorded. This month is below them.</p>
-<div data-page-tab="This month" class="row g-3 mb-4" id="summaryCards"></div>
+<div data-page-tab="This month" class="soft-grid four-up mb-4" id="summaryCards"></div>
 
 <div data-page-tab="This month" class="row g-4 mb-4" id="expenseThisMonth">
     <div class="col-xl-7">
@@ -81,9 +86,9 @@
                     <span class="chip-neutral" id="expenseWindowCountChip">0 transactions</span>
                 </div>
             </div>
-            <div id="expenseWindowSummary" class="hero-signal-strip mb-3"></div>
+            <div id="expenseWindowSummary" class="soft-grid two-up mb-3"></div>
             <div id="expenseWindowRail" class="window-rail">
-                <div class="empty-state">Import statements or add transactions to open the monthly expense window.</div>
+                <div class="empty-state">Add a statement or a transaction and your last six months show here.</div>
             </div>
         </div>
     </div>
@@ -96,10 +101,10 @@
                 </div>
                 <span class="status-pill status-guarded" id="unwantedExpenseRatioPill">0% this month</span>
             </div>
-            <div id="unwantedExpenseSummary" class="insight-stat-grid mb-3"></div>
+            <div id="unwantedExpenseSummary" class="soft-grid three-up mb-3"></div>
             <div id="unwantedExpenseCategoryChips" class="chip-row mb-3"></div>
             <div id="unwantedExpenseList" class="data-stack stack-scroll stack-scroll-sm" tabindex="0" role="region" aria-label="Spending to review">
-                <div class="empty-state">No flagged unwanted expenses yet.</div>
+                <div class="empty-state">Nothing to cut stands out yet.</div>
             </div>
         </div>
     </div>
@@ -112,7 +117,7 @@
     <div class="card-body">
         <div class="row g-4">
             <div class="col-xl-5">
-                <div id="balanceSheetCards" class="row g-3"></div>
+                <div id="balanceSheetCards" class="soft-grid two-up"></div>
             </div>
             <div class="col-xl-7">
                 <div id="balanceSheetPanel" class="data-stack"></div>
@@ -142,7 +147,7 @@
 </div>
 
 <div data-page-tab="Transactions" class="card shadow-sm border-0" id="expenseTimelineCard">
-    <div class="card-header bg-white d-flex justify-content-between align-items-center">
+    <div class="card-header bg-white d-flex justify-content-between align-items-start flex-wrap gap-3">
         <div>
             <h5 class="fw-bold mb-0">{{ ui_config.expenses.timeline.title }}</h5>
             <small class="text-muted">{{ ui_config.expenses.timeline.description }}</small>
@@ -164,9 +169,9 @@
                 <input id="timelineTransactionId" name="transaction_id" type="text" inputmode="numeric" class="form-control" placeholder="{{ ui_config.expenses.timeline.id_placeholder }}">
             </div>
             <div>
-                <label class="form-label fw-semibold" for="timelineClassification">Class</label>
+                <label class="form-label fw-semibold" for="timelineClassification">Kind</label>
                 <select id="timelineClassification" name="classification" class="form-select">
-                    <option value="">All classes</option>
+                    <option value="">All kinds</option>
                     <option value="expense">Expense</option>
                     <option value="loan">Loan</option>
                     <option value="other">Other</option>
@@ -177,7 +182,7 @@
                 <select id="timelineSource" name="source" class="form-select">
                     <option value="">All sources</option>
                     <option value="manual">Manual</option>
-                    <option value="bank_statement">Bank Statement</option>
+                    <option value="bank_statement">Bank statement</option>
                     <option value="email">Email</option>
                 </select>
             </div>
@@ -204,9 +209,9 @@
                 <button type="button" class="btn btn-sm btn-outline-secondary" data-date-preset="all">All dates</button>
             </div>
             <div class="timeline-filter-actions">
-                <button type="submit" class="btn btn-dark rounded-pill px-4">Apply filters</button>
-                <button id="timelineFilterResetBtn" type="button" class="btn btn-outline-secondary rounded-pill px-4">{{ ui_config.expenses.timeline.clear_label }}</button>
-                <a id="timelineExportBtn" class="btn btn-outline-primary rounded-pill px-4" href="/api/expenses/export/" download>Download these dates (CSV)</a>
+                <button type="submit" class="btn btn-primary">Apply filters</button>
+                <button id="timelineFilterResetBtn" type="button" class="btn btn-outline-secondary" data-no-icon>{{ ui_config.expenses.timeline.clear_label }}</button>
+                <a id="timelineExportBtn" class="btn btn-outline-secondary" href="/api/expenses/export/" download>Download these dates (CSV)</a>
             </div>
         </form>
         <div id="timelineMetaBar" class="timeline-meta-bar mt-3 text-muted small">Showing recent transactions.</div>
@@ -217,9 +222,9 @@
                 <tr>
                     <th>Date</th>
                     <th>Merchant</th>
-                    <th>Class</th>
-                    <th>Type</th>
-                    <th>Mode</th>
+                    <th>Kind</th>
+                    <th>Category</th>
+                    <th>Paid by</th>
                     <th class="text-end">Amount</th>
                     <th>Source</th>
                     <th>Description</th>
@@ -230,7 +235,7 @@
         </table>
     </div>
     <div class="timeline-more text-center mt-3">
-        <button id="timelineMoreBtn" type="button" class="btn btn-outline-primary rounded-pill px-4" hidden>Show more</button>
+        <button id="timelineMoreBtn" type="button" class="btn btn-outline-secondary" hidden>Show more</button>
     </div>
 </div>
 
@@ -238,11 +243,11 @@
     <div class="conversation-header mb-3"><div><h2 class="page-section-title">Bank accounts</h2><p class="small text-muted mb-0">Your accounts and their recorded balances. A balance ALFRED has not seen shows as unknown, not zero.</p></div>
         <button id="bankAccountsRefresh" class="btn btn-outline-primary" type="button">Refresh accounts</button></div>
     <p id="bankAccountsStatus" role="status" aria-live="polite">Loading your accounts.</p>
-    <div class="table-responsive" tabindex="0" role="region" aria-label="Owned bank accounts"><table class="table table-alfred"><thead><tr><th>Account</th><th>Reference</th><th>Type</th><th>Recorded balance</th><th>Currency</th><th>Status</th></tr></thead><tbody id="bankAccountsBody"></tbody></table></div>
+    <div class="table-responsive" tabindex="0" role="region" aria-label="Bank accounts"><table class="table table-alfred"><thead><tr><th>Account</th><th>Reference</th><th>Type</th><th>Recorded balance</th><th>Currency</th><th>Status</th></tr></thead><tbody id="bankAccountsBody"></tbody></table></div>
     <div class="d-flex gap-2"><button id="bankAccountsPrevious" class="btn btn-outline-secondary" type="button" disabled>Previous page</button><button id="bankAccountsNext" class="btn btn-outline-secondary" type="button" disabled>Next page</button></div>
 </section>
 {% include "expenses/modal_add.html" %}
-<script src="/static/js/expenses.js?v=3.12.1.1"></script>
 </div>
 {% endblock %}
 {% block charts %}<script src="/static/vendor/chart.umd.min.js"></script>{% endblock %}
+{% block extra_js %}<script src="/static/js/expenses.js?v=3.13"></script>{% endblock %}

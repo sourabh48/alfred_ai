@@ -17,7 +17,7 @@ DEFAULT_UI_CONFIG: dict[str, Any] = {
     "navigation": {
         "menu_label": "Menu",
         "signed_in_prefix": "Signed in as",
-        "remove_data_label": "Remove My Data",
+        "remove_data_label": "Delete my data",
         "sign_in_label": "Sign in",
         "sign_out_label": "Sign out",
         "create_account_label": "Create account",
@@ -81,9 +81,9 @@ DEFAULT_UI_CONFIG: dict[str, Any] = {
             "id_placeholder": "Transaction ID",
             "limit_label": "Rows",
             "clear_label": "Clear",
-            "filtered_total_label": "Filtered Expense Total",
-            "filtered_count_label": "Matching Transactions",
-            "visible_count_label": "Visible Now",
+            "filtered_total_label": "Spending",
+            "filtered_count_label": "Matching transactions",
+            "visible_count_label": "Shown",
         },
     },
     "ml_runtime": {

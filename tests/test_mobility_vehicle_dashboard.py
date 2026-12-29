@@ -359,15 +359,15 @@ class VehicleProfileLabelTests(TestCase):
                                              bike_class="commuter", expected_mileage_kmpl=60, verification_status="custom", is_primary=True)
         self.refill(profile, 120, 4)
         observations = self.dashboard()["observations"]
-        self.assertFalse(any("below-optimal" in line for line in observations), observations)
-        self.assertTrue(any("may be a class estimate" in line for line in observations), observations)
+        self.assertFalse(any("less than the" in line for line in observations), observations)
+        self.assertTrue(any("only a typical value" in line for line in observations), observations)
 
     def test_catalog_matched_vehicle_still_reports_below_benchmark_mileage(self):
         profile = BikeProfile.objects.create(user=self.user, display_name="Hunter 350", model_name="Hunter 350",
                                              bike_class="retro", expected_mileage_kmpl=36, verification_status="official", is_primary=True)
         self.refill(profile, 100, 4)
         observations = self.dashboard()["observations"]
-        self.assertTrue(any("below-optimal" in line for line in observations), observations)
+        self.assertTrue(any("less than the" in line for line in observations), observations)
 
     def test_summary_marks_an_unmatched_vehicles_benchmark_as_an_estimate(self):
         BikeProfile.objects.create(user=self.user, display_name="Workshop Special", model_name="Workshop Special",
@@ -471,5 +471,5 @@ class VehicleProfileLabelTests(TestCase):
         oil = next(item for item in data["part_insights"] if item["label"] == "Engine Oil")
         self.assertIn("4900 km since the last logged part-specific service.", str(oil))
         for tasks in (data["pending_tasks"], bike_service_intelligence.risk_snapshot(self.user)["pending_tasks"]):
-            task = next(item for item in tasks if item["title"] == "Odometer service checkpoint")
-            self.assertEqual((task["priority"], task["note"]), ("high", "100 km remain before the next logged service checkpoint."))
+            task = next(item for item in tasks if item["title"] == "Next service by distance")
+            self.assertEqual((task["priority"], task["note"]), ("high", "100 km left before the next service."))

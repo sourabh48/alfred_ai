@@ -173,7 +173,7 @@ def vehicle_papers(user):
 
 
 def paper_name(doc):
-    return doc.document_title or "paper" if doc.document_type == "other" else {"registration": "RC"}.get(doc.document_type, doc.document_type.upper())
+    return doc.document_title or "paper" if doc.document_type == "other" else {"registration": "RC", "puc": "PUC"}.get(doc.document_type, doc.document_type)
 
 
 def page(user, today):

@@ -19,6 +19,7 @@
   "tests.test_sentences": 20.0,
   "tests.test_page_speed": 12.6,
  "tests.test_decisions": 30.0,
+ "tests.test_design": 3.0,
  "tests.test_record_check": 0.3,
  "tests.test_api_session_security": 17.95,
  "tests.test_assistant_actions": 15.311,

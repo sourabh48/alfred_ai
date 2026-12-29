@@ -6,15 +6,15 @@
     <div class="d-flex justify-content-between align-items-start flex-wrap gap-3">
         <div>
             <h1 class="alfred-hero-title">Taxes</h1>
-            <p class="alfred-hero-copy">Compare the old and new income tax regimes for a resident under 60, and see which deductions you may be missing. Check that each deduction applies to you before relying on the estimate.</p>
-            <p class="metric-caption" id="taxPolicyCopy">Tax year 2026-27 (Income-tax Act, 2025) and FY 2025-26 · AY 2026-27. Other years and special-rate income are not supported by this calculation.</p>
+            <p class="alfred-hero-copy">See which tax rules cost you less, what you could still save and when to pay. For people under 60 who live in India.</p>
+            <p class="metric-caption" id="taxPolicyCopy">For tax years 2026-27 and 2025-26.</p>
             <p class="metric-caption fw-semibold" id="taxPolicyNotice" role="status" hidden></p>
         </div>
-        <div class="surface-card" style="min-width: 280px;">
-            <p class="metric-kicker">Recommended Regime</p>
+        <div class="surface-card">
+            <p class="metric-kicker">Better for you</p>
             <div class="metric-value" id="taxRegimeValue">Unknown</div>
-            <p class="metric-caption mb-1">Estimated annual tax: <span id="taxAnnualValue">—</span></p>
-            <p class="metric-caption mb-0" id="taxHeroCopy">Adjust income and rent assumptions to recompute.</p>
+            <p class="metric-caption mb-1">Tax for the year, about <span id="taxAnnualValue">—</span></p>
+            <p class="metric-caption mb-0" id="taxHeroCopy"></p>
         </div>
     </div>
 </section>
@@ -22,63 +22,63 @@
 <section class="row g-4 mb-4">
     <div class="col-xl-4">
         <div class="surface-card h-100">
-            <h2 class="page-section-title">Tax inputs</h2>
+            <h2 class="page-section-title">Your figures</h2>
             <p class="page-section-copy mb-3">Change a figure and work it out again.</p>
             <form id="taxInputForm" class="soft-grid">
                 <div class="row g-3">
                     <div class="col-12">
-                        <label class="form-label" for="taxFinancialYear">Financial year</label>
+                        <label class="form-label" for="taxFinancialYear">Tax year</label>
                         <select id="taxFinancialYear" name="financial_year" class="form-select">
                             <option value="2026-27">Tax year 2026-27 (Income-tax Act, 2025)</option>
                             <option value="2025-26">FY 2025-26 / AY 2026-27</option>
                         </select>
                     </div>
                     <div class="col-12">
-                        <label class="form-label" for="taxAnnualIncome">Annual income</label>
+                        <label class="form-label" for="taxAnnualIncome">Income a year (₹)</label>
                         <input id="taxAnnualIncome" name="annual_income" type="number" step="0.01" class="form-control" required>
                     </div>
                     <div class="col-md-6">
-                        <label class="form-label" for="taxBasicSalary">Monthly basic</label>
+                        <label class="form-label" for="taxBasicSalary">Basic pay a month (₹)</label>
                         <input id="taxBasicSalary" name="basic_salary" type="number" step="0.01" class="form-control">
                     </div>
                     <div class="col-md-6">
-                        <label class="form-label" for="taxHraReceived">Monthly HRA</label>
+                        <label class="form-label" for="taxHraReceived">HRA a month (₹)</label>
                         <input id="taxHraReceived" name="hra_received" type="number" step="0.01" class="form-control">
                     </div>
                     <div class="col-md-6">
-                        <label class="form-label" for="taxRentPaid">Monthly rent</label>
+                        <label class="form-label" for="taxRentPaid">Rent a month (₹)</label>
                         <input id="taxRentPaid" name="rent_paid" type="number" step="0.01" class="form-control">
                     </div>
                     <div class="col-md-6">
-                        <label class="form-label" for="taxMetro">Metro city</label>
+                        <label class="form-label" for="taxMetro">Big city (metro)</label>
                         <select id="taxMetro" name="metro" class="form-select">
                             <option value="true">Yes</option>
                             <option value="false">No</option>
                         </select>
                     </div>
                     <div class="col-12">
-                        <label class="form-label" for="taxQualified80c">Eligible savings and principal payments (₹)</label>
+                        <label class="form-label" for="taxQualified80c">Savings that count for 80C (₹)</label>
                         <input id="taxQualified80c" name="qualified_80c" type="number" min="0" step="0.01" class="form-control" aria-describedby="taxDeductionHelp">
                     </div>
                     <div class="col-12">
-                        <label class="form-label" for="taxQualifiedHomeInterest">Eligible home loan interest (₹)</label>
+                        <label class="form-label" for="taxQualifiedHomeInterest">Home loan interest that counts (₹)</label>
                         <input id="taxQualifiedHomeInterest" name="qualified_home_loan_interest" type="number" min="0" step="0.01" class="form-control" aria-describedby="taxDeductionHelp">
                     </div>
                     <div class="col-12">
                         <label class="form-label" for="taxDeducted">Tax your employer and bank will deduct this year (₹)</label>
                         <input id="taxDeducted" name="tax_deducted" type="number" min="0" step="0.01" class="form-control" aria-describedby="advanceTaxHelp">
                     </div>
-                    <p class="form-text mb-0" id="taxDeductionHelp">The comparison uses only amounts you confirm qualify for the selected year. Leave them blank if unverified.</p>
+                    <p class="form-text mb-0" id="taxDeductionHelp">80C covers PF, PPF, ELSS, life insurance and home loan principal. Leave a box empty if you are not sure.</p>
                 </div>
-                <button class="btn btn-primary" type="submit">Recalculate tax plan</button>
+                <button class="btn btn-primary" type="submit">Work it out</button>
             </form>
         </div>
     </div>
     <div class="col-xl-8 d-flex flex-column">
         <section class="soft-grid four-up" id="taxSummaryCards"></section>
-        <div class="surface-card flex-grow-1 mt-4">
-            <h2 class="page-section-title">Regime comparison</h2>
-            <p class="page-section-copy mb-3">What you would pay under each, with the figures you entered.</p>
+        <div class="surface-card mt-4" id="taxComparisonCard">
+            <h2 class="page-section-title">Old or new rules</h2>
+            <p class="page-section-copy mb-3">Tax for the year under each, with your figures.</p>
             <div class="chart-box"><canvas id="taxComparisonChart"></canvas></div>
         </div>
     </div>
@@ -87,15 +87,15 @@
 <section class="row g-4">
     <div class="col-xl-6">
         <div class="surface-card h-100">
-            <h2 class="page-section-title">Action plan</h2>
-            <p class="page-section-copy mb-3">Steps are shown only when they beat the cheaper regime. HRA is not counted here, so if you claim it the old regime may do better than shown. Check that each step applies to you.</p>
+            <h2 class="page-section-title">Ways to pay less</h2>
+            <p class="page-section-copy mb-3">Shown only when it beats the cheaper rules. Rent relief (HRA) is not counted here, so with it the old rules may do better. Check that each step fits you.</p>
             <ul class="insight-list" id="taxActionList"></ul>
         </div>
     </div>
     <div class="col-xl-6">
         <div class="surface-card h-100">
-            <h2 class="page-section-title">HRA and Home Loan</h2>
-            <p class="page-section-copy mb-3">The HRA estimate needs your own salary details and uses your tax slab. Recorded loan payments show the selected year’s split. Use your tax documents to confirm which amounts qualify.</p>
+            <h2 class="page-section-title">Rent and home loan</h2>
+            <p class="page-section-copy mb-3">From the pay and rent you typed, and the loan payments you recorded for this tax year.</p>
             <div id="taxBenefitPanel" class="data-stack"></div>
         </div>
     </div>
@@ -110,30 +110,30 @@
 
 <section class="surface-card mt-4">
     <h2 class="page-section-title">Deductions you could use</h2>
-    <p class="page-section-copy mb-3">The main sections of the law, their yearly limits and what counts under each.</p>
+    <p class="page-section-copy mb-3">Mostly under the old rules. Each has a limit for the year.</p>
     <div id="taxDeductionList" class="soft-grid three-up"></div>
 </section>
 
 <section class="surface-card mt-4" id="capitalGainsCard" aria-labelledby="capitalGainsTitle">
-    <h2 class="page-section-title" id="capitalGainsTitle">Capital gains</h2>
-    <p class="page-section-copy mb-3">Tax year 2026-27 (Income-tax Act, 2025) for a resident. Enter each sale; nothing is saved. Losses are set off in the order that costs least. Not covered: exemptions for buying a house or bonds with the gain, and people living abroad.</p>
+    <h2 class="page-section-title" id="capitalGainsTitle">Tax on things you sold</h2>
+    <p class="page-section-copy mb-3">The tax on shares, funds, gold or property you sold in 2026-27. Nothing you type here is saved. It does not cover money put into a new home or bonds, or people living abroad.</p>
     <form id="capitalGainsForm">
         <div class="row g-3 mb-3">
             <div class="col-md-3">
-                <label class="form-label" for="cgRegime">Regime</label>
+                <label class="form-label" for="cgRegime">Tax rules</label>
                 <select id="cgRegime" name="regime" class="form-select">
-                    <option value="new">New regime</option>
-                    <option value="old">Old regime</option>
+                    <option value="new">New rules</option>
+                    <option value="old">Old rules</option>
                 </select>
             </div>
             <div class="col-md-3">
-                <label class="form-label" for="cgIncome">Other annual income (₹)</label>
+                <label class="form-label" for="cgIncome">Other income a year (₹)</label>
                 <input id="cgIncome" name="annual_income" type="number" min="0" step="0.01" class="form-control">
             </div>
             <div class="col-md-3">
-                <label class="form-label" for="cgDeductions">Eligible deductions (₹)</label>
+                <label class="form-label" for="cgDeductions">Deductions (₹)</label>
                 <input id="cgDeductions" name="deductions_total" type="number" min="0" step="0.01" class="form-control" value="0" aria-describedby="cgDeductionsHelp">
-                <p class="form-text mb-0" id="cgDeductionsHelp">New regime: only employer NPS and Agniveer.</p>
+                <p class="form-text mb-0" id="cgDeductionsHelp">New rules: only your employer's NPS and Agniveer.</p>
             </div>
             <div class="col-md-3">
                 <label class="form-label" for="cgAge">Age</label>
@@ -158,7 +158,7 @@
         <div class="table-responsive" tabindex="0" role="region" aria-label="Sales">
             <table class="table align-middle" id="capitalGainsTable">
                 <caption class="visually-hidden">Sales in tax year 2026-27</caption>
-                <thead><tr><th scope="col">Asset</th><th scope="col">Bought</th><th scope="col">Sold</th><th scope="col">Cost (₹)</th><th scope="col">Sale value (₹)</th><th scope="col">STT paid</th><th scope="col">Indexed cost (₹)</th><th scope="col">Value on 31 Jan 2018 (₹)</th><th scope="col"><span class="visually-hidden">Remove</span></th></tr></thead>
+                <thead><tr><th scope="col">Asset</th><th scope="col">Bought</th><th scope="col">Sold</th><th scope="col">Cost (₹)</th><th scope="col">Sale value (₹)</th><th scope="col">Sold on the exchange</th><th scope="col">Indexed cost (₹)</th><th scope="col">Value on 31 Jan 2018 (₹)</th><th scope="col"><span class="visually-hidden">Remove</span></th></tr></thead>
                 <tbody id="capitalGainsRows"></tbody>
             </table>
         </div>

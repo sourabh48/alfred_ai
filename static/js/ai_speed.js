@@ -26,7 +26,7 @@ document.addEventListener("DOMContentLoaded", () => {
         document.getElementById("aiSpeedFlags").innerHTML = (advisor.flags || []).map(f => `<li>${e(f)}</li>`).join("");
         document.getElementById("aiSpeedProposals").innerHTML = Object.entries(advisor.proposals || {}).map(([role, p]) =>
             `<li class="mb-1">${e(ROLE[role] || role)}: <strong>${e(p.model)}</strong>, ${e(p.tokens_per_second)} tokens a second, context ${e(p.num_ctx)}
-             ${data.can_manage && role !== "deep" ? `<button type="button" class="btn btn-outline-primary btn-sm rounded-pill ms-1" data-approve="${e(role)}">Use for the ${e(role)} model</button>` : ""}</li>`).join("")
+             ${data.can_manage && role !== "deep" ? `<button type="button" class="btn btn-outline-primary btn-sm ms-1" data-approve="${e(role)}">Use for the ${e(role)} model</button>` : ""}</li>`).join("")
             || (advisor.at ? "<li>No installed model met the speed needed for a suggestion.</li>" : "");
         test.hidden = !data.can_manage;
         test.disabled = !!advisor.running;
