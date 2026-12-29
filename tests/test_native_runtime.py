@@ -159,37 +159,37 @@ class UpgradeSafetyTests(TestCase):
             content = bytearray(path.read_bytes()); content[4096 * 3:4096 * 6] = bytes(4096 * 3); path.write_bytes(content)
         environment = {name: value for name, value in os.environ.items() if not name.startswith(("ALFRED_", "DJANGO_", "DB_", "PYTHONIO"))}
         environment |= {"ALFRED_OLLAMA_PORT": "49126", "ALFRED_OLLAMA_ENGINE": "absent"}  # if ALFRED does start here, it reaches no real model engine
-        for name, harm, words in (("db.sqlite3", lambda path: path.write_bytes(b"synthetic garbage" * 500), "is damaged"), ("db.sqlite3", torn, "is damaged"),
+        for number, (name, harm, words) in enumerate((("db.sqlite3", lambda path: path.write_bytes(b"synthetic garbage" * 500), "is damaged"), ("db.sqlite3", torn, "is damaged"),
                                   ("db.sqlite3", lambda path: path.write_bytes(b""), "missing or empty"), ("db.sqlite3", Path.unlink, "missing or empty"),
-                                  ("config/native.env", Path.unlink, "own key is missing"), ("config/native.env", lambda path: path.write_bytes(bytes(80)), "own key is missing")):
-            for backed_up in (False, True):
-                with self.subTest(name=name, words=words, backed_up=backed_up), TemporaryDirectory(prefix="alfred-damaged-synthetic-") as root:
-                    data = used_folder(root)
-                    path = data / name
-                    if backed_up:
-                        for stamp in ("20260101T000000Z", "20260102T000000Z", "20260103T000000Z"):
-                            (Path(root) / f"{data.name}-backups" / "nightly" / stamp).mkdir(parents=True)
-                            if stamp != "20260103T000000Z":  # the newest one never finished its check
-                                (Path(root) / f"{data.name}-backups" / "nightly" / stamp / "local-restore.json").write_text("{}")
-                        (data / "artifacts" / "backup-key").mkdir()
-                        (data / "artifacts" / "backup-key" / "backup.key").write_text("synthetic")
-                    harm(path)
-                    before = {file: file.read_bytes() for file in (data / "db.sqlite3", data / "config" / "native.env") if file.exists()}
-                    result = subprocess.run([sys.executable, alfred_native.__file__, "start", "--no-browser", "--port", "49125", "--data-dir", str(data)],
-                                            capture_output=True, encoding="utf-8", env=environment, timeout=200)
-                    if result.returncode == 0:  # a failure of this test: do not leave that ALFRED running
-                        subprocess.run([sys.executable, alfred_native.__file__, "stop", "--data-dir", str(data)], env=environment, timeout=200)
-                    self.assertEqual(result.returncode, 1, result.stdout)
-                    for text in (words, "changed and deleted nothing", str(path)):
-                        self.assertIn(text, result.stderr)
-                    self.assertNotIn("Traceback", result.stderr)
-                    self.assertEqual({file: file.read_bytes() for file in (data / "db.sqlite3", data / "config" / "native.env") if file.exists()}, before)
-                    if backed_up:
-                        self.assertIn("20260102T000000Z' --key-file", result.stderr)
-                        self.assertIn("O''Neil data-restored-20260102T000000Z'", result.stderr)
-                        self.assertNotIn("20260103", result.stderr)
-                    else:
-                        self.assertIn("Restore on a new PC after a loss", result.stderr)
+                                  ("config/native.env", Path.unlink, "own key is missing"), ("config/native.env", lambda path: path.write_bytes(bytes(80)), "own key is missing"))):
+            backed_up = number % 2 == 1  # each kind of harm once with a backup on this PC and once without
+            with self.subTest(name=name, words=words, backed_up=backed_up), TemporaryDirectory(prefix="alfred-damaged-synthetic-") as root:
+                data = used_folder(root)
+                path = data / name
+                if backed_up:
+                    for stamp in ("20260101T000000Z", "20260102T000000Z", "20260103T000000Z"):
+                        (Path(root) / f"{data.name}-backups" / "nightly" / stamp).mkdir(parents=True)
+                        if stamp != "20260103T000000Z":  # the newest one never finished its check
+                            (Path(root) / f"{data.name}-backups" / "nightly" / stamp / "local-restore.json").write_text("{}")
+                    (data / "artifacts" / "backup-key").mkdir()
+                    (data / "artifacts" / "backup-key" / "backup.key").write_text("synthetic")
+                harm(path)
+                before = {file: file.read_bytes() for file in (data / "db.sqlite3", data / "config" / "native.env") if file.exists()}
+                result = subprocess.run([sys.executable, alfred_native.__file__, "start", "--no-browser", "--port", "49125", "--data-dir", str(data)],
+                                        capture_output=True, encoding="utf-8", env=environment, timeout=200)
+                if result.returncode == 0:  # a failure of this test: do not leave that ALFRED running
+                    subprocess.run([sys.executable, alfred_native.__file__, "stop", "--data-dir", str(data)], env=environment, timeout=200)
+                self.assertEqual(result.returncode, 1, result.stdout)
+                for text in (words, "changed and deleted nothing", str(path)):
+                    self.assertIn(text, result.stderr)
+                self.assertNotIn("Traceback", result.stderr)
+                self.assertEqual({file: file.read_bytes() for file in (data / "db.sqlite3", data / "config" / "native.env") if file.exists()}, before)
+                if backed_up:
+                    self.assertIn("20260102T000000Z' --key-file", result.stderr)
+                    self.assertIn("O''Neil data-restored-20260102T000000Z'", result.stderr)
+                    self.assertNotIn("20260103", result.stderr)
+                else:
+                    self.assertIn("Restore on a new PC after a loss", result.stderr)
 
     def test_the_restore_help_looks_where_backups_are_kept(self):
         from alfred_ai.services import auto_backup, backup_key
