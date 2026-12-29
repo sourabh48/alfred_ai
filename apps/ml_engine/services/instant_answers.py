@@ -377,16 +377,22 @@ def _budget(user, today):
 
 
 def _bills(user, today, kind):
-    from .task_bots import bills_due
-    items = bills_due(user, today, days=31 if kind == "next_emi" else 7)
-    source = _source("loans", "/loans/", {"items": [item["title"] for item in items]})
-    if not items:
-        return _reply("No EMI is due " + ("in the next month" if kind == "next_emi" else "in the next 7 days")
-                      + " from your active loans [loans].", [source], kind)
+    from . import task_bots
     if kind == "next_emi":
+        items = task_bots.emis_due(user, today, days=31)
+        source = _source("loans", "/loans/", {"items": [item["title"] for item in items]})
+        if not items:
+            return _reply("No EMI is due in the next month from your active loans [loans].", [source], kind)
         return _reply(f"{items[0]['title']} [loans]. {items[0]['detail']}", [source], kind)
-    return _reply("Due in the next 7 days: " + "; ".join(item["title"] for item in items)
-                  + " [loans]. Dates are estimated from your payments; check each lender's schedule.", [source], kind)
+    items = task_bots.bills_due(user, today, days=7)
+    saved = [item for item in items if item["id"].startswith("bill:")]
+    owed = [item for item in items if item not in saved]  # EMIs and card statements, both on Loans
+    sources = [_source("loans", "/loans/", {"items": [item["title"] for item in owed]}), _source("bills", "/bills/", {"items": [item["title"] for item in saved]})]
+    if not items:
+        return _reply("No EMI or card payment [loans] and no saved bill [bills] is due in the next 7 days.", sources, kind)
+    parts = (["; ".join(item["title"] for item in owed) + " [loans]." + (" EMI dates are estimated from your payments; check each lender's schedule."
+              if any(item["id"].startswith("loan:") for item in owed) else "")] if owed else []) + (["; ".join(item["title"] for item in saved) + " [bills]."] if saved else [])
+    return _reply("Due in the next 7 days: " + " ".join(parts), [source for source, used in zip(sources, (owed, saved)) if used], kind)
 
 
 def _emis_left(user):

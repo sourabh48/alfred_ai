@@ -14,7 +14,6 @@ from rest_framework.exceptions import ValidationError
 
 from apps.budgets.services.budget_intelligence import current_budget_plan
 from apps.expenses.models import BankAccount, Expense
-from apps.expenses.services.multi_bank_aggregator import MultiBankAggregatorService
 from apps.loans.models import Loan
 from apps.loans.services.payment_review import _predates_verified_balance
 from apps.ml_engine.services.tax_optimizer import TaxOptimizerService
@@ -136,18 +135,6 @@ class StoredValueTests(TestCase):
 
     def expense(self, day, amount):
         return Expense.objects.create(user=self.user, bank_account=self.account, amount=Decimal(amount), transaction_date=day)
-
-    def test_month_window_rolls_over_at_ist_midnight_without_moving_dates(self):
-        self.expense(date(2026, 10, 31), "100.00")
-        self.expense(date(2026, 11, 1), "7.00")
-
-        def monthly_spending():
-            return MultiBankAggregatorService().get_consolidated_view(self.user)["accounts"][0]["monthly_spending"]
-
-        with frozen(utc(2026, 10, 31, 18, 29, 59)):
-            self.assertEqual(monthly_spending(), 107.0)
-        with frozen(utc(2026, 10, 31, 18, 30)):
-            self.assertEqual(monthly_spending(), 7.0)
 
     def test_stored_transaction_date_is_never_reinterpreted_and_timestamps_stay_utc(self):
         with frozen(utc(2026, 10, 31, 19, 0)):

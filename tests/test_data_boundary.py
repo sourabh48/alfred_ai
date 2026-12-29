@@ -42,6 +42,15 @@ class DataBoundaryTests(TestCase):
         os.environ["ALFRED_USAGE_ANALYTICS"] = "false"
         self.assertNotIn("PostHog usage counts", self.on())
 
+    def test_lookups_that_run_by_themselves_are_listed(self):
+        from apps.investments.models import Investment
+        Investment.objects.create(user=self.user, asset_type="equity", asset_name="Synthetic share", currency="INR")
+        with override_settings(ALFRED_ASSISTANT_AUTO_WEB=True):
+            rows = {row["service"]: row for row in report(self.user)}
+        self.assertTrue(rows["Wikipedia and Google News lookups"]["on"])
+        self.assertTrue(next(row for name, row in rows.items() if "Yahoo Finance" in name)["on"])
+        self.assertIn("with its amounts if you switched that on", rows["Telegram"]["receives"])
+
     def test_diagnostics_shows_the_card_to_the_signed_in_person(self):
         self.client.force_login(self.user)
         with patch("alfred_ai.diagnostics_views.benchmark_local_ai") as probe:

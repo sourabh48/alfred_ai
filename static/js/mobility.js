@@ -84,48 +84,6 @@ function renderSummaryCards(summary) {
     `).join(""));
 }
 
-function renderTravelAdvice(data) {
-    const target = document.getElementById("travelAdvisorPanel");
-    const offbeat = data.offbeat_suggestions || [];
-    const itinerary = data.itinerary_outline || [];
-    const reasons = data.feasibility?.reasons || [];
-    const evidence = data.evidence || [];
-    Alfred.setHTMLIfChanged(target, `
-        <div class="detail-item">
-            <div class="fw-semibold mb-2">Destination match</div>
-            <div class="muted">${Alfred.escapeHtml(data.destination_match?.display_name || "Not resolved")}</div>
-        </div>
-        <div class="detail-item">
-            <div class="fw-semibold mb-2">Weather and feasibility</div>
-            <div class="muted">${Alfred.escapeHtml(data.weather?.summary || "Weather unavailable")}</div>
-            <div class="muted small mt-2">${reasons.length ? reasons.map(item => Alfred.escapeHtml(item)).join(" | ") : "No feasibility note yet."}</div>
-        </div>
-        <div class="detail-item">
-            <div class="fw-semibold mb-2">Stay budget</div>
-            <div class="muted">${Alfred.escapeHtml(data.stay_advice?.tier || "Unknown")} | cap ${Alfred.formatCurrency(data.stay_advice?.recommended_room_cap || 0)} per night</div>
-            <div class="muted small mt-2">${Alfred.escapeHtml(data.stay_advice?.notes || "")}</div>
-        </div>
-        <div class="detail-item">
-            <div class="fw-semibold mb-2">Vehicle readiness</div>
-            <div class="muted">${Alfred.escapeHtml(data.bike_readiness?.recommendation || "No vehicle recommendation yet.")}</div>
-            <div class="muted small mt-2">${data.bike_readiness?.bike_name ? Alfred.escapeHtml(data.bike_readiness.bike_name) : "No linked vehicle"}${data.bike_readiness?.vehicle_type ? ` | ${Alfred.escapeHtml(data.bike_readiness.vehicle_type)}` : ""}</div>
-            <div class="muted small mt-2">${data.bike_readiness?.estimated_mileage_kmpl ? `${Alfred.formatNumber(data.bike_readiness.estimated_mileage_kmpl, 1)} kmpl` : "No mileage estimate"}${data.bike_readiness?.estimated_range_km ? ` | ${Alfred.formatNumber(data.bike_readiness.estimated_range_km, 0)} km range` : ""}</div>
-        </div>
-        <div class="detail-item">
-            <div class="fw-semibold mb-2">Offbeat stops</div>
-            ${offbeat.length ? offbeat.map(item => `<div class="muted small mb-2">${Alfred.escapeHtml(item.title)} | ${Alfred.escapeHtml(item.detail)}</div>`).join("") : `<div class="muted">No offbeat suggestion could be resolved right now.</div>`}
-        </div>
-        <div class="detail-item">
-            <div class="fw-semibold mb-2">Suggested itinerary</div>
-            ${itinerary.length ? itinerary.map(item => `<div class="muted small mb-2">${Alfred.escapeHtml(item)}</div>`).join("") : `<div class="muted">No itinerary yet.</div>`}
-        </div>
-        <div class="detail-item">
-            <div class="fw-semibold mb-2">Evidence</div>
-            ${evidence.length ? evidence.map(item => `<div class="muted small mb-2">${Alfred.escapeHtml(item.source_name || "Source")} | refreshed ${Alfred.formatDateTime(item.verified_at)} | <a href="${Alfred.safeHref(item.source_url)}" target="_blank" rel="noopener">open</a></div>`).join("") : `<div class="muted">No external evidence captured yet.</div>`}
-        </div>
-    `);
-}
-
 function tripTiming(item) {
     if (!item.start_date) return "Dates not set";
     const day = value => { const [y, m, d] = value.split("-").map(Number); return new Date(y, m - 1, d); };

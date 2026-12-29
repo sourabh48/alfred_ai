@@ -17,6 +17,7 @@ from .models import VerifiedExternalInsight
 from .services import verified_intelligence
 from .services.verified_intelligence import freshness_snapshot, proof_contract_payload
 from apps.loans.models import Loan
+from apps.ml_engine.services import preferences
 from apps.ml_engine.services.recommendation_engine import recommendation_engine
 from apps.ml_engine.services.tax_optimizer import advance_tax, tax_optimizer
 from apps.ml_engine.services.tax_policy import POLICY_VERSION, TaxPolicyError, amount, get_policy, policy_coverage
@@ -72,6 +73,7 @@ def _integration_dashboard_revision(user) -> str:
             getattr(user, "rent_or_emi", ""),
             getattr(user, "income_currency", ""),
             getattr(user, "rent_currency", ""),
+            preferences.known(user).get("caution"),
         )
     )
     return "|".join(
@@ -356,7 +358,7 @@ def tax_optimizer_overview(request):
     revision = "|".join(
         (
             POLICY_VERSION,
-            "confirmed-tax-deductions-v2",
+            "confirmed-tax-deductions-v3",
             policy.financial_year,
             _integration_dashboard_revision(request.user),
             _request_params_token(request, ["annual_income", "basic_salary", "hra_received", "rent_paid", "metro"]),
@@ -390,7 +392,8 @@ def capital_gains_tax(request):
         result = calculate_capital_gains_tax(
             data.get("sales"), annual_income=data.get("annual_income") or 0,
             deductions_total=data.get("deductions_total") or 0, regime=data.get("regime", "new"),
-            income_type=data.get("income_type", "salary"), age_group=data.get("age_group", "under_60"))
+            income_type=data.get("income_type", "salary"), age_group=data.get("age_group", "under_60"),
+            brought_forward_short=data.get("brought_forward_short") or 0, brought_forward_long=data.get("brought_forward_long") or 0)
     except TaxPolicyError as exc:
         return Response({"error": str(exc)}, status=400)
     return Response(result)

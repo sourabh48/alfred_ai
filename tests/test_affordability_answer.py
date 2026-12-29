@@ -117,3 +117,56 @@ class AffordLaterTests(TestCase):
         answer = self.ask("Can I buy a 2.5 lakh bike in 3 months?")["answer"]
         self.assertIn("ALFRED needs your monthly income", answer)
         self.assertNotIn("Yes:", answer); self.assertNotIn("No:", answer)
+
+
+class CardDebtTests(TestCase):
+    """What is owed on cards is not money to spend (2026-12-29: ₹10 lakh in the bank and ₹9 lakh on a card "fitted" a ₹5 lakh car)."""
+    def setUp(self):
+        cache.clear()
+        self.user = get_user_model().objects.create_user("afford-card-synthetic", rent_or_emi="20000", country="India", monthly_income="80000")
+        BankAccount.objects.create(user=self.user, account_number="SYN-B", currency="INR", current_balance="1000000.00")
+        self.card = self.owe(user=self.user, account_number="SYN-CARD-4321", nickname="Synthetic Card", current_balance="-900000.00")
+
+    def owe(self, **fields):
+        return BankAccount.objects.create(**{"account_type": "credit", "currency": "INR", **fields})
+
+    def ask(self, text):
+        cache.clear()
+        return hybrid_answer(None, self.user, text)["answer"]
+
+    def test_now(self):
+        answer = self.ask("Can I afford a 5 lakh car?")
+        self.assertIn("You hold ₹10,00,000 in your bank accounts [canonical-finance]. You owe ₹9,00,000 on cards, so ₹1,00,000 is free to use.", answer)
+        self.assertNotIn("fits", answer)
+        self.assertIn("more than that", answer)
+        BankAccount.objects.filter(pk=self.card.pk).update(current_balance="100000.00")  # saved with either sign; the liabilities count its size
+        self.assertIn("₹9,00,000 is free to use", self.ask("Can I afford a 5 lakh car?"))
+        self.assertIn("this fits", self.ask("Can I afford a 5 lakh car?"))
+
+    def test_by_a_date(self):
+        answer = self.ask("Can I buy a 5 lakh car in 2 months?")
+        self.assertIn("₹1,00,000 + 2 × ₹60,000 = ₹2,20,000", answer)
+        self.assertIn("No:", answer)
+
+    def test_an_unknown_card_balance_is_said_and_never_fits(self):
+        BankAccount.objects.filter(pk=self.card.pk).update(current_balance=None)
+        for text in ("Can I afford a 50000 phone?", "Can I buy a 50000 phone in 2 months?"):
+            with self.subTest(text=text):
+                answer = self.ask(text)
+                self.assertIn("does not know what you owe on Synthetic Card", answer)
+                self.assertNotIn("this fits", answer)
+                self.assertNotIn("Yes:", answer)
+
+    def test_closed_foreign_and_other_peoples_cards_are_not_taken_off(self):
+        BankAccount.objects.filter(pk=self.card.pk).update(is_active=False)
+        self.owe(user=self.user, account_number="SYN-CARD-USD", currency="USD", current_balance="-500.00")
+        self.owe(user=get_user_model().objects.create_user("afford-card-other"), account_number="SYN-CARD-O", current_balance="-900000.00")
+        answer = self.ask("Can I afford a 5 lakh car?")
+        self.assertIn("this fits", answer)
+        self.assertNotIn("You owe ₹", answer)
+        self.assertIn("You also owe USD 500.00 on cards in other currencies; that is not taken off here", answer)
+        self.assertNotIn("You also hold USD", answer)  # a debt is not money held
+
+    def test_an_overdrawn_account_is_owed_too(self):
+        BankAccount.objects.filter(pk=self.card.pk).update(account_type="current")
+        self.assertIn("You owe ₹9,00,000 on overdrawn accounts", self.ask("Can I afford a 5 lakh car?"))
