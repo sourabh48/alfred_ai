@@ -102,8 +102,12 @@ def _integration_dashboard_revision(user) -> str:
     )
 
 
-def _metro_city(city: str) -> bool:
-    return slugify(city or "") in {"mumbai", "delhi", "new-delhi", "bangalore", "bengaluru", "chennai", "hyderabad", "kolkata"}
+def _metro_city(city: str, financial_year: str) -> bool:
+    """HRA at half of basic: Income-tax Rules, 1962, rule 2A; four more cities from 1 April 2026 (Income-tax Rules, 2026, rule 279)."""
+    cities = {"mumbai", "delhi", "new-delhi", "chennai", "kolkata"}
+    if financial_year >= "2026-27":
+        cities |= {"bangalore", "bengaluru", "hyderabad", "pune", "ahmedabad"}
+    return slugify(city or "") in cities
 
 
 def _dedupe_evidence(items):
@@ -413,7 +417,7 @@ def _build_tax_optimizer_overview_payload(request, policy, deductions) -> dict:
     missing = [label for label, value in (("monthly basic", basic_salary), ("monthly HRA", hra_received), ("monthly rent", rent_paid)) if value is None]
     metro_city = request.query_params.get("metro")
     if metro_city is None:
-        metro_city = _metro_city(getattr(request.user, "city", ""))
+        metro_city = _metro_city(getattr(request.user, "city", ""), policy.financial_year)
     else:
         metro_city = str(metro_city).lower() in {"1", "true", "yes", "on"}
 

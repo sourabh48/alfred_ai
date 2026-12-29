@@ -340,6 +340,14 @@ class TaxOverviewTests(TestCase):
         self.assertEqual((ahead["regime_comparison"]["recommendation"], taxes(ahead)), ("old", (310440, 319800)))
         self.assertEqual((ahead["tax_savings"]["potential_savings"], ahead["advance_tax"]["left"]), (39000, 310440))
 
+    def test_the_city_list_for_half_of_basic_follows_the_year(self):
+        """Rule 2A of 1962 names four cities; rule 279 of 2026 adds Bengaluru, Hyderabad, Pune and Ahmedabad from 1 April 2026."""
+        for city, before, after in (("Mumbai", True, True), ("Pune", False, True), ("Ahmedabad", False, True), ("Bengaluru", False, True), ("Jaipur", False, False)):
+            type(self.user).objects.filter(pk=self.user.pk).update(city=city)
+            for year, expected in (("2025-26", before), ("2026-27", after)):
+                with self.subTest(city=city, year=year):
+                    self.assertIs(self.client.get(self.url, {"financial_year": year}).json()["inputs"]["metro"], expected)
+
     def test_the_hra_exemption_is_exact_to_the_paisa(self):
         result = tax_optimizer.calculate_hra_exemption(Decimal("33333.33"), Decimal("20000.10"), Decimal("30000.05"), False)
         self.assertEqual((result["hra_exemption"], result["taxable_hra"], result["monthly_exemption"]),
