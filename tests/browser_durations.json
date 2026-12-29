@@ -117,6 +117,7 @@
                       "tests.test_user_data_browser.UserDataBrowserTests.test_bank_grounding_review_to_answer_correction_and_private_citation":  10.469,
                       "tests.test_user_data_browser.UserDataBrowserTests.test_bank_statement_citation_confirmation_correction_and_revocation":  8.11,
                       "tests.test_user_data_browser.UserDataBrowserTests.test_bank_transaction_date_questions_use_current_reviewed_sources":  11.656,
+                      "tests.test_user_data_browser.UserDataBrowserTests.test_a_late_answer_for_the_last_person_never_signs_out_the_next_one":  15.0,
                       "tests.test_user_data_browser.UserDataBrowserTests.test_budget_plan_reconciles_and_distinguishes_unknown_affordability":  11.594,
                       "tests.test_user_data_browser.UserDataBrowserTests.test_candidate_verification_and_correction_refresh_owned_settings":  9.578,
                       "tests.test_user_data_browser.UserDataBrowserTests.test_canonical_financial_sources_corrections_citations_and_mobile":  11.61,
