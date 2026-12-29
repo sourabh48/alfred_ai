@@ -405,9 +405,9 @@ class BudgetIntelligenceService:
     def _get_affordability_message(self, status: str, safe_spend: float, today_spend: float) -> str:
         """Get personalized affordability message."""
         if status == "OVER_BUDGET":
-            return "⚠️ You've exceeded your monthly budget. Focus on essential spending only."
+            return "You are over this month's budget. Spend only on what you need for now."
         elif status == "WARNING":
-            return f"⚠️ Today's spending (₹{today_spend:.0f}) is high. Safe limit: ₹{safe_spend:.0f}"
+            return f"Today's spending of ₹{today_spend:,.0f} is high. About ₹{safe_spend:,.0f} a day keeps you on budget."
         else:
             return f"About ₹{safe_spend:,.0f} per day remains in your flexible budget. Allow separately for savings and unrecorded bills."
 
@@ -423,7 +423,7 @@ class BudgetIntelligenceService:
             )
         elif total_predicted_savings < 0:
             insights.append(
-                f"⚠️ Current trajectory shows negative savings. Reduce discretionary spending."
+                "At this pace you spend more than you earn. Cut back on what you can do without."
             )
         else:
             insights.append("The estimate breaks even before investments, card payments and unrecorded bills.")

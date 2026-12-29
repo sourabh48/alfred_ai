@@ -17,7 +17,7 @@ DEFAULT_UI_CONFIG: dict[str, Any] = {
     "navigation": {
         "menu_label": "Menu",
         "signed_in_prefix": "Signed in as",
-        "remove_data_label": "Remove My Data",
+        "remove_data_label": "Delete my data",
         "sign_in_label": "Sign in",
         "sign_out_label": "Sign out",
         "create_account_label": "Create account",

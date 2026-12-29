@@ -6,7 +6,7 @@
     <div class="table-responsive mb-2" id="aiSpeedModelsWrap" hidden>
         <table class="table table-sm small mb-0" id="aiSpeedModels">
             <caption class="visually-hidden">Speed of each local model</caption>
-            <thead><tr><th scope="col">Model</th><th scope="col">Answers</th><th scope="col">Tokens a second</th><th scope="col">First word after</th><th scope="col">On graphics card</th><th scope="col">Context</th></tr></thead>
+            <thead><tr><th scope="col">Model</th><th scope="col">Answers</th><th scope="col">Words or word parts a second</th><th scope="col">First word after</th><th scope="col">On graphics card</th><th scope="col">Context</th></tr></thead>
             <tbody></tbody>
         </table>
     </div>
@@ -16,13 +16,13 @@
         <div class="table-responsive">
             <table class="table table-sm small mb-0" id="aiSpeedTrend">
                 <caption class="visually-hidden">Weekly speed of each model</caption>
-                <thead><tr><th scope="col">Week</th><th scope="col">Model</th><th scope="col">Tokens a second</th></tr></thead>
+                <thead><tr><th scope="col">Week</th><th scope="col">Model</th><th scope="col">Words or word parts a second</th></tr></thead>
                 <tbody></tbody>
             </table>
         </div>
     </details>
     <h3 class="h6 mt-3 mb-1">Speed test</h3>
-    <p class="small muted mb-2">Measures each installed model once on a made-up question and finds the most context that keeps it fully on the graphics card. It takes a few minutes; answers are slower meanwhile. Nothing changes until you choose a suggestion.</p>
+    <p class="small muted mb-2">Tries each AI model once with a made-up question and suggests the fastest settings for this PC. It takes a few minutes, and answers are slower meanwhile. Nothing changes until you choose.</p>
     <ul id="aiSpeedFlags" class="small mb-2 ps-3"></ul>
     <ul id="aiSpeedProposals" class="list-unstyled small mb-2"></ul>
     <button class="btn btn-outline-primary btn-sm" type="button" id="aiSpeedTest" hidden>Run the speed test</button>

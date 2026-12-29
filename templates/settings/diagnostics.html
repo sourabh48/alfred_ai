@@ -1,96 +1,95 @@
 {% extends "base.html" %}
-{% block title %}Application diagnostics{% endblock %}
+{% block title %}App health{% endblock %}
 {% block content %}
 <section class="alfred-hero mb-4">
-    <h1 class="alfred-hero-title">Application diagnostics</h1>
-    <p class="alfred-hero-copy">Check what is working and how to recover safely. Your personal records and keys are preserved.</p>
-    <a href="{% url 'diagnostics' %}" class="btn btn-outline-secondary">Refresh checks</a>
-    <a href="{% url 'account_settings' %}" class="btn btn-outline-secondary">Settings</a>
+    <h1 class="alfred-hero-title">App health</h1>
+    <p class="alfred-hero-copy">{% if all_working %}Everything is working. Nothing needs you.{% else %}Something needs you. Your records are safe.{% endif %}</p>
+    <a href="{% url 'diagnostics' %}" class="btn btn-outline-secondary">Check again</a>
 </section>
-{% if not native_runtime %}<p class="alert alert-warning" role="status">This web server was started outside the Windows native launcher. Worker and scheduler readiness require the selected native instance.</p>{% endif %}
-{% if database_path %}<p class="text-break">Selected database: <code>{{ database_path }}</code></p>{% endif %}
-<section aria-label="Runtime checks" class="row g-3 mb-4">
-{% for item in checks %}
-    <div class="col-12 col-xl-6"><article class="surface-card h-100">
-        <h2 class="h5">{{ item.label }}</h2>
-        <p class="fw-semibold">{{ item.state_label }}</p>
-        <p>{{ item.detail }}</p>
-        {% if item.manual_task %}<p class="mb-0"><strong>Next step:</strong> {{ item.manual_task }}</p>{% endif %}
-    </article></div>
-{% endfor %}
+{% if not native_runtime %}<p class="alert alert-warning" role="status">ALFRED was not started from its own icon, so its background jobs may not run. Close it and start ALFRED from the Start menu.</p>{% endif %}
+<section aria-label="What is working" class="surface-card mb-4">
+    <ul class="home-attention-list">
+    {% for item in checks %}
+        <li>
+            <div><strong>{{ item.label }}</strong><span class="d-block small muted">{{ item.detail }}</span>
+            {% if item.manual_task %}<span class="d-block small"><strong>What to do:</strong> {{ item.manual_task }}</span>{% endif %}</div>
+            <span class="status-pill {% if item.state == 'running' %}status-low{% elif item.state == 'error' %}status-high{% else %}status-guarded{% endif %} ms-auto">{{ item.state_label }}</span>
+        </li>
+    {% endfor %}
+    </ul>
+    {% if database_path %}<details class="mt-3"><summary class="small">Where your data is kept</summary><p class="small text-break mb-0"><code>{{ database_path }}</code></p></details>{% endif %}
 </section>
 <section class="surface-card mb-4" id="updateCheck" aria-labelledby="updateCheckTitle">
-    <h2 class="h4" id="updateCheckTitle">Updates</h2>
-    <p>Asks GitHub whether a newer ALFRED release exists. Nothing is downloaded or installed, and nothing about you is sent.</p>
-    <button class="btn btn-outline-primary btn-sm" type="button" id="updateCheckButton">Check for a newer release</button>
+    <h2 class="page-section-title" id="updateCheckTitle">Updates</h2>
+    <p>See if there is a newer ALFRED. It asks GitHub, sends nothing about you, and installs nothing.</p>
+    <button class="btn btn-outline-primary btn-sm" type="button" id="updateCheckButton">Look for an update</button>
     <p class="mt-2 mb-0" id="updateCheckStatus" role="status" aria-live="polite"></p>
 </section>
 <section class="surface-card mb-4" id="dataBoundary" aria-labelledby="dataBoundaryTitle">
-    <h2 class="h4" id="dataBoundaryTitle">What leaves this PC</h2>
-    <p>Each outside service, whether it is on for you, and what it may receive. Your bank, loan, investment and document records stay on this PC. Built from settings only.</p>
-    <div class="table-responsive"><table class="table table-sm align-middle mb-0">
+    <h2 class="page-section-title" id="dataBoundaryTitle">What leaves this PC</h2>
+    <p>Your bank, loan, investment and document records stay here. These outside services can be switched on, and this is all each one may receive.</p>
+    <div class="table-responsive"><table class="table table-alfred align-middle mb-0">
         <thead><tr><th scope="col">Service</th><th scope="col">On</th><th scope="col">What it may receive</th></tr></thead>
-        <tbody>{% for row in data_boundary %}<tr><th scope="row">{{ row.service }}</th><td>{% if row.on %}<span class="badge text-bg-warning">On</span>{% else %}<span class="badge text-bg-secondary">Off</span>{% endif %}</td><td>{{ row.receives }}</td></tr>{% endfor %}</tbody>
+        <tbody>{% for row in data_boundary %}<tr><th scope="row">{{ row.service }}</th><td>{% if row.on %}<span class="status-pill status-guarded">On</span>{% else %}<span class="chip-neutral">Off</span>{% endif %}</td><td>{{ row.receives }}</td></tr>{% endfor %}</tbody>
     </table></div>
 </section>
 <section class="surface-card" aria-labelledby="localInferenceTitle">
-    <h2 class="h4" id="localInferenceTitle">Local AI inference</h2>
-    <p>Chat model: <code>{{ chat_model }}</code>. Embeddings: <code>all-minilm:latest</code>.</p>
-    <p>Unverified until tested. This test sends a fixed synthetic sample to Ollama on this computer. It uses no personal data or cloud API. Allow up to 30 seconds; a model may stay loaded for five idle minutes.</p>
-    <form method="post">{% csrf_token %}<button class="btn btn-primary" type="submit">Test local AI now</button></form>
+    <h2 class="page-section-title" id="localInferenceTitle">The AI on this PC</h2>
+    <p>Not tested yet today? This asks it one made-up question to see if it answers and how fast. It takes up to 30 seconds and uses none of your data.</p>
+    <form method="post">{% csrf_token %}<button class="btn btn-primary" type="submit">Test the AI now</button></form>
     {% if diagnostic_error %}<p class="alert alert-warning mt-3" role="status">{{ diagnostic_error }}</p>{% endif %}
     {% if inference %}<div class="mt-3" role="status">
     {% for item in inference %}
         <article class="border-top py-3">
-            <h3 class="h5">{{ item.label }}: {{ item.state|title }}</h3>
+            <h3 class="h5">{{ item.label }}: {% if item.state == "running" %}working{% else %}not working{% endif %}</h3>
             <p>{{ item.detail }}</p>
             <dl class="row mb-0">
-                <dt class="col-sm-5">Elapsed</dt><dd class="col-sm-7">{{ item.elapsed_seconds }} seconds</dd>
-                {% if item.first_token_seconds != None %}<dt class="col-sm-5">First content token</dt><dd class="col-sm-7">{{ item.first_token_seconds }} seconds</dd>{% endif %}
-                {% if item.load_seconds != None %}<dt class="col-sm-5">Model load</dt><dd class="col-sm-7">{{ item.load_seconds }} seconds</dd>{% endif %}
-                {% if item.output_tokens_per_second != None %}<dt class="col-sm-5">Output speed</dt><dd class="col-sm-7">{{ item.output_tokens_per_second }} tokens/second</dd>{% endif %}
-                <dt class="col-sm-5">Acceleration</dt><dd class="col-sm-7">{{ item.acceleration|default:"Unverified" }}</dd>
-                {% if item.size != None %}<dt class="col-sm-5">Loaded model allocation</dt><dd class="col-sm-7">{{ item.size|filesizeformat }} total; {{ item.size_vram|filesizeformat }} in GPU memory</dd>{% endif %}
+                <dt class="col-sm-5">Time taken</dt><dd class="col-sm-7">{{ item.elapsed_seconds }} seconds</dd>
+                {% if item.first_token_seconds != None %}<dt class="col-sm-5">First word after</dt><dd class="col-sm-7">{{ item.first_token_seconds }} seconds</dd>{% endif %}
+                {% if item.load_seconds != None %}<dt class="col-sm-5">Time to start</dt><dd class="col-sm-7">{{ item.load_seconds }} seconds</dd>{% endif %}
+                {% if item.output_tokens_per_second != None %}<dt class="col-sm-5">Speed</dt><dd class="col-sm-7">{{ item.output_tokens_per_second }} words or word parts a second</dd>{% endif %}
+                <dt class="col-sm-5">Runs on</dt><dd class="col-sm-7">{{ item.acceleration|default:"Not known" }}</dd>
+                {% if item.size != None %}<dt class="col-sm-5">Memory used</dt><dd class="col-sm-7">{{ item.size|filesizeformat }} total; {{ item.size_vram|filesizeformat }} on the graphics card</dd>{% endif %}
             </dl>
         </article>
     {% endfor %}</div>{% endif %}
 </section>
 <section class="surface-card my-4" id="proofScorecard" aria-labelledby="proofScorecardTitle">
-    <h2 class="h4" id="proofScorecardTitle">Proof scorecard</h2>
-    <p>Asks this PC's main and quick models 100 made-up questions (money, tax, dates, trips, tool choice, citations and 50 short phone-style ones) and scores each answer against ALFRED's own calculation. No personal data is used. A run takes several minutes.</p>
+    <h2 class="page-section-title" id="proofScorecardTitle">How good are its answers?</h2>
+    <p>Asks the AI on this PC 100 made-up questions about money, tax, dates and trips, and marks each answer against ALFRED's own sums. It uses none of your data and takes several minutes.</p>
     <form method="post">{% csrf_token %}<input type="hidden" name="action" value="scorecard">
         <div class="form-check"><input class="form-check-input" type="checkbox" name="gemini" id="proofScorecardGemini">
-            <label class="form-check-label" for="proofScorecardGemini">Also ask Gemini the same made-up questions, for comparison (needs Gemini switched on in Settings; counts toward its daily limit)</label></div>
-        <button class="btn btn-primary mt-2" type="submit"{% if scorecard.running %} disabled{% endif %}>Run the scorecard</button>
+            <label class="form-check-label" for="proofScorecardGemini">Also ask Gemini the same questions, to compare (Gemini must be on in Settings; this uses some of its daily limit)</label></div>
+        <button class="btn btn-primary mt-2" type="submit"{% if scorecard.running %} disabled{% endif %}>Start the test</button>
     </form>
     {% if scorecard_note %}<p class="mt-2" role="status">{{ scorecard_note }}</p>{% elif scorecard.running %}<p class="mt-2" role="status">A run is going. Refresh this page later.</p>{% endif %}
     {% for row in scorecard.rows %}{% if row.warning %}<p class="alert alert-warning mt-3 mb-0" role="status">{{ row.model }}: {{ row.warning }}</p>{% endif %}{% endfor %}
-    {% if scorecard.rows %}<div class="table-responsive mt-3"><table class="table table-sm align-middle mb-0">
-        <thead><tr><th scope="col">Model</th><th scope="col">Right</th><th scope="col">Phone-style</th><th scope="col">Time per answer</th><th scope="col">Tested</th></tr></thead>
+    {% if scorecard.rows %}<div class="table-responsive mt-3"><table class="table table-alfred align-middle mb-0">
+        <thead><tr><th scope="col">Model</th><th scope="col">Right</th><th scope="col">Short questions</th><th scope="col">Time per answer</th><th scope="col">Tested</th></tr></thead>
         <tbody>{% for row in scorecard.rows %}<tr>
-            <th scope="row"><code>{{ row.model }}</code>{% if row.online %} <span class="badge text-bg-secondary">online, for comparison</span>{% endif %}</th>
+            <th scope="row"><code>{{ row.model }}</code>{% if row.online %} <span class="chip-neutral">online, to compare</span>{% endif %}</th>
             <td>{{ row.passed }}/{{ row.total }}{% if row.not_sent %} <span class="small">({{ row.not_sent }} not sent)</span>{% endif %}</td>
             <td>{% if row.phone %}{{ row.phone.passed }}/{{ row.phone.total }}{% else %}Not run{% endif %}</td>
             <td>{% if row.median_seconds != None %}{{ row.median_seconds }} s{% else %}Unknown{% endif %}</td>
             <td>{{ row.tested_at|slice:":10" }}</td>
         </tr>{% endfor %}</tbody>
-    </table></div>{% else %}<p class="mt-2 mb-0">No scorecard has run yet.</p>{% endif %}
+    </table></div>{% else %}<p class="mt-2 mb-0">Not tested yet.</p>{% endif %}
 </section>
-    <details id="modelReadinessPanel" class="surface-card mb-3">
-        <summary>Local model readiness</summary>
-        <p class="small mt-2">Adaptive-model registry gates are separate from Ollama connectivity. This view does not train or activate models, change providers, or prove predictive accuracy.</p>
-        <button id="modelReadinessRefresh" type="button" class="btn btn-outline-secondary btn-sm">Recheck readiness</button>
-        <p id="modelReadinessStatus" class="small mt-2" role="status" aria-live="polite">Open to check registry gates.</p>
+<details id="modelReadinessPanel" class="surface-card mb-4">
+        <summary>Forecast models</summary>
+        <p class="small mt-2">Small models ALFRED can use to forecast from your own records. Until one is good enough, ALFRED uses its plain calculation. Looking here changes nothing.</p>
+        <button id="modelReadinessRefresh" type="button" class="btn btn-outline-secondary btn-sm">Check again</button>
+        <p id="modelReadinessStatus" class="small mt-2" role="status" aria-live="polite">Open to check.</p>
         <ul id="modelReadinessItems" class="list-unstyled"></ul>
         <p id="modelReadinessScope" class="small"></p>
     </details>
-<details id="botRecovery" class="surface-card my-4"><summary>Assistant recovery · use if scheduled reviews are missing</summary>
-<p>Reviews run automatically while the native app and its scheduler are running. Check worker and scheduler status above before retrying.</p>
-{% if research_failures %}<p role="status">{{ research_failures }} stock research refresh{{ research_failures|pluralize:" has,es have" }} failed. Previous evidence keeps its original date. <a href="/investments/#researchJournalSection">Review search history</a>.</p>{% endif %}
+<details id="botRecovery" class="surface-card mb-4"><summary>Daily reviews are missing?</summary>
+<p>ALFRED reviews your records by itself while it is running. If Background jobs or Scheduled jobs above need you, fix that first.</p>
+{% if research_failures %}<p role="status">{{ research_failures }} stock research refresh{{ research_failures|pluralize:" has,es have" }} failed. What was found before keeps its date. <a href="/investments/#researchJournalSection">See past searches</a>.</p>{% endif %}
 <section id="taskBots" data-recovery="true"><div id="taskBotsRun"></div><p id="taskBotsStatus" role="status"></p><div id="taskBotsList"></div></section></details>
-<details id="memoryHealth" class="surface-card my-4"><summary>Memory diagnostics and recovery</summary>
+<details id="memoryHealth" class="surface-card"><summary>Saved facts and memory</summary>
 {% include "settings/memory.html" with health_mode=True %}
 </details>
 {% endblock %}
 
-{% block extra_js %}<script src="/static/js/task_bots.js?v=7"></script><script src="/static/js/memory.js?v=10"></script><script src="/static/js/model_readiness.js?v=1"></script><script src="/static/js/update_check.js?v=1"></script>{% endblock %}
+{% block extra_js %}<script src="/static/js/task_bots.js?v=7"></script><script src="/static/js/memory.js?v=10"></script><script src="/static/js/model_readiness.js?v=2"></script><script src="/static/js/update_check.js?v=1"></script>{% endblock %}

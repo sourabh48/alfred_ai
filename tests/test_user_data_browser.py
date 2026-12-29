@@ -258,9 +258,9 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         from selenium.webdriver.common.keys import Keys
         self.login()
         with patch('alfred_ai.diagnostics_views.benchmark_local_ai', return_value=[{
-                'label': 'Local chat', 'state': 'error', 'detail': 'Synthetic local model outage.', 'elapsed_seconds': .1}]) as probe:
+                'label': 'Answering you', 'state': 'error', 'detail': 'Synthetic local model outage.', 'elapsed_seconds': .1}]) as probe:
             self.browser.get(self.live_server_url + '/settings/diagnostics/')
-            self.wait.until(lambda _: 'Unverified until tested' in self.browser.find_element(self.By.TAG_NAME, 'body').text)
+            self.wait.until(lambda _: 'Not tested yet today?' in self.browser.find_element(self.By.TAG_NAME, 'body').text)
             probe.assert_not_called()
             self.browser.find_element(self.By.CSS_SELECTOR, 'main form button').send_keys(Keys.ENTER)
             self.wait.until(lambda _: 'Synthetic local model outage.' in self.browser.execute_script('return document.body.innerText'))
@@ -671,7 +671,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         from decimal import Decimal
         self.login()
         self.browser.get(self.live_server_url + '/settings/')
-        self.wait.until(lambda _: self.text('settingsProfileStatus') == 'Synced')
+        self.wait.until(lambda _: self.text('settingsProfileStatus') == 'Saved')
         values = {'monthly_income': '10000.01', 'variable_income': '200.02', 'rent_or_emi': '1000.03'}
         for field, amount in values.items():
             element = self.browser.find_element(self.By.CSS_SELECTOR, f'#accountProfileForm [name="{field}"]')
@@ -679,7 +679,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.memory_click('#accountProfileForm button[type=submit]')
         self.wait.until(lambda _: 'Profile saved' in self.text('settingsProfileFeedback'))
         self.browser.refresh()
-        self.wait.until(lambda _: self.text('settingsProfileStatus') == 'Synced')
+        self.wait.until(lambda _: self.text('settingsProfileStatus') == 'Saved')
         self.scenario['user'].refresh_from_db()
         for field, amount in values.items():
             self.assertEqual(getattr(self.scenario['user'], field), Decimal(amount))
@@ -798,7 +798,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         type(owner).objects.filter(pk=owner.pk).update(monthly_income=amount, monthly_income_basis='unconfirmed')
         self.login()
         self.browser.get(self.live_server_url + '/settings/')
-        self.wait.until(lambda _: self.text('settingsProfileStatus') == 'Synced')
+        self.wait.until(lambda _: self.text('settingsProfileStatus') == 'Saved')
         self.assertIn('unverified', self.text('incomeBasisNotice'))
         period = Select(self.browser.find_element(self.By.ID, 'settingsMonthlyIncomeBasis'))
         self.assertEqual(period.first_selected_option.get_attribute('value'), '')
@@ -807,7 +807,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.memory_click('#accountProfileForm button[type=submit]')
         self.wait.until(lambda _: 'Profile saved' in self.text('settingsProfileFeedback'))
         self.browser.refresh()
-        self.wait.until(lambda _: self.text('settingsProfileStatus') == 'Synced')
+        self.wait.until(lambda _: self.text('settingsProfileStatus') == 'Saved')
         self.assertIn('unverified', self.text('incomeBasisNotice'))
 
         period = Select(self.browser.find_element(self.By.ID, 'settingsMonthlyIncomeBasis'))
@@ -815,7 +815,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.memory_click('#accountProfileForm button[type=submit]')
         self.wait.until(lambda _: 'Profile saved' in self.text('settingsProfileFeedback'))
         self.browser.refresh()
-        self.wait.until(lambda _: self.text('settingsProfileStatus') == 'Synced')
+        self.wait.until(lambda _: self.text('settingsProfileStatus') == 'Saved')
         self.assertFalse(self.browser.find_elements(self.By.ID, 'incomeBasisNotice'))
         period = Select(self.browser.find_element(self.By.ID, 'settingsMonthlyIncomeBasis'))
         self.assertEqual(period.first_selected_option.get_attribute('value'), 'annual')
@@ -2215,17 +2215,17 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         with patch('apps.ml_engine.api.views.run_training_cycle') as train, patch('joblib.load') as load:
             self.login(); self.browser.get(self.live_server_url+'/settings/diagnostics/')
             self.memory_click('#modelReadinessPanel summary')
-            self.wait.until(lambda _: 'Registry checked' in self.text('modelReadinessStatus'))
+            self.wait.until(lambda _: 'Checked' in self.text('modelReadinessStatus'))
             text=self.text('modelReadinessItems')
-            self.assertIn('Expense forecaster · Registry eligible',text)
-            self.assertIn('Fallback:',text); self.assertIn('recent median',text)
+            self.assertIn('Expense forecaster · Ready to use',text)
+            self.assertIn('Until then:',text); self.assertIn('recent median',text)
             self.assertIn('does not prove',self.text('modelReadinessScope'))
             self.assertNotIn('SYNTHETIC-PRIVATE',text); self.assertNotIn(str(root),text)
             self.assertEqual(self.browser.find_elements(self.By.CSS_SELECTOR,'[data-ml-runtime-action]'),[])
             self.capture('model-readiness-desktop')
             state.next_refresh_due_at=timezone.now()-timedelta(seconds=1); state.save()
             self.memory_click('#modelReadinessRefresh')
-            self.wait.until(lambda _: 'Expense forecaster · Fallback' in self.text('modelReadinessItems'))
+            self.wait.until(lambda _: 'Expense forecaster · Using the plain calculation' in self.text('modelReadinessItems'))
             self.assertIn('Freshness gates block',self.text('modelReadinessItems'))
             self.browser.set_window_size(390,844)
             self.browser.execute_script("document.getElementById('modelReadinessPanel').scrollIntoView({behavior:'instant',block:'start'})")
@@ -2474,7 +2474,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         store_table()
         before = list(Investment.objects.filter(user=self.scenario['user']).values_list('currency', 'current_value'))
         self.login(); self.browser.get(self.live_server_url + '/settings/')
-        self.wait.until(lambda _: self.text('settingsProfileStatus') == 'Synced')
+        self.wait.until(lambda _: self.text('settingsProfileStatus') == 'Saved')
         self.browser.find_element(self.By.ID, 'settingsDisplayCurrency').send_keys('USD')
         self.memory_click('#accountProfileForm button[type=submit]')
         self.wait.until(lambda _: 'Profile saved' in self.text('settingsProfileFeedback'))
@@ -10347,7 +10347,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         text = self.text('proofScorecard')
         self.assertIn('74/100', text)
         self.assertIn('6 fewer right answers', text)
-        self.assertIn('online, for comparison', text)
+        self.assertIn('online, to compare', text)
         self.assertIn('(38 not sent)', text)
         self.assertLess(text.index('synthetic-main:4b'), text.index('gemini:gemini-synthetic'))
         self.browser.execute_script((Path(__file__).resolve().parents[1]/'artifacts/tools/package/axe.min.js').read_text(encoding='utf-8'))
