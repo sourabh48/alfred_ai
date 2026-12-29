@@ -38,7 +38,7 @@ function loadRecommendations(queryOrOptions = recommendationQuery) {
 function renderRecommendationHero(profile) {
     document.getElementById("recommendationPersonaValue").textContent = PERSONAS[(profile.persona || [])[0]] || "Not enough data yet";
     document.getElementById("recommendationRiskValue").textContent = {conservative: "low", moderate: "medium", aggressive: "high"}[profile.risk_appetite] || "not known";
-    document.getElementById("recommendationHeroCopy").textContent = `You spend most on ${profile.top_category || "other things"}.`;
+    document.getElementById("recommendationHeroCopy").textContent = Number(profile.monthly_expenses) > 0 ? `You spend most on ${profile.top_category || "other things"}.` : "Add your spending to see where most of it goes.";
 }
 
 function renderRecommendationSummary(data) {
@@ -46,7 +46,7 @@ function renderRecommendationSummary(data) {
     const incomeKnown = Number(profile.income) > 0;
     const cards = [
         { title: "Income", value: incomeKnown ? Alfred.formatCurrency(profile.income) : "Not known", copy: incomeKnown ? "Each month" : "Add your income in Settings" },
-        { title: "Spent a month", value: Alfred.formatCurrency(profile.monthly_expenses || 0), copy: "From your recent months" },
+        { title: "Spent a month", value: Number(profile.monthly_expenses) > 0 ? Alfred.formatCurrency(profile.monthly_expenses) : "Not known", copy: Number(profile.monthly_expenses) > 0 ? "From your recent months" : "Add your spending first" },
         { title: "Left each month", value: incomeKnown ? Alfred.formatCurrency(profile.monthly_savings || 0) : "Not known", copy: incomeKnown ? `${Alfred.formatNumber(profile.savings_rate || 0)}% of your income` : "Needs your income" },
         { title: "Loan payments", value: incomeKnown ? `${Alfred.formatNumber(profile.dti_ratio || 0)}%` : "Not known", copy: `${Alfred.formatCurrency(profile.total_emi || 0)} a month, as a share of income` },
     ];
