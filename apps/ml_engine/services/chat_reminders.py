@@ -28,6 +28,9 @@ WHEN_START = re.compile(r"\s(?=(?:on|every|each|in|by|this|next\s+week|today|tom
 DAY_FIRST = re.compile(r"\s+(?:to|that|about)\s+", re.I)  # "remind me tomorrow to call dad"
 ASKS = re.compile(r"^(?:please\s+)?remind\s+me\s+(?:what|where|who|whose|why|how|which|of)\b", re.I)  # a question, unless it names a day
 WEEKDAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
+# "tomorrow morning" is a part of the day, not a time; "night cream" is neither.
+PART = re.compile(rf"\b(?:(?:in\s+the|this|at|tomorrow|every|each|{'|'.join(WEEKDAYS)})\s+(?=\w)|(?=tonight))(?P<part>morning|afternoon|evening|night|tonight)\b", re.I)
+ONLY_WHEN = re.compile(rf"(?:(?:on|by|this|next|in|the|at|today|tomorrow|tonight|days?|week|morning|afternoon|evening|night|\d+(?:st|nd|rd|th)?|{'|'.join(WEEKDAYS)})\b\s*)+", re.I)
 ON_WEEKDAY = re.compile(rf"^(?:(?:on|by)\s+)?(?:this\s+)?(?P<weekday>{'|'.join(WEEKDAYS)})$", re.I)
 MONTHLY = re.compile(rf"^(?:(?:every|each)\s+month\s+on\s+the\s+{ORDINAL}|on\s+the\s+{ORDINAL.replace('day', 'day2')}\s+of\s+(?:every|each)\s+month)$", re.I)
 NEXT_DAY = re.compile(rf"^on\s+the\s+{ORDINAL}$", re.I)
@@ -111,6 +114,12 @@ def propose(user, text, today):
         if found is None:
             if ASKS.match(text) and not problem:
                 return None
+            if not problem and ONLY_WHEN.fullmatch(rest):
+                raise ReminderError("Say what to remind you about, and when, like \"remind me to call the bank at 8 am tomorrow\".")
+            if not problem and (part := PART.search(rest)):  # ask for the time, never pick one
+                part = part["part"].lower().removeprefix("to")
+                example = {"morning": "8 am", "afternoon": "3 pm"}.get(part, "8 pm")
+                raise ReminderError(f"What time {'at night' if part == 'night' else f'in the {part}'}? Say it with the time, like \"remind me to call the bank at {example} tomorrow\".")
             raise problem or ReminderError("Say when, like \"on the 5th\", \"every month on the 5th\", \"tomorrow\" or \"on 31 March 2027\".")
         task, (due, monthly) = " ".join(found[0].split()).strip(" ."), found[1]
         if not 1 <= len(task) <= 200:

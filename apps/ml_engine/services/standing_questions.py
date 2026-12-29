@@ -34,6 +34,8 @@ ASK = re.compile(rf"\b(?:{ORDERS}|what|how|which|who|where|when|is|are|do|did|ha
 ORDER = re.compile(rf"^{ORDERS}\b", re.I)
 START = re.compile(r"^(?:every|each|daily|weekly|monthly|on\s+\w+days\b)", re.I)
 TAIL = re.compile(r"[\s,]+(?=(?:every|each)\b|daily\b|on\s+(?:mon|tues|wednes|thurs|fri|satur|sun|week)days\b)", re.I)
+ABOUT = re.compile(r"[\s,]+(?=(?:what|how|which|who|where|when|if|my|the(?!\s+\d)|a|an)\b)", re.I)
+DAILY = re.compile(r"\b(?:every\s*day|each\s+day|daily|every\s+month\s+on|monthly\s+on)\b", re.I)
 MONTH = re.compile(r"\b(?:(?:every|each)\s+month|monthly)(?:\s+on\s+the\s+(?P<day>\d{1,2})(?:st|nd|rd|th)?)?\b", re.I)
 EXACT = re.compile(r"\b(?:mon|tues|wednes|thurs|fri|satur|sun)days?\b|\b(?:morning|afternoon|evening|night)\b", re.I)
 _NEWS = r"(?:any\s+|some\s+|the\s+|new\s+|latest\s+)*(?:news|updates?|developments|headlines)\s+(?:on|about|of|for|regarding|from)\s+"
@@ -104,6 +106,10 @@ def _parse(text, now):
             tail = text[split.end():]
             if (EXACT.search(tail) or _clock(tail, loose=False)) and (when := _schedule(tail, now)):
                 return "question", text[:split.start()], when
+            for ask in ABOUT.finditer(tail):  # "tell me every day at 9 how much I spent"
+                time_said, asked = tail[:ask.start()], tail[ask.end():]
+                if len(asked.split()) > 1 and (EXACT.search(time_said) or DAILY.search(time_said) or _clock(time_said, loose=False)) and (when := _schedule(time_said, now)):
+                    return "question", asked if ASK.match(asked) else f"{text[:split.start()]} {asked}", when
     return None
 
 
@@ -277,8 +283,9 @@ def run_due(now=None):
     """The worker's job: answer every question and topic that is due. One that was due while ALFRED was off runs once."""
     from django.contrib.auth import get_user_model
     from alfred_ai.services import personal_keys
+    from alfred_ai.services.job_lock import take_job
     now = now or timezone.now()
-    if not cache.add("standing-questions", 1, 1800):
+    if not take_job("standing-questions", 1800):
         return 0  # the previous pass is still answering
     done = 0
     try:

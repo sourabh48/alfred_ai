@@ -37,7 +37,7 @@ UPDATE = re.compile(
     + AMOUNT.format("saved") + r"\s*[.!]?$", re.I)
 GOAL_ACTIONS = ("create_savings_goal", "update_savings_goal")
 REMINDER_ACTIONS = ("add_reminder", "add_watch", "set_value_alert", "save_routine")  # ASSIST2-010
-CARD_ACTIONS = ("add_expense", "plan_weekend", "draft_recruiter_reply")  # APP2-007, in action_cards
+CARD_ACTIONS = ("add_expense", "note_loan", "plan_weekend", "draft_recruiter_reply")  # APP2-007, in action_cards
 HOME_ACTIONS = ("home_switch",)  # Home Assistant, moved into 2.0 by the owner 2026-12-13
 ACTIONS = GOAL_ACTIONS + REMINDER_ACTIONS + CARD_ACTIONS + HOME_ACTIONS
 MONEY_ACTIONS = GOAL_ACTIONS + ("add_expense",)  # these need a passkey in the last 5 minutes on the phone

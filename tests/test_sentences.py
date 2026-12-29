@@ -127,6 +127,9 @@ DATED_REMINDERS = (
     ("remind me to call the bank by Friday", "card", "call the bank on Fri 12 Mar 2027"), ("remind me to call the bank on Wednesday", "card", "on Wed 17 Mar 2027"),
     ("remind me to send the form by tomorrow", "card", "Remind you to send the form on Thu 11 Mar 2027"), ("remind me next week to call mum", "card", "call mum on Wed 17 Mar 2027"),
     ("remind me to talk to Asha on 29 February", "card", "talk to Asha on Tue 29 Feb 2028"), ("remind me to go to the bank on 31 March", "card", "go to the bank on Wed 31 Mar 2027"),
+    ("remind me tomorrow morning", "asks", "what to remind you about"), ("remind me tomorrow", "asks", "what to remind you about"), ("remind me on Friday", "asks", "what to remind you about"),
+    ("remind me tomorrow morning to call the bank", "asks", "What time in the morning"), ("remind me to call the bank this evening", "asks", "What time in the evening"),
+    ("remind me to call the bank on Friday night", "asks", "What time at night"), ("remind me to buy night cream tomorrow", "card", "buy night cream on Thu 11 Mar 2027"),
     ("remind me to pay rent", "asks", "Say when"), ("remind me what I spent this month", "instant", "this month"), ("remind me why the sky is blue", "model", ""), ("remind me of my net worth", "instant", "Your net worth is"))
 SPENDS = (
     ("add 250 lunch", "card", "for \"lunch\" on 10 Mar 2027, category food"), ("paid 2000 rent on 1 March", "card", "for \"rent\" on 01 Mar 2027, category rent"),
@@ -135,6 +138,19 @@ SPENDS = (
     ("add 100 usd coffee", "asks", "other currencies"), ("spent 40 dollars on lunch", "asks", "other currencies"), ("add $40 lunch", "model", ""),
     ("add 5 lakh to my savings goal", "model", ""), ("record 3 hours of sleep", "model", ""), ("log 5 km run", "model", ""), ("add 2 and 3", "model", ""), ("add 5 to 10", "model", ""),
     ("spent 2 hours on homework", "model", ""), ("add 10 push ups to my routine", "model", ""), ("add 2 kg rice", "model", ""), ("add ₹100 for 2 kg rice", "card", "2 kg rice"))
+LOANS = (
+    ("I lent Rahul 500", "card", "you lent Rahul ₹500.00 on 10 Mar 2027"), ("I lent 500 to Rahul yesterday", "card", "you lent Rahul ₹500.00 on 09 Mar 2027"),
+    ("note that I have lent my brother 2 lakh for the car on 1 March", "card", "you lent my brother ₹2,00,000.00 on 01 Mar 2027 (for the car)"),
+    ("Rahul borrowed Rs 1,500 from me on Monday", "card", "you lent Rahul ₹1,500.00 on 08 Mar 2027"), ("Rahul owes me 500", "card", "you lent Rahul ₹500.00"),
+    ("I borrowed 2k from Priya", "card", "you borrowed ₹2,000.00 from Priya"), ("Priya lent me 2000", "card", "you borrowed ₹2,000.00 from Priya"), ("I owe Priya 300 for lunch", "card", "from Priya on 10 Mar 2027 (for lunch)"),
+    ("I lent Rahul 50 dollars", "card", "you lent Rahul $50.00"), ("I lent him 500", "asks", "Say who"), ("I borrowed 5 lakh from HDFC Bank", "asks", "Loans"), ("I lent Rahul 500 on 1 April 2027", "asks", "not come yet"),
+    ("I lent Rahul 0", "asks", "above zero"), ("I lent Rahul 5 books", "model", ""), ("I lent Rahul a book", "model", ""), ("I lent Rahul 500 and Priya 300", "model", ""),
+    ("should I lend Rahul 500", "model", ""), ("did I lend Rahul 500", "model", ""), ("Rahul owes me an apology", "model", ""), ("I borrowed 3 books from the library", "model", ""))
+STANDING = (
+    ("tell me every day at 9 how much I spent", "done", "\"how much I spent\" every day at 9:00 am"), ("tell me every Monday at 8 pm what I spent last week", "done", "\"what I spent last week\" every Monday at 8:00 pm"),
+    ("send me every Monday a summary of my spending", "done", "\"send me a summary of my spending\" every Monday at 8:00 am"), ("summarise my spending every Monday", "done", "\"summarise my spending\" every Monday"),
+    ("tell me every month on the 5th how much I owe", "done", "\"how much I owe\" every month on day 5"), ("tell me how much I spend every day", "model", ""), ("tell me every reason why I spend more", "model", ""),
+    ("show me every bill", "model", ""), ("tell me every day what", "model", ""))
 HOUSEHOLD = (
     ("where is my passport", "done", "blue bag"), ("where are my keys", "model", ""), ("where did I keep my keys", "done", "where your keys are"), ("tell me where I kept my passport", "done", "blue bag"),
     ("remind me where I kept my passport", "done", "blue bag"), ("how much does Rahul owe me", "done", "₹500"), ("does Rahul owe me money", "done", "₹500"), ("how much does Priya owe me", "done", "no open money lent to Priya"),
@@ -197,6 +213,13 @@ class SentenceTests(TestCase):
 
     def test_spends_and_what_is_not_a_spend(self):
         self.check(SPENDS)
+
+    def test_money_lent_and_borrowed_waits_for_confirm(self):
+        self.check(LOANS)
+        self.assertEqual(len(household.load(self.user)["money"]), 1)  # only the one the table starts with
+
+    def test_questions_with_the_time_in_the_middle(self):
+        self.check(STANDING)
 
     def test_household_questions(self):
         self.check(HOUSEHOLD)
