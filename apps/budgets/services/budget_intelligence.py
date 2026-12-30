@@ -424,18 +424,17 @@ class BudgetIntelligenceService:
         )
 
         # Emergency fund
-        from apps.ml_engine.services.affordability import safe_baseline
-        months_of_expenses = 6
+        from apps.ml_engine.services.affordability import RESERVE_MONTHS, safe_baseline
         baseline = safe_baseline(user)
-        emergency_fund_target = float(baseline.get("essential_monthly_outflow", 0) or 0) * months_of_expenses
+        emergency_fund_target = float(baseline.get("essential_monthly_outflow", 0) or 0) * RESERVE_MONTHS
         cash_known = (baseline.get("metric_states", {}).get("liquid_cash") or {}).get("status", "unavailable") != "unavailable"
         cash = max(float(baseline.get("liquid_cash", 0) or 0), 0)
         if not cash_known:
-            recommendations.append(f"Build an emergency fund of {_inr(emergency_fund_target)} (6 months of essential costs).")
+            recommendations.append(f"Build an emergency fund of {_inr(emergency_fund_target)} ({RESERVE_MONTHS} months of essential costs).")
         elif cash >= emergency_fund_target:
-            recommendations.append(f"Your free money, {_inr(cash)} after card debt and unpaid bills, already covers 6 months of essential costs ({_inr(emergency_fund_target)}).")
+            recommendations.append(f"Your free money, {_inr(cash)} after card debt and unpaid bills, already covers {RESERVE_MONTHS} months of essential costs ({_inr(emergency_fund_target)}).")
         else:
-            recommendations.append(f"A safety cushion of 6 months' essential costs is about {_inr(emergency_fund_target)}. "
+            recommendations.append(f"A safety cushion of {RESERVE_MONTHS} months' essential costs is about {_inr(emergency_fund_target)}. "
                                    f"You have {_inr(cash)} free after card debt and unpaid bills, so about {_inr(emergency_fund_target - cash)} to go.")
 
         return recommendations
