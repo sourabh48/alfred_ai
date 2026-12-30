@@ -32,8 +32,9 @@
         const stale = last && Date.now() - last > 2 * 86400000;  // a bank app warns when backups stop
         const box = $("backupAutoStatus");
         box.classList.toggle("text-danger", Boolean(stale || (cloud.on && auto.error)));
-        box.textContent = !cloud.on ? "Off. Connect your Cloudflare R2 bucket to back up every night."
-            : !copySaved ? `Connected to bucket ${cloud.bucket}. Make the key and save its locked copy above, then backups start.`
+        const here = auto.last_local ? ` Until then a backup is kept only on this PC, last made on ${auto.last_local}.` : "";
+        box.textContent = !cloud.on ? `Off. Connect your Cloudflare R2 bucket to back up every night.${here}`
+            : !copySaved ? `Connected to bucket ${cloud.bucket}. Make the key and save its locked copy above, then backups start.${here}`
             : last ? `${stale ? "No backup for over two days. " : ""}Last saved to bucket ${cloud.bucket} on ${auto.last_ok}, ${auto.kept} kept.${auto.error ? ` The last try failed: ${auto.error}` : ""}`
             : `Connected to bucket ${cloud.bucket}. The first backup runs tonight, or press Back up now.${auto.error ? ` Last try: ${auto.error}` : ""}`;
         show("backupKeyRestoreForm", !data.key && data.locked_copy);

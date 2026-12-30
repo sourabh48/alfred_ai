@@ -340,9 +340,12 @@ def _job_words():
         words.append(f"{', '.join(failed)} failed on the last run.")
     if missed:
         words.append(f"{', '.join(missed)} missed the last run, usually because the PC was off.")
+    if any(row["key"] == "cloud-backup" and row["state"] == "waiting" for row in rows):
+        words.append("Encrypted backup used all its tries for this month, so nothing goes to the cloud until next month.")
+    problem = bool(words)
     if not words:
         words.append(f"{fine} of {len(rows)} background jobs on time" if fine else "No background job has run yet")
-    return {"text": " ".join(words), "problem": bool(failed or missed)}
+    return {"text": " ".join(words), "problem": problem}
 
 
 def _home_mail(user):

@@ -136,7 +136,7 @@ def _auto() -> dict:
         saved = json.loads((folder() / "auto-backup.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
-    return {k: saved.get(k) for k in ("last_ok", "last_try", "error", "kept")} if isinstance(saved, dict) else {}
+    return {k: saved.get(k) for k in ("last_ok", "last_try", "last_local", "error", "kept")} if isinstance(saved, dict) else {}
 
 
 def _locked_body() -> bytes:

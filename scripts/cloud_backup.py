@@ -37,6 +37,11 @@ def seconds():
     return time.monotonic() + 20  # public_http caps every request at 20 s
 
 
+def slow():
+    """One 8 MiB part on a line of about 0.3 Mbit/s; at 20 s, anything below 3.4 Mbit/s failed every night (audit 2026-12-30)."""
+    return {"deadline": time.monotonic() + 240, "max_seconds": 240}
+
+
 def bucket():
     from django.conf import settings
     from apps.ml_engine.services.memory_r2 import R2Bucket, configured_profile
@@ -111,7 +116,7 @@ def chunks(client, digest, size):
     for start in range(0, size, PART):
         end = min(start + PART, size) - 1
         content = client._send("GET", PREFIX + digest + ".zip", headers={"range": f"bytes={start}-{end}"},
-                               deadline=seconds(), maximum=PART, statuses=(206,)).content
+                               **slow(), maximum=PART, statuses=(206,)).content
         if len(content) != end - start + 1:
             raise GateError("cloud_range_incomplete")
         yield content
@@ -169,13 +174,13 @@ def upload(backup, key_file, *, recovery_copy_confirmed, client=None):
                 while content := stream.read(PART):
                     number = len(parts) + 1
                     etag = client._send("PUT", name, query={"partNumber": str(number), "uploadId": upload_id}, data=content,
-                                        deadline=seconds(), maximum=64 * 1024).headers.get("ETag", "")
+                                        **slow(), maximum=64 * 1024).headers.get("ETag", "")
                     if not re.fullmatch(r'"[A-Za-z0-9-]{1,128}"', etag):
                         raise GateError("missing_cloud_part_tag")
                     parts.append(f"<Part><PartNumber>{number}</PartNumber><ETag>{etag}</ETag></Part>")
             body = ("<CompleteMultipartUpload>" + "".join(parts) + "</CompleteMultipartUpload>").encode()
             xml(client._send("POST", name, query={"uploadId": upload_id}, data=body, headers={"content-type": "application/xml"},
-                             deadline=seconds(), maximum=64 * 1024))
+                             **slow(), maximum=64 * 1024))
         except BaseException:
             try:  # leave no half-uploaded parts billed in the bucket; the local backup is untouched
                 client._send("DELETE", name, query={"uploadId": upload_id}, deadline=seconds(), maximum=64 * 1024, statuses=(204,))

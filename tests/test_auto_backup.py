@@ -184,7 +184,7 @@ class NightlyBackupTests(R2Setup):
             with self.assertRaises(SyncUnavailable):
                 auto_backup.run(self.client)
         self.assertEqual(self.archives(), [cloud_backup.PREFIX + first + ".zip"])
-        self.assertEqual(len(list(auto_backup.nightly_folder().iterdir())), 1)  # the failed night's folder is removed
+        self.assertEqual(len(list(auto_backup.nightly_folder().iterdir())), 2)  # the new archive passed its check, so it stays here too
         auto = backup_key.status()["auto"]
         self.assertTrue(auto["last_ok"] and "tries again" in auto["error"])
         self.assertNotIn(str(self.root), auto["error"])
