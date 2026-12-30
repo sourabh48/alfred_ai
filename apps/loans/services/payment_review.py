@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from calendar import monthrange
 from decimal import Decimal
 
 from django.db import transaction
@@ -336,16 +337,46 @@ def opening_balance(loan: Loan) -> Decimal | None:
     return None if loan.remaining_balance is None else loan_money(loan.remaining_balance) + blank
 
 
+EMI_DAY_SLACK = 5  # banks debit an EMI a few days early or late; it is still that month's EMI
+
+
+def _whole_months(start, end) -> int:
+    """How many EMI months after start the day end is, or 0 when it is not near a monthly date."""
+    months = (end.year - start.year) * 12 + end.month - start.month
+    for count in (months, months - 1, months + 1):
+        year, month = divmod(start.month - 1 + count, 12)
+        year, month = start.year + year, month + 1
+        due = start.replace(year=year, month=month, day=min(start.day, monthrange(year, month)[1]))
+        if count > 0 and abs((end - due).days) <= EMI_DAY_SLACK:
+            return count
+    return 0
+
+
+def _interest_since(loan: Loan, balance: Decimal, paid_on, since, cycle):
+    """(interest since the last payment, the day the running EMI month began). An EMI carries one month's interest, less the days a
+    part-payment in that month has already carried; any other payment carries the days since the one before it."""
+    yearly = balance * Decimal(str(loan.interest_rate or 0)) / 100
+    if cycle is None:
+        return yearly / 12, paid_on
+    if months := _whole_months(cycle, paid_on):
+        return yearly / 12 * months * (paid_on - since).days / (paid_on - cycle).days, paid_on
+    return yearly * (paid_on - since).days / 365, cycle
+
+
 def replay_balance(loan: Loan, opening: Decimal | None) -> None:
     """Work the balance out again from the opening balance, payment by payment in date order. Each payment used to carry the
     balance of the day it was found, so accepting several lowered the loan only once (audit 2026-12-30)."""
     if opening is None:
         return
-    balance = opening
+    balance, since, cycle = opening, None, None
     for row in _applied_payments(loan):
+        if cycle is None and loan.verified_at and loan.emi and abs(loan_money(row.amount) - loan_money(loan.emi)) > max(loan_money(loan.emi) * Decimal("0.05"), 150):
+            since = cycle = timezone.localtime(loan.verified_at).date()  # a part-payment, not the first EMI: only the days since the recorded balance
+        due, cycle = _interest_since(loan, balance, row.payment_date, since, cycle)
+        since = row.payment_date
         if row.is_auto_detected and row.remaining_balance is not None:  # ALFRED's own split; a recorded one is kept
             amount = loan_money(row.amount)
-            interest = min(loan_money(balance * Decimal(str(loan.interest_rate or 0)) / Decimal("1200")), amount)
+            interest = min(loan_money(due), amount)  # shortcut: interest above the payment is not added to the loan; the lender's statement does that
             principal = min(amount - interest, balance)
             balance -= principal
             row.interest_component = row.interest_paid = interest
