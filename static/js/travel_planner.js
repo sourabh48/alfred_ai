@@ -106,7 +106,7 @@ window.TravelPlanner = (() => {
     async function list() {
         const data = await fetchPlanner(api+"sessions/");
         state.plans = data.plans;
-        Alfred.setHTMLIfChanged("plannerPlans", data.plans.map(p=>card(`<span class="travel-saved-status">${esc(p.status_label)}</span><strong class="d-block">${esc(p.title)}</strong><span class="small">${money(p.budget)} · ${p.duration_days || "Flexible"} days</span>`,
+        Alfred.setHTMLIfChanged("plannerPlans", data.plans.map(p=>card(`<span class="travel-saved-status">${esc(p.status_label)}</span><strong class="d-block">${esc(p.title)}</strong><span class="small">${Alfred.formatCurrency(p.budget || 0, p.budget_currency)} · ${p.duration_days || "Flexible"} days</span>`,
             `<button type="button" class="btn btn-sm btn-outline-primary" data-open-plan="${p.id}" aria-label="Open ${esc(p.title)}">Open</button>`)).join("") || '<p class="small">Save a draft whenever you like. No destination required.</p>');
         Alfred.setHTMLIfChanged("plannerSessions", data.sessions.map(s => card(`<span class="travel-saved-status" data-open-now hidden>Open now</span><strong class="d-block">${esc(s.title)}</strong><span class="small">${esc(s.status.replaceAll("_", " "))} · ${esc(new Date(s.updated_at).toLocaleDateString())}${s.plan_id ? " · saved plan" : ""}</span>`,
             `<button type="button" class="btn btn-sm btn-outline-primary" data-session="${s.id}" aria-label="Open ${esc(s.title)}">Open</button><button type="button" class="btn btn-sm btn-outline-danger" data-delete-session="${s.id}" aria-label="Delete conversation ${esc(s.title)}">Delete</button>`)).join("") || "No conversations yet.");

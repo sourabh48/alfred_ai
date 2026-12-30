@@ -2220,6 +2220,45 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
             const s = getComputedStyle(field); return [matchMedia('(forced-colors: active)').matches, s.outlineStyle, parseFloat(s.outlineWidth)];""")
         self.assertEqual(line, [True, 'solid', 2])
 
+    def test_travel_tags_notes_and_currency_and_a_failed_research_switch(self):
+        # Audit I2, T4, T5, T6 (2026-12-30).
+        from apps.mobility.models import TravelPlan
+        plan = TravelPlan.objects.create(user=self.scenario['user'], title='Synthetic dollar trip', destination='Goa', budget='1500', budget_currency='USD')
+        cache.clear()
+        self.login(); self.browser.get(self.live_server_url + '/mobility/')
+        self.wait.until(lambda _: 'Synthetic dollar trip' in self.browser.execute_script("return document.getElementById('plannerPlans').textContent"))
+        self.assertIn('$1,500.00', self.browser.execute_script("return document.getElementById('plannerPlans').textContent"))
+        self.settle_page()
+        # Saving tags sends the tags and leaves the favourite as it is; the star button sends its own change.
+        sent = self.browser.execute_async_script("""const done = arguments[0], send = window.fetch, bodies = [];
+            window.fetch = (url, options = {}) => options.method === 'PATCH' ? (bodies.push(JSON.parse(options.body)), Promise.resolve(new Response('{}', {headers: {'Content-Type': 'application/json'}}))) : send(url, options);
+            mobilityState.photos = [{id: 77, is_favorite: true, preference_tags: [], photo_url: '/x.jpg', caption: 'Synthetic', travel_plan_title: 'Synthetic'}];
+            renderPhotoGallery(mobilityState.photos);
+            document.getElementById('photoTags77').options[0].selected = true;
+            document.querySelector('[data-do="savePhotoTags"]').click();
+            document.querySelector('[data-do="savePhotoPreference"]').click();
+            setTimeout(() => { window.fetch = send; done(bodies); }, 300);""")
+        self.assertEqual(sent[0], {'preference_tags': ['mountains']})
+        self.assertEqual(sent[1], {'is_favorite': False, 'preference_tags': ['mountains']})
+        self.settle_page()
+        self.browser.execute_async_script("showFeedback('tripLogFeedback', 'Trip log saved.', 'success'); loadMobilityDashboard().then(() => arguments[0]())")
+        self.assertIn('Trip log saved.', self.browser.execute_script("const box = document.getElementById('tripLogFeedback'); return box.classList.contains('d-none') ? '' : box.textContent"))
+        places = self.browser.execute_script("""renderHeatmap([{title: 'Fort', location_name: 'Goa', latitude: 15.5, longitude: 73.8, date: '2026-03-01', type: 'log'}]);
+            return document.querySelector('#tripHeatmapList ul').textContent;""")
+        self.assertEqual(places, 'Fort | Goa | 01 Mar 2026')
+        # A switch that could not be saved goes back to what is true, with the reason beside it.
+        self.browser.get(self.live_server_url + '/investments/')
+        self.wait.until(lambda _: 'esearch' in self.browser.execute_script("return document.getElementById('researchDeskStatus').textContent"))
+        self.settle_page()
+        was = self.browser.execute_script("return document.getElementById('researchDeskHoldings').checked")
+        self.browser.execute_script("""const send = window.fetch; window.fetch = (url, options = {}) => options.method === 'POST' ? Promise.reject(new TypeError('Synthetic outage')) : send(url, options);
+            document.getElementById('researchDeskHoldings').click();""")
+        self.wait.until(lambda _: 'Synthetic outage' in self.browser.execute_script("return document.getElementById('researchDeskSection').textContent"))
+        self.assertEqual(self.browser.execute_script("return document.getElementById('researchDeskHoldings').checked"), was)
+        self.browser.get(self.live_server_url + '/mobility/')
+        self.settle_page()
+        self.run_axe_light_dark('audit-travel')
+
     def test_currency_toggle_leads_with_the_home_currency_and_back(self):
         # FIN-15 owner request 2026-11-20: a toggle between the recorded currency and the home currency.
         from django.utils import timezone
@@ -6426,6 +6465,30 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.memory_click('#tripBookingForm button[type=submit]')
         self.wait.until(lambda _: 'Booking saved.' in self.text('tripToolsFeedback'))
         self.assertIn('AI 864 Pune to Delhi <b>x</b>', self.text('tripBookingsList'))  # shown as text
+        # Audit T2, T3: a second confirmation does not keep the first one's code, a day without a time is not midnight, and
+        # trip A's answer never shows once trip B is open.
+        other = TravelPlan.objects.create(user=self.scenario['user'], title='Synthetic other trip', destination='Goa')
+        self.browser.execute_script("""const real = window.fetch, drafts = [{kind: 'hotel', title: 'First stay', confirmation: 'AAA111', amount: '900', start: '2026-03-01T10:30'},
+                {kind: 'train', title: 'Second ride', start: '2026-03-02'}]; window.restoreFetch = () => { window.fetch = real; };
+            window.fetch = (url, options = {}) => String(options.body || '').includes('booking_read') ? Promise.resolve(new Response(JSON.stringify(
+                {bookings: [], places: [], ride: null, result: {draft: drafts.shift(), basis: 'Check it.'}}), {headers: {'Content-Type': 'application/json'}})) : real(url, options);
+            document.getElementById('tripBookingPlace').value = 'Typed by me';""")
+        booking = lambda: self.browser.execute_script("return ['Title','Code','Amount','Start','Place'].map(n => document.getElementById('tripBooking' + n).value)")
+        self.browser.execute_script("document.getElementById('tripBookingRead').click()")
+        self.wait.until(lambda _: booking() == ['First stay', 'AAA111', '900', '2026-03-01T10:30', 'Typed by me'])
+        self.wait.until(lambda _: not self.browser.execute_script("return document.getElementById('tripBookingRead').disabled"))
+        self.browser.execute_script("document.getElementById('tripBookingRead').click()")
+        self.wait.until(lambda _: booking() == ['Second ride', '', '', '', 'Typed by me'])
+        self.assertIn('the confirmation gives no time', self.text('tripToolsFeedback'))
+        self.browser.execute_script("window.restoreFetch(); document.getElementById('tripBookingForm').reset()")
+        self.hold_requests('GET', f'/travel-plans/{plan.pk}/tools/')
+        self.browser.execute_script("TravelTripTools.show(arguments[1]); TravelTripTools.show(arguments[0]); TravelTripTools.show(arguments[1])", plan.pk, other.pk)
+        self.wait.until(lambda _: 'No bookings recorded' in self.text('tripBookingsList'))
+        self.release_requests(); self.settle_page()
+        self.browser.execute_async_script('setTimeout(arguments[0], 200)')
+        self.assertIn('No bookings recorded', self.text('tripBookingsList'))
+        self.browser.execute_script("TravelTripTools.show(arguments[0])", plan.pk)
+        self.wait.until(lambda _: 'AI 864' in self.text('tripBookingsList'))
         self.browser.execute_script("document.getElementById('tripRideTool').open = true")
         folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
         (folder / 'ride.gpx').write_bytes(gpx([(18.5, 73.8 + i * 0.001, 500 + i) for i in range(30)]))

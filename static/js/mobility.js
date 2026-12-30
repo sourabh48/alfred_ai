@@ -162,7 +162,7 @@ function renderPhotoGallery(items) {
                 <div class="muted small">${Alfred.escapeHtml(item.location_name || item.travel_plan_title)}</div>
                 <div class="muted small">${item.trip_log_title ? `Linked log: ${Alfred.escapeHtml(item.trip_log_title)}` : `Plan: ${Alfred.escapeHtml(item.travel_plan_title)}`}</div>
                 <div class="muted small">${item.taken_at ? Alfred.formatDateTime(item.taken_at) : "Time not set"}</div>
-                <details class="mt-2"><summary>Favourite and travel tags</summary><label class="small" for="photoTags${item.id}">Tags you recognise in this photo (hold Ctrl to select several)</label><select id="photoTags${item.id}" class="form-select" multiple>${["mountains","beaches","waterfalls","photography","scenic roads","forests","camping","architecture"].map(tag=>`<option ${item.preference_tags?.includes(tag) ? "selected" : ""}>${tag}</option>`).join("")}</select><button class="btn btn-sm btn-outline-primary mt-2" data-do="savePhotoPreference" data-id="${item.id}">${item.is_favorite ? "Remove favourite" : "Mark favourite"}</button><p class="small mt-2">Tags inform travel preferences only if you opt in under Settings.</p></details>
+                <details class="mt-2"><summary>Favourite and travel tags</summary><label class="small" for="photoTags${item.id}">Tags you recognise in this photo (hold Ctrl to select several)</label><select id="photoTags${item.id}" class="form-select" multiple>${["mountains","beaches","waterfalls","photography","scenic roads","forests","camping","architecture"].map(tag=>`<option ${item.preference_tags?.includes(tag) ? "selected" : ""}>${tag}</option>`).join("")}</select><button class="btn btn-sm btn-outline-primary mt-2" data-do="savePhotoPreference" data-id="${item.id}">${item.is_favorite ? "Remove favourite" : "Mark favourite"}</button> <button class="btn btn-sm btn-outline-primary mt-2" type="button" data-do="savePhotoTags" data-id="${item.id}">Save tags</button><p class="small mt-2">Tags inform travel preferences only if you opt in under Settings.</p></details>
                 <button class="btn btn-sm btn-outline-danger mt-3" type="button" data-do="deleteTripPhoto" data-id="${item.id}" aria-label="Delete photo ${Alfred.escapeHtml(item.caption || item.location_name || item.travel_plan_title)}">Delete</button>
             </div>
         </article>
@@ -170,8 +170,11 @@ function renderPhotoGallery(items) {
 }
 
 function renderHeatmap(points) {
-    const target = document.getElementById("tripHeatmap");
+    const target = document.getElementById("tripHeatmap"), list = document.getElementById("tripHeatmapList");
     const validPoints = points.filter(point => point.latitude !== null && point.longitude !== null);
+    const label = point => [point.title || "Trip point", point.location_name || "Location not set", !point.date ? "No date" : point.date.includes("T") ? Alfred.formatDateTime(point.date) : Alfred.formatDate(point.date)].join(" | ");
+    list.hidden = !validPoints.length;
+    Alfred.setHTMLIfChanged(list.querySelector("ul"), validPoints.map(point => `<li>${Alfred.escapeHtml(label(point))}</li>`).join(""));
     if (!validPoints.length) {
         Alfred.setHTMLIfChanged(target, `<div class="empty-state">Add a note or photo with a place on the map and it shows here.</div>`);
         return;
@@ -190,11 +193,11 @@ function renderHeatmap(points) {
         const x = ((Number(point.longitude) - minLng) / lngSpan) * 100;
         const y = 100 - (((Number(point.latitude) - minLat) / latSpan) * 100);
         const size = 18 + ((Number(point.intensity || 1) / maxIntensity) * 26);
-        const title = [point.title || "Trip point", point.location_name || "Location not set", point.date || "No date"].join(" | ");
-        return `<div class="heatmap-spot ${point.type === "photo" ? "photo" : "log"}" style="left:${x}%; top:${y}%; width:${size}px; height:${size}px;" title="${Alfred.escapeHtml(title)}"></div>`;
+        return `<div class="heatmap-spot ${point.type === "photo" ? "photo" : "log"}" style="left:${x}%; top:${y}%; width:${size}px; height:${size}px;" title="${Alfred.escapeHtml(label(point))}" aria-hidden="true"></div>`;
     }).join(""));
 }
 
+const NO_TRIP_YET = "Create a travel plan before logging trip activity.";
 function hydratePlanSelects(selectedPhotoPlan, selectedPhotoLog) {
     const tripLogPlan = document.getElementById("tripLogPlan");
     const photoPlan = document.getElementById("photoPlan");
@@ -234,8 +237,8 @@ function hydratePlanSelects(selectedPhotoPlan, selectedPhotoLog) {
     syncPhotoLogOptions(selectedPhotoLog);
     Alfred.setDisabledIfChanged(document.querySelector("#tripLogForm button[type='submit']"), !hasPlans);
     if (!hasPlans) {
-        showFeedback("tripLogFeedback", "Create a travel plan before logging trip activity.", "warning");
-    } else {
+        showFeedback("tripLogFeedback", NO_TRIP_YET, "warning");
+    } else if (document.getElementById("tripLogFeedback").textContent === NO_TRIP_YET) {  // "saved" stays readable
         hideFeedback("tripLogFeedback");
     }
 }
@@ -333,11 +336,10 @@ function submitTripPhoto(event) {
 }
 
 function deleteTravelPlan(id) { deleteRecord(`/api/mobility/travel-plans/${id}/`, "Delete this travel plan and its logs/photos?"); }
-function savePhotoPreference(id) {
-    const photo = mobilityState.photos.find(p=>p.id === id);
+function savePhotoPreference(id, favourite) {
     const tags = Array.from(document.getElementById(`photoTags${id}`).selectedOptions).map(o=>o.value);
-    Alfred.fetchJSON(`/api/mobility/trip-photos/${id}/`, {method:"PATCH",body:JSON.stringify({is_favorite:!photo.is_favorite,preference_tags:tags})})
-        .then(loadMobilityDashboard).catch(error=>showRootAlert(error.message,"danger"));
+    Alfred.fetchJSON(`/api/mobility/trip-photos/${id}/`, {method:"PATCH",body:JSON.stringify({...(favourite === undefined ? {} : {is_favorite:favourite}),preference_tags:tags})})
+        .then(loadMobilityDashboard).then(() => { if (favourite === undefined) showRootAlert("Tags saved.", "success"); }).catch(error=>showRootAlert(error.message,"danger"));
 }
 function deleteTripLog(id) { deleteRecord(`/api/mobility/trip-logs/${id}/`, "Delete this trip log?"); }
 // TRAVEL-20: private trip videos, owner-only like trip photos.
@@ -414,7 +416,8 @@ Alfred.onAction({
     openPlan: button => TravelPlanner.openPlan(Number(button.dataset.id)),
     deleteTravelPlan: button => deleteTravelPlan(Number(button.dataset.id)),
     deleteTripLog: button => deleteTripLog(Number(button.dataset.id)),
-    savePhotoPreference: button => savePhotoPreference(Number(button.dataset.id)),
+    savePhotoPreference: button => { const id = Number(button.dataset.id); savePhotoPreference(id, !mobilityState.photos.find(photo => photo.id === id).is_favorite); },
+    savePhotoTags: button => savePhotoPreference(Number(button.dataset.id)),
     deleteTripPhoto: button => deleteTripPhoto(Number(button.dataset.id)),
     deleteTripVideo: button => deleteTripVideo(Number(button.dataset.id)),
 });
