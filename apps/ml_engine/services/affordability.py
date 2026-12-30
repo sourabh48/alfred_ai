@@ -28,6 +28,7 @@ YEAR = re.compile(r"\b(?:in|by|before|until|till|since|from)\s+(?:(?:jan|feb|mar
 SCALE = {"k": 1000, "thousand": 1000, "lakh": 100000, "lakhs": 100000, "lac": 100000, "lacs": 100000, "lpa": 100000,
          "crore": 10000000, "crores": 10000000, "cr": 10000000}  # "1 crore" read as 1 would be a wrong sum
 INCOME_FROM = {"salary_credits": ("Salary payments in your statements", "/expenses/"),  # where a card says the income comes from
+               "observed_credit_inflow": ("An estimate from money that keeps coming into your accounts", "/expenses/"),
                "reported_annual_ctc": ("Worked out from the yearly pay in Settings", "/settings/")}
 RESERVE_MONTHS = 6
 MONTHS = ("january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december")

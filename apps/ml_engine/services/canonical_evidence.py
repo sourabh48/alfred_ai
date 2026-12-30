@@ -396,7 +396,8 @@ def baseline_source(user):
         recurring_emi_burden=in_rupees_status(list(Loan.objects.filter(user=owner,is_active=True).values_list('currency',flat=True))),
         rent_burden=rupee_status(owner.rent_currency),
         monthly_income=rupee_status(owner.income_currency))
-    paid=baseline['income_source']=='salary_credits' and home==RUPEE  # rupee salary payments in the statements, as Money and Recommendations show
+    estimated=baseline['income_source']=='observed_credit_inflow'
+    paid=(baseline['income_source']=='salary_credits' or estimated) and home==RUPEE  # rupee payments in the statements, as Home and Money show
     if paid: in_rupees['monthly_income']='assumed_home'
     for key in (*BASELINE_KEYS,'rent_burden'):
         state=baseline['metric_states'][key]
@@ -411,6 +412,9 @@ def baseline_source(user):
         data['amounts'][key]['limitation']=None if available else 'Unavailable or requires approved currency/source compatibility.'
         data['metric_states'][key]=dict(status=state['status'] if available else 'unavailable',source=state['source'])
         data[key]=float(value) if available else None
+    if paid and estimated:
+        data['amounts']['monthly_income']['evidence_status']=data['metric_states']['monthly_income']['status']='estimated'
+        data['limitations'].append('Monthly income is an estimate: the average of money that keeps coming in, because no salary payment or confirmed income was found.')
     return _source('baseline',owner.pk,data,dict(owner=owner.pk,data=data),available=any(
         value['amount'] is not None for value in data['amounts'].values()))
 
