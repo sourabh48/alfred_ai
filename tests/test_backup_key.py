@@ -40,6 +40,19 @@ class FakeDrive:
         raise AssertionError((method, url))
 
 
+class FakeBucket:
+    """The owner's R2 bucket, in memory: one object."""
+    body = None
+
+    def _send(self, method, name, *, statuses=(200,), data=None, **kwargs):
+        assert name == backup_key.R2_NAME
+        if method == "PUT":
+            self.body = data
+        status = 200 if self.body is not None else 404
+        assert status in statuses
+        return PublicResponse(self.body or b"", "application/json", status)
+
+
 class BackupKeyTests(TestCase):
     def setUp(self):
         self.root = Path(self.enterContext(TemporaryDirectory(prefix="alfred-backup-key-synthetic-")))
@@ -107,6 +120,70 @@ class BackupKeyTests(TestCase):
             with self.assertRaises(backup_key.BackupKeyError):
                 backup_key.restore(PASS)
             self.assertEqual(backup_key.key_path().read_bytes(), other)
+
+    def test_a_copy_of_another_key_in_the_cloud_is_never_replaced(self):
+        """REL-04 (audit 2026-12-30): after a restore without the key, a new key's copy destroyed the only copy of the old one."""
+        bucket = FakeBucket()
+        for legacy in (False, True):  # a copy saved before this check carries no mark of its key
+            with self.subTest(legacy=legacy), patch.dict(os.environ, {"ALFRED_DATA_DIR": str(self.root / f"old-{legacy}")}):
+                bucket.body = None
+                self.drive.files.clear()
+                backup_key.make(PASS, PASS)
+                old = backup_key.key_path().read_bytes()
+                backup_key.save_to_r2(bucket)
+                backup_key.upload("synthetic-access", "owner@example.invalid")
+                if legacy:
+                    doc = json.loads(bucket.body)
+                    doc.pop("key_id")
+                    bucket.body = json.dumps(doc).encode()
+                    self.drive.files.update({name: bucket.body for name in self.drive.files})
+                kept, kept_drive = bucket.body, dict(self.drive.files)
+                backup_key.key_path().unlink()  # restored without the key; the saved notes about the copy came back
+                backup_key.make(PASS + " new", PASS + " new")
+                self.assertFalse(backup_key.status()["in_r2"] or backup_key.status()["in_drive"])
+                with self.assertRaisesRegex(backup_key.BackupKeyError, "another backup key"):
+                    backup_key.save_to_r2(bucket)
+                with self.assertRaisesRegex(backup_key.BackupKeyError, "another backup key"):
+                    backup_key.upload("synthetic-access", "owner@example.invalid")
+                self.assertEqual((bucket.body, self.drive.files), (kept, kept_drive))
+                self.assertFalse(backup_key.status()["in_r2"] or backup_key.status()["in_drive"])
+                backup_key.key_path().unlink()  # the way back the message gives: put the new key aside, fetch, open
+                backup_key.fetch_from_r2(bucket)
+                self.assertTrue(backup_key.restore(PASS)["in_r2"])
+                self.assertEqual(backup_key.key_path().read_bytes(), old)
+                backup_key.make(PASS + " changed", PASS + " changed")  # the same key under a new passphrase replaces its own copy
+                backup_key.save_to_r2(bucket)
+                self.assertNotEqual(bucket.body, kept)
+
+    def test_a_fetched_copy_of_another_key_is_never_saved_over_this_pc_s_copy(self):
+        bucket = FakeBucket()
+        backup_key.make(PASS, PASS)
+        backup_key.save_to_r2(bucket)
+        kept = bucket.body
+        old = backup_key.seal(backup_key.Fernet.generate_key(), PASS)
+        for copy in (old, {k: v for k, v in old.items() if k != "key_id"}):  # and one made before copies named their key
+            backup_key._write(backup_key._sealed_path(), json.dumps(copy).encode())  # what fetching from Drive leaves behind
+            with self.assertRaisesRegex(backup_key.BackupKeyError, "passphrase"):
+                backup_key.save_to_r2(bucket)
+            with patch.object(backup_key, "_find") as find, self.assertRaisesRegex(backup_key.BackupKeyError, "passphrase"):
+                backup_key.upload("synthetic-access", "owner@example.invalid")
+            find.assert_not_called()
+            self.assertEqual(bucket.body, kept)
+        backup_key._write(backup_key._sealed_path(), json.dumps({k: v for k, v in json.loads(kept).items() if k != "key_id"}).encode())
+        backup_key.restore(PASS)  # the passphrase proves it is this PC's key
+        self.assertTrue(backup_key.save_to_r2(bucket)["in_r2"])
+
+    def test_making_a_key_says_so_when_the_bucket_already_holds_one(self):
+        bucket = FakeBucket()
+        backup_key.make(PASS, PASS)
+        backup_key.save_to_r2(bucket)
+        with patch.dict(os.environ, {"ALFRED_DATA_DIR": str(self.root / "new-pc")}), \
+                patch.object(backup_key, "_cloud", return_value={"on": True, "bucket": "synthetic"}):
+            with self.assertRaisesRegex(backup_key.BackupKeyError, "Fetch"):
+                backup_key.make(PASS, PASS, bucket)
+            self.assertFalse(backup_key.key_path().exists())
+            bucket.body = None
+            self.assertTrue(backup_key.make(PASS, PASS, bucket)["key"])
 
     def test_drive_refusal_is_a_plain_message(self):
         backup_key.make(PASS, PASS)
