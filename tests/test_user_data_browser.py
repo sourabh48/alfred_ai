@@ -10511,7 +10511,16 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         question.send_keys('plan a weekend in Coorg')  # APP2-007: Edit discards the card and puts the request back
         self.memory_click('#appChatSend')
         self.wait.until(lambda _: 'Weekend in Coorg' in self.text('appChatLog'))
-        self.browser.find_element('xpath', "//ol[@id='appChatLog']//button[normalize-space()='Edit']").click()
+        # Audit P2, P4: a card whose answer was lost can be tried again, and answers are read out as they arrive.
+        edit = lambda: self.browser.find_element('xpath', "//ol[@id='appChatLog']//button[normalize-space()='Edit']")
+        network = lambda offline: self.browser.execute_cdp_cmd('Network.emulateNetworkConditions',
+            {'offline': offline, 'latency': 0, 'downloadThroughput': -1, 'uploadThroughput': -1})
+        self.addCleanup(network, False)
+        network(True); edit().click()
+        self.wait.until(lambda _: 'PC offline' in self.text('appChatLog'))
+        self.wait.until(lambda _: edit().is_enabled())
+        network(False); edit().click()
+        self.assertEqual(self.browser.find_element('id', 'appChatLog').get_attribute('aria-live'), 'polite')
         self.wait.until(lambda _: question.get_attribute('value') == 'plan a weekend in Coorg')
         from apps.mobility.models import TravelPlan
         self.assertFalse(TravelPlan.objects.filter(user=owner, title='Weekend in Coorg').exists())
@@ -10570,6 +10579,17 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         question.send_keys('Anything due today?')
         self.memory_click('#appChatSend')
         self.wait.until(lambda _: 'PC offline' in self.text('appChatStatus'))
+        self.assertEqual(question.get_attribute('value'), 'Anything due today?')  # still there to ask again
+        # Audit P1 (privacy): the pause box shows what the PC knows, not what was tapped.
+        self.assertTrue(self.browser.find_element('id', 'appLearningPaused').is_selected())
+        self.memory_click('#appLearningPaused')
+        self.wait.until(lambda _: 'Learning is still paused.' in self.text('appMemoryStatus'))
+        self.assertTrue(self.browser.find_element('id', 'appLearningPaused').is_selected())
+        # Audit P3: a phone with no room left says the file was not kept.
+        self.browser.execute_script("""AlfredLink.enqueue = () => Promise.reject(new DOMException('Synthetic', 'QuotaExceededError'));
+            const box = document.getElementById('appFiles'), chosen = new DataTransfer(); chosen.items.add(new File(['x'], 'synthetic.pdf'));
+            box.files = chosen.files; box.dispatchEvent(new Event('change'));""")
+        self.wait.until(lambda _: 'could not keep what you chose' in self.text('appSendStatus'))
         self.browser.execute_cdp_cmd('Network.emulateNetworkConditions', {'offline': False, 'latency': 0, 'downloadThroughput': -1, 'uploadThroughput': -1})
         self.browser.execute_script("dispatchEvent(new Event('pagehide'))")  # the app locks
         self.assertEqual(self.text('appChatLog').strip(), '')
