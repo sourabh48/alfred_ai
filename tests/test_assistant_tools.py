@@ -162,7 +162,7 @@ class AssistantToolExecutionTests(TestCase):
 
     def test_bad_outputs_cannot_become_grounding_or_external_citations(self):
         valid = self.record()
-        invalid = [None, {}, valid*4, [{'ref': 'x', 'classification': 'y', 'url': '/mobility/', 'data': []}],
+        invalid = [None, {}, valid*(tools.MAX_SOURCES+1), [{'ref': 'x', 'classification': 'y', 'url': '/mobility/', 'data': []}],
                    [dict(valid[0], url='https://external.invalid/collect')], [dict(valid[0], ref='')],
                    [dict(valid[0], data={'value': float('nan')})],
                    [dict(valid[0], data={'value': 'x' * tools.MAX_RESULT_BYTES})]]

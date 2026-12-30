@@ -169,6 +169,8 @@ class OllamaReasoner(OllamaEmbeddings):
         except Exception: self.model = main  # missing or not answering: the main model answers
 
     def __init__(self, *, stream=None):
+        from alfred_ai.services.local_models import refresh
+        refresh()
         self.cancellation = stream
         self.model=settings.ALFRED_MEMORY_OLLAMA_MODEL
         if not isinstance(self.model,str) or not re.fullmatch(r'[\w.:-]{1,100}',self.model) or 'cloud' in self.model.lower():
@@ -506,6 +508,15 @@ def finance_view(source):
                 for key,value in source['data']['amounts'].items()}}}
 
 
+def _left_out(user, tools, no_room):
+    """Names the loans an answer could not use, so it never looks complete when it is not."""
+    from apps.loans.models import Loan
+    waiting = [f"{loan.lender or 'lender not recorded'} ({loan.get_loan_type_display()})" for loan in Loan.objects.filter(
+        user=user, pk__in=[tool['record_id'] for tool in tools if tool['record_type'] == 'loan' and not tool['available']])]
+    return (f"\n\nLeft out until you review them on the Loans page: {', '.join(waiting)}." if waiting else '') + (
+        f'\n\n{no_room} more loan(s) did not fit into this answer. Ask about one loan at a time for those.' if no_room else '')
+
+
 MEMORY_REF = re.compile(r'\[([0-9a-f]{32})\]')
 NUMBERED_REF = re.compile(r'[ \t]*\[(?:(?:ref|source):\s*)?((?:web|law|learned|correction|skill|document)-\d+)\]')
 FIGURE = re.compile(r'\b\w*\d\w*\b')
@@ -688,7 +699,8 @@ def hybrid_answer(store,user,query,*,scope='general',document_id=None,transactio
     if ((period_query and field!='statement_period') or (direction_query and field not in ('direction','transfer_status')) or (metadata_field and not field_values)
             or (scope in ('financial_records','financial_document','bank_statements') and (missing_field
                 or not supported_question(query,kind='expense' if scope=='bank_statements' else record_type)))
-            or (scope in ('financial_records','financial_document','finance') and any(not tool['available'] for tool in tools))):
+            or (scope in ('financial_records','financial_document','finance') and any(not tool['available'] for tool in tools
+                if scope!='finance' or tool['ref']=='canonical-finance'))):  # a loan still to review is left out below, by name
         return {'answer':('The statement period is unavailable. Choose one owner-reviewed statement with complete, consistent start and end dates. Missing, conflicting or ambiguous periods cannot be established from transaction or upload dates.' if period_query else
                 'This transaction request is not established by the selected evidence. A reviewed debit/credit must agree with its retained direction. A recorded Transfer category does not establish a paired transfer or another account. No reviewed reversal linkage is recorded; descriptions and amount signs are not proof.' if direction_query else
                 'This request is not established by available compatible evidence. Ask “Explain this record” to inspect recorded values and limitations. Forecasts, currency conversions, unknown-currency totals and unsupported questions are unavailable.'),
@@ -744,13 +756,16 @@ def hybrid_answer(store,user,query,*,scope='general',document_id=None,transactio
     if (web or law) and answer_style=='auto' and not BRIEF.search(query):  # a lookup is explained in full unless a brief answer was asked
         style, output_limit = answer_budget(query, scope, 'detailed')
     # Filenames and private citation URLs are UI metadata, never model instructions.
-    model_tools=tools if scope not in ('bank_statements','financial_records','financial_document','finance','documents') else [finance_view(source) for source in tools]
+    model_tools=tools if scope not in ('bank_statements','financial_records','financial_document','finance','documents') else [finance_view(source) for source in tools if source.get('available',True)]
     try: reasoner=local if local is not None else OllamaReasoner()
     except EmbeddingUnavailable: reasoner=None
     if hasattr(type(reasoner), 'use_quick_model') and easy_question(query, scope): reasoner.use_quick_model()  # not test doubles
     limit=context_bytes(context_tokens(reasoner),output_limit)  # the window learned by an earlier call, else the safe fallback
     payload={'query':query,'sources':model_tools.copy(),'response_style':style}; included=[]
     if web: payload['web_search_text']=searched_text(searched)
+    no_room=0
+    while scope=='finance' and len(payload['sources'])>1 and payload_bytes(payload)>limit:
+        payload['sources'].pop(); no_room+=1  # the snapshot comes first; the oldest loans go first
     if payload_bytes(payload)>limit: raise ValueError('Select smaller local source context.')
     kept=[]
     for item in law+web:  # statute sections, then web results, fill the local window first; any that do not fit are left out
@@ -843,6 +858,7 @@ def hybrid_answer(store,user,query,*,scope='general',document_id=None,transactio
             'url':f"/settings/#memory-{item['id']}",'verified_at':item['verified_at'],
             'score':item['score']} for item in included]+tools+law+web+corrected+[source for _,source in files],'context_omitted':len(memories)-len(included),
         'conversation_context_turns':len(history)//2,'earlier_turns_summarised':len(dropped)//2 if 'earlier_summary' in payload else 0,'skill_used':skill['name'] if skill else None},scope,query+' '+ ' '.join(turn['content'] for turn in history),asked=query)
+    if scope=='finance': result['answer']+=_left_out(user,tools,no_room)
     if scope=='general' and not result['sources'] and OWN_FACT.search(query) and result['answer']!=NOT_IN_MEMORY:
         # AI-06, in-app 2026-12-16: 'What is my passport number?' with nothing saved got a general explanation as if it answered.
         result['answer']=NOT_SAVED+'\n\n'+result['answer']; result['own_fact_not_saved']=True
