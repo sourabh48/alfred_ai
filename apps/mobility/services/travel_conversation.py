@@ -13,7 +13,6 @@ from django.db import transaction
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 
-from alfred_ai.services.currency import INR_TOKEN
 from apps.expenses.money import money_float
 from apps.mobility.models import BikeProfile, TravelMessage, TravelPlan, TravelPlanningSession
 from .travel_catalog import CITIES, DESTINATIONS
@@ -21,7 +20,7 @@ from .travel_discovery import budget_for, candidates_for, fact, learn, profile_f
 from .travel_itinerary import build_itinerary, build_multi_stop_itinerary, edit_itinerary, without_itinerary_commands
 from .travel_research import queue_research
 from .travel.answers import NOT_FOUND
-from .travel.understanding import CITY_CODES, stay_booked
+from .travel.understanding import AMOUNT, BUDGET_LEADS, CITY_CODES, PAID_LEADS, PER_PERSON, rupees_in, stay_booked
 
 STYLE_WORDS = {
     "mountains": ["mountain", "hills"], "beaches": ["beach"], "forests": ["forest", "nature"],
@@ -87,21 +86,16 @@ def extract(state, text, reading=None):
     notes = []
     def put(k, v, source="user_message", confirmed=True, confidence=1):
         state[k] = fact(v, source, confirmed, confidence)
-    money = re.search(rf"(?:{INR_TOKEN}\s*|budget(?:\s+is|\s+of)?\s*|under\s+|around\s+)(\d[\d,]*(?:\.\d+)?)\s*(k|thousand|lakh)?", lower, re.IGNORECASE)
-    if not money:
-        money = re.search(r"(?<![$\u20ac\u00a3])(?<![$\u20ac\u00a3]\s)(?<!\.)(?<!\d,)\b(\d+(?:\.\d+)?)\s*(k|thousand|lakh)\b", lower)
-    if not money:
-        money = re.search(r"(?<![$\u20ac\u00a3])(?<![$\u20ac\u00a3]\s)(?<!\.)(?<!\d,)\b(\d[\d,]*(?:\.\d+)?)()\s*(?:rupees?|inr|rs)\b", lower) or re.fullmatch(r"(\d[\d,]*(?:\.\d+)?)()\s*/-", lower)
     booked = stay_booked(lower)
-    budget_said = re.search(r"\b(?:budget|under|around)\b", lower)
+    paid = rupees_in(lower, PAID_LEADS) if booked else None
+    rest = lower[:paid[1][0]] + " " * (paid[1][1]-paid[1][0]) + lower[paid[1][1]:] if paid else lower  # "for around 8000" is said once
+    money = rupees_in(rest, BUDGET_LEADS) or rupees_in(rest, (rf"^{AMOUNT}(?=\s*/-$)",))
     if booked:
         put("stay_booked", True)
-        # "it costs 10000 for 4 people": the paid amount, never the head count
-        paid = re.search(r"(?:@|costs?|cost us|paid|for)\s*(?:\u20b9|rs\.?|inr)?\s*(\d[\d,]*(?:\.\d+)?)\s*(k|thousand|lakh)?\b"
-                         r"(?!\s*(?:people|persons|ppl|days?|nights?|travell?ers|adults|of us))", lower)
-        paid = paid if budget_said else money or paid
+        budget_said = re.search(r"\b(?:budget|under|around)\b", rest)
+        paid = paid or (None if budget_said else money)
         if paid:
-            amount = float(paid[1].replace(",", "")) * ({"k": 1000, "thousand": 1000, "lakh": 100000}.get(paid[2], 1))
+            amount = float(paid[0])
             if not 0 < amount <= 100000000:
                 raise ValidationError("Choose a positive amount up to \u20b910 crore.")
             put("booked_stay_cost", amount)
@@ -112,12 +106,15 @@ def extract(state, text, reading=None):
             money = None
             reading = {k: v for k, v in (reading or {}).items() if k not in ("budget", "budget_scope")}
     if money:
-        amount = float(money[1].replace(",", "")) * ({"k": 1000, "thousand": 1000, "lakh": 100000}.get(money[2], 1))
+        amount = float(money[0])
         if not 0 < amount <= 100000000:
             raise ValidationError("Choose a positive budget up to ₹10 crore.")
         put("budget", amount)
-        explicit_scope = "per person" in lower or "each" in lower or "total" in lower
-        put("budget_scope", "per_person" if "per person" in lower or "each" in lower else "whole_trip",
+        if money[2]:
+            notes.append(f"I used the top of your range, ₹{amount:,.0f}, as the budget.")
+        per_person = bool(PER_PERSON.search(lower))
+        explicit_scope = per_person or bool(re.search(r"\btotal\b", lower))
+        put("budget_scope", "per_person" if per_person else "whole_trip",
             "user_message" if explicit_scope else "planning_assumption", explicit_scope, 1 if explicit_scope else .7)
     for tier in ("budget", "moderate", "premium"):
         if lower in {tier, f"{tier} options"}:
