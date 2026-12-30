@@ -63,7 +63,8 @@ Closing the browser leaves background jobs running.
 - Back up before moving data or updating; see [Backup and restore](BACKUP_AND_RESTORE.md).
 - To update, run a newer installer. For a portable copy, stop ALFRED and replace its program folder.
 - To uninstall, use **Uninstall ALFRED** in the Start menu, Windows Settings > Apps, or **Uninstall ALFRED.cmd**.
-  Uninstall cancels if ALFRED cannot stop; retry after background work finishes. It removes the startup entry
+  Update and uninstall change nothing while ALFRED still runs from that folder, whichever data folder it uses: stop it from
+  its tray icon and try again. After an update that was cut off, run the same installer again. Uninstall removes the startup entry
   only if that entry points to this installation.
 
 ## Start and stop
@@ -114,7 +115,8 @@ Off by default; ALFRED then answers only this PC. To open it from other devices 
 - A phone on the home Wi-Fi opens the sign-in link that ALFRED shows on the PC as a QR code. Both screens show the same
   code and you approve the phone on the signed-in PC. There are no passwords. Google, GitHub and Microsoft sign-in
   work only at this PC's `127.0.0.1` address.
-- The `http://` address is plain HTTP. Use it only on a Wi-Fi network you trust.
+- The `http://` address is plain HTTP. Use it only on a Wi-Fi network you trust. Another device stays signed in there for
+  12 hours; over HTTPS (next point) it stays signed in.
 - ALFRED also answers HTTPS on port 8443 (or the next free port), so other computers get a secure address for
   notifications. It makes its own root certificate, limited to home-network addresses and `.local` names, and a
   server certificate renewed automatically. Keys stay encrypted in `artifacts\local-tls`. Settings > Phone
@@ -151,6 +153,9 @@ All writable state stays in the selected data folder:
 ALFRED refuses a data or configuration folder that grants access to anyone but its owner and SYSTEM. New folders
 are created private before any key, database, queue, cache or backup is written. An existing installation with
 broad permissions needs a separately approved repair; startup never changes permissions by itself.
+
+In an installed ALFRED, copy the data into a folder that ALFRED made itself, as in
+[Plain local copy](BACKUP_AND_RESTORE.md#plain-local-copy). The steps below need a source checkout.
 
 Dry run first. It records the current permissions as a rollback plan; keep the plan private and outside the data
 folder:

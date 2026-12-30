@@ -256,7 +256,9 @@ def restore_help(data, path, problem, key_only=False):
     text += (f"To restore the newest backup on this PC ({backups[-1].name}), open PowerShell and run these two lines. The first puts the backup into a new folder; "
              "the second starts ALFRED from that folder.\n"
              f"{line(*program, 'restore', '--backup', backups[-1], '--key-file', key, '--restore', restored)}\n{line(*program, 'start', '--data-dir', restored)}\n\n"
-             "Anything recorded after that backup is not in it, so keep the old folder.")
+             + ("When your totals are right, stop ALFRED, give the old folder another name and give the restored folder the old one's name. "
+                "Until then the ALFRED shortcut opens the old folder.\n" if FROZEN else "")
+             + "Anything recorded after that backup is not in it, so keep the old folder.")
     return text + (f" To keep your newest records instead, run only the first line, then copy {restored / 'config' / 'native.env'} to the place named above "
                    "and start ALFRED as usual." if key_only else "")
 

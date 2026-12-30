@@ -23,9 +23,24 @@ All of it lives in the data folder (`%LOCALAPPDATA%\ALFRED` for the installed ap
 | `media/` | Documents, photos, reports and CVs |
 | `ml_models/` | Trained models and their registry |
 | `config/` | Local settings and secrets (keep them private) |
+| `imports/` | Reference files you imported |
 | `artifacts/native/jobs.sqlite3` | Queued background jobs |
+| `artifacts/private-memory-v2/`, `artifacts/whatsapp-chats/` | Assistant chats and memories, imported chats |
+| `artifacts/personal-keys/` | Each person's own service keys |
+| The other folders in `artifacts/` | Paired phones and files waiting from them, connected mail, calendar and Drive, research |
 
-The backup key is in `artifacts/backup-key/`. Keep it out of plain copies; its locked copy goes to Google Drive.
+The backup key is in `artifacts/backup-key/`. Keep it apart from every copy; its locked copy goes to Cloudflare R2 or
+Google Drive.
+
+### The encrypted backup on this PC
+
+As soon as a backup key exists (Settings > Backup key), ALFRED makes one encrypted, checked archive each night in
+`<data folder>-backups\nightly` next to the data folder, also without Cloudflare. It needs no copying by hand and holds
+everything in the table above. Left out on purpose: the backup key itself, this PC's phone address, logs, and files
+that can be downloaded or made again (speech models, offline maps, chat model training files, the local model engine).
+
+An archive on the same PC helps against a damaged database, not against a lost PC. Copy the newest folder to another
+disk as well, or turn on the nightly upload below.
 
 ### Off-PC backup to Cloudflare R2 (owner decision 2026-11-19)
 
@@ -41,13 +56,13 @@ One-time setup:
 
 After that, ALFRED backs itself up every night:
 
-- One archive of everything, made while ALFRED runs, encrypted with the backup key before it leaves the PC, then
+- The same archive, made while ALFRED runs, encrypted with the backup key before it leaves the PC, then
   read back from R2 and hash-checked.
-- R2 keeps the newest 7 nightly archives and the PC keeps the newest one. An older archive is removed only after a
+- R2 keeps the newest 7 nightly archives and the PC keeps the newest one, or the newest two while uploads fail. An older archive is removed only after a
   newer one is verified. Archives uploaded by hand are never touched.
 - The bucket stays inside Cloudflare's free allowance: old nightly copies make room first, the newest verified one
-  always stays, an archive that still does not fit is not uploaded, and tries are capped each month.
-- Nothing runs until R2 is set up, cloud backup is turned on and the key's locked copy is saved off the PC.
+  always stays, an archive that still does not fit is not uploaded, and upload tries are capped each month.
+- Nothing is uploaded until R2 is set up, cloud backup is turned on and the key's locked copy is saved off the PC.
 
 A manual backup (stop ALFRED first):
 
@@ -79,7 +94,29 @@ A manual backup (stop ALFRED first):
    .\ALFRED.exe restore --backup <download folder> --key-file <key file> --restore <restored data folder>
    ```
 
-5. Start ALFRED with `--data-dir <restored data folder>`, sign in and check your totals before you adopt it.
+5. Start ALFRED from the restored folder, sign in and check your totals:
+
+   ```powershell
+   .\ALFRED.exe stop
+   .\ALFRED.exe start --data-dir <restored data folder>
+   ```
+
+6. Make it the normal folder. Until you do this, the desktop shortcut opens the empty folder from step 1, and what you
+   record there is not in your restored data:
+
+   ```powershell
+   .\ALFRED.exe stop --data-dir <restored data folder>
+   Rename-Item "$env:LOCALAPPDATA\ALFRED" "ALFRED-before-restore"
+   Move-Item "<restored data folder>" "$env:LOCALAPPDATA\ALFRED"
+   ```
+
+   Restore to the same drive as `%LOCALAPPDATA%`, so that the folder is moved whole and stays private. Keep
+   `ALFRED-before-restore` until you are sure you need nothing from it.
+7. Open ALFRED from its shortcut. The backup key is never inside a backup, so open Settings > Backup key and fetch the
+   locked copy once more. Nightly backups then go on with the same key. Do not make a new key: older backups need this one.
+
+The model engine and its models are not in the backup. Set them up again as in
+[Local AI](NATIVE_WINDOWS.md#local-ai-prerequisites).
 
 From a source checkout, use `.venv\Scripts\python.exe scripts\cloud_backup.py` and `scripts\release_recovery.py` with the
 same options.
@@ -88,8 +125,14 @@ same options.
 
 When a new version has to change the database, ALFRED first copies it to `artifacts/native/before-upgrade/` in the data
 folder and keeps the newest two copies. If the copy cannot be made, nothing is changed and ALFRED says so. An older
-version refuses data that a newer one has already changed. To go back, stop ALFRED, keep the current `db.sqlite3`
-somewhere safe, put the copy in its place and install the older version. Anything recorded after the update is not in the copy.
+version refuses data that a newer one has already changed. While an update has not finished, its copy has `.pending` in
+its name and is never replaced. Anything recorded after the update is not in the copy. To go back:
+
+1. Stop ALFRED.
+2. Move `db.sqlite3`, `db.sqlite3-wal` and `db.sqlite3-shm` together to a safe folder. The last two are often absent. Never
+   leave them beside another database: they hold the newest changes of the one you moved and would damage the copy.
+3. Copy the file from `before-upgrade` into the data folder and name it `db.sqlite3`.
+4. Install the older version and start it.
 
 ### What the restore tool checks
 
@@ -105,13 +148,27 @@ folder you asked for.
 
 ### Plain local copy
 
-1. Stop ALFRED and wait for shutdown to finish.
-2. Copy the paths in the table above into a private backup folder outside the data folder. Include any
-   `db.sqlite3-wal` / `-shm` sidecars, or use SQLite's backup API as the verification script does.
-3. To restore, start ALFRED with `--data-dir` pointing at a new, empty folder holding the copy. Never mix an old
-   copy into a newer folder or leave the newer database's sidecars beside the restored database.
+The encrypted backup above is safer. A plain copy can be read by anyone who gets it, and the chats, memories and
+service keys in it open only in the same Windows account on the same PC. The encrypted backup has neither limit.
 
-Check the restored copy with the matching code version:
+To make the copy, stop ALFRED, wait for shutdown to finish and copy the **whole** data folder, not only some of its
+paths, to a place only you can read.
+
+To use the copy:
+
+1. Let ALFRED make the new folder, so that it is private from the start. A folder made in File Explorer can be read by
+   other accounts on the PC, and ALFRED refuses to open it. In PowerShell, in the ALFRED program folder:
+
+   ```powershell
+   .\ALFRED.exe status --data-dir <new data folder>
+   ```
+
+2. Copy (do not move) everything inside your copy into that folder and answer Yes when Windows asks to replace files.
+   Never mix an old copy into a folder that already holds newer records.
+3. Start ALFRED with `--data-dir <new data folder>` and check your totals. To make it the normal folder, follow step 6
+   of [Restore on a new PC after a loss](#restore-on-a-new-pc-after-a-loss).
+
+From a source checkout, check the restored copy with the matching code version:
 
 ```powershell
 .\.venv\Scripts\python.exe manage.py check

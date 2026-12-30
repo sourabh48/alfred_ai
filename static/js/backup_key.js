@@ -61,7 +61,7 @@
     });
     [["backupKeySaveR2", "save_r2", "Locked copy saved to Cloudflare R2."], ["backupKeyFetchR2", "fetch_r2", "Locked copy fetched. Type its passphrase to open it."],
      ["backupNow", "backup_now", "Backup started. It takes a few minutes; reopen this page to see the result."],
-     ["backupTurnOff", "turn_off", "Nightly backup is off. Backups already in Cloudflare stay there."]]
+     ["backupTurnOff", "turn_off", "Nothing is sent to Cloudflare any more. Backups already there stay, and this PC still keeps its own."]]
         .forEach(([id, action, done]) => $(id).addEventListener("click", () => {
             $(id).disabled = true;
             Alfred.fetchJSON(URL, { method: "POST", body: JSON.stringify({ action }) })
