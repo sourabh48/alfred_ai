@@ -55,6 +55,10 @@ PAID_OUT_INCOME_RE = re.compile(r"PENSION|COMMISSION|INCENTIVE|HONORARIUM")
 SALARY_EVIDENCE_MAX_AGE = timedelta(days=92)
 # A payer this far behind the newest credit has stopped; paydays can shift by a few days each month.
 ACTIVE_PAYER_GAP = timedelta(days=45)
+# Pay within this many days of a payday belongs to it (a salary split in two); a later credit is the next month's pay,
+# even when a holiday moves both paydays into one calendar month.
+PAY_CYCLE_DAYS = 24
+PAY_CYCLES = 3
 # Pay from an old and a new job overlaps for a month or two, so real second jobs need longer.
 CONCURRENT_JOB_MONTHS = 3
 # Confirmed income divided by salary credits. Take-home sits well below gross, but credits
@@ -180,7 +184,6 @@ def _build_salary_credit_candidates(credits: list[Expense], own_names=frozenset(
     buckets: dict[str, dict] = defaultdict(
         lambda: {
             "employer": "",
-            "amounts": [],
             "months": set(),
             "days": [],
             "keyword_hits": 0,
@@ -190,7 +193,7 @@ def _build_salary_credit_candidates(credits: list[Expense], own_names=frozenset(
 
     for item in credits:
         amount = _money(item.amount)
-        if amount < 10000 or is_never_pay(item):
+        if is_never_pay(item):
             continue
         raw_text = " ".join(
             str(value or "")
@@ -206,6 +209,8 @@ def _build_salary_credit_candidates(credits: list[Expense], own_names=frozenset(
         if not raw_text:
             continue
         has_salary_keyword = any(keyword in raw_text for keyword in SALARY_KEYWORDS)
+        if amount < 10000 and not has_salary_keyword:  # a small part of a split salary still counts
+            continue
         has_non_salary_marker = any(keyword in raw_text for keyword in NON_SALARY_CREDIT_KEYWORDS)
         if has_non_salary_marker and not has_salary_keyword:
             continue
@@ -216,7 +221,6 @@ def _build_salary_credit_candidates(credits: list[Expense], own_names=frozenset(
         key = _normalize_employer_key(employer)
         bucket = buckets[key]
         bucket["employer"] = employer
-        bucket["amounts"].append(amount)
         bucket["months"].add((item.transaction_date.year, item.transaction_date.month))
         bucket["days"].append(item.transaction_date.day)
         if has_salary_keyword:
@@ -232,10 +236,12 @@ def _build_salary_credit_candidates(credits: list[Expense], own_names=frozenset(
 
     candidates: list[dict] = []
     for bucket in buckets.values():
-        amounts = bucket["amounts"]
-        if not amounts:
+        amounts = _pay_cycle_totals(bucket["items"])[-PAY_CYCLES:]
+        # Two paydays far apart (a bonus, or new pay) do not say which is usual, so the lower one stands until a third.
+        unclear = len(amounts) == 2 and max(amounts) > min(amounts) * Decimal("1.2")
+        monthly_amount = float(min(amounts) if unclear else _money(median(amounts)))
+        if monthly_amount < 10000:
             continue
-        monthly_amount = float(_money(median(amounts)))
         months_count = len(bucket["months"])
         variability = (float(max(amounts) - min(amounts)) / max(monthly_amount, 1)) if len(amounts) > 1 else 0.0
         day_span = (max(bucket["days"]) - min(bucket["days"])) if len(bucket["days"]) > 1 else 0
@@ -268,7 +274,7 @@ def _build_salary_credit_candidates(credits: list[Expense], own_names=frozenset(
                 "months": sorted(f"{year}-{month:02d}" for year, month in bucket["months"]),
                 "last_credit": max(item["transaction_date"] for item in bucket["items"]),
                 "described_as_salary": bool(bucket["keyword_hits"]),
-                "transactions_observed": len(amounts),
+                "transactions_observed": len(bucket["items"]),
                 "confidence": round(confidence, 3),
                 "supporting_transactions": bucket["items"][:6],
             }
@@ -283,6 +289,17 @@ def _build_salary_credit_candidates(credits: list[Expense], own_names=frozenset(
         reverse=True,
     )
     return candidates
+
+
+def _pay_cycle_totals(items: list[dict]) -> list[Decimal]:
+    """One payer's credits added up per payday, oldest first."""
+    cycles: list[list] = []
+    for item in sorted(items, key=lambda row: row["transaction_date"]):
+        day = date.fromisoformat(item["transaction_date"])
+        if not cycles or (day - cycles[-1][0]).days >= PAY_CYCLE_DAYS:
+            cycles.append([day, Decimal("0")])
+        cycles[-1][1] += _money(item["amount"])
+    return [total for _, total in cycles]
 
 
 def _current_salary_candidates(candidates: list[dict], today: date) -> list[dict]:
