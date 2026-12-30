@@ -65,7 +65,7 @@ function renderBehavioralSummary(history, stress, fingerprint) {
     Alfred.setHTML(document.getElementById("behavioralSummaryCards"), cards.map(card => `
         <article class="metric-card">
             <p class="metric-kicker">${card.title}</p>
-            <h2 class="metric-value">${Alfred.escapeHtml(String(card.value))}</h2>
+            <p class="metric-value">${Alfred.escapeHtml(String(card.value))}</p>
             <p class="metric-caption">${Alfred.escapeHtml(card.copy)}</p>
         </article>
     `).join(""));

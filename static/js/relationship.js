@@ -55,7 +55,7 @@ function renderRelationshipGrounding(alignment) {
     Alfred.setHTML(cardsTarget, factors.map(item => `
         <article class="metric-card metric-card--compact">
             <p class="metric-kicker">${Alfred.escapeHtml(item.label)}</p>
-            <h3 class="metric-value" style="font-size:1.35rem;">${Alfred.formatNumber(item.score || 0, 0)}/100</h3>
+            <p class="metric-value" style="font-size:1.35rem;">${Alfred.formatNumber(item.score || 0, 0)}/100</p>
             <div class="progress my-2" aria-hidden="true"><div class="progress-bar" style="width: ${Math.max(0, Math.min(100, Number(item.score || 0)))}%;"></div></div>
             <p class="metric-caption">${Alfred.escapeHtml(item.detail || "")}</p>
         </article>
@@ -69,7 +69,7 @@ function renderRelationshipGrounding(alignment) {
     ].map(([label, value, copy]) => `
         <article class="metric-card metric-card--compact">
             <p class="metric-kicker">${Alfred.escapeHtml(label)}</p>
-            <h3 class="metric-value" style="font-size:1.35rem;">${Alfred.escapeHtml(String(value))}</h3>
+            <p class="metric-value" style="font-size:1.35rem;">${Alfred.escapeHtml(String(value))}</p>
             <p class="metric-caption">${Alfred.escapeHtml(copy)}</p>
         </article>
     `).join(""));
