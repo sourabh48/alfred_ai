@@ -33,6 +33,14 @@ def diagnostics_view(request):
     except Exception:
         checks.append(dict(label='Your records file', state='error', detail='It could not be checked.',
                            manual_task='Keep your data folder and backups as they are, and restart ALFRED.'))
+    from apps.ml_engine.services.persistent_memory import damaged_files
+    damaged = damaged_files(settings.ALFRED_MEMORY_DIR)
+    if damaged:
+        path, when = damaged[0]
+        checks.append(dict(label='Your saved chats and memories', state='requires_user_action',
+                           detail=f'The file that holds them was damaged on {when:%d %B %Y}. ALFRED kept it as {path.name} and started a new, empty one. '
+                                  'Your money records are in another file and are not affected.',
+                           manual_task='To get older chats and memories back, restore a backup from before that day. Nothing was deleted.'))
     for item in checks:
         item['state_label'] = {'running': 'Working', 'error': 'Not checked'}.get(item['state'], 'Needs you')
     error = ''

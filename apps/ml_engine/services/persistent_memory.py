@@ -59,6 +59,36 @@ def _owner(user):
     return sha256(f'{user.pk}:{timestamp}'.encode()).hexdigest()
 
 
+def set_aside_damaged(directory):
+    """Rename a vault file SQLite itself calls damaged, so ALFRED can start a new one; nothing is deleted. The key file stays:
+    the damaged file and every backup need it. Returns the new path, or None when the file is not damaged."""
+    database = Path(directory) / 'verified.sqlite3'
+    try:
+        with closing(sqlite3.connect(database.as_uri() + '?mode=rw', uri=True, timeout=10)) as db:
+            if db.execute('PRAGMA quick_check(1)').fetchone()[0] == 'ok':
+                return None
+    except sqlite3.DatabaseError as exc:
+        if getattr(exc, 'sqlite_errorcode', 0) & 0xFF not in (sqlite3.SQLITE_CORRUPT, sqlite3.SQLITE_NOTADB):
+            return None  # busy, or not readable just now: no proof of damage
+    aside = database.with_name(f'verified.damaged-{datetime.now():%Y%m%d-%H%M%S}.sqlite3')
+    database.rename(aside)
+    journal = database.with_name(database.name + '-journal')
+    if journal.exists():
+        journal.rename(aside.with_name(aside.name + '-journal'))
+    return aside
+
+
+def damaged_files(directory):
+    """[(path, when it was put aside)], newest first."""
+    found = []
+    for path in Path(directory).glob('verified.damaged-*.sqlite3'):
+        try:
+            found.append((path, datetime.strptime(path.name, 'verified.damaged-%Y%m%d-%H%M%S.sqlite3')))
+        except ValueError:
+            continue
+    return sorted(found, key=lambda pair: pair[1], reverse=True)
+
+
 class MemoryStore:
     def __init__(self, directory, *, embedder=None, timeout=10, retrieval_protocol=RETRIEVAL_PROTOCOLS[0]):
         if retrieval_protocol not in RETRIEVAL_PROTOCOLS: raise ValueError('Choose a supported local retrieval protocol.')

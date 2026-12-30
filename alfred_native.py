@@ -360,7 +360,7 @@ def serve(data, port):
         configure(data)
         before_upgrade(data)
         configured = True
-        from django.core.management import call_command
+        from django.core.management import CommandError, call_command
         from django.core.wsgi import get_wsgi_application
         from alfred_ai.services.native_web import create_native_server
         from alfred_ai.services.upload_limits import clear_abandoned_uploads
@@ -370,7 +370,10 @@ def serve(data, port):
             connection.execute("PRAGMA journal_mode=WAL")
         call_command("migrate", interactive=False, verbosity=1)
         after_upgrade(data)
-        call_command("prune_private_memory", verbosity=0)
+        try:
+            call_command("prune_private_memory", verbosity=0)
+        except CommandError as error:  # chat memory never keeps the money records shut; the daily job tries again
+            print(error, flush=True)
         clear_abandoned_uploads()
         call_command("sync_private_memory", seconds=5, verbosity=0)
         call_command("checkpoint_knowledge_hub", seconds=2, verbosity=0)
