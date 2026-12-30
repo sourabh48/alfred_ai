@@ -55,8 +55,8 @@ class GlobalAbuseLimitTests(TestCase):
         self.client.force_login(self.user)
         data = {'month': 'Oct 2026', 'base_budget': 100, 'inflation_adjusted': 100}
         self.assertEqual(self.client.post('/api/budgets/', data).status_code, 201)
-        self.assertEqual(self.client.post('/api/budgets/', data).status_code, 201)
-        self.assertEqual(self.client.post('/api/budgets/', data).status_code, 429)
+        self.assertEqual(self.client.post('/api/budgets/', {**data, 'month': 'Nov 2026'}).status_code, 201)
+        self.assertEqual(self.client.post('/api/budgets/', {**data, 'month': 'Dec 2026'}).status_code, 429)
         self.assertEqual(Budget.objects.count(), 2)
         other = get_user_model().objects.create_user(username='synthetic-other-guard')
         client = Client()
