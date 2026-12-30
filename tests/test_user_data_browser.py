@@ -2006,13 +2006,74 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
                 self.settle_page()
             before = self.browser.execute_script('return window.reviewPosts')
             self.memory_click(f'[data-loan-payment-review="{decision}"]')
-            self.wait.until(lambda _: done in self.text('loanImportStatus'))
+            self.wait.until(lambda _: done in self.page_alert())
             self.settle_page()
             self.assertEqual(self.browser.execute_script('return window.reviewPosts') - before, 1, decision)
-            self.assertIn(done, self.text('loanImportStatus'))
+            self.assertIn(done, self.page_alert())
         statuses = sorted(LoanPaymentHistory.objects.filter(loan__user=owner).values_list('match_status', flat=True))
         self.assertIn('matched', statuses); self.assertIn('rejected', statuses)
         self.assertEqual(Loan.objects.get(user=owner).remaining_balance, balance)
+
+    def in_sight(self, element_id):
+        """Whether the person sees it. find_element would open the page tab that holds it first."""
+        return self.browser.execute_script("""const box = document.getElementById(arguments[0]).getBoundingClientRect();
+            return box.width > 0 && box.bottom > 0 && box.top < innerHeight;""", element_id)
+
+    def page_alert(self):
+        return self.browser.execute_script("return document.querySelector('[data-alfred-page-alert]')?.textContent.trim() || ''")
+
+    def hold_requests(self, method, part):
+        """Requests of this kind wait in the page until release_requests; window.heldCount counts them."""
+        self.browser.execute_script("""const [method, part] = arguments, send = window.fetch; window.heldCount = 0; window.held = [];
+            window.fetch = (url, options = {}) => (options.method || 'GET') === method && String(url).includes(part)
+                ? (window.heldCount++, new Promise(go => window.held.push(go)).then(() => send(url, options))) : send(url, options);
+            window.releaseRequests = () => { window.fetch = send; window.held.forEach(go => go()); };""", method, part)
+
+    def release_requests(self):
+        self.browser.execute_script('window.releaseRequests()')
+
+    def test_loans_page_buttons_open_the_right_form_and_say_what_happened(self):
+        # Audit UI-01, L3, L4, L5 (2026-12-30).
+        from apps.loans.models import Loan
+        owner = self.scenario['user']
+        from django.utils import timezone
+        terms = dict(user=owner, loan_type='personal', principal='50000', interest_rate='10', tenure_months=60, emi='1100', start_date=timezone.localdate())
+        first = Loan.objects.create(lender='Synthetic Paisa One', remaining_balance='33333.10', **terms)
+        second = Loan.objects.create(lender='Synthetic Paisa Two', remaining_balance='33333.20', **terms)
+        cache.clear()
+        self.login(); self.browser.get(self.live_server_url + '/loans/')
+        self.wait.until(lambda _: 'Synthetic Paisa Two' in self.text('loanTableBody'))
+        self.settle_page()
+        # Edit and Close early sit in the list's tab; their forms sit in others.
+        self.browser.execute_script("editLoan(arguments[0])", first.pk)
+        self.wait.until(lambda _: self.in_sight('loanForm'))
+        self.assertEqual(self.browser.execute_script("return document.activeElement.name"), 'loan_type')
+        self.browser.execute_script("prepareForeclosure(arguments[0])", second.pk)
+        self.wait.until(lambda _: self.in_sight('foreclosureFile'))
+        self.assertEqual(self.browser.execute_script("return document.activeElement.id"), 'foreclosureFile')
+        # A saved edit is said where the person is, and stays through the reload that follows.
+        self.browser.execute_script("editLoan(arguments[0])", first.pk)
+        self.hold_requests('PATCH', '/api/loans/')
+        self.browser.execute_script("const save = document.getElementById('loanSubmitButton'); save.click(); save.click()")
+        self.wait.until(lambda _: self.browser.execute_script('return window.heldCount'))
+        self.assertEqual(self.browser.execute_script("return [window.heldCount, document.getElementById('loanSubmitButton').disabled]"), [1, True])
+        self.release_requests()
+        self.wait.until(lambda _: self.page_alert() == 'Loan updated.')
+        self.settle_page()
+        self.assertEqual(self.page_alert(), 'Loan updated.')
+        # 33333.10 + 33333.20 = 66666.30; an amount typed by the person is not replaced by the sum.
+        self.browser.execute_script("toggleLoanSelection(arguments[0], true); toggleLoanSelection(arguments[1], true)", first.pk, second.pk)
+        principal = "return document.getElementById('consolidationPrincipal').value"
+        self.assertEqual(self.browser.execute_script(principal), '66666.30')
+        self.browser.execute_script("document.getElementById('consolidationPrincipal').value = '70000'; toggleLoanSelection(arguments[0], false)", second.pk)
+        self.assertEqual(self.browser.execute_script(principal), '70000')
+        # Deleting one loan leaves a new loan being typed alone.
+        self.browser.execute_script("resetLoanForm(); document.getElementById('loanForm').elements.lender.value = 'Typed but not saved'; window.confirm = () => true; deleteLoan(arguments[0])", second.pk)
+        self.wait.until(lambda _: self.page_alert() == 'Loan deleted.')
+        self.settle_page()
+        self.assertFalse(Loan.objects.filter(pk=second.pk).exists())
+        self.assertEqual(self.browser.execute_script("return document.getElementById('loanForm').elements.lender.value"), 'Typed but not saved')
+        self.run_axe_light_dark('audit-loans')
 
     def test_currency_toggle_leads_with_the_home_currency_and_back(self):
         # FIN-15 owner request 2026-11-20: a toggle between the recorded currency and the home currency.
@@ -11017,6 +11078,10 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.assertEqual(expected['status'], 'missed')
         self.assertIn(money_text(expected['cost_estimate']), self.text('creditCardList'))
         self.assertIn('Synthetic Card', self.text('creditCardFlags'))
+        # A payment typed but not saved stays when the list is drawn again.
+        typed = self.browser.execute_async_script("""const [id, done] = arguments, box = () => document.getElementById('cardPay' + id);
+            box().value = '1500'; loadCreditCards().then(() => { const kept = box().value; box().value = box().defaultValue; done(kept); });""", statement.pk)
+        self.assertEqual(typed, '1500')
         self.browser.find_element(self.By.ID, 'cardTransferPayment').send_keys('10000')
         self.browser.find_element(self.By.ID, 'cardTransferFee').clear(); self.browser.find_element(self.By.ID, 'cardTransferFee').send_keys('2')
         self.browser.find_element(self.By.ID, 'cardTransferMonths').clear(); self.browser.find_element(self.By.ID, 'cardTransferMonths').send_keys('12')

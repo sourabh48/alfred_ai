@@ -334,7 +334,7 @@
                         <label class="form-check-label" for="loanConfirmEstimate">I have checked these terms and the current balance. Include this loan in my financial totals.</label>
                     </div>
                 </div>
-                <div id="loanFormError" class="alert alert-danger d-none mb-0"></div>
+                <div id="loanFormError" class="alert alert-danger d-none mb-0" role="alert"></div>
                 <div class="d-flex gap-2">
                     <button type="submit" class="btn btn-primary" id="loanSubmitButton">Save loan</button>
                     <button type="button" class="btn btn-outline-secondary" id="loanCancelButton">Reset</button>
@@ -357,7 +357,7 @@
                             <button id="loanImportBtn" class="btn btn-primary" type="button">Read the PDFs</button>
                             <button id="loanDetectBtn" class="btn btn-outline-primary" type="button">Find loans in my spending</button>
                         </div>
-                        <div id="loanImportStatus" class="small muted">Nothing is added to your loans until you say so.</div>
+                        <div id="loanImportStatus" class="small muted" role="status">Nothing is added to your loans until you say so.</div>
                         <div id="loanImportHistory" class="data-stack"></div>
                     </div>
                 </div>
@@ -414,7 +414,7 @@
                                 <textarea id="consolidationNotes" name="notes" rows="3" class="form-control"></textarea>
                             </div>
                         </div>
-                        <div id="loanConsolidationFeedback" class="d-none alert mb-0"></div>
+                        <div id="loanConsolidationFeedback" class="d-none alert mb-0" role="status"></div>
                         <button class="btn btn-primary" type="submit">Join these loans</button>
                     </form>
                 </div>
@@ -439,7 +439,7 @@
                         <label class="form-label" for="foreclosureAmount">Final payment amount</label>
                         <input id="foreclosureAmount" name="final_payment_amount" type="number" step="0.01" class="form-control" placeholder="Optional if the document already contains the amount">
                     </div>
-                    <div id="loanForeclosureFeedback" class="d-none alert mb-0"></div>
+                    <div id="loanForeclosureFeedback" class="d-none alert mb-0" role="status"></div>
                     <button class="btn btn-primary" type="submit">Upload and close loan</button>
                 </form>
             </div>

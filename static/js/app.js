@@ -732,19 +732,31 @@ function upsertPageAlert(rootId, message, tone = "danger") {
     if (!alert) {
         alert = document.createElement("div");
         alert.dataset.alfredPageAlert = "true";
-        alert.className = `alert alert-${tone} mt-4 mb-0`;
+        alert.setAttribute("role", "alert");
         root.appendChild(alert);
     }
     alert.className = `alert alert-${tone} mt-4 mb-0`;
+    alert.dataset.shownAt = tone === "success" ? String(Date.now()) : "0";
     alert.textContent = message;
 }
 
 function clearPageAlert(rootId) {
     const root = rootId ? document.getElementById(rootId) : null;
     const alert = root ? root.querySelector("[data-alfred-page-alert]") : null;
-    if (alert) {
+    // The page reloads by itself just after a save; that must not take the news of the save away unread.
+    if (alert && Date.now() - Number(alert.dataset.shownAt) > 15000) {
         alert.remove();
     }
+}
+
+// One send at a time: the form's button rests until the answer is in, so a second press or Enter cannot save the entry twice.
+function whileSending(form, request) {
+    const button = form.querySelector('[type="submit"]'), focused = document.activeElement === button;
+    button.disabled = true;
+    return request.finally(() => {
+        button.disabled = false;
+        if (focused && document.activeElement === document.body) button.focus({ preventScroll: true });
+    });
 }
 
 function resolveElement(target) {
@@ -1326,6 +1338,7 @@ window.Alfred = {
     disableLiveRefresh,
     upsertPageAlert,
     clearPageAlert,
+    whileSending,
     buildSingleFileFormData,
     showUploadProgress,
     lockLiveRefresh,
