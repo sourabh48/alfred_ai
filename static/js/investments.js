@@ -147,7 +147,7 @@ function loadInvestmentDashboard() {
 }
 
 function riskWords(level) {
-    return { LOW: "Low", MODERATE: "Medium", MEDIUM: "Medium", HIGH: "High" }[String(level || "").toUpperCase()] || "Not known yet";
+    return { LOW: "Low", MODERATE: "Medium", MEDIUM: "Medium", HIGH: "High", "VERY HIGH": "Very high" }[String(level || "").toUpperCase()] || "Not known yet";
 }
 
 function renderInvestmentHero(data) {
@@ -605,6 +605,7 @@ function submitInvestmentForm(event) {
     })
         .then(() => {
             form.reset();
+            ["investmentFundCode", "investmentCoinCode"].forEach(id => { document.getElementById(id).value = ""; });  // reset() keeps hidden fields
             showInvestmentFeedback("Position saved.", "success");
             loadInvestmentDashboard();
         })
