@@ -54,8 +54,9 @@ def out_of_time():
 
 
 class PublicHTTPError(Exception):
-    def __init__(self, code, retry_after=60):
+    def __init__(self, code, retry_after=60, status=None):
         self.code = code
+        self.status = status  # the HTTP status, when the server answered
         self.retry_after = retry_after
         super().__init__(code)
 
@@ -166,7 +167,7 @@ def request(method, url, *, params=None, headers=None, json_body=None, data=None
                 return PublicResponse(b"", "", response.status, {"Location": str(response.headers.get("Location", ""))[:2048]})
             raise PublicHTTPError("redirect_blocked")
         if response.status not in accepted_statuses:
-            raise PublicHTTPError("api_error")
+            raise PublicHTTPError("api_error", status=response.status)
         mime = response.headers.get("Content-Type", "").split(";", 1)[0].strip().lower()
         # content_types=None: the caller judges only the status and ignores the body (still size-capped below)
         if content_types is not None and response.status != 204 and mime not in content_types and not (response.status == 202 and not mime):

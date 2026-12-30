@@ -168,7 +168,8 @@ def deliver(user, message) -> str:
         public_http.request("POST", url, headers={"Authorization": f"Bearer {token}", "Content-Type": kind}, data=body,
                             accepted_statuses=(200, 202))
     except PublicHTTPError as exc:
-        return "failed" if exc.code in REFUSED else "unknown"
+        server_fault = exc.code == "api_error" and not 400 <= (exc.status or 0) < 500  # it may have sent the email before it broke
+        return "failed" if exc.code in REFUSED and not server_fault else "unknown"
     return "sent"
 
 

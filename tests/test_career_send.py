@@ -189,7 +189,7 @@ class SendTests(TestCase):
         self.assertEqual([item["status"] for item in self.item.extracted_payload["sent_messages"]], ["sent"])
         self.assertFalse(self.reviewed(subject="Another subject")["unconfirmed_send"])
 
-    def api_send(self, error=None):
+    def api_send(self, error=None, status=None):
         """The real delivery through Gmail's API against a fake transport; no connection leaves the machine."""
         calls = []
 
@@ -198,7 +198,7 @@ class SendTests(TestCase):
             if url == "https://oauth2.googleapis.com/token":
                 return PublicResponse(json.dumps({"access_token": "synthetic-access"}).encode(), "application/json")
             if error:
-                raise PublicHTTPError(error)
+                raise PublicHTTPError(error, status=status)
             return PublicResponse(b'{"id": "synthetic"}', "application/json")
         token = self.reviewed()["confirmation"]
         with mock.patch.object(career_mail, "deliver", REAL_DELIVER), mock.patch.object(career_mail.public_http, "request", side_effect=fake):
@@ -230,10 +230,21 @@ class SendTests(TestCase):
         sent = self.post("send", **EMAIL, confirmation=review["confirmation"], confirm=True, resend_unconfirmed=True)
         self.assertEqual(sent.status_code, 201, sent.content)
 
+    def test_a_server_fault_after_the_email_was_handed_over_may_have_sent_it(self):
+        """CAREER-01 (audit 2026-12-30): a 5xx says the mail service broke, not that it refused the email."""
+        for code in (500, 502, 503):
+            with self.subTest(code=code):
+                response, _, statuses = self.api_send("api_error", code)
+                self.assertEqual((response.status_code, statuses), (502, ["unknown"]))
+                self.assertNotIn("Nothing was sent", response.json()["detail"])
+                self.assertTrue(self.reviewed()["unconfirmed_send"])
+                CareerJobAnalysis.objects.filter(pk=self.item.pk).update(extracted_payload={})
+                self.item.refresh_from_db()
+
     def test_a_refusal_is_failed_and_can_be_retried(self):
-        for refusal in ("api_error", "authorization_failed", "quota_exhausted"):
+        for refusal, code in (("api_error", 400), ("authorization_failed", 403), ("quota_exhausted", 429)):
             with self.subTest(refusal=refusal):
-                response, _, statuses = self.api_send(refusal)
+                response, _, statuses = self.api_send(refusal, code)
                 self.assertEqual((response.status_code, statuses), (502, ["failed"]))
                 self.assertIn("Nothing was sent", response.json()["detail"])
                 self.assertFalse(self.reviewed()["unconfirmed_send"])
