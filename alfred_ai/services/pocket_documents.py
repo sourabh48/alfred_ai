@@ -47,10 +47,14 @@ def find(user, query: str):
 
 
 def _pages(data: bytes, name: str) -> list[dict]:
+    from .upload_limits import limit
+    room = limit("ALFRED_UPLOAD_IMAGE_PIXELS")
     if data[:5] == b"%PDF-":
         import fitz
         try:
             with fitz.open(stream=data, filetype="pdf") as pdf:
+                if any(page.rect.width * page.rect.height * (DPI / 72) ** 2 > room for page in pdf.pages(0, min(len(pdf), MAX_PAGES))):
+                    raise ValueError("page too large to draw")
                 pages = [pdf[index].get_pixmap(dpi=DPI).tobytes("jpeg") for index in range(min(len(pdf), MAX_PAGES))]
         except Exception:
             raise MobileError("This document could not be drawn. Open it on your PC.", 422) from None
@@ -58,6 +62,8 @@ def _pages(data: bytes, name: str) -> list[dict]:
     from PIL import Image
     try:
         with Image.open(io.BytesIO(data)) as image:
+            if image.width * image.height > room:
+                raise ValueError("photo too large to draw")
             image = image.convert("RGB")
             image.thumbnail((1600, 1600))
             out = io.BytesIO()

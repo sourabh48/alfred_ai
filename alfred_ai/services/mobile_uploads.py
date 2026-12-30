@@ -24,6 +24,8 @@ from pathlib import Path, PurePosixPath
 
 from django.conf import settings
 
+from .upload_limits import parser_budget
+
 logger = logging.getLogger(__name__)
 CHUNK = 4 * 1024 * 1024
 OPEN_SECONDS = 3600
@@ -178,7 +180,9 @@ def _scan_bytes(user, raw: bytes, name: str) -> str:
 
 def finish(user, upload_id) -> dict:
     """Join, check, scan and keep the file; answer with the SHA-256 receipt the phone must match before deleting its copy."""
-    from .upload_limits import UploadLimitExceeded, check_document_resources
+    from rest_framework.exceptions import APIException
+    from .bounded_parser import run_bounded_parser
+    from .upload_limits import UploadFormatError, UploadLimitExceeded, UploadReaderStopped, UploadTimeout
     folder = _folder(user, upload_id)
     meta = _meta(folder)
     if meta["state"] != "receiving":
@@ -189,13 +193,21 @@ def finish(user, upload_id) -> dict:
         raise UploadError("The file arrived damaged. The phone will send it again.", 409)
     try:
         check_archive(raw)
-        check_document_resources(raw, meta["name"])
+        run_bounded_parser("check", raw, meta["name"])  # in its own process: the web server never opens a file from a phone
+    except (UploadTimeout, UploadReaderStopped, OSError) as exc:  # this PC's trouble, not the file's: the phone keeps its copy
+        logger.warning("A file from a phone could not be checked (%s)", type(exc).__name__)
+        raise UploadError("ALFRED could not check this file just now. It stays on your phone and is sent again.", 503) from None
     except UploadLimitExceeded:
         shutil.rmtree(folder, ignore_errors=True)
         raise UploadError("This file is beyond the upload limits, so it was not kept.", 413) from None
     except UploadError:
         shutil.rmtree(folder, ignore_errors=True)
         raise
+    except APIException as exc:
+        if not isinstance(exc, UploadFormatError):
+            raise UploadError("ALFRED could not check this file just now. It stays on your phone and is sent again.", 503) from None
+        shutil.rmtree(folder, ignore_errors=True)
+        raise UploadError(str(exc.detail), 422) from None
     except Exception:
         shutil.rmtree(folder, ignore_errors=True)
         raise UploadError("This file could not be opened.", 422) from None
@@ -237,6 +249,7 @@ def _whatsapp_chat(meta: dict, raw: bytes) -> bool:
     return True
 
 
+@parser_budget
 def _statement_draft(user, name: str, raw: bytes) -> dict:
     """The PC's own statement path: parse, then stage for review. Nothing is posted until the owner approves."""
     from django.core.files.uploadedfile import SimpleUploadedFile
