@@ -13,7 +13,7 @@ from apps.loans.services import loan_foreclosure_service, loan_intelligence_serv
 from apps.reports.models import SystemTicket
 from apps.reports.services import operational_logging_service, reporting_service
 
-from ..models import BankAccount, Expense, StatementUpload
+from ..models import BankAccount, Expense, StatementTransactionEvidence, StatementUpload
 from ..money import expense_money, identity_values
 from .statement_import import clean_statement_file_name, clean_statement_text, StatementParseResult, parse_bank_statement, returned_payments, summarize_transactions
 from alfred_ai.services.upload_limits import BACKGROUND_PARSER_SECONDS, parser_budget
@@ -65,7 +65,7 @@ def apply_parsed_statement_upload(*, user, parsed: StatementParseResult, stateme
                            statement_file=statement_file, existing_upload=existing_upload)
 
 
-def _post_reviewed_statement_upload(*, user, parsed: StatementParseResult, statement_kind: str, existing_upload: StatementUpload) -> StatementLifecycleResult:
+def _post_reviewed_statement_upload(*, user, parsed: StatementParseResult, statement_kind: str, existing_upload: StatementUpload, analysed: dict | None = None) -> StatementLifecycleResult:
     _validate_transaction_money(parsed)
     # Retries re-apply saved corrections, so check here rather than only at parsing.
     parsed.bank_name = clean_statement_text(parsed.bank_name)
@@ -99,6 +99,7 @@ def _post_reviewed_statement_upload(*, user, parsed: StatementParseResult, state
             upload=upload,
             bank_account=bank_account,
             parsed=parsed,
+            analysed=analysed,
         )
         sync_account_balance(bank_account, latest_closing)
         _record_card_dues(user, bank_account, (parsed.loan_hints or {}).get("card_statement"))
@@ -295,28 +296,44 @@ def retry_statement_upload(upload: StatementUpload, *, ocr_page_limit: int = 8) 
     return result
 
 
+@transaction.atomic
 def delete_statement_upload(upload: StatementUpload) -> None:
-    bank_account = upload.bank_account
-    with transaction.atomic():
-        Expense.objects.filter(statement_upload=upload).delete()
-        upload.delete()
-
-    if bank_account is None:
+    bank_account = BankAccount.objects.filter(pk=upload.bank_account_id).first()
+    _hand_over_shared_rows(upload)
+    newest = lambda: Expense.objects.filter(bank_account=bank_account, closing_balance__isnull=False).order_by("-transaction_date", "-id").first()
+    last = newest() if bank_account else None
+    # Only the balance this statement set goes with it. One typed by hand, or set by a later statement, stays.
+    set_balance = last is not None and last.statement_upload_id == upload.pk and last.closing_balance == bank_account.current_balance
+    Expense.objects.filter(statement_upload=upload).delete()
+    upload.delete()
+    if not set_balance:
         return
-
-    latest_expense = (
-        Expense.objects.filter(bank_account=bank_account, closing_balance__isnull=False)
-        .order_by("-transaction_date", "-id")
-        .first()
-    )
-    if latest_expense is not None:
-        sync_account_balance(bank_account, latest_expense.closing_balance)
-        return
-
-    if not bank_account.expenses.exists():
+    last = newest()
+    if last is not None:
+        sync_account_balance(bank_account, last.closing_balance)
+    else:
         bank_account.current_balance = None
         bank_account.last_synced_at = timezone.now()
         bank_account.save(update_fields=["current_balance", "last_synced_at"])
+
+
+def _hand_over_shared_rows(upload: StatementUpload) -> None:
+    """A statement that overlaps this one skipped the days it shares with it. Those rows stay, now under that statement."""
+    from .record_check import _pair
+    from .statement_review import _parsed
+    rows = list(Expense.objects.filter(statement_upload=upload).order_by("transaction_date", "id"))
+    for other in StatementUpload.objects.filter(user=upload.user, bank_account_id=upload.bank_account_id, bank_account__isnull=False).exclude(pk=upload.pk).order_by("pk"):
+        review = (other.extracted_payload or {}).get("import_review") or {}
+        if not rows or review.get("state") != "confirmed":
+            continue
+        skipped = _pair(Expense.objects.filter(statement_upload=other), _parsed(review["candidate"]).transactions)[2]
+        pairs, rows, _ = _pair(rows, skipped)
+        shared = [record.pk for record, _ in pairs]
+        if shared:
+            Expense.objects.filter(pk__in=shared).update(statement_upload=other)
+            StatementTransactionEvidence.objects.filter(expense_id__in=shared).update(statement_upload=other)
+            other.imported_count = Expense.objects.filter(statement_upload=other).count()
+            other.save(update_fields=["imported_count"])
 
 
 def _statement_retry_severity(retry_count: int) -> str:
@@ -503,19 +520,12 @@ def _validate_transaction_money(parsed):
             expense_money(item.closing_balance)
 
 
-@transaction.atomic
-def _import_statement_transactions(*, user, upload: StatementUpload, bank_account, parsed: StatementParseResult) -> tuple[list, int]:
-    _validate_transaction_money(parsed)
-    if not parsed.transactions:
-        return [], 0
-
-    to_create: list[Expense] = []
-    imported_transactions = []
-    skipped_count = 0
-    transaction_dates = {item.transaction_date for item in parsed.transactions}
+def _new_rows(user, bank_account, items) -> list[tuple]:
+    """(place in the file, row, fingerprint) of each row that is not recorded yet."""
+    transaction_dates = {item.transaction_date for item in items}
     existing_expenses = Expense.objects.filter(
         user=user,
-        bank_account=bank_account,
+        bank_account_id=bank_account.pk if bank_account else None,
         source="bank_statement",
         transaction_date__in=transaction_dates,
     ).values(
@@ -528,18 +538,18 @@ def _import_statement_transactions(*, user, upload: StatementUpload, bank_accoun
         "transaction_identity",
         "closing_balance",
     )
-    find_duplicate = duplicate_finder(existing_expenses, bank_account, parsed.transactions)
+    find_duplicate = duplicate_finder(existing_expenses, bank_account, items)
+    found = [(position, item, *find_duplicate(item)) for position, item in enumerate(items)]
+    return [(position, item, fingerprint) for position, item, fingerprint, duplicate in found if not duplicate]
+
+
+def analyse_new_rows(*, user, bank_account, parsed: StatementParseResult) -> dict[int, dict]:
+    """What each new row is filed as, by its place in the file. It reads many records per row, so it runs before the write lock."""
     merchant_profiles = build_user_merchant_profiles(user=user)
-
     returned = returned_payments(parsed.transactions)
-    for position, item in enumerate(parsed.transactions):
-        fingerprint, duplicate = find_duplicate(item)
-        if duplicate:
-            skipped_count += 1
-            continue
-
-        imported_transactions.append(item)
-        enriched = enrich_imported_expense(
+    analysed = {}
+    for position, item, _ in _new_rows(user, bank_account, parsed.transactions):
+        analysed[position] = enriched = enrich_imported_expense(
             user=user,
             amount=item.amount,
             classification=item.classification,
@@ -563,6 +573,24 @@ def _import_statement_transactions(*, user, upload: StatementUpload, bank_accoun
                 details=enriched,
                 direction=enriched["direction"],
             )
+    return analysed
+
+
+@transaction.atomic
+def _import_statement_transactions(*, user, upload: StatementUpload, bank_account, parsed: StatementParseResult, analysed: dict | None = None) -> tuple[list, int]:
+    _validate_transaction_money(parsed)
+    if not parsed.transactions:
+        return [], 0
+
+    new_rows = _new_rows(user, bank_account, parsed.transactions)
+    if analysed is None:
+        analysed = analyse_new_rows(user=user, bank_account=bank_account, parsed=parsed)
+    elif {position for position, _, _ in new_rows} != set(analysed):
+        from .statement_review import StatementReviewConflict
+        raise StatementReviewConflict("The records changed while the statement was being read. Review the current preview before confirming.")
+    to_create: list[Expense] = []
+    for position, item, fingerprint in new_rows:
+        enriched = analysed[position]
         to_create.append(
             Expense(
                 user=user,
@@ -594,7 +622,7 @@ def _import_statement_transactions(*, user, upload: StatementUpload, bank_accoun
     Expense.objects.bulk_create(to_create)
     from .statement_evidence import capture_import
     capture_import(to_create)
-    return imported_transactions, skipped_count
+    return [item for _, item, _ in new_rows], len(parsed.transactions) - len(new_rows)
 
 
 def _apply_saved_corrections(parsed: StatementParseResult, extracted_payload: dict) -> None:

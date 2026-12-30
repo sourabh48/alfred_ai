@@ -196,8 +196,19 @@ def edit_statement_preview(upload, *, revision, edits, account_number=None):
     return upload
 
 
-@transaction.atomic
 def confirm_statement(upload, *, token):
+    from .statement_lifecycle import analyse_new_rows
+    review = _review(StatementUpload.objects.get(pk=upload.pk, user=upload.user))
+    analysed = None
+    if review['state'] == 'pending' and isinstance(token, str):
+        snapshot = review['candidate']
+        account = _dependencies(upload.user, snapshot)[0] or SimpleNamespace(pk=0, account_number=_normalize_account_number(snapshot['account_number']))
+        analysed = analyse_new_rows(user=upload.user, bank_account=account, parsed=_parsed(snapshot))
+    return _confirm(upload, token=token, analysed=analysed, seen=(review['id'], review['revision']))
+
+
+@transaction.atomic
+def _confirm(upload, *, token, analysed, seen):
     from .statement_lifecycle import _post_reviewed_statement_upload
     upload = StatementUpload.objects.select_for_update().get(pk=upload.pk, user=upload.user)
     review = _review(upload)
@@ -213,7 +224,7 @@ def confirm_statement(upload, *, token):
         raise StatementReviewConflict('The confirmation expired or changed. Reload the preview.') from None
     preview = statement_preview(upload)
     expected = signing.loads(preview['token'], salt=SALT) if preview['token'] else None
-    if binding != expected or not preview['can_confirm']:
+    if binding != expected or not preview['can_confirm'] or seen != (review['id'], review['revision']):
         raise StatementReviewConflict('The source or account changed. Review the current preview before confirming.')
     # The conditional update also claims the single writer on SQLite, where row locks are unavailable.
     previous = _json(upload.extracted_payload)
@@ -223,7 +234,7 @@ def confirm_statement(upload, *, token):
         raise StatementReviewConflict('Another request changed this preview.')
     upload.extracted_payload = payload
     result = _post_reviewed_statement_upload(user=upload.user, parsed=_parsed(review['candidate']),
-        statement_kind=upload.source, existing_upload=upload)
+        statement_kind=upload.source, existing_upload=upload, analysed=analysed)
     receipt = dict(upload_id=upload.pk, imported_count=result.new_import_count, skipped_count=result.skipped_count,
                    account_id=result.bank_account.pk if result.bank_account else None, replayed=False)
     payload = result.upload.extracted_payload
