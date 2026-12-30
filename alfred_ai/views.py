@@ -651,15 +651,16 @@ def _safe_next(request, value):
 
 @require_http_methods(["GET"])
 def social_start_view(request, provider):
-    from .services import social_login
+    from .services import native_web, social_login
     connect = request.user.is_authenticated and request.GET.get("connect") == "1"
     purpose = request.GET.get("purpose") if request.user.is_authenticated and request.GET.get("purpose") in ("sync", "mail", "backupkey", "inbox", "organize", "library", "accounts") else ""
     hint = "read" if purpose == "sync" and request.GET.get("read") == "1" else ",".join(request.GET.getlist("use")) if purpose == "accounts" else ""
     if purpose == "backupkey":
         from .services.online_services import can_manage
         hint = request.GET.get("mode") if request.GET.get("mode") in ("save", "fetch") else ""
-        if not can_manage(request.user) or not hint:
-            request.session["alfred_backup_key_error"] = "Only the person who manages ALFRED keeps its backup key."
+        if native_web.elsewhere(request) or not can_manage(request.user) or not hint:
+            request.session["alfred_backup_key_error"] = native_web.PC_ONLY if native_web.elsewhere(request) else (
+                "Only the person who manages ALFRED keeps its backup key.")
             return redirect("/settings/#settingsBackupKey")
     if purpose == "mail":
         from apps.career.services import career_mail
@@ -1426,7 +1427,7 @@ def google_sync_api_view(request):
 @require_http_methods(["GET", "POST"])
 def telegram_api_view(request):
     """Settings > Telegram: a one-time code to link a chat, or unlink this person's chats."""
-    from .services import telegram_bot
+    from .services import native_web, telegram_bot
     code = None
     if request.method == "POST":
         try:
@@ -1440,6 +1441,8 @@ def telegram_api_view(request):
             except ValueError as exc:
                 return JsonResponse({"detail": str(exc)}, status=400)
         elif action == "code":
+            if native_web.elsewhere(request):
+                return JsonResponse({"detail": native_web.PC_ONLY}, status=403)
             code = telegram_bot.new_code(request.user) if telegram_bot.configured() else None
         elif action == "unlink":
             telegram_bot.unlink(request.user)
@@ -1570,7 +1573,7 @@ def agent_tasks_view(request):
 @require_http_methods(["GET", "POST"])
 def agent_tokens_api_view(request):
     """Settings > Agent links: make a token (shown once) or remove all of this person's tokens."""
-    from .services import agent_link
+    from .services import agent_link, native_web
     token = None
     if request.method == "POST":
         try:
@@ -1579,6 +1582,8 @@ def agent_tokens_api_view(request):
             action = None
         try:
             if action == "create":
+                if native_web.elsewhere(request):
+                    return JsonResponse({"detail": native_web.PC_ONLY}, status=403)
                 token = agent_link.new_token(request.user)
             elif action == "revoke":
                 agent_link.revoke(request.user)
@@ -1597,11 +1602,13 @@ def agent_tokens_api_view(request):
 def backup_key_api_view(request):
     """Settings > Backup key: make the key and its locked copy, or open a fetched copy with the passphrase.
     Saving to or fetching from Google Drive goes through /auth/google/start/?purpose=backupkey&mode=save|fetch."""
-    from .services import backup_key
+    from .services import backup_key, native_web
     from .services.online_services import can_manage
     if not can_manage(request.user):
         return JsonResponse({"detail": "Only the person who manages ALFRED keeps its backup key."}, status=403)
     if request.method == "POST":
+        if native_web.elsewhere(request):
+            return JsonResponse({"detail": native_web.PC_ONLY}, status=403)
         try:
             data = json.loads(request.body or b"{}")
             if data.get("action") == "make":
@@ -1638,12 +1645,14 @@ def windows_startup_api_view(request):
     """Settings > Start with Windows: ALFRED's own entry in the current Windows user's startup list, read back from Windows."""
     import subprocess
     from alfred_private_storage import PrivateStorageUnavailable
-    from .services import windows_startup
+    from .services import native_web, windows_startup
     from .services.online_services import can_manage
     manager = can_manage(request.user)
     if request.method == "POST":
         if not manager:
             return JsonResponse({"detail": "Only the person who manages ALFRED on this PC can change how it starts."}, status=403)
+        if native_web.elsewhere(request):
+            return JsonResponse({"detail": native_web.PC_ONLY}, status=403)
         try:
             data = json.loads(request.body or b"{}")
             if not isinstance(data, dict) or not isinstance(data.get("on"), bool) or not isinstance(data.get("open_browser"), bool):
@@ -2180,13 +2189,15 @@ def phone_files_api_view(request):
 @require_http_methods(["GET", "POST"])
 def mobile_devices_api_view(request):
     """Settings > Remote access > Phones: pair (QR code, then approve the matching code), list and revoke, on this PC."""
-    from .services import mobile_devices
+    from .services import mobile_devices, native_web
     if getattr(request, "alfred_edge", False):
         return JsonResponse({"detail": "Phones are paired and removed on the PC."}, status=403)
     result = {}
     if request.method == "POST":
         data = _phone_json(request)
         action = data.get("action")
+        if action in ("pair", "approve") and native_web.elsewhere(request):  # removing a lost phone stays possible anywhere
+            return JsonResponse({"detail": native_web.PC_ONLY}, status=403)
         try:
             if action == "pair":
                 result = mobile_devices.start(request.user)
@@ -2207,10 +2218,12 @@ def mobile_devices_api_view(request):
 @require_http_methods(["GET", "POST"])
 def remote_access_api_view(request):
     """Settings > Remote access (ALFRED Link): on or off and the helper's status. The owner signs in to Tailscale there."""
-    from .services import alfred_link
+    from .services import alfred_link, native_web
     from .services.online_services import can_manage
     if request.method == "POST":
-        if getattr(request, "alfred_edge", False) or not can_manage(request.user):
+        if native_web.elsewhere(request):
+            return JsonResponse({"detail": native_web.PC_ONLY}, status=403)
+        if not can_manage(request.user):
             return JsonResponse({"detail": "Only the PC owner can change remote access, on this PC."}, status=403)
         try:
             data = json.loads(request.body or b"{}")

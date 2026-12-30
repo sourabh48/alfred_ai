@@ -48,6 +48,15 @@ def is_this_pc(address):
     return ip.is_loopback or str(ip) in lan_addresses()
 
 
+PC_ONLY = "Do this on the PC that runs ALFRED."
+
+
+def elsewhere(request):
+    """True for a request from any other device. What lets a device, agent or chat in, starts programs or holds the backup
+    key is changed only on this PC, whoever is signed in there (audit 2026-12-30)."""
+    return not is_this_pc(request.META.get("REMOTE_ADDR", ""))
+
+
 def private_clients_only(application):
     def guarded(environ, start_response):
         if home_network_client(environ.get("REMOTE_ADDR", "")):

@@ -182,8 +182,9 @@ def user_for(identity, connect_to=None):
             user = linked.user
         else:
             verified = EmailIdentity.objects.select_related("user").filter(email__iexact=identity["email"]).first()
-            # An account made with a password before sign-in became provider-only keeps its records (owner 2026-11-19).
-            same_email = list(users.filter(email__iexact=identity["email"], is_active=True)[:2])
+            # An account made with a password before sign-in became provider-only keeps its records (owner 2026-11-19). One that
+            # already signs in with a provider proved its own address, so a different one typed there is not proof.
+            same_email = list(users.filter(email__iexact=identity["email"], is_active=True, email_identities__isnull=True)[:2])
             user = verified.user if verified else same_email[0] if len(same_email) == 1 else _new_user(users, identity["email"])
         if not user.is_active:
             raise SignInError("This ALFRED account is switched off.")

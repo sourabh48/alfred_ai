@@ -48,6 +48,15 @@ class UserSerializer(serializers.ModelSerializer):
         ]
         read_only_fields = ["id", "username", "created_at"]
 
+    def validate_email(self, value):
+        """Only an address the person proved by signing in with it: first sign-in finds its account by address (audit 2026-12-30)."""
+        from alfred_ai.services.social_login import password_signup_open
+        value, user = value.strip(), self.instance
+        if (user is None or value.lower() == user.email.lower() or password_signup_open()
+                or user.email_identities.filter(email__iexact=value).exists()):
+            return value
+        raise serializers.ValidationError("Use an address you sign in with. Connect it under Settings > Sign-in and phone first.")
+
     def validate(self, attrs):
         for name in ("income_currency", "variable_income_currency", "rent_currency", "display_currency"):
             if name in attrs:

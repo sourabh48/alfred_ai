@@ -1,12 +1,13 @@
 """ASSIST2-012: the manager's local MCP servers. GET lists them (and, with ?server=<id>, their read-only tools);
-POST adds, removes or asks with one tool. Only the person who manages ALFRED on this PC can use them, because a
-server is a program on this PC that may read its files."""
+POST adds, removes or asks with one tool. Only the person who manages ALFRED can use them, and only on this PC, because
+a server is a program on this PC that may read its files."""
 from django.utils.decorators import method_decorator
 from django.views.decorators.cache import never_cache
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from alfred_ai.services.native_web import PC_ONLY, elsewhere
 from alfred_ai.services.online_services import can_manage
 from ..services import mcp_client
 from ..services.local_embeddings import EmbeddingUnavailable
@@ -21,7 +22,7 @@ class MCPServersAPI(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
-        if not can_manage(request.user):
+        if elsewhere(request) or not can_manage(request.user):
             return Response({"can_manage": False, "servers": []})
         listed = mcp_client.servers()
         payload = {"can_manage": True, "servers": [_public(key, value) for key, value in listed.items()]}
@@ -36,6 +37,8 @@ class MCPServersAPI(APIView):
         return Response(payload)
 
     def post(self, request):
+        if elsewhere(request):
+            return Response({"detail": PC_ONLY}, status=403)
         if not can_manage(request.user):
             return Response({"detail": "Only the person who manages ALFRED on this PC can use local MCP servers."}, status=403)
         data = request.data if isinstance(request.data, dict) else {}

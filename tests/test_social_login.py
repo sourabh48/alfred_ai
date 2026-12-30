@@ -142,6 +142,19 @@ class SocialLoginTests(TestCase):
         with patch.dict(os.environ, {k: "" for k in KEYS}):  # a copy with no provider at all still uses passwords
             self.assertEqual(self.client.get("/login/", HTTP_HOST="127.0.0.1:8000").status_code, 200)
 
+    def test_a_typed_address_never_captures_the_newcomer_who_owns_it(self):
+        """SEC-02 (audit 2026-12-30): a member types someone else's address; that person still gets their own account."""
+        self.sign_in("google")
+        member = self.users.get(email="owner@example.org")
+        refused = self.client.patch("/api/users/profile/", {"email": "newcomer@example.org"}, content_type="application/json")
+        self.assertEqual(refused.status_code, 400, refused.content)
+        saved = self.client.patch("/api/users/profile/", {"email": "Owner@example.org", "city": "Pune"}, content_type="application/json")
+        self.assertEqual(saved.status_code, 200, saved.content)
+        self.users.filter(pk=member.pk).update(email="newcomer@example.org")  # an address typed before this rule
+        self.client.logout()
+        self.sign_in("google", Provider(google={"sub": "g-new", "email": "newcomer@example.org", "email_verified": True}))
+        self.assertNotEqual(self.client.session["_auth_user_id"], str(member.pk))
+
     def test_a_verified_email_from_another_provider_reaches_the_same_person(self):
         self.sign_in("google", Provider(google={"sub": "g-9", "email": "dev@example.org", "email_verified": True}))
         self.client.logout()
