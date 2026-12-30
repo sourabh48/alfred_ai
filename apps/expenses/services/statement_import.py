@@ -202,6 +202,7 @@ CLASSIFICATION_RULES = [
 SUBSCRIPTION_KEYWORDS = ("GOOGLE PLAY", "PLAYSTORE", "NETFLIX", "SPOTIFY", "PRIME", "YOUTUBE", "SUBSCRIPTION", "MEMBERSHIP")
 INVESTMENT_KEYWORDS = ("GROWW", "ZERODHA", "MUTUAL FUND", "STOCK", "MF ")
 CREDIT_CARD_KEYWORDS = ("ONECARD", "CRED CLUB", "PAYMENT ON CRED", "RAZPCREDCLUB", "CREDIT CARD")
+CARD_BILLPAY_RE = re.compile(r"BILL\s?PAY\b.*(?:\bHDFCPE\b|\bCC\b|\b\d{4,6}[X*]{4,}\d{2,6}\b)")  # a bank's bill page names the card by its masked number
 MANDATE_KEYWORDS = ("MANDATEEXECUTE", "AUTOPAY", "AUTO PAY", "EMANDATE", "E-MANDATE", "ENACH")
 DIGITAL_WALLET_KEYWORDS = ("GOOGLE PAY", "GOOGLEPAY", "GPAY", "G PAY", "PHONEPE", "PAYTM", "AMAZON PAY")
 LOAN_EXCLUSION_KEYWORDS = (
@@ -1139,6 +1140,9 @@ def _classify_transaction(description: str, direction: str) -> tuple[str, str]:
         if any(keyword in text for keyword in ("NEFT CR", "RTGS CR", "IMPS CR", "SALARY", "BONUS")):
             return "other", "income"
         return "other", "transfer"
+
+    if CARD_BILLPAY_RE.search(text):
+        return "other", "credit_card"
 
     if any(keyword in text for keyword in SUBSCRIPTION_KEYWORDS):
         return "expense", "subscription"
