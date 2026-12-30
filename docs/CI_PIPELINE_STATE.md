@@ -5,7 +5,7 @@
 Local runs on `4267e117`: 4,485 backend tests with one skipped, and all 330 Chrome tests (one needed its old label corrected). The push adds two migrations and drops one package, so the reviewed
 source in the workflow moves with it.
 
-Six jobs passed. Four causes, each reproduced here and fixed on `work/life-1228`: at 360 px every page was 3 px too wide, because the new title bar had no
+Four of 11 jobs passed; two of the seven failures only sum up the others. Four causes, each reproduced here and fixed on `work/life-1228`: at 360 px every page was 3 px too wide, because the new title bar had no
 room left (a real fault); two Chrome tests measured contrast against a list row that no longer has its own background, which only fails in the light theme
 GitHub uses; one travel test used 1 January 2027 as a "different" date, which on 30 December is the usual one; the native check looked for the old button name.
 Chrome now starts in the light theme in every test, so a local run sees what GitHub sees. The native check passed here from start to restore.
