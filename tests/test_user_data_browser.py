@@ -2075,6 +2075,46 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.assertEqual(self.browser.execute_script("return document.getElementById('loanForm').elements.lender.value"), 'Typed but not saved')
         self.run_axe_light_dark('audit-loans')
 
+    def test_keyboard_focus_line_has_three_to_one_contrast_in_every_accent_and_theme(self):
+        # Audit UI-06 (2026-12-30), WCAG 1.4.11. The line is drawn on its own opaque 4 px band, so the band is what is behind it.
+        from selenium.webdriver.common.keys import Keys
+        self.login(); self.browser.get(self.live_server_url + '/design-system/')
+        self.wait.until(lambda _: self.browser.find_elements(self.By.ID, 'dsStates'))
+        self.browser.find_element(self.By.TAG_NAME, 'body').send_keys(Keys.TAB)
+        rings = self.browser.execute_script("""
+            const pen = document.createElement('canvas').getContext('2d', {willReadFrequently: true});
+            const rgba = colour => { pen.clearRect(0, 0, 1, 1); pen.fillStyle = colour; pen.fillRect(0, 0, 1, 1); return [...pen.getImageData(0, 0, 1, 1).data]; };
+            const light = colour => { const [r, g, b] = rgba(colour).map(v => (v /= 255) <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4); return .2126 * r + .7152 * g + .0722 * b; };
+            const still = document.head.appendChild(document.createElement('style')); still.textContent = '*{transition:none!important;animation:none!important}';
+            const root = document.documentElement, out = [];
+            for (const theme of ['light', 'dark']) for (const accent of ['violet', 'blue', 'teal', 'green', 'orange', 'pink']) {
+                root.dataset.theme = theme; root.dataset.accent = accent;
+                let least = 99, count = 0; const bad = [];
+                for (const field of document.querySelectorAll('a[href],button,input,select,textarea,summary')) {
+                    if (field.disabled || !field.getClientRects().length) continue;
+                    field.focus({preventScroll: true});
+                    if (document.activeElement !== field || !field.matches(':focus-visible')) continue;
+                    const s = getComputedStyle(field), band = s.boxShadow.match(/^(.+?\\)) 0px 0px 0px 4px$/)?.[1];
+                    if (!band || rgba(band)[3] !== 255 || rgba(s.outlineColor)[3] !== 255 || s.outlineStyle !== 'solid' || parseFloat(s.outlineWidth) < 2) { bad.push(field.outerHTML.slice(0, 90) + s.boxShadow); continue; }
+                    const [a, b] = [light(s.outlineColor), light(band)]; count++;
+                    least = Math.min(least, (Math.max(a, b) + .05) / (Math.min(a, b) + .05));
+                }
+                out.push({theme, accent, least: Math.round(least * 100) / 100, count, bad});
+            }
+            return out;""")
+        (self.artifacts / 'focus-ring-contrast.json').write_text(json.dumps(rings, indent=2), encoding='utf-8')
+        self.assertEqual(len(rings), 12)
+        for ring in rings:
+            self.assertEqual(ring['bad'], [], (ring['theme'], ring['accent']))
+            self.assertGreater(ring['count'], 20)
+            self.assertGreaterEqual(ring['least'], 3, ring)
+        # Windows high contrast removes shadows; the line itself stays.
+        self.browser.execute_cdp_cmd('Emulation.setEmulatedMedia', {'features': [{'name': 'forced-colors', 'value': 'active'}]})
+        self.addCleanup(self.browser.execute_cdp_cmd, 'Emulation.setEmulatedMedia', {'features': []})
+        line = self.browser.execute_script("""const field = document.querySelector('#dsButtons button:not(:disabled)'); field.focus();
+            const s = getComputedStyle(field); return [matchMedia('(forced-colors: active)').matches, s.outlineStyle, parseFloat(s.outlineWidth)];""")
+        self.assertEqual(line, [True, 'solid', 2])
+
     def test_currency_toggle_leads_with_the_home_currency_and_back(self):
         # FIN-15 owner request 2026-11-20: a toggle between the recorded currency and the home currency.
         from django.utils import timezone

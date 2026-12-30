@@ -12,14 +12,14 @@
     button:disabled { background: #5b6b80; }
     label.button { display: inline-block; font-weight: 400; padding: .65rem 1.2rem; border-radius: 999px; background: #1d4ed8; color: #fff; min-height: 44px; box-sizing: border-box; margin: .5rem .5rem 0 0; cursor: pointer; }
     label.button.secondary { background: transparent; color: inherit; border: 1px solid #5b6b80; }
-    input.visually-hidden:focus-visible + label, input.visually-hidden:focus-visible { outline: 3px solid #f59e0b; }
+    input.visually-hidden:focus-visible + label, input.visually-hidden:focus-visible { outline: 3px solid #b45309; }
     .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
     fieldset { border: 0; padding: 0; margin: 0 0 .5rem; }
     legend { font-weight: 600; margin-bottom: .25rem; }
     label.choice { display: flex; gap: .5rem; align-items: flex-start; font-weight: 400; margin: .35rem 0; }
     label.choice input { width: auto; margin-top: .3rem; }
     button.secondary { background: transparent; color: inherit; border: 1px solid #5b6b80; }
-    :focus-visible { outline: 3px solid #f59e0b; outline-offset: 2px; }
+    :focus-visible { outline: 3px solid #b45309; outline-offset: 2px; }
     .code { font-size: 2.5rem; font-weight: 700; letter-spacing: .3em; margin: 1.5rem 0; }
     .muted { color: #4a5a6e; font-size: .95rem; }
     .chat { list-style: none; padding: 0; }
@@ -33,6 +33,7 @@
     @media (prefers-color-scheme: dark) {
         body { color: #e8f0fb; background: #0f1a2a; }
         .muted { color: #b5c3d6; }
+        :focus-visible, input.visually-hidden:focus-visible + label { outline-color: #f59e0b; }
         input, textarea, select, button.secondary { border-color: #8ea0b6; }
         select { background: #0f1a2a; }
         .chat li { border-top-color: #33465e; }

@@ -74,7 +74,6 @@ html[data-theme="dark"] .alfred-hero, html[data-theme="dark"] .surface-card {
 .btn-sm { min-height: 32px; }
 .form-control, .form-select { border-radius: var(--alfred-radius-sm); }
 html[data-theme="dark"] .form-control, html[data-theme="dark"] .form-select { background-color: var(--alfred-surface-2); border-color: var(--alfred-stroke-strong); color: var(--alfred-ink); }
-:focus-visible { outline: none; box-shadow: var(--alfred-focus) !important; }
 .alfred-main { padding-top: 1.25rem !important; }
 .alfred-main > footer { font-size: .75rem; }
 
@@ -93,7 +92,7 @@ html[data-theme="dark"] .form-control, html[data-theme="dark"] .form-select { ba
 .shell-palette-box { width: min(640px, 92vw); background: var(--alfred-surface-strong); color: var(--alfred-ink); border: 1px solid var(--alfred-stroke);
     border-radius: var(--alfred-radius); box-shadow: var(--alfred-shadow); overflow: hidden; }
 .shell-palette-box input { width: 100%; border: 0; border-bottom: 1px solid var(--alfred-stroke); padding: .9rem 1rem; font-size: 1rem;
-    background: transparent; color: var(--alfred-ink); outline: none; box-shadow: none !important; }
+    background: transparent; color: var(--alfred-ink); outline: none !important; box-shadow: none !important; }
 .shell-palette-list { max-height: 52vh; overflow-y: auto; margin: 0; padding: .35rem; list-style: none; }
 .shell-palette-list li { display: flex; align-items: center; gap: .6rem; padding: .5rem .7rem; border-radius: var(--alfred-radius-sm); cursor: pointer; font-size: .9rem; }
 .shell-palette-list li small { margin-left: auto; color: var(--alfred-muted); font-size: .75rem; }
@@ -179,7 +178,6 @@ html[data-theme="dark"] .btn-outline-danger:active, html[data-theme="dark"] .btn
 @media (prefers-reduced-motion: no-preference) { .wake-pill[data-state="awake"] .wake-dot { animation: wake-pulse 1s ease-in-out infinite; } }
 @keyframes wake-pulse { 50% { opacity: .35; } }
 .wake-pill-mute { border: 1px solid var(--alfred-stroke-strong); border-radius: 999px; background: transparent; color: var(--alfred-ink); padding: .1rem .6rem; }
-.wake-pill-mute:focus-visible { outline: none; box-shadow: var(--alfred-focus); }
 
 /* ASSIST2-025: an alarm or timer that is ringing */
 .alarm-ring { width: min(26rem, calc(100vw - 2rem)); padding: 2rem; text-align: center; color: var(--alfred-ink); background: var(--alfred-surface-strong);
