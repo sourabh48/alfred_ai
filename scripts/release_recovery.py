@@ -9,6 +9,7 @@ import argparse
 from contextlib import ExitStack, closing, contextmanager, nullcontext
 import hashlib
 import json
+import logging
 import os
 from pathlib import Path, PurePosixPath
 import re
@@ -31,8 +32,18 @@ from scripts import release_gate as release
 from scripts.verify_private_recovery import verify
 
 CHUNK = 1024 * 1024
-GROUPS = ("config", "media", "ml_models", "artifacts/native/jobs.sqlite3", "artifacts/private-memory-v2",
-          "artifacts/personal-keys")  # each person's own service keys, sealed with config/native.env's secret
+GROUPS = ("config", "media", "ml_models", "imports", "artifacts/native/jobs.sqlite3",
+          "artifacts/backup-key/auto-backup.json")  # which nightly archives are in R2, so a restored ALFRED still clears old ones
+# Every other folder in artifacts/ goes in too, so what a new feature keeps there is in the backup without being named here.
+NOT_ARCHIVED = {
+    "native", "security", "cache",  # logs, locks, counters and pages ALFRED makes again; the job queue is in GROUPS
+    "backup-key",  # the key never travels with what it opens
+    "alfred-link",  # this PC's own public address
+    "brain-training", "brain-model",  # examples in plain text while a run lasts, and gigabytes that training makes again
+    "audit", "backups", "browser", "browser-edge", "council", "evidence", "installer-tests", "launcher-tests", "native-recovery",
+    "native-tests", "native-travel", "ops", "reinstall", "tools", "travel-runtime",  # written by ALFRED's own tests and builds
+}
+DOWNLOADS = ("ml_models/speech", "ml_models/brain-base")  # downloaded again from Settings; with them two archives do not fit in R2
 # Private-memory keys sealed to this Windows user (DPAPI). Inside the encrypted archive they travel unsealed, so a restore on
 # a new PC or Windows account can open the chats and memories again (owner 2026-11-26, "like most financial application").
 WRAPPED = (b"M15DPAPI1\0", b"M15SYNC1\0")
@@ -106,7 +117,7 @@ def database_snapshot(path, ignored_columns=None):
             for row in db.execute('SELECT ' + selected + ' FROM ' + quoted):
                 values = [(type(value).__name__, value.hex() if isinstance(value, bytes) else repr(value)) for value in row]
                 hashes.append(hashlib.sha256(json.dumps(values).encode()).digest())
-                if len(hashes) > 1000000:
+                if len(hashes) > 5_000_000:
                     raise release.GateError("sqlite_row_scan_budget")
             result[table] = {"count": len(hashes), "sha256": hashlib.sha256(b"".join(sorted(hashes))).hexdigest(),
                              "schema_sha256": hashlib.sha256(schema.encode()).hexdigest()}
@@ -173,19 +184,43 @@ def writer_barriers(runtime, databases):
         yield
 
 
+def copy_file(source, target, *, live=False):
+    """One whole copy of a file. A running app may be writing it, so it is read again; one it removed meanwhile is left out."""
+    for attempt in range(5):
+        try:
+            before = release.sha256(source)
+            shutil.copyfile(source, target)
+            if before == release.sha256(target) == release.sha256(source):
+                return True
+        except (FileNotFoundError, PermissionError):
+            if not live:
+                raise
+            if not source.exists():
+                target.unlink(missing_ok=True)
+                return False
+        if not live:
+            break
+        time.sleep(0.1 * 2**attempt)
+    raise release.GateError("recovery_source_changed")
+
+
 def selected_files(runtime):
     files = {"db.sqlite3": no_links(runtime / "db.sqlite3")}
     if not files["db.sqlite3"].is_file():
         raise release.GateError("runtime_database_missing")
     coverage = {}
-    for name in GROUPS:
+    kept = sorted(f"artifacts/{item.name}" for item in (runtime / "artifacts").glob("*") if item.name not in NOT_ARCHIVED)
+    for name in (*GROUPS, *kept):
         path = no_links(runtime / name)
         coverage[name] = path.exists()
         candidates = sorted(path.rglob("*")) if path.is_dir() else [path] if path.is_file() else []
         for item in candidates:
+            relative = item.relative_to(runtime).as_posix()
+            if relative.startswith(tuple(folder + "/" for folder in DOWNLOADS)) or relative in DOWNLOADS:
+                continue
             no_links(item)
-            if item.is_file() and not item.name.endswith(("-wal", "-shm", "-journal", ".lock", ".tmp")):
-                files[item.relative_to(runtime).as_posix()] = item
+            if item.is_file() and not item.name.endswith(("-wal", "-shm", "-journal", ".lock", ".tmp", ".saving")):
+                files[relative] = item
     if not all(coverage[name] for name in ("config", "media", "artifacts/native/jobs.sqlite3")):
         raise release.GateError("required_recovery_coverage_missing")
     return files, coverage
@@ -193,7 +228,7 @@ def selected_files(runtime):
 
 def create(runtime, destination, key_file, release_id, candidate, baseline, source_repo=None, *, live=False):
     """live: the nightly backup of a running ALFRED (owner 2026-11-26). Each database is still copied as one consistent
-    SQLite snapshot and a file that changes mid-copy still fails the run, but no lock stops the app, so files may differ
+    SQLite snapshot and every other file as one whole copy, but no lock stops the app, so files may differ
     by seconds; the decrypt-and-restore check then runs in this process, since an installed ALFRED has no script to start."""
     release.new_manifest(release_id, candidate, baseline)
     runtime, destination, key_file = map(no_links, (runtime, destination, key_file))
@@ -203,9 +238,13 @@ def create(runtime, destination, key_file, release_id, candidate, baseline, sour
     cipher, key_kind = cipher_from_file(key_file)
     files, coverage = selected_files(runtime)
     databases = [path for path in files.values() if path.suffix.lower() in (".sqlite3", ".sqlite", ".db")]
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    # The copy, the archive and the restored check stand side by side for a while; a full disk would also stop the running app.
+    if shutil.disk_usage(destination.parent).free < 3 * sum(path.stat().st_size for path in files.values() if path.exists()) + 256 * CHUNK:
+        raise release.GateError("not_enough_disk_space")
     destination = private_root(destination)
     scratch = Path(tempfile.mkdtemp(prefix="capture-", dir=destination))
-    records, snapshots = [], {}
+    records, snapshots, sealed_elsewhere = [], {}, 0
     metadata = {"schema": 1, "release_id": release_id, "candidate_sha": candidate,
                 "production_baseline_sha": baseline, "complete": False, "files": records,
                 "coverage": coverage, "database_snapshots": snapshots, "key_kind": key_kind,
@@ -219,12 +258,12 @@ def create(runtime, destination, key_file, release_id, candidate, baseline, sour
                 sqlite_copy(source, target)
                 snapshots[name] = database_snapshot(target)
             else:
-                before = release.sha256(source)
-                shutil.copyfile(source, target)
-                if release.sha256(target) != before or release.sha256(source) != before:
-                    raise release.GateError("recovery_source_changed")
+                if not copy_file(source, target, live=live):
+                    continue
                 if (portable := portable_key(target)) is not None:
                     target.write_bytes(portable)
+                elif target.suffix == ".key" and target.read_bytes()[:10].startswith(WRAPPED):
+                    sealed_elsewhere += 1
             records.append({"backup_path": name, "bytes": target.stat().st_size,
                             "sha256": release.sha256(target), "sqlite_snapshot": is_database})
         if source_repo:
@@ -251,11 +290,15 @@ def create(runtime, destination, key_file, release_id, candidate, baseline, sour
                 raise release.GateError("source_recovery_bundle_identity_failed")
             records.append({"backup_path": "source.bundle", "bytes": bundle.stat().st_size,
                             "sha256": release.sha256(bundle), "sqlite_snapshot": False})
-        metadata.update(complete=True, file_count=len(records), total_bytes=sum(r["bytes"] for r in records))
+        if sealed_elsewhere:  # the chats behind them open only for the Windows account that sealed them
+            logging.getLogger(__name__).warning("%s memory keys could not be opened, so a restore on another PC cannot read what they protect.",
+                                                sealed_elsewhere)
+        metadata.update(complete=True, file_count=len(records), total_bytes=sum(r["bytes"] for r in records),
+                        keys_tied_to_one_windows_account=sealed_elsewhere)
         write_json(scratch / "manifest.json", metadata)
         verify(scratch, scratch_root=destination)
         archive = destination / "recovery.zip"
-        with zipfile.ZipFile(archive, "x", compression=zipfile.ZIP_STORED) as zipped:
+        with zipfile.ZipFile(archive, "x", compression=zipfile.ZIP_DEFLATED, compresslevel=1) as zipped:  # takes back the third that encryption's text form adds
             for index, record in enumerate(records):
                 chunks = []
                 with (scratch / record["backup_path"]).open("rb") as stream:
@@ -367,6 +410,7 @@ def restore(backup, key_file, destination):
             "sqlite_integrity": "PASS", "foreign_keys": "PASS", "financial_reconciliation": "PASS",
             "archive_sha256": public["archive_sha256"], "key_kind": key_kind,
             "runtime_reference": metadata["runtime_reference"],
+            "keys_tied_to_one_windows_account": metadata.get("keys_tied_to_one_windows_account", 0),
             "restore_scope": "fresh_process_same_device_only"}
 
 
