@@ -407,7 +407,7 @@ def payoff_loan(request, pk):
     try:
         loan = Loan.objects.get(pk=pk, user=request.user)
 
-        if not loan.is_active:
+        if loan.current_status in {"foreclosed", "closed", "prepaid"}:  # one waiting for its closing payment may still get a corrected letter
             return Response(
                 {"error": "Loan is already paid off"},
                 status=status.HTTP_400_BAD_REQUEST

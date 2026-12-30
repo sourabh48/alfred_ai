@@ -195,7 +195,7 @@ function renderLoanTable(loans) {
             selectedLoanIds.delete(id);
         }
     });
-    if (foreclosureLoanId && !activeIds.has(foreclosureLoanId)) {
+    if (foreclosureLoanId && !activeIds.has(foreclosureLoanId) && !loans.some(item => item.id === foreclosureLoanId && item.status === "foreclosure_pending")) {
         resetForeclosureForm();
     }
 
@@ -268,7 +268,7 @@ function renderLoanTable(loans) {
                 </td>
                 <td class="loan-actions-cell">
                     <button class="btn btn-sm btn-outline-primary me-2" type="button" data-do="editLoan" data-id="${item.id}" aria-label="Edit ${Alfred.escapeHtml(item.lender || "loan")} ${Alfred.escapeHtml(item.loan_type || "")}">Edit</button>
-                    ${item.is_active && confirmed ? `<button class="btn btn-sm btn-outline-secondary me-2" type="button" data-do="prepareForeclosure" data-id="${item.id}">Close early</button>` : ""}
+                    ${(item.is_active || item.status === "foreclosure_pending") && confirmed ? `<button class="btn btn-sm btn-outline-secondary me-2" type="button" data-do="prepareForeclosure" data-id="${item.id}">${item.status === "foreclosure_pending" ? "Send a corrected letter" : "Close early"}</button>` : ""}
                     <button class="btn btn-sm btn-outline-danger" type="button" data-do="deleteLoan" data-id="${item.id}" aria-label="Delete ${Alfred.escapeHtml(item.lender || "loan")} ${Alfred.escapeHtml(item.loan_type || "")}">Delete</button>
                 </td>
             </tr>

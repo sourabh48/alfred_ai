@@ -234,9 +234,15 @@ class LoanSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError("Home-loan upfront cash fields cannot be negative.")
         if closed_on and start_date and closed_on < start_date:
             raise serializers.ValidationError("Closing date cannot be earlier than the loan start date.")
+        paid_off = remaining_balance is not None and remaining_balance <= 0
+        may_close = self.instance is None or attrs.get("consolidated_into") or self.instance.closure_documents.filter(verification_status="verified").exists()
+        loan_status = attrs.get("status", getattr(self.instance, "status", "active"))
         # Saying why (a home was sold) changes nothing about a loan that is closed already.
-        if self.instance and set(attrs) != {"closure_reason"} and (attrs.get("is_active") is False or closed_on):
-            if not self.instance.closure_documents.filter(verification_status="verified").exists() and not attrs.get("consolidated_into"):
+        if self.instance and set(attrs) != {"closure_reason"}:
+            was_paid_off = self.instance.remaining_balance is not None and self.instance.remaining_balance <= 0
+            ends = (attrs.get("is_active") is False or closed_on or (loan_status != "active" and loan_status != self.instance.status)
+                    or (paid_off and not was_paid_off))
+            if ends and not may_close:
                 raise serializers.ValidationError("A verified foreclosure or closure document is required before manually closing a loan.")
 
         moved = getattr(self.instance, "transferred_balance", None) is not None
@@ -255,8 +261,10 @@ class LoanSerializer(serializers.ModelSerializer):
             attrs["home_down_payment"] = loan_money(0)
             attrs["home_other_upfront_payments"] = loan_money(0)
 
-        if closed_on or (remaining_balance is not None and remaining_balance <= 0):
+        if closed_on or loan_status in {"foreclosed", "closed", "prepaid"} or (paid_off and may_close):
             attrs["is_active"] = False
+        elif self.instance and (paid_off or (loan_status == "foreclosure_pending" and "status" not in attrs)):
+            attrs["is_active"] = self.instance.is_active  # editing its details neither closes it nor takes it out of closing
         elif "is_active" not in attrs and not getattr(self.instance, "closed_on", None):
             attrs["is_active"] = True
         return attrs

@@ -64,3 +64,38 @@ class InterestByDaysTests(Synthetic):
         # Recorded 20 Nov, 2,00,000 paid on 30 Nov: ten days on 10,00,000 = 3,287.67; 8,03,287.67 left.
         rows = self.post(self.loan(), (date(2026, 11, 30), 200000))
         self.assertEqual(rows, [(D("3287.67"), D("803287.67"))])
+
+
+class ClosingLetterTests(Synthetic):
+    def patch_loan(self, loan, **body):
+        response = self.client.patch(f"/api/loans/{loan.pk}/", body, content_type="application/json")
+        loan.refresh_from_db()
+        return response.status_code
+
+    def test_no_field_ends_a_loan_without_its_letter(self):
+        for body in ({"status": "closed"}, {"status": "foreclosed"}, {"remaining_balance": 0}, {"is_active": False}, {"closed_on": "2026-12-01"}):
+            with self.subTest(body=body):
+                loan = self.loan()
+                self.assertEqual(self.patch_loan(loan, **body), 400)
+                self.assertEqual((loan.status, loan.is_active, loan.remaining_balance), ("active", True, D("1000000.00")))
+        with_letter = self.loan()
+        self.letter(with_letter, 1000)
+        self.assertEqual(self.patch_loan(with_letter, status="closed"), 200)
+        self.assertEqual((with_letter.status, with_letter.is_active), ("closed", False))
+
+    def test_editing_a_loan_that_is_paid_off_or_waiting_to_close_leaves_it_as_it_is(self):
+        paid = self.loan(remaining_balance=0)
+        self.assertEqual(self.patch_loan(paid, notes="synthetic", is_active=True), 200)
+        self.assertTrue(paid.is_active)
+        waiting = self.loan(status="foreclosure_pending", is_active=False)
+        for body in ({"notes": "synthetic"}, {"notes": "synthetic", "is_active": True}):  # the page's edit form always sends is_active
+            with self.subTest(body=body):
+                self.assertEqual(self.patch_loan(waiting, **body), 200)
+                self.assertEqual((waiting.status, waiting.is_active), ("foreclosure_pending", False))
+
+    def test_a_loan_waiting_for_its_closing_payment_accepts_a_corrected_letter_and_a_closed_one_does_not(self):
+        waiting = self.loan(status="foreclosure_pending", is_active=False)
+        response = self.client.post(f"/api/loans/{waiting.pk}/payoff/", {})
+        self.assertNotIn("already paid off", response.content.decode())
+        closed = self.loan(status="closed", is_active=False)
+        self.assertIn("already paid off", self.client.post(f"/api/loans/{closed.pk}/payoff/", {}).content.decode())
