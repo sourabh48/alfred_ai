@@ -82,18 +82,27 @@ def dated_navs(rows, today):
     return [by_day[day] for day in days], days[-1], ""
 
 
+def loans_first(baseline):
+    """(why the EMIs rule out new investing, whether the EMI share is known): one rule for fund picks, the fund list and single shares."""
+    if (baseline["metric_states"].get("loan_dti") or {}).get("status") in (None, "unavailable"):
+        return "", False
+    share = baseline["loan_dti"]
+    return (f"Bring your loans down first: EMIs take {share:.0f}% of your income, over the {MAX_LOAN_DTI}% limit ALFRED uses."
+            if share > MAX_LOAN_DTI else ""), True
+
+
 def _not_ready(user):
     """(why new money should not go into funds yet, what could not be checked), from the owner's canonical figures."""
     baseline = safe_baseline(user)
     known = lambda name: (baseline["metric_states"].get(name) or {}).get("status") not in (None, "unavailable")
     cash = liquidity_after(baseline, Decimal("0")) if known("liquid_cash") else {"status": "unknown"}
-    if known("loan_dti") and baseline["loan_dti"] > MAX_LOAN_DTI:
-        return (f"Bring your loans down first: EMIs take {baseline['loan_dti']:.0f}% of your income, over the {MAX_LOAN_DTI}% limit "
-                "ALFRED uses. New fund picks wait until then."), ""
+    heavy, dti_known = loans_first(baseline)
+    if heavy:
+        return f"{heavy} New fund picks wait until then.", ""
     if cash["status"] in ("thin", "short"):
         return (f"Build your emergency fund first: your bank balances, less card debt and unpaid bills, cover {cash['runway_months_after']} months of what you need, "
                 f"under the {SAFE_RUNWAY_MONTHS}-month target. New fund picks wait until then."), ""
-    missing = [label for label, ok in (("emergency savings", cash["status"] != "unknown"), ("EMIs against income", known("loan_dti"))) if not ok]
+    missing = [label for label, ok in (("emergency savings", cash["status"] != "unknown"), ("EMIs against income", dti_known)) if not ok]
     return "", f" ALFRED could not check your {' or '.join(missing)}: add your bank and card balances, spending and income." if missing else ""
 
 

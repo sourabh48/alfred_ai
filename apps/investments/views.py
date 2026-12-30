@@ -132,6 +132,8 @@ class InvestmentSummaryView(APIView):
                 payload["watchlist"] = {**watchlist, "available": False, "items": [], "freshness": freshness,
                     "summary": "Today's market or fund prices could not be read, so there is no list. Your holdings are unchanged."}
         payload["beginner"] = beginner_guide(request.user, payload["watchlist"])  # after the freshness check above
+        if payload["watchlist"].get("available") and payload["beginner"]["picks_reason"]:  # the reason the picks wait holds for the ranked list too
+            payload["watchlist"] = {**payload["watchlist"], "items": [], "summary": payload["beginner"]["picks_reason"]}
         # Display only, after the cache: the viewer's currency and today's rate are not part of the stored totals.
         summary = payload["summary"]
         groups = summary.get("other_currencies") or []

@@ -162,7 +162,7 @@ class ResearchDeskTests(TestCase):
         self.assertNotIn("amount", good)  # ALFRED never proposes a sum
         self.assertEqual(self.suggestions_on(TODAY)["WEAK.NS"]["fit"]["state"], "not_needed")
         research_desk.save_settings(self.user, profile={"loss": "high", "horizon": "over_5"})
-        baseline = {"metric_states": {"liquid_runway_months": {"status": "derived"}},
+        baseline = {"metric_states": {"liquid_runway_months": {"status": "derived"}, "loan_dti": {"status": "derived"}}, "loan_dti": 0.0,
                     "liquid_cash": Decimal("30000.00"), "essential_monthly_outflow": Decimal("10000.00")}
         with patch("apps.ml_engine.services.affordability.safe_baseline", return_value=baseline):
             good = self.suggestions_on(TODAY)["GOOD.NS"]

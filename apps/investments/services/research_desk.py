@@ -542,6 +542,7 @@ def personal_fit(user, settings, today) -> dict:
     Missing answers or records make it unknown, never a yes."""
     from apps.budgets.models import SavingsGoal
     from apps.ml_engine.services.affordability import safe_baseline
+    from .beginner_guide import loans_first
 
     profile, missing, against = settings["profile"], [], []
     if not profile.get("loss"):
@@ -559,6 +560,11 @@ def personal_fit(user, settings, today) -> dict:
     elif months < RESERVE_MONTHS:
         against.append(f"Your bank balances, less card debt and unpaid bills, cover about {months} months of essential spending and loan payments; "
                        f"keep at least {RESERVE_MONTHS} months aside before buying single shares.")
+    heavy, dti_known = loans_first(baseline)
+    if heavy:
+        against.append(heavy)
+    elif not dti_known:
+        missing.append("your monthly income and EMIs")
     if profile.get("loss") == "low":
         against.append("You said a fall of more than a tenth would worry you; single shares often fall a fifth or more in a year.")
     if profile.get("horizon") == "under_3":
