@@ -3,7 +3,8 @@
 The trained 4B works sums in written steps ("12% of 2,450 = 294. 2,450 + 294 = 2,744"). When one step's result is wrong,
 every later step carries the error. Each "expression = number" step is worked out again with Decimal; a wrong result is
 replaced, and that wrong figure is replaced wherever it is used afterwards, so the chain and the final answer agree.
-Only figures the model itself calculated change: a step with a word in it is left alone.
+Only figures the model itself calculated change: a step with a word in it, or a result in another unit ("= 12%", "= 3 lakh",
+"= 1.3 km" from metres), is left alone.
 """
 from __future__ import annotations
 
@@ -20,6 +21,9 @@ SEGMENT = rf"(?:{EXPR}|(?:₹\s?)?(?:{NUMBER}))"
 CHAIN = re.compile(rf"(?<![\d,.])(?P<first>{EXPR})(?P<rest>(?:\s*=\s*{SEGMENT})+){END}")
 PLAIN = re.compile(rf"(?P<rupee>₹\s?)?(?P<number>{NUMBER})")
 MOST_FIXES = 2
+SCALED = re.compile(r"\s*(?:%|(?:per\s?cent|percent|k|thousand|lakhs?|lacs?|crores?|cr|l|million|mn|billion|bn|paise)\b)", re.I)
+UNIT = re.compile(r"\s*[A-Za-z]")
+CONVERSIONS = (7, 12, 24, 60, 100, 1000)  # days, months, hours, minutes, centimetres or percent, grams and metres
 OPS = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul, ast.Div: operator.truediv}
 
 
@@ -45,6 +49,11 @@ def evaluate(expr: str) -> Decimal | None:
             return _value(ast.parse(text.strip(), mode="eval").body)
     except (SyntaxError, ValueError, ArithmeticError, InvalidOperation, RecursionError):
         return None
+
+
+def _converted(value: Decimal, number: Decimal, unit: Decimal) -> bool:
+    """The shown number is the value in another unit, rounded or cut off ("50 + 50 = 1 hour 40 minutes")."""
+    return bool(number) and any(-unit / 2 <= result - number < unit for c in CONVERSIONS for result in (value / c, value * c))
 
 
 def _written(value: Decimal, like: str) -> str:
@@ -90,6 +99,9 @@ def correct(answer: str) -> tuple[str, int]:
             shown = plain["number"]
             unit = Decimal(1).scaleb(-(len(shown.split(".")[1]) if "." in shown else 0))
             number = Decimal(shown.replace(",", ""))
+            after = text[match.end():] if n == len(parts) - 1 else ""  # the words behind the last result
+            if SCALED.match(after) or (value is not None and UNIT.match(after) and _converted(value, number, unit)):
+                continue
             if value is not None and abs(value - number) >= unit:  # within the last digit: rounding
                 fixes[shown] = _written(value, shown)
                 wrong += raw is None or abs(raw - number) >= unit  # a slip of its own, not one carried from an earlier step

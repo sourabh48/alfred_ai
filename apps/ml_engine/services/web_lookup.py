@@ -40,7 +40,16 @@ class PrivateQuestion(PermissionError):
 
 
 # Questions about the person or about ALFRED itself are answered from memory, never searched.
-PERSONAL = re.compile(r"(?i)\b(?:my|me|mine|myself|i|i'm|i've|i'd|our|ours|we|you|your|alfred)\b")
+PERSONAL = re.compile(r"(?i)\b(?:my|me|mine|myself|i|i'm|i've|i'd|our|ours|we|you|your|alfred"
+                      r"|mer[aei]|mujh(?:e|ko|se)|maine|hamar[aei]|humar[aei]|hum(?:ko|ne|ein)|apn[aei]|aap(?:ka|ki|ke|ko|ne)"
+                      r"|tum(?:ko|ne|he|hara|hari|hare)|ter[aei])\b|मेर|मुझ|मैं|हम|अपन|आप|तुम|तेर")
+# Hindi in English letters, or a text in another script. ALFRED knows private words only in English, so such a question never
+# goes out by itself; the owner can still tick "Look this up online".
+# shortcut: Hindi and non-Latin scripts only; add word lists if people write in other languages with English letters.
+NOT_ENGLISH = re.compile(r"(?i)[\u0370-\u1fff\u2c00-\ud7ff]|\b(?:kab|kya|kyu|kyun|kyon|kais[aei]|kitn[aei]|kaun|kahan|hai|hain|thi|hog[ai]"
+                         r"|rah[aei]|karna|karo|karu|batao|nahi|nahin|chahiye|mileg[ai]|aayeg[ai]|hua|hui|aaj|ka|ki|ke"
+                         r"|mein|mahin[ae]|saal|hafte|kal|pais[ae]|diy[ae]|liy[ae]|len[aei]|den[aei]|gay[aei]|kiya|aur|wal[aei])\b"
+                         r"|(?-i:\b(?:ko|se|ne)\b)")
 # Words that mean the answer changes over time, so saved memories cannot hold it.
 CURRENT = re.compile(r"(?i)\b(?:latest|today|tonight|tomorrow|yesterday|now|current(?:ly)?|recent(?:ly)?|news|this (?:week|month|year)"
                      r"|20\d\d|prices?|rates?|scores?|weather|forecast|who won|elections?|released?|launch(?:ed|es)?|happening|update[sd]?)\b")
@@ -96,7 +105,7 @@ def clearly_public(question):
     """A complete recognized public query, or a general or current one that is not about the owner or ALFRED."""
     if PUBLIC_LOOKUP.fullmatch(question):
         return True
-    return not PERSONAL.search(question) and bool(GENERAL.search(question) or CURRENT.search(question))
+    return not PERSONAL.search(question) and not NOT_ENGLISH.search(question) and bool(GENERAL.search(question) or CURRENT.search(question))
 
 
 def should_search(question, memories=()):
@@ -112,7 +121,7 @@ def public_part(question):
     """For a question that mixes the owner's details with a current public fact ("Is my 5 lakh FD rate good today?"), the
     question with amounts, identifiers and personal words taken out ("Is FD rate good today?"), so only that leaves this PC
     and the local model puts the answer together with the owner's own figures. None when nothing public is left to look up."""
-    if not isinstance(question, str) or len(question) > 300 or PRIVATE_LIFE.search(question):
+    if not isinstance(question, str) or len(question) > 300 or PRIVATE_LIFE.search(question) or NOT_ENGLISH.search(question):
         return None
     # shortcut: word-level removal, not understanding; a name or detail the patterns do not know stays in, as it does for any lookup.
     public = " ".join(PERSONAL.sub(" ", _PRIVATE_SPAN.sub(" ", question)).split())

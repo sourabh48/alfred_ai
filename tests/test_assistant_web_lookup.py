@@ -124,6 +124,20 @@ class QuestionFilterTests(SimpleTestCase):
                 self.assertTrue(web_lookup.should_search(question))
         self.assertTrue(web_lookup.should_search("latest mutual fund news", [{"id": "saved"}]))  # memory cannot be current
 
+    def test_private_hindi_and_hinglish_questions_stay_here(self):
+        """AI-01 (audit 2026-12-30): the personal words were English only, so these went out by themselves."""
+        for question in ("Mera interview kab hai, latest update?", "Meri salary is month kitni aayi", "mujhe aaj kya karna chahiye today",
+                         "Hamara home loan rate kya hai current", "Apne doctor ki report latest", "is month ka kharcha kitna hua",
+                         "What is meri beti ka school fees", "मेरी बीमारी का latest इलाज क्या है?", "मेरा लोन कब खत्म होगा today",
+                         "Is mahine Rahul ko paise diye", "Is saal Asha ne loan liya", "Is Rahul se paise lene today", "என் கடன் latest"):
+            with self.subTest(question=question):
+                self.assertFalse(web_lookup.clearly_public(question))
+                self.assertFalse(web_lookup.should_search(question))
+                self.assertIsNone(web_lookup.public_part(question))
+        for question in ("latest AAP news in Delhi", "What is the main cause of inflation today?", "What’s the current ₹ to $ rate?"):
+            with self.subTest(english=question):
+                self.assertTrue(web_lookup.should_search(question))
+
     def test_other_peoples_private_matters_are_searched_but_the_owners_own_stay_here(self):
         # Owner 2026-11-26 ("FIX IT"): ALFRED researches other people's family, health, legal and money matters by itself.
         for question in ("What should Anika do after her HIV diagnosis?", "How should Anika handle bankruptcy after losing her job?",
