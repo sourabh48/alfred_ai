@@ -115,3 +115,19 @@ class ClockAndPriceTests(SimpleTestCase):
             shown = lambda hour, minute: research_desk.next_run({"enabled": True}, None, datetime(2026, 12, 30, hour, minute, tzinfo=utc.utc))
             self.assertEqual(shown(4, 30), "2026-12-30T18:30:00+05:30")
             self.assertEqual(shown(13, 30), "2026-12-30T19:00:00+05:30")
+
+    def test_prices_that_were_not_restated_for_a_split_are_refused(self):
+        bar = lambda close: {"2. high": close, "3. low": close, "4. close": close}
+        series = {"2025-09-03": bar("1000"), "2025-09-04": bar("1010"), "2025-09-05": bar("205")}
+
+        class Reply:
+            def json(self):
+                return {"Time Series (Daily)": series}
+
+        with patch.dict("os.environ", {"ALFRED_ALPHA_VANTAGE_API_KEY": "SYNTHETICKEY1234"}), \
+                patch.object(research_sources.public_http, "request", return_value=Reply()), \
+                patch.object(research_sources.timezone, "localdate", return_value=TODAY):
+            with self.assertRaisesMessage(ValueError, "split or bonus"):
+                research_sources.alpha_vantage_prices("GOOD.NS")
+            series["2025-09-05"] = bar("900")  # a bad day, not a split
+            self.assertEqual(research_sources.alpha_vantage_prices("GOOD.NS")["close"], [D("1000"), D("1010"), D("900")])

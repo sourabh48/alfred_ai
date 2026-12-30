@@ -323,6 +323,9 @@ def alpha_vantage_prices(symbol: str, *, years: int = 1) -> dict:
                          high if high and high > 0 else None, low if low and low > 0 else None))
     if not rows:
         raise ValueError("Alpha Vantage gave no recent daily prices.")
+    if any(not Decimal("0.7") < after[1] / before[1] < Decimal("1.4") for before, after in zip(rows, rows[1:])):
+        # The free series is not restated for splits, so one looks like a crash. shortcut: a small bonus, such as 1 for 4, still passes.
+        raise ValueError("Alpha Vantage's prices jump as they do after a share split or bonus, so they are not used.")
     return {"timestamp": [r[0] for r in rows], "close": [r[1] for r in rows], "high": [r[2] for r in rows],
             "low": [r[3] for r in rows], "currency": currency, "source": "Alpha Vantage"}
 
