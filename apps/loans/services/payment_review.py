@@ -99,7 +99,7 @@ def review_loan_payment_match(
     if settled_payment_ids is not None and payment.id in settled_payment_ids:
         raise ValueError("Payments in a finalized foreclosure settlement cannot be accepted or rejected through payment review.")
 
-    opening = opening_balance(payment.loan, payment)
+    opening = opening_balance(payment.loan)
     if decision == "accept":
         if not payment.loan.is_confirmed:
             raise ValueError("Confirm the loan terms and current balance before accepting payment matches.")
@@ -174,7 +174,7 @@ def reject_subscription_false_positive_match(
     if settled_payment_ids is not None and payment.id in settled_payment_ids:
         raise ValueError("Payments in a finalized foreclosure settlement cannot be accepted or rejected through payment review.")
 
-    opening = opening_balance(payment.loan, payment)
+    opening = opening_balance(payment.loan)
     if payment.loan_effect_applied and settled_payment_ids is None and not _absorbed_by_verified_balance(payment):
         _reverse_payment_from_loan(payment.loan, payment)
     payment.loan_effect_applied = False
@@ -316,27 +316,24 @@ def _principal_paid(payment: LoanPaymentHistory) -> Decimal:
 
 
 def _applied_payments(loan: Loan):
-    """The payments that lowered the balance the owner recorded, oldest first."""
-    applied = LoanPaymentHistory.objects.filter(loan=loan, loan_effect_applied=True, match_status="matched")
+    """The payments that lowered the balance the owner recorded, oldest first; one still in review may have done so already."""
+    applied = LoanPaymentHistory.objects.filter(loan=loan, loan_effect_applied=True).exclude(match_status="rejected")
     if loan.verified_at:
         applied = applied.filter(created_at__gt=loan.verified_at, payment_date__gt=timezone.localtime(loan.verified_at).date())
     return applied.order_by("payment_date", "id")
 
 
-def opening_balance(loan: Loan, reviewed: LoanPaymentHistory | None = None) -> Decimal | None:
-    """The balance before the first applied payment; read it before a payment is added or taken away. None: unknown.
-    reviewed: a payment waiting for review, which may have lowered the balance already."""
-    rows = list(_applied_payments(loan))
-    if reviewed is not None and reviewed.loan_effect_applied and not _absorbed_by_verified_balance(reviewed) and reviewed not in rows:
-        rows = sorted([*rows, reviewed], key=lambda row: (row.payment_date, row.pk))
-    starts, unplaced = [], Decimal("0")
-    for row in rows:
-        unplaced += _principal_paid(row)
-        if row.remaining_balance is not None:
-            starts.append(loan_money(row.remaining_balance) + _principal_paid(row))
+def opening_balance(loan: Loan) -> Decimal | None:
+    """The balance before the first applied payment; read it before a payment is added or taken away. None: unknown."""
+    starts, blank = [], Decimal("0")  # blank: principal of earlier payments stored without the balance they left
+    for row in _applied_payments(loan):
+        if row.remaining_balance is None:
+            blank += _principal_paid(row)
+        else:
+            starts.append(loan_money(row.remaining_balance) + _principal_paid(row) + blank)
     if starts:
         return max(starts)  # not the earliest payment's: before 2026-12-30 they were posted in the order they were found
-    return None if loan.remaining_balance is None else loan_money(loan.remaining_balance) + unplaced
+    return None if loan.remaining_balance is None else loan_money(loan.remaining_balance) + blank
 
 
 def replay_balance(loan: Loan, opening: Decimal | None) -> None:

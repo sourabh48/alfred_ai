@@ -225,7 +225,7 @@ function renderLoanTable(loans) {
             ? `<div class="small text-warning-emphasis" data-loan-nearly-paid>Nearly paid: ${money(item.remaining_balance)} left. ALFRED does not close loans on its own; close it with the lender's closure letter when it is done.</div>`
             : "";
         const consolidationCopy = item.consolidated_into_id
-            ? `<div class="muted small">${item.closure_reason === "balance_transfer" ? "Moved" : "Joined"} into loan #${item.consolidated_into_id}</div>`
+            ? `<div class="muted small">${item.status === "foreclosed" ? "Moved" : "Joined"} into loan #${item.consolidated_into_id}</div>`
             : item.transferred_balance != null
                 ? `<div class="muted small" data-loan-moved>${money(item.transferred_balance)} closed your old loan · top-up ${money(item.top_up_amount)}</div>`
                 : "";
@@ -257,7 +257,7 @@ function renderLoanTable(loans) {
                     ${nearlyPaidCopy}
                     ${consolidationCopy}
                     ${item.is_active ? `<button class="btn btn-sm btn-outline-primary mt-2" type="button" data-do="openLoanMove" data-id="${item.id}" aria-label="${Alfred.escapeHtml(item.lender || "Loan")} ${Alfred.escapeHtml(item.loan_type || "")}: moved to another bank">Moved to another bank</button>` : ""}
-                    ${item.loan_type === "home" && confirmed && !item.is_active && !item.consolidated_into_id ? `<button class="btn btn-sm btn-outline-primary mt-2" type="button" data-do="setHomeSold" data-id="${item.id}" aria-label="${item.closure_reason === "home_sold" ? "I still own the home" : "I sold the home"}: ${Alfred.escapeHtml(item.lender || "home loan")}">${item.closure_reason === "home_sold" ? "I still own this home" : "I sold this home"}</button>` : ""}
+                    ${item.loan_type === "home" && confirmed && !item.is_active && loans.find(other => other.id === item.consolidated_into_id)?.loan_type !== "home" ? `<button class="btn btn-sm btn-outline-primary mt-2" type="button" data-do="setHomeSold" data-id="${item.id}" aria-label="${item.closure_reason === "home_sold" ? "I still own the home" : "I sold the home"}: ${Alfred.escapeHtml(item.lender || "home loan")}">${item.closure_reason === "home_sold" ? "I still own this home" : "I sold this home"}</button>` : ""}
                 </td>
                 <td class="text-end">${money(item.emi)}</td>
                 <td class="text-end">${money(item.estimated_balance)}${item.balance_label ? `<div class="muted small" data-balance-basis="estimated">${Alfred.escapeHtml(item.balance_label)}</div>` : ""}</td>
@@ -513,7 +513,8 @@ function deleteLoan(id) {
 function setHomeSold(id) {
     const loan = loanIndex.get(id);
     // A home stays in net worth after its loan is paid; only the owner knows it was sold.
-    Alfred.fetchJSON(`/api/loans/${id}/`, { method: "PATCH", body: JSON.stringify({ closure_reason: loan.closure_reason === "home_sold" ? loan.status : "home_sold" }) })
+    const paid = loan.consolidated_into_id ? (loan.status === "foreclosed" ? "balance_transfer" : "consolidated") : loan.status;
+    Alfred.fetchJSON(`/api/loans/${id}/`, { method: "PATCH", body: JSON.stringify({ closure_reason: loan.closure_reason === "home_sold" ? paid : "home_sold" }) })
         .then(() => loadLoanPage()).catch(showLoanError);
 }
 

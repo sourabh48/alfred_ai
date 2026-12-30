@@ -111,6 +111,23 @@ class PaymentOrderTests(Synthetic):
                 self.decide(early, decision)
                 self.assertEqual(self.figures(loan)[:2], (D(left), D(paid)))
 
+    def test_a_payment_taken_off_but_still_in_review_stays_taken_off(self):
+        loan = self.loan(remaining_balance=469850, total_paid=20000, last_payment_date=date(2026, 3, 5))
+        self.posted(loan, date(2026, 2, 5), 15000, 485000)
+        self.posted(loan, date(2026, 3, 5), 15150, 469850, match_status="review")
+        self.debit(date(2026, 4, 5))
+        self.detect()
+        self.assertEqual(self.figures(loan)[0], D("454548.50"))
+
+    def test_an_earlier_payment_without_a_stored_balance_still_counts(self):
+        # 5,05,000 less 5,000 principal, then 15,000: 4,85,000 left. The next EMI: interest 4,850, principal 15,150.
+        loan = self.loan(remaining_balance=485000)
+        self.posted(loan, date(2026, 2, 5), 5000, None, is_auto_detected=False)
+        self.posted(loan, date(2026, 3, 5), 15000, 485000)
+        self.debit(date(2026, 4, 5))
+        self.detect()
+        self.assertEqual(self.figures(loan)[0], D("469850.00"))
+
     def test_accepting_an_old_payment_never_reopens_a_loan_joined_into_another(self):
         days = [date(2026, 2, 5)]
         loan, payments = self.reviewed(days)
@@ -162,11 +179,26 @@ class ReimportTests(Synthetic):
         self.detect()
         Expense.objects.all().delete()
         second = self.loan(lender="Other Housing", loan_account_number="OTHER-112233")
-        self.debit(date(2026, 2, 5), text="OTHER HOUSING EMI OTHER-112233")
+        Expense.objects.create(user=self.user, amount=20000, transaction_date=date(2026, 2, 5), direction="debit", classification="loan", category="loan",
+                               description="OTHER HOUSING EMI OTHER-112233", raw_description="OTHER HOUSING EMI OTHER-112233",
+                               merchant="Other Housing", company_name="Other Housing")
         self.assertEqual(self.detect()["new_payments"], 1)
         second.refresh_from_db()
         self.assertEqual(second.remaining_balance, D("485000.00"))
         self.assertIsNone(LoanPaymentHistory.objects.get(loan=first).expense_reference)
+
+    def test_a_loan_joined_into_another_at_the_same_lender_keeps_its_payment(self):
+        old = self.loan()
+        self.debit(date(2026, 2, 5))
+        self.detect()
+        new = self.loan(loan_account_number="", principal=900000, remaining_balance=900000, verified_at=None)
+        Loan.objects.filter(pk=old.pk).update(status="prepaid", is_active=False, consolidated_into=new, closure_reason="consolidated")
+        Expense.objects.all().delete()
+        again = self.debit(date(2026, 2, 5))
+        self.assertEqual(self.detect()["new_payments"], 0)
+        self.assertEqual(LoanPaymentHistory.objects.get().expense_reference, again)
+        new.refresh_from_db()
+        self.assertEqual(new.remaining_balance, D("900000.00"))
 
     def test_a_rejected_match_stays_rejected_and_another_person_s_payment_is_never_taken(self):
         loan = self.loan()
@@ -267,8 +299,14 @@ class HomeAssetTests(Synthetic):
     def test_a_home_passed_on_through_another_loan_counts_once(self):
         last = self.home(lender="Last Bank")
         middle = self.loan(status="foreclosed", is_active=False, remaining_balance=0, consolidated_into=last)
-        self.home(status="prepaid", is_active=False, consolidated_into=middle)
+        first = self.home(status="prepaid", is_active=False, consolidated_into=middle, closure_reason="consolidated", closed_on=date(2026, 5, 1))
         self.assertEqual(self.net()[0], 6000000.0)
+        Loan.objects.filter(pk=last.pk).update(transferred_balance=3800000, top_up_amount=0, home_purchase_price=0, home_down_payment=0)
+        self.assertEqual(self.net()[0], 6000000.0)  # the last loan has no price recorded, so the first one's still counts
+        response = self.client.patch(f"/api/loans/{first.pk}/", {"closure_reason": "home_sold"}, content_type="application/json")
+        self.assertEqual((response.status_code, self.net()[0]), (200, 0))  # joined, so it never had a closing letter
+        self.assertEqual(self.client.patch(f"/api/loans/{first.pk}/", {"closure_reason": "x", "closed_on": "2026-05-02"},
+                                           content_type="application/json").status_code, 400)
 
     def test_consolidating_a_home_loan_keeps_one_home_at_its_price(self):
         home, personal = self.home(), self.loan(remaining_balance=300000)

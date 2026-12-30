@@ -234,7 +234,8 @@ class LoanSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError("Home-loan upfront cash fields cannot be negative.")
         if closed_on and start_date and closed_on < start_date:
             raise serializers.ValidationError("Closing date cannot be earlier than the loan start date.")
-        if self.instance and (attrs.get("is_active") is False or closed_on):
+        # Saying why (a home was sold) changes nothing about a loan that is closed already.
+        if self.instance and set(attrs) != {"closure_reason"} and (attrs.get("is_active") is False or closed_on):
             if not self.instance.closure_documents.filter(verification_status="verified").exists() and not attrs.get("consolidated_into"):
                 raise serializers.ValidationError("A verified foreclosure or closure document is required before manually closing a loan.")
 

@@ -1584,7 +1584,7 @@ def _build_home_ownership_positions(*, loans: list[Loan], payment_rows: list[dic
         while later is not None and later.loan_type != "home" and later.pk not in seen:
             seen.add(later.pk)
             later = by_id.get(later.consolidated_into_id)
-        if later is not None and later.pk not in seen:
+        if later is not None and later.pk not in seen and later.resolved_home_property_acquisition_cost > 0:
             continue
         financed_asset_value = max(loan_money(loan.principal), 0)
         purchase_price = _decimal_amount(loan.resolved_home_purchase_price)

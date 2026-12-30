@@ -62,7 +62,7 @@ def top_up_marked_as_income(loan):
     """Credits near the move that look like the top-up but are filed as income. Reported to the owner, never changed here."""
     if not loan.top_up_amount:
         return []
-    old = loan.consolidated_loans.filter(closure_reason="balance_transfer").first()
+    old = loan.consolidated_loans.filter(closure_reason__in=("balance_transfer", "home_sold")).first()
     days = [day for day in (loan.start_date, old.closed_on if old else None) if day]
     return list(Expense.objects.in_rupee_totals().filter(
         user=loan.user, direction="credit", category="income",

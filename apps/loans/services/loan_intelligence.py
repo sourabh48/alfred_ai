@@ -93,9 +93,10 @@ class LoanIntelligenceService:
             matched_loan = match.get("loan")
             orphans = LoanPaymentHistory.objects.filter(loan__user=user, expense_reference__isnull=True, payment_date=expense.transaction_date,
                                                         amount=loan_money(expense.amount))
-            if matched_loan and match["confidence"] >= 70:  # clearly another loan's payment: leave this record for its own statement
-                orphans = orphans.filter(loan=matched_loan)
-            known = orphans.order_by("id").first()
+            # When the debit clearly fits another loan better, the record stays for its own statement.
+            needed = match["confidence"] if matched_loan and match["confidence"] >= 70 else 0
+            known = next((row for row in orphans.select_related("loan").order_by("id")
+                          if row.loan == matched_loan or round(self._loan_match_score(row.loan, expense)[0], 1) >= needed), None)
             if known is not None:
                 known.expense_reference = expense
                 known.save(update_fields=["expense_reference"])
@@ -195,7 +196,7 @@ class LoanIntelligenceService:
         first_payment = similar_expenses.first()
         lender = full_lender_name(expense.company_name or expense.merchant) or "Unknown Lender"
         # An older statement imported later must not bring a loan that moved to another bank back to life.
-        if Loan.objects.filter(user=user, closure_reason="balance_transfer", lender__iexact=lender[:120],
+        if Loan.objects.filter(user=user, closure_reason__in=("balance_transfer", "home_sold"), lender__iexact=lender[:120],
                                closed_on__gte=expense.transaction_date).exists():
             return None
 
