@@ -45,7 +45,7 @@ document.addEventListener("DOMContentLoaded", () => {
     document.getElementById("bikeIssueForm").addEventListener("submit", submitBikeIssue);
     document.getElementById("bikeDocumentForm").addEventListener("submit", submitBikeDocumentUpload);
     document.getElementById("bikeConditionForm").addEventListener("submit", submitBikeCondition);
-    ["bikeServiceProfile", "bikeConditionProfile", "bikeIssueProfile", "bikeRefillProfile"].forEach(id => {
+    ["bikeServiceProfile", "bikeConditionProfile", "bikeRefillProfile"].forEach(id => {
         document.getElementById(id).addEventListener("change", syncSelectedProfileIntoForms);
     });
 
@@ -881,24 +881,14 @@ function editBikeProfile(id) {
 }
 
 function syncSelectedProfileIntoForms() {
-    const activeId = document.getElementById("bikeServiceProfile").value || document.getElementById("bikeConditionProfile").value || document.getElementById("bikeIssueProfile").value || document.getElementById("bikeRefillProfile").value;
-    const profile = bikeState.profiles.find(item => String(item.id) === String(activeId)) || bikeState.profiles[0];
-    if (!profile) {
-        return;
-    }
-    document.getElementById("bikeServiceProfileId").value = profile.id;
-    document.getElementById("bikeServiceBikeName").value = profile.display_name || "";
-    document.getElementById("bikeServiceVehicleNumber").value = profile.vehicle_number || "";
-    document.getElementById("bikeConditionProfileId").value = profile.id;
-    document.getElementById("bikeConditionBikeName").value = profile.display_name || "";
-    document.getElementById("bikeConditionVehicleNumber").value = profile.vehicle_number || "";
-    document.getElementById("bikeRefillProfileId").value = profile.id;
-    document.getElementById("bikeRefillBikeName").value = profile.display_name || "";
-    document.getElementById("bikeRefillVehicleNumber").value = profile.vehicle_number || "";
-    const issueProfile = document.getElementById("bikeIssueProfile");
-    if (issueProfile && !issueProfile.value) {
-        issueProfile.value = String(profile.id);
-    }
+    // Each form saves to the vehicle chosen on that form.
+    ["bikeService", "bikeCondition", "bikeRefill"].forEach(form => {
+        const chosen = document.getElementById(`${form}Profile`).value;
+        const profile = bikeState.profiles.find(item => String(item.id) === chosen);
+        document.getElementById(`${form}ProfileId`).value = profile?.id || "";
+        document.getElementById(`${form}BikeName`).value = profile?.display_name || "";
+        document.getElementById(`${form}VehicleNumber`).value = profile?.vehicle_number || "";
+    });
 }
 
 function renderBikeCharts(charts, benchmarkIsEstimate = false) {
