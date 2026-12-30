@@ -1,4 +1,6 @@
 {
+ "tests.test_loan_posting": 1.071,
+ "tests.test_this_pc_only": 3.387,
  "tests.test_career_history_review": 1.5,
  "tests.test_career_assistant": 0.996,
  "tests.test_assistant_tools": 1.795,
