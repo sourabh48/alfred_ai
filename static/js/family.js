@@ -1,4 +1,5 @@
 let familyChart;
+let familyDependents = [];
 
 document.addEventListener("DOMContentLoaded", () => {
     if (!document.getElementById("familyRoot")) {
@@ -6,6 +7,7 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     document.getElementById("dependentForm").addEventListener("submit", submitDependentForm);
+    document.getElementById("dependentCancel").addEventListener("click", () => editDependent(null));
     loadFamilyDashboard();
     Alfred.enableLiveRefresh("family-live", loadFamilyDashboard, { rootId: "familyRoot" });
 });
@@ -51,7 +53,7 @@ function renderFamilySummary(dependents, growth) {
     Alfred.setHTML(document.getElementById("familySummaryCards"), cards.map(card => `
         <article class="metric-card">
             <p class="metric-kicker">${card.title}</p>
-            <h2 class="metric-value">${card.value}</h2>
+            <p class="metric-value">${card.value}</p>
             <p class="metric-caption">${card.copy}</p>
         </article>
     `).join(""));
@@ -85,8 +87,9 @@ function renderFamilyInsights(items) {
 
 function renderFamilyTable(items) {
     const body = document.getElementById("familyTableBody");
+    familyDependents = items;
     if (!items.length) {
-        Alfred.setHTML(body, `<tr><td colspan="3" class="text-center muted py-4">Nobody here yet. Add someone with the form above.</td></tr>`);
+        Alfred.setHTML(body, `<tr><td colspan="4" class="text-center muted py-4">Nobody here yet. Add someone with the form above.</td></tr>`);
         return;
     }
 
@@ -95,27 +98,67 @@ function renderFamilyTable(items) {
             <td class="fw-semibold">${Alfred.escapeHtml(item.name)}</td>
             <td>${Alfred.escapeHtml(item.relation)}</td>
             <td class="text-end">${Alfred.formatNumber(item.age, 0)}</td>
+            <td class="text-end">
+                <button type="button" class="btn btn-sm btn-outline-primary" data-do="editDependent" data-id="${item.id}" aria-label="Edit ${Alfred.escapeHtml(item.name)}">Edit</button>
+                <button type="button" class="btn btn-sm btn-outline-danger" data-do="removeDependent" data-id="${item.id}" aria-label="Remove ${Alfred.escapeHtml(item.name)}">Remove</button>
+            </td>
         </tr>
     `).join(""));
 }
 
 function submitDependentForm(event) {
     event.preventDefault();
-    const form = event.currentTarget;
+    const form = event.currentTarget, id = form.dataset.editing;
     const payload = Object.fromEntries(new FormData(form).entries());
     payload.age = Number(payload.age || 0);
 
-    Alfred.fetchJSON("/api/family/", {
-        method: "POST",
+    Alfred.whileSending(form, Alfred.fetchJSON(id ? `/api/family/${id}/` : "/api/family/", {
+        method: id ? "PATCH" : "POST",
         body: JSON.stringify(payload),
-    })
+    }))
         .then(() => {
-            form.reset();
-            showFamilyFeedback("Dependent added.", "success");
+            editDependent(null);
+            showFamilyFeedback(id ? "Changes saved." : "Dependent added.", "success");
             loadFamilyDashboard();
         })
         .catch(error => showFamilyFeedback(error.message, "danger"));
 }
+
+// The form above adds a person; with a person given it changes that one.
+function editDependent(item) {
+    const form = document.getElementById("dependentForm");
+    form.reset();
+    form.dataset.editing = item ? item.id : "";
+    form.querySelector('[type="submit"]').textContent = item ? "Save changes" : "Add this person";
+    document.getElementById("dependentCancel").hidden = !item;
+    document.getElementById("dependentFormFeedback").classList.add("d-none");
+    if (!item) return;
+    ["name", "age", "relation"].forEach(name => { form.elements[name].value = item[name]; });
+    form.elements.name.focus();
+}
+
+function removeDependent(button) {
+    const item = familyDependents.find(person => person.id === Number(button.dataset.id));
+    if (!button.dataset.sure) {
+        button.dataset.sure = "1";
+        button.textContent = "Really remove?";
+        button.setAttribute("aria-label", `Really remove ${item.name}?`);
+        return;
+    }
+    button.disabled = true;
+    Alfred.fetchJSON(`/api/family/${item.id}/`, { method: "DELETE" })
+        .then(() => {
+            if (document.getElementById("dependentForm").dataset.editing === String(item.id)) editDependent(null);
+            showFamilyFeedback(`${item.name} removed.`, "success");
+            loadFamilyDashboard();
+        })
+        .catch(error => { button.disabled = false; showFamilyFeedback(error.message, "danger"); });
+}
+
+Alfred.onAction({
+    editDependent: button => editDependent(familyDependents.find(person => person.id === Number(button.dataset.id))),
+    removeDependent,
+});
 
 function showFamilyFeedback(message, tone) {
     const box = document.getElementById("dependentFormFeedback");

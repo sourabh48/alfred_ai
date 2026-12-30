@@ -44,7 +44,7 @@
         const button = form.querySelector("button[type=submit]");
         button.disabled = true;
         Alfred.fetchJSON(URL, { method: "POST", body: JSON.stringify(payload) })
-            .then(data => { render(data); say(done, "success"); form.reset(); })
+            .then(data => { render(data); say(typeof done === "function" ? done() : done, "success"); form.reset(); })
             .catch(error => { if (error.payload && "key" in error.payload) render(error.payload); say(error.message, "danger"); })
             .finally(() => { button.disabled = false; });
     }
@@ -62,6 +62,10 @@
      ["backupNow", "backup_now", "Backup started. It takes a few minutes; reopen this page to see the result."],
      ["backupTurnOff", "turn_off", "Nightly backup is off. Backups already in Cloudflare stay there."]]
         .forEach(([id, action, done]) => $(id).addEventListener("click", () => {
+            if (action === "turn_off" && !$(id).dataset.sure) {
+                $(id).dataset.sure = "1"; $(id).textContent = "Really turn it off? Nothing new will be backed up";
+                return;
+            }
             $(id).disabled = true;
             Alfred.fetchJSON(URL, { method: "POST", body: JSON.stringify({ action }) })
                 .then(data => { render(data); say(done, "success"); })
@@ -71,8 +75,10 @@
     $("backupCloudForm").addEventListener("submit", event => {
         event.preventDefault();
         const r2 = Object.fromEntries(new FormData(event.currentTarget));
-        post({ action: "connect_r2", r2 }, "Connected. Nightly backup is on.", event.currentTarget);
+        post({ action: "connect_r2", r2 }, () => $("backupAutoStatus").textContent, event.currentTarget);  // what is really true now, not a promise
     });
+    const turnOff = $("backupTurnOff"), turnOffText = turnOff.textContent;
+    turnOff.addEventListener("blur", () => { delete turnOff.dataset.sure; turnOff.textContent = turnOffText; });
     $("backupKeyRestoreForm").addEventListener("submit", event => {
         event.preventDefault();
         post({ action: "restore", passphrase: $("backupKeyRestorePassphrase").value }, "Backup key restored on this PC.", event.currentTarget);

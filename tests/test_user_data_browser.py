@@ -2220,6 +2220,64 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
             const s = getComputedStyle(field); return [matchMedia('(forced-colors: active)').matches, s.outlineStyle, parseFloat(s.outlineWidth)];""")
         self.assertEqual(line, [True, 'solid', 2])
 
+    def test_family_person_can_be_changed_and_removed_and_settings_keep_typed_income(self):
+        # Audit FA1, S2, S3, S4, S5, A4 (2026-12-30).
+        from apps.family.models import Dependent
+        person = Dependent.objects.create(user=self.scenario['user'], name='Synthetic Aunt', relation='Aunt', age=61)
+        cache.clear()
+        self.login(); self.browser.get(self.live_server_url + '/family/')
+        self.wait.until(lambda _: 'Synthetic Aunt' in self.text('familyTableBody'))
+        self.memory_click(f'[data-do="editDependent"][data-id="{person.pk}"]')
+        self.assertEqual(self.browser.execute_script("return document.activeElement.id + document.activeElement.value"), 'dependentNameSynthetic Aunt')
+        age = self.browser.find_element(self.By.ID, 'dependentAge'); age.clear(); age.send_keys('62')
+        self.memory_click('#dependentForm [type="submit"]')
+        self.wait.until(lambda _: self.text('dependentFormFeedback') == 'Changes saved.')
+        person.refresh_from_db(); self.assertEqual((person.name, person.age), ('Synthetic Aunt', 62))
+        self.assertEqual(self.browser.find_element(self.By.CSS_SELECTOR, '#dependentForm [type="submit"]').text, 'Add this person')
+        self.wait.until(lambda _: '62' in self.text('familyTableBody')); self.settle_page()
+        remove = f'[data-do="removeDependent"][data-id="{person.pk}"]'
+        self.memory_click(remove)
+        self.assertEqual(self.browser.find_element(self.By.CSS_SELECTOR, remove).text, 'Really remove?')
+        self.assertTrue(Dependent.objects.filter(pk=person.pk).exists())
+        self.run_axe_light_dark('audit-family')
+        self.browser.execute_async_script('setTimeout(arguments[0], 700)')  # past the guard against a double click
+        self.memory_click(remove)
+        self.wait.until(lambda _: self.text('dependentFormFeedback') == 'Synthetic Aunt removed.')
+        self.assertFalse(Dependent.objects.filter(pk=person.pk).exists())
+        # Settings: refreshing the family links must not take away an income that is typed and not saved.
+        self.browser.get(self.live_server_url + '/settings/')
+        self.wait.until(lambda _: self.text('settingsProfileStatus') == 'Saved')
+        self.settle_page()
+        city = self.browser.find_element(self.By.CSS_SELECTOR, '#accountProfileForm [name="city"]'); city.clear(); city.send_keys('Synthetic City')
+        self.assertEqual(self.text('settingsProfileStatus'), 'Not saved yet')
+        self.browser.execute_script("document.getElementById('settingsRefreshLinksBtn').click()")
+        self.browser.execute_async_script('loadAccountSettings().then(() => arguments[0]())')
+        self.assertEqual(city.get_property('value'), 'Synthetic City')
+        self.memory_click('#accountProfileForm [type="submit"]')
+        self.wait.until(lambda _: self.text('settingsProfileStatus') == 'Saved')
+        self.scenario['user'].refresh_from_db(); self.assertEqual(self.scenario['user'].city, 'Synthetic City')
+        # Connecting a bucket with no saved copy of the key does not promise a nightly backup; turning it off asks once more.
+        self.open_settings_part('settingsBackupKey'); self.settle_page()
+        self.browser.execute_script("""const send = window.fetch; window.asked = []; window.restoreFetch = () => { window.fetch = send; };
+            window.fetch = (url, options = {}) => { if (options.method !== 'POST') return send(url, options);
+                window.asked.push(JSON.parse(options.body).action);
+                return Promise.resolve(new Response(JSON.stringify({key: false, locked_copy: false, cloud: {on: true, bucket: 'synthetic'}, auto: {}}), {headers: {'Content-Type': 'application/json'}})); };
+            document.getElementById('backupCloudForm').dispatchEvent(new Event('submit', {cancelable: true}));""")
+        self.wait.until(lambda _: 'Make the key and save its locked copy above, then backups start.' in self.text('backupKeyFeedback'))
+        self.memory_click('#backupTurnOff')
+        self.assertIn('Really turn it off?', self.text('backupTurnOff'))
+        self.assertEqual(self.browser.execute_script('return window.asked'), ['connect_r2'])
+        # One missed answer while a speed test runs does not end the updates (waits shortened a hundredfold).
+        self.open_settings_part('settingsAiSpeed'); self.settle_page()
+        self.browser.execute_script("""window.restoreFetch(); const send = window.fetch, wait = window.setTimeout; let asked = 0;
+            const reply = running => Promise.resolve(new Response(JSON.stringify({can_manage: true, models: {}, advisor: {running}}), {headers: {'Content-Type': 'application/json'}}));
+            window.setTimeout = (run, ms, ...rest) => wait(run, ms / 100, ...rest);
+            window.fetch = (url, options = {}) => !String(url).includes('/ai-speed/') ? send(url, options) : options.method === 'POST' ? reply(true)
+                : ++asked === 1 ? Promise.reject(new TypeError('Synthetic outage')) : reply(false);
+            const test = document.getElementById('aiSpeedTest'); test.hidden = test.disabled = false; test.click();""")
+        self.wait.until(lambda _: self.browser.execute_script("return document.getElementById('aiSpeedTest').textContent") == 'Speed test running…')
+        self.wait.until(lambda _: self.browser.execute_script("return document.getElementById('aiSpeedTest').textContent") == 'Run the speed test')
+
     def test_travel_tags_notes_and_currency_and_a_failed_research_switch(self):
         # Audit I2, T4, T5, T6 (2026-12-30).
         from apps.mobility.models import TravelPlan
@@ -10388,6 +10446,22 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.wait.until(lambda _: 'synthetic-warranty.pdf' in self.text('remoteAccessRuleLog'))
         self.memory_click('#remoteAccessLibraryRule')
         self.wait.until(lambda _: mobile_uploads.rules(self.scenario['user'])['library'])
+        self.wait.until(lambda _: 'Rule on.' in self.text('remoteAccessFeedback'))
+        # Audit S1, S3: a switch that could not be saved goes back and says why; removing a phone asks once more.
+        self.settle_page()
+        self.browser.execute_script("""const send = window.fetch; window.asked = []; window.restoreFetch = () => { window.fetch = send; };
+            window.fetch = (url, options = {}) => (options.method === 'POST' ? (window.asked.push(JSON.parse(options.body).action), Promise.reject(new TypeError('Synthetic outage'))) : send(url, options));
+            document.getElementById('remoteAccessDevices').innerHTML = '<li><button type="button" class="btn btn-outline-danger btn-sm" data-revoke="1" aria-label="Remove Synthetic phone">Remove</button></li>';""")
+        self.memory_click('#remoteAccessLibraryRule')
+        self.wait.until(lambda _: 'Synthetic outage' in self.text('remoteAccessFeedback'))
+        self.assertTrue(self.browser.find_element(self.By.ID, 'remoteAccessLibraryRule').is_selected())
+        self.memory_click('[data-revoke]')
+        self.assertEqual(self.browser.find_element(self.By.CSS_SELECTOR, '[data-revoke]').text, 'Really remove?')
+        self.assertEqual(self.browser.execute_script('return window.asked'), ['rule'])
+        self.browser.execute_async_script('setTimeout(arguments[0], 700)')  # past the guard against a double click
+        self.memory_click('[data-revoke]')
+        self.assertEqual(self.browser.execute_script('return window.asked'), ['rule', 'revoke'])
+        self.browser.execute_script('window.restoreFetch()')
         self.browser.execute_script("document.getElementById('settingsRemoteAccess').scrollIntoView({block:'start'})")
         self.browser.execute_script((Path(__file__).resolve().parents[1]/'artifacts/tools/package/axe.min.js').read_text(encoding='utf-8'))
         for theme in ('light', 'dark'):

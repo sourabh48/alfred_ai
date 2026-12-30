@@ -8,6 +8,7 @@ window.addEventListener("hashchange", openMovedMemoryLink);
 const settingsState = {
     profile: null,
     links: null,
+    typed: false,  // the profile form holds changes that are not saved yet
 };
 
 document.addEventListener("DOMContentLoaded", () => {
@@ -15,7 +16,12 @@ document.addEventListener("DOMContentLoaded", () => {
         return;
     }
 
-    document.getElementById("accountProfileForm").addEventListener("submit", submitProfileForm);
+    const profileForm = document.getElementById("accountProfileForm");
+    profileForm.addEventListener("submit", submitProfileForm);
+    profileForm.addEventListener("input", () => {
+        settingsState.typed = true;
+        Alfred.setTextIfChanged("settingsProfileStatus", "Not saved yet");
+    });
     document.getElementById("settingsGenerateInviteBtn").addEventListener("click", generateFamilyInvite);
     document.getElementById("settingsRefreshLinksBtn").addEventListener("click", loadAccountSettings);
     document.getElementById("settingsAcceptInviteForm").addEventListener("submit", acceptFamilyInvite);
@@ -47,6 +53,7 @@ function loadAccountSettings() {
 }
 
 function renderSettingsProfile(profile = {}) {
+    if (settingsState.typed) return;
     const form = document.getElementById("accountProfileForm");
     const fields = [
         "first_name",
@@ -88,16 +95,20 @@ function submitProfileForm(event) {
         delete payload.monthly_income_basis;
     }
 
-    Alfred.fetchJSON("/api/users/profile/", {
+    settingsState.typed = false;
+    Alfred.whileSending(form, Alfred.fetchJSON("/api/users/profile/", {
         method: "PATCH",
         body: JSON.stringify(payload),
-    })
+    }))
         .then(profile => {
             settingsState.profile = profile;
             renderSettingsProfile(profile);
             showSettingsFeedback("settingsProfileFeedback", "Profile saved.", "success");
         })
-        .catch(error => showSettingsFeedback("settingsProfileFeedback", error.message, "danger"));
+        .catch(error => {
+            settingsState.typed = true;
+            showSettingsFeedback("settingsProfileFeedback", error.message, "danger");
+        });
 }
 
 function renderFamilyContextSummary(snapshot = {}) {

@@ -46,8 +46,17 @@
         $("researchReport").hidden = false;
         Alfred.setHTMLIfChanged("researchBody", report(run));
         clearTimeout(timer);
-        if (OPEN.includes(run.status)) timer = setTimeout(() => open(run.id).catch(fail), 3000);
+        if (OPEN.includes(run.status)) follow(run.id, 3000);
         else history().catch(fail);
+    }
+
+    // One missed answer must not leave a running search looking stuck: say so and ask again a little later.
+    function follow(id, wait, missed = false) {
+        timer = setTimeout(() => open(id).then(() => { if (missed) say(""); }, error => {
+            if (current?.id !== id) return;
+            fail(error);
+            if (!(error.status < 500)) follow(id, 15000, true);
+        }), wait);
     }
 
     const open = async id => show((await Alfred.fetchJSON(`${API}${id}/`)).run);
