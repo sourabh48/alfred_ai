@@ -3,6 +3,7 @@ let expenseIndex = new Map();
 let expenseModal;
 let expenseChartGranularity = "monthly";
 let latestStatementUpload = null;
+let timelineRequest = 0;               // only the answer to the newest question is shown
 let recentStatementUploads = [];
 let currentTimelineFilters = {
     q: "",
@@ -63,9 +64,10 @@ function loadTimeline(options = {}) {
     if (options.offset) {
         params.set("offset", String(options.offset));
     }
-    const queryString = params.toString();
+    const queryString = params.toString(), request = ++timelineRequest;
     return apiFetch(`/api/expenses/timeline/${queryString ? `?${queryString}` : ""}`)
         .then(data => {
+            if (request !== timelineRequest) return;
             if (options.offset) {
                 renderTimeline(data.timeline, data.timeline_meta || {}, { append: true });
                 return;
@@ -77,8 +79,9 @@ function loadTimeline(options = {}) {
             renderTimeline(data.timeline, data.timeline_meta || {});
         })
         .catch(error => {
+            if (request !== timelineRequest) return;
             if (options.surfaceError !== false) {
-                showUploadStatus(error.message, "danger");
+                Alfred.upsertPageAlert("expenseRoot", error.message, "danger");
             }
             throw error;
         });
@@ -96,7 +99,7 @@ function loadStatementUploads(options = {}) {
         })
         .catch(error => {
             if (options.surfaceError !== false) {
-                showUploadStatus(error.message, "danger");
+                Alfred.upsertPageAlert("expenseRoot", error.message, "danger");
             }
             throw error;
         });
@@ -108,6 +111,7 @@ function loadChart(options = {}) {
     expenseChartGranularity = granularity;
     return apiFetch(`/api/expenses/chart/?granularity=${encodeURIComponent(granularity)}`)
         .then(data => {
+            if (granularity !== expenseChartGranularity) return;
             const canvas = document.getElementById("expenseTrend");
             expenseChart = Alfred.renderChart(expenseChart, canvas, {
                 type: "bar",
@@ -147,7 +151,7 @@ function loadChart(options = {}) {
         })
         .catch(error => {
             if (options.surfaceError !== false) {
-                showUploadStatus(error.message, "danger");
+                Alfred.upsertPageAlert("expenseRoot", error.message, "danger");
             }
             throw error;
         });
@@ -158,7 +162,7 @@ function loadBalanceSheet(options = {}) {
         .then(data => renderBalanceSheet(data.balance_sheet || {}))
         .catch(error => {
             if (options.surfaceError !== false) {
-                showUploadStatus(error.message, "danger");
+                Alfred.upsertPageAlert("expenseRoot", error.message, "danger");
             }
             throw error;
         });
@@ -242,6 +246,7 @@ function renderMonthlyWindow(windowData) {
     const previous = windowData.previous || {};
     const currentOutflow = Number(current.outflow_total || 0);
     const previousOutflow = Number(previous.outflow_total || 0);
+    const previousKnown = Number(previous.transaction_count || 0) > 0;
     const delta = currentOutflow - previousOutflow;
 
     Alfred.setTextIfChanged("expenseWindowMonthChip", windowData.reference_month || "No month yet");
@@ -258,13 +263,13 @@ function renderMonthlyWindow(windowData) {
         },
         {
             label: "Previous month",
-            value: formatCurrency(previousOutflow),
-            meta: windowData.previous_month || "Previous month",
+            value: previousKnown ? formatCurrency(previousOutflow) : "Not known",
+            meta: `${windowData.previous_month || "Previous month"}${previousKnown ? "" : ": nothing recorded"}`,
         },
         {
             label: "Change from last month",
-            value: `${delta >= 0 ? "+" : ""}${formatCurrency(delta)}`,
-            meta: delta >= 0 ? "Above previous month" : "Below previous month",
+            value: previousKnown ? `${delta >= 0 ? "+" : ""}${formatCurrency(delta)}` : "Not known",
+            meta: !previousKnown ? "There is no earlier month to compare with" : delta === 0 ? "Same as the previous month" : delta > 0 ? "Above previous month" : "Below previous month",
         },
         {
             label: "Money left",
@@ -463,13 +468,17 @@ function renderBalanceSheet(balanceSheet) {
     if (!cardsTarget || !panelTarget) {
         return;
     }
+    const owned = Number(balanceSheet.total_assets || 0), owed = Number(balanceSheet.total_liabilities || 0);
+    const unknown = owned || owed ? {} : { value: "Not known", raw: true, meta: "Add an account, investment or loan first", calc: null };
     const cards = [
-        { key: "assets", label: "What you own", value: balanceSheet.total_assets || 0, meta: "Bank balances and investments you track" },
-        { key: "liabilities", label: "What you owe", value: balanceSheet.total_liabilities || 0, meta: "Loans and card balances still to pay" },
+        { key: "assets", label: "What you own", value: balanceSheet.total_assets || 0, meta: "Bank balances and investments you track", ...unknown },
+        { key: "liabilities", label: "What you owe", value: balanceSheet.total_liabilities || 0, meta: "Loans and card balances still to pay", ...unknown },
         { key: "net-worth", label: "Net worth", value: balanceSheet.net_worth || 0, meta: "What you own minus what you owe",
-          calc: [`What you own ${formatCurrency(balanceSheet.total_assets || 0)} − what you owe ${formatCurrency(balanceSheet.total_liabilities || 0)} = ${formatCurrency(balanceSheet.net_worth || 0)}`, "Each part is listed on this page."] },
-        { key: "ratio", label: "Owned per ₹1 owed", value: `₹${Number(balanceSheet.asset_liability_ratio || 0).toFixed(2)}`, raw: true, meta: "Above ₹1 means you own more than you owe",
-          calc: Number(balanceSheet.total_liabilities || 0) > 0 ? [`What you own ${formatCurrency(balanceSheet.total_assets || 0)} ÷ what you owe ${formatCurrency(balanceSheet.total_liabilities)} = ${escapeHtml(Number(balanceSheet.asset_liability_ratio || 0).toFixed(2))}`] : ["Nothing owed is recorded, so there is no ratio to work out."] },
+          calc: [`What you own ${formatCurrency(balanceSheet.total_assets || 0)} − what you owe ${formatCurrency(balanceSheet.total_liabilities || 0)} = ${formatCurrency(balanceSheet.net_worth || 0)}`, "Each part is listed on this page."], ...unknown },
+        { key: "ratio", label: "Owned per ₹1 owed", value: owed > 0 ? `₹${Number(balanceSheet.asset_liability_ratio || 0).toFixed(2)}` : "Nothing owed", raw: true,
+          meta: owed > 0 ? "Above ₹1 means you own more than you owe" : "No loan or card balance is recorded",
+          ...(owed > 0 || owned ? {} : unknown),
+          calc: owed > 0 ? [`What you own ${formatCurrency(balanceSheet.total_assets || 0)} ÷ what you owe ${formatCurrency(balanceSheet.total_liabilities)} = ${escapeHtml(Number(balanceSheet.asset_liability_ratio || 0).toFixed(2))}`] : ["Nothing owed is recorded, so there is no ratio to work out."] },
     ];
 
     ensureBalanceSheetCards(cardsTarget, cards);
@@ -815,10 +824,10 @@ function submitExpenseForm(event) {
     errorBox.classList.add("d-none");
     errorBox.textContent = "";
 
-    apiFetch(url, {
+    Alfred.whileSending(form, apiFetch(url, {
         method,
         body: JSON.stringify(payload),
-    })
+    }))
         .then(() => {
             expenseModal.hide();
             form.reset();
@@ -968,9 +977,10 @@ function deleteExpense(id) {
 
     apiFetch(`/api/expenses/${id}/`, { method: "DELETE" })
         .then(() => {
+            Alfred.upsertPageAlert("expenseRoot", "Transaction deleted.", "success");
             refreshExpenseWorkspace();
         })
-        .catch(error => showUploadStatus(error.message, "danger"));
+        .catch(error => Alfred.upsertPageAlert("expenseRoot", error.message, "danger"));
 }
 
 function showUploadStatus(message, tone) {

@@ -2220,6 +2220,56 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
             const s = getComputedStyle(field); return [matchMedia('(forced-colors: active)').matches, s.outlineStyle, parseFloat(s.outlineWidth)];""")
         self.assertEqual(line, [True, 'solid', 2])
 
+    def test_spending_page_says_unknown_keeps_the_newest_filter_and_shows_failures_in_sight(self):
+        # Audit A5, M1, M2, M3, M4 (2026-12-30).
+        from apps.expenses.models import Expense
+        self.login(); self.browser.get(self.live_server_url + '/expenses/')
+        self.wait.until(lambda _: self.browser.find_elements(self.By.CSS_SELECTOR, '#timelineBody [data-do="deleteExpense"]'))
+        self.settle_page()
+        card = lambda sheet, key: self.browser.execute_script("""renderBalanceSheet(arguments[0]);
+            return document.querySelector(`[data-balance-sheet-key="${arguments[1]}"] [data-role="value"]`).textContent.trim();""", sheet, key)
+        free = {'total_assets': 5000, 'total_liabilities': 0, 'net_worth': 5000, 'asset_liability_ratio': 0}
+        self.assertEqual(card(free, 'ratio'), 'Nothing owed')
+        self.assertEqual(card(free, 'net-worth'), '₹5,000.00')
+        self.assertEqual(card({**free, 'total_liabilities': 2000, 'net_worth': 3000, 'asset_liability_ratio': 2.5}, 'ratio'), '₹2.50')  # 5000 / 2000
+        self.assertEqual([card({}, key) for key in ('assets', 'net-worth', 'ratio')], ['Not known'] * 3)
+        window = self.browser.execute_script("""renderMonthlyWindow({reference_month: 'Mar 2026', previous_month: 'Feb 2026', previous: {},
+            current: {outflow_total: 100, transaction_count: 1}}); return document.getElementById('expenseWindowSummary').textContent;""")
+        self.assertIn('Feb 2026: nothing recorded', window)
+        self.assertNotIn('Above previous month', window)
+        # The answer to the older filter arrives last and is not shown.
+        self.hold_requests('GET', 'q=older')
+        self.browser.execute_script("""const form = document.getElementById('timelineFilterForm');
+            form.elements.q.value = 'older'; form.requestSubmit(); form.elements.q.value = 'newest'; form.requestSubmit();""")
+        self.wait.until(lambda _: 'search "newest"' in self.text('timelineMetaBar'))
+        self.release_requests(); self.settle_page()
+        self.browser.execute_async_script('setTimeout(arguments[0], 200)')
+        self.assertIn('search "newest"', self.text('timelineMetaBar'))
+        self.browser.execute_script("document.getElementById('timelineFilterResetBtn').click()")
+        self.wait.until(lambda _: self.browser.find_elements(self.By.CSS_SELECTOR, '#timelineBody [data-do="deleteExpense"]'))
+        self.settle_page()
+        # A delete that failed is said on the page, not in the closed Statements tab.
+        self.browser.execute_script("""const send = window.fetch; window.confirm = () => true;
+            window.fetch = (url, options = {}) => options.method === 'DELETE' ? (window.fetch = send, Promise.reject(new TypeError('Synthetic outage'))) : send(url, options);
+            document.querySelector('#timelineBody [data-do="deleteExpense"]').click();""")
+        self.wait.until(lambda _: 'Synthetic outage' in self.page_alert())
+        # Save pressed twice while the first save is on its way adds one transaction.
+        before = Expense.objects.filter(user=self.scenario['user']).count()
+        self.memory_click('[data-do="openCreateModal"]')
+        self.wait.until(lambda _: self.browser.execute_script("return document.getElementById('expenseModal').classList.contains('show') && document.getAnimations().every(a => a.playState !== 'running' || !a.effect?.target?.closest?.('#expenseModal'))"))
+        self.assertEqual(self.browser.find_element(self.By.ID, 'expenseModal').accessible_name, 'Add expense')
+        self.browser.execute_script("const f = document.getElementById('expenseForm'); f.elements.amount.value = '321'; f.elements.merchant.value = 'Synthetic Once'; f.elements.payment_mode.value = 'UPI';")
+        self.hold_requests('POST', '/api/expenses/')
+        self.memory_click('#expenseSubmitBtn')
+        self.assertFalse(self.browser.find_element(self.By.ID, 'expenseSubmitBtn').is_enabled())
+        self.browser.execute_script("document.getElementById('expenseSubmitBtn').click()")
+        self.assertEqual(self.browser.execute_script('return window.heldCount'), 1)
+        self.release_requests()
+        self.wait.until(lambda _: 'Synthetic Once' in self.text('timelineBody'))
+        self.settle_page()
+        self.assertEqual(Expense.objects.filter(user=self.scenario['user']).count(), before + 1)
+        self.run_axe_light_dark('audit-expenses')
+
     def test_family_person_can_be_changed_and_removed_and_settings_keep_typed_income(self):
         # Audit FA1, S2, S3, S4, S5, A4 (2026-12-30).
         from apps.family.models import Dependent
@@ -13482,7 +13532,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         }
         // The colour really behind the text: a see-through header shows its card.
         const solid=e=>{while(!/^rgb\(/.test(getComputedStyle(e).backgroundColor))e=e.parentElement;return e;};
-        return [...document.querySelectorAll('#expenseRoot .card-header h5, #summaryCards [data-role="label"]')].map(e=>{
+        return [...document.querySelectorAll('#expenseRoot .card-header .h5, #summaryCards [data-role="label"]')].map(e=>{
             const a=luminance(getComputedStyle(e).color), b=luminance(getComputedStyle(solid(e)).backgroundColor);
             return {heading:e.textContent,ratio:(Math.max(a,b)+.05)/(Math.min(a,b)+.05)};
         });"""
