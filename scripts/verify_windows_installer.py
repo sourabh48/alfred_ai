@@ -245,19 +245,32 @@ def main():
         wait_for_runtime_exit(data)
         db_hash = digest(data / "db.sqlite3")
 
-        saved_native = installed / "ALFRED.exe.retained-for-test"
-        native.rename(saved_native)
+        # ALFRED open on another data folder than the one "stop" looks in: neither Setup nor the uninstaller may touch a file.
+        base = start()
+        named_folder = environment.pop("ALFRED_DATA_DIR")
         try:
-            native.write_bytes(b"Synthetic invalid executable: shutdown must fail")
-            result = execute([uninstaller, "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART",
-                              f"/LOG={work / 'blocked-uninstall.log'}"], expect_success=False)
-            assert result.returncode != 0
-            assert launcher.is_file() and saved_native.is_file() and uninstaller.is_file()
-            assert registry_value(UNINSTALL_KEY, "InstallLocation")
-            assert digest(data / "db.sqlite3") == db_hash
-            passed("failed_shutdown_blocks_uninstall_before_file_removal")
+            for command, log in ((uninstaller, "blocked-uninstall.log"), (installer, "blocked-update.log")):
+                extra = [] if command == uninstaller else ["/SP-", "/NOICONS", f"/DIR={installed}"]
+                result = execute([command, "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", *extra, f"/LOG={work / log}"],
+                                 expect_success=False)
+                assert result.returncode != 0
+                assert launcher.is_file() and native.is_file() and uninstaller.is_file()
+                assert (installed / "_internal" / "base_library.zip").is_file()
+                assert registry_value(UNINSTALL_KEY, "InstallLocation")
+            assert session.get(base + "/health/native/", timeout=30).json()["status"] == "ok"
+            passed("a_running_alfred_blocks_update_and_uninstall_before_file_removal")
         finally:
-            saved_native.replace(native)
+            environment["ALFRED_DATA_DIR"] = named_folder
+        execute([native, "stop", "--data-dir", data])
+        wait_for_runtime_exit(data)
+        db_hash = digest(data / "db.sqlite3")
+
+        # Power lost right after Setup removed the program files: ALFRED.exe is there but cannot run.
+        (installed / "_internal").rename(work / "removed-internal")
+        install("repair")
+        assert (installed / "_internal" / "base_library.zip").is_file()
+        assert digest(data / "db.sqlite3") == db_hash and digest(retained_file) == file_hash
+        passed("a_half_finished_update_is_repaired_by_setup")
 
         uninstall("uninstall")
         assert registry_value(RUN_KEY, "ALFRED") == original_startup

@@ -38,10 +38,10 @@ def folder() -> Path:
 
 
 def command() -> list[str]:
-    """How to start the helper: next to ALFRED.exe when installed, build/alfred-link in a checkout."""
+    """How to start the helper: among the program files (_internal) when installed, build/alfred-link in a checkout."""
     if os.environ.get("ALFRED_LINK_COMMAND"):  # tests start a stand-in
         return json.loads(os.environ["ALFRED_LINK_COMMAND"])
-    base = Path(sys.executable).parent if getattr(sys, "frozen", False) else Path(getattr(settings, "ASSET_DIR", settings.BASE_DIR)) / "build" / "alfred-link"
+    base = Path(sys._MEIPASS) if getattr(sys, "frozen", False) else Path(getattr(settings, "ASSET_DIR", settings.BASE_DIR)) / "build" / "alfred-link"
     return [str(base / "alfred-link.exe")]
 
 

@@ -69,20 +69,44 @@ ConfirmUninstall=Remove %1 from this computer? Your saved accounts, documents an
 UninstalledAll=ALFRED was removed. Your saved accounts, documents and settings are still in your data folder.
 
 [Code]
-function StopAlfred: Boolean;
-var ExitCode: Integer;
+const
+  StillRunning = 'ALFRED is still running or finishing its work. Right-click its icon near the clock, choose "Stop ALFRED", wait a minute and try again. Nothing was removed.';
+
+function IsRunning(FileName: String): Boolean;
+var Stream: TFileStream;
 begin
-  Result := True;
+  { Windows lets nobody open a program for writing while it runs, whichever data folder it uses. }
+  Result := False;
+  if FileExists(ExpandConstant('{app}\') + FileName) then
+    try
+      Stream := TFileStream.Create(ExpandConstant('{app}\') + FileName, fmOpenReadWrite or fmShareExclusive);
+      Stream.Free;
+    except
+      Result := True;
+    end;
+end;
+
+function StopAlfred: Boolean;
+var ExitCode, Attempt: Integer;
+begin
+  { "stop" reaches only the normal data folder, and cannot run at all after a half-finished update. So its answer does not
+    decide: what is still running from this folder does. }
   if FileExists(ExpandConstant('{app}\ALFRED.exe')) then
-    Result := Exec(ExpandConstant('{app}\ALFRED.exe'), 'stop', '', SW_HIDE,
-      ewWaitUntilTerminated, ExitCode) and (ExitCode = 0);
+    Exec(ExpandConstant('{app}\ALFRED.exe'), 'stop', '', SW_HIDE, ewWaitUntilTerminated, ExitCode);
+  for Attempt := 1 to 20 do begin
+    Result := not (IsRunning('ALFRED.exe') or IsRunning('ALFRED Launcher.exe') or
+      IsRunning('_internal\alfred-link.exe'));
+    if Result then
+      Break;
+    Sleep(500);
+  end;
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
   Result := '';
   if not StopAlfred then
-    Result := 'ALFRED could not stop. Let background work finish, then retry the update.';
+    Result := StillRunning;
 end;
 
 function ContainsExecutable(Command, FileName: String): Boolean;
@@ -101,7 +125,7 @@ begin
   if CurUninstallStep = usUninstall then begin
     { This runs after confirmation, before any application files are removed. }
     if not StopAlfred then begin
-      SuppressibleMsgBox('ALFRED could not stop. Let background work finish, then retry uninstall. No application files were removed.', mbError, MB_OK, IDOK);
+      SuppressibleMsgBox(StillRunning, mbError, MB_OK, IDOK);
       Abort;
     end;
   end;
