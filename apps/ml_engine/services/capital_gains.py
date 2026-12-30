@@ -218,10 +218,10 @@ def _surcharge_rates(total, excluding_gains, regime):
     return rate, min(rate, D("0.15"))
 
 
-def _tax(net, *, tax_year, ordinary_taxable, regime, resident, age_group, land_relief):
+def _tax(net, *, tax_year, ordinary_taxable, spare_deductions, regime, resident, age_group, land_relief):
     policy = get_policy(regime, financial_year=tax_year)
     slabs = slabs_for(policy, resident=resident, age_group=age_group)
-    ordinary = ordinary_taxable + net["slab"]
+    ordinary = ordinary_taxable + max(ZERO, net["slab"] - spare_deductions)  # deductions never reduce the special-rate gains
     special_gains = net["s196"] + net["s197"] + net["s198"]
     total = ordinary + special_gains
     exempt = D(slabs[0][0]) if slabs[0][1] == 0 else ZERO
@@ -292,13 +292,14 @@ def calculate_capital_gains_tax(sales, *, annual_income=0, deductions_total=0, r
         context.prec = 40
         standard = min(income, policy.standard_deduction) if income_type == "salary" else ZERO
         ordinary_taxable = max(ZERO, income - standard - deductions)
+        spare_deductions = max(ZERO, deductions - (income - standard))
         best = None
         for short_order in permutations(BUCKETS):
             for long_order in permutations(LONG_BUCKETS):
                 net, setoffs, unused = _net_buckets(parsed, short_order, long_order)
                 net, setoffs, brought_left = _use_brought_forward(net, setoffs, brought, short_order, long_order)
                 relief, review = _land_relief(parsed, setoffs)
-                result = _tax(net, tax_year=tax_year, ordinary_taxable=ordinary_taxable, regime=regime, resident=resident,
+                result = _tax(net, tax_year=tax_year, ordinary_taxable=ordinary_taxable, spare_deductions=spare_deductions, regime=regime, resident=resident,
                               age_group=age_group, land_relief=relief)
                 if best is None or result["final_tax"] < best[0]["final_tax"]:
                     best = (result, net, setoffs, unused, brought_left, review)
