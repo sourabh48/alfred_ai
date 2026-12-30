@@ -1,0 +1,83 @@
+"""INV-05, 08, 09, 17, 18 and L3 to L5 (audit 2026-12-30): the research desk's checks. Expected figures are worked out by hand."""
+from datetime import date, datetime, timedelta
+from datetime import timezone as utc
+from decimal import Decimal as D
+from unittest.mock import patch
+
+from django.core.cache import cache
+from django.test import SimpleTestCase, TestCase
+from django.utils import timezone
+
+from apps.investments.models import Investment, ResearchDecision
+from apps.investments.services import research_desk, research_paper, research_sources
+from tests import test_research_desk as desk_tests
+from tests.test_research_desk import RISING, TODAY
+from tests.test_research_packet import _fund, _prices
+
+
+class DeskChecks(TestCase):
+    """GOOD.NS closes at 224.50 on 7 September 2025; the call is accepted on 8 September and checked on 8 December."""
+    setUp = desk_tests.ResearchDeskTests.setUp
+    data = desk_tests.ResearchDeskTests.data
+    suggestions = desk_tests.ResearchDeskTests.suggestions
+
+    def accepted(self, **kwargs):
+        research_desk.refresh(self.user, TODAY)
+        research_desk.accept(self.user, self.suggestions()["GOOD.NS"]["id"], TODAY, **kwargs)
+        return ResearchDecision.objects.get(user=self.user)
+
+    def settle(self, decision, closes, level="25000.0000"):
+        cache.clear()
+        with patch.object(research_desk, "research_data", return_value={"fundamentals": {}, "prices": _prices(closes)}), \
+                patch.object(research_desk, "benchmark", return_value={"level": level, "as_of": "2025-12-08"}):
+            count = research_desk.settle_due(TODAY + timedelta(days=100))
+        decision.refresh_from_db()
+        return count
+
+    def test_a_share_split_is_not_counted_as_a_loss(self):
+        # A 1:5 split: Yahoo restates every old close, so 224.50 now reads 44.90. A close of 47.145 is 235.725 for five shares:
+        # 235.725 / 224.50 = 1.05, up 5%, not down 79%.
+        decision = self.accepted()
+        self.assertEqual(self.settle(decision, [close / 5 for close in RISING] + [47.145] * 110), 1)
+        self.assertEqual((decision.exit_price, decision.settled_on), (D("235.7250"), date(2025, 12, 8)))
+        self.assertIn("the price moved 5.00%", decision.lesson)
+        self.assertIn("One share of the day of the call is 5 now", decision.lesson)
+
+    def test_a_call_too_old_to_know_of_a_split_is_left_to_the_owner(self):
+        decision = self.accepted()
+        with patch.object(research_desk, "research_data", return_value={"fundamentals": {}, "prices": {
+                "close": [47.0] * 60, "timestamp": [1764547200 + 86400 * i for i in range(60)], "currency": "INR"}}):  # starts 1 Dec 2025
+            self.assertEqual(research_desk.settle_due(TODAY + timedelta(days=100)), 0)
+        decision.refresh_from_db()
+        self.assertIsNone(decision.settled_on)
+
+    def test_a_call_is_checked_at_the_first_close_on_its_date_not_the_day_alfred_ran(self):
+        # 91 days after 8 September is 8 December, 92 closes after the last of the fixture. That day closed at 235.725 (+5%); a week later at 213.275 (-5%).
+        decision = self.accepted()
+        self.settle(decision, RISING + [230.0] * 91 + [235.725] + [213.275] * 8)
+        self.assertEqual((decision.settled_on, decision.exit_price), (date(2025, 12, 8), D("235.7250")))
+        self.assertIn("the price moved 5.00%", decision.lesson)
+
+    def test_the_index_is_read_for_the_day_of_the_check(self):
+        chart = {"close": [D("100"), D("110"), D("120")], "timestamp": [1765152000, 1765238400, 1765324800]}  # 8, 9 and 10 December 2025
+        from apps.integrations.services.verified_intelligence import VerifiedIntelligenceService
+        cache.clear()
+        with patch.object(VerifiedIntelligenceService, "_fetch_yahoo_chart", return_value=chart):
+            real = REAL_BENCHMARK
+            self.assertEqual(real("NIFTY 50", date(2025, 12, 9)), {"level": "110.0000", "as_of": "2025-12-09"})
+            self.assertEqual(real("NIFTY 50"), {"level": "120.0000", "as_of": "2025-12-10"})
+
+    def test_paper_shares_grow_with_a_split(self):
+        # 1,00,000 of pretend money, 5% in one call: 5,000 / 224.50 = 22 shares for 4,939.00. After 1:5 they are 110 shares;
+        # at 47.145 each they are worth 5,185.95 (+5%), not 22 x 47.145 = 1,037.19.
+        research_paper.open_account(self.user, "100000")
+        self.accepted(paper=True)
+        cache.clear()
+        split = [close / 5 for close in RISING] + [47.145]
+        self.market["GOOD.NS"] = (_fund(NetIncome=[(date(2024, 3, 31), D(150)), (date(2025, 3, 31), D(190))]), _prices(split))
+        for _ in range(2):  # a second day's run does not count the split again
+            with patch("apps.investments.services.research_packet.timezone.localdate", return_value=TODAY + timedelta(days=1)):
+                suggestion = research_desk.analyse("GOOD.NS", "GOOD.NS")
+                research_desk._store(self.user, {**suggestion, "why": "", "latest_period_end": "2025-06-30"}, TODAY + timedelta(days=1))
+        position = research_paper.portfolio(self.user)["positions"][0]
+        self.assertEqual((position["quantity"], position["cost"], position["value"]), (110, "4939.00", "5185.95"))

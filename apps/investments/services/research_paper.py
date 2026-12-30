@@ -7,7 +7,9 @@ taxes, in rupees only, so the result is a rough test of the calls, not a forecas
 """
 from __future__ import annotations
 
+from datetime import date, datetime, timezone as dt_timezone
 from decimal import ROUND_DOWN, ROUND_HALF_UP, Decimal, InvalidOperation
+from fractions import Fraction
 
 from django.db import transaction
 from django.utils import timezone
@@ -62,16 +64,38 @@ def _price(value) -> Decimal | None:
     return price if price.is_finite() and price > 0 else None
 
 
+def note_splits(user, symbol) -> None:
+    """After a split or bonus each pretend share is more shares: bring this symbol's paper trades up to the latest closes."""
+    from .research_desk import research_data
+    from .research_packet import split_since
+
+    trades = list(_records(user).filter(event_type=TRADE, payload__symbol=symbol))
+    prices = (research_data(symbol)["prices"] or {}) if trades else {}
+    if not prices.get("close"):
+        return
+    latest = datetime.fromtimestamp(prices["timestamp"][-1], dt_timezone.utc).date().isoformat()
+    for trade in trades:
+        day, price = trade.payload.get("checked") or (trade.payload["price_as_of"], trade.payload["price"])
+        step = split_since(prices, date.fromisoformat(day), price)
+        if step is not None:
+            trade.payload = {**trade.payload, "split": str(Fraction(trade.payload.get("split", "1")) * step),
+                             "checked": [latest, str(prices["close"][-1])]}
+            trade.save(update_fields=["payload"])
+
+
 def _positions(user) -> dict:
     held = {}
     for trade in _records(user).filter(event_type=TRADE).order_by("created_at", "id"):
         t = trade.payload
-        quantity, cost = held.get(t["symbol"], (0, Decimal(0)))
+        quantity, cost = held.get(t["symbol"], (Fraction(0), Decimal(0)))
+        shares = t["quantity"] * Fraction(t.get("split", "1"))
         if t["side"] == "buy":
-            held[t["symbol"]] = (quantity + t["quantity"], cost + Decimal(t["value"]))
+            held[t["symbol"]] = (quantity + shares, cost + Decimal(t["value"]))
         else:  # average cost leaves with the shares sold
-            held[t["symbol"]] = (quantity - t["quantity"], cost - (cost / quantity * t["quantity"] if quantity else Decimal(0)))
-    return {symbol: pair for symbol, pair in held.items() if pair[0] > 0}
+            sold = shares / quantity if quantity else Fraction(0)
+            held[t["symbol"]] = (quantity - shares, cost - cost * sold.numerator / sold.denominator)
+    # shortcut: a part share left by a split is dropped, where a company would pay it out in cash
+    return {symbol: (int(quantity), cost) for symbol, (quantity, cost) in held.items() if quantity >= 1}
 
 
 def proposal(user, suggestion, book=None) -> dict | None:

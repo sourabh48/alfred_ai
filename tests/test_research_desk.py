@@ -120,12 +120,12 @@ class ResearchDeskTests(TestCase):
                                         review_on=TODAY, entry_price=Decimal("1"))  # the owner's own entries are left alone
         later = TODAY + timedelta(days=95)
         self.assertEqual(research_desk.settle_due(TODAY), 0)  # not due yet
-        prices = _prices(RISING + [250.0] * 100)  # closes run to 2025-12-16, after the check date
+        prices = _prices(RISING + [250.0] * 100)  # closes run to 2025-12-16; the check date is 2025-12-08
         with patch.object(research_desk, "research_data", return_value={"fundamentals": {}, "prices": prices}), \
                 patch.object(research_desk, "benchmark", return_value={"level": "26000.0000", "as_of": "2025-12-16"}):
             self.assertEqual(research_desk.settle_due(later), 1)
         decision.refresh_from_db()
-        self.assertEqual((decision.settled_on, decision.exit_price, decision.benchmark_exit), (date(2025, 12, 16), Decimal("250.0000"), Decimal("26000.0000")))
+        self.assertEqual((decision.settled_on, decision.exit_price, decision.benchmark_exit), (date(2025, 12, 8), Decimal("250.0000"), Decimal("26000.0000")))
         self.assertIn("The call held up.", decision.lesson)  # +11.36% against the index's +4%
         self.assertEqual(ResearchDecision.objects.filter(settled_on__isnull=True).count(), 1)
 
