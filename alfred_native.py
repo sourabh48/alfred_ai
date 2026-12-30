@@ -324,8 +324,14 @@ def after_upgrade(data):
 def first_answer(probe, child, respawn, seconds=90, pause=5):
     """Wait for the worker's first answer. After a crash the old worker may still hold the queue for a few seconds, so a new
     one that stopped at once is started again instead of waiting the whole time for nothing."""
+    def answer():
+        try:
+            return probe.get()
+        except sqlite3.OperationalError:  # the worker is writing to the queue right now: ask again
+            return None
+
     deadline = time.monotonic() + seconds
-    while (result := probe.get()) is None:
+    while (result := answer()) is None:
         if time.monotonic() > deadline:
             raise StartRefused("ALFRED's background worker did not start. Wait a minute and start ALFRED again; the reason is in worker.log.")
         if child.poll() is not None:

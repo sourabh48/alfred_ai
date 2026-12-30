@@ -3,6 +3,7 @@ import os
 import json
 import re
 import socket
+import sqlite3
 import threading
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -476,3 +477,5 @@ print('fence_pass')'''
         respawn.assert_called_once_with()
         with self.assertRaisesRegex(alfred_native.StartRefused, "worker.log"):
             alfred_native.first_answer(Mock(get=lambda: None), alive, respawn, seconds=0)
+        busy = Mock(get=Mock(side_effect=[sqlite3.OperationalError("database is locked"), {"probe_id": "two"}]))
+        self.assertEqual(alfred_native.first_answer(busy, alive, respawn), ({"probe_id": "two"}, alive))
