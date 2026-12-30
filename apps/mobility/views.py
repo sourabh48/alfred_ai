@@ -938,6 +938,10 @@ class MobilityDashboardView(APIView):
         plan_payload = TravelPlanSerializer(travel_plans, many=True, context={"request": request}).data
         for row in plan_payload:
             row["place"] = world.match_text(row.get("destination"))
+            logs = [log for log in trip_logs if log.travel_plan_id == row["id"]]
+            # FIN-15: only spend in the plan's own currency is added to it; nothing is converted.
+            row["logged_spend"] = sum(log.spend_amount or 0 for log in logs if (log.currency or "INR") == (row["budget_currency"] or "INR"))
+            row["logged_distance_km"] = round(sum(log.distance_km or 0 for log in logs), 1)
 
         heatmap_points = []
         for log in trip_logs:
