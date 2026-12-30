@@ -73,14 +73,14 @@ def build_salary_projection(user, profile, *, macro: dict, latest_resume=None, o
             if model_runtime["available"]
             else f"It starts from your income and adds {growth_context['annual_growth'] * 100:.1f}% a year, from a fixed rule."
         ),
-        f"Unemployment in India is {growth_context['unemployment']}% and prices rise {growth_context['inflation']}% a year.",
+        *economy_lines(growth_context),
         "More skills and more experience raise the yearly figure.",
     ]
     if not projections:
         insights = ["Confirm your income in Settings to see a projection."]
-    if growth_context["market_return"] < -5:
+    if (growth_context["market_return"] or 0) < -5:
         insights.append("The share market is weak, and companies may hire less. Keep more savings before you move.")
-    elif growth_context["market_return"] > 5:
+    elif (growth_context["market_return"] or 0) > 5:
         insights.append("The share market is strong, which often helps hiring.")
     reasoning = build_projection_reasoning(
         model_runtime=model_runtime,
@@ -158,10 +158,23 @@ def build_projection_inputs(user, profile, *, latest_resume=None, overrides: dic
     }
 
 
+def economy_lines(growth_context) -> list[str]:
+    """One sentence with the economy figures that are known; nothing when none is."""
+    known = [text for key, text in (("unemployment", "unemployment in India is {}%"), ("inflation", "prices rise {}% a year"))
+             if growth_context[key] is not None]
+    values = [growth_context[key] for key in ("unemployment", "inflation") if growth_context[key] is not None]
+    line = " and ".join(known).format(*values)
+    return [line[0].upper() + line[1:] + "."] if line else []
+
+
 def build_growth_context(*, macro: dict, inputs: dict) -> dict:
-    unemployment = float(macro["payload"]["unemployment"].get("latest_value") or 0)
-    inflation = float(macro["payload"]["inflation"].get("latest_value") or 0)
-    market_return = float(macro["payload"]["market"].get("one_month_return_pct") or 0)
+    def figure(part, key):  # None when the source gave nothing: a missing figure is never shown as 0.0%
+        found = macro["payload"][part].get(key)
+        return None if found is None else float(found)
+
+    known = {"unemployment": figure("unemployment", "latest_value"), "inflation": figure("inflation", "latest_value"),
+             "market_return": figure("market", "one_month_return_pct")}
+    unemployment, inflation, market_return = (value or 0 for value in known.values())
 
     skills_score = min(len(inputs["skills"]) * 0.004, 0.02)
     experience_score = 0.012 if 2 <= inputs["experience_years"] <= 8 else (0.008 if inputs["experience_years"] > 8 else 0.004)
@@ -174,9 +187,7 @@ def build_growth_context(*, macro: dict, inputs: dict) -> dict:
         "skills_score": skills_score,
         "experience_score": experience_score,
         "macro_drag": macro_drag,
-        "unemployment": unemployment,
-        "inflation": inflation,
-        "market_return": market_return,
+        **known,
     }
 
 
@@ -312,12 +323,14 @@ def build_projection_reasoning(*, model_runtime: dict, inputs: dict, growth_cont
         },
         {
             "label": "The economy",
-            "detail": f"Unemployment of {growth_context['unemployment']:.1f}% and prices rising {growth_context['inflation']:.1f}% take off {growth_context['macro_drag'] * 100:.1f}% a year.",
+            "detail": " ".join([*economy_lines(growth_context), f"This takes off {growth_context['macro_drag'] * 100:.1f}% a year."
+                                if economy_lines(growth_context) else "No current figures, so it changes nothing here."]),
             "source": "verified_macro_context",
         },
         {
             "label": "The share market",
-            "detail": f"It moved {growth_context['market_return']:.1f}% lately. All together: {growth_context['annual_growth'] * 100:.1f}% a year.",
+            "detail": (f"It moved {growth_context['market_return']:.1f}% lately." if growth_context["market_return"] is not None
+                       else "No current figure, so it changes nothing here.") + f" All together: {growth_context['annual_growth'] * 100:.1f}% a year.",
             "source": "verified_market_context",
         },
     ]

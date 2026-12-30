@@ -560,7 +560,7 @@ function handleCareerTrackerClick(event) {
         button.disabled = true;
         Alfred.fetchJSON(`/api/career/job-analyses/${id}/application/`, {method: "POST", body: JSON.stringify({stage: reply.suggested_stage, ...(reply.on ? {on: reply.on} : {})})})
             .then(() => {
-                delete careerReplies[id];
+                Object.keys(careerReplies).filter(key => key === id || (reply.unsure && careerReplies[key].mail_id === reply.mail_id)).forEach(key => delete careerReplies[key]);
                 showCareerFeedback("careerOutcomeListFeedback", `${reply.company || "The application"} is now at ${careerStageLabel(reply.suggested_stage).toLowerCase()}.`, "success");
                 return loadCareerTracker();
             })
