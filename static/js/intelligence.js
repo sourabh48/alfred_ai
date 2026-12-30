@@ -615,13 +615,13 @@ document.addEventListener("DOMContentLoaded", () => {
             always.append(remember, result.proposal.action === "home_switch" ? "Don't ask again for this device" : "Don't ask again for this kind of request");
             const finish = message => { actions.remove(); always.remove(); status.textContent = message; status.tabIndex = -1; status.focus(); };
             confirmButton.addEventListener("click", async () => {
-                confirmButton.disabled = cancelButton.disabled = true;
+                confirmButton.disabled = cancelButton.disabled = editButton.disabled = true;
                 try {
                     const {proposal_id, action, fields} = result.proposal;
                     const saved = await Alfred.fetchJSON("/api/ai/actions/confirm/", {method:"POST", body:JSON.stringify({proposal_id, action, fields, confirmed:true, ...(remember.checked ? {remember:true} : {})})});
                     finish(saved.message); document.dispatchEvent(new CustomEvent("alfred:action-done"));
                     const link = document.createElement("a"); link.href = saved.url; link.textContent = saved.link_text || "Open Budgets"; status.append(" ", link);
-                } catch (error) { confirmButton.disabled = cancelButton.disabled = false; status.textContent = `${error.message} Retry this same card safely, or check Budgets.`; }
+                } catch (error) { confirmButton.disabled = cancelButton.disabled = editButton.disabled = false; status.textContent = `${error.message} Retry this same card safely, or check Budgets.`; }
             });
             const discard = async editing => {
                 confirmButton.disabled = cancelButton.disabled = editButton.disabled = true;
