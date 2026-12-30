@@ -99,6 +99,7 @@ def review_loan_payment_match(
     if settled_payment_ids is not None and payment.id in settled_payment_ids:
         raise ValueError("Payments in a finalized foreclosure settlement cannot be accepted or rejected through payment review.")
 
+    opening = opening_balance(payment.loan, payment)
     if decision == "accept":
         if not payment.loan.is_confirmed:
             raise ValueError("Confirm the loan terms and current balance before accepting payment matches.")
@@ -123,7 +124,7 @@ def review_loan_payment_match(
         message = "Loan payment review row rejected and excluded from calculation confidence."
 
     payment.save(update_fields=["match_status", "loan_effect_applied", "detection_reason"])
-    _sync_loan_from_applied_matches(payment.loan)
+    _sync_loan_from_applied_matches(payment.loan, opening)
     operational_logging_service.log(
         user=user,
         module="loans",
@@ -173,13 +174,14 @@ def reject_subscription_false_positive_match(
     if settled_payment_ids is not None and payment.id in settled_payment_ids:
         raise ValueError("Payments in a finalized foreclosure settlement cannot be accepted or rejected through payment review.")
 
+    opening = opening_balance(payment.loan, payment)
     if payment.loan_effect_applied and settled_payment_ids is None and not _absorbed_by_verified_balance(payment):
         _reverse_payment_from_loan(payment.loan, payment)
     payment.loan_effect_applied = False
     payment.match_status = "rejected"
     _append_review_note(payment, "Rejected as subscription false positive", notes)
     payment.save(update_fields=["match_status", "loan_effect_applied", "detection_reason"])
-    _sync_loan_from_applied_matches(payment.loan)
+    _sync_loan_from_applied_matches(payment.loan, opening)
     operational_logging_service.log(
         user=payment.loan.user,
         module="loans",
@@ -291,7 +293,7 @@ def _reverse_payment_from_loan(loan: Loan, payment: LoanPaymentHistory) -> None:
         loan.closed_on = payment.payment_date
         note = "Auto-detected loan excluded after review rejected all applied payment evidence."
         loan.notes = f"{loan.notes}\n{note}".strip() if loan.notes else note
-    elif loan.status in {"closed", "prepaid"} and loan.remaining_balance > 100:
+    elif loan.status in {"closed", "prepaid"} and loan.remaining_balance > 100 and loan.consolidated_into_id is None:
         loan.status = "active"
         loan.is_active = True
         loan.closed_on = None
@@ -313,17 +315,55 @@ def _principal_paid(payment: LoanPaymentHistory) -> Decimal:
     return loan_money(payment.principal_paid or payment.principal_component or 0)
 
 
-def _sync_loan_from_applied_matches(loan: Loan) -> bool:
-    if not loan.is_confirmed or _finalized_settlement_payment_ids(loan) is not None:
-        return False
+def _applied_payments(loan: Loan):
+    """The payments that lowered the balance the owner recorded, oldest first."""
     applied = LoanPaymentHistory.objects.filter(loan=loan, loan_effect_applied=True, match_status="matched")
     if loan.verified_at:
         applied = applied.filter(created_at__gt=loan.verified_at, payment_date__gt=timezone.localtime(loan.verified_at).date())
-    latest_applied = (
-        applied
-        .order_by("-payment_date", "-id")
-        .first()
-    )
+    return applied.order_by("payment_date", "id")
+
+
+def opening_balance(loan: Loan, reviewed: LoanPaymentHistory | None = None) -> Decimal | None:
+    """The balance before the first applied payment; read it before a payment is added or taken away. None: unknown.
+    reviewed: a payment waiting for review, which may have lowered the balance already."""
+    rows = list(_applied_payments(loan))
+    if reviewed is not None and reviewed.loan_effect_applied and not _absorbed_by_verified_balance(reviewed) and reviewed not in rows:
+        rows = sorted([*rows, reviewed], key=lambda row: (row.payment_date, row.pk))
+    starts, unplaced = [], Decimal("0")
+    for row in rows:
+        unplaced += _principal_paid(row)
+        if row.remaining_balance is not None:
+            starts.append(loan_money(row.remaining_balance) + _principal_paid(row))
+    if starts:
+        return max(starts)  # not the earliest payment's: before 2026-12-30 they were posted in the order they were found
+    return None if loan.remaining_balance is None else loan_money(loan.remaining_balance) + unplaced
+
+
+def replay_balance(loan: Loan, opening: Decimal | None) -> None:
+    """Work the balance out again from the opening balance, payment by payment in date order. Each payment used to carry the
+    balance of the day it was found, so accepting several lowered the loan only once (audit 2026-12-30)."""
+    if opening is None:
+        return
+    balance = opening
+    for row in _applied_payments(loan):
+        if row.is_auto_detected and row.remaining_balance is not None:  # ALFRED's own split; a recorded one is kept
+            amount = loan_money(row.amount)
+            interest = min(loan_money(balance * Decimal(str(loan.interest_rate or 0)) / Decimal("1200")), amount)
+            principal = min(amount - interest, balance)
+            balance -= principal
+            row.interest_component = row.interest_paid = interest
+            row.principal_component = row.principal_paid = principal
+            row.remaining_balance = balance
+            row.save(update_fields=["interest_component", "interest_paid", "principal_component", "principal_paid", "remaining_balance"])
+        else:
+            balance = loan_money(max(row.remaining_balance if row.remaining_balance is not None else balance - _principal_paid(row), 0))
+    loan.remaining_balance = loan_money(balance)
+
+
+def _sync_loan_from_applied_matches(loan: Loan, opening: Decimal | None = None) -> bool:
+    if not loan.is_confirmed or _finalized_settlement_payment_ids(loan) is not None:
+        return False
+    latest_applied = _applied_payments(loan).last()
     if latest_applied is None:
         return False
 
@@ -333,11 +373,11 @@ def _sync_loan_from_applied_matches(loan: Loan) -> bool:
     total_paid = sum((loan_money(amount) for amount in paid_amounts), loan_money(0))
     loan.last_payment_date = latest_applied.payment_date
     loan.total_paid = loan_money(total_paid)
-    if latest_applied.remaining_balance is not None:
-        loan.remaining_balance = loan_money(max(loan_money(latest_applied.remaining_balance), 0))
+    replay_balance(loan, opening if opening is not None else opening_balance(loan))
 
     # The owner closes a nearly paid loan (Loan.nearly_paid) with its closure letter; a payment never closes it (owner 2026-12-09).
-    if loan.remaining_balance is not None and loan.remaining_balance > NEARLY_PAID and loan.status in {"closed", "prepaid"}:
+    if loan.remaining_balance is not None and loan.remaining_balance > NEARLY_PAID and loan.status in {"closed", "prepaid"} \
+            and loan.consolidated_into_id is None:  # a loan joined into another stays closed
         loan.is_active = True
         loan.status = "active"
         loan.closed_on = None

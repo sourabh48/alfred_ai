@@ -7,12 +7,14 @@ from __future__ import annotations
 import re
 from decimal import Decimal
 from uuid import uuid4
+from django.db import transaction
 from django.utils import timezone
 from typing import Dict, List, Optional
 
 from apps.expenses.models import Expense
 from apps.loans.models import Loan, LoanPaymentHistory
 from apps.loans.money import loan_money, loan_money_float
+from apps.loans.services.payment_review import opening_balance, replay_balance
 from apps.reports.services import reporting_service
 
 # Bank ACH lines cut the payee at 20 characters ("BAJAJ HOUSING FINANC"); these complete such a cut name.
@@ -55,6 +57,7 @@ class LoanIntelligenceService:
     WALLET_KEYWORDS = ("GOOGLE PAY", "GOOGLEPAY", "GPAY", "G PAY")
     MANDATE_KEYWORDS = ("MANDATEEXECUTE", "AUTOPAY", "AUTO PAY", "EMANDATE", "E-MANDATE", "ENACH")
 
+    @transaction.atomic  # all or nothing; the installed app lets one writer in at a time, so two runs cannot post one EMI twice
     def detect_loan_payments(self, user, expenses: Optional[List[Expense]] = None) -> Dict[str, any]:
         """
         Scan expense transactions to detect loan payments and auto-create/update loan records.
@@ -85,17 +88,24 @@ class LoanIntelligenceService:
             if hasattr(expense, "linked_loan_payments") and expense.linked_loan_payments.exists():
                 continue
 
-            # Try to match to existing loan
+            # The same payment from a statement that was deleted and imported again: keep its record and what was decided.
             match = self.match_expense_to_loan(user, expense)
             matched_loan = match.get("loan")
+            orphans = LoanPaymentHistory.objects.filter(loan__user=user, expense_reference__isnull=True, payment_date=expense.transaction_date,
+                                                        amount=loan_money(expense.amount))
+            if matched_loan and match["confidence"] >= 70:  # clearly another loan's payment: leave this record for its own statement
+                orphans = orphans.filter(loan=matched_loan)
+            known = orphans.order_by("id").first()
+            if known is not None:
+                known.expense_reference = expense
+                known.save(update_fields=["expense_reference"])
+                continue
 
             if matched_loan:
                 # Update existing loan
                 payment = self._create_payment_record(matched_loan, expense, match)
                 if payment.match_status == "matched":
                     self._update_loan_from_payment(matched_loan, payment)
-                    payment.loan_effect_applied = True
-                    payment.save(update_fields=["loan_effect_applied"])
                 updated_loans.append(matched_loan)
                 new_payments.append(payment)
                 if payment.match_status == "review":
@@ -111,8 +121,6 @@ class LoanIntelligenceService:
                     )
                     if payment.match_status == "matched":
                         self._update_loan_from_payment(new_loan, payment)
-                        payment.loan_effect_applied = True
-                        payment.save(update_fields=["loan_effect_applied"])
                     detected_loans.append(new_loan)
                     new_payments.append(payment)
                     review_payments.append(payment)
@@ -256,12 +264,14 @@ class LoanIntelligenceService:
         return payment
 
     def _update_loan_from_payment(self, loan: Loan, payment: LoanPaymentHistory):
-        """Update loan status based on new payment."""
-        if not loan.is_confirmed:
-            return
-        loan.last_payment_date = payment.payment_date
+        """Apply a matched payment to its confirmed loan."""
+        opening = opening_balance(loan)
+        payment.loan_effect_applied = True
+        payment.save(update_fields=["loan_effect_applied"])
+        loan.last_payment_date = max(filter(None, [loan.last_payment_date, payment.payment_date]))
         loan.total_paid = loan_money(loan.total_paid) + loan_money(payment.amount)
-        loan.remaining_balance = loan_money(payment.remaining_balance)
+        replay_balance(loan, opening)
+        payment.refresh_from_db()
 
         loan.save(update_fields=[
             "last_payment_date",
@@ -287,6 +297,7 @@ class LoanIntelligenceService:
         )
         return next((loan_type for loan_type, pattern in rules if re.search(pattern, text)), "other")
 
+    @transaction.atomic
     def consolidate_loans(
         self,
         *,
@@ -302,8 +313,10 @@ class LoanIntelligenceService:
         start_date,
         notes: str = "",
     ) -> Loan:
-        if any(loan.user_id != user.pk or not loan.is_confirmed for loan in source_loans):
-            raise ValueError("Only your confirmed loans can be consolidated.")
+        chosen = {loan.pk for loan in source_loans}
+        source_loans = list(Loan.objects.select_for_update().filter(pk__in=chosen, user=user, is_active=True).confirmed().order_by("id"))
+        if len(source_loans) != len(chosen):  # read again here: another request may have closed one meanwhile
+            raise ValueError("Only your active, confirmed loans can be consolidated.")
         currencies = {loan.currency for loan in source_loans}
         if len(currencies) > 1:
             raise ValueError("Only loans recorded in the same currency can be consolidated.")
@@ -325,6 +338,15 @@ class LoanIntelligenceService:
             currency=currencies.pop() if currencies else None,
             notes=notes,
         )
+        homes = [loan for loan in source_loans if loan.loan_type == "home"]
+        if homes and consolidated_loan_type == "home":  # the home keeps its price; the new loan's amount is not what it cost
+            moved = sum((loan_money(loan.remaining_balance if loan.remaining_balance is not None else loan.principal) for loan in source_loans), loan_money(0))
+            consolidated_loan.transferred_balance = min(moved, consolidated_loan.principal)
+            consolidated_loan.top_up_amount = consolidated_loan.principal - consolidated_loan.transferred_balance
+            consolidated_loan.home_purchase_price = sum((loan_money(loan.resolved_home_purchase_price) for loan in homes), loan_money(0))
+            consolidated_loan.home_down_payment = sum((loan_money(loan.resolved_home_down_payment) for loan in homes), loan_money(0))
+            consolidated_loan.home_other_upfront_payments = sum((loan_money(loan.home_other_upfront_payments) for loan in homes), loan_money(0))
+            consolidated_loan.save()
 
         for loan in source_loans:
             loan.is_active = False

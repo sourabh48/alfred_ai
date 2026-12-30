@@ -153,7 +153,7 @@ html[data-theme="dark"] .leaflet-control-attribution a { color: #0b4fb3; }
 #conversationHistoryList > li > span { order: 1; padding-left: .5rem; font-size: .75rem; }
 #conversationHistoryList > li > .btn-outline-secondary { order: 2; } #conversationHistoryList > li > .btn-outline-danger { order: 3; }
 #conversationHistoryList > li > :is(.btn-outline-secondary, .btn-outline-danger) { padding: .05rem .4rem; font-size: .75rem; }
-html:not([data-theme="dark"]) #conversationHistoryList > li > .btn-outline-danger { --bs-btn-color: #b02a37; --bs-btn-border-color: #b02a37; }
+html:not([data-theme="dark"]) .btn-outline-danger { --bs-btn-color: #b02a37; --bs-btn-border-color: #b02a37; }
 @media (min-width: 992px) {
     .ask-layout { grid-template-columns: 240px minmax(0, 1fr); }
     .ask-layout > .ask-panel { order: 0; }

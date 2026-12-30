@@ -1575,8 +1575,16 @@ def _build_home_ownership_positions(*, loans: list[Loan], payment_rows: list[dic
         )
 
     positions = []
+    by_id = {loan.pk: loan for loan in loans}
     for loan in loans:
-        if not loan.is_confirmed or loan.loan_type != "home" or loan.status in {"foreclosed", "defaulted"}:
+        if not loan.is_confirmed or loan.loan_type != "home" or loan.status == "defaulted" or loan.closure_reason == "home_sold":
+            continue
+        # A paid-off loan keeps its home (audit 2026-12-30), unless a later home loan it was joined or moved into carries it.
+        later, seen = by_id.get(loan.consolidated_into_id), {loan.pk}
+        while later is not None and later.loan_type != "home" and later.pk not in seen:
+            seen.add(later.pk)
+            later = by_id.get(later.consolidated_into_id)
+        if later is not None and later.pk not in seen:
             continue
         financed_asset_value = max(loan_money(loan.principal), 0)
         purchase_price = _decimal_amount(loan.resolved_home_purchase_price)

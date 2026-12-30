@@ -257,6 +257,7 @@ function renderLoanTable(loans) {
                     ${nearlyPaidCopy}
                     ${consolidationCopy}
                     ${item.is_active ? `<button class="btn btn-sm btn-outline-primary mt-2" type="button" data-do="openLoanMove" data-id="${item.id}" aria-label="${Alfred.escapeHtml(item.lender || "Loan")} ${Alfred.escapeHtml(item.loan_type || "")}: moved to another bank">Moved to another bank</button>` : ""}
+                    ${item.loan_type === "home" && confirmed && !item.is_active && !item.consolidated_into_id ? `<button class="btn btn-sm btn-outline-primary mt-2" type="button" data-do="setHomeSold" data-id="${item.id}" aria-label="${item.closure_reason === "home_sold" ? "I still own the home" : "I sold the home"}: ${Alfred.escapeHtml(item.lender || "home loan")}">${item.closure_reason === "home_sold" ? "I still own this home" : "I sold this home"}</button>` : ""}
                 </td>
                 <td class="text-end">${money(item.emi)}</td>
                 <td class="text-end">${money(item.estimated_balance)}${item.balance_label ? `<div class="muted small" data-balance-basis="estimated">${Alfred.escapeHtml(item.balance_label)}</div>` : ""}</td>
@@ -507,6 +508,13 @@ function deleteLoan(id) {
             loadLoanPage();
         })
         .catch(showLoanError);
+}
+
+function setHomeSold(id) {
+    const loan = loanIndex.get(id);
+    // A home stays in net worth after its loan is paid; only the owner knows it was sold.
+    Alfred.fetchJSON(`/api/loans/${id}/`, { method: "PATCH", body: JSON.stringify({ closure_reason: loan.closure_reason === "home_sold" ? loan.status : "home_sold" }) })
+        .then(() => loadLoanPage()).catch(showLoanError);
 }
 
 function toggleLoanSelection(id, checked) {
@@ -851,6 +859,7 @@ Alfred.onAction({
     editLoan: button => editLoan(Number(button.dataset.id)),
     prepareForeclosure: button => prepareForeclosure(Number(button.dataset.id)),
     deleteLoan: button => deleteLoan(Number(button.dataset.id)),
+    setHomeSold: button => setHomeSold(Number(button.dataset.id)),
     toggleLoanSelection: box => toggleLoanSelection(Number(box.dataset.id), box.checked),
 });
 

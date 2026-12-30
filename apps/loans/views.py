@@ -228,6 +228,9 @@ class LoanConsolidationView(APIView):
 
     def post(self, request):
         loan_ids = request.data.get("loan_ids") or []
+        if not isinstance(loan_ids, list) or not all(str(item).isdigit() for item in loan_ids):
+            return Response({"detail": "Choose loans from your own register."}, status=status.HTTP_400_BAD_REQUEST)
+        loan_ids = [int(item) for item in loan_ids]
         if len(loan_ids) < 2:
             return Response({"detail": "Select at least two active loans to consolidate."}, status=status.HTTP_400_BAD_REQUEST)
 
@@ -240,37 +243,48 @@ class LoanConsolidationView(APIView):
         start_date_value = request.data.get("start_date") or timezone.localdate().isoformat()
         try:
             start_date = date.fromisoformat(start_date_value)
-        except ValueError:
+        except (TypeError, ValueError):
             return Response({"detail": "Provide a valid consolidation start date."}, status=status.HTTP_400_BAD_REQUEST)
 
         total_balance = sum((loan_money(loan.remaining_balance if loan.remaining_balance is not None else loan.principal)
                              for loan in source_loans), loan_money(0))
-        lender = (request.data.get("lender") or "").strip()
-        if not lender:
+        lender = str(request.data.get("lender") or "").strip()
+        if not lender or not isinstance(request.data["lender"], str):
             return Response({"detail": "Provide the new lender for the consolidated loan."}, status=status.HTTP_400_BAD_REQUEST)
         try:
             principal = loan_money(request.data.get("principal") or total_balance)
             emi = loan_money(request.data.get("emi") or 0)
         except ValueError as exc:
             return safe_error_response(exc, "Enter valid principal and EMI amounts.", logger_name=__name__)
-        interest_rate = float(request.data.get("interest_rate") or 0)
-        tenure_months = int(request.data.get("tenure_months") or 0)
+        loan_type = request.data.get("loan_type") or "other"
+        if loan_type not in dict(Loan.LOAN_TYPE_CHOICES):
+            return Response({"detail": "Choose a loan type from the list."}, status=status.HTTP_400_BAD_REQUEST)
+        try:
+            interest_rate = float(request.data.get("interest_rate") or 0)
+            tenure_months = int(request.data.get("tenure_months") or 0)
+        except (TypeError, ValueError, OverflowError):
+            return Response({"detail": "Enter the interest rate and tenure as numbers."}, status=status.HTTP_400_BAD_REQUEST)
+        if not 0 <= interest_rate <= 100 or tenure_months > 600:
+            return Response({"detail": "The interest rate must be 0 to 100% and the tenure at most 600 months."}, status=status.HTTP_400_BAD_REQUEST)
         if principal <= 0 or emi <= 0 or tenure_months <= 0:
             return Response({"detail": "Principal, EMI, and tenure must be greater than zero."}, status=status.HTTP_400_BAD_REQUEST)
 
-        consolidated_loan = loan_intelligence_service.consolidate_loans(
-            user=request.user,
-            source_loans=source_loans,
-            consolidated_loan_type=(request.data.get("loan_type") or "other").strip() or "other",
-            lender=lender,
-            loan_account_number=(request.data.get("loan_account_number") or "").strip(),
-            principal=principal,
-            interest_rate=interest_rate,
-            emi=emi,
-            tenure_months=tenure_months,
-            start_date=start_date,
-            notes=(request.data.get("notes") or "").strip(),
-        )
+        try:
+            consolidated_loan = loan_intelligence_service.consolidate_loans(
+                user=request.user,
+                source_loans=source_loans,
+                consolidated_loan_type=loan_type,
+                lender=lender,
+                loan_account_number=str(request.data.get("loan_account_number") or "").strip(),
+                principal=principal,
+                interest_rate=interest_rate,
+                emi=emi,
+                tenure_months=tenure_months,
+                start_date=start_date,
+                notes=str(request.data.get("notes") or "").strip(),
+            )
+        except ValueError as exc:
+            return safe_error_response(exc, "One of these loans changed meanwhile. Reload the page and try again.", logger_name=__name__)
 
         return Response(
             {

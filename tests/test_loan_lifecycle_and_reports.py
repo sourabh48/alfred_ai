@@ -358,7 +358,7 @@ class LoanLifecycleTests(TestCase):
         self.assertEqual((detected.status, detected.is_active), ("active", True))
         self.assertFalse(detected.nearly_paid)
 
-        later = LoanPaymentHistory(loan=loan, payment_date=timezone.localdate(), amount=5000, remaining_balance=0)
+        later = LoanPaymentHistory.objects.create(loan=loan, payment_date=timezone.localdate(), amount=5000, remaining_balance=0)
         loan_intelligence_service._update_loan_from_payment(loan, later)
         loan.refresh_from_db()
         self.assertEqual((loan.status, loan.is_active, loan.remaining_balance), ("active", True, Decimal("0.00")))

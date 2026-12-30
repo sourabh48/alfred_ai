@@ -205,7 +205,7 @@ class LoanForeclosureService:
     def reconcile_pending_foreclosures(self, *, user, expenses: Iterable[Expense] | None = None) -> list[LoanForeclosureSnapshot]:
         snapshots = list(
             LoanForeclosureSnapshot.objects.select_related("loan", "closure_document")
-            .filter(loan__user=user, loan__status="foreclosure_pending")
+            .filter(loan__user=user, loan__status="foreclosure_pending", closure_document__verification_status="verified")
             .order_by("-updated_at", "-id")
         )
         resolved: list[LoanForeclosureSnapshot] = []
@@ -222,6 +222,8 @@ class LoanForeclosureService:
         snapshot.loan = loan
         if (snapshot.audit_payload or {}).get("settlement_posting", {}).get("finalized_at"):
             return True
+        if loan.status in {"foreclosed", "closed", "prepaid"} or snapshot.closure_document.verification_status != "verified":
+            return False  # a closed loan stays closed, and a letter ALFRED did not accept closes nothing
         accepted_amount = ((snapshot.audit_payload or {}).get("document_payload", {}).get("accepted_corrections") or {}).get("closure_amount")
         expected = loan_money(accepted_amount if accepted_amount not in (None, "") else snapshot.total_amount_payable or loan.remaining_balance)
         candidate_expenses = list(expenses) if expenses is not None else list(self._expense_queryset_for_snapshot(snapshot))

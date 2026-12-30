@@ -1930,6 +1930,24 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         nearly.refresh_from_db()
         self.assertEqual(nearly.current_status, 'active')
 
+    def test_a_paid_off_home_can_be_marked_as_sold_and_back(self):
+        from datetime import date
+        from apps.loans.models import Loan, LoanClosureDocument
+        owner = self.scenario['user']
+        Loan.objects.filter(user=owner).delete()
+        loan = Loan.objects.create(user=owner, loan_type='home', lender='Synthetic Home Lender', principal=4000000, emi=40000, interest_rate=8, tenure_months=240,
+                                   start_date=date(2020, 1, 1), verification_status='confirmed', remaining_balance=0, status='foreclosed',
+                                   closure_reason='foreclosed', is_active=False, closed_on=date(2026, 5, 1), home_purchase_price=6000000)
+        LoanClosureDocument.objects.create(loan=loan, uploaded_file='synthetic.pdf', file_name='synthetic.pdf', verification_status='verified')
+        cache.clear()
+        self.login(); self.browser.get(self.live_server_url + '/loans/')
+        button = '#loanTableBody [data-do="setHomeSold"]'
+        for before, after in (('I sold this home', 'home_sold'), ('I still own this home', 'foreclosed')):
+            self.wait.until(lambda _: any(item.text == before for item in self.browser.find_elements(self.By.CSS_SELECTOR, button)))
+            self.memory_click(button)
+            self.wait.until(lambda _: Loan.objects.get(pk=loan.pk).closure_reason == after)
+        self.run_axe_light_dark('loans-home-sold')
+
     def test_a_loan_moved_to_another_bank_closes_the_old_one_and_shows_the_top_up(self):
         """Owner 2026-12-23: a home loan foreclosed by the new bank with a top-up. Axe and contrast pass in both themes."""
         from datetime import date
