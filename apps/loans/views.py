@@ -849,6 +849,7 @@ def loan_scenarios(request):
     """FIN2-006: two options side by side on the person's canonical figures and confirmed rupee loans; nothing is written."""
     from decimal import InvalidOperation
     from apps.ml_engine.services.affordability import safe_baseline
+    from apps.loans.services.foreclosure_planner import closing_facts
     from apps.loans.services.scenarios import KINDS, compare
 
     kind = request.query_params.get("kind") or ""
@@ -857,6 +858,10 @@ def loan_scenarios(request):
     loans = [dict(id=loan.pk, name=loan.lender or loan.get_loan_type_display(), balance=loan.remaining_balance, rate=loan.interest_rate, emi=loan.emi)
              for loan in Loan.objects.filter(user=request.user, verification_status="confirmed").in_rupee_totals().order_by("id")
              if loan.current_status == "active" and loan.remaining_balance and loan.emi and loan.interest_rate is not None]
+    if kind in ("foreclose_or_invest", "prepay_home_or_keep_cash"):
+        for item in loans:
+            if str(item["id"]) == str(request.query_params.get("loan") or ""):
+                item["terms"] = closing_facts(request.user, Loan.objects.get(pk=item["id"], user=request.user))["terms"]
     try:
         result = compare(kind, request.query_params, baseline=safe_baseline(request.user), loans=loans)
     except (ValueError, InvalidOperation) as exc:

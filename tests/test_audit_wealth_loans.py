@@ -168,3 +168,48 @@ class CardTests(SimpleTestCase):
         # From then 12%, 1.18% a month with GST: n = -ln(1 - 2,41,303.28 x 0.0118 / 3,708) / ln 1.0118 = 124.5, so 1 + 125 months.
         result = balance_transfer("240750", card_apr="12", monthly_payment="3708", fee_percent="0", promo_rate="18", promo_months="1")
         self.assertEqual((result["options"][1]["status"], result["options"][1]["months"]), ("ok", 126))
+
+
+class PlannerTests(SimpleTestCase):
+    def test_a_higher_emi_repays_a_loan_its_own_emi_does_not(self):
+        # 1,00,000 at 24%: interest 2,000 a month, the whole EMI. With 5,000 more, 7,000 a month:
+        # n = -ln(1 - 1,00,000 x 0.02 / 7,000) / ln 1.02 = 0.33647 / 0.0198026 = 16.99, so 17 months.
+        rows = {item["key"]: item for item in strategies([{"name": "Dear", "balance": "100000", "rate": "24", "emi": "2000"}],
+                                                         start=date(2027, 1, 1), monthly_extra="5000")["strategies"]}
+        self.assertEqual(rows["as_scheduled"]["status"], "never_repaid")
+        self.assertEqual((rows["higher_emi"]["status"], rows["higher_emi"].get("months")), ("ok", 17))
+
+    def test_a_debt_that_outgrows_every_budget_is_said_to_never_end(self):
+        rows = strategies([{"name": "Dear", "balance": "1000000", "rate": "60", "emi": "1000"}], start=date(2027, 1, 1), monthly_extra="100")
+        for item in rows["strategies"]:
+            if item["status"] != "unavailable":
+                self.assertEqual(item["status"], "never_repaid", item["key"])
+
+    def test_prepaying_counts_the_lenders_charge(self):
+        # 1,00,000 at 12%, EMI 40,000. Prepaying 20,000 costs 2% (400) + 18% GST (72) = 472.
+        # Then 80,000: interest 800, 408 and 12.08 = 1,220.08; paid in all 1,00,000 + 1,220.08 + 472 = 1,01,692.08.
+        # At 0% return, 20,472 kept is 20,472; prepaying frees 21,826.10 - 1,220.08 = 20,606.02 in month 3.
+        loan = {"id": 1, "name": "Synthetic", "balance": "100000", "rate": "12", "emi": "40000",
+                "terms": {"percent": D("2"), "gst_percent": D("18"), "source": "Synthetic terms."}}
+        prepay, keep = scenario("foreclose_or_invest", {"loan": "1", "amount": "20000", "expected_return": "0"},
+                                baseline={"liquid_cash": "100000"}, loans=[loan])["options"]
+        self.assertEqual((prepay["fees"], prepay["total_interest"], prepay["total_repaid"], prepay["cash_after"], prepay["wealth_at_horizon"]),
+                         (D("472.00"), D("1220.08"), D("101692.08"), D("79528.00"), D("20606.02")))
+        self.assertEqual((keep["wealth_at_horizon"], keep["cash_after"]), (D("20472.00"), D("100000.00")))
+
+
+class ScenarioChargeTests(Synthetic):
+    def test_the_page_uses_the_same_charge_as_the_foreclosure_planner(self):
+        # No lender terms on file: the assumed 4% + 18% GST. 1,00,000 x 4% = 4,000 + 720 = 4,720.
+        loan = self.loan()
+        data = self.client.get("/api/loans/scenarios/", {"kind": "foreclose_or_invest", "loan": loan.pk, "amount": "100000", "expected_return": "8"}).json()
+        self.assertEqual(data["options"][0]["fees"], "4720.00")
+        self.assertIn("Assumed 4%", data["options"][0]["notes"][0])
+
+
+class MonthsLeftTests(SimpleTestCase):
+    def test_months_left_are_calendar_months(self):
+        # 240 months from January 2010 end in January 2030, 37 months after December 2026; 240 x 30 days would end in September 2029.
+        with patch("apps.loans.models.timezone.localdate", return_value=date(2026, 12, 30)):
+            self.assertEqual(Loan(start_date=date(2010, 1, 15), tenure_months=240).months_remaining, 37)
+            self.assertEqual(Loan(start_date=date(2006, 1, 15), tenure_months=240).months_remaining, 0)

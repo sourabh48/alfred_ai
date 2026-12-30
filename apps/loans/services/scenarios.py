@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from decimal import ROUND_HALF_UP, Decimal
 
+from apps.loans.services.foreclosure_planner import _fee
 from apps.loans.services.prepayment import CENT, MAX_MONTHS, SAFE_RUNWAY_MONTHS, _monthly_rate, level_emi, schedule, simulate
 
 KINDS = {
@@ -83,7 +84,8 @@ class _Frame:
 
 
 def compare(kind, params, *, baseline=None, loans=()):
-    """params: the scenario's inputs as text; loans: [{id, name, balance, rate, emi}] from confirmed rupee records."""
+    """params: the scenario's inputs as text; loans: [{id, name, balance, rate, emi}] from confirmed rupee records;
+    terms: the lender's charge for prepaying, from foreclosure_planner.fee_terms."""
     if kind not in KINDS:
         raise ValueError("Choose one of the listed scenarios.")
     frame, out = _Frame(baseline), []
@@ -120,13 +122,15 @@ def compare(kind, params, *, baseline=None, loans=()):
     elif kind in ("foreclose_or_invest", "prepay_home_or_keep_cash"):
         loan, amount = chosen(), _d(params, "amount")
         expected = _d(params, "expected_return", "0" if kind == "prepay_home_or_keep_cash" else None, high=Decimal("30"))
-        result = simulate(balance=loan["balance"], emi=loan["emi"], annual_rate=loan["rate"], amount=amount, expected_return=expected)
+        terms = loan.get("terms")
+        fee = _fee(min(_money(amount), _money(loan["balance"])), terms) if terms else ZERO
+        result = simulate(balance=loan["balance"], emi=loan["emi"], annual_rate=loan["rate"], amount=amount, expected_return=expected, fee=fee)
         base, after, versus = result["baseline"], result["after"], result["versus_investing"]
         paid = result["prepayment"]
         keep_title = "Keep the cash" if kind == "prepay_home_or_keep_cash" else f"Invest it at {expected}% a year"
-        out = [frame.option(f"Prepay {loan['name']}", monthly=after["emi"], interest=after["total_interest"], repaid=_money(loan["balance"]) + after["total_interest"],
-                            months=after["months"], upfront=paid, emi_change=after["emi"] - _money(loan["emi"]), wealth=versus["prepay_path_value"],
-                            notes=["Your lender may charge for prepayment; confirm it applies to principal."]),
+        out = [frame.option(f"Prepay {loan['name']}", monthly=after["emi"], interest=after["total_interest"], repaid=_money(loan["balance"]) + after["total_interest"] + fee,
+                            months=after["months"], fees=fee, upfront=paid + fee, emi_change=after["emi"] - _money(loan["emi"]), wealth=versus["prepay_path_value"],
+                            notes=[f"Charge for prepaying: {terms['source']}" if terms else "Your lender may charge for prepayment.", "Confirm the payment goes to principal."]),
                frame.option(keep_title, monthly=base["emi"], interest=base["total_interest"], repaid=_money(loan["balance"]) + base["total_interest"],
                             months=base["months"], wealth=versus["invest_path_value"],
                             notes=["Returns are assumed steady; real returns vary and can be negative."] if expected else [])]
