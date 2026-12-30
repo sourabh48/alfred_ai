@@ -90,3 +90,28 @@ class DeskChecks(TestCase):
         with self.assertRaisesMessage(ValueError, "There is a newer closing price, of 2025-09-08"):
             research_desk.accept(self.user, call, TODAY + timedelta(days=1))
         self.assertEqual(ResearchDecision.objects.count(), 0)
+
+    def test_a_dollar_share_is_weighed_against_dollar_holdings(self):
+        # 100 of 1,000 dollars is 10%, under the 20% limit; against 200 rupees it would have read 50%.
+        self.market["AAPL"] = (_fund(currency="USD"), _prices(RISING, "USD"))
+        for name, value, currency in (("AAPL", 100, "USD"), ("Synthetic dollar fund", 900, "USD"), ("Synthetic rupee fund", 200, "INR")):
+            Investment.objects.create(user=self.user, asset_type="equity" if name == "AAPL" else "mutual_fund", asset_name=name,
+                                      invested_amount=value, current_value=value, currency=currency)
+        research_desk.save_settings(self.user, include_holdings=True, watch=[{"symbol": "AAPL", "name": "AAPL"}])
+        with patch.object(research_desk, "listed", side_effect=lambda text: "AAPL" if str(text).strip().upper() == "AAPL" else None):
+            research_desk.refresh(self.user, TODAY)
+        call = self.suggestions()["AAPL"]
+        self.assertTrue(call["held"])
+        self.assertNotIn("It is already more than a fifth of your holdings.", call["risks"])
+
+
+REAL_BENCHMARK = research_desk.benchmark  # read before any setUp replaces it
+
+
+class ClockAndPriceTests(SimpleTestCase):
+    def test_the_next_check_is_shown_at_the_hour_the_job_runs(self):
+        # The job runs at 13:00 UTC, 18:30 in India. At 10:00 in India it is still to come today; at 19:00 it is due now.
+        with timezone.override("Asia/Kolkata"):
+            shown = lambda hour, minute: research_desk.next_run({"enabled": True}, None, datetime(2026, 12, 30, hour, minute, tzinfo=utc.utc))
+            self.assertEqual(shown(4, 30), "2026-12-30T18:30:00+05:30")
+            self.assertEqual(shown(13, 30), "2026-12-30T19:00:00+05:30")

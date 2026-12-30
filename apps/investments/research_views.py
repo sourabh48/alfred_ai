@@ -148,9 +148,7 @@ def _packet(user, params):
         if not raw.isdigit() or len(raw) > 18:
             return None, Response({"detail": "Choose one of your holdings."}, status=status.HTTP_400_BAD_REQUEST)
         holding = get_object_or_404(Investment, pk=int(raw), user=user)
-        same = Investment.objects.filter(user=user)
-        same = same.in_rupee_totals() if holding.currency in (None, "INR") else same.filter(currency=holding.currency)
-        total = same.aggregate(total=Sum("current_value"))["total"] or None
+        total = Investment.objects.filter(user=user).same_currency_as(holding).aggregate(total=Sum("current_value"))["total"] or None
     try:
         return research_packet(str(params.get("symbol") or ""), holding=holding, portfolio_total=total, refresh=params.get("refresh") == "1"), None
     except ValueError as exc:

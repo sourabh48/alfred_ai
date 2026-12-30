@@ -14,6 +14,10 @@ class InvestmentQuerySet(models.QuerySet):
         """
         return self.filter(Q(currency__isnull=True) | Q(currency=RUPEE))
 
+    def same_currency_as(self, holding):
+        """The positions one holding can be weighed against, since nothing is converted."""
+        return self.in_rupee_totals() if holding.currency in (None, RUPEE) else self.filter(currency=holding.currency)
+
 
 class Investment(models.Model):
     ASSET_TYPES = [

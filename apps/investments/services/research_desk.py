@@ -435,7 +435,7 @@ def refresh(user, today=None, *, resume=False) -> dict:
 
     today = today or timezone.localdate()
     rows, unmatched = universe(user)
-    total = Investment.objects.filter(user=user).in_rupee_totals().aggregate(total=Sum("current_value"))["total"] or None
+    owned = Investment.objects.filter(user=user)
     researched = 0
     skipped = [{"name": name, "reason": "Record this holding's name as its exchange symbol (for example INFY.NS) to include it."}
                for name in unmatched]
@@ -445,6 +445,7 @@ def refresh(user, today=None, *, resume=False) -> dict:
         if symbol in done:
             researched += 1
             continue
+        total = owned.same_currency_as(holding).aggregate(total=Sum("current_value"))["total"] or None if holding else None
         try:
             suggestion = analyse(symbol, name, holding=holding, portfolio_total=total, contact=user.email)
         except FETCH_ERRORS as error:
@@ -613,11 +614,11 @@ def _open(user, today):
 
 
 def next_run(settings, last, now=None) -> str | None:
-    """When the daily job next runs (13:00 local), or None while paused. A missed run is caught up at the next start."""
+    """When the daily job next runs (13:00 UTC, 18:30 in India), or None while paused. A missed run is caught up at the next start."""
     if not settings["enabled"]:
         return None
     now = timezone.localtime(now)
-    slot = now.replace(hour=RUN_HOUR, minute=0, second=0, microsecond=0)
+    slot = timezone.localtime(now.astimezone(dt_timezone.utc).replace(hour=RUN_HOUR, minute=0, second=0, microsecond=0))
     ran_today = last is not None and timezone.localtime(last.created_at).date() == now.date()
     if ran_today:
         slot += timedelta(days=1)
@@ -691,7 +692,6 @@ def _pending(user, identity):
     return record
 
 
-@transaction.atomic
 def accept(user, identity, today=None, *, paper=False) -> dict:
     """The owner agrees: the call goes into the research journal to be checked later. Holdings are never touched.
     paper: also hand the call to the paper trader (pretend money only), in the same transaction."""
