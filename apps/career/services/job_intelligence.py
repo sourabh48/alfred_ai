@@ -544,17 +544,18 @@ class JobIntelligenceService:
         unemployment = macro["payload"]["unemployment"].get("latest_value") or 0
         market_return = macro["payload"]["market"].get("one_month_return_pct") or 0
         market_vix = macro["payload"]["market"].get("india_vix") or macro["payload"]["market"].get("realized_volatility_pct") or 0
-        risk_score = round(min(100, (max(unemployment - 5, 0) * 8) + (layoffs_count * 6) + (6 if market_return < -4 else 0) + (8 if market_vix >= 22 else 0)), 1)
+        # Headlines are listed, never scored: how many a search finds says nothing about this role.
+        risk_score = round(min(100, (max(unemployment - 5, 0) * 8) + (6 if market_return < -4 else 0) + (8 if market_vix >= 22 else 0)), 1)
         checked = layoff_news["evidence"].get("status") != "failed"  # a failed search found nothing because it never ran
         insights = [] if checked else ["Layoff news could not be checked just now, so this is not a sign of low risk."]
         if risk_score >= 55:
-            insights.append("Layoff and volatility signals are elevated. Keep runway and application activity active.")
+            insights.append("Unemployment and share-market swings are high. Keep more savings and keep applying.")
         if layoffs_count:
             insights.append(f"Recent layoff-related articles found for the role/sector: {layoffs_count}.")
         if market_return > 2:
             insights.append("Broader market sentiment is not weak, which can partially offset role-specific risk.")
         if not insights:
-            insights.append("No strong external layoff spike was found in the current configured feeds.")
+            insights.append("No layoff news was found in the sources ALFRED reads.")
         evidence = [*macro["evidence"], layoff_news["evidence"], job_market_news["evidence"]]
         return {
             "risk_score": risk_score,

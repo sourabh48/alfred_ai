@@ -1,10 +1,12 @@
 """Audit 2026-12-30: CV skills and years (CAREER-03, 06), employer replies (CAREER-04, 05), pay comparison (07), missing economy data (08)."""
-from datetime import date
+from datetime import date, datetime, timezone
 from types import SimpleNamespace
+from unittest.mock import patch
 
 from django.test import SimpleTestCase
 
-from apps.career.services import projection_engine, reply_watch
+from apps.career.services import application_extras as extras, application_kit as kit
+from apps.career.services import evaluation, job_sources, posting_checks, projection_engine, reply_watch
 from apps.career.services.job_intelligence import JobPostingSnapshot, job_intelligence
 from apps.career.services.resume_intelligence import SKILL_CATALOG, extract_skill_terms, resume_intelligence
 
@@ -136,3 +138,58 @@ class PayAndEconomyTests(SimpleTestCase):
         full = self.lines(self.macro(7.1, 4.8, -1.2))
         for figure in ("7.1%", "4.8%", "-1.2%"):
             self.assertIn(figure, full)
+
+
+class SmallCareerTests(SimpleTestCase):
+    """The low items L1 to L8 of the audit (L6 was already fixed with CAREER-01)."""
+
+    def test_a_busy_news_week_is_not_a_risk_to_the_role(self):
+        macro = {"payload": {"unemployment": {"latest_value": 7}, "market": {"one_month_return_pct": 1}}, "evidence": []}
+        for headlines in (0, 8):
+            news = {"items": [{"title": f"Layoffs {n}"} for n in range(headlines)], "evidence": {"status": "fresh"}}
+            with self.subTest(headlines=headlines), patch.object(job_intelligence, "_news_search", return_value=news):
+                self.assertEqual(job_intelligence.market_outlook("Analyst", macro=macro)["risk_score"], 16)  # (7 - 5) x 8; headlines add nothing
+
+    def test_a_closing_day_without_a_year_is_read_from_the_day_the_job_was_saved(self):
+        text, today = "Apply by 30 June.", date(2026, 12, 30)
+        saved_in_june = SimpleNamespace(extracted_payload={}, extracted_text=text, created_at=datetime(2026, 6, 1, tzinfo=timezone.utc))
+        found = posting_checks.closes(saved_in_june, today=today)
+        self.assertEqual((found["on"], found["days_left"]), ("2026-06-30", -183))  # July 31, August 31, September 30, October 31, November 30, December 30
+        saved_now = SimpleNamespace(extracted_payload={}, extracted_text="Apply by 5 January", created_at=datetime(2026, 12, 29, tzinfo=timezone.utc))
+        self.assertEqual(posting_checks.closes(saved_now, today=today)["on"], "2027-01-05")
+
+    def test_long_experience_reaches_the_top_levels(self):
+        self.assertGreaterEqual(evaluation._candidate_rank(20), evaluation._seniority("Principal Engineer")[1])
+        self.assertLess(evaluation._candidate_rank(6), evaluation._seniority("Director, Data")[1])
+        for title, label in (("Associate Director", "Director"), ("Senior Associate", "Senior"), ("Associate Analyst", "Junior")):
+            self.assertEqual(evaluation._seniority(title)[0], label)
+
+    def test_a_refused_remote_and_part_words_are_not_matches(self):
+        for text, found in (("This is not a remote role.", False), ("Remote work is not available", False), ("No remote option", False), ("Fully remote role", True),
+                            ("Remote", True), ("Not only remote, but flexible", True), ("We do not pay for travel. Remote role", True), ("Remote, not hybrid", True),
+                            ("Remote work is available", True)):
+            with self.subTest(text=text):
+                self.assertEqual(kit.offers_remote(text), found)
+        self.assertFalse(kit.has_phrase("an international team", "intern"))
+        self.assertTrue(kit.has_phrase("two interns join", "intern") and kit.has_phrase("service bond of 2 years", "service bond"))
+
+    def test_a_job_not_found_page_is_not_open(self):
+        for text, status in (("Job not found. Apply for other jobs here.", "closed"), ("Sorry, we couldn't find that job. Apply now for similar roles", "closed"),
+                             ("The position you are looking for does not exist. Apply", "closed"), ("Backend Engineer. Apply now", "open"),
+                             ("We found no better place to work. Apply now", "open")):
+            page = SimpleNamespace(status=200, content=f"<html><body><p>{text}</p></body></html>".encode())
+            with self.subTest(text=text), patch.object(job_sources.public_http, "robots_txt_allows", return_value=True), patch.object(job_sources, "get", return_value=page):
+                self.assertEqual(job_sources.still_open("https://jobs.example.test/1")["status"], status)
+
+    def test_an_interview_counts_as_moving_forward_after_a_rejection(self):
+        rows = [{"application": {"stage": "rejected", "history": [{"stage": "applied", "on": "2026-10-01"}, {"stage": "interview", "on": "2026-10-10"},
+                                                                  {"stage": "rejected", "on": "2026-10-20"}]}}] * 4 + [{"application": {"stage": "applied"}}] * 6
+        found = kit.patterns([SimpleNamespace(extracted_payload=row) for row in rows])
+        # Ten sent and four of them reached an interview: 40%. All four decided ones moved forward first: 100%.
+        self.assertEqual((found["conversion_rate"], found["decided"], found["decided_rate"]), (40, 4, 100))
+
+    def test_the_lowest_pay_you_accept_is_not_given_away(self):
+        resume = SimpleNamespace(pk=1, extracted_payload={"role": "Analyst", "skills": ["SQL"]}, extracted_text="Cut costs by 20% in one year for the team", file_name="cv", parser_status="parsed")
+        analysis = SimpleNamespace(extracted_payload={}, extracted_text="", job_title="Analyst", company="Synthco", location="")
+        found = extras.negotiation_points(analysis, resume, None, {"pay_floor": "2500000", "pay_currency": "INR"})
+        self.assertNotIn("2500000", " ".join(point["say"] for point in found["points"]))

@@ -195,7 +195,7 @@ class ApplicationExtrasTests(SimpleTestCase):
 
     def test_negotiation_lines_use_only_cv_results_with_numbers(self):
         said = [p["say"] for p in extras.negotiation_points(analysis(), resume(), None, {"pay_floor": "2500000", "pay_currency": "INR"})["points"]]
-        self.assertIn("INR 2500000", said[0])
+        self.assertNotIn("2500000", " ".join(said))  # the lowest pay you accept stays with you
         value = [s for s in said if s.startswith("One result")]
         self.assertTrue(value and all(any(c.isdigit() for c in s) for s in value))
         self.assertIn("[your target]", extras.negotiation_points(analysis(), resume(), None, {})["points"][0]["say"])

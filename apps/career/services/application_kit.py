@@ -85,6 +85,21 @@ def annual_posted_pay(snapshot: dict):
             "period_stated": bool(snapshot.get("salary_period"))}
 
 
+REMOTE_REFUSED_BEFORE = re.compile(r"\b(?:not(?! only)|no|non|never|without|cannot|isn['’]t)\W+(?:\w+\W+){0,3}$", re.I)
+REMOTE_REFUSED_AFTER = re.compile(r"(?:\s+\w+){0,2}\s+(?:(?:is|are)\s+(?:not|un\w+)|not\s+(?:available|possible|allowed|offered)|isn['’]t|aren['’]t)\b", re.I)
+
+
+def offers_remote(text: str) -> bool:
+    """Whether a posting offers remote work; "not a remote role" and "remote work is not available" do not."""
+    return any(not REMOTE_REFUSED_BEFORE.search(part[:found.start()]) and not REMOTE_REFUSED_AFTER.match(part[found.end():])
+               for part in re.split(r"[.!?,;\n]", text) for found in re.finditer(r"\bremote\b", part, re.I))
+
+
+def has_phrase(text: str, phrase: str) -> bool:
+    """Whole words, a plural too: "intern" is not in "international"."""
+    return bool(re.search(rf"(?<!\w){re.escape(phrase.casefold())}s?(?!\w)", text.casefold()))
+
+
 def triage(analysis, brief: dict, *, profile_role: str = "", today: date) -> dict:
     payload = _payload(analysis)
     snapshot = payload.get("job_snapshot") if isinstance(payload.get("job_snapshot"), dict) else {}
@@ -118,7 +133,7 @@ def triage(analysis, brief: dict, *, profile_role: str = "", today: date) -> dic
         dims.append(("pay", score, f"Posted {posted['currency']} {posted['min']:,.0f}-{posted['max']:,.0f} a year against your floor {floor:,.0f}."))
 
     location = (analysis.location or snapshot.get("location") or "").strip()
-    remote = bool(re.search(r"\bremote\b", f"{location} {jd}", re.I))
+    remote = offers_remote(f"{location}. {jd}")
     if not location and not remote:
         dims.append(("location", None, "The posting states no location, so location is left out."))
     elif any(place.casefold() in location.casefold() for place in brief["locations"]):
@@ -139,8 +154,8 @@ def triage(analysis, brief: dict, *, profile_role: str = "", today: date) -> dic
     else:
         dims.append(("cv_match", None, "No saved job match terms, so CV match is left out."))
 
-    hard = [phrase for phrase in brief["hard_dq"] if phrase.casefold() in jd]
-    flags = [phrase for phrase in brief["red_flags"] if phrase.casefold() in jd]
+    hard = [phrase for phrase in brief["hard_dq"] if has_phrase(jd, phrase)]
+    flags = [phrase for phrase in brief["red_flags"] if has_phrase(jd, phrase)]
     priority = bool(analysis.company) and any(name.casefold() == analysis.company.casefold() for name in brief["priority_companies"])
     known = [(key, Decimal(score)) for key, score, _ in dims if score is not None]
     result = {
@@ -592,8 +607,11 @@ def patterns(analyses) -> dict:
         score = (payload.get("triage") or {}).get("score")
         if isinstance(score, (int, float)):
             scores.setdefault(_group(stage), []).append(score)
-    positive = sum(1 for stage, _ in rows if stage in POSITIVE)
-    decided = positive + sum(1 for stage, _ in rows if stage in NEGATIVE)
+    # An interview that ended in a rejection still moved forward.
+    reached = [stage in POSITIVE or any(isinstance(event, dict) and event.get("stage") in POSITIVE for event in payload["application"].get("history") or [])
+               for stage, payload in rows]
+    positive = sum(moved and stage in SENT for moved, (stage, _) in zip(reached, rows))
+    decided = sum(stage in NEGATIVE or stage in POSITIVE for stage, _ in rows)
     gaps = Counter(skill for stage, payload in rows if stage in NEGATIVE | DISCARDED
                    for skill in ((payload.get("fit") or {}).get("missing_skills") or []) if isinstance(skill, str))
     positives = scores.get("positive", [])

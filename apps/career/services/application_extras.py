@@ -116,9 +116,8 @@ def negotiation_points(analysis, resume, profile, brief: dict) -> dict:
         return {"available": False, "reason": "Upload your CV or save a career profile first."}
     facts, brief = _facts(analysis, payload), brief or {}  # no triage brief saved yet
     proof = [line for line in ranked_achievements(text, facts["terms"], 6) if re.search(r"\d", line)][:3]
-    floor = f"{brief.get('pay_currency')} {brief.get('pay_floor')}" if brief.get("pay_floor") else "[your target]"
     points = [
-        {"when": "They ask for your number first", "say": f"I'm looking for a total package around {floor} for this scope. "
+        {"when": "They ask for your number first", "say": f"I'm looking for a total package around [your target] for this scope. "
                                                           "Where does your range sit for it?"},
         {"when": "The offer is lower because of where you live",
          "say": "I'd like the pay to reflect the role and what I deliver in it, not my postcode. Can we look at the role's band instead?"},
@@ -130,7 +129,7 @@ def negotiation_points(analysis, resume, profile, brief: dict) -> dict:
     points += [{"when": "Showing your value", "say": f"One result from my work: {line.rstrip('.')}. I'd aim for the same impact here."} for line in proof]
     return {"available": True, "points": points,
             "basis": "Negotiation scripts. Value lines are copied from your CV and only those with a number are used. "
-                     "Your target comes from your triage brief's pay floor. Nothing here is a salary estimate."}
+                     "Fill in a target above the lowest pay you would accept, and keep that lowest figure to yourself. Nothing here is a salary estimate."}
 
 
 # ---- All-in pay (all-in-comp.mjs): the same basis for an offer and the current job ---------------------------------------
