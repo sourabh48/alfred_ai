@@ -13,6 +13,35 @@ let careerRowsShown = 10;
 let careerSearchText = "";
 let careerOpenApplication = null;      // the opportunity on screen, if one is open
 let careerOpenTicket = 0;
+let careerSimulation = null;           // the last "with your change" answer, so a refresh does not take it away
+
+// Fields of the open application that the person changed and has not saved yet. Saving any one part redraws the whole
+// application, so everything in here is put back afterwards.
+const careerTyped = new Set();
+const careerFieldValue = field => field.type === "checkbox" ? field.checked : field.value;
+// What a form held when it was sent: text typed after that is not saved yet.
+const careerSent = box => new Map([...box.querySelectorAll("input, select, textarea")].map(field => [field, careerFieldValue(field)]));
+
+function keepCareerTyped(draw, sent = new Map()) {
+    const kept = [...careerTyped].filter(field => !sent.has(field) || sent.get(field) !== careerFieldValue(field)).map(field => [field, careerFieldValue(field)]);
+    const active = document.activeElement;
+    careerTyped.clear();
+    draw();
+    kept.forEach(([old, value]) => {
+        const field = old.isConnected ? old : document.getElementById(old.id);
+        if (!field) return;
+        if (field !== old) {
+            if (field.type === "checkbox") field.checked = value; else field.value = value;
+            field.dispatchEvent(new Event("change", {bubbles: true}));
+            for (let box = field.closest("details"); box; box = box.parentElement.closest("details")) box.open = true;
+        }
+        careerTyped.add(field);
+    });
+    const again = active?.id && !active.isConnected ? document.getElementById(active.id) : null;
+    if (!again) return;
+    again.focus({preventScroll: true});
+    if (active.selectionStart != null) again.setSelectionRange(active.selectionStart, active.selectionEnd);
+}
 
 document.addEventListener("DOMContentLoaded", () => {
     if (!document.getElementById("careerRoot")) {
@@ -29,6 +58,7 @@ document.addEventListener("DOMContentLoaded", () => {
     document.getElementById("careerOpeningCountryFilter")?.addEventListener("change", updateCareerOpeningFilters);
     document.getElementById("careerOpeningStateFilter")?.addEventListener("change", updateCareerOpeningFilters);
     document.getElementById("careerTracker").addEventListener("click", handleCareerTrackerClick);
+    ["input", "change"].forEach(type => document.getElementById("careerApplicationDetail").addEventListener(type, event => careerTyped.add(event.target)));
     document.getElementById("careerTrackerSearch").addEventListener("input", event => {
         careerSearchText = event.target.value.trim().toLowerCase(); careerRowsShown = 10;
         renderCareerTracker();
@@ -638,11 +668,11 @@ function handleCareerDetailClick(event) {
     if (event.target.closest("#careerAppliedMyself")) changeCareerApplication(careerOpenApplication, {stage: "applied"});
 }
 
-function changeCareerApplication(item, change, said = "Saved.") {
+function changeCareerApplication(item, change, sent) {
     return Alfred.fetchJSON(`/api/career/job-analyses/${item.id}/application/`, {method: "POST", body: JSON.stringify({...change, revision: item.updated_at})})
         .then(data => {
-            renderCareerOutcomeForm(data.opportunity);
-            showCareerFeedback("careerApplicationFeedback", said, "success");
+            renderCareerOutcomeForm(data.opportunity, sent);
+            showCareerFeedback("careerApplicationFeedback", "Saved.", "success");
         })
         .catch(error => showCareerFeedback("careerApplicationFeedback", error.message, "danger"));
 }
@@ -661,9 +691,6 @@ function renderCareerApplication(item) {
              ${fresh.affected?.length ? `<div>Saved decisions based on the old match: ${Alfred.escapeHtml(fresh.affected.join(", "))}. A re-check archives them; run triage again afterwards.</div>` : ""}
              ${fresh.can_recheck ? `<button class="btn btn-outline-secondary btn-sm mt-2" type="button" id="careerMatchRecheck">Re-check with my current resume</button>` : "Run the job match again before relying on its fit."}</div>`
         : (fresh.status === "current" ? `<p class="small muted" id="careerMatchCurrent">This match uses your current resume.</p>` : "");
-    // Notes typed but not saved survive the redraw after another change to the same application.
-    const typed = [...target.querySelectorAll("#careerDetailsForm[data-id] [name]")].filter(field => field.form.dataset.id === String(item.id) && field.value !== field.defaultValue)
-        .map(field => [field.name, field.value]);
     const field = (name, label, value, extra = "") => `<div class="col-md-6"><label class="form-label small mb-1" for="careerDetails-${name}">${label}</label>
         <input class="form-control form-control-sm" id="careerDetails-${name}" name="${name}" value="${Alfred.escapeHtml(value || "")}" ${extra}></div>`;
     target.innerHTML = `
@@ -700,25 +727,24 @@ function renderCareerApplication(item) {
     const closing = () => { document.getElementById("careerCloseReasonBox").hidden = !["rejected", "discarded"].includes(stage.value); };
     stage.addEventListener("change", closing); closing();
     why.value = (app.history || []).at(-1)?.reason || "";
-    typed.forEach(([name, value]) => { form.elements[name].value = value; });
     form.addEventListener("submit", event => {
         event.preventDefault();
         // Only what was changed is sent: a posting's old http:// link is left alone.
         const changed = Object.fromEntries([...form.querySelectorAll("[name]")].filter(input => input.value !== input.defaultValue).map(input => [input.name, input.value]));
         if (!Object.keys(changed).length) { showCareerFeedback("careerApplicationFeedback", "Nothing to save: you have not changed anything.", "info"); return; }
         event.submitter.disabled = true;
+        const sent = careerSent(form);
         Alfred.fetchJSON(`/api/career/job-analyses/${item.id}/`, {method: "PATCH", body: JSON.stringify({...changed, revision: item.updated_at})})
             .then(data => {
-                form.reset();
-                renderCareerOutcomeForm(data.opportunity);
+                renderCareerOutcomeForm(data.opportunity, sent);
                 showCareerFeedback("careerApplicationFeedback", "Notes and details saved.", "success");
             })
             .catch(error => { event.submitter.disabled = false; showCareerFeedback("careerApplicationFeedback", error.message, "danger"); });
     });
-    const send = change => changeCareerApplication(item, change);
+    const send = (change, sent) => changeCareerApplication(item, change, sent);
     document.getElementById("careerApplicationSave").addEventListener("click", () => {
         const on = document.getElementById("careerApplicationDate").value;
-        send({stage: stage.value, ...(on ? {on} : {}), ...(why.value && why.offsetParent ? {reason: why.value} : {})});
+        send({stage: stage.value, ...(on ? {on} : {}), ...(why.value && why.offsetParent ? {reason: why.value} : {})}, careerSent(stage.closest(".row")));
     });
     document.getElementById("careerFollowUpSent")?.addEventListener("click", () => send({follow_up_sent: true}));
     document.getElementById("careerMatchRecheck")?.addEventListener("click", event => {
@@ -827,7 +853,7 @@ function renderCareerHistoryReview(item, host) {
     panel.querySelector('[data-confirm]').addEventListener('click',()=>run(async()=>{
         await post({mode:'confirm',proposal_id:proposal.proposal_id,fields:proposal.fields,confirmed:true});
         if(!panel.isConnected) return;
-        await openCareerApplication(item.id);
+        renderCareerOutcomeForm(await Alfred.fetchJSON(`/api/career/job-analyses/${item.id}/`));
         showCareerFeedback('careerApplicationFeedback','Recovery saved. The original history is retained.','success');
     }));
     run(load);
@@ -960,11 +986,15 @@ function renderCareerApplicationKit(item) {
         </details>`;
     const setBrief = brief => {
         if (!brief) return;
+        const fill = (id, value) => {  // the saved brief can arrive after the person has begun typing
+            const field = document.getElementById(id);
+            if (!careerTyped.has(field)) field[field.type === "checkbox" ? "checked" : "value"] = value;
+        };
         for (const [id, key] of [["careerTriageRoles", "target_roles"], ["careerTriageLocations", "locations"], ["careerTriageDq", "hard_dq"], ["careerTriageFlags", "red_flags"], ["careerTriagePriority", "priority_companies"]])
-            document.getElementById(id).value = careerList(brief[key]);
-        document.getElementById("careerTriageFloor").value = brief.pay_floor || "";
-        document.getElementById("careerTriageCurrency").value = brief.pay_currency || "";
-        document.getElementById("careerTriageRemote").checked = !!brief.remote_ok;
+            fill(id, careerList(brief[key]));
+        fill("careerTriageFloor", brief.pay_floor || "");
+        fill("careerTriageCurrency", brief.pay_currency || "");
+        fill("careerTriageRemote", !!brief.remote_ok);
     };
     if (triage?.brief) setBrief(triage.brief);
     else if (careerTriageBrief !== undefined) setBrief(careerTriageBrief);
@@ -986,10 +1016,10 @@ function renderCareerApplicationKit(item) {
     });
     document.getElementById("careerTriageForm").addEventListener("submit", event => {
         event.preventDefault();
-        const current = brief();
+        const current = brief(), sent = careerSent(event.currentTarget);
         Alfred.fetchJSON(`/api/career/job-analyses/${item.id}/triage/`, {method: "POST", body: JSON.stringify({brief: current})}).then(data => {
             careerTriageBrief = current;
-            renderCareerOutcomeForm(data.opportunity);
+            renderCareerOutcomeForm(data.opportunity, sent);
         }).catch(fail);
     });
     const showDraft = (data, extra = "") => {
@@ -1268,7 +1298,7 @@ function recordCareerSend(id, kind) {
         if (careerOpenApplication?.id !== id) return;
         Object.assign(careerOpenApplication, item);  // the open forms save against the newest version
         renderCareerDetailHead(careerOpenApplication);
-        renderCareerApplication(careerOpenApplication);
+        keepCareerTyped(() => renderCareerApplication(careerOpenApplication));
     };
     Alfred.fetchJSON(`/api/career/job-analyses/${id}/`).then(item => {
         show(item);
@@ -1594,31 +1624,36 @@ function renderCareerInterviewNotes(item, host) {
         </details>
         <div id="careerNotesFeedback" class="d-none alert mt-2 mb-0" role="status" aria-live="polite"></div>`;
     const value = id => document.getElementById(id).value;
-    const send = change => Alfred.fetchJSON(`/api/career/job-analyses/${item.id}/interview-notes/`, {method: "POST", body: JSON.stringify({...change, revision: item.updated_at})})
-        .then(data => {
-            renderCareerOutcomeForm(data.opportunity);
-            showCareerFeedback("careerNotesFeedback", "Saved.", "success");
-        })
-        .catch(error => showCareerFeedback("careerNotesFeedback", error.message, "danger"));
+    // A practice round outlives a redraw, so it saves against the newest version of the application, not the one it began with.
+    const send = (change, form) => {
+        const sent = form && careerSent(form), revision = (careerOpenApplication?.id === item.id ? careerOpenApplication : item).updated_at;
+        return Alfred.fetchJSON(`/api/career/job-analyses/${item.id}/interview-notes/`, {method: "POST", body: JSON.stringify({...change, revision})})
+            .then(data => {
+                if (form?.id === "careerPracticeForm") { stopCareerMockInterview(); form.replaceChildren(); }
+                renderCareerOutcomeForm(data.opportunity, sent);
+                showCareerFeedback("careerNotesFeedback", change.action === "remove" ? "Removed." : "Saved.", "success");
+            })
+            .catch(error => showCareerFeedback("careerNotesFeedback", error.message, "danger"));
+    };
     document.getElementById("careerStoryForm").addEventListener("submit", event => {
         event.preventDefault();
         send({action: "add", kind: "story", item: {title: value("careerStoryTitle"), theme: value("careerStoryTheme"), situation: value("careerStorySituation"),
-            task: value("careerStoryTask"), action: value("careerStoryAction"), result: value("careerStoryResult"), reflection: value("careerStoryReflection"), best_for: value("careerStoryBestFor")}});
+            task: value("careerStoryTask"), action: value("careerStoryAction"), result: value("careerStoryResult"), reflection: value("careerStoryReflection"), best_for: value("careerStoryBestFor")}}, event.currentTarget);
     });
     const signals = prefix => [...host.querySelectorAll(`[data-signal-box="${prefix}"]:checked`)].map(box => box.value);
     document.getElementById("careerDebriefForm").addEventListener("submit", event => {
         event.preventDefault();
         send({action: "add", kind: "debrief", item: {on: value("careerDebriefOn"), interviewer: value("careerDebriefInterviewer"), round_type: value("careerDebriefRound"),
             outcome: value("careerDebriefOutcome"), questions: value("careerDebriefQuestions"), went_well: value("careerDebriefWell"), gaps: value("careerDebriefGaps"), next_steps: value("careerDebriefNext"),
-            signals: signals("careerDebriefSignal")}});
+            signals: signals("careerDebriefSignal")}}, event.currentTarget);
     });
     document.getElementById("careerResearchForm").addEventListener("submit", event => {
         event.preventDefault();
-        send({action: "add", kind: "research", item: {axis: value("careerResearchAxis"), note: value("careerResearchNote"), source_url: value("careerResearchSource"), checked_on: value("careerResearchChecked")}});
+        send({action: "add", kind: "research", item: {axis: value("careerResearchAxis"), note: value("careerResearchNote"), source_url: value("careerResearchSource"), checked_on: value("careerResearchChecked")}}, event.currentTarget);
     });
     document.getElementById("careerTranscriptForm").addEventListener("submit", event => {
         event.preventDefault();
-        send({action: "add", kind: "transcript", item: {text: value("careerTranscriptText"), signals: signals("careerTranscriptSignal")}});
+        send({action: "add", kind: "transcript", item: {text: value("careerTranscriptText"), signals: signals("careerTranscriptSignal")}}, event.currentTarget);
     });
     const guideUrl = `/api/career/job-analyses/${item.id}/interview-notes/`;
     document.getElementById("careerResearchPromptLoad").addEventListener("click", () => Alfred.fetchJSON(guideUrl).then(data => {
@@ -1662,12 +1697,15 @@ function renderCareerInterviewNotes(item, host) {
                 const turns = practice.questions.map((row, index) => ({question: row.question, answer: value(`careerPracticeAnswer${index}`).trim(),
                     rating: value(`careerPracticeRating${index}`)})).filter(turn => turn.answer);
                 if (!turns.length) { showCareerFeedback("careerNotesFeedback", "Answer at least one question first.", "danger"); return; }
-                send({action: "add", kind: "practice", item: {round_type: practice.round_type, turns}});
+                send({action: "add", kind: "practice", item: {round_type: practice.round_type, turns}}, form);
             };
         });
     });
-    host.querySelectorAll("[data-notes-remove]").forEach(button => button.addEventListener("click", () =>
-        send({action: "remove", kind: button.dataset.notesRemove, index: Number(button.dataset.index)})));
+    host.querySelectorAll("[data-notes-remove]").forEach(button => button.addEventListener("click", () => {
+        if (button.dataset.sure) { send({action: "remove", kind: button.dataset.notesRemove, index: Number(button.dataset.index)}); return; }
+        button.dataset.sure = "1"; button.textContent = "Really remove?";
+        button.setAttribute("aria-label", button.getAttribute("aria-label").replace("Remove", "Really remove") + "?");
+    }));
 }
 
 // CAREER-07 mock interview: one question at a time, spoken and heard on this PC (voice.js), with local-AI comments after each answer.
@@ -1686,7 +1724,7 @@ function runCareerMockInterview(item, practice, form, send) {
             ? `<p class="small mb-2" role="status">Mock interview finished: you answered ${turns.length} of ${total}. Save it to keep your answers and the checks against your CV.</p>
                <button class="btn btn-primary btn-sm" type="submit" id="careerMockSave">Save this practice round</button>`
             : `<p class="small mb-0" role="status">Mock interview finished with no answers, so there is nothing to save.</p>`;
-        form.onsubmit = event => { event.preventDefault(); send({action: "add", kind: "practice", item: {round_type: practice.round_type, turns}}); };
+        form.onsubmit = event => { event.preventDefault(); send({action: "add", kind: "practice", item: {round_type: practice.round_type, turns}}, form); };
     };
     const show = () => {
         stopVoice();
@@ -1760,8 +1798,24 @@ function runCareerMockInterview(item, practice, form, send) {
     show();
 }
 
-function renderCareerOutcomeForm(item) {
+// A practice round in progress and the drafts and readings already on screen stay as they are when another part is saved.
+const CAREER_KEPT_PANELS = ["careerPracticeForm", "careerKitDraft", "careerOfferResult", "careerPayResult"];
+
+function renderCareerOutcomeForm(item, sent) {
+    if (item && item.id === careerOpenApplication?.id) {
+        const panels = CAREER_KEPT_PANELS.map(id => document.getElementById(id));
+        keepCareerTyped(() => {
+            drawCareerOutcomeForm(item);
+            panels.forEach(panel => panel && document.getElementById(panel.id)?.replaceWith(panel));
+        }, sent);
+        return;
+    }
     stopCareerMockInterview();
+    careerTyped.clear();
+    drawCareerOutcomeForm(item);
+}
+
+function drawCareerOutcomeForm(item) {
     // Saving one part redraws the job: keep the panels the owner had open.
     const open = item && item.id === careerOpenApplication?.id ? [...document.querySelectorAll("#careerApplicationDetail details[id][open]")].map(box => box.id) : [];
     careerOpenApplication = item;
@@ -1812,10 +1866,10 @@ function renderCareerOutcomeForm(item) {
     form.addEventListener("submit", event => {
         event.preventDefault();
         const button = form.querySelector("button[type=submit]"); button.disabled = true;
-        const payload = Object.fromEntries(new FormData(form).entries()); payload.revision = item.updated_at;
+        const payload = Object.fromEntries(new FormData(form).entries()), sent = careerSent(form); payload.revision = item.updated_at;
         Alfred.fetchJSON(`/api/career/job-analyses/${item.id}/outcome/`, {method:"PATCH", body:JSON.stringify(payload)})
             .then(data => {
-                renderCareerOutcomeForm(data.opportunity);
+                renderCareerOutcomeForm(data.opportunity, sent);
                 showCareerFeedback("careerOutcomeFeedback", "Your outcome was saved as an owner report.", "success");
             })
             .catch(error => showCareerFeedback("careerOutcomeFeedback", error.message, "danger"))
@@ -2175,7 +2229,8 @@ function submitCareerSimulation(event) {
         .catch(error => showCareerFeedback("careerSimulationFeedback", error.message, "danger"));
 }
 
-function renderSimulationPanel(simulation) {
+function renderSimulationPanel(simulation = careerSimulation) {
+    careerSimulation = simulation;
     const target = document.getElementById("careerSimulationPanel");
     const baseline = simulation?.baseline || careerSimulationBaseline;
     const scenario = simulation?.scenario || null;

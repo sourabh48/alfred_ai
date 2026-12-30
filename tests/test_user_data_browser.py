@@ -2121,6 +2121,65 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.release_requests()
         self.wait.until(lambda _: 'list is up to date' in self.text('documentCorpusStatus'))
 
+    def test_career_typed_text_and_a_practice_round_survive_saving_something_else(self):
+        # Audit UI-04, C2, C3, C4 (2026-12-30).
+        from selenium.webdriver.support.ui import Select
+        from apps.career.models import CareerJobAnalysis
+        from tests.test_career_matching_acceptance import offline_career
+        offline_career(self)
+        item = CareerJobAnalysis.objects.create(user=self.scenario['user'], job_url='https://jobs.example.test/typed', job_title='Synthetic Typed Role',
+            company='Synthetic Typed Corp', location='Pune', extracted_text='Python and SQL.', extracted_payload={})
+        value = lambda field: self.browser.execute_script("return document.getElementById(arguments[0]).value", field)
+        unfold = lambda: self.browser.execute_script("document.querySelectorAll('#careerApplicationDetail details').forEach(d => { d.open = true; })")
+        self.login(); self.browser.get(self.live_server_url + '/career/')
+        self.open_career_application(item.pk); unfold()
+        self.settle_page()
+        typed = {'careerStoryTitle': 'Story half written', 'careerDebriefQuestions': 'What they asked so far', 'careerOfferText': 'Offer letter text',
+                 'careerTriageRoles': 'Data Engineer'}
+        for field, words in typed.items():
+            box = self.browser.find_element(self.By.ID, field); box.clear(); box.send_keys(words)
+        self.memory_click('#careerPracticeStart')
+        self.wait.until(lambda _: self.browser.find_elements(self.By.ID, 'careerPracticeAnswer0'))
+        self.browser.find_element(self.By.ID, 'careerPracticeAnswer0').send_keys('My practice answer')
+        # Saving the stage redraws the application; none of the above was saved, so all of it must still be there.
+        Select(self.browser.find_element(self.By.ID, 'careerApplicationStage')).select_by_value('applied')
+        self.memory_click('#careerApplicationSave')
+        self.wait.until(lambda _: self.text('careerApplicationFeedback') == 'Saved.')
+        item.refresh_from_db(); self.assertEqual(item.extracted_payload['application']['stage'], 'applied')
+        self.assertEqual({field: value(field) for field in typed}, typed)
+        self.assertEqual(value('careerPracticeAnswer0'), 'My practice answer')
+        # Saving the debrief empties its own box only.
+        unfold()
+        self.memory_click('#careerDebriefForm button[type="submit"]')
+        self.wait.until(lambda _: 'What they asked so far' in self.text('careerDebriefList'))
+        self.assertEqual(value('careerDebriefQuestions'), '')
+        self.assertEqual([value(field) for field in ('careerStoryTitle', 'careerOfferText', 'careerPracticeAnswer0')],
+                         ['Story half written', 'Offer letter text', 'My practice answer'])
+        # The practice round began before those saves and still saves.
+        self.memory_click('#careerPracticeForm button[type="submit"]')
+        self.wait.until(lambda _: 'My practice answer' in self.text('careerSessionList') or 'Practice' in self.text('careerSessionList'))
+        self.assertFalse(self.browser.find_elements(self.By.ID, 'careerPracticeAnswer0'))
+        # Removing a note asks once more; nothing is removed by the first press.
+        unfold()
+        remove = '[data-notes-remove^="debrief"]'
+        self.memory_click(remove)
+        self.assertEqual(self.browser.find_element(self.By.CSS_SELECTOR, remove).text, 'Really remove?')
+        item.refresh_from_db(); self.assertEqual(len(item.extracted_payload['interview_notes']['debriefs']), 1)
+        self.run_axe_light_dark('audit-career')
+        self.browser.execute_async_script('setTimeout(arguments[0], 700)')  # past the guard against a double click
+        self.memory_click(remove)
+        self.wait.until(lambda _: self.text('careerNotesFeedback') == 'Removed.')
+        self.memory_click('#careerDetailBack')
+        # A press inside another panel leaves the "where jobs come from" chips alone; a what-if answer outlives a refresh.
+        kept = self.browser.execute_script("""
+            const chips = () => [...document.querySelectorAll('button[data-source]')].map(chip => chip.getAttribute('aria-pressed')).join();
+            const before = chips(), other = document.body.appendChild(document.createElement('pre')); other.setAttribute('data-source', ''); other.click(); other.remove();
+            const panel = document.getElementById('careerSimulationPanel');
+            renderSimulationPanel({baseline: careerSimulationBaseline, scenario: {...careerSimulationBaseline}, delta: {}});
+            const answer = panel.innerHTML; renderSimulationPanel();
+            return [before === chips(), panel.innerHTML === answer];""")
+        self.assertEqual(kept, [True, True])
+
     def test_keyboard_focus_line_has_three_to_one_contrast_in_every_accent_and_theme(self):
         # Audit UI-06 (2026-12-30), WCAG 1.4.11. The line is drawn on its own opaque 4 px band, so the band is what is behind it.
         from selenium.webdriver.common.keys import Keys
