@@ -15,7 +15,7 @@
     {% if preview.state == 'confirmed' %}<p role="status">Investment review confirmed. Opening it again adds nothing twice.</p>{% else %}<p>Nothing is saved yet.</p>{% endif %}
     <p>ALFRED is {% widthratio document.parse_confidence 1 100 %}% sure it read this correctly. Compare it with the file before you confirm, above all the amounts and the kind of investment.</p>
     <p>A new holding needs the amount put in, what it is worth now, the monthly amount and the currency. ALFRED does not guess any of them; type 0 only if it really is zero.</p>
-    <p>If the holding is already in ALFRED, choose it below: the file is attached and its saved figures stay the same.</p>
+    <p>If the holding is already in ALFRED, choose it below: the file is attached and its saved figures stay the same, unless you choose to take the new figures.</p>
     {% if not preview.source_ok %}<p class="alert alert-warning">The file is missing or has changed. Upload it again before confirming.</p>{% endif %}
     {% if preview.duplicate_documents %}<p class="alert alert-info">You added this same file before. Choose the holding it belongs to, so it is not added twice.</p>{% endif %}
     {% if preview.expired %}<p class="alert alert-warning">This draft expired. Upload the file again to start a new check.</p>{% endif %}
@@ -26,7 +26,8 @@
     <p>Page {{ preview.page }} of {{ preview.pages }}; {{ preview.row_count }} row(s). Save each page before the next one.</p>
     {% for row in preview.rows %}<fieldset class="surface-card mb-4" {% if preview.state == 'confirmed' %}disabled{% endif %}>
         <legend class="h4">Holding {{ row.index|add:1 }}</legend>
-        {% if row.same_fund_note and row.action == 'link' %}<div class="alert alert-info" data-same-fund>{{ row.same_fund_note }}</div>{% endif %}
+        {% if row.same_fund_note and row.action != 'create' and row.action != 'skip' %}<div class="alert alert-info" data-same-fund>{{ row.same_fund_note }}</div>{% endif %}
+        {% if row.old_units is not None and preview.state == 'pending' %}<div class="alert alert-info" data-units-differ>The file has {{ row.units }} units and ALFRED has {{ row.old_units }}. To count the new units, choose the holding below and "take the new figures".</div>{% endif %}
         {% if row.errors %}<div class="alert alert-warning"><p class="fw-semibold">Fix these to add the holding, or choose one you already have, or skip it:</p><ul>{% for field, message in row.errors.items %}<li>{{ field }}: {{ message }}</li>{% endfor %}</ul></div>{% endif %}
         <div class="row g-3">
         {% for field in row.form_fields %}<div class="col-12 col-lg-6">
@@ -39,8 +40,10 @@
         </div>{% endfor %}
         <div class="col-12 col-lg-6"><label for="investmentReviewAction{{ row.index }}" class="form-label">What to do with it</label>
             <select class="form-select" id="investmentReviewAction{{ row.index }}" name="row-{{ row.index }}-action">
+                {% if not row.action %}<option value="" selected>Choose one</option>{% endif %}
                 <option value="create" {% if row.action == 'create' %}selected{% endif %}>Add as a new holding</option>
-                <option value="link" {% if row.action == 'link' %}selected{% endif %}>It is a holding I already have</option>
+                <option value="link" {% if row.action == 'link' %}selected{% endif %}>It is a holding I already have; keep its figures</option>
+                <option value="update" {% if row.action == 'update' %}selected{% endif %}>It is a holding I already have; take the new figures</option>
                 <option value="skip" {% if row.action == 'skip' %}selected{% endif %}>Skip it</option>
             </select></div>
         <div class="col-12 col-lg-6"><label for="investmentReviewTarget{{ row.index }}" class="form-label">Which holding</label>
@@ -48,7 +51,7 @@
                 {% for investment in investment_choices %}<option value="{{ investment.id }}" {% if row.target_id == investment.id %}selected{% endif %}>{{ investment.asset_name }} · {{ investment.account_number }} · #{{ investment.id }}</option>{% endfor %}
             </select><p class="small mt-1">ALFRED suggests one with the same name, broker and account.</p></div>
         </div>
-        {% if row.existing %}<details class="mt-3"><summary>What you already have (it stays as it is)</summary>
+        {% if row.existing %}<details class="mt-3"><summary>What you already have{% if row.action != 'update' %} (it stays as it is){% endif %}</summary>
             <ul>{% for name, value in row.existing.items %}<li>{{ name }}: {{ value|default_if_none:"Unknown" }}</li>{% endfor %}</ul>
             <p>Different in the file: {{ row.conflicts|join:", "|default:"nothing" }}.</p></details>{% endif %}
     </fieldset>{% endfor %}

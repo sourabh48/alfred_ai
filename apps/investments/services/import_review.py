@@ -25,6 +25,7 @@ FIELDS = ('asset_name', 'asset_type', 'institution', 'account_number', 'invested
           'current_value', 'monthly_sip', 'currency', 'annual_return_rate', 'units', 'amfi_scheme_code', 'value_date')
 OPTIONAL = ('institution', 'account_number', 'units', 'amfi_scheme_code', 'value_date')  # a source may not print these
 MONEY = ('invested_amount', 'current_value', 'monthly_sip')
+UPDATED = ('units', 'invested_amount', 'current_value', 'value_date')  # all that "update" takes from a newer statement
 PAGE_SIZE = 10
 SALT = 'alfred.investment-document-review.v1'
 
@@ -84,6 +85,12 @@ def _same_fund(user, row, taken):
     return found[0] if len(found) == 1 else None
 
 
+def _same_code(user, row):
+    """An owned fund with this scheme code saved without its source or folio: only the owner knows if it is the same money."""
+    code = str(row.get('amfi_scheme_code') or '').strip()
+    return Investment.objects.filter(Q(institution='') | Q(account_number=''), user=user, amfi_scheme_code=code).order_by('pk').first() if code else None
+
+
 @transaction.atomic
 def stage_investment_document(*, user, parsed, upload_file=None, existing=None):
     rows = parsed.get('investments') or []
@@ -137,6 +144,10 @@ def stage_investment_document(*, user, parsed, upload_file=None, existing=None):
             row.update(action='link', target_id=same.pk, same_fund_note=(
                 f'Looks like the same fund as #{same.pk} ({same.institution or "no institution"} {same.account_number}). '
                 'Linked so it is not counted twice; choose Create if you hold it separately.'))
+        elif not (duplicate or matches) and (same := _same_code(user, row)):
+            row.update(action='', target_id=same.pk, same_fund_note=(
+                f'You already have this fund as #{same.pk}, saved without its broker or folio. If this is the same money, say it is a holding '
+                'you already have; added as new, it would be counted twice.'))
         candidates.append(row)
     payload.update(broker_name=document.broker_name, confidence=document.parse_confidence, investments=original)
     payload['import_review'] = dict(id=uuid4().hex, revision=0, state='pending', original=original,
@@ -174,6 +185,29 @@ def _new_investment(row):
     return (serializer, {}) if serializer.is_valid() else (None, serializer.errors)
 
 
+def _units(value):
+    try: return None if value in (None, '') else Decimal(str(value))
+    except InvalidOperation: return None
+
+
+def _updated_holding(holding, row):
+    """(serializer, errors) for taking a newer statement's figures; a daily priced holding keeps its price and takes only units and cost."""
+    fields = [field for field in UPDATED if row.get(field) not in (None, '') and not (holding.nav and field in ('current_value', 'value_date'))]
+    errors = {field: 'Check the original and explicitly save this unverified value.' for field in fields
+              if row['field_status'].get(field) == 'estimated'}
+    needed = ('units' if holding.nav else 'current_value', 'invested_amount')
+    errors.update({field: 'Needed from the file to update the holding.' for field in needed if field not in fields})
+    if row.get('currency') and holding.currency and row['currency'] != holding.currency:
+        errors['currency'] = f'The file is in {row["currency"]} and this holding in {holding.currency}.'
+    if not holding.nav and row.get('value_date') and holding.value_date and str(row['value_date']) < holding.value_date.isoformat():
+        errors['value_date'] = f'This file is older than the figures you already have, which are from {holding.value_date.isoformat()}.'
+    if errors: return None, errors
+    # Without a date in the file the new value's date is not recorded, instead of looking like today's.
+    data = {**({} if holding.nav else {'value_date': None}), **{field: row[field] for field in fields}}
+    serializer = InvestmentSerializer(holding, data=data, partial=True)
+    return (serializer, {}) if serializer.is_valid() else (None, serializer.errors)
+
+
 def investment_preview(document, *, page=1):
     review = _review(document)
     if type(page) is not int or page < 1:
@@ -181,7 +215,7 @@ def investment_preview(document, *, page=1):
     source_status, fingerprint, download = file_reference(document.uploaded_file)
     dependencies = []
     results = []
-    identities = set()
+    identities, updating = set(), set()
     for index, row in enumerate(review['candidate']):
         matches = list(_matches(document.user, row).order_by('pk'))
         target = Investment.objects.filter(user=document.user, pk=row.get('target_id')).first() if type(row.get('target_id')) is int else None
@@ -197,17 +231,23 @@ def investment_preview(document, *, page=1):
             if identity and identity in identities:
                 errors['identity'] = 'Duplicate investment identity in this source; link or skip the repeated row.'
             identities.add(identity)
-        elif row['action'] == 'link':
+        elif row['action'] in ('link', 'update'):
             if target is None:
                 errors['target_id'] = 'Select an owned existing investment.'
+            elif row['action'] == 'update':
+                _, errors = _updated_holding(target, row)
+                if target.pk in updating:
+                    errors = {**errors, 'target_id': 'Another row already updates this holding. Two folios need two holdings, or one total you type yourself.'}
+                updating.add(target.pk)
         elif row['action'] != 'skip':
-            errors['action'] = 'Choose create, link or skip.'
+            errors['action'] = 'Say whether this is a new holding or one you already have, or skip it.'
         existing = None if target is None else {field: getattr(target, field) for field in FIELDS}
         conflicts = [] if existing is None else [field for field in FIELDS if row.get(field) is not None
             and str(row[field]) != str(existing[field])]
         if review['state'] == 'confirmed':
             errors = {}
-        results.append(dict(row, index=index, original=review['original'][index] if index < len(review['original']) else {},
+        new_units = existing and None not in (_units(row.get('units')), existing['units']) and _units(row['units']) != existing['units']
+        results.append(dict(row, index=index, old_units=existing['units'] if new_units and row['action'] != 'update' else None, original=review['original'][index] if index < len(review['original']) else {},
             errors=errors, existing=existing, conflicts=conflicts,
             matches=[{'id': item.pk, 'asset_name': item.asset_name, 'account': item.account_number} for item in matches]))
     binding = dict(owner=document.user_id, document=document.pk, review=review['id'], revision=review['revision'],
@@ -255,8 +295,8 @@ def edit_investment_review(document, *, revision, edits):
                     if not number.is_finite():
                         raise ValueError('Enter a finite return assumption.')
                     value = str(number)
-            elif field == 'action' and value not in ('create', 'link', 'skip'):
-                raise ValueError('Choose create, link or skip.')
+            elif field == 'action' and value not in ('create', 'link', 'update', 'skip'):
+                raise ValueError('Choose create, link, update or skip.')
             elif field == 'target_id':
                 if value is not None and (type(value) is not int or not Investment.objects.filter(user=document.user, pk=value).exists()):
                     raise ValueError('Select an owned existing investment.')
@@ -291,11 +331,15 @@ def confirm_investment_review(document, *, token):
     payload['import_review']['state'] = 'confirming'
     if not InvestmentImportDocument.objects.filter(pk=document.pk, extracted_payload=document.extracted_payload).update(extracted_payload=payload):
         raise InvestmentReviewConflict('Another request changed this review.')
-    linked, created, originals = [], [], {}
+    linked, created, originals, updated = [], [], {}, 0
     for index, row in enumerate(review['candidate']):
         if row['action'] == 'skip': continue
         if row['action'] == 'link':
             linked.append(Investment.objects.get(pk=row['target_id'], user=document.user))
+        elif row['action'] == 'update':
+            serializer, errors = _updated_holding(Investment.objects.select_for_update().get(pk=row['target_id'], user=document.user), row)
+            if errors: raise InvestmentReviewConflict('The reviewed investment fields are no longer valid.')
+            linked.append(serializer.save()); updated += 1
         else:
             serializer, errors = _new_investment(row)
             if errors: raise InvestmentReviewConflict('The reviewed investment fields are no longer valid.')
@@ -310,7 +354,7 @@ def confirm_investment_review(document, *, token):
         confirmed_token=sha256(token.encode()).hexdigest(), receipt=receipt)
     document.extracted_payload = payload
     document.parser_status = 'parsed' if linked else 'needs_review'
-    document.summary = 'Owner review confirmed; existing holdings were preserved.'
+    document.summary = f'Owner review confirmed; {updated} existing holding(s) updated from the file.' if updated else 'Owner review confirmed; existing holdings were preserved.'
     document.save(update_fields=['extracted_payload', 'parser_status', 'summary', 'updated_at'])
     operational_logging_service.log(user=document.user, module='investments', scope='investment_document',
         event_type='investment_review_confirmed', document_id=document.pk,
