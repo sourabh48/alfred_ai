@@ -74,7 +74,7 @@ class TravelRestrictionTests(TestCase):
 
     def test_changed_route_inputs_dates_or_vehicle_never_reuses_verified_reference(self):
         record_restriction(self.session, self.data)
-        for key, value in (("origin", "Different city"), ("available_start_date", "2027-01-01"), ("avoid_expressways", True), ("transport_mode", "roadtrip")):
+        for key, value in (("origin", "Different city"), ("available_start_date", (timezone.localdate()+timedelta(days=9)).isoformat()), ("avoid_expressways", True), ("transport_mode", "roadtrip")):
             before = deepcopy(self.session.state)
             self.session.state[key] = fact(value)
             self.assertEqual(self.context()["status"], "UNKNOWN", key)

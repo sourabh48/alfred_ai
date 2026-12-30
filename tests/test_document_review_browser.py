@@ -103,6 +103,7 @@ class DocumentReviewBrowserTests(StaticLiveServerTestCase):
         chrome = ChromeOptions()
         for argument in (
             "--headless=new",
+            "--blink-settings=preferredColorScheme=1",  # light, as on GitHub, whatever theme this PC has
             "--disable-gpu",
             "--no-sandbox",
             "--disable-dev-shm-usage",

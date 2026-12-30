@@ -85,7 +85,7 @@ try {
     $summary = (Invoke-RestMethod -Uri ($base + '/api/expenses/dashboard/') -WebSession $session).summary
     if ([decimal]$summary.current_month_income -ne 42000 -or [decimal]$summary.current_month_expense -ne 1200 -or [decimal]$summary.current_month_net -ne 40800) { throw 'Saved financial totals do not match the entered data (run both phases in the same calendar month).' }
     $page = Invoke-WebRequest -Uri ($base + '/settings/') -WebSession $session -UseBasicParsing
-    if ($page.StatusCode -ne 200 -or $page.Content -notmatch 'Remove My Data') { throw 'Settings did not render as expected.' }
+    if ($page.StatusCode -ne 200 -or $page.Content -notmatch 'Delete my data') { throw 'Settings did not render as expected.' }
     [ordered]@{passed=$true; phase=$Phase; tested_at=(Get-Date).ToUniversalTime().ToString('o'); boot=$boot; previous_boot=$baseline.boot; machine_fingerprint=$machineFingerprint; executable_sha256=$baseline.executable_sha256; income=42000; expense=1200; remaining=40800; data_directory=$data; host_context=$baseline.host_context} | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $evidence ($Phase.ToLower() + '-proof.json')) -Encoding UTF8
     Write-Output "PASS $Phase. Evidence: $evidence. Synthetic data retained for the reboot phase."
 } finally {

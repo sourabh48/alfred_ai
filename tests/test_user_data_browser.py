@@ -1067,7 +1067,8 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.assertFalse(self.browser.execute_script("return !!window.__matchXss || !!document.querySelector('[data-fit-sources] img');"))
         contrast = """const e=document.querySelector(arguments[0]), s=getComputedStyle(e), t=getComputedStyle(arguments[1] ? e.querySelector(arguments[1]) : e);
             function light(c){const v=c.match(/[\\d.]+/g).slice(0,3).map(Number).map(x=>{x/=255;return x<=.04045?x/12.92:((x+.055)/1.055)**2.4});return .2126*v[0]+.7152*v[1]+.0722*v[2]}
-            const a=light(t.color),b=light(s.backgroundColor);return (Math.max(a,b)+.05)/(Math.min(a,b)+.05);"""
+            let behind=e; while(behind.parentElement&&/, 0\\)$/.test(getComputedStyle(behind).backgroundColor))behind=behind.parentElement;
+            const a=light(t.color),b=light(getComputedStyle(behind).backgroundColor);return (Math.max(a,b)+.05)/(Math.min(a,b)+.05);"""
         self.assertGreaterEqual(self.browser.execute_script(contrast, "#careerJobMatchPanel .surface-card", "[data-fit-uncertainty]"),4.5)
         self.assertGreaterEqual(self.browser.execute_script(contrast, "#careerInsightList li", None),4.5)
         self.browser.execute_async_script("loadCareerDashboard({live:true}).then(arguments[0]);")
@@ -13011,7 +13012,8 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.assertEqual(data["plan"]["spent"],data["summary"]["total_spent"])
         contrast = """const e=document.querySelector('#budgetSuggestionList li'),s=getComputedStyle(e);
             function light(c){const v=c.match(/[\\d.]+/g).slice(0,3).map(Number).map(x=>{x/=255;return x<=.04045?x/12.92:((x+.055)/1.055)**2.4});return .2126*v[0]+.7152*v[1]+.0722*v[2]}
-            const a=light(s.color),b=light(s.backgroundColor);return (Math.max(a,b)+.05)/(Math.min(a,b)+.05);"""
+            let behind=e; while(behind.parentElement&&/, 0\\)$/.test(getComputedStyle(behind).backgroundColor))behind=behind.parentElement;
+            const a=light(s.color),b=light(getComputedStyle(behind).backgroundColor);return (Math.max(a,b)+.05)/(Math.min(a,b)+.05);"""
         self.assertGreaterEqual(self.browser.execute_script(contrast),4.5)
         self.browser.execute_script("document.getElementById('budgetDailyStatus').scrollIntoView({behavior:'instant',block:'center'});")
         self.capture("budget-plan-affordability-desktop")
