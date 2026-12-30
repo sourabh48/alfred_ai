@@ -32,6 +32,7 @@
                 <li>The phone shows a code: type it below and press Approve phone.</li>
             </ol>
             <p class="text-muted mb-0">No camera? Type <strong id="phoneOpenName">{{ phone_name }}</strong> in the phone's browser, or <span id="phoneOpenLink">{{ phone_link }}</span> if the name does not open.</p>
+            <p class="text-muted mb-0">The phone then stays signed in for 12 hours.{% if phone_https %} With ALFRED's certificate it stays signed in: see Phone notifications on this page, then open {{ phone_https }} on the phone.{% endif %}</p>
         </div>
     </div>
     {% elif phone_lan_off %}
