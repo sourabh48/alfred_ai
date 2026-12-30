@@ -4,6 +4,7 @@ The engine is the official standalone Ollama engine kept with ALFRED (owner 2026
 listens on this PC only and reads the models already downloaded."""
 from datetime import datetime
 import json
+import logging
 import os
 import socket
 import subprocess
@@ -11,6 +12,8 @@ import time
 from pathlib import Path
 
 from django.conf import settings
+
+logger = logging.getLogger(__name__)
 
 
 def answering(timeout=2):
@@ -101,6 +104,14 @@ def free_card_for_training():
     return "freed" if loaded else "free"
 
 
+def _content_mark(chats):
+    """What the examples teach. The count alone stays the same once the store is full and old ones make room for new.
+    System prompts are left out: they carry today's date."""
+    import hashlib
+    return hashlib.sha256(json.dumps([[turn for turn in chat["messages"] if turn["role"] != "system"]
+                                      for chat in chats]).encode()).hexdigest()
+
+
 def start_brain_finetune():
     """Export the owner's brain examples and start scripts/brain_finetune.py at low priority in its own Python."""
     import json
@@ -137,7 +148,12 @@ def start_brain_finetune():
         last = {}
     if len(chats) < settings.ALFRED_BRAIN_FINETUNE_MIN_EXAMPLES:
         return "too_few_examples"
-    if _busy(last) or (last.get("state") == "ready" and last.get("examples") == len(chats)):
+    trained_on, mark = work / "trained-on.txt", _content_mark(chats)
+    try:
+        same = trained_on.read_text(encoding="utf-8") == mark
+    except OSError:
+        same = False
+    if _busy(last) or (last.get("state") == "ready" and same):
         return "nothing_new"
     exported = work / "chats.jsonl"  # deleted by the script when it ends; the vault keeps the encrypted copy
     exported.write_text("".join(json.dumps(chat, ensure_ascii=False) + "\n" for chat in chats), encoding="utf-8")
@@ -155,6 +171,7 @@ def start_brain_finetune():
                         if settings.ALFRED_BRAIN_REPLAY and Path(settings.ALFRED_BRAIN_REPLAY).is_file() else []),
                      cwd=work, creationflags=flags, close_fds=True,
                      env={**os.environ, "OLLAMA_HOST": f"{settings.ALFRED_OLLAMA_HOST}:{settings.ALFRED_OLLAMA_PORT}"})  # `ollama create` talks to this engine
+    trained_on.write_text(mark, encoding="utf-8")  # counts only once this run is "ready"
     return "started"
 
 
@@ -165,13 +182,16 @@ def _capabilities(model):
 
 
 MAIN_COPY = "alfred-main"  # the promoted copy: the next night's import replaces alfred-brain, never the model in use
+CHAT_MARGIN = 3  # more right answers out of the 100: one or two can be luck on questions that are the same every night
+TRIP_MARGIN, TRIP_MESSAGES = 0.05, 20  # a better share of the held-back trip messages, and the fewest that can show it
 
 
 def promote_brain():
     """After a nightly run, the new alfred-brain becomes the model in use only when it does better overall: no fewer of
-    ALFRED's 100 synthetic scorecard questions, no worse at the held-back trip messages, better at one of them, and it keeps
-    everything that model can do (photos, tools, thinking) (owner 2026-12-13: switch only if it works better; 2026-12-17: a
-    tie no longer swaps the model; 2026-12-18: one model for chat, trips and photos).
+    ALFRED's 100 synthetic scorecard questions, no worse at the held-back trip messages, clearly better at one of them (the
+    margins above), and it keeps everything that model can do (photos, tools, thinking) (owner 2026-12-13: switch only if it
+    works better; 2026-12-17: a tie no longer swaps the model; 2026-12-18: one model for chat, trips and photos).
+    Each nightly model is judged once: the result is written down even when the switch itself fails.
     It is copied to alfred-main first, so tonight's training never changes the model that answers."""
     from alfred_ai.services import local_models
     from apps.ml_engine.services import model_test_set
@@ -181,6 +201,7 @@ def promote_brain():
         return "nothing_new"
     new = last["model"] if ":" in last["model"] else last["model"] + ":latest"
     current = settings.ALFRED_MEMORY_OLLAMA_MODEL
+    current = current if ":" in current else current + ":latest"  # the name Ollama lists
     names = local_models.installed()
     if new not in names or current not in names:
         return "not_installed"
@@ -191,30 +212,41 @@ def promote_brain():
         scores[model] = model_test_set.run(reasoner, phone=True)
         model_test_set.save(scores[model])  # shown in Settings beside the model picker
     trips = last.get("scores") or {}  # held-back trip messages, scored against the configured reader
-    if trips.get("current_model") == current:  # one model runs chat and trips: it must not read trips worse
+    if _base(trips.get("current_model")) == _base(current):  # one model runs chat and trips: it must not read trips worse
         trips_ok = trips["new"] >= trips["current"] and trips["new_failed"] <= trips["current_failed"]
-        trips_better = trips_ok and trips["new"] > trips["current"]
+        trips_better = (trips_ok and trips.get("held_back", 0) >= TRIP_MESSAGES
+                        and round(trips["new"] - trips["current"], 4) >= TRIP_MARGIN)
     else:
         trips_ok, trips_better = True, False
     better = (scores[new]["total"] == scores[current]["total"] and scores[new]["passed"] >= scores[current]["passed"]
-              and trips_ok and (scores[new]["passed"] > scores[current]["passed"] or trips_better)
+              and trips_ok and (scores[new]["passed"] >= scores[current]["passed"] + CHAT_MARGIN or trips_better)
               and _capabilities(current) <= _capabilities(new))  # a text-only model never replaces one that reads photos
+    failed = None
     if better:
-        engine = Path(settings.ALFRED_OLLAMA_ENGINE)
-        copied = subprocess.run([str(engine) if engine.is_file() else "ollama", "cp", new, MAIN_COPY], capture_output=True, timeout=600,
-                                env={**os.environ, "OLLAMA_HOST": f"{settings.ALFRED_OLLAMA_HOST}:{settings.ALFRED_OLLAMA_PORT}"},
-                                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))  # no console flashing up on the desktop
-        better = copied.returncode == 0  # a failed copy keeps the model in use, and is not retried every half hour
-    if better:
-        chosen = {"ALFRED_MEMORY_OLLAMA_MODEL": MAIN_COPY + ":latest"}
-        for job in ("ALFRED_QUICK_OLLAMA_MODEL", "ALFRED_TRAVEL_READING_MODEL", "ALFRED_VISION_OLLAMA_MODEL"):
-            if getattr(settings, job) == current:  # one model for everything (owner 2026-12-18) stays one model
-                chosen[job] = MAIN_COPY + ":latest"
-        local_models.choose(chosen)
+        try:
+            _put_in_use(new, current)
+        except Exception as exc:  # judged again, the same model would only repeat both tests every half hour
+            better, failed = False, type(exc).__name__
+            logger.warning("The better nightly model could not be put in use: %s", failed)
     last["promotion"] = {"current": current, "current_passed": scores[current]["passed"], "new_passed": scores[new]["passed"],
-                         "total": scores[new]["total"], "promoted": better}
+                         "total": scores[new]["total"], "promoted": better, **({"failed": failed} if failed else {})}
     (Path(settings.ALFRED_MEMORY_DIR).parent / "brain-training" / "status.json").write_text(json.dumps(last, indent=1), encoding="utf-8")
     return "promoted" if better else "kept"
+
+
+def _put_in_use(new, current):
+    from alfred_ai.services import local_models
+    engine = Path(settings.ALFRED_OLLAMA_ENGINE)
+    copied = subprocess.run([str(engine) if engine.is_file() else "ollama", "cp", new, MAIN_COPY], capture_output=True, timeout=600,
+                            env={**os.environ, "OLLAMA_HOST": f"{settings.ALFRED_OLLAMA_HOST}:{settings.ALFRED_OLLAMA_PORT}"},
+                            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))  # no console flashing up on the desktop
+    if copied.returncode:
+        raise RuntimeError("The model was not copied.")
+    if _base(current) != MAIN_COPY:  # else the copy already is the model in use, under the same name
+        # One model for everything (owner 2026-12-18) stays one model.
+        local_models.use({job: MAIN_COPY + ":latest" for job in (
+            "ALFRED_MEMORY_OLLAMA_MODEL", "ALFRED_QUICK_OLLAMA_MODEL", "ALFRED_TRAVEL_READING_MODEL", "ALFRED_VISION_OLLAMA_MODEL")
+            if _base(getattr(settings, job)) == _base(current)})
 
 
 WARM_FOR = "60m"  # refreshed every two minutes while ALFRED runs, so the model stays loaded

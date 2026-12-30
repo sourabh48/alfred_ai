@@ -59,9 +59,10 @@ def check_image(data: bytes) -> str:
 
 def vision_models(client=None) -> list[str]:
     """Installed local models whose Ollama capabilities include vision; raises EmbeddingUnavailable when Ollama is down."""
-    from alfred_ai.services.local_models import installed
+    from alfred_ai.services.local_models import installed, refresh
     from .local_embeddings import OllamaEmbeddings
 
+    refresh()
     client = client or OllamaEmbeddings()
     found = []
     for name in installed():
