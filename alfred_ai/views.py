@@ -2211,7 +2211,10 @@ def mobile_devices_api_view(request):
                 return JsonResponse({"detail": "Choose pair, status, approve, reject or revoke."}, status=400)
         except mobile_devices.MobileError as exc:
             return JsonResponse({"detail": str(exc)}, status=exc.status)
-    return JsonResponse({**result, "devices": mobile_devices.devices(request.user)})
+    try:
+        return JsonResponse({**result, "devices": mobile_devices.devices(request.user)})
+    except mobile_devices.MobileError as exc:
+        return JsonResponse({"detail": str(exc)}, status=exc.status)
 
 
 @login_required

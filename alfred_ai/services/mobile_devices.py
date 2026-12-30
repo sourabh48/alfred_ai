@@ -4,7 +4,9 @@
   device key, and both screens show the same 4-digit code; the person approves the phone on the PC. No passwords.
 - Phones never get a cookie. Each request carries a 15-minute access token; a refresh token works only with a signature
   from the phone's own non-extractable key, and a fresh passkey is needed every 7 days and before sensitive views.
-- Revoking a phone blocks it on its next request; the phone then wipes what it kept. Every phone action is audited.
+- Revoking a phone blocks it on its next request; the phone then wipes what it kept, files waiting to be sent included.
+  So "revoked" is said only for a phone the list marks as removed, never for a list that could not be read or a phone that
+  is not on it (an older backup was restored). Every phone action is audited.
 - New pairings and bursts of failed sign-ins alert the owner by Web Push and Telegram (when they turned those on).
 - Phones only use the ALFRED Link https address (owner 2026-12-03), so passkeys are bound to it. Tailscale identity
   headers are never trusted.
@@ -28,7 +30,7 @@ from django.contrib.auth import get_user_model
 from django.core import signing
 from django.core.cache import cache
 
-from . import passkeys
+from . import passkeys, private_files
 
 logger = logging.getLogger(__name__)
 PAIR_SECONDS = 300
@@ -62,22 +64,36 @@ def _hash(text: str) -> str:
     return hashlib.sha256(text.encode()).hexdigest()
 
 
-def _load() -> dict:
+def _load(*, start_again=False) -> dict:
+    """The paired phones. A list that cannot be read is a 503, never an empty list; pairing a phone sets a damaged one aside."""
     from apps.integrations.models import _decrypt_token
+    path = folder() / "devices.json"
     try:
-        data = json.loads(_decrypt_token((folder() / "devices.json").read_text(encoding="utf-8")))
-    except Exception:
-        return {"devices": {}}
-    return data if isinstance(data, dict) and isinstance(data.get("devices"), dict) else {"devices": {}}
+        text = private_files.read_text(path)
+        if text is None:
+            return {"devices": {}}
+        try:
+            data = json.loads(_decrypt_token(text))
+        except ValueError:
+            data = None
+        if isinstance(data, dict) and isinstance(data.get("devices"), dict):
+            return data
+        if start_again:
+            private_files.set_aside(path)
+            return {"devices": {}}
+    except OSError:
+        raise MobileError("ALFRED could not read its list of paired phones just now. Try again in a minute.", 503) from None
+    raise MobileError("ALFRED's list of paired phones is damaged. On the PC, open Settings > Remote access and pair this phone again.", 503)
 
 
 def _save(data: dict) -> None:
     from alfred_private_storage import private_directory
     from apps.integrations.models import _encrypt_token
     private_directory(folder())
-    temporary = folder() / "devices.json.saving"
-    temporary.write_text(_encrypt_token(json.dumps(data)), encoding="utf-8")
-    os.replace(temporary, folder() / "devices.json")
+    try:
+        private_files.replace_text(folder() / "devices.json", _encrypt_token(json.dumps(data)))
+    except OSError:
+        raise MobileError("ALFRED could not save its list of paired phones just now. Try again in a minute.", 503) from None
 
 
 def rp_id() -> str:
@@ -198,7 +214,9 @@ def start(user) -> dict:
     """A 5-minute QR code for the phone, made on the PC by the signed-in person."""
     from . import qr
     host = rp_id()
-    active = [d for d in _load()["devices"].values() if d.get("user") == user.pk and not d.get("revoked_at")]
+    with _lock:
+        paired = _load(start_again=True)["devices"].values()
+    active = [d for d in paired if d.get("user") == user.pk and not d.get("revoked_at")]
     if len(active) >= MAX_DEVICES:
         raise MobileError(f"You already have {MAX_DEVICES} phones paired. Revoke one first.")
     secret, ticket_id = secrets.token_urlsafe(32), secrets.token_urlsafe(12)
@@ -262,7 +280,7 @@ def decide(user, ticket_id: str, approve: bool) -> dict:
     device_id, refresh = secrets.token_urlsafe(12), secrets.token_urlsafe(32)
     now = _now()
     with _lock:
-        data = _load()
+        data = _load(start_again=True)
         data["devices"][device_id] = {"user": user.pk, "name": found["name"], **found["made"], "device_key": found["device_key"],
                                       "refresh": _hash(refresh), "paired_at": now, "passkey_at": now, "last_seen": now,
                                       "revoked_at": None}
@@ -292,7 +310,7 @@ def access_token(device_id: str) -> str:
 def _device(device_id) -> dict:
     found = _load()["devices"].get(device_id) if isinstance(device_id, str) else None
     if not isinstance(found, dict):
-        raise MobileError("This phone is not paired.", 401, revoked=True)
+        raise MobileError("This phone is not paired with ALFRED on this PC. Pair it again from the PC; files waiting on this phone are kept.", 401)
     if found.get("revoked_at"):
         raise MobileError("This phone was removed from ALFRED. Its saved data is being wiped.", 401, revoked=True)
     user = get_user_model().objects.filter(pk=found.get("user"), is_active=True).first()
