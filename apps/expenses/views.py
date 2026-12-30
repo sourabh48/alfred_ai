@@ -293,6 +293,14 @@ class BankAccountDetailView(RetrieveUpdateDestroyAPIView):
     def get_queryset(self):
         return BankAccount.objects.filter(user=self.request.user)
 
+    @transaction.atomic
+    def destroy(self, request, *args, **kwargs):
+        # Its transactions would stay without an account, and importing the statement again would add every one a second time.
+        if self.get_object().expenses.exists():
+            return Response({"detail": "This account still has transactions. Delete its statements and transactions first, or switch the account off to keep them."},
+                            status=status.HTTP_409_CONFLICT)
+        return super().destroy(request, *args, **kwargs)
+
 
 class StatementUploadListView(ListAPIView):
     serializer_class = StatementUploadSerializer
@@ -451,8 +459,9 @@ class ExpenseDetailView(RetrieveUpdateDestroyAPIView):
         merchant = expense.merchant.strip()
         if str(self.request.data.get("apply_to_merchant")).lower() == "true" and merchant:
             # The owner ticked it: the merchant's other spends take this category (one correction alone does not teach it).
-            (Expense.objects.filter(user=self.request.user, merchant__iexact=merchant).exclude(pk=expense.pk)
-             .exclude(category=expense.category).update(category=expense.category))
+            # A refund from the same merchant is not a spend, and the classification decides which total a row is in.
+            (Expense.objects.filter(user=self.request.user, merchant__iexact=merchant, direction=expense.direction).exclude(pk=expense.pk)
+             .update(category=expense.category, classification=expense.classification))
         if balance_changed and expense.bank_account_id:
             latest_id = (
                 Expense.objects.filter(user=self.request.user, bank_account_id=expense.bank_account_id, closing_balance__isnull=False)
