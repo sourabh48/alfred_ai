@@ -14,7 +14,7 @@ from apps.loans.services.prepayment import CENT, MAX_MONTHS
 GST = Decimal("18")
 DUE_SOON_DAYS = 7
 ZERO = Decimal("0")
-ORDER = {"missed": 0, "revolving": 1, "minimum_paid": 2, "due_soon": 2, "upcoming": 3, "paid_in_full": 4}
+ORDER = {"missed": 0, "revolving": 1, "paid_late": 2, "minimum_paid": 2, "due_soon": 2, "upcoming": 3, "paid_in_full": 4}
 
 
 def _money(value) -> Decimal:
@@ -30,8 +30,10 @@ def assess(statement, *, today: date) -> dict:
     total, minimum, paid = _money(statement.statement_balance), _money(statement.minimum_due), _money(statement.amount_paid)
     left = max(total - paid, ZERO)
     past_due = today > statement.due_date
+    late_payment = statement.paid_on is not None and statement.paid_on > statement.due_date and paid > 0
+    day_unknown = left == 0 and total > 0 and past_due and statement.paid_on is None  # paid, but on time or late is not recorded
     if left == 0:
-        status = "paid_in_full"
+        status = "paid_late" if late_payment and total > 0 else "paid_in_full"
     elif past_due:
         status = "revolving" if paid >= minimum else "missed"
     elif paid >= minimum and paid > 0:
@@ -39,10 +41,10 @@ def assess(statement, *, today: date) -> dict:
     else:
         status = "due_soon" if (statement.due_date - today).days <= DUE_SOON_DAYS else "upcoming"
     interest = gst_interest = late = gst_late = None
-    if left > 0 and statement.apr is not None:
+    if (left > 0 or status == "paid_late") and statement.apr is not None:
         interest = (total * Decimal(str(statement.apr)) / 1200).quantize(CENT, rounding=ROUND_HALF_UP)
         gst_interest = _gst(interest)
-    if status == "missed" and statement.late_fee is not None:
+    if (status == "missed" or (late_payment and past_due and total > 0)) and statement.late_fee is not None:
         late, gst_late = _money(statement.late_fee), _gst(_money(statement.late_fee))
     costs = [value for value in (interest, gst_interest, late, gst_late) if value is not None]
     texts = {
@@ -53,28 +55,29 @@ def assess(statement, *, today: date) -> dict:
         "minimum_paid": f"Minimum paid, not the full amount: pay the remaining {left} by {statement.due_date} to avoid interest.",
         "due_soon": f"Due on {statement.due_date}: pay the full {total} to avoid interest; the minimum ({minimum}) is not full payment.",
         "upcoming": f"Due on {statement.due_date}: pay the full {total} to avoid interest.",
-        "paid_in_full": "Paid in full: no interest, and new spending keeps its interest-free period.",
+        "paid_late": f"Paid in full on {statement.paid_on}, after the due date {statement.due_date}: interest on this statement still applies, "
+                     "and the card may add a late fee. Look for both on the next statement.",
+        "paid_in_full": f"Paid in full. Add the day you paid: after {statement.due_date} the card still charges interest." if day_unknown
+                        else "Paid in full: no interest, and new spending keeps its interest-free period.",
     }
     missing = [label for label, absent in (("interest rate (APR)", statement.apr is None), ("late fee", statement.late_fee is None),
                                            ("interest-free days", statement.interest_free_days is None)) if absent]
-    return {"status": status, "rank": ORDER[status], "text": texts[status], "total_due": total, "minimum_due": minimum, "paid": paid,
+    return {"status": status, "rank": ORDER[status], "text": texts[status], "total_due": total, "minimum_due": minimum, "paid": paid, "paid_on": statement.paid_on,
             "left": left, "unbilled": _money(statement.unbilled_spend) if statement.unbilled_spend is not None else None,
             "interest_estimate": interest, "gst_on_interest": gst_interest, "late_fee": late, "gst_on_late_fee": gst_late,
-            "cost_estimate": sum(costs, ZERO) if costs else (ZERO if left == 0 else None),
+            "cost_estimate": sum(costs, ZERO) if costs else (ZERO if status == "paid_in_full" and not day_unknown else None),
             "interest_free_days": statement.interest_free_days, "missing": missing}
 
 
 def _payoff(balance: Decimal, payment: Decimal, rate_for_month):
     """Months and interest-plus-GST to clear a balance with a fixed monthly payment; None if it never clears."""
-    cost, month = ZERO, 0
+    cost, month, opening = ZERO, 0, balance
     while balance > 0:
         month += 1
-        if month > MAX_MONTHS:
+        if month > MAX_MONTHS or balance > opening * 100:  # the debt outgrows the payment; a later, lower rate could still turn it before that
             return None
         interest = (balance * rate_for_month(month)).quantize(CENT, rounding=ROUND_HALF_UP)
         charge = interest + _gst(interest)
-        if charge >= payment and month == 1:
-            return None
         cost += charge
         balance = balance + charge - min(payment, balance + charge)
     return {"months": month, "interest_and_gst": cost}

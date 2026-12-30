@@ -134,3 +134,37 @@ class ClosingPaymentTests(Synthetic):
         self.assertEqual(loan_foreclosure_service.reconcile_pending_foreclosures(user=self.user), [])
         loan.refresh_from_db()
         self.assertEqual(loan.status, "foreclosure_pending")
+
+
+class CardTests(SimpleTestCase):
+    def assess(self, **fields):
+        base = dict(statement_balance=D("50000"), minimum_due=D("2500"), amount_paid=D("50000"), due_date=date(2026, 12, 5), apr=D("42"),
+                    late_fee=D("1000"), interest_free_days=50, unbilled_spend=None, paid_on=date(2026, 12, 20))
+        return assess(SimpleNamespace(**{**base, **fields}), today=date(2026, 12, 31))
+
+    def test_paying_in_full_after_the_due_date_still_costs_interest(self):
+        # 50,000 x 42% / 12 = 1,750; GST 18% = 315; late fee 1,000 and its GST 180: 3,245 in all.
+        late = self.assess()
+        self.assertEqual((late["status"], late["interest_estimate"], late["gst_on_interest"], late["cost_estimate"]),
+                         ("paid_late", D("1750.00"), D("315.00"), D("3245.00")))
+        self.assertNotIn("no interest", late["text"])
+        self.assertEqual(self.assess(late_fee=None)["cost_estimate"], D("2065.00"))
+        on_time = self.assess(paid_on=date(2026, 12, 5))
+        self.assertEqual((on_time["status"], on_time["cost_estimate"]), ("paid_in_full", D("0")))
+
+    def test_an_unrecorded_payment_day_is_not_called_free(self):
+        unknown = self.assess(paid_on=None)
+        self.assertEqual((unknown["status"], unknown["cost_estimate"]), ("paid_in_full", None))
+        self.assertIn("Add the day you paid", unknown["text"])
+
+    def test_a_balance_that_outgrows_the_payment_after_the_offer_ends_never_clears(self):
+        # At 48% a month costs 4% + 18% GST = 4.72%. Seventeen months at 2% leave far more than 6,257 / 4.72% = 1,32,564.
+        result = balance_transfer("481710", card_apr="48", monthly_payment="6257", fee_percent="0", promo_rate="2", promo_months="17")
+        self.assertEqual([item["status"] for item in result["options"]], ["never_repaid", "never_repaid"])
+        self.assertIsNone(result["better"])
+
+    def test_a_dear_first_month_does_not_mean_the_balance_never_clears(self):
+        # First month at 18%: 2,40,750 x 1.5% = 3,611.25 + 650.03 GST, more than the 3,708 paid, so the debt grows to 2,41,303.28.
+        # From then 12%, 1.18% a month with GST: n = -ln(1 - 2,41,303.28 x 0.0118 / 3,708) / ln 1.0118 = 124.5, so 1 + 125 months.
+        result = balance_transfer("240750", card_apr="12", monthly_payment="3708", fee_percent="0", promo_rate="18", promo_months="1")
+        self.assertEqual((result["options"][1]["status"], result["options"][1]["months"]), ("ok", 126))
