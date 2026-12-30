@@ -159,13 +159,13 @@ const reviewQueueState = new Map();
 const documentCenterCache = new Map();
 
 const documentCenterResources = [
-    { key: "statementUploads", url: "/api/expenses/uploads/", fallback: [] },
-    { key: "loanUploads", url: "/api/loans/import-uploads/", fallback: [] },
-    { key: "bikeDashboard", url: "/api/mobility/bike-service-dashboard/", fallback: { bike_profiles: [], bike_documents: [] } },
-    { key: "careerFiles", url: "/api/career/resumes/", fallback: [] },
-    { key: "chatgptImports", url: "/api/reports/chatgpt-imports/", fallback: [] },
-    { key: "reviewQueue", url: "/api/documents/review-queue/", fallback: { results: [] } },
-    { key: "diagnostics", url: "/api/documents/diagnostics/", fallback: { results: [] } },
+    { key: "statementUploads", url: "/api/expenses/uploads/", fallback: [], list: "documentStatementList" },
+    { key: "loanUploads", url: "/api/loans/import-uploads/", fallback: [], list: "documentLoanList" },
+    { key: "bikeDashboard", url: "/api/mobility/bike-service-dashboard/", fallback: { bike_profiles: [], bike_documents: [] }, list: "documentVehicleList" },
+    { key: "careerFiles", url: "/api/career/resumes/", fallback: [], list: "documentResumeList" },
+    { key: "chatgptImports", url: "/api/reports/chatgpt-imports/", fallback: [], list: "documentChatGPTImportList" },
+    { key: "reviewQueue", url: "/api/documents/review-queue/", fallback: { results: [] }, list: "documentReviewQueue" },
+    { key: "diagnostics", url: "/api/documents/diagnostics/", fallback: { results: [] }, list: "documentDiagnosticsList" },
 ];
 
 function loadDocumentCenter(options = {}) {
@@ -179,6 +179,8 @@ function loadDocumentCenter(options = {}) {
             const payload = Object.fromEntries(results.map(result => [result.key, result.data]));
             const failures = results.filter(result => result.error);
 
+            // A list that could not be read and has nothing to show from before must not say that all is well.
+            const unread = new Set(failures.filter(result => !documentCenterItems(result.data?.bike_documents || result.data).length).map(result => result.key));
             const statementUploads = payload.statementUploads || [];
             const loanUploads = payload.loanUploads || [];
             const bikeDashboard = payload.bikeDashboard || { bike_profiles: [], bike_documents: [] };
@@ -187,8 +189,8 @@ function loadDocumentCenter(options = {}) {
             const reviewQueue = payload.reviewQueue || { results: [] };
             const diagnostics = payload.diagnostics || { results: [] };
 
-            hydrateVehicleProfiles(bikeDashboard.bike_profiles || []);
-            renderDocumentSummary(statementUploads, loanUploads, bikeDashboard.bike_documents || [], careerFiles, chatgptImports);
+            if (!unread.has("bikeDashboard")) hydrateVehicleProfiles(bikeDashboard.bike_profiles || []);
+            renderDocumentSummary(statementUploads, loanUploads, bikeDashboard.bike_documents || [], careerFiles, chatgptImports, unread);
             renderStatementUploads(statementUploads);
             renderLoanUploads(loanUploads);
             renderVehicleDocuments(bikeDashboard.bike_documents || []);
@@ -196,6 +198,9 @@ function loadDocumentCenter(options = {}) {
             renderChatGPTImports(chatgptImports);
             renderReviewQueue(reviewQueue.results || []);
             renderDiagnostics(diagnostics.results || []);
+            documentCenterResources.filter(resource => unread.has(resource.key)).forEach(resource => Alfred.setHTMLIfChanged(resource.list,
+                `<div class="empty-state" data-list-unread>ALFRED could not load this list just now, so it does not know what is in it. Your files are safe.
+                    <button type="button" class="btn btn-sm btn-outline-primary mt-2" data-do="reloadDocuments">Try again</button></div>`));
 
             if (failures.length) {
                 failures.forEach(result => {
@@ -302,16 +307,10 @@ function snapshotReviewQueueState() {
             return;
         }
         const form = details.querySelector("form");
-        const state = reviewQueueState.get(key) || {};
-        const nextState = {
-            ...state,
-            open: details.open,
-        };
+        const nextState = { open: details.open };
         if (form) {
-            nextState.values = {
-                ...(state.values || {}),
-                ...Object.fromEntries(new FormData(form).entries()),
-            };
+            // Only what the person changed: an untouched field takes the new reading.
+            nextState.values = Object.fromEntries([...form.querySelectorAll("[name]")].filter(isReviewFieldEdited).map(field => [field.name, field.value]));
             const activeElement = document.activeElement;
             if (activeElement instanceof Element && form.contains(activeElement) && activeElement.name) {
                 nextState.activeField = activeElement.name;
@@ -321,19 +320,19 @@ function snapshotReviewQueueState() {
     });
 }
 
+// The value in the page is what the server sent, as the browser would show it in that kind of field.
+function isReviewFieldEdited(field) {
+    const sent = field.cloneNode();
+    sent.value = field.defaultValue;
+    return field.value !== sent.value;
+}
+
 function pruneReviewQueueState(activeKeys) {
     Array.from(reviewQueueState.keys()).forEach(key => {
         if (!activeKeys.has(key)) {
             reviewQueueState.delete(key);
         }
     });
-}
-
-function getReviewFieldValue(state, fieldName, fallbackValue) {
-    if (state?.values && Object.prototype.hasOwnProperty.call(state.values, fieldName)) {
-        return state.values[fieldName];
-    }
-    return fallbackValue ?? "";
 }
 
 function formatReviewFieldValue(field, value) {
@@ -365,7 +364,7 @@ function hydrateVehicleProfiles(profiles) {
     });
 }
 
-function renderDocumentSummary(statementUploads, loanUploads, vehicleDocuments, resumes, chatgptImports = []) {
+function renderDocumentSummary(statementUploads, loanUploads, vehicleDocuments, resumes, chatgptImports = [], unread = new Set()) {
     const recentConfidence = [
         ...statementUploads.map(item => Number(item.parse_confidence || 0)),
         ...loanUploads.map(item => Number(item.parse_confidence || 0)),
@@ -378,23 +377,39 @@ function renderDocumentSummary(statementUploads, loanUploads, vehicleDocuments, 
         : "—";
 
     Alfred.setTextIfChanged("documentConfidenceValue", avgConfidence);
-    Alfred.setTextIfChanged("documentCenterMeta", statementUploads.length || loanUploads.length || vehicleDocuments.length || resumes.length || chatgptImports.length
+    Alfred.setTextIfChanged("documentCenterMeta", statementUploads.length || loanUploads.length || vehicleDocuments.length || resumes.length || chatgptImports.length || unread.size
         ? "" : "No files yet.");
 
     const cards = [
-        { label: "Statements", value: statementUploads.length, copy: "Bank and card statements" },
-        { label: "Loan papers", value: loanUploads.length, copy: "Sanction letters, schedules and loan statements" },
-        { label: "Vehicle files", value: vehicleDocuments.length, copy: "Insurance, registration and service records" },
-        { label: "Resumes", value: resumes.length, copy: "CVs Career reads your skills from" },
-        { label: "ChatGPT chats", value: chatgptImports.length, copy: "Imported chats kept for your review" },
+        { label: "Statements", key: "statementUploads", value: statementUploads.length, copy: "Bank and card statements" },
+        { label: "Loan papers", key: "loanUploads", value: loanUploads.length, copy: "Sanction letters, schedules and loan statements" },
+        { label: "Vehicle files", key: "bikeDashboard", value: vehicleDocuments.length, copy: "Insurance, registration and service records" },
+        { label: "Resumes", key: "careerFiles", value: resumes.length, copy: "CVs Career reads your skills from" },
+        { label: "ChatGPT chats", key: "chatgptImports", value: chatgptImports.length, copy: "Imported chats kept for your review" },
     ];
     Alfred.setHTMLIfChanged("documentCenterCards", cards.map(card => `
         <article class="surface-card">
             <p class="metric-kicker">${Alfred.escapeHtml(card.label)}</p>
-            <p class="metric-value">${Alfred.escapeHtml(String(card.value))}</p>
+            <p class="metric-value">${unread.has(card.key) ? "—" : card.value}</p>
             <p class="metric-caption mb-0">${Alfred.escapeHtml(card.copy)}</p>
         </article>
     `).join(""));
+}
+
+// The newest files first; the rest stay one press away, so an old file can still be read again or deleted.
+const documentListShown = new Map(), documentListDraw = new Map();
+function drawDocumentList(target, items, first, card) {
+    const shown = documentListShown.get(target.id) || first, left = items.length - shown;
+    documentListDraw.set(target.id, () => drawDocumentList(target, items, first, card));
+    Alfred.setHTMLIfChanged(target, items.slice(0, shown).map(card).join("")
+        + (left > 0 ? `<button type="button" class="btn btn-link btn-sm px-0" data-do="moreDocuments" data-list="${target.id}" data-shown="${shown}">Show more (${left} left)</button>` : ""));
+}
+
+function showMoreDocuments(button) {
+    const { list, shown } = button.dataset;
+    documentListShown.set(list, Number(shown) + 20);
+    documentListDraw.get(list)();
+    document.getElementById(list).children[Number(shown)]?.querySelector("a, button")?.focus();
 }
 
 function renderStatementUploads(items) {
@@ -404,7 +419,7 @@ function renderStatementUploads(items) {
         return;
     }
 
-    Alfred.setHTMLIfChanged(target, items.slice(0, 10).map(item => {
+    drawDocumentList(target, items, 10, item => {
         const importedCount = Number(item.imported_count || 0);
         const previewInfo = statementPreviewInfo(item);
         const summary = previewInfo
@@ -432,7 +447,7 @@ function renderStatementUploads(items) {
                 </div>
             </div>
         `;
-    }).join(""));
+    });
 }
 
 function renderLoanUploads(items) {
@@ -442,7 +457,7 @@ function renderLoanUploads(items) {
         return;
     }
 
-    Alfred.setHTMLIfChanged(target, items.slice(0, 10).map(item => {
+    drawDocumentList(target, items, 10, item => {
         const linkedLoans = Array.isArray(item.linked_loans) ? item.linked_loans : [];
         const summary = linkedLoans.length
             ? `${linkedLoans.length} loan${linkedLoans.length === 1 ? "" : "s"} added or updated`
@@ -460,7 +475,7 @@ function renderLoanUploads(items) {
                 </div>
             </div>
         `;
-    }).join(""));
+    });
 }
 
 function renderVehicleDocuments(items) {
@@ -470,7 +485,7 @@ function renderVehicleDocuments(items) {
         return;
     }
 
-    Alfred.setHTMLIfChanged(target, items.slice(0, 10).map(item => `
+    drawDocumentList(target, items, 10, item => `
         <div class="mini-card">
             <div class="fw-semibold">${Alfred.escapeHtml(item.document_type_label || item.document_type)}</div>
             <div class="muted small">${Alfred.escapeHtml(item.bike_name || item.bike_profile_name || "Vehicle")} · added ${Alfred.formatDateTime(item.created_at)}</div>
@@ -480,7 +495,7 @@ function renderVehicleDocuments(items) {
                 <button class="btn btn-sm btn-outline-danger" type="button" data-do="deleteDocumentCenterItem" data-scope="vehicle_document" data-id="${item.id}" aria-label="Delete ${Alfred.escapeHtml(item.document_type_label || item.document_type)} for ${Alfred.escapeHtml(item.bike_name || item.bike_profile_name || "vehicle")}">Delete</button>
             </div>
         </div>
-    `).join(""));
+    `);
 }
 
 function renderCareerFiles(items) {
@@ -490,7 +505,7 @@ function renderCareerFiles(items) {
         return;
     }
 
-    Alfred.setHTMLIfChanged(target, items.slice(0, 10).map(item => `
+    drawDocumentList(target, items, 10, item => `
         <div class="mini-card">
             <div class="fw-semibold">${Alfred.escapeHtml(item.file_name || "Resume")}</div>
             <div class="muted small">${item.created_at ? `Added ${Alfred.formatDateTime(item.created_at)}` : ""}</div>
@@ -500,7 +515,7 @@ function renderCareerFiles(items) {
                 <button class="btn btn-sm btn-outline-danger" type="button" data-do="deleteDocumentCenterItem" data-scope="resume_document" data-id="${item.id}" aria-label="Delete resume ${Alfred.escapeHtml(item.file_name || "Resume")}">Delete</button>
             </div>
         </div>
-    `).join(""));
+    `);
 }
 
 function renderChatGPTImports(items) {
@@ -513,7 +528,7 @@ function renderChatGPTImports(items) {
         return;
     }
 
-    Alfred.setHTMLIfChanged(target, items.slice(0, 8).map(item => {
+    drawDocumentList(target, items, 8, item => {
         const modules = Array.isArray(item.detected_modules) ? item.detected_modules : [];
         const moduleChips = modules.slice(0, 5).map(module => `
             <span class="chip-neutral">${Alfred.escapeHtml(formatDocType(module.module || "context"))}</span>
@@ -533,7 +548,7 @@ function renderChatGPTImports(items) {
                 <div class="small mt-2">${Alfred.escapeHtml(item.summary || item.preview || "Saved for review.")}</div>
             </div>
         `;
-    }).join(""));
+    });
 }
 
 function renderDiagnostics(items) {
@@ -608,7 +623,7 @@ function renderReviewQueue(items) {
                                                 name="${field.name}"
                                                 class="form-control"
                                                 rows="5"
-                                            >${Alfred.escapeHtml(formatReviewFieldValue(field, getReviewFieldValue(state, field.name, item.fields?.[field.name] ?? "")))}</textarea>
+                                            >${Alfred.escapeHtml(formatReviewFieldValue(field, item.fields?.[field.name]))}</textarea>
                                         `
                                         : `
                                             <input
@@ -617,7 +632,7 @@ function renderReviewQueue(items) {
                                                 type="${field.type === "number" ? "number" : (field.type === "date" ? "date" : "text")}"
                                                 ${field.type === "number" ? 'step="any"' : ""}
                                                 class="form-control"
-                                                value="${Alfred.escapeHtml(formatReviewFieldValue(field, getReviewFieldValue(state, field.name, item.fields?.[field.name] ?? "")))}"
+                                                value="${Alfred.escapeHtml(formatReviewFieldValue(field, item.fields?.[field.name]))}"
                                             >
                                         `}
                                 </div>
@@ -635,11 +650,15 @@ function renderReviewQueue(items) {
     items.forEach(item => {
         const key = reviewQueueKey(item.scope, item.id);
         const state = reviewQueueState.get(key);
+        const details = Array.from(target.querySelectorAll("details[data-review-key]"))
+            .find(node => node.dataset.reviewKey === key);
+        Object.entries(state?.values || {}).forEach(([name, value]) => {
+            const field = details?.querySelector(`[name="${name}"]`);
+            if (field) field.value = value;
+        });
         if (!state?.activeField) {
             return;
         }
-        const details = Array.from(target.querySelectorAll("details[data-review-key]"))
-            .find(node => node.dataset.reviewKey === key);
         const input = details?.querySelector(`[name="${state.activeField}"]`);
         if (input instanceof HTMLElement && document.activeElement !== input) {
             input.focus({ preventScroll: true });
@@ -961,13 +980,17 @@ function showFormFeedback(elementId, message, tone) {
 
 function submitDocumentCorrection(form, scope, id) {
     const corrections = Object.fromEntries(new FormData(form).entries());
-    snapshotReviewQueueState();
     setDocumentCenterBusy(true);
     Alfred.fetchJSON("/api/documents/review-queue/resolve/", {
         method: "POST",
         body: JSON.stringify({ scope, id, corrections }),
     })
-        .then(() => loadDocumentCenter())
+        .then(() => {
+            // Saved, so no longer a change waiting to be saved. Text typed since then still is.
+            form.querySelectorAll("[name]").forEach(field => { if (field.value === corrections[field.name]) field.defaultValue = field.value; });
+            return loadDocumentCenter();
+        })
+        .then(() => Alfred.upsertPageAlert("documentCenterRoot", "Your correction is saved.", "success"))
         .catch(error => {
             Alfred.logClientIssue({
                 module: "documents",
@@ -1217,6 +1240,8 @@ function renderOcrOverlayPages(pages) {
 }
 
 Alfred.onAction({
+    reloadDocuments: () => loadDocumentCenter(),
+    moreDocuments: showMoreDocuments,
     retryReviewItem: button => retryReviewItem(button.dataset.scope, Number(button.dataset.id)),
     deleteDocumentCenterItem: button => deleteDocumentCenterItem(button.dataset.scope, Number(button.dataset.id)),
     submitDocumentCorrection: (form, event) => {

@@ -2075,6 +2075,52 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.assertEqual(self.browser.execute_script("return document.getElementById('loanForm').elements.lender.value"), 'Typed but not saved')
         self.run_axe_light_dark('audit-loans')
 
+    def test_documents_keep_typed_corrections_and_never_call_an_unread_list_empty(self):
+        # Audit UI-02, UI-03, D3, D5 (2026-12-30).
+        self.login(); self.browser.get(self.live_server_url + '/documents/')
+        self.wait.until(lambda _: 'Nothing is waiting' in self.text('documentReviewQueue'))
+        self.settle_page()
+        # Reading a file again brings new values: an untouched box shows them, a box the person changed keeps their words.
+        shown = self.browser.execute_script("""
+            const item = (fields) => ({scope: 'statement_document', id: 987654, file_name: 'synthetic.pdf', fields, review_fields: [
+                {name: 'bank_name', label: 'Institution', type: 'text'}, {name: 'statement_start', label: 'Statement Start', type: 'date'},
+                {name: 'review_note', label: 'Review Note', type: 'text'}]});
+            const box = name => document.querySelector(`#documentReviewQueue [name="${name}"]`);
+            renderReviewQueue([item({bank_name: 'First Reading'})]);
+            box('review_note').value = 'Typed, not saved';
+            renderReviewQueue([item({bank_name: 'Second Reading', statement_start: '2026-01-05', review_note: 'From the server'})]);
+            return ['bank_name', 'statement_start', 'review_note'].map(name => box(name).value);""")
+        self.assertEqual(shown, ['Second Reading', '2026-01-05', 'Typed, not saved'])
+        # Twelve papers: ten first, the other two one press away.
+        counts = self.browser.execute_script("""
+            const list = document.getElementById('documentLoanList'), names = () => list.querySelectorAll('.data-row, .mini-card').length;
+            renderLoanUploads(Array.from({length: 12}, (_, i) => ({id: 5000 + i, file_name: `synthetic-${i}.pdf`, linked_loans: []})));
+            const first = names(), more = list.querySelector('[data-do="moreDocuments"]').textContent;
+            list.querySelector('[data-do="moreDocuments"]').click();
+            return [first, more, names(), !!list.querySelector('[data-do="moreDocuments"]')];""")
+        self.assertEqual(counts, [10, 'Show more (2 left)', 12, False])
+        # Lists that could not be read say so, with a way to try again.
+        self.browser.execute_script("""const send = window.fetch; window.restoreFetch = () => { window.fetch = send; };
+            window.fetch = (url, options) => /review-queue|diagnostics|resumes/.test(String(url)) ? Promise.reject(new TypeError('Synthetic outage')) : send(url, options);
+            documentCenterCache.clear(); loadDocumentCenter();""")
+        unread = lambda: self.browser.execute_script("return [...document.querySelectorAll('[data-list-unread]')].map(box => box.parentElement.id).sort()")
+        self.wait.until(lambda _: unread() == ['documentDiagnosticsList', 'documentResumeList', 'documentReviewQueue'])
+        self.assertNotIn('Nothing is waiting', self.text('documentReviewQueue'))
+        self.run_axe_light_dark('audit-documents')
+        self.browser.execute_script('window.restoreFetch()')
+        self.memory_click('#documentReviewQueue [data-do="reloadDocuments"]')
+        self.wait.until(lambda _: 'Nothing is waiting' in self.text('documentReviewQueue'))
+        self.assertEqual(unread(), [])
+        # The kept files are read when the person opens that part, and a long read goes on while they look at another window.
+        self.hold_requests('GET', '/api/ai/document-corpus/')
+        self.browser.find_element(self.By.ID, 'documentCorpusSearch')  # opens its tab
+        self.browser.execute_script("document.getElementById('documentCorpusSearch').scrollIntoView({block: 'center'})")
+        self.wait.until(lambda _: self.browser.execute_script('return window.heldCount'))
+        self.browser.execute_script("""Object.defineProperty(document, 'hidden', {value: true, configurable: true});
+            document.dispatchEvent(new Event('visibilitychange')); delete document.hidden;""")
+        self.release_requests()
+        self.wait.until(lambda _: 'list is up to date' in self.text('documentCorpusStatus'))
+
     def test_keyboard_focus_line_has_three_to_one_contrast_in_every_accent_and_theme(self):
         # Audit UI-06 (2026-12-30), WCAG 1.4.11. The line is drawn on its own opaque 4 px band, so the band is what is behind it.
         from selenium.webdriver.common.keys import Keys
