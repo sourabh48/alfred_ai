@@ -16,8 +16,10 @@
   7,281 rows and were undone again. `sentence-transformers` is no longer needed and left the requirements.
 - Checked on `4267e117`: the full backend list (4,485 tests, one skipped as before) and all 330 Chrome tests. One Chrome test still waited for an old label; it was corrected and passed.
 - Not checked: the packaged Windows build, start time on a quiet PC, voice notes with a real microphone, the wall display on a tablet, and real owner documents.
-- The owner's app runs `4efe8c58` since 2026-12-30; its data was backed up first and no record count changed.
-- GitHub run #377 failed on four causes; the fixes are on `work/life-1228` and need the owner's OK to push.
+- The owner's app runs `3c261952` since 2026-12-30; its data was backed up first and no record count changed.
+- GitHub run #377 failed on four causes; their fixes are in `3c261952`, where run #378 passed all 11 jobs.
+- On `work/life-1228`, waiting for the owner's OK to push: starting ALFRED asks a busy job queue again instead of giving up, and a company's name typed in
+  Research offers its symbol again instead of saying Yahoo is down.
 
 ## First ALFRED 3.0 features, and records that check themselves — 2026-12-28 (branch `work/life-1228`; pushed to master in `97dc971e` with the owner's OK)
 
