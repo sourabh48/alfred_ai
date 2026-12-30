@@ -192,7 +192,7 @@ function renderSummary(summary) {
         { key: "other", label: "Other money out", value: Number(summary.other_total || 0) + Number(summary.investment_total || 0)
             + Number(summary.credit_card_payment_total || 0),
           meta: `Investments ${formatCurrency(summary.investment_total || 0)} · card bills ${formatCurrency(summary.credit_card_payment_total || 0)} · other ${formatCurrency(summary.other_total || 0)}` },
-        { key: "income", label: "Money received", value: summary.income_total, meta: `Not counted: ${formatCurrency(summary.transfer_in_total || 0)} moved between your own accounts` },
+        { key: "income", label: "Money received", value: summary.income_total, meta: `Not counted: ${formatCurrency(summary.transfer_in_total || 0)} moved between your own accounts${Number(summary.other_credit_total || 0) > 0 ? ` and ${formatCurrency(summary.other_credit_total)} of refunds, loan money or money from investments` : ""}` },
         { key: "unwanted", label: "Spending you could cut", value: summary.unwanted_total, meta: `${summary.unwanted_count || 0} extras or impulse buys` },
     ];
 

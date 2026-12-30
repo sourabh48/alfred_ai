@@ -8,7 +8,7 @@ from django.utils.crypto import constant_time_compare, salted_hmac
 
 from apps.expenses.models import Expense
 from apps.expenses.money import expense_money
-from apps.expenses.services.cashflow_treatment import classify_cashflow
+from apps.expenses.services.cashflow_treatment import cashflow_rows
 from apps.expenses.services.financial_intelligence import resolve_canonical_financial_baseline
 from apps.loans.models import Loan
 from .affordability import calculate_affordability
@@ -21,8 +21,8 @@ def savings_source(user):
     baseline = resolve_canonical_financial_baseline(user, fresh=True)
     loans = [dict(id=l.pk, emi=str(l.emi), start=l.start_date.isoformat())
              for l in Loan.objects.filter(user=user, is_active=True, status='active', remaining_balance__gt=0).in_rupee_totals().order_by('pk')]
-    income_dates = [e.transaction_date.isoformat() for e in Expense.objects.in_rupee_totals().filter(user=user)
-                    if classify_cashflow(e).counts_income]
+    income_dates = [e.transaction_date.isoformat() for e, treatment, _ in cashflow_rows(Expense.objects.in_rupee_totals().filter(user=user))
+                    if treatment.counts_income]
     source = dict(monthly_income=baseline.get('decimal_amounts', {}).get('monthly_income'),
                   income_state=baseline.get('metric_states', {}).get('monthly_income', {}),
                   income_observed_through=max(income_dates, default=None), loans=loans)

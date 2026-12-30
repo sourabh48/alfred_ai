@@ -28,10 +28,9 @@ from .money import money_float
 from .serializers import BankAccountSerializer, ExpenseSerializer, StatementUploadSerializer
 from .services.cashflow_treatment import (
     add_expense_to_cashflow_bucket,
-    classify_cashflow,
+    cashflow_rows,
     empty_cashflow_bucket,
     rounded_cashflow_bucket,
-    summarize_cashflow,
 )
 from .services.financial_intelligence import DISCRETIONARY_CATEGORIES, build_financial_intelligence
 from .services.statement_import import parse_bank_statement
@@ -42,7 +41,7 @@ from apps.loans.services import loan_intelligence_service
 logger = logging.getLogger(__name__)
 
 TIMELINE_TOTAL_FIELDS = ("user", "transaction_date", "amount", "currency", "direction", "category", "classification", "is_emotional", "model_confidence",
-                         "merchant", "description", "raw_description", "counterparty", "company_name")
+                         "merchant", "description", "raw_description", "counterparty", "company_name", "external_reference")
 FLOW_GRANULARITIES = {"monthly", "quarterly", "yearly"}
 
 
@@ -66,14 +65,14 @@ def _month_label(month_key: tuple[int, int]) -> str:
     return date(month_key[0], month_key[1], 1).strftime("%b %Y")
 
 
-def _month_buckets(expenses: list[Expense]) -> dict[tuple[int, int], dict]:
+def _month_buckets(treated: list[tuple]) -> dict[tuple[int, int], dict]:
     buckets: dict[tuple[int, int], dict] = defaultdict(empty_cashflow_bucket)
 
-    for expense in expenses:
+    for expense, treatment, amount in treated:
         bucket = buckets[_month_key(expense.transaction_date)]
-        add_expense_to_cashflow_bucket(bucket, expense)
+        add_expense_to_cashflow_bucket(bucket, expense, treatment, amount)
         if _is_unwanted_expense(expense):
-            bucket["unwanted_total"] += expense.amount
+            bucket["unwanted_total"] += amount
     return buckets
 
 
@@ -101,21 +100,22 @@ def _build_monthly_window(buckets: dict[tuple[int, int], dict]) -> dict:
     }
 
 
-def _build_unwanted_expenses(expenses: list[Expense], monthly_window: dict) -> dict:
-    flagged = [expense for expense in expenses if _is_unwanted_expense(expense)]
+def _build_unwanted_expenses(treated: list[tuple], monthly_window: dict) -> dict:
+    counted = {expense: amount for expense, _, amount in treated if amount > 0 and _is_unwanted_expense(expense)}
+    flagged = list(counted)
     category_labels = dict(Expense.CATEGORY_CHOICES)
     category_totals = defaultdict(lambda: Decimal("0"))
     emotional_total = Decimal("0")
     discretionary_total = Decimal("0")
 
     for expense in flagged:
-        category_totals[expense.category] += expense.amount
+        category_totals[expense.category] += counted[expense]
         if expense.is_emotional:
-            emotional_total += expense.amount
+            emotional_total += counted[expense]
         if expense.category in DISCRETIONARY_CATEGORIES:
-            discretionary_total += expense.amount
+            discretionary_total += counted[expense]
 
-    total_flagged = sum(expense.amount for expense in flagged)
+    total_flagged = sum(counted.values())
     current_outflow = monthly_window["current"]["outflow_total"] or 0.0
     current_unwanted = monthly_window["current"]["unwanted_total"] or 0.0
     ratio = round((current_unwanted / current_outflow) * 100, 1) if current_outflow else 0.0
@@ -488,11 +488,12 @@ class ExpenseTimelineView(APIView):
         serializer = ExpenseSerializer(visible_expenses, many=True)
         # Every transaction is listed; only rupee ones are added together (FIN-15, no conversion).
         rupee_expenses = [expense for expense in expenses if counts_in_rupees(expense.currency)]
-        buckets = _month_buckets(rupee_expenses)
+        treated = cashflow_rows(rupee_expenses)
+        buckets = _month_buckets(treated)
         # Every rupee entry is in exactly one month, so the months add up to the overall totals.
         cashflow = {key: sum((bucket[key] for bucket in buckets.values()), zero) for key, zero in empty_cashflow_bucket().items()}
         monthly_window = _build_monthly_window(buckets)
-        unwanted_expenses = _build_unwanted_expenses(rupee_expenses, monthly_window)
+        unwanted_expenses = _build_unwanted_expenses(treated, monthly_window)
 
         grouped: dict[str, list[dict]] = defaultdict(list)
         summary = {
@@ -512,18 +513,20 @@ class ExpenseTimelineView(APIView):
         # A day's outflow counts every matching row of that day, so a day split across "Show more" pages keeps its full total.
         shown_days = {expense.transaction_date for expense in visible_expenses}
         day_totals: dict[str, Decimal] = defaultdict(Decimal)
-        for expense in filtered_expenses:
-            if (expense.transaction_date in shown_days and counts_in_rupees(expense.currency)
-                    and classify_cashflow(expense).counts_cashflow_outflow):
-                day_totals[expense.transaction_date.isoformat()] += expense.amount
+        matching = treated if filtered_expenses is expenses else cashflow_rows(e for e in filtered_expenses if counts_in_rupees(e.currency))
+        for expense, treatment, amount in matching:
+            if expense.transaction_date in shown_days and treatment.counts_cashflow_outflow:
+                day_totals[expense.transaction_date.isoformat()] += amount
         timeline = [
             {"date": date_value, "items": items, "day_total": money_float(day_totals.get(date_value, Decimal("0")))}
             for date_value, items in grouped.items()
         ]
 
         latest_upload = StatementUpload.objects.filter(user=request.user).first()
-        filtered_cashflow = rounded_cashflow_bucket(cashflow if filtered_expenses is expenses else summarize_cashflow(
-            [e for e in filtered_expenses if counts_in_rupees(e.currency)]))
+        filtered_cashflow = empty_cashflow_bucket()
+        for expense, treatment, amount in matching:
+            add_expense_to_cashflow_bucket(filtered_cashflow, expense, treatment, amount)
+        filtered_cashflow = rounded_cashflow_bucket(filtered_cashflow)
 
         return Response(
             {
@@ -573,22 +576,8 @@ class ExpenseChartView(APIView):
             granularity = "monthly"
 
         buckets: dict = defaultdict(empty_cashflow_bucket)
-        for expense in Expense.objects.in_rupee_totals().filter(user=request.user).only(
-            "amount",
-            "classification",
-            "category",
-            "direction",
-            "merchant",
-            "description",
-            "raw_description",
-            "counterparty",
-            "company_name",
-            "transaction_date",
-        ):
-            add_expense_to_cashflow_bucket(
-                buckets[_flow_period_key(expense.transaction_date, granularity)],
-                expense,
-            )
+        for expense, treatment, amount in cashflow_rows(Expense.objects.in_rupee_totals().filter(user=request.user).only(*TIMELINE_TOTAL_FIELDS)):
+            add_expense_to_cashflow_bucket(buckets[_flow_period_key(expense.transaction_date, granularity)], expense, treatment, amount)
 
         ordered_keys = sorted(buckets.keys())
 

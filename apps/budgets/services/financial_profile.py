@@ -43,17 +43,17 @@ def _months_before(today: date, count: int):
 
 def expense_groups(expenses, today: date) -> dict:
     """Average monthly spending per group over the last full months that have any spending."""
-    from apps.expenses.services.cashflow_treatment import classify_cashflow
+    from apps.expenses.services.cashflow_treatment import cashflow_rows
 
     wanted = set(_months_before(today, SAMPLE_MONTHS))
     totals, months = defaultdict(lambda: ZERO), set()
     group_of = {category: key for key, _, categories in EXPENSE_GROUPS for category in categories}
-    for item in expenses:
+    for item, treatment, amount in cashflow_rows(expenses):
         month = (item.transaction_date.year, item.transaction_date.month)
-        if month not in wanted or item.direction != "debit" or not classify_cashflow(item).counts_direct_expense:
+        if month not in wanted or item.direction != "debit" or not treatment.counts_direct_expense:
             continue
         months.add(month)
-        totals[group_of.get(item.category, "irregular")] += _d(item.amount)
+        totals[group_of.get(item.category, "irregular")] += amount
     rows = [{"key": key, "title": title,
              "monthly": (totals[key] / len(months)).quantize(CENT, rounding=ROUND_HALF_UP) if months and categories else None,
              "basis": "actual" if months and categories else "unknown"}

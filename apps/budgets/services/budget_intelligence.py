@@ -18,7 +18,7 @@ from apps.budgets.money import allocate_budget
 from apps.expenses.money import money_float
 from apps.expenses.models import Expense
 from apps.expenses.services.financial_intelligence import resolve_canonical_financial_baseline
-from apps.expenses.services.cashflow_treatment import classify_cashflow, variable_spend_rows
+from apps.expenses.services.cashflow_treatment import cashflow_rows, variable_spend_rows
 
 
 def plan_month(plan):
@@ -264,13 +264,13 @@ class BudgetIntelligenceService:
         fixed_obligations = Decimal(str(baseline.get("fixed_obligations", 0) or 0))
         income_known = baseline.get("metric_states", {}).get("monthly_income", {}).get("status", "unavailable") != "unavailable"
         by_month = defaultdict(Decimal)
-        for expense, amount in variable_spend_rows(expenses, monthly_housing=user.rupee_rent_or_emi):
+        for expense, amount in variable_spend_rows(expenses, monthly_housing=user.rupee_rent_or_emi, unlisted_card_bills=True):
             if expense.transaction_date < today.replace(day=1):
                 by_month[(expense.transaction_date.year, expense.transaction_date.month)] += amount
         history = sorted(by_month.items())[-12:]
         income_by_month = defaultdict(Decimal)
-        for expense in expenses:
-            if expense.transaction_date < today.replace(day=1) and classify_cashflow(expense).counts_income:
+        for expense, treatment, _ in cashflow_rows(expenses):
+            if expense.transaction_date < today.replace(day=1) and treatment.counts_income:
                 income_by_month[(expense.transaction_date.year, expense.transaction_date.month)] += expense.amount
         def average(values):
             return (sum(values, Decimal("0")) / len(values)).quantize(Decimal(".01"), rounding=ROUND_HALF_UP)
@@ -340,7 +340,7 @@ class BudgetIntelligenceService:
                          "method": "Each past month was estimated from the three months before it."},
             "calibration_status": "NOT_CALIBRATED",
             "assumptions": ["A month with no records is left out, not counted as zero.",
-                            "It is before investments, card payments and bills you have not added, so it is not your future bank balance.",
+                            "It is before investments and bills you have not added, so it is not your future bank balance.",
                             "If your income or fixed bills change, this changes too."],
             "insights": self._generate_forecast_insights(forecasts, "held_constant") if available else ["Add your income and one full month of spending to see an estimate."],
             "financial_baseline": baseline,
@@ -457,14 +457,14 @@ class BudgetIntelligenceService:
 
         if total_predicted_savings > 0:
             insights.append(
-                f"Estimated income left before investments and card payments: ₹{total_predicted_savings:,.0f} over {len(forecasts)} months."
+                f"Estimated income left before investments: ₹{total_predicted_savings:,.0f} over {len(forecasts)} months."
             )
         elif total_predicted_savings < 0:
             insights.append(
                 "At this pace you spend more than you earn. Cut back on what you can do without."
             )
         else:
-            insights.append("The estimate breaks even before investments, card payments and unrecorded bills.")
+            insights.append("The estimate breaks even before investments and unrecorded bills.")
 
         if trend == "increasing":
             insights.append(

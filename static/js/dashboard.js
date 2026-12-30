@@ -123,7 +123,7 @@ function renderFocusStrip(summary, loanPortfolio, baseline) {
         {
             label: "Share of income kept",
             value: summary.history_income > 0 ? Alfred.formatPercent(summary.savings_rate) : "—",
-            meta: "All recorded months; after investments and card payments",
+            meta: "All recorded months; money you invest counts as kept",
             tone: "good",
         },
     ];
