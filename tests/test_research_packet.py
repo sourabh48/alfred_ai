@@ -339,6 +339,25 @@ class BeginnerTests(TestCase):
         self.assertIn("already have a lot of your money", held["steps"][0])
         self.assertIn("Not a forecast or financial advice", held["note"])
 
+    def test_a_symbol_yahoo_does_not_know_is_not_called_an_outage(self):
+        from alfred_ai.services.public_http import PublicHTTPError, PublicResponse
+        missing = PublicResponse(b'{"chart":{"result":null,"error":{"code":"Not Found"}}}', "application/json", 404)
+        quotes = PublicResponse(b'{"quotes":[{"symbol":"INFY.NS","quoteType":"EQUITY","exchDisp":"NSE","longname":"Synthetic Infosys"}]}', "application/json")
+
+        def yahoo(method, url, accepted_statuses=(200,), **kwargs):
+            if "/chart/" not in url:
+                return quotes
+            if 404 not in accepted_statuses:
+                raise PublicHTTPError("api_error")
+            return missing
+        with patch("apps.investments.services.research_packet.fetch_fundamentals", return_value={}), \
+                patch("alfred_ai.services.public_http.request", side_effect=yahoo):
+            packet = self.client.get("/api/investments/research/packet/", {"symbol": "INFOSYS"})
+            self.assertEqual((packet.status_code, packet.json()["code"], packet.json()["matches"][0]["symbol"]), (400, "choose_symbol", "INFY.NS"))
+            chart = self.client.get("/api/investments/research/share/", {"symbol": "INFOSYS"})
+            self.assertEqual(chart.status_code, 400)
+            self.assertIn("no prices under that symbol", chart.json()["detail"])
+
     def test_a_company_name_offers_listed_symbols_indian_first_and_private_text_is_not_sent(self):
         from alfred_ai.services.public_http import PublicResponse
         quotes = (b'{"quotes":[{"symbol":"INFY","quoteType":"EQUITY","exchDisp":"NYSE","longname":"Synthetic Infosys"},'

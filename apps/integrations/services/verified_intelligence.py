@@ -1453,7 +1453,10 @@ class VerifiedIntelligenceService:
             f"https://query1.finance.yahoo.com/v8/finance/chart/{symbol}",
             params={"range": range_value, "interval": interval},
             headers={"User-Agent": self.USER_AGENT},
+            accepted_statuses=(200, 404),  # 404: Yahoo is up but has no such symbol, which is not an outage
         )
+        if response.status == 404:
+            raise ValueError("Yahoo Finance has no prices under that symbol. Check it, or type the company's name in Research.")
         try:
             chart = response.json()["chart"]
             if chart.get("error") or len(chart["result"]) != 1:
