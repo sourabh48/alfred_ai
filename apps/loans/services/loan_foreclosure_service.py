@@ -25,6 +25,7 @@ SETTLEMENT_COMPONENT_FIELDS = (
     "tax_paid",
 )
 SETTLEMENT_FALLBACK_FIELD = "principal_paid"
+CLOSING_WORDS = ("FORECLOSURE", "PRE CLOSURE", "CLOSURE", "NO DUE", "FULL AND FINAL")
 
 
 class ClosureLinkError(ValueError):
@@ -206,10 +207,13 @@ class LoanForeclosureService:
         snapshots = list(
             LoanForeclosureSnapshot.objects.select_related("loan", "closure_document")
             .filter(loan__user=user, loan__status="foreclosure_pending", closure_document__verification_status="verified")
-            .order_by("-updated_at", "-id")
+            .order_by("-id")
         )
         resolved: list[LoanForeclosureSnapshot] = []
+        newest = {}
         for snapshot in snapshots:
+            if newest.setdefault(snapshot.loan_id, snapshot) is not snapshot:
+                continue  # a corrected letter replaces the one before it
             if self.reconcile_snapshot(snapshot, expenses=expenses):
                 snapshot.refresh_from_db()
                 resolved.append(snapshot)
@@ -227,6 +231,9 @@ class LoanForeclosureService:
         accepted_amount = ((snapshot.audit_payload or {}).get("document_payload", {}).get("accepted_corrections") or {}).get("closure_amount")
         expected = loan_money(accepted_amount if accepted_amount not in (None, "") else snapshot.total_amount_payable or loan.remaining_balance)
         candidate_expenses = list(expenses) if expenses is not None else list(self._expense_queryset_for_snapshot(snapshot))
+        if snapshot.document_type == "foreclosure_statement" and snapshot.statement_date:
+            # It says what is still to be paid, so an earlier debit cannot be that payment.
+            candidate_expenses = [expense for expense in candidate_expenses if expense.transaction_date >= snapshot.statement_date]
 
         emi_candidates: list[Expense] = []
         closure_candidates: list[tuple[list[Expense], float, str]] = []
@@ -236,7 +243,7 @@ class LoanForeclosureService:
                 continue
             if self._looks_like_emi(expense, loan):
                 emi_candidates.append(expense)
-            closure_match = self._closure_match_for_expense(expense, expected=expected, relevance_score=relevance_score)
+            closure_match = self._closure_match_for_expense(expense, loan, expected=expected, relevance_score=relevance_score)
             if closure_match:
                 closure_candidates.append(([expense], *closure_match))
 
@@ -251,18 +258,17 @@ class LoanForeclosureService:
         emi_ids = [expense.id for expense in sorted(emi_candidates, key=lambda item: (item.transaction_date, item.id), reverse=True)[:12]]
         best_group, best_score, best_note = (closure_candidates[0] if closure_candidates else ([], 0.0, "No closure payment candidate matched the document total yet."))
         matched_total = sum((loan_money(item.amount) for item in best_group), Decimal("0.00"))
-        full_tolerance = max(expected * Decimal("0.015"), FULL_MATCH_TOLERANCE_FLOOR)
         partial_floor = expected * PARTIAL_MATCH_RATIO
 
         if not best_group:
             status = "unmatched"
             confidence = 0.0
             notes = "No loan-linked debit matched the foreclosure amount yet."
-        elif expected and abs(matched_total - expected) <= full_tolerance:
+        elif expected and self._pays_in_full(best_group, loan, expected):
             status = "full_match"
             confidence = min(0.97, 0.62 + (best_score / 140))
             notes = best_note
-        elif expected and matched_total >= partial_floor and matched_total < max(expected - full_tolerance, 0):
+        elif expected and partial_floor <= matched_total < expected:
             status = "partial_match"
             confidence = min(0.84, 0.45 + (best_score / 180))
             notes = f"{best_note} Matched debit total is below the document payable amount."
@@ -471,19 +477,28 @@ class LoanForeclosureService:
             score -= 24
             notes.append("Expense is already linked to a different loan.")
 
-        if any(keyword in text for keyword in ["FORECLOSURE", "PRE CLOSURE", "CLOSURE", "NO DUE", "FULL AND FINAL"]):
+        if any(keyword in text for keyword in CLOSING_WORDS):
             score += 18
             notes.append("Narration contains closure wording.")
 
         return score, " ".join(notes) if notes else "Only a weak narrative match was found."
 
-    def _closure_match_for_expense(self, expense: Expense, *, expected: Decimal, relevance_score: float) -> tuple[float, str] | None:
+    def _pays_in_full(self, expenses: list[Expense], loan: Loan, expected: Decimal) -> bool:
+        """Never on less than the letter asks for, a rupee of rounding apart. A little more is interest up to the day of paying,
+        but not when the debits are ordinary EMIs."""
+        extra = sum((loan_money(item.amount) for item in expenses), Decimal("0.00")) - expected
+        only_emis = all(self._looks_like_emi(item, loan) and not self._says_closing(item) for item in expenses)
+        return -1 <= extra <= (1 if only_emis else max(expected * Decimal("0.015"), FULL_MATCH_TOLERANCE_FLOOR))
+
+    def _says_closing(self, expense: Expense) -> bool:
+        text = f"{expense.description} {expense.raw_description} {expense.external_reference}".upper()
+        return any(keyword in text for keyword in CLOSING_WORDS)
+
+    def _closure_match_for_expense(self, expense: Expense, loan: Loan, *, expected: Decimal, relevance_score: float) -> tuple[float, str] | None:
         if relevance_score < 20 or expected <= 0:
             return None
-        tolerance = max(expected * Decimal("0.015"), FULL_MATCH_TOLERANCE_FLOOR)
         amount = loan_money(expense.amount)
-        delta = abs(amount - expected)
-        if delta <= tolerance:
+        if self._pays_in_full([expense], loan, expected):
             return relevance_score + 42, "A single debit amount matched the foreclosure payable total closely."
         if amount >= expected * PARTIAL_MATCH_RATIO:
             return relevance_score + 18, "A sizable debit aligned with the foreclosure window but did not fully match the payable amount."
@@ -500,12 +515,10 @@ class LoanForeclosureService:
             grouped.setdefault(expense.transaction_date, []).append(expense)
 
         candidates = []
-        tolerance = max(expected * Decimal("0.015"), FULL_MATCH_TOLERANCE_FLOOR)
         for _, items in grouped.items():
             if len(items) < 2:
                 continue
-            total = sum((loan_money(item.amount) for item in items), Decimal("0.00"))
-            if abs(total - expected) <= tolerance:
+            if self._pays_in_full(items, loan, expected):
                 base_score = sum(self._expense_relevance_score(item, loan, snapshot)[0] for item in items) / len(items)
                 candidates.append((items, base_score + 36, "A same-day group of debits matched the document payable total."))
         return candidates
@@ -528,7 +541,6 @@ class LoanForeclosureService:
         if len(relevant_expenses) < 2:
             return []
 
-        tolerance = max(expected * Decimal("0.015"), FULL_MATCH_TOLERANCE_FLOOR)
         candidates: list[tuple[list[Expense], float, str]] = []
         seen_groups: set[tuple[int, ...]] = set()
         max_group_size = min(3, len(relevant_expenses))
@@ -546,8 +558,7 @@ class LoanForeclosureService:
                 key = tuple(expense.id for expense in grouped_expenses)
                 if key in seen_groups:
                     continue
-                total = sum((loan_money(expense.amount) for expense in grouped_expenses), Decimal("0.00"))
-                if abs(total - expected) > tolerance:
+                if not self._pays_in_full(grouped_expenses, loan, expected):
                     continue
                 base_score = sum(score for _, score in window) / len(window)
                 candidates.append(

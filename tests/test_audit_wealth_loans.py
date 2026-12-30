@@ -99,3 +99,38 @@ class ClosingLetterTests(Synthetic):
         self.assertNotIn("already paid off", response.content.decode())
         closed = self.loan(status="closed", is_active=False)
         self.assertIn("already paid off", self.client.post(f"/api/loans/{closed.pk}/payoff/", {}).content.decode())
+
+
+class ClosingPaymentTests(Synthetic):
+    def state(self, loan, snapshot):
+        closed = loan_foreclosure_service.reconcile_snapshot(snapshot)
+        loan.refresh_from_db()
+        return closed, loan.status
+
+    def test_last_months_emi_does_not_close_the_loan(self):
+        # The letter of 10 Dec asks for 10,300. The 10,000 EMI of 5 Dec was paid before it; the one of 5 Jan is an EMI, 300 short.
+        for day in (date(2026, 12, 5), date(2027, 1, 5)):
+            with self.subTest(day=day):
+                Expense.objects.all().delete()
+                loan = self.loan(remaining_balance=10300, emi=10000)
+                self.debit(day, 10000)
+                self.assertEqual(self.state(loan, self.letter(loan, 10300)), (False, "foreclosure_pending"))
+
+    def test_a_payment_short_of_the_letter_does_not_close_the_loan(self):
+        loan = self.loan(remaining_balance=500000)
+        self.debit(date(2026, 12, 12), 493000, "SYNTHETIC FINCORP FORECLOSURE SYNTH-778899")
+        snapshot = self.letter(loan, 500000)
+        self.assertEqual(self.state(loan, snapshot), (False, "foreclosure_pending"))
+        # The missing 7,000 arrives two days later: 4,93,000 + 7,000 = 5,00,000.
+        self.debit(date(2026, 12, 14), 7000, "SYNTHETIC FINCORP FORECLOSURE SYNTH-778899")
+        self.assertEqual(self.state(loan, snapshot), (True, "foreclosed"))
+
+    def test_the_corrected_letter_decides_what_is_still_to_be_paid(self):
+        loan = self.loan(remaining_balance=500000)
+        self.letter(loan, 480000)
+        self.letter(loan, 500000)
+        Loan.objects.filter(pk=loan.pk).update(status="foreclosure_pending", is_active=False)
+        self.debit(date(2026, 12, 12), 480000, "SYNTHETIC FINCORP FORECLOSURE SYNTH-778899")
+        self.assertEqual(loan_foreclosure_service.reconcile_pending_foreclosures(user=self.user), [])
+        loan.refresh_from_db()
+        self.assertEqual(loan.status, "foreclosure_pending")
