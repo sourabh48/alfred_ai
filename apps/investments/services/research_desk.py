@@ -695,6 +695,20 @@ def _pending(user, identity):
 def accept(user, identity, today=None, *, paper=False) -> dict:
     """The owner agrees: the call goes into the research journal to be checked later. Holdings are never touched.
     paper: also hand the call to the paper trader (pretend money only), in the same transaction."""
+    waiting = _records(user).filter(event_type=PENDING, payload__id=str(identity)).first()
+    if waiting:
+        try:
+            stamps = (research_data(waiting.payload["symbol"])["prices"] or {}).get("timestamp") or []
+        except FETCH_ERRORS:  # Yahoo cannot be read: the week limit below still holds
+            stamps = []
+        newest = datetime.fromtimestamp(stamps[-1], dt_timezone.utc).date().isoformat() if stamps else ""
+        if newest > waiting.payload["price_as_of"]:  # otherwise the result would count a move that had already happened
+            raise ValueError(f"There is a newer closing price, of {newest}. Press Research now, then decide.")
+    return _accept(user, identity, today, paper=paper)
+
+
+@transaction.atomic
+def _accept(user, identity, today, *, paper) -> dict:
     from apps.investments.models import ResearchDecision
     from .research_paper import _price, place
 

@@ -81,3 +81,12 @@ class DeskChecks(TestCase):
                 research_desk._store(self.user, {**suggestion, "why": "", "latest_period_end": "2025-06-30"}, TODAY + timedelta(days=1))
         position = research_paper.portfolio(self.user)["positions"][0]
         self.assertEqual((position["quantity"], position["cost"], position["value"]), (110, "4939.00", "5185.95"))
+
+    def test_a_call_is_not_accepted_once_a_newer_close_is_known(self):
+        research_desk.refresh(self.user, TODAY)
+        call = self.suggestions()["GOOD.NS"]["id"]
+        self.market["GOOD.NS"] = (_fund(), _prices(RISING + [260.0]))  # 8 September closed at 260: the rise is already over
+        cache.clear()
+        with self.assertRaisesMessage(ValueError, "There is a newer closing price, of 2025-09-08"):
+            research_desk.accept(self.user, call, TODAY + timedelta(days=1))
+        self.assertEqual(ResearchDecision.objects.count(), 0)
