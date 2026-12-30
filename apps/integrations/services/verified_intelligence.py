@@ -39,9 +39,9 @@ EVIDENCE_REFRESH_PROOF_SOURCE = "verified_evidence_refresh_probe"
 
 JOB_SALARY_SNIPPET_RE = re.compile(
     rf"(?:(?:{INR_TOKEN}|USD|\$)\s*)?\d[\d,]*(?:\.\d+)?\s*"
-    r"(?:k|lpa|lakh|lakhs|crore|cr|million|m)?"
+    r"(?:k|lpa|lakhs?|lacs?|l\b|crore|cr|million|m)?"
     rf"(?:\s*(?:-|to)\s*(?:(?:{INR_TOKEN}|USD|\$)\s*)?\d[\d,]*(?:\.\d+)?\s*"
-    r"(?:k|lpa|lakh|lakhs|crore|cr|million|m)?)?"
+    r"(?:k|lpa|lakhs?|lacs?|l\b|crore|cr|million|m)?)?"
     r"\s*(?:(?:(?:rupees?|rs|inr)\b|/-)\s*)?(?:per\s+annum|per\s+year|/year|yearly|annual|annum|lpa|per\s+month|/month|monthly|month|pm)?",
     re.IGNORECASE,
 )
@@ -1669,7 +1669,7 @@ class VerifiedIntelligenceService:
             if not candidate:
                 continue
             lowered = candidate.lower()
-            if any(token in lowered for token in ("lpa", "lakh", "crore", "cr", "inr", "rs", "rupee", "\u20b9", "usd", "$", "per", "annual", "year", "month")):
+            if any(token in lowered for token in ("lpa", "lakh", "lac", "crore", "cr", "inr", "rs", "rupee", "\u20b9", "usd", "$", "per", "annual", "year", "month")):
                 return candidate[:80]
         return ""
 

@@ -187,7 +187,7 @@ def resume_evidence(payload: dict, *, kind: str, record_id) -> dict:
     skills = sorted({item.strip().casefold() for item in (payload.get("skills") or []) if isinstance(item, str) and item.strip()})
     try:
         years = float(payload.get("experience_years"))
-        years = years if math.isfinite(years) and years >= 0 else None
+        years = years if math.isfinite(years) and years > 0 else None  # 0 is what was saved when nothing was found
     except (TypeError, ValueError, OverflowError):
         years = None
     return {"kind": kind, "record_id": record_id, "skills": skills,

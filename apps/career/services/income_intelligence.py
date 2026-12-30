@@ -163,6 +163,7 @@ def build_employment_income_signals(*, user, latest_resume=None, profile=None, t
         "current_employer_source": employer_source,
         "monthly_cash_income": float(monthly_cash_income),
         "annualized_compensation": float(annualized_compensation),
+        "income_is_take_home": reported_mode != "annual_ctc",  # a month's pay x 12 is after PF and tax; a CTC is before them
         "variable_income": float(variable_income),
         "reported_income": {
             "value": float(reported_value),
