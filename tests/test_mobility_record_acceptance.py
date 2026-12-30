@@ -7,7 +7,7 @@ from django.test import TestCase
 from django.utils import timezone
 
 from apps.mobility.models import BikeProfile, BikeServiceRecord, FuelRefillLog
-from apps.mobility.services.bike_service_intelligence import bike_service_intelligence
+from apps.mobility.services.bike_service_intelligence import bike_service_intelligence, full_tanks
 
 
 class MobilityRecordAcceptanceTests(TestCase):
@@ -44,7 +44,7 @@ class MobilityRecordAcceptanceTests(TestCase):
         self.assertEqual(data["fuel_price_per_liter"], 2002)
         row = FuelRefillLog.objects.get(pk=data["id"])
         self.assertEqual(row.fuel_liters, 0.005)
-        self.assertEqual(bike_service_intelligence._refill_actual_mileage(row), 40)
+        self.assertEqual(full_tanks([row]), {row.id: (0.2, 0.005)})
 
     def test_overflowing_derived_measurements_zero_fuel_and_future_dates_are_rejected(self):
         for changes in ({"fuel_liters":0}, {"fuel_liters":1e-308}, {"trip_meter_km":1e308, "fuel_liters":0.1},

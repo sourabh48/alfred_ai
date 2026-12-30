@@ -38,6 +38,7 @@ from .serializers import (
 )
 from .services import bike_document_ai, bike_service_intelligence, build_profile_payload, catalog_coverage_summary, list_catalog_manufacturers, list_catalog_models, travel_advisor
 from .services import build_document_payload, build_service_record_payload, merge_nested_payload, resolve_vehicle_identity
+from .services.bike_service_intelligence import REMOVED_VEHICLE
 from .services.payload_contracts import COST_HELD_FOR_REVIEW
 from .services.travel import world
 
@@ -162,6 +163,14 @@ class BikeProfileDetailView(RetrieveUpdateDestroyAPIView):
 
     def get_queryset(self):
         return BikeProfile.objects.filter(user=self.request.user)
+
+    @transaction.atomic
+    def perform_destroy(self, instance):
+        # Other records keep the vehicle's name; a fault has none, so it says which vehicle it was about.
+        for issue in instance.issue_reports.all():
+            issue.tags = f"{REMOVED_VEHICLE}{instance.display_name}, {issue.tags}"[:200]
+            issue.save(update_fields=["tags"])
+        instance.delete()
 
     def perform_update(self, serializer):
         model_before = (serializer.instance.make, serializer.instance.model_name)
