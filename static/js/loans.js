@@ -1091,7 +1091,7 @@ function loadCreditCards() {
             const money = value => value == null ? "Not known" : Alfred.formatCurrency(value, card.currency);
             const s = card.statement;
             if (!s) return `<tr data-card="${card.card}"><th scope="row">${e(card.name)}${card.closed ? " (closed)" : ""}</th><td colspan="6">No statement recorded</td></tr>`;
-            const cost = s.status === "paid_in_full" ? (s.cost_estimate == null ? "Add the day you paid" : money(0)) : s.cost_estimate == null ? "Not known (record the APR)" : `${money(s.cost_estimate)} (estimate)`;
+            const cost = s.status === "paid_in_full" ? (s.cost_estimate == null ? "Add the day you paid" : money(0)) : s.cost_estimate == null ? "Not known (record the APR)" : `${money(s.cost_estimate)} (estimate${s.late_fee_unknown ? ", late fee not known" : ""})`;
             return `<tr data-card="${card.card}"><th scope="row">${e(card.name)}${card.closed ? " (closed)" : ""}</th><td>${e(s.due_date)}</td>
                 <td class="text-end">${money(s.total_due)}</td><td class="text-end">${money(s.minimum_due)}</td><td class="text-end">${money(s.paid)}</td>
                 <td>${CARD_STATUS[s.status] || e(s.status)}</td><td class="text-end">${cost}</td>

@@ -31,6 +31,8 @@ def assess(statement, *, today: date) -> dict:
     left = max(total - paid, ZERO)
     past_due = today > statement.due_date
     late_payment = statement.paid_on is not None and statement.paid_on > statement.due_date and paid > 0
+    # One payment day is kept: with more than the minimum paid, the minimum may have been paid on time and the rest late.
+    fee_unknown = late_payment and past_due and total > 0 and paid > minimum
     day_unknown = left == 0 and total > 0 and past_due and statement.paid_on is None  # paid, but on time or late is not recorded
     if left == 0:
         status = "paid_late" if late_payment and total > 0 else "paid_in_full"
@@ -44,7 +46,7 @@ def assess(statement, *, today: date) -> dict:
     if (left > 0 or status == "paid_late") and statement.apr is not None:
         interest = (total * Decimal(str(statement.apr)) / 1200).quantize(CENT, rounding=ROUND_HALF_UP)
         gst_interest = _gst(interest)
-    if (status == "missed" or (late_payment and past_due and total > 0)) and statement.late_fee is not None:
+    if (status == "missed" or (late_payment and past_due and total > 0 and not fee_unknown)) and statement.late_fee is not None:
         late, gst_late = _money(statement.late_fee), _gst(_money(statement.late_fee))
     costs = [value for value in (interest, gst_interest, late, gst_late) if value is not None]
     texts = {
@@ -56,17 +58,19 @@ def assess(statement, *, today: date) -> dict:
         "due_soon": f"Due on {statement.due_date}: pay the full {total} to avoid interest; the minimum ({minimum}) is not full payment.",
         "upcoming": f"Due on {statement.due_date}: pay the full {total} to avoid interest.",
         "paid_late": f"Paid in full on {statement.paid_on}, after the due date {statement.due_date}: interest on this statement still applies, "
-                     "and the card may add a late fee. Look for both on the next statement.",
+                     "and the card adds a late fee if the minimum was paid late as well. Look for both on the next statement.",
         "paid_in_full": f"Paid in full. Add the day you paid: after {statement.due_date} the card still charges interest." if day_unknown
                         else "Paid in full: no interest, and new spending keeps its interest-free period.",
     }
+    if fee_unknown and status == "revolving":
+        texts[status] += " A late fee is not known: it applies only if the minimum was paid late as well."
     missing = [label for label, absent in (("interest rate (APR)", statement.apr is None), ("late fee", statement.late_fee is None),
                                            ("interest-free days", statement.interest_free_days is None)) if absent]
     return {"status": status, "rank": ORDER[status], "text": texts[status], "total_due": total, "minimum_due": minimum, "paid": paid, "paid_on": statement.paid_on,
             "left": left, "unbilled": _money(statement.unbilled_spend) if statement.unbilled_spend is not None else None,
             "interest_estimate": interest, "gst_on_interest": gst_interest, "late_fee": late, "gst_on_late_fee": gst_late,
             "cost_estimate": sum(costs, ZERO) if costs else (ZERO if status == "paid_in_full" and not day_unknown else None),
-            "interest_free_days": statement.interest_free_days, "missing": missing}
+            "late_fee_unknown": fee_unknown, "interest_free_days": statement.interest_free_days, "missing": missing}
 
 
 def _payoff(balance: Decimal, payment: Decimal, rate_for_month):

@@ -122,3 +122,19 @@ class LoanStatusTests(Synthetic):
             with self.subTest(status=status):
                 self.assertEqual(self.patch(self.loan(), status=status).status_code, code)
         self.assertEqual(self.patch(self.loan(), status="defaulted", is_active=False).status_code, 200)
+
+
+class CardFeeTests(SimpleTestCase):
+    def assess(self, **fields):
+        return assess(SimpleNamespace(**{**dict(statement_balance=D("50000"), minimum_due=D("2500"), amount_paid=D("50000"), due_date=date(2026, 12, 5),
+            apr=D("42"), late_fee=D("1000"), interest_free_days=50, unbilled_spend=None, paid_on=date(2026, 12, 20)), **fields}), today=date(2026, 12, 31))
+
+    def test_one_late_day_does_not_prove_a_late_fee_when_more_than_the_minimum_was_paid(self):
+        # The 2,500 may have been paid on 3 December and the rest on the 20th. Interest is certain: 50,000 x 42% / 12 = 1,750, and 315 GST.
+        full = self.assess()
+        self.assertEqual((full["late_fee_unknown"], full["late_fee"], full["cost_estimate"]), (True, None, D("2065.00")))
+        part = self.assess(amount_paid=D("20000"))
+        self.assertEqual((part["status"], part["late_fee"], part["cost_estimate"]), ("revolving", None, D("2065.00")))
+        self.assertIn("late fee is not known", part["text"])
+        only_the_minimum = self.assess(amount_paid=D("2500"))  # it was the minimum that came late: 2,065 + 1,000 + 180
+        self.assertEqual((only_the_minimum["late_fee_unknown"], only_the_minimum["cost_estimate"]), (False, D("3245.00")))
