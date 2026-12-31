@@ -69,6 +69,22 @@ class WealthAuditBrowserTests(pages.UserDataBrowserTests):
         button = self.browser.execute_script("return document.querySelector(arguments[0])?.textContent", f'[data-do="prepareForeclosure"][data-id="{waiting.pk}"]')
         self.assertIn("Send a corrected letter", button or "")
 
+    def test_the_owner_says_whether_a_closed_loan_is_for_the_same_home(self):
+        from apps.loans.models import Loan
+        user = self.scenario["user"]
+        terms = dict(user=user, loan_type="home", principal=4000000, interest_rate=8, emi=40000, tenure_months=240, home_purchase_price=5000000)
+        old = Loan.objects.create(lender="Synthetic Old Home Bank", start_date=date(2018, 1, 1), closed_on=date(2026, 5, 1), remaining_balance=0,
+                                  status="foreclosed", closure_reason="foreclosed", is_active=False, **terms)
+        Loan.objects.create(lender="Synthetic New Home Bank", start_date=date(2026, 4, 20), remaining_balance=3000000, **terms)
+        self.login()
+        self.open("/loans/")
+        self.wait.until(lambda _: "same home as on your Synthetic New Home Bank loan" in self.text("[data-home-question]", self.By.CSS_SELECTOR))
+        for button, answer in (("setHomeSame", "same"), ("setHomeSold", "own")):  # after the first answer one button takes it back
+            self.memory_click(f'[data-do="{button}"][data-id="{old.pk}"]')
+            self.wait.until(lambda _: Loan.objects.get(pk=old.pk).home_check == answer and self.active_requests == 0)
+            self.wait.until(lambda _: not self.browser.find_elements(self.By.CSS_SELECTOR, "[data-home-question]"))
+        self.assertEqual(Loan.objects.get(pk=old.pk).closure_reason, "foreclosed")
+
     def test_the_import_page_asks_which_fund_a_row_belongs_to(self):
         from apps.investments.models import Investment
         from apps.investments.services.import_review import stage_investment_document

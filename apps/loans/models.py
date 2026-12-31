@@ -84,6 +84,9 @@ class Loan(models.Model):
     )
     consolidation_group = models.CharField(max_length=64, blank=True)
     closure_reason = models.CharField(max_length=30, blank=True)
+    # The owner's answer about the home of a closed loan (services/home_question.py); "ask" was set once, on loans closed before ALFRED kept such homes.
+    HOME_CHECK_CHOICES = [("ask", "Not answered yet"), ("own", "Still owned"), ("same", "Same home as a newer loan")]
+    home_check = models.CharField(max_length=4, choices=HOME_CHECK_CHOICES, blank=True, default="")
 
     # ML-tracked fields
     auto_detected = models.BooleanField(default=False)

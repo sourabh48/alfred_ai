@@ -379,7 +379,13 @@ def reconciliation(user, today):
     from apps.expenses.services.balance_roll_forward import balance_roll_forward
     from apps.investments.models import Investment
     from apps.investments.money import investment_money
+    from apps.loans.models import Loan
+    from apps.loans.services.home_question import home_question
     items = []
+    loans = list(Loan.objects.filter(user=user, loan_type="home"))
+    for loan in loans:
+        if question := home_question(loan, loans):
+            items.append(_item(f"home:{loan.pk}", f"{loan.lender or 'Home loan'}: a question about this home", question["text"], "/loans/"))
     for account in BankAccount.objects.filter(user=user, is_active=True).order_by("id"):
         roll = balance_roll_forward(account)
         if roll["status"] == "estimated" and roll["estimated_balance"] != roll["anchor_balance"]:

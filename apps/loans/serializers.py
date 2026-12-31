@@ -127,6 +127,7 @@ class LoanSerializer(serializers.ModelSerializer):
             "consolidated_into",
             "consolidated_into_id",
             "closure_reason",
+            "home_check",
             "closure_documents_count",
             "latest_foreclosure_snapshot",
             "notes",
@@ -237,8 +238,10 @@ class LoanSerializer(serializers.ModelSerializer):
         paid_off = remaining_balance is not None and remaining_balance <= 0
         may_close = self.instance is None or attrs.get("consolidated_into") or self.instance.closure_documents.filter(verification_status="verified").exists()
         loan_status = attrs.get("status", getattr(self.instance, "status", "active"))
-        # Saying why (a home was sold) changes nothing about a loan that is closed already.
-        if self.instance and set(attrs) != {"closure_reason"}:
+        if self.instance and set(attrs) == {"closure_reason"} and attrs["closure_reason"] != "home_sold":
+            attrs["home_check"] = "own"  # "I still own this home"
+        # An answer about the home (sold, still owned) changes nothing about a loan that is closed already.
+        if self.instance and not set(attrs) <= {"closure_reason", "home_check"}:
             was_paid_off = self.instance.remaining_balance is not None and self.instance.remaining_balance <= 0
             ends = (attrs.get("is_active") is False or closed_on or (loan_status != "active" and loan_status != self.instance.status)
                     or (paid_off and not was_paid_off))

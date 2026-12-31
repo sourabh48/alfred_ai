@@ -1,0 +1,89 @@
+"""Findings A to H of the independent review of 2026-12-31. Expected figures are worked out by hand."""
+from datetime import date, datetime
+from datetime import timezone as utc
+from decimal import Decimal as D
+from fractions import Fraction
+from importlib import import_module
+from types import SimpleNamespace
+
+from django.apps import apps as django_apps
+from django.contrib.auth import get_user_model
+from django.db import connection
+from django.test import SimpleTestCase, TestCase
+from django.utils import timezone
+
+from apps.expenses.models import Expense
+from apps.expenses.services.financial_intelligence import _build_home_ownership_positions
+from apps.investments.models import Investment
+from apps.investments.services import research_desk
+from apps.investments.services.import_review import confirm_investment_review
+from apps.investments.services.research_packet import split_since
+from apps.investments.views import _months_growing, _project_position_money
+from apps.loans.models import Loan, LoanPaymentHistory
+from apps.loans.services.credit_cards import assess
+from apps.loans.services.loan_intelligence import loan_intelligence_service
+from apps.ml_engine.services import task_bots
+from tests.test_audit_wealth_holdings import StatementImportTests
+
+
+class Synthetic(TestCase):
+    def setUp(self):
+        self.user = get_user_model().objects.create_user("synthetic-review")
+        self.client.force_login(self.user)
+
+    def loan(self, **fields):
+        return Loan.objects.create(user=self.user, **{
+            "loan_type": "home", "lender": "Synthetic Old Bank", "principal": 4000000, "remaining_balance": 3000000, "interest_rate": 8, "emi": 40000,
+            "tenure_months": 240, "start_date": date(2018, 1, 1), "home_purchase_price": 5000000, "home_down_payment": 1000000,
+            "verified_at": datetime(2026, 1, 1, tzinfo=utc.utc), **fields})
+
+    def closed(self, **fields):
+        return self.loan(**{"status": "foreclosed", "closure_reason": "foreclosed", "is_active": False, "remaining_balance": 0,
+                            "closed_on": date(2026, 5, 1), **fields})
+
+    def patch(self, loan, **body):
+        return self.client.patch(f"/api/loans/{loan.pk}/", body, content_type="application/json")
+
+
+class HomeQuestionTests(Synthetic):
+    def homes(self):
+        return sum(item["property_acquisition_cost"] for item in
+                   _build_home_ownership_positions(loans=list(Loan.objects.filter(user=self.user)), payment_rows=[])[0])
+
+    def question(self, loan):
+        rows = self.client.get("/api/loans/summary/").json()["summary"]["manual_loans"]
+        return next(row["home_question"] for row in rows if row["id"] == loan.pk)
+
+    def test_a_loan_typed_by_hand_for_the_same_home_counts_it_once_until_the_owner_answers(self):
+        # One home of 50,00,000 refinanced at another bank, which paid out two weeks before the old loan closed: 50,00,000, not 1,00,00,000.
+        old = self.closed()
+        self.loan(lender="Synthetic New Bank", start_date=date(2026, 4, 17), principal=3000000, home_down_payment=2000000)
+        self.assertEqual(self.homes(), 5000000)
+        self.assertIn("same home as on your Synthetic New Bank loan", self.question(old)["text"])
+        self.assertIn(f"home:{old.pk}", [item["id"] for item in task_bots.reconciliation(self.user, date(2026, 12, 31))])
+        self.assertEqual(self.patch(old, home_check="same").status_code, 200)
+        self.assertEqual((self.homes(), self.question(old)), (5000000, None))
+        self.assertEqual(self.patch(old, closure_reason="foreclosed", home_check="own").status_code, 200)  # two homes after all
+        self.assertEqual((self.homes(), self.question(old)), (10000000, None))
+        old.refresh_from_db()
+        self.assertEqual((old.status, old.is_active, old.closed_on), ("foreclosed", False, date(2026, 5, 1)))
+
+    def test_another_home_loan_from_long_before_raises_no_question(self):
+        old = self.closed()
+        self.loan(lender="Synthetic Second Home", start_date=date(2020, 1, 1))
+        self.assertEqual((self.homes(), self.question(old)), (10000000, None))
+        Loan.objects.all().delete()
+        self.closed(closed_on=None), self.closed(closed_on=None)  # closing days not recorded: neither leaves the other out
+        self.assertEqual(self.homes(), 10000000)
+
+    def test_an_update_never_brings_a_home_back_without_asking(self):
+        # Only homes that did not count before the update are asked about: a foreclosed loan's, not a prepaid one's and not one marked as sold.
+        old, sold = self.closed(), self.closed(closure_reason="home_sold")
+        prepaid = self.closed(status="prepaid", start_date=date(2010, 1, 1), closed_on=date(2017, 1, 1), home_check="")
+        import_module("apps.loans.migrations.0021_loan_home_check").ask_about_closed_homes(django_apps, SimpleNamespace(connection=connection))
+        self.assertEqual([Loan.objects.get(pk=loan.pk).home_check for loan in (old, sold, prepaid)], ["ask", "", ""])
+        Loan.objects.filter(pk=prepaid.pk).delete()
+        self.assertEqual(self.homes(), 0)
+        self.assertIn("Do you still own the home?", self.question(old)["text"])
+        self.assertEqual(self.patch(old, closure_reason="foreclosed").status_code, 200)
+        self.assertEqual((self.homes(), self.question(old)), (5000000, None))
