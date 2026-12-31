@@ -51,6 +51,15 @@ class InsuranceTests(HouseholdTests):
         self.assertEqual(self.checks(page)["Home cover"]["state"], "gap")
         self.assertEqual(self.checks(self.save(cover="9500000", insurer="More"))["Life cover"]["state"], "ok")
 
+    def test_a_loan_in_another_currency_is_named_and_never_called_no_gap(self):
+        self.assertIn("No dependant and no loan is recorded", self.checks()["Life cover"]["text"])
+        Loan.objects.create(user=self.owner, lender="Synthetic Abroad", loan_type="personal", principal="60000", remaining_balance="50000", emi="1000", interest_rate=5, start_date=date(2025, 1, 1), verification_status="confirmed", currency="USD")
+        life = self.checks()["Life cover"]
+        self.assertEqual((life["state"], life["text"]), ("unknown", "Your loans in another currency ($50,000.00) are not counted, so ALFRED cannot say whether there is a gap."))
+        Dependent.objects.create(user=self.owner, name="Synthetic Child", age=4, relation="child")
+        life = self.checks(self.save(cover="12000000"))["Life cover"]  # 10 x 12,00,000 is reached, the dollars are not in it
+        self.assertEqual((life["state"], life["text"]), ("unknown", "Your cover reaches this rule of thumb, but $50,000.00 of loans is not counted."))
+
     def test_an_unknown_income_is_said_and_never_guessed(self):
         Dependent.objects.create(user=self.owner, name="Synthetic Parent", age=70, relation="parent")
         type(self.owner).objects.filter(pk=self.owner.pk).update(monthly_income=0)
