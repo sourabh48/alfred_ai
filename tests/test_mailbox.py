@@ -1,5 +1,6 @@
 """Gmail and Outlook summary, triage and organizing (ASSIST2-019/020) against synthetic in-memory mailboxes; no real
 provider is ever called."""
+import base64
 import json
 import os
 from tempfile import TemporaryDirectory
@@ -97,6 +98,9 @@ class FakeProviders:
             message["flag"] = (body.get("flag") or {}).get("flagStatus", message["flag"])
             message["categories"] = body.get("categories", message["categories"])
             return reply({"id": parts[1]})
+        if params.get("$select") == "subject,from,body":
+            return reply({"id": parts[1], "subject": message["subject"], "from": {"emailAddress": {"address": message["from"]}},
+                          "body": {"contentType": "text", "content": message["preview"]}})
         return reply({"id": parts[1], "isRead": message["isRead"], "flag": {"flagStatus": message["flag"]}, "categories": message["categories"]})
 
 
@@ -171,6 +175,47 @@ class MailboxTests(TestCase):
         with self.assertRaisesRegex(mailbox.MailboxError, "Turn on organizing"):
             mailbox.propose(self.owner, "google")
         self.never_destructive()
+
+    def test_a_reply_is_drafted_by_this_pcs_model_and_never_kept_or_sent(self):
+        class Model:
+            model, asked, answer = "synthetic-model", [], "Friday works, after 6 pm."
+
+            def _digest(self, *, deadline):
+                return "synthetic"
+
+            def _request(self, method, path, body, *, deadline):
+                self.asked.append(body)
+                return {"message": {"content": self.answer}}
+        self.connect()
+        self.connect("microsoft")
+        before = mailbox._path(self.owner).read_text(encoding="utf-8")
+        with patch("apps.ml_engine.services.local_ai_limits.context_tokens", return_value=4096):
+            made = mailbox.draft(self.owner, "google", "g3", "yes, after 6 pm", client=Model())
+            self.assertEqual(made, {"to": "friend@synthetic.example", "subject": "Re: Lunch", "text": "Friday works, after 6 pm."})
+            sent = json.loads(Model.asked[-1]["messages"][1]["content"])
+            self.assertEqual((sent["email"]["text"], sent["wish"]), ("Are we meeting Friday?", "yes, after 6 pm"))
+            self.assertEqual(mailbox.draft(self.owner, "microsoft", "o2", "", client=Model())["to"], "boss@synthetic.example")
+            self.assertEqual(json.loads(Model.asked[-1]["messages"][1]["content"])["email"]["text"], "Can you send the report?")
+            Model.answer = "  "
+            with self.assertRaisesRegex(mailbox.MailboxError, "could not write a draft"):
+                mailbox.draft(self.owner, "google", "g3", "", client=Model())
+        for bad in ("../labels", "", None, "x" * 401):
+            with self.assertRaisesRegex(mailbox.MailboxError, "Choose a message"):
+                mailbox.draft(self.owner, "google", bad, "", client=Model())
+        with self.assertRaisesRegex(mailbox.MailboxError, "Choose a message"):
+            mailbox.draft(self.owner, "google", "g3", "x" * 501, client=Model())
+        with self.assertRaises(mailbox.MailboxError):  # another person has no mailbox connected
+            mailbox.draft(self.other, "google", "g3", "", client=Model())
+        self.never_destructive()
+        self.assertTrue(all(method == "GET" or url.endswith("/token") for method, url, _h, _b in self.fake.calls))
+        self.assertEqual(mailbox._path(self.owner).read_text(encoding="utf-8"), before)
+
+    def test_the_words_of_a_long_gmail_message_are_found_in_its_text_part(self):
+        words = base64.urlsafe_b64encode("Shall we meet at six? \u0939\u093e\u0901".encode()).decode().rstrip("=")
+        message = {"payload": {"headers": [{"name": "From", "value": "A <a@synthetic.example>"}, {"name": "Subject", "value": "Hi"}], "mimeType": "multipart/mixed",
+                               "parts": [{"mimeType": "text/html", "body": {"data": "PGI-"}}, {"mimeType": "multipart/alternative", "parts": [{"mimeType": "text/plain", "body": {"data": words}}]}]}}
+        with patch("alfred_ai.services.mailbox._call", return_value=message):
+            self.assertEqual(mailbox._body_text("t", "google", "g1"), ("a@synthetic.example", "Hi", "Shall we meet at six? \u0939\u093e\u0901"))
 
     def test_gmail_rules_propose_a_batch_only_ticked_changes_apply_and_undo_restores(self):
         self.connect(organize=True)

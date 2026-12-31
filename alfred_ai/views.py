@@ -1780,6 +1780,8 @@ def mailbox_api_view(request):
             action, provider = data.get("action"), data.get("provider")
             if action == "inbox":
                 result = {"inbox": mailbox.inbox(request.user, provider)}
+            elif action == "draft":
+                result = {"draft": mailbox.draft(request.user, provider, data.get("id"), data.get("wish") or "")}
             elif action == "calendar":
                 result = {"calendar": mailbox.calendar(request.user)}
             elif action == "add_rule":

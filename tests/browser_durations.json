@@ -359,6 +359,7 @@
                       "tests.test_audit_wealth_browser.WealthAuditBrowserTests.test_a_share_saved_after_a_fund_does_not_keep_the_funds_code":  11.984,
                       "tests.test_audit_wealth_browser.WealthAuditBrowserTests.test_the_card_payment_day_is_saved_and_a_loan_waiting_to_close_can_get_a_corrected_letter":  5.579,
                       "tests.test_audit_wealth_browser.WealthAuditBrowserTests.test_the_import_page_asks_which_fund_a_row_belongs_to":  4.594,
-                      "tests.test_audit_wealth_browser.WealthAuditBrowserTests.test_the_owner_says_whether_a_closed_loan_is_for_the_same_home":  6.218
+                      "tests.test_audit_wealth_browser.WealthAuditBrowserTests.test_the_owner_says_whether_a_closed_loan_is_for_the_same_home":  6.218,
+                      "tests.test_home_lists_browser.HomeListsBrowserTests.test_add_record_take_back_and_switch_lists":  33.0
                   }
 }

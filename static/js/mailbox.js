@@ -46,7 +46,7 @@
                 <div class="d-flex flex-wrap gap-2 mt-2"><button type="button" class="btn btn-outline-primary btn-sm" data-act="run_rules">Check my rules against the inbox</button>
                 ${last ? `<button type="button" class="btn btn-outline-secondary btn-sm" data-act="undo">Undo the last batch</button>` : ""}</div>${pending}${log}`
                 : `<a class="btn btn-outline-primary btn-sm mt-2" href="/auth/${provider}/start/?purpose=organize">Turn on organizing</a>`;
-            return `<div class="data-row" id="${id}" data-provider="${provider}"><h3 class="h6 mb-1">${name}: ${esc(box.account)}</h3>
+            return `<div class="data-row d-block" id="${id}" data-provider="${provider}"><h3 class="h6 mb-1">${name}: ${esc(box.account)}</h3>
                 <p class="small mb-2">${box.organize ? "Organizing is on." : "Read-only."}</p>
                 <div class="d-flex flex-wrap gap-2"><button type="button" class="btn btn-outline-primary btn-sm" data-act="inbox">Show inbox summary</button>
                 ${provider === "microsoft" ? `<button type="button" class="btn btn-outline-primary btn-sm" data-act="calendar">Show my calendar</button>` : ""}
@@ -66,7 +66,7 @@
             row.querySelector("[data-slot=view]").innerHTML = `<p class="small mb-1">${s.total} recent messages, ${s.unread} unread. ${Object.entries(BUCKETS).map(([k, t]) => `${t}: ${s.buckets[k]}`).join(", ")}.
                 ${s.top_senders.length ? `Most from ${s.top_senders.map(t => `${esc(t.who)} (${t.count})`).join(", ")}.` : ""}</p>
                 <form data-form="pick"><ul class="list-unstyled small mb-2">${inbox.messages.map((m, i) => `<li>${organize ? `<input class="form-check-input me-1" type="checkbox" id="${provider}-m${i}" value="${esc(m.id)}">` : ""}<label${organize ? ` for="${provider}-m${i}"` : ""}>
-                    <span class="badge text-bg-light border">${BUCKETS[m.bucket]}</span> ${m.unread ? "<strong>" : ""}${esc(m.subject || "(no subject)")}${m.unread ? "</strong>" : ""} <span class="muted">from ${esc(m.name || m.from)}</span></label></li>`).join("") || "<li>No messages in the last 14 days.</li>"}</ul>
+                    <span class="badge text-bg-light border">${BUCKETS[m.bucket]}</span> ${m.unread ? "<strong>" : ""}${esc(m.subject || "(no subject)")}${m.unread ? "</strong>" : ""} <span class="muted">from ${esc(m.name || m.from)}</span></label> <button type="button" class="btn btn-outline-secondary btn-sm py-0" data-draft="${esc(m.id)}" aria-label="Draft a reply to ${esc(m.name || m.from)}: ${esc(m.subject)}">Draft a reply</button></li>`).join("") || "<li>No messages in the last 14 days.</li>"}</ul>
                 ${organize && inbox.messages.length ? `<div class="d-flex flex-wrap gap-2 align-items-end"><div><label class="form-label small mb-1" for="${provider}-pick-action">For the ticked messages</label>
                     <select class="form-select form-select-sm" id="${provider}-pick-action">${options}</select></div>
                     <div><label class="form-label small mb-1" for="${provider}-pick-label">Label (for Add label)</label><input class="form-control form-control-sm" id="${provider}-pick-label" maxlength="40"></div>
@@ -87,6 +87,29 @@
                     if (data.inbox && fresh) showInbox(fresh, provider, data.inbox);
                     if (data.calendar && fresh) fresh.querySelector("[data-slot=view]").innerHTML = `<ul class="small mb-0">${data.calendar.map(e => `<li>${esc(e.all_day ? e.start.slice(0, 10) : e.start.replace("T", " "))}: ${esc(e.subject)}${e.location ? `, ${esc(e.location)}` : ""}</li>`).join("") || "<li>Nothing in the next 14 days.</li>"}</ul>`;
                 }).catch(() => {}).finally(() => { button.disabled = false; });
+        });
+
+        // A reply this PC's own model writes for one message. It is shown to edit and copy; ALFRED keeps and sends nothing.
+        $("mailboxBoxes").addEventListener("click", event => {
+            const button = event.target.closest("[data-draft]");
+            if (button) {
+                document.getElementById("mailDraft")?.remove();
+                button.closest("li").insertAdjacentHTML("beforeend", `<div class="border rounded p-2 mt-1" id="mailDraft" data-id="${esc(button.dataset.draft)}">
+                    <label class="form-label small mb-1" for="mailWish">What do you want to say? (optional)</label><input class="form-control form-control-sm mb-2" id="mailWish" maxlength="500" placeholder="Yes to Friday, but after 6 pm">
+                    <button type="button" class="btn btn-primary btn-sm" data-write>Write the draft on this PC</button> <span role="status" data-draft-status></span>
+                    <div data-draft-out hidden><label class="form-label small mt-2 mb-1" for="mailDraftText">Draft: check every word before you send it from your mail</label><textarea class="form-control form-control-sm" id="mailDraftText" rows="7"></textarea>
+                    <button type="button" class="btn btn-outline-primary btn-sm mt-2" data-copy>Copy</button></div></div>`);
+                $("mailWish").focus();
+                return;
+            }
+            const box = event.target.closest("#mailDraft"), status = box?.querySelector("[data-draft-status]");
+            if (event.target.closest("[data-copy]")) navigator.clipboard.writeText($("mailDraftText").value).then(() => { status.textContent = "Copied."; }, () => { $("mailDraftText").select(); });
+            else if (event.target.closest("[data-write]")) {
+                event.target.disabled = true; status.textContent = "Writing…";
+                Alfred.fetchJSON(URL, { method: "POST", body: JSON.stringify({ action: "draft", provider: box.closest("[data-provider]").dataset.provider, id: box.dataset.id, wish: $("mailWish").value }) })
+                    .then(({ draft }) => { $("mailDraftText").value = draft.text; box.querySelector("[data-draft-out]").hidden = false; status.textContent = `For ${draft.to}, "${draft.subject}"`; })
+                    .catch(error => { status.textContent = error.message; }).finally(() => { event.target.disabled = false; });
+            }
         });
 
         $("mailboxBoxes").addEventListener("submit", event => {

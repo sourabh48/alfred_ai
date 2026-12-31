@@ -183,7 +183,7 @@
                 row.append(who, what); list.append(row);
             });
             const pill = document.createElement("p"); pill.className = "cc-pill-note";
-            pill.textContent = "Sorted on this PC by your rules; nothing from your mail goes to any AI model.";
+            pill.textContent = "Sorted on this PC by your rules, without any AI model.";
             box.replaceChildren(name, buckets, ...(list.children.length ? [list] : []), pill);
             unread[provider] = inbox.summary.unread;
             const badge = $("homeMailUnread"); badge.textContent = `${Object.values(unread).reduce((sum, count) => sum + count, 0)} unread`; badge.hidden = false;

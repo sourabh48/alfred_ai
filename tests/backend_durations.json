@@ -428,5 +428,6 @@
  "tests.test_audit_wealth_planners": 0.1,
  "tests.test_audit_wealth_projections": 0.056,
  "tests.test_audit_wealth_research": 10.324,
- "tests.test_audit_wealth_review": 0.587
+ "tests.test_audit_wealth_review": 0.587,
+ "tests.test_home_lists": 16.3
 }

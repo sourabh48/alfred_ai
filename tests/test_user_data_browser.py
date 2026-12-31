@@ -10368,6 +10368,17 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.assertIn('never goes to Gemini', self.text('settingsMailbox'))
         self.memory_click('#mailbox-google button[data-act="inbox"]')
         self.wait.until(lambda _: '4 recent messages, 2 unread. Needs a reply: 1, Bills: 1, Newsletters: 1, Other: 1.' in self.text('mailbox-google'))
+        from apps.ml_engine.services.hybrid_intelligence import OllamaReasoner
+        self.enterContext(patch.object(OllamaReasoner, '_digest', lambda self, *, deadline: 'synthetic'))
+        self.enterContext(patch.object(OllamaReasoner, '_request', lambda self, *_args, **_options: {'message': {'content': 'Friday works, after 6 pm.'}}))
+        self.enterContext(patch('apps.ml_engine.services.local_ai_limits.context_tokens', return_value=4096))
+        self.memory_click('#mailbox-google button[data-draft="g3"]')
+        self.browser.find_element(self.By.ID, 'mailWish').send_keys('yes, after 6 pm')
+        self.memory_click('#mailDraft [data-write]')
+        self.wait.until(lambda _: self.browser.execute_script("return document.getElementById('mailDraftText').value") == 'Friday works, after 6 pm.')
+        self.assertIn('For friend@synthetic.example, "Re: Lunch"', self.text('mailDraft'))
+        self.browser.execute_script("document.getElementById('settingsMailbox').scrollIntoView({block:'start'})")
+        self.capture('mail-draft')
         for field, value in (('rname', 'Offers'), ('rwords', 'newsletter')):
             self.browser.find_element(self.By.ID, f'mailbox-google-{field}').send_keys(value)
         self.browser.execute_script("document.getElementById('mailbox-google-raction').value='archive'")
