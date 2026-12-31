@@ -29,6 +29,9 @@ def _tls_context():
     import certifi
     context = ssl.create_default_context()
     context.load_verify_locations(certifi.where())
+    # Windows also keeps old cross-signed copies of roots, whose own issuer is gone: api.telegram.org was refused over one
+    # (2026-12-31). A trusted certificate may end the chain, as Python 3.13 does by default.
+    context.verify_flags |= ssl.VERIFY_X509_PARTIAL_CHAIN
     return context
 
 def _deadline_addresses(host, deadline):

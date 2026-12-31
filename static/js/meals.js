@@ -6,7 +6,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const listed = '<span class="chip-neutral">On your shopping list</span>';
     let data = null, plan = null, editing = null;
 
-    const buyRow = row => `<li><span><strong>${esc(row.name)}</strong>: ${esc(row.amount)}<br><small>${[`For ${esc(row.for.join("; "))}`, esc(row.why)].filter(Boolean).join(" · ")}</small></span>${row.listed ? `<span class="ms-auto">${listed}</span>` : ""}</li>`;
+    const buyRow = row => `<li><span><strong>${esc(row.name)}</strong>: ${esc(row.amount)}<br><small>${[`For ${esc(row.for.join("; "))}`, esc(row.why)].filter(Boolean).join(" · ")}</small></span>${row.listed ? `<span class="ms-auto flex-shrink-0 text-nowrap">${listed}</span>` : ""}</li>`;
     const blocked = why => why ? `<br><small class="text-danger">Not safe to cook now: ${esc(why)}. It is left out of what to buy.</small>` : "";
     const mealRow = (meal, on) => `<li class="flex-wrap${meal.why ? " home-attention-danger" : ""}"><span><strong>${day(on)}: ${esc(meal.name)}</strong> ${meal.cooked ? badge("success", "Cooked") : ""}<br><small>For ${meal.servings}</small>${blocked(meal.why)}</span>
         <span class="ms-auto d-flex flex-wrap gap-1 justify-content-end">${meal.cooked ? "" : button("meal-open", meal.id, "Open", meal.name) + (meal.why ? "" : button("meal-cooked", meal.id, "Cooked it", meal.name))}${button("meal-drop", meal.id, "Remove", meal.name)}</span></li>`;
