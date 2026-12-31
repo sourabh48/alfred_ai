@@ -2,6 +2,7 @@
 
 Bills live in the person's encrypted household list; no outside AI gets them. ALFRED never pays: it shows a UPI code the
 person scans and approves in their own app. Marking a bill as paid changes no money record; the bank statement brings that.
+The units on an electricity bill, and its slabs as the person typed them from it, give the cost of each unit (L3-ENERGY).
 Reading a bill's photo, PDF or text uses fixed rules on this PC and only fills in the form.
 """
 from __future__ import annotations
@@ -10,14 +11,14 @@ import logging
 import re
 import sqlite3
 from datetime import date, datetime, timedelta
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from urllib.parse import quote, urlencode
 from uuid import uuid4
 
 from alfred_ai.services.currency import CURRENCY_CHOICES, RUPEE, counts_in_rupees, money_text
 
 from .chat_reminders import ReminderError, _day_in, _when
-from .household import _about, _amount, _day, _text, _words, editing, load
+from .household import AMOUNT, _about, _amount, _day, _text, _words, editing, load
 
 logger = logging.getLogger(__name__)
 URL = "/bills/"
@@ -42,8 +43,26 @@ def kind_of(text):
     return next(kind for kind, count in counts.items() if count == best) if best else "other"
 
 
+def _number(value, name, places):
+    text = str(value).strip().replace(",", "") if AMOUNT.fullmatch(str(value).strip()) else ""
+    if not re.fullmatch(rf"\d{{1,7}}(?:\.\d{{1,{places}}})?", text):
+        raise ReminderError(f"{name}: write a number with up to {places} decimals.")
+    return f"{Decimal(text).normalize():f}"
+
+
+def _slabs(fields):
+    """Units up to each step and the price of one unit in it, as the person's own bill prints them; the last step may be open."""
+    if set(fields) != {"on", "rows"} or not isinstance(fields["rows"], list) or len(fields["rows"]) > 8 or not all(isinstance(row, dict) and set(row) == {"upto", "rate"} for row in fields["rows"]):
+        raise ReminderError("Use the slab form's own fields.")
+    rows = [{"upto": _number(row["upto"], "Up to units", 3) if row["upto"] != "" else "", "rate": _number(row["rate"], "Price of a unit", 4)} for row in fields["rows"]]
+    steps = [Decimal(row["upto"]) for row in rows if row["upto"]]
+    if any(not row["upto"] for row in rows[:-1]) or any(high <= low for low, high in zip([Decimal("0"), *steps], steps)):
+        raise ReminderError("Write the slabs from the lowest to the highest. Only the last one may have no upper limit.")
+    return {"on": _day(fields["on"], "Date of the bill", required=True), "rows": rows} if rows else {}
+
+
 def _bill(fields, old=None):
-    if set(fields) != FIELDS or fields["kind"] not in KINDS or fields["repeat"] not in REPEATS or fields["currency"] not in dict(CURRENCY_CHOICES):
+    if set(fields) - {"units"} != FIELDS or fields["kind"] not in KINDS or fields["repeat"] not in REPEATS or fields["currency"] not in dict(CURRENCY_CHOICES):
         raise ReminderError("Use the bill form's own fields.")
     upi = _text(fields["upi"], 100, "UPI ID")
     if upi and not UPI.fullmatch(upi):
@@ -51,7 +70,8 @@ def _bill(fields, old=None):
     row = {"name": _text(fields["name"], 80, "Biller", required=True), "kind": fields["kind"], "amount": _amount(fields["amount"]) if fields["amount"] else "",
            "currency": fields["currency"], "due_on": _day(fields["due_on"], "Due on", required=True), "repeat": fields["repeat"],
            "late_fee": _amount(fields["late_fee"]) if fields["late_fee"] else "", "upi": upi, "reference": _text(fields["reference"], 60, "Customer number"),
-           "note": _text(fields["note"], 300, "Note"), "paid": old["paid"] if old else []}
+           "note": _text(fields["note"], 300, "Note"), "units": _number(fields["units"], "Units", 3) if fields["kind"] == "electricity" and fields.get("units") else "",
+           "slabs": old.get("slabs", {}) if old else {}, "paid": old["paid"] if old else []}
     # A bill of the 31st falls on 28 February and must go back to the 31st in March.
     row["day"] = old["day"] if old and old["due_on"] == row["due_on"] else date.fromisoformat(row["due_on"]).day
     if row["repeat"] != "0" and _is_paid(row):
@@ -64,7 +84,7 @@ def _is_paid(row):
 
 
 def _move_on(row):
-    row["due_on"], row["amount"] = _next(row), ""  # the next bill's amount is not known until it comes
+    row["due_on"], row["amount"], row["units"] = _next(row), "", ""  # the next bill's amount and units are not known until it comes
 
 
 def _next(row):
@@ -78,7 +98,7 @@ def is_open(row):
 
 
 def _pay(row, amount, on):
-    row["paid"] = [*row["paid"], {"amount": amount, "on": on, "due": row["due_on"], "asked": row["amount"]}][-KEPT:]
+    row["paid"] = [*row["paid"], {"amount": amount, "on": on, "due": row["due_on"], "asked": row["amount"], "units": row.get("units", "")}][-KEPT:]
     if row["repeat"] != "0":
         _move_on(row)
 
@@ -97,12 +117,23 @@ def change(user, action, fields, revision):
             if identity is None and len(rows) >= LIMIT:
                 raise ReminderError(f"This list holds up to {LIMIT} bills. Remove one first.")
             rows[identity or uuid4().hex[:12]] = _bill(fields, rows.get(identity))
-        elif identity is None or action not in ("pay_bill", "unpay_bill", "remove_bill"):
+        elif identity is None or action not in ("pay_bill", "unpay_bill", "remove_bill", "set_units", "save_slabs"):
             raise ReminderError("This change is not supported.")
         elif action == "pay_bill":
             if set(fields) != {"amount", "on"} or not is_open(rows[identity]):
                 raise ReminderError("Give the amount and the day you paid.")
             _pay(rows[identity], _amount(fields["amount"]), _day(fields["on"], "Paid on", required=True))
+        elif action in ("set_units", "save_slabs"):
+            row = rows[identity]
+            if row["kind"] != "electricity":
+                raise ReminderError("Only an electricity bill has units.")
+            if action == "save_slabs":
+                row["slabs"] = _slabs(fields)
+                return
+            entry = next((paid for paid in row["paid"] if paid["due"] == fields.get("due")), None)
+            if set(fields) != {"due", "units"} or entry is None:
+                raise ReminderError("Choose one of the bills you paid.")
+            entry["units"] = _number(fields["units"], "Units", 3)
         elif fields:
             raise ReminderError("Use the bill form's own fields.")
         elif action == "unpay_bill":
@@ -111,7 +142,7 @@ def change(user, action, fields, revision):
                 raise ReminderError("This bill has no payment to undo.")
             last = row["paid"][-1]
             due = date.fromisoformat(last["due"])
-            row.update(paid=row["paid"][:-1], due_on=last["due"], amount=last["asked"], day=row["day"] if _day_in(due.year, due.month, row["day"]) == due else due.day)
+            row.update(paid=row["paid"][:-1], due_on=last["due"], amount=last["asked"], units=last.get("units", ""), day=row["day"] if _day_in(due.year, due.month, row["day"]) == due else due.day)
         else:
             del rows[identity]
 
@@ -254,6 +285,49 @@ def unpaid(user, today, until, *, counted=(), usual=False):
     return found
 
 
+def _slab_text(row, units, amount):
+    """What the typed slabs make of one bill's units, in words, with what the last unit cost."""
+    show, slabs = lambda value: money_text(value, row["currency"]), row.get("slabs") or {}
+    if not slabs or not units:
+        return ""
+    total, low, parts, last = Decimal("0"), Decimal("0"), [], None
+    for slab in slabs["rows"]:
+        high, rate = Decimal(slab["upto"]) if slab["upto"] else units, Decimal(slab["rate"])
+        used = min(units, high) - low
+        if used <= 0:
+            break
+        parts.append(f"{used.normalize():f} × {rate:f}")
+        total, low, last = total + used * rate, min(units, high), (low, rate)
+    if low < units:
+        return f"Your slabs stop at {low.normalize():f} units, so this bill cannot be split into them."
+    total = total.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    if total > amount:
+        return f"Your slabs give {show(total)}, more than the bill. Check them against the bill."
+    ten = min(Decimal("10"), units - last[0])
+    return (f"By your slabs: {' + '.join(parts)} = {show(total)}; the other {show(amount - total)} is fixed charges, tax and anything else on the bill. "
+            f"The last units cost {show(last[1])} each, so {ten.normalize():f} fewer would have saved about {show((ten * last[1]).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP))} before tax.")
+
+
+def _energy(row):
+    """Units and cost of each electricity bill, newest first, each beside the bill before it that has its units."""
+    bills = [{"due": paid["due"], "amount": paid["asked"] or paid["amount"], "units": paid.get("units", ""), "paid": True} for paid in row["paid"]]
+    if is_open(row) and (row["amount"] or row.get("units")):
+        bills.append({"due": row["due_on"], "amount": row["amount"], "units": row.get("units", ""), "paid": False})
+    out, before = [], None
+    for bill in sorted(bills, key=lambda bill: bill["due"]):
+        units, amount = Decimal(bill["units"] or 0), Decimal(bill["amount"] or 0)
+        line = {**bill, "amount_text": money_text(amount, row["currency"]) if amount else "", "per_unit": money_text((amount / units).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP), row["currency"]) if units and amount else "",
+                "change": "", "slabs": _slab_text(row, units, amount) if amount else ""}
+        if bill["units"]:
+            if before:
+                gap, was = units - before[1], date.fromisoformat(before[0])
+                share = f" ({abs(gap / before[1] * 100).quantize(Decimal('0.1'), rounding=ROUND_HALF_UP)}%)" if before[1] else ""
+                line["change"] = f"{abs(gap).normalize():f} units {'more' if gap > 0 else 'less'}{share} than the bill due {was:%d %b %Y}" if gap else f"The same units as the bill due {was:%d %b %Y}"
+            before = (bill["due"], units)
+        out.append(line)
+    return out[::-1]
+
+
 def page(user, today):
     data = load(user)
     rows, seen = data["bills"], _seen_paid(user, data["bills"], today)
@@ -261,7 +335,7 @@ def page(user, today):
     out, totals, unknown = [], {}, 0
     for key, row in rows.items():
         days, still = (date.fromisoformat(row["due_on"]) - today).days, is_open(row)
-        out.append({"id": key, **{name: row[name] for name in FIELDS}, "open": still, "days": days, "kind_text": KINDS[row["kind"]], "repeat_text": REPEATS[row["repeat"]],
+        out.append({"id": key, **{name: row[name] for name in FIELDS}, "open": still, "days": days, "units": row.get("units", ""), "slabs": row.get("slabs") or {}, "energy": _energy(row) if row["kind"] == "electricity" else [], "kind_text": KINDS[row["kind"]], "repeat_text": REPEATS[row["repeat"]],
                     "amount_text": show(row["amount"], row), "late_fee_text": show(row["late_fee"], row), "upi_link": upi_link(row), "seen_paid": seen.get(key),
                     "paid": [{"on": paid["on"], "text": show(paid["amount"], row)} for paid in reversed(row["paid"])]})
         if still and days <= 30:
@@ -365,6 +439,7 @@ _GAP = r"[^\d₹]{0,60}?"
 AFTER = r"(?:amount|payable|pay)\s+(?:(?:payable|due)\s+)?after(?:\s+(?:the\s+)?due\s+date)?"  # or after the date itself, which is taken out first
 DUE_LABELS = (r"(?:payment\s+)?due\s+(?:date|on|by|before)", r"(?:pay|payable|payment)\s+(?:on\s+or\s+)?before", r"pay\s+by", r"last\s+date")
 AMOUNT_LABELS = (r"(?:amount|total)\s+payable", r"total\s+(?:amount\s+)?due", r"amount\s+due", r"net\s+(?:amount\s+)?payable", r"(?:total\s+)?bill\s+amount", r"payable\s+amount", r"please\s+pay")
+UNITS = re.compile(r"\b(?:units?\s+(?:consumed|billed|used)|(?:billed|consumed)\s+units?|(?:total|net)\s+(?:units?|consumption)|energy\s+consumed|consumption)[\s:.=()|-]*(?:(?:in\s+)?(?:kwh|units?))?[\s:.=()|-]*(\d[\d,]*(?:\.\d{1,3})?)(?![\d,./-]*\d)(?!\s*%)", re.I)  # only right after its label: a meter reading is not the units used
 REFERENCE = re.compile(r"(?:consumer|customer|account|\bca|\bcrn|\bk)\s*(?:number|no\.?|id)\s*[:.#-]?\s*([A-Z0-9][A-Z0-9/-]{4,24})\b", re.I)
 BILLERS = ("Tata Power", "Adani Electricity", "Torrent Power", "BSES Rajdhani", "BSES Yamuna", "BESCOM", "MSEDCL", "Mahavitaran", "TANGEDCO", "KSEB", "WBSEDCL", "CESC", "UPPCL", "TSSPDCL", "APSPDCL", "PSPCL",
            "Airtel", "JioFiber", "Jio", "BSNL", "ACT Fibernet", "Hathway", "Tata Play", "Dish TV", "Sun Direct", "Indraprastha Gas", "Mahanagar Gas", "Gujarat Gas", "Adani Gas", "GAIL Gas", "Indane", "Bharatgas",
@@ -425,6 +500,8 @@ def read(text, today):
     biller = next((name for name in BILLERS if re.search(rf"\b{re.escape(name)}\b", text, re.I)), "")
     fields = {"name": biller or (f"{KINDS[kind]} bill" if kind != "other" else ""), "kind": kind, "amount": amount, "currency": currency, "due_on": dates.pop().isoformat() if len(dates) == 1 else "",
               "repeat": "0", "late_fee": fee.pop() if len(fee) == 1 else "", "upi": "", "reference": reference[1] if reference and re.search(r"\d", reference[1]) else "", "note": ""}
+    units = {found.replace(",", "") for found in UNITS.findall(re.sub(_DATE, " x ", text, flags=re.I))} if kind == "electricity" else set()
+    fields["units"] = next(iter(units)) if len(units) == 1 and len(next(iter(units)).split(".")[0]) <= 7 else ""
     missing = [label for name, label in (("name", "biller"), ("amount", "amount"), ("due_on", "due date")) if not fields[name]]
     warning = scam_check.check(text)
     # A payment address is never copied from a message: that is how a fake bill gets paid.

@@ -197,6 +197,38 @@
         <div class="col-md-2"><button class="btn btn-primary w-100" type="submit">Compare</button></div>
     </form>
     <div id="creditCardTransferResult" class="mt-3" aria-live="polite"></div></details>
+    <section id="cardRewards" class="mt-4" aria-labelledby="cardRewardsTitle">
+        <h3 class="h5" id="cardRewardsTitle">Points and rewards</h3>
+        <p class="mb-2">Type the rules from your own card's terms; ALFRED looks nothing up. Points are never a reason to spend more.</p>
+        <ul class="home-attention-list mb-3" id="rewardCards"></ul>
+        <details class="mb-2" id="rewardPointsBox"><summary class="btn btn-outline-primary btn-sm">Set the points on a card</summary>
+        <form id="rewardPointsForm" class="row g-3 mt-1">
+            <div class="col-md-4"><label class="form-label" for="pointsCard">Card with the points</label><select class="form-select" id="pointsCard" name="card" required></select></div>
+            <div class="col-md-4"><label class="form-label" for="pointsNow">Points now</label><input class="form-control" id="pointsNow" name="points" inputmode="decimal" maxlength="12" required></div>
+            <div class="col-md-4"><label class="form-label" for="pointsValue">One point is worth, in rupees</label><input class="form-control" id="pointsValue" name="value" inputmode="decimal" maxlength="12" placeholder="0.25"></div>
+            <div class="col-md-4"><label class="form-label" for="pointsOn">Balance as of</label><input class="form-control" id="pointsOn" name="points_on" type="date" required></div>
+            <div class="col-md-4"><label class="form-label" for="pointsExpire">Points expire on</label><input class="form-control" id="pointsExpire" name="expires_on" type="date"></div>
+            <div class="col-12"><button class="btn btn-primary" type="submit">Save points</button></div>
+        </form></details>
+        <details class="mb-2" id="rewardRuleBox"><summary class="btn btn-outline-primary btn-sm">Add a reward rule</summary>
+        <form id="rewardRuleForm" class="row g-3 mt-1">
+            <div class="col-md-4"><label class="form-label" for="ruleCard">Card with this rule</label><select class="form-select" id="ruleCard" name="card" required></select></div>
+            <div class="col-md-4"><label class="form-label" for="ruleSpend">For spending on</label><select class="form-select" id="ruleSpend" name="spend"></select></div>
+            <div class="col-md-4"><label class="form-label" for="ruleOn">Date of these terms</label><input class="form-control" id="ruleOn" name="on" type="date" required></div>
+            <div class="col-md-4"><label class="form-label" for="ruleBack">Points you get</label><input class="form-control" id="ruleBack" name="back" inputmode="decimal" maxlength="12" required></div>
+            <div class="col-md-4"><label class="form-label" for="rulePer">For every ₹ spent</label><input class="form-control" id="rulePer" name="per" inputmode="decimal" maxlength="12" placeholder="100" required></div>
+            <div class="col-md-4"><label class="form-label" for="ruleCap">Most points a month, if limited</label><input class="form-control" id="ruleCap" name="cap" inputmode="decimal" maxlength="12"></div>
+            <div class="col-12"><button class="btn btn-primary" type="submit">Save rule</button></div>
+        </form></details>
+        <details class="mb-2" id="rewardCompareBox"><summary class="btn btn-outline-primary btn-sm">Which card for something I am buying anyway?</summary>
+        <form id="rewardCompareForm" class="row g-3 align-items-end mt-1">
+            <div class="col-md-4"><label class="form-label" for="compareAmount">Price in rupees</label><input class="form-control" id="compareAmount" name="amount" inputmode="decimal" maxlength="15" required></div>
+            <div class="col-md-4"><label class="form-label" for="compareSpend">What it is</label><select class="form-select" id="compareSpend" name="spend"></select></div>
+            <div class="col-md-4"><button class="btn btn-primary" type="submit">Compare my cards</button></div>
+        </form>
+        <div id="rewardCompareResult" class="mt-3" role="status" aria-live="polite"></div></details>
+        <p class="fw-semibold mb-0" id="rewardStatus" role="status" aria-live="polite"></p>
+    </section>
     <div id="creditCardFeedback" class="d-none alert mt-3" role="status" aria-live="polite"></div>
 </section>
 
@@ -458,4 +490,5 @@
 {% block charts %}<script src="/static/vendor/chart.umd.min.js"></script>{% endblock %}
 {% block extra_js %}
 <script src="/static/js/loans.js?v=2.24"></script>
+<script src="/static/js/card_rewards.js?v=1"></script>
 {% endblock %}

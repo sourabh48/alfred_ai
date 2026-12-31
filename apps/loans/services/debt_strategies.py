@@ -42,7 +42,8 @@ def _snowball(loan):
 
 def _simulate(loans, start, *, budget=None, order=None, split=None, lump=Decimal("0"), fund=False,
               fund_rate=Decimal("0"), fee_percent=Decimal("0")):
-    """Month-by-month run. budget=None spends each open loan's EMI only; otherwise the whole budget every month."""
+    """Month-by-month run. budget=None spends each open loan's EMI only; otherwise the whole budget every month.
+    A loan may carry "charge", the share its lender adds to every extra payment, and "opens", the first month it takes one."""
     loans = [dict(item) for item in loans]
     interest_total = paid_total = fees = Decimal("0")
     savings, payoff, opening = Decimal("0"), [], sum(loan["balance"] for loan in loans)
@@ -81,8 +82,11 @@ def _simulate(loans, start, *, budget=None, order=None, split=None, lump=Decimal
                         break
                     savings -= loan["balance"] + fee; fees += fee; paid_total += loan["balance"]; loan["balance"] = Decimal("0")
             else:
-                for loan in sorted((item for item in loans if item["balance"] > 0), key=order):
-                    pay = min(extra, loan["balance"]); loan["balance"] -= pay; spent += pay; extra -= pay
+                for loan in sorted((item for item in loans if item["balance"] > 0 and month >= item.get("opens", 1)), key=order):
+                    charge = loan.get("charge", 0)
+                    pay = min((extra / (1 + charge)).quantize(CENT, rounding=ROUND_DOWN), loan["balance"])
+                    fee = min((pay * charge).quantize(CENT, rounding=ROUND_HALF_UP), extra - pay)
+                    loan["balance"] -= pay; spent += pay; fees += fee; extra -= pay + fee
         paid_total += spent
         for loan in open_loans:
             if loan["balance"] == 0:

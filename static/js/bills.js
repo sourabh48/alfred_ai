@@ -27,10 +27,37 @@ document.addEventListener("DOMContentLoaded", () => {
         Alfred.setHTMLIfChanged("billsPaid", paid.map(row => `<li class="flex-wrap"><span><strong>${esc(row.name)}</strong>: ${esc(row.paid[0].text)} on ${day(row.paid[0].on)}
             ${row.paid.length > 1 ? `<details><summary class="small">${row.paid.length - 1} earlier</summary><ul class="small mb-0">${row.paid.slice(1).map(item => `<li>${esc(item.text)} on ${day(item.on)}</li>`).join("")}</ul></details>` : ""}</span>
             <span class="ms-auto d-flex gap-1">${button("unpay", row, "Undo")}${row.open ? "" : button("remove", row, "Remove")}</span></li>`).join("") || "<li>Nothing marked as paid yet.</li>");
+        energy();
     }
 
+    function energy() {
+        const rows = data.bills.filter(row => row.energy.length);
+        $("energy").hidden = !rows.length;
+        Alfred.setHTMLIfChanged("energyBills", rows.map(row => {
+            const slabs = row.slabs.rows || [], title = `${esc(row.name)}${row.reference ? ` (customer ${esc(row.reference)})` : ""}`;
+            return `<h3 class="h6">${title}</h3><ul class="home-attention-list mb-2">${row.energy.map((bill, index) => `<li class="flex-wrap"><span><strong>${bill.units ? `${esc(bill.units)} units` : "Units not entered"}</strong>${bill.amount_text ? `, ${esc(bill.amount_text)}` : ""}${bill.per_unit ? `: ${esc(bill.per_unit)} a unit` : ""}
+                <br><small>Due ${day(bill.due)}${bill.paid ? "" : ", not paid yet"}${bill.change ? ` · ${esc(bill.change)}` : ""}</small>${bill.slabs ? `<br><small>${esc(bill.slabs)}</small>` : ""}</span>
+                ${bill.paid ? `<form class="ms-auto d-flex gap-1" data-units="${esc(row.id)}" data-due="${esc(bill.due)}"><input class="form-control form-control-sm" style="width: 7rem" name="units" inputmode="decimal" maxlength="12" required value="${esc(bill.units)}" aria-label="Units on the bill of ${esc(row.name)} due ${day(bill.due)}"><button class="btn btn-sm btn-outline-secondary" type="submit" aria-label="Save units of the bill due ${day(bill.due)}">Save units</button></form>` : ""}</li>`).join("")}</ul>
+                <details class="mb-4"><summary class="btn btn-sm btn-outline-primary">${slabs.length ? `Slabs from your bill of ${day(row.slabs.on)}` : "Add the slabs on your bill"}</summary>
+                <form class="row g-2 mt-1" data-slabs="${esc(row.id)}"><p class="small col-12 mb-0">Copy the energy charge table from your own bill. ALFRED does not know your supplier's prices, and takes each price only for the units inside its step. Leave the last limit empty for "above that".</p>
+                <div class="col-12"><label class="form-label" for="slabOn-${esc(row.id)}">Date of that bill</label><input class="form-control" style="max-width: 12rem" id="slabOn-${esc(row.id)}" name="on" type="date" required value="${esc(row.slabs.on || "")}"></div>
+                ${Array.from({length: Math.max(5, slabs.length)}, (_, index) => `<div class="col-6 col-md-3"><input class="form-control" name="upto" inputmode="decimal" maxlength="12" placeholder="Up to units" aria-label="Slab ${index + 1}: up to units" value="${esc(slabs[index]?.upto ?? "")}"></div><div class="col-6 col-md-3"><input class="form-control" name="rate" inputmode="decimal" maxlength="12" placeholder="Price of a unit" aria-label="Slab ${index + 1}: price of a unit" value="${esc(slabs[index]?.rate ?? "")}"></div>`).join("")}
+                <div class="col-12"><button class="btn btn-primary" type="submit">Save slabs</button></div></form></details>`;
+        }).join(""));
+    }
+    $("energyBills").addEventListener("submit", event => {
+        event.preventDefault();
+        const form = event.target, {units, due, slabs} = form.dataset;
+        if (units) { send("set_units", {id: units, due, units: form.elements.units.value}, "Units saved."); return; }
+        const upto = [...form.querySelectorAll("[name=upto]")], rate = [...form.querySelectorAll("[name=rate]")];
+        const rows = upto.map((field, index) => ({upto: field.value.trim(), rate: rate[index].value.trim()})).filter(row => row.upto || row.rate);
+        send("save_slabs", {id: slabs, on: form.elements.on.value, rows}, rows.length ? "Slabs saved." : "Slabs removed.");
+    });
+    const unitsField = () => { $("billUnitsBox").hidden = $("billKind").value !== "electricity"; };
+    $("billKind").addEventListener("change", unitsField);
+
     const fill = row => [...$("billForm").elements].forEach(field => { if (field.name) field.value = row[field.name] ?? ""; });
-    const load = async () => { render(await Alfred.fetchJSON(API)); say(""); };
+    const load = async () => { unitsField(); render(await Alfred.fetchJSON(API)); say(""); };
 
     async function send(action, fields, done) {
         try {
@@ -48,6 +75,7 @@ document.addEventListener("DOMContentLoaded", () => {
         editing = row?.id ?? null;
         $("billSame").hidden = true;
         if (row) fill(row); else $("billForm").reset();
+        unitsField();
         $("billAddTitle").textContent = row ? `Change ${row.name}` : "Add a bill";
         $("billCancel").hidden = !row;
         $("billMore").open = Boolean(row && (row.late_fee || row.upi || row.reference || row.note));
@@ -99,7 +127,7 @@ document.addEventListener("DOMContentLoaded", () => {
         submit.disabled = true; box.textContent = "Reading the bill…";
         try {
             const result = await Alfred.fetchJSON(`${API}read/`, {method: "POST", body});
-            edit(null); fill(result.fields); $("billMore").open = Boolean(result.fields.late_fee || result.fields.reference);
+            edit(null); fill(result.fields); unitsField(); $("billMore").open = Boolean(result.fields.late_fee || result.fields.reference);
             Alfred.setHTML(box, `${result.warning ? `<div class="alert alert-danger">${esc(result.warning)} Check with the biller before you pay.</div>` : ""}
                 <p>${result.missing.length ? `Not clear on the bill: ${esc(result.missing.join(", "))}. Please type ${result.missing.length === 1 ? "it" : "them"} in.` : "Filled in. Check it against the bill, then save."}</p>`);
             $("billName").focus();

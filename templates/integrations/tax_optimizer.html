@@ -102,6 +102,18 @@
     </div>
 </section>
 
+<section class="surface-card mt-4" id="taxFiling" aria-labelledby="taxFilingTitle">
+    <h2 class="page-section-title" id="taxFilingTitle">File your return</h2>
+    <p class="page-section-copy mb-3">Download your AIS and Form 26AS as PDFs from the income tax portal and add them here. ALFRED compares them with your own records on this PC. It keeps the lines it read, encrypted, and not the files. It never signs in or files for you.</p>
+    <form id="taxFileForm" class="row g-2 align-items-end mb-2">
+        <div class="col-md-8"><label class="form-label" for="taxFile">AIS or Form 26AS (PDF)</label><input class="form-control" id="taxFile" name="file" type="file" accept=".pdf" required aria-describedby="taxFileHelp"></div>
+        <div class="col-md-4"><button class="btn btn-primary" type="submit">Read and compare</button></div>
+        <p class="form-text mb-0" id="taxFileHelp">This reader was built with made-up files. It has not been tried on a real AIS or Form 26AS, so check its figures against the PDF.</p>
+    </form>
+    <p class="fw-semibold mb-2" id="taxFilingStatus" role="status" aria-live="polite"></p>
+    <div id="taxFilingYears"></div>
+</section>
+
 <section class="surface-card mt-4" aria-labelledby="advanceTaxTitle">
     <h2 class="page-section-title" id="advanceTaxTitle">Advance tax dates</h2>
     <p class="page-section-copy mb-3" id="advanceTaxHelp">Tax that nobody deducts for you is paid in four parts during the year, if it comes to ₹10,000 or more. From age 60, without business income, you do not pay it in advance.</p>
@@ -176,4 +188,5 @@
 {% block charts %}<script src="/static/vendor/chart.umd.min.js"></script>{% endblock %}
 {% block extra_js %}
 <script src="/static/js/tax_optimizer.js?v=4.0"></script>
+<script src="/static/js/tax_filing.js?v=1"></script>
 {% endblock %}

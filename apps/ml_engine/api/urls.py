@@ -1,6 +1,6 @@
 from .research import ResearchExportAPI, ResearchRunAPI, ResearchRunsAPI, ResearchSitesAPI
 from django.urls import path
-from .household import HomeListCodeAPI, VoiceNotesAPI, KitchenAPI, BillCodeAPI, BillReadAPI, BillsAPI, HouseholdAPI, ScamCheckAPI, ThingsImportAPI, BeforeTripAPI, CommuteAPI, CommuteTransitAPI, LifeEventsAPI, ShoppingAPI, FamilyCalendarAPI, LeaveAPI, OutageReadAPI, OutagesAPI, PhotoFrameAPI, BreachAPI, ComplaintsAPI, RecallAPI, SchemesAPI, PublishingAPI
+from .household import HomeListCodeAPI, VoiceNotesAPI, KitchenAPI, BillCodeAPI, BillReadAPI, BillsAPI, HouseholdAPI, ScamCheckAPI, ThingsImportAPI, BeforeTripAPI, CommuteAPI, CommuteTransitAPI, LifeEventsAPI, ShoppingAPI, FamilyCalendarAPI, LeaveAPI, OutageReadAPI, OutagesAPI, PhotoFrameAPI, BreachAPI, ComplaintsAPI, RecallAPI, SchemesAPI, PublishingAPI, CardRewardsAPI, TaxFilingAPI, TaxStatementAPI
 from ..services import decisions, home_lists, preferences
 from .assistant_actions import AssistantRulesAPI, NotesFolderAPI, AlarmAPI, AssistantActionCancelAPI, AssistantActionConfirmAPI, AssistantActionProposeAPI, ChatRemindersAPI, TaskBotsAPI
 from .image_questions import ImageQuestionAPI, ReceiptCardAPI, TranslateAPI
@@ -72,6 +72,9 @@ urlpatterns = [
     path("household/import/", ThingsImportAPI.as_view()),
     path("home-lists/", HouseholdAPI.as_view(service=home_lists)),
     path("home-lists/<str:key>/<str:identity>/code/", HomeListCodeAPI.as_view()),
+    path("card-rewards/", CardRewardsAPI.as_view()),
+    path("tax-filing/", TaxFilingAPI.as_view()),
+    path("tax-filing/read/", TaxStatementAPI.as_view()),
     path("bills/", BillsAPI.as_view()),
     path("bills/read/", BillReadAPI.as_view()),
     path("bills/<str:identity>/code/", BillCodeAPI.as_view()),

@@ -13,11 +13,13 @@ from django.test import TestCase, override_settings
 from django.urls import URLPattern, get_resolver
 from django.utils import timezone
 
-from apps.ml_engine.services import bills, decisions, household, kitchen, voice_notes
+from apps.ml_engine.services import bills, consumer, decisions, home_lists, household, kitchen, life_events, outages, price_watch, publishing, voice_notes
 from tests.synthetic_rows import MARK, owner_models, seed
 from tests.test_bills import bill
 from tests.test_household import money, thing
 from tests.test_kitchen import item, recipe
+from tests.test_l3_insurance import policy
+from tests.test_l3_shopping import buy
 from tests.test_persistent_memory import SyntheticEmbeddings
 
 THEIRS, MINE, MISSING = 910001, 910002, 910003
@@ -31,12 +33,17 @@ def fill_private_lists(user):
     name = f"{MARK}{THEIRS}"
     for service, action, fields in (
             (household, "save_thing", thing(name=f"{name} thing")), (household, "save_money", money(person=f"{name} friend", given_on="2026-12-01")),
-            (household, "save_card", {**dict.fromkeys(household.CARD, ""), "allergies": f"{name} allergy"}), (bills, "save_bill", bill(name=f"{name} bill")),
+            (household, "save_card", {**dict.fromkeys(household.CARD, ""), "allergies": f"{name} allergy"}), (bills, "save_bill", bill(name=f"{name} bill")), (household, "save_policy", policy(insurer=f"{name} insurer")),
             (kitchen, "save_item", item(name=f"{name} milk")), (kitchen, "save_recipe", recipe(name=f"{name} kheer")),
-            (voice_notes, "save_note", {"text": f"{name} note", "link": ""}), (decisions, "ask", {"kind": "afford", "what": f"{name} bicycle", "amount": "100", "months": ""})):
+            (voice_notes, "save_note", {"text": f"{name} note", "link": ""}), (decisions, "ask", {"kind": "afford", "what": f"{name} bicycle", "amount": "100", "months": ""}),
+            (home_lists, "save", {"list": "selling", "values": {field["name"]: field["start"] for field in home_lists.LISTS["selling"]["fields"]} | {"name": f"{name} chair"}}),
+            (price_watch, "save_buy", buy(name=f"{name} mixer")), (life_events, "save_event", {"kind": "other", "name": f"{name} move", "on": "", "currency": "INR", "goal": ""}),
+            (consumer, "save", {**dict.fromkeys(consumer.FIELDS, ""), "item": f"{name} fan", "seller": name, "problem": name, "wish": "repair", "evidence": [], "closed": False}),
+            (publishing, "save", {"title": f"{name} article", "issue": "", "due": "", "stage": "idea", "body": "", "notes": []}),
+            (outages, "save", {"kind": "power", "on": timezone.localdate().isoformat(), "from": "", "to": "", "area": name, "note": ""})):
         service.change(user, action, fields, household.load(user)["revision"])
     data = household.load(user)
-    return [key for part in ("things", "money", "bills", "pantry", "recipes", "voice", "decisions") for key in data[part]]
+    return [key for part in ("things", "money", "bills", "pantry", "recipes", "voice", "decisions", "policies", "buys", "events", "complaints", "publish") for key in data[part]] + [*data["lists"]["selling"], *data["outages"]["cuts"]]
 
 
 def routes(patterns=None, prefix=""):
@@ -154,18 +161,22 @@ class OwnerOnlyWalkTests(TestCase):
 
     def test_the_private_lists_are_read_and_changed_by_their_owner_only(self):
         before, mark = household.load(self.first), f"{MARK}{THEIRS}".encode()
-        self.assertEqual(len(self.private), 7)
-        pages = ("/household/", "/household/lists/", "/household/kitchen/", "/household/notes/", "/bills/", "/display/", "/api/display/?parts=today,alarms,trip,soon,lists,briefing&details=1")
-        for address in pages + tuple(f"/api/ai/{name}/" for name in ("household", "home-lists", "bills", "kitchen", "voice-notes", "decisions", "preferences")):
+        self.assertEqual(len(self.private), 14)
+        pages = ("/household/", "/household/lists/", "/household/kitchen/", "/household/shopping/", "/household/notes/", "/rights/", "/publishing/", "/bills/", "/display/",
+                 "/api/display/?parts=today,alarms,trip,soon,lists,briefing&details=1")
+        for address in pages + tuple(f"/api/ai/{name}/" for name in ("household", "home-lists", "bills", "kitchen", "voice-notes", "decisions", "preferences", "card-rewards", "tax-filing", "shopping", "commute", "events",
+                                                                     "complaints", "publishing", "outages", "leave", "family-calendar", "photo-frame")):
             with self.subTest(address=address):
                 self.assertNotIn(mark, self.client.get(address).content)
         paid, none = {"amount": "1", "on": "2026-12-01"}, {}
         for name, actions in {
-                "household": {"save_thing": thing(), "remove_thing": none, "save_money": money(given_on="2026-12-01"), "repay_money": paid, "remove_money": none},
-                "bills": {"save_bill": bill(), "pay_bill": paid, "unpay_bill": none, "remove_bill": none},
+                "household": {"save_thing": thing(), "remove_thing": none, "save_money": money(given_on="2026-12-01"), "repay_money": paid, "remove_money": none, "save_policy": policy(), "remove_policy": none},
+                "bills": {"save_bill": bill(), "pay_bill": paid, "unpay_bill": none, "remove_bill": none, "set_units": {"due": "2026-12-01", "units": "1"}, "save_slabs": {"slabs": ""}},
                 "kitchen": {"save_item": item(), "move_item": {"kind": "used", "amount": "1", "unit": "l", "cause": "", "best_before": ""}, "remove_item": none, "save_recipe": recipe(), "remove_recipe": none},
                 "voice-notes": {"save_note": {"text": "Synthetic", "link": ""}, "link_note": {"link": ""}, "remove_note": none},
-                "decisions": {"acknowledge": none, "dismiss": none, "choose": {"option": "buy"}, "done": {"outcome": ""}, "remove": none, "recalculate": none}}.items():
+                "decisions": {"acknowledge": none, "dismiss": none, "choose": {"option": "buy"}, "done": {"outcome": ""}, "remove": none, "recalculate": none},
+                "home-lists": {"remove": {"list": "selling"}}, "shopping": {"remove_buy": none}, "events": {"remove_event": none, "add_step": {"text": "x"}}, "complaints": {"remove": none, "write_letter": none},
+                "publishing": {"remove": none, "lay_out": none}, "outages": {"remove": none}}.items():
             for action, fields in actions.items():
                 for identity in self.private:
                     body = {"action": action, "revision": household.load(self.second)["revision"], "fields": {"id": identity, **fields}}
