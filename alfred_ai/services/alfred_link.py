@@ -22,6 +22,8 @@ from pathlib import Path
 
 from django.conf import settings
 
+from .ocr_process import PASSED_ON
+
 SECRET_ENV = "ALFRED_LINK_EDGE_SECRET"
 SIGN_IN = "https://login.tailscale.com/"
 STOP_SECONDS = 10
@@ -98,10 +100,6 @@ def _control(method: str, path: str, timeout=3):
         return None
 
 
-PASSED_ON = {"SYSTEMROOT", "WINDIR", "SYSTEMDRIVE", "PATH", "TEMP", "TMP", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "PROGRAMDATA",
-             "COMPUTERNAME", "HOME", "LANG", "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY"}
-
-
 def start(port: int) -> None:
     from alfred_private_storage import private_directory
     if not included():
@@ -115,16 +113,20 @@ def start(port: int) -> None:
         (folder() / "control.json").unlink(missing_ok=True)
         token, secret = secrets.token_urlsafe(32), secrets.token_urlsafe(32)
         # Only what Windows and the network need: the helper faces the internet and has no use for ALFRED's keys.
-        environment = {name: value for name, value in os.environ.items() if name.upper() in PASSED_ON or name.startswith("ALFRED_LINK_")}
+        environment = {name: value for name, value in os.environ.items() if name.upper() in PASSED_ON | {"HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY"} or name.startswith("ALFRED_LINK_")}
         environment = {**environment, "ALFRED_LINK_DIR": str(folder()), "ALFRED_LINK_HOSTNAME": hostname(),
                        "ALFRED_LINK_UPSTREAM": f"http://127.0.0.1:{int(port)}", "ALFRED_LINK_TOKEN": token,
                        SECRET_ENV: secret, "TS_NO_LOGS_NO_SUPPORT": "true"}
-        log = (folder() / "alfred-link.log").open("ab")
+        from alfred_native import fresh_log
+        log = fresh_log(folder() / "alfred-link.log").open("ab")
         try:
             _run["process"] = subprocess.Popen(command(), env=environment, stdin=subprocess.DEVNULL, stdout=log, stderr=log,
                                                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         finally:
             log.close()
+        if os.name == "nt":  # Windows ends the helper when this process is gone, however it ended (0x2000 = kill on close)
+            from alfred_ai.services.bounded_parser import windows_job
+            _run["job"] = windows_job(0x2000, process=int(_run["process"]._handle))
         _run.update(token=token, port=int(port))
         os.environ[SECRET_ENV] = secret  # Django in this process checks it on every edge request
 

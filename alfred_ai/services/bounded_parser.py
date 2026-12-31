@@ -98,6 +98,15 @@ def _limit_worker_memory(maximum):
         resource.setrlimit(resource.RLIMIT_AS, (maximum, maximum))
         return None
     # Windows Job Objects impose a real commit-memory limit, unlike working-set hints.
+    # Child OCR workers inherit the job; closing it on worker death kills children.
+    job = windows_job(0x100 | 0x200 | 0x2000, maximum)
+    if not job:
+        raise OSError("Parser memory protection unavailable.")
+    return job  # Retain the handle for the worker lifetime.
+
+
+def windows_job(flags, memory=0, process=None):
+    """Put this process, or the one with the given handle, in a Windows job; None when Windows refuses."""
     import ctypes
     from ctypes import wintypes
 
@@ -120,13 +129,11 @@ def _limit_worker_memory(maximum):
     kernel.GetCurrentProcess.restype = wintypes.HANDLE
     job = kernel.CreateJobObjectW(None, None)
     limits = ExtendedLimits()
-    # Child OCR workers inherit the job; closing it on worker death kills children.
-    limits.Basic.Flags = 0x100 | 0x200 | 0x2000
-    limits.ProcessMemory = maximum
-    limits.JobMemory = maximum
-    if not job or not kernel.SetInformationJobObject(job, 9, ctypes.byref(limits), ctypes.sizeof(limits)) or not kernel.AssignProcessToJobObject(job, kernel.GetCurrentProcess()):
-        raise OSError("Parser memory protection unavailable.")
-    return job  # Retain the handle for the worker lifetime.
+    limits.Basic.Flags = flags
+    limits.ProcessMemory = limits.JobMemory = memory
+    if not job or not kernel.SetInformationJobObject(job, 9, ctypes.byref(limits), ctypes.sizeof(limits)) or not kernel.AssignProcessToJobObject(job, kernel.GetCurrentProcess() if process is None else process):
+        return None
+    return job
 
 
 def run_worker(directory):

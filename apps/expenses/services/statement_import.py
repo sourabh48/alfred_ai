@@ -998,7 +998,6 @@ def _extract_with_isolated_ocr(raw_bytes: bytes, page_limit: int) -> str:
                 encoding="utf-8",
                 errors="ignore",
                 timeout=ISOLATED_OCR_TIMEOUT_SECONDS,
-                env={**os.environ, "PYTHONIOENCODING": "utf-8"},
                 **hidden_process_options(),
             )
         if completed.returncode != 0:

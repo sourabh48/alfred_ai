@@ -24,6 +24,7 @@ from pathlib import Path, PurePosixPath
 
 from django.conf import settings
 
+from .ocr_process import plain_environment
 from .upload_limits import parser_budget
 
 logger = logging.getLogger(__name__)
@@ -159,7 +160,7 @@ def scan(path: Path) -> str:
     exe = Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "Windows Defender" / "MpCmdRun.exe"
     if os.name != "nt" or not exe.exists():
         return "unscanned"
-    env = {**os.environ, "SystemDrive": os.environ.get("SystemDrive", exe.drive)}  # MpCmdRun cannot start without it
+    env = plain_environment(SystemDrive=os.environ.get("SystemDrive", exe.drive))  # MpCmdRun cannot start without it
     try:
         done = subprocess.run([str(exe), "-Scan", "-ScanType", "3", "-File", str(path), "-DisableRemediation"], env=env,
                               capture_output=True, timeout=180, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
