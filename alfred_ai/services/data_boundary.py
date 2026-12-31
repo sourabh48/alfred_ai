@@ -53,7 +53,7 @@ def report(user) -> list[dict]:
         ("Google News headlines", False, "Only when you open Weather and news on Home: a request for top stories, nothing about you."),
         ("GitHub update check", False, "Only when you check for updates: a request for ALFRED's latest release, nothing about you."),
         ("GitHub projects for your CV", False, "Only when you ask Career to look: your public GitHub username."),
-        ("Travel facts (Open-Meteo, Nager.Date, USGS, NDMA)", False, "Only for a trip you plan: the place on the map and the dates for past weather and earthquakes, and the country and year for holidays. the state's name for NDMA warnings."),
+        ("Travel facts (Open-Meteo, Nager.Date, USGS, NDMA)", False, "Only for a trip you plan: the place on the map and the dates for past weather and earthquakes, the country and year for holidays, and the state's name for NDMA warnings."),
         ("Offline maps (Protomaps)", False, "Only when you download a map: the part of the world you chose."),
         ("Public figures (World Bank, European Central Bank through Frankfurter, NSE)", True, "Read by themselves to keep prices, rates and share lists current: the name of the figure and the dates. Nothing about you."),
         ("Polymarket", False, "Only during a share research run: the company's name."),

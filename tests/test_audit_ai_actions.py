@@ -106,3 +106,8 @@ class ActionTests(TestCase):
         done = task_bots.confirm(self.owner, both["proposal_id"], [item["id"] for item in both["items"]], both["fingerprint"], TODAY)
         self.assertIn("Marked as reviewed", done["message"])
         self.assertEqual(task_bots.pending(self.owner), [])
+
+    def test_a_routine_with_a_device_nobody_has_is_refused_when_it_is_saved(self):
+        from apps.ml_engine.services import routines
+        with self.assertRaisesRegex(chat_reminders.ReminderError, "cut the disco ball"):
+            routines.propose(self.owner, 'when I say "party time", cut the disco ball')

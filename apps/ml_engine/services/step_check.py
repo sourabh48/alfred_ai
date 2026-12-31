@@ -23,6 +23,8 @@ PLAIN = re.compile(rf"(?P<rupee>₹\s?)?(?P<number>{NUMBER})")
 MOST_FIXES = 2
 SCALED = re.compile(r"\s*(?:%|(?:per\s?cent|percent|k|thousand|lakhs?|lacs?|crores?|cr|l|million|mn|billion|bn|paise)\b)", re.I)
 UNIT = re.compile(r"\s*[A-Za-z]")
+MONEY = re.compile(r"\s*(?:rs|inr|rupees?|usd|dollars?|eur|euros?|gbp|pounds?)\b\.?", re.I)
+PERIOD = re.compile(r"\s*(?:(?:a|an|per|each|every)\s+(?:day|week|month|quarter|year)|/\s*(?:day|week|month|year)|(?:dai|week|month|quarter|year)ly)\b", re.I)
 CONVERSIONS = (7, 12, 24, 60, 100, 1000)  # days, months, hours, minutes, centimetres or percent, grams and metres
 OPS = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul, ast.Div: operator.truediv}
 
@@ -100,7 +102,9 @@ def correct(answer: str) -> tuple[str, int]:
             unit = Decimal(1).scaleb(-(len(shown.split(".")[1]) if "." in shown else 0))
             number = Decimal(shown.replace(",", ""))
             after = text[match.end():] if n == len(parts) - 1 else ""  # the words behind the last result
-            if SCALED.match(after) or (value is not None and UNIT.match(after) and _converted(value, number, unit)):
+            money = MONEY.match(after)  # money has no smaller unit here; only its period can change ("500 rupees a month")
+            other_unit = PERIOD.match(after, money.end() if money else 0) if money or plain["rupee"] else UNIT.match(after)
+            if SCALED.match(after) or (value is not None and other_unit and _converted(value, number, unit)):
                 continue
             if value is not None and abs(value - number) >= unit:  # within the last digit: rounding
                 fixes[shown] = _written(value, shown)

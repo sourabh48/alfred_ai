@@ -40,8 +40,8 @@ def _check(user, step, now):
         if not home_control.connection(user):
             raise ReminderError("Connect your Home Assistant in Settings first, then make this routine.")
         try:
-            home_control.propose(user, step)
-            return
+            if home_control.propose(user, step):
+                return
         except home_control.HomeError as error:
             raise ReminderError(str(error)) from None
     raise ReminderError(f"\"{step}\" cannot be part of a routine. Use alarms, timers, reminders with a time, list items and home switches.")
