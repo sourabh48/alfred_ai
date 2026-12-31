@@ -78,7 +78,7 @@ class ContractTermsMigrationTests(TransactionTestCase):
         before_state = [{"loans": ("loans", "0017_loan_currency"), "budgets": ("budgets", "0004_budget_and_goal_currency")}.get(app, (app, name))
                         for app, name in leaves]
         new_columns = {"apr", "rate_type", "processing_fee", "insurance_charges", "prepayment_restrictions", "lock_in_months", "terms_source",
-                       "transferred_balance", "top_up_amount"}  # the last two are loans 0020
+                       "transferred_balance", "top_up_amount", "home_check"}  # the last three are loans 0020 and 0021
         with TemporaryDirectory(prefix="alfred-loan-terms-synthetic-") as directory:
             source, candidate = Path(directory) / "source.sqlite3", Path(directory) / "candidate.sqlite3"
             alias = "loan_terms_rehearsal"
@@ -102,7 +102,7 @@ class ContractTermsMigrationTests(TransactionTestCase):
                 row = after["loans_loan"][0]
                 self.assertEqual({key: row.pop(key) for key in new_columns},
                                  {"apr": None, "rate_type": "", "processing_fee": None, "insurance_charges": None, "prepayment_restrictions": "",
-                                  "lock_in_months": None, "terms_source": "", "transferred_balance": None, "top_up_amount": None})
+                                  "lock_in_months": None, "terms_source": "", "transferred_balance": None, "top_up_amount": None, "home_check": ""})
                 self.assertEqual((after["budgets_declareditem"], after["loans_creditcardstatement"]), ([], []))
                 for table, rows in before.items():
                     if table != "django_migrations":
@@ -129,6 +129,10 @@ class ContractTermsMigrationTests(TransactionTestCase):
                 state.get_model("loans", "Loan").objects.using(alias).update(transferred_balance="5000", top_up_amount="100")
                 with self.assertRaisesRegex(RuntimeError, "removing recorded loan transfers"):
                     MigrationExecutor(db).migrate([("loans", "0019_credit_card_statements") if app == "loans" else (app, name) for app, name in leaves])
+                MigrationExecutor(db).migrate(leaves)
+                state.get_model("loans", "Loan").objects.using(alias).update(home_check="own")
+                with self.assertRaisesRegex(RuntimeError, "removing recorded answers about a home"):
+                    MigrationExecutor(db).migrate([("loans", "0020_loan_balance_transfer") if app == "loans" else (app, name) for app, name in leaves])
             finally:
                 db.close()
                 del connections[alias]
