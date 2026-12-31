@@ -8,9 +8,12 @@ switched that on for that one list; they can read its entries and change nothing
 from __future__ import annotations
 
 import json
+import re
 from datetime import date, timedelta
 from decimal import Decimal
 from uuid import uuid4
+
+from django.utils import timezone
 
 from alfred_ai.services.currency import CURRENCY_CHOICES, RUPEE, money_text
 
@@ -732,3 +735,44 @@ def sheet(user, key, identity, today):
     months = sorted({entry["on"][:7] for entry in row["log"]}, reverse=True)[:12]
     return {"slip": row, "months": [{"month": date.fromisoformat(f"{month}-01"), "lines": [(LISTS["staff"]["logs"][entry["kind"]]["label"], _entry(LISTS["staff"]["logs"][entry["kind"]], entry, row)) for entry in sorted(row["log"], key=lambda entry: entry["on"]) if entry["on"][:7] == month],
                                      "left": money(staff_balance(row, [entry for entry in row["log"] if entry["on"][:7] <= month]), row)} for month in months]}
+
+
+WHOSE = re.compile(r"^(?:whose|who's|who is|who) turn (?:is it )?(?:to|for|on|with)\s+(?:do(?:ing)?\s+|wash\s+|clean\s+)?(?:the\s+)?(?P<what>.+)$", re.I)
+TICK = re.compile(r"^(?:(?:mark|tick)\s+(?:off\s+)?(?:the\s+)?(?P<a>.+?)(?:\s+(?:as\s+)?(?:done|off))?|i(?:'ve| have)?\s+(?:just\s+)?(?:did|done|finished|watered|cleaned)\s+(?:the\s+|my\s+)?(?P<b>.+?))(?:\s+today)?$", re.I)
+WHAT_DUE = re.compile(r"^(?:what(?:'s| is)|is anything) due (?:at home|around the house|(?:in|on) my home lists?)$", re.I)
+SHOW_LIST = re.compile(r"^(?:show|open|read)(?: me)?(?: my)?\s+(?P<what>.+?)(?: list)?$", re.I)
+
+
+def run(user, text):
+    """A sentence about the home lists in the person's own words, or None: "whose turn is it to do the dishes", "mark the dishes done",
+    "I watered the money plant", "what is due at home", "show my plants". A private list is never read out; it is only opened."""
+    from .kitchen import _stems
+    today = timezone.localdate()
+    if WHAT_DUE.match(text):
+        titles = [item["title"] for item in due_items(user, today)]
+        return f"Due at home: {'; '.join(titles)}." if titles else "Nothing in your home lists is due."
+    if match := SHOW_LIST.match(text):
+        key = next((key for key, spec in LISTS.items() if match["what"].casefold() in (key, spec["title"].casefold())), None)
+        if key is None or not (rows := _rows(load(user), key)):
+            return None  # a shopping or other chat list can have the same kind of name
+        if "private" in LISTS[key]:
+            return f"{LISTS[key]['title']} is a private list, so it is not read out here. Open Home lists to see it."
+        return f"{LISTS[key]['title']}: " + "; ".join(f"{_title(key, row)}, {next(iter(_shown(key, row, today, list(rows.values()), identity)['lines']), '')}".rstrip(", ") for identity, row in list(rows.items())[:12]) + "."
+    match = WHOSE.match(text) or TICK.match(text)
+    if not match:
+        return None
+    whose, data = match.re is WHOSE, load(user)
+    wanted = _stems(match["what"] if whose else match["a"] or match["b"])
+    found = [(key, identity, row) for key in (("chores",) if whose else LISTS) if "done" in LISTS[key]["logs"] for identity, row in _rows(data, key).items() if wanted and wanted <= _stems(row["name"])]
+    if not found:
+        return None
+    if len(found) > 1:
+        return f"Which one: {', '.join(row['name'] for _, _, row in found[:5])}?"
+    key, identity, row = found[0]
+    if whose:
+        return f"{row['name']}: {_turn(row, today)[0]}." if _turn(row, today) else f"{row['name']} has no people to take turns. Add them in Home lists."
+    if any(entry["on"] == today.isoformat() for entry in logged(row, "done")):
+        return f"{row['name']} is already ticked for today."
+    change(user, "log", {"list": key, "id": identity, "kind": "done", "values": {spec["name"]: today.isoformat() if spec["kind"] == "day" else spec["start"] for spec in LISTS[key]["logs"]["done"]["fields"]}}, data["revision"])
+    row = _rows(load(user), key)[identity]
+    return f"Ticked: {row['name']}, done today. " + " ".join(f"{line}." for line in LISTS[key]["say"](row, today, [row])[:1] if line)

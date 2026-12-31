@@ -260,6 +260,25 @@ class HomeListStoreTests(TestCase):
             self.assertEqual([line[:len(wanted)] for line, wanted in zip(said, start, strict=True)], start)
         self.assertEqual(home_lists.due_items(self.owner, date(2027, 3, 20)), due)
 
+    def test_chores_and_plants_answer_in_chat_and_a_private_list_is_not_read_out(self):
+        from apps.ml_engine.services import everyday
+        today = timezone.localdate()
+        for key, given in (("chores", {"name": "Dishes", "people": "Asha, Ravi", "next_on": today.isoformat()}), ("plants", {"name": "Money plant: water", "next_on": today.isoformat()}),
+                           ("plants", {"name": "Tulsi: water", "next_on": "2099-01-01"}), ("medicines", {"name": "Synthetic tablet"})):
+            self.send("save", list=key, values={**self.sample(key), **given})
+        ask = lambda text: everyday.run(self.owner, text)
+        self.assertEqual(ask("Whose turn is it to do the dishes?"), "Dishes: Asha's turn.")
+        self.assertIn("Dishes is due: Asha's turn", ask("what is due at home"))
+        self.assertIn("Ticked: Dishes, done today.", ask("mark the dishes as done"))
+        self.assertEqual(ask("mark dishes done"), "Dishes is already ticked for today.")
+        self.assertEqual(ask("whose turn is it for dishes"), "Dishes: Ravi's turn.")
+        self.assertIn("Ticked: Money plant: water", ask("I watered the money plant"))
+        self.assertIn("Money plant: water", ask("show my plants"))
+        self.assertNotIn("Synthetic tablet", ask("show my medicines"))
+        self.assertEqual(ask("I watered the synthetic garden"), None)
+        self.assertEqual(ask("I finished my synthetic report"), None)
+        self.assertEqual(sum(len(row["log"]) for key in ("chores", "plants") for row in self.rows(key)), 2)
+
     def test_printed_sheets_and_payment_codes(self):
         self.send("save", list="staff", values={**self.sample("staff"), "name": "Synthetic worker", "amount": "8000.00"})
         staff = self.rows("staff")[0]
