@@ -60,7 +60,7 @@ class KnowledgeNotesTests(VoiceNotesTests):
         for fields in ({"title": " BOILER "}, {"title": "a]]b"}, {"title": "x" * 81}, {"source_url": "javascript:alert(1)"}, {"source_url": 'https://x"y'}, {"collection": 5}, {"extra": "x"}):
             with self.subTest(fields=fields):
                 self.keep("Two", 400, **fields)
-        self.keep("", 400); self.keep("x" * 4001, 400); self.keep(["x"], 400)
+        self.keep("", 400); self.keep("x" * 2001, 400); self.keep(["x"], 400)
         self.assertEqual(len(household.load(self.owner)["voice"]), 1)
         self.client.force_login(self.other)
         self.assertEqual((self.client.get(URL).json()["notes"], self.client.get(URL).json()["topics"]), ([], []))

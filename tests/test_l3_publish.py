@@ -76,7 +76,7 @@ class PublishingTests(VoiceNotesTests):
         self.assertEqual(self.only()["body"], row["body"])
 
     def test_bad_input_limits_and_owners(self):
-        for fields in ({"title": " "}, {"stage": "sent"}, {"stage": []}, {"due": "2026-02-30"}, {"notes": "x"}, {"notes": [[]]}, {"body": 5}, {"body": "x" * 12001}, {"extra": 1}):
+        for fields in ({"title": " "}, {"stage": "sent"}, {"stage": []}, {"due": "2026-02-30"}, {"notes": "x"}, {"notes": [[]]}, {"body": 5}, {"body": "x" * 7001}, {"extra": 1}):
             with self.subTest(fields=fields):
                 self.article(400, **fields)
         self.article(notes=["gone", self.own])

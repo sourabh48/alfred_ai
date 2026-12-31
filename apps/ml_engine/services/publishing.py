@@ -13,7 +13,7 @@ from uuid import uuid4
 from . import household, voice_notes
 from .chat_reminders import ReminderError
 
-LIMIT, BODY, NOTES = 60, 12000, 12
+LIMIT, BODY, NOTES = 30, 7000, 12
 STAGES = {"idea": "Idea", "writing": "Writing", "checking": "Checking", "ready": "Ready", "out": "Published by you"}
 LABEL = "AI-assisted draft. Check every fact before you publish it."
 QUOTE = re.compile(r'"([^"\n]+)"|\u201c([^\u201d\n]+)\u201d')

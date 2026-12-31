@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}Rights and safety{% endblock %}
+
+{% block content %}
+<section class="alfred-hero cc-enter" aria-labelledby="rightsTitle">
+    <h1 class="alfred-hero-title" id="rightsTitle">Rights and safety</h1>
+    <p class="alfred-hero-copy">Help with a bad purchase in India. This is information, not legal advice. ALFRED files and sends nothing for you.</p>
+</section>
+
+<section class="surface-card cc-enter mb-4" style="--i:1" aria-labelledby="complaintsTitle">
+    <h2 class="page-section-title" id="complaintsTitle">Consumer complaints</h2>
+    <p class="page-section-copy mb-2">Only for things bought in India. For a purchase from another country, other law can apply and ALFRED does not cover it.</p>
+    <ul class="home-attention-list mb-3" id="complaintList"></ul>
+    <details id="complaintBox"><summary class="btn btn-outline-primary" id="complaintSummary">Start a complaint</summary>
+        <form id="complaintForm" class="row g-3 mt-1">
+            <div class="col-md-6"><label class="form-label" for="complaintThing">From your household list</label><select class="form-select" id="complaintThing" name="thing"></select></div>
+            <div class="col-md-6"><label class="form-label" for="complaintItem">What you bought</label><input class="form-control" id="complaintItem" name="item" maxlength="120" required></div>
+            <div class="col-md-6"><label class="form-label" for="complaintSeller">Seller or company</label><input class="form-control" id="complaintSeller" name="seller" maxlength="120" required></div>
+            <div class="col-md-6"><label class="form-label" for="complaintHappened">When it went wrong</label><input class="form-control" id="complaintHappened" name="happened_on" type="date"></div>
+            <div class="col-12"><label class="form-label" for="complaintProblem">What went wrong</label><textarea class="form-control" id="complaintProblem" name="problem" rows="3" maxlength="1000" required></textarea></div>
+            <div class="col-md-6"><label class="form-label" for="complaintWish">What you want them to do</label><select class="form-select" id="complaintWish" name="wish"><option value="repair">Repair it free</option><option value="replace">Replace it</option><option value="refund">Give the money back</option><option value="finish">Finish the service</option></select></div>
+            <div class="col-md-6"><label class="form-label" for="complaintFollow">Follow up on</label><input class="form-control" id="complaintFollow" name="follow_on" type="date" aria-describedby="complaintFollowHelp"><div class="form-text" id="complaintFollowHelp">ALFRED reminds you on this day. The letter asks for a reply by then.</div></div>
+            <div class="col-12"><fieldset><legend class="form-label fs-6">Evidence you have</legend><div class="row">{% for key, label in evidence %}<div class="col-md-6"><div class="form-check"><input class="form-check-input" type="checkbox" id="evidence-{{ key }}" name="evidence" value="{{ key }}"><label class="form-check-label" for="evidence-{{ key }}">{{ label }}</label></div></div>{% endfor %}</div></fieldset></div>
+            <div class="col-12"><label class="form-label" for="complaintLetter">Letter (draft: change anything, and check every word)</label><textarea class="form-control" id="complaintLetter" name="letter" rows="10" maxlength="3000"></textarea></div>
+            <div class="col-12"><div class="form-check"><input class="form-check-input" type="checkbox" id="complaintClosed" name="closed"><label class="form-check-label" for="complaintClosed">Settled or closed</label></div></div>
+            <div class="col-12 d-flex gap-2"><button type="submit" class="btn btn-primary">Save</button><button type="button" class="btn btn-outline-secondary" id="complaintCancel">Cancel</button></div>
+        </form></details>
+    <h3 class="h6 mt-4">Official places to go</h3>
+    <ul class="mb-2">{% for link in links %}<li><a href="{{ link.url }}" target="_blank" rel="noopener noreferrer">{{ link.name }}</a>: {{ link.about }}</li>{% endfor %}</ul>
+    <p class="small mb-0">{{ limit.text }} Source: <a href="{{ limit.url }}" target="_blank" rel="noopener noreferrer">{{ limit.source }}</a>, read on {{ limit.read }}. When the two years start can be disputed, so ask a lawyer if time is short.</p>
+</section>
+<div class="sticky-bottom pb-2" id="rightsStatus" role="status" aria-live="polite"></div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="/static/js/rights.js?v=1"></script>
+{% endblock %}

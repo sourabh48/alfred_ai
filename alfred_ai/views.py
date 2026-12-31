@@ -1287,6 +1287,29 @@ def voice_notes_view(request):
 
 
 @login_required
+def rights_view(request):
+    from apps.ml_engine.services import consumer
+    return render(request, "rights/list.html", {"evidence": consumer.EVIDENCE.items(), "links": consumer.LINKS, "limit": consumer.TIME_LIMIT})
+
+
+@login_required
+def complaint_letter_view(request, identity):
+    """The person's own letter as a plain page to print. Never stored as a file."""
+    from apps.ml_engine.services import consumer
+    try:
+        row = consumer.one(request.user, identity)
+    except (RuntimeError, OSError):
+        row, data = None, {"unavailable": True}
+    else:
+        if row is None:
+            raise Http404
+        data = {"letter": row["letter"]}
+    response = render(request, "household/print.html", data)
+    response["Cache-Control"] = "no-store"
+    return response
+
+
+@login_required
 def publishing_view(request):
     from apps.ml_engine.services.publishing import STAGES
     return render(request, "publishing/list.html", {"stages": STAGES.items()})

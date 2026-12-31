@@ -70,7 +70,10 @@ def editing(user, revision=None):
         yield data
         data["revision"] += 1
         state[KEY] = data
-        store._write_sync_state(db, owner, state)
+        try:
+            store._write_sync_state(db, owner, state)
+        except ValueError:  # one encrypted record holds every list of this person
+            raise ReminderError("Your private lists are full. Remove something you no longer need, then try again.") from None
 
 
 def _text(value, limit, name, *, required=False):

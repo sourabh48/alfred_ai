@@ -20,7 +20,7 @@ from . import household
 from .chat_reminders import ReminderError
 from .notes_folder import COMMON
 
-LIMIT, LENGTH, REMINDER = 400, 4000, 200
+LIMIT, LENGTH, REMINDER = 300, 2000, 200
 DETAILS = {"title": 80, "collection": 60, "source": 200, "source_url": 500, "document": 40}  # a row saved before 2026-12-31, or in chat, has none
 LINK = re.compile(r"\[\[([^\[\]\n]{1,80})\]\]")
 TAG = re.compile(r"(?<![\w&/#])#([^\W\d_][\w\u0900-\u0dff-]{0,39})")

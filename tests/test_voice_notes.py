@@ -62,7 +62,7 @@ class VoiceNotesTests(TestCase):
         trip = TravelPlan.objects.create(user=self.other, title="Private synthetic trip")
         row = self.note("First synthetic note")
         self.assertEqual(self.send("save_note", {"text": "Second", "link": ""}, revision=0).status_code, 409)
-        for action, fields in (("save_note", {"text": " ", "link": ""}), ("save_note", {"text": "x" * 4001, "link": ""}), ("save_note", {"text": "x"}), ("save_note", {"text": "x", "link": 5}),
+        for action, fields in (("save_note", {"text": " ", "link": ""}), ("save_note", {"text": "x" * 2001, "link": ""}), ("save_note", {"text": "x"}), ("save_note", {"text": "x", "link": 5}),
                                ("save_note", {"text": "x", "link": f"trip:{trip.pk}"}), ("link_note", {"id": row["id"], "link": "thing:none"}), ("link_note", {"link": ""}), ("save_note", {"text": "x", "link": "", "audio": "UklGRg=="}),
                                ("remove_note", {}), ("remove_note", {"id": ["x"]}), ("drop", {"id": row["id"]}), ("save_note", []),
                                ("remind", {"text": "x", "on": "", "at": ""}), ("remind", {"text": "x", "on": "2020-01-01", "at": ""}), ("remind", {"text": "x", "on": "2020-01-01", "at": "10:00"}), ("remind", {"text": "x", "on": "2099-01-01", "at": "late"})):

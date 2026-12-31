@@ -163,7 +163,7 @@ document.addEventListener("DOMContentLoaded", () => {
                 speak.disabled = stage !== "listening";
                 hint.textContent = stage === "listening" ? "Listening. Pause or press Stop when you finish." : "Turning your speech into text on this PC.";
             });
-            if (text) $("noteText").value = [$("noteText").value.trim(), text].filter(Boolean).join(" ").slice(0, 4000);
+            if (text) $("noteText").value = [$("noteText").value.trim(), text].filter(Boolean).join(" ").slice(0, 2000);
             hint.textContent = text ? "Check the words, then press Save. Press Speak to add more." : "No speech was heard.";
         } catch (error) {
             hint.textContent = error.name === "NotAllowedError" ? "Microphone access was not allowed. You can type the note." : error instanceof DOMException ? "The microphone could not start. You can type the note." : error.message;
