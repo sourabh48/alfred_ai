@@ -100,6 +100,25 @@ class StandingQuestionTests(TestCase):
             standing._answer(self.owner, "explain the repo rate")
             general.assert_called_once()
 
+    def test_a_question_about_the_persons_records_never_goes_out_whatever_its_words(self):
+        # None of these says "my": they used to be looked up online, and given to Gemini when it was on.
+        from apps.ml_engine.services import hybrid_intelligence
+        for text in ("show the salary credited this month", "how much was spent on food this month", "list today's transactions", "what is the bank balance now",
+                     "how much was debited yesterday", "are any bills due this week", "total for groceries this month", "what were the expenses last month"):
+            with self.subTest(text=text), patch("apps.ml_engine.services.cross_research.research_answer", return_value={"answer": "Synthetic.", "sources": []}) as local, \
+                    patch("apps.ml_engine.services.instant_answers.instant_answer", return_value=None), \
+                    patch("alfred_ai.services.public_http.request", side_effect=AssertionError("went online")):
+                self.assertEqual(standing._answer(self.owner, text), ("Synthetic.", True))
+                local.assert_called_once()
+                self.assertFalse(web_lookup.should_search(text))
+                self.assertIsNone(web_lookup.public_part(text))
+                with patch("apps.ml_engine.services.memory_reasoning.answers_by_itself", return_value=True):
+                    self.assertFalse(hybrid_intelligence._gemini_by_itself(None, self.owner, text))
+        for text in ("what is the repo rate today", "who won the election today", "what is the net worth of a synthetic billionaire", "how are gold prices this week",
+                     "show the latest cricket scores"):
+            with self.subTest(text=text):
+                self.assertTrue(web_lookup.clearly_public(text))
+
     def test_a_topic_tells_only_what_is_new_and_private_topics_are_refused(self):
         said = self.say("tell me when there is news about the electric scooter subsidy every Friday")
         self.assertIn("Only those words go to Google News", said)

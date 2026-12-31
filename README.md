@@ -11,17 +11,17 @@ Generated from the [requirement tracker](docs/PROJECT_STATUS.md). Counts describ
 accuracy or production readiness.
 
 <!-- BEGIN STATUS DASHBOARD -->
-**Baseline: 123/143 (86.0%) verified.**
+**Baseline: 124/143 (86.7%) verified.**
 
-IMPLEMENTED_NOT_ACCEPTED: 6 | PARTIALLY_IMPLEMENTED: 9 | BLOCKED_APPROVAL: 0 | BLOCKED_EXTERNAL: 0 | NOT_IMPLEMENTED: 0 | COMPLETE_VERIFIED: 123 | OWNER_DESCOPED: 5
+IMPLEMENTED_NOT_ACCEPTED: 5 | PARTIALLY_IMPLEMENTED: 9 | BLOCKED_APPROVAL: 0 | BLOCKED_EXTERNAL: 0 | NOT_IMPLEMENTED: 0 | COMPLETE_VERIFIED: 124 | OWNER_DESCOPED: 5
 
 PR/CI: last exact-head green on master: `952bc360` (CI #335, all 11 jobs passed, 2026-12-17); newer master commits need their own run. No open PR. Master ruleset 27070437 blocks deletion and force push (RUNTIME-12). Pages rebuilds from master:/docs on every push.
 
 Extensions: **13/13 accepted**; separate source-bound story ledger.
 
-2.0 completion stories: **14/15 accepted**; the owner let ALFRED 3.0 work start on 2026-12-28 while the rest stays open.
+2.0 completion stories: **15/15 accepted**; the owner let ALFRED 3.0 work start on 2026-12-28 while the rest stays open.
 
-Assistant stories (assistant, ALFRED Link, AI speed and phone app): **45/60 accepted**, 1 owner-descoped; separate ledger.
+Assistant stories (assistant, ALFRED Link, AI speed and phone app): **54/60 accepted**, 1 owner-descoped; separate ledger.
 <!-- END STATUS DASHBOARD -->
 
 [Current checkpoint](docs/EXECUTION_STATE.md) ·

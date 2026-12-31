@@ -69,6 +69,16 @@ class NoticedFactTests(TestCase):
                 self.assertEqual(self.notice(text, invented), 0)
         self.assertEqual(self.notice("I live in Pune. I do not drive.", "I live in Pune.", "I do not drive."), 2)
 
+    def test_a_fact_about_someone_else_never_becomes_one_about_the_person(self):
+        for text, invented in (("My brother is allergic to peanuts", "I am allergic to peanuts."), ("My father has diabetes", "I have diabetes."),
+                               ("My brother lives in Delhi. I live in Pune.", "I live in Delhi."), ("My brother lives in Delhi and I live in Pune", "I live in Delhi."),
+                               ("Rahul works at a bank. I like trains.", "I work at a bank."), ("My wife's car is a synthetic hatchback", "My car is a synthetic hatchback."),
+                               ("My father has diabetes", "My mother has diabetes.")):
+            with self.subTest(text=text, invented=invented):
+                self.assertEqual(self.notice(text, invented), 0)
+        self.assertEqual(self.notice("My brother lives in Delhi and I live in Pune", "My brother lives in Delhi.", "I live in Pune."), 2)
+        self.assertEqual(self.notice("I live in Kochi with my parents", "I live in Kochi."), 1)
+
     def test_questions_and_secrets_never_reach_the_model(self):
         for text in ("What is compound interest?", "I have a card, the pin is 4321", "My account is 1234 5678 9012"):
             with self.subTest(text=text):

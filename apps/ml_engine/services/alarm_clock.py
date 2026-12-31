@@ -17,6 +17,7 @@ from django.utils import timezone
 
 logger = logging.getLogger(__name__)
 RING_FOR = timedelta(minutes=10)
+LATE_BY = timedelta(minutes=2)  # room for the PC to wake up; past this an alarm is said to be missed, not rung late
 CHECK_SECONDS = 30  # also bounds how late it rings after the PC wakes: waits do not count time asleep
 _lock = threading.RLock()
 _woken = threading.Event()
@@ -164,7 +165,7 @@ def tick(now=None):
             if key in started:
                 if now - started[key] >= RING_FOR:
                     late.append(key)
-            elif now - at >= RING_FOR:
+            elif now - at >= LATE_BY:
                 late.append(key)
             elif at <= now:
                 begin.append(key)

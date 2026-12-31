@@ -7,12 +7,15 @@ are kept, listed and removed beside the person's reminders.
 """
 from __future__ import annotations
 
+import logging
 import re
 from uuid import uuid4
 
 from django.utils import timezone
 
 from .chat_reminders import LIMIT, ReminderError, editing, listing_raw
+
+logger = logging.getLogger(__name__)
 
 MOST = 8
 DEFINE = re.compile(r"^(?:when(?:ever)?\s+i\s+say|(?:create|make|add|set\s+up)\s+an?\s+routine\s+(?:called|named|for))\s+(?:[\"'](?P<quoted>[^\"']+)[\"']|(?P<plain>[^,:]+?))\s*[,:]\s*(?P<steps>.+)$", re.I)
@@ -104,4 +107,7 @@ def run(user, text, now):
             done.append(result.replace(f" {everyday.RINGS_HERE}", ""))
         except (ReminderError, ActionError) as error:
             done.append(f"Not done, {step}: {error}")
+        except Exception as error:  # one broken step never stops the rest
+            logger.warning("A routine step failed (%s)", type(error).__name__)
+            done.append(f"Not done, {step}: something went wrong. Try that one by itself.")
     return " ".join(done)

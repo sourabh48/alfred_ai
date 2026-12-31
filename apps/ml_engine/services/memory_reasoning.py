@@ -118,6 +118,10 @@ def public_payload(payload):
 GEMINI='https://generativelanguage.googleapis.com/v1beta/models/{}:generateContent'
 
 
+# Models whose list price was read and is covered by the 1 and 4 micro-USD a token counted below (Flash-Lite: 0.30 and 2.50, 2026-12-31).
+PRICED_MODELS={'gemini-3.5-flash-lite'}
+
+
 class GeminiReasoner:
     """Google's Gemini API with the person's own key (free tier from aistudio.google.com/apikey). No tools or grounding:
     it sees only the public question, verified public memories and ALFRED's own public web results."""
@@ -125,6 +129,8 @@ class GeminiReasoner:
     def __init__(self,key):
         # AI Studio issues "AQ." keys since May 2026 besides the older 39-character "AIza" ones; Google does not document the format.
         if not isinstance(key,str) or not re.fullmatch(r'[0-9A-Za-z._-]{30,512}',key): raise SyncUnavailable('No approved owner reasoning credential is available.')
+        if settings.ALFRED_GEMINI_MODEL not in PRICED_MODELS:
+            raise SyncUnavailable('The Gemini model set for ALFRED has no checked price, so its daily spending cap could not hold. Gemini stays off.')
         self.key=key
         self.model=settings.ALFRED_GEMINI_MODEL
 
@@ -141,7 +147,7 @@ class GeminiReasoner:
     def budget(self,payload,max_output_tokens):
         input_bound=len(encoded(self.body(payload,max_output_tokens)))+256
         # shortcut: a free key costs nothing; for a key with billing on, 1 and 4 micro-USD per input/output token sit above
-        # Flash-Lite list prices, so the daily cap holds. Raise them if a pricier model is configured.
+        # the list price of every model in PRICED_MODELS, so the daily cap holds. Raise them before adding a pricier one.
         return input_bound+max_output_tokens,input_bound+4*max_output_tokens
 
     def reason(self,payload,*,max_output_tokens,deadline):

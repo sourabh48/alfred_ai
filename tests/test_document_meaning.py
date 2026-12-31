@@ -127,6 +127,24 @@ class DocumentMeaningTests(TestCase):
         self.assertEqual([source['data'] for source in given], [{'text': THEFT}])  # no file name or link goes to the model
         self.assertFalse([source for source in seen[1]['sources'] if source['classification'] == 'retained_document_excerpt'])
         shown = next(source for source in answer['sources'] if source['ref'] == 'document-1')
-        self.assertEqual((shown['data']['document'], shown['url']), ('Synthetic prospectus.pdf', '/documents/'))
+        self.assertEqual((shown['data']['document'], shown['url']), ('Synthetic prospectus.pdf', shown['url']))
+        self.client.force_login(self.owner)
+        opened = self.client.get(shown['url']); self.assertEqual(opened.status_code, 200); opened.close()  # the link opens the file itself
+        self.client.force_login(self.other)
+        self.assertEqual(self.client.get(shown['url']).status_code, 404)
         self.assertIn('INR 1,000', answer['answer'])
         self.assertNotIn('9,999', answer['answer'])  # a figure the file does not hold is removed
+
+    def test_chat_keeps_a_question_about_a_stored_file_here_and_never_quotes_a_copy_that_went_meanwhile(self):
+        self.corpus.index_meaning(self.owner)
+        policy = self.policy
+        class Local:
+            model = 'synthetic'
+            def reason(inner, payload, **options):
+                self.corpus.delete(self.owner, policy)
+                return 'Tell the police within 24 hours [document-1].'
+        with patch('apps.ml_engine.services.memory_reasoning.answers_by_itself', return_value=True):  # Gemini is on
+            self.assertTrue(hybrid_intelligence._gemini_by_itself(self.store, self.owner, 'what is the capital of France?'))
+            self.assertFalse(hybrid_intelligence._gemini_by_itself(self.store, self.owner, 'what happens after a theft of a bike?'))
+            with self.assertRaises(hybrid_intelligence.MemoryConflict):
+                hybrid_intelligence.hybrid_answer(self.store, self.owner, 'what happens after a theft of a bike?', local=Local())

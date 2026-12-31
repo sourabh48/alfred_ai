@@ -5,7 +5,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const file = $("imageQuestionFile"), status = $("imageQuestionStatus"), query = $("intelligenceQuery"), answers = $("intelligenceAnswers");
     const receipt = $("imageReceiptCard"), send = form.querySelector('button[type="submit"]');
     const screen = $("screenQuestionAttach");
-    let photo = null, turn = 0, busy = false, shared = false;
+    let photo = null, turn = 0, busy = false, shared = false, answered = false;
     const UNREAD = "The photo could not be read. Nothing was sent anywhere else.";
 
     function drop() { photo = null; shared = false; turn++; file.value = ""; strip.hidden = true; status.textContent = ""; }
@@ -25,7 +25,7 @@ document.addEventListener("DOMContentLoaded", () => {
     });
 
     function attach(picture) {
-        photo = picture; shared = false; turn++; strip.hidden = false;
+        photo = picture; shared = answered = false; turn++; strip.hidden = false;
         $("imageQuestionName").textContent = picture.name;
     }
 
@@ -37,7 +37,8 @@ document.addEventListener("DOMContentLoaded", () => {
         try {
             const video = document.createElement("video");
             video.muted = true; video.srcObject = stream;
-            await video.play();
+            // A window that never paints would leave this waiting with the sharing still on.
+            await Promise.race([video.play(), new Promise((_, stop) => setTimeout(() => stop(new Error()), 10000))]);
             await new Promise(done => setTimeout(done, 300));  // the first frame can still show the sharing dialog
             const scale = Math.min(1, 1920 / video.videoWidth), canvas = document.createElement("canvas");
             canvas.width = Math.round(video.videoWidth * scale); canvas.height = Math.round(video.videoHeight * scale);
@@ -68,7 +69,8 @@ document.addEventListener("DOMContentLoaded", () => {
 
     // While a photo is attached, the question is about the photo, so it never reaches the ordinary chat or the web.
     form.addEventListener("submit", event => {
-        const wanted = strip.hidden && !screen.hidden && !busy && /\b(?:look at|read|see|check|what(?:'s| is) on)\s+(?:my|the|this)\s+screen\b/i.test(query.value);
+        // Asked again after an answer, the screen is picked and pictured again: the old picture may no longer be true.
+        const wanted = (strip.hidden || shared && answered) && !screen.hidden && !busy && /\b(?:look at|read|see|check|what(?:'s| is) on)\s+(?:my|the|this)\s+screen\b/i.test(query.value);
         if (strip.hidden && !wanted) return;
         event.preventDefault(); event.stopImmediatePropagation();
         if (wanted) { lookAtScreen().then(taken => { if (taken) form.requestSubmit(); }); return; }
@@ -83,7 +85,7 @@ document.addEventListener("DOMContentLoaded", () => {
             asked.append(line("span", "conversation-label", `You · photo: ${chosen.name}`), line("p", "", question));
             reply.append(line("span", "conversation-label", `ALFRED · ${result.local_model}`), line("p", "", result.answer), line("p", "small", result.note));
             row.append(asked, reply); answers.append(row); $("intelligenceEmpty").hidden = true;
-            query.value = ""; status.textContent = "Answer ready. Ask something else about this photo, or remove it.";
+            query.value = ""; answered = true; status.textContent = "Answer ready. Ask something else about this photo, or remove it.";
             row.scrollIntoView({block: "nearest"});
         });
     }, true);

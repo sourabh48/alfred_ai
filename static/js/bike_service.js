@@ -365,7 +365,7 @@ function renderPartInsights(items) {
             </div>
             <div class="muted small mb-2">${Alfred.escapeHtml(item.performance_effect || "")}</div>
             <div class="chip-row mb-2">
-                <span class="chip-neutral">${item.last_service_date ? `Last done ${Alfred.formatDate(item.last_service_date)}` : "Not serviced yet"}</span>
+                <span class="chip-neutral">${item.last_service_date ? `Last done ${Alfred.formatDate(item.last_service_date)}` : "No service recorded"}</span>
                 ${item.km_since_service != null ? `<span class="chip-neutral">${Alfred.formatNumber(item.km_since_service, 0)} km ago</span>` : ""}
                 ${Number(item.issue_count || 0) ? `<span class="chip-neutral">${counted(item.issue_count, "problem")} reported</span>` : ""}
             </div>

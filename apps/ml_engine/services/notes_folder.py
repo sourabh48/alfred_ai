@@ -67,7 +67,7 @@ def choose(user, path):
         except (OSError, RuntimeError):
             raise NotesError("That folder was not found on this PC.") from None
         private = [Path(value).resolve() for value in (os.environ.get("ALFRED_DATA_DIR"), settings.BASE_DIR, settings.ALFRED_MEMORY_DIR, os.environ.get("SystemRoot"),
-                   os.environ.get("ProgramFiles"), os.environ.get("ProgramData"), os.environ.get("APPDATA"), os.environ.get("LOCALAPPDATA")) if value]
+                   os.environ.get("ProgramFiles"), os.environ.get("ProgramFiles(x86)"), os.environ.get("ProgramW6432"), os.environ.get("ProgramData"), os.environ.get("APPDATA"), os.environ.get("LOCALAPPDATA")) if value]
         if (not root.is_dir() or str(root).startswith("\\\\") or root.parent == root or root == Path.home().resolve()
                 or any(_inside(root, place) or _inside(place, root) for place in private)):
             raise NotesError("Choose the notes folder itself, not a whole drive, your user folder, or a Windows or ALFRED folder.")

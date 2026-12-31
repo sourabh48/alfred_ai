@@ -13,7 +13,7 @@ document.addEventListener("DOMContentLoaded", () => {
         $("memoryReasoningKeyStatus").textContent = reasoning.key_saved ? `Key saved (ends ${reasoning.key_hint}).` : "No key saved.";
         $("memoryReasoningKeyRemove").hidden = !reasoning.key_saved;
         const usage = reasoning.usage;
-        $("memoryReasoningUsage").textContent = `Today (UTC ${usage.day}): ${usage.reserved_tokens.toLocaleString()} of ${usage.limit_tokens.toLocaleString()} tokens used; spending cap USD ${(usage.limit_microusd / 1000000).toFixed(2)}, which applies only if billing is on for your key.`;
+        $("memoryReasoningUsage").textContent = `Today (UTC ${usage.day}): ${usage.reserved_tokens.toLocaleString()} of ${usage.limit_tokens.toLocaleString()} tokens used, and USD ${(usage.reserved_microusd / 1000000).toFixed(4)} of the USD ${(usage.limit_microusd / 1000000).toFixed(2)} spending cap. ALFRED stops at either limit. A free key costs nothing; the cap counts what a key with billing on could cost.`;
         $("memoryReasoningEnabled").checked = reasoning.policy.enabled;
     }
     async function act(path, payload, text, method) {

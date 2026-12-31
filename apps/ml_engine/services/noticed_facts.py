@@ -24,6 +24,11 @@ ABOUT_ME = re.compile(r"\b(?:i\s*(?:'m|am|'ve|have|live|work|study|moved|prefer|
                       r"|my\s+[\w' -]{2,40}?\s(?:is|are|was|has|have|lives?|works?|prefers?|likes?)|we\s+(?:have|live|are|own|moved)|call\s+me|remember)\b", re.I)
 SECRET = re.compile(r"\b(?:password|passcode|passphrase|otp|pin|cvv|secret|token|aadhaa?r|passport|pan\s+(?:card|no|number)|account\s+(?:no|number))\b|(?:\d[ -]?){8,}|\b[A-Z]{5}\d{4}[A-Z]\b", re.I)
 NOT = re.compile(r"\b(?:not|never|no|cannot)\b|n't\b", re.I)
+# Whose fact it is: a sentence about someone else must never become one about the person ("My brother has asthma" -> "I have asthma").
+SELF = re.compile(r"\b(?:i|me|my|mine|myself|we|us|our|ours)\b", re.I)
+OTHERS = re.compile(r"\b(?:he|she|him|his|hers?|they|them|theirs?|brothers?|sisters?|father|mother|mom|mum|dad|papa|parents?|sons?|daughters?|child(?:ren)?|kids?|bab(?:y|ies)"
+                    r"|wife|husband|spouse|partner|girlfriend|boyfriend|fianc[eé]e?|friends?|cousins?|uncle|aunt|nephew|niece|grand\w+|in-?laws?|\w+-in-law|boss|manager"
+                    r"|colleagues?|neighbou?rs?|landlord|tenant|flatmate|roommate|maid|driver|doctor|teacher|dog|cat|pet)(?:'s)?\b", re.I)
 SMALL = set("a an and are as at be been but by for from had has have he her him his i i'm in is it its me my mine of on or our she so that the their they this to was we were who with you am".split())
 SCHEMA = {"type": "object", "additionalProperties": False, "required": ["facts"], "properties": {
     "facts": {"type": "array", "maxItems": MOST, "items": {"type": "string", "maxLength": 200}}}}
@@ -43,12 +48,23 @@ def _same(left, right):
 
 def stated(fact, message):
     """Whether the message really says this: every figure is in it, and nearly every word (a small model may add its own)."""
-    said, claimed = _words(message), _words(fact)
-    if not claimed or any(word not in said for word in claimed if any(char.isdigit() for char in word)):
+    sentences = re.split(r"[.!?;\n]+", message)
+    clauses = [part for sentence in sentences for part in re.split(r",|\b(?:and|but|while|whereas|because|so)\b", sentence, flags=re.I)]
+    return any(_states(fact, part) for part in dict.fromkeys(sentences + clauses))
+
+
+def _people(text):
+    return {found.casefold().removesuffix("'s").rstrip("s") for found in OTHERS.findall(text)}
+
+
+def _states(fact, part):
+    """Whether this one sentence or clause says it, about the same person and with the same "not"."""
+    said, claimed = _words(part), _words(fact)
+    opens = " ".join(part.split()).casefold().startswith(fact.rstrip(". ").casefold())  # "I live in Pune" from "I live in Pune with my parents"
+    if not claimed or not SELF.search(part) or not opens and _people(part) != _people(fact) or bool(NOT.search(fact)) != bool(NOT.search(part)):
         return False
-    sentence = max(re.split(r"[.!?;\n]+", message), key=lambda part: len(claimed & _words(part)))
-    if bool(NOT.search(fact)) != bool(NOT.search(sentence)):
-        return False  # a lost or added "not" turns the fact around
+    if any(word not in said for word in claimed if any(char.isdigit() for char in word)):
+        return False
     return sum(any(_same(word, other) for other in said) for word in claimed) >= 0.8 * len(claimed)
 
 

@@ -2,7 +2,7 @@
 
 On the card for a reminder, a market watch, a value alert or one home device, the person can tick "don't ask again". The
 next time they ask for the same kind of thing on this PC it is done at once. A home device is remembered one by one, never
-"all devices". Money, trips, messages, deletions and saving a routine always ask, whatever is stored here, and each
+"all devices" and never a scene, which switches several and can be changed later. Money, trips, messages, deletions and saving a routine always ask, whatever is stored here, and each
 remembered yes is listed in Settings with a way to take it back. The action itself runs through the same checks as Confirm.
 """
 from __future__ import annotations
@@ -19,7 +19,7 @@ def key(action, fields):
     """What a yes would cover, or None when this action must always ask."""
     if action in KINDS:
         return action
-    if action == "home_switch" and isinstance(fields, dict) and isinstance(fields.get("entity_id"), str):
+    if action == "home_switch" and isinstance(fields, dict) and isinstance(fields.get("entity_id"), str) and not fields["entity_id"].startswith("scene."):
         return f"home_switch:{fields['entity_id']}"
     return None
 

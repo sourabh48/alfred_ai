@@ -766,7 +766,14 @@ def _gemini_by_itself(store,user,query):
     from .memory_reasoning import answers_by_itself
     try: public=web_lookup.clearly_public(web_lookup.check_public(query))
     except web_lookup.PrivateQuestion: return False
-    return public and not web_lookup.about_someone(user,query) and answers_by_itself(store,user)
+    return public and not web_lookup.about_someone(user,query) and answers_by_itself(store,user) and not _own_files_say(store,user,query)
+
+
+def _own_files_say(store,user,query):
+    """Whether the person's stored files or notes are about this question: then this PC's model answers from them."""
+    from .document_corpus import DocumentCorpus
+    from .notes_folder import for_chat as from_notes
+    return bool(DocumentCorpus(store).for_chat(user,query,limit=1) or from_notes(user,query,limit=1))
 
 
 def hybrid_answer(store,user,query,*,scope='general',document_id=None,transaction_id=None,record_type=None,record_id=None,selected_documents=None,source_catalog=None,selected_records=None,cloud_consent=False,query_sensitivity='sensitive',local=None,conversation_context=None,answer_style='auto',web_search=False,provider='local'):
@@ -970,7 +977,7 @@ def hybrid_answer(store,user,query,*,scope='general',document_id=None,transactio
             source={'ref':f'document-{number}','classification':'retained_document_excerpt','data':{'text':hit['excerpt']}}
             if payload_bytes(payload|{'sources':payload['sources']+[source]})<=limit:
                 payload['sources'].append(source)
-                files.append((hit,{**source,'url':hit['source_url'] if hit['kind']=='upload' else '/documents/',
+                files.append((hit,{**source,'url':hit['source_url'] or '/documents/',
                     'data':{'document':hit['document_name'],'text':hit['excerpt']}}))
         from .notes_folder import for_chat as from_notes  # ASSIST2-032
         for hit in from_notes(user,query):

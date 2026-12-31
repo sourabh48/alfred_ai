@@ -199,7 +199,7 @@ def _answer(user, question):
     from .instant_answers import instant_answer
     result = instant_answer(user, question)
     if result is None:
-        if web_lookup.PERSONAL.search(question):
+        if web_lookup.PERSONAL.search(question) or web_lookup.OWN_RECORDS.search(question):
             result = research_answer(user, question)  # reads the person's own records with this PC's model
         else:
             result = hybrid_answer(memory_store(), user, question)

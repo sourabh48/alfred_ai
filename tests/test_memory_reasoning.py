@@ -27,6 +27,7 @@ class MemoryReasoningTests(TestCase):
         self.store=MemoryStore(self.root/'vault',embedder=SyntheticEmbeddings()); self.owner=_owner(self.alice)
         self.enterContext(override_settings(ALFRED_MEMORY_DIR=str(self.store.directory),ALFRED_MEMORY_MOCK_REASONING=False,
             ALFRED_ABUSE_THROTTLE_DIR=str(self.root/'request-limits'),ALFRED_GEMINI_MODEL=MODEL))
+        self.enterContext(patch('apps.ml_engine.services.memory_reasoning.PRICED_MODELS',{MODEL}))
         self.enterContext(patch('apps.ml_engine.services.persistent_memory.OllamaEmbeddings',return_value=SyntheticEmbeddings()))
         self.http=self.enterContext(patch('apps.ml_engine.services.memory_reasoning.request',side_effect=self.response))
         self.provider=GeminiReasoner(KEY)
@@ -128,6 +129,24 @@ class MemoryReasoningTests(TestCase):
         with self.store._transaction() as db: self.assertNotIn('reasoning',self.store._sync_state(db,self.owner))
         for kwargs in ({'daily_tokens':10_000_001},{'daily_microusd':1_000_001},{'daily_tokens':True}):
             with self.subTest(kwargs=kwargs),self.assertRaises(ValueError): self.reason(**kwargs)
+
+    def test_the_spending_cap_in_the_settings_stops_gemini_and_this_pc_answers_instead(self):
+        from apps.ml_engine.services.hybrid_intelligence import hybrid_answer
+        class Local:
+            model='synthetic'
+            def reason(self,payload,**options): return 'Answered here.'
+        with override_settings(ALFRED_MEMORY_MOCK_REASONING=False):
+            with override_settings(ALFRED_MEMORY_REASONING_DAILY_MICROUSD=1):
+                answer=hybrid_answer(self.store,self.alice,'What is a synthetic mountain?',local=Local())
+            self.assertEqual((answer['provider'],answer['answer']),('ollama','Answered here.'))
+            self.http.assert_not_called()
+            self.assertEqual(hybrid_answer(self.store,self.alice,'What is a synthetic mountain?',local=Local())['provider'],'gemini')
+        self.assertEqual(self.http.call_count,1)
+
+    def test_a_model_without_a_checked_price_is_refused_before_any_call(self):
+        with override_settings(ALFRED_GEMINI_MODEL='gemini-synthetic-pro'),self.assertRaisesMessage(SyncUnavailable,'no checked price'):
+            reasoning_provider(self.store,self.alice)
+        self.http.assert_not_called()
 
     def test_old_per_person_limits_no_longer_cap_answers(self):
         # Before 2026-11-25 people typed their own limits; a saved 4096 tokens / USD 0.01 refused every web-backed question.

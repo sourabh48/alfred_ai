@@ -200,6 +200,31 @@ class EverydayTests(TestCase):
         self.assertIn("Missed at 5:00 am", listing(self.owner)["items"][0]["when"])
         self.assertEqual(self.told.call_args.args[1], "Missed: Alarm")
 
+    def test_the_clock_keeps_running_after_a_failed_check_and_stops_when_closed(self):
+        import threading
+        checked, again = [], threading.Event()
+        def tick(now):
+            checked.append(now)
+            if len(checked) == 1:
+                raise RuntimeError("synthetic busy vault")
+            again.set()
+        with patch.object(alarm_clock, "tick", side_effect=tick), patch.object(alarm_clock, "_arm_wake"), patch.object(alarm_clock, "_keep_awake"), \
+                patch.object(alarm_clock, "CHECK_SECONDS", 0.05), self.assertLogs(alarm_clock.logger, "ERROR"):
+            thread = alarm_clock.start()
+            self.assertTrue(again.wait(10))
+            alarm_clock.close(); thread.join(10)
+        self.assertFalse(thread.is_alive())
+
+    def test_a_few_minutes_late_is_missed_and_seconds_late_still_rings(self):
+        for late, rings in ((90, True), (180, False)):
+            with self.subTest(late=late):
+                self.clear(); alarm_clock.changed(self.owner)
+                self.say("set an alarm for 5 am tomorrow")
+                with patch("django.utils.timezone.now", return_value=at(11, 5) + timedelta(seconds=late)):
+                    alarm_clock.tick()
+                self.assertEqual(bool(alarm_clock.ringing(self.owner)), rings)
+                alarm_clock.stop(self.owner)
+
     def test_it_rings_for_ten_minutes_at_most_and_goes_quiet_when_removed(self):
         self.say("set a timer for 1 minute")
         start = NOW + timedelta(minutes=1)

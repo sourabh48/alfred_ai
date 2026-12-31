@@ -110,6 +110,8 @@ class DocumentReviewBrowserTests(StaticLiveServerTestCase):
             "--window-size=1440,1200",
             # Fades read as empty text and smooth scrolling misplaces clicks, each failing a different test per run.
             "--force-prefers-reduced-motion",
+            # The sharing dialog can only ever pick a made-up tab with this title, never this PC's screen.
+            "--auto-select-tab-capture-source-by-title=ALFRED SYNTHETIC SHARE",
         ):
             chrome.add_argument(argument)
         chrome_binary = cls._first_existing(

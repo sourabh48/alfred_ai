@@ -11879,8 +11879,10 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
 
     def test_assist2_screen_routine_remembered_yes_and_noticed_fact(self):
         """ASSIST2-028 to 033: a noticed fact is kept on a yes, a routine runs, a reminder stops asking, the screen is read, Settings shows it all."""
+        from io import BytesIO
         from unittest.mock import Mock
         from django.utils import timezone
+        from PIL import Image
         from apps.ml_engine.services import image_questions
         from apps.ml_engine.services.memory_learning import MemoryLearning
         from apps.ml_engine.services.persistent_memory import MemoryStore
@@ -11928,16 +11930,32 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.ask_history_question('remind me to feed the synthetic fish tomorrow')
         self.wait.until(lambda _: 'feed the synthetic fish' in self.text('chatRemindersList'))
         self.assertIn('without asking', self.text('intelligenceFeedback'))
+        # Chrome's own sharing dialog, answered by a start-up switch that can only pick the made-up page with this title.
+        chat = self.browser.current_window_handle
+        self.browser.switch_to.new_window('tab')
+        self.browser.get('data:text/html,<title>ALFRED SYNTHETIC SHARE</title><body style="margin:0;height:100vh;background:rgb(0,160,60)">'
+                         '<script>let n=0;setInterval(()=>{document.title="ALFRED SYNTHETIC SHARE";document.body.style.borderTop=(++n%2)+"px solid red"},100)</script>')
+        self.browser.switch_to.window(chat)
         self.browser.execute_script("""
-            navigator.mediaDevices.getDisplayMedia = async () => {
-                const canvas = document.createElement('canvas'), pen = canvas.getContext('2d'); canvas.width = 640; canvas.height = 360;
-                const draw = () => { pen.fillStyle = '#fff'; pen.fillRect(0, 0, 640, 360); pen.fillStyle = '#000'; pen.fillText('SYNTHETIC SCREEN', 40, 40); requestAnimationFrame(draw); };
-                draw(); window.syntheticShare = canvas.captureStream(30); return window.syntheticShare;
-            };""")
+            const real = navigator.mediaDevices.getDisplayMedia.bind(navigator.mediaDevices); window.shares = [];
+            navigator.mediaDevices.getDisplayMedia = async wanted => { const stream = await real(wanted); window.shares.push(stream); return stream; };""")
         self.ask_history_question('What is on my screen?')
         self.wait.until(lambda _: 'SYNTHETIC SCREEN' in self.text('intelligenceAnswers'))
         self.assertEqual((read.call_args.args[0][:3], read.call_args.args[1]), (bytes([255, 216, 255]), image_questions.SCREEN_SYSTEM))
-        self.assertEqual(self.browser.execute_script("return window.syntheticShare.getTracks().map(track => track.readyState)"), ['ended'])
+        with Image.open(BytesIO(read.call_args.args[0])) as picture:
+            red, green, blue = picture.convert('RGB').getpixel((picture.width//2, picture.height//2))
+        self.assertTrue(green > 120 and red < 60 and blue < 110, (red, green, blue))  # the page that was picked, and no other
+        self.assertEqual(self.browser.execute_script("return window.shares.map(stream => stream.getTracks().map(track => track.readyState))"), [['ended']])
+        read.return_value = ('The window now says SECOND PICTURE.', 'synthetic-vision')
+        self.ask_history_question('What is on my screen?')  # asked again: a new picture, never the old one
+        self.wait.until(lambda _: 'SECOND PICTURE' in self.text('intelligenceAnswers'))
+        self.assertEqual(self.browser.execute_script("return window.shares.map(stream => stream.getTracks().map(track => track.readyState))"), [['ended'], ['ended']])
+        self.browser.execute_script("""window.painted = HTMLMediaElement.prototype.play; HTMLMediaElement.prototype.play = () => new Promise(() => {});
+            window.wait = window.setTimeout; window.setTimeout = (run, ms) => window.wait(run, ms === 10000 ? 50 : ms);""")
+        self.ask_history_question('What is on my screen?')  # a window that never paints: said, and the sharing still stops
+        self.wait.until(lambda _: 'could not be read' in self.text('intelligenceFeedback'))
+        self.assertEqual(self.browser.execute_script("return window.shares.map(stream => stream.getTracks()[0].readyState)"), ['ended'] * 3)
+        self.browser.execute_script("HTMLMediaElement.prototype.play = window.painted; window.setTimeout = window.wait;")
         audit('screen', '#intelligenceForm')
         self.browser.get(self.live_server_url+'/settings/#assistantRules')
         self.wait.until(lambda _: 'Reminders' in self.text('assistantRulesList') and 'Checked now' in self.text('assistantLogState'))
@@ -12028,6 +12046,11 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
             self.capture(f'assist2-alarm-ringing-{theme}')
         self.browser.switch_to.active_element.send_keys('\ue00c')
         self.assertTrue(box().is_displayed())  # Escape must not hide a sound that is still playing
+        self.memory_click('#alarmRing [data-alarm="snooze"]')
+        self.wait.until(lambda _: not box().is_displayed())
+        self.assertEqual(alarm_clock.ringing(self.scenario['user']), [])
+        alarm_clock.tick(timezone.now() + timedelta(minutes=10, seconds=5))
+        self.wait.until(lambda _: box().is_displayed())  # ten minutes later it rings again
         self.memory_click('#alarmRing [data-alarm="stop"]')
         self.wait.until(lambda _: not box().is_displayed())
         self.assertEqual(alarm_clock.ringing(self.scenario['user']), [])

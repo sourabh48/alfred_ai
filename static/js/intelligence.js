@@ -454,7 +454,7 @@ document.addEventListener("DOMContentLoaded", () => {
         feedback.textContent = "New conversation. Previous messages cleared from this page."; retry.hidden = true; query.focus();
     });
     function safeCitation(url) {
-        return ['/settings/#notesFolder','/career/','/loans/','/expenses/','/mobility/','/bike-service/'].includes(url) || /^\/settings\/#memory-[a-f0-9]{32}$/.test(url || "") || /^\/api\/ai\/document-corpus\/[a-f0-9]{32}\/original\/$/.test(url || "") || url === "/documents/" || /^\/documents\/statements\/\d+\/transactions\/\d+\/$/.test(url || "") || /^\/documents\/(investments|loans)\/\d+\/records\/\d+\/$/.test(url || "") || /^\/documents\/loan-closures\/\d+\/$/.test(url || "") || /^\/ai\/financial-records\/(expense|budget|loan|investment|baseline)\/\d+\/$/.test(url || "");
+        return ['/settings/#notesFolder','/career/','/loans/','/expenses/','/mobility/','/bike-service/'].includes(url) || /^\/settings\/#memory-[a-f0-9]{32}$/.test(url || "") || /^\/api\/ai\/document-corpus\/[a-f0-9]{32}\/original\/$/.test(url || "") || url === "/documents/" || /^\/media\/[^?#]+$/.test(url || "") || /^\/documents\/statements\/\d+\/transactions\/\d+\/$/.test(url || "") || /^\/documents\/(investments|loans)\/\d+\/records\/\d+\/$/.test(url || "") || /^\/documents\/loan-closures\/\d+\/$/.test(url || "") || /^\/ai\/financial-records\/(expense|budget|loan|investment|baseline)\/\d+\/$/.test(url || "");
     }
     function renderTurn(payload, result, ticket, historical = false) {
         const row = document.createElement("article");

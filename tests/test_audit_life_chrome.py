@@ -133,7 +133,7 @@ class LifeAuditBrowserTests(StaticLiveServerTestCase):
         form = f'[data-reminder-form="{rows[1]}"]'
         self.js("const f=document.querySelector(arguments[0]);f.parentElement.open=true;f.label.value='Synthetic saved';f.querySelector('button').focus();f.querySelector('button').click()", form)
         self.wait.until(lambda _: "Synthetic saved" in self.js("return document.querySelector(arguments[0]+' strong').textContent", f'[data-reminder-id="{rows[1]}"]'))
-        self.js("window.held.forEach(release=>release());")
-        self.wait.until(lambda _: not self.js("return document.querySelector(arguments[0]+' button').disabled", form))
+        # The list may be asked for after the new label shows, so it is released until the form is free again.
+        self.wait.until(lambda _: self.js("window.held.splice(0).forEach(release=>release());return !document.querySelector(arguments[0]+' button').disabled", form))
         self.browser.execute_async_script("const done=arguments[0];requestAnimationFrame(()=>requestAnimationFrame(()=>done()))")
         self.assertEqual(self.js("const d=document.querySelector(arguments[0]).parentElement;return [d.open,document.activeElement===d.querySelector('summary')]", form), [False, True])

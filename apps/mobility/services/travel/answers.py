@@ -41,7 +41,7 @@ def unknown_answer(question, itinerary):
         return (f"ALFRED cannot tell whether the roads for {place} are open: it has no live source for closures. Check with the "
                 "state police, the district office or the closures link in the plan on the day you ride.")
     if BIKE_LEGAL.search(question):
-        return ("ALFRED cannot confirm where motorcycles are allowed: route providers plan for cars and do not state bike rules. "
+        return ("ALFRED cannot confirm where motorcycles are allowed: its route sources do not state bike rules. "
                 "Follow the road signs and check with the road authority. A rule you reviewed yourself stays on the route card.")
     if SCENIC.search(question):
         return ("ALFRED cannot rate how scenic a road is: its sources give distance and time, not views. Compare the provider "

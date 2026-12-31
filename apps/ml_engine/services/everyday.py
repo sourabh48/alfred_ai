@@ -399,11 +399,12 @@ LOCKED = "Your private lists cannot be opened on this PC right now. Nothing was 
 def run(user, text, now=None):
     """The person's own words: a saved routine or one everyday task. What it changed goes into their activity log."""
     from alfred_ai.services.live_version import bump_data_version
-    from . import activity_log, routines
-    before = listing(user)["revision"]
+    from . import activity_log, household, routines
+    saved = lambda: (listing(user)["revision"], household.load(user)["revision"])  # the lists here, and the home's bills and pantry
+    before = saved()
     said = routines.run(user, _command(text), now) if isinstance(text, str) and len(text) <= 400 else None
     said = said or do(user, text, now)
-    if said and listing(user)["revision"] != before:
+    if said and saved() != before:
         activity_log.add(user, said, "you asked")
         bump_data_version(user.pk)  # an open page (the wall's shopping list) reads again now
     return said

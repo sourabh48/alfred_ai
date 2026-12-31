@@ -18,6 +18,7 @@ from tests.test_persistent_memory import SyntheticEmbeddings
 
 STATES = [{"entity_id": "light.hall", "state": "on", "attributes": {"friendly_name": "Hall light"}},
           {"entity_id": "light.desk", "state": "on", "attributes": {"friendly_name": "Desk light"}},
+          {"entity_id": "scene.movie", "state": "unknown", "attributes": {"friendly_name": "Movie", "entity_id": ["light.hall", "light.desk"]}},
           {"entity_id": "lock.front", "state": "locked", "attributes": {"friendly_name": "Front lock"}}]
 
 
@@ -66,6 +67,14 @@ class RememberedYesTests(Base):
         self.assertEqual(self.post("rules", {"forget": "home_switch:light.hall"}).json()["remembered"], [])
         self.assertIsNotNone(self.ask("turn off the hall light")["proposal"])
 
+    def test_a_scene_switches_several_devices_so_it_always_asks(self):
+        card = self.ask("start the movie scene")["proposal"]
+        self.assertNotIn("can_remember", card)
+        self.assertEqual(self.confirm(card, remember=True).status_code, 201)
+        self.assertEqual(standing_permissions.listing(self.owner), [])
+        standing_permissions._change(self.owner, lambda saved: saved.update({"home_switch:scene.movie": {"label": "saved by an older version", "since": ""}}))
+        self.assertIsNotNone(self.ask("start the movie scene")["proposal"])
+
     def test_money_trips_and_routines_always_ask(self):
         card = self.ask("create a savings goal called Synthetic for 5000")["proposal"]
         self.assertNotIn("can_remember", card)
@@ -83,6 +92,15 @@ class ActivityLogTests(Base):
         everyday.run(self.owner, "what's on my shopping list", NOW)
         self.assertEqual(self.log(), ["Added to your shopping list: synthetic milk."])
         self.assertEqual(activity_log.review(self.other)["count"], 0)
+        everyday.run(self.owner, "add a synthetic water bill of 450 due 20 march", NOW)
+        self.assertEqual(everyday.run(self.owner, "when is my synthetic water bill due", NOW) is None, False)
+        everyday.run(self.owner, "paid the synthetic water bill", NOW)
+        self.assertEqual(len(self.log()), 3)  # saved and marked paid, but not the question
+
+    def test_a_log_that_cannot_be_written_never_holds_an_action_back(self):
+        with patch.object(activity_log, "_digest", side_effect=OSError("synthetic")), self.assertLogs(activity_log.logger, "WARNING"):
+            self.assertIn("synthetic milk", everyday.run(self.owner, "add synthetic milk to my shopping list", NOW))
+        self.assertEqual(([row["text"] for row in listing_raw(self.owner).values()], self.log()), (["synthetic milk"], []))
 
     def test_a_changed_removed_or_cut_log_is_noticed(self):
         store, owner = MemoryStore(settings.ALFRED_MEMORY_DIR), _owner(self.owner)
@@ -177,6 +195,25 @@ class NotesFolderTests(Base):
         (self.notes / "home" / "Boiler.md").unlink()
         self.assertEqual(notes_folder.for_chat(self.owner, "what do my notes say about the boiler?"), [])
         self.assertIsNone(self.put("").json()["path"])
+
+    def test_ask_alfred_answers_from_a_note_on_this_pc_even_with_gemini_on(self):
+        from apps.ml_engine.services import hybrid_intelligence
+        self.put(self.notes)
+        given = []
+        class Local:
+            model = "synthetic"
+            def reason(self, payload, **options):
+                given.append(payload)
+                return "It should stay near 1.5 bar [document-1]."
+        question = "what pressure should the boiler have?"
+        with patch("apps.ml_engine.services.memory_reasoning.answers_by_itself", return_value=True), \
+                patch("alfred_ai.services.public_http.request", side_effect=AssertionError("went online")):
+            self.assertTrue(hybrid_intelligence._gemini_by_itself(MemoryStore(settings.ALFRED_MEMORY_DIR), self.other, question))
+            answer = hybrid_intelligence.hybrid_answer(MemoryStore(settings.ALFRED_MEMORY_DIR), self.owner, question, local=Local())
+        self.assertEqual(answer["provider"], "ollama")
+        self.assertIn("1.5 bar", answer["answer"])
+        self.assertIn("1.5 bar", next(source["data"]["text"] for source in given[0]["sources"] if source["ref"] == "document-1"))
+        self.assertEqual(next(source["url"] for source in answer["sources"] if source["ref"] == "document-1"), "/settings/#notesFolder")
 
     def test_notes_are_found_by_meaning_once_read_and_words_work_without_the_model(self):
         from tests.test_document_meaning import FakeEmbeddings

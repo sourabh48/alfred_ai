@@ -104,11 +104,19 @@ def about_someone(user, question):
     return bool(IDENTITY.search(question) or known_names(user) & set(re.findall(r"[^\W\d_]{3,}", question.casefold())))
 
 
+# The person's own records asked for without "my": "show the salary credited this month", "how much was spent on food".
+OWN_RECORDS = re.compile(
+    r"(?i)\b(?:spent|credited|debited|withdrawn|transactions?|(?:bank|account|card|loan) balances?|(?:bank|account|card) statements?|net worth(?! of\b)"
+    r"|(?:expenses?|salary|income|savings|payments?|refunds?|purchases?) (?:received|made|paid|so far|(?:for |in |of )?(?:this|last|today|yesterday))"
+    r"|(?:emis?|bills?|premiums?|instalments?) (?:due|paid|left|pending|unpaid|for |this |last ))"
+    r"|^\s*(?:please )?(?:show|list|total|add up|sum up|summari[sz]e|count)\b(?!.*\b(?:news|headlines|weather|forecast|scores?|elections?)\b)")
+
+
 def clearly_public(question):
-    """A complete recognized public query, or a general or current one that is not about the owner or ALFRED."""
+    """A complete recognized public query, or a general or current one that is not about the owner, their records or ALFRED."""
     if PUBLIC_LOOKUP.fullmatch(question):
         return True
-    return not PERSONAL.search(question) and not NOT_ENGLISH.search(question) and bool(GENERAL.search(question) or CURRENT.search(question))
+    return not PERSONAL.search(question) and not OWN_RECORDS.search(question) and not NOT_ENGLISH.search(question) and bool(GENERAL.search(question) or CURRENT.search(question))
 
 
 def should_search(question, memories=()):
@@ -124,7 +132,7 @@ def public_part(question):
     """For a question that mixes the owner's details with a current public fact ("Is my 5 lakh FD rate good today?"), the
     question with amounts, identifiers and personal words taken out ("Is FD rate good today?"), so only that leaves this PC
     and the local model puts the answer together with the owner's own figures. None when nothing public is left to look up."""
-    if not isinstance(question, str) or len(question) > 300 or PRIVATE_LIFE.search(question) or NOT_ENGLISH.search(question):
+    if not isinstance(question, str) or len(question) > 300 or PRIVATE_LIFE.search(question) or OWN_RECORDS.search(question) or NOT_ENGLISH.search(question):
         return None
     # shortcut: word-level removal, not understanding; a name or detail the patterns do not know stays in, as it does for any lookup.
     public = " ".join(PERSONAL.sub(" ", _PRIVATE_SPAN.sub(" ", question)).split())
