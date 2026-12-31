@@ -6,9 +6,10 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from alfred_ai.services.document_extraction import extract_document_text
+from alfred_ai.services.public_http import PublicHTTPError
 from alfred_ai.services.upload_limits import UploadLimitExceeded, parser_budget, read_upload_bytes
 
-from ..services import bills, consumer, household, household_import, kitchen, publishing, scam_check, voice_notes
+from ..services import bills, breach, consumer, household, household_import, kitchen, publishing, recalls, scam_check, schemes, voice_notes
 from ..services.chat_reminders import ReminderError
 
 UNAVAILABLE = {"detail": "Your private lists cannot be opened on this PC right now. Nothing was changed."}
@@ -147,4 +148,44 @@ class ScamCheckAPI(APIView):
         try:
             return Response(scam_check.check(text))
         except ValueError as error:
+            return Response({"detail": str(error)}, status=400)
+
+
+@method_decorator(never_cache, name="dispatch")
+class RecallAPI(APIView):
+    """L3-SAFE: US recall notices for one thing. Only its brand is sent, and only on this press."""
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        thing = request.data.get("thing") if isinstance(request.data, dict) and set(request.data) == {"thing"} else None
+        try:
+            return Response(recalls.check(request.user, thing, timezone.localdate()))
+        except ReminderError as error:
+            return Response({"detail": str(error)}, status=400)
+        except (RuntimeError, OSError):
+            return Response(UNAVAILABLE, status=503)
+
+
+@method_decorator(never_cache, name="dispatch")
+class BreachAPI(APIView):
+    """L3-BREACH: known hash endings for five characters. The password itself stays in the browser."""
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        prefix = request.data.get("prefix") if isinstance(request.data, dict) and set(request.data) == {"prefix"} else None
+        try:
+            return Response({"endings": breach.endings(prefix)})
+        except (ValueError, PublicHTTPError):
+            return Response({"detail": "The check did not work, so nothing is known about this password. Try again later."}, status=400)
+
+
+@method_decorator(never_cache, name="dispatch")
+class SchemesAPI(APIView):
+    """L3-SCHEME: which schemes the answers may fit. The answers are not saved or sent."""
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        try:
+            return Response(schemes.check(request.data, timezone.localdate()))
+        except ReminderError as error:
             return Response({"detail": str(error)}, status=400)

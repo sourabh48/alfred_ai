@@ -1,4 +1,4 @@
-/* Rights and safety (3.0): complaints and their letters. ALFRED files and sends nothing. */
+/* Rights and safety (3.0): complaints and their letters, recalls, leaked passwords, schemes. ALFRED files and sends nothing. */
 document.addEventListener("DOMContentLoaded", () => {
     const $ = id => document.getElementById(id), esc = value => Alfred.escapeHtml(String(value ?? ""));
     const API = "/api/ai/complaints/", form = $("complaintForm");
@@ -21,6 +21,9 @@ document.addEventListener("DOMContentLoaded", () => {
         Alfred.setHTMLIfChanged("complaintThing", `<option value="">Not in the list</option>${data.things.map(row => `<option value="${esc(row.id)}">${esc(row.name)}</option>`).join("")}`);
         $("complaintThing").value = chosen;
         if ($("complaintThing").selectedIndex < 0) $("complaintThing").value = "";
+        const picked = $("recallThing").value;
+        Alfred.setHTMLIfChanged("recallThing", `<option value="">Choose</option>${data.things.map(row => `<option value="${esc(row.id)}">${esc(row.name)}${row.brand ? ` (${esc([row.brand, row.model].filter(Boolean).join(" "))})` : ", no brand yet"}</option>`).join("")}`);
+        $("recallThing").value = picked;
         Alfred.setHTML($("complaintList"), data.complaints.map(complaint).join("") || "<li>No complaints. Good.</li>");
     }
 
@@ -28,7 +31,7 @@ document.addEventListener("DOMContentLoaded", () => {
         editing = row?.id ?? null;
         form.reset();
         if (row) {
-            for (const name of ["item", "seller", "problem", "happened_on", "wish", "follow_on", "letter", "thing"]) form.elements[name].value = row[name];
+            for (const name of ["item", "seller", "problem", "happened_on", "wish", "follow_on", "letter", "thing"]) form.elements.namedItem(name).value = row[name];
             if ($("complaintThing").selectedIndex < 0) $("complaintThing").value = "";
             form.querySelectorAll("[name=evidence]").forEach(box => { box.checked = row.evidence.includes(box.value); });
             $("complaintClosed").checked = row.closed;
@@ -49,7 +52,7 @@ document.addEventListener("DOMContentLoaded", () => {
     form.addEventListener("submit", async event => {
         event.preventDefault();
         if (!data) return;
-        const fields = Object.fromEntries(["thing", "item", "seller", "problem", "happened_on", "wish", "follow_on", "letter"].map(name => [name, form.elements[name].value]));
+        const fields = Object.fromEntries(["thing", "item", "seller", "problem", "happened_on", "wish", "follow_on", "letter"].map(name => [name, form.elements.namedItem(name).value]));
         fields.evidence = [...form.querySelectorAll("[name=evidence]:checked")].map(box => box.value);
         fields.closed = $("complaintClosed").checked;
         if (await send("save", editing ? {...fields, id: editing} : fields, "Saved.")) { edit(null); $("complaintBox").open = false; }
@@ -62,6 +65,44 @@ document.addEventListener("DOMContentLoaded", () => {
         if (act === "edit") { edit(row); $("complaintBox").open = true; $("complaintItem").focus(); }
         else if (sure && !target.dataset.sure) { target.dataset.sure = "1"; target.textContent = sure; target.setAttribute("aria-label", `${sure} ${row.item}`); }
         else if (await send(act, {id: row.id}, act === "remove" ? "Removed." : "The draft is ready. Press Open to change it.") && editing === row.id) { edit(null); $("complaintBox").open = false; }
+    });
+
+    // One press, one answer: the button waits, and a failure is said in the same place.
+    const ask = (formId, boxId, work) => $(formId).addEventListener("submit", async event => {
+        event.preventDefault();
+        const press = event.submitter || event.target.querySelector("[type=submit]"), box = $(boxId);
+        press.disabled = true;
+        try { Alfred.setHTML(box, await work()); }
+        catch (error) { Alfred.setHTML(box, `<div class="alert alert-warning mb-0">${esc(error.message || "It could not be checked.")}</div>`); }
+        finally { press.disabled = false; }
+    });
+    const post = (url, body) => Alfred.fetchJSON(url, {method: "POST", body: JSON.stringify(body)});
+    const out = (url, text) => `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(text)}</a>`;
+
+    ask("recallForm", "recallResult", async () => {
+        const result = await post("/api/ai/recalls/", {thing: $("recallThing").value}), mine = result.notices.filter(row => row.yours).length;
+        const found = result.count ? `${result.count} US notice${result.count === 1 ? "" : "s"} name${result.count === 1 ? "s" : ""} the brand ${result.sent}. ${mine ? `${mine} also name${mine === 1 ? "s" : ""} your model: read ${mine === 1 ? "it" : "them"} now.` : result.model_known ? "None names your model, but models can be written in another way." : "Add the model to your household list to compare it."}`
+            : `The US list has no notice with the brand ${result.sent} in its title. That does not show that yours is safe.`;
+        return `<div class="alert ${mine ? "alert-danger" : "alert-info"}">${esc(found)} <strong>${esc(result.india)}</strong></div><ul class="home-attention-list mb-2">${result.notices.map(row => `<li class="d-block">${row.yours ? "<span class=\"status-pill\">Names your model</span> " : ""}${out(row.url, row.title)}<p class="small mb-0">${esc([row.on && day(row.on), row.hazard, row.remedy && `What to do: ${row.remedy}`].filter(Boolean).join(". "))}</p></li>`).join("")}</ul>
+            <p class="small mb-0">Source: ${esc(result.source)}, looked up on ${esc(day(result.read_on))}.${result.count > result.notices.length ? ` The ${result.notices.length} most important are shown.` : ""}</p>`;
+    });
+
+    ask("leakForm", "leakResult", async () => {
+        const field = $("leakPassword");
+        if (!window.crypto?.subtle) throw new Error("This check works only in ALFRED on this PC, not from another device.");
+        const bytes = await crypto.subtle.digest("SHA-1", new TextEncoder().encode(field.value));
+        field.value = "";
+        const code = [...new Uint8Array(bytes)].map(byte => byte.toString(16).padStart(2, "0")).join("").toUpperCase();
+        const {endings} = await post("/api/ai/password-check/", {prefix: code.slice(0, 5)}), times = endings[code.slice(5)];
+        return times ? `<div class="alert alert-danger mb-0"><strong>This password is in known leaks, ${esc(times.toLocaleString("en-IN"))} time${times === 1 ? "" : "s"}.</strong> Change it everywhere you use it, and use a different one for each site.</div>`
+            : `<div class="alert alert-info mb-0">It is not in the leaks that Have I Been Pwned knows. That does not make it strong or safe.</div>`;
+    });
+
+    ask("schemeForm", "schemeResult", async () => {
+        const {schemes} = await post("/api/ai/schemes/", Object.fromEntries(new FormData($("schemeForm")))), words = {may: "You may qualify", unknown: "Answer more to know", no: "Does not seem to fit"};
+        return `<ul class="home-attention-list mb-0">${schemes.map(row => `<li class="d-block"><h3 class="h6 mb-1">${esc(row.name)} <span class="status-pill">${words[row.state]}</span></h3><p class="mb-1">${esc(row.gives)}</p>
+            <ul class="small mb-1">${row.rules.map(rule => `<li class="d-list-item p-0 bg-transparent">${esc(rule.text)}: ${rule.ok === null ? "not answered" : rule.ok ? "yes" : "no"}</li>`).join("")}</ul>
+            <p class="small mb-0">Papers: ${esc(row.papers)}. ${out(row.url, "Official rules")} (${esc(row.dated)}), read on ${esc(day(row.read))}. Rules can have changed since.</p></li>`).join("")}</ul>`;
     });
 
     load().catch(error => say(error.message || "Your complaints could not be opened."));

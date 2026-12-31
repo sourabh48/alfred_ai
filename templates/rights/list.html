@@ -4,7 +4,7 @@
 {% block content %}
 <section class="alfred-hero cc-enter" aria-labelledby="rightsTitle">
     <h1 class="alfred-hero-title" id="rightsTitle">Rights and safety</h1>
-    <p class="alfred-hero-copy">Help with a bad purchase in India. This is information, not legal advice. ALFRED files and sends nothing for you.</p>
+    <p class="alfred-hero-copy">Help with a bad purchase, recalled products, leaked passwords and government schemes. This is information, not legal advice. ALFRED files and sends nothing for you.</p>
 </section>
 
 <section class="surface-card cc-enter mb-4" style="--i:1" aria-labelledby="complaintsTitle">
@@ -28,6 +28,37 @@
     <h3 class="h6 mt-4">Official places to go</h3>
     <ul class="mb-2">{% for link in links %}<li><a href="{{ link.url }}" target="_blank" rel="noopener noreferrer">{{ link.name }}</a>: {{ link.about }}</li>{% endfor %}</ul>
     <p class="small mb-0">{{ limit.text }} Source: <a href="{{ limit.url }}" target="_blank" rel="noopener noreferrer">{{ limit.source }}</a>, read on {{ limit.read }}. When the two years start can be disputed, so ask a lawyer if time is short.</p>
+</section>
+
+<section class="surface-card cc-enter mb-4" style="--i:2" aria-labelledby="recallTitle">
+    <h2 class="page-section-title" id="recallTitle">Product recalls</h2>
+    <p class="page-section-copy mb-2">Recall checks are not available for India. ALFRED can look in the United States' official list, which covers goods sold there. Only the brand is sent, and only when you press the button.</p>
+    <form id="recallForm" class="d-flex flex-wrap align-items-end gap-2"><div><label class="form-label" for="recallThing">Something from your household list</label><select class="form-select" id="recallThing" required></select></div>
+        <button type="submit" class="btn btn-primary">Look in the US list</button></form>
+    <div id="recallResult" class="mt-3" role="status" aria-live="polite"></div>
+</section>
+
+<section class="surface-card cc-enter mb-4" style="--i:3" aria-labelledby="leakTitle">
+    <h2 class="page-section-title" id="leakTitle">Has a password leaked?</h2>
+    <p class="page-section-copy mb-2">Your password is turned into a code in this window and never leaves it. Only the first 5 of the code's 40 characters go to Have I Been Pwned, the same start that many other passwords share.</p>
+    <form id="leakForm" class="d-flex flex-wrap align-items-end gap-2"><div><label class="form-label" for="leakPassword">Password to check</label><input class="form-control" id="leakPassword" type="password" autocomplete="off" required></div>
+        <button type="submit" class="btn btn-primary">Check it</button></form>
+    <div id="leakResult" class="mt-3" role="status" aria-live="polite"></div>
+    <p class="small mt-2 mb-0">For an email address, check it yourself at <a href="https://haveibeenpwned.com/" target="_blank" rel="noopener noreferrer">haveibeenpwned.com</a>. ALFRED does not send your address there.</p>
+</section>
+
+<section class="surface-card cc-enter mb-4" style="--i:4" aria-labelledby="schemeTitle">
+    <h2 class="page-section-title" id="schemeTitle">Government schemes you may qualify for</h2>
+    <p class="page-section-copy mb-2">Six central schemes. Your answers are compared on this PC and are not saved. The office decides, and there are many more schemes: confirm on <a href="https://www.myscheme.gov.in/find-scheme" target="_blank" rel="noopener noreferrer">myScheme</a>.</p>
+    <details><summary class="btn btn-outline-primary">Answer a few questions</summary>
+        <form id="schemeForm" class="row g-3 mt-1">
+            <div class="col-md-4"><label class="form-label" for="schemeBorn">Your date of birth</label><input class="form-control" id="schemeBorn" name="born_on" type="date" autocomplete="off"></div>
+            <div class="col-md-4"><label class="form-label" for="schemeIncome">Your income a month, in rupees</label><input class="form-control" id="schemeIncome" name="income" inputmode="decimal" maxlength="20" autocomplete="off"></div>
+            <div class="col-md-4"><label class="form-label" for="schemeGirl">Your daughter's date of birth</label><input class="form-control" id="schemeGirl" name="girl_born_on" type="date" autocomplete="off"></div>
+            {% for key, text in questions %}<div class="col-md-6 d-flex flex-column justify-content-end"><label class="form-label" for="scheme-{{ key }}">{{ text }}</label><select class="form-select" id="scheme-{{ key }}" name="{{ key }}"><option value="">Not answered</option><option value="yes">Yes</option><option value="no">No</option></select></div>{% endfor %}
+            <div class="col-12"><button type="submit" class="btn btn-primary">Compare</button></div>
+        </form></details>
+    <div id="schemeResult" class="mt-3" role="status" aria-live="polite"></div>
 </section>
 <div class="sticky-bottom pb-2" id="rightsStatus" role="status" aria-live="polite"></div>
 {% endblock %}

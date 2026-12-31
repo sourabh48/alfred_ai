@@ -1288,8 +1288,8 @@ def voice_notes_view(request):
 
 @login_required
 def rights_view(request):
-    from apps.ml_engine.services import consumer
-    return render(request, "rights/list.html", {"evidence": consumer.EVIDENCE.items(), "links": consumer.LINKS, "limit": consumer.TIME_LIMIT})
+    from apps.ml_engine.services import consumer, schemes
+    return render(request, "rights/list.html", {"questions": schemes.YES_NO.items(), "evidence": consumer.EVIDENCE.items(), "links": consumer.LINKS, "limit": consumer.TIME_LIMIT})
 
 
 @login_required
