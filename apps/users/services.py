@@ -103,12 +103,13 @@ def forget_private_files(user) -> None:
 
 def clear_user_fed_data(user) -> dict:
     # Revoke memory recovery first; a vault failure must stop an account-data reset.
+    from apps.ml_engine.services.persistent_memory import MemoryStore, forget_in_damaged_files
     memory_count = 0
     if (Path(settings.ALFRED_MEMORY_DIR) / 'verified.sqlite3').exists():
-        from apps.ml_engine.services.persistent_memory import MemoryStore
         store = MemoryStore(settings.ALFRED_MEMORY_DIR)
         memory_count = store.reset_owner(user)
         store.clear_everyday(user)
+    not_read = forget_in_damaged_files(user, settings.ALFRED_MEMORY_DIR)
     forget_private_files(user)
     career_resume_qs = CareerResume.objects.filter(user=user)
     statement_upload_qs = StatementUpload.objects.filter(user=user)
@@ -140,6 +141,7 @@ def clear_user_fed_data(user) -> dict:
 
     summary = {
         "private_memories": memory_count,
+        "damaged_files_not_read": not_read,
         "career_resumes": career_resume_qs.count(),
         "career_job_analyses": CareerJobAnalysis.objects.filter(user=user).count(),
         "bank_accounts": BankAccount.objects.filter(user=user).count(),

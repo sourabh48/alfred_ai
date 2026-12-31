@@ -13,6 +13,8 @@ def revoke_deleted_owner(sender, instance, **kwargs):
         store = MemoryStore(settings.ALFRED_MEMORY_DIR)
         store.reset_owner(instance)
         store.clear_everyday(instance)
+    from .services.persistent_memory import forget_in_damaged_files
+    forget_in_damaged_files(instance, settings.ALFRED_MEMORY_DIR)
     from alfred_ai.services.upload_privacy import remove_unreferenced_files, stored_file_names
     from apps.users.services import forget_private_files
     forget_private_files(instance)

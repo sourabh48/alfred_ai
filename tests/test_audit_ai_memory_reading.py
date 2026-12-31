@@ -58,6 +58,25 @@ class MemoryReadingTests(TestCase):
         self.assertEqual(self.store.list_memories(self.user), before)  # same text, source and dates
         self.assertEqual(self.store.restore_owner(self.user), 2)       # the journal still opens
 
+    def test_one_memory_that_cannot_be_read_again_stops_neither_the_others_nor_the_documents(self):
+        from apps.ml_engine.tasks import index_documents_task
+        for text in ("Synthetic hill one", "Synthetic hill bad", "Synthetic hill three"):
+            self.save(text)
+
+        class Picky(Reader):
+            def embed(self, text, *, deadline=None):
+                if "bad" in text or self.name == "off":
+                    raise EmbeddingUnavailable("Synthetic refusal.")
+                return super().embed(text)
+        self.store.embedder = Picky("synthetic@2")
+        self.assertEqual(self.store.reread_memories(self.user), 2)
+        self.store.embedder = Picky("off")
+        with self.assertRaises(EmbeddingUnavailable):  # the whole reading model is away: asked again later, not once per memory
+            self.store.reread_memories(self.user)
+        with patch("apps.ml_engine.api.memory.memory_store", return_value=self.store), \
+                patch("apps.ml_engine.services.document_corpus.DocumentCorpus.index_meaning", return_value=4):
+            self.assertEqual(index_documents_task.run(self.user.pk), {"memories": "local model unavailable", "indexed": 4})
+
     def test_the_answer_says_which_memories_were_left_out(self):
         self.save("Synthetic hill walk")
         self.store.embedder = Reader("synthetic@2"); self.save("Synthetic hill song")
@@ -107,5 +126,14 @@ class EarlierAnswerTests(TestCase):
         reply = hybrid_answer(self.store, self.user, "Explain pottery glaze", local=local)
         self.assertIn("[learned-1]", reply["answer"])
         source = next(item for item in reply["sources"] if item["ref"] == "learned-1")
-        self.assertEqual((source["classification"], source["data"]["question"]), ("learned_public_answer", "What makes pottery glaze shiny?"))
+        self.assertEqual(source["classification"], "learned_public_answer")
         self.assertIn("answered_on", source["data"])
+
+    def test_another_persons_exact_question_is_never_shown(self):
+        # Public answers are shared between the accounts on this PC; who asked what is not.
+        self.keep("What makes pottery glaze shiny in Asha's kiln?")
+        other = get_user_model().objects.create_user("synthetic-earlier-two", password="synthetic-pass-123")
+        local = Mock(); local.reason.return_value = "Silica melts into glass [learned-1]."
+        reply = hybrid_answer(self.store, other, "Explain pottery glaze", local=local)
+        self.assertIn("learned-1", [item["ref"] for item in reply["sources"]])
+        self.assertNotIn("Asha", str(reply))

@@ -26,11 +26,13 @@ def index_documents_task(user_id: int):
     user = get_user_model().objects.filter(pk=user_id, is_active=True).first()
     if user is None:
         return {"state": "missing"}
-    try:
-        store = memory_store()
-        return {"memories": store.reread_memories(user), "indexed": DocumentCorpus(store).index_meaning(user)}
-    except EmbeddingUnavailable:  # the next search asks again; until then whole words answer
-        return {"state": "local model unavailable"}
+    store, done = memory_store(), {}
+    for part, read in (("memories", store.reread_memories), ("indexed", DocumentCorpus(store).index_meaning)):
+        try:
+            done[part] = read(user)
+        except EmbeddingUnavailable:  # the next search asks again; until then whole words answer
+            done[part] = "local model unavailable"
+    return done
 
 
 @shared_task
