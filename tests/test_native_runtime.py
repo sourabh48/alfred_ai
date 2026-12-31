@@ -69,6 +69,7 @@ class UpgradeSafetyTests(TestCase):
         from django.db.migrations.recorder import MigrationRecorder
         from django.db.utils import ConnectionHandler
         data = Path(self.enterContext(TemporaryDirectory(prefix="alfred-upgrade-synthetic-")))
+        alfred_native.runtime_directory(data)
         connection = ConnectionHandler({"default": {"ENGINE": "django.db.backends.sqlite3", "NAME": str(data / "db.sqlite3")}})["default"]
         self.addCleanup(connection.close)
         recorder = MigrationRecorder(connection)

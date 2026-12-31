@@ -7,6 +7,7 @@ for review because their application writes cannot share the queue transaction.
 import datetime
 import json
 import re
+import sqlite3
 import time
 import uuid
 
@@ -74,7 +75,17 @@ class AcknowledgedSqliteStorage(SqliteStorage):
             cursor.execute("DELETE FROM task WHERE id=?", (row_id,))
             return token, data
 
-    def finish(self, token, task, outcome, summary=None, *, data=None, eta=None):
+    def finish(self, *args, **kwargs):
+        """A finished job whose acknowledgement is lost runs again, or shows as stopped halfway, after the next start."""
+        for left in range(5, -1, -1):
+            try:
+                return self._finish(*args, **kwargs)
+            except sqlite3.OperationalError:  # another program holds the queue file
+                if not left:
+                    raise
+                time.sleep(1)
+
+    def _finish(self, token, task, outcome, summary=None, *, data=None, eta=None):
         """Acknowledge, or transfer a retry to queue/schedule, in one commit."""
         with self.db(commit=True) as cursor:
             cursor.execute("SELECT claimed FROM native_claim WHERE token=? AND queue=?",
