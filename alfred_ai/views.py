@@ -1284,6 +1284,13 @@ def kitchen_view(request):
 
 
 @login_required
+def shopping_view(request):
+    from apps.ml_engine.services.price_watch import WHY
+    from .services.currency import CURRENCY_CHOICES
+    return render(request, "household/shopping.html", {"currencies": CURRENCY_CHOICES, "whys": WHY.items()})
+
+
+@login_required
 def voice_notes_view(request):
     return render(request, "household/notes.html")
 

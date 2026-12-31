@@ -191,7 +191,7 @@ def page(data, today, recipes, listed):
     """The week plan and the guest events for the kitchen page. `recipes` are the page's own rows, already matched to the pantry."""
     rows, left = _needs(data, _dishes(data, today))
     until, days, late, near = (today + AHEAD).isoformat(), {}, [], set()
-    for key, meal in sorted(_meals(data).items(), key=lambda pair: pair[1]["on"]):
+    for key, meal in sorted(_meals(data).items(), key=lambda pair: (pair[1]["on"], pair[0])):
         recipe = data["recipes"].get(meal["recipe"])
         if recipe is None:
             continue

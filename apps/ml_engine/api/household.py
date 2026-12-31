@@ -8,7 +8,7 @@ from rest_framework.views import APIView
 from alfred_ai.services.document_extraction import extract_document_text
 from alfred_ai.services.upload_limits import UploadLimitExceeded, parser_budget, read_upload_bytes
 
-from ..services import bills, household, household_import, kitchen, scam_check, voice_notes
+from ..services import bills, household, household_import, kitchen, price_watch, scam_check, voice_notes
 from ..services.chat_reminders import ReminderError
 
 UNAVAILABLE = {"detail": "Your private lists cannot be opened on this PC right now. Nothing was changed."}
@@ -110,6 +110,11 @@ class KitchenAPI(HouseholdAPI):
             return Response({"detail": str(error)}, status=400)
         except (RuntimeError, OSError):
             return Response(UNAVAILABLE, status=503)
+
+
+class ShoppingAPI(HouseholdAPI):
+    """L3-SHOP: things the person thinks of buying and the prices they recorded. Nothing is looked up online."""
+    service = price_watch
 
 
 class VoiceNotesAPI(HouseholdAPI):
