@@ -931,6 +931,7 @@ html :is(select.form-control, .form-select):not([multiple]) { appearance: none; 
     .alfred-main summary, .alfred-main details > summary { padding-block: .7rem; }
     .page-index a, .cc-more, .auth-alt-links a, .alfred-main .btn-link { display: inline-flex; align-items: center; min-height: 44px; }
     .form-check { display: flex; align-items: center; gap: .5rem; min-height: 44px; padding-left: 0; } .form-check .form-check-input { float: none; flex: none; margin: 0; }
+    .form-check:has(> p) { flex-wrap: wrap; } .form-check:has(> p) > label { flex: 1; } .form-check > p { flex-basis: 100%; }  /* the help goes under its switch */
     .term-tip { position: relative; } .term-tip::after { content: ""; position: absolute; inset: -11px; }
 }
 /* A list, form or search box straight under a card's title needs the same air as text does. */

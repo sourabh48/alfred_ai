@@ -198,6 +198,110 @@ class DayBrowserTests(pages.UserDataBrowserTests):
         self.assertEqual(self.text("outageSummary"), "Change this cut")
         self.check_section("#outages", "planned-cuts")
 
+    def voice(self, seconds=0.2):
+        """An installed offline voice that says `seconds` of near silence, and a microphone that hears nothing."""
+        from apps.ml_engine.services import alarm_clock, speech
+        from tests.test_speech import wav_bytes
+        self.enterContext(patch.object(alarm_clock, "_sound"))
+        self.enterContext(patch.object(speech, "status", return_value={"listen": True, "speak": True, "wake": False}))
+        self.enterContext(patch.object(speech, "wake_paused", return_value=False))
+        spoken = self.enterContext(patch.object(speech, "speak", side_effect=lambda text, *more: wav_bytes(seconds)))
+        fake = self.browser.execute_cdp_cmd("Page.addScriptToEvaluateOnNewDocument", {"source": """
+            window.__mic = 0;
+            navigator.mediaDevices.getUserMedia = async () => { window.__mic += 1; return new AudioContext().createMediaStreamDestination().stream; };"""})
+        self.addCleanup(self.browser.execute_cdp_cmd, "Page.removeScriptToEvaluateOnNewDocument", {"identifier": fake["identifier"]})
+        self.addCleanup(self.browser.execute_cdp_cmd, "Storage.clearDataForOrigin", {"origin": self.live_server_url, "storageTypes": "local_storage"})
+        return spoken
+
+    def test_the_voice_is_stopped_on_any_page_and_the_follow_up_can_be_switched_off(self):
+        from selenium.webdriver.common.keys import Keys
+        from tests.test_speech import wav_bytes
+        spoken = self.voice(seconds=20)
+        self.login()
+        self.open("/bills/")
+        talk = "window.__end='talking'; AlfredVoice.speak('Synthetic words').then(end => { window.__end = end; });"
+        self.memory_click("h1")  # a browser plays no sound before the first touch
+        self.run_js(talk)
+        self.wait.until(lambda _: self.browser.find_elements(self.By.ID, "voiceStop"))
+        self.check_section("#voiceStop", "voice-talking")
+        self.memory_click("#voiceStop")
+        self.wait.until(lambda _: self.run_js("return window.__end") is False)
+        self.assertFalse(self.browser.find_elements(self.By.ID, "voiceStop"))
+        self.run_js(talk)
+        self.wait.until(lambda _: self.browser.find_elements(self.By.ID, "voiceStop"))
+        self.browser.find_element(self.By.TAG_NAME, "body").send_keys(Keys.ESCAPE)
+        self.wait.until(lambda _: self.run_js("return window.__end") is False and not self.run_js("return AlfredVoice.speaking"))
+        spoken.side_effect = lambda text, *more: wav_bytes(0.2)
+        ask = "document.dispatchEvent(new CustomEvent('alfred:voice-question',{detail:{text:'set a timer for 10 minutes'}}))"
+        self.open("/ai/insights/")
+        self.memory_click("h1")
+        self.run_js(ask)
+        self.wait.until(lambda _: "Listening a few seconds for a follow-up" in self.text("intelligenceFeedback"))
+        self.assertIn("Timer set for 10 minutes", spoken.call_args.args[0])
+        self.assertEqual(self.text("intelligenceMic"), "Stop listening")
+        self.wait.until(lambda _: "No speech was heard." in self.text("intelligenceFeedback"))  # it closes by itself
+        self.open("/settings/#settingsVoiceDevices")
+        self.wait.until(lambda _: self.browser.find_element(self.By.ID, "followUpSwitch").is_selected())
+        self.memory_click("#followUpSwitch")
+        self.wait.until(lambda _: "stops listening after a spoken answer" in self.text("voiceDevicesStatus"))
+        self.check_section("#settingsVoiceDevices", "voice-settings")
+        self.open("/ai/insights/")
+        calls = spoken.call_count
+        self.memory_click("h1")
+        self.run_js(ask)
+        self.wait.until(lambda _: spoken.call_count > calls and not self.run_js("return AlfredVoice.speaking"))
+        self.assertEqual(self.run_js("return [window.__mic, AlfredVoice.listening]"), [0, False])  # the microphone never opened
+
+    def test_an_announcement_shows_on_the_named_wall_display(self):
+        from apps.ml_engine.services import announcements, everyday
+        spoken = self.voice()
+        self.login()
+        self.open("/display/")
+        self.memory_click("#homeCustomise")
+        self.run_js("for (const id of ['wallNightFrom','wallNightTo']) { const at=document.getElementById(id); at.value='00:00'; at.dispatchEvent(new Event('change')); }")  # no night, whatever the clock says
+        name = self.browser.find_element(self.By.ID, "wallName")
+        name.send_keys("Kitchen")
+        self.check_section("#homeLayoutDialog", "wall-name")
+        self.memory_click("#homeLayoutDialog .cc-layout-foot [value='done']")
+        self.wait.until(lambda _: "kitchen" in announcements.displays(self.owner))
+        self.assertIn("Announced on Kitchen", everyday.run(self.owner, "announce on the kitchen display: <b>dinner</b> is ready"))
+        self.wait.until(lambda _: self.text("wallSayText") == "<b>dinner</b> is ready")
+        self.wait.until(lambda _: spoken.called)
+        self.assertEqual(spoken.call_args.args[0], "<b>dinner</b> is ready")
+        self.check_section("#wallSay", "wall-announcement")
+        self.memory_click("#wallSay button")
+        self.wait.until(lambda _: not self.run_js("return document.getElementById('wallSay').open"))
+        self.wait.until(lambda _: self.run_js("return fetch('/api/display/?parts=&name=Kitchen').then(r=>r.json()).then(d=>Boolean(d.announcement))"))
+        self.assertFalse(self.run_js("return document.getElementById('wallSay').open"))  # said once, though the server still holds it
+
+    def test_a_suggestion_is_put_off_on_home_and_the_week_shows_money_in(self):
+        from datetime import timedelta
+        from django.utils import timezone
+        from apps.expenses.models import Expense
+        from apps.ml_engine.services import task_bots
+        today = timezone.localdate()
+        spend = dict(user=self.owner, source="manual", currency="INR", transaction_date=today - timedelta(days=1))
+        for _ in range(2):
+            Expense.objects.create(merchant="Synthetic <b>Store</b>", category="food", amount="100", direction="debit", classification="expense", **spend)
+        Expense.objects.create(merchant="Synthetic Employer", category="income", amount="50000", direction="credit", **spend)
+        found = task_bots.run(self.owner, "duplicates", today)
+        self.login()
+        self.open("/")
+        review = f'[data-bot-proposal="{found["proposal_id"]}"]'
+        self.wait.until(lambda _: self.browser.find_elements(self.By.CSS_SELECTOR, review))
+        self.run_js("const row=document.querySelector(arguments[0]); row.closest('details:not([data-bot-proposal])')?.setAttribute('open',''); row.open=true", review)
+        self.check_section(review, "home-later")
+        self.memory_click(f"{review} [data-bot-later]")
+        self.wait.until(lambda _: "Put off until" in self.text("taskBotsStatus"))
+        self.wait.until(lambda _: not self.browser.find_elements(self.By.CSS_SELECTOR, review))
+        self.open("/briefing/")
+        self.run_js("document.querySelector('#weekReview details').open=true")
+        words = self.text("weekReview")
+        self.assertIn("Came in: ₹50,000.00 in the last 7 days", words)
+        self.assertIn("Scam of the week", words)
+        self.assertNotIn("One suggestion", words)  # the only one was put off
+        self.check_section("#weekReview", "week-review")
+
 
 for _name in dir(pages.UserDataBrowserTests):  # only the page helpers are wanted, not every test a second time
     if _name.startswith("test"):

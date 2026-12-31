@@ -123,6 +123,9 @@ def understand(text, today):
     from .hybrid_intelligence import OllamaReasoner
     from .local_ai_limits import context_tokens
     from .local_embeddings import EmbeddingUnavailable
+    from .quick_maths import quick_maths
+    if quick_maths(text):  # "add 18% GST to 500" is a sum; the model made a spend of it (household benchmark, 2026-12-31)
+        return None
     deadline = time.monotonic() + SECONDS
     try:
         reasoner = OllamaReasoner()

@@ -266,10 +266,11 @@ def display_view(request):
 def display_api_view(request):
     """The wall display's widgets: ?parts=today,trip. Private words are left out unless &details=1, which the page asks for
     only on a tap. A plain 401 when sign-in has ended, so the page can tell that from a fault and clear itself."""
+    from apps.ml_engine.services import announcements
     from .services import wall_display
     if request.user.is_authenticated:
         details = request.GET.get("details") == "1"
-        response = JsonResponse({"details": details, "parts": wall_display.read(request.user, request.GET.get("parts", "").split(","), details)})
+        response = JsonResponse({"details": details, "announcement": announcements.seen(request.user, request.GET.get("name")), "parts": wall_display.read(request.user, request.GET.get("parts", "").split(","), details)})
     else:
         response = JsonResponse({"detail": "Sign in again."}, status=401)
     response["Cache-Control"] = "no-store, private"

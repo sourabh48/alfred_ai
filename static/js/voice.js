@@ -15,7 +15,7 @@ window.AlfredVoiceDevices = {
 window.AlfredVoice = (() => {
     // Browser noise suppression leaves a room near 0.005 RMS; quiet speech is above 0.015.
     const SPEECH_RMS = 0.015, CHUNK = 4096, PAUSE_CHUNKS = 5, NOTHING_HEARD_MS = 8000, MAX_MS = 30000, PIECE = 580;  // 5 chunks ≈ 1.3 s at 16 kHz
-    let state = null, player = null, recording = null;
+    let state = null, player = null, recording = null, skip = null;
     // The ALFRED core (alfred_core.js) follows this: idle, listening, thinking or speaking, with a loudness number only.
     const announce = (name, level) => document.dispatchEvent(new CustomEvent("alfred:voice-state", {detail: {state: name, level}}));
 
@@ -43,17 +43,30 @@ window.AlfredVoice = (() => {
         return response.arrayBuffer();
     }
 
+    // While ALFRED talks, on every page: this button above the small core, or Escape, stops the voice.
+    const hush = Object.assign(document.createElement("button"), {type: "button", id: "voiceStop", className: "wake-pill voice-stop", textContent: "Stop talking"});
+    hush.addEventListener("click", () => stopSpeaking());
+    document.addEventListener("keydown", event => { if (event.key === "Escape") stopSpeaking(); });
+
     function stopSpeaking() {
-        if (player) { player.close().catch(() => {}); player = null; announce("idle"); }
+        if (player) { player.close().catch(() => {}); player = null; hush.remove(); announce("idle"); skip?.(); }
     }
 
-    // Resolves when everything was read, or early when stopped. The next piece is made while the current one plays.
+    // Resolves true when everything was read, or false when it was stopped.
     async function speak(text) {
         stopSpeaking();
         const parts = pieces(text);
         if (!parts.length) return;
         // Web Audio plays the WAV without a blob: URL, which the page's Content Security Policy blocks.
         const context = player = new AudioContext();
+        // Only once sound really plays: a browser holds it back until the page is first touched.
+        context.onstatechange = () => { if (player === context && context.state === "running") document.body.append(hush); };
+        try { return await play(context, parts); }
+        catch (error) { if (player === context) stopSpeaking(); throw error; }
+    }
+
+    // The next piece is made while the current one plays.
+    async function play(context, parts) {
         await AlfredVoiceDevices.useSpeaker(context);
         // ALFRED's own voice goes through an analyser so the core can pulse with it; read ~15 times a second, not every frame.
         const analyser = context.createAnalyser(), wave = new Float32Array(512);
@@ -67,15 +80,17 @@ window.AlfredVoice = (() => {
         let next = audio(parts[0]);
         for (let index = 0; index < parts.length; index++) {
             const data = await next;
+            if (player !== context) return false;
             if (index + 1 < parts.length) next = audio(parts[index + 1]);
-            if (player !== context) return;
             const sound = context.createBufferSource();
             sound.buffer = await context.decodeAudioData(data);
             sound.connect(analyser);
-            await new Promise(resolve => { sound.onended = resolve; sound.start(); });
-            if (player !== context) return;
+            if (player !== context) return false;
+            await new Promise(resolve => { skip = sound.onended = resolve; sound.start(); });
+            if (player !== context) return false;
         }
         stopSpeaking();
+        return true;
     }
 
     function wav16k(chunks, rate) {

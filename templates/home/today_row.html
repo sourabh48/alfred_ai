@@ -13,6 +13,7 @@
             </ul>
             <p><small>Why you see this. {{ row.review.why }}</small></p>
             <p><button type="button" class="btn btn-sm btn-primary" data-bot-confirm="{{ row.review.proposal_id }}" aria-label="Confirm the ticked items in {{ row.review.label }}">Confirm</button>
+            <button type="button" class="btn btn-sm btn-outline-secondary" data-bot-later="{{ row.review.proposal_id }}" aria-label="Put off {{ row.review.label }} for a week">Later</button>
             <button type="button" class="btn btn-sm btn-outline-secondary" data-bot-dismiss="{{ row.review.proposal_id }}" aria-label="Dismiss {{ row.review.label }}">Dismiss</button> <small>Confirm does only the ticked steps. Voice never confirms.</small></p>
         </details>
         {% else %}
