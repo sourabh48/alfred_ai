@@ -2,7 +2,7 @@ import logging
 from collections import defaultdict
 from datetime import date
 from hashlib import sha256
-from decimal import Decimal, DecimalException, localcontext
+from decimal import Decimal, DecimalException
 
 from django.db import transaction
 from django.db.models import Count, Max
@@ -200,12 +200,6 @@ def _investment_summary_payload(user) -> dict:
     total_value = sum(item.current_value for item in investments)
     total_invested = sum(item.invested_amount for item in investments)
     total_sip = sum(item.monthly_sip for item in investments)
-    weighted_return = (
-        sum(item.current_value * Decimal(str(item.annual_return_rate)) for item in investments) / total_value if total_value else 0.0
-    )
-    with localcontext() as context:
-        context.prec = max(28, Decimal(str(weighted_return)).adjusted() + 4)
-        annual_return = float(round(weighted_return, 2))
     gain_loss = total_value - total_invested
     analysis = portfolio_intelligence_service.analyze_portfolio_risk(user)
     market_context = portfolio_intelligence_service.get_market_trends_and_suggestions(user)
@@ -218,7 +212,6 @@ def _investment_summary_payload(user) -> dict:
             "total_value": investment_total_float(total_value),
             "total_invested": investment_total_float(total_invested),
             "monthly_sip": investment_total_float(total_sip),
-            "annual_return": annual_return,
             "gain_loss": investment_total_float(gain_loss),
             "yearly_return": portfolio_yearly_return(investments),
             "risk": _portfolio_risk(investments, {fund["id"] for fund in analysis.get("fund_categories", []) if fund["weight"] >= 80}),
@@ -331,17 +324,17 @@ def _portfolio_risk(investments: list[Investment], equity_like_funds=frozenset()
     ratio = high_risk_weight / total_value
     if ratio >= Decimal("0.65"):
         return "High"
+    if ratio >= Decimal("0.35"):
+        return "Moderate"
+    return "Conservative"
+
+
 def _months_growing(holding, months: int, as_of: date) -> int:
     """The part of these months a deposit still earns: nothing is assumed about the money after it matures."""
     end = holding.matures_on
     if end is None:
         return months
     return min(months, max(0, (end.year - as_of.year) * 12 + end.month - as_of.month - (end.day < as_of.day)))
-
-
-    if ratio >= Decimal("0.35"):
-        return "Moderate"
-    return "Conservative"
 
 
 def _project_position_value(**kwargs) -> float:
@@ -354,12 +347,12 @@ def _project_position_money(*, current_value, monthly_sip, annual_return_rate, m
 
     The monthly rate is the one that compounds to the entered yearly return, so 12% a year
     turns 1,00,000 into 1,12,000. Month zero includes no new contribution or growth.
-    growth = max(1 + yearly_rate, Decimal("0")) ** (Decimal("1") / 12)
     """
     value = investment_money(current_value)
     yearly_rate = Decimal(str(annual_return_rate or 0)) / 100
     if not yearly_rate.is_finite():
         raise ValueError("Return rate must be finite.")
+    growth = max(1 + yearly_rate, Decimal("0")) ** (Decimal("1") / 12)
     contribution = investment_money(monthly_sip)
     for _ in range(months):
         value = (value + contribution) * growth
