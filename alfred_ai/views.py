@@ -1264,8 +1264,9 @@ def family_view(request):
 @login_required
 def household_view(request):
     from .services.currency import CURRENCY_CHOICES
+    from apps.ml_engine.services import insurance
     from apps.ml_engine.services.memberships import EVERY, KINDS
-    return render(request, "household/list.html", {"currencies": CURRENCY_CHOICES, "kinds": KINDS.items(), "every": EVERY.items()})
+    return render(request, "household/list.html", {"policy_kinds": insurance.KINDS.items(), "policy_every": insurance.EVERY.items(), "nominee": insurance.NOMINEE.items(), "currencies": CURRENCY_CHOICES, "kinds": KINDS.items(), "every": EVERY.items()})
 
 
 @login_required

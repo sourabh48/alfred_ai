@@ -4,7 +4,7 @@
 {% block content %}
 <section class="alfred-hero cc-enter" aria-labelledby="householdTitle">
     <h1 class="alfred-hero-title" id="householdTitle">Household</h1>
-    <p class="alfred-hero-copy">Where things are, when warranties, papers and subscriptions end, who owes whom, and your emergency card. It is encrypted on this PC and no outside AI gets it. You can also say "I kept my passport in the top drawer" or "where is my passport?"</p>
+    <p class="alfred-hero-copy">Where things are, when warranties, papers and subscriptions end, your insurance, who owes whom, and your emergency card. It is encrypted on this PC and no outside AI gets it. You can also say "I kept my passport in the top drawer" or "where is my passport?"</p>
     <p class="mt-3 mb-0">
         <a class="btn btn-outline-primary" href="{% url 'household_print' 'card' %}" target="_blank" rel="noopener">Print emergency card</a>
         <a class="btn btn-outline-primary" href="{% url 'household_print' 'family' %}" target="_blank" rel="noopener">Print family sheet</a>
@@ -25,7 +25,7 @@
 
 <section class="surface-card cc-enter mb-4" style="--i:2" aria-labelledby="endingsTitle">
     <h2 class="page-section-title" id="endingsTitle">What ends when</h2>
-    <p class="page-section-copy mb-2">Warranties, papers, subscriptions and memberships from this page, and your vehicle papers. ALFRED tells you a month before, six months before for a passport, and 3 days before a monthly renewal.</p>
+    <p class="page-section-copy mb-2">Warranties, papers, subscriptions, memberships and insurance from this page, and your vehicle papers. ALFRED tells you a month before, six months before for a passport, and 3 days before a monthly renewal.</p>
     <ul class="home-attention-list mb-0" id="householdEndings"></ul>
 </section>
 
@@ -91,7 +91,31 @@
     </details>
 </section>
 
-<section class="surface-card cc-enter mb-4" style="--i:5" aria-labelledby="iouTitle">
+<section class="surface-card cc-enter mb-4" style="--i:5" id="insurance" aria-labelledby="insuranceTitle">
+    <h2 class="page-section-title" id="insuranceTitle">Insurance check-up</h2>
+    <p class="page-section-copy mb-2">Your policies, and what they leave uncovered. ALFRED suggests no product and buys nothing. Vehicle insurance stays with your vehicle papers.</p>
+    <ul class="home-attention-list mb-3" id="policyList"></ul>
+    <details id="policyBox" class="mb-3"><summary class="btn btn-outline-primary" id="policySummary">Add a policy</summary>
+        <form id="policyForm" class="row g-3 mt-1">
+            <div class="col-md-4"><label class="form-label" for="policyKind">Kind</label><select class="form-select" id="policyKind" name="kind">{% for key, label in policy_kinds %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select></div>
+            <div class="col-md-8"><label class="form-label" for="policyInsurer">Insurer</label><input class="form-control" id="policyInsurer" name="insurer" maxlength="80" required></div>
+            <div class="col-md-4"><label class="form-label" for="policyCover">Cover, if you know it</label><input class="form-control" id="policyCover" name="cover" maxlength="20" inputmode="decimal"></div>
+            <div class="col-md-4"><label class="form-label" for="policyCurrency">Currency of the policy</label><select class="form-select" id="policyCurrency" name="currency" data-start="INR">{% for code, label in currencies %}<option value="{{ code }}"{% if code == "INR" %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
+            <div class="col-md-4"><label class="form-label" for="policyRenews">Next renewal</label><input class="form-control" id="policyRenews" name="renews_on" type="date"></div>
+            <div class="col-md-4"><label class="form-label" for="policyPremium">Premium each time</label><input class="form-control" id="policyPremium" name="premium" maxlength="20" inputmode="decimal"></div>
+            <div class="col-md-4"><label class="form-label" for="policyEvery">How often you pay</label><select class="form-select" id="policyEvery" name="every" data-start="12">{% for key, label in policy_every %}<option value="{{ key }}"{% if key == "12" %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
+            <div class="col-md-4"><label class="form-label" for="policyNominee">Nominee</label><select class="form-select" id="policyNominee" name="nominee">{% for key, label in nominee %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select></div>
+            <fieldset class="col-12"><legend class="form-label fs-6">Who is covered</legend><div class="d-flex flex-wrap gap-3" id="policyPeople"></div>
+                <p class="form-text mb-0">Missing somebody? Add them on the <a href="/family/">Family page</a>.</p></fieldset>
+            <div class="col-12"><button type="submit" class="btn btn-primary">Save</button></div>
+        </form>
+    </details>
+    <h3 class="h6">What this leaves open</h3>
+    <ul class="home-attention-list mb-2" id="policyCheckup"></ul>
+    <p class="small mb-0" id="policyRule"></p>
+</section>
+
+<section class="surface-card cc-enter mb-4" style="--i:6" aria-labelledby="iouTitle">
     <h2 class="page-section-title" id="iouTitle">Money lent and borrowed</h2>
     <p class="page-section-copy mb-2">A private note between you and people you know. It is not counted in your spending or net worth, and ALFRED messages nobody. <strong id="iouTotals"></strong></p>
     <ul class="home-attention-list mb-3" id="householdMoney"></ul>
@@ -115,7 +139,7 @@
     </form>
 </section>
 
-<section class="surface-card cc-enter mb-4" style="--i:6" id="householdCard" aria-labelledby="cardTitle">
+<section class="surface-card cc-enter mb-4" style="--i:7" id="householdCard" aria-labelledby="cardTitle">
     <h2 class="page-section-title" id="cardTitle">Emergency card</h2>
     <p class="page-section-copy mb-2">What a doctor or a stranger helping you should know. Print it for your wallet.</p>
     <form id="cardForm" class="row g-3">
@@ -131,5 +155,5 @@
 {% endblock %}
 
 {% block extra_js %}
-<script src="/static/js/household.js?v=4"></script>
+<script src="/static/js/household.js?v=5"></script>
 {% endblock %}

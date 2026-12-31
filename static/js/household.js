@@ -1,9 +1,9 @@
-/* Household (3.0): things and where they are, what ends when, subscriptions, money lent, the emergency card and the scam check.
+/* Household (3.0): things and where they are, what ends when, subscriptions, insurance, money lent, the emergency card and the scam check.
    Every change carries the list's revision, so a second window never overwrites the first. */
 document.addEventListener("DOMContentLoaded", () => {
     const $ = id => document.getElementById(id), esc = value => Alfred.escapeHtml(String(value ?? ""));
     const API = "/api/ai/household/";
-    let data = null, editing = {thing: null, money: null, membership: null}, repaying = null, preview = null;
+    let data = null, editing = {thing: null, money: null, membership: null, policy: null}, repaying = null, preview = null;
     const say = text => { $("householdStatus").textContent = text; };
     const day = iso => new Date(`${iso}T00:00`).toLocaleDateString("en-IN", {day: "numeric", month: "short", year: "numeric"});
     const left = days => days < 0 ? `${-days} day${days === -1 ? "" : "s"} ago` : days === 0 ? "today" : days > 730 ? `in ${Math.floor(days / 365.25)} years` : days > 90 ? `in ${Math.floor(days / 30.44)} months` : `in ${days} day${days === 1 ? "" : "s"}`;
@@ -27,6 +27,14 @@ document.addEventListener("DOMContentLoaded", () => {
         Alfred.setHTMLIfChanged("memberList", data.memberships.map(row => `<li><span><strong>${esc(row.name)}</strong>${row.cost ? `: ${esc(row.cost_text)}` : ""}
             <br><small>${[esc(row.kind_text), row.next_on ? `${row.every === "0" ? "Ends" : "Next renewal"} ${day(row.next_on)}` : "Date not known", row.every !== "0" && esc(row.every_text), row.cancel_at && `Cancel at: ${esc(row.cancel_at)}`, esc(row.note)].filter(Boolean).join(" · ")}</small></span>
             <span class="ms-auto d-flex gap-1">${button("edit-membership", row.id, "Change", row.name)}${button("remove-membership", row.id, "Remove", row.name)}</span></li>`).join("") || "<li>Nothing saved yet.</li>");
+        Alfred.setHTMLIfChanged("policyList", data.policies.map(row => `<li><span><strong>${esc(row.name)}</strong>${row.cover ? `: ${esc(row.cover_text)}` : ""}
+            <br><small>${[row.covered_text ? `Covers ${esc(row.covered_text)}` : "Who is covered is not known", row.premium && `Premium ${esc(row.premium_text)}`, row.renews_on ? `${row.ended ? "Was due to renew" : "Renews"} ${day(row.renews_on)}` : "Renewal date not known", `Nominee: ${esc(row.nominee_text)}`].filter(Boolean).join(" · ")}</small></span>
+            <span class="ms-auto d-flex gap-1">${button("edit-policy", row.id, "Change", row.name)}${button("remove-policy", row.id, "Remove", row.name)}</span></li>`).join("") || "<li>No policy saved yet.</li>");
+        if (!$("policyForm").contains(document.activeElement)) Alfred.setHTMLIfChanged("policyPeople", data.people.map(row => `<label class="d-flex gap-2"><input class="form-check-input" type="checkbox" data-covered value="${esc(row.id)}"><span>${esc(row.name)}</span></label>`).join(""));
+        const found = {gap: ["status-guarded", "Look at this"], ok: ["status-good", "Fine"], unknown: ["status-guarded", "Not known"]};
+        Alfred.setHTMLIfChanged("policyCheckup", data.checkup.map(row => `<li class="flex-wrap"><span><strong>${esc(row.title)}</strong><br>${esc(row.text)}${row.steps.map(step => `<br><small>${esc(step)}</small>`).join("")}</span>
+            <span class="status-pill ${found[row.state][0]} ms-auto">${found[row.state][1]}</span></li>`).join(""));
+        Alfred.setHTMLIfChanged("policyRule", `${esc(data.rule.text)} Source: <a href="${esc(data.rule.url)}" target="_blank" rel="noopener noreferrer">${esc(data.rule.source)}</a>, read on ${day(data.rule.read_on)}.`);
         $("memberSuggest").hidden = !data.suggestions.length;
         Alfred.setHTMLIfChanged("memberSuggestions", data.suggestions.map(row => `<li><span><strong>${esc(row.name)}</strong><br><small>${esc(row.text)}</small></span>
             <span class="ms-auto">${button("suggest", row.charge, "Check and add", row.name)}</span></li>`).join(""));
@@ -61,16 +69,18 @@ document.addEventListener("DOMContentLoaded", () => {
         editing[kind] = row?.id ?? null;
         if (row) fill(form, row); else form.reset();
         if (form.elements.charge && !row) form.elements.charge.value = "";  // reset() leaves a hidden field as it is
+        if (kind === "policy") document.querySelectorAll("[data-covered]").forEach(box => { box.checked = Boolean(row?.covered.includes(box.value)); });
         if (kind === "money" && !row) $("moneyGiven").valueAsDate = today();
-        $(`${kind}Summary`).textContent = row ? `Change ${row.name || row.person}` : {thing: "Add a thing or paper", money: "Add money lent or borrowed", membership: "Add a subscription or membership"}[kind];
+        $(`${kind}Summary`).textContent = row ? `Change ${row.name || row.person}` : {thing: "Add a thing or paper", money: "Add money lent or borrowed", membership: "Add a subscription or membership", policy: "Add a policy"}[kind];
         $(`${kind}Box`).open = Boolean(row);
         if (row) form.elements[0].focus();
     }
     const today = () => { const now = new Date(); return new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())); };
 
-    for (const kind of ["thing", "money", "membership"]) $(`${kind}Form`).addEventListener("submit", async event => {
+    for (const kind of ["thing", "money", "membership", "policy"]) $(`${kind}Form`).addEventListener("submit", async event => {
         event.preventDefault();
         const fields = values(event.target);
+        if (kind === "policy") fields.covered = [...document.querySelectorAll("[data-covered]:checked")].map(box => box.value);
         if (editing[kind]) fields.id = editing[kind];
         if (await send(`save_${kind}`, fields, "Saved.")) edit(kind, null);
     });
@@ -116,11 +126,12 @@ document.addEventListener("DOMContentLoaded", () => {
             $("membershipSummary").textContent = `Add ${found.name}`;
             return;
         }
-        const row = [...data.things, ...data.money, ...data.memberships].find(item => item.id === id);
+        const row = [...data.things, ...data.money, ...data.memberships, ...data.policies].find(item => item.id === id);
         if (!row) return;
         if (act === "edit-thing") edit("thing", row);
         else if (act === "edit-money") edit("money", row);
         else if (act === "edit-membership") edit("membership", row);
+        else if (act === "edit-policy") edit("policy", row);
         else if (act === "repay") {
             repaying = id;
             $("repayWho").textContent = `${row.person}: ${row.left_text} still open.`;

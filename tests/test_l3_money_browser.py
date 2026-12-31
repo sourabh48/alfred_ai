@@ -69,6 +69,25 @@ class MoneyPackBrowserTests(pages.UserDataBrowserTests):
         self.memory_click('[data-tax="remove"][data-form="ais"]')
         self.has("taxFilingStatus", "Removed.")
 
+    def test_insurance_policies_and_gaps(self):
+        from apps.family.models import Dependent
+        Dependent.objects.create(user=self.owner, name="Synthetic <b>Child</b>", age=4, relation="child")
+        self.login()
+        self.open("/household/")
+        self.has("policyList", "No policy saved yet.")
+        self.has("policyCheckup", "Health cover", "Synthetic <b>Child</b>")
+        self.memory_click("#policySummary")
+        self.fill(policyKind="health", policyInsurer="Synthetic Health", policyCover="1000000", policyPremium="18000", policyRenews="2031-03-31")
+        for box in range(1, 1 + len(self.browser.find_elements(self.By.CSS_SELECTOR, "[data-covered]"))):
+            self.memory_click(f"#policyPeople label:nth-child({box}) input")
+        self.memory_click("#policyForm button[type=submit]")
+        self.has("policyList", "Health policy from Synthetic Health: ₹10,00,000.00", "Synthetic <b>Child</b>", "Premium ₹18,000.00, every year")
+        self.has("policyCheckup", "Everybody on your family list")
+        self.has("householdEndings", "Health policy from Synthetic Health")
+        self.memory_click('[data-act="edit-policy"]')
+        self.assertTrue(self.browser.execute_script("return [...document.querySelectorAll('[data-covered]')].every(box => box.checked)"))
+        self.check_page("insurance", "#insurance")
+
 
 for _name in dir(pages.UserDataBrowserTests):  # only the page helpers are wanted, not every test a second time
     if _name.startswith("test"):
