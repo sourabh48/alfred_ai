@@ -87,3 +87,30 @@ class HomeQuestionTests(Synthetic):
         self.assertIn("Do you still own the home?", self.question(old)["text"])
         self.assertEqual(self.patch(old, closure_reason="foreclosed").status_code, 200)
         self.assertEqual((self.homes(), self.question(old)), (5000000, None))
+
+
+class ReimportedPaymentTests(Synthetic):
+    def test_each_of_two_equal_emis_goes_back_to_its_own_loan(self):
+        # Both loans take 5,000 on 5 March and both records lost their statement. The debit of the second loan comes first and fits only by its
+        # lender's name: 15 for the name, 30 for the amount and 10 for the word EMI, 55 in all.
+        terms = dict(loan_type="personal", emi=5000, home_purchase_price=0, home_down_payment=0, start_date=date(2025, 1, 1))
+        first = self.loan(lender="Alpha", loan_account_number="ALPHA-778899", **terms)
+        second = self.loan(lender="Bravo", **terms)
+        for loan in (first, second):
+            LoanPaymentHistory.objects.create(loan=loan, payment_date=date(2026, 3, 5), amount=5000, match_status="matched", loan_effect_applied=True)
+        debits = [Expense.objects.create(user=self.user, amount=5000, transaction_date=date(2026, 3, 5), direction="debit", classification="loan",
+                                         category="loan", description=text, raw_description=text) for text in ("BRAVO EMI", "ALPHA EMI ALPHA-778899")]
+        loan_intelligence_service.detect_loan_payments(self.user)
+        self.assertEqual(sorted(LoanPaymentHistory.objects.values_list("loan_id", "expense_reference_id")),
+                         [(first.pk, debits[1].pk), (second.pk, debits[0].pk)])
+        self.assertEqual([loan.remaining_balance for loan in Loan.objects.order_by("id")], [D("3000000.00")] * 2)
+
+    def test_a_loan_that_hardly_fits_never_takes_the_record(self):
+        # Only the amount fits: 30 for it and 10 for the word EMI, 40 in all, under the 45 a match needs.
+        loan = self.loan(loan_type="personal", lender="Alpha", emi=5000, home_purchase_price=0, home_down_payment=0)
+        LoanPaymentHistory.objects.create(loan=loan, payment_date=date(2026, 3, 5), amount=5000, match_status="matched")
+        text = "CHARLIE EMI"
+        Expense.objects.create(user=self.user, amount=5000, transaction_date=date(2026, 3, 5), direction="debit", classification="loan",
+                               category="loan", description=text, raw_description=text)
+        loan_intelligence_service.detect_loan_payments(self.user)
+        self.assertIsNone(LoanPaymentHistory.objects.get().expense_reference)
