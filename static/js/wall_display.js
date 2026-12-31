@@ -3,7 +3,7 @@
 // Customise list. Nothing from a record is kept in this browser, only the layout and the night hours.
 (() => {
     const $ = id => document.getElementById(id), wall = $("wall"), e = Alfred.escapeHtml;
-    const cards = [...document.querySelectorAll("[data-part]")], SLOW = ["holidays", "briefing"];  // these may ask Google
+    const cards = [...document.querySelectorAll("[data-part]")], SLOW = ["holidays", "briefing", "family"];  // these may ask Google
     const KEY = "alfred.wall", CHECK_MS = 15000, REREAD_MS = 290000;
     let options = {weather: true, photos: true, from: "22:00", to: "06:00"};
     try { options = {...options, ...JSON.parse(localStorage.getItem(KEY) || "{}")}; } catch (_) { /* The defaults stay. */ }
@@ -30,6 +30,8 @@
         lists: ({lists}) => lists.map(list => `<h3>${e(list.label)}</h3>` + (list.items.length ? rows(list.items.map(text => row(text)), list.count - list.items.length)
             : `<p class="wall-more">${list.count ? `${list.count} thing${list.count > 1 ? "s" : ""} on the list` : "Nothing on the list"}</p>`)).join(""),
         holidays: part => part.rows.length ? rows(part.rows.map(item => row(item.text, dayName(item.on)))) + `<p class="wall-source">${e(part.source)}</p>` : empty("No holidays listed."),
+        family: part => (part.rows.length ? rows(part.rows.map(item => row(item.text, `${dayName(item.on)}, ${item.when}`)), part.more) : empty("No family events in the next 7 days."))
+            + (part.problem ? `<p class="wall-more">Some calendars could not be read. The Family page says which.</p>` : ""),
         briefing: ({lines}) => !lines ? empty("Your briefing is private. Show details to read it.") : lines.length ? rows(lines.map(line => row(line.text, line.section))) : empty("Nothing to report today."),
     };
     function draw(parts) {

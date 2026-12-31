@@ -258,7 +258,7 @@ def home_blocks_view(request):
 def display_view(request):
     """The wall display: the page itself holds no records; they come from the call below."""
     widgets = (("today", "bullseye", "For you today"), ("alarms", "bell", "Alarms and timers"), ("trip", "plane", "Next trip"), ("soon", "calendar-day", "Due soon"),
-               ("lists", "basket-shopping", "Shopping and to-do"), ("holidays", "umbrella-beach", "Holidays"), ("briefing", "newspaper", "Briefing"))
+               ("family", "people-group", "Family calendar"), ("lists", "basket-shopping", "Shopping and to-do"), ("holidays", "umbrella-beach", "Holidays"), ("briefing", "newspaper", "Briefing"))
     return render(request, "display.html", {"wall": True, "hide_sidebar": True, "widgets": widgets})
 
 

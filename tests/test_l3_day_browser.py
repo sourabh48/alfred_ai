@@ -94,6 +94,37 @@ class DayBrowserTests(pages.UserDataBrowserTests):
         self.run_js("document.body.click()")
         self.wait.until(lambda _: self.run_js("return wall.dataset.view") == "full")
 
+    def test_the_family_calendar_is_chosen_on_the_family_page_and_guarded_on_the_wall(self):
+        from datetime import timedelta
+        from django.utils import timezone
+        from apps.mobility.models import TravelPlan
+        today = timezone.localdate()
+        TravelPlan.objects.create(user=self.owner, title="Synthetic <b>coast</b>", destination="Synthetic Coast", status="ready", start_date=today + timedelta(days=2), end_date=today + timedelta(days=3))
+        self.login()
+        self.open("/family/")
+        self.wait.until(lambda _: "No calendar shows here yet" in self.text("familyCalendarRows"))
+        self.run_js("document.getElementById('familyCalendarChoose').open = true; document.getElementById('source-trips').value = 'titles'; document.getElementById('source-google').value = 'busy'")
+        self.memory_click("#familyCalendarAdd")
+        self.run_js("for (const [id, text] of [['otherName0', 'Synthetic club'], ['otherAddress0', 'nowhere']]) document.getElementById(id).value = text")
+        self.memory_click("#familyCalendarForm [type=submit]")
+        self.wait.until(lambda _: "Calendar ID" in self.text("familyCalendarStatus"))
+        self.run_js("document.getElementById('otherAddress0').value = 'synthetic.club@group.calendar.google.com'")
+        self.memory_click("#familyCalendarForm [type=submit]")
+        self.wait.until(lambda _: self.text("familyCalendarStatus") == "Saved.")
+        self.assertIn("You: Trip: Synthetic <b>coast</b>", self.text("familyCalendarRows"))
+        self.assertIn("Your Google Calendar is not connected", self.text("familyCalendarProblems"))
+        self.check_section("#familyCalendar", "family-calendar")
+        self.memory_click("[data-remove]")
+        self.assertFalse(self.run_js("return !!document.querySelector('[data-other]')"))
+
+        self.run_js("localStorage.setItem('alfred.wall', JSON.stringify({from: '00:00', to: '00:00'}))")
+        self.open("/display/")
+        self.wait.until(lambda _: "Busy" in self.text("wall-family"))
+        self.assertNotIn("coast", self.text("wall-family"))
+        self.memory_click("#wallDetails")
+        self.wait.until(lambda _: "You: Trip: Synthetic <b>coast</b>" in self.text("wall-family"))
+        self.browser.save_screenshot(str(self.artifacts / "wall-family.png"))
+
 
 for _name in dir(pages.UserDataBrowserTests):  # only the page helpers are wanted, not every test a second time
     if _name.startswith("test"):

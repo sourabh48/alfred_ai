@@ -1,0 +1,21 @@
+<section class="surface-card mb-4" id="familyCalendar" aria-labelledby="familyCalendarTitle">
+    <h2 class="page-section-title mb-1" id="familyCalendarTitle">Family calendar</h2>
+    <p class="page-section-copy mb-3" id="familyCalendarCopy">The next 7 days, also on the <a href="/display/">wall display</a>.</p>
+    <ul class="home-attention-list mb-2" id="familyCalendarRows" aria-busy="true"></ul>
+    <ul class="small mb-2" id="familyCalendarProblems" hidden></ul>
+    <details id="familyCalendarChoose">
+        <summary class="btn btn-outline-primary btn-sm">Choose what you show</summary>
+        <form class="mt-3" id="familyCalendarForm" data-live-refresh-hold="true">
+            <p class="small">A family member whose account is linked with yours sees what you choose here. Private events in Google only ever show as busy.</p>
+            <div class="row g-3" id="familyCalendarSources"></div>
+            <fieldset class="mt-3">
+                <legend class="h6 fw-bold">Other Google calendars</legend>
+                <p class="small">In Google Calendar, open that calendar's settings and copy its Calendar ID.</p>
+                <div id="familyCalendarOthers"></div>
+                <button type="button" class="btn btn-outline-secondary btn-sm" id="familyCalendarAdd">Add a calendar</button>
+            </fieldset>
+            <button class="btn btn-primary mt-3" type="submit">Save</button>
+        </form>
+    </details>
+    <p class="small mt-2 mb-0" id="familyCalendarStatus" role="status" aria-live="polite"></p>
+</section>

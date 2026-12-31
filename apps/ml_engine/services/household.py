@@ -19,7 +19,7 @@ from .chat_reminders import ReminderError, _store
 
 KEY = "household"
 URL = "/household/"
-PARTS = ("things", "money", "card", "bills", "pantry", "recipes", "voice", "preferences", "decisions", "memberships", "frame")  # one list and one revision; each part belongs to one module
+PARTS = ("things", "money", "card", "bills", "pantry", "recipes", "voice", "preferences", "decisions", "memberships", "frame", "calendar")  # one list and one revision; each part belongs to one module
 LIMITS = {"things": 300, "money": 200, "memberships": 100}
 DETAILS = {"brand": 60, "model": 60, "serial": 60, "price": 20, "currency": 3, "document": 40}  # added 2026-12-29: an older row has none of them, which means not known
 DOCUMENTS = {"vehicle": "mobility.BikeDocument", "statement": "expenses.StatementUpload", "loan": "loans.LoanImportDocument", "investment": "investments.InvestmentImportDocument"}
