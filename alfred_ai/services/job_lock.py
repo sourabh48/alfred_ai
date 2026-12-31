@@ -13,10 +13,10 @@ def take_job(name, seconds):
         cache.set(f"{name}:since:{os.getpid()}", time.time(), seconds)  # before the lock: whoever sees the lock finds this
         return cache.add(name, os.getpid(), seconds)
 
-    if take():
-        return True
     holder = cache.get(name)
-    since = cache.get(f"{name}:since:{holder}")
+    since = cache.get(f"{name}:since:{holder}")  # read first: after a restart this process may have the number of the one that is gone
+    if holder is None:
+        return take()
     alive = isinstance(holder, int) and parent_is_running(holder)
     if alive and since and (process_started(holder) or 0) > since + 5:
         alive = False  # Windows gave the number of the process that is gone to another program
