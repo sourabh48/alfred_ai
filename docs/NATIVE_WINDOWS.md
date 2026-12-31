@@ -24,6 +24,8 @@ Download **[ALFRED-Setup.exe](https://github.com/sourabh48/alfred_ai/releases/do
 or the [portable ZIP](https://github.com/sourabh48/alfred_ai/releases/download/v1.1.0-preview.1/ALFRED-Windows-x64.zip)
 and extract it completely. [Checksums](https://github.com/sourabh48/alfred_ai/releases/download/v1.1.0-preview.1/SHA256SUMS.txt)
 are on the release page. This published preview is older than the current source and is not digitally signed.
+**Use it only for a first try.** Do not install it over a newer ALFRED, and do not open data with it that a newer ALFRED
+has used: the preview does not check for that.
 
 ### 2. Install
 
@@ -206,8 +208,8 @@ file. Startup waits for a real queued probe to finish before opening the browser
 | Encrypted off-PC backup, once it is set up | Daily at 20:15 |
 
 - India is 5 hours 30 minutes ahead of UTC, so chat model training starts at 08:00 and the backup at 01:45 there.
-- When the PC was off, a daily job with no success for 25 hours runs soon after ALFRED is open again. The Budget,
-  cleanup, training, search quality, investment, task and backup jobs work this way.
+- When the PC was off, a daily job with no success for 25 hours runs soon after ALFRED is open again. The fund and
+  crypto value, evidence, Budget, cleanup, training, search quality, investment, task and backup jobs work this way.
 - Shutdown waits for work in progress; queued jobs survive a restart.
 - A job is claimed before it leaves the queue and acknowledged only after it finishes. After an abrupt stop,
   repeatable maintenance jobs are replayed up to three times. Interrupted imports, training and unknown jobs keep
@@ -236,13 +238,16 @@ The installer does not include the engine. An installed ALFRED looks for it in `
 folder, or where `ALFRED_OLLAMA_ENGINE` points. **Stop ALFRED**, updating and uninstalling do not stop an engine or a
 chat model training run that has already started; both are separate programs.
 
-ALFRED never downloads a model itself. Pull these two while online; they then work offline:
+ALFRED never downloads a model itself. Open PowerShell in the `engine\ollama` folder and pull these two while online;
+they then work offline:
 
 ```powershell
-F:\ALFRED\engine\ollama\ollama pull all-minilm:latest
-F:\ALFRED\engine\ollama\ollama pull qwen3.5:4b
+.\ollama pull all-minilm:latest
+.\ollama pull qwen3.5:4b
 ```
 
+- Models are not part of a backup. When the chosen chat model is not on this PC, ALFRED answers with one that is, and
+  Settings says so.
 - `ollama list` shows what is installed. The engine logs to `engine.log` beside `ollama.exe`.
 - `ALFRED_MEMORY_OLLAMA_MODEL` picks another local reasoning model. Cloud-hosted Ollama models are refused.
 - ALFRED starts without either model; the assistant then says the local model is unavailable.

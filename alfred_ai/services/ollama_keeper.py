@@ -21,18 +21,28 @@ def answering(timeout=2):
         return False
 
 
+def _speaks():
+    """The open port belongs to a model engine that answers, not to a hung one or to another program."""
+    from apps.ml_engine.services.local_embeddings import EmbeddingUnavailable, OllamaEmbeddings
+    try:
+        return "version" in OllamaEmbeddings()._send("GET", "/api/version", deadline=time.monotonic() + 10)
+    except EmbeddingUnavailable:
+        return False
+
+
 def ensure_running():
-    """'running', 'started', 'not_installed' or 'remote'; a LAN Ollama is someone else's to start."""
+    """'running', 'not_answering', 'started', 'not_installed' or 'remote'; a LAN Ollama is someone else's to start."""
     if settings.ALFRED_OLLAMA_HOST not in ("127.0.0.1", "localhost", "::1"):
         return "remote"
     if answering():
-        return "running"
+        return "running" if _speaks() else "not_answering"  # never stopped or started here: it may be busy, or not ours
     engine = Path(settings.ALFRED_OLLAMA_ENGINE)
     if os.name != "nt" or not engine.is_file():
         return "not_installed"
     env = {**os.environ, "OLLAMA_HOST": f"127.0.0.1:{settings.ALFRED_OLLAMA_PORT}", "OLLAMA_MODELS": settings.ALFRED_OLLAMA_MODELS,
            "OLLAMA_NO_CLOUD": "1"}  # the model stays on this PC: no ollama.com cloud models
-    with open(engine.parent / "engine.log", "ab") as log:  # the engine's own messages, for diagnosing a failed start
+    from alfred_native import fresh_log
+    with open(fresh_log(engine.parent / "engine.log"), "ab") as log:  # the engine's own messages, for diagnosing a failed start
         subprocess.Popen([str(engine), "serve"], env=env, stdin=subprocess.DEVNULL, stdout=log, stderr=log, close_fds=True,
                          creationflags=subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP)
     return "started"
@@ -120,6 +130,9 @@ def start_brain_finetune():
     converter = Path(settings.ALFRED_BRAIN_CONVERTER)
     if not settings.ALFRED_BRAIN_CONVERTER or not converter.is_file():
         return "converter_missing"
+    trainer = Path(getattr(settings, "ASSET_DIR", settings.BASE_DIR)) / "scripts" / "brain_finetune.py"
+    if not trainer.is_file():
+        return "trainer_missing"
     user = get_user_model().objects.filter(username=name).first()
     if user is None:
         return "no_such_user"
@@ -147,7 +160,7 @@ def start_brain_finetune():
     ollama = Path(settings.ALFRED_OLLAMA_ENGINE)  # ALFRED's own engine, never the separate Ollama app
     flags = (subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.BELOW_NORMAL_PRIORITY_CLASS
              if os.name == "nt" else 0)
-    subprocess.Popen([python, str(Path(getattr(settings, "ASSET_DIR", settings.BASE_DIR)) / "scripts" / "brain_finetune.py"), "--chats", str(exported),
+    subprocess.Popen([python, str(trainer), "--chats", str(exported),
                       "--base", str(base), "--out", str(work.parent / "brain-model"), "--status", str(status),
                       "--ollama", str(ollama) if ollama.is_file() else "ollama", "--converter", str(converter),
                       "--held-back", str(scoring), "--vram-fraction", str(settings.ALFRED_BRAIN_VRAM_FRACTION), "--ollama-url", f"http://{settings.ALFRED_OLLAMA_HOST}:{settings.ALFRED_OLLAMA_PORT}"]
