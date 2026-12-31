@@ -30,7 +30,9 @@ class PhoneFileTests(phones.PhoneCase):
 
     def test_a_small_file_that_unpacks_to_a_huge_one_is_refused_and_never_opened_in_the_web_server(self):
         with fitz.open() as pdf:
-            pdf.new_page().insert_image(fitz.Rect(0, 0, 400, 400), pixmap=fitz.Pixmap(fitz.csRGB, fitz.IRect(0, 0, 400, 400), 0))
+            picture = fitz.Pixmap(fitz.csRGB, fitz.IRect(0, 0, 400, 400), 0)
+            picture.clear_with(255)  # a new picture holds whatever was in memory, which may not pack small
+            pdf.new_page().insert_image(fitz.Rect(0, 0, 400, 400), pixmap=picture)
             packed = pdf.tobytes(deflate=True)  # 400 x 400 pixels x 3 colours = 480,000 bytes, stored in a few thousand
         self.assertLess(len(packed), 20_000)
         with override_settings(ALFRED_UPLOAD_EXPANDED_BYTES=240_000), \
