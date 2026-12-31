@@ -524,7 +524,8 @@ class ExpenseTimelineView(APIView):
         # A day's outflow counts every matching row of that day, so a day split across "Show more" pages keeps its full total.
         shown_days = {expense.transaction_date for expense in visible_expenses}
         day_totals: dict[str, Decimal] = defaultdict(Decimal)
-        matching = every_day if filtered_expenses is expenses else cashflow_rows(e for e in filtered_expenses if counts_in_rupees(e.currency))
+        wanted = {expense.pk for expense in filtered_expenses}
+        matching = every_day if filtered_expenses is expenses else [row for row in every_day if row[0].pk in wanted]
         for expense, treatment, amount in matching:
             if expense.transaction_date in shown_days and treatment.counts_cashflow_outflow:
                 day_totals[expense.transaction_date.isoformat()] += amount

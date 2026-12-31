@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, replace
 from collections import defaultdict, deque
-from datetime import timedelta
+from datetime import date, timedelta
 from decimal import Decimal
 import re
 
@@ -36,6 +36,15 @@ OWN_ACCOUNT_RE = re.compile(r"\bSELF\W*(?:TRANSFER|TRF|TPT)|\b(?:TO|FROM)\W+SELF
 BANK_TRANSFER_RE = re.compile(r"\b(?:NEFT|RTGS|IMPS)\s*(?:CR|DR)\s*-\s*[^-]*-\s*([^-]{3,120})-")
 REFUND_DAYS = 180
 CARD_POSTING_DAYS = 5
+CARD_DUE_DAYS = 30  # a bill paid this soon after a refund was worked out before it
+NO_SHOP_WORDS = {"UPI", "NEFT", "IMPS", "RTGS", "ACH", "NACH", "POS", "CR", "DR", "CREDIT", "CREDITED", "DEBIT", "TXN", "TRANSACTION", "PAYMENT", "PAYMENTS", "CARD",
+                 "BANK", "REF", "NO", "NUMBER", "ID", "FROM", "TO", "BY", "OF", "FOR", "THE", "AMOUNT", "FAILED", "ORDER", "PURCHASE", "MERCHANT", "ONLINE", "RRN", "UTR"}
+CARD_ISSUERS = {"HDFC": "HDFC", "ICICI": "ICICI", "SBI": "SBI", "STATE BANK OF INDIA": "SBI", "AXIS": "AXIS", "KOTAK": "KOTAK", "BANK OF BARODA": "BOB", "BOB": "BOB",
+                "ONECARD": "ONECARD", "ONE CARD": "ONECARD", "AMEX": "AMEX", "AMERICAN EXPRESS": "AMEX", "RBL": "RBL", "INDUSIND": "INDUSIND", "IDFC": "IDFC",
+                "YES BANK": "YES", "FEDERAL": "FEDERAL", "AU BANK": "AU", "AU SMALL": "AU", "HSBC": "HSBC", "CITI": "CITI", "CITIBANK": "CITI",
+                "STANDARD CHARTERED": "SCB"}
+ISSUER_RE = re.compile(rf"\b({'|'.join(sorted(CARD_ISSUERS, key=len, reverse=True))})\b(\W*(?:BANK\W*)?(?:CREDIT\W*CARD|CARD|CC)\b)?")
+MASKED_NUMBER_RE = re.compile(r"[X*]{2,}\W?(\d{4})\b")
 
 
 @dataclass(frozen=True)
@@ -150,7 +159,7 @@ def _links(user_id) -> tuple[dict, dict]:
     rows = Expense.objects.filter(user_id=user_id, transaction_date__lte=timezone.localdate()).only(*LINK_FIELDS).order_by("transaction_date", "id")
     cards = set(BankAccount.objects.filter(user_id=user_id, account_type="credit").values_list("pk", flat=True))
     refunds = _sort_income(rows, cards, treatments, user_id)
-    _take_off_refunds(rows, refunds, counted)
+    _take_off_refunds(rows, refunds, treatments, counted)
     if cards:
         _take_off_recorded_card_spending(rows, cards, treatments, counted)
     return treatments, counted
@@ -189,12 +198,12 @@ def _sort_income(rows, cards, treatments, user_id) -> list:
         else:
             unexplained.append(item)
 
-    spending = {"expense", "other", "review_required"}
+    # A payment filed as rent or groceries stays that: only one nobody has filed yet is read as a transfer.
     named = Q()
     for word in (" DR", "SELF", "OWN A"):
         named |= Q(raw_description__icontains=word)
-    for item in rows.filter(named, direction="debit").exclude(category__in=("transfer", "credit_card", "investment", "loan")):
-        if classify_cashflow(item).bucket in spending and _between_own_accounts(item, own_names):
+    for item in rows.filter(named, direction="debit", category="other").exclude(classification="loan"):
+        if _between_own_accounts(item, own_names):
             treatments[item.pk] = moved_out
     if not unexplained:
         return refunds
@@ -204,7 +213,7 @@ def _sort_income(rows, cards, treatments, user_id) -> list:
     for event in _detect_self_transfers([*debits.values(), *unexplained]):
         debit_id, credit_id = event["transaction_ids"]
         treatments[credit_id] = moved_in
-        if classify_cashflow(debits[debit_id]).bucket in spending:
+        if debits[debit_id].category == "other" and debits[debit_id].classification != "loan":
             treatments[debit_id] = moved_out
     left = [item for item in unexplained if item.pk not in treatments]
     loans = list(Loan.objects.filter(user_id=user_id)) if left else []
@@ -213,7 +222,7 @@ def _sort_income(rows, cards, treatments, user_id) -> list:
     return refunds
 
 
-def _take_off_refunds(rows, refunds, counted) -> None:
+def _take_off_refunds(rows, refunds, treatments, counted) -> None:
     """A refund takes back the payment it belongs to. With no such payment on record nothing was counted, so nothing comes off."""
     if not refunds:
         return
@@ -223,12 +232,18 @@ def _take_off_refunds(rows, refunds, counted) -> None:
         left[item.pk] = _amount(item)
         by_reference[_currency(item), item.external_reference].append(item)
         by_shop[_currency(item), _shop(item)].append(item)
-        by_amount[_currency(item), item.bank_account_id, left[item.pk]].append(item)
+        if (treatments.get(item.pk) or classify_cashflow(item)).bucket in {"expense", "other"}:
+            by_amount[_currency(item), item.bank_account_id, left[item.pk]].append(item)
     for refund in refunds:
         currency, amount, shop, best = _currency(refund), _amount(refund), _shop(refund), None
+        words = _shop_words(refund)
         near = [(item, True, False) for item in by_reference[currency, refund.external_reference]] if refund.external_reference else []
-        near += [(item, False, True) for item in by_shop[currency, shop]] if shop else []
-        near += [(item, False, False) for item in by_amount[currency, refund.bank_account_id, amount] if left[item.pk] == amount]
+        near += [(item, False, True) for item in by_shop[currency, shop]] if words else []
+        for item in by_amount[currency, refund.bank_account_id, amount]:
+            # The amount alone is enough only when the refund names no shop; otherwise the payment must name it too, perhaps longer or shorter.
+            bought_at = _shop_words(item) if words else words
+            if left[item.pk] == amount and (not words or bought_at and (words <= bought_at or bought_at <= words)):
+                near.append((item, False, bool(words)))
         for item, same_reference, same_shop in near:
             days = (refund.transaction_date - item.transaction_date).days
             if 0 <= days <= REFUND_DAYS and left[item.pk] >= amount:
@@ -237,47 +252,60 @@ def _take_off_refunds(rows, refunds, counted) -> None:
         if best:
             item = best[1]
             counted[item.pk] = left[item.pk] = left[item.pk] - amount
-            by_amount[currency, item.bank_account_id, left[item.pk]].append(item)
+            if (treatments.get(item.pk) or classify_cashflow(item)).bucket in {"expense", "other"}:
+                by_amount[currency, item.bank_account_id, left[item.pk]].append(item)
 
 
 def _take_off_recorded_card_spending(rows, cards, treatments, counted) -> None:
-    """A card bill counts only for the part whose purchases are not on record; the recorded purchases already count."""
-    purchases, received, last_day = defaultdict(deque), [], {}
+    """A card bill counts only for the part whose purchases are not on record; the recorded purchases already count.
+
+    Purchases are held here in full by (card, currency). What the card was refunded pays for them, as a bill does.
+    """
+    from apps.expenses.models import BankAccount
+
+    accounts = BankAccount.objects.in_bulk({*cards, *rows.filter(direction="debit").order_by().values_list("bank_account_id", flat=True).distinct()} - {None})
+    purchases, received, refunded, last_day = defaultdict(deque), [], [], {}
     for item in rows.filter(bank_account_id__in=cards):
         last_day[item.bank_account_id] = item.transaction_date
         if item.direction == "credit":
-            if not REFUND_RE.search(_text(item)):
-                received.append(item)
+            (refunded if REFUND_RE.search(_text(item)) else received).append(item)
         elif classify_cashflow(item).counts_cashflow_outflow:
-            purchases[item.bank_account_id].append([item.transaction_date, counted.get(item.pk, _amount(item))])
+            purchases[item.bank_account_id, _currency(item)].append([item.transaction_date, _amount(item)])
     shows_payments = {item.bank_account_id for item in received}
     received_by_amount = defaultdict(list)
     for item in received:
         received_by_amount[_currency(item), _amount(item)].append(item)
 
-    payments = []  # (day, card or None, amount, bill)
+    payments = []  # (day, 0 bill or 1 refund, cards it can belong to, currency, amount, bill)
     bills = rows.filter(direction="debit").filter(Q(category="credit_card") | Q(amount__in={item.amount for item in received}))
     for bill in bills.exclude(bank_account_id__in=cards):
         treatment = treatments.get(bill.pk) or classify_cashflow(bill)
         if not treatment.counts_credit_card_payment and not (
                 treatment.bucket in {"expense", "other", "review_required"} and CARD_BILL_RE.search(_text(bill))):
             continue
-        near = [item for item in received_by_amount[_currency(bill), _amount(bill)]
-                if -1 <= (item.transaction_date - bill.transaction_date).days <= CARD_POSTING_DAYS]
+        currency, amount = _currency(bill), _amount(bill)
+        possible = _cards_named(bill, accounts, cards)
+        near = [item for item in received_by_amount[currency, amount]
+                if item.bank_account_id in possible and -1 <= (item.transaction_date - bill.transaction_date).days <= CARD_POSTING_DAYS]
         match = min(near, key=lambda item: abs((item.transaction_date - bill.transaction_date).days), default=None)
         if match is not None:
-            received_by_amount[_currency(bill), _amount(bill)].remove(match)
+            received_by_amount[currency, amount].remove(match)
             treatments[bill.pk] = CARD_PAYMENT
-            payments.append((max(bill.transaction_date, match.transaction_date), match.bank_account_id, _amount(bill), bill.pk))
+            payments.append((max(bill.transaction_date, match.transaction_date), 0, [match.bank_account_id], currency, amount, bill.pk))
         elif treatment.counts_credit_card_payment:
-            payments.append((bill.transaction_date, None, _amount(bill), bill.pk))
-    payments += [(item.transaction_date, item.bank_account_id, _amount(item), None) for left in received_by_amount.values() for item in left]
+            # A bill no card shows receiving may still belong to a card whose statement does not reach that day yet.
+            # shortcut: a bill that names no card may use up the purchases of the wrong one, until the person can say which card a bill paid
+            covers = bill.transaction_date + timedelta(days=CARD_POSTING_DAYS)
+            possible = [card for card in possible if card not in shows_payments or last_day[card] <= covers]
+            payments.append((bill.transaction_date, 0, possible, currency, amount, bill.pk))
+    payments += [(item.transaction_date, 0, [item.bank_account_id], _currency(item), _amount(item), None) for left in received_by_amount.values() for item in left]
+    payments += [(item.transaction_date + timedelta(days=CARD_DUE_DAYS), 1, [item.bank_account_id], _currency(item), _amount(item), None) for item in refunded]
 
-    for day, card, amount, bill in sorted(payments, key=lambda item: (item[0], item[1] is None, item[3] or 0)):
-        # A bill no card shows receiving may still belong to a card whose statement does not reach that day yet.
-        possible = [card] if card else [key for key in purchases if key not in shows_payments or last_day[key] <= day + timedelta(days=CARD_POSTING_DAYS)]
+    for day, is_refund, possible, currency, amount, bill in sorted(payments, key=lambda item: (item[0], item[1], len(item[2]) > 1, item[5] or 0)):
+        until = date.max if is_refund else day  # what the card owes back also pays for later purchases
         while amount > 0:
-            oldest = min((purchases[key] for key in possible if purchases[key] and purchases[key][0][0] <= day), key=lambda lots: lots[0][0], default=None)
+            oldest = min((purchases[card, currency] for card in possible if purchases[card, currency] and purchases[card, currency][0][0] <= until),
+                         key=lambda lots: lots[0][0], default=None)
             if oldest is None:
                 break
             taken = min(amount, oldest[0][1])
@@ -287,6 +315,27 @@ def _take_off_recorded_card_spending(rows, cards, treatments, counted) -> None:
                 oldest.popleft()
         if bill is not None:
             counted[bill] = amount
+
+
+def _cards_named(bill, accounts, cards) -> list:
+    """The recorded cards this bill can be for: every one of them, unless its text names a bank or a card number."""
+    text = re.sub(r"@\w+", " ", _text(bill))  # a payment handle's bank is the shop's, not the card's
+    payer = accounts.get(bill.bank_account_id)
+    own_bank, own_number = (_issuers(payer), payer.account_number[-4:]) if payer else (set(), "")
+    # The paying account's own bank is often in the text too; it names the card only when "card" follows it.
+    named = {CARD_ISSUERS[found[1]] for found in ISSUER_RE.finditer(text) if found[2] or CARD_ISSUERS[found[1]] not in own_bank}
+    numbers = set(MASKED_NUMBER_RE.findall(text)) - {own_number}
+
+    def fits(card):
+        number, issuers = card.account_number[-4:], _issuers(card)
+        if numbers and number.isdigit() and len(number) == 4:
+            return number in numbers
+        return not named or not issuers or bool(named & issuers)
+    return [pk for pk in sorted(cards) if fits(accounts[pk])]
+
+
+def _issuers(account) -> set:
+    return {CARD_ISSUERS[found[1]] for found in ISSUER_RE.finditer(f"{account.bank_name} {account.nickname}".upper())}
 
 
 def _between_own_accounts(item, own_names) -> bool:
@@ -304,6 +353,11 @@ def _shop(item) -> str:
     return " ".join(re.sub(r"REFUND(?:ED)?|REVERSAL|REVERSED|[^A-Z0-9 ]", " ", str(item.merchant or "").upper()).split())
 
 
+def _shop_words(item) -> set:
+    """The words that name a shop: none for "UPI REVERSAL 123456"."""
+    return {word for word in _shop(item).split() if word not in NO_SHOP_WORDS and not any(letter.isdigit() for letter in word)}
+
+
 def _currency(item) -> str:
     return item.currency or "INR"
 
@@ -319,6 +373,15 @@ def recent_full_months(expenses, today, count=3) -> list[tuple[int, int]]:
     """
     months = {(item.transaction_date.year, item.transaction_date.month) for item in expenses if item.direction == "debit"}
     return sorted(month for month in months if month < (today.year, today.month))[-count:]
+
+
+def usual_months(expenses, today) -> tuple[list[tuple[int, int]], bool]:
+    """The months an average is worked out from, and whether that is only the month still running (part of a month, no usual one)."""
+    if months := recent_full_months(expenses, today):
+        return months, False
+    running = [(today.year, today.month)] if any(
+        item.direction == "debit" and (item.transaction_date.year, item.transaction_date.month) == (today.year, today.month) for item in expenses) else []
+    return running, bool(running)
 
 
 def empty_cashflow_bucket() -> dict:
@@ -382,19 +445,22 @@ def summarize_cashflow(expenses) -> dict:
     return bucket
 
 
-def variable_spend_rows(expenses, *, monthly_housing=0, unlisted_card_bills=False, treated=None):
+def variable_spend_rows(expenses, *, monthly_housing=0, unlisted_card_bills=False, card_emis=(), treated=None):
     """Yield living costs after the housing amount already reserved in fixed costs.
 
     Apply that allowance once per calendar month, across all rent payments.
     Excess rent still counts; without a declared allowance, all rent counts.
     Transfers, investments, debt payments and unresolved debits are separate.
     unlisted_card_bills adds the part of each card bill whose purchases are not on record: what a month costs needs it,
-    what was bought this week does not. treated: the cashflow_rows of these transactions, when the caller has them already.
+    what was bought this week does not. card_emis: (start date, monthly amount) of each card loan already in fixed costs,
+    taken off that month's card bills once, unless the month shows the instalment paid by itself. treated: the cashflow_rows of these transactions, when the caller has them already.
     """
     buckets = {"expense", "other", "credit_card_payment"} if unlisted_card_bills else {"expense", "other"}
     allowance = max(Decimal(str(monthly_housing or 0)), Decimal("0"))
     housing_used = defaultdict(lambda: Decimal("0"))
     treated = cashflow_rows(expenses) if treated is None else treated
+    paid_alone = {(row.transaction_date.year, row.transaction_date.month, amount) for row, treatment, amount in treated if treatment.bucket == "loan"} if card_emis else set()
+    emi_left = {}
     for expense, treatment, amount in sorted(treated, key=lambda row: (row[0].transaction_date, row[0].pk or 0)):
         if treatment.bucket not in buckets:
             continue
@@ -402,6 +468,13 @@ def variable_spend_rows(expenses, *, monthly_housing=0, unlisted_card_bills=Fals
             key = (expense.transaction_date.year, expense.transaction_date.month)
             covered = min(amount, max(allowance - housing_used[key], Decimal("0")))
             housing_used[key] += covered
+            amount -= covered
+        elif card_emis and treatment.bucket == "credit_card_payment":
+            month = (expense.transaction_date.year, expense.transaction_date.month)
+            if month not in emi_left:
+                emi_left[month] = sum((emi for start, emi in card_emis if (start.year, start.month) <= month and (*month, emi) not in paid_alone), Decimal("0"))
+            covered = min(amount, emi_left[month])
+            emi_left[month] -= covered
             amount -= covered
         if amount > 0:
             yield expense, amount

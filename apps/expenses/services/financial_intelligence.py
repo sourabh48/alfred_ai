@@ -13,7 +13,7 @@ from alfred_ai.services.currency import counts_in_rupees, currency_fingerprint, 
 from alfred_ai.services.materialized_cache import materialize_payload
 from apps.loans.diagnostics import public_allocation, reconciliation_message
 from apps.expenses.models import BankAccount, Expense
-from apps.expenses.services.cashflow_treatment import cashflow_rows, recent_full_months, variable_spend_rows
+from apps.expenses.services.cashflow_treatment import cashflow_rows, usual_months, variable_spend_rows
 from apps.investments.money import investment_total_float
 from apps.investments.models import Investment
 from apps.loans.models import Loan, LoanForeclosureSnapshot, LoanPaymentHistory
@@ -75,21 +75,22 @@ def build_financial_intelligence(user) -> dict:
     )
 
 
-def build_canonical_financial_baseline(user) -> dict:
+def build_canonical_financial_baseline(user, *, treated=None) -> dict:
     revision = _financial_revision(user)
     return materialize_payload(
         namespace="financial-baseline-display-v1",
         user_id=user.id,
         revision=revision,
         ttl_seconds=45,
-        builder=lambda: _build_canonical_financial_baseline_uncached(user),
+        builder=lambda: _build_canonical_financial_baseline_uncached(user, expenses=[row[0] for row in treated] if treated is not None else None, treated=treated),
     )
 
 
-def resolve_canonical_financial_baseline(user, *, fresh=False, expenses=None, reference_date=None) -> dict:
+def resolve_canonical_financial_baseline(user, *, fresh=False, expenses=None, reference_date=None, treated=None) -> dict:
+    """treated: the cashflow_rows of all the person's rupee transactions up to today, when the caller has them already."""
     # Explicit dated inputs must never reuse or overwrite the ordinary cached baseline.
-    payload = (_build_canonical_financial_baseline_uncached(user, expenses=expenses, reference_date=reference_date)
-               if fresh or expenses is not None or reference_date is not None else build_canonical_financial_baseline(user))
+    payload = (_build_canonical_financial_baseline_uncached(user, expenses=expenses, reference_date=reference_date, treated=treated)
+               if fresh or expenses is not None or reference_date is not None else build_canonical_financial_baseline(user, treated=treated))
     return {key: value for key, value in payload.items() if key != "_materialized"}
 
 
@@ -628,16 +629,18 @@ def _build_canonical_financial_baseline_uncached(
     treated = treated if treated is not None else cashflow_rows(expenses)
     monthly_buckets = monthly_buckets or _build_monthly_buckets(treated)
     # Averages use completed months: the month still running would count a few days as a whole month (audit 2026-12-22).
-    # With no completed month yet, the running month is all there is.
-    recent_month_keys = recent_full_months(expenses, income_as_of) or sorted(monthly_buckets.keys())[-3:]
+    # With no completed month yet, the running month is all there is, and is marked partial.
+    recent_month_keys, only_running_month = usual_months(expenses, income_as_of)
     recent_buckets = [monthly_buckets[key] for key in recent_month_keys]
     current_key = (resolved_reference_date.year, resolved_reference_date.month)
     current_bucket = monthly_buckets.get(current_key, _empty_month_bucket())
 
-    observed_average_monthly_inflow_amount = _decimal_average(bucket["income"] for bucket in recent_buckets)
+    income_month_keys = sorted(monthly_buckets)[-3:] if only_running_month or not recent_month_keys else recent_month_keys  # a salary is known without spending
+    observed_average_monthly_inflow_amount = _decimal_average(monthly_buckets[key]["income"] for key in income_month_keys)
     current_income_credits_amount = _current_income_credits_amount(treated, income_as_of)
     variable_by_month = defaultdict(lambda: Decimal("0"))
-    for expense, amount in variable_spend_rows(expenses, monthly_housing=getattr(user, "rupee_rent_or_emi", 0), unlisted_card_bills=True, treated=treated):
+    housing = getattr(user, "rupee_rent_or_emi", 0)
+    for expense, amount in variable_spend_rows(expenses, monthly_housing=housing, unlisted_card_bills=True, card_emis=card_loan_emis(loans, today), treated=treated):
         variable_by_month[(expense.transaction_date.year, expense.transaction_date.month)] += amount
     observed_average_monthly_variable_spend_amount = _decimal_average(
         variable_by_month[key] for key in recent_month_keys
@@ -645,7 +648,9 @@ def _build_canonical_financial_baseline_uncached(
     observed_average_monthly_total_outflow_amount = _decimal_average(
         _decimal_amount(bucket["outflow"]) for bucket in recent_buckets
     )
-    current_month_variable_spend_amount = variable_by_month[current_key]
+    # What was bought so far this month, as Budgets shows it: paying a card bill is not buying.
+    this_month = [row for row in treated if (row[0].transaction_date.year, row[0].transaction_date.month) == current_key]
+    current_month_variable_spend_amount = sum((amount for _, amount in variable_spend_rows(None, monthly_housing=housing, treated=this_month)), Decimal("0"))
     current_month_total_outflow_amount = _decimal_amount(current_bucket["outflow"])
 
     profile = CareerProfile.objects.filter(user=user).first()
@@ -744,7 +749,7 @@ def _build_canonical_financial_baseline_uncached(
         else Decimal("0")
     )
     income_status = _income_metric_status(income_source)
-    observed_status = "observed" if recent_buckets else "unavailable"
+    observed_status = "partial" if only_running_month else "observed" if recent_buckets else "unavailable"
     balance_status = "derived" if total_assets_amount or total_liabilities_amount else "unavailable"
     # Liquid cash is known only from a non-credit account whose balance was entered; otherwise its 0 is not a measurement.
     liquid_known = any(account.is_cash_account and account.current_balance is not None for account in accounts)
@@ -1465,6 +1470,12 @@ def _loan_counts_toward_recurring_emi(loan: Loan, estimated_balance: float) -> b
     if loan.status in {"foreclosed", "closed", "prepaid", "foreclosure_pending"}:
         return False
     return bool(loan.is_active and float(loan.emi or 0) > 0)
+
+
+def card_loan_emis(loans, today) -> list[tuple]:
+    """(start date, EMI) of each loan on a card that is counted in fixed costs: the card's own bill pays it too."""
+    return [(loan.start_date, _decimal_amount(loan.emi)) for loan in loans
+            if loan.loan_type == "credit_card" and _loan_counts_toward_recurring_emi(loan, _loan_reporting_balance(loan, today=today))]
 
 
 def _build_vehicle_positions(

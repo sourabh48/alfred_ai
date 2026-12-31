@@ -41,7 +41,8 @@ def affordability_source(user):
     accounts = list(BankAccount.objects.in_rupee_totals().filter(user=user, is_active=True))
     cash_accounts = [a for a in accounts if a.is_cash_account]
     loans = list(Loan.objects.filter(user=user))
-    baseline = resolve_canonical_financial_baseline(user, fresh=True, expenses=expenses)
+    treated = cashflow_rows(expenses)
+    baseline = resolve_canonical_financial_baseline(user, fresh=True, expenses=expenses, treated=treated)
     exact = baseline.get('decimal_amounts', {})
     issues = []
     statement_sources = evidence_for_rows(user, expenses)
@@ -57,7 +58,6 @@ def affordability_source(user):
     if any(not a.last_synced_at or a.last_synced_at > timezone.now() or
            timezone.localtime(a.last_synced_at).date() != today for a in cash_accounts):
         issues.append('STALE_OR_UNDATED_CASH')
-    treated = cashflow_rows(expenses)
     direct = [e for e, treatment, _ in treated if treatment.counts_direct_expense]
     if not direct or max(e.transaction_date for e in direct).replace(day=1) != today.replace(day=1):
         issues.append('STALE_OR_MISSING_LIVING_SPEND')
