@@ -11,6 +11,7 @@ import re
 import time
 
 from django.conf import settings
+from django.core.cache import cache
 
 from alfred_ai.services import online_services
 
@@ -39,12 +40,36 @@ def status(user) -> dict:
         names, error = installed(), ""
     except EmbeddingUnavailable:
         names, error = [], "The local AI on this PC is not answering, so its models cannot be listed. Start Ollama and reload."
+    if not error and (replaced := cache.get(REPLACED)) and replaced["now"] == settings.ALFRED_MEMORY_OLLAMA_MODEL:
+        error = f"{replaced['missing']} is not on this PC, so ALFRED answers with {replaced['now']}. Models are not part of a backup. Choose another one below, or add it again."
     from apps.ml_engine.services.model_test_set import results
 
     scores = {name: {key: row.get(key) for key in ("passed", "total", "tested_at")} for name, row in results().items()
               if name in names and isinstance(row, dict)}  # ASSIST2-009: synthetic test-set scores, never owner data
     return {"can_manage": online_services.can_manage(user), "installed": names, "error": error, "scores": scores,
             "choices": [{"name": name, "label": label, "current": getattr(settings, name)} for name, label in CHOICES.items()]}
+
+
+REPLACED = "native:model-replaced"
+
+
+def replace_missing() -> str | None:
+    """A restored copy names a model this PC may not have: answer with an installed one, and let Settings say so. The new name
+    when it was replaced. Only after two looks, so a list read at a bad moment changes nothing."""
+    names, missing = installed(), settings.ALFRED_MEMORY_OLLAMA_MODEL
+    if not names or missing in names or f"{missing}:latest" in names:
+        cache.delete(f"{REPLACED}:seen")
+        return None
+    if cache.add(f"{REPLACED}:seen", 1, 900):
+        return None
+    now = next(name for name in (settings.ALFRED_QUICK_OLLAMA_MODEL, "qwen3.5:4b", *names) if name in names)
+    changes = {name: now for name in ("ALFRED_MEMORY_OLLAMA_MODEL", "ALFRED_QUICK_OLLAMA_MODEL", "ALFRED_TRAVEL_READING_MODEL")
+               if getattr(settings, name) == missing}
+    online_services.save(changes)
+    for name, model in changes.items():
+        setattr(settings, name, model)
+    cache.set(REPLACED, {"missing": missing, "now": now}, None)
+    return now
 
 
 def choose(changes: dict) -> None:

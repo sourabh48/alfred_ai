@@ -33,7 +33,7 @@ class OllamaKeeperTests(SimpleTestCase):
                          (f"127.0.0.1:{settings.ALFRED_OLLAMA_PORT}", str(self.root / "models"), "1"))
         self.assertFalse((self.root / "Programs" / "Ollama").exists())  # never the separate Ollama app
         self.start.reset_mock()
-        with patch.object(ollama_keeper, "answering", return_value=True):
+        with patch.object(ollama_keeper, "answering", return_value=True), patch.object(ollama_keeper, "_speaks", return_value=True):
             self.assertEqual(ollama_keeper.ensure_running(), "running")
         self.start.assert_not_called()
 

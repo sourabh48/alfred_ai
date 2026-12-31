@@ -44,7 +44,7 @@ class RestartTests(TestCase):
         gone.wait()
         inside = {
             "standing-questions": patch.object(standing_questions, "listing_raw", side_effect=lambda user: self.seen("standing-questions") or {}),
-            "alfred:auto-backup:running": patch.object(auto_backup, "_run", side_effect=lambda client: self.seen("alfred:auto-backup:running") or {"status": "completed"}),
+            "alfred:auto-backup:running": patch.object(auto_backup, "_run", side_effect=lambda *args: self.seen("alfred:auto-backup:running") or {"status": "completed"}),
             "alfred:ml-training:global-lock": patch.object(orchestrator, "_run_training_spec", side_effect=lambda spec, **_: self.seen("alfred:ml-training:global-lock") or
                                                             {"status": "skipped", "inference_ready": False, "confidence_estimate": 0}),
             "research-desk:debating": patch.object(research_debate, "reflect_due", side_effect=lambda **_: self.seen("research-desk:debating") or 0),

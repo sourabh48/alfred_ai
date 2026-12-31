@@ -54,7 +54,7 @@ def _in_language(reply: dict, language: str | None) -> dict:
             "language_note": f"Translated into {language} on this PC. The English original is below it."}
 
 
-def ask(user, device, data, still_signed_in, *, language=None):
+def ask(user, device, data, still_signed_in, *, language=None, counted=False):
     """One answer for the phone: {"answer": …} or {"proposal": …} for an action that waits for a tap."""
     from types import SimpleNamespace
     from uuid import uuid4
@@ -64,7 +64,8 @@ def ask(user, device, data, still_signed_in, *, language=None):
     if not isinstance(query, str) or not query.strip() or len(query.encode()) > 1024 or set(data) - {"query", "conversation", "private"} \
             or data.get("private", False) not in (True, False):
         raise MobileError("Ask one question of up to 1,000 characters.", 400)
-    _limit(device)
+    if not counted:
+        _limit(device)
     language = language or written_in(query)
     if language and language != "English":
         query = question_in_english(query)[:1000]
@@ -120,6 +121,7 @@ def voice(user, device, audio: bytes, language: str, still_signed_in):
     from apps.ml_engine.services import speech
     if language not in speech.LANGUAGES:
         raise MobileError("Choose one of the listed languages.", 400)
+    _limit(device)  # before the PC works on the recording
     try:
         heard = speech.transcribe(audio, language)
     except speech.SpeechError as exc:
@@ -128,7 +130,7 @@ def voice(user, device, audio: bytes, language: str, still_signed_in):
         raise MobileError(str(exc), 503) from None
     if not heard:
         return {"heard": "", "answer": "ALFRED did not hear any words. Hold the button while you speak.", "provider": "local_evidence", "sources": []}
-    reply = {**ask(user, device, {"query": heard[:1000]}, still_signed_in, language=speech.LANGUAGES[language]), "heard": heard}
+    reply = {**ask(user, device, {"query": heard[:1000]}, still_signed_in, language=speech.LANGUAGES[language], counted=True), "heard": heard}
     if reply.get("answer"):
         try:  # shortcut: reads the first 600 characters aloud; split into pieces if long spoken answers are wanted
             reply["audio"] = base64.b64encode(speech.speak(reply["answer"], language)).decode("ascii")

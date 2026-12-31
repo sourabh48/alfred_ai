@@ -24,6 +24,8 @@ Download **[ALFRED-Setup.exe](https://github.com/sourabh48/alfred_ai/releases/do
 or the [portable ZIP](https://github.com/sourabh48/alfred_ai/releases/download/v1.1.0-preview.1/ALFRED-Windows-x64.zip)
 and extract it completely. [Checksums](https://github.com/sourabh48/alfred_ai/releases/download/v1.1.0-preview.1/SHA256SUMS.txt)
 are on the release page. This published preview is older than the current source and is not digitally signed.
+**Use it only for a first try.** Do not install it over a newer ALFRED, and do not open data with it that a newer ALFRED
+has used: the preview does not check for that.
 
 ### 2. Install
 
@@ -63,7 +65,8 @@ Closing the browser leaves background jobs running.
 - Back up before moving data or updating; see [Backup and restore](BACKUP_AND_RESTORE.md).
 - To update, run a newer installer. For a portable copy, stop ALFRED and replace its program folder.
 - To uninstall, use **Uninstall ALFRED** in the Start menu, Windows Settings > Apps, or **Uninstall ALFRED.cmd**.
-  Uninstall cancels if ALFRED cannot stop; retry after background work finishes. It removes the startup entry
+  Update and uninstall change nothing while ALFRED still runs from that folder, whichever data folder it uses: stop it from
+  its tray icon and try again. After an update that was cut off, run the same installer again. Uninstall removes the startup entry
   only if that entry points to this installation.
 
 ## Start and stop
@@ -114,7 +117,8 @@ Off by default; ALFRED then answers only this PC. To open it from other devices 
 - A phone on the home Wi-Fi opens the sign-in link that ALFRED shows on the PC as a QR code. Both screens show the same
   code and you approve the phone on the signed-in PC. There are no passwords. Google, GitHub and Microsoft sign-in
   work only at this PC's `127.0.0.1` address.
-- The `http://` address is plain HTTP. Use it only on a Wi-Fi network you trust.
+- The `http://` address is plain HTTP. Use it only on a Wi-Fi network you trust. Another device stays signed in there for
+  12 hours; over HTTPS (next point) it stays signed in.
 - ALFRED also answers HTTPS on port 8443 (or the next free port), so other computers get a secure address for
   notifications. It makes its own root certificate, limited to home-network addresses and `.local` names, and a
   server certificate renewed automatically. Keys stay encrypted in `artifacts\local-tls`. Settings > Phone
@@ -151,6 +155,9 @@ All writable state stays in the selected data folder:
 ALFRED refuses a data or configuration folder that grants access to anyone but its owner and SYSTEM. New folders
 are created private before any key, database, queue, cache or backup is written. An existing installation with
 broad permissions needs a separately approved repair; startup never changes permissions by itself.
+
+In an installed ALFRED, copy the data into a folder that ALFRED made itself, as in
+[Plain local copy](BACKUP_AND_RESTORE.md#plain-local-copy). The steps below need a source checkout.
 
 Dry run first. It records the current permissions as a rollback plan; keep the plan private and outside the data
 folder:
@@ -201,8 +208,8 @@ file. Startup waits for a real queued probe to finish before opening the browser
 | Encrypted off-PC backup, once it is set up | Daily at 20:15 |
 
 - India is 5 hours 30 minutes ahead of UTC, so chat model training starts at 08:00 and the backup at 01:45 there.
-- When the PC was off, a daily job with no success for 25 hours runs soon after ALFRED is open again. The Budget,
-  cleanup, training, search quality, investment, task and backup jobs work this way.
+- When the PC was off, a daily job with no success for 25 hours runs soon after ALFRED is open again. The fund and
+  crypto value, evidence, Budget, cleanup, training, search quality, investment, task and backup jobs work this way.
 - Shutdown waits for work in progress; queued jobs survive a restart.
 - A job is claimed before it leaves the queue and acknowledged only after it finishes. After an abrupt stop,
   repeatable maintenance jobs are replayed up to three times. Interrupted imports, training and unknown jobs keep
@@ -231,13 +238,16 @@ The installer does not include the engine. An installed ALFRED looks for it in `
 folder, or where `ALFRED_OLLAMA_ENGINE` points. **Stop ALFRED**, updating and uninstalling do not stop an engine or a
 chat model training run that has already started; both are separate programs.
 
-ALFRED never downloads a model itself. Pull these two while online; they then work offline:
+ALFRED never downloads a model itself. Open PowerShell in the `engine\ollama` folder and pull these two while online;
+they then work offline:
 
 ```powershell
-F:\ALFRED\engine\ollama\ollama pull all-minilm:latest
-F:\ALFRED\engine\ollama\ollama pull qwen3.5:4b
+.\ollama pull all-minilm:latest
+.\ollama pull qwen3.5:4b
 ```
 
+- Models are not part of a backup. When the chosen chat model is not on this PC, ALFRED answers with one that is, and
+  Settings says so.
 - `ollama list` shows what is installed. The engine logs to `engine.log` beside `ollama.exe`.
 - `ALFRED_MEMORY_OLLAMA_MODEL` picks another local reasoning model. Cloud-hosted Ollama models are refused.
 - ALFRED starts without either model; the assistant then says the local model is unavailable.

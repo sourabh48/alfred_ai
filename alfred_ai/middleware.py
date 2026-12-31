@@ -69,14 +69,24 @@ class SignInCookieMiddleware(SessionMiddleware):
 
 
 class SessionRenewalMiddleware:
-    """A visit renews the year's sign-in, once a day: saving the session on every request made each one wait for a disk write."""
+    """A visit renews the year's sign-in, once a day: saving the session on every request made each one wait for a disk write.
+    Another device on the home network that uses plain http, which others on the Wi-Fi can read, stays signed in for hours, not
+    a year (audit 2026-12-30). Such a sign-in keeps that end on https too, or whoever copied it could turn it into a year."""
+
+    PLAIN_HOURS = 12
 
     def __init__(self, get_response):
         self.get_response = get_response
 
     def __call__(self, request):
+        from datetime import timedelta
+        from django.contrib.auth import SESSION_KEY
         from django.utils import timezone
+        from alfred_ai.services.native_web import elsewhere
         response = self.get_response(request)
+        if (getattr(settings, "ALFRED_LAN_ACCESS", False) and not request.is_secure() and not getattr(request, "alfred_edge", False)
+                and SESSION_KEY in request.session and "_session_expiry" not in request.session and elsewhere(request)):
+            request.session.set_expiry(timezone.now() + timedelta(hours=self.PLAIN_HOURS))
         today = timezone.now().date().isoformat()
         if request.user.is_authenticated and request.session.get("renewed") != today:
             request.session["renewed"] = today

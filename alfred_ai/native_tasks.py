@@ -98,11 +98,16 @@ def native_ollama_keeper():
     state = ensure_running()
     if state == "started":
         logger.warning("Local Ollama was not answering; started it again.")
+    elif state == "not_answering":
+        logger.warning("A program holds the local model port but does not answer as the model engine.")
     elif state == "running":
         from alfred_ai.services.ollama_keeper import brain_training_running, free_card_for_training, smart_warm
         try:
             if brain_training_running():
                 return state, free_card_for_training()  # no warming while the nightly training uses the card
+            from alfred_ai.services.local_models import replace_missing
+            if replaced := replace_missing():
+                logger.warning("The chosen chat model is not on this PC; %s answers instead.", replaced)
             reader, warmed = warm_reading_model(), smart_warm()
             if warmed:
                 logger.info("Chat model warmed: %s", warmed)  # SPEED2-007: shows the wake and start-hour warms live
@@ -140,24 +145,19 @@ def native_document_retry():
 
 @db_periodic_task(crontab(minute="0", hour="*/6"))
 def native_intelligence_refresh():
-    return refresh_verified_external_intelligence(batch_size=75)
+    return _run_daily("intelligence-refresh")
 
 
 @db_periodic_task(crontab(minute="0", hour="2,18"))  # UTC like the others: 23:30 and 07:30 in India (was 05:00 and 13:00)
 def native_fund_value_refresh():
     # AMFI publishes the day's NAVs late in the evening; the morning run catches a late file.
-    from apps.investments.services.fund_prices import refresh_fund_values
-    from apps.investments.services.portfolio_intelligence import WATCHLIST_HISTORY_DAYS, portfolio_intelligence_service
-    result = refresh_fund_values()
-    portfolio_intelligence_service.download_amfi_history_report(days=WATCHLIST_HISTORY_DAYS, background=True)  # a failure is kept as evidence
-    return result
+    return _run_daily("fund-values")
 
 
 @db_periodic_task(crontab(minute="45", hour="*/4"))
 def native_crypto_value_refresh():
     # One CoinGecko request for every held coin; the public API needs no key at this rate.
-    from apps.investments.services.crypto_prices import refresh_crypto_values
-    return refresh_crypto_values()
+    return _run_daily("crypto-values")
 
 
 @db_periodic_task(crontab(minute="*"))
@@ -208,7 +208,28 @@ def _brain_finetune():
     return {"status": start_brain_finetune()}
 
 
-DAILY_JOBS = {
+def _priced(result):
+    # Every price missing usually means the source did not answer: not a success, so catch-up asks again.
+    return {**result, "status": "no_fresh_price"} if result["checked"] and result["without_fresh_price"] == result["checked"] else result
+
+
+def _fund_values():
+    from apps.investments.services.fund_prices import refresh_fund_values
+    from apps.investments.services.portfolio_intelligence import WATCHLIST_HISTORY_DAYS, portfolio_intelligence_service
+    result = _priced(refresh_fund_values())
+    portfolio_intelligence_service.download_amfi_history_report(days=WATCHLIST_HISTORY_DAYS, background=True)  # a failure is kept as evidence
+    return result
+
+
+def _crypto_values():
+    from apps.investments.services.crypto_prices import refresh_crypto_values
+    return _priced(refresh_crypto_values())
+
+
+DAILY_JOBS = {  # catch-up takes them in this order: the quick price jobs do not wait for a long backup or training
+    "fund-values": _fund_values,
+    "crypto-values": _crypto_values,
+    "intelligence-refresh": lambda: refresh_verified_external_intelligence(batch_size=75),
     "brain-finetune": _brain_finetune,
     "cloud-backup": _cloud_backup,
     "budget-publication-check": _budget_publication_check,
@@ -222,7 +243,7 @@ DAILY_JOBS = {
 MISSED_AFTER = 25 * 3600  # A daily job with no success for this long missed its slot, usually because the PC was off.
 RETRY_AFTER = 3600
 NOT_DONE = {"not_set_up", "monthly_limit", "off", "python_missing", "base_model_missing", "converter_missing", "no_such_user",
-            "too_few_examples"}  # the job ran but did nothing: never a success, and Home says why
+            "too_few_examples", "ollama_address_refused", "no_fresh_price", "trainer_missing"}  # the job ran but did nothing: never a success, and Home says why
 
 
 def _run_daily(name):

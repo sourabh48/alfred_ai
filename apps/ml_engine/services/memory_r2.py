@@ -73,7 +73,7 @@ class R2Bucket:
         host = self.profile['account_id'] + ('.eu' if self.profile['jurisdiction'] else '') + '.r2.cloudflarestorage.com'
         self.base = f"https://{host}/{self.profile['bucket']}"
 
-    def _send(self, method, key='', *, query=None, data=b'', headers=None, deadline, maximum=MAX_OBJECT, statuses=(200,)):
+    def _send(self, method, key='', *, query=None, data=b'', headers=None, deadline, maximum=MAX_OBJECT, statuses=(200,), max_seconds=None):
         remaining(deadline)
         url = self.base + ('/' + key if key else '') + ('?' + urlencode(query, quote_via=quote) if query is not None else '')
         headers = dict(headers or {})
@@ -82,7 +82,7 @@ class R2Bucket:
             return request(method, url, headers=signed_headers(method, url, data, self.profile, headers), data=data if method in ('PUT', 'POST') else None,
                 # Cloudflare answers an object or part upload with an empty text/plain body (seen live 2026-11-27).
                 content_types=('application/octet-stream', 'application/xml', 'text/xml', 'application/json', 'text/plain', ''),
-                accepted_statuses=statuses, max_bytes=maximum, deadline=deadline)
+                accepted_statuses=statuses, max_bytes=maximum, deadline=deadline, max_seconds=max_seconds)
         except PublicHTTPError as error:  # codes are fixed words such as authorization_failed; never credentials
             raise SyncUnavailable(f'Cloud storage refused or failed the request ({error.code}); local data is retained.') from None
         except OSError:

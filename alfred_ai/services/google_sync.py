@@ -17,13 +17,14 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+from contextlib import contextmanager
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from django.conf import settings
 from django.utils import timezone
 
-from alfred_ai.services import public_http
+from alfred_ai.services import private_files, public_http
 from alfred_ai.services.public_http import PublicHTTPError
 
 REQUIRED = "https://www.googleapis.com/auth/calendar.app.created https://www.googleapis.com/auth/tasks"
@@ -48,19 +49,48 @@ def _path(user) -> Path:
     return _folder() / f"user-{user.pk}.json"
 
 
-def _load(user) -> dict | None:
+@contextmanager
+def _locked(user, turn="", seconds=10):
+    """The web server and the worker both change this file. turn: "sync", held while one of them talks to Google."""
+    _folder().mkdir(parents=True, exist_ok=True)
     try:
-        return json.loads(_path(user).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+        with private_files.locked(_folder() / f"user-{user.pk}{turn}.lock", seconds):
+            yield
+    except TimeoutError:
+        raise SyncError("ALFRED is using its Google connection right now. Try again in a minute.") from None
+
+
+def _load(user, *, change=False) -> dict | None:
+    """None when nothing is connected. change: read to be written back, so a file that cannot be read stops the change."""
+    try:
+        text = private_files.read_text(_path(user))
+    except OSError:
+        if change:
+            raise SyncError("ALFRED could not read its Google connection just now. Try again in a minute.") from None
+        return None
+    try:
+        return json.loads(text) if text is not None else None
+    except ValueError:
+        if change:
+            private_files.set_aside(_path(user))
         return None
 
 
 def _store(user, data: dict) -> None:
-    path = _path(user)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = path.with_suffix(".tmp")
-    temporary.write_text(json.dumps(data), encoding="utf-8")
-    os.replace(temporary, path)
+    _path(user).parent.mkdir(parents=True, exist_ok=True)
+    private_files.replace_text(_path(user), json.dumps(data))
+
+
+PROGRESS = ("calendar_id", "tasklist_id", "events", "tasks", "last_sync", "last_error")
+
+
+def _keep(user, data: dict) -> None:
+    """Save what a sync has done so far, unless the person disconnected or chose another account while it ran."""
+    with _locked(user):
+        now = _load(user, change=True)
+        if not now or not now.get("refresh") or now.get("email") != data.get("email"):
+            raise SyncError("The Google connection was changed while ALFRED was syncing, so it stopped.")
+        _store(user, {**now, **{key: data[key] for key in PROGRESS if key in data}})
 
 
 def status(user) -> dict:
@@ -81,9 +111,10 @@ def connect(user, identity: dict, refresh_token: str | None, scope: str) -> None
         raise SyncError("Google did not give ALFRED lasting access. Remove ALFRED at myaccount.google.com/permissions and connect again.")
     if not set(REQUIRED.split()) <= granted:
         raise SyncError("Tick both Google Calendar and Google Tasks on Google's screen so ALFRED can sync them.")
-    old = _load(user) or {}
-    _store(user, {**old, "email": identity["email"], "refresh": _encrypt_token(refresh_token), "last_error": "",
-                  "holidays": HOLIDAY_SCOPE in granted, "reads": READ_SCOPE in granted})
+    with _locked(user):
+        old = _load(user, change=True) or {}
+        _store(user, {**old, "email": identity["email"], "refresh": _encrypt_token(refresh_token), "last_error": "",
+                      "holidays": HOLIDAY_SCOPE in granted, "reads": READ_SCOPE in granted})
 
 
 # shortcut: Google's older holiday calendar names are known here only for India; other countries use the two-letter name.
@@ -267,7 +298,7 @@ def tasks(user, today: date) -> dict:
 
 # ---- sync ----------------------------------------------------------------------------------------------------------
 
-def _ensure(token, data):
+def _ensure(token, data, save):
     if data.get("calendar_id"):
         code, _ = _call(token, "GET", f"{CALENDAR}/calendars/{data['calendar_id']}")
         if code in (404, 410):
@@ -276,6 +307,7 @@ def _ensure(token, data):
         _, made = _call(token, "POST", f"{CALENDAR}/calendars", {"summary": NAME, "timeZone": str(settings.TIME_ZONE),
                                                                    "description": "Kept in step by ALFRED on your PC."})
         data.update(calendar_id=made["id"], events={})
+        save()
     if data.get("tasklist_id"):
         code, _ = _call(token, "GET", f"{TASKS}/users/@me/lists/{data['tasklist_id']}")
         if code in (404, 410):
@@ -283,50 +315,59 @@ def _ensure(token, data):
     if not data.get("tasklist_id"):
         _, made = _call(token, "POST", f"{TASKS}/users/@me/lists", {"title": NAME})
         data.update(tasklist_id=made["id"], tasks={})
+        save()
 
 
-def _apply(token, wanted: dict, known: dict, base: str, *, update_method: str) -> dict:
-    """Insert new items, replace changed ones, delete ones ALFRED no longer has. Unchanged items are left alone."""
-    kept = {}
+def _apply(token, wanted: dict, known: dict, base: str, save, *, update_method: str) -> None:
+    """Insert new items, replace changed ones, delete ones ALFRED no longer has. Unchanged items are left alone. Each item is
+    saved in known at once: one that Google has but ALFRED forgot after an error would be sent again at every later sync."""
     for key, item in wanted.items():
         digest, before = _digest(item), known.get(key)
         if before and before["digest"] == digest:
-            kept[key] = before
             continue
         if before:
             code, _ = _call(token, update_method, f"{base}/{before['id']}", {**item, "id": before["id"]})
             if code not in (404, 410):
-                kept[key] = {"id": before["id"], "digest": digest}
+                known[key] = {"id": before["id"], "digest": digest}
+                save()
                 continue
         _, made = _call(token, "POST", base, item)
-        kept[key] = {"id": made["id"], "digest": digest}
+        known[key] = {"id": made["id"], "digest": digest}
+        save()
     for key in set(known) - set(wanted):
         _call(token, "DELETE", f"{base}/{known[key]['id']}")
-    return kept
+        del known[key]
+        save()
 
 
 def sync(user) -> dict:
-    data = _load(user)
+    with _locked(user, "-sync", 0):
+        return _sync(user)
+
+
+def _sync(user) -> dict:
+    data = _load(user, change=True)
     if not data or not data.get("refresh"):
         raise SyncError("Connect Google Calendar and Tasks in Settings first.")
-    today = timezone.localdate()
+    today, save = timezone.localdate(), lambda: _keep(user, data)
     try:
         token = _access(data)
-        _ensure(token, data)
-        data["events"] = _apply(token, events(user, today), data.get("events", {}),
-                                f"{CALENDAR}/calendars/{data['calendar_id']}/events", update_method="PUT")
-        data["tasks"] = _apply(token, tasks(user, today), data.get("tasks", {}),
-                               f"{TASKS}/lists/{data['tasklist_id']}/tasks", update_method="PUT")
+        _ensure(token, data, save)
+        _apply(token, events(user, today), data.setdefault("events", {}),
+               f"{CALENDAR}/calendars/{data['calendar_id']}/events", save, update_method="PUT")
+        _apply(token, tasks(user, today), data.setdefault("tasks", {}),
+               f"{TASKS}/lists/{data['tasklist_id']}/tasks", save, update_method="PUT")
         data.update(last_sync=timezone.now().isoformat(), last_error="")
+        save()
     except SyncError as exc:
         data["last_error"] = str(exc)
+        save()
         raise
     except PublicHTTPError as exc:
         data["last_error"] = ("Google could not be reached or refused a change. Check that the Google Calendar API and Google Tasks "
                               "API are turned on in your Google Cloud project; ALFRED will try again later.")
+        save()
         raise SyncError(data["last_error"]) from exc
-    finally:
-        _store(user, data)
     return status(user)
 
 
@@ -334,8 +375,9 @@ def disconnect(user) -> dict:
     from apps.integrations.models import _decrypt_token
     from .connected_accounts import revoke_google
 
-    data = _load(user)
-    _path(user).unlink(missing_ok=True)
+    with _locked(user):
+        data = _load(user, change=True)
+        _path(user).unlink(missing_ok=True)
     if data and data.get("refresh"):
         revoke_google(user, _decrypt_token(data["refresh"]), data.get("email"))
     return status(user)

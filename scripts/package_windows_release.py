@@ -208,6 +208,7 @@ def main():
         "build_provenance_sha256": digest(bundle/'build-provenance.json'),
         "notice_sha256": digest(bundle / "NOTICE.txt"),
         "created_at": datetime.now(timezone.utc).isoformat(), "platform": "Windows x64",
+        "alfred_link_included": (bundle / "_internal/alfred-link.exe").is_file(),  # False: built without Go, so no phone access from outside
         "requires_system_python": False, "files_checked": len(files),
         "bundle_bytes": sum(path.stat().st_size for path in files),
         "data_directory": "%LOCALAPPDATA%/ALFRED", "private_runtime_paths_found": 0,

@@ -83,6 +83,10 @@ class UploadTimeout(UploadLimitExceeded):
     default_detail = "This file takes longer to read than one upload allows. Use a smaller document."
 
 
+class UploadReaderStopped(UploadLimitExceeded):
+    """The local reader ended without an answer: too little memory, or a file that breaks it. Which one is not known."""
+
+
 class UploadStorageUnavailable(APIException):
     status_code = 503
     default_detail = "Upload temporary storage is unavailable. Please retry later."

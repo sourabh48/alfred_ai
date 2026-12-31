@@ -32,8 +32,9 @@
         const stale = last && Date.now() - last > 2 * 86400000;  // a bank app warns when backups stop
         const box = $("backupAutoStatus");
         box.classList.toggle("text-danger", Boolean(stale || (cloud.on && auto.error)));
-        box.textContent = !cloud.on ? "Off. Connect your Cloudflare R2 bucket to back up every night."
-            : !copySaved ? `Connected to bucket ${cloud.bucket}. Make the key and save its locked copy above, then backups start.`
+        const here = auto.last_local ? ` Until then a backup is kept only on this PC, last made on ${auto.last_local}.` : "";
+        box.textContent = !cloud.on ? `Off. Connect your Cloudflare R2 bucket to back up every night.${here}`
+            : !copySaved ? `Connected to bucket ${cloud.bucket}. Make the key and save its locked copy above, then backups start.${here}`
             : last ? `${stale ? "No backup for over two days. " : ""}Last saved to bucket ${cloud.bucket} on ${auto.last_ok}, ${auto.kept} kept.${auto.error ? ` The last try failed: ${auto.error}` : ""}`
             : `Connected to bucket ${cloud.bucket}. The first backup runs tonight, or press Back up now.${auto.error ? ` Last try: ${auto.error}` : ""}`;
         show("backupKeyRestoreForm", !data.key && data.locked_copy);
@@ -60,7 +61,7 @@
     });
     [["backupKeySaveR2", "save_r2", "Locked copy saved to Cloudflare R2."], ["backupKeyFetchR2", "fetch_r2", "Locked copy fetched. Type its passphrase to open it."],
      ["backupNow", "backup_now", "Backup started. It takes a few minutes; reopen this page to see the result."],
-     ["backupTurnOff", "turn_off", "Nightly backup is off. Backups already in Cloudflare stay there."]]
+     ["backupTurnOff", "turn_off", "Nothing is sent to Cloudflare any more. Backups already there stay, and this PC still keeps its own."]]
         .forEach(([id, action, done]) => $(id).addEventListener("click", () => {
             $(id).disabled = true;
             Alfred.fetchJSON(URL, { method: "POST", body: JSON.stringify({ action }) })

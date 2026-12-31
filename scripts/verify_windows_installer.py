@@ -70,6 +70,25 @@ def restore_shortcut(path, original, owned_versions):
     return True
 
 
+def synthetic_session(data, username):
+    """The session key of a new synthetic person, made through this checkout's own Django in a disposable data folder."""
+    code = ("import sys; from pathlib import Path; sys.path.insert(0, sys.argv[1]); import alfred_native; "
+            "alfred_native.configure(Path(sys.argv[2])); from scripts.verify_windows_installer import make_session; print(make_session(sys.argv[3]))")
+    environment = {name: value for name, value in os.environ.items() if not name.startswith(("ALFRED_", "DJANGO_"))}
+    return subprocess.run([sys.executable, "-c", code, str(ROOT), str(data), username], cwd=ROOT, env=environment,
+                          capture_output=True, text=True, check=True, timeout=180).stdout.split()[-1]
+
+
+def make_session(username):
+    from django.contrib.auth import get_user_model
+    from django.test import Client
+    user = get_user_model().objects.create_user(username, email=username + "@example.test", first_name="Installer", last_name="Proof")
+    user.email_identities.create(provider="google", subject=username, email=user.email)
+    client = Client()
+    client.force_login(user)
+    return client.cookies["sessionid"].value
+
+
 def wait_for_runtime_exit(data):
     """Wait for OS cleanup before comparing SQLite's on-disk bytes."""
     state = json.loads((data / "artifacts/native/runtime.json").read_text(encoding="utf-8"))
@@ -208,19 +227,10 @@ def main():
             passed("installed_signatures_match_manifest", windows_signing.verify_installed(args.signing_manifest, installed))
         base = start()
         assert session.get(base + "/health/native/", timeout=30).json()["status"] == "ok"
-        username, password = "installer_" + run, "InstallerProof936!"
-        session.get(base + "/signup/", timeout=30).raise_for_status()
-        session.post(base + "/signup/", data={
-            "username": username, "password1": password, "password2": password,
-            "email": username + "@example.test", "first_name": "Installer", "last_name": "Proof",
-            "city": "Test City", "country": "India", "monthly_income": 0,
-            "variable_income": 0, "rent_or_emi": 0, "csrfmiddlewaretoken": session.cookies["csrftoken"],
-        }, timeout=90).raise_for_status()
-        response = session.post(base + "/login/", data={
-            "username": username, "password": password,
-            "csrfmiddlewaretoken": session.cookies["csrftoken"],
-        }, allow_redirects=False, timeout=30)
-        assert response.status_code == 302
+        # An installer with sign-in keys has no password sign-up, and the shipped app has no test door: the proof signs in from
+        # this checkout, in the disposable data folder only.
+        session.cookies.set("sessionid", synthetic_session(data, "installer_" + run), domain="127.0.0.1")
+        session.get(base + "/settings/", timeout=30).raise_for_status()
         for amount, category, classification, direction in ((42000, "income", "other", "credit"),
                                                            (1200, "groceries", "expense", "debit")):
             response = session.post(base + "/api/expenses/", json={
@@ -245,19 +255,32 @@ def main():
         wait_for_runtime_exit(data)
         db_hash = digest(data / "db.sqlite3")
 
-        saved_native = installed / "ALFRED.exe.retained-for-test"
-        native.rename(saved_native)
+        # ALFRED open on another data folder than the one "stop" looks in: neither Setup nor the uninstaller may touch a file.
+        base = start()
+        named_folder = environment.pop("ALFRED_DATA_DIR")
         try:
-            native.write_bytes(b"Synthetic invalid executable: shutdown must fail")
-            result = execute([uninstaller, "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART",
-                              f"/LOG={work / 'blocked-uninstall.log'}"], expect_success=False)
-            assert result.returncode != 0
-            assert launcher.is_file() and saved_native.is_file() and uninstaller.is_file()
-            assert registry_value(UNINSTALL_KEY, "InstallLocation")
-            assert digest(data / "db.sqlite3") == db_hash
-            passed("failed_shutdown_blocks_uninstall_before_file_removal")
+            for command, log in ((uninstaller, "blocked-uninstall.log"), (installer, "blocked-update.log")):
+                extra = [] if command == uninstaller else ["/SP-", "/NOICONS", f"/DIR={installed}"]
+                result = execute([command, "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", *extra, f"/LOG={work / log}"],
+                                 expect_success=False)
+                assert result.returncode != 0
+                assert launcher.is_file() and native.is_file() and uninstaller.is_file()
+                assert (installed / "_internal" / "base_library.zip").is_file()
+                assert registry_value(UNINSTALL_KEY, "InstallLocation")
+            assert session.get(base + "/health/native/", timeout=30).json()["status"] == "ok"
+            passed("a_running_alfred_blocks_update_and_uninstall_before_file_removal")
         finally:
-            saved_native.replace(native)
+            environment["ALFRED_DATA_DIR"] = named_folder
+        execute([native, "stop", "--data-dir", data])
+        wait_for_runtime_exit(data)
+        db_hash = digest(data / "db.sqlite3")
+
+        # Power lost right after Setup removed the program files: ALFRED.exe is there but cannot run.
+        (installed / "_internal").rename(work / "removed-internal")
+        install("repair")
+        assert (installed / "_internal" / "base_library.zip").is_file()
+        assert digest(data / "db.sqlite3") == db_hash and digest(retained_file) == file_hash
+        passed("a_half_finished_update_is_repaired_by_setup")
 
         uninstall("uninstall")
         assert registry_value(RUN_KEY, "ALFRED") == original_startup

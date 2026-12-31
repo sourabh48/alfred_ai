@@ -15,6 +15,8 @@ os.environ["ALFRED_TASK_BACKEND"] = "huey"
 os.environ["DJANGO_SETTINGS_MODULE"] = "alfred_ai.settings"
 datas = [(str(root / "templates"), "templates"), (str(root / "static"), "static"),
          (str(root / "docs" / "guide"), "guide"), (str(root / "apps" / "ml_engine" / "data"), "apps/ml_engine/data"),  # the law file
+         (str(root / "scripts" / "brain_finetune.py"), "scripts"),  # the nightly trainer runs in its own Python, as a file
+         (str(root / "apps" / "ml_engine" / "services" / "persistent_memory.py"), "apps/ml_engine/services"),  # the search check compares its text
          (str(root / "apps" / "career" / "data"), "apps/career/data"),  # Career Ops company boards (CC BY 4.0)
          (str(root / "apps" / "mobility" / "services" / "travel" / "country_boxes.json"), "apps/mobility/services/travel")]  # offline maps
 # Free keys go in only when the builder names their own private config (owner decision 2026-11-19); never committed.
@@ -25,7 +27,7 @@ if os.environ.get("ALFRED_BUNDLE_KEYS_FROM"):
     sealed.write_bytes(bundled_keys.seal(bundled_keys.read_env_file(Path(os.environ["ALFRED_BUNDLE_KEYS_FROM"]))))
     datas.append((str(sealed), "."))
 binaries = []
-# ALFRED Link (LINK2-001): the Go helper sits next to ALFRED.exe when a Go toolchain is available at build time.
+# ALFRED Link (LINK2-001): the Go helper goes into _internal, where alfred_link.command() looks, when a Go toolchain is available at build time.
 from scripts.build_alfred_link import build as build_alfred_link
 if (link := build_alfred_link()) is not None:
     binaries.append((str(link), "."))

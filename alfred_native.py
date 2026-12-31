@@ -40,6 +40,18 @@ def runtime_directory(data):
     return private_directory(path)
 
 
+def _status_folder(data):
+    """The same folder for finding or stopping an ALFRED that already runs: other people being able to read it is a reason not
+    to start, never a reason why ALFRED could not be stopped, updated or uninstalled."""
+    try:
+        return runtime_directory(data)
+    except PrivateStorageUnavailable:
+        path = data / "artifacts" / "native"
+        if not path.is_dir():
+            raise
+        return path
+
+
 def write_json(path, payload):
     temporary = path.with_name(f"{path.name}.{uuid.uuid4().hex}.tmp")
     temporary.write_text(json.dumps(payload, indent=2), encoding="utf-8")
@@ -55,7 +67,7 @@ def write_json(path, payload):
 
 def read_state(data):
     try:
-        return json.loads((runtime_directory(data) / "runtime.json").read_text(encoding="utf-8"))
+        return json.loads((_status_folder(data) / "runtime.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
 
@@ -82,8 +94,18 @@ def child_command(command, data, *extra):
     return [*prefix, command, "--data-dir", str(data), *extra]
 
 
+def fresh_log(path, largest=5_000_000):
+    """A log that has grown large becomes the one old copy. shortcut: checked when its program starts, so one very long run can pass it."""
+    try:
+        if path.stat().st_size > largest:
+            os.replace(path, path.with_name(f"{path.stem}.old.log"))
+    except OSError:  # not there yet, or still open in a program that is ending
+        pass
+    return path
+
+
 def spawn(command, data, *extra):
-    log = runtime_directory(data) / ("worker.log" if command == "worker" else "server.log")
+    log = fresh_log(runtime_directory(data) / ("worker.log" if command == "worker" else "server.log"))
     flags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
     with log.open("ab", buffering=0) as output:
         return subprocess.Popen(
@@ -131,7 +153,7 @@ def configure(data):
 class InstanceLock:
     """An OS lock is released on process exit, including a crashed process."""
     def __init__(self, data, name="instance.lock"):
-        self.file = (runtime_directory(data) / name).open("a+b")
+        self.file = (_status_folder(data) / name).open("a+b")
 
     def __enter__(self):
         try:
@@ -256,7 +278,9 @@ def restore_help(data, path, problem, key_only=False):
     text += (f"To restore the newest backup on this PC ({backups[-1].name}), open PowerShell and run these two lines. The first puts the backup into a new folder; "
              "the second starts ALFRED from that folder.\n"
              f"{line(*program, 'restore', '--backup', backups[-1], '--key-file', key, '--restore', restored)}\n{line(*program, 'start', '--data-dir', restored)}\n\n"
-             "Anything recorded after that backup is not in it, so keep the old folder.")
+             + ("When your totals are right, stop ALFRED, give the old folder another name and give the restored folder the old one's name. "
+                "Until then the ALFRED shortcut opens the old folder.\n" if FROZEN else "")
+             + "Anything recorded after that backup is not in it, so keep the old folder.")
     return text + (f" To keep your newest records instead, run only the first line, then copy {restored / 'config' / 'native.env'} to the place named above "
                    "and start ALFRED as usual." if key_only else "")
 
@@ -277,6 +301,17 @@ def check_database(data):
         sound = False
     if not sound:
         raise StartRefused(restore_help(data, path, "The database with your records is damaged."))
+    jobs = data / "artifacts" / "native" / "jobs.sqlite3"
+    try:
+        if jobs.is_file():
+            with closing(sqlite3.connect(jobs.as_uri() + "?mode=ro", uri=True, timeout=30)) as connection:
+                sound = connection.execute("PRAGMA quick_check(1)").fetchone()[0] == "ok"
+    except sqlite3.DatabaseError as error:
+        sound = getattr(error, "sqlite_errorcode", 0) & 0xFF not in (sqlite3.SQLITE_CORRUPT, sqlite3.SQLITE_NOTADB)
+    if not sound:
+        raise StartRefused(f"ALFRED's list of background jobs is damaged, so ALFRED did not start. Your records are in another file and are not affected.\n"
+                           f"The file: {jobs}\n\nMove it, and any {jobs.name}-wal and {jobs.name}-shm beside it, to another folder and start ALFRED again. "
+                           "It makes a new list. A document that was still waiting to be read must be added again.")
 
 
 UPGRADE_COPIES = 2
@@ -298,6 +333,11 @@ def before_upgrade(data, connection=None):
     folder = data / "artifacts" / "native" / "before-upgrade"
     if not applied or not executor.migration_plan(executor.loader.graph.leaf_nodes()) or list(folder.glob("*.pending.sqlite3")):
         return
+    try:  # after a crash the old worker finishes its job first; it must not write while the data changes
+        with InstanceLock(data, "worker.lock"):
+            pass
+    except OSError:
+        raise StartRefused("ALFRED is still finishing its last job, so it did not update your data yet. Wait a few minutes and start ALFRED again.") from None
     private_directory(folder)
     made = folder / time.strftime("db-%Y%m%dT%H%M%SZ.pending.sqlite3", time.gmtime())
     part = made.with_suffix(".part")
@@ -313,12 +353,55 @@ def before_upgrade(data, connection=None):
                            "Free some disk space and start ALFRED again.") from error
 
 
+def upgrade(data):
+    from django.core.management import call_command
+    try:
+        call_command("migrate", interactive=False, verbosity=1)
+    except Exception as error:
+        kept = sorted((data / "artifacts" / "native" / "before-upgrade").glob("*.pending.sqlite3"))
+        if not kept:  # a first start: there were no records to copy
+            raise
+        raise StartRefused(
+            f"ALFRED could not finish updating your data, so it did not start. Your records as they were before the update are safe in this file:\n{kept[-1]}\n\n"
+            "Start ALFRED again first; it goes on where it stopped. If it fails again, go back to the version you had:\n"
+            f"1. Move db.sqlite3, db.sqlite3-wal and db.sqlite3-shm from {data} together to another folder. The last two may not be there.\n"
+            "2. Copy the file named above into that folder's old place and name it db.sqlite3.\n"
+            "3. Install the older ALFRED again and start it.") from error
+
+
 def after_upgrade(data):
     folder = data / "artifacts" / "native" / "before-upgrade"
     for made in folder.glob("*.pending.sqlite3"):
         os.replace(made, made.with_name(made.name.replace(".pending", "")))
     for old in sorted(folder.glob("db-*Z.sqlite3"))[:-UPGRADE_COPIES]:
         old.unlink()
+
+
+def collect_pages(data):
+    """Django keeps a collected file that is newer than the program's own. After going back to an older ALFRED that would show
+    the newer version's pages, so another build marks them all old; nothing is deleted."""
+    from django.core.management import call_command
+    build, seen = Path(sys.executable).parent / "build-provenance.json", data / "artifacts" / "native" / "static-build.json"
+    wanted = build.read_text(encoding="utf-8") if FROZEN and build.is_file() else ""
+    if wanted and (not seen.is_file() or seen.read_text(encoding="utf-8") != wanted):
+        for path in (data / "artifacts" / "native" / "static").rglob("*"):
+            if path.is_file():
+                os.utime(path, (86400, 86400))
+    call_command("collectstatic", interactive=False, verbosity=0)
+    if wanted:
+        seen.write_text(wanted, encoding="utf-8")
+
+
+def queued(ask, seconds=60):
+    """Put the start-up job on the queue. Another program can hold the queue for a moment, for example a backup."""
+    deadline = time.monotonic() + seconds
+    while True:
+        try:
+            return ask()
+        except sqlite3.OperationalError:
+            if time.monotonic() > deadline:
+                raise StartRefused("Another program is using ALFRED's list of background jobs. Wait a minute and start ALFRED again.") from None
+            time.sleep(0.5)
 
 
 def first_answer(probe, child, respawn, seconds=90, pause=5):
@@ -368,16 +451,16 @@ def serve(data, port):
 
         with closing(sqlite3.connect(data / "db.sqlite3", timeout=30)) as connection:
             connection.execute("PRAGMA journal_mode=WAL")
-        call_command("migrate", interactive=False, verbosity=1)
+        upgrade(data)
         after_upgrade(data)
         call_command("prune_private_memory", verbosity=0)
         clear_abandoned_uploads()
         call_command("sync_private_memory", seconds=5, verbosity=0)
         call_command("checkpoint_knowledge_hub", seconds=2, verbosity=0)
-        call_command("collectstatic", interactive=False, verbosity=0)
+        collect_pages(data)
         child = spawn("worker", data, "--instance", instance, "--parent-pid", str(os.getpid()))
         # This is an actual queued task, not eager execution or a process ping.
-        probe = production_probe_task.delay(instance)
+        probe = queued(lambda: production_probe_task.delay(instance))
         result, child = first_answer(probe, child, lambda: spawn("worker", data, "--instance", instance, "--parent-pid", str(os.getpid())))
         if result.get("probe_id") != instance:
             raise RuntimeError("The background worker did not return the startup probe.")
@@ -439,32 +522,41 @@ def serve(data, port):
         state["error"] = str(error)
         raise
     finally:
-        state["status"] = "stopping"
-        write_json(runtime / "runtime.json", state)
-        if tray is not None:
-            tray.mark_stopping()
-        if configured:
+        def step(action, *args, **kwargs):  # one step that fails, for example on a full disk, must not skip the ones after it
+            try:
+                action(*args, **kwargs)
+            except Exception:
+                logging.exception("A shutdown step failed")
+
+        def close_app_parts():
             from apps.ml_engine.services import alarm_clock
-            alarm_clock.close()
+            step(alarm_clock.close)
             from alfred_ai.services import alfred_link
-            alfred_link.stop()  # the public address stops answering with ALFRED
+            step(alfred_link.stop)  # the public address stops answering with ALFRED
+
+        state["status"] = "stopping"
+        step(write_json, runtime / "runtime.json", state)
+        if tray is not None:
+            step(tray.mark_stopping)
+        if configured:
+            step(close_app_parts)
         if https is not None:
-            https.shutdown()
-            https.server_close()
+            step(https.shutdown)
+            step(https.server_close)
         if server is not None:
-            server.close()
-            server.task_dispatcher.shutdown(timeout=30)
+            step(server.close)
+            step(server.task_dispatcher.shutdown, timeout=30)
         if child is not None and child.poll() is None:
-            (runtime / f"worker-stop-{instance}").touch()
+            step((runtime / f"worker-stop-{instance}").touch)
             child.wait()  # Do not cut off a running document import or model save.
         if configured:
-            call_command("sync_private_memory", seconds=5, verbosity=0)
-            call_command("checkpoint_knowledge_hub", seconds=2, verbosity=0)
-        (runtime / f"stop-{instance}").unlink(missing_ok=True)
+            step(call_command, "sync_private_memory", seconds=5, verbosity=0)
+            step(call_command, "checkpoint_knowledge_hub", seconds=2, verbosity=0)
+        step((runtime / f"stop-{instance}").unlink, missing_ok=True)
         if tray is not None:
-            tray.close()
+            step(tray.close)
         state["status"] = "stopped"
-        write_json(runtime / "runtime.json", state)
+        step(write_json, runtime / "runtime.json", state)
         lock.__exit__()
     return 0
 
@@ -511,24 +603,22 @@ def stop(data):
             try:
                 with InstanceLock(data, "worker.lock"):
                     state["status"] = "stopped"
-                    write_json(runtime_directory(data) / "runtime.json", state)
+                    write_json(_status_folder(data) / "runtime.json", state)
             except OSError:
                 print("The server has stopped; its background worker is finishing current work.")
                 return 1
         finally:
             inactive.__exit__()
     if state.get("status") in ("starting", "running", "stopping") and state.get("instance"):
-        (runtime_directory(data) / f"stop-{state['instance']}").touch()
+        (_status_folder(data) / f"stop-{state['instance']}").touch()
         deadline = time.monotonic() + 120
         while time.monotonic() < deadline:
-            current = read_state(data)
-            if current.get("status") == "stopped":
-                try:
-                    with InstanceLock(data), InstanceLock(data, "worker.lock"):
-                        print("ALFRED stopped. Your data and queued jobs are saved.")
-                        return 0
-                except OSError:
-                    pass  # Status can be published just before the writer releases its lock.
+            try:  # the locks, not the written status: a full disk can keep "stopped" from being written
+                with InstanceLock(data), InstanceLock(data, "worker.lock"):
+                    print("ALFRED stopped. Your data and queued jobs are saved.")
+                    return 0
+            except OSError:
+                pass
             time.sleep(0.5)
         print("Shutdown requested. ALFRED will stop after its current jobs finish.")
         return 1

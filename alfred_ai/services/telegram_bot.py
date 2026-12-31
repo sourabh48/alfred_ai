@@ -18,14 +18,18 @@ import re
 import secrets
 import threading
 import time
+from contextlib import contextmanager
 from pathlib import Path
 
 from django.conf import settings
 from django.core.cache import cache
 
+from alfred_ai.services import private_files
+
 LOGGER = logging.getLogger(__name__)
 TOKEN_ENV = "ALFRED_TELEGRAM_BOT_TOKEN"
 TOKEN_FORMAT = re.compile(r"^\d{5,15}:[\w-]{30,60}$")
+BUSY = "ALFRED could not change its Telegram settings just now. Try again in a minute."
 CODE_SECONDS, WRONG_CODES_PER_HOUR = 600, 5
 # Home notices that point here are about money or documents and never go to Telegram.
 SENSITIVE_PATHS = ("/expenses", "/loans", "/budgets", "/investments", "/income", "/banking", "/documents", "/tax", "/reports",
@@ -33,7 +37,6 @@ SENSITIVE_PATHS = ("/expenses", "/loans", "/budgets", "/investments", "/income",
 HELP = ("I can tell you:\n/trip - your next trip\n/followups - career follow-ups that are due\n/notices - Home notices (no money)\n"
         "Or ask any public question, such as \"What is the capital of Peru?\".\n"
         "Money, documents and your saved history stay on your PC and are never shown here. /unlink stops this chat.")
-_lock = threading.Lock()
 
 
 def configured() -> bool:
@@ -44,22 +47,38 @@ def _path() -> Path:
     return Path(os.environ.get("ALFRED_DATA_DIR") or settings.BASE_DIR) / "config" / "telegram-links.json"
 
 
-def _load() -> dict:
+@contextmanager
+def _locked():
+    """The web server and the worker both change this file, so each change is read and written back in one turn."""
+    _path().parent.mkdir(parents=True, exist_ok=True)
+    with private_files.locked(_path().with_suffix(".lock")):
+        yield
+
+
+def _load(*, change=False) -> dict:
+    """change: read to be written back. Trouble then stops the change instead of saving an empty list over the linked chats."""
+    empty = {"links": {}, "offset": 0, "push": {}}
     try:
-        state = json.loads(_path().read_text(encoding="utf-8"))
+        text = private_files.read_text(_path())
+    except OSError:
+        if change:
+            raise
+        return empty
+    if text is None:
+        return empty
+    try:
+        state = json.loads(text)
         push = {str(k): {"hour": int(v["hour"]), "last": str(v.get("last", ""))} for k, v in state.get("push", {}).items()
                 if 0 <= int(v["hour"]) <= 23}
         return {"links": {str(k): int(v) for k, v in state.get("links", {}).items()}, "offset": int(state.get("offset", 0)), "push": push}
-    except (OSError, ValueError, TypeError, AttributeError, KeyError):
-        return {"links": {}, "offset": 0, "push": {}}
+    except (ValueError, TypeError, AttributeError, KeyError):
+        if change:
+            private_files.set_aside(_path())
+        return empty
 
 
 def _save(state) -> None:
-    path = _path()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = path.with_suffix(".tmp")
-    temporary.write_text(json.dumps(state), encoding="utf-8")
-    temporary.replace(path)
+    private_files.replace_text(_path(), json.dumps(state))
 
 
 def new_code(user) -> str:
@@ -74,8 +93,8 @@ def links_for(user) -> list:
 
 
 def unlink(user, chat=None) -> int:
-    with _lock:
-        state = _load()
+    with _locked():
+        state = _load(change=True)
         gone = [key for key, owner in state["links"].items() if owner == user.pk and (chat is None or key == str(chat))]
         for key in gone:
             del state["links"][key]
@@ -92,8 +111,8 @@ def set_push(user, on, hour=7) -> dict:
     """Off by default; only the person themself switches their own daily briefing push on or off."""
     if not isinstance(on, bool) or isinstance(hour, bool) or not isinstance(hour, int) or not 0 <= hour <= 23:
         raise ValueError("Choose on or off and an hour from 0 to 23.")
-    with _lock:
-        state = _load()
+    with _locked():
+        state = _load(change=True)
         if on:
             state["push"][str(user.pk)] = {"hour": hour, "last": state["push"].get(str(user.pk), {}).get("last", "")}
         else:
@@ -116,8 +135,8 @@ def push_due() -> int:
         user = _user(int(owner))
         if user is None or web_push.after_quiet(user, setting["hour"]) != now.hour or setting["last"] == today:
             continue
-        with _lock:  # marked first, so a failed send is never repeated the same day
-            state = _load()
+        with _locked():  # marked first, so a failed send is never repeated the same day
+            state = _load(change=True)
             if owner not in state["push"]:
                 continue
             state["push"][owner]["last"] = today
@@ -155,8 +174,8 @@ def _link(chat, code) -> str:
         cache.set(tries, cache.get(tries, 0) + 1, 3600)
         return "That code is wrong or has expired. Get a new one in ALFRED: Settings, Telegram."
     cache.delete(f"telegram:code:{code}")
-    with _lock:
-        state = _load()
+    with _locked():
+        state = _load(change=True)
         state["links"][str(chat)] = owner
         _save(state)
     return "Linked. " + HELP
@@ -259,14 +278,13 @@ def poll_once(wait=4) -> int:
     """Read new messages once and answer each; returns how many were handled."""
     # wait stays under public_http's 5-second read limit, or every long poll times out.
     from django.db import close_old_connections
-    with _lock:
-        offset = _load()["offset"]
+    offset = _load()["offset"]
     updates = _call("getUpdates", {"offset": offset, "timeout": wait, "allowed_updates": ["message"]},
                     deadline=time.monotonic() + wait + 4) or []
     handled = 0
     for update in updates:
-        with _lock:  # saved first, so a message that fails is never answered twice
-            state = _load()
+        with _locked():  # saved first, so a message that fails is never answered twice
+            state = _load(change=True)
             state["offset"] = max(state["offset"], int(update["update_id"]) + 1)
             _save(state)
         message = update.get("message") or {}

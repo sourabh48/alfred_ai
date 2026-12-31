@@ -26,8 +26,19 @@ def ocr_command(kind, source, path, pages):
     return [sys.executable, "-c", source, path, str(max(pages, 1))]
 
 
+PASSED_ON = {"SYSTEMROOT", "WINDIR", "SYSTEMDRIVE", "PATH", "TEMP", "TMP", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "PROGRAMDATA",
+             "COMPUTERNAME", "HOME", "LANG"}
+
+
+def plain_environment(**more):
+    """What a program that opens someone else's file needs from Windows, and none of ALFRED's keys."""
+    keep = PASSED_ON | {"PROGRAMFILES", "NUMBER_OF_PROCESSORS", "LD_LIBRARY_PATH", "ALFRED_TASK_BACKEND", "TESSERACT_CMD"}
+    return {**{name: value for name, value in os.environ.items() if name.upper() in keep
+               or name.upper().startswith(("STATEMENT_", "DOCUMENT_"))}, "PYTHONIOENCODING": "utf-8", **more}
+
+
 def hidden_process_options():
-    return {"creationflags": subprocess.CREATE_NO_WINDOW} if os.name == "nt" else {}
+    return {"env": plain_environment(), **({"creationflags": subprocess.CREATE_NO_WINDOW} if os.name == "nt" else {})}
 
 
 def run_frozen_worker(arguments):

@@ -15,7 +15,7 @@ from django.conf import settings
 from alfred_private_storage import private_directory
 
 from .ocr_process import hidden_process_options, ocr_command
-from .upload_limits import DEFAULTS, PdfLocked, UploadFormatError, UploadLimitExceeded, UploadProtectionUnavailable, UploadTimeout, check_document_resources, check_text_budget, limit, upload_deadline
+from .upload_limits import DEFAULTS, PdfLocked, UploadFormatError, UploadLimitExceeded, UploadProtectionUnavailable, UploadReaderStopped, UploadTimeout, check_document_resources, check_text_budget, limit, upload_deadline
 from .api_errors import safe_error_details
 from .upload_limits import begin_upload_writes
 
@@ -71,7 +71,7 @@ def run_bounded_parser(kind, raw_bytes, filename, *, seconds=None, **options):
         if not output.exists():
             # Includes hard memory-limit termination; never ingest partial extraction.
             safe_error_details(RuntimeError(), "Parser exited without a result.", logger_name=__name__)
-            raise UploadLimitExceeded()
+            raise UploadReaderStopped()
         if output.stat().st_size > limit("ALFRED_UPLOAD_PARSER_OUTPUT_BYTES"):
             raise UploadLimitExceeded()
         result = json.loads(output.read_text(encoding="utf-8"))
@@ -98,6 +98,15 @@ def _limit_worker_memory(maximum):
         resource.setrlimit(resource.RLIMIT_AS, (maximum, maximum))
         return None
     # Windows Job Objects impose a real commit-memory limit, unlike working-set hints.
+    # Child OCR workers inherit the job; closing it on worker death kills children.
+    job = windows_job(0x100 | 0x200 | 0x2000, maximum)
+    if not job:
+        raise OSError("Parser memory protection unavailable.")
+    return job  # Retain the handle for the worker lifetime.
+
+
+def windows_job(flags, memory=0, process=None):
+    """Put this process, or the one with the given handle, in a Windows job; None when Windows refuses."""
     import ctypes
     from ctypes import wintypes
 
@@ -120,13 +129,11 @@ def _limit_worker_memory(maximum):
     kernel.GetCurrentProcess.restype = wintypes.HANDLE
     job = kernel.CreateJobObjectW(None, None)
     limits = ExtendedLimits()
-    # Child OCR workers inherit the job; closing it on worker death kills children.
-    limits.Basic.Flags = 0x100 | 0x200 | 0x2000
-    limits.ProcessMemory = maximum
-    limits.JobMemory = maximum
-    if not job or not kernel.SetInformationJobObject(job, 9, ctypes.byref(limits), ctypes.sizeof(limits)) or not kernel.AssignProcessToJobObject(job, kernel.GetCurrentProcess()):
-        raise OSError("Parser memory protection unavailable.")
-    return job  # Retain the handle for the worker lifetime.
+    limits.Basic.Flags = flags
+    limits.ProcessMemory = limits.JobMemory = memory
+    if not job or not kernel.SetInformationJobObject(job, 9, ctypes.byref(limits), ctypes.sizeof(limits)) or not kernel.AssignProcessToJobObject(job, kernel.GetCurrentProcess() if process is None else process):
+        return None
+    return job
 
 
 def run_worker(directory):
@@ -136,11 +143,14 @@ def run_worker(directory):
     if not settings.configured:
         settings.configure(**job["limits"], ALFRED_BOUNDED_PARSER_WORKER=True)
     tempfile.tempdir = str(root)
+    from PIL import UnidentifiedImageError
     try:
         memory_job = _limit_worker_memory(job["limits"]["ALFRED_UPLOAD_PARSER_MEMORY_BYTES"])
         raw_bytes = (root / "input").read_bytes()
         check_document_resources(raw_bytes, job["filename"])
-        if job["kind"] == "statement":
+        if job["kind"] == "check":  # the limits above are the whole answer
+            result = {}
+        elif job["kind"] == "statement":
             from apps.expenses.services.statement_import import _extract_statement_text
             result = _extract_statement_text(raw_bytes, **job["options"], enable_isolated_ocr=True)
         elif job["kind"] == "document":
@@ -173,7 +183,7 @@ def run_worker(directory):
         payload = '{"error":"limit"}'
     except PdfLocked:
         payload = '{"error":"locked"}'
-    except (zipfile.BadZipFile, zipfile.LargeZipFile):
+    except (zipfile.BadZipFile, zipfile.LargeZipFile, UnidentifiedImageError):
         payload = '{"error":"format"}'
     except OSError:
         payload = '{"error":"protection"}'

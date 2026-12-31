@@ -340,9 +340,12 @@ def _job_words():
         words.append(f"{', '.join(failed)} failed on the last run.")
     if missed:
         words.append(f"{', '.join(missed)} missed the last run, usually because the PC was off.")
+    if any(row["key"] == "cloud-backup" and row["state"] == "waiting" for row in rows):
+        words.append("Encrypted backup used all its tries for this month, so nothing goes to the cloud until next month.")
+    problem = bool(words)
     if not words:
         words.append(f"{fine} of {len(rows)} background jobs on time" if fine else "No background job has run yet")
-    return {"text": " ".join(words), "problem": bool(failed or missed)}
+    return {"text": " ".join(words), "problem": problem}
 
 
 def _home_mail(user):
@@ -1440,12 +1443,17 @@ def telegram_api_view(request):
                 telegram_bot.set_push(request.user, data.get("on"), data.get("hour", 7))
             except ValueError as exc:
                 return JsonResponse({"detail": str(exc)}, status=400)
+            except OSError:
+                return JsonResponse({"detail": telegram_bot.BUSY}, status=503)
         elif action == "code":
             if native_web.elsewhere(request):
                 return JsonResponse({"detail": native_web.PC_ONLY}, status=403)
             code = telegram_bot.new_code(request.user) if telegram_bot.configured() else None
         elif action == "unlink":
-            telegram_bot.unlink(request.user)
+            try:
+                telegram_bot.unlink(request.user)
+            except OSError:
+                return JsonResponse({"detail": telegram_bot.BUSY}, status=503)
         else:
             return JsonResponse({"detail": "Choose to get a code or unlink."}, status=400)
     response = JsonResponse({"configured": telegram_bot.configured(), "linked": len(telegram_bot.links_for(request.user)),
@@ -1835,7 +1843,10 @@ def web_push_api_view(request):
                 raise web_push.PushError("That action is not available.")
         except web_push.PushError as exc:
             return JsonResponse({"detail": str(exc)}, status=400)
-    response = JsonResponse({**web_push.status(request.user), **extra})
+    try:
+        response = JsonResponse({**web_push.status(request.user), **extra})
+    except web_push.PushError as exc:
+        return JsonResponse({"detail": str(exc)}, status=503)
     response["Cache-Control"] = "no-store, private"
     return response
 
@@ -2211,7 +2222,10 @@ def mobile_devices_api_view(request):
                 return JsonResponse({"detail": "Choose pair, status, approve, reject or revoke."}, status=400)
         except mobile_devices.MobileError as exc:
             return JsonResponse({"detail": str(exc)}, status=exc.status)
-    return JsonResponse({**result, "devices": mobile_devices.devices(request.user)})
+    try:
+        return JsonResponse({**result, "devices": mobile_devices.devices(request.user)})
+    except mobile_devices.MobileError as exc:
+        return JsonResponse({"detail": str(exc)}, status=exc.status)
 
 
 @login_required
