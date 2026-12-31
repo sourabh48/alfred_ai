@@ -618,6 +618,9 @@ ADVICE = {"research_watch", "research_desk", "money_review", "fund_review", "tra
 DAY_COUNTS = {"budget_pace", "subscriptions", "career_follow_ups", "daily_review"}  # their details count days, which is no new fact
 
 
+LATER = timedelta(days=7)
+
+
 def catalog():
     return [{"name": name, "label": label, "every_days": days, "description": text} for name, (label, days, _, text) in BOTS.items()]
 
@@ -750,11 +753,17 @@ def _save_proposal(user, bot, today, trigger, items, whole):
     fingerprint = _fingerprint(user, bot, items)
     pending = _records(user).select_for_update().filter(event_type=PENDING, payload__bot=bot)
     same = next((record for record in pending if record.payload["fingerprint"] == fingerprint), None)
+    facts = {item["id"]: _fact(user, bot, item) for item in items}
+    # A review put off for later stays away while the timer finds nothing new in it; asking for the check shows it at once.
+    later = max((record.payload["later_until"] for record in pending if _put_off(record, today)
+                 and set(facts.values()) <= set((record.payload.get("facts") or {}).values())), default=None) if trigger == "schedule" else None
     for record in pending:
         if record is not same:
             record.event_type, record.payload = SUPERSEDED, {**record.payload, "state": "superseded"}
             record.save(update_fields=["event_type", "payload"])
     if same:
+        if trigger != "schedule" and same.payload.pop("later_until", None):
+            same.save(update_fields=["payload"])
         return _public(same)
     if not items:
         return None
@@ -763,9 +772,26 @@ def _save_proposal(user, bot, today, trigger, items, whole):
     record = operational_logging_service.log(user=user, module="assistant", category="background" if trigger == "schedule" else "api",
         scope=SCOPE, event_type=PENDING, message=f"{BOTS[bot][0]} prepared a review; nothing changes until the owner confirms.",
         payload=dict(proposal_id=uuid4().hex, bot=bot, state="pending", for_date=today.isoformat(), trigger=trigger,
-                     fingerprint=fingerprint, items=_stored(bot, items), whole=whole, facts={item["id"]: _fact(user, bot, item) for item in items},
-                     **({"read_live": True} if bot in VAULT_BOTS else {})))
+                     fingerprint=fingerprint, items=_stored(bot, items), whole=whole, facts=facts,
+                     **({"later_until": later} if later else {}), **({"read_live": True} if bot in VAULT_BOTS else {})))
     return _public(record)
+
+
+def _put_off(record, today):
+    return record.payload.get("later_until", "") > today.isoformat()
+
+
+def suggestion(user, bots, today):
+    """The first open item of these checks, leaving out what the person answered or put off. Nothing when they want answers only."""
+    if _level(user) == "answers":
+        return None
+    for bot in bots:
+        away = {fact for record in _records(user).filter(event_type=PENDING, payload__bot=bot) if _put_off(record, today)
+                for fact in (record.payload.get("facts") or {}).values()}
+        for item in _items(user, bot, today, whole=False):
+            if _fact(user, bot, item) not in away:
+                return item
+    return None
 
 
 def pending(user):
@@ -774,7 +800,13 @@ def pending(user):
     unasked = lambda record: record.payload["bot"] in ADVICE and record.payload.get("trigger") == "schedule"
     if any(map(unasked, records)) and _level(user) == "answers":  # an idea from before they said so
         records = [record for record in records if not unasked(record)]
-    return [proposal for proposal in map(_public, records) if proposal["items"]]
+    today = timezone.localdate()
+    away = {record.payload["bot"] for record in records if _put_off(record, today)}
+    found = [_public(record) for record in records if not _put_off(record, today)]
+    for proposal in found:
+        if proposal["bot"] == "daily_review":  # it repeats the others' first items
+            proposal["items"] = [item for item in proposal["items"] if item["id"].partition(":")[0] not in away]
+    return [proposal for proposal in found if proposal["items"]]
 
 
 def _pending_record(user, identity):
@@ -860,6 +892,16 @@ def dismiss(user, identity):
     record.event_type, record.payload = DISMISSED, {**record.payload, "state": "dismissed"}
     record.save(update_fields=["event_type", "payload"])
     return {"message": "Dismissed. Nothing was changed."}
+
+
+@transaction.atomic
+def later(user, identity, today=None):
+    """Put a waiting review off for a week. It comes back by itself, or sooner when there is something new in it."""
+    record = _pending_record(user, identity)
+    until = (today or timezone.localdate()) + LATER
+    record.payload = {**record.payload, "later_until": until.isoformat()}
+    record.save(update_fields=["payload"])
+    return {"message": f"Put off until {until.day} {until:%B}. It comes back sooner if there is something new in it."}
 
 
 # Daily bots that read only this PC's records refresh every hour, so a new spend or statement shows up the same

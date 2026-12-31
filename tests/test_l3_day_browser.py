@@ -274,6 +274,34 @@ class DayBrowserTests(pages.UserDataBrowserTests):
         self.wait.until(lambda _: self.run_js("return fetch('/api/display/?parts=&name=Kitchen').then(r=>r.json()).then(d=>Boolean(d.announcement))"))
         self.assertFalse(self.run_js("return document.getElementById('wallSay').open"))  # said once, though the server still holds it
 
+    def test_a_suggestion_is_put_off_on_home_and_the_week_shows_money_in(self):
+        from datetime import timedelta
+        from django.utils import timezone
+        from apps.expenses.models import Expense
+        from apps.ml_engine.services import task_bots
+        today = timezone.localdate()
+        spend = dict(user=self.owner, source="manual", currency="INR", transaction_date=today - timedelta(days=1))
+        for _ in range(2):
+            Expense.objects.create(merchant="Synthetic <b>Store</b>", category="food", amount="100", direction="debit", classification="expense", **spend)
+        Expense.objects.create(merchant="Synthetic Employer", category="income", amount="50000", direction="credit", **spend)
+        found = task_bots.run(self.owner, "duplicates", today)
+        self.login()
+        self.open("/")
+        review = f'[data-bot-proposal="{found["proposal_id"]}"]'
+        self.wait.until(lambda _: self.browser.find_elements(self.By.CSS_SELECTOR, review))
+        self.run_js("const row=document.querySelector(arguments[0]); row.closest('details:not([data-bot-proposal])')?.setAttribute('open',''); row.open=true", review)
+        self.check_section(review, "home-later")
+        self.memory_click(f"{review} [data-bot-later]")
+        self.wait.until(lambda _: "Put off until" in self.text("taskBotsStatus"))
+        self.wait.until(lambda _: not self.browser.find_elements(self.By.CSS_SELECTOR, review))
+        self.open("/briefing/")
+        self.run_js("document.querySelector('#weekReview details').open=true")
+        words = self.text("weekReview")
+        self.assertIn("Came in: ₹50,000.00 in the last 7 days", words)
+        self.assertIn("Scam of the week", words)
+        self.assertNotIn("One suggestion", words)  # the only one was put off
+        self.check_section("#weekReview", "week-review")
+
 
 for _name in dir(pages.UserDataBrowserTests):  # only the page helpers are wanted, not every test a second time
     if _name.startswith("test"):

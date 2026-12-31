@@ -73,15 +73,17 @@ class TaskBotsAPI(APIView):
     def post(self, request):
         data = request.data if isinstance(request.data, dict) else {}
         operation = data.get("operation")
-        shapes = {"run": {"operation", "bot"}, "dismiss": {"operation", "proposal_id"},
+        shapes = {"run": {"operation", "bot"}, "dismiss": {"operation", "proposal_id"}, "later": {"operation", "proposal_id"},
                   "confirm": {"operation", "proposal_id", "item_ids", "fingerprint", "confirmed"}}
         if operation not in shapes or set(data) != shapes[operation]:
-            return Response({"detail": "Choose run, confirm or dismiss with only its fields."}, status=400)
+            return Response({"detail": "Choose run, confirm, later or dismiss with only its fields."}, status=400)
         try:
             if operation == "run":
                 return Response({"proposal": task_bots.run(request.user, data["bot"], timezone.localdate())})
             if operation == "dismiss":
                 return Response(task_bots.dismiss(request.user, data["proposal_id"]))
+            if operation == "later":
+                return Response(task_bots.later(request.user, data["proposal_id"]))
             if data["confirmed"] is not True:
                 return Response({"detail": "Confirm the reviewed items first."}, status=400)
             return Response(task_bots.confirm(request.user, data["proposal_id"], data["item_ids"], data["fingerprint"], timezone.localdate()))

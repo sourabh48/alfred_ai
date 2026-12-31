@@ -8,6 +8,7 @@ from __future__ import annotations
 import re
 from urllib.parse import urlsplit
 
+URL = "/household/#scamCheck"
 MAX_TEXT = 5000
 # One clause with no "not" or "never" before the verb: "the bank never asks you to share your OTP" is a warning, not a request.
 _PLAIN = r"(?:^|[.!?;,\n])(?:(?!\b(?:not|never|without|dont)\b(?!\s+worry)|n['’]t\b(?!\s+worry))[^.!?;,\n])*?"
@@ -97,6 +98,12 @@ def check(text):
         "high": "This looks like a scam. Do not pay, tap, install or share anything.",
         "some": "One warning sign. Check with the real office, using a number or app you already have, before you do anything.",
         "none": "None of the warning signs ALFRED knows. That does not prove it is safe: never share an OTP or PIN, and check with the real office yourself."}[level]}
+
+
+def tip(today):
+    """One of the signs above, a new one each Monday."""
+    _, title, why, _ = SIGNS[(today.toordinal() - 1) // 7 % len(SIGNS)]
+    return {"id": f"scam-tip:{title}", "title": title, "detail": f"{why} If you get one, paste it into Scam check. If money was lost, call 1930 at once.", "url": URL}
 
 
 def asked(text):

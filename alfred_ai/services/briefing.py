@@ -62,10 +62,49 @@ def _city_warnings(user, today):
             for row in warnings(user, stored=True)["rows"]]
 
 
+def _money_in(user, today):
+    """What came in during the last 7 days, each currency on its own. Money moved between own accounts is not counted; money
+    that was returned is named apart, because it is not income. A week with no such record says so and is never a zero."""
+    from collections import defaultdict
+    from datetime import timedelta
+    from decimal import Decimal
+    from alfred_ai.services.currency import counts_in_rupees, money_text
+    from apps.expenses.models import Expense
+    from apps.expenses.services.cashflow_treatment import cashflow_rows
+    week, sums = today - timedelta(days=6), defaultdict(lambda: defaultdict(Decimal))
+    for row, treatment, amount in cashflow_rows(Expense.objects.filter(user=user, transaction_date__range=(today - timedelta(days=13), today))):
+        kind = {"income": "income", "other_credit": "other"}.get(treatment.bucket)
+        if kind and amount > 0:
+            sums["" if counts_in_rupees(row.currency) else row.currency]["before" if row.transaction_date < week else kind] += amount
+    items = []
+    for currency, found in sorted(sums.items()):
+        text = lambda key: money_text(found[key], currency or None)
+        now = found["income"] + found["other"]
+        if now:
+            items.append({"id": f"in:{currency}", "title": f"Came in: {money_text(now, currency or None)} in the last 7 days",
+                          "detail": (f"Refunds and other money returned or not yet explained are {text('other')} of it. " if found["other"] else "")
+                          + (f"The 7 days before: {text('before')}." if found["before"] else "Nothing is recorded for the 7 days before."), "url": "/expenses/"})
+    if not items and Expense.objects.filter(user=user, transaction_date__range=(week, today)).exists():
+        items.append({"id": "in:none", "title": "No money coming in is recorded for the last 7 days", "detail": "Import the newest statement if that looks wrong.", "url": "/expenses/"})
+    return items
+
+
+def _one_suggestion(user, today):
+    from apps.ml_engine.services import task_bots
+    found = task_bots.suggestion(user, ("budget_pace", "duplicates", "statements_due"), today)
+    return [found] if found else []
+
+
+def _scam_tip(user, today):
+    from apps.ml_engine.services import scam_check, task_bots
+    return [] if task_bots._level(user) == "answers" else [scam_check.tip(today)]
+
+
 OWN = {"trip_outlook": ("Trip weather and permits", _trip_outlook),  # briefing-only parts, not task bots
        "city_warnings": ("Weather warnings for your city", _city_warnings),
        "google_calendar": ("Your Google Calendar", _google_calendar),
-       "since_yesterday": ("Yesterday's records", _since_yesterday)}
+       "since_yesterday": ("Yesterday's records", _since_yesterday),
+       "money_in": ("Money coming in", _money_in), "one_suggestion": ("The suggestion", _one_suggestion), "scam_tip": ("The scam tip", _scam_tip)}
 
 
 def build(user, today=None, *, leaves_pc=False) -> list[dict]:
@@ -108,8 +147,8 @@ def build(user, today=None, *, leaves_pc=False) -> list[dict]:
     return lines
 
 
-WEEK = (("Money", ("money_review",)), ("Due in the next 7 days", ("bills_due",)), ("Papers, warranties, kitchen and money due back", ("paperwork", "household")),
-        ("Trips", ("travel_prep",)), ("Career", ("career_follow_ups",)), ("Goals and subscriptions", ("goal_check", "subscriptions")))
+WEEK = (("Money", ("money_in", "money_review")), ("Due in the next 7 days", ("bills_due",)), ("Papers, warranties, kitchen and money due back", ("paperwork", "household")),
+        ("Trips", ("travel_prep",)), ("Career", ("career_follow_ups",)), ("Goals and subscriptions", ("goal_check", "subscriptions")), ("One suggestion", ("one_suggestion",)), ("Scam of the week", ("scam_tip",)))
 
 
 def week(user, today=None) -> list[dict]:
@@ -121,11 +160,12 @@ def week(user, today=None) -> list[dict]:
     for title, bots in WEEK:
         rows = []
         for bot in bots:
+            name, reader = OWN[bot] if bot in OWN else (task_bots.BOTS[bot][0], task_bots.BOTS[bot][2])
             try:
-                rows += task_bots.BOTS[bot][2](user, today)
+                rows += reader(user, today)
             except Exception:
                 logging.getLogger(__name__).exception("Weekly review part %s could not be read", bot)
-                rows.append({"title": f"{task_bots.BOTS[bot][0]} could not be read just now.", "detail": "", "url": "/settings/diagnostics/"})
+                rows.append({"title": f"{name} could not be read just now.", "detail": "", "url": "/settings/diagnostics/"})
         if rows:
             parts.append({"title": title, "rows": rows[:6], "more": max(len(rows) - 6, 0)})
     return parts
