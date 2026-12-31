@@ -330,5 +330,5 @@ class RiskEvidenceCoverageTests(TestCase):
         failed, found_none = outlook("failed"), outlook("fresh")
         self.assertEqual((failed["measured"], found_none["measured"]), (False, True))
         self.assertIn("could not be checked", " ".join(failed["insights"]))
-        self.assertNotIn("No strong external layoff spike", " ".join(failed["insights"]))
-        self.assertIn("No strong external layoff spike", " ".join(found_none["insights"]))
+        self.assertNotIn("No layoff news was found", " ".join(failed["insights"]))
+        self.assertIn("No layoff news was found", " ".join(found_none["insights"]))

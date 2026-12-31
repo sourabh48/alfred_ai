@@ -193,6 +193,23 @@ class SavedTripTests(planner.TravelPlannerTests):
         self.assertIn("÷ 20", fuel["formula"])
         self.assertEqual(plan.itinerary["bike"]["profile"], "Thirsty")
 
+    def test_a_plan_without_its_distance_keeps_the_fuel_it_had(self):
+        session = self.chosen()
+        plan = save_plan(session)
+        session.refresh_from_db()
+        fuel = session.itinerary["budget"]["categories"]["Fuel"]
+        expected = session.itinerary["budget"]["expected"]
+        session.itinerary["route"].update(distance_km_one_way=None, distance_km_total=None)  # what a manual edit of the days leaves
+        session.save()
+        bike = BikeProfile.objects.create(user=self.user, display_name="Thirsty", model_name="Thirsty", expected_mileage_kmpl=20, is_primary=False)
+        for change in ({"budget": "1000"}, {"vehicle_profile": bike.pk}):  # nobody knows the distance, so no 250 km is made up
+            with self.subTest(change=change):
+                response = self.client.patch(f"/api/mobility/travel-plans/{plan.pk}/", change, content_type="application/json")
+                self.assertEqual(response.status_code, 200, response.content)
+                session.refresh_from_db()
+                budget = session.itinerary["budget"]
+                self.assertEqual((budget["categories"]["Fuel"], budget["expected"], budget["target"], budget["over_budget"]), (fuel, expected, 1000, expected - 1000))
+
     def test_a_vehicle_that_does_not_fit_the_transport_is_dropped(self):
         BikeProfile.objects.create(user=self.user, display_name="Shine", model_name="Shine", vehicle_type="motorcycle", expected_mileage_kmpl=55, fuel_tank_capacity_l=10, is_primary=True)
         session = new_session(self.user)

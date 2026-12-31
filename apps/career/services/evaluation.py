@@ -152,7 +152,7 @@ def evaluation_report(analysis, resume, profile, *, today: date, others=()) -> d
             row["match"], row["evidence"] = "missing", "No CV or profile saved, so nothing could be matched."
     rows, dropped = _budget(rows)
     triage = data.get("triage") if isinstance(data.get("triage"), dict) else None
-    remote = "Remote" if offers_remote(f"{facts['location']}. {jd}") else \
+    remote = "Remote" if offers_remote(f"{facts['location']}\n{jd}") else \
         "Hybrid" if re.search(r"\bhybrid\b", jd, re.I) else ("On-site" if facts["location"] else "Not stated")
     level, level_rank = _seniority(title)
     candidate_rank = _candidate_rank(facts["years"])

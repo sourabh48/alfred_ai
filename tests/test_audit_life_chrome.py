@@ -112,12 +112,28 @@ class LifeAuditBrowserTests(StaticLiveServerTestCase):
             document.querySelector(`[data-reminder-cancel="${arguments[0]}"]`).click();""", rows[0])
         self.wait.until(lambda _: self.js("return window.held.length") == 1)
         details = f'[data-reminder-id="{rows[0]}"] details'
+        self.js("window.before=document.querySelector(arguments[0]);", details)
         self.js("document.querySelector(arguments[0]+' summary').click()", details)
         self.js("window.held.forEach(release=>release());")
         self.wait.until(lambda _: self.js("return !document.querySelector(arguments[0]+' [name=label]').disabled", details))
         self.assertTrue(self.js("return document.querySelector(arguments[0]).open", details))
+        # One change redraws once: a click between two redraws would land on a button that is gone.
+        self.assertTrue(self.js("return window.before.isConnected"))
         # A refresh that brings nothing new leaves the form alone, with the cursor where it was.
         self.js("const f=document.querySelector(arguments[0]+' [name=label]');f.focus();window.kept=f;", details)
         same = self.js("""return fetch(arguments[0]).then(r=>r.json()).then(s=>{TravelReminders.render(s);TravelReminders.render(s);
             return document.activeElement===window.kept&&window.kept.isConnected;})""", url)
         self.assertTrue(same)
+        # A form opened in the same moment as a redraw that does bring something new stays open.
+        kept = self.js("""const box=[...document.querySelectorAll('[data-reminder-id] details')].at(-1),key=box.firstElementChild.nextElementSibling.dataset.reminderForm;
+            return fetch(arguments[0]).then(r=>r.json()).then(s=>{box.open=true;s.travel_reminders.reminders.forEach(row=>{row.label+=' new';});TravelReminders.render(s);
+            return document.querySelector(`[data-reminder-form="${key}"]`).parentElement.open;})""", url)
+        self.assertTrue(kept)
+        # A saved form closes and stays closed, with the focus on its heading.
+        form = f'[data-reminder-form="{rows[1]}"]'
+        self.js("const f=document.querySelector(arguments[0]);f.parentElement.open=true;f.label.value='Synthetic saved';f.querySelector('button').focus();f.querySelector('button').click()", form)
+        self.wait.until(lambda _: "Synthetic saved" in self.js("return document.querySelector(arguments[0]+' strong').textContent", f'[data-reminder-id="{rows[1]}"]'))
+        self.js("window.held.forEach(release=>release());")
+        self.wait.until(lambda _: not self.js("return document.querySelector(arguments[0]+' button').disabled", form))
+        self.browser.execute_async_script("const done=arguments[0];requestAnimationFrame(()=>requestAnimationFrame(()=>done()))")
+        self.assertEqual(self.js("const d=document.querySelector(arguments[0]).parentElement;return [d.open,document.activeElement===d.querySelector('summary')]", form), [False, True])

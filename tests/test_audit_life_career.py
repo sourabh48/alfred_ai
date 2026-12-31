@@ -31,7 +31,16 @@ class ExperienceTests(SimpleTestCase):
         for text, years in (("3-5 years of experience", 3), ("3 to 5 yrs exp in Python", 3), ("Experience: 4 - 6 years", 4), ("5+ years in data engineering", 5),
                             ("Minimum 2 years in sales", 2), ("Experience required: 1.5 years", 1.5), ("25 years in business", 0),
                             ("We have over 25 years of experience in logistics. You need 3+ years of experience.", 3),
-                            ("Age limit 35 years. Experience: 2 years", 2), ("A 2 year contract", 0), ("The last 10 years were great", 0)):
+                            ("Age limit 35 years. Experience: 2 years", 2), ("A 2 year contract", 0), ("The last 10 years were great", 0),
+                            ("We want a developer who has 5+ years of experience", 5), ("Candidate with over 5 years of experience", 5),
+                            ("Looking for a Java expert with over 6 years of experience", 6), ("Our client requires 5 years of Java", 5),
+                            ("Our client is looking for an analyst with minimum 4 years", 4), ("Join our team - 3+ years experience", 3),
+                            ("5 - 8 years | Bengaluru", 5), ("Java Developer (5-8 Yrs)\nPune", 5), ("Pune | 2 to 4 yrs | Full time", 2),
+                            # The company's own history, an age and a contract are not asked of the person.
+                            ("A company with over 25 years of experience in logistics", 0), ("Synthco, with over 30 years of experience, is hiring", 0),
+                            ("We are a firm who has 40 years of experience", 0), ("Our 25+ years of experience help our clients", 0),
+                            ("Our team has 15+ years of experience", 0), ("Age: 18 - 35 years | Pune", 0), ("Age\n18-35 years\nPune", 0),
+                            ("Contract duration\n2-3 years\nPune", 0), ("Service bond (2-3 years)", 0)):
             with self.subTest(text=text):
                 self.assertEqual(job_intelligence._extract_experience(text), years)
 
@@ -138,6 +147,8 @@ class PayAndEconomyTests(SimpleTestCase):
         full = self.lines(self.macro(7.1, 4.8, -1.2))
         for figure in ("7.1%", "4.8%", "-1.2%"):
             self.assertIn(figure, full)
+        raw = self.lines(self.macro(4.172000000001, 2.39884954182294))  # as the source gives them
+        self.assertIn("unemployment in India is 4.2% and prices rise 2.4% a year".capitalize().replace("india", "India"), raw)
 
 
 class SmallCareerTests(SimpleTestCase):
@@ -167,9 +178,16 @@ class SmallCareerTests(SimpleTestCase):
     def test_a_refused_remote_and_part_words_are_not_matches(self):
         for text, found in (("This is not a remote role.", False), ("Remote work is not available", False), ("No remote option", False), ("Fully remote role", True),
                             ("Remote", True), ("Not only remote, but flexible", True), ("We do not pay for travel. Remote role", True), ("Remote, not hybrid", True),
-                            ("Remote work is available", True)):
+                            ("Remote work is available", True), ("No bond | Remote", True), ("No relocation needed - remote", True), ("Not hybrid: fully remote", True),
+                            ("Do not miss this remote opportunity", True), ("The remote position is under the CTO", True), ("No bond\nRemote", True),
+                            ("This remote role is not for freshers", True), ("No service bond (remote)", True), ("Remote work is unavailable", False),
+                            ("This is not a fully remote job", False), ("We do not offer remote work", False), ("Remote: No", False), ("Remote: No | Pune", False),
+                            ("Non-remote role", False), ("Remote is currently not possible", False)):
             with self.subTest(text=text):
                 self.assertEqual(kit.offers_remote(text), found)
+        posting = SimpleNamespace(extracted_payload={}, extracted_text="No bond\nRemote", job_title="Analyst", company="Synthco", location="")
+        found = kit.triage(posting, kit.clean_brief({"remote_ok": True}), today=date(2026, 12, 31))
+        self.assertIn("Remote is mentioned", str(found))  # each line of a posting is read on its own
         self.assertFalse(kit.has_phrase("an international team", "intern"))
         self.assertTrue(kit.has_phrase("two interns join", "intern") and kit.has_phrase("service bond of 2 years", "service bond"))
 
@@ -186,6 +204,10 @@ class SmallCareerTests(SimpleTestCase):
                                                                   {"stage": "rejected", "on": "2026-10-20"}]}}] * 4 + [{"application": {"stage": "applied"}}] * 6
         found = kit.patterns([SimpleNamespace(extracted_payload=row) for row in rows])
         # Ten sent and four of them reached an interview: 40%. All four decided ones moved forward first: 100%.
+        self.assertEqual((found["conversion_rate"], found["decided"], found["decided_rate"]), (40, 4, 100))
+        rows[0:2] = [{"application": {"stage": "applied", "history": [{"stage": "interview", "on": "2026-10-10"}, {"stage": "applied", "on": "2026-10-11"}]}}] * 2
+        found = kit.patterns([SimpleNamespace(extracted_payload=row) for row in rows])
+        # Two put back from interview to applied and two rejected after an interview: 4 of 4 decided, never 4 of 2.
         self.assertEqual((found["conversion_rate"], found["decided"], found["decided_rate"]), (40, 4, 100))
 
     def test_the_lowest_pay_you_accept_is_not_given_away(self):
