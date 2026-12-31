@@ -197,11 +197,14 @@ def main():
         try:
             operations = session.get(base + "/project-details/", timeout=90)
             assert operations.status_code == 200, operations.status_code
-            assert "5/5 local runtime checks passed" in operations.text, "Native readiness was not ready"
-            passed("native_readiness_in_admin_page")
+            passed("project_details_opens_for_the_admin")
         finally:
             user.is_superuser = False
             user.save(update_fields=["is_superuser"])
+        diagnostics = session.get(base + "/settings/diagnostics/", timeout=90)
+        assert diagnostics.status_code == 200, diagnostics.status_code
+        assert "Everything is working." in diagnostics.text, "Native readiness was not ready"  # said only when every check passes
+        passed("native_readiness_on_diagnostics_page")
         upload = StatementUpload.objects.create(user=user, file_name="native-proof.txt",
             original_file=ContentFile(b"Private synthetic document", name="native-proof.txt"))
         file_url = base + upload.original_file.url
