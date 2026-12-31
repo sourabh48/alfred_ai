@@ -138,3 +138,13 @@ class CardFeeTests(SimpleTestCase):
         self.assertIn("late fee is not known", part["text"])
         only_the_minimum = self.assess(amount_paid=D("2500"))  # it was the minimum that came late: 2,065 + 1,000 + 180
         self.assertEqual((only_the_minimum["late_fee_unknown"], only_the_minimum["cost_estimate"]), (False, D("3245.00")))
+
+
+class LockInTests(TestCase):
+    def test_a_lock_in_that_opens_does_not_stop_the_growth(self):
+        # 1,00,000 at 12% for a year is 1,12,000, although the lock-in opens after six months. A deposit that ends then stops at 1,00,000 x 1.12^0.5 = 1,05,830.05.
+        user = get_user_model().objects.create_user("synthetic-lock-in")
+        for kind, expected in (("ppf", "112000.00"), ("mutual_fund", "112000.00"), ("fixed_deposit", "105830.05"), ("debt", "105830.05")):
+            holding = Investment(user=user, asset_type=kind, current_value=100000, annual_return_rate=12, matures_on=date(2027, 6, 30))
+            grown = _project_position_money(current_value=100000, monthly_sip=0, annual_return_rate=12, months=_months_growing(holding, 12, date(2026, 12, 30)))
+            self.assertEqual(grown.quantize(D("0.01")), D(expected), kind)

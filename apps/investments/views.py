@@ -332,7 +332,7 @@ def _portfolio_risk(investments: list[Investment], equity_like_funds=frozenset()
 def _months_growing(holding, months: int, as_of: date) -> int:
     """The part of these months a deposit still earns: nothing is assumed about the money after it matures."""
     end = holding.matures_on
-    if end is None:
+    if end is None or holding.asset_type not in {"fixed_deposit", "debt"}:  # for a PPF or a locked fund the date only ends the lock-in
         return months
     return min(months, max(0, (end.year - as_of.year) * 12 + end.month - as_of.month - (end.day < as_of.day)))
 
