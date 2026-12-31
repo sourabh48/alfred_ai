@@ -280,8 +280,10 @@ def start_advisor() -> bool:
         _advisor["running"] = True
 
     def run():
+        from .ai_lane import BACKGROUND, marked
         try:
-            advise()
+            with marked(BACKGROUND):  # a chat goes first
+                advise()
         except Exception:
             logger.warning("AI speed test failed", exc_info=True)
         finally:

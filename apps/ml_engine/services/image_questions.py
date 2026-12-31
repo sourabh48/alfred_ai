@@ -92,7 +92,7 @@ def answer(user, data: bytes, question, *, screen=False) -> dict:
 
 def _read(data: bytes, system: str, prompt: str, fmt=None) -> tuple[str, str]:
     """One reading by this PC's own vision model; returns (text, model)."""
-    from .local_ai_limits import deadline
+    from .local_ai_limits import context_tokens, deadline, learn_window
     from .local_embeddings import EmbeddingUnavailable, OllamaEmbeddings
     client = OllamaEmbeddings()
     model = choose_model(client)
@@ -100,8 +100,10 @@ def _read(data: bytes, system: str, prompt: str, fmt=None) -> tuple[str, str]:
         raise EmbeddingUnavailable("No model that can read images is installed in the local AI on this PC.")
     if not re.fullmatch(r"[\w.:-]{1,100}", model) or "cloud" in model.lower():
         raise EmbeddingUnavailable("No model that can read images is installed in the local AI on this PC.")
+    client.model = model
+    learn_window(client, client._digest())  # the chat's own size: another num_ctx would make Ollama reload a shared model
     body = {"model": model, "stream": False, "think": False, "keep_alive": "5m",
-            "options": {"num_predict": OUTPUT_TOKENS, "temperature": 0},
+            "options": {"num_predict": OUTPUT_TOKENS, "num_ctx": context_tokens(client), "temperature": 0},
             "messages": [{"role": "system", "content": system},
                          {"role": "user", "content": prompt, "images": [base64.b64encode(data).decode("ascii")]}]}
     if fmt:

@@ -293,6 +293,22 @@ class _Allowance:
         return self.provider.reason(payload, max_output_tokens=max_output_tokens, deadline=deadline)
 
 
+def _score_models(user, names, gemini):
+    from .hybrid_intelligence import OllamaReasoner
+    for model in dict.fromkeys((settings.ALFRED_MEMORY_OLLAMA_MODEL, settings.ALFRED_QUICK_OLLAMA_MODEL)):
+        if model in names:
+            reasoner = OllamaReasoner()
+            reasoner.model = model
+            save(run(reasoner, phone=True))
+    if gemini:
+        from apps.ml_engine.api.memory import memory_store
+        from .memory_reasoning import reasoning_provider
+        store = memory_store()
+        provider = reasoning_provider(store, user)
+        if getattr(provider, "name", "") == "gemini":
+            save({**run(_Allowance(provider, store, user), phone=True), "model": f"gemini:{provider.model}"})
+
+
 def start_scorecard(user, *, gemini: bool = False) -> bool:
     """Run the 100 synthetic questions on this PC's main and quick models (and Gemini when asked) in the background."""
     with _lock:
@@ -302,21 +318,10 @@ def start_scorecard(user, *, gemini: bool = False) -> bool:
 
     def work():
         from alfred_ai.services.local_models import installed
-        from .hybrid_intelligence import OllamaReasoner
+        from .ai_lane import BACKGROUND, marked
         try:
-            names = installed()
-            for model in dict.fromkeys((settings.ALFRED_MEMORY_OLLAMA_MODEL, settings.ALFRED_QUICK_OLLAMA_MODEL)):
-                if model in names:
-                    reasoner = OllamaReasoner()
-                    reasoner.model = model
-                    save(run(reasoner, phone=True))
-            if gemini:
-                from apps.ml_engine.api.memory import memory_store
-                from .memory_reasoning import reasoning_provider
-                store = memory_store()
-                provider = reasoning_provider(store, user)
-                if getattr(provider, "name", "") == "gemini":
-                    save({**run(_Allowance(provider, store, user), phone=True), "model": f"gemini:{provider.model}"})
+            with marked(BACKGROUND):  # a chat goes first
+                _score_models(user, installed(), gemini)
         except Exception:
             logger.warning("Proof scorecard failed", exc_info=True)
         finally:

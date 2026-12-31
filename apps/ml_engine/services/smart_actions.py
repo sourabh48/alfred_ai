@@ -121,14 +121,17 @@ def understand(text, today):
             or text.rstrip().endswith("?") or len(text) > 300:
         return None
     from .hybrid_intelligence import OllamaReasoner
+    from .local_ai_limits import context_tokens
     from .local_embeddings import EmbeddingUnavailable
+    deadline = time.monotonic() + SECONDS
     try:
         reasoner = OllamaReasoner()
+        reasoner._digest(deadline=deadline)  # learns the model's window: another num_ctx would make Ollama reload the chat's model
         body = {"model": reasoner.model, "stream": False, "think": False, "tools": tools(), "keep_alive": "5m",
-                "options": {"temperature": 0, "num_predict": 160},
+                "options": {"temperature": 0, "num_predict": 160, "num_ctx": context_tokens(reasoner)},
                 "messages": [{"role": "system", "content": SYSTEM.format(today=f"{today:%A %d %B %Y}")},
                              {"role": "user", "content": text.strip()}]}
-        result = reasoner._request("POST", "/api/chat", body, deadline=time.monotonic() + SECONDS)
+        result = reasoner._request("POST", "/api/chat", body, deadline=deadline)
     except (EmbeddingUnavailable, OSError, ValueError) as exc:
         logger.info("Smart action not read: %s", type(exc).__name__)
         return None
