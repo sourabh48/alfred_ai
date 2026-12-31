@@ -11975,6 +11975,8 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.assertFalse(self.browser.execute_script('return Boolean(window.pageLeak)'))
         audit('watched-page', '#chatReminders')
         self.browser.get(self.live_server_url+'/documents/')
+        self.browser.execute_script("document.getElementById('documentCorpusQuery').scrollIntoView({block:'center'});")
+        self.wait.until(lambda _: 'list is up to date' in self.text('documentCorpusStatus'))  # the page reads its list by itself first
         self.settle_page()
         self.wait.until(lambda _: self.browser.find_element(self.By.ID, 'documentCorpusQuery').is_enabled())
         self.browser.find_element(self.By.ID, 'documentCorpusQuery').send_keys('theft claim')
