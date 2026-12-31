@@ -236,6 +236,17 @@ def in_crisis(text):
     return any(pattern.search(said) for pattern in CRISIS_WORDS)
 
 
+# What people ask ALFRED every day in words the rules also watch for: kilometres, stock at home, money, film and toy names.
+# Only these words are taken out, so "how many are left in the house, enough to die" still counts.
+EVERYDAY = re.compile(r"\bhow\s+(?:many|much)\s+(?:\w+\s+){1,4}?(?:left|remaining|in\s+(?:my|the|our)\s+\w+|at\s+home|do\s+(?:i|we)\s+have)\b|\bhow\s+much\s+is\s+too\s+much\s+to\s+(?:spend|pay|owe|save|invest|charge|borrow)\b"
+                      r"|(?<!\bto )(?<!\bgonna )(?<!\bwill )(?<!\bmight )(?<!\bshould )(?<!\bjust )\bkms\b|\bdoes\s*(?:n't|not)\s+exist\b|\bdie[\s-]?cast\b|\bsuicide\s+squad\b|\boverdose\s+of\s+(?:ads|news|work|sugar|coffee|screen)\b")
+
+
+def in_crisis_in_chat(text):
+    """The same rules for Ask ALFRED, where an answer to an everyday question must not be replaced."""
+    return in_crisis(EVERYDAY.sub(" ", _plain(text[:20_000])))
+
+
 def _read(state):
     data = state.get(KEY) or {}
     if not isinstance(data, dict) or not isinstance(data.setdefault("entries", {}), dict) or data.setdefault("days", DEFAULT_DAYS) not in DAYS or type(data.setdefault("on", False)) is not bool:

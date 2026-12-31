@@ -22,6 +22,8 @@ Extensions: **13/13 accepted**; separate source-bound story ledger.
 2.0 completion stories: **15/15 accepted**; the owner let ALFRED 3.0 work start on 2026-12-28 while the rest stays open.
 
 Assistant stories (assistant, ALFRED Link, AI speed and phone app): **54/60 accepted**, 1 owner-descoped; separate ledger.
+
+Everyday-life stories (the former 3.0 list, part of 2.0 since 2026-12-31): **0/75 accepted**; separate ledger.
 <!-- END STATUS DASHBOARD -->
 
 [Current checkpoint](docs/EXECUTION_STATE.md) ·

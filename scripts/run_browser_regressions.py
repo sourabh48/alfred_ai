@@ -26,7 +26,8 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 from scripts.release_validation import environment
 DEFAULT_TEST_LABELS = ("tests.test_document_review_browser", "tests.test_user_data_browser", "tests.test_travel_planner_browser",
-                       "tests.test_audit_life_chrome", "tests.test_audit_wealth_browser", "tests.test_home_lists_browser")
+                       "tests.test_audit_life_chrome", "tests.test_audit_wealth_browser", "tests.test_home_lists_browser",
+                       "tests.test_l3_care_browser", "tests.test_l3_career_browser", "tests.test_l3_commute_browser", "tests.test_l3_day_browser", "tests.test_l3_food_browser", "tests.test_l3_know_browser", "tests.test_l3_life_browser", "tests.test_l3_money_browser", "tests.test_l3_rights_browser", "tests.test_l3_shopping_browser")
 SUMMARY_FILENAME = "browser_regression_summary.json"
 
 

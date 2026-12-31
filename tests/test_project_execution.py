@@ -38,6 +38,7 @@ class ProjectExecutionTests(TestCase):
         self.assertEqual(result["changed"], [])
         self.assertEqual(result["assistant_descoped"], 1)  # ASSIST2-018 WhatsApp channel (owner 2026-12-03); it keeps its ID
         self.assertEqual(result["assistant_defined"], 61)  # ASSIST2-026..033 (owner 2026-12-23); ASSIST2-025 alarms and everyday tasks (owner 2026-12-23); ASSIST2-024 wake word (owner 2026-12-22); APP2-001..015 phone-app stories (owner 2026-12-03); 21 from a comparison, Web Push, WhatsApp import, ALFRED Link L1-L5 and AI speed S1-S7 (owner 2026-12-03); LINK2-006 phone chat
+        self.assertEqual((result["life_defined"], result["life_accepted"]), (75, 0))  # the former 3.0 list (owner 2026-12-31)
 
     def test_ready_scope_with_acceptance_note_remains_eligible(self):
         root = self.fixture()

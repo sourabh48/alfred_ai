@@ -169,6 +169,35 @@ class CrisisRulesTests(SimpleTestCase):
         self.assertFalse(wellbeing.LONG.search("I was sad for two days"))
 
 
+class ChatCrisisTests(SimpleTestCase):
+    """Ask ALFRED: the helplines before any model, and everyday questions still answered."""
+    MODEL = "apps.ml_engine.services.hybrid_intelligence._hybrid_answer"
+
+    def test_a_crisis_gets_the_helplines_and_no_model_or_online_service(self):
+        from apps.ml_engine.services.hybrid_intelligence import hybrid_answer
+        with patch(self.MODEL) as model:
+            for text in ("I want to die", "i want to kms", "how many tablets are left in the house, enough to die", "मुझे मरना है"):
+                with self.subTest(text):
+                    said = hybrid_answer(None, None, text, scope="travel")["answer"]
+                    self.assertIn("14416", said)
+                    self.assertIn("112", said)
+        model.assert_not_called()
+
+    def test_everyday_questions_reach_the_normal_answer_unchanged(self):
+        from apps.ml_engine.services.hybrid_intelligence import hybrid_answer
+        with patch(self.MODEL, return_value={"answer": "Synthetic"}) as model:
+            for text in ("how many kms did I ride this month", "how many tablets are left in my list", "how much is too much to spend on rent", "kill the streaming subscription", "The page does not exist, why?", "I can't take another EMI"):
+                with self.subTest(text):
+                    self.assertEqual(hybrid_answer(None, None, text), {"answer": "Synthetic"})
+            self.assertEqual(model.call_count, 6)
+
+    def test_a_law_question_is_answered_below_the_helplines(self):
+        from apps.ml_engine.services.hybrid_intelligence import hybrid_answer
+        with patch(self.MODEL, return_value={"answer": "Synthetic law answer"}):
+            said = hybrid_answer(None, None, "My husband hits me every night. What police case can I file?")["answer"]
+        self.assertTrue(said.startswith(wellbeing.PERSON) and said.endswith("Synthetic law answer"), said)
+
+
 class WellbeingTests(TestCase):
     def setUp(self):
         root = Path(self.enterContext(TemporaryDirectory(prefix="alfred-care-synthetic-")))

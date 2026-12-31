@@ -343,6 +343,89 @@ a home-screen widget, the default-assistant button, Health Connect and reading n
 | APP2-014 | Hindi and other Indian languages: voice and text get answers in the same language, all on the PC, with a larger multilingual Whisper and Piper Indian-language voices (downloads owner-approved 2026-12-03, official sources only) | `speech.py`, ASSIST2-017 translation | Synthetic Hindi audio and text give Hindi answers; no outside host contacted |
 | APP2-015 | Correct it and it learns: thumbs up or down and "that's wrong, it's X" on every answer; corrections become reviewed training examples in the on-PC learning (owner decision 2026-11-20); a "Learned from your corrections" list with undo; one person's corrections never train another's answers unless allowed | AI-14 on-PC learning | A synthetic correction appears in the list and changes the next answer or the training set; undo removes it |
 
+## 2.0 everyday-life stories (owner 2026-12-31)
+
+The former 3.0 list is part of 2.0. Every story keeps its short name from the [plan](ALFRED_3_0_PROMPT.md). They count
+toward neither the 143 nor the other stories. Health, home, family and lent-money records stay on this PC.
+
+| ID | Story | Builds on | Done evidence |
+| --- | --- | --- | --- |
+| LIFE2-001 | CTX: Country, language, time zone and home currency of a person decide how pages speak and count | Settings, `currency.py` | Two people with different countries see their own currency and dates |
+| LIFE2-002 | DECIDE: Decision cards: options, sums, missing facts, one recommendation, and a note when a record behind it changed | Canonical baseline, `debt_strategies.py` | Hand-worked cases; a missing fact gives no recommendation |
+| LIFE2-003 | INV: Things at home: what, where bought, price, warranty, papers | Documents | Owner isolation, import with review, printed list |
+| LIFE2-004 | EXPIRY: One list of everything that ends, with reminders in time | Documents, things at home | Each source on its date; nothing twice |
+| LIFE2-005 | BILLS: Bills: amount, due day, late fee, paid or not, UPI code for the person's own app | Expenses, mail watch | A paid bill leaves the list; ALFRED never pays |
+| LIFE2-006 | SCAM: Scam check for a message, link, request or picture, on this PC | Rules, text recognition | Made-up scams and honest messages; says it can miss one |
+| LIFE2-007 | PANTRY: Food at home with dates and amounts, used up in date order | Things at home | Exact amounts; units never mixed |
+| LIFE2-008 | CHEF: The person's own recipes, scaled, with what is missing at home | Pantry | Scaling is exact; allergies are a hard filter |
+| LIFE2-009 | PRO: Suggestions from the person's own records, with the reason, and later, done or no | Briefing, task bots | One suggestion once; nothing acts by itself |
+| LIFE2-010 | REVIEW: Sunday review: money in and out, what ends, health notes, one suggestion | Briefing | Figures equal the canonical totals |
+| LIFE2-011 | IOU: Money lent and borrowed, part payments, a reminder the person sends | Decimal finance | Balances worked by hand; nothing is sent |
+| LIFE2-012 | SOS: Emergency card with chosen fields, to print | Household lists | Only chosen fields; off on shared screens |
+| LIFE2-013 | VNOTE: Voice notes, written down on this PC and filed | Offline speech | Sound is not kept |
+| LIFE2-014 | WHERE: Where did I keep it: places of things, answered in chat | Things at home | Never on a shared screen |
+| LIFE2-015 | DISPLAY: A wall screen for the home with private parts hidden | ALFRED Link | Guests see no money, health or places |
+| LIFE2-016 | WIDGET: Cards on the wall screen the person chooses | Wall screen | Each card on and off |
+| LIFE2-017 | ITR: Income tax return helper: tax papers against records, both regimes, checklist | `tax_optimizer.py`, Documents | Made-up papers with worked sums; the person files |
+| LIFE2-018 | NOMINEE: Which accounts and policies have no nominee or need KYC again | Investments, Documents | Each gap has its record; links only |
+| LIFE2-019 | SUBS: Subscriptions: yearly cost and which are not used | Recurring payments | Yearly cost by hand; the person cancels |
+| LIFE2-020 | RETIRE: EPF, PPF and NPS from passbooks, in net worth and against yearly limits | Investments | Counted once; the limit carries its date |
+| LIFE2-021 | KNOW: Notes with titles, links, tags, sources and topics | Voice notes | Links survive a rename; sources shown |
+| LIFE2-022 | PLAN: Meal plan and a shopping list from what is missing | Pantry, recipes | Shortfall worked by hand |
+| LIFE2-023 | SHOP: Shopping: compare prices the person found, with dates | Pantry | Price per unit is exact; no price is invented |
+| LIFE2-024 | HEALTH: Medicines, refills, reports as figures, visits and children's vaccines | Documents | Dates follow the official list; no diagnosis |
+| LIFE2-025 | ELDER: Parents' medicines and visits, and the yearly life certificate | Health lists | Dates by age from the official notice |
+| LIFE2-026 | MAINT: Service plans for things at home and the people who do them | Things at home | Next date worked by hand |
+| LIFE2-027 | STAFF: Home staff: pay, leave, advances and a slip to print | Decimal finance | Slip worked by hand; no identity numbers kept |
+| LIFE2-028 | BDAY: Birthdays and gifts inside a budget | Household lists | 29 February; names never leave the PC |
+| LIFE2-029 | RENT: Rent agreement, deposit, receipts to sign, property tax dates | Expenses | Receipt amounts equal the record |
+| LIFE2-030 | 80G: Donations and receipts by tax year | `tax_optimizer.py` | Totals by hand; says what the receipt says |
+| LIFE2-031 | LPG: Gas cylinder: when the next one is likely needed | Household lists | Needs two dates; an estimate is called one |
+| LIFE2-032 | DAILY: Milk, newspaper and water: daily ticks against the month's bill | Decimal finance | Difference worked by hand |
+| LIFE2-033 | CHORES: Household jobs in turn, ticked when done | Linked family | The turn moves fairly; no scores |
+| LIFE2-034 | FAMCAL: Family calendar on the wall screen, private events only as busy | Calendar sync | Each person chooses their calendars |
+| LIFE2-035 | LEAVE: Time to leave, with the forecast | Calendar sync, travel times | The event's place only, never a tracked place |
+| LIFE2-036 | SCHOOL: School: calendar, exams, fees and meetings per child | Household lists | Fees and dates reach the reminders |
+| LIFE2-037 | SCAN: Photograph a bill or paper on the phone and it lands in Documents | ALFRED Link | A real phone photo is read |
+| LIFE2-038 | MAIL: Important mail in short, and draft replies the person edits and sends | Mail watch, local model | Never leaves the PC; nothing sent without a yes |
+| LIFE2-039 | AIR: Heat, heavy rain and official warnings for the city, with advice | Weather, official alerts | An unknown air value stays unknown |
+| LIFE2-040 | FRAME: Photo frame on the wall screen from pictures the person chose | Wall screen | Only chosen pictures; place data removed |
+| LIFE2-041 | HH: Each person their own memory, lists and tastes; sharing one list at a time | Linked family | Nothing is shared by default |
+| LIFE2-042 | FIN: All debts together, one amount shared between debts and goals, wear and repair reserves | `debt_strategies.py`, goals | Hand-worked runs; charges and lock-ins counted |
+| LIFE2-043 | LIFE: Life events and trips: what to pack from home, use up food first, costs of a big change | Travel, pantry, goals | Made by the person, never guessed |
+| LIFE2-044 | CARE: Wellbeing companion (preview): words only, helpline always shown | Local model | Crisis sets; a clinical reviewer before it leaves preview |
+| LIFE2-045 | WAKE: Hey ALFRED and hands-free talk | assistant wake word | A real microphone in a real room |
+| LIFE2-046 | HOME: Lights and plugs through Home Assistant, with a yes for risky ones | assistant smart home | A real Home Assistant with devices |
+| LIFE2-047 | PAY: UPI codes and links the person opens in their own app; a switch, off by default | Bills | The code holds what is on the page; ALFRED never pays |
+| LIFE2-048 | COVER: Insurance check-up: cover against income, loans and family | Policies, canonical baseline | Gaps worked by hand; no product is named |
+| LIFE2-049 | ENERGY: Electricity: units, cost and slab from the person's own bills | Bills | Slab sums by hand from a dated tariff |
+| LIFE2-050 | REWARDS: Card points, their last day, and which card gives most back | Credit cards | Rules are the person's own entries |
+| LIFE2-051 | BREACH: Is a password in a known leak | Settings | Only five characters of a fingerprint leave the PC |
+| LIFE2-052 | GUESTS: Guests: diets, menu, amounts, list and a cooking plan | Meal plan | Allergies are a hard filter |
+| LIFE2-053 | COMMUTE: What regular trips cost on the own vehicle against other fares | Vehicles, toll records | Cost worked by hand; fares carry their date |
+| LIFE2-054 | PUBLISH: Articles drafted from notes, each quote checked against its source | Notes | A quote without a source stops the copy |
+| LIFE2-055 | LAW: Consumer rights for India: evidence, a letter to print, dates and official links | Things at home | No right is quoted that ALFRED does not hold |
+| LIFE2-056 | SAFE: Recalls: things at home against official notices | Things at home | A match needs maker and model; no match is not a promise |
+| LIFE2-057 | CLAIM: Insurance claims: papers, deadlines and a log | Policies, Documents | Guidance only; nothing is submitted |
+| LIFE2-058 | SELL: Sell old things: a draft listing | Things at home | The person posts it |
+| LIFE2-059 | GSTWATCH: Side income in the tax year against the GST limit | Expenses | Limit with source and date |
+| LIFE2-060 | SCHEME: Government schemes that may fit, with official pages | Profile | Rules only from read documents; unknown stays unknown |
+| LIFE2-061 | GOLD: Gold and jewellery at the day's rate the person gives | Investments | Weight and purity by hand; an estimate |
+| LIFE2-062 | OUTAGE: Planned power and water cuts | Briefing | Only published notices; area only |
+| LIFE2-063 | CHALLAN: Fines and FASTag: official links and a reminder before a trip | Vehicles, Travel | Links only |
+| LIFE2-064 | FEST: Festivals the household marks: list and budget from last year | Expenses, holidays | Last year's sum equals the records |
+| LIFE2-065 | HABIT: Habits and reading, can be paused | Household lists | No guilt; a pause keeps the count |
+| LIFE2-066 | PET: Pets: visits, vaccines, food | Household lists | Next dates by hand |
+| LIFE2-067 | POCKET: Children's pocket money | Decimal finance | Balance by hand |
+| LIFE2-068 | PLANT: Plants: watering, with the forecast | Household lists, weather | Rain is said; the plan stays the person's |
+| LIFE2-069 | LEGACY: Family information sheet to print | Investments, Loans, Documents | No balance, account number or password on it |
+| LIFE2-070 | ASSIST: Routines, quick answers without the model, and a measured benchmark | Everyday tasks, scenes | A better-than claim only from a measurement |
+| LIFE2-071 | TRANSLATE: Translation on this PC for menus, signs and messages | assistant translation | Numbers stay the same; quality checked by a speaker |
+| LIFE2-072 | TRADE: Orders through the person's own broker, each with a yes; off by default | Investments | A broker account and its test mode |
+| LIFE2-073 | PHONE: A verified phone number | Sign-in | A paid message service; the owner said no phone check for now |
+| LIFE2-074 | CAREER: Stale and doubtful listings, outcome figures and free courses | Career | One full made-up path from vacancy to follow-up |
+| LIFE2-075 | ID: Papers straight from DigiLocker | Documents | Partner approval; until then download and upload |
+
 ## Original baseline intent index
 
 Generated titles only; exact acceptance and evidence remain with each canonical ID.

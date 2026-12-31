@@ -1166,6 +1166,9 @@ slices.
 Every release must pass its own features' scenarios and tests and the §10 gates. 3.0 still starts only after the
 owner confirms the 2.0 gates (phase 0).
 
+**Owner, 2026-12-31:** this whole list is part of ALFRED 2.0. Its status is in the everyday-life ledger of
+[PROJECT_STATUS](PROJECT_STATUS.md) as LIFE2-001 to LIFE2-075.
+
 **Owner, 2026-12-28:** 3.0 features may be built now, the most useful first, while the last 2.0 items stay open.
 All 16 features of the first release are built and tested with made-up data on `work/life-1228`; none is accepted by the owner yet.
 Parts of them left out: the financial-health method, scam checks of screenshots and the weekly scam tip, putting a suggestion off for later,
