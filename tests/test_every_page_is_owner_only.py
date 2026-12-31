@@ -155,15 +155,15 @@ class OwnerOnlyWalkTests(TestCase):
 
     def test_the_private_lists_are_read_and_changed_by_their_owner_only(self):
         before, mark = household.load(self.first), f"{MARK}{THEIRS}".encode()
-        self.assertEqual(len(self.private), 7)
+        self.assertEqual(len(self.private), 8)
         pages = ("/household/", "/household/kitchen/", "/household/notes/", "/bills/", "/display/", "/api/display/?parts=today,alarms,trip,soon,lists,briefing&details=1")
-        for address in pages + tuple(f"/api/ai/{name}/" for name in ("household", "bills", "kitchen", "voice-notes", "decisions", "preferences")):
+        for address in pages + tuple(f"/api/ai/{name}/" for name in ("household", "bills", "kitchen", "voice-notes", "decisions", "preferences", "card-rewards", "tax-filing")):
             with self.subTest(address=address):
                 self.assertNotIn(mark, self.client.get(address).content)
         paid, none = {"amount": "1", "on": "2026-12-01"}, {}
         for name, actions in {
-                "household": {"save_thing": thing(), "remove_thing": none, "save_money": money(given_on="2026-12-01"), "repay_money": paid, "remove_money": none},
-                "bills": {"save_bill": bill(), "pay_bill": paid, "unpay_bill": none, "remove_bill": none},
+                "household": {"save_thing": thing(), "remove_thing": none, "save_money": money(given_on="2026-12-01"), "repay_money": paid, "remove_money": none, "save_policy": policy(), "remove_policy": none},
+                "bills": {"save_bill": bill(), "pay_bill": paid, "unpay_bill": none, "remove_bill": none, "set_units": {"due": "2026-12-01", "units": "1"}, "save_slabs": {"slabs": ""}},
                 "kitchen": {"save_item": item(), "move_item": {"kind": "used", "amount": "1", "unit": "l", "cause": "", "best_before": ""}, "remove_item": none, "save_recipe": recipe(), "remove_recipe": none},
                 "voice-notes": {"save_note": {"text": "Synthetic", "link": ""}, "link_note": {"link": ""}, "remove_note": none},
                 "decisions": {"acknowledge": none, "dismiss": none, "choose": {"option": "buy"}, "done": {"outcome": ""}, "remove": none, "recalculate": none}}.items():

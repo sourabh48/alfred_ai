@@ -257,6 +257,8 @@ def share(user, facts, amount, today):
         return card("nothing", f"Not this much. Only {money_text(max(room, ZERO))} is left each month after your essential costs.")
     if carried and early:
         return card("debts", f"Debts first. {' and '.join(carried)} {'charges' if len(carried) == 1 else 'charge'} card interest, more than savings can safely earn. Work it out again once that is clear.")
+    if free is None:
+        return card(None, NOT_ENOUGH)
     if free < cushion:
         return card("nothing", f"Keep it in the bank first. {_plural(wait)} of it fills your {CUSHION}; share it after that.")
     if not results:

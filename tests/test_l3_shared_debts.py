@@ -101,6 +101,14 @@ class SharedDebtTests(DecisionFixtures):
         self.assertIn("Your monthly income in rupees", str(blind["missing"]))
         self.whole(card, blind)
 
+    def test_an_unknown_balance_and_an_amount_that_never_ends_the_card_recommend_nothing(self):
+        card = self.carried(minimum_due="100", amount_paid="100")  # 5,150 left: 182.31 of interest a month against 110 paid
+        card.current_balance = None; card.save()
+        both = self.split("10"), self.debts("10")
+        self.assertEqual([row["recommended"] for row in both], [None, None])
+        self.assertIn("What you owe on Synthetic Card", str(both[0]["missing"]))
+        self.whole(*both)
+
     def test_too_much_a_thin_cushion_and_no_debt_all_end_in_do_nothing(self):
         self.assertIn("nothing to pay off early", self.debts()["recommendation"])
         self.small()
