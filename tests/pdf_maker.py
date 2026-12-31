@@ -7,6 +7,7 @@ from PIL import Image
 from pypdf import PdfReader, PdfWriter
 from pypdf.generic import StreamObject
 
+FILE = open  # this module has an open() of its own
 FONTS = {"helv": b"Helvetica", "cour": b"Courier"}
 
 
@@ -62,7 +63,7 @@ class Document:
 
     def font(self, path):
         if path not in self.fonts:
-            with open(path, "rb") as file:
+            with FILE(path, "rb") as file:
                 data = file.read()
             self.fonts[path] = raw.FPDFText_LoadFont(self.pdf, (raw.c_ubyte * len(data)).from_buffer_copy(data), len(data), raw.FPDF_FONT_TRUETYPE, True)
         return self.fonts[path]

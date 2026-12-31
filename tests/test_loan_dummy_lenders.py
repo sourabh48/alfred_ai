@@ -45,7 +45,6 @@ def pdf(text):
     page = document.new_page()
     page.insert_text((50, 60), text, fontname="helv", fontsize=10)  # helv lacks ₹; the extracted text keeps the label
     data = document.tobytes()
-    document.close()
     return BytesIO(data)
 
 

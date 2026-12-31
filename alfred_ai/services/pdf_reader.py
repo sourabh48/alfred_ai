@@ -13,6 +13,7 @@ from math import pi
 import re
 import threading
 
+from PIL import Image
 import pypdfium2 as pdfium
 import pypdfium2.raw as raw
 
@@ -57,10 +58,17 @@ class Pdf:
     def size(self, index: int) -> tuple[float, float]:
         """Width and height in points, as the page is shown."""
         with _LOCK:
-            return self._document.get_page_size(index)
+            try:
+                return self._document.get_page_size(index)
+            except pdfium.PdfiumError:
+                return 0.0, 0.0
 
     def _page(self, index):
-        page = self._document[index]
+        """The page, or None for one that is missing or broken: it counts as empty, and the other pages are still read."""
+        try:
+            page = self._document[index]
+        except pdfium.PdfiumError:
+            return None
         if any(annotation in _FILLED for annotation in self._annotations(page)):
             raw.FPDFPage_Flatten(page, raw.FLAT_NORMALDISPLAY)  # in memory only: filled fields become part of the page
             page.close()
@@ -79,6 +87,8 @@ class Pdf:
         """The page as a picture (RGB); scale 1 is 72 dots an inch."""
         with _LOCK:
             page = self._page(index)
+            if page is None:
+                return Image.new("RGB", (round(595 * scale), round(842 * scale)), "white")
             try:
                 return page.render(scale=scale).to_pil().convert("RGB")
             finally:
@@ -88,6 +98,8 @@ class Pdf:
         """[(left, top, right, bottom, size, text)]: pieces of text without a wide gap, in the file's order."""
         with _LOCK:
             page = self._page(index)
+            if page is None:
+                return []
             try:
                 text = page.get_textpage()
                 try:
