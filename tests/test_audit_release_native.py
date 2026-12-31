@@ -261,6 +261,7 @@ class ModelTests(SimpleTestCase):
                                             ALFRED_TRAVEL_READING_MODEL="other:1b"))
         self.data = Path(self.enterContext(TemporaryDirectory(prefix="alfred-models-audit-")))
         self.enterContext(patch.dict(os.environ, {"ALFRED_DATA_DIR": str(self.data)}))
+        self.enterContext(patch.object(local_models, "_stood_in", {}))
         cache.clear()
 
     def test_a_restored_copy_without_its_model_answers_with_an_installed_one_and_says_so(self):
@@ -272,7 +273,7 @@ class ModelTests(SimpleTestCase):
             self.assertEqual(local_models.replace_missing(), "qwen3.5:4b")
             self.assertEqual((settings.ALFRED_MEMORY_OLLAMA_MODEL, settings.ALFRED_QUICK_OLLAMA_MODEL, settings.ALFRED_TRAVEL_READING_MODEL),
                              ("qwen3.5:4b", "qwen3.5:4b", "other:1b"))
-            self.assertIn("ALFRED_MEMORY_OLLAMA_MODEL='qwen3.5:4b'", (self.data / "config" / "local.env").read_text())
+            self.assertFalse((self.data / "config").exists())  # the choice itself stays as it was saved
             self.assertIn("alfred-main:latest is not on this PC", local_models.status(None)["error"])
             self.assertIsNone(local_models.replace_missing())
             with override_settings(ALFRED_MEMORY_OLLAMA_MODEL="other:1b"):  # the person chose another one: the note is over

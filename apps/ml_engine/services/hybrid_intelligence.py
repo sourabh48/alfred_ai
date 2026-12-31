@@ -169,6 +169,8 @@ class OllamaReasoner(OllamaEmbeddings):
         except Exception: self.model = main  # missing or not answering: the main model answers
 
     def __init__(self, *, stream=None):
+        from alfred_ai.services.local_models import follow
+        follow()
         self.cancellation = stream
         self.model=settings.ALFRED_MEMORY_OLLAMA_MODEL
         if not isinstance(self.model,str) or not re.fullmatch(r'[\w.:-]{1,100}',self.model) or 'cloud' in self.model.lower():
