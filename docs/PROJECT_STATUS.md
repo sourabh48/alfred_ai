@@ -177,7 +177,7 @@ Definitions are in the requirements. Built and tested is not accepted. Change a 
 <!-- BEGIN LIFE ACCEPTANCE -->
 | Story | Status | Evidence |
 | --- | --- | --- |
-| LIFE2-001 | UNACCEPTED | Built in [currency.py](../alfred_ai/services/currency.py); [test_household_items.py](../tests/test_household_items.py) with made-up data. Still open: country packs are not built. Not yet accepted. |
+| LIFE2-001 | UNACCEPTED | Built in [currency.py](../alfred_ai/services/currency.py); [test_income_currency.py](../tests/test_income_currency.py) with made-up data. Still open: country packs are not built. Not yet accepted. |
 | LIFE2-002 | UNACCEPTED | Built in [decisions.py](../apps/ml_engine/services/decisions.py); [test_decisions.py](../tests/test_decisions.py) with made-up data. Not yet accepted. |
 | LIFE2-003 | UNACCEPTED | Built in [household.py](../apps/ml_engine/services/household.py); [test_household_items.py](../tests/test_household_items.py) with made-up data. Not yet accepted. |
 | LIFE2-004 | UNACCEPTED | Built in [household.py](../apps/ml_engine/services/household.py); [test_household.py](../tests/test_household.py) with made-up data. Not yet accepted. |
@@ -186,7 +186,7 @@ Definitions are in the requirements. Built and tested is not accepted. Change a 
 | LIFE2-007 | UNACCEPTED | Built in [kitchen.py](../apps/ml_engine/services/kitchen.py); [test_kitchen.py](../tests/test_kitchen.py) with made-up data. Not yet accepted. |
 | LIFE2-008 | UNACCEPTED | Built in [kitchen.py](../apps/ml_engine/services/kitchen.py); [test_kitchen.py](../tests/test_kitchen.py) with made-up data. Not yet accepted. |
 | LIFE2-009 | UNACCEPTED | Built in [task_bots.py](../apps/ml_engine/services/task_bots.py); [test_household.py](../tests/test_household.py) with made-up data. Not yet accepted. |
-| LIFE2-010 | UNACCEPTED | Built in [briefing.py](../alfred_ai/services/briefing.py); [test_household.py](../tests/test_household.py) with made-up data. Not yet accepted. |
+| LIFE2-010 | UNACCEPTED | Built in [briefing.py](../alfred_ai/services/briefing.py); [test_l3_weekly.py](../tests/test_l3_weekly.py) with made-up data. Not yet accepted. |
 | LIFE2-011 | UNACCEPTED | Built in [household.py](../apps/ml_engine/services/household.py); [test_household.py](../tests/test_household.py) with made-up data. Not yet accepted. |
 | LIFE2-012 | UNACCEPTED | Built in [household.py](../apps/ml_engine/services/household.py); [test_household.py](../tests/test_household.py) with made-up data. Still open: not shown on a phone lock screen. Not yet accepted. |
 | LIFE2-013 | UNACCEPTED | Built in [voice_notes.py](../apps/ml_engine/services/voice_notes.py); [test_voice_notes.py](../tests/test_voice_notes.py) with made-up data. Still open: a real microphone was not used. Not yet accepted. |
@@ -246,7 +246,7 @@ Definitions are in the requirements. Built and tested is not accepted. Change a 
 | LIFE2-067 | UNACCEPTED | Built in [home_lists.py](../apps/ml_engine/services/home_lists.py); [test_home_lists.py](../tests/test_home_lists.py) with made-up data. Not yet accepted. |
 | LIFE2-068 | UNACCEPTED | Built in [home_lists.py](../apps/ml_engine/services/home_lists.py); [test_home_lists.py](../tests/test_home_lists.py) with made-up data. Not yet accepted. |
 | LIFE2-069 | UNACCEPTED | Built in [home_lists.py](../apps/ml_engine/services/home_lists.py); [test_home_lists.py](../tests/test_home_lists.py) with made-up data. Not yet accepted. |
-| LIFE2-070 | UNACCEPTED | Built in [routines.py](../apps/ml_engine/services/routines.py); [test_assistant_rules.py](../tests/test_assistant_rules.py) with made-up data. Still open: not compared with other assistants on real devices. Not yet accepted. |
+| LIFE2-070 | UNACCEPTED | Built in [routines.py](../apps/ml_engine/services/routines.py); [test_l3_assist.py](../tests/test_l3_assist.py) with made-up data. Still open: not compared with other assistants on real devices. Not yet accepted. |
 | LIFE2-071 | UNACCEPTED | Built in [local_translation.py](../apps/ml_engine/services/local_translation.py); [test_local_translation.py](../tests/test_local_translation.py) with made-up data. Still open: quality was not checked by a speaker. Not yet accepted. |
 | LIFE2-072 | BLOCKED_EXTERNAL | Needs the owner's broker account and its test mode; paper trading is available. |
 | LIFE2-073 | BLOCKED_EXTERNAL | Needs a paid message service; the owner said no phone check for now. |
