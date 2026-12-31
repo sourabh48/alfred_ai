@@ -24,8 +24,8 @@ import logging
 import os
 import secrets
 import struct
-import threading
 import time
+from contextlib import contextmanager
 from pathlib import Path
 from urllib.parse import quote, urlsplit
 
@@ -36,6 +36,8 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from django.conf import settings
 from django.utils import timezone
 
+from alfred_ai.services import private_files
+
 LOGGER = logging.getLogger(__name__)
 PUSH_HOSTS = ("fcm.googleapis.com", "updates.push.services.mozilla.com", "web.push.apple.com")
 PUSH_SUFFIXES = (".notify.windows.com", ".push.apple.com")
@@ -43,7 +45,6 @@ MAX_DEVICES, RECORD_SIZE = 10, 4096
 MAX_HELD, MAX_ALERTS_A_RUN, SUNDAY_HOUR = 10, 5, 18
 BRIEFING_QUESTION = "What is in today's briefing?"  # APP2-005: a tap opens the chat with this; ALFRED answers it from records
 CONTACT = "https://github.com/sourabh48/alfred_ai"
-_lock = threading.Lock()
 
 
 class PushError(Exception):
@@ -66,28 +67,53 @@ def _write(path: Path, data: dict) -> None:
     from alfred_private_storage import private_directory
     from apps.integrations.models import _encrypt_token
     private_directory(path.parent)
-    temporary = path.with_suffix(".saving")
-    temporary.write_text(_encrypt_token(json.dumps(data)), encoding="utf-8")
-    os.replace(temporary, path)
+    private_files.replace_text(path, _encrypt_token(json.dumps(data)))
 
 
-def _read(path: Path) -> dict:
+@contextmanager
+def _locked():
+    """The web server and the worker both change these files, so each change is read and written back in one turn."""
+    from alfred_private_storage import private_directory
+    private_directory(_root())
+    try:
+        with private_files.locked(_root() / "web-push.lock"):
+            yield
+    except OSError:
+        raise PushError("ALFRED could not open its notification settings just now. Try again in a minute.") from None
+
+
+def _read(path: Path, *, change=False) -> dict:
+    """change: read to be written back. Trouble then stops the change instead of saving an empty list over the devices."""
     from apps.integrations.models import _decrypt_token
     try:
-        data = json.loads(_decrypt_token(path.read_text(encoding="utf-8")))
-    except Exception:  # missing, unreadable or from another PC's key: treated as empty
+        text = private_files.read_text(path)
+    except OSError:
+        if change:
+            raise
         return {}
-    return data if isinstance(data, dict) else {}
+    if text is None:
+        return {}
+    try:
+        data = json.loads(_decrypt_token(text))
+    except Exception:  # damaged, or from another PC's key
+        data = None
+    if not isinstance(data, dict):
+        if change:
+            private_files.set_aside(path)
+        return {}
+    return data
 
 
 def _vapid() -> ec.EllipticCurvePrivateKey:
     path = _root() / "vapid.json"
-    with _lock:
-        found = _read(path).get("private")
-        if not found:
-            key = ec.generate_private_key(ec.SECP256R1())
-            found = key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()).decode()
-            _write(path, {"private": found})
+    found = _read(path).get("private")
+    if not found:
+        with _locked():
+            found = _read(path, change=True).get("private")
+            if not found:
+                key = ec.generate_private_key(ec.SECP256R1())
+                found = key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()).decode()
+                _write(path, {"private": found})
     return serialization.load_pem_private_key(found.encode(), None)
 
 
@@ -104,8 +130,8 @@ def _person_path(user) -> Path:
     return _root() / f"user-{int(user.pk)}.json"
 
 
-def _person(user) -> dict:
-    data = _read(_person_path(user))
+def _person(user, *, change=False) -> dict:
+    data = _read(_person_path(user), change=change)
     return {"devices": [d for d in data.get("devices", []) if isinstance(d, dict)], "hour": data.get("hour"), "pushed": data.get("pushed", ""),
             "alerts": data.get("alerts") is True, "sunday": data.get("sunday") is True, "quiet": data.get("quiet") or None,
             "quiet_on": data.get("quiet_on", ""), "alerted": list(data.get("alerted") or [])[-500:], "held": list(data.get("held") or [])[-MAX_HELD:],
@@ -137,8 +163,8 @@ def subscribe(user, subscription: dict, name: str = "", *, phone: bool = False) 
         raise PushError("The browser sent an unusable subscription. Turn notifications off and on again.") from None
     if len(auth) != 16:
         raise PushError("The browser sent an unusable subscription. Turn notifications off and on again.")
-    with _lock:
-        person = _person(user)
+    with _locked():
+        person = _person(user, change=True)
         devices = [d for d in person["devices"] if d["endpoint"] != endpoint]
         devices.append({"id": secrets.token_hex(4), "endpoint": endpoint, "p256dh": _b64(p256dh), "auth": _b64(auth),
                         "name": " ".join(str(name or "").split())[:60] or "This device", "added": timezone.localdate().isoformat(),
@@ -148,8 +174,8 @@ def subscribe(user, subscription: dict, name: str = "", *, phone: bool = False) 
 
 
 def remove(user, *, device_id=None, endpoint=None) -> dict:
-    with _lock:
-        person = _person(user)
+    with _locked():
+        person = _person(user, change=True)
         person["devices"] = [d for d in person["devices"] if d["id"] != device_id and d["endpoint"] != endpoint]
         _write(_person_path(user), person)
     return status(user)
@@ -158,8 +184,8 @@ def remove(user, *, device_id=None, endpoint=None) -> dict:
 def set_hour(user, hour) -> dict:
     if hour is not None and (isinstance(hour, bool) or not isinstance(hour, int) or not 0 <= hour <= 23):
         raise PushError("Choose an hour from 0 to 23, or no briefing.")
-    with _lock:
-        person = _person(user)
+    with _locked():
+        person = _person(user, change=True)
         _write(_person_path(user), {**person, "hour": hour})
     return status(user)
 
@@ -183,17 +209,17 @@ def quiet_hours(user) -> tuple:
 
 def set_quiet(user, quiet) -> None:
     _check_quiet(quiet)
-    with _lock:
-        person = _person(user)
+    with _locked():
+        person = _person(user, change=True)
         if quiet != person["quiet"]:
             _write(_person_path(user), {**person, **_quiet_since(person, quiet)})
 
 
 def forget(user) -> None:
     """Remove my data: the quiet hours and the texts still waiting go; the devices and which alerts are on stay."""
-    with _lock:
+    with _locked():
         if _person_path(user).exists():
-            _write(_person_path(user), {**_person(user), "quiet": None, "quiet_on": "", "held": [], "alerted": []})
+            _write(_person_path(user), {**_person(user, change=True), "quiet": None, "quiet_on": "", "held": [], "alerted": []})
 
 
 def set_alerts(user, alerts, sunday, quiet) -> dict:
@@ -204,8 +230,8 @@ def set_alerts(user, alerts, sunday, quiet) -> dict:
     _check_quiet(quiet)
     # Turning alerts on counts what is already there as seen, so only new charges alert.
     seen = [alert["id"] for alert in collect(user, timezone.localdate())] if alerts and not _person(user)["alerts"] else []
-    with _lock:
-        person = _person(user)
+    with _locked():
+        person = _person(user, change=True)
         _write(_person_path(user), {**person, "alerts": alerts, "sunday": sunday, **_quiet_since(person, quiet),
                                       "alerted": (person["alerted"] + seen)[-500:]})
     return status(user)
@@ -259,8 +285,8 @@ def send(user, title: str, body: str, url: str = "/", *, ask: str = "", urgent: 
     from alfred_ai.services import public_http
     from alfred_ai.services.public_http import PublicHTTPError
     if not urgent:
-        with _lock:
-            person = _person(user)
+        with _locked():
+            person = _person(user, change=True)
             if _quiet(person, timezone.localtime().hour):
                 _write(_person_path(user), {**person, "held": (person["held"] + [[title, body, url, ask]])[-MAX_HELD:]})
                 return 0
@@ -286,7 +312,10 @@ def send(user, title: str, body: str, url: str = "/", *, ask: str = "", urgent: 
         else:
             delivered += 1
     for device_id in dead:
-        remove(user, device_id=device_id)
+        try:
+            remove(user, device_id=device_id)
+        except PushError:
+            LOGGER.warning("A device that no longer takes notifications could not be removed now; the next one tries again.")
     return delivered
 
 
@@ -308,8 +337,8 @@ def push_due() -> int:
         sent += _release_held(user, person, now) + _money(user, person, now)
         if person["hour"] != now.hour or person["pushed"] == today:
             continue
-        with _lock:  # marked first, so a failed send is never repeated the same day
-            _write(_person_path(user), {**_person(user), "pushed": today})
+        with _locked():  # marked first, so a failed send is never repeated the same day
+            _write(_person_path(user), {**_person(user, change=True), "pushed": today})
         lines = build(user, now.date())
         if lines:
             sent += send(user, f"ALFRED briefing for {now:%A} {now.day} {now:%B}", as_text(lines), "/", ask=BRIEFING_QUESTION)
@@ -319,8 +348,8 @@ def push_due() -> int:
 def _release_held(user, person, now) -> int:
     if not person["held"] or _quiet(person, now.hour):
         return 0
-    with _lock:
-        _write(_person_path(user), {**_person(user), "held": []})
+    with _locked():
+        _write(_person_path(user), {**_person(user, change=True), "held": []})
     return sum(send(user, title, body, url, ask=ask) for title, body, url, ask in person["held"])
 
 
@@ -332,8 +361,8 @@ def _money(user, person, now) -> int:
     sent, today, hour = 0, now.date(), now.strftime("%Y-%m-%dT%H")
     if person["sunday"] and now.weekday() == 6 and now.hour == (SUNDAY_HOUR if person["hour"] is None else person["hour"]) \
             and person["summary"] != today.isoformat():
-        with _lock:
-            _write(_person_path(user), {**_person(user), "summary": today.isoformat()})
+        with _locked():
+            _write(_person_path(user), {**_person(user, change=True), "summary": today.isoformat()})
         items = [] if answers_only else money_review(user, today)
         if items:
             sent += send(user, "Your week in money", "\n".join(f"{item['title']}. {item['detail']}" for item in items),
@@ -344,7 +373,7 @@ def _money(user, person, now) -> int:
     over = not any(alert["id"].startswith("shortfall:") for alert in now_there)  # the next shortfall is a new one
     kept = lambda told: [key for key in told if not (over and key.startswith("shortfall:"))]
     found = unseen(now_there, kept(person["alerted"]), today)[:MAX_ALERTS_A_RUN]
-    with _lock:  # marked first: an alert is never sent twice
-        latest = _person(user)
+    with _locked():  # marked first: an alert is never sent twice
+        latest = _person(user, change=True)
         _write(_person_path(user), {**latest, "checked": hour, "alerted": (kept(latest["alerted"]) + [a["id"] for a in found])[-500:]})
     return sent + sum(send(user, alert["title"], alert["body"], "/expenses/", ask=alert["ask"]) for alert in found if not answers_only)

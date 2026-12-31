@@ -1443,12 +1443,17 @@ def telegram_api_view(request):
                 telegram_bot.set_push(request.user, data.get("on"), data.get("hour", 7))
             except ValueError as exc:
                 return JsonResponse({"detail": str(exc)}, status=400)
+            except OSError:
+                return JsonResponse({"detail": telegram_bot.BUSY}, status=503)
         elif action == "code":
             if native_web.elsewhere(request):
                 return JsonResponse({"detail": native_web.PC_ONLY}, status=403)
             code = telegram_bot.new_code(request.user) if telegram_bot.configured() else None
         elif action == "unlink":
-            telegram_bot.unlink(request.user)
+            try:
+                telegram_bot.unlink(request.user)
+            except OSError:
+                return JsonResponse({"detail": telegram_bot.BUSY}, status=503)
         else:
             return JsonResponse({"detail": "Choose to get a code or unlink."}, status=400)
     response = JsonResponse({"configured": telegram_bot.configured(), "linked": len(telegram_bot.links_for(request.user)),
@@ -1838,7 +1843,10 @@ def web_push_api_view(request):
                 raise web_push.PushError("That action is not available.")
         except web_push.PushError as exc:
             return JsonResponse({"detail": str(exc)}, status=400)
-    response = JsonResponse({**web_push.status(request.user), **extra})
+    try:
+        response = JsonResponse({**web_push.status(request.user), **extra})
+    except web_push.PushError as exc:
+        return JsonResponse({"detail": str(exc)}, status=503)
     response["Cache-Control"] = "no-store, private"
     return response
 

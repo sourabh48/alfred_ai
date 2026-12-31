@@ -409,10 +409,13 @@ def revoke(user, device_id) -> None:
             raise MobileError("That phone is not one of yours.", 404)
         found.update(revoked_at=_now(), refresh="")
         _save(data)
+    audit(device_id, user.pk, "revoked on the PC", 200)
     if found.get("push"):
         from . import web_push
-        web_push.remove(user, endpoint=found["push"])  # a removed phone gets no more notifications
-    audit(device_id, user.pk, "revoked on the PC", 200)
+        try:
+            web_push.remove(user, endpoint=found["push"])  # a removed phone gets no more notifications
+        except web_push.PushError:
+            raise MobileError("The phone was removed, but ALFRED could not stop its notifications just now. Remove it again in a minute.", 503) from None
 
 
 def set_push(device_id: str, endpoint: str) -> None:
