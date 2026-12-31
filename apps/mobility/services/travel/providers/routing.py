@@ -140,6 +140,25 @@ class GoogleRoutes(Provider):
         return {"routes": list({route["route_id"]: route for route in routes}.values())}
 
 
+class GoogleTravelTime(GoogleRoutes):
+    """L3-LEAVE: minutes between two addresses, on the same budget as routes. Called directly like the matrix below, so that a home
+    address never reaches the travel cache or its request log."""
+    MODES = {"car": "DRIVE", "motorbike": "TWO_WHEELER", "walk": "WALK", "transit": "TRANSIT"}
+
+    def fetch(self, p):
+        body = {"origin": {"address": str(p["origin"])[:200]}, "destination": {"address": str(p["destination"])[:200]}, "travelMode": self.MODES[p["mode"]]}
+        if p["mode"] == "transit":
+            body["arrivalTime"] = p["arrival"]
+        return request_json("POST", "https://routes.googleapis.com/directions/v2:computeRoutes", json=body,
+            headers={"X-Goog-Api-Key": personal_keys.get(GOOGLE_KEY), "X-Goog-FieldMask": "routes.duration", "Content-Type": "application/json"})
+
+    def normalize(self, raw, p):
+        seconds = str(((raw.get("routes") or [{}])[0]).get("duration") or "")
+        if not seconds.endswith("s"):
+            raise ProviderError("no_route", retry_after=1)
+        return {"minutes": -(-int(number(seconds[:-1], low=0)) // 60)}
+
+
 def routing_chain(mode):
     return [GoogleRoutes()]
 

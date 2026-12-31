@@ -8,7 +8,7 @@ from rest_framework.views import APIView
 from alfred_ai.services.document_extraction import extract_document_text
 from alfred_ai.services.upload_limits import UploadLimitExceeded, parser_budget, read_upload_bytes
 
-from ..services import bills, family_calendar, household, household_import, kitchen, photo_frame, scam_check, voice_notes
+from ..services import bills, family_calendar, household, leave_now, household_import, kitchen, photo_frame, scam_check, voice_notes
 from ..services.chat_reminders import ReminderError
 
 UNAVAILABLE = {"detail": "Your private lists cannot be opened on this PC right now. Nothing was changed."}
@@ -120,6 +120,11 @@ class VoiceNotesAPI(HouseholdAPI):
 class FamilyCalendarAPI(HouseholdAPI):
     """L3-FAMCAL: the week ahead of this person and the accounts linked to theirs, and which calendars they show."""
     service = family_calendar
+
+
+class LeaveAPI(HouseholdAPI):
+    """L3-LEAVE: when to leave for events that have a place, where from, and which events to leave out."""
+    service = leave_now
 
 
 class PhotoFrameAPI(HouseholdAPI):

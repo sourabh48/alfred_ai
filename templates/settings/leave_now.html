@@ -1,0 +1,15 @@
+<section class="surface-card mb-4" id="leaveNow" aria-labelledby="leaveNowTitle">
+    <h2 class="page-section-title mb-1" id="leaveNowTitle">When to leave</h2>
+    <p class="page-section-copy mb-3">For events in your Google Calendar that have a place, ALFRED tells you when to leave and if it will rain. It never tracks where you are: it uses the start you type here. That start and the event's place go to Google Maps for the travel time.</p>
+    <form id="leaveForm" data-live-refresh-hold="true">
+        <div class="form-check mb-3"><input class="form-check-input" type="checkbox" id="leaveOn"><label class="form-check-label" for="leaveOn">Tell me when to leave</label></div>
+        <div class="row g-3">
+            <div class="col-md-8"><label class="form-label" for="leaveStart">Where you start from</label><input class="form-control" id="leaveStart" maxlength="200" autocomplete="off" placeholder="Area or address, city"></div>
+            <div class="col-md-4"><label class="form-label" for="leaveMode">How you travel</label><select class="form-select" id="leaveMode"></select></div>
+        </div>
+        <button class="btn btn-primary btn-sm mt-3" type="submit">Save</button>
+    </form>
+    <p class="small mt-2 mb-0" id="leaveStatus" role="status" aria-live="polite"></p>
+    <h3 class="h6 fw-bold mt-3" id="leaveEventsTitle" hidden>Next 12 hours</h3>
+    <ul class="home-attention-list mb-0" id="leaveEvents"></ul>
+</section>

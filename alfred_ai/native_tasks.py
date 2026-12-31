@@ -28,6 +28,13 @@ def native_travel_reminders():
     return sweep_due()
 
 
+@db_periodic_task(crontab(minute="*"))
+def native_leave_now():
+    # L3-LEAVE: asks Google only for events with a place, and only for people who turned it on.
+    from apps.ml_engine.services.leave_now import sweep
+    return sweep()
+
+
 @db_periodic_task(crontab(minute="*/5"))
 def native_telegram_briefing():
     # Each person's own hour in this PC's zone; the push itself checks the hour and sends at most once a day.

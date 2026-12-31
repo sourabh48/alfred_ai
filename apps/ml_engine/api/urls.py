@@ -1,6 +1,6 @@
 from .research import ResearchExportAPI, ResearchRunAPI, ResearchRunsAPI, ResearchSitesAPI
 from django.urls import path
-from .household import VoiceNotesAPI, KitchenAPI, BillCodeAPI, BillReadAPI, BillsAPI, FamilyCalendarAPI, HouseholdAPI, PhotoFrameAPI, ScamCheckAPI, ThingsImportAPI
+from .household import VoiceNotesAPI, KitchenAPI, BillCodeAPI, BillReadAPI, BillsAPI, FamilyCalendarAPI, HouseholdAPI, LeaveAPI, PhotoFrameAPI, ScamCheckAPI, ThingsImportAPI
 from ..services import decisions, preferences
 from .assistant_actions import AssistantRulesAPI, NotesFolderAPI, AlarmAPI, AssistantActionCancelAPI, AssistantActionConfirmAPI, AssistantActionProposeAPI, ChatRemindersAPI, TaskBotsAPI
 from .image_questions import ImageQuestionAPI, ReceiptCardAPI, TranslateAPI
@@ -78,6 +78,7 @@ urlpatterns = [
     path("preferences/", HouseholdAPI.as_view(service=preferences)),
     path("decisions/", HouseholdAPI.as_view(service=decisions)),
     path("family-calendar/", FamilyCalendarAPI.as_view()),
+    path("leave/", LeaveAPI.as_view()),
     path("photo-frame/", PhotoFrameAPI.as_view()),
     path("scam-check/", ScamCheckAPI.as_view()),
     path("alarms/", AlarmAPI.as_view()),

@@ -125,6 +125,35 @@ class DayBrowserTests(pages.UserDataBrowserTests):
         self.wait.until(lambda _: "You: Trip: Synthetic <b>coast</b>" in self.text("wall-family"))
         self.browser.save_screenshot(str(self.artifacts / "wall-family.png"))
 
+    def test_leave_times_are_set_in_settings_and_shown_on_home(self):
+        from datetime import timedelta
+        from django.utils import timezone
+        from alfred_ai.services import google_sync
+        from apps.ml_engine.services import leave_now
+        begins = timezone.localtime() + timedelta(hours=2)
+        shown = {"id": "synthetic-1", "title": "Synthetic <b>dentist</b>", "begins": begins, "ends": None, "all_day": False, "private": False, "place": "Synthetic Clinic"}
+        self.enterContext(patch.object(google_sync, "status", return_value={"reads_calendar": True}))
+        self.enterContext(patch.object(google_sync, "calendar_events", return_value=[shown]))
+        self.enterContext(patch.object(leave_now, "_minutes", return_value=25))
+        self.enterContext(patch.object(leave_now, "_rain", return_value=("Synthetic City", True)))
+        self.enterContext(patch.dict(os.environ, {"TRAVEL_GOOGLE_MAPS_API_KEY": "synthetic"}))
+        self.login()
+        self.open("/settings/#leaveNow")
+        self.wait.until(lambda _: self.run_js("return document.getElementById('leaveMode').options.length") == 4)
+        self.memory_click("#leaveOn")
+        self.run_js("document.getElementById('leaveStart').value = 'Synthetic Start, Synthetic City'")
+        self.memory_click("#leaveForm [type=submit]")
+        leave = f"Leave by {begins - timedelta(minutes=25):%H:%M} for Synthetic <b>dentist</b> at {begins:%H:%M}"
+        self.wait.until(lambda _: leave in self.text("leaveEvents"))
+        self.check_section("#leaveNow", "leave-now")
+        self.open("/")
+        self.assertIn(leave, self.run_js("return document.getElementById('homeToday').textContent.replace(/\\s+/g, ' ')"))
+        self.open("/settings/#leaveNow")
+        self.wait.until(lambda _: leave in self.text("leaveEvents"))
+        self.memory_click('[data-event="synthetic-1"]')
+        self.wait.until(lambda _: "Left out by you" in self.text("leaveEvents"))
+        self.assertEqual(leave_now.items(self.owner), [])
+
 
 for _name in dir(pages.UserDataBrowserTests):  # only the page helpers are wanted, not every test a second time
     if _name.startswith("test"):
