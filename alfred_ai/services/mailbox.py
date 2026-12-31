@@ -142,7 +142,7 @@ def _access(user, provider, box) -> str:
     try:
         token = public_http.request("POST", social_login.PROVIDERS[provider][2], headers={"Accept": "application/json"}, data=form).json()
     except PublicHTTPError as exc:
-        raise MailboxError(f"{LABEL[provider]} refused ALFRED's access; connect it again in Settings." if exc.code in ("authorization_failed", "api_error")
+        raise MailboxError(f"{LABEL[provider]} refused ALFRED's access; connect it again in Settings." if exc.refused
                            else f"Could not reach {LABEL[provider]}. Try again later.") from None
     if not isinstance(token, dict) or not token.get("access_token"):
         raise MailboxError(f"{LABEL[provider]} refused ALFRED's access; connect it again in Settings.")

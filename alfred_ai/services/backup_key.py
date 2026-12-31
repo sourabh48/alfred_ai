@@ -206,7 +206,7 @@ def _call(method, url, token, **kwargs):
         return public_http.request(method, url, headers={"Authorization": f"Bearer {token}", **kwargs.pop("headers", {})}, **kwargs)
     except PublicHTTPError as exc:
         raise BackupKeyError("Google Drive refused ALFRED's access. Turn on the Google Drive API in your Google project and try again."
-                             if exc.code in ("authorization_failed", "api_error") else "Could not reach Google Drive. Try again later.") from None
+                             if exc.refused else "Could not reach Google Drive. Try again later.") from None
 
 
 def _find(token) -> str:
