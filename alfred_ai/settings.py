@@ -376,6 +376,7 @@ for _scope, _count, _window in (
     ('SIGNUP_IP', 20, 3600), ('SIGNUP_GLOBAL', 50, 3600),
     ('API_ACCOUNT', 600, 60), ('API_GLOBAL', 3000, 60),  # owner 2026-12-16: one Settings visit alone makes ~22 calls
     ('EXPENSIVE_ACCOUNT', 30, 3600), ('EXPENSIVE_GLOBAL', 120, 3600),
+    ('SPEECH_ACCOUNT', 300, 3600), ('SPEECH_GLOBAL', 900, 3600),
 ):
     globals()[f'ALFRED_{_scope}_LIMIT'] = env.int(f'ALFRED_{_scope}_LIMIT', default=_count)
     globals()[f'ALFRED_{_scope}_WINDOW_SECONDS'] = env.int(f'ALFRED_{_scope}_WINDOW_SECONDS', default=_window)
