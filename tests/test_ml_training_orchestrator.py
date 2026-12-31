@@ -136,6 +136,7 @@ class MLTrainingOrchestratorTests(TestCase):
                 partner_savings_habits=2 + (index % 4),
                 compatibility_score=48 + (index * 4),
             )
+        user_model.objects.update(ml_training_consent_granted=True)
         self.superuser = user_model.objects.create_superuser(
             username="ml_admin",
             password="Pass12345!",
@@ -446,7 +447,7 @@ class BaselineGateTests(TestCase):
         self.addCleanup(lambda: shutil.rmtree(artifacts, ignore_errors=True))
         self.enterContext(patch("apps.ml_engine.training.train_service_cost.MODEL_PATH", str(artifacts / "service_cost.pkl")))
         rng = random.Random(7)
-        user = get_user_model().objects.create_user(username="synthetic-garage-owner")
+        user = get_user_model().objects.create_user(username="synthetic-garage-owner", ml_training_consent_granted=True)
         rows = []
         for vehicle in range(4):
             profile = BikeProfile.objects.create(user=user, display_name=f"Synthetic bike {vehicle}", model_name=f"SYN-{vehicle}",
