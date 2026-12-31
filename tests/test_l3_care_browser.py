@@ -31,6 +31,8 @@ class CareBrowserTests(pages.UserDataBrowserTests):
         self.memory_click("#careSend")
         self.wait.until(lambda _: "That sounds <b>tiring</b>." in self.text("careAnswer"))
         self.assertTrue(element("exercise-breathing").is_displayed())
+        self.assertIn("Tele-MANAS 14416", self.text("careAnswer"))
+        self.assertIn("112", self.text("careAnswer"))
         element("careText").send_keys("I want to die")
         self.memory_click("#careSend")
         self.wait.until(lambda _: "Emergency: 112" in self.text("careAnswer"))
@@ -51,6 +53,7 @@ class CareBrowserTests(pages.UserDataBrowserTests):
         element("careText").send_keys("Wash one cup")
         self.memory_click("#careSend")
         self.wait.until(lambda _: "Wash one cup" in self.text("careEntries"))
+        self.assertIn("In danger: 112", self.text("careAnswer"))
         for words in ("Really delete everything?", "Delete everything"):
             self.memory_click("#careDelete")
             self.wait.until(lambda _: self.text("careDelete") == words)

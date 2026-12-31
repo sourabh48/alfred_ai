@@ -80,7 +80,7 @@ document.addEventListener("DOMContentLoaded", () => {
             const result = await post({action: "write", kind: sent, text: $("careText").value});
             $("careText").value = "";
             if (result.crisis) crisis(result);
-            else say(`${result.reply ? `<p class="mb-2">${esc(result.reply)}</p>` : "<p class=\"mb-2\">Saved.</p>"}${result.professional ? `<p class="mb-2">${esc(PROFESSIONAL)}</p>` : ""}${result.saved ? "" : "<p class=\"mb-2\">This was not saved.</p>"}<p class="small mb-0">From an AI, which can be wrong. For a person: Tele-MANAS 14416.</p>`);
+            else say(`${result.reply ? `<p class="mb-2">${esc(result.reply)}</p>` : "<p class=\"mb-2\">Saved.</p>"}${result.professional ? `<p class="mb-2">${esc(PROFESSIONAL)}</p>` : ""}${result.saved ? "" : "<p class=\"mb-2\">This was not saved.</p>"}<p class="mb-0"><strong>${esc(result.person)}</strong>${result.reply ? " <span class=\"small\">This reply is from an AI, which can be wrong.</span>" : ""}</p>`);
             if (result.exercise) open(result.exercise, true);
             await load().catch(() => {});
         } catch (error) { say(`${esc(error.message || "It could not be read.")} For a person: Tele-MANAS 14416, or 112 in danger.`); }
