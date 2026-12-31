@@ -234,7 +234,7 @@ def reason_with_memory(store,user,query,*,consent=False,query_sensitivity=None,p
         raise ValueError('Reasoning budget must be bounded.')
     if provider is None: raise SyncUnavailable('No approved reasoning provider is configured.')
     retrieval_error=None
-    try: memories=store.retrieve(user,query,cloud=True,cloud_consent=True)
+    try: memories=store.retrieve(user,query,cloud=True,cloud_consent=True,min_score=settings.ALFRED_MEMORY_RELEVANCE_MIN_SCORE)
     except EmbeddingUnavailable as exc:
         memories=[]
         retrieval_error=safe_error_details(exc,'Saved-memory retrieval is unavailable; this answer has no saved-memory grounding.',logger_name=__name__)

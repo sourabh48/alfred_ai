@@ -176,17 +176,20 @@ def summarise(user, chat_id, *, local=None) -> dict:
     """The local model's summary of the most recent messages that fit, plus rule-based money, dates and requests."""
     from apps.ml_engine.services.hybrid_intelligence import ANSWER_STYLES, OllamaReasoner
     from apps.ml_engine.services.local_ai_limits import deadline, max_output_tokens
+    from apps.ml_engine.services.prompt_injection import finding
     _path, chat = _chat(user, chat_id)
     lines, size = [], 0
     for number in range(len(chat["messages"]), 0, -1):
         message = chat["messages"][number - 1]
-        line = f"[{number}] {message['at'][:16].replace('T', ' ')} {message['sender']}: {' '.join(message['text'].split())}"
+        text = " ".join(message["text"].split())
+        line = f"[{number}] {message['at'][:16].replace('T', ' ')} {message['sender']}: {'(left out: written as an order to an AI)' if finding(text) else text}"
         if size + len(line) > MODEL_CHARS:
             break
         lines.insert(0, line)
         size += len(line) + 1
     reasoner = local if local is not None else OllamaReasoner()
-    reply = reasoner.reason({"query": "\n".join(lines), "sources": [], "response_style": "chat_summary"},
+    reply = reasoner.reason({"query": "Summarise the private chat in the source.", "sources": [
+        {"ref": "chat", "classification": "owner_chat_export", "data": {"messages": lines}}], "response_style": "chat_summary"},
                             max_output_tokens=min(ANSWER_STYLES["chat_summary"][0], max_output_tokens()), deadline=deadline())
     model = getattr(reasoner, "model", None)
     first = len(chat["messages"]) - len(lines) + 1

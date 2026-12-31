@@ -1,6 +1,7 @@
 """Ask ALFRED's opt-in online lookup: only a public-looking question leaves the PC, and answers cite what they use."""
 import json
 import time
+from datetime import date
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import Mock, patch
@@ -410,7 +411,8 @@ class HybridWebLookupTests(TestCase):
         self.ask("Tell me the capital city of France")
         learned = [s for s in self.local.reason.call_args.args[0]["sources"] if s["classification"] == "learned_public_answer"]
         self.assertEqual(learned, [{"ref": "learned-1", "classification": "learned_public_answer",
-                                    "data": {"question": "What is the capital of France?", "answer": gemini["answer"]}}])
+                                    "data": {"question": "What is the capital of France?", "answer": gemini["answer"],
+                                             "answered_on": date.today().isoformat()}}])
         self.ask("What is the boiling point of water?")
         self.assertFalse([s for s in self.local.reason.call_args.args[0]["sources"] if s["classification"] == "learned_public_answer"])
 

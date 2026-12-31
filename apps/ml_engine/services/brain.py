@@ -21,6 +21,7 @@ from .persistent_memory import MemoryStore, _json, _owner
 logger = logging.getLogger(__name__)
 KINDS = ("travel_reading", "travel_practice", "public_answer", "correction")  # correction: APP2-015, the person's own  # travel_practice: Gemini's made-up messages, never lessons
 SHARED = ("public_answer", "travel_practice")  # never a person's own messages
+ANSWER_DAYS = 180  # an outside answer older than this is not used again
 PER_KIND = 500  # shortcut: the oldest examples are dropped past this; raise it with a measured fine-tuning budget
 PRIVATE_CHAT = ContextVar("alfred_private_chat", default=False)  # APP2-006: a private chat teaches nothing
 
@@ -42,19 +43,22 @@ def remember(user, kind, example, *, store=None):
                    (owner, kind, owner, kind, PER_KIND))
 
 
-def examples(user, kind, *, limit=PER_KIND, store=None):
-    """Examples of one kind, newest first: everyone's for a shared kind, else only this owner's; unreadable ones are skipped."""
+def examples(user, kind, *, limit=PER_KIND, store=None, dated=False):
+    """Examples of one kind, newest first: everyone's for a shared kind, else only this owner's; unreadable ones are skipped.
+    `dated` adds the day each was saved, as `answered_on`."""
     import json
+    from datetime import datetime
     owner, store, found = _owner(user), store or _store(), []
     with store._transaction() as db:
         cipher = store._cipher(db)
-        rows = (db.execute("SELECT record FROM brain_examples WHERE kind=? ORDER BY created DESC LIMIT ?", (kind, int(limit)))
+        rows = (db.execute("SELECT record,created FROM brain_examples WHERE kind=? ORDER BY created DESC LIMIT ?", (kind, int(limit)))
                 if kind in SHARED else
-                db.execute("SELECT record FROM brain_examples WHERE owner=? AND kind=? ORDER BY created DESC LIMIT ?",
+                db.execute("SELECT record,created FROM brain_examples WHERE owner=? AND kind=? ORDER BY created DESC LIMIT ?",
                            (owner, kind, int(limit)))).fetchall()
-        for (record,) in rows:
+        for record, created in rows:
             try:
-                found.append(json.loads(cipher.decrypt(record)))
+                item = json.loads(cipher.decrypt(record))
+                found.append(item | {"answered_on": datetime.fromtimestamp(created).date().isoformat()} if dated else item)
             except (InvalidToken, ValueError):
                 continue
     return found
@@ -76,9 +80,9 @@ def try_remember(user, kind, example, *, store=None):
         return False
 
 
-def try_examples(user, kind, *, limit=PER_KIND, store=None):
+def try_examples(user, kind, **options):
     try:
-        return examples(user, kind, limit=limit, store=store)
+        return examples(user, kind, **options)
     except Exception as exc:
         logger.info("Brain examples not read: %s", type(exc).__name__)
         return []
@@ -120,7 +124,7 @@ def training_chats(user, *, store=None, today=None):
             out.append({"messages": [*reading_messages(message, today),
                                      {"role": "assistant", "content": reading_answer(meant)}]})
     for item in reversed(examples(user, "public_answer", store=store)):
-        if isinstance(item.get("question"), str) and isinstance(item.get("answer"), str):
+        if _lasting(item.get("question")) and isinstance(item.get("answer"), str):
             out.append({"messages": [{"role": "user", "content": item["question"]},
                                      {"role": "assistant", "content": item["answer"]}]})
     return out
@@ -138,17 +142,27 @@ STOP = set("the and for with from what which when where does how why who whose t
            "can should would could about tell give explain mean means".split())
 
 
+def _lasting(question):
+    """A question whose answer does not change with time: "Latest repo rate" is out of date in weeks, so ALFRED neither
+    learns that answer nor uses it again."""
+    from .web_lookup import CURRENT
+    return isinstance(question, str) and not CURRENT.search(question)
+
+
 def _words(text):
     return set(re.findall(r"[^\W\d_]{3,}", str(text).casefold())) - STOP
 
 
 def similar_public_answers(user, query, *, store=None, limit=2):
-    """Earlier Gemini answers to questions sharing most of this one's words, for the local model to learn from."""
+    """Gemini answers of the last ANSWER_DAYS to questions sharing most of this one's words, each with its date."""
+    from datetime import date, timedelta
     words = _words(query)
-    if len(words) < 2:
+    if len(words) < 2 or not _lasting(query):
         return []
-    scored = []
-    for item in try_examples(user, "public_answer", limit=200, store=store):
+    scored, oldest = [], (date.today() - timedelta(days=ANSWER_DAYS)).isoformat()
+    for item in try_examples(user, "public_answer", limit=200, store=store, dated=True):
+        if item["answered_on"] < oldest or not _lasting(item.get("question")):
+            continue
         shared = words & _words(item.get("question", ""))
         if len(shared) >= max(2, (len(words) + 1) // 2) and isinstance(item.get("answer"), str):
             scored.append((len(shared), item))

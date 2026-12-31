@@ -74,7 +74,7 @@ class WhatsAppImportTests(TestCase):
         web.assert_not_called()
         request = local.reason.call_args.args[0]
         self.assertEqual(request["response_style"], "chat_summary")
-        self.assertIn("[1] 2026-12-03 09:16 Synthetic Asha: Electricity bill is Rs 1,240 this month please pay by 15th Dec", request["query"])
+        self.assertIn("[1] 2026-12-03 09:16 Synthetic Asha: Electricity bill is Rs 1,240 this month please pay by 15th Dec", request["sources"][0]["data"]["messages"])
         self.assertEqual((result["summary"], result["model"], result["covers"]), ("Summary: the bill is due.", "synthetic-local-model", "messages 1 to 3 of 3"))
         self.assertEqual({(c["n"], c["kind"]) for c in result["candidates"]}, {(1, "money"), (1, "date"), (1, "task"), (2, "date")})
         from apps.ml_engine.services.hybrid_intelligence import SKILLS

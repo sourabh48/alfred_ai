@@ -138,7 +138,9 @@ function initDocumentCorpus(getSelected) {
             }
             if (!saved.stored) return {message:'Not added: ALFRED found no readable text in it.'};
             uploadForm.reset();
-            return {listing:await Alfred.fetchJSON(base,{signal}),message:'File added, stored encrypted. Tick it below to search only this one.'};
+            return {listing:await Alfred.fetchJSON(base,{signal}),message:`File added, stored encrypted. ${saved.same_name_since
+                ? `You already had a file with this name, from ${when(saved.same_name_since)}, and ALFRED searches both. If the new one replaces it, remove the older one below.`
+                : 'Tick it below to search only this one.'}`};
         });
     });
     consent.addEventListener('change',controls);

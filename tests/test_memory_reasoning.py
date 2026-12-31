@@ -100,15 +100,16 @@ class MemoryReasoningTests(TestCase):
         for text in ('loan SYNTHETIC-ACCOUNT-9001','email fake@example.invalid','OCR token SYNTHETIC-TOKEN','F:/private/file','123456789012','$123.45'):
             with self.subTest(text=text),self.assertRaises(PermissionError):
                 reason_with_memory(self.store,self.alice,text,consent=True,query_sensitivity='public',provider=self.provider)
-        self.save({'account_number':'SYNTHETIC-FAKE'})
-        with self.assertRaises(PermissionError): self.reason()
+        self.save({'account_number':'SYNTHETIC-FAKE'})  # marked public by mistake: the wording gate still stops it
+        with patch.object(self.store,'retrieve',return_value=[{'id':'0'*32,'content':{'account_number':'SYNTHETIC-FAKE'}}]), \
+                self.assertRaises(PermissionError): self.reason()
         self.http.assert_not_called()
 
     def test_owner_policy_and_sensitive_context_are_independent_gates(self):
         with self.assertRaises(PermissionError): self.reason(self.bob)
-        self.save(sensitivity='personal')
-        with self.assertRaises(PermissionError): self.reason()
         self.http.assert_not_called()
+        self.save({'preference':'SYNTHETIC-PRIVATE mountain'},sensitivity='personal'); self.reason()
+        self.assertEqual(self.http.call_count,1); self.assertNotIn('SYNTHETIC-PRIVATE',str(self.http.call_args))  # the question goes, the memory stays
 
     def test_spending_cap_reserved_before_call_and_survives_failure_reset_restart(self):
         cost=self.provider.budget({'query':'mountain','memories':[]},CLOUD_OUTPUT_TOKENS)[1]

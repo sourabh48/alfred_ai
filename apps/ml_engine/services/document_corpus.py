@@ -299,7 +299,7 @@ class DocumentCorpus:
             meta = dict(meta, state='failed', note=str(error))
         finally:
             raw_path.unlink(missing_ok=True)  # the original lives in the stored record now, or nowhere
-        if meta['state'] == 'failed':
+        if meta['state'] == 'failed' and path.exists():  # gone after an account reset or a delete
             with self.store._transaction() as db:
                 path.write_bytes(self.store._cipher(db).encrypt(json.dumps(meta).encode()))
         return meta
@@ -335,6 +335,8 @@ class DocumentCorpus:
             records = self._live(db, user, [self._decode(db, owner, *row) for row in self._rows(db, owner)])
             if kind != 'upload' and source_revision(user, kind, document_id) != revision:
                 raise SourceSelectionConflict()
+            namesakes = [record['created_at'] for record in records if kind == record['source']['kind'] == 'upload'
+                         and record['id'] != document_id and record['source']['document_name'].casefold() == source['document_name'].casefold()]
             existing = [record['id'] for record in records if (record['source']['kind'], record['source']['document_id']) == (kind, document_id)]
             if len(records) - len(existing) >= MAX_DOCUMENTS:
                 raise ValueError('Document knowledge count limit reached.')
@@ -355,7 +357,7 @@ class DocumentCorpus:
             db.execute('INSERT INTO document_corpus VALUES(?,?,?,?)',
                 (record['id'], owner, self.store._cipher(db).encrypt(key), ciphertext))
         self._index_soon(user)
-        return dict(stored=True, document=self._summary(record), limitation=LIMITATION)
+        return dict(stored=True, document=self._summary(record), limitation=LIMITATION, **({'same_name_since': max(namesakes)} if namesakes else {}))
 
     def _index_soon(self, user):
         if cache.add(f'document-meaning:{user.pk}', 1, 300):
