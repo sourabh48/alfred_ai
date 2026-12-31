@@ -71,26 +71,30 @@ def _fare(fields, today):
 
 
 def _running(user, profile, currency, alone):
-    """(fuel for a kilometre, how), (wear for a kilometre, how) from this vehicle's own records, each None when they do not say."""
+    """(fuel for a kilometre, how), (wear for a kilometre, how, services whose cost is not counted) from this vehicle's own records,
+    each None when they do not say."""
     from apps.mobility.models import BikeServiceRecord, FuelRefillLog
     from apps.mobility.services.bike_service_intelligence import full_tanks, vehicle_filters
     mine, _, _ = vehicle_filters(profile, alone)
     same = lambda row: (row.currency or RUPEE) == currency
     refills = list(FuelRefillLog.objects.filter(mine, user=user).order_by("refill_date", "id"))
     services = list(BikeServiceRecord.objects.filter(mine, user=user).exclude(service_type="accessory"))
-    fuel = wear = None, ""
+    fuel, wear = (None, ""), (None, "", 0)
     tanks, priced = list(full_tanks(refills).values())[-TANKS:], [row for row in refills if row.total_cost and row.fuel_liters and same(row)]
     if tanks and priced:
         km, litres = (sum(Decimal(str(part)) for part in parts) for parts in zip(*tanks))
         price = Decimal(str(priced[-1].total_cost)) / Decimal(str(priced[-1].fuel_liters))
         fuel = price * litres / km, (f"{money_text(price, currency)} a litre at your refill on {priced[-1].refill_date:%d %b %Y}, and {(km / litres).quantize(Decimal('0.1'), ROUND_HALF_UP)} km a litre over your last "
                                      f"{len(tanks)} full tank{'s' if len(tanks) != 1 else ''}")
-    readings = [row.odometer_km for row in (*refills, *services) if row.odometer_km]
-    if readings and (span := max(readings) - min(readings)) >= SPAN:
-        counted = [row for row in services if row.odometer_km > min(readings) and row.cost and same(row)]
+    when = lambda row: row.service_date if isinstance(row, BikeServiceRecord) else row.refill_date
+    readings = sorted((row.odometer_km, when(row)) for row in (*refills, *services) if row.odometer_km)
+    if readings and (span := readings[-1][0] - readings[0][0]) >= SPAN:
+        # a service without a reading belongs to these kilometres when its day falls between the first and the last one
+        inside = [row for row in services if (row.odometer_km > readings[0][0] if row.odometer_km else readings[0][1] < row.service_date <= readings[-1][1])]
+        counted = [row for row in inside if row.cost and same(row)]
         if counted:
-            spent = sum(Decimal(str(row.cost)) for row in counted)
-            wear = spent / span, f"{money_text(spent, currency)} of service and repairs over {span:,} km in your records" + (", not counting services paid in another currency" if any(row.cost and not same(row) for row in services) else "")
+            spent, left_out = sum(Decimal(str(row.cost)) for row in counted), len(inside) - len(counted)
+            wear = spent / span, f"{money_text(spent, currency)} of service and repairs over {span:,} km in your records" + (f", not counting {left_out} without a cost in this currency" if left_out else ""), left_out
     return fuel, wear
 
 
@@ -107,13 +111,15 @@ def compare(row, fuel, wear):
     money = lambda amount: money_text(amount, row["currency"])
     km = Decimal(row["km"]) * 2 * row["times"]
     if row["wear"]:
-        wear = Decimal(row["wear"]), "the figure you typed"
+        wear = Decimal(row["wear"]), "the figure you typed", 0
     parts = [("Fuel", None if fuel[0] is None else fuel[0] * km, fuel[1] or "add your refills with a full tank, kilometres and cost, under Fuel"),
              ("Wear, service and repairs", None if wear[0] is None else wear[0] * km, wear[1] or f"add services with the kilometre reading over at least {SPAN:,} km, or type a figure"),
              ("Tolls", None if row["tolls"] == "" else Decimal(row["tolls"]) * row["times"], "for each round trip, as you typed" if row["tolls"] else "not written; 0 means none"),
              ("Parking", None if row["parking"] == "" else Decimal(row["parking"]), "for the month, as you typed" if row["parking"] else "not written; 0 means none")]
     parts = [(name, None if amount is None else amount.quantize(CENT, ROUND_HALF_UP), how) for name, amount, how in parts]
     own, missing = sum((amount for _, amount, _ in parts if amount is not None), Decimal(0)), [name for name, amount, _ in parts if amount is None]
+    if wear[2]:
+        missing.append(f"the cost of {wear[2]} service{'s' if wear[2] != 1 else ''}")
     fares = sorted(({"id": key, **fare, "total": _month(row, fare["fare"], fare["per"])} for key, fare in row["fares"].items()), key=lambda fare: (fare["total"], fare["mode"], fare["id"]))
     verdict = ""
     if fares:
@@ -124,7 +130,7 @@ def compare(row, fuel, wear):
             verdict = f"{name} costs the same as your own vehicle." if own == low else f"Your own vehicle costs less: {money(low - own)} a month less than {name.lower()}."
         else:
             verdict = f"ALFRED cannot say which costs less until it knows: {', '.join(missing).lower()}."
-    return {"km_month": format(km.normalize(), "f"), "parts": [{"name": name, "text": "not known" if amount is None else money(amount), "how": how} for name, amount, how in parts],
+    return {"km_month": format(km.normalize(), "f"), "parts": [{"name": name, "text": "not known" if amount is None else f"at least {money(amount)}" if name == parts[1][0] and wear[2] else money(amount), "how": how} for name, amount, how in parts],
             "own_text": f"at least {money(own)}" if missing else money(own), "missing": missing, "own_time": _hours(row, row["minutes"]), "verdict": verdict,
             "options": [{**{key: fare[key] for key in ("id", "mode", "on", "source")}, "name": MODES[fare["mode"]], "text": money(fare["total"]), "fare_text": f"{money(fare['fare'])} {'a month' if fare['per'] == 'month' else 'one way'}",
                          "time": _hours(row, fare["minutes"])} for fare in fares]}
@@ -135,7 +141,7 @@ def page(user, today):
     for key, row in data["commutes"].items():
         profile, which = vehicles.get(row["vehicle"]), (row["vehicle"], row["currency"])
         if which not in known:
-            known[which] = _running(user, profile, row["currency"], len(vehicles) == 1) if profile else ((None, ""), (None, ""))
+            known[which] = _running(user, profile, row["currency"], len(vehicles) == 1) if profile else ((None, ""), (None, "", 0))
         shown = compare(row, *known[which])
         for option in shown["options"]:
             option["stale"] = date.fromisoformat(option["on"]) < today - STALE

@@ -57,6 +57,21 @@ class CommuteTests(VaultCase):
         shown = self.send("save_trip", {"id": row["id"], **self.trip(tolls="0", parking="0", wear="1.25")})["trips"][0]
         self.assertEqual(([part["text"] for part in shown["parts"]], shown["own_text"], len(shown["options"])), (["₹1,050.00", "₹500.00", "₹0.00", "₹0.00"], "₹1,550.00", 1))
 
+    def test_a_repair_without_a_reading_counts_by_its_day_and_one_without_a_cost_makes_it_at_least(self):
+        self.ridden(); self.save()
+        mine = dict(user=self.owner, bike_profile=self.scooter, bike_name="Synthetic scooter")
+        BikeServiceRecord.objects.create(service_date=date(2026, 10, 1), cost=6000, **mine)
+        BikeServiceRecord.objects.create(service_date=date(2025, 10, 1), cost=4000, **mine)  # before the first reading
+        shown = lambda: self.client.get(self.url).json()["trips"][0]
+        row = shown()  # (1,000 + 6,000) / 2,500 km x 400 km = 1,120; with 1,050 + 600 + 500
+        self.assertEqual((row["parts"][1]["text"], row["own_text"], row["missing"]), ("₹1,120.00", "₹3,270.00", []))
+        BikeServiceRecord.objects.create(service_date=date(2026, 11, 1), odometer_km=12200, **mine)
+        row = shown()
+        self.assertEqual((row["parts"][1]["text"], row["own_text"], row["missing"]), ("at least ₹1,120.00", "at least ₹3,270.00", ["the cost of 1 service"]))
+        self.assertIn("not counting 1 without a cost in this currency", row["parts"][1]["how"])
+        shown = self.send("save_fare", fare(row["id"], fare="100"))["trips"][0]  # 4,000 a month
+        self.assertEqual(shown["verdict"], "ALFRED cannot say which costs less until it knows: the cost of 1 service.")
+
     def test_records_of_another_vehicle_or_currency_are_not_used(self):
         self.ridden()
         car = BikeProfile.objects.create(user=self.owner, display_name="Synthetic car", model_name="C", vehicle_type="car")
