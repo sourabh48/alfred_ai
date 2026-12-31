@@ -286,9 +286,9 @@ def run(repo, command, env, output, name, timeout):
     try:
         process = subprocess.run(command, cwd=repo, env=env, capture_output=True,
                                  text=True, encoding="utf-8", errors="replace", timeout=timeout)
-    except subprocess.TimeoutExpired:
+    except subprocess.TimeoutExpired as cut:
         result = {"status": "FAIL", "code": "suite_timeout", "tests": 0, "skips": 0}
-        text = ""
+        text = "\n".join(part.decode("utf-8", "replace") if isinstance(part, bytes) else part or "" for part in (cut.stdout, cut.stderr))
     else:
         text = process.stdout + "\n" + process.stderr
         counts = re.findall(r"Ran (\d+) tests? in", text)
