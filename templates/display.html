@@ -1,11 +1,11 @@
 {% extends "base.html" %}
 {% block title %}Wall display{% endblock %}
 {% block body_class %}wall-page{% endblock %}
-{% block extra_css %}<link rel="stylesheet" href="/static/css/wall_display.css?v=1">{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="/static/css/wall_display.css?v=2">{% endblock %}
 
 {% block content %}
 {# ALFRED 3.0 L3-DISPLAY, L3-WIDGET. No record is in this page's HTML: the widgets come from /api/display/, without private words until asked. #}
-<div class="wall" id="wall" data-view="full" data-idle-seconds="120" data-details-seconds="60">
+<div class="wall" id="wall" data-view="full" data-idle-seconds="120" data-details-seconds="60" data-photo-seconds="20">
     <h1 class="visually-hidden">Wall display</h1>
     <div class="wall-bar" id="wallBar">
         <a class="btn btn-outline-secondary" href="/"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Home</a>
@@ -19,6 +19,7 @@
 
     <section class="cc-hero wall-hero" id="homeHero" aria-label="Clock and weather" data-no-page-index>
         {% include "home/sky.html" %}
+        <img class="wall-photo" id="wallPhoto" alt="" hidden>
         <div class="cc-hero-top">
             <div class="cc-hero-copy">
                 <time class="wall-clock" id="wallClock"></time>
@@ -50,6 +51,8 @@
         <p class="cc-card-note">Choose what shows and in what order. Saved on this screen only.</p>
         <ol class="cc-layout-list" id="homeLayoutList"></ol>
         <div class="cc-layout-item mb-2"><input class="form-check-input" type="checkbox" id="wallWeather"><label for="wallWeather">Weather beside the clock</label></div>
+        <div class="cc-layout-item mb-2"><input class="form-check-input" type="checkbox" id="wallPhotos"><label for="wallPhotos">Your photos while it rests</label></div>
+        <p class="cc-card-note">You choose the photos in <a href="/settings/#photoFrame">Settings</a>.</p>
         <fieldset class="wall-night">
             <legend>Dim night look</legend>
             <label for="wallNightFrom">From</label><input class="form-control" type="time" id="wallNightFrom">
@@ -67,5 +70,5 @@
 
 {% block extra_js %}
 <script src="/static/js/command_centre.js?v=8"></script>
-<script src="/static/js/wall_display.js?v=1"></script>
+<script src="/static/js/wall_display.js?v=2"></script>
 {% endblock %}

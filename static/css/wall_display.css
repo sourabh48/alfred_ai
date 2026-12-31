@@ -60,6 +60,16 @@ html .wall-hero[data-time="night"] .cc-weather > i { color: #d9defa; }
 .wall[data-view="rest"] .wall-clock { font-size: clamp(6rem, 25vw, 24rem); }
 .wall[data-view="rest"] .wall-date { font-size: clamp(1.5rem, 3.4vw, 3rem); } .wall[data-view="rest"] .wall-next { font-size: clamp(1.2rem, 2.2vw, 2rem); }
 
+/* Photo frame: the person's own pictures behind the resting clock, whole and never cropped. The clock moves to a quiet corner. */
+.wall-photo { display: none; }
+.wall[data-photo][data-view="rest"] .wall-photo { display: block; position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000; animation: cc-fade 1s var(--ease) both; }
+html .wall[data-photo][data-view="rest"] .wall-hero { background: #000; align-items: end; padding: 3vh 3vw; }
+.wall[data-photo][data-view="rest"] .cc-hero-top { position: relative; z-index: 1; }
+.wall[data-photo][data-view="rest"] :is(.cc-hero-art, .cc-orb, .cc-weather, .wall-no-weather) { display: none; }
+.wall[data-photo][data-view="rest"] .cc-hero-copy { --alfred-ink: #fff; --alfred-muted: #e4e7f2; padding: .9rem 1.4rem; border-radius: 18px; background: rgb(0 0 0 / .68); }
+.wall[data-photo][data-view="rest"] .wall-clock { font-size: clamp(3rem, 8vw, 7rem); }
+.wall[data-photo][data-view="rest"] .wall-date { font-size: clamp(1.1rem, 2vw, 1.7rem); } .wall[data-photo][data-view="rest"] .wall-next { font-size: clamp(1rem, 1.5vw, 1.35rem); }
+
 .wall[data-ended] .wall-hero { flex: 1; }  /* signed out: the clock is all there is */
 
 /* Night: a dark sky and quiet ink, still readable (each pair above 4.5:1). */

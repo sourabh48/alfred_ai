@@ -8,7 +8,7 @@ from rest_framework.views import APIView
 from alfred_ai.services.document_extraction import extract_document_text
 from alfred_ai.services.upload_limits import UploadLimitExceeded, parser_budget, read_upload_bytes
 
-from ..services import bills, household, household_import, kitchen, scam_check, voice_notes
+from ..services import bills, household, household_import, kitchen, photo_frame, scam_check, voice_notes
 from ..services.chat_reminders import ReminderError
 
 UNAVAILABLE = {"detail": "Your private lists cannot be opened on this PC right now. Nothing was changed."}
@@ -115,6 +115,17 @@ class KitchenAPI(HouseholdAPI):
 class VoiceNotesAPI(HouseholdAPI):
     """L3-VNOTE: the person's own notes. The recording never comes here, only the text they saved."""
     service = voice_notes
+
+
+class PhotoFrameAPI(HouseholdAPI):
+    """L3-FRAME: which pictures may be in the wall display's photo frame. A folder is chosen on the PC that holds it."""
+    service = photo_frame
+
+    def post(self, request):
+        from alfred_ai.services.native_web import is_this_pc
+        if isinstance(request.data, dict) and request.data.get("action") == "folder" and not is_this_pc(request.META.get("REMOTE_ADDR", "")):
+            return Response({"detail": "Choose the photos folder on the PC that runs ALFRED."}, status=403)
+        return super().post(request)
 
 
 @method_decorator(never_cache, name="dispatch")

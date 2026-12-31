@@ -276,6 +276,22 @@ def display_api_view(request):
     return response
 
 
+@login_required
+@require_http_methods(["GET"])
+def display_photo_view(request, identity):
+    """One picture of the person's own photo frame, redrawn. ?small=1 is Settings' list, where hidden ones still show."""
+    from apps.ml_engine.services import photo_frame
+    try:
+        found = photo_frame.picture(request.user, identity, small=request.GET.get("small") == "1")
+    except (RuntimeError, OSError):  # the private vault cannot be opened
+        found = None
+    if found is None:
+        raise Http404
+    response = HttpResponse(found, content_type="image/jpeg")
+    response["Cache-Control"] = "no-store, private"
+    return response
+
+
 def _reviews_today(user):
     """How many of the reviews prepared today the owner has already handled (Automations page)."""
     from django.utils import timezone

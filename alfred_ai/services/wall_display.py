@@ -95,9 +95,14 @@ def _holidays(user, today, details):
     return {"rows": rows[:3], "source": source}
 
 
+def _frame(user, today, details):
+    from apps.ml_engine.services.photo_frame import shown
+    return {"photos": shown(user)}  # marked for this frame by the person, so a guest may see them; no caption or place comes along
+
+
 PARTS = {"today": lambda user, today, details: _today(user, today, details, ("ok", "overdue", "today", "check")),
          "soon": lambda user, today, details: _today(user, today, details, ("soon",)),
-         "trip": _trip, "alarms": _alarms, "lists": _lists, "briefing": _briefing, "holidays": _holidays}
+         "trip": _trip, "alarms": _alarms, "lists": _lists, "briefing": _briefing, "holidays": _holidays, "frame": _frame}
 
 
 def read(user, wanted, details=False) -> dict:

@@ -1,0 +1,104 @@
+"""ALFRED 3.0 daily life on the real pages: photo frame, family calendar, leave-now, city warnings, planned cuts, voice. Synthetic only."""
+import os
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
+
+from django.core.files.base import ContentFile
+from django.test import override_settings
+
+from tests import test_user_data_browser as pages
+
+AXE = Path(__file__).resolve().parents[1] / "artifacts/tools/package/axe.min.js"
+
+
+class DayBrowserTests(pages.UserDataBrowserTests):
+    def setUp(self):
+        super().setUp()
+        self.root = Path(self.enterContext(TemporaryDirectory(prefix="alfred-browser-day-", ignore_cleanup_errors=True))).resolve()
+        self.enterContext(override_settings(ALFRED_MEMORY_DIR=str(self.root / "vault"), MEDIA_ROOT=str(self.root / "media")))
+        self.owner = self.scenario["user"]
+
+    def open(self, path):
+        self.browser.get(self.live_server_url + path)
+        self.settle_page()
+
+    def run_js(self, script, *args):
+        return self.browser.execute_script(script, *args)
+
+    def check_section(self, selector, name):
+        """Readable at desktop and phone width, light and dark: nothing sideways and no accessibility fault in this part."""
+        if AXE.exists():
+            self.run_js(AXE.read_text(encoding="utf-8"))
+        self.addCleanup(self.browser.execute_cdp_cmd, "Emulation.clearDeviceMetricsOverride", {})
+        for width in (1280, 390):
+            self.browser.execute_cdp_cmd("Emulation.setDeviceMetricsOverride", dict(width=width, height=844, deviceScaleFactor=1, mobile=False))
+            for theme in ("light", "dark"):
+                self.run_js("alfredSetTheme(arguments[0]); document.querySelector(arguments[1]).scrollIntoView({behavior:'instant'})", theme == "dark", selector)
+                self.wait.until(lambda _: self.run_js("return document.getAnimations().filter(a=>a.effect.getTiming().iterations!==Infinity).every(a=>['finished','idle'].includes(a.playState))"))
+                self.browser.save_screenshot(str(self.artifacts / f"{name}-{width}-{theme}.png"))
+                self.assertFalse(self.run_js("return document.documentElement.scrollWidth > innerWidth"), (name, width, theme))
+                if AXE.exists():
+                    found = self.browser.execute_async_script("const done=arguments[1];axe.run(document.querySelector(arguments[0]),{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa']}}).then(r=>done(r.violations.map(v=>[v.id,v.nodes.map(n=>n.target.join(' '))])));", selector)
+                    self.assertEqual(found, [], (name, width, theme))
+        self.browser.execute_cdp_cmd("Emulation.clearDeviceMetricsOverride", {})
+
+    def album(self):
+        from apps.mobility.models import TravelPlan, TripPhoto
+        from tests.test_l3_frame import drawn
+        self.enterContext(patch.dict(os.environ, {"LOCALAPPDATA": str(self.root / "local"), "APPDATA": str(self.root / "roaming")}))
+        trip = TravelPlan.objects.create(user=self.owner, title="Synthetic <b>hills</b>", destination="Synthetic Hills")
+        photo = TripPhoto(user=self.owner, travel_plan=trip)
+        photo.image.save("synthetic.jpg", ContentFile(drawn("green", (1200, 800))))
+        folder = self.root / "photos"
+        folder.mkdir()
+        (folder / "own.jpg").write_bytes(drawn("blue", (800, 1200)))
+        return trip, photo, folder
+
+    def test_photos_are_ticked_and_hidden_in_settings(self):
+        trip, photo, folder = self.album()
+        self.login()
+        self.open("/settings/#photoFrame")
+        self.wait.until(lambda _: "Synthetic <b>hills</b>" in self.text("photoTripList"))
+        self.memory_click(f'#photoTripList input[value="{trip.pk}"]')
+        self.memory_click("#photoTripsSave")
+        self.wait.until(lambda _: self.text("photoStatus") == "Saved.")
+        self.run_js("document.getElementById('photoFolderPath').value=arguments[0]; document.getElementById('photoFolder').requestSubmit()", str(folder))
+        self.wait.until(lambda _: "1 picture in the folder" in self.text("photoStatus"))
+        self.memory_click("#photoPicturesSummary")
+        self.wait.until(lambda _: self.run_js("return [...document.querySelectorAll('#photoGrid img')].filter(i=>i.complete&&i.naturalWidth).length") == 2)
+        self.memory_click(f'[data-photo="t{photo.pk}"]')
+        self.wait.until(lambda _: "1, 1 hidden" in self.text("photoPicturesSummary"))
+        self.check_section("#photoFrame", "photo-frame-settings")
+
+    def test_the_wall_rests_on_the_photos_and_one_that_leaves_the_frame_leaves_the_screen(self):
+        from apps.ml_engine.services import household, photo_frame
+        trip, photo, folder = self.album()
+        photo_frame.change(self.owner, "folder", {"path": str(folder)}, 0)
+        self.login()
+        self.run_js("localStorage.setItem('alfred.wall', JSON.stringify({from: '00:00', to: '00:00'}))")  # no night look, whatever the clock says
+        self.open("/display/")
+        self.run_js("wall.dataset.photoSeconds = 1; wall.dataset.idleSeconds = 1")
+        source = lambda: self.run_js("return document.getElementById('wallPhoto').getAttribute('src') || ''")
+        self.wait.until(lambda _: "/display/photo/f" in source())
+        self.assertEqual(self.run_js("return wall.dataset.view"), "rest")
+        self.browser.save_screenshot(str(self.artifacts / "wall-photo.png"))
+        self.assertGreater(self.run_js("return document.getElementById('wallPhoto').getBoundingClientRect().height"), 500)
+        self.assertEqual(self.run_js("const b=document.getElementById('wallClock').getBoundingClientRect(); return document.elementFromPoint(b.x+b.width/2,b.y+b.height/2).id"), "wallClock")
+        (folder / "own.jpg").unlink()
+        photo_frame.change(self.owner, "trips", {"trips": [trip.pk]}, household.load(self.owner)["revision"])
+        self.wait.until(lambda _: f"/display/photo/t{photo.pk}/" in source())
+        photo_frame.change(self.owner, "trips", {"trips": []}, household.load(self.owner)["revision"])
+        self.wait.until(lambda _: source() == "" and not self.run_js("return wall.hasAttribute('data-photo')"))
+        self.run_js("wall.dataset.idleSeconds = 600")
+        self.run_js("document.body.click()")
+        self.wait.until(lambda _: self.run_js("return wall.dataset.view") == "full")
+
+
+for _name in dir(pages.UserDataBrowserTests):  # only the page helpers are wanted, not every test a second time
+    if _name.startswith("test"):
+        setattr(DayBrowserTests, _name, None)
+
+
+def load_tests(loader, tests, pattern):  # nor the imported base class
+    return loader.loadTestsFromTestCase(DayBrowserTests)

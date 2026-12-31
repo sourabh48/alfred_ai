@@ -280,3 +280,11 @@ html[data-theme="dark"] .btn-soft-primary:focus-visible { outline-color: #a8caff
 .share-input { max-width: 11rem; } .share-grid td, .share-links td, #shareCompareTable td { font-variant-numeric: tabular-nums; }
 .share-grid .share-here { font-weight: 700; box-shadow: inset 0 0 0 2px var(--series-1); border-radius: 6px; }
 .table.share-links td { background: color-mix(in srgb, var(--series-1) var(--link, 0%), transparent); }
+
+/* Settings > Photos on the wall display */
+.photo-trips { max-height: 18rem; overflow-y: auto; }
+.photo-grid { list-style: none; padding: 0; margin: 0; display: grid; gap: .5rem; grid-template-columns: repeat(auto-fill, minmax(7.5rem, 1fr)); max-height: 28rem; overflow-y: auto; }
+.photo-grid button { position: relative; display: block; width: 100%; padding: 0; border: 1px solid var(--alfred-stroke); border-radius: .6rem; overflow: hidden; background: var(--alfred-surface-2); }
+.photo-grid img { display: block; width: 100%; height: 5.6rem; object-fit: cover; }
+.photo-grid [aria-pressed="true"] img { opacity: .3; }
+.photo-grid button span { position: absolute; inset: auto 0 0; padding: .1rem; font-size: .8rem; color: var(--alfred-ink); background: var(--alfred-surface-strong); }
