@@ -15,7 +15,7 @@ from django.utils import timezone
 from .home_today import next_trip, when
 
 LOGGER = logging.getLogger(__name__)
-GUEST_WORDS = {"doc": "Vehicle paper", "service": "Vehicle service", "travel": "Trip step", "reminder": "Reminder", "thing": "Household date", "bill": "Bill", "low": "Food running low", "best": "Food to use soon",
+GUEST_WORDS = {"doc": "Vehicle paper", "service": "Vehicle service", "travel": "Trip step", "reminder": "Reminder", "thing": "Household date", "list": "From your home lists", "bill": "Bill", "low": "Food running low", "best": "Food to use soon",
                "unread": "Something could not be read"}  # item kind -> what a guest reads instead of the item
 SHOWN = 5
 HOLIDAY_SECONDS = 12 * 3600

@@ -80,6 +80,31 @@ class HomeListMathsTests(SimpleTestCase):
         self.assertEqual(window("1947-12-05", TODAY), (date(2027, 11, 1), date(2027, 11, 30)))  # 80 only in December
         self.assertEqual(window("1960-05-05", date(2027, 11, 20), entry("done", "2027-11-05")), (date(2028, 11, 1), date(2028, 11, 30)))
 
+    def test_a_childs_vaccines_follow_the_official_ages_and_only_the_next_visit_is_due(self):
+        child = {**values("vaccines", name="A child", born_on="2027-01-31"), "log": []}
+        ages = {key: home_lists.step(date(2027, 1, 31), *visit[2]) for key, visit in home_lists.VACCINES.items()}
+        self.assertEqual(ages, {"birth": date(2027, 1, 31), "w6": date(2027, 3, 14), "w10": date(2027, 4, 11), "w14": date(2027, 5, 9), "m9": date(2027, 10, 31),
+                                "m16": date(2028, 5, 31), "y5": date(2032, 1, 31), "y10": date(2037, 1, 31), "y16": date(2043, 1, 31)})
+        due = home_lists.LISTS["vaccines"]["due"]
+        self.assertEqual(due(child, TODAY)[0][0], date(2027, 1, 31))  # not ticked, so still asked for
+        child["log"].append(entry("given", "2027-01-31", visit="birth"))
+        self.assertEqual(due(child, TODAY)[0][0], date(2027, 3, 14))
+        self.assertIn("Next: 6 weeks, from 14 Mar 2027: OPV-1", lines("vaccines", child["log"], born_on="2027-01-31")[0])
+        older = {**child, "born_on": "2015-06-01", "log": []}  # eleven years old, nothing ticked: one line, not eight reminders
+        self.assertEqual(due(older, TODAY)[0][0], date(2031, 6, 1))
+        self.assertIn("at birth, 6 weeks, 10 weeks, 14 weeks, 9 to 12 months, 16 to 24 months, 5 to 6 years, 10 years. Check", lines("vaccines", born_on="2015-06-01")[1])
+        grown = lines("vaccines", [entry("given", "2027-01-01", visit=key) for key in home_lists.VACCINES], born_on="2005-01-01")
+        self.assertEqual(grown, ["No visit left on this schedule"])
+        self.assertEqual(due({**child, "born_on": "2005-01-01"}, TODAY), [])
+        with self.assertRaisesRegex(ReminderError, "already ticked"):
+            home_lists._vaccine_once(child, {"on": "2027-02-01", "visit": "birth"})
+        with self.assertRaisesRegex(ReminderError, "before the date of birth"):
+            home_lists._vaccine_once(child, {"on": "2027-01-30", "visit": "w6"})
+
+    def test_a_chore_reminder_says_whose_turn_it_is(self):
+        row = {**values("chores", name="Dishes", people="Asha, Ravi", next_on="2027-03-09"), "log": [entry("done", "2027-03-02")]}
+        self.assertEqual(home_lists.LISTS["chores"]["due"](row, TODAY)[0][1], "Dishes is due: Ravi's turn")
+
     def test_a_habit_counts_in_a_row_and_forgives_one_late_day(self):
         row = {**values("habits", name="Read"), "log": [entry("done", f"2027-03-{day:02d}") for day in (1, 5, 6, 8, 9)]}
         self.assertEqual(home_lists.in_a_row(row, TODAY), 4)  # the 7th was missed once; the 2nd to 4th end the row
@@ -143,7 +168,7 @@ class HomeListStoreTests(TestCase):
                 self.assertEqual(self.send("save", list=key, values=self.sample(key)).status_code, 200)
                 row = self.rows(key)[0]
                 for kind, log in spec["logs"].items():
-                    given = {item["name"]: "2027-03-02" if item["kind"] == "day" else {"money": "50.00", "number": "1"}.get(item["kind"], "Synthetic") for item in log["fields"]}
+                    given = {item["name"]: "2027-03-02" if item["kind"] == "day" else item["start"] if item["kind"] == "choice" else {"money": "50.00", "number": "1"}.get(item["kind"], "Synthetic") for item in log["fields"]}
                     reply = self.send("log", list=key, id=row["id"], kind=kind, values=given)
                     self.assertEqual(reply.status_code, 200, reply.content)
                 shown = self.rows(key)[0]

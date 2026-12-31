@@ -281,6 +281,40 @@ def _certificate(row, today, rows):
     return [row["office"], f"Next: {said(first)} to {said(last)}", "The last day has passed; ask the pension office what to do" if today > last else ""]
 
 
+# The National Health Mission's schedule, file dated 29 May 2020: key -> (when, vaccines, from, until). "Until" is the oldest age that file gives for
+# the visit's vaccines; it gives none at 10 and 16 years, so a reminder stops after a year there. Newer doses may exist, and the page says so.
+VACCINES = {
+    "birth": ("At birth", "BCG, OPV-0, hepatitis B", (0, "days"), (12, "months")),
+    "w6": ("6 weeks", "OPV-1, pentavalent-1, rotavirus-1, fIPV-1, PCV-1 in some states", (6, "weeks"), (12, "months")),
+    "w10": ("10 weeks", "OPV-2, pentavalent-2, rotavirus-2", (10, "weeks"), (12, "months")),
+    "w14": ("14 weeks", "OPV-3, pentavalent-3, fIPV-2, rotavirus-3, PCV-2 in some states", (14, "weeks"), (12, "months")),
+    "m9": ("9 to 12 months", "MR-1, vitamin A, PCV booster in some states, JE-1 in some districts", (9, "months"), (12, "months")),
+    "m16": ("16 to 24 months", "MR-2, DPT booster-1, OPV booster, vitamin A, JE-2 in some districts", (16, "months"), (24, "months")),
+    "y5": ("5 to 6 years", "DPT booster-2", (5, "years"), (6, "years")),
+    "y10": ("10 years", "Td", (10, "years"), (11, "years")),
+    "y16": ("16 years", "Td", (16, "years"), (17, "years"))}
+
+
+def vaccine_visits(row, today):
+    """(the first visit not ticked and still in its time, or None; the visits not ticked whose time has passed)"""
+    born, given = on(row, "born_on"), {entry["visit"] for entry in logged(row, "given")}
+    left = [(step(born, *first), step(born, *last), label, what) for key, (label, what, first, last) in VACCINES.items() if key not in given]
+    return next((visit for visit in left if visit[1] >= today), None), [visit for visit in left if visit[1] < today]
+
+
+def _vaccine_once(row, entry):
+    if entry["on"] < row["born_on"]:
+        raise ReminderError("That day is before the date of birth.")
+    if any(old["visit"] == entry["visit"] for old in logged(row, "given")):
+        raise ReminderError("That visit is already ticked.")
+
+
+def _vaccines(row, today, rows):
+    coming, missed = vaccine_visits(row, today)
+    return [f"Next: {coming[2]}, from {said(coming[0])}: {coming[3]}" if coming else "No visit left on this schedule",
+            f"Not ticked, and later than the schedule: {', '.join(visit[2].lower() for visit in missed)}. Check the vaccination card, or ask the health centre" if missed else ""]
+
+
 def _pocket(row, today, rows):
     balance = total(logged(row, "in")) - total(logged(row, "out"))
     goal = Decimal(row["goal_amount"]) if row["goal_amount"] else None
@@ -410,7 +444,8 @@ HOME, PEOPLE, PAPERS = "Home", "People", "Money and papers"
 LISTS = {
     "chores": {"title": "Chores", "group": HOME, "icon": "broom", "copy": "Who does what, taking turns.", "add": "Add a chore",
                "fields": (field("name", "Chore", required=True), field("people", "Who takes turns", limit=200, hint="Names with commas, in order"), *_every("1", "weeks"), NOTE),
-               "logs": {"done": {"label": "Done", "fields": (field("on", "Done on", "day", required=True),)}}, **repeating(0, extra=_turn)},
+               "logs": {"done": {"label": "Done", "fields": (field("on", "Done on", "day", required=True),)}}, **repeating(0, extra=_turn),
+               "due": lambda row, today: [(next_time(row), ": ".join([f"{row['name']} is due", *_turn(row, today)]))]},
     "upkeep": {"title": "Home upkeep", "group": HOME, "icon": "screwdriver-wrench", "copy": "AC service, water filter, tank cleaning, society dues.", "add": "Add upkeep",
                "fields": (field("name", "What", required=True), field("contact", "Who to call", limit=120), *_every("6", "months"), CURRENCY, NOTE), "logs": DONE_COST, **repeating(7, extra=_spent)},
     "deliveries": {"title": "Daily deliveries", "group": HOME, "icon": "bottle-droplet", "copy": "Tick milk, newspaper or water each day, then check the seller's bill against your ticks.", "add": "Add a delivery",
@@ -458,6 +493,11 @@ LISTS = {
     "visits": {"title": "Doctor and vaccines", "group": PEOPLE, "icon": "user-doctor", "copy": "Check-ups, tests and vaccinations, for you and your family.", "add": "Add a visit or vaccine", "private": "Doctor and vaccines",
                "fields": (field("name", "What", required=True, hint="Dental check, flu vaccine"), field("who", "For whom", required=True), field("contact", "Doctor or clinic", limit=120), *_every("12", "months"), NOTE), "logs": DONE,
                **repeating(7, extra=lambda row, today: [row["who"], row["contact"]])},
+    "vaccines": {"title": "Children's vaccines", "group": PEOPLE, "icon": "syringe", "copy": "India's national schedule, from the National Health Mission's file of 29 May 2020. Doses may have been added since, and some are only for some states: the vaccination card and your health centre decide.",
+                 "add": "Add a child", "private": "Children's vaccines", "links": (("The schedule (NHM, PDF)", "https://nhm.gov.in/New_Updates_2018/NHM_Components/Immunization/report/National_%20Immunization_Schedule.pdf"),),
+                 "fields": (field("name", "Child", required=True), field("born_on", "Date of birth", "day", required=True), field("contact", "Health centre", limit=120), NOTE),
+                 "logs": {"given": {"label": "Given", "check": _vaccine_once, "fields": (field("visit", "Visit", "choice", options={key: visit[0] for key, visit in VACCINES.items()}, start="birth"), field("on", "Given on", "day", required=True), NOTE)}},
+                 "say": _vaccines, "due": lambda row, today: [(coming[0], "A child's vaccines are due")] if (coming := vaccine_visits(row, today)[0]) else [], "lead": 7},
     "pension": {"title": "Pension life certificate", "group": PEOPLE, "icon": "person-cane", "copy": "Pensioners send it each year from 1 November to 30 November, and from 1 October at age 80 and over. Check this year's dates with the pension office.",
                 "add": "Add a pensioner", "private": "Pension life certificate", "links": (("Jeevan Pramaan", "https://jeevanpramaan.gov.in/"),),
                 "fields": (field("name", "Pensioner", required=True), field("born_on", "Date of birth", "day", required=True), field("office", "Bank or pension office", limit=120), NOTE),
@@ -567,7 +607,7 @@ def _entry(log, entry, row):
     for spec in log["fields"]:
         value = entry.get(spec["name"])
         if value:
-            words.append(said(date.fromisoformat(value)) if spec["kind"] == "day" else money_text(value, row.get("currency")) if spec["kind"] == "money" else value)
+            words.append(said(date.fromisoformat(value)) if spec["kind"] == "day" else money_text(value, row.get("currency")) if spec["kind"] == "money" else dict(spec["options"])[value] if spec["kind"] == "choice" else value)
     return " · ".join(words)
 
 
