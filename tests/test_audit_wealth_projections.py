@@ -117,3 +117,18 @@ class FundKindTests(SimpleTestCase):
     def test_no_row_of_a_statement_is_dropped_without_a_word(self):
         lines = "\n".join(f"Synthetic Holding {chr(65 + n // 26)}{chr(65 + n % 26)} Limited Equity 1,000.00 {1100 + n}.00" for n in range(45))
         self.assertEqual(len(portfolio_intelligence_service._parse_line_items(lines, institution="Synthetic")), 45)
+
+
+class PayoutPlanTests(TestCase):
+    def test_a_payout_is_not_called_a_big_fall(self):
+        # The price goes from 100 to 84 on the day the plan paid out 16: the person lost nothing.
+        user, today = get_user_model().objects.create_user("synthetic-payout"), timezone.localdate()
+        for name, code in (("Synthetic Fund - Direct Plan - IDCW", "111111"), ("Synthetic Fund - Direct Plan - Growth", "222222")):
+            Investment.objects.create(user=user, asset_type="mutual_fund", asset_name=name, amfi_scheme_code=code, currency="INR", current_value=1)
+        rows = [{"scheme_code": code, "scheme_name": name, "isin_growth": code, "isin_reinvestment": "", "nav_date": today - timedelta(days=back),
+                 "nav": D("84") if back < 5 else D("100")}
+                for name, code in (("Synthetic Fund - Direct Plan - IDCW", "111111"), ("Synthetic Fund - Direct Plan - Growth", "222222")) for back in range(45)]
+        with patch.object(portfolio_intelligence_service, "_get_amfi_history_report", return_value={"series": rows}):
+            found = {item["name"][-4:]: item for item in beginner_guide.beginner_guide(user, {"available": False, "summary": ""})["holdings"]}
+        self.assertEqual((found["IDCW"]["action"], found["owth"]["action"]), ("unknown", "check"))
+        self.assertIn("each payout lowers its price", found["IDCW"]["text"])

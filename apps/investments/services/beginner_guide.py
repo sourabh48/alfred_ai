@@ -4,6 +4,7 @@ Picks are the top of the AMFI watchlist, already ranked and spread across fund h
 Hold / Review / Check from the same official NAV history. Everything is computed on this PC from public AMFI prices; no
 holding leaves it, and nothing is ever bought or sold for the person.
 """
+import re
 from decimal import Decimal
 
 from django.utils import timezone
@@ -52,6 +53,11 @@ def holding_signal(navs):
     if drop >= REVIEW_DROP_PCT:
         return "review", f"It is {drop:.1f}% below its recent high. Nothing to do yet; ALFRED keeps checking it every day."
     return "hold", "It is close to its recent high. Keep holding and keep your SIP going."
+
+
+def pays_out(rows):
+    """An income plan (IDCW, once called Dividend): every payout lowers its price, and AMFI's prices do not say by how much."""
+    return any(re.search(r"\b(?:IDCW|DIVIDEND|PAYOUT|INCOME DISTRIBUTION)\b", str(row.get("scheme_name", "")).upper()) for row in rows)
 
 
 def dated_navs(rows, today):
@@ -127,6 +133,8 @@ def beginner_guide(user, watchlist):
             navs, as_of, reason = dated_navs(series.get(item.amfi_scheme_code, []), today)
             reason = missing or reason  # no history at all: say why (downloading, or AMFI failed), not "no recent prices"
             signal = holding_signal(navs) if navs else None
+            if signal and signal[0] != "hold" and pays_out(series[item.amfi_scheme_code]):
+                signal, reason = None, "it is a plan that pays money out, and each payout lowers its price, so a fall here may be money you received"
             if signal:
                 action, text = signal[0], f"{signal[1]} Based on AMFI prices up to {as_of:%d %b %Y}."
             else:  # no hold, review or sell without dated, complete evidence
