@@ -66,6 +66,9 @@ def ask(user, device, data, still_signed_in, *, language=None, counted=False):
         raise MobileError("Ask one question of up to 1,000 characters.", 400)
     if not counted:
         _limit(device)
+    from apps.behavioral.wellbeing import chat_helplines, crisis_in_chat
+    if crisis_in_chat(query) == "help":  # in the person's own words, before any translation
+        return {"answer": chat_helplines(query), "provider": "local_evidence", "sources": []}
     language = language or written_in(query)
     if language and language != "English":
         query = question_in_english(query)[:1000]

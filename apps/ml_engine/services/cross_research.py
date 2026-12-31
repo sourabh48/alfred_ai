@@ -48,6 +48,10 @@ def research_answer(user, query, *, local=None) -> dict:
     from .hybrid_intelligence import OllamaReasoner, answer_budget, present_answer
     from .local_ai_limits import context_bytes, context_tokens, deadline, payload_bytes
 
+    from apps.behavioral.wellbeing import chat_helplines, crisis_in_chat
+    if crisis_in_chat(query):
+        from .instant_answers import _reply
+        return _reply(chat_helplines(query), [], 'helpline')
     if not isinstance(query, str) or not query.strip() or len(query.encode()) > 1024:
         raise ValueError('Choose a bounded question and an owned supported source.')
     base = {'provider': 'local_evidence', 'classification': 'owner_recorded_fact', 'financial_authority': False,

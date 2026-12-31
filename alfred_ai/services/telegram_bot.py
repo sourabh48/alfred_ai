@@ -279,6 +279,9 @@ def answer_for(user, text) -> str:
         return notices(user)
     if command.startswith("/"):
         return HELP
+    from apps.behavioral.wellbeing import chat_helplines, crisis_in_chat
+    if crisis_in_chat(text):  # fixed words, before any search or model
+        return chat_helplines(text)
     return public_answer(user, text) if text else HELP
 
 

@@ -58,7 +58,7 @@ def query(provider, parameters, *, force=False, cache_only=False):
 
     def log(status, network=False, latency=0, error=""):
         TravelProviderRequest.objects.create(provider=provider.name, category=provider.category,
-            cache_key=key, parameters=parameters, status=status if len(status) <= 32 else "failed", network_call=network,
+            cache_key=key, parameters=parameters if provider.logs_parameters else {}, status=status if len(status) <= 32 else "failed", network_call=network,
             latency_ms=latency, error=error)
 
     # Withdrawn terms, use mode or configuration stop cached data too, not only new calls.
@@ -110,7 +110,7 @@ def query(provider, parameters, *, force=False, cache_only=False):
             return unavailable("local_quota_exhausted")
         called = True
         event = TravelProviderRequest.objects.create(provider=provider.name, category=provider.category,
-            cache_key=key, parameters=parameters, status="in_progress", network_call=True)
+            cache_key=key, parameters=parameters if provider.logs_parameters else {}, status="in_progress", network_call=True)
         raw, response_hash = provider.fetch(parameters)
         payload = provider.normalize(raw, parameters)
         if not isinstance(payload, dict) or not payload:

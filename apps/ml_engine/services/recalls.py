@@ -48,7 +48,7 @@ def check(user, thing_id, today):
         products = [item for item in row.get("Products") or [] if isinstance(item, dict)]
         link = normalized_link(row.get("URL"))
         rows.append({"title": str(row["Title"])[:300], "on": str(row.get("RecallDate") or "")[:10], "hazard": _names(row.get("Hazards")), "remedy": _names(row.get("Remedies")),
-                     "url": link if (urlsplit(link).hostname or "").endswith("cpsc.gov") else "https://www.cpsc.gov/Recalls",
+                     "url": link if (urlsplit(link).hostname or "").endswith(".cpsc.gov") else "https://www.cpsc.gov/Recalls",
                      "yours": len(model) >= 3 and model in _squeezed(" ".join([row["Title"], str(row.get("Description") or ""), *(f"{item.get('Name')} {item.get('Model')}" for item in products)]))})
     rows.sort(key=lambda row: row["on"], reverse=True)
     rows.sort(key=lambda row: not row["yours"])

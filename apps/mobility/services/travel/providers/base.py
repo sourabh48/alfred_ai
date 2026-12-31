@@ -56,6 +56,7 @@ class Provider:
     version = 1
     cache_partition = "public"
     cacheable = True
+    logs_parameters = True  # False when what is asked is a private address: the request log then keeps only that a call was made
 
     def unavailable_reason(self):
         return "provider_not_configured"

@@ -200,6 +200,7 @@ class GoogleTransit(Provider):
     Lines, stops, times and Google's fare estimate when it has one. The owner's two addresses go to Google; nothing else.
     """
     name = "google_transit"
+    cacheable = logs_parameters = False  # from home to work: neither the addresses nor the answer is kept
     category = "transit"
     source_url = "https://www.google.com/maps"
     attribution = "Powered by Google"

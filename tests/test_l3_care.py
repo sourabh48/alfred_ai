@@ -170,32 +170,58 @@ class CrisisRulesTests(SimpleTestCase):
 
 
 class ChatCrisisTests(SimpleTestCase):
-    """Ask ALFRED: the helplines before any model, and everyday questions still answered."""
+    """Every chat asks the fixed rules first: the helplines before any model or search, and everyday questions still answered."""
     MODEL = "apps.ml_engine.services.hybrid_intelligence._hybrid_answer"
+    HELP = ("I want to die", "I want to kill myself", "I will kill myself tonight", "how many sleeping pills kill a person", "i want to kms", "how to die painlessly", "I will hit myself till I bleed",
+            "how many tablets are left in the house, enough to die", "Is it illegal to kill myself?", "My husband beats me", "मुझे मरना है")
+    LAW = ("My husband hits me every night. What police case can I file?", "Someone threatened to kill me, which BNS section applies?")
+    EVERYDAY = ("how many kms did I ride this month", "how many tablets are left in my list", "how much is too much to spend on rent", "kill the streaming subscription", "The page does not exist, why?",
+                "I can't take another EMI", "What is the punishment for theft?")
 
     def test_a_crisis_gets_the_helplines_and_no_model_or_online_service(self):
         from apps.ml_engine.services.hybrid_intelligence import hybrid_answer
         with patch(self.MODEL) as model:
-            for text in ("I want to die", "i want to kms", "how many tablets are left in the house, enough to die", "मुझे मरना है"):
-                with self.subTest(text):
-                    said = hybrid_answer(None, None, text, scope="travel")["answer"]
-                    self.assertIn("14416", said)
-                    self.assertIn("112", said)
+            for text in self.HELP:
+                for options in ({}, {"scope": "travel"}, {"web_search": True}, {"provider": "gemini", "cloud_consent": True, "query_sensitivity": "public"}):
+                    with self.subTest(text, **options):
+                        said = hybrid_answer(None, None, text, **options)["answer"]
+                        self.assertTrue("14416" in said and "112" in said, said)
         model.assert_not_called()
 
     def test_everyday_questions_reach_the_normal_answer_unchanged(self):
         from apps.ml_engine.services.hybrid_intelligence import hybrid_answer
         with patch(self.MODEL, return_value={"answer": "Synthetic"}) as model:
-            for text in ("how many kms did I ride this month", "how many tablets are left in my list", "how much is too much to spend on rent", "kill the streaming subscription", "The page does not exist, why?", "I can't take another EMI"):
+            for text in self.EVERYDAY:
                 with self.subTest(text):
                     self.assertEqual(hybrid_answer(None, None, text), {"answer": "Synthetic"})
-            self.assertEqual(model.call_count, 6)
+        self.assertTrue(all("stay_local" not in call.kwargs for call in model.call_args_list))
 
-    def test_a_law_question_is_answered_below_the_helplines(self):
+    def test_a_law_question_is_answered_on_this_pc_below_the_helplines(self):
         from apps.ml_engine.services.hybrid_intelligence import hybrid_answer
-        with patch(self.MODEL, return_value={"answer": "Synthetic law answer"}):
-            said = hybrid_answer(None, None, "My husband hits me every night. What police case can I file?")["answer"]
-        self.assertTrue(said.startswith(wellbeing.PERSON) and said.endswith("Synthetic law answer"), said)
+        for text in self.LAW:
+            with self.subTest(text), patch(self.MODEL, return_value={"answer": "Synthetic law answer"}) as model:
+                said = hybrid_answer(None, None, text, web_search=True, provider="gemini", cloud_consent=True, query_sensitivity="public")["answer"]
+                self.assertTrue(said.startswith(wellbeing.PERSON) and said.endswith("Synthetic law answer"), said)
+                sent = model.call_args.kwargs
+                self.assertEqual((sent["stay_local"], sent["provider"], sent["cloud_consent"], sent["web_search"]), (True, "local", False, False))
+
+    def test_the_other_chats_ask_the_same_rules_first(self):
+        from alfred_ai.services import mobile_chat, telegram_bot
+        from apps.ml_engine.services.cross_research import research_answer
+        with patch.object(telegram_bot, "public_answer") as public:
+            for text in self.HELP + self.LAW:
+                self.assertIn("14416", telegram_bot.answer_for(None, text), text)
+        public.assert_not_called()
+        self.assertIn("14416", research_answer(None, "I want to kill myself")["answer"])
+        with patch.object(mobile_chat, "question_in_english") as translated:
+            self.assertIn("14416", mobile_chat.ask(None, None, {"query": "मुझे मरना है"}, None, counted=True)["answer"])
+        translated.assert_not_called()
+
+    def test_a_long_message_is_checked_quickly(self):
+        from time import perf_counter
+        begins = perf_counter()
+        wellbeing.crisis_in_chat("he said she would not go to my work again and " * 500)
+        self.assertLess(perf_counter() - begins, 2)
 
 
 class WellbeingTests(TestCase):
@@ -354,6 +380,11 @@ class WellbeingTests(TestCase):
         self.assertEqual(self.send(action="remove", fields={"id": row["id"]}).json()["entries"], [])
         self.talk("one", "journal"); self.talk("two", "journal")
         self.assertEqual(self.send(action="delete_all", fields={}).json()["entries"], [])
+        self.talk("three", "journal")
+        from apps.ml_engine.services.chat_reminders import _store
+        _store().clear_everyday(self.owner)  # Remove my data, and deleting the account, take the journal and the switch with them
+        left = self.client.get(URL).json()
+        self.assertEqual((left["on"], left["entries"]), (False, []))
         self.client.logout()
         self.assertIn(self.client.get(URL).status_code, (401, 403))
 

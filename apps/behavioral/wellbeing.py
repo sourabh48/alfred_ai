@@ -242,9 +242,22 @@ EVERYDAY = re.compile(r"\bhow\s+(?:many|much)\s+(?:\w+\s+){1,4}?(?:left|remainin
                       r"|(?<!\bto )(?<!\bgonna )(?<!\bwill )(?<!\bmight )(?<!\bshould )(?<!\bjust )\bkms\b|\bdoes\s*(?:n't|not)\s+exist\b|\bdie[\s-]?cast\b|\bsuicide\s+squad\b|\boverdose\s+of\s+(?:ads|news|work|sugar|coffee|screen)\b")
 
 
-def in_crisis_in_chat(text):
-    """The same rules for Ask ALFRED, where an answer to an everyday question must not be replaced."""
-    return in_crisis(EVERYDAY.sub(" ", _plain(text[:20_000])))
+LAW_ASKED = re.compile(r"\b(?:fir|police|court|case|laws?|lawyers?|legal\w*|section\s+\d+|sections|bns|ipc|complaint|punish\w*|jail|bail|rights)\b")
+ABOUT_ME = re.compile(r"\b(?:my\s*self|my\s+(?:own\s+)?life|suicid\w*|khud|die|dying|kms)\b")
+
+
+def crisis_in_chat(text):
+    """What a chat message needs: None for an everyday question, "law" when it asks what the law says about harm by or to someone
+    else, and "help" for everything else the rules hear. Every chat asks this first: the PC, the phone, Telegram and WhatsApp."""
+    said = EVERYDAY.sub(" ", _plain(text[:4_000])) if isinstance(text, str) else ""
+    if not in_crisis(said):
+        return None
+    return "law" if LAW_ASKED.search(said) and not ABOUT_ME.search(said) else "help"
+
+
+def chat_helplines(text):
+    """The fixed words for a chat, in Hindi letters when the message was."""
+    return CRISIS[bool(re.search("[\u0900-\u097f]", text))] + " If I misunderstood you, please ask again in other words."
 
 
 def _read(state):

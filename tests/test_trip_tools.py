@@ -133,6 +133,10 @@ class TravelLookupTests(TestCase):
         self.assertEqual((route["minutes"], route["fare"]), (45, {"amount": "40.00", "currency": "INR"}))
         self.assertEqual(route["steps"][0], {"mode": "WALK", "minutes": 5, "note": "Walk to Swargate"})
         self.assertEqual((route["steps"][1]["line"], route["steps"][1]["vehicle"], route["steps"][1]["stops"]), ("Line 1", "Metro", 9))
+        from apps.integrations.models import VerifiedExternalInsight
+        from apps.mobility.models import TravelProviderRequest
+        self.assertEqual(list(TravelProviderRequest.objects.filter(provider="google_transit").values_list("parameters", flat=True)), [{}])  # the call is counted, the addresses are not kept
+        self.assertFalse(VerifiedExternalInsight.objects.filter(cache_key__startswith="google_transit").exists())
         with patch.dict("os.environ", {"TRAVEL_GOOGLE_MAPS_API_KEY": ""}):
             self.assertIn("Google Maps key", self.post(operation="transit", origin="A street", destination="B street").json()["detail"])
         self.assertEqual(self.post(operation="transit", origin="A", destination="B", departure="2000-01-01T10:00").status_code, 400)

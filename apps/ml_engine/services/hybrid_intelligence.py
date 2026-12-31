@@ -779,18 +779,17 @@ def _own_files_say(store,user,query):
 def hybrid_answer(store,user,query,**options):
     """An answer to one chat question. A message that sounds like a crisis gets the helplines from fixed rules, before any model or
     online service; a question about the law ("what case can I file") is still answered, with the helplines above it."""
-    from apps.behavioral.wellbeing import CRISIS, PERSON, in_crisis_in_chat
-    if not isinstance(query,str) or not in_crisis_in_chat(query):
-        return _hybrid_answer(store,user,query,**options)
-    from .law import is_legal
-    if not is_legal(query):
+    from apps.behavioral.wellbeing import PERSON, chat_helplines, crisis_in_chat
+    kind=crisis_in_chat(query)
+    if kind is None: return _hybrid_answer(store,user,query,**options)
+    if kind=='help':
         from .instant_answers import _reply
-        return _reply(CRISIS[bool(re.search('[\u0900-\u097f]',query))]+' If I misunderstood you, please ask again in other words.',[],'helpline')
-    result=_hybrid_answer(store,user,query,**options)
+        return _reply(chat_helplines(query),[],'helpline')
+    result=_hybrid_answer(store,user,query,**{**options,'provider':'local','cloud_consent':False,'query_sensitivity':'sensitive','web_search':False},stay_local=True)
     return {**result,'answer':f"{PERSON}\n\n{result.get('answer') or ''}".strip()}
 
 
-def _hybrid_answer(store,user,query,*,scope='general',document_id=None,transaction_id=None,record_type=None,record_id=None,selected_documents=None,source_catalog=None,selected_records=None,cloud_consent=False,query_sensitivity='sensitive',local=None,conversation_context=None,answer_style='auto',web_search=False,provider='local'):
+def _hybrid_answer(store,user,query,*,scope='general',document_id=None,transaction_id=None,record_type=None,record_id=None,selected_documents=None,source_catalog=None,selected_records=None,cloud_consent=False,query_sensitivity='sensitive',local=None,conversation_context=None,answer_style='auto',web_search=False,provider='local',stay_local=False):
     from .canonical_evidence import KINDS, supported_question, requested_record_field
     if type(web_search) is not bool or provider not in ('local','gemini') or (web_search and scope!='general'):
         raise ValueError('Online lookup is for general questions only.')
@@ -818,7 +817,7 @@ def _hybrid_answer(store,user,query,*,scope='general',document_id=None,transacti
         instant=instant_answer(user,query)
         if instant: return instant
     from .web_lookup import FOLLOW_UP
-    if (provider=='local' and scope in ('general','finance','travel','career') and not cloud_consent and answer_style not in SKILLS
+    if (provider=='local' and not stay_local and scope in ('general','finance','travel','career') and not cloud_consent and answer_style not in SKILLS
             and (not conversation_context or not FOLLOW_UP.search(query)) and _gemini_by_itself(store,user,query)):
         try:
             return _hybrid_answer(store,user,query,cloud_consent=True,query_sensitivity='public',answer_style=answer_style,web_search=web_search,provider='gemini')
@@ -907,7 +906,7 @@ def _hybrid_answer(store,user,query,*,scope='general',document_id=None,transacti
     searched=query  # the text sent to Wikipedia and Google News, shown with the answer (owner 2026-11-26)
     # A follow-up about this chat ('Which of those tips...') is not a public question: it searched the web for its own words,
     # used a baseball glossary and Groundhog Day, and took 68 s (in-app check 2026-12-13). The tick still searches.
-    auto_web=(not web_search and scope=='general' and settings.ALFRED_ASSISTANT_AUTO_WEB
+    auto_web=(not web_search and not stay_local and scope=='general' and settings.ALFRED_ASSISTANT_AUTO_WEB
               and (not conversation_context or not FOLLOW_UP.search(query))
               and not web_lookup.about_someone(user,query))  # a saved person or an ID request never goes out by itself (audit B6b)
     if auto_web and provider=='gemini' and web_lookup.should_search(query): web=web_lookup.search(query)
