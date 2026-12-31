@@ -1315,7 +1315,7 @@ function loadCareerPatterns() {
     let place = "";
     try { place = localStorage.getItem("careerJurisdiction") || ""; } catch (_) { /* storage blocked: no place chosen */ }
     return Alfred.fetchJSON(`/api/career/patterns/?jurisdiction=${encodeURIComponent(place)}`).then(data => {
-        const calibration = careerPaceHtml(data.pace) + careerCalibrationHtml(data.calibration) + careerGapsHtml(data.skill_gaps) + careerPlanCheckHtml() + careerTitlesHtml(data.titles) + careerRedFlagsHtml(data.red_flags);
+        const calibration = careerPaceHtml(data.pace) + careerSourcesHtml(data.by_source) + careerCalibrationHtml(data.calibration) + careerGapsHtml(data.skill_gaps) + careerPlanCheckHtml() + careerTitlesHtml(data.titles) + careerRedFlagsHtml(data.red_flags);
         if (!data.available) { target.innerHTML = `<p class="small" id="careerPatternsUnavailable" role="status">${Alfred.escapeHtml(data.reason)}</p>${calibration}`; return; }
         const rows = (items, render) => items.map(render).join("");
         target.innerHTML = `<div class="surface-card p-3" id="careerPatterns">
@@ -1363,6 +1363,15 @@ function careerPaceHtml(pace) {
         ${pace.closed_because.length ? `<p class="small mb-2" id="careerClosedBecause">Why you closed applications: ${pace.closed_because.map(r => `${e(r.reason)} (${r.jobs})`).join(", ")}.</p>` : ""}
         ${pace.skipped_for.length ? `<p class="small mb-2" id="careerSkippedFor">Of your last ${pace.skipped} discarded jobs, these skills were missing most: ${pace.skipped_for.map(s => `${e(s.skill)} (${s.jobs})`).join(", ")}.</p>` : ""}
         <p class="small muted mb-0">Medians use only finished steps; still-waiting ones are counted, not guessed. Only the ones you tick are changed.</p></div>`;
+}
+
+function careerSourcesHtml(rows) {
+    if (!rows?.length) return "";
+    return `<div class="surface-card p-3 mt-2" id="careerBySource"><h4 class="h6">What came of it, by where you found the job</h4>
+        <div class="table-responsive" role="region" tabindex="0" aria-label="Applications by source"><table class="table table-sm small mb-1">
+            <thead><tr><th scope="col">Found on</th><th scope="col">Sent</th><th scope="col">Answered</th><th scope="col">Interview</th><th scope="col">Offer</th></tr></thead>
+            <tbody>${rows.map(r => `<tr><td>${Alfred.escapeHtml(r.source)}</td><td>${r.sent}</td><td>${r.answered}</td><td>${r.interviews}</td><td>${r.offers}</td></tr>`).join("")}</tbody></table></div>
+        <p class="small muted mb-0">Counted from the stages you recorded. A rejection is an answer. No answer yet is not a rejection.</p></div>`;
 }
 
 function careerCalibrationHtml(cal) {

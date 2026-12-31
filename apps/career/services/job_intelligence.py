@@ -313,6 +313,7 @@ class JobPostingSnapshot:
     salary_period: str = ""
     source_kind: str = "job_page"
     closes_on: str = ""  # the page data's own validThrough day
+    posted_on: str = ""  # its datePosted day
 
 
 class JobIntelligenceService:
@@ -347,6 +348,7 @@ class JobIntelligenceService:
             salary_period=salary_period,
             source_kind="job_page",
             closes_on=job_sources.day(ld_json.get("validThrough")),
+            posted_on=job_sources.day(ld_json.get("datePosted")),
         )
 
     def _read_job_page(self, job_url: str):

@@ -85,6 +85,30 @@
         renderJobs();
     }
 
+    const OLD_DAYS = 45;  // same as posting_checks.OLD_DAYS
+    const plain = text => String(text || "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+    const isOld = job => Date.now() - Date.parse(job.posted) > OLD_DAYS * 864e5;  // no date: never old
+
+    // One job on several sites becomes one row that keeps every link. Two places in the same site's list, or two cities, stay apart.
+    function mergeSites(jobs) {
+        const rows = [];
+        jobs.forEach(job => {
+            const [company, title, place] = [job.company, job.title, job.location].map(plain);
+            const same = company && title && rows.find(row => {
+                const other = plain(row.location);
+                return plain(row.company) === company && plain(row.title) === title && (!place || !other || place.includes(other) || other.includes(place))
+                    && ![...row.sources, ...row.also.map(a => a.source)].some(name => job.sources.includes(name));
+            });
+            if (!same) rows.push({ ...job, also: [] });
+            else {
+                same.also.push(...job.sources.map(source => ({ source, url: job.url, location: job.location })));
+                same.saved = same.saved || job.saved;
+                same.found = same.found || job.found;
+            }
+        });
+        return rows;
+    }
+
     function renderJobs() {
         const jobs = new Map();
         [...found].reverse().forEach(([, list]) => list.forEach(job => {
@@ -92,12 +116,16 @@
             if (!same) jobs.set(job.url, { ...job, sources: [job.source] });
             else if (!same.sources.includes(job.source)) same.sources.push(job.source);
         }));
+        const shown = mergeSites([...jobs.values()]);
         const knows = job => people.filter(p => p.company && p.company.toLowerCase() === (job.company || "").toLowerCase()).map(p => p.name);
-        $("careerJobResults").innerHTML = jobs.size ? `<p class="small muted mb-1">${jobs.size} job${jobs.size === 1 ? "" : "s"} from your searches.
+        $("careerJobResults").innerHTML = shown.length ? `<p class="small muted mb-1">${shown.length} job${shown.length === 1 ? "" : "s"} from your searches.
             <button type="button" class="btn btn-link btn-sm p-0 align-baseline" id="careerJobsClear">Clear</button></p>
-            <ul class="career-rows mb-3">${[...jobs.values()].map(job => `<li class="career-job"><div>
+            <ul class="career-rows mb-3">${shown.map(job => `<li class="career-job"><div>
                 <a class="fw-semibold" href="${Alfred.safeHref(job.url)}" target="_blank" rel="noopener noreferrer">${e(job.title)}</a>
                 <div class="small muted">${[job.company, job.location, job.remote ? "Remote" : "", job.posted ? `posted ${job.posted}` : "", job.saved ? "already saved" : ""].filter(Boolean).map(e).join(" · ")}</div>
+                ${job.also.length ? `<div class="small">Also on ${job.also.map(a => `<a href="${Alfred.safeHref(a.url)}" target="_blank" rel="noopener noreferrer">${e(a.source)}</a>${a.location ? ` (${e(a.location)})` : ""}`).join(", ")}</div>` : ""}
+                ${isOld(job) ? `<div class="small">Posted over ${OLD_DAYS} days ago: it may be filled.</div>` : ""}
+                ${job.company ? "" : '<div class="small">The site did not name the employer: find out who it is before you send anything.</div>'}
                 ${knows(job).length ? `<div class="small">You know ${e(knows(job).join(", "))} here.</div>` : ""}
                 <div>${job.found ? '<span class="cc-chip">New</span> ' : ""}${job.sources.map(name => `<span class="cc-chip">${e(name)}</span>`).join(" ")}</div></div>
                 <button type="button" class="btn btn-outline-primary btn-sm" data-role-check="${e(job.url)}" aria-label="Check ${e(job.title)} against my CV">Check against my CV</button></li>`).join("")}</ul>` : "";
