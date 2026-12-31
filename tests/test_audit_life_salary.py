@@ -38,6 +38,25 @@ SALARIES = [
     ("₹50 thousand per month", 600000, 600000, True),
     ("INR 24-30 LPA", 2400000, 3000000, True),
     ("₹10L+ per annum", 1000000, 1000000, True),
+    ("between 5.5 and 8 LPA", 550000, 800000, True),
+    ("Between Rs. 5.5 and 8 lakhs per annum", 550000, 800000, True),
+    ("₹35,000 (gross) per month", 420000, 420000, True),              # 35,000 x 12
+    ("₹50,000\nper month", 600000, 600000, True),
+    ("₹50,000 per month plus incentives", 600000, 600000, True),
+    # A period that belongs to something else is not the pay's: the amount stays as written and its period is not stated.
+    ("Salary: ₹3,00,000 + monthly incentives", 300000, 300000, False),            # once 36 lakh
+    ("₹3,00,000 CTC\nWeekly off: Sunday", 300000, 300000, False),                 # once 1.56 crore
+    ("Salary ₹3,00,000\nWeekly off: Sunday", 300000, 300000, False),
+    ("Salary ₹3,00,000\n Weekly off: Sunday", 300000, 300000, False),
+    ("Salary: ₹25,000 + daily allowance", 25000, 25000, False),
+    ("Salary: ₹25,000 + per day allowance", 25000, 25000, False),
+    ("Salary ₹2,40,000 CTC, monthly performance bonus", 240000, 240000, False),
+    ("CTC ₹4,50,000 plus annual bonus", 450000, 450000, False),
+    ("CTC ₹4,50,000 yearly variable extra", 450000, 450000, False),
+    ("5 days weekly | Salary ₹6,00,000", 600000, 600000, False),
+    ("6 days weekly Salary: ₹6,00,000", 600000, 600000, False),
+    ("Monthly incentives and salary ₹4,00,000 CTC", 400000, 400000, False),
+    ("Daily travel allowance. Salary ₹3,60,000", 360000, 360000, False),
 ]
 UNKNOWN = ["CTC: Rs 12", "₹12 per annum", "Rs 4.5 per annum", "₹50 per month", "CTC 3.5 to 6", "Salary: as per market", "₹12 lakh 50 thousand per annum",
            "a tank of 12 L", "Not disclosed"]

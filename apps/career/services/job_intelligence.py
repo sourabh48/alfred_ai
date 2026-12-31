@@ -37,8 +37,20 @@ JOB_SKILLS = SKILL_CATALOG | {  # a job lists every term a CV can (live 2026-11-
 EXPERIENCE_RE = re.compile(r"(?<![\d.])(\d+(?:\.\d+)?)\s*(\+?)\s*(?:(?:-|\u2013|\u2014|to)\s*\d+(?:\.\d+)?\s*\+?\s*)?(?:years?|yrs?)\b", re.IGNORECASE)
 EXPERIENCE_WORDS_RE = re.compile(r"\b(?:experienced?|exp|expertise|hands[- ]on|minimum|min|at least|required?|requires|you (?:have|bring|need))\b", re.IGNORECASE)
 # "We have over 25 years of experience" is the company's history, and "age limit 35 years" is an age.
-NOT_ASKED_RE = re.compile(r"\b(?:(?:we|company|firm|team|group|who) (?:have|has|bring|brings)|our|with over|for over|for the (?:last|past)|the (?:last|past)|founded|"
+NOT_ASKED_RE = re.compile(r"\b(?:(?:we|(?:company|firm|team|group)(?: who| that| which)?) (?:have|has|bring|brings)|"
+                          r"our(?! (?:\w+ )?(?:client|customer)s?\b)|with over|for over|for the (?:last|past)|the (?:last|past)|founded|"
                           r"age[ds]?)\b[^.;\n]{0,20}$", re.IGNORECASE)
+# "Candidate with over 5 years" is asked of the person.
+PERSON_RE = re.compile(r"\b(?:candidates?|applicants?|professionals?|someone|person|individuals?|you|looking for|seeking|hiring|need(?:s|ed)?|requires?|wants?|must|"
+                       r"developers?|engineers?|analysts?|managers?|accountants?|consultants?|designers?|executives?|experts?|specialists?)\b", re.IGNORECASE)
+# "5 - 8 years | Bengaluru" on a line of its own is how job headers write the experience, unless the line before names something else.
+OTHER_YEARS_RE = re.compile(r"\b(?:ages?|aged|bond|contract|duration|tenure|warranty|course|agreement|validity)\b", re.IGNORECASE)
+
+
+def _is_header_range(text: str, match) -> bool:
+    before, after = text[max(0, match.start() - 40):match.start()], text[match.end():match.end() + 10]
+    return bool(re.search(r"-|\u2013|\u2014|to", match.group(0), re.IGNORECASE) and re.search(r"(?:^|[|\u2022\u00b7\n(])\s*$", before)
+                and re.match(r"\s*(?:$|[|\u2022\u00b7\n)])", after) and not OTHER_YEARS_RE.search(before))
 
 
 def years_asked(text: str) -> list[float]:
@@ -47,7 +59,11 @@ def years_asked(text: str) -> list[float]:
     for match in EXPERIENCE_RE.finditer(text):
         before = re.split(r"[.;\n]\s", text[max(0, match.start() - 60):match.start()])[-1]
         after = re.split(r"[.;\n](?:\s|$)", text[match.end():match.end() + 60])[0]
-        if not NOT_ASKED_RE.search(before) and (match.group(2) or EXPERIENCE_WORDS_RE.search(before) or EXPERIENCE_WORDS_RE.search(after)):
+        # A dash or a bar starts a new thought: "Join our team - 3+ years".
+        history = NOT_ASKED_RE.search(re.split(r"\s[-\u2013\u2014|\u2022]\s", before)[-1])
+        if history and not (re.match(r"(?:with|for) over", history.group(0), re.IGNORECASE) and PERSON_RE.search(before)):
+            continue
+        if (match.group(2) or _is_header_range(text, match) or EXPERIENCE_WORDS_RE.search(before) or EXPERIENCE_WORDS_RE.search(after)):
             found.append(float(match.group(1)))
     return [value for value in found if math.isfinite(value)]
 
@@ -138,15 +154,25 @@ SALARY_NUMBER = (rf"(?:\d{{1,3}}(?: \d{{3}}){{1,3}}(?![\d,]|\.\d| \d|\s*{SALARY_
 SALARY_PERIOD = (r"(?:par\s+mois|pro\s+monat|par\s+an|pro\s+jahr|per\s+annum|per\s+year|/\s*annum|/\s*year|/\s*yr|a\s+year|yearly|annually|annual|annum|lpa|p\.?a"
                  r"|per\s+(?:calendar\s+)?month|/\s*month|/\s*mo|a\s+month|monthly|month|pcm|p\.?m|per\s+hour|/\s*hour|/\s*hr|an\s+hour|hourly"
                  r"|per\s+week|/\s*week|/\s*wk|a\s+week|weekly|per\s+day|/\s*day|a\s+day|daily)")
-# "Monthly salary: \u20b950,000" and "\u20b950,000 in hand per month": the period stands a few words away from its amount.
-SALARY_PERIOD_BEFORE_RE = re.compile(r"\b(per\s+(?:annum|year|month|week|day|hour)|yearly|annual(?:ly)?|monthly|weekly|daily|hourly)\b[^\d,;.!?\n]*$", re.IGNORECASE)
-SALARY_PERIOD_AFTER_RE = re.compile(rf"[\s+(,]*(?:(?:ctc|gross|net|in[- ]hand|take[- ]home|fixed|cash|only|plus|salary)\b[\s(,]*){{0,3}}({SALARY_PERIOD})(?![A-Za-z])", re.IGNORECASE)
+# "+ monthly incentives", "yearly variable" and "Weekly off" give the period of something else.
+NOT_PAY_PERIOD = (r"(?! +(?:(?!(?:plus|and|with|excluding|including)\b)[\w-]+ +){0,2}(?:incentives?|bonus(?:es)?|allowances?|commissions?|offs?|variable|targets?|"
+                  r"reviews?|leaves?|holidays?|shifts?|increments?|appraisals?|reimbursements?|perks|benefits|expenses|tips|meetings?)\b)")
+# "Monthly salary: \u20b950,000" and "\u20b950,000 in hand per month": the period stands a few pay words away from its amount, on the same line.
+SALARY_PERIOD_BEFORE_RE = re.compile(
+    r"(?<!days )(?<!day )(?<!hours )\b(per\s+(?:annum|year|month|week|day|hour)|yearly|annual(?:ly)?|monthly|weekly|daily|hourly)\b"
+    r"(?:[ ():=\u2013-]|\b(?:salary|salaries|pay|ctc|package|stipend|compensation|remuneration|earnings?|wages?|income|gross|net|fixed|base|basic|cash|"
+    r"in[- ]hand|take[- ]home|is|of|from|between|range|up ?to)\b)*$", re.IGNORECASE)
+# "\u20b910L+ per annum" is one amount and up; "\u20b925,000 + daily allowance" is two things.
+SALARY_PERIOD_AFTER_RE = re.compile(
+    rf"(?:(?<! )\+(?= ?(?:per |/|p\.?[am])))?[ ()]*(?:(?:ctc|gross|net|in[- ]hand|take[- ]home|fixed|cash|only|salary)\b[ ():]*){{0,3}}"
+    rf"({SALARY_PERIOD})(?![A-Za-z]){NOT_PAY_PERIOD}", re.IGNORECASE)
 SALARY_BLOCK_RE = re.compile(
     rf"(?<![\w.])(?P<currency>{SALARY_CURRENCY_PATTERN})?\s*"
     rf"(?P<first>{SALARY_NUMBER})\s*(?P<first_unit>{SALARY_UNIT}(?![A-Za-z]))?"
     rf"(?:\s*(?:-|to|\u2013|\u2014)\s*(?P<second_currency>{SALARY_CURRENCY_PATTERN})?\s*(?P<second>{SALARY_NUMBER})\s*(?P<second_unit>{SALARY_UNIT}(?![A-Za-z]))?)?"
     r"(?:\s*(?P<trailing_currency>(?:INR|USD|EUR|GBP|CAD|AUD|SGD|HKD|NZD|RUPEES?|RS)\b|[\u20ac\u00a3](?!\s*\d)))?(?P<rupee_dash>\s*/-)?"
-    rf"\s*(?:brut(?:to)?\s+)?(?P<period>{SALARY_PERIOD}(?![A-Za-z]))?",
+    # On the next line only "per month" and its like belong to the amount: "Weekly off" there does not.
+    rf"\s*(?:brut(?:to)?\s+)?(?:(?P<period>(?:(?<!\n)(?<!\n )|(?=per\s|par\s|pro\s|/|p\.)){SALARY_PERIOD}(?![A-Za-z]){NOT_PAY_PERIOD}))?",
     # ASCII, or case folding captures lookalike letters that no currency or unit table knows.
     re.IGNORECASE | re.ASCII,
 )
@@ -1926,7 +1952,7 @@ class JobIntelligenceService:
         text = re.sub(r"\d", lambda digit: str(unicodedata.digit(digit[0])), re.sub(r"[^\S\n]", " ", text or ""))
         # Long blank runs made this search take minutes; two characters say the same: a blank line, a line end or a gap.
         text = re.sub(r"\s{3,}", lambda run: "\n\n" if "\n" in run[0][:-1] else " \n" if run[0][-1] == "\n" else "  ", text)
-        text = re.sub(r"(\bbetween\s[^.;\n]{0,15}\d[^.;\n]{0,12}?\s)and(?=\s)", r"\1to ", text, flags=re.IGNORECASE)  # same length again
+        text = re.sub(r"(\bbetween\s(?:[^.;\n]|\.(?=\d)|(?<=\brs)\.){0,15}\d(?:[^.;\n]|\.(?=\d)){0,12}?\s)and(?=\s)", r"\1to ", text, flags=re.IGNORECASE)  # same length again
         for match in SALARY_BLOCK_RE.finditer(text):
             # "401k" alone is the US pension plan; as one end of a range or with a period it is pay.
             if match.group("first") == "401" and not match.group("second") and not match.group("period") and (
@@ -1961,7 +1987,7 @@ class JobIntelligenceService:
                 continue
             currency = next(iter(currencies), "INR" if rupee_dash or units & SALARY_RUPEE_UNITS else "")
             clause = re.split(r"[.!?;\n]\s|\d", text[max(0, match.start() - 60):match.start()])[-1]
-            nearby = SALARY_PERIOD_AFTER_RE.match(text[match.end():match.end() + 40]) or SALARY_PERIOD_BEFORE_RE.search(clause)
+            nearby = SALARY_PERIOD_AFTER_RE.match(text, match.end()) or SALARY_PERIOD_BEFORE_RE.search(clause)
             stated = match.group("period") or ("lpa" if "lpa" in units else nearby[1] if nearby else "")
             period = self._normalize_salary_period(stated)
             salary_min = min(first_value, second_value) if second_value else first_value
