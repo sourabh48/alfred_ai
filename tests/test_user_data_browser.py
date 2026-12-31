@@ -13472,7 +13472,8 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         for name, value in (("budgetBase","100000.01"),("budgetInflation","100000.01")):
             field=self.browser.find_element(self.By.ID,name); field.clear(); field.send_keys(value)
         self.memory_click('#budgetPlanForm button[type="submit"]')
-        self.wait.until(lambda _: Budget.objects.filter(user=owner).count()==count+1)
+        self.wait.until(lambda _: Budget.objects.filter(user=owner,inflation_adjusted=Decimal("100000.01")).exists())
+        self.assertEqual(Budget.objects.filter(user=owner).count(),count)  # saving the month again changes its plan
         self.wait.until(lambda _: "more than you have left" in self.text("budgetDailyStatus"))
         row=Budget.objects.filter(user=owner).latest("id")
         self.assertEqual((row.inflation_adjusted,row.spent),(Decimal("100000.01"),Decimal("0.00")))
