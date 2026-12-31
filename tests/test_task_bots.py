@@ -63,7 +63,8 @@ class ProactiveTravelTests(Fixtures):
         weather = next(step for step in proactive.next_steps(plan, self.today) if step["kind"] == "weather")
         self.assertEqual(weather["title"], "Weather check opens later")
         self.assertIsNone(weather["action"])
-        self.assertEqual(weather["due_on"], str(plan.start_date - timedelta(days=9)))
+        # Google forecasts ten days, today included: the last day of the trip comes into view nine days before it.
+        self.assertEqual(weather["due_on"], str(plan.end_date - timedelta(days=9)))
         plan.status = "cancelled"
         self.assertEqual(proactive.next_steps(plan, self.today), [])
 

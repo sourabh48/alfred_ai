@@ -299,14 +299,17 @@ def build_itinerary(state, destination):
         "edits": []}
 
 
-def revise_budget(state, itinerary):
-    """A new budget or vehicle for the same days: only the target, the fuel and the vehicle's details change; the person's edits stay."""
+def revise_budget(state, itinerary, *, vehicle_changed):
+    """A new budget or vehicle for the same days: only the target, the fuel and the vehicle's details change; the person's edits stay.
+
+    A manual edit of the days clears the distance; the fuel then stays as it was, because a new one would be for a made-up distance."""
     result = deepcopy(itinerary)
     budget = result["budget"]
     route = result.get("route") or {}
     fresh = calculate_budget(state, {"distance_km": route.get("distance_km_one_way")}, route_distance_km=route.get("distance_km_total") or None)
     fuel = next(item for item in fresh["line_items"] if item["category"] == "Fuel")
-    change = fuel["expected"] - budget["categories"]["Fuel"]
+    known = route.get("distance_km_one_way") or route.get("distance_km_total")
+    change = fuel["expected"] - budget["categories"]["Fuel"] if vehicle_changed and known else 0
     if change:
         budget["categories"]["Fuel"] = fuel["expected"]
         budget["line_items"] = [fuel if item["category"] == "Fuel" else item for item in budget["line_items"]]

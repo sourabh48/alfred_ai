@@ -770,7 +770,7 @@ class TravelPlanDetailView(RetrieveUpdateDestroyAPIView):
                     from .services.travel_conversation import vehicle_state
                     from .services.travel_itinerary import revise_budget
                     vehicle_state(session)
-                    session.itinerary = revise_budget(session.state, session.itinerary)
+                    session.itinerary = revise_budget(session.state, session.itinerary, vehicle_changed="vehicle_profile" in changes)
                     state, plan.itinerary = saved_copy(session)  # a saved trip never holds Google content
                 else:
                     session.itinerary = {}
