@@ -10,7 +10,7 @@ from __future__ import annotations
 import json
 import re
 from datetime import date, timedelta
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from uuid import uuid4
 
 from django.utils import timezone
@@ -20,6 +20,7 @@ from alfred_ai.services.currency import CURRENCY_CHOICES, RUPEE, money_text
 from .bills import UPI
 from .chat_reminders import ReminderError, _day_in
 from .household import _amount, _day, _text, editing, load
+from .tax_policy import INCOME_TAX_ACT_2025_SOURCE
 
 URL = "/household/lists/"
 FORM = "Use the list's own form."
@@ -160,7 +161,7 @@ def _spent(row, today):
 def _month(row, today, back=0):
     first = step(today.replace(day=1), -back, "months")
     ticks = [entry for entry in logged(row, "came") if entry["on"][:7] == first.isoformat()[:7]]
-    amount = sum((Decimal(entry["quantity"]) * Decimal(entry["price"]) for entry in ticks), ZERO).quantize(Decimal("0.01"))
+    amount = sum((Decimal(entry["quantity"]) * Decimal(entry["price"]) for entry in ticks), ZERO).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
     return first, ticks, amount
 
 
@@ -201,10 +202,10 @@ def _gas(row, today, rows):
 
 
 def _festival(row, today, rows):
-    years = {}
+    years, year = {}, on(row, "on").year
     for entry in logged(row, "spent"):
-        years.setdefault(entry["on"][:4], []).append(entry)
-    year = row["on"][:4]
+        # spending belongs to the nearest festival, so sweets bought in December count for Pongal in January
+        years.setdefault(year - round((on(row, "on") - date.fromisoformat(entry["on"])).days / 365.25), []).append(entry)
     spent = total(years.pop(year, []))
     lines = [said(on(row, "on"))]
     if row["budget"]:
@@ -244,10 +245,10 @@ def _month_once(row, entry):
 
 
 def runs_out(row):
-    """The day the medicine at home is used up at the written daily amount, or None when either is not known."""
-    if not row["per_day"] or not row["stock_on"]:
+    """The day the medicine at home is used up at the written daily amount, or None when the count, its day or that amount is not known."""
+    if not row["per_day"] or not row["stock_on"] or not row["stock"]:
         return None
-    stock = Decimal(row["stock"] or 0) + total((entry for entry in logged(row, "bought") if entry["on"] >= row["stock_on"]), "quantity")
+    stock = Decimal(row["stock"]) + total((entry for entry in logged(row, "bought") if entry["on"] >= row["stock_on"]), "quantity")
     return on(row, "stock_on") + timedelta(days=int(stock / Decimal(row["per_day"])))
 
 
@@ -372,6 +373,13 @@ def _rent_due(row, today):
     return due
 
 
+def _cash_limit(row):
+    """Read on 31 Dec 2026: section 133(5) in the gazetted Act of 2025, and section 80G(5D) in the tax department's own questions and answers."""
+    if row["how"] != "cash" or row["currency"] != RUPEE or Decimal(row["amount"]) <= 2000:
+        return ""
+    return f"Cash above ₹2,000 does not count for 80G (section {'133(5) of the Income-tax Act, 2025' if row['on'] >= '2026-04-01' else '80G(5D) of the Income-tax Act, 1961'}; read on 31 Dec 2026)"
+
+
 def _donation_totals(rows, today):
     years = {}
     for row in rows:
@@ -388,13 +396,17 @@ SHARES = {"unknown": "Share not known:", "100": "100% on the receipt:", "50": "5
 PURITY = {"999": "24 carat (999)", "916": "22 carat (916)", "750": "18 carat (750)", "585": "14 carat (585)", "silver": "Silver (999)", "sterling": "Sterling silver (925)", "platinum": "Platinum (950)"}
 
 
+def _stamp(row, entry):
+    entry["at"] = timezone.now().isoformat()  # of two rates for one day the one added last counts
+
+
 def gold_value(row, rows):
     """Weight times the newest rate the person recorded for that purity, as (value, day), or None. An estimate of the metal only."""
-    rates = [(entry["on"], entry["amount"]) for other in rows if other["purity"] == row["purity"] and other["currency"] == row["currency"] for entry in logged(other, "rate")]
+    rates = [(entry["on"], entry.get("at", ""), entry["amount"]) for other in rows if other["purity"] == row["purity"] and other["currency"] == row["currency"] for entry in logged(other, "rate")]
     if not rates:
         return None
-    day, rate = max(rates)
-    return (Decimal(row["grams"]) * Decimal(rate)).quantize(Decimal("0.01")), date.fromisoformat(day)
+    day, _, rate = max(reversed(rates), key=lambda rate: rate[:2])  # without a time, the later one in the list
+    return (Decimal(row["grams"]) * Decimal(rate)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP), date.fromisoformat(day)
 
 
 def _gold(row, today, rows):
@@ -412,13 +424,11 @@ def _gold_totals(rows, today):
 def _turnover(rows, today):
     start, label = tax_year(today)
     year = [row for row in rows if tax_year(on(row, "on"))[0] == start]
-    if not year:
-        return []
     rupees = sum((Decimal(row["amount"]) for row in year if row["currency"] == RUPEE), ZERO)
-    lines = [f"Invoiced in {label}: {by_currency(year, lambda row: Decimal(row['amount']))}"]
+    lines = [f"Invoiced in {label}: {by_currency(year, lambda row: Decimal(row['amount']))}"] if year else []
     if waiting := by_currency([row for row in rows if not row["paid_on"]], lambda row: Decimal(row["amount"])):
         lines.append(f"Not paid yet: {waiting}")
-    for limit, words in ((Decimal(2000000), "services in most states"), (Decimal(1000000), "services in special-category states")):
+    for limit, words in ((Decimal(2000000), "services in most states"), (Decimal(1000000), "services in Manipur, Mizoram, Nagaland and Tripura")) if year else ():
         share = int(rupees * 100 / limit)
         lines.append(f"{share}% of {money_text(limit)} ({words})" + (": over the limit, ask a tax adviser about registering" if rupees > limit else ": close to the limit" if share >= 80 else ""))
     if any(row["currency"] != RUPEE for row in year):
@@ -525,9 +535,10 @@ LISTS = {
              "logs": {"paid": {"label": "Rent paid", "check": _rent_once, "fields": (field("for_month", "A day in that month", "day", required=True), field("on", "Paid on", "day", required=True), {**field("amount", "Amount", "money", required=True), "from": "amount"})}},
              "say": _rent, "due": _rent_due, "lead": 60, "owed": _rent_owed},
     "donations": {"title": "Donations (80G)", "group": PAPERS, "icon": "hand-holding-heart", "copy": "What each receipt says, by financial year. Whether it lowers your tax depends on the regime and the receipt; check the Taxes page.", "add": "Add a donation",
+                  "links": (("The Act of 2025, section 133 (Gazette, PDF)", INCOME_TAX_ACT_2025_SOURCE), ("80G questions (income tax portal, PDF)", "https://www.incometax.gov.in/iec/foportal/sites/default/files/2026-03/FAQs_80G%20Section%20mentioned%20(final)%20to%20upload.pdf")),
                   "fields": (field("name", "Given to", required=True), field("on", "Date", "day", required=True), field("amount", "Amount", "money", required=True), CURRENCY, field("receipt", "Receipt number", limit=60),
                              field("how", "Paid by", "choice", options={"bank": "Bank, card or UPI", "cash": "Cash"}, start="bank"), field("share", "What the receipt allows", "choice", options={key: words.rstrip(":") for key, words in SHARES.items()}, start="unknown"), NOTE),
-                  "logs": {}, "say": lambda row, today, rows: [money(row["amount"], row), said(on(row, "on")), f"Receipt {row['receipt']}" if row["receipt"] else "No receipt number", "Cash above ₹2,000 does not count for 80G" if row["how"] == "cash" and row["currency"] == RUPEE and Decimal(row["amount"]) > 2000 else ""],
+                  "logs": {}, "say": lambda row, today, rows: [money(row["amount"], row), said(on(row, "on")), f"Receipt {row['receipt']}" if row["receipt"] else "No receipt number", _cash_limit(row)],
                   "total": _donation_totals},
     "nominees": {"title": "Nominees and KYC", "group": PAPERS, "icon": "user-shield", "copy": "Which accounts have no nominee or need KYC again. ALFRED cannot look inside an account: you check and tick.", "add": "Add an account",
                  "links": (("PAN and Aadhaar link status", "https://www.incometax.gov.in/iec/foportal/"),),
@@ -536,9 +547,9 @@ LISTS = {
                  "due": lambda row, today: [(on(row, "kyc_on"), f"KYC is due for {row['name']}")], "lead": 30, "total": _nominees},
     "gold": {"title": "Gold and jewellery", "group": PAPERS, "icon": "gem", "copy": "Weight, purity and the 6-character HUID mark, valued at a rate you type.", "add": "Add an item", "links": (("Check a HUID (BIS)", "https://www.bis.gov.in/"),),
              "fields": (field("name", "Item", required=True), field("purity", "Metal", "choice", options=PURITY, start="916"), field("grams", "Weight in grams, without stones", "number", required=True), CURRENCY, field("huid", "HUID", limit=6), NOTE),
-             "logs": {"rate": {"label": "Add today's rate", "fields": (field("on", "Rate of", "day", required=True), field("amount", "Price of one gram of this purity", "money", required=True))}}, "say": _gold, "total": _gold_totals},
-    "invoices": {"title": "Freelance invoices", "group": PAPERS, "icon": "file-signature", "copy": "Side income, and how near you are to the GST registration limit. The limits are the ones known on 26 Nov 2026; goods have others. ALFRED never registers or files.", "add": "Add an invoice",
-                 "links": (("GST portal", "https://www.gst.gov.in/"),),
+             "logs": {"rate": {"label": "Add today's rate", "check": _stamp, "fields": (field("on", "Rate of", "day", required=True), field("amount", "Price of one gram of this purity", "money", required=True))}}, "say": _gold, "total": _gold_totals},
+    "invoices": {"title": "Freelance invoices", "group": PAPERS, "icon": "file-signature", "copy": "Side income, and how near you are to the GST registration limit. The limits are from the GST Council's leaflet of 27 July 2019, read on 31 Dec 2026: ₹20 lakh for services, ₹10 lakh in Manipur, Mizoram, Nagaland and Tripura. For goods alone ₹40 lakh, or ₹20 lakh in Arunachal Pradesh, Manipur, Meghalaya, Mizoram, Nagaland, Puducherry, Sikkim, Telangana, Tripura and Uttarakhand. Check the GST portal for a later change. ALFRED never registers or files.", "add": "Add an invoice",
+                 "links": (("GST portal", "https://www.gst.gov.in/"), ("The limits (GST Council, PDF)", "https://www.gstcouncil.gov.in/sites/default/files/e-version-gst-flyers/Registration_under_GST_Law_new.pdf")),
                  "fields": (field("name", "Client", required=True), field("number", "Invoice number", limit=40), field("on", "Invoice date", "day", required=True), field("amount", "Amount", "money", required=True), CURRENCY, field("due_on", "Pay by", "day"), field("paid_on", "Paid on", "day"), NOTE),
                  "logs": {}, "say": lambda row, today, rows: [money(row["amount"], row), said(on(row, "on")), f"Paid {said(on(row, 'paid_on'))}" if row["paid_on"] else "Not paid yet"],
                  "due": lambda row, today: [] if row["paid_on"] else [(on(row, "due_on"), f"Payment is due from {row['name']}")], "lead": 0, "total": _turnover},
@@ -584,6 +595,8 @@ def change(user, action, fields, revision):
             for first, last in (("paused_from", "paused_to"), ("on", "due_on")):
                 if row.get(first) and row.get(last) and row[last] < row[first]:
                     raise ReminderError("The second date is before the first.")
+            if identity and row.get("currency") != rows[identity].get("currency") and any(entry.get("amount") or entry.get("price") for entry in rows[identity]["log"]):
+                raise ReminderError("The amounts recorded here are in another currency. Take them back first, or add this as a new entry.")
             if identity is None and len(rows) >= ROWS:
                 raise ReminderError(f"This list holds up to {ROWS} entries. Remove one first.")
             rows[identity or uuid4().hex[:12]] = {**row, "log": rows[identity]["log"] if identity else []}

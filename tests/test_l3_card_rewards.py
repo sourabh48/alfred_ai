@@ -61,6 +61,16 @@ class CardRewardTests(HouseholdTests):
         self.assertTrue(found["text"].startswith("No card can be named"))
         self.assertIn("carries an unpaid balance", str(found["cards"]))
 
+    def test_an_old_statement_says_its_age(self):
+        self.points(self.one); self.rule(self.one)
+        today = timezone.localdate()
+        row = CreditCardStatement.objects.create(user=self.owner, card=self.one, statement_date=today - timedelta(days=45), due_date=today - timedelta(days=25), statement_balance="5000", minimum_due="250", amount_paid="5000")
+        self.assertNotIn("days ago", str(self.ask().json()["cards"]))
+        row.statement_date, row.due_date = today - timedelta(days=300), today - timedelta(days=280); row.save()
+        found = self.ask().json()["cards"][0]
+        self.assertEqual(found["value"], "33.00")
+        self.assertIn("300 days ago, so this may have changed", str(found["notes"]))
+
     def test_rules_are_replaced_removed_and_private_and_bad_input_is_refused(self):
         self.rule(self.one)
         cards = self.rule(self.one, back="4").json()["cards"]

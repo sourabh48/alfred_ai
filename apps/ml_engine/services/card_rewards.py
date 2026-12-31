@@ -75,7 +75,7 @@ def change(user, action, fields, revision):
 def compare(user, amount, spend, today):
     """What each card gives back on one rupee purchase, best first, with the sums; what cannot be ranked comes last with the reason."""
     from apps.loans.models import CreditCardStatement
-    from apps.loans.services.credit_cards import assess
+    from apps.loans.services.credit_cards import age_note, assess
     if spend not in SPENDS:
         raise ReminderError("Choose what the purchase is.")
     amount, rewards, out = Decimal(_amount(amount)), load(user)["rewards"], []
@@ -86,6 +86,8 @@ def compare(user, amount, spend, today):
         latest = CreditCardStatement.objects.filter(user=user, card=card).order_by("-statement_date", "-id").first()
         line = {"id": key, "name": card.display_name, "value": None, "steps": "", "notes": notes}
         out.append(line)
+        if latest and (old := age_note(latest, today=today)):
+            notes.append(old)
         if latest and assess(latest, today=today)["status"] in ("revolving", "missed"):
             notes.append("Left out: this card carries an unpaid balance, so a new purchase is charged interest from the first day. Clear it first.")
             continue

@@ -6,7 +6,7 @@ from django.test import SimpleTestCase
 from django.utils import timezone
 
 from apps.budgets.models import SavingsGoal
-from apps.expenses.models import BankAccount
+from apps.expenses.models import BankAccount, Expense
 from apps.loans.models import CreditCardStatement
 from apps.loans.services.debt_strategies import _avalanche, _simulate
 from apps.ml_engine.services import debt_decisions, decisions
@@ -79,7 +79,7 @@ class SharedDebtTests(DecisionFixtures):
         rows, *_ = debt_decisions.debts(self.owner, timezone.localdate())
         self.assertEqual([row["rate"] for row in rows if row["card"]], [Decimal("42.48")])  # 36% and 18% tax on it
         CreditCardStatement.objects.update(due_date=timezone.localdate() + timedelta(days=5))
-        rows, _, _, notes = debt_decisions.debts(self.owner, timezone.localdate())
+        rows, _, _, notes, _ = debt_decisions.debts(self.owner, timezone.localdate())
         self.assertEqual([row["card"] for row in rows], [False])  # not due yet: pay it in full, it is no debt
         self.assertIn("in full by", str(notes))
         self.whole(card)
@@ -108,6 +108,37 @@ class SharedDebtTests(DecisionFixtures):
         self.assertEqual([row["recommended"] for row in both], [None, None])
         self.assertIn("What you owe on Synthetic Card", str(both[0]["missing"]))
         self.whole(*both)
+
+    def test_the_minimum_due_is_taken_off_what_is_left_unless_spending_holds_it(self):
+        self.small(emi="5000", remaining_balance="100000")
+        self.carried()
+        card = self.debts("")  # 80,000 - 20,000 rent - 5,000 EMI - 1,000 minimum
+        self.assertIn("Pay ₹54,000.00 more a month", card["options"][1]["title"])
+        self.assertIn("- card minimum dues ₹1,000.00 = ₹54,000.00.", str(card["calculation"]))
+        self.assertIn("share what is left", self.split("")["question"])
+        self.assertEqual(pick(self.split(""), "debts")["left"], "₹0.00 a month")
+        self.assertIn("Only ₹54,000.00 is left", self.split("54001")["recommendation"])
+        facts = {"card_bills": Decimal("400")}
+        self.assertEqual((debt_decisions._minimums_left(facts, Decimal("1000")), debt_decisions._minimums_left(facts, Decimal("300"))), (600, 0))
+        last = timezone.localdate().replace(day=1) - timedelta(days=5)
+        Expense.objects.create(user=self.owner, amount="3000", direction="debit", category="credit_card", merchant="CREDIT CARD BILL PAYMENT", transaction_date=last, currency="INR", bank_account=self.bank)
+        self.assertIn("Pay ₹52,000.00 more a month", self.debts("")["options"][1]["title"])  # the 3,000 paid is in the usual costs and covers the minimum
+
+    def test_a_nil_balance_against_an_unpaid_statement_is_named_not_counted(self):
+        self.small()
+        card = self.carried()
+        card.current_balance = "0"; card.save()
+        for found in (self.debts(), self.split()):
+            self.assertIsNone(found["recommended"])
+            self.assertIn("its balance here is nothing, but its last statement shows ₹4,250.00 unpaid", str(found["missing"]))  # 5,250 - 1,000
+
+    def test_an_old_statement_says_its_age(self):
+        today = timezone.localdate()
+        self.small()
+        self.carried(statement_date=today - timedelta(days=45))
+        self.assertNotIn("Its last statement here is from", str(self.debts()["assumptions"]))
+        CreditCardStatement.objects.update(statement_date=today - timedelta(days=200))
+        self.assertIn("200 days ago", str(self.debts()["assumptions"]))
 
     def test_too_much_a_thin_cushion_and_no_debt_all_end_in_do_nothing(self):
         self.assertIn("nothing to pay off early", self.debts()["recommendation"])

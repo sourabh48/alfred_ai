@@ -64,6 +64,8 @@ def _slabs(fields):
 def _bill(fields, old=None):
     if set(fields) - {"units"} != FIELDS or fields["kind"] not in KINDS or fields["repeat"] not in REPEATS or fields["currency"] not in dict(CURRENCY_CHOICES):
         raise ReminderError("Use the bill form's own fields.")
+    if old and (old["paid"] or old.get("slabs")) and fields["currency"] != old["currency"]:
+        raise ReminderError("The payments or slabs here are in another currency. Undo them first, or add this as a new bill.")
     upi = _text(fields["upi"], 100, "UPI ID")
     if upi and not UPI.fullmatch(upi):
         raise ReminderError("UPI ID: write it like name@bank, or leave it empty.")

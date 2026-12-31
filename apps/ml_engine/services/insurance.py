@@ -90,14 +90,24 @@ def _life(user, rows, today, family):
             loans += Decimal(str(balance))
             if loan.remaining_balance is None:
                 notes.append("The balance of a loan is an estimate from its EMI.")
+    abroad = {}
+    for loan in Loan.objects.confirmed().filter(user=user).in_other_currencies():
+        balance = _loan_reporting_balance(loan, today=today)
+        if _loan_counts_toward_liabilities(loan, balance):
+            abroad[loan.currency] = abroad.get(loan.currency, Decimal("0")) + Decimal(str(balance))
+    if abroad:
+        abroad = " and ".join(money_text(amount, code) for code, amount in sorted(abroad.items()))
+        notes.append(f"Not counted: {abroad} of loans in another currency. ALFRED does not turn it into rupees here.")
     mine = [row for row in rows if row["kind"] == "life" and "self" in row["covered"]]
     counted = [row for row in mine if row["cover"] and row["currency"] == "INR" and not _ended(row, today)]
     cover = sum((Decimal(row["cover"]) for row in counted), Decimal("0"))
     if left_out := len(mine) - len(counted):
         notes.append(f"Not counted: {left_out} life polic{'y' if left_out == 1 else 'ies'} with a past renewal date, no cover amount or another currency.")
     title = "Life cover"
+    if not family and not loans and abroad:
+        return {"title": title, "state": "unknown", "text": f"Your loans in another currency ({abroad}) are not counted, so ALFRED cannot say whether there is a gap.", "steps": notes}
     if not family and not loans:
-        return {"title": title, "state": "ok", "text": "Nobody who depends on you and no loan are recorded, so ALFRED sees no gap. Add your family on the Family page if that is wrong.", "steps": notes}
+        return {"title": title, "state": "ok", "text": "No dependant and no loan is recorded, so ALFRED sees no gap. Add your family on the Family page if that is wrong.", "steps": notes}
     if family and not yearly:
         return {"title": title, "state": "unknown", "text": "ALFRED does not know your income, so it cannot say how much cover your family would need. Add it in Settings.", "steps": notes}
     need = loans + (yearly * YEARS if family else 0)
@@ -108,8 +118,8 @@ def _life(user, rows, today, family):
         steps.append(f"Yearly income: 12 × {money_text(monthly)} a month. From: {source}.")
     steps.append(f"Your life cover: {money_text(cover)}. {money_text(need)} - {money_text(cover)} = {money_text(max(need - cover, Decimal('0')))}.")
     gap = need - cover
-    return {"title": title, "state": "gap" if gap > 0 else "ok", "steps": [*steps, *notes],
-            "text": f"About {money_text(gap)} less than {'this rule of thumb gives' if family else 'your loans'}." if gap > 0 else f"Your cover reaches {'this rule of thumb' if family else 'your loans'}."}
+    return {"title": title, "state": "gap" if gap > 0 else "unknown" if abroad else "ok", "steps": [*steps, *notes],
+            "text": f"About {money_text(gap)} less than {'this rule of thumb gives' if family else 'your loans'}." if gap > 0 else f"Your cover reaches {'this rule of thumb' if family else 'your loans'}" + (f", but {abroad} of loans is not counted." if abroad else ".")}
 
 
 def checkup(user, rows, today):

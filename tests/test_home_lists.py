@@ -57,6 +57,25 @@ class HomeListMathsTests(SimpleTestCase):
         log = [entry("spent", "2026-10-20", amount="5000.00"), entry("spent", "2027-10-01", amount="1200.50")]
         self.assertEqual(lines("festivals", log, name="Diwali", on="2027-10-29", budget="6000.00"), ["29 Oct 2027", "₹1,200.50 spent of ₹6,000.00; ₹4,799.50 left", "2026: ₹5,000.00"])
 
+    def test_spending_in_december_counts_for_a_festival_in_january(self):
+        log = [entry("spent", "2026-12-20", amount="5000.00"), entry("spent", "2027-01-20", amount="250.00"), entry("spent", "2026-01-10", amount="4000.00")]
+        self.assertEqual(lines("festivals", log, name="Pongal", on="2027-01-14", budget="6000.00"), ["14 Jan 2027", "₹5,250.00 spent of ₹6,000.00; ₹750.00 left", "2026: ₹4,000.00"])
+
+    def test_half_a_paisa_is_rounded_up(self):
+        self.assertIn("March: 1 day, 0.5 in all, ₹32.63", lines("deliveries", [entry("came", "2027-03-01", quantity="0.5", price="65.25")], name="Milk", price="65.25"))  # 32.625
+        coin = {**values("gold", name="Coin", grams="0.5", purity="999"), "log": [entry("rate", "2027-03-01", amount="65.25")]}
+        self.assertEqual(str(home_lists.gold_value(coin, [coin])[0]), "32.63")
+
+    def test_of_two_gold_rates_on_one_day_the_one_added_last_counts(self):
+        coin = {**values("gold", name="Coin", grams="1", purity="999"), "log": [entry("rate", "2027-03-01", amount="9900.00"), entry("rate", "2027-03-01", amount="10000.00")]}
+        self.assertEqual(home_lists.gold_value(coin, [coin])[0], 10000)  # as text "9900.00" is the larger
+        first = {**coin, "log": [entry("rate", "2027-03-01", amount="9800.00", at="2027-03-01T12:00:00+00:00")]}
+        last = {**coin, "log": [entry("rate", "2027-03-01", amount="9700.00", at="2027-03-01T10:00:00+00:00")]}
+        self.assertEqual(home_lists.gold_value(last, [first, last])[0], 9800)
+        added = {"on": "2027-03-01", "amount": "1.00"}
+        home_lists.LISTS["gold"]["logs"]["rate"]["check"](coin, added)
+        self.assertIn("at", added)
+
     def test_a_birthday_on_29_february_and_an_unknown_year(self):
         self.assertEqual(lines("birthdays", name="Asha", on="2000-02-29", relation="Sister")[:2], ["29 Feb 2028", "turns 28"])
         self.assertEqual(lines("birthdays", name="Asha", on="2001-02-28", year_known="no"), ["28 Feb 2028"])
@@ -72,6 +91,10 @@ class HomeListMathsTests(SimpleTestCase):
         self.assertIn("Lasts until 15 Mar 2027", lines("medicines", **given))
         self.assertIn("Lasts until 20 Mar 2027", lines("medicines", [entry("bought", "2027-03-09", quantity="10")], **given))  # 25 / 2 = 12 days
         self.assertIn("How long it lasts is not known", lines("medicines", name="Tablet", who="Me")[-1])
+        blank = {**given, "stock": ""}  # not counted is not used up
+        self.assertIn("How long it lasts is not known", lines("medicines", **blank)[-1])
+        self.assertEqual(home_lists.LISTS["medicines"]["due"]({**values("medicines", **blank), "log": []}, TODAY)[0][0], None)
+        self.assertIn("Used up 8 Mar 2027", lines("medicines", **{**given, "stock": "0"}))
 
     def test_pension_certificate_window_by_age_and_after_it_is_sent(self):
         window = lambda born, today, *log: home_lists.certificate_window({"born_on": born, "log": log}, today)
@@ -122,8 +145,10 @@ class HomeListMathsTests(SimpleTestCase):
                 for on, amount, currency, share in (("2027-03-31", "1000.00", "INR", "50"), ("2027-04-01", "300.00", "INR", "100"), ("2027-03-01", "20.00", "USD", "50"))]
         self.assertEqual(home_lists._donation_totals(rows, TODAY), ["2027-28: ₹300.00 given (1 receipt; 100% on the receipt: ₹300.00)",
                                                                    "2026-27: ₹1,000.00 and $20.00 given (2 receipts; 50% on the receipt: ₹1,000.00 and $20.00)"])
-        self.assertIn("Cash above ₹2,000 does not count for 80G", lines("donations", name="Trust", on="2027-03-01", amount="2000.01", how="cash"))
-        self.assertNotIn("Cash above ₹2,000 does not count for 80G", lines("donations", name="Trust", on="2027-03-01", amount="2000.00", how="cash"))
+        cash = lambda on, amount: str(lines("donations", name="Trust", on=on, amount=amount, how="cash"))
+        self.assertIn("Cash above ₹2,000 does not count for 80G (section 133(5) of the Income-tax Act, 2025; read on 31 Dec 2026)", cash("2026-04-01", "2000.01"))
+        self.assertIn("Cash above ₹2,000 does not count for 80G (section 80G(5D) of the Income-tax Act, 1961; read on 31 Dec 2026)", cash("2026-03-31", "2000.01"))
+        self.assertNotIn("Cash above ₹2,000", cash("2027-03-01", "2000.00"))
 
     def test_gold_uses_the_newest_rate_of_the_same_purity(self):
         ring = {**values("gold", name="Ring", grams="4.5", purity="916"), "log": [entry("rate", "2027-03-01", amount="9000.00")]}
@@ -138,7 +163,10 @@ class HomeListMathsTests(SimpleTestCase):
         said = home_lists._turnover(rows, TODAY)
         self.assertEqual(said[:2], ["Invoiced in 2026-27: ₹17,00,000.00", "Not paid yet: ₹17,00,000.00"])
         self.assertIn("85% of ₹20,00,000.00 (services in most states): close to the limit", said)
-        self.assertIn("170% of ₹10,00,000.00 (services in special-category states): over the limit, ask a tax adviser about registering", said)
+        self.assertIn("170% of ₹10,00,000.00 (services in Manipur, Mizoram, Nagaland and Tripura): over the limit, ask a tax adviser about registering", said)
+        self.assertIn("leaflet of 27 July 2019, read on 31 Dec 2026", home_lists.LISTS["invoices"]["copy"])
+        old = [{**rows[0], "on": "2026-03-20", "amount": "7000.00"}]  # nothing invoiced this year, last year's is still open
+        self.assertEqual(home_lists._turnover(old, TODAY), ["Not paid yet: ₹7,000.00"])
 
 
 class HomeListStoreTests(TestCase):
@@ -190,6 +218,16 @@ class HomeListStoreTests(TestCase):
                 self.assertEqual(self.send("save", **fields).status_code, 400)
         self.assertEqual(self.rows("staff"), [])
         self.assertEqual(self.send("save", revision=99, list="staff", values=good).status_code, 409)
+
+    def test_the_currency_stays_while_amounts_are_recorded(self):
+        given = values("festivals", name="Diwali", on="2027-10-29")
+        self.send("save", list="festivals", values=given)
+        row, = self.rows("festivals")
+        self.assertEqual(self.send("save", list="festivals", id=row["id"], values={**given, "currency": "USD"}).status_code, 200)
+        self.send("log", list="festivals", id=row["id"], kind="spent", values={"on": "2027-03-01", "amount": "5000", "note": ""})
+        refused = self.send("save", list="festivals", id=row["id"], values=given)
+        self.assertEqual((refused.status_code, self.rows("festivals")[0]["values"]["currency"]), (400, "USD"))
+        self.assertIn("another currency", refused.json()["detail"])
 
     def test_one_day_is_ticked_once_and_not_while_paused(self):
         self.send("save", list="deliveries", values={**self.sample("deliveries"), "paused_from": "2027-03-05", "paused_to": "2027-03-06"})

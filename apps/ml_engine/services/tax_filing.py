@@ -47,6 +47,14 @@ def _name(text):
     return frozenset(words - _NOISE or words)
 
 
+def _entries(data):
+    """The kept lines as the sums use them: without the AIS annexure that repeats an employer's salary, and with a taxed sale of land kept
+    by an earlier version as the shares it is not."""
+    who = lambda row: {row["tan"], _name(row["source"])} - {""}
+    paid = set().union(*(who(row) for row in data["entries"] if row["kind"] == "salary"))
+    return [{**row, "kind": "other", "rows": []} if row["kind"] == "sale" and row["from"] != "sft" else row for row in data["entries"] if "Ann" not in row["code"] or not who(row) & paid]
+
+
 def _tax_deducted(files):
     """Tax deducted for each deductor (by TAN) in both files, side by side."""
     sums = {}
@@ -82,7 +90,8 @@ def _tax_deducted(files):
 def _reported(files):
     """Income by kind and payer. One payment can stand in the AIS twice (as tax deducted and as a bank report) and again in Form
     26AS, so each payer's figure is the largest of the three and never their sum. The
-    two files can spell a name differently, so a deductor is known by its TAN first."""
+    two files can spell a name differently, so a deductor is known by its TAN first. A bank report has no TAN: `ask` names the
+    deductors it may repeat when the names overlap and the amounts do not settle it."""
     found, by_tan = {}, {}
     for form, data in files.items():
         for row in data["entries"]:
@@ -94,7 +103,16 @@ def _reported(files):
                 place["sure"] &= row["sure"]
                 place["sums"][form, row["from"]] = place["sums"].get((form, row["from"]), Decimal("0")) + amount
                 place["tax"][form] = place["tax"].get(form, Decimal("0")) + Decimal(row["tax"] or 0)
-    return [{"kind": kind, "words": words, "name": row["name"], "sure": row["sure"], "amount": max(row["sums"].values()), "tax": max(row["tax"].values())} for (kind, words), row in found.items()]
+    reported = lambda row: {source for _, source in row["sums"]} == {"sft"}
+    for (kind, words), row in list(found.items()):
+        if kind not in ("interest", "dividend") or not reported(row):
+            continue
+        same = [other for (what, theirs), other in found.items() if what == kind and not any(source == "sft" for _, source in other["sums"]) and (words <= theirs or theirs <= words)]
+        if same and row["sure"] and all(other["sure"] for other in same) and abs(sum(max(other["sums"].values()) for other in same) - max(row["sums"].values())) <= NEAR:
+            del found[kind, words]
+        elif same:
+            row["ask"] = " and ".join(other["name"] for other in same)
+    return [{"kind": kind, "words": words, "name": row["name"], "sure": row["sure"], "ask": row.get("ask", ""), "amount": max(row["sums"].values()), "tax": max(row["tax"].values())} for (kind, words), row in found.items()]
 
 
 def _recorded(user, year, employers):
@@ -167,6 +185,8 @@ def _income(user, year, files):
         same = [item for item, payer in zip(mine, owner) if payer is row]
         total = sum((item["amount"] for item in same), Decimal("0")) if same else None
         state, why = _why(row["kind"], row["amount"], row["tax"], total) if row["sure"] else ("unsure", "Not read for certain, so it was not compared. Look at the file yourself.")
+        if row["sure"] and row.get("ask"):
+            state, why = "unsure", f"This may be the same money as from {row['ask']}, reported twice. Compare the entries in the AIS."
         out.append({"kind": KINDS[row["kind"]], "name": row["name"], "reported": money_text(row["amount"]) if row["sure"] else "not certain", "mine": "" if total is None else money_text(total), "state": state, "why": why})
     left = {}
     for item in (item for item, payer in zip(mine, owner) if payer is None):
@@ -186,26 +206,31 @@ def _figures(year, files):
         return {"why": "Add your AIS to work out the tax from it."}
     if not all(row["sure"] for row in entries) or any(data["unread"] for data in files.values()):
         return {"why": "Some lines were not read for certain, so ALFRED does not add up your income from these files."}
-    income = {kind: sum((row["amount"] for row in _reported(files) if row["kind"] == kind), Decimal("0")) for kind in KINDS}
+    if any("Ann" in row["code"] for row in entries):
+        return {"why": "One employer is only in the yearly salary annexure of the AIS, which ALFRED does not add up. Type your figures yourself."}
+    reported = _reported(files)
+    if asked := [row["name"] for row in reported if row["ask"]]:
+        return {"why": f"The money from {' and '.join(asked)} may be in the AIS twice, so ALFRED does not add up your income from these files."}
+    income = {kind: sum((row["amount"] for row in reported if row["kind"] == kind), Decimal("0")) for kind in KINDS}
     if 0 < income["salary"] < 75000:
         return {"why": "Your pay is less than the standard deduction, which the form above does not handle together with other income. Type your figures yourself."}
     if not income["salary"]:
         return {"why": "The AIS shows no salary, and the form above is for people with a salary. Work this one out on the portal."}
     source = files.get("26as") or files["ais"]
-    others = sorted({row["what"] for row in entries if row["kind"] == "other" and row["from"] == "tds" and "Ann" not in row["code"]})
+    others = sorted({row["what"] for row in entries if row["kind"] == "other" and row["from"] == "tds"})
     return {"why": "", "income": str(income["salary"] + income["interest"] + income["dividend"]), "deducted": str(sum((Decimal(row["tax"] or 0) for row in source["entries"]), Decimal("0"))),
             "left_out": others, "sales": [{"sold": sale["on"], "sale_value": sale["amount"], "cost": sale["cost"], "equity": sale["equity"], "name": sale["name"]}
                                             for row in files["ais"]["entries"] if row["kind"] == "sale" for sale in row["rows"]]}
 
 
 def _year(user, year, row, today):
-    files, when = {form: row["files"][form] for form in FORMS if form in row["files"]}, dates(year, row["who"])
+    files, when = {form: {**row["files"][form], "entries": _entries(row["files"][form])} for form in FORMS if form in row["files"]}, dates(year, row["who"])
     notes = [f"{data['unread']} {'entry' if data['unread'] == 1 else 'entries'} in the {FORMS[form]} could not be read. Look at the file for {'it' if data['unread'] == 1 else 'them'}." for form, data in files.items() if data["unread"]]
     people = {data["person"] for data in files.values() if data["person"]}
     if len(people) > 1:
         notes.append("The two files are for different PANs. Remove the one that is not yours.")
     return {"year": year, "who": row["who"], "dates": {key: day.isoformat() for key, day in when.items()}, "days_left": (when["due"] - today).days if when else None,
-            "files": [{"form": form, "name": FORMS[form], "read_on": data["read_on"], "entries": len(data["entries"])} for form, data in files.items()], "notes": notes,
+            "files": [{"form": form, "name": FORMS[form], "read_on": data["read_on"], "entries": len(row["files"][form]["entries"])} for form, data in files.items()], "notes": notes,
             "steps": [{"id": key, "text": text, "done": key in row["done"]} for key, text in STEPS.items()],
             "tax": _tax_deducted(files), "income": _income(user, year, files) if files else [], "figures": _figures(year, files) if files else {"why": ""}}
 

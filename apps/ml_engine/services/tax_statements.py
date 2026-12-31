@@ -74,6 +74,8 @@ def _ais(lines):
             continue
         what, source = _what_and_source(head, code)
         kind = next((kind for kind, pattern in KIND_WORDS if re.search(pattern, what, re.I)), "other") if "Ann" not in code else "other"  # annexure II repeats the salary
+        if kind == "sale" and not code.startswith("SFT"):
+            kind = "other"  # tax deducted on a sale of land or a vehicle is no sale of shares, and its rows hold no name or cost
         tan, tds, heading = re.search(_TAN, source), code.startswith(("TDS", "TCS")), " ".join(" ".join(detail[:4]).split()).upper()
         rows, tax = [], Decimal("0")
         for line in detail:

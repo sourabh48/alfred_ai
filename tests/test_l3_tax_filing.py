@@ -11,7 +11,7 @@ from django.test import TestCase, override_settings
 
 from apps.expenses.models import BankAccount, Expense
 from apps.investments.models import Investment
-from apps.ml_engine.services import tax_filing, task_bots
+from apps.ml_engine.services import household, tax_filing, task_bots
 from tests import pdf_maker
 from tests.test_persistent_memory import SyntheticEmbeddings
 
@@ -195,6 +195,37 @@ class TaxFilingTests(TestCase):
         self.upload(ais([(*SALARY[:2], "SYNTHETIC EMP PVT LTD MUMBAI (MUMS12345A)", *SALARY[3:])]))
         year, = self.upload(form26as([EMPLOYER_26])).json()["years"]
         self.assertEqual((Decimal(year["figures"]["income"]), len(year["income"]), len(year["tax"])), (1200000, 1, 1))
+
+    def test_the_salary_annexure_repeats_the_salary_and_is_not_added(self):
+        annexure = ("TDS-Ann.II-SAL", "Salary (TDS Annexure II)", *SALARY[2:])
+        year, = self.upload(ais([SALARY, annexure])).json()["years"]
+        self.assertEqual((Decimal(year["figures"]["income"]), Decimal(year["figures"]["deducted"])), (1200000, 90000))  # not 1,80,000
+        year, = self.upload(form26as([EMPLOYER_26])).json()["years"]
+        self.assertEqual([(row["state"], row["ais"]) for row in year["tax"]], [("match", "₹90,000.00 on ₹12,00,000.00")])
+        self.assertEqual([file["entries"] for file in year["files"]], [2, 1])
+        year, = self.upload(ais([(*annexure[:2], "SECOND EMPLOYER LIMITED (PUNS12345A)", *annexure[3:]), SALARY])).json()["years"]
+        self.assertIn("only in the yearly salary annexure", year["figures"]["why"])
+
+    def test_tax_on_a_land_sale_is_no_share_sale_and_an_older_saved_one_still_opens(self):
+        land = ("TDS-194IA", "Sale of land or building (Section 194IA)", "SYNTHETIC BUYER (MUMS99999C)", 1, "60,00,000", "tds", [tds(1, "30/06/2025", "60,00,000", "60,000", "60,000")])
+        year, = self.upload(ais([SALARY, land])).json()["years"]
+        self.assertEqual([row["kind"] for row in year["income"]], ["Salary"])
+        self.assertEqual((Decimal(year["figures"]["income"]), Decimal(year["figures"]["deducted"]), year["figures"]["left_out"], year["figures"]["sales"]), (1200000, 150000, [land[1]], []))  # 90,000 + 60,000
+        with household.editing(self.owner) as data:
+            entry = next(row for row in data["tax"]["2025-26"]["files"]["ais"]["entries"] if row["code"] == "TDS-194IA")
+            entry.update(kind="sale", rows=[{"on": "2025-06-30", "amount": "6000000"}])  # as it was kept before
+        year, = self.client.get(URL).json()["years"]
+        self.assertEqual((Decimal(year["figures"]["income"]), year["figures"]["sales"]), (1200000, []))
+        self.assertEqual(self.send("remove_file", form="ais").json()["years"][0]["files"], [])
+
+    def test_interest_under_two_names_is_counted_once_or_asked_about(self):
+        taxed = ("TDS-194A", FD[1], "STATE BANK OF INDIA THANE (MUMS54321B)", *FD[3:])
+        plain = lambda amount: ("SFT-016(TD)", "Interest income (SFT-016) - Term Deposit", "STATE BANK OF INDIA (AAACS1234B.AZ123)", 1, amount, "sft", [("1", "10/05/2026", "XXXX1234", amount, "Active")])
+        year, = self.upload(ais([SALARY, taxed, plain("50,000")])).json()["years"]
+        self.assertEqual((Decimal(year["figures"]["income"]), sum(row["kind"] == "Interest" for row in year["income"])), (1250000, 1))
+        year, = self.upload(ais([SALARY, taxed, plain("53,000")])).json()["years"]  # the 3,000 more can be a savings account or a mistake
+        self.assertIn("may be in the AIS twice", year["figures"]["why"])
+        self.assertIn("may be the same money as from STATE BANK OF INDIA THANE", str(year["income"]))
 
     def test_two_banks_with_shared_words_are_kept_apart(self):
         entry = lambda name, amount: ("SFT-016(SB)", "Interest income (SFT-016) - Savings", f"{name} (AAACS1234B.AZ123)", 1, amount, "sft", [("1", "10/05/2026", "XXXX1234", amount, "Active")])
