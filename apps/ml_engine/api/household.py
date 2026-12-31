@@ -8,7 +8,7 @@ from rest_framework.views import APIView
 from alfred_ai.services.document_extraction import extract_document_text
 from alfred_ai.services.upload_limits import UploadLimitExceeded, parser_budget, read_upload_bytes
 
-from ..services import bills, household, household_import, kitchen, scam_check, voice_notes
+from ..services import bills, household, household_import, kitchen, publishing, scam_check, voice_notes
 from ..services.chat_reminders import ReminderError
 
 UNAVAILABLE = {"detail": "Your private lists cannot be opened on this PC right now. Nothing was changed."}
@@ -115,6 +115,21 @@ class KitchenAPI(HouseholdAPI):
 class VoiceNotesAPI(HouseholdAPI):
     """L3-VNOTE: the person's own notes. The recording never comes here, only the text they saved."""
     service = voice_notes
+
+
+class PublishingAPI(HouseholdAPI):
+    """L3-PUBLISH: planned articles and drafts; GET ?text=<id> gives the finished text to copy. Nothing is published."""
+    service = publishing
+
+    def get(self, request):
+        if "text" not in request.query_params:
+            return super().get(request)
+        try:
+            return Response(publishing.finished(request.user, request.query_params["text"]))
+        except ReminderError as error:
+            return Response({"detail": str(error)}, status=400)
+        except (RuntimeError, OSError):
+            return Response(UNAVAILABLE, status=503)
 
 
 @method_decorator(never_cache, name="dispatch")

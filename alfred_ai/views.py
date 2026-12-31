@@ -1287,6 +1287,12 @@ def voice_notes_view(request):
 
 
 @login_required
+def publishing_view(request):
+    from apps.ml_engine.services.publishing import STAGES
+    return render(request, "publishing/list.html", {"stages": STAGES.items()})
+
+
+@login_required
 def household_print_view(request, sheet):
     """The emergency card, or the family information sheet, as a plain page to print. Built when asked; never stored."""
     from django.utils import timezone

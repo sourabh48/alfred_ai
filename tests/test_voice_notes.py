@@ -62,7 +62,7 @@ class VoiceNotesTests(TestCase):
         trip = TravelPlan.objects.create(user=self.other, title="Private synthetic trip")
         row = self.note("First synthetic note")
         self.assertEqual(self.send("save_note", {"text": "Second", "link": ""}, revision=0).status_code, 409)
-        for action, fields in (("save_note", {"text": " ", "link": ""}), ("save_note", {"text": "x" * 1001, "link": ""}), ("save_note", {"text": "x"}), ("save_note", {"text": "x", "link": 5}),
+        for action, fields in (("save_note", {"text": " ", "link": ""}), ("save_note", {"text": "x" * 4001, "link": ""}), ("save_note", {"text": "x"}), ("save_note", {"text": "x", "link": 5}),
                                ("save_note", {"text": "x", "link": f"trip:{trip.pk}"}), ("link_note", {"id": row["id"], "link": "thing:none"}), ("link_note", {"link": ""}), ("save_note", {"text": "x", "link": "", "audio": "UklGRg=="}),
                                ("remove_note", {}), ("remove_note", {"id": ["x"]}), ("drop", {"id": row["id"]}), ("save_note", []),
                                ("remind", {"text": "x", "on": "", "at": ""}), ("remind", {"text": "x", "on": "2020-01-01", "at": ""}), ("remind", {"text": "x", "on": "2020-01-01", "at": "10:00"}), ("remind", {"text": "x", "on": "2099-01-01", "at": "late"})):
@@ -141,7 +141,7 @@ class VoiceNotesTests(TestCase):
         self.fill()
         self.assertEqual(everyday.run(self.owner, "Hey Alfred, take a note: the plumber's number is on the fridge. Is it 555?"), "Noted, and linked to Thing: Fridge.")
         self.assertEqual(self.client.get(URL).json()["notes"][0]["text"], "the plumber's number is on the fridge. Is it 555?")
-        self.assertEqual(everyday.run(self.owner, "Take a note. Asha goes to Goa"), "Noted. It could be about Trip: Synthetic break or Person: Asha Synthetic: choose on your Voice notes page.")
+        self.assertEqual(everyday.run(self.owner, "Take a note. Asha goes to Goa"), "Noted. It could be about Trip: Synthetic break or Person: Asha Synthetic: choose on your Notes page.")
         for text, kept in (("make a note of the gate code", "the gate code"), ("note down that paint is dry", "paint is dry"), ("Voice note: buy rope", "buy rope"), ("take a note " + "long " * 150, ("long " * 150).strip())):
             with self.subTest(text=text[:40]):
                 self.assertIn("Noted", everyday.run(self.owner, text))
