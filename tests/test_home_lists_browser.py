@@ -27,6 +27,20 @@ class HomeListsBrowserTests(pages.UserDataBrowserTests):
         self.run_js("document.querySelector('[data-act=unlog]').click()")
         self.wait.until(lambda _: "Nothing to pay" in self.body())
         self.assertTrue(self.run_js("return document.getElementById('listExtra').hidden"))
+        from django.contrib.auth import get_user_model
+        from apps.family.models import FamilyAccountLink
+        from apps.ml_engine.services import home_lists, household
+        relative = get_user_model().objects.create_user("synthetic-relative")
+        FamilyAccountLink.objects.create(created_by=relative, linked_user=self.scenario["user"], status="accepted", expires_at=timezone.now())
+        values = {spec["name"]: spec["start"] for spec in home_lists.LISTS["staff"]["fields"]}
+        home_lists.change(relative, "save", {"list": "staff", "values": {**values, "name": "<i>Synthetic gardener</i>", "amount": "900.00"}}, household.load(relative)["revision"])
+        home_lists.change(relative, "share", {"list": "staff", "on": True}, household.load(relative)["revision"])
+        self.browser.refresh()
+        self.wait.until(lambda _: "<i>Synthetic gardener</i>" in self.text("listFamily"))
+        self.assertEqual(self.run_js("return document.querySelectorAll('#listFamily button').length"), 0)
+        self.run_js("document.getElementById('listShareOn').click()")
+        self.wait.until(lambda _: "Your family can read this list now." in self.text("listsStatus"))
+        self.assertIn("staff", household.load(self.scenario["user"])["sharing"])
         for width in (1440, 390):
             self.browser.set_window_size(width, 1000)
             self.assertLessEqual(self.run_js("return document.documentElement.scrollWidth - document.documentElement.clientWidth"), 1)

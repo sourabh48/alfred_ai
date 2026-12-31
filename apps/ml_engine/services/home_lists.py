@@ -2,7 +2,8 @@
 
 Each list in LISTS names its fields, what can be recorded on an entry, what it says about itself and what falls due. They live in
 the encrypted household list, so nothing here is sent anywhere or read by a model. `private` lists (health, children, staff) never put
-a name or a detail in a reminder, because reminders can reach a phone. Next dates and balances are worked out from the record, never stored.
+a name or a detail in a reminder, because reminders can reach a phone. A list is shown to the linked family only while its owner has
+switched that on for that one list; they can read its entries and change nothing. Next dates and balances are worked out from the record, never stored.
 """
 from __future__ import annotations
 
@@ -560,11 +561,18 @@ def _fields(specs, values):
 
 def change(user, action, fields, revision):
     """One change from the page: save, remove, log (record something on an entry) or unlog (take one record back)."""
-    wanted = {"save": {"list", "values"}, "remove": {"list", "id"}, "log": {"list", "id", "kind", "values"}, "unlog": {"list", "id", "entry"}}.get(action)
+    wanted = {"save": {"list", "values"}, "remove": {"list", "id"}, "log": {"list", "id", "kind", "values"}, "unlog": {"list", "id", "entry"}, "share": {"list", "on"}}.get(action)
     if wanted is None or type(revision) is not int or not isinstance(fields, dict) or set(fields) - ({"id"} if action == "save" else set()) != wanted or not isinstance(fields["list"], str) or fields["list"] not in LISTS:
         raise ReminderError(FORM)
     key, identity, spec = fields["list"], fields.get("id"), LISTS[fields["list"]]
     with editing(user, revision) as data:
+        if action == "share":
+            if type(fields["on"]) is not bool:
+                raise ReminderError(FORM)
+            data["sharing"].pop(key, None)
+            if fields["on"]:
+                data["sharing"][key] = True
+            return
         rows = data["lists"].setdefault(key, {})
         if "id" in fields and (not isinstance(identity, str) or identity not in rows):
             raise ReminderError("That entry is no longer in your list.")
@@ -631,15 +639,34 @@ def _due(spec, row, today):
     return spec["due"](row, today) if "due" in spec else []
 
 
+def _family(user, today):
+    """{list: [{who, rows}]} of the lists linked people switched on for their family, read now: unlinking or switching off ends it at once."""
+    from apps.family.services import linked_people
+    people, found, unread = linked_people(user), {}, []
+    for person, name in people:
+        try:
+            data = load(person)
+        except (RuntimeError, OSError):
+            unread.append(name)
+            continue
+        for key in data["sharing"]:
+            rows = _rows(data, key) if key in LISTS else {}
+            shown = sorted((_shown(key, row, today, list(rows.values()), "") for row in rows.values()), key=lambda row: (row["first"], row["title"].lower()))
+            if shown:
+                found.setdefault(key, []).append({"who": name, "rows": [{part: row[part] for part in ("title", "lines", "late", "soon")} for row in shown]})
+    return len(people), found, unread
+
+
 def page(user, today):
     data, out = load(user), []
+    linked, family, unread = _family(user, today)
     for key, spec in LISTS.items():
         rows = _rows(data, key)
         shown = sorted((_shown(key, row, today, list(rows.values()), identity) for identity, row in rows.items()), key=lambda row: (row["first"], row["title"].lower()))
         out.append({"key": key, **{name: spec[name] for name in ("title", "group", "icon", "copy", "add", "fields")}, "links": [{"label": label, "url": url} for label, url in spec.get("links", ())],
                     "logs": [{"kind": kind, "label": log["label"], "quick": log.get("quick", False), "fields": log["fields"]} for kind, log in spec["logs"].items()],
-                    "rows": shown, "totals": spec["total"](list(rows.values()), today) if "total" in spec else [], "suggestions": _accounts(user, rows) if key == "nominees" else []})
-    return {"revision": data["revision"], "lists": out}
+                    "rows": shown, "totals": spec["total"](list(rows.values()), today) if "total" in spec else [], "suggestions": _accounts(user, rows) if key == "nominees" else [], "shared": key in data["sharing"], "family": family.get(key, [])})
+    return {"revision": data["revision"], "linked": linked, "unread": unread, "lists": out}
 
 
 def _accounts(user, rows):

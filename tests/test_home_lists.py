@@ -221,6 +221,34 @@ class HomeListStoreTests(TestCase):
         self.assertNotIn("Secret", str(private))
         self.assertTrue({item["id"] for item in items} <= {item["id"] for item in task_bots.household(self.owner, today)})
 
+    def test_a_list_reaches_the_linked_family_only_while_its_owner_shares_that_one_list(self):
+        from django.test import Client
+        from apps.family.models import FamilyAccountLink
+        family = Client()
+        family.force_login(self.other)
+        seen = lambda key: next(item for item in family.get(URL).json()["lists"] if item["key"] == key)["family"]
+        for key in ("chores", "medicines", "gold"):
+            self.send("save", list=key, values={**self.sample(key), "name": f"Synthetic {key}", "note": "Synthetic note"})
+        self.assertEqual(self.send("share", list="chores", on=True).status_code, 200)
+        self.assertEqual(seen("chores"), [])  # not linked
+        link = FamilyAccountLink.objects.create(created_by=self.owner, linked_user=self.other, status="accepted", share_profile_summary=False, expires_at=timezone.now() + timedelta(days=7))
+        self.assertEqual([(row["who"], [line["title"] for line in row["rows"]]) for row in seen("chores")], [("Family member", ["Synthetic chores"])])
+        text = family.get(URL).content.decode()
+        for hidden in ("Synthetic medicines", "Synthetic gold", "Synthetic note"):
+            self.assertNotIn(hidden, text)
+        identity = self.rows("chores")[0]["id"]
+        self.assertNotIn(identity, text)
+        body = {"action": "remove", "fields": {"list": "chores", "id": identity}, "revision": family.get(URL).json()["revision"]}
+        self.assertEqual(family.post(URL, body, content_type="application/json").status_code, 400)
+        self.assertEqual(home_lists.due_items(self.other, date(2030, 1, 1)), [])  # the owner's reminders stay the owner's
+        for on in ("yes", 1, None):
+            self.assertEqual(self.send("share", list="medicines", on=on).status_code, 400)
+        self.assertEqual(self.send("share", list="chores", on=False).status_code, 200)
+        self.assertEqual(seen("chores"), [])
+        self.send("share", list="chores", on=True)
+        FamilyAccountLink.objects.filter(pk=link.pk).update(status="revoked")
+        self.assertEqual(seen("chores"), [])
+
     def test_printed_sheets_and_payment_codes(self):
         self.send("save", list="staff", values={**self.sample("staff"), "name": "Synthetic worker", "amount": "8000.00"})
         staff = self.rows("staff")[0]

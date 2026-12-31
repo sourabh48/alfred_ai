@@ -58,8 +58,19 @@ document.addEventListener("DOMContentLoaded", () => {
             ${row.log.length ? `<details class="mt-1"><summary><small>Record (${row.log.length + row.older})</small></summary><ul class="list-unstyled mb-0">${row.log.map(entry => `<li class="d-flex gap-2 align-items-center py-1"><small>${esc(entry.kind)}: ${esc(entry.text)}</small>${button("unlog", row.id, "Take back", `${entry.kind} ${entry.text}`, `data-entry="${esc(entry.id)}"`)}</li>`).join("")}${row.older ? `<li><small>${row.older} older ones are kept but not shown.</small></li>` : ""}</ul></details>` : ""}</span>
             <span class="ms-auto d-flex flex-wrap gap-1">${spec.logs.map(log => button("log", row.id, log.label, row.title, `data-kind="${log.kind}"`)).join("")}${row.pay ? button("pay", row.id, "Pay by UPI", row.title) : ""}${row.copy ? button("copy", row.id, "Copy listing", row.title) : ""}
             ${row.print ? `<a class="btn btn-sm btn-outline-secondary" href="/household/print/${spec.key}/?id=${encodeURIComponent(row.id)}" target="_blank" rel="noopener">${esc(row.print)}</a>` : ""}${button("edit", row.id, "Change", row.title)}${button("remove", row.id, "Remove", row.title)}</span></li>`).join("") || "<li>Nothing here yet.</li>");
+        drawFamily(spec);
         Alfred.setHTMLIfChanged("listSuggest", spec.suggestions.length ? `<h3 class="h6">In your records, not in this list</h3><ul class="home-attention-list">${spec.suggestions.map(name => `<li><span>${esc(name)}</span><span class="ms-auto">${button("suggest", name, "Check and add", name)}</span></li>`).join("")}</ul>` : "");
     }
+
+    function drawFamily(spec) {
+        Alfred.setHTMLIfChanged("listFamily", spec.family.map(from => `<h3 class="h6">From ${esc(from.who)}</h3><ul class="home-attention-list">${from.rows.map(row => `<li><span><strong>${esc(row.title)}</strong>${row.late ? ' <span class="status-pill status-high">Late</span>' : row.soon ? ' <span class="status-pill status-guarded">Soon</span>' : ""}<br><small>${row.lines.map(esc).join(" · ")}</small></span></li>`).join("")}</ul>`).join("")
+            + (data.unread.length ? `<p class="small">The lists of ${data.unread.map(esc).join(", ")} could not be read just now.</p>` : ""));
+        $("listShare").hidden = !data.linked && !spec.shared; $("listShareOn").checked = spec.shared;
+    }
+    $("listShareOn").addEventListener("change", async event => {
+        const on = event.target.checked;
+        if (!await send("share", {on}, on ? "Your family can read this list now." : "Only you see this list now.")) event.target.checked = list().shared;
+    });
 
     function choose(focus) {
         const wanted = location.hash.slice(1);

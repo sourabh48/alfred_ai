@@ -248,3 +248,13 @@ def _safe_user_summary(user) -> dict | None:
         "country": user.country,
         "dependent_count": Dependent.objects.filter(user=user).count(),
     }
+
+
+def linked_people(user) -> list:
+    """[(account, name)] of everyone linked with this person now, by the name their link shares."""
+    found = {}
+    for link in accepted_family_links_for_user(user).select_related("created_by", "linked_user").order_by("id"):
+        other = link.linked_user if link.created_by_id == user.pk else link.created_by
+        if other and other.is_active and other.pk != user.pk:
+            found.setdefault(other.pk, (other, _safe_user_summary(other)["display_name"] if link.share_profile_summary else "Family member"))
+    return list(found.values())
