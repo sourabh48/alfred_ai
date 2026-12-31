@@ -43,7 +43,7 @@ class ConsumerTests(TestCase):
         with patch("django.utils.timezone.localdate", return_value=date(2026, 2, 12)):
             row = self.act("write_letter", {"id": self.client.get(URL).json()["complaints"][0]["id"]})["complaints"][0]
         for words in ("Synthetic Shop", "Date: 12 February 2026", "Synthetic fridge Synthco SX-100 from you on 1 June 2025", "25,000", "serial number is S1", "On 10 February 2026, this went wrong: It stopped cooling.\nTwice.",
-                      "warranty runs until 1 June 2026", "refund what I paid and reply in writing by 1 March 2026", "- Bill, invoice or order confirmation\n- Photos", "[Your name]", "[number]"):
+                      "At that time the warranty was valid until 1 June 2026", "refund what I paid and reply in writing by 1 March 2026", "- Bill, invoice or order confirmation\n- Photos", "[Your name]", "[number]"):
             self.assertIn(words, row["letter"])
         self.assertNotIn("Section", row["letter"])  # no law is quoted that ALFRED does not hold
         sheet = self.client.get(f"/rights/letter/{row['id']}/")

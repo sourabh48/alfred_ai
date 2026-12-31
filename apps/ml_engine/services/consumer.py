@@ -80,7 +80,7 @@ def letter(row, thing, today):
         f"To\nThe customer care or grievance officer\n{row['seller']}", f"Date: {_long(today)}", f"Subject: Complaint about {named}",
         f"I bought {named} from you on {bought} for {paid}. My bill or order number is [number]." + (f" The serial number is {thing['serial']}." if thing.get("serial") else ""),
         f"{'On ' + _long(date.fromisoformat(row['happened_on'])) + ', this went wrong' if row['happened_on'] else 'This went wrong'}: {row['problem']}",
-        f"The warranty runs until {_long(date.fromisoformat(ends))}." if ends and ends >= (row["happened_on"] or today.isoformat()) else "",
+        f"{'At that time the warranty was' if row['happened_on'] else 'The warranty is'} valid until {_long(date.fromisoformat(ends))}." if ends and ends >= (row["happened_on"] or today.isoformat()) else "",
         f"Please {WISHES[row['wish']]} and reply in writing by {reply}. If this is not settled, I will consider the National Consumer Helpline (1915) and the consumer commission.",
         "Copies enclosed:\n" + "\n".join(f"- {EVIDENCE[key]}" for key in row["evidence"]) if row["evidence"] else "",
         "Yours sincerely,\n\n[Your name]\n[Your address and phone number]"]))[:3000]
