@@ -24,14 +24,14 @@ INDICES = {"nifty": ("NIFTY 50", "%5ENSEI"), "nifty 50": ("NIFTY 50", "%5ENSEI")
            "sensex": ("BSE SENSEX", "%5EBSESN")}
 ORDINAL = r"(?P<day>\d{1,2})(?:st|nd|rd|th)?"
 REMIND = re.compile(r"^(?:please\s+)?remind\s+me\s+(?:to\s+)?(?P<rest>.+?)\s*[.!]?$", re.I)
-WHEN_START = re.compile(r"\s(?=(?:on|every|each|in|by|this|next\s+week|today|tomorrow)\b)", re.I)
+WHEN_START = re.compile(r"\s(?=(?:on|every|each|in|by|this|next\s+(?:week|(?:mon|tues|wednes|thurs|fri|satur|sun)day)|today|tomorrow)\b)", re.I)
 DAY_FIRST = re.compile(r"\s+(?:to|that|about)\s+", re.I)  # "remind me tomorrow to call dad"
 ASKS = re.compile(r"^(?:please\s+)?remind\s+me\s+(?:what|where|who|whose|why|how|which|of)\b", re.I)  # a question, unless it names a day
 WEEKDAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
 # "tomorrow morning" is a part of the day, not a time; "night cream" is neither.
 PART = re.compile(rf"\b(?:(?:in\s+the|this|at|tomorrow|every|each|{'|'.join(WEEKDAYS)})\s+(?=\w)|(?=tonight))(?P<part>morning|afternoon|evening|night|tonight)\b", re.I)
 ONLY_WHEN = re.compile(rf"(?:(?:on|by|this|next|in|the|at|today|tomorrow|tonight|days?|week|morning|afternoon|evening|night|\d+(?:st|nd|rd|th)?|{'|'.join(WEEKDAYS)})\b\s*)+", re.I)
-ON_WEEKDAY = re.compile(rf"^(?:(?:on|by)\s+)?(?:this\s+)?(?P<weekday>{'|'.join(WEEKDAYS)})$", re.I)
+ON_WEEKDAY = re.compile(rf"^(?:(?:on|by)\s+)?(?:(?:this|(?P<next>next))\s+)?(?P<weekday>{'|'.join(WEEKDAYS)})$", re.I)
 MONTHLY = re.compile(rf"^(?:(?:every|each)\s+month\s+on\s+the\s+{ORDINAL}|on\s+the\s+{ORDINAL.replace('day', 'day2')}\s+of\s+(?:every|each)\s+month)$", re.I)
 NEXT_DAY = re.compile(rf"^on\s+the\s+{ORDINAL}$", re.I)
 IN_DAYS = re.compile(r"^in\s+(?P<count>\d{1,3})\s+days?$", re.I)
@@ -71,6 +71,8 @@ def _when(text, today):
     if lower == "next week":
         return today + timedelta(days=7), None
     if match := ON_WEEKDAY.match(text):  # said on a Wednesday, "Wednesday" is the next one
+        if match["next"]:  # next week's; the card shows the date
+            return today + timedelta(days=7 - today.weekday() + WEEKDAYS.index(match["weekday"].lower())), None
         return today + timedelta(days=(WEEKDAYS.index(match["weekday"].lower()) - today.weekday()) % 7 or 7), None
     if match := IN_DAYS.match(text):
         count = int(match.group("count"))

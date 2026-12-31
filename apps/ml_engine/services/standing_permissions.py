@@ -58,9 +58,10 @@ def forget(user, name):
 
 
 def run(user, proposal):
-    """Do a prepared action the person already said yes to for good; None when it still has to be confirmed."""
+    """Do a prepared action the person already said yes to for good; None when it still has to be confirmed, as it always has
+    to when the local model worked out what was meant."""
     from .assistant_actions import confirm
     name = key(proposal["action"], proposal["fields"])
-    if name is None or name not in {item["key"] for item in listing(user)}:
+    if name is None or proposal.get("read_by_model") or name not in {item["key"] for item in listing(user)}:
         return None
     return confirm(user, proposal["proposal_id"], proposal["action"], proposal["fields"], how="your remembered yes")

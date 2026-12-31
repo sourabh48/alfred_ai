@@ -98,7 +98,7 @@ def run(user, text, now):
             result = everyday.do(user, step, now)
             if result is None:
                 proposal = prepare(user, step)
-                if proposal is None or proposal["action"] != "home_switch":
+                if proposal is None or proposal["action"] != "home_switch" or proposal.get("read_by_model"):
                     raise ReminderError("this step no longer works.")
                 result = confirm(user, proposal["proposal_id"], proposal["action"], proposal["fields"], how=f"your routine \"{routine['text']}\"")["message"]
             done.append(result.replace(f" {everyday.RINGS_HERE}", ""))

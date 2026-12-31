@@ -175,7 +175,8 @@ def propose(user, text, today=None, *, smart=True):
     if found is None and smart:
         from .smart_actions import understand
         if (fixed := understand(text, today)) and fixed.lower() != text.lower():
-            return propose(user, fixed, today, smart=False)
+            found = propose(user, fixed, today, smart=False)
+            return found and {**found, "read_by_model": True}  # the person checks what it read, whatever they said yes to before
     return found
 
 
@@ -201,12 +202,14 @@ def _serializer(user, action, fields):
     return serializer
 
 
-@transaction.atomic
 def prepare(user, text, today=None, proposal=None):
     """Register a proposal for confirmation: from the text, or a card built elsewhere (APP2-003's photo reading)."""
-    proposal = proposal or propose(user, text, today)
-    if proposal is None:
-        return None
+    proposal = proposal or propose(user, text, today)  # may ask the local model or Home Assistant, so before the transaction
+    return None if proposal is None else _register(user, proposal)
+
+
+@transaction.atomic
+def _register(user, proposal):
     serializer = _serializer(user, proposal["action"], proposal["fields"]) if proposal["action"] in GOAL_ACTIONS else None
     if serializer and serializer.instance and _revision(serializer.instance) != proposal["revision"]:
         raise ActionConflict("The goal changed while preparing this review. Make a new request.")
@@ -257,9 +260,13 @@ def _finished(user, payload, how, fields):
     return receipt
 
 
-@transaction.atomic
 def confirm(user, identity, action, fields, how="you confirmed"):
-    """The redacted audit claim and canonical write commit together, including on SQLite."""
+    return (_confirm_home if action in HOME_ACTIONS else _confirm)(user, identity, action, fields, how)
+
+
+@transaction.atomic
+def _claim(user, identity, action, fields):
+    """(record, None) once for a valid pending proposal, or (record, receipt) when it was already applied."""
     _identity(identity)
     if action not in ACTIONS or not isinstance(fields, dict):
         raise ActionError("This action is not supported.")
@@ -275,10 +282,43 @@ def confirm(user, identity, action, fields, how="you confirmed"):
         raise ActionError("The reviewed action was changed. Make a new request.")
     if not claimed:
         if payload["state"] == "confirmed":
-            return _receipt(payload, replay=True)
+            return record, _receipt(payload, replay=True)
+        if record.event_type == "assistant_action_claimed":
+            raise ActionConflict("This is already being done. Check the device before you ask again.")
         raise ActionConflict("This proposal was cancelled. Make a new request.")
     if timezone.now() >= datetime.fromisoformat(payload["expires_at"]):
         raise ActionConflict("This proposal expired. Make a new request.")
+    return record, None
+
+
+def _confirm_home(user, identity, action, fields, how):
+    """Home Assistant may take 16 seconds: the claim commits first, so nothing else waits for it and no second tap switches again."""
+    from .home_control import HomeError, apply as apply_home
+    record, done = _claim(user, identity, action, fields)
+    if done:
+        return done
+    try:
+        receipt = apply_home(user, fields)
+    except Exception as error:
+        record.event_type = "assistant_action_pending"  # not confirmed: the same card can be tried again
+        record.save(update_fields=["event_type"])
+        if isinstance(error, HomeError):
+            raise ActionConflict(str(error)) from None
+        raise
+    payload = {**record.payload, "state": "confirmed", "receipt": receipt, "confirmed_at": timezone.now().isoformat()}
+    with transaction.atomic():
+        record.payload, record.event_type, record.message = payload, "assistant_action_confirmed", "Owner-approved home switch run once."
+        record.save(update_fields=["payload", "event_type", "message"])
+        return _finished(user, payload, how, fields)
+
+
+@transaction.atomic
+def _confirm(user, identity, action, fields, how):
+    """The redacted audit claim and canonical write commit together, including on SQLite."""
+    record, done = _claim(user, identity, action, fields)
+    if done:
+        return done
+    payload = record.payload
     if action in REMINDER_ACTIONS:
         from .chat_reminders import ReminderError, apply
         try:
@@ -287,16 +327,6 @@ def confirm(user, identity, action, fields, how="you confirmed"):
             raise ActionError(str(error)) from None
         payload.update(state="confirmed", receipt=receipt, confirmed_at=timezone.now().isoformat())
         record.payload, record.event_type, record.message = payload, "assistant_action_confirmed", "Owner-confirmed reminder or watch saved once."
-        record.save(update_fields=["payload", "event_type", "message"])
-        return _finished(user, payload, how, fields)
-    if action in HOME_ACTIONS:
-        from .home_control import HomeError, apply as apply_home
-        try:
-            receipt = apply_home(user, fields)
-        except HomeError as error:
-            raise ActionConflict(str(error)) from None
-        payload.update(state="confirmed", receipt=receipt, confirmed_at=timezone.now().isoformat())
-        record.payload, record.event_type, record.message = payload, "assistant_action_confirmed", "Owner-approved home switch run once."
         record.save(update_fields=["payload", "event_type", "message"])
         return _finished(user, payload, how, fields)
     if action in CARD_ACTIONS:
@@ -333,6 +363,8 @@ def cancel(user, identity):
         raise ActionError("This proposal is unavailable. Make a new request.")
     if record.payload["state"] == "confirmed":
         raise ActionConflict("This action was already saved. Check Budgets.")
+    if record.event_type == "assistant_action_claimed":
+        raise ActionConflict("This is already being done, so it can no longer be cancelled.")
     record.payload = {**record.payload, "state": "cancelled"}
     record.message = "Savings-goal proposal cancelled; no financial posting."
     record.save(update_fields=["payload", "message"])
