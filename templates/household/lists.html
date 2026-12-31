@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}Home lists{% endblock %}
+
+{% block content %}
+<section class="alfred-hero cc-enter" aria-labelledby="listsTitle">
+    <h1 class="alfred-hero-title" id="listsTitle">Home lists</h1>
+    <p class="alfred-hero-copy">Everything around the house, your family and your papers that comes round again. ALFRED reminds you when something is due. It is encrypted on this PC and no outside AI gets it.</p>
+    <p class="small mt-2 mb-0" id="listsStatus" role="status" aria-live="polite">Reading your lists…</p>
+</section>
+
+<nav class="surface-card cc-enter mb-4" style="--i:1" aria-label="Choose a list" id="listsNav"></nav>
+
+<section class="surface-card cc-enter mb-4" style="--i:2" aria-labelledby="listTitle" id="listCard" hidden>
+    <h2 class="page-section-title" id="listTitle" tabindex="-1"></h2>
+    <p class="page-section-copy mb-2" id="listCopy"></p>
+    <ul class="mb-2" id="listTotals"></ul>
+    <ul class="home-attention-list mb-3" id="listRows"></ul>
+    <form id="logForm" class="row g-3 mb-3" hidden></form>
+    <div id="listExtra" class="mb-3" hidden></div>
+    <div id="listSuggest" class="mb-3"></div>
+    <details id="rowBox"><summary class="btn btn-outline-primary" id="rowSummary"></summary><form id="rowForm" class="row g-3 mt-1"></form></details>
+</section>
+{% endblock %}
+
+{% block extra_js %}
+<script src="/static/js/home_lists.js?v=1"></script>
+{% endblock %}

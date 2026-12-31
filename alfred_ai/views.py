@@ -1282,20 +1282,30 @@ def kitchen_view(request):
 
 
 @login_required
+def home_lists_view(request):
+    return render(request, "household/lists.html")
+
+
+@login_required
 def voice_notes_view(request):
     return render(request, "household/notes.html")
 
 
 @login_required
 def household_print_view(request, sheet):
-    """The emergency card, or the family information sheet, as a plain page to print. Built when asked; never stored."""
+    """The emergency card, the family information sheet, a pay slip or rent receipts, as a plain page to print. Built when asked; never stored."""
     from django.utils import timezone
-    from apps.ml_engine.services import household
-    if sheet not in ("card", "family"):
+    from apps.ml_engine.services import home_lists, household
+    if sheet not in ("card", "family", "staff", "rent"):
         raise Http404
     try:
-        data = {"family": household.family_sheet(request.user)} if sheet == "family" else {
-            "card": [(name.replace("_", " ").capitalize(), household.load(request.user)["card"].get(name, "")) for name in household.CARD]}
+        if sheet in ("staff", "rent"):
+            data = home_lists.sheet(request.user, sheet, request.GET.get("id", ""), timezone.localdate())
+            if data is None:
+                raise Http404
+        else:
+            data = {"family": household.family_sheet(request.user)} if sheet == "family" else {
+                "card": [(name.replace("_", " ").capitalize(), household.load(request.user)["card"].get(name, "")) for name in household.CARD]}
     except (RuntimeError, OSError):  # the private vault cannot be opened
         data = {"unavailable": True}
     response = render(request, "household/print.html", {**data, "today": timezone.localdate()})

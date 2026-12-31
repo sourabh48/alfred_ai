@@ -242,7 +242,7 @@ class MemoryStore:
         return state
 
     def _write_sync_state(self, db, owner, state):
-        encrypted = self._cipher(db).encrypt(_json(state, 16 * 1024 * 1024).encode())  # one person's lists together, not one memory
+        encrypted = self._cipher(db).encrypt(_json(state, 32 * 1024 * 1024).encode())  # one person's lists together, not one memory
         db.execute('INSERT INTO memory_sync VALUES(?,?) ON CONFLICT(owner) DO UPDATE SET encrypted=excluded.encrypted', (owner, encrypted))
 
     def _sync_dirty(self, db, owner):

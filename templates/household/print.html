@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{% if card %}Emergency card{% else %}Family information sheet{% endif %}</title>
+<title>{% if card %}Emergency card{% elif slip %}Pay slip{% elif rent %}Rent receipts{% else %}Family information sheet{% endif %}</title>
 <style>
   body { margin: 0; background: #fff; color: #111; font: 12pt/1.45 Arial, Helvetica, sans-serif; }
   main { max-width: 42rem; margin: 0 auto; padding: 1.5rem 1rem; }
@@ -26,6 +26,20 @@
   <h1>Emergency card: {{ request.user.get_full_name|default:request.user.username }}</h1>
   <p class="line">India emergency number: 112. Printed {{ today|date:"j F Y" }}.</p>
   <dl>{% for name, value in card %}<dt>{{ name }}</dt><dd>{{ value|default:"Not filled in" }}</dd>{% endfor %}</dl>
+  {% elif slip %}
+  <p class="help">Press Ctrl+P to print it. <a href="/household/lists/#staff">Back</a></p>
+  <h1>Pay slip: {{ slip.name }}</h1>
+  <p class="line">{% if slip.job %}{{ slip.job }}. {% endif %}Printed {{ today|date:"j F Y" }}.</p>
+  {% for month in months %}<h2>{{ month.month|date:"F Y" }}</h2>
+  <ul>{% for what, text in month.lines %}<li>{{ what }}: {{ text }}</li>{% endfor %}</ul><p>Still to pay at the end of the month: <strong>{{ month.left }}</strong></p>
+  {% empty %}<p class="line">Nothing recorded yet.</p>{% endfor %}
+  {% elif rent %}
+  <p class="help">Press Ctrl+P to print them. The landlord signs each one. <a href="/household/lists/#rent">Back</a></p>
+  <h1>Rent receipts {{ year }}</h1>
+  {% for row in receipts %}<h2>{{ row.month|date:"F Y" }}</h2>
+  <p>Received {{ row.amount }} from {{ tenant|default:"______________" }} as rent of {{ rent.name }} for {{ row.month|date:"F Y" }}, paid on {{ row.on|date:"j F Y" }}.</p>
+  <p>Landlord: {{ landlord|default:"______________" }}. PAN: ______________ Signature: ______________________</p>
+  {% empty %}<p class="line">No rent recorded in this financial year.</p>{% endfor %}
   {% else %}
   <p class="help">Press Ctrl+P to print it, and keep it with your will. It has no balances, account numbers or passwords. Print it again when something changes. <a href="/household/">Back</a></p>
   <h1>Family information sheet</h1>

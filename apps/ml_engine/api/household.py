@@ -8,7 +8,7 @@ from rest_framework.views import APIView
 from alfred_ai.services.document_extraction import extract_document_text
 from alfred_ai.services.upload_limits import UploadLimitExceeded, parser_budget, read_upload_bytes
 
-from ..services import bills, household, household_import, kitchen, scam_check, voice_notes
+from ..services import bills, home_lists, household, household_import, kitchen, scam_check, voice_notes
 from ..services.chat_reminders import ReminderError
 
 UNAVAILABLE = {"detail": "Your private lists cannot be opened on this PC right now. Nothing was changed."}
@@ -95,6 +95,20 @@ class BillReadAPI(APIView):
             return Response({"detail": str(error.detail)}, status=400)
         except (ValueError, RuntimeError) as error:  # RuntimeError: the separate reader gave up on this file
             return Response({"detail": str(error) if isinstance(error, ReminderError) else "This file could not be read. Type the bill in instead."}, status=400)
+
+
+@method_decorator(never_cache, name="dispatch")
+class HomeListCodeAPI(APIView):
+    """The UPI code for what one home-list entry still owes, drawn on this PC."""
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, key, identity):
+        try:
+            return Response(home_lists.code(request.user, key, identity))
+        except ReminderError as error:
+            return Response({"detail": str(error)}, status=400)
+        except (RuntimeError, OSError):
+            return Response(UNAVAILABLE, status=503)
 
 
 class KitchenAPI(HouseholdAPI):
