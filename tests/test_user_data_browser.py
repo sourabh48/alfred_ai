@@ -12687,7 +12687,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
 
     def pdf_download_folder(self):
         from alfred_private_storage import private_directory
-        folder=private_directory(Path(self.enterContext(TemporaryDirectory()))/'downloads')
+        folder=private_directory(Path(self.enterContext(TemporaryDirectory(ignore_cleanup_errors=True)))/'downloads')  # Chrome's own updates land here too
         self.browser.execute_cdp_cmd('Browser.setDownloadBehavior',dict(behavior='allow',downloadPath=str(folder)))
         self.addCleanup(self.browser.execute_cdp_cmd,'Browser.setDownloadBehavior',dict(behavior='default'))
         return folder
@@ -13801,7 +13801,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         other = get_user_model().objects.create_user(username="csv-download-other")
         foreign = Expense.objects.create(user=other, amount="999.99", merchant="FOREIGN-CSV-ONLY")
         # Chrome can retain download-history handles until the class-owned browser quits.
-        downloads = Path(self.enterClassContext(TemporaryDirectory(prefix="alfred-csv-download-")))
+        downloads = Path(self.enterClassContext(TemporaryDirectory(prefix="alfred-csv-download-", ignore_cleanup_errors=True)))
         self.browser.execute_cdp_cmd("Page.setDownloadBehavior", {"behavior": "allow", "downloadPath": str(downloads)})
         self.addCleanup(self.browser.execute_cdp_cmd, "Page.setDownloadBehavior", {"behavior": "default"})
         self.login()
@@ -13827,7 +13827,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         BankAccount.objects.create(user=user, bank_name="Zip Owner Bank", account_number="1111-2222-3333", current_balance="0.10")
         other = get_user_model().objects.create_user(username="zip-download-other")
         BankAccount.objects.create(user=other, bank_name="FOREIGN-ZIP-ONLY", account_number="9999")
-        downloads = Path(self.enterClassContext(TemporaryDirectory(prefix="alfred-zip-download-")))
+        downloads = Path(self.enterClassContext(TemporaryDirectory(prefix="alfred-zip-download-", ignore_cleanup_errors=True)))
         self.browser.execute_cdp_cmd("Page.setDownloadBehavior", {"behavior": "allow", "downloadPath": str(downloads)})
         self.addCleanup(self.browser.execute_cdp_cmd, "Page.setDownloadBehavior", {"behavior": "default"})
         self.login()
