@@ -81,7 +81,7 @@ function loadTimeline(options = {}) {
         .catch(error => {
             if (request !== timelineRequest) return;
             if (options.surfaceError !== false) {
-                Alfred.upsertPageAlert("expenseRoot", error.message, "danger");
+                Alfred.upsertPageAlert("expenseRoot", error.message, "danger", true);
             }
             throw error;
         });
@@ -99,7 +99,7 @@ function loadStatementUploads(options = {}) {
         })
         .catch(error => {
             if (options.surfaceError !== false) {
-                Alfred.upsertPageAlert("expenseRoot", error.message, "danger");
+                Alfred.upsertPageAlert("expenseRoot", error.message, "danger", true);
             }
             throw error;
         });
@@ -151,7 +151,7 @@ function loadChart(options = {}) {
         })
         .catch(error => {
             if (options.surfaceError !== false) {
-                Alfred.upsertPageAlert("expenseRoot", error.message, "danger");
+                Alfred.upsertPageAlert("expenseRoot", error.message, "danger", true);
             }
             throw error;
         });
@@ -162,7 +162,7 @@ function loadBalanceSheet(options = {}) {
         .then(data => renderBalanceSheet(data.balance_sheet || {}))
         .catch(error => {
             if (options.surfaceError !== false) {
-                Alfred.upsertPageAlert("expenseRoot", error.message, "danger");
+                Alfred.upsertPageAlert("expenseRoot", error.message, "danger", true);
             }
             throw error;
         });
@@ -980,7 +980,7 @@ function deleteExpense(id) {
             Alfred.upsertPageAlert("expenseRoot", "Transaction deleted.", "success");
             refreshExpenseWorkspace();
         })
-        .catch(error => Alfred.upsertPageAlert("expenseRoot", error.message, "danger"));
+        .catch(error => Alfred.upsertPageAlert("expenseRoot", error.message, "danger", true));
 }
 
 function showUploadStatus(message, tone) {

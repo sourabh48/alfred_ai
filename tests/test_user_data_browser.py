@@ -2253,6 +2253,9 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
             window.fetch = (url, options = {}) => options.method === 'DELETE' ? (window.fetch = send, Promise.reject(new TypeError('Synthetic outage'))) : send(url, options);
             document.querySelector('#timelineBody [data-do="deleteExpense"]').click();""")
         self.wait.until(lambda _: 'Synthetic outage' in self.page_alert())
+        # The page's own refresh a moment later leaves the reason there to be read.
+        self.browser.execute_async_script("refreshExpenseWorkspace().finally(() => arguments[0]())")
+        self.assertIn('Synthetic outage', self.page_alert())
         # Save pressed twice while the first save is on its way adds one transaction.
         before = Expense.objects.filter(user=self.scenario['user']).count()
         self.memory_click('[data-do="openCreateModal"]')

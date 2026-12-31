@@ -723,7 +723,8 @@ function renderChart(existing, canvas, config) {
     return new Chart(canvas, seen ? {...config, options: {...config.options, alfredSeen: true}} : config);
 }
 
-function upsertPageAlert(rootId, message, tone = "danger") {
+// `stays` is for the result of something the person did: the reload that follows must not take it away unread.
+function upsertPageAlert(rootId, message, tone = "danger", stays = tone === "success") {
     const root = rootId ? document.getElementById(rootId) : null;
     if (!root) {
         return;
@@ -736,14 +737,13 @@ function upsertPageAlert(rootId, message, tone = "danger") {
         root.appendChild(alert);
     }
     alert.className = `alert alert-${tone} mt-4 mb-0`;
-    alert.dataset.shownAt = tone === "success" ? String(Date.now()) : "0";
+    alert.dataset.shownAt = stays ? String(Date.now()) : "0";
     alert.textContent = message;
 }
 
 function clearPageAlert(rootId) {
     const root = rootId ? document.getElementById(rootId) : null;
     const alert = root ? root.querySelector("[data-alfred-page-alert]") : null;
-    // The page reloads by itself just after a save; that must not take the news of the save away unread.
     if (alert && Date.now() - Number(alert.dataset.shownAt) > 15000) {
         alert.remove();
     }

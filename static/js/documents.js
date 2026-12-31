@@ -1001,7 +1001,7 @@ function submitDocumentCorrection(form, scope, id) {
                 message: error.message,
                 payload: { document_id: id },
             });
-            Alfred.upsertPageAlert("documentCenterRoot", error.message, "danger");
+            Alfred.upsertPageAlert("documentCenterRoot", error.message, "danger", true);
         })
         .finally(() => {
             setDocumentCenterBusy(false);
@@ -1025,7 +1025,7 @@ function retryReviewItem(scope, id) {
                 message: error.message,
                 payload: { document_id: id },
             });
-            Alfred.upsertPageAlert("documentCenterRoot", error.message, "danger");
+            Alfred.upsertPageAlert("documentCenterRoot", error.message, "danger", true);
         })
         .finally(() => {
             setDocumentCenterBusy(false);
@@ -1054,7 +1054,7 @@ function deleteDocumentCenterItem(scope, id) {
                 message: error.message,
                 payload: { document_id: id },
             });
-            Alfred.upsertPageAlert("documentCenterRoot", error.message, "danger");
+            Alfred.upsertPageAlert("documentCenterRoot", error.message, "danger", true);
         })
         .finally(() => {
             setDocumentCenterBusy(false);

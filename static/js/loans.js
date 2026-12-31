@@ -505,7 +505,7 @@ function showLoanField(field) {
 }
 
 function showLoanMessage(message, tone) {
-    Alfred.upsertPageAlert("loanPlannerRoot", message, tone);
+    Alfred.upsertPageAlert("loanPlannerRoot", message, tone, true);
 }
 
 function deleteLoan(id) {
