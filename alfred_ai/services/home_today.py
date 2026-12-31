@@ -66,6 +66,11 @@ def next_trip(user, today):
     return TravelPlan.objects.filter(user=user, start_date__gte=today).exclude(status__in=("cancelled", "completed")).order_by("start_date").first()
 
 
+def _leave(user, today):
+    from apps.ml_engine.services.leave_now import items
+    return items(user)
+
+
 def _next_trip(user, today):
     trip = next_trip(user, today)
     return [{"id": f"trip:{trip.pk}:{trip.start_date.isoformat()}", "title": f"Trip: {trip.destination or trip.title}",
@@ -74,7 +79,7 @@ def _next_trip(user, today):
 
 def _sources():
     from apps.ml_engine.services import task_bots
-    return (("Reminders", _vault_reminders), ("Instalments, cards and bills", lambda user, today: task_bots.bills_due(user, today, days=30)),
+    return (("Reminders", _vault_reminders), ("When to leave", _leave), ("Instalments, cards and bills", lambda user, today: task_bots.bills_due(user, today, days=30)),
             ("Vehicle papers and service", task_bots.paperwork), ("Household", _household), ("Trip steps", task_bots.travel_prep),
             ("Job follow-ups", task_bots.career_follow_ups), ("Value alerts", task_bots.value_alerts), ("Your next trip", _next_trip))
 

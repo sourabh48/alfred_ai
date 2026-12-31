@@ -20,6 +20,8 @@
 
 <section class="soft-grid three-up mb-4" id="familySummaryCards"></section>
 
+{% include "family/calendar.html" %}
+
 <section class="row g-4 mb-4">
     <div class="col-xl-5">
         <div class="surface-card h-100">
@@ -84,4 +86,5 @@
 {% block charts %}<script src="/static/vendor/chart.umd.min.js"></script>{% endblock %}
 {% block extra_js %}
 <script src="/static/js/family.js?v=2.2.4"></script>
+<script src="/static/js/family_calendar.js?v=1"></script>
 {% endblock %}

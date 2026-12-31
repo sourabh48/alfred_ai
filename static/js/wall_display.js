@@ -3,9 +3,9 @@
 // Customise list. Nothing from a record is kept in this browser, only the layout and the night hours.
 (() => {
     const $ = id => document.getElementById(id), wall = $("wall"), e = Alfred.escapeHtml;
-    const cards = [...document.querySelectorAll("[data-part]")], SLOW = ["holidays", "briefing"];  // these may ask Google
+    const cards = [...document.querySelectorAll("[data-part]")], SLOW = ["holidays", "briefing", "family"];  // these may ask Google
     const KEY = "alfred.wall", CHECK_MS = 15000, REREAD_MS = 290000;
-    let options = {weather: true, from: "22:00", to: "06:00"};
+    let options = {weather: true, photos: true, from: "22:00", to: "06:00"};
     try { options = {...options, ...JSON.parse(localStorage.getItem(KEY) || "{}")}; } catch (_) { /* The defaults stay. */ }
     let guest = {}, until = 0, turn = 0, signedOut = false, silentSince = null;
     let day = "", touchedAt = Date.now(), checkedAt = Date.now(), readAt = Date.now(), dimmed = null, focused = null;
@@ -30,6 +30,8 @@
         lists: ({lists}) => lists.map(list => `<h3>${e(list.label)}</h3>` + (list.items.length ? rows(list.items.map(text => row(text)), list.count - list.items.length)
             : `<p class="wall-more">${list.count ? `${list.count} thing${list.count > 1 ? "s" : ""} on the list` : "Nothing on the list"}</p>`)).join(""),
         holidays: part => part.rows.length ? rows(part.rows.map(item => row(item.text, dayName(item.on)))) + `<p class="wall-source">${e(part.source)}</p>` : empty("No holidays listed."),
+        family: part => (part.rows.length ? rows(part.rows.map(item => row(item.text, `${dayName(item.on)}, ${item.when}`)), part.more) : empty("No family events in the next 7 days."))
+            + (part.problem ? `<p class="wall-more">Some calendars could not be read. The Family page says which.</p>` : ""),
         briefing: ({lines}) => !lines ? empty("Your briefing is private. Show details to read it.") : lines.length ? rows(lines.map(line => row(line.text, line.section))) : empty("Nothing to report today."),
     };
     function draw(parts) {
@@ -58,6 +60,29 @@
         });
     }
 
+    // ---- Photo frame: only in the resting view, only pictures the server lists now. One that leaves the list leaves the screen.
+    let photos = [], photo = "", photoAt = 0;
+    const framing = () => options.photos && !signedOut && !dimmed && wall.dataset.view === "rest";
+    function clearPhoto() { photo = ""; $("wallPhoto").hidden = true; $("wallPhoto").removeAttribute("src"); wall.removeAttribute("data-photo"); }
+    function nextPhoto() {
+        photoAt = Date.now();
+        const at = photos.indexOf(photo), name = photos.length ? photos[at < 0 ? Math.floor(Math.random() * photos.length) : (at + 1) % photos.length] : "";
+        if (!name) return clearPhoto();
+        if (name === photo) return;
+        const coming = Object.assign(new Image(), {id: "wallPhoto", className: "wall-photo", alt: ""});
+        coming.onload = () => {
+            if (!framing() || !photos.includes(name)) return;
+            photo = name; $("wallPhoto").replaceWith(coming); wall.dataset.photo = "";
+        };
+        coming.onerror = () => { photos = photos.filter(item => item !== name); if (name === photo) clearPhoto(); };
+        coming.src = `/display/photo/${encodeURIComponent(name)}/`;
+    }
+    function setPhotos(part) {
+        photos = part?.photos || [];
+        if (photo && !photos.includes(photo)) { clearPhoto(); nextPhoto(); }
+        else if (framing() && !photo) nextPhoto();
+    }
+
     // ---- Reading
     async function read(parts, details) {
         const data = await Alfred.fetchJSON(`/api/display/?parts=${parts.join(",")}${details ? "&details=1" : ""}`);
@@ -72,7 +97,7 @@
     }
     async function load() {
         if (signedOut) return;
-        const mine = ++turn, details = showing(), wanted = cards.filter(card => !card.hidden).map(card => card.dataset.part);
+        const mine = ++turn, details = showing(), wanted = cards.filter(card => !card.hidden).map(card => card.dataset.part).concat(framing() ? "frame" : []);
         readAt = Date.now();
         Object.keys(guest).forEach(name => { if (!wanted.includes(name)) delete guest[name]; });
         await Promise.all([wanted.filter(name => !SLOW.includes(name)), wanted.filter(name => SLOW.includes(name))].filter(parts => parts.length).map(async parts => {
@@ -81,6 +106,7 @@
                 if (mine !== turn || signedOut || (data.details && !showing())) return;  // a newer reading, or the minute is over
                 if (!data.details) Object.assign(guest, data.parts);
                 silentSince = null;
+                if (data.parts.frame) setPhotos(data.parts.frame);
                 draw(data.parts); privacy(); $("wallNext").textContent = next();
             } catch (error) {
                 quiet(error);
@@ -114,7 +140,7 @@
     // ---- Sign-in ended: only the clock stays. Signing in again, here or in another tab, brings the page back.
     function signOut() {
         if (signedOut) return;
-        signedOut = true; until = 0; guest = {}; turn += 1;
+        signedOut = true; until = 0; guest = {}; turn += 1; photos = []; clearPhoto();
         Alfred.disableLiveRefresh("wall"); Alfred.disableLiveRefresh("alarm-ring");
         document.querySelectorAll("dialog[open]").forEach(dialog => dialog.close());
         [$("homeBlocks"), $("homeWeather"), $("wallNoWeather"), $("wallNext"), $("wallBar")].forEach(node => node.remove());
@@ -122,18 +148,19 @@
         wall.dataset.ended = ""; $("wallSignIn").hidden = false;
         say("Sign-in has ended. Sign in again.");
     }
-    const check = () => read([], false).then(() => { if (signedOut) location.reload(); else if (silentSince) reload(); }).catch(quiet);
+    const check = () => read(framing() ? ["frame"] : [], false).then(data => { if (data.parts.frame && !signedOut) setPhotos(data.parts.frame); if (signedOut) location.reload(); else if (silentSince) reload(); }).catch(quiet);
 
     // ---- Resting view after an idle time; any touch or key wakes it, and that first touch presses nothing.
     const resting = () => wall.dataset.view === "rest";
     function rest() {
         hide(false); focused = document.activeElement;
         wall.dataset.view = "rest"; $("alfredMainScroll").scrollTo(0, 0);
+        if (framing()) check();
     }
     function wake() {
         touchedAt = Date.now();
         if (!resting()) return;
-        wall.dataset.view = "full"; focused?.focus?.({preventScroll: true}); reload();
+        wall.dataset.view = "full"; clearPhoto(); focused?.focus?.({preventScroll: true}); reload();
     }
     document.addEventListener("click", event => {
         if (resting() && !event.target.closest("dialog")) { event.preventDefault(); event.stopPropagation(); }
@@ -157,17 +184,18 @@
             window.alfredSetTheme?.(dim || (saved ? saved === "dark" : matchMedia("(prefers-color-scheme: dark)").matches));
         }
         dimmed = dim; wall.toggleAttribute("data-night", dim);
+        if (dim) clearPhoto();
     }
-    const fields = {weather: $("wallWeather"), from: $("wallNightFrom"), to: $("wallNightTo")};
+    const fields = {weather: $("wallWeather"), photos: $("wallPhotos"), from: $("wallNightFrom"), to: $("wallNightTo")};
     function apply() {
-        fields.weather.checked = options.weather; fields.from.value = options.from; fields.to.value = options.to;
+        fields.weather.checked = options.weather; fields.photos.checked = options.photos; fields.from.value = options.from; fields.to.value = options.to;
         wall.toggleAttribute("data-no-weather", !options.weather);
         night();
     }
     const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(options)); } catch (_) { /* Applies until the page closes. */ } };
-    fields.weather.addEventListener("change", () => { options.weather = fields.weather.checked; apply(); keep(); });
+    ["weather", "photos"].forEach(name => fields[name].addEventListener("change", () => { options[name] = fields[name].checked; apply(); keep(); }));
     ["from", "to"].forEach(name => fields[name].addEventListener("change", () => { if (fields[name].value) { options[name] = fields[name].value; apply(); keep(); } }));
-    $("homeLayoutReset").addEventListener("click", () => { options = {weather: true, from: "22:00", to: "06:00"}; apply(); keep(); });
+    $("homeLayoutReset").addEventListener("click", () => { options = {weather: true, photos: true, from: "22:00", to: "06:00"}; apply(); keep(); });
     $("homeLayoutDialog").addEventListener("close", reload);  // a widget that was just switched on has nothing to show yet
     document.addEventListener("alfred:weather", ({detail}) => {
         if (signedOut) return;
@@ -202,6 +230,7 @@
             if (until && !showing()) hide();
             privacy(); timers(); $("wallNext").textContent = next();
             if (document.querySelector("dialog[open]")) wake();  // an alarm rings, or Customise is open
+            else if (framing() && now - photoAt > Number(wall.dataset.photoSeconds) * 1000) nextPhoto();
             else if (!resting() && now - touchedAt > Number(wall.dataset.idleSeconds) * 1000) rest();
         }
         if (document.hidden) return;

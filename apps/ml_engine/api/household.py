@@ -8,7 +8,7 @@ from rest_framework.views import APIView
 from alfred_ai.services.document_extraction import extract_document_text
 from alfred_ai.services.upload_limits import UploadLimitExceeded, parser_budget, read_upload_bytes
 
-from ..services import bills, home_lists, household, household_import, kitchen, scam_check, voice_notes, before_trip, commute, life_events, price_watch
+from ..services import bills, home_lists, household, household_import, kitchen, scam_check, voice_notes, before_trip, commute, life_events, price_watch, family_calendar, leave_now, outages, photo_frame
 from ..services.chat_reminders import ReminderError
 
 UNAVAILABLE = {"detail": "Your private lists cannot be opened on this PC right now. Nothing was changed."}
@@ -111,6 +111,23 @@ class HomeListCodeAPI(APIView):
             return Response(UNAVAILABLE, status=503)
 
 
+class OutagesAPI(HouseholdAPI):
+    """L3-OUTAGE: planned power and water cuts, and the utilities' own pages."""
+    service = outages
+
+
+@method_decorator(never_cache, name="dispatch")
+class OutageReadAPI(APIView):
+    """Fill the form from a pasted notice. Read on this PC by fixed rules; nothing is stored or sent."""
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        try:
+            return Response(outages.read(request.data.get("text") if isinstance(request.data, dict) else None, timezone.localdate()))
+        except ReminderError as error:
+            return Response({"detail": str(error)}, status=400)
+
+
 class KitchenAPI(HouseholdAPI):
     """L3-PANTRY/CHEF: the pantry and recipes; GET ?recipe=&servings= gives one recipe's amounts for that many servings."""
     service = kitchen
@@ -175,6 +192,27 @@ class BeforeTripAPI(APIView):
 class VoiceNotesAPI(HouseholdAPI):
     """L3-VNOTE: the person's own notes. The recording never comes here, only the text they saved."""
     service = voice_notes
+
+
+class FamilyCalendarAPI(HouseholdAPI):
+    """L3-FAMCAL: the week ahead of this person and the accounts linked to theirs, and which calendars they show."""
+    service = family_calendar
+
+
+class LeaveAPI(HouseholdAPI):
+    """L3-LEAVE: when to leave for events that have a place, where from, and which events to leave out."""
+    service = leave_now
+
+
+class PhotoFrameAPI(HouseholdAPI):
+    """L3-FRAME: which pictures may be in the wall display's photo frame. A folder is chosen on the PC that holds it."""
+    service = photo_frame
+
+    def post(self, request):
+        from alfred_ai.services.native_web import is_this_pc
+        if isinstance(request.data, dict) and request.data.get("action") == "folder" and not is_this_pc(request.META.get("REMOTE_ADDR", "")):
+            return Response({"detail": "Choose the photos folder on the PC that runs ALFRED."}, status=403)
+        return super().post(request)
 
 
 @method_decorator(never_cache, name="dispatch")

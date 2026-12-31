@@ -573,8 +573,8 @@ def chat_reminders(user, today):
 
 
 def household(user, today):
-    from . import home_lists, household, kitchen, price_watch
-    return household.due_items(user, today) + kitchen.due_items(user, today) + home_lists.due_items(user, today) + price_watch.due_items(user, today)
+    from . import home_lists, household, kitchen, price_watch, outages
+    return household.due_items(user, today) + kitchen.due_items(user, today) + home_lists.due_items(user, today) + price_watch.due_items(user, today) + outages.due_items(user, today)
 
 
 def market_watches(user, today):

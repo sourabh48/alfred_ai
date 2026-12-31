@@ -87,43 +87,46 @@ def safety_steps(plan, today):
     return steps + official_alert_steps(plan, today, point)
 
 
-def official_alert_steps(plan, today, point):
-    """NDMA SACHET alerts whose area covers the destination (India only). A failed check says so; it never says "none"."""
+def official_alerts(point, place, *, before="", stored=False):
+    """(checked at or "", [(key, title, detail, basis)]) from NDMA SACHET for a place in India; None for another country. A failed
+    check says so; it never says "none". stored: only what was read before, for a page that must not wait."""
     from .cache import query
-    from .providers.safety import SACHET_PORTAL, SachetAlerts
+    from .providers.safety import SachetAlerts
     from .world import match_point
 
     region = match_point(*point)
     if not region or region["country_code"] != "IN":
-        return []
-    portal = [{"label": "NDMA SACHET alerts", "url": SACHET_PORTAL}]
-    place = plan.destination or "your destination"
+        return None
     try:
-        result = query(SachetAlerts(), {"latitude": point[0], "longitude": point[1], "state": region["state"]})
+        result = query(SachetAlerts(), {"latitude": point[0], "longitude": point[1], "state": region["state"]}, cache_only=stored)
     except Exception:
-        result = None  # a safety lookup must never break the trip page
+        result = None  # a safety lookup must never break the page
     if result is None or not result.success:
-        return [_step(plan, "official_alert", "Official warnings not checked",
-                      f"ALFRED could not read NDMA SACHET just now, so official warnings for {place} are unknown. Check the portal before you go.",
-                      due_on=today, links=portal, basis="NDMA SACHET")]
-    now, steps = timezone.now(), []
+        return "", [("unread", "Official warnings not checked",
+                     f"ALFRED could not read NDMA SACHET just now, so official warnings for {place} are unknown. Check the portal{before}.", "NDMA SACHET")]
+    now, found = timezone.now(), []
     for alert in result.payload.get("alerts") or []:
         until = timezone.localtime(timezone.datetime.fromisoformat(alert["expires"]))
         if until <= now:
             continue  # the cached copy outlived the alert
-        steps.append({**_step(plan, "official_alert", f"{alert['severity'] or 'Official'} alert: {alert['event'] or 'warning'} at {place}",
-            f"{alert['headline']} Area: {alert['area'] or 'as issued'}. Valid until {until:%d %b %H:%M}.",
-            due_on=today, links=portal, basis=f"NDMA SACHET, issued by {alert['agency'] or 'the alerting agency'}"),
-            "id": f"{plan.pk}:official_alert:{alert['expires']}:{alert['event']}"})
+        found.append((f"{alert['expires']}:{alert['event']}", f"{alert['severity'] or 'Official'} alert: {alert['event'] or 'warning'} at {place}",
+                      f"{alert['headline']} Area: {alert['area'] or 'as issued'}. Valid until {until:%d %b %H:%M}.", f"NDMA SACHET, issued by {alert['agency'] or 'the alerting agency'}"))
     if result.payload.get("not_read"):
-        steps.append({**_step(plan, "official_alert", "More official alerts to check",
-            f"ALFRED read the newest {result.payload['checked']} alerts. {result.payload['not_read']} more for {result.payload.get('feed') or 'India'} were not read "
-            f"and may cover {place}. Check the portal.", due_on=today, links=portal, basis="NDMA SACHET"), "id": f"{plan.pk}:official_alert:not_read"})
-    if not steps and result.payload.get("unplaced"):
-        steps.append(_step(plan, "official_alert", f"Official alerts in {result.payload.get('feed') or 'India'} to check",
-            f"{result.payload['unplaced']} current alert(s) had no map area, so ALFRED cannot tell whether they cover {place}. Check the portal.",
-            due_on=today, links=portal, basis="NDMA SACHET"))
-    return steps
+        found.append(("not_read", "More official alerts to check",
+                      f"ALFRED read the newest {result.payload['checked']} alerts. {result.payload['not_read']} more for {result.payload.get('feed') or 'India'} were not read "
+                      f"and may cover {place}. Check the portal.", "NDMA SACHET"))
+    if not found and result.payload.get("unplaced"):
+        found.append(("unplaced", f"Official alerts in {result.payload.get('feed') or 'India'} to check",
+                      f"{result.payload['unplaced']} current alert(s) had no map area, so ALFRED cannot tell whether they cover {place}. Check the portal.", "NDMA SACHET"))
+    return result.retrieved_at, found
+
+
+def official_alert_steps(plan, today, point):
+    """NDMA SACHET alerts whose area covers the destination (India only)."""
+    from .providers.safety import SACHET_PORTAL
+    _, found = official_alerts(point, plan.destination or "your destination", before=" before you go") or ("", [])
+    return [{**_step(plan, "official_alert", title, detail, due_on=today, links=[{"label": "NDMA SACHET alerts", "url": SACHET_PORTAL}], basis=basis),
+             **({} if key in ("unread", "unplaced") else {"id": f"{plan.pk}:official_alert:{key}"})} for key, title, detail, basis in found]
 
 
 def next_steps(plan, today=None):

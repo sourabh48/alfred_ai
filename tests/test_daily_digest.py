@@ -23,6 +23,7 @@ class DailyDigestTests(TestCase):
         self.places = self.enterContext(patch("apps.mobility.services.travel.providers.geocoding.request_json", return_value=(PLACE, "synthetic-hash")))
         self.weather = self.enterContext(patch("apps.mobility.services.travel.providers.weather.request_json", return_value=({
             "forecastDays": [google_day(timezone.localdate(), high=33, low=21, rain=4, condition="LIGHT_RAIN")]}, "synthetic-hash")))
+        self.enterContext(patch("apps.mobility.services.travel.providers.safety.request", side_effect=PublicHTTPError("synthetic outage")))
         self.news = self.enterContext(patch("alfred_ai.services.public_http.request", return_value=RSS))
 
     def test_weather_for_the_profile_city_and_news_headlines_with_sources(self):

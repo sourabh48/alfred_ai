@@ -111,6 +111,7 @@ def connect(user, identity: dict, refresh_token: str | None, scope: str) -> None
         raise SyncError("Google did not give ALFRED lasting access. Remove ALFRED at myaccount.google.com/permissions and connect again.")
     if not set(REQUIRED.split()) <= granted:
         raise SyncError("Tick both Google Calendar and Google Tasks on Google's screen so ALFRED can sync them.")
+    _calendars.clear()
     with _locked(user):
         old = _load(user, change=True) or {}
         _store(user, {**old, "email": identity["email"], "refresh": _encrypt_token(refresh_token), "last_error": "",
@@ -243,35 +244,59 @@ def events(user, today: date) -> dict:
     return dict(list(found.items())[:LIMIT])
 
 
-def today_in_calendar(user, today: date) -> list[dict]:
-    """ASSIST2-003: today's events from the person's main Google Calendar, as briefing items; nothing is kept."""
-    from urllib.parse import urlencode
+CALENDAR_SECONDS = 300
+_calendars = {}  # (user, account, calendar, first day, days) -> (good until, events or the reason); this process's memory only
+
+
+def calendar_events(user, first: date, days=1, calendar="primary") -> list[dict]:
+    """The person's own events from a day on, in time order: {id, title, begins, ends, all_day, private, place}. Nothing is written
+    to disk; an open page asks again and again, so an answer serves for five minutes. [] without the reading permission."""
+    from time import monotonic
+    from urllib.parse import quote, urlencode
     data = _load(user) or {}
     if not data.get("refresh") or not data.get("reads"):
         return []
-    zone = timezone.get_current_timezone()
-    start = timezone.make_aware(datetime.combine(today, datetime.min.time()), zone)
-    window = urlencode({"timeMin": start.isoformat(), "timeMax": (start + timedelta(days=1)).isoformat(), "singleEvents": "true",
-                        "orderBy": "startTime", "maxResults": 20, "fields": "items(id,status,summary,start,end)"})
-    try:
-        status_code, body = _call(_access(data), "GET", f"{CALENDAR}/calendars/primary/events?{window}")
-    except PublicHTTPError:
-        raise SyncError("Could not reach Google Calendar just now.") from None
-    if status_code != 200:
-        raise SyncError("Google Calendar did not answer; connect again in Settings if this repeats.")
+    key, now = (user.pk, data.get("email"), calendar, first, days), monotonic()
+    for old in [old for old, (until, _) in list(_calendars.items()) if until <= now]:
+        _calendars.pop(old, None)
+    kept = _calendars.get(key)
+    if kept is None:
+        zone = timezone.get_current_timezone()
+        start = timezone.make_aware(datetime.combine(first, datetime.min.time()), zone)
+        window = urlencode({"timeMin": start.isoformat(), "timeMax": timezone.make_aware(datetime.combine(first + timedelta(days=days), datetime.min.time()), zone).isoformat(),
+                            "singleEvents": "true", "orderBy": "startTime", "maxResults": 20 * days, "fields": "items(id,status,summary,location,visibility,start,end)"})
+        try:
+            status_code, body = _call(_access(data), "GET", f"{CALENDAR}/calendars/{quote(calendar, safe='')}/events?{window}")
+            found = ("Google Calendar did not answer; connect again in Settings if this repeats." if status_code != 200
+                     else [_event(event, zone) for event in body.get("items") or [] if isinstance(event, dict) and event.get("status") != "cancelled"])
+        except PublicHTTPError:
+            found = "Could not reach Google Calendar just now."
+        except SyncError as error:
+            found = str(error)
+        kept = _calendars[key] = (now + (60 if isinstance(found, str) else CALENDAR_SECONDS), found)
+    found = kept[1]
+    if isinstance(found, str):
+        raise SyncError(found)
+    return [dict(event) for event in found]
+
+
+def _event(event, zone):
+    begins, ends = event.get("start") or {}, event.get("end") or {}
+    if begins.get("dateTime"):
+        moments = [timezone.localtime(datetime.fromisoformat(part["dateTime"]), zone) if part.get("dateTime") else None for part in (begins, ends)]
+    else:  # Google's last day of an all-day event is the day after it
+        moments = [date.fromisoformat(begins["date"]), date.fromisoformat(ends["date"]) - timedelta(days=1) if ends.get("date") else None]
+    return {"id": str(event.get("id", ""))[:120], "title": str(event.get("summary") or "Busy")[:160], "begins": moments[0], "ends": moments[1],
+            "all_day": not begins.get("dateTime"), "private": event.get("visibility") in ("private", "confidential"), "place": str(event.get("location") or "").strip()[:200]}
+
+
+def today_in_calendar(user, today: date) -> list[dict]:
+    """ASSIST2-003: today's events from the person's main Google Calendar, as briefing items; nothing is kept."""
     items = []
-    for event in body.get("items") or []:
-        if not isinstance(event, dict) or event.get("status") == "cancelled":
-            continue
-        begins, ends = event.get("start") or {}, event.get("end") or {}
-        if begins.get("dateTime"):
-            first = timezone.localtime(datetime.fromisoformat(begins["dateTime"]), zone)
-            last = timezone.localtime(datetime.fromisoformat(ends["dateTime"]), zone) if ends.get("dateTime") else None
-            when = f"{first:%H:%M}" + (f" to {last:%H:%M}" if last and last.date() == first.date() else "")
-        else:
-            when = "All day"
-        items.append({"id": f"gcal:{str(event.get('id', ''))[:120]}", "title": str(event.get("summary") or "Busy")[:160],
-                      "detail": when, "url": "/settings/#settingsGoogleSync"})
+    for event in calendar_events(user, today):
+        first, last = event["begins"], event["ends"]
+        when = "All day" if event["all_day"] else f"{first:%H:%M}" + (f" to {last:%H:%M}" if last and last.date() == first.date() else "")
+        items.append({"id": f"gcal:{event['id']}", "title": event["title"], "detail": when, "url": "/settings/#settingsGoogleSync"})
     return items
 
 

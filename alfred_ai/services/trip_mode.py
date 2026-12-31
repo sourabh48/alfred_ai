@@ -36,8 +36,8 @@ def _km(a, b) -> float:
     return 6371.0 * 2 * math.asin(math.sqrt(h))
 
 
-def _call(provider, run):
-    """One Google call recorded against its budget without the position; None when it is unavailable, spent or failed."""
+def _call(provider, run, key="trip-mode"):
+    """One Google call recorded against its budget without any position or address; None when it is unavailable, spent or failed."""
     from apps.mobility.models import TravelProviderRequest
     from apps.mobility.services.travel.cache import budget_status
     if provider.unavailable_reason() or any(period["exhausted"] for period in budget_status(provider).values()):
@@ -47,7 +47,7 @@ def _call(provider, run):
         result = run()
     except Exception:  # an outage or refusal; nothing about it names where the phone is
         status = "failed"
-    TravelProviderRequest.objects.create(provider=provider.name, category=provider.category, cache_key="trip-mode", parameters={},
+    TravelProviderRequest.objects.create(provider=provider.name, category=provider.category, cache_key=key, parameters={},
                                          status=status, network_call=True, latency_ms=int((monotonic() - started) * 1000))
     return result
 

@@ -1,0 +1,24 @@
+<section class="surface-card mb-4" id="photoFrame" aria-labelledby="photoFrameTitle">
+    <h2 class="page-section-title mb-1" id="photoFrameTitle">Photos on the wall display</h2>
+    <p class="page-section-copy mb-3">While the wall display rests it can show your pictures. Anyone in the room can see them, so only what you tick here is shown. Pictures stay on this PC and your home network.</p>
+    <form id="photoTrips" class="mb-3">
+        <fieldset>
+            <legend class="h6 fw-bold">Trips with photos</legend>
+            <div id="photoTripList" class="photo-trips"></div>
+        </fieldset>
+        <button class="btn btn-primary btn-sm" type="submit" id="photoTripsSave" hidden>Save trips</button>
+    </form>
+    <form id="photoFolder" data-live-refresh-hold="true">
+        <label class="form-label" for="photoFolderPath">One folder of pictures on this PC</label>
+        <input class="form-control mb-2" id="photoFolderPath" maxlength="400" autocomplete="off" placeholder="D:\Photos\Frame" aria-describedby="photoFolderHelp" required>
+        <p class="small" id="photoFolderHelp">JPEG, PNG and WebP pictures directly in the folder, not in folders inside it. ALFRED only reads them.</p>
+        <button class="btn btn-primary btn-sm" type="submit">Use this folder</button>
+        <button class="btn btn-outline-secondary btn-sm" type="button" id="photoFolderStop" hidden>Stop using it</button>
+    </form>
+    <p class="small mt-2 mb-0" id="photoStatus" role="status" aria-live="polite"></p>
+    <details class="mt-3" id="photoPictures" hidden>
+        <summary class="btn btn-outline-primary btn-sm" id="photoPicturesSummary">Pictures in the frame</summary>
+        <p class="small mt-2">Press a picture to hide it from the frame, or to show it again. A picture you rename counts as a new one.</p>
+        <ul class="photo-grid" id="photoGrid"></ul>
+    </details>
+</section>

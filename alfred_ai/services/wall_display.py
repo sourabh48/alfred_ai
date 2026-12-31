@@ -15,7 +15,7 @@ from django.utils import timezone
 from .home_today import next_trip, when
 
 LOGGER = logging.getLogger(__name__)
-GUEST_WORDS = {"doc": "Vehicle paper", "service": "Vehicle service", "travel": "Trip step", "reminder": "Reminder", "thing": "Household date", "list": "From your home lists", "bill": "Bill", "low": "Food running low", "best": "Food to use soon",
+GUEST_WORDS = {"outage": "Planned cut", "leave": "Time to leave for an event", "doc": "Vehicle paper", "service": "Vehicle service", "travel": "Trip step", "reminder": "Reminder", "thing": "Household date", "list": "From your home lists", "bill": "Bill", "low": "Food running low", "best": "Food to use soon",
                "unread": "Something could not be read"}  # item kind -> what a guest reads instead of the item
 SHOWN = 5
 HOLIDAY_SECONDS = 12 * 3600
@@ -95,9 +95,24 @@ def _holidays(user, today, details):
     return {"rows": rows[:3], "source": source}
 
 
+def _frame(user, today, details):
+    from apps.ml_engine.services.photo_frame import shown
+    return {"photos": shown(user)}  # marked for this frame by the person, so a guest may see them; no caption or place comes along
+
+
+def _family(user, today, details):
+    """L3-FAMCAL: a guest learns when somebody in the family is busy, not who or why."""
+    from apps.ml_engine.services.family_calendar import week
+    found, problems = week(user)
+    rows = [{"text": f"{row['who']}: {row['title']}" if details else "Busy", "on": row["on"], "when": row["when"]} for row in found]
+    if not details:  # two people busy at one time read as one line
+        rows = [row for index, row in enumerate(rows) if row not in rows[:index]]
+    return {"rows": rows[:SHOWN], "more": max(len(rows) - SHOWN, 0), "problem": bool(problems)}
+
+
 PARTS = {"today": lambda user, today, details: _today(user, today, details, ("ok", "overdue", "today", "check")),
          "soon": lambda user, today, details: _today(user, today, details, ("soon",)),
-         "trip": _trip, "alarms": _alarms, "lists": _lists, "briefing": _briefing, "holidays": _holidays}
+         "trip": _trip, "alarms": _alarms, "lists": _lists, "briefing": _briefing, "holidays": _holidays, "family": _family, "frame": _frame}
 
 
 def read(user, wanted, details=False) -> dict:

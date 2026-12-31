@@ -54,24 +54,29 @@ def folder(user):
         return store._sync_state(db, _owner(user)).get(KEY)
 
 
+def own_folder(path, what):
+    """The folder the person typed, after checking it is an ordinary local folder and not a drive, a user folder or a program's."""
+    text = str(path).strip().strip('"')
+    if len(text) > 400 or text.startswith(("\\\\", "//")) or not re.match(r"^[A-Za-z]:[\\/]", text):
+        raise NotesError(f"Paste the folder's full path on this PC, like D:\\{what.capitalize()}.")
+    try:
+        root = Path(text).resolve(strict=True)
+    except (OSError, RuntimeError):
+        raise NotesError("That folder was not found on this PC.") from None
+    private = [Path(value).resolve() for value in (os.environ.get("ALFRED_DATA_DIR"), settings.BASE_DIR, settings.ALFRED_MEMORY_DIR, os.environ.get("SystemRoot"),
+               os.environ.get("ProgramFiles"), os.environ.get("ProgramFiles(x86)"), os.environ.get("ProgramW6432"), os.environ.get("ProgramData"), os.environ.get("APPDATA"), os.environ.get("LOCALAPPDATA")) if value]
+    if (not root.is_dir() or str(root).startswith("\\\\") or root.parent == root or root == Path.home().resolve()
+            or any(_inside(root, place) or _inside(place, root) for place in private)):
+        raise NotesError(f"Choose the {what} folder itself, not a whole drive, your user folder, or a Windows or ALFRED folder.")
+    return root
+
+
 def choose(user, path):
     """Keep the folder (or forget it with an empty path) after checking it is an ordinary local folder of notes."""
     from .persistent_memory import _owner
     chosen = None
     if path:
-        text = str(path).strip().strip('"')
-        if len(text) > 400 or text.startswith(("\\\\", "//")) or not re.match(r"^[A-Za-z]:[\\/]", text):
-            raise NotesError("Paste the folder's full path on this PC, like D:\\Notes.")
-        try:
-            root = Path(text).resolve(strict=True)
-        except (OSError, RuntimeError):
-            raise NotesError("That folder was not found on this PC.") from None
-        private = [Path(value).resolve() for value in (os.environ.get("ALFRED_DATA_DIR"), settings.BASE_DIR, settings.ALFRED_MEMORY_DIR, os.environ.get("SystemRoot"),
-                   os.environ.get("ProgramFiles"), os.environ.get("ProgramFiles(x86)"), os.environ.get("ProgramW6432"), os.environ.get("ProgramData"), os.environ.get("APPDATA"), os.environ.get("LOCALAPPDATA")) if value]
-        if (not root.is_dir() or str(root).startswith("\\\\") or root.parent == root or root == Path.home().resolve()
-                or any(_inside(root, place) or _inside(place, root) for place in private)):
-            raise NotesError("Choose the notes folder itself, not a whole drive, your user folder, or a Windows or ALFRED folder.")
-        chosen = str(root)
+        chosen = str(own_folder(path, "notes"))
         if not _files(chosen):
             raise NotesError("There are no Markdown or text notes in that folder.")
     _meaning.clear()

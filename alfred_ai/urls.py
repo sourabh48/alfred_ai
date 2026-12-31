@@ -16,7 +16,7 @@ from .views import canonical_evidence_view
 from .views import loan_closure_evidence_view
 from .views import (
     index_view,
-    dashboard_view, briefing_view, automations_view, display_view, display_api_view, notifications_view, hud_view, home_blocks_view, insights_view, research_view,
+    dashboard_view, briefing_view, automations_view, display_view, display_api_view, display_photo_view, notifications_view, hud_view, home_blocks_view, insights_view, research_view,
     expenses_view, budgets_view, loans_view,
     voice_notes_view, kitchen_view, investments_view, family_view, household_view, household_print_view, home_lists_view, bills_view, career_view, shopping_view,
     behavioral_view, relationship_view, risk_view,
@@ -80,6 +80,7 @@ urlpatterns = [
     path("automations/", automations_view, name="automations"),
     path("display/", display_view, name="display"),
     path("api/display/", display_api_view, name="display_api"),
+    path("display/photo/<str:identity>/", display_photo_view, name="display_photo"),
     path("research/", research_view, name="research"),
     path("documents/", documents_view, name="documents"),
     path("data-sources/", data_sources_view, name="data_sources"),
