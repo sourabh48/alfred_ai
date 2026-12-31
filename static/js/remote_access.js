@@ -86,10 +86,11 @@
         const button = event.target.closest("[data-revoke]");
         if (!button) return;
         if (!button.dataset.sure) {
-            button.dataset.sure = "1"; button.textContent = "Really remove?";
+            button.dataset.sure = button.getAttribute("aria-label"); button.textContent = "Really remove?";
             button.setAttribute("aria-label", `${button.getAttribute("aria-label").replace("Remove", "Really remove")}? It is blocked and wipes what it kept.`);
             return;
         }
+        button.setAttribute("aria-label", button.dataset.sure); button.textContent = "Remove"; delete button.dataset.sure;  // if it fails, the next press asks again
         phones({ action: "revoke", device: button.dataset.revoke }).then(() => say("Removed. That phone is blocked and wipes what it kept.", "success"))
             .catch(error => say(error.message, "danger"));
     });

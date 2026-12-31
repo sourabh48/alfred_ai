@@ -70,7 +70,7 @@
             Alfred.fetchJSON(URL, { method: "POST", body: JSON.stringify({ action }) })
                 .then(data => { render(data); say(done, "success"); })
                 .catch(error => { if (error.payload && "key" in error.payload) render(error.payload); say(error.message, "danger"); })
-                .finally(() => { $(id).disabled = false; });
+                .finally(() => { $(id).disabled = false; askAgain(); });
         }));
     $("backupCloudForm").addEventListener("submit", event => {
         event.preventDefault();
@@ -78,7 +78,8 @@
         post({ action: "connect_r2", r2 }, () => $("backupAutoStatus").textContent, event.currentTarget);  // what is really true now, not a promise
     });
     const turnOff = $("backupTurnOff"), turnOffText = turnOff.textContent;
-    turnOff.addEventListener("blur", () => { delete turnOff.dataset.sure; turnOff.textContent = turnOffText; });
+    const askAgain = () => { delete turnOff.dataset.sure; turnOff.textContent = turnOffText; };
+    turnOff.addEventListener("blur", askAgain);
     $("backupKeyRestoreForm").addEventListener("submit", event => {
         event.preventDefault();
         post({ action: "restore", passphrase: $("backupKeyRestorePassphrase").value }, "Backup key restored on this PC.", event.currentTarget);

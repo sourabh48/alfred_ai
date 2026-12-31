@@ -140,11 +140,14 @@ function editDependent(item) {
 function removeDependent(button) {
     const item = familyDependents.find(person => person.id === Number(button.dataset.id));
     if (!button.dataset.sure) {
-        button.dataset.sure = "1";
+        button.dataset.sure = button.getAttribute("aria-label");
         button.textContent = "Really remove?";
         button.setAttribute("aria-label", `Really remove ${item.name}?`);
         return;
     }
+    button.setAttribute("aria-label", button.dataset.sure);  // if it fails, the next press asks again
+    button.textContent = "Remove";
+    delete button.dataset.sure;
     button.disabled = true;
     Alfred.fetchJSON(`/api/family/${item.id}/`, { method: "DELETE" })
         .then(() => {

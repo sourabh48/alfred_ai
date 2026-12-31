@@ -2294,7 +2294,13 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.assertTrue(Dependent.objects.filter(pk=person.pk).exists())
         self.run_axe_light_dark('audit-family')
         self.browser.execute_async_script('setTimeout(arguments[0], 700)')  # past the guard against a double click
-        self.memory_click(remove)
+        # The first try fails: the person stays and the next press asks again.
+        self.browser.execute_script("""const send = window.fetch;
+            window.fetch = (url, options = {}) => options.method === 'DELETE' ? (window.fetch = send, Promise.reject(new TypeError('Synthetic outage'))) : send(url, options);
+            document.querySelector(arguments[0]).click();""", remove)
+        self.wait.until(lambda _: 'Synthetic outage' in self.text('dependentFormFeedback'))
+        self.assertEqual(self.browser.find_element(self.By.CSS_SELECTOR, remove).accessible_name, 'Remove Synthetic Aunt')
+        self.browser.execute_script("const button = document.querySelector(arguments[0]); button.click(); button.click();", remove)
         self.wait.until(lambda _: self.text('dependentFormFeedback') == 'Synthetic Aunt removed.')
         self.assertFalse(Dependent.objects.filter(pk=person.pk).exists())
         # Settings: refreshing the family links must not take away an income that is typed and not saved.
@@ -2320,6 +2326,12 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.memory_click('#backupTurnOff')
         self.assertIn('Really turn it off?', self.text('backupTurnOff'))
         self.assertEqual(self.browser.execute_script('return window.asked'), ['connect_r2'])
+        # Turning it off failed: the next press asks again.
+        self.browser.execute_script("""const send = window.fetch, off = document.getElementById('backupTurnOff');
+            window.fetch = (url, options = {}) => options.method === 'POST' ? (window.fetch = send, Promise.reject(new TypeError('Synthetic outage'))) : send(url, options);
+            off.focus(); off.click();""")
+        self.wait.until(lambda _: 'Synthetic outage' in self.text('backupKeyFeedback'))
+        self.assertEqual(self.text('backupTurnOff'), 'Turn off nightly backup')
         # One missed answer while a speed test runs does not end the updates (waits shortened a hundredfold).
         self.open_settings_part('settingsAiSpeed'); self.settle_page()
         self.browser.execute_script("""window.restoreFetch(); const send = window.fetch, wait = window.setTimeout; let asked = 0;
@@ -10520,6 +10532,8 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.browser.execute_async_script('setTimeout(arguments[0], 700)')  # past the guard against a double click
         self.memory_click('[data-revoke]')
         self.assertEqual(self.browser.execute_script('return window.asked'), ['rule', 'revoke'])
+        # It failed, so the button asks again next time.
+        self.assertEqual(self.browser.find_element(self.By.CSS_SELECTOR, '[data-revoke]').accessible_name, 'Remove Synthetic phone')
         self.browser.execute_script('window.restoreFetch()')
         self.browser.execute_script("document.getElementById('settingsRemoteAccess').scrollIntoView({block:'start'})")
         self.browser.execute_script((Path(__file__).resolve().parents[1]/'artifacts/tools/package/axe.min.js').read_text(encoding='utf-8'))
