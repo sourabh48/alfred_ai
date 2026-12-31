@@ -14,7 +14,9 @@ from .api_errors import safe_error_details
 from .throttling import reserve_attempts
 
 
-EXPENSIVE_PATH = re.compile(r'/(?:import-pdf|import-statement|upload|upload-report|retry|refresh|research/packet|discover|train|analyze|generate|job-match|recruiter-match|explain|personal-insights|runtime-control|transcribe|speak)(?:/|$)|/payoff/$|/bike-services/import/$')
+EXPENSIVE_PATH = re.compile(r'/(?:import-pdf|import-statement|upload|upload-report|retry|refresh|research/packet|discover|train|analyze|generate|job-match|recruiter-match|explain|personal-insights|runtime-control)(?:/|$)|/payoff/$|/bike-services/import/$')
+# Voice has its own budget: one spoken question is a transcription and several spoken pieces, all on this PC.
+SPEECH_PATH = re.compile(r'/speech/(?:transcribe|speak)/$')
 
 
 def _identity(value):
@@ -51,7 +53,10 @@ class AbuseProtectionMiddleware(MiddlewareMixin):
                 budget('API-account', account, 'API_ACCOUNT')
                 budget('API-global', 'all', 'API_GLOBAL')
                 document_search = request.method == 'POST' and re.fullmatch(r'/api/ai/financial-documents/(?:expense|loan|investment)/[0-9]+/search/', path)
-                if (request.content_type == 'multipart/form-data' and request.FILES) or EXPENSIVE_PATH.search(path) or document_search or path.startswith('/api/ai/document-corpus/') or (path.startswith('/api/ai/memories/') and request.method == 'POST'):
+                if SPEECH_PATH.search(path):
+                    budget('SPEECH-account', account, 'SPEECH_ACCOUNT')
+                    budget('SPEECH-global', 'all', 'SPEECH_GLOBAL')
+                elif (request.content_type == 'multipart/form-data' and request.FILES) or EXPENSIVE_PATH.search(path) or document_search or path.startswith('/api/ai/document-corpus/') or (path.startswith('/api/ai/memories/') and request.method == 'POST'):
                     budget('EXPENSIVE-account', account, 'EXPENSIVE_ACCOUNT')
                     budget('EXPENSIVE-global', 'all', 'EXPENSIVE_GLOBAL')
             retry = reserve_attempts(settings.ALFRED_ABUSE_THROTTLE_DIR, buckets, keep_open=True)
@@ -62,7 +67,8 @@ class AbuseProtectionMiddleware(MiddlewareMixin):
             response['Cache-Control'] = 'no-store'
             return response
         if retry:
-            message = 'Too many requests. Please wait and try again.'
+            message = ('ALFRED has reached its voice limit for this hour. Type your question instead, or try again later.'
+                       if api and SPEECH_PATH.search(path) else 'Too many requests. Please wait and try again.')
             response = JsonResponse({'detail': message}, status=429) if api else self._auth_response(request, message, 429)
             response['Retry-After'] = str(max(1, ceil(retry)))
             response['Cache-Control'] = 'no-store'

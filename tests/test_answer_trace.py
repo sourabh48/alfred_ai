@@ -19,7 +19,7 @@ class AnswerTraceTests(SimpleTestCase):
         self.assertEqual(gemini["brain"], "Gemini (Google), for a public question only")
         self.assertTrue(gemini["outside"])
         self.assertEqual(gemini["steps"][0], "Searched the web for: repo rate India")
-        self.assertIn("none of your records", gemini["steps"][1])
+        self.assertIn("None of your records", gemini["steps"][1])
 
     def test_lines_the_number_check_removed_are_listed(self):
         result = present_answer({"provider": "ollama", "answer": "Walks are good for you.\nThe trek costs 4500 rupees.\nTake water.", "sources": []},

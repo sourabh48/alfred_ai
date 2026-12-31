@@ -1,0 +1,78 @@
+"""AI-09, AI-10, AI-11: a figure must be the recorded value of the thing its sentence names, amounts in words and saved trip
+details are checked too, and "How I got this" says only what is true."""
+from django.test import SimpleTestCase
+
+from apps.ml_engine.services.answer_trace import how
+from apps.ml_engine.services.hybrid_intelligence import _cited_web_figures, present_answer
+
+
+def loan(number, **amounts):
+    return {"ref": f"loan-{number}", "classification": "canonical_record", "available": True, "data": {
+        "tenure_months": 60, "months_remaining_by_schedule": 17, "start_date": "2024-03-05",
+        "amounts": {field: {"amount": value, "currency": None} for field, value in amounts.items()}}}
+
+
+class RecordFigureTests(SimpleTestCase):
+    LOANS = [loan(1, principal="500000.00", emi="12000.00", remaining_balance="210000.00", total_paid="290000.00"),
+             loan(2, principal="800000.00", emi="19000.00", remaining_balance=None, total_paid="100000.00")]
+
+    def shown(self, answer):
+        return not present_answer({"answer": answer, "sources": self.LOANS, "provider": "ollama"}, "finance")["narrative_withheld"]
+
+    def test_true_sentences_stay(self):
+        for answer in ("The EMI is 12,000 and the balance is 2,10,000 [loan-1].",
+                       "17 EMIs remain [loan-1], which began on 5 March 2024.",
+                       "Loan one [loan-1]:\n- EMI: 12,000\n- Principal: 5,00,000\nLoan two [loan-2]:\n- EMI: 19,000",
+                       "You owe 2,10,000 on it [loan-1]. The recorded principal was 5,00,000 [loan-1]."):
+            self.assertTrue(self.shown(answer), answer)
+
+    def test_a_recorded_figure_under_the_wrong_name_or_loan_is_withheld(self):
+        for answer in ("The EMI is 5,00,000 [loan-1].",                                      # that is the principal
+                       "5,00,000 is the EMI [loan-1].",
+                       "The first loan has 2,10,000 outstanding [loan-1].\nThe second has 2,10,000 outstanding [loan-2].",  # loan one's balance
+                       "The balance is 8,00,000 [loan-2].",                                  # its balance is not recorded
+                       "Loan one [loan-1]:\n- EMI: 19,000\nLoan two [loan-2]:\n- EMI: 19,000"):
+            self.assertFalse(self.shown(answer), answer)
+
+    def test_amounts_in_words_are_checked(self):
+        for answer in ("About five lakh is still outstanding on the loan.", "Around two and a half lakh is left on the loan [loan-1]."):
+            self.assertFalse(self.shown(answer), answer)
+
+    def test_a_web_line_is_checked_against_the_source_it_cites(self):
+        sources = [{"ref": "web-1", "classification": "public_web_result", "data": {"snippet": "Bank A pays 7.1 percent."}},
+                   {"ref": "web-2", "classification": "public_web_result", "data": {"snippet": "Bank B pays 6.5 percent, on up to five lakh."}}]
+        answer = "Bank A pays 7.1 percent [web-1].\nBank B pays 6.5 percent on five lakh [web-2].\nBank B pays 7.1 percent [web-2].\nBank A covers ten lakh [web-1]."
+        self.assertEqual(_cited_web_figures(answer, sources), "Bank A pays 7.1 percent [web-1].\nBank B pays 6.5 percent on five lakh [web-2].")
+
+
+class TravelFigureTests(SimpleTestCase):
+    SOURCES = [{"ref": "travel-trips", "classification": "owner_saved_trips", "data": {"trips": [
+        {"title": "Synthetic Hills", "start_date": "2027-03-05", "end_date": "2027-03-09"}]}},
+        {"ref": "bike-service", "classification": "owner_bike_service_history", "data": {"services": [{"odometer_km": 12000, "next_service_km": 15000}]}}]
+
+    def answer(self, text):
+        return present_answer({"answer": text, "sources": self.SOURCES, "provider": "ollama"}, "travel", "q", asked="q")["answer"]
+
+    def test_saved_dates_and_distances_stay_and_invented_ones_go(self):
+        # 5 to 9 March is 4 nights and 5 days.
+        true = ("Synthetic Hills starts on 5 March 2027 and lasts 5 days [travel-trips].\nYour next service is at 15,000 km [bike-service].\n"
+                "Carry 2 litres of water.")
+        self.assertEqual(self.answer(true), true)
+        reply = self.answer(true + "\nIt ends on 12 March 2027 [travel-trips].\nThe last service was at 14,200km [bike-service].")
+        self.assertNotIn("12 March", reply)
+        self.assertNotIn("14,200", reply)
+        self.assertIn("15,000 km", reply)
+        self.assertIn("were removed", reply)
+        self.assertIn("did not match your saved trips", self.answer("It ends on 12 March 2027 [travel-trips]."))
+
+
+class TraceTests(SimpleTestCase):
+    def test_gemini_steps_name_the_saved_facts_that_went(self):
+        fact = {"ref": "a" * 32, "classification": "owner_verified_public_statement"}
+        self.assertIn("with 2 saved facts you marked Not private", how({"provider": "gemini", "sources": [fact, fact]})["steps"][0])
+        plain = how({"provider": "gemini", "sources": [{"ref": "web-1", "classification": "public_web_result"}]})["steps"][0]
+        self.assertIn("Sent the public question and public web or law text. None", plain)
+
+    def test_the_figure_step_says_what_was_checked(self):
+        steps = how({"provider": "ollama", "sources": [], "cited_record_figures": True})["steps"]
+        self.assertIn("under that name in the record its line cites", steps[-1])

@@ -140,7 +140,7 @@ def _access(user, data: dict) -> str:
     try:
         token = public_http.request("POST", social_login.PROVIDERS[provider][2], headers={"Accept": "application/json"}, data=form).json()
     except PublicHTTPError as exc:
-        raise MailError(f"{LABEL[provider]} refused ALFRED's access; choose your address again in Settings." if exc.code in REFUSED
+        raise MailError(f"{LABEL[provider]} refused ALFRED's access; choose your address again in Settings." if exc.refused
                         else f"Could not reach {LABEL[provider]}. Try again later.") from None
     if not isinstance(token, dict) or not token.get("access_token"):
         raise MailError(f"{LABEL[provider]} refused ALFRED's access; choose your address again in Settings.")

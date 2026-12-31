@@ -17,6 +17,7 @@ logger = logging.getLogger(__name__)
 TIMEOUT_SECONDS = 5
 MAX_RESULT_BYTES = 128 * 1024
 MAX_ID = 2**63 - 1
+MAX_SOURCES = 21  # the money snapshot and one source for each of up to 20 loans
 SOURCE_URL = (r'^/(?:career/|mobility/|bike-service/|budgets/|family/|ai/financial-records/(?:expense|budget|loan|investment|baseline)/[1-9][0-9]*/|'
               r'documents/(?:loan-closures/[1-9][0-9]*/|statements/[1-9][0-9]*/transactions/[1-9][0-9]*/|'
               r'(?:loans|investments)/[1-9][0-9]*/records/[1-9][0-9]*/))$')
@@ -91,7 +92,7 @@ def _object_schema(fields):
                 required=[name for name, field in fields.items() if field.required])
 
 
-OUTPUT_SCHEMA = dict(type='array', maxItems=3, items=dict(type='object', required=['ref', 'classification', 'url', 'data'],
+OUTPUT_SCHEMA = dict(type='array', maxItems=MAX_SOURCES, items=dict(type='object', required=['ref', 'classification', 'url', 'data'],
     properties=dict(ref=dict(type='string', minLength=1, maxLength=160),
                     classification=dict(type='string', minLength=1, maxLength=100),
                     url=dict(type='string', maxLength=2048, pattern=SOURCE_URL), data=dict(type='object')),
@@ -149,7 +150,7 @@ def tool_for_scope(scope):
 
 
 def _validate_result(result):
-    if not isinstance(result, list) or len(result) > 3:
+    if not isinstance(result, list) or len(result) > MAX_SOURCES:
         raise ToolResultError('Local tool result failed validation.')
     for source in result:
         if (not isinstance(source, dict) or not isinstance(source.get('data'), dict)

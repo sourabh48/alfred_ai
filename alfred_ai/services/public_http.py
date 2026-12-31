@@ -60,6 +60,11 @@ class PublicHTTPError(Exception):
         self.retry_after = retry_after
         super().__init__(code)
 
+    @property
+    def refused(self):
+        """The server said no to this request, unlike an outage of its own (HTTP 5xx)."""
+        return self.code == "authorization_failed" or self.code == "api_error" and 400 <= (self.status or 0) < 500
+
 
 @dataclass(frozen=True)
 class PublicResponse:

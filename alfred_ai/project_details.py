@@ -23,6 +23,7 @@ from apps.career.services.job_intelligence import (
 )
 from apps.expenses.models import Expense, StatementUpload
 from apps.integrations.models import VerifiedExternalInsight
+from apps.integrations.services.verified_intelligence import verified_intelligence
 from apps.loans.models import LoanClosureDocument, LoanPaymentHistory
 from apps.mobility.models import BikeConditionSnapshot, BikeDocument, BikeIssueReport, BikeServiceRecord
 from apps.mobility.services.bike_catalog import catalog_coverage_summary
@@ -456,11 +457,13 @@ def _build_learning_snapshot(now) -> dict:
         if scope not in parser_correction_scope_names
     ]
 
-    verified_evidence = VerifiedExternalInsight.objects.filter(is_active=True).count()
-    fresh_evidence = VerifiedExternalInsight.objects.filter(is_active=True).filter(
+    refreshed_evidence = VerifiedExternalInsight.objects.filter(is_active=True).exclude(
+        scope__in=verified_intelligence.SELF_KEPT_SCOPES)
+    verified_evidence = refreshed_evidence.count()
+    fresh_evidence = refreshed_evidence.filter(
         Q(status="fresh") & Q(stale_after__gt=now)
     ).count()
-    stale_evidence = VerifiedExternalInsight.objects.filter(is_active=True).filter(
+    stale_evidence = refreshed_evidence.filter(
         Q(status__in=["stale", "failed", "rejected"]) | Q(stale_after__lte=now)
     ).count()
 
@@ -730,7 +733,8 @@ def project_details_payload(guardrails: dict) -> dict:
 
     developer_escalations = SystemTicket.objects.filter(handled_by="developer").exclude(status="resolved")
     alfred_resolved = SystemTicket.objects.filter(handled_by="alfred", status="resolved")
-    evidence_watchlist = VerifiedExternalInsight.objects.filter(is_active=True).filter(
+    evidence_watchlist = VerifiedExternalInsight.objects.filter(is_active=True).exclude(
+        scope__in=verified_intelligence.SELF_KEPT_SCOPES).filter(
         Q(status__in=["stale", "failed", "rejected"]) | Q(stale_after__lte=now)
     )
     loan_review_queue = LoanPaymentHistory.objects.filter(match_status="review")

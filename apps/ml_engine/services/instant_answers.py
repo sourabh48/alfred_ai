@@ -278,6 +278,9 @@ def _baseline(user, kind):
     text = sentence.format(money_text(Decimal(str(value)), "INR")) + f" [{source['ref']}]."
     if key == "monthly_income" and source["data"]["amounts"][key]["provenance"] == "reported_annual_ctc":
         text += " It is worked out from the yearly pay in Settings; your in-hand pay can differ."
+    if key == "monthly_income" and source["data"]["amounts"][key]["evidence_status"] == "estimated":
+        text += (" It is an estimate from money that keeps coming into your accounts, because ALFRED found no salary payment. "
+                 "Add your income in Settings to make it exact.")
     if key == "net_worth":
         text += " It is your recorded assets minus your recorded debts; prices may be out of date."
     if key in ("net_worth", "total_liabilities"):

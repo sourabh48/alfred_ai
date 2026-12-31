@@ -8,6 +8,7 @@ from math import hypot, isfinite
 import os
 import re
 from pathlib import Path
+import shutil
 import sqlite3
 import time
 from uuid import uuid4
@@ -57,6 +58,41 @@ def _owner(user):
         raise PermissionError('An authenticated persisted owner is required.')
     timestamp = user.created_at.astimezone(timezone.utc).isoformat()
     return sha256(f'{user.pk}:{timestamp}'.encode()).hexdigest()
+
+
+def set_aside_damaged(directory):
+    """Rename a vault file SQLite itself calls damaged, so ALFRED can start a new one; nothing is deleted. The key file stays:
+    the damaged file and every backup need it. Returns the new path, or None when the file is not damaged."""
+    database = Path(directory) / 'verified.sqlite3'
+    try:
+        with closing(sqlite3.connect(database.as_uri() + '?mode=rw', uri=True, timeout=10)) as db:
+            if db.execute('PRAGMA quick_check(1)').fetchone()[0] == 'ok':
+                return None
+    except sqlite3.DatabaseError as exc:
+        if getattr(exc, 'sqlite_errorcode', 0) & 0xFF not in (sqlite3.SQLITE_CORRUPT, sqlite3.SQLITE_NOTADB):
+            return None  # busy, or not readable just now: no proof of damage
+    aside = database.with_name(f'verified.damaged-{datetime.now():%Y%m%d-%H%M%S}.sqlite3')
+    database.rename(aside)
+    journal = database.with_name(database.name + '-journal')
+    if journal.exists():
+        journal.rename(aside.with_name(aside.name + '-journal'))
+    return aside
+
+
+def damaged_files(directory):
+    """[(path, when it was put aside)], newest first."""
+    found = []
+    for path in Path(directory).glob('verified.damaged-*.sqlite3'):
+        try:
+            found.append((path, datetime.strptime(path.name, 'verified.damaged-%Y%m%d-%H%M%S.sqlite3')))
+        except ValueError:
+            continue
+    return sorted(found, key=lambda pair: pair[1], reverse=True)
+
+
+class Retrieved(list):
+    """The memories that fit a question; `unread` counts the saved ones left out until they are read again."""
+    unread = 0
 
 
 class MemoryStore:
@@ -304,6 +340,9 @@ class MemoryStore:
             db.execute('INSERT INTO owner_epochs(owner,epoch) VALUES(?,1) ON CONFLICT(owner) DO UPDATE SET epoch=epoch+1', (owner,))
             self._sync_dirty(db, owner)
             identities = [r[0] for r in db.execute('SELECT id FROM memory_keys WHERE owner=?', (owner,))]
+            scans = self.directory / 'document-scans' / owner  # scans still waiting to be read, or refused, go too
+            if scans.exists():
+                shutil.rmtree(scans)
             return self._revoke(db, owner, identities, kind='reset')
 
     def clear_everyday(self, user):
@@ -408,21 +447,29 @@ class MemoryStore:
             records = [self._decode(db, identity, owner, ciphertext) for identity, ciphertext in
                 db.execute('SELECT id,record FROM memories WHERE owner=? ORDER BY id', (owner,))]
         if deadline is not None and time.monotonic()>=deadline: raise EmbeddingUnavailable('Local retrieval deadline exceeded.')
+        if cloud:  # a private memory is never scored for an outside service, so it cannot reach one or block the answer
+            records = [record for record in records if record['sensitivity'] == 'public']
         if not records:
-            return []
+            return Retrieved()
         if any(record.get('embedding_input','legacy-json-v1')!=self.embedding_input for record in records):
             raise EmbeddingUnavailable('Explicit owner re-embedding is required for this retrieval protocol.')
         vector, model = self.embedder.embed(query,**({'deadline':deadline} if deadline is not None else {}))
         validate_vector(vector)
-        results = []
+        results, unread = [], 0
         # shortcut: cosine scans at most 512 owner memories; add an index before raising that bound.
         for record in records:
             stored = validate_vector(record['embedding'])
             if record['embedding_model'] != model or len(stored) != len(vector):
-                raise EmbeddingUnavailable('Stored memories require the original local embedding model.')
+                unread += 1
+                continue
             score = sum(a * b for a, b in zip(vector, stored)) / (hypot(*vector) * hypot(*stored))
             results.append(dict(id=record['id'], content=record['content'], provenance=record['provenance'],
                 sensitivity=record['sensitivity'], verified_at=record['verified_at'], score=score))
+        if unread:  # the local reading model was updated: these are read again in the background
+            from .document_corpus import DocumentCorpus
+            DocumentCorpus(self)._index_soon(user)
+            if not results:
+                raise EmbeddingUnavailable('Your saved memories are being read again after a model update.')
         results.sort(key=lambda item: (-item['score'], item['id']))
         # Re-check revocation after local inference; a concurrent reset cannot return old context.
         with self._transaction() as db:
@@ -431,11 +478,36 @@ class MemoryStore:
             current=[item for item in results if item['id'] in live]
             results=[item for item in current if min_score is None or item['score']>=min_score]
             if self.retrieval_protocol==RETRIEVAL_PROTOCOLS[1]: results=_specific_sources(query,results,corpus=current)
-            results=results[:limit]
+            results=Retrieved(results[:limit]); results.unread=unread
         if cloud and any(item['sensitivity'] != 'public' for item in results):
             raise PermissionError('Private memory is not approved for cloud reasoning.')
         if deadline is not None and time.monotonic()>=deadline: raise EmbeddingUnavailable('Local retrieval deadline exceeded.')
         return results
+
+    def reread_memories(self, user):
+        """Background: after the local reading model changed, give each saved memory a vector from the present one. Only the
+        search index changes; the memory, its source, its date and the journal stay as they are."""
+        owner = _owner(user); done = 0
+        with self._transaction() as db:
+            self._expire(db, owner)
+            records = [self._decode(db, identity, owner, ciphertext) for identity, ciphertext in
+                db.execute('SELECT id,record FROM memories WHERE owner=? ORDER BY id', (owner,))]
+        records = [record for record in records if record.get('embedding_input','legacy-json-v1') == self.embedding_input]
+        if not records:
+            return 0
+        _, current = self.embedder.embed('Which local model reads my memories now?')
+        for record in records:
+            if record['embedding_model'] == current:
+                continue
+            vector, model = self.embedder.embed(_statement_text(record['content']) if self.embedding_input=='statement-text-v1' else _json(record['content']))
+            changed = json.dumps(record | dict(embedding=validate_vector(vector), embedding_model=model), sort_keys=True, allow_nan=False).encode()
+            with self._transaction() as db:
+                # It may have been deleted or corrected while it was read.
+                if db.execute('SELECT 1 FROM memories WHERE id=? AND owner=?', (record['id'], owner)).fetchone():
+                    db.execute('UPDATE memories SET record=? WHERE id=? AND owner=?',
+                        (self._memory_cipher(db, record['id'], owner).encrypt(changed), record['id'], owner))
+                    done += 1
+        return done
 
     def restore_owner(self, user):
         owner = _owner(user)

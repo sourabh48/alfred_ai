@@ -24,6 +24,8 @@ class SmartActionTests(TestCase):
 
     def model(self, answer):
         def fake(_self, method, path, payload=None, **kw):
+            if path != "/api/chat" and not isinstance(answer, Exception):
+                return {"models": [{"name": _self.model, "digest": "a" * 64}], "model_info": {"synthetic.context_length": 4096}}
             self.sent.append(payload)
             if isinstance(answer, Exception):
                 raise answer

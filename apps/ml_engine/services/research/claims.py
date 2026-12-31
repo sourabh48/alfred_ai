@@ -43,10 +43,19 @@ def sentences(source: dict, question_terms: set) -> list:
 
 
 def _disagrees(a: str, b: str) -> bool:
-    first, second = set(_NUMBER.findall(a)), set(_NUMBER.findall(b))
+    first, second = _figures(a), _figures(b)
     if first and second and not (first <= second or second <= first):
         return True
     return bool(_NEGATION.search(a)) != bool(_NEGATION.search(b))
+
+
+def _figures(text) -> set:
+    return {number.replace(",", "") for number in _NUMBER.findall(text)}
+
+
+def _supports(claim: str, line: str) -> bool:
+    """A sentence backs a claim only when it states every figure the claim states: "The rate was changed" says nothing about 5.25."""
+    return _figures(claim) <= _figures(line)
 
 
 def extract(question: str, sources: list, kind: str = "general") -> list:
@@ -55,7 +64,8 @@ def extract(question: str, sources: list, kind: str = "general") -> list:
     for source in sources:
         for line in sentences(source, wanted):
             words = terms(line)
-            match = next((g for g in groups if overlap(words, g["words"]) >= SAME_SUBJECT), None)
+            match = next((g for g in groups if overlap(words, g["words"]) >= SAME_SUBJECT
+                          and (_disagrees(g["text"], line) or _supports(g["text"], line))), None)
             if match is None:
                 groups.append({"text": line, "words": words, "support": [{"url": source["url"], "quote": line}], "against": []})
                 continue

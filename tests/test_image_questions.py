@@ -29,7 +29,7 @@ class FakeOllama:
     def __call__(self, method, path, payload=None, *, deadline=None):
         self.calls.append((path, payload))
         if path == "/api/tags":
-            return {"models": [{"name": "qwen3.5:4b"}, *({"name": name} for name in self.vision)]}
+            return {"models": [{"name": name, "digest": "a" * 64} for name in ("qwen3.5:4b", *self.vision)]}
         if path == "/api/show":
             return {"capabilities": ["completion", "vision"] if payload["model"] in self.vision else ["completion"]}
         if path == "/api/chat":

@@ -91,7 +91,7 @@ def _token(user, need) -> str:
         token = public_http.request("POST", social_login.PROVIDERS["google"][2], headers={"Accept": "application/json"}, data={
             "grant_type": "refresh_token", "refresh_token": _decrypt_token(data["refresh"]), "client_id": client_id, "client_secret": secret}).json()
     except PublicHTTPError as exc:
-        raise LibraryError("Google refused ALFRED's access; connect again in Settings." if exc.code in ("authorization_failed", "api_error")
+        raise LibraryError("Google refused ALFRED's access; connect again in Settings." if exc.refused
                            else "Could not reach Google. Try again later.") from None
     if not isinstance(token, dict) or not token.get("access_token"):
         raise LibraryError("Google refused ALFRED's access; connect again in Settings.")

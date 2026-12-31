@@ -8,7 +8,7 @@ from .simple_models import accuracy_score, fit_binary_logistic_regression, rando
 
 
 def train_parser_confidence_model() -> dict:
-    memories = list(DocumentParserLearningMemory.objects.all())
+    memories = list(DocumentParserLearningMemory.objects.filter(user__ml_training_consent_granted=True))
     sample_count = len(memories)
     if sample_count < 12:
         return skipped("Need at least 12 parser-learning memory rows before parser-confidence calibration is useful.", sample_count=sample_count)

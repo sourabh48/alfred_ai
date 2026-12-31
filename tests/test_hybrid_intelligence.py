@@ -208,7 +208,10 @@ class HybridIntelligenceTests(TestCase):
 
     def test_sensitive_memory_cannot_leave_device_even_when_query_is_marked_public(self):
         self.save(); self.local.reason.side_effect=EmbeddingUnavailable('synthetic local failure')
-        with self.assertRaises(PermissionError): self.answer(cloud_consent=True,query_sensitivity='public')
+        reasoner=MockReasoner()
+        with patch('apps.ml_engine.services.hybrid_intelligence.reasoning_provider',return_value=reasoner),patch.object(reasoner,'reason',wraps=reasoner.reason) as sent:
+            self.answer(cloud_consent=True,query_sensitivity='public')
+        self.assertEqual(sent.call_args.args[0]['memories'],[])
 
     def test_configured_owner_policy_and_caps_also_apply_to_mock_fallback(self):
         self.save(sensitivity='public'); self.local.reason.side_effect=EmbeddingUnavailable('synthetic unavailable')

@@ -218,17 +218,22 @@ def notices(user) -> str:
     return "Home notices:\n" + "\n".join(f"- {text}" for text in items) if items else "Nothing needs you right now (money notices stay on your PC)."
 
 
-def public_answer(question) -> str:
-    """A public question answered by the local model from public web results only; never memories, records or chats."""
+def public_answer(user, question) -> str:
+    """A public question answered by the local model, never from memories, records or chats. It is looked up online by
+    itself only when the chat page on the PC would do the same, and the answer passes the same checks."""
     from apps.ml_engine.services import web_lookup
-    from apps.ml_engine.services.hybrid_intelligence import OllamaReasoner, easy_question
+    from apps.ml_engine.services.hybrid_intelligence import OllamaReasoner, easy_question, present_answer
     from apps.ml_engine.services.local_ai_limits import deadline, max_output_tokens
     from apps.ml_engine.services.local_embeddings import EmbeddingUnavailable
     try:
-        web_lookup.check_public(question)
+        question = web_lookup.check_public(question)
+        private = web_lookup.about_someone(user, question) or re.search(r"(?i)\bmy\b", question)
     except web_lookup.PrivateQuestion:
+        private = True
+    if private:
         return "That looks personal, so ask it in ALFRED on your PC. Here I answer only public questions."
-    sources = web_lookup.search(question)
+    looked_up = settings.ALFRED_ASSISTANT_AUTO_WEB and web_lookup.clearly_public(question)
+    sources = web_lookup.search(question) if looked_up else []
     try:
         reasoner = OllamaReasoner()
         if easy_question(question, "general"):
@@ -237,6 +242,9 @@ def public_answer(question) -> str:
                                  max_output_tokens=max_output_tokens(), deadline=deadline())
     except (EmbeddingUnavailable, ValueError):
         return "The local AI on your PC is not answering right now. Try again in a few minutes."
+    answer = present_answer({"answer": answer, "provider": "ollama", "sources": sources}, "general", question, asked=question)["answer"]
+    if not looked_up:
+        answer = answer.strip() + "\n\nNot looked up online. Check it if it matters."
     cited = sorted({item["url"] for item in sources if f"[{item['ref']}]" in answer})
     return answer.strip() + ("\n\nSources:\n" + "\n".join(cited) if cited else "")
 
@@ -271,7 +279,7 @@ def answer_for(user, text) -> str:
         return notices(user)
     if command.startswith("/"):
         return HELP
-    return public_answer(text) if text else HELP
+    return public_answer(user, text) if text else HELP
 
 
 def poll_once(wait=4) -> int:

@@ -10,7 +10,7 @@ from django.conf import settings
 
 # Characters per token is about 4 for English JSON; 3 keeps a safety margin for numbers and non-Latin text.
 BYTES_PER_TOKEN = 3
-SYSTEM_PROMPT_TOKENS = 1024
+SYSTEM_PROMPT_TOKENS = 1792  # the longest set of instructions, with law or web sources, is about 4,700 bytes
 FALLBACK_CONTEXT_TOKENS = 8192
 _windows = {}
 _thinks = {}  # model -> (digest, reports the 'thinking' capability)

@@ -10,7 +10,7 @@ KINDS = {
     "public_web_result": "a web result", "statute_section": "a law section", "learned_public_answer": "an earlier public answer",
     "owner_approved_skill": "a skill you approved", "owner_confirmed_statement_record": "a bank statement",
     "owner_reviewed_document_record": "a reviewed document", "owner_correction": "a correction you gave",
-    "retained_document_excerpt": "a file you stored",
+    "retained_document_excerpt": "a file you stored", "owner_verified_public_statement": "a memory you marked Not private",
 }
 STEPS = {  # answers ALFRED works out itself, by grounding
     "instant_month_spend": "Added this month's rupee spends by category, the way Budgets does.",
@@ -47,11 +47,14 @@ def how(result):
         steps = [f"Read {len(sources)} source{'s' if len(sources) != 1 else ''} on this PC.", "The model wrote the answer from them."]
     else:
         brain = "Gemini (Google), for a public question only" if provider == "gemini" else f"An outside service ({provider})"
-        steps = ["Only the public question was sent; none of your records, documents or chats went with it."]
+        facts = sum(source.get("classification") == "owner_verified_public_statement" for source in sources)
+        sent = " and public web or law text" if any(source.get("classification") in ("public_web_result", "statute_section") for source in sources) else ""
+        steps = [f"Sent the public question{sent}" + (f", with {facts} saved fact{'s' if facts != 1 else ''} you marked Not private" if facts else "")
+                 + ". None of your records, documents or chats went with it."]
     if result.get("web_search_text"):
         steps.insert(0, f"Searched the web for: {result['web_search_text']}")
     if result.get("cited_record_figures"):
-        steps.append("Checked every figure against your cited records.")
+        steps.append("Checked that each figure is recorded under that name in the record its line cites.")
     if result.get("narrative_withheld"):
         steps.append("The number check withheld the model's text, because its figures were not in the sources.")
     removed = [line for line in result.get("removed_lines", []) if isinstance(line, str)]

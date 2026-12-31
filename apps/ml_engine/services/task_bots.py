@@ -729,8 +729,12 @@ def run(user, bot, today=None, *, trigger="request"):
     # A list the person asked for stays whole while it waits; the timer alone leaves out what they answered.
     whole = trigger == "request" or _records(user).filter(event_type=PENDING, payload__bot=bot, payload__whole=True).exists()
     items = _items(user, bot, today, whole)
-    if bot == "research_watch" and not items:
+    if bot in TOLD_ONCE and not items:
         return None  # a cooldown or outage must not remove an unread successful review
+    if bot == "market_watches":  # each watch tells once, so an unread notice stays beside a new one
+        unread = _records(user).filter(event_type=PENDING, payload__bot=bot).order_by("-created_at").first()
+        kept = [item for item in unread.payload["items"] if item["id"] not in {new["id"] for new in items}] if unread else []
+        items = (items + kept)[:ITEM_LIMIT]
     return _save_proposal(user, bot, today, trigger, items, whole)
 
 
@@ -826,13 +830,13 @@ def confirm(user, identity, item_ids, fingerprint, today=None):
     items = {item["id"]: item for item in payload["items"]}
     if set(item_ids) - set(items):
         raise ActionError("Choose items from this proposal.")
-    # Stock notices show an already completed check. Acknowledgment must not run another check.
-    stock_notice = payload["bot"] == "research_watch" and all(not item["action"] for item in items.values())
+    # These notices show an already completed check. Acknowledgment must not run another check.
+    stock_notice = payload["bot"] in TOLD_ONCE and all(not item.get("action") for item in items.values())
     if not stock_notice and _fingerprint(user, payload["bot"], _items(user, payload["bot"], today or timezone.localdate(), payload.get("whole", True))) != payload["fingerprint"]:
         raise ActionConflict("Your records changed after this review. Run the bot again for a fresh one.")
     results = []
     for key in item_ids:
-        if items[key]["action"]:
+        if items[key].get("action"):
             results.append({"id": key, "result": _apply(user, items[key]["action"])})
     payload.update(state="confirmed", confirmed_at=timezone.now().isoformat(), applied=results, reviewed=item_ids)
     record.event_type, record.payload = CONFIRMED, payload
@@ -855,6 +859,7 @@ def dismiss(user, identity):
 # Daily bots that read only this PC's records refresh every hour, so a new spend or statement shows up the same
 # day; an unchanged review keeps its fingerprint and is reused, never duplicated. Bots that go online (AMFI, stock
 # research, ECB rates) stay once a day, and the weekly bots stay weekly.
+TOLD_ONCE = ("research_watch", "market_watches")  # a second run no longer finds what the first one told
 NETWORK_BOTS = {"fund_review", "research_watch", "fx_rates", "market_watches", "new_jobs"}
 
 

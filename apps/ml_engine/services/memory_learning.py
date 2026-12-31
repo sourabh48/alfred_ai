@@ -110,6 +110,7 @@ class MemoryLearning:
         for index,(case,expected) in enumerate(zip(cases,expected_cases),1):
             if time.monotonic()>=deadline: raise EmbeddingUnavailable('Local evaluation deadline exceeded.')
             results=self.store.retrieve(user,case['query'],limit=3,deadline=deadline,**({'min_score':min_score} if min_score is not None else {}))
+            if getattr(results,'unread',0): raise EmbeddingUnavailable('Some memories are being read again after a model update.')
             if time.monotonic()>=deadline: raise EmbeddingUnavailable('Local evaluation deadline exceeded.')
             if (not isinstance(results,list) or len(results)>3 or any(not isinstance(item,dict)
                     or not valid_id(item.get('id')) or item['id'] not in records

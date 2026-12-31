@@ -479,6 +479,11 @@ def _attention_items(user, sources):
     for key, tone, words in (("expired_documents", "danger", "expired"), ("expiring_documents", "warning", "expiring soon")):
         if vehicles.get(key):
             items.append(dict(key=f"vehicle:{key.split('_')[0]}", count=vehicles[key], area="Documents", tone=tone, text=f"Vehicle documents {words}: {vehicles[key]}.", action="Open vehicles", url="/bike-service/"))
+    from apps.ml_engine.services.persistent_memory import damaged_files
+    damaged = damaged_files(settings.ALFRED_MEMORY_DIR)
+    if damaged and damaged[0][1].date() >= timezone.localdate() - timedelta(days=30):  # App health keeps showing it after that
+        items.append(dict(key="memory:damaged", area="System", tone="warning", text="The file with your saved chats and memories was damaged, so ALFRED kept it aside and started a new one. Your money records are fine.",
+                          action="See what to do", url="/settings/diagnostics/"))
     states = [row["state"] for row in automation_rows()]
     if missed := states.count("missed"):
         items.append(dict(key="jobs:missed", area="System", tone="warning", text=f"{missed} background job{'s' if missed > 1 else ''} missed the last run, usually because the PC was off.",

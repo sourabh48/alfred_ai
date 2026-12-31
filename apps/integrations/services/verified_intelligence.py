@@ -18,7 +18,7 @@ from alfred_ai.services.api_errors import safe_error_details
 from alfred_ai.services.values import as_bool, as_int, project_path
 from django.core.cache import cache
 from django.db import transaction
-from django.db.models import Count, Max, Min, Q
+from django.db.models import Count, F, Max, Min, Q
 from django.utils import timezone
 from django.utils.text import slugify
 
@@ -394,6 +394,8 @@ class VerifiedIntelligenceService:
     CIRCUIT_FAILURE_THRESHOLD = 3
     CIRCUIT_OPEN_MINUTES = 20
     REFRESH_BATCH_SIZE = 75
+    # The scheduled job never fetches these: a past day's rates do not change, and the Travel planner renews its own rows.
+    SELF_KEPT_SCOPES = ("fx-history", "travel_provider")
     STALE_LOOKAHEAD_HOURS = 6
 
     def cleanup_stale(self, retention_days: int = 90) -> None:
@@ -935,11 +937,14 @@ class VerifiedIntelligenceService:
         candidate_filter = Q(status__in=["stale", "failed", "rejected"]) | Q(
             stale_after__lte=now + timedelta(hours=self.STALE_LOOKAHEAD_HOURS)
         )
-        candidate_queryset = VerifiedExternalInsight.objects.filter(is_active=True).filter(candidate_filter)
+        candidate_queryset = VerifiedExternalInsight.objects.filter(is_active=True).exclude(
+            scope__in=self.SELF_KEPT_SCOPES).filter(candidate_filter)
         candidate_count = candidate_queryset.count()
         capacity_gap = max(candidate_count - batch_size, 0)
         candidates = list(
-            candidate_queryset.order_by("stale_after", "-verified_at", "-id")[:batch_size]
+            # Longest untried first, so sources that keep failing cannot hold every place in the batch.
+            candidate_queryset.order_by(F("last_refresh_attempt_at").asc(nulls_first=True), "stale_after",
+                                        "-verified_at", "-id")[:batch_size]
         )
 
         processed = 0
@@ -1026,7 +1031,7 @@ class VerifiedIntelligenceService:
 
     def refresh_health_snapshot(self, now=None) -> dict:
         now = now or timezone.now()
-        active = VerifiedExternalInsight.objects.filter(is_active=True)
+        active = VerifiedExternalInsight.objects.filter(is_active=True).exclude(scope__in=self.SELF_KEPT_SCOPES)
         watchlist_filter = Q(status__in=["stale", "failed", "rejected"]) | Q(stale_after__lte=now)
         scheduled_cutoff = now + timedelta(hours=self.STALE_LOOKAHEAD_HOURS)
         scheduled_filter = Q(status__in=["stale", "failed", "rejected"]) | Q(stale_after__lte=scheduled_cutoff)

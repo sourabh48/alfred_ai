@@ -95,6 +95,8 @@ def native_ollama_keeper():
     """Ollama stopped on the owner PC on 2026-11-20 and local answers failed until it was started again."""
     from alfred_ai.services.ollama_keeper import ensure_running
     from alfred_ai.services.ollama_keeper import warm_reading_model
+    from alfred_ai.services.local_models import refresh
+    refresh()  # warm the model the app answers with now
     state = ensure_running()
     if state == "started":
         logger.warning("Local Ollama was not answering; started it again.")

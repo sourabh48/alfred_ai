@@ -1,9 +1,9 @@
 """ASSIST2-006: choose the local chat models from those installed in this PC's Ollama (OpenJarvis gap, written independently).
 
 Only names the configured local Ollama lists are accepted; cloud-proxied and embedding models are left out. The choice is
-saved like the other shared switches (config/local.env, through online_services) and applies at once. With no choice
-saved, the start-up values in config/local.env or settings stay in use. The embedding model is fixed: changing it would
-invalidate every saved memory vector.
+saved like the other shared switches (config/local.env, through online_services) and applies at once here; ALFRED's other
+process takes it over at its next question (refresh). With no choice saved, the start-up values in config/local.env or
+settings stay in use. The embedding model is fixed: changing it would invalidate every saved memory vector.
 """
 from __future__ import annotations
 
@@ -19,7 +19,10 @@ CHOICES = {
     "ALFRED_MEMORY_OLLAMA_MODEL": "Main model: answers, records, documents and memory",
     "ALFRED_QUICK_OLLAMA_MODEL": "Quick model: short everyday questions",
 }
+# The nightly promotion may also move these two; the context sizes must match in both processes, or Ollama reloads the model.
+SHARED = (*CHOICES, "ALFRED_TRAVEL_READING_MODEL", "ALFRED_VISION_OLLAMA_MODEL", "ALFRED_LOCAL_AI_CONTEXT_BY_MODEL")
 NAME = re.compile(r"[\w.:-]{1,100}")
+_seen = [None]  # (path, time) of config/local.env when this process last took its models from it
 
 
 def installed() -> list[str]:
@@ -76,6 +79,11 @@ def choose(changes: dict) -> None:
     """{setting: model name}; every name must be installed now. Raises ValueError before anything is written."""
     if not isinstance(changes, dict) or not changes or set(changes) - set(CHOICES):
         raise ValueError("Choose a main or quick model.")
+    use(changes)
+
+
+def use(changes: dict) -> None:
+    """choose() for ALFRED itself: any model setting in SHARED."""
     names = installed()
     for name, model in changes.items():
         if not isinstance(model, str) or model not in names:
@@ -83,3 +91,32 @@ def choose(changes: dict) -> None:
     online_services.save(changes)
     for name, model in changes.items():
         setattr(settings, name, model)  # the reasoners read settings on each answer
+
+
+def _saved_at():
+    path = online_services.config_path()
+    try:
+        return path, path.stat().st_mtime_ns
+    except OSError:
+        return path, None
+
+
+def refresh() -> None:
+    """Take over a model the other ALFRED process saved: the app and the worker each hold their own settings. The first
+    call, at start-up, only notes the file that settings were just read from."""
+    now, before = _saved_at(), _seen[0]
+    if now == before:
+        return
+    _seen[0] = now
+    if before is None or before[0] != now[0] or now[1] is None:
+        return
+    try:
+        lines = now[0].read_text(encoding="utf-8").splitlines()
+    except (OSError, UnicodeDecodeError):
+        _seen[0] = before  # being replaced: the next question looks again
+        return
+    for line in lines:
+        name, _, value = line.partition("=")
+        name, value = name.strip().removeprefix("export ").strip(), value.strip().strip("'\"")
+        if name in SHARED and value and getattr(settings, name, None) != value:
+            setattr(settings, name, value)

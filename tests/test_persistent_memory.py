@@ -134,9 +134,9 @@ class PersistentMemoryTests(TestCase):
 
     def test_cloud_reasoning_requires_consent_and_public_classification(self):
         self.save()
-        for consent in (False, True):
-            with self.assertRaises(PermissionError):
-                self.store.retrieve(self.alice, 'mountain', cloud=True, cloud_consent=consent)
+        with self.assertRaises(PermissionError):
+            self.store.retrieve(self.alice, 'mountain', cloud=True, cloud_consent=False)
+        self.assertEqual(self.store.retrieve(self.alice, 'mountain', cloud=True, cloud_consent=True), [])  # a private memory never leaves
         self.save(self.bob, sensitivity='public')
         self.assertEqual(len(self.store.retrieve(self.bob, 'mountain', cloud=True, cloud_consent=True)), 1)
 

@@ -9,8 +9,9 @@
     const ON = "alfred.wakeWord", MUTED = "alfred.wakeWord.muted", QUESTION = "alfred.voiceQuestion";
     // How the local Whisper writes "Hey ALFRED" (2026-12-18, synthetic voices): "Hey, Alfred", "Hey, I'll freed", "Hail
     // Freed", "Pay our free", "Hey, I'll for you", "Pay off read". A greeting, at most one short word, then "f" with "r" close
-    // behind; "Hey Alfie", "Hey Albert" and "Hey everyone" fail, so a wrong wake asks nothing.
-    const PHRASE = /\b(?:hey|hay|hail|pay|hi|hello|ok|okay)\b[\s,.!]+(?:[\w']{1,4}[\s,.!]+)?(?:[\w']*f[\w']{0,2}r(?:[aeiou][\w']*)?\b|[\w']*f[\w']*\s+r[\w']*)(?:[\s,.!]+(?:you|it)\b)?[\s,.!?]*/i;
+    // behind; "Hey Alfie", "Hey Albert" and "Hey everyone" fail. "Hi", "hello" and "okay" start too many ordinary sentences
+    // ("Okay, so for dinner"), so those need the name itself.
+    const PHRASE = /\b(?:hey|hay|hail|pay|(?:hi|hello|ok|okay)(?=[\s,.!]+al[\w']?f))\b[\s,.!]+(?!friends?\b)(?:[\w']{1,4}[\s,.!]+)?(?:[\w']*f[\w']{0,2}r(?:[aeiou][\w']*)?\b|[\w']*f[\w']*\s+r[\w']*)(?:[\s,.!]+(?:you|it)\b)?[\s,.!?]*/i;
     const STOP = /^\W*(?:stop|cancel|never ?mind|that'?s all|no thanks?|be quiet|quiet)\W*$/i;
     const CHUNK = 2048, LOUD = 0.012, PRE_ROLL = 0.4, WINDOW = 3.5, OVERLAP = 1.2, BURST_END = 0.6;
     const QUESTION_PAUSE = 1.3, QUESTION_WAIT = 3, QUESTION_MAX = 20, PAUSE_CHECK_MS = 20000;
@@ -25,6 +26,8 @@
     const SAY = {
         listening: 'Listening for "Hey ALFRED"', awake: "Listening to your question", thinking: "Turning your question into text on this PC",
         muted: '"Hey ALFRED" is muted', paused: '"Hey ALFRED" paused for a full-screen app', blocked: "Microphone not allowed for ALFRED",
+        unplugged: "No microphone found; ALFRED will try again", limit: "Voice limit reached for this hour. Please type your question",
+        typed: "You have typed something here, so ALFRED stayed on this page. Open Ask ALFRED for the answer",
         missing: '"Hey ALFRED" needs the wake-word model: see Settings > Microphone and speakers',
     };
     // The ALFRED core: "listening" for "Hey ALFRED" is standby; after it, listening to the question and turning it into text.
@@ -32,11 +35,14 @@
     function show(state) {
         pill.dataset.state = state; text.textContent = SAY[state]; pill.hidden = false;
         document.dispatchEvent(new CustomEvent("alfred:voice-state", {detail: {state: CORE[state] || "idle", source: "wake"}}));
-        mute.hidden = state === "missing" || state === "blocked";
+        mute.hidden = ["missing", "blocked", "unplugged"].includes(state);
         mute.textContent = state === "muted" ? "Unmute" : "Mute";
     }
 
-    let stream = null, context = null, rate = 16000, mode = "idle", gone = false;
+    let stream = null, context = null, rate = 16000, mode = "idle", gone = false, starting = false, typed = false;
+    // Words typed and not yet sent on this page must not be lost to a spoken question.
+    document.addEventListener("input", event => { if (event.inputType && event.isTrusted && event.target.type !== "search") typed = true; }, true);
+    document.addEventListener("submit", () => { typed = false; }, true);
     let recent = [], burst = null, quietFor = 0, after = null, question = null, heard = false, waited = 0, checking = false;
     const seconds = chunks => chunks.reduce((sum, chunk) => sum + chunk.length, 0) / rate;
     const level = chunk => Math.sqrt(chunk.reduce((sum, value) => sum + value * value, 0) / chunk.length);
@@ -55,20 +61,29 @@
     }
 
     async function start() {
-        if (stream || gone) return;
+        if (stream || starting || gone) return;
+        starting = true;
+        let opened;
         try {
-            try { stream = await navigator.mediaDevices.getUserMedia({audio: AlfredVoiceDevices.micConstraints()}); }
+            try { opened = await navigator.mediaDevices.getUserMedia({audio: AlfredVoiceDevices.micConstraints()}); }
             catch (error) {  // the microphone picked in Settings was unplugged: use the default, as voice.js does
                 if (error.name !== "OverconstrainedError" && error.name !== "NotFoundError") throw error;
-                stream = await navigator.mediaDevices.getUserMedia({audio: {channelCount: 1, noiseSuppression: true, echoCancellation: true, autoGainControl: true}});
+                opened = await navigator.mediaDevices.getUserMedia({audio: {channelCount: 1, noiseSuppression: true, echoCancellation: true, autoGainControl: true}});
             }
-        } catch { show("blocked"); return; }
+        } catch (error) {
+            if (!gone && !has(MUTED)) show(error.name === "NotFoundError" ? "unplugged" : "blocked");
+            return;
+        } finally { starting = false; }
+        if (gone || has(MUTED)) { opened.getTracks().forEach(track => track.stop()); return; }  // muted while the browser was asking
+        stream = opened;
+        opened.getAudioTracks()[0]?.addEventListener("ended", () => { if (stream === opened) { stop("unplugged"); start(); } });
         try { context = new AudioContext({sampleRate: 16000}); } catch { context = new AudioContext(); }
         rate = context.sampleRate;
         const source = context.createMediaStreamSource(stream), processor = context.createScriptProcessor(CHUNK, 1, 1);
         processor.onaudioprocess = event => hear(new Float32Array(event.inputBuffer.getChannelData(0)));
         source.connect(processor); processor.connect(context.destination);
         await context.resume();
+        if (stream !== opened) return;
         mode = "listening"; recent = []; burst = null; show("listening");
     }
     function stop(state) {
@@ -127,16 +142,17 @@
     async function ask() {
         const sound = question; question = null;
         mode = "thinking"; show("thinking");
-        let words = "";
-        try { words = (await call("/api/ai/speech/transcribe/", AlfredVoice.wav16k(sound, rate))).text || ""; } catch {}
+        let words = "", limit = false;
+        try { words = (await call("/api/ai/speech/transcribe/", AlfredVoice.wav16k(sound, rate))).text || ""; } catch (error) { limit = error.status === 429; }
         const phrase = PHRASE.exec(words);
         words = phrase ? words.slice(phrase.index + phrase[0].length).trim() : "";  // no "Hey ALFRED" heard: a wrong wake, ask nothing
-        if (stream) { mode = "listening"; show("listening"); }
+        if (stream) { mode = "listening"; show(limit ? "limit" : "listening"); }
         if (STOP.test(words) && window.AlfredAlarm?.ringing) { AlfredAlarm.act("stop"); words = ""; }
         if (document.getElementById("intelligenceForm")) {
             document.dispatchEvent(new CustomEvent("alfred:voice-question", {detail: {text: words}}));
         } else if (words && !STOP.test(words)) {
             try { sessionStorage.setItem(QUESTION, words); } catch { return; }
+            if (typed) { show("typed"); return; }
             location.assign("/ai/insights/");  // Ask ALFRED answers it with the usual local chat rules, sources and Confirm steps
         }
     }

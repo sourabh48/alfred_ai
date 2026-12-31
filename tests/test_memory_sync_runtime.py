@@ -93,9 +93,10 @@ class MemorySyncRuntimeTests(TestCase):
         provider=Mock()
         for kwargs in ({},{'consent':True},{'consent':True,'query_sensitivity':'personal'}):
             with self.assertRaises(PermissionError): reason_with_memory(self.store,self.alice,'synthetic',provider=provider,**kwargs)
-        self.save(sensitivity='sensitive')
-        with self.assertRaises(PermissionError): reason_with_memory(self.store,self.alice,'synthetic',consent=True,query_sensitivity='public',provider=provider)
         provider.reason.assert_not_called()
+        self.save(sensitivity='sensitive'); provider.reason.return_value='Synthetic answer.'
+        reason_with_memory(self.store,self.alice,'synthetic',consent=True,query_sensitivity='public',provider=provider)
+        self.assertEqual(provider.reason.call_args.args[0]['memories'],[])
 
     def test_public_reasoning_strips_provenance_and_reserves_owner_budget(self):
         self.save(); self.save(self.bob,sensitivity='sensitive')

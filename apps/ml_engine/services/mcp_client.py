@@ -97,9 +97,13 @@ class Session:
             raise MCPError("The server program could not start.") from error
         threading.Thread(target=self._read, daemon=True).start()
         self.deadline = time.monotonic() + TIMEOUT
-        self.request("initialize", {"protocolVersion": PROTOCOL, "capabilities": {},
-                                    "clientInfo": {"name": "ALFRED", "version": "2.0"}})
-        self.notify("notifications/initialized")
+        try:
+            self.request("initialize", {"protocolVersion": PROTOCOL, "capabilities": {},
+                                        "clientInfo": {"name": "ALFRED", "version": "2.0"}})
+            self.notify("notifications/initialized")
+        except BaseException:
+            self.__exit__()  # "with" does not call it when starting fails, and the program would keep running
+            raise
         return self
 
     def __exit__(self, *_):

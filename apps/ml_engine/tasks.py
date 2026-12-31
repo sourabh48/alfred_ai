@@ -18,7 +18,7 @@ def read_scan_task(user_id: int, identity: str):
 
 @shared_task
 def index_documents_task(user_id: int):
-    """ASSIST2-026: read stored documents for search by meaning, with the small embedding model on this PC."""
+    """ASSIST2-026: read stored documents, and memories read by an earlier model, for search by meaning on this PC."""
     from django.contrib.auth import get_user_model
     from apps.ml_engine.api.memory import memory_store
     from apps.ml_engine.services.document_corpus import DocumentCorpus
@@ -27,7 +27,8 @@ def index_documents_task(user_id: int):
     if user is None:
         return {"state": "missing"}
     try:
-        return {"indexed": DocumentCorpus(memory_store()).index_meaning(user)}
+        store = memory_store()
+        return {"memories": store.reread_memories(user), "indexed": DocumentCorpus(store).index_meaning(user)}
     except EmbeddingUnavailable:  # the next search asks again; until then whole words answer
         return {"state": "local model unavailable"}
 

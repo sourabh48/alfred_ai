@@ -256,7 +256,7 @@ class PromotionTests(TestCase):
         from apps.ml_engine.services import model_test_set
         with patch.object(local_models, "installed", return_value=["alfred-4b:latest", "alfred-brain:latest"]), \
                 patch.object(model_test_set, "run", side_effect=fake_run), patch.object(model_test_set, "save"), \
-                patch("subprocess.run") as copy, patch.object(local_models, "choose") as choose, \
+                patch("subprocess.run") as copy, patch.object(local_models, "use") as choose, \
                 patch("apps.ml_engine.services.hybrid_intelligence.OllamaReasoner.__init__", lambda self, **kw: None):
             copy.return_value.returncode = copy_code
             can = {"alfred-4b:latest": {"completion", "vision", "tools"}, "alfred-brain:latest": set(new_can)}
@@ -265,7 +265,7 @@ class PromotionTests(TestCase):
         return outcome, copy, choose
 
     def test_a_better_nightly_model_becomes_the_chat_model_as_a_copy(self):
-        outcome, copy, choose = self.promote(new_passed=91)
+        outcome, copy, choose = self.promote(new_passed=93)
         self.assertEqual(outcome, "promoted")
         self.assertEqual(copy.call_args.args[0][1:], ["cp", "alfred-brain:latest", "alfred-main"])
         choose.assert_called_once_with({"ALFRED_MEMORY_OLLAMA_MODEL": "alfred-main:latest", "ALFRED_QUICK_OLLAMA_MODEL": "alfred-main:latest",

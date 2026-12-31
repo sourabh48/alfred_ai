@@ -28,6 +28,8 @@ READABLE = SWITCHABLE + ("sensor", "binary_sensor")
 BLOCKED_DOMAINS = {"lock", "alarm_control_panel", "camera", "cover", "climate", "water_heater", "valve", "siren"}
 BLOCKED_WORDS = re.compile(r"(?i)\b(?:lock|locks|garage|gate|gates|alarm|camera|cctv|heater|geyser|geysers|boiler|gas|stove|"
                            r"water|valve|pump|oven|iron|immersion)\b")
+# A light may be called "Front Door Light"; a relay with such a name may open the door.
+DOOR_WORDS = re.compile(r"(?i)\b(?:doors?|shutters?|latch|bolt|entrance)\b")
 TIMEOUT = 8
 MAX_BYTES = 2_000_000
 _lock = threading.Lock()
@@ -134,7 +136,8 @@ def allowed(state):
     """True when ALFRED may switch this entity: an allowed kind, and nothing in its id or name says it is dangerous."""
     domain = str(state.get("entity_id", "")).split(".")[0]
     name = f"{state.get('entity_id', '')} {(state.get('attributes') or {}).get('friendly_name', '')}".replace("_", " ")
-    return domain in SWITCHABLE and domain not in BLOCKED_DOMAINS and not BLOCKED_WORDS.search(name)
+    return (domain in SWITCHABLE and domain not in BLOCKED_DOMAINS and not BLOCKED_WORDS.search(name)
+            and not (domain == "switch" and DOOR_WORDS.search(name)))
 
 
 def _states(user):
@@ -183,10 +186,12 @@ def propose(user, text):
     states = _states(user)
     found = _find(states, name, ("scene",) if scene else SWITCHABLE)
     if found is None:
+        if match.group("off_name") and not BLOCKED_WORDS.search(name) and not DOOR_WORDS.search(name):
+            return None  # "cut my monthly expenses by 10%" is no device
         raise HomeError(f"I could not tell which device \"{name}\" is. Use its name from Home Assistant.")
     label = (found.get("attributes") or {}).get("friendly_name") or found["entity_id"]
     if not allowed(found) or (found["entity_id"].startswith("scene.") and not _scene_allowed(found, states)):
-        raise HomeError(f"ALFRED does not switch \"{label}\": locks, gates, alarms, cameras, heaters, geysers, gas and water are left to you.")
+        raise HomeError(f"ALFRED does not switch \"{label}\": locks, doors, gates, alarms, cameras, heaters, geysers, gas and water are left to you.")
     service = "turn_on" if on else "turn_off"
     verb = "Start" if found["entity_id"].startswith("scene.") else f"Turn {'on' if on else 'off'}"
     return {"action": "home_switch", "fields": {"entity_id": found["entity_id"], "service": service},

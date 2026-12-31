@@ -11,13 +11,13 @@ from apps.ml_engine.inference_adapters.service_cost_predictor import (
 )
 from apps.mobility.models import BikeServiceRecord
 from .quality import baseline_shortfall, skipped
-from .simple_models import fit_linear_regression, mean_absolute_percentage_error, random_train_test_split
+from .simple_models import fit_linear_regression, mean_absolute_percentage_error
 
 
 def train_service_cost_model():
     records = list(
         BikeServiceRecord.objects.in_rupee_totals().select_related("bike_profile")  # FIN-15: learn rupee costs only
-        .filter(cost__gt=0)
+        .filter(user__ml_training_consent_granted=True, cost__gt=0)
         .order_by("bike_profile_id", "bike_name", "service_date", "id")
     )
     sample_count = len(records)
@@ -35,10 +35,12 @@ def train_service_cost_model():
         )
 
     feature_names = ServiceCostPredictor.FEATURE_NAMES
+    rows.sort(key=lambda row: row["service_date"])  # tested on the latest quarter: a random split would train on later visits
     X = [[row[name] for name in feature_names] for row in rows]
     y = [row["target_cost"] for row in rows]
 
-    X_train, X_test, y_train, y_test = random_train_test_split(X, y, test_size=0.25, random_state=42)
+    held_back = max(1, round(len(rows) * 0.25))
+    X_train, X_test, y_train, y_test = X[:-held_back], X[-held_back:], y[:-held_back], y[-held_back:]
     model = fit_linear_regression(X_train, y_train)
 
     predictions = model.predict(X_test)
@@ -91,6 +93,7 @@ def _feature_rows(records: list[BikeServiceRecord]) -> list[dict]:
                 "labour_item_count": int(service_payload.get("labour_item_count") or len(labour_items)),
                 "recent_average_cost": round(sum(prior_costs[-3:]) / len(prior_costs[-3:]), 2) if prior_costs else 0.0,
                 "target_cost": float(record.cost or 0),
+                "service_date": record.service_date,
             }
         )
         prior_costs.append(float(record.cost or 0))
