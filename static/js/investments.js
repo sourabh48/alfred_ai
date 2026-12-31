@@ -147,7 +147,7 @@ function loadInvestmentDashboard() {
 }
 
 function riskWords(level) {
-    return { LOW: "Low", MODERATE: "Medium", MEDIUM: "Medium", HIGH: "High" }[String(level || "").toUpperCase()] || "Not known yet";
+    return { LOW: "Low", MODERATE: "Medium", MEDIUM: "Medium", HIGH: "High", "VERY HIGH": "Very high" }[String(level || "").toUpperCase()] || "Not known yet";
 }
 
 function renderInvestmentHero(data) {
@@ -181,7 +181,7 @@ function renderInvestmentSummary(data) {
         { title: "Gain or loss so far", value: Alfred.formatCurrency(summary.gain_loss || 0), copy: "Worth now minus what you put in. Money you already took out is not counted.",
           calc: [`Latest value ${Alfred.formatCurrency(summary.total_value || 0)} − invested ${Alfred.formatCurrency(summary.total_invested || 0)} = ${Alfred.formatCurrency(summary.gain_loss || 0)}`] },
         { title: "Monthly SIP", value: Alfred.formatCurrency(summary.monthly_sip || 0), copy: "What you invest every month" },
-        { title: "How well spread", value: `${Alfred.formatNumber(analysis.diversification_score || 0, 0)} / 100`, copy: "Higher means your money sits in more kinds of investment" },
+        { title: "How well spread", value: analysis.risk_level === "UNKNOWN" ? "Not known yet" : `${Alfred.formatNumber(analysis.diversification_score || 0, 0)} / 100`, copy: "Higher means your money sits in more kinds of investment" },
         ...(summary.other_currencies || []).map(group => ({
             title: `Held in ${Alfred.escapeHtml(group.currency)}`,
             value: group.approximate && Alfred.showHomeCurrency() ? `${Alfred.formatApproximate(group.approximate, "total_value")} <small class="text-muted">(${Alfred.formatCurrency(group.total_value, group.currency)})</small>` : Alfred.formatCurrency(group.total_value, group.currency),
@@ -453,7 +453,7 @@ function renderInvestmentPositions(items) {
                 ${item.units == null ? "" : `<div class="muted small">Units: ${Alfred.escapeHtml(item.units)}.${Number(item.monthly_sip) > 0 ? " Units your SIP bought since then are not counted until you enter the new total." : ""}</div>
                 <details class="small"><summary>Update units</summary>
                     <form class="d-flex flex-wrap align-items-end gap-2 mt-1" data-units-form="${Number(item.id)}">
-                        <label>Total units now<input class="form-control form-control-sm" name="units" type="number" min="0.0001" step="0.0001" value="${Alfred.escapeHtml(item.units)}" required></label>
+                        <label>Total units now<input class="form-control form-control-sm" name="units" type="number" min="0.00000001" step="0.00000001" value="${Alfred.escapeHtml(item.units)}" required></label>
                         <label>Total invested<input class="form-control form-control-sm" name="invested_amount" type="number" min="0" step="0.01" value="${Alfred.escapeHtml(item.invested_amount)}" required></label>
                         <button class="btn btn-sm btn-outline-primary" aria-label="Save units of ${Alfred.escapeHtml(item.asset_name)}">Save</button>
                         <p class="mb-0 w-100" role="status" data-units-status>Copy both from your latest statement.</p>
@@ -518,7 +518,10 @@ document.addEventListener("toggle", event => {
 function changeInstalments(box, button, path, options) {
     button.disabled = true;
     Alfred.fetchJSON(`/api/investments/${box.dataset.instalments}/instalments/${path}`, options)
-        .then(() => loadInvestmentDashboard())
+        .then(result => {
+            if (result?.added === 0) throw new Error("That is already in the list. If you paid the same amount twice that day, save one payment for both together.");
+            return loadInvestmentDashboard();
+        })
         .catch(error => { box.querySelector("[data-instalments-status]").textContent = error.message; button.disabled = false; });
 }
 
@@ -605,6 +608,7 @@ function submitInvestmentForm(event) {
     })
         .then(() => {
             form.reset();
+            ["investmentFundCode", "investmentCoinCode"].forEach(id => { document.getElementById(id).value = ""; });  // reset() keeps hidden fields
             showInvestmentFeedback("Position saved.", "success");
             loadInvestmentDashboard();
         })

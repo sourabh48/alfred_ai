@@ -20,7 +20,7 @@ from ..money import investment_money
 URL = "https://api.coingecko.com/api/v3"
 COIN = re.compile(r"^[a-z0-9][a-z0-9-]{0,99}$")
 MAX_AGE = timedelta(days=1)
-STEP = Decimal("0.0001")  # the stored price keeps four decimals
+STEP = Decimal("0.0000000001")  # the stored price keeps ten decimals
 ERRORS = (public_http.PublicHTTPError, ValueError, KeyError, TypeError, AttributeError, InvalidOperation, OSError)
 
 
@@ -90,13 +90,13 @@ def refresh_crypto_values():
                 continue
             price, day = prices.get((row.coingecko_id, row.currency), (None, None))
             nav = price.quantize(STEP, ROUND_HALF_UP) if price else None
-            if not nav:  # shortcut: a coin priced under 0.0001 cannot be stored; widen Investment.nav if such coins matter
+            if not nav:
                 unpriced += 1
                 continue
             if row.nav_date and day < row.nav_date:  # older evidence never replaces newer
                 continue
             try:
-                value = investment_money(row.units * price)
+                value = investment_money(row.units * nav)  # the stored price, so that units x price gives the stored value
             except ValueError:  # outside the stored money range
                 unpriced += 1
                 continue

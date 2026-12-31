@@ -120,12 +120,12 @@ class ResearchDeskTests(TestCase):
                                         review_on=TODAY, entry_price=Decimal("1"))  # the owner's own entries are left alone
         later = TODAY + timedelta(days=95)
         self.assertEqual(research_desk.settle_due(TODAY), 0)  # not due yet
-        prices = _prices(RISING + [250.0] * 100)  # closes run to 2025-12-16, after the check date
+        prices = _prices(RISING + [250.0] * 100)  # closes run to 2025-12-16; the check date is 2025-12-08
         with patch.object(research_desk, "research_data", return_value={"fundamentals": {}, "prices": prices}), \
                 patch.object(research_desk, "benchmark", return_value={"level": "26000.0000", "as_of": "2025-12-16"}):
             self.assertEqual(research_desk.settle_due(later), 1)
         decision.refresh_from_db()
-        self.assertEqual((decision.settled_on, decision.exit_price, decision.benchmark_exit), (date(2025, 12, 16), Decimal("250.0000"), Decimal("26000.0000")))
+        self.assertEqual((decision.settled_on, decision.exit_price, decision.benchmark_exit), (date(2025, 12, 8), Decimal("250.0000"), Decimal("26000.0000")))
         self.assertIn("The call held up.", decision.lesson)  # +11.36% against the index's +4%
         self.assertEqual(ResearchDecision.objects.filter(settled_on__isnull=True).count(), 1)
 
@@ -162,7 +162,7 @@ class ResearchDeskTests(TestCase):
         self.assertNotIn("amount", good)  # ALFRED never proposes a sum
         self.assertEqual(self.suggestions_on(TODAY)["WEAK.NS"]["fit"]["state"], "not_needed")
         research_desk.save_settings(self.user, profile={"loss": "high", "horizon": "over_5"})
-        baseline = {"metric_states": {"liquid_runway_months": {"status": "derived"}},
+        baseline = {"metric_states": {"liquid_runway_months": {"status": "derived"}, "loan_dti": {"status": "derived"}}, "loan_dti": 0.0,
                     "liquid_cash": Decimal("30000.00"), "essential_monthly_outflow": Decimal("10000.00")}
         with patch("apps.ml_engine.services.affordability.safe_baseline", return_value=baseline):
             good = self.suggestions_on(TODAY)["GOOD.NS"]
@@ -365,8 +365,8 @@ class ResearchExtrasTests(TestCase):
             self.assertTrue(all(row[0] + timedelta(days=90) <= day for row in known["TotalRevenue"]))
             self.assertLessEqual(len(window["close"]), research_backtest.WINDOW)
             self.assertLessEqual(research_backtest._days(window)[-1], day)
-        first = cells[0]  # day 252 to day 343: 443 / 352
-        self.assertEqual((first["return_pct"], first["benchmark_pct"], first["alpha_pct"]), (D("25.9"), D("25.9"), D("0.0")))
+        first = cells[0]  # called on day 252, bought at the next close: 443 / 353
+        self.assertEqual((first["return_pct"], first["benchmark_pct"], first["alpha_pct"]), (D("25.5"), D("25.5"), D("0.0")))
         last_exit = date.fromisoformat(cells[-1]["day"]) + timedelta(days=91)
         self.assertLessEqual(last_exit, research_backtest._days(prices)[-1])  # every cell was scored on a real later close
 

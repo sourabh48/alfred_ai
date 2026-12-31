@@ -45,7 +45,7 @@ def _simulate(loans, start, *, budget=None, order=None, split=None, lump=Decimal
     """Month-by-month run. budget=None spends each open loan's EMI only; otherwise the whole budget every month."""
     loans = [dict(item) for item in loans]
     interest_total = paid_total = fees = Decimal("0")
-    savings, payoff = Decimal("0"), []
+    savings, payoff, opening = Decimal("0"), [], sum(loan["balance"] for loan in loans)
     if lump:
         for loan in sorted(loans, key=_avalanche):
             pay = min(lump, loan["balance"]); loan["balance"] -= pay; lump -= pay; paid_total += pay
@@ -57,10 +57,12 @@ def _simulate(loans, start, *, budget=None, order=None, split=None, lump=Decimal
             done = {"status": "ok", "months": month - 1, "debt_free": _month(start, max(month - 2, 0)), "total_interest": interest_total,
                     "total_paid": paid_total + fees, "fees": fees, "order": payoff}
             return {**done, "fund_left": savings} if fund else done
+        if sum(loan["balance"] for loan in open_loans) > opening * 100:
+            break  # the debt outgrows the budget
         spent = Decimal("0")
         for loan in open_loans:
             interest = (loan["balance"] * _monthly_rate(loan["rate"])).quantize(CENT, rounding=ROUND_HALF_UP)
-            if budget is None and not fund and loan["emi"] <= interest:
+            if budget is None and split is None and loan["emi"] <= interest:
                 return {"status": "never_repaid", "loan": loan["name"]}
             loan["balance"] += interest; interest_total += interest
             pay = min(loan["emi"], loan["balance"]); loan["balance"] -= pay; spent += pay

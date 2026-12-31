@@ -195,7 +195,7 @@ function renderLoanTable(loans) {
             selectedLoanIds.delete(id);
         }
     });
-    if (foreclosureLoanId && !activeIds.has(foreclosureLoanId)) {
+    if (foreclosureLoanId && !activeIds.has(foreclosureLoanId) && !loans.some(item => item.id === foreclosureLoanId && item.status === "foreclosure_pending")) {
         resetForeclosureForm();
     }
 
@@ -268,7 +268,7 @@ function renderLoanTable(loans) {
                 </td>
                 <td class="loan-actions-cell">
                     <button class="btn btn-sm btn-outline-primary me-2" type="button" data-do="editLoan" data-id="${item.id}" aria-label="Edit ${Alfred.escapeHtml(item.lender || "loan")} ${Alfred.escapeHtml(item.loan_type || "")}">Edit</button>
-                    ${item.is_active && confirmed ? `<button class="btn btn-sm btn-outline-secondary me-2" type="button" data-do="prepareForeclosure" data-id="${item.id}">Close early</button>` : ""}
+                    ${(item.is_active || item.status === "foreclosure_pending") && confirmed ? `<button class="btn btn-sm btn-outline-secondary me-2" type="button" data-do="prepareForeclosure" data-id="${item.id}">${item.status === "foreclosure_pending" ? "Send a corrected letter" : "Close early"}</button>` : ""}
                     <button class="btn btn-sm btn-outline-danger" type="button" data-do="deleteLoan" data-id="${item.id}" aria-label="Delete ${Alfred.escapeHtml(item.lender || "loan")} ${Alfred.escapeHtml(item.loan_type || "")}">Delete</button>
                 </td>
             </tr>
@@ -1040,7 +1040,7 @@ function submitForeclosurePlan(event) {
 }
 
 // FIN2-003: card dues, read from the owner's own statements; writes happen only on the owner's submit.
-const CARD_STATUS = { missed: "Missed payment", revolving: "Carrying a balance", minimum_paid: "Minimum paid, not in full",
+const CARD_STATUS = { missed: "Missed payment", paid_late: "Paid in full, late", revolving: "Carrying a balance", minimum_paid: "Minimum paid, not in full",
     due_soon: "Due soon", upcoming: "Upcoming", paid_in_full: "Paid in full" };
 
 function showCardFeedback(message, tone) {
@@ -1070,12 +1070,13 @@ function loadCreditCards() {
             const money = value => value == null ? "Not known" : Alfred.formatCurrency(value, card.currency);
             const s = card.statement;
             if (!s) return `<tr data-card="${card.card}"><th scope="row">${e(card.name)}${card.closed ? " (closed)" : ""}</th><td colspan="6">No statement recorded</td></tr>`;
-            const cost = s.status === "paid_in_full" ? money(0) : s.cost_estimate == null ? "Not known (record the APR)" : `${money(s.cost_estimate)} (estimate)`;
+            const cost = s.status === "paid_in_full" ? (s.cost_estimate == null ? "Add the day you paid" : money(0)) : s.cost_estimate == null ? "Not known (record the APR)" : `${money(s.cost_estimate)} (estimate)`;
             return `<tr data-card="${card.card}"><th scope="row">${e(card.name)}${card.closed ? " (closed)" : ""}</th><td>${e(s.due_date)}</td>
                 <td class="text-end">${money(s.total_due)}</td><td class="text-end">${money(s.minimum_due)}</td><td class="text-end">${money(s.paid)}</td>
                 <td>${CARD_STATUS[s.status] || e(s.status)}</td><td class="text-end">${cost}</td>
                 <td><label class="visually-hidden" for="cardPay${s.id}">Paid so far on ${e(card.name)}</label>
                     <div class="input-group input-group-sm"><input class="form-control" id="cardPay${s.id}" type="number" min="0" step="0.01" value="${e(String(s.paid))}">
+                    <input class="form-control" id="cardPaidOn${s.id}" type="date" aria-label="Day you paid ${e(card.name)}" value="${e(s.paid_on || "")}">
                     <button class="btn btn-outline-primary" type="button" data-card-pay="${s.id}">Save</button></div></td></tr>`;
         }).join("");
         Alfred.setHTML(list, `<div class="table-responsive"><table class="table table-sm" id="creditCardTable">
@@ -1103,7 +1104,8 @@ function submitCardStatement(event) {
 function recordCardPayment(button) {
     const id = button.dataset.cardPay;
     button.disabled = true;
-    Alfred.fetchJSON(`/api/loans/cards/statements/${id}/`, { method: "PATCH", body: JSON.stringify({ amount_paid: document.getElementById(`cardPay${id}`).value || "0" }) })
+    Alfred.fetchJSON(`/api/loans/cards/statements/${id}/`, { method: "PATCH", body: JSON.stringify({ amount_paid: document.getElementById(`cardPay${id}`).value || "0",
+        paid_on: document.getElementById(`cardPaidOn${id}`).value || null }) })
         .then(() => { showCardFeedback("Payment recorded.", "success"); return loadCreditCards(); })
         .catch(error => { button.disabled = false; showCardFeedback(error.message, "danger"); });
 }

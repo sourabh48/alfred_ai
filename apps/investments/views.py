@@ -2,7 +2,7 @@ import logging
 from collections import defaultdict
 from datetime import date
 from hashlib import sha256
-from decimal import Decimal, DecimalException, localcontext
+from decimal import Decimal, DecimalException
 
 from django.db import transaction
 from django.db.models import Count, Max
@@ -132,6 +132,8 @@ class InvestmentSummaryView(APIView):
                 payload["watchlist"] = {**watchlist, "available": False, "items": [], "freshness": freshness,
                     "summary": "Today's market or fund prices could not be read, so there is no list. Your holdings are unchanged."}
         payload["beginner"] = beginner_guide(request.user, payload["watchlist"])  # after the freshness check above
+        if payload["watchlist"].get("available") and payload["beginner"]["picks_reason"]:  # the reason the picks wait holds for the ranked list too
+            payload["watchlist"] = {**payload["watchlist"], "items": [], "summary": payload["beginner"]["picks_reason"]}
         # Display only, after the cache: the viewer's currency and today's rate are not part of the stored totals.
         summary = payload["summary"]
         groups = summary.get("other_currencies") or []
@@ -161,7 +163,7 @@ class InvestmentGrowthView(APIView):
 
     def get(self, request):
         as_of = timezone.localdate()
-        revision = f"{_investment_revision(request.user)}:growth-v4:{as_of:%Y-%m}"
+        revision = f"{_investment_revision(request.user)}:growth-v5:{as_of:%Y-%m}"
         payload = materialize_payload(
             namespace="investments-growth",
             user_id=request.user.id,
@@ -198,12 +200,6 @@ def _investment_summary_payload(user) -> dict:
     total_value = sum(item.current_value for item in investments)
     total_invested = sum(item.invested_amount for item in investments)
     total_sip = sum(item.monthly_sip for item in investments)
-    weighted_return = (
-        sum(item.current_value * Decimal(str(item.annual_return_rate)) for item in investments) / total_value if total_value else 0.0
-    )
-    with localcontext() as context:
-        context.prec = max(28, Decimal(str(weighted_return)).adjusted() + 4)
-        annual_return = float(round(weighted_return, 2))
     gain_loss = total_value - total_invested
     analysis = portfolio_intelligence_service.analyze_portfolio_risk(user)
     market_context = portfolio_intelligence_service.get_market_trends_and_suggestions(user)
@@ -216,7 +212,6 @@ def _investment_summary_payload(user) -> dict:
             "total_value": investment_total_float(total_value),
             "total_invested": investment_total_float(total_invested),
             "monthly_sip": investment_total_float(total_sip),
-            "annual_return": annual_return,
             "gain_loss": investment_total_float(gain_loss),
             "yearly_return": portfolio_yearly_return(investments),
             "risk": _portfolio_risk(investments, {fund["id"] for fund in analysis.get("fund_categories", []) if fund["weight"] >= 80}),
@@ -267,7 +262,8 @@ def _investment_allocation_payload(user) -> dict:
 
 def _investment_growth_payload(user, *, as_of: date | None = None) -> dict:
     investments = list(Investment.objects.filter(user=user).in_rupee_totals())
-    today = (as_of or timezone.localdate()).replace(day=1)
+    as_of = as_of or timezone.localdate()
+    today = as_of.replace(day=1)
     labels = []
     values = []
     put_in = []  # today's value plus the SIPs still to come, before any assumed growth
@@ -287,10 +283,10 @@ def _investment_growth_payload(user, *, as_of: date | None = None) -> dict:
                     current_value=item.current_value,
                     monthly_sip=item.monthly_sip,
                     annual_return_rate=item.annual_return_rate,
-                    months=month_index,
+                    months=_months_growing(item, month_index, as_of),
                 )
             values.append(investment_total_float(projected_value))
-            put_in.append(investment_total_float(sum((item.current_value + item.monthly_sip * month_index for item in investments), Decimal("0"))))
+            put_in.append(investment_total_float(sum((item.current_value + item.monthly_sip * _months_growing(item, month_index, as_of) for item in investments), Decimal("0"))))
     except (ValueError, DecimalException, OverflowError):
         values = put_in = []
         unavailable_reason = "Projection unavailable: a recorded return or forecast is outside the supported numeric range. Review your entered return assumptions; recorded holdings are unchanged."
@@ -306,8 +302,8 @@ def _investment_growth_payload(user, *, as_of: date | None = None) -> dict:
             "month_zero": "recorded_current_value",
             "contribution_timing": "beginning_of_month",
             "annual_return_rate_source": "user_entered",
-            "monthly_return_rate_formula": "annual_return_rate / 1200",
-            "note": "Future months add the entered monthly SIP before applying one month's assumed return; actual returns can differ.",
+            "monthly_return_rate_formula": "(1 + annual_return_rate / 100) ^ (1 / 12) - 1",
+            "note": "Future months add the entered monthly SIP before applying one month's assumed return; growth and SIPs stop when a holding matures. Actual returns can differ.",
         },
     }
 
@@ -317,7 +313,9 @@ def _portfolio_risk(investments: list[Investment], equity_like_funds=frozenset()
     if not investments:
         return "No data"
 
-    total_value = sum(item.current_value for item in investments) or Decimal("1")
+    total_value = sum(item.current_value for item in investments)
+    if not total_value:
+        return "No data"  # holdings without a value say nothing about risk
     high_risk_weight = sum(
         item.current_value
         for item in investments
@@ -331,6 +329,14 @@ def _portfolio_risk(investments: list[Investment], equity_like_funds=frozenset()
     return "Conservative"
 
 
+def _months_growing(holding, months: int, as_of: date) -> int:
+    """The part of these months a deposit still earns: nothing is assumed about the money after it matures."""
+    end = holding.matures_on
+    if end is None:
+        return months
+    return min(months, max(0, (end.year - as_of.year) * 12 + end.month - as_of.month - (end.day < as_of.day)))
+
+
 def _project_position_value(**kwargs) -> float:
     """Preserve the numeric helper contract for existing projection callers."""
     return float(_project_position_money(**kwargs))
@@ -339,16 +345,17 @@ def _project_position_value(**kwargs) -> float:
 def _project_position_money(*, current_value, monthly_sip, annual_return_rate, months: int) -> Decimal:
     """Start at the recorded value; each future month adds SIP before growth.
 
-    The user-entered annual percentage is divided by 1200 to obtain the
-    assumed monthly rate. Month zero includes no new contribution or growth.
+    The monthly rate is the one that compounds to the entered yearly return, so 12% a year
+    turns 1,00,000 into 1,12,000. Month zero includes no new contribution or growth.
     """
     value = investment_money(current_value)
-    monthly_rate = Decimal(str(annual_return_rate or 0)) / Decimal("1200")
-    if not monthly_rate.is_finite():
+    yearly_rate = Decimal(str(annual_return_rate or 0)) / 100
+    if not yearly_rate.is_finite():
         raise ValueError("Return rate must be finite.")
+    growth = max(1 + yearly_rate, Decimal("0")) ** (Decimal("1") / 12)
     contribution = investment_money(monthly_sip)
     for _ in range(months):
-        value = (value + contribution) * (1 + monthly_rate)
+        value = (value + contribution) * growth
     return value
 
 

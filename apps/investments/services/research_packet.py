@@ -13,6 +13,7 @@ import math
 import re
 from datetime import datetime, timedelta, timezone as dt_timezone
 from decimal import Decimal, ROUND_HALF_UP
+from fractions import Fraction
 
 from django.core.cache import cache
 from django.utils import timezone
@@ -95,6 +96,25 @@ def fetch_prices(symbol: str, *, years: int = 1) -> dict:
         except (PublicHTTPError, ValueError, KeyError, TypeError, OSError):
             if index == len(sources) - 1:
                 raise
+
+
+def close_on(prices: dict, day, *, later=False):
+    """(date, close) of that day, or with later of the first trading day on or after it; None when the prices do not go back that far."""
+    rows = [(datetime.fromtimestamp(stamp, dt_timezone.utc).date(), Decimal(str(close)))
+            for stamp, close in zip(prices.get("timestamp") or [], prices.get("close") or [])]
+    if not rows or rows[0][0] > day:
+        return None
+    return next((row for row in rows if row[0] == day or (later and row[0] > day)), None)
+
+
+def split_since(prices: dict, day, recorded) -> Fraction | None:
+    """How many shares one share of that day is now, after splits and bonuses: Yahoo restates its past closes, so the day's close
+    recorded then over the same close now. Under 2% apart is a corrected price, not a split. None: that day is not in the prices."""
+    now = close_on(prices, day)
+    if now is None:
+        return None
+    ratio = Fraction(Decimal(recorded)) / Fraction(now[1])
+    return Fraction(1) if abs(ratio - 1) < Fraction(2, 100) else ratio.limit_denominator(20)
 
 
 def price_metrics(closes: list, stamps: list) -> dict:
@@ -287,7 +307,8 @@ def build_packet(symbol: str, fundamentals: dict, prices: dict, *, holding=None,
         earnings = (price["last_close"] * shares / profit).quantize(TENTH, rounding=ROUND_HALF_UP)
         valuation = {"status": "estimated", "price_to_earnings": earnings, "earnings_yield_pct": _pct(profit / (price["last_close"] * shares)),
                      "as_of": price["as_of"], "basis": "Last close x number of shares / latest annual profit.",
-                     "uncertainty": "One year of profit; cyclical or one-off profit can make this look cheap or dear."}
+                     "uncertainty": "One year of profit; cyclical or one-off profit can make this look cheap or dear. "
+                                    f"The share count is of {period.isoformat()}: after a later split or bonus this reads too low until the next results."}
 
     if holding is None:
         portfolio = {"status": "not_selected", "detail": "Choose the matching holding to see its share of your portfolio."}

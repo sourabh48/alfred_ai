@@ -4,6 +4,7 @@ Picks are the top of the AMFI watchlist, already ranked and spread across fund h
 Hold / Review / Check from the same official NAV history. Everything is computed on this PC from public AMFI prices; no
 holding leaves it, and nothing is ever bought or sold for the person.
 """
+import re
 from decimal import Decimal
 
 from django.utils import timezone
@@ -54,6 +55,11 @@ def holding_signal(navs):
     return "hold", "It is close to its recent high. Keep holding and keep your SIP going."
 
 
+def pays_out(rows):
+    """An income plan (IDCW, once called Dividend): every payout lowers its price, and AMFI's prices do not say by how much."""
+    return any(re.search(r"\b(?:IDCW|DIVIDEND|PAYOUT|INCOME DISTRIBUTION)\b", str(row.get("scheme_name", "")).upper()) for row in rows)
+
+
 def dated_navs(rows, today):
     """A fund's NAVs in date order with their latest date, or the reason its history cannot support a signal.
 
@@ -82,18 +88,27 @@ def dated_navs(rows, today):
     return [by_day[day] for day in days], days[-1], ""
 
 
+def loans_first(baseline):
+    """(why the EMIs rule out new investing, whether the EMI share is known): one rule for fund picks, the fund list and single shares."""
+    if (baseline["metric_states"].get("loan_dti") or {}).get("status") in (None, "unavailable"):
+        return "", False
+    share = baseline["loan_dti"]
+    return (f"Bring your loans down first: EMIs take {share:.0f}% of your income, over the {MAX_LOAN_DTI}% limit ALFRED uses."
+            if share > MAX_LOAN_DTI else ""), True
+
+
 def _not_ready(user):
     """(why new money should not go into funds yet, what could not be checked), from the owner's canonical figures."""
     baseline = safe_baseline(user)
     known = lambda name: (baseline["metric_states"].get(name) or {}).get("status") not in (None, "unavailable")
     cash = liquidity_after(baseline, Decimal("0")) if known("liquid_cash") else {"status": "unknown"}
-    if known("loan_dti") and baseline["loan_dti"] > MAX_LOAN_DTI:
-        return (f"Bring your loans down first: EMIs take {baseline['loan_dti']:.0f}% of your income, over the {MAX_LOAN_DTI}% limit "
-                "ALFRED uses. New fund picks wait until then."), ""
+    heavy, dti_known = loans_first(baseline)
+    if heavy:
+        return f"{heavy} New fund picks wait until then.", ""
     if cash["status"] in ("thin", "short"):
         return (f"Build your emergency fund first: your bank balances, less card debt and unpaid bills, cover {cash['runway_months_after']} months of what you need, "
                 f"under the {SAFE_RUNWAY_MONTHS}-month target. New fund picks wait until then."), ""
-    missing = [label for label, ok in (("emergency savings", cash["status"] != "unknown"), ("EMIs against income", known("loan_dti"))) if not ok]
+    missing = [label for label, ok in (("emergency savings", cash["status"] != "unknown"), ("EMIs against income", dti_known)) if not ok]
     return "", f" ALFRED could not check your {' or '.join(missing)}: add your bank and card balances, spending and income." if missing else ""
 
 
@@ -118,6 +133,8 @@ def beginner_guide(user, watchlist):
             navs, as_of, reason = dated_navs(series.get(item.amfi_scheme_code, []), today)
             reason = missing or reason  # no history at all: say why (downloading, or AMFI failed), not "no recent prices"
             signal = holding_signal(navs) if navs else None
+            if signal and signal[0] != "hold" and pays_out(series[item.amfi_scheme_code]):
+                signal, reason = None, "it is a plan that pays money out, and each payout lowers its price, so a fall here may be money you received"
             if signal:
                 action, text = signal[0], f"{signal[1]} Based on AMFI prices up to {as_of:%d %b %Y}."
             else:  # no hold, review or sell without dated, complete evidence

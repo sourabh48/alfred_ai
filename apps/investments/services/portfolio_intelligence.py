@@ -87,10 +87,17 @@ def _isin_ok(isin: str) -> bool:
 
 
 MUTUAL_FUND_RISK = 60  # a fund whose category is unknown or unmapped
+# AMFI files index funds and ETFs of bonds under the same category as those of shares; only the name tells them apart.
+DEBT_INDEX = re.compile(r"\b(?:G[- ]?SEC|GILT|SDL|BONDS?|T[- ]?BILL|TREASURY|LIQUID|OVERNIGHT|1D RATE|MONEY MARKET|DEBT|IBX)\b")
 
 
-def fund_category_risk(category):
+def _holds_debt(category, scheme_name) -> bool:
     upper = str(category or "").upper()
+    return ("INDEX FUND" in upper or "ETF" in upper) and bool(DEBT_INDEX.search(str(scheme_name or "").upper()))
+
+
+def fund_category_risk(category, scheme_name=""):
+    upper = "DEBT SCHEME" if _holds_debt(category, scheme_name) else str(category or "").upper()
     return next((weight for word, weight in FUND_CATEGORY_RISK if word in upper), None)
 
 
@@ -234,6 +241,10 @@ class PortfolioIntelligenceService:
             }
 
         total_value = sum(item.current_value for item in investments)
+        unvalued = sum(not item.current_value and item.invested_amount > 0 for item in investments)
+        if not total_value:
+            return {"risk_score": 0, "risk_level": "UNKNOWN", "diversification_score": 0,
+                    "recommendations": ["None of your holdings has a current value recorded, so their risk is not known. Add the values first."]}
 
         # Calculate asset allocation
         asset_breakdown = {}
@@ -254,6 +265,7 @@ class PortfolioIntelligenceService:
         held = sum(item.asset_type == "mutual_fund" for item in investments)
         risk_basis = ("Fixed checks of what you hold"
                       + (f"; {len(funds)} of {held} funds weighted by their AMFI category" if held else "")
+                      + (f"; {unvalued} holding(s) without a current value left out" if unvalued else "")
                       + ". General information, not financial advice.")
 
         # Diversification score (0-100)
@@ -289,8 +301,9 @@ class PortfolioIntelligenceService:
             return {}
         found = {}
         for pk, item in codes.items():
-            category = (latest.get(item.amfi_scheme_code) or {}).get("category", "")
-            weight = fund_category_risk(category)
+            row = latest.get(item.amfi_scheme_code) or {}
+            category = row.get("category", "")
+            weight = fund_category_risk(category, row.get("scheme_name"))
             if weight is not None:
                 found[pk] = {"category": category, "weight": weight, "value": item.current_value}
         return found
@@ -941,6 +954,8 @@ class PortfolioIntelligenceService:
         scheme_upper = scheme_name.upper()
         if "GOLD ETF" in scheme_upper or "GOLD FUND" in scheme_upper:
             return "gold"
+        if _holds_debt(category, scheme_name):
+            return "debt"
         for keyword, family in WATCHLIST_FAMILY_MAP.items():
             if keyword.upper() in category_upper:
                 return family
@@ -1049,7 +1064,7 @@ class PortfolioIntelligenceService:
                 "current_value": 0,
                 "account_number": self._extract_account_hint(normalized),
             })
-        return investments[:15]
+        return investments
 
     def _parse_holdings_table(self, text: str, *, broker: str):
         """Read labelled money columns; an unsafe table must not fall back to positional guesses."""
@@ -1212,7 +1227,7 @@ class PortfolioIntelligenceService:
                     "annual_return_rate": 0,
                 }
             )
-        return investments[:30]
+        return investments
 
     def _extract_asset_name(self, line: str) -> str:
         cleaned = re.sub(r"\b(?:INR|RS\.?|NAV|UNITS|SHARES?|QTY|VALUE|HOLDINGS?)\b|\bRUPEES?(?=\s*\d)|(?<=\d )RUPEES?(?=\s*(?:$|\d))|\u20b9", " ", line, flags=re.IGNORECASE)
@@ -1289,8 +1304,8 @@ class PortfolioIntelligenceService:
             if p > 0:
                 entropy -= p * math.log(p)
 
-        # Normalize (max entropy for 7 asset types is log 7, about 1.95)
-        max_entropy = math.log(7)
+        # The highest possible entropy: the same share in every asset type
+        max_entropy = math.log(len(Investment.ASSET_TYPES))
         return min(100, (entropy / max_entropy) * 100)
 
     def _generate_portfolio_recommendations(
@@ -1299,9 +1314,9 @@ class PortfolioIntelligenceService:
         """Generate actionable portfolio recommendations."""
         recommendations = []
 
-        if div_score < 40:
+        if div_score < 32.5:
             recommendations.append(
-                "Low diversification detected. Consider spreading investments across multiple asset classes."
+                "Most of your money is in one or two kinds of investment. Spreading it over more kinds lowers the harm any one of them can do."
             )
 
         if risk_score > 75:

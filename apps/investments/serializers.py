@@ -70,6 +70,8 @@ class InvestmentSerializer(serializers.ModelSerializer):
     current_value = InvestmentCurrencySerializerField(required=False)
     gain_loss = serializers.FloatField(read_only=True)
     annual_return_rate = InvestmentReturnRateField(required=False)
+    units = serializers.DecimalField(max_digits=22, decimal_places=8, required=False, allow_null=True, normalize_output=True)
+    nav = serializers.DecimalField(max_digits=24, decimal_places=10, read_only=True, normalize_output=True)
     currency = serializers.ChoiceField(choices=CURRENCY_CHOICES, required=False, allow_null=True, allow_blank=True)
     currency_status = serializers.SerializerMethodField()
     nav_state = serializers.SerializerMethodField()

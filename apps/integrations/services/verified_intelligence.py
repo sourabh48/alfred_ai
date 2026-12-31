@@ -1487,7 +1487,13 @@ class VerifiedIntelligenceService:
                 raise ValueError("Latest Yahoo daily value is missing.")
             if datetime.fromtimestamp(dates[-1], datetime_timezone.utc) > timezone.now():
                 raise ValueError("Yahoo observation timestamp is invalid.")
+            if interval == "1d":  # a day that is still trading has no close yet; its bar holds the price of the moment
+                session = (result["meta"].get("currentTradingPeriod") or {}).get("regular") or {}
+                if type(session.get("start")) is int and type(session.get("end")) is int and timezone.now().timestamp() < session["end"]:
+                    dates = [stamp for stamp in dates if stamp < session["start"]]
             valid = [(stamp, observations[stamp]) for stamp in dates if observations[stamp] is not None]
+            if not valid:
+                raise ValueError("Yahoo has no daily close yet.")
 
             def side(name):
                 """The day's high or low, aligned with the closes; a missing or invalid value stays None."""

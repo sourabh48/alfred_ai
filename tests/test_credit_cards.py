@@ -13,15 +13,15 @@ from apps.loans.services.credit_cards import assess, balance_transfer
 TODAY = date(2027, 3, 20)
 
 
-def statement(*, total="50000", minimum="2500", paid="0", due=date(2027, 3, 15), apr="42", late="1000", days=50):
+def statement(*, total="50000", minimum="2500", paid="0", due=date(2027, 3, 15), apr="42", late="1000", days=50, paid_on=None):
     return SimpleNamespace(statement_balance=Decimal(total), minimum_due=Decimal(minimum), amount_paid=Decimal(paid), due_date=due,
                            apr=None if apr is None else Decimal(apr), late_fee=None if late is None else Decimal(late),
-                           interest_free_days=days, unbilled_spend=None)
+                           interest_free_days=days, unbilled_spend=None, paid_on=paid_on)
 
 
 class CreditCardFixtureTests(SimpleTestCase):
     def test_paid_in_full_costs_nothing(self):
-        result = assess(statement(paid="50000"), today=TODAY)
+        result = assess(statement(paid="50000", paid_on=date(2027, 3, 14)), today=TODAY)
         self.assertEqual((result["status"], result["cost_estimate"], result["left"]), ("paid_in_full", Decimal("0"), Decimal("0.00")))
 
     def test_the_minimum_due_is_never_full_payment(self):

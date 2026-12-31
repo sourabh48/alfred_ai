@@ -33,7 +33,8 @@ from apps.reports.services import operational_logging_service
 from . import research_sources
 from .research_debate import apply as debate_apply
 from .research_journal import outcome
-from .research_packet import SYMBOL, USER_AGENT, beginner_view, build_packet, price_metrics, research_data
+from .research_packet import SYMBOL, USER_AGENT, beginner_view, build_packet, close_on, research_data, split_since
+from .research_paper import note_splits
 
 logger = logging.getLogger(__name__)
 SCOPE = "research_desk"
@@ -221,20 +222,24 @@ def index_for(symbol: str) -> str:
     return "NIFTY 50" if symbol.endswith((".NS", ".BO")) else "S&P 500" if "." not in symbol else ""
 
 
-def benchmark(index: str = "NIFTY 50") -> dict | None:
-    """The index's last close, to compare a call with the market. None when Yahoo has no level."""
+def benchmark(index: str = "NIFTY 50", on=None) -> dict | None:
+    """The index's last close, or its first close on or after a day, to compare a call with the market. None when Yahoo has no level."""
     if index not in INDEXES:
         return None
-    found = cache.get(f"research-desk:index:{index}")
+    key = f"research-desk:index:{index}:{on or ''}"
+    found = cache.get(key)
     if found is None:
         from apps.integrations.services.verified_intelligence import VerifiedIntelligenceService
         try:
-            chart = VerifiedIntelligenceService()._fetch_yahoo_chart(INDEXES[index], range_value="5d", interval="1d")
-            found = {"level": str(chart["close"][-1].quantize(Decimal("0.0001"))),
-                     "as_of": datetime.fromtimestamp(chart["timestamp"][-1], dt_timezone.utc).date().isoformat()}
+            chart = VerifiedIntelligenceService()._fetch_yahoo_chart(INDEXES[index], range_value="1y" if on else "5d", interval="1d")
+            day = on or datetime.fromtimestamp(chart["timestamp"][-1], dt_timezone.utc).date()
+            close = close_on(chart, day, later=True)
+            if close is None:
+                return None
+            found = {"level": str(close[1].quantize(Decimal("0.0001"))), "as_of": close[0].isoformat()}
         except FETCH_ERRORS:
             return None
-        cache.set(f"research-desk:index:{index}", found, 6 * 3600)
+        cache.set(key, found, 6 * 3600)
     return found
 
 
@@ -393,6 +398,7 @@ def _fingerprint(suggestion):
 
 @transaction.atomic
 def _store(user, suggestion, today):
+    note_splits(user, suggestion["symbol"])
     suggestion = {**suggestion, "fingerprint": _fingerprint(suggestion), "for_date": today.isoformat(), "first_seen": today.isoformat()}
     previous = _records(user).filter(payload__symbol=suggestion["symbol"]).exclude(event_type__in=(SETTINGS, RUN)) \
         .exclude(payload__fingerprint=suggestion["fingerprint"]).order_by("-created_at", "-id").first()
@@ -429,7 +435,7 @@ def refresh(user, today=None, *, resume=False) -> dict:
 
     today = today or timezone.localdate()
     rows, unmatched = universe(user)
-    total = Investment.objects.filter(user=user).in_rupee_totals().aggregate(total=Sum("current_value"))["total"] or None
+    owned = Investment.objects.filter(user=user)
     researched = 0
     skipped = [{"name": name, "reason": "Record this holding's name as its exchange symbol (for example INFY.NS) to include it."}
                for name in unmatched]
@@ -439,6 +445,7 @@ def refresh(user, today=None, *, resume=False) -> dict:
         if symbol in done:
             researched += 1
             continue
+        total = owned.same_currency_as(holding).aggregate(total=Sum("current_value"))["total"] or None if holding else None
         try:
             suggestion = analyse(symbol, name, holding=holding, portfolio_total=total, contact=user.email)
         except FETCH_ERRORS as error:
@@ -542,6 +549,7 @@ def personal_fit(user, settings, today) -> dict:
     Missing answers or records make it unknown, never a yes."""
     from apps.budgets.models import SavingsGoal
     from apps.ml_engine.services.affordability import safe_baseline
+    from .beginner_guide import loans_first
 
     profile, missing, against = settings["profile"], [], []
     if not profile.get("loss"):
@@ -559,6 +567,11 @@ def personal_fit(user, settings, today) -> dict:
     elif months < RESERVE_MONTHS:
         against.append(f"Your bank balances, less card debt and unpaid bills, cover about {months} months of essential spending and loan payments; "
                        f"keep at least {RESERVE_MONTHS} months aside before buying single shares.")
+    heavy, dti_known = loans_first(baseline)
+    if heavy:
+        against.append(heavy)
+    elif not dti_known:
+        missing.append("your monthly income and EMIs")
     if profile.get("loss") == "low":
         against.append("You said a fall of more than a tenth would worry you; single shares often fall a fifth or more in a year.")
     if profile.get("horizon") == "under_3":
@@ -601,11 +614,11 @@ def _open(user, today):
 
 
 def next_run(settings, last, now=None) -> str | None:
-    """When the daily job next runs (13:00 local), or None while paused. A missed run is caught up at the next start."""
+    """When the daily job next runs (13:00 UTC, 18:30 in India), or None while paused. A missed run is caught up at the next start."""
     if not settings["enabled"]:
         return None
     now = timezone.localtime(now)
-    slot = now.replace(hour=RUN_HOUR, minute=0, second=0, microsecond=0)
+    slot = timezone.localtime(now.astimezone(dt_timezone.utc).replace(hour=RUN_HOUR, minute=0, second=0, microsecond=0))
     ran_today = last is not None and timezone.localtime(last.created_at).date() == now.date()
     if ran_today:
         slot += timedelta(days=1)
@@ -679,10 +692,23 @@ def _pending(user, identity):
     return record
 
 
-@transaction.atomic
 def accept(user, identity, today=None, *, paper=False) -> dict:
     """The owner agrees: the call goes into the research journal to be checked later. Holdings are never touched.
     paper: also hand the call to the paper trader (pretend money only), in the same transaction."""
+    waiting = _records(user).filter(event_type=PENDING, payload__id=str(identity)).first()
+    if waiting:
+        try:
+            stamps = (research_data(waiting.payload["symbol"])["prices"] or {}).get("timestamp") or []
+        except FETCH_ERRORS:  # Yahoo cannot be read: the week limit below still holds
+            stamps = []
+        newest = datetime.fromtimestamp(stamps[-1], dt_timezone.utc).date().isoformat() if stamps else ""
+        if newest > waiting.payload["price_as_of"]:  # otherwise the result would count a move that had already happened
+            raise ValueError(f"There is a newer closing price, of {newest}. Press Research now, then decide.")
+    return _accept(user, identity, today, paper=paper)
+
+
+@transaction.atomic
+def _accept(user, identity, today, *, paper) -> dict:
     from apps.investments.models import ResearchDecision
     from .research_paper import _price, place
 
@@ -721,34 +747,37 @@ def reject(user, identity) -> dict:
 # ---- settlement and lesson ---------------------------------------------------------------------------------------
 
 def settle_due(today=None) -> int:
-    """Check every accepted desk call whose date has come against Yahoo's latest close, and write the lesson."""
+    """Check every accepted desk call whose date has come against Yahoo's first close on or after that date, and write the lesson."""
     from apps.investments.models import ResearchDecision
 
     today, settled = today or timezone.localdate(), 0
     accepted = OperationalLog.objects.filter(module="investments", scope=SCOPE, event_type=ACCEPTED)
-    owners = {row.payload.get("decision_id"): row.user_id for row in accepted.only("payload", "user_id")}
-    for decision in ResearchDecision.objects.filter(pk__in=[key for key in owners if key], settled_on__isnull=True, review_on__lte=today):
-        if owners[decision.pk] != decision.user_id:
+    calls = {row.payload.get("decision_id"): row for row in accepted.only("payload", "user_id")}
+    for decision in ResearchDecision.objects.filter(pk__in=[key for key in calls if key], settled_on__isnull=True, review_on__lte=today):
+        call = calls[decision.pk]
+        if call.user_id != decision.user_id:
             continue
         try:
             prices = research_data(decision.instrument)["prices"] or {}
-            price = price_metrics(prices.get("close") or [], prices.get("timestamp") or [])
+            close = close_on(prices, decision.review_on, later=True)
+            split = split_since(prices, date.fromisoformat(call.payload["price_as_of"]), call.payload["price"])
         except FETCH_ERRORS:
             continue
-        bench = benchmark(decision.benchmark or "NIFTY 50") if decision.benchmark_entry is not None else None
-        if not price or date.fromisoformat(price["as_of"]) < decision.review_on:
-            continue  # no close on or after the check date yet
+        bench = benchmark(decision.benchmark or "NIFTY 50", decision.review_on) if decision.benchmark_entry is not None else None
+        if close is None or split is None:
+            continue  # no close on or after the check date yet, or the day of the call is too far back to know of a split: the owner checks it
         if decision.benchmark_entry is not None and (not bench or date.fromisoformat(bench["as_of"]) < decision.review_on):
             continue
-        decision.settled_on = date.fromisoformat(price["as_of"])
-        decision.exit_price = price["last_close"].quantize(Decimal("0.0001"))
+        decision.settled_on = close[0]
+        decision.exit_price = (close[1] * split.numerator / split.denominator).quantize(Decimal("0.0001"), ROUND_HALF_UP)
         decision.benchmark_exit = Decimal(bench["level"]) if bench else None
         result = outcome(decision)
         verdict = {"supported": "The call held up.", "not_supported": "The call did not hold up.",
                    "not_judged": "A Keep or Wait call makes no direction to judge."}[result["direction"]]
         market = f" {decision.benchmark} moved {result['benchmark_return_percent']}%." if result["benchmark_return_percent"] is not None else ""
-        decision.lesson = decision.lesson or (f"Checked by ALFRED with Yahoo's close of {price['as_of']}: the price moved "
-                                              f"{result['return_percent']}%.{market} {verdict}")
+        decision.lesson = decision.lesson or (f"Checked by ALFRED with Yahoo's close of {close[0].isoformat()}: the price moved "
+                                              f"{result['return_percent']}%.{market} {verdict}"
+                                              + (f" One share of the day of the call is {split} now, after a split or bonus, and that is counted." if split != 1 else ""))
         decision.save(update_fields=["settled_on", "exit_price", "benchmark_exit", "lesson", "updated_at"])
         settled += 1
     return settled
