@@ -11647,6 +11647,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.enterContext(patch('apps.mobility.services.travel.providers.weather.request_json', return_value=(
             {'forecastDays': [google_day(timezone.localdate(), high=33, low=21, rain=4, condition='LIGHT_RAIN')]}, 'synthetic-hash')))
         news = self.enterContext(patch('alfred_ai.services.public_http.request', return_value=RSS))
+        self.enterContext(patch('apps.mobility.services.travel.providers.safety.request', side_effect=ValueError('synthetic outage')))
         owner = self.scenario['user']; owner.city = 'Pune'; owner.country = 'India'; owner.save(update_fields=['city', 'country'])
         self.login()  # the Command Centre's hero shows the weather by itself and asks Google News for nothing
         self.wait.until(lambda _: self.browser.find_element(self.By.ID, 'homeWeather').is_displayed())

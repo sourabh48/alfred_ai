@@ -35,6 +35,12 @@ def native_leave_now():
     return sweep()
 
 
+@db_periodic_task(crontab(minute="20", hour="*/2"))
+def native_city_warnings():
+    from alfred_ai.services.daily_digest import refresh_warnings
+    return refresh_warnings()
+
+
 @db_periodic_task(crontab(minute="*/5"))
 def native_telegram_briefing():
     # Each person's own hour in this PC's zone; the push itself checks the hour and sends at most once a day.

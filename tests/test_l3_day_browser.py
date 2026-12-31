@@ -154,6 +154,26 @@ class DayBrowserTests(pages.UserDataBrowserTests):
         self.wait.until(lambda _: "Left out by you" in self.text("leaveEvents"))
         self.assertEqual(leave_now.items(self.owner), [])
 
+    def test_city_warnings_and_advice_open_on_the_briefing_page(self):
+        from alfred_ai.services import daily_digest
+        weather = {"ok": True, "city": "Synthetic City", "high": 41, "low": 28, "rain_mm": 0, "risks": ["heat"], "text": "Synthetic City: 28-41 °C.", "note": "Forecast, not an official warning.",
+                   "source": "Synthetic weather", "stale": False, "as_of": "2027-02-28T03:00:00+00:00"}
+        self.enterContext(patch.object(daily_digest, "weather", return_value=weather))
+        self.enterContext(patch.object(daily_digest, "news", return_value={"ok": False, "text": "No news.", "items": []}))
+        self.enterContext(patch.object(daily_digest, "_place", return_value=({"lat": 18.5, "lon": 73.8, "name": "Synthetic City"}, None)))
+        self.enterContext(patch("apps.mobility.services.travel.proactive.official_alerts", return_value=("2027-02-28T03:00:00+00:00", [("x", "Severe alert: <b>Heat</b>", "Synthetic.", "NDMA SACHET")])))
+        self.owner.city = "Synthetic City"
+        self.owner.save()
+        self.login()
+        self.open("/briefing/")
+        self.assertIn("Hot in Synthetic City today: up to 41 °C", self.text("homeBriefing"))
+        self.memory_click("#homeDigestTitle")
+        self.wait.until(lambda _: "Older people, hot" in self.text("homeDigestWarnings"))
+        shown = self.text("homeDigestWarnings")
+        for words in ("Severe alert: <b>Heat</b>", "Children, hot", "Asthma, hot", "not medical advice", "Air quality is not covered here", "Official alerts from NDMA, checked"):
+            self.assertIn(words, shown)
+        self.check_section("#homeDigest", "city-warnings")
+
 
 for _name in dir(pages.UserDataBrowserTests):  # only the page helpers are wanted, not every test a second time
     if _name.startswith("test"):

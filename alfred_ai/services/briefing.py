@@ -9,6 +9,7 @@ import logging
 
 PARTS = (  # (heading, task bot); money due comes first, then the daily review; the bots' own items that repeat it are left out
     ("Review", "daily_review"),
+    ("Weather", "city_warnings"),
     ("Calendar", "google_calendar"),
     ("Since yesterday", "since_yesterday"),
     ("Due this week", "bills_due"),
@@ -54,7 +55,15 @@ def _google_calendar(user, today):
     return today_in_calendar(user, today)
 
 
+def _city_warnings(user, today):
+    from alfred_ai.services.daily_digest import warnings
+    care = "Older people, children and anyone with asthma need extra care; the advice is under Weather and news."
+    return [{"id": f"city:{row['id']}", "title": row["title"], "detail": care if row["id"].startswith("weather:") else row["detail"], "url": "/briefing/#homeDigest"}
+            for row in warnings(user, stored=True)["rows"]]
+
+
 OWN = {"trip_outlook": ("Trip weather and permits", _trip_outlook),  # briefing-only parts, not task bots
+       "city_warnings": ("Weather warnings for your city", _city_warnings),
        "google_calendar": ("Your Google Calendar", _google_calendar),
        "since_yesterday": ("Yesterday's records", _since_yesterday)}
 
