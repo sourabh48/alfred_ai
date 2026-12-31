@@ -83,7 +83,7 @@ class GoalInvestmentsApiTests(TestCase):
         self.assertEqual(list(Investment.objects.values()), before)
         Investment.objects.filter(asset_name="Synthetic Lump").update(annual_return_rate=12)
         grown = self.client.get(f"/api/budgets/goals/{self.goal.pk}/investments/").json()["holdings"][0]["projected"]
-        self.assertEqual(grown, str((Decimal("1200") * Decimal("1.01") ** 24).quantize(Decimal("0.01"))))
+        self.assertEqual(grown, "1505.28")  # 12% a year for two years: 1,200 x 1.12 = 1,344; 1,344 x 1.12 = 1,505.28
 
     def test_needs_a_future_date_and_an_own_goal(self):
         undated = SavingsGoal.objects.create(user=self.owner, name="Undated", target_amount=Decimal("10.00"))
