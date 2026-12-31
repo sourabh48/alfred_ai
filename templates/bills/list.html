@@ -35,6 +35,7 @@
         <div class="col-md-6"><label class="form-label" for="billKind">Kind</label><select class="form-select" id="billKind" name="kind">{% for key, label in kinds %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select></div>
         <div class="col-md-4"><label class="form-label" for="billAmount">Amount, if known</label><input class="form-control" id="billAmount" name="amount" inputmode="decimal"></div>
         <div class="col-md-4"><label class="form-label" for="billDue">Due on</label><input class="form-control" id="billDue" name="due_on" type="date" required></div>
+        <div class="col-md-4" id="billUnitsBox"><label class="form-label" for="billUnits">Units used, from the bill</label><input class="form-control" id="billUnits" name="units" inputmode="decimal" maxlength="12"></div>
         <div class="col-md-4"><label class="form-label" for="billRepeat">How often</label><select class="form-select" id="billRepeat" name="repeat">{% for key, label in repeats %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select></div>
         <div class="col-12"><details id="billMore"><summary>Late fee, UPI ID and more</summary>
             <div class="row g-3 mt-1">
@@ -53,12 +54,18 @@
     </div>
 </section>
 
-<section class="surface-card cc-enter mb-4" style="--i:3" aria-labelledby="billsPaidTitle">
+<section class="surface-card cc-enter mb-4" style="--i:3" id="energy" aria-labelledby="energyTitle" hidden>
+    <h2 class="page-section-title" id="energyTitle">Electricity</h2>
+    <p class="page-section-copy mb-2">Units, and what each one cost with every charge on the bill included.</p>
+    <div id="energyBills"></div>
+</section>
+
+<section class="surface-card cc-enter mb-4" style="--i:4" aria-labelledby="billsPaidTitle">
     <h2 class="page-section-title" id="billsPaidTitle">Paid</h2>
     <ul class="home-attention-list mb-0" id="billsPaid"></ul>
 </section>
 {% endblock %}
 
 {% block extra_js %}
-<script src="/static/js/bills.js?v=4"></script>
+<script src="/static/js/bills.js?v=5"></script>
 {% endblock %}

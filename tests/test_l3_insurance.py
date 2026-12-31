@@ -44,7 +44,7 @@ class InsuranceTests(HouseholdTests):
         page = self.client.get(URL).json()
         life = self.checks(page)["Life cover"]
         # 10 x 12,00,000 + 25,00,000 = 1,45,00,000; less 50,00,000 of cover = 95,00,000
-        self.assertEqual((life["state"], life["text"]), ("gap", "About ₹95,00,000.00 less than this rule of thumb."))
+        self.assertEqual((life["state"], life["text"]), ("gap", "About ₹95,00,000.00 less than this rule of thumb gives."))
         self.assertIn("Rule of thumb: 10 × ₹12,00,000.00 yearly income + ₹25,00,000.00 of loans = ₹1,45,00,000.00.", life["steps"])
         self.assertTrue(any(step.startswith("Not counted: 2 life policies") for step in life["steps"]))
         self.assertIn("rule of thumb", page["rule"]["text"])

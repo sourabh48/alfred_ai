@@ -109,7 +109,7 @@ def _life(user, rows, today, family):
     steps.append(f"Your life cover: {money_text(cover)}. {money_text(need)} - {money_text(cover)} = {money_text(max(need - cover, Decimal('0')))}.")
     gap = need - cover
     return {"title": title, "state": "gap" if gap > 0 else "ok", "steps": [*steps, *notes],
-            "text": f"About {money_text(gap)} less than {"this rule of thumb gives" if family else "your loans"}." if gap > 0 else f"Your cover reaches {'this rule of thumb' if family else 'your loans'}."}
+            "text": f"About {money_text(gap)} less than {'this rule of thumb gives' if family else 'your loans'}." if gap > 0 else f"Your cover reaches {'this rule of thumb' if family else 'your loans'}."}
 
 
 def checkup(user, rows, today):

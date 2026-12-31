@@ -88,6 +88,32 @@ class MoneyPackBrowserTests(pages.UserDataBrowserTests):
         self.assertTrue(self.browser.execute_script("return [...document.querySelectorAll('[data-covered]')].every(box => box.checked)"))
         self.check_page("insurance", "#insurance")
 
+    def test_electricity_units_and_slabs(self):
+        self.login()
+        self.open("/bills/")
+        self.assertTrue(self.browser.find_element(self.By.ID, "billUnits").is_displayed())
+        self.fill(billKind="water")
+        self.assertFalse(self.browser.find_element(self.By.ID, "billUnits").is_displayed())
+        self.fill(readText="Synthetic Power electricity bill. Units consumed: 150. Total amount payable Rs. 1,200.00. Due date 31/01/2031")
+        self.memory_click("#readForm button")
+        self.wait.until(lambda _: self.browser.execute_script("return document.getElementById('billUnits').value") == "150")
+        self.fill(billName="Synthetic <b>Power</b>", billDue="2031-01-31", billRepeat="1")
+        self.memory_click("#billSave")
+        self.has("energyBills", "Synthetic <b>Power</b>", "150 units, ₹1,200.00: ₹8.00 a unit")
+        self.memory_click('[data-act="pay"]')
+        self.memory_click("#payForm button[type=submit]")
+        self.wait.until(lambda _: self.browser.find_elements(self.By.CSS_SELECTOR, "[data-units]"))
+        self.memory_click("#energyBills summary")
+        self.browser.execute_script("const f=document.querySelector('[data-slabs]'); f.elements.on.value='2031-01-10'; const u=f.querySelectorAll('[name=upto]'), r=f.querySelectorAll('[name=rate]'); u[0].value='100'; r[0].value='3.5'; r[1].value='6.25'")
+        self.memory_click("[data-slabs] button")
+        self.has("energyBills", "100 × 3.5 + 50 × 6.25 = ₹662.50")
+        self.has("billsStatus", "Slabs saved.")
+        self.memory_click("#energyBills summary")
+        self.check_page("electricity", "#energy")
+        self.browser.execute_script("document.querySelector('[data-units] input').value='160'")
+        self.memory_click("[data-units] button")
+        self.has("energyBills", "160 units, ₹1,200.00: ₹7.50 a unit")
+
 
 for _name in dir(pages.UserDataBrowserTests):  # only the page helpers are wanted, not every test a second time
     if _name.startswith("test"):
