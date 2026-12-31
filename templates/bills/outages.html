@@ -1,0 +1,31 @@
+<section class="surface-card cc-enter mb-4" style="--i:4" id="outages" aria-labelledby="outagesTitle">
+    <h2 class="page-section-title" id="outagesTitle">Planned power and water cuts</h2>
+    <p class="page-section-copy mb-3">Add a cut and it shows on Home and in the briefing from a week before. ALFRED does not watch the utility's site; open its page to see new notices.</p>
+    <p class="mb-2" id="outageLinks"></p>
+    <ul class="home-attention-list mb-3" id="outageRows"></ul>
+    <details id="outageBox">
+        <summary class="btn btn-outline-primary btn-sm" id="outageSummary">Add a cut</summary>
+        <form id="outageRead" class="row g-3 mt-1">
+            <div class="col-12"><label class="form-label" for="outageText">Paste the notice</label><textarea class="form-control" id="outageText" rows="2" maxlength="20000"></textarea></div>
+            <div class="col-12"><button type="submit" class="btn btn-outline-primary btn-sm">Fill the form for me</button> <span class="small ms-2">Read on this PC and not kept. Check it before you save.</span></div>
+        </form>
+        <form id="outageForm" class="row g-3 mt-1">
+            <div class="col-md-3"><label class="form-label" for="outageKind">Supply</label><select class="form-select" id="outageKind" name="kind" required><option value="">Choose</option><option value="power">Power</option><option value="water">Water</option></select></div>
+            <div class="col-md-3"><label class="form-label" for="outageOn">Day</label><input class="form-control" id="outageOn" name="on" type="date" required></div>
+            <div class="col-md-3"><label class="form-label" for="outageFrom">From, if known</label><input class="form-control" id="outageFrom" name="from" type="time"></div>
+            <div class="col-md-3"><label class="form-label" for="outageTo">To, if known</label><input class="form-control" id="outageTo" name="to" type="time"></div>
+            <div class="col-md-6"><label class="form-label" for="outageArea">Area</label><input class="form-control" id="outageArea" name="area" maxlength="120"></div>
+            <div class="col-md-6"><label class="form-label" for="outageNote">Note</label><input class="form-control" id="outageNote" name="note" maxlength="300"></div>
+            <div class="col-12 d-flex gap-2"><button type="submit" class="btn btn-primary">Save cut</button><button type="button" class="btn btn-outline-secondary" id="outageCancel" hidden>Cancel</button></div>
+        </form>
+    </details>
+    <details class="mt-2" id="outageLinkBox">
+        <summary class="btn btn-outline-secondary btn-sm">Your utilities' pages</summary>
+        <form id="outageLinkForm" class="row g-3 mt-1">
+            <div class="col-md-6"><label class="form-label" for="outagePowerLink">Power company's notice page</label><input class="form-control" id="outagePowerLink" name="power" type="url" maxlength="300" placeholder="https://"></div>
+            <div class="col-md-6"><label class="form-label" for="outageWaterLink">Water board's notice page</label><input class="form-control" id="outageWaterLink" name="water" type="url" maxlength="300" placeholder="https://"></div>
+            <div class="col-12"><button type="submit" class="btn btn-primary">Save pages</button></div>
+        </form>
+    </details>
+    <p class="small mt-2 mb-0" id="outageStatus" role="status" aria-live="polite"></p>
+</section>

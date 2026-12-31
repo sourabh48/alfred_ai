@@ -57,8 +57,11 @@
     <h2 class="page-section-title" id="billsPaidTitle">Paid</h2>
     <ul class="home-attention-list mb-0" id="billsPaid"></ul>
 </section>
+
+{% include "bills/outages.html" %}
 {% endblock %}
 
 {% block extra_js %}
 <script src="/static/js/bills.js?v=4"></script>
+<script src="/static/js/outages.js?v=1"></script>
 {% endblock %}

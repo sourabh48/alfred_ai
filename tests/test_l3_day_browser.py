@@ -174,6 +174,30 @@ class DayBrowserTests(pages.UserDataBrowserTests):
             self.assertIn(words, shown)
         self.check_section("#homeDigest", "city-warnings")
 
+    def test_a_pasted_notice_becomes_a_planned_cut_on_the_bills_page(self):
+        from datetime import timedelta
+        from django.utils import timezone
+        soon = timezone.localdate() + timedelta(days=3)
+        self.login()
+        self.open("/bills/#outages")
+        self.wait.until(lambda _: "No planned cut saved" in self.text("outageRows"))
+        self.memory_click("#outageSummary")
+        self.run_js("document.getElementById('outageText').value = arguments[0]", f"Power supply will be interrupted on {soon:%d/%m/%Y} from 10 am to 5.30 pm")
+        self.memory_click("#outageRead [type=submit]")
+        self.wait.until(lambda _: "Filled in" in self.text("outageStatus"))
+        self.assertEqual(self.run_js("return ['outageKind','outageOn','outageFrom','outageTo'].map(id => document.getElementById(id).value)"), ["power", soon.isoformat(), "10:00", "17:30"])
+        self.run_js("document.getElementById('outageArea').value = 'Synthetic <b>Layout</b>'")
+        self.memory_click("#outageForm [type=submit]")
+        self.wait.until(lambda _: "10:00 to 17:30" in self.text("outageRows"))
+        self.assertIn("Synthetic <b>Layout</b>", self.text("outageRows"))
+        self.memory_click("#outageLinkBox summary")
+        self.run_js("document.getElementById('outagePowerLink').value = 'https://power.example.org/cuts'")
+        self.memory_click("#outageLinkForm [type=submit]")
+        self.wait.until(lambda _: "Open the power company's notices" in self.text("outageLinks"))
+        self.memory_click("#outageRows [data-act=edit]")
+        self.assertEqual(self.text("outageSummary"), "Change this cut")
+        self.check_section("#outages", "planned-cuts")
+
 
 for _name in dir(pages.UserDataBrowserTests):  # only the page helpers are wanted, not every test a second time
     if _name.startswith("test"):

@@ -72,10 +72,18 @@ class LeaveTests(TestCase):
             leave_now.sweep(at(now))
         self.push.assert_called_once()
         words = self.push.call_args.args[1:3]
-        self.assertEqual(words, ("Leave in 10 minutes; take an umbrella", "For your event at 10:00. Open ALFRED for the details."))
+        self.assertEqual(words, ("Leave in 10 minutes; take an umbrella", "For your event at 10:00. The travel time leaves out traffic, so go earlier if roads are busy. Open ALFRED for the details."))
         self.assertEqual(self.home("2027-02-28T10:00"), [])
         self.assertEqual(len(self.asked), 1)
         self.assertEqual(self.asked[0], {"origin": {"address": START}, "destination": {"address": PLACE}, "travelMode": "DRIVE"})
+
+    def test_the_traffic_warning_is_only_for_the_road(self):
+        for mode, warned in (("motorbike", True), ("walk", False), ("transit", False)):
+            cache.clear()
+            self.push.reset_mock()
+            self.turn_on(mode)
+            leave_now.sweep(at("2027-02-28T09:35"))
+            self.assertEqual("leaves out traffic" in self.push.call_args.args[2], warned, mode)
 
     def test_the_addresses_stay_out_of_the_database_and_the_cache_is_sealed(self):
         self.turn_on()

@@ -8,7 +8,7 @@ from rest_framework.views import APIView
 from alfred_ai.services.document_extraction import extract_document_text
 from alfred_ai.services.upload_limits import UploadLimitExceeded, parser_budget, read_upload_bytes
 
-from ..services import bills, family_calendar, household, leave_now, household_import, kitchen, photo_frame, scam_check, voice_notes
+from ..services import bills, family_calendar, household, household_import, kitchen, leave_now, outages, photo_frame, scam_check, voice_notes
 from ..services.chat_reminders import ReminderError
 
 UNAVAILABLE = {"detail": "Your private lists cannot be opened on this PC right now. Nothing was changed."}
@@ -95,6 +95,23 @@ class BillReadAPI(APIView):
             return Response({"detail": str(error.detail)}, status=400)
         except (ValueError, RuntimeError) as error:  # RuntimeError: the separate reader gave up on this file
             return Response({"detail": str(error) if isinstance(error, ReminderError) else "This file could not be read. Type the bill in instead."}, status=400)
+
+
+class OutagesAPI(HouseholdAPI):
+    """L3-OUTAGE: planned power and water cuts, and the utilities' own pages."""
+    service = outages
+
+
+@method_decorator(never_cache, name="dispatch")
+class OutageReadAPI(APIView):
+    """Fill the form from a pasted notice. Read on this PC by fixed rules; nothing is stored or sent."""
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        try:
+            return Response(outages.read(request.data.get("text") if isinstance(request.data, dict) else None, timezone.localdate()))
+        except ReminderError as error:
+            return Response({"detail": str(error)}, status=400)
 
 
 class KitchenAPI(HouseholdAPI):

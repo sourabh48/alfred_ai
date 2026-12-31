@@ -128,7 +128,8 @@ def _tell(user, rows, now):
             continue
         left = int((begins - timedelta(minutes=row["minutes"]) - now).total_seconds() // 60)
         when = f"Leave in {left} minute{'' if left == 1 else 's'}" if left > 0 else "Time to leave"
-        sent += web_push.send(user, when + ("; take an umbrella" if row["umbrella"] else ""), f"For your event at {timezone.localtime(begins):%H:%M}. Open ALFRED for the details.", "/", urgent=True)
+        traffic = " The travel time leaves out traffic, so go earlier if roads are busy." if row["mode"] in ("car", "motorbike") else ""
+        sent += web_push.send(user, when + ("; take an umbrella" if row["umbrella"] else ""), f"For your event at {timezone.localtime(begins):%H:%M}.{traffic} Open ALFRED for the details.", "/", urgent=True)
     return sent
 
 
