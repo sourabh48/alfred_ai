@@ -8,7 +8,7 @@ from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.utils import timezone
 
 from alfred_ai.services import telegram_bot
@@ -72,7 +72,7 @@ class TelegramBotTests(TestCase):
             self.assertIn("looks personal", telegram_bot.reply_to(chat, "my account 123456789012 balance"))
         search.assert_not_called()
         web = [{"ref": "web-1", "classification": "public_web_result", "url": "https://en.wikipedia.org/wiki/Lima", "data": {"title": "Lima"}}]
-        with patch("apps.ml_engine.services.web_lookup.search", return_value=web), \
+        with override_settings(ALFRED_ASSISTANT_AUTO_WEB=True), patch("apps.ml_engine.services.web_lookup.search", return_value=web), \
                 patch("apps.ml_engine.services.hybrid_intelligence.OllamaReasoner.reason", return_value="Lima [web-1].") as reason, \
                 patch("apps.ml_engine.services.hybrid_intelligence.OllamaReasoner.use_quick_model"), \
                 patch("apps.ml_engine.services.hybrid_intelligence.OllamaReasoner.__init__", return_value=None):
