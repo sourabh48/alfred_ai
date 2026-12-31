@@ -144,6 +144,33 @@ class MoneyPackBrowserTests(pages.UserDataBrowserTests):
         self.memory_click("#rewardCompareForm button")
         self.has("rewardCompareResult", "Left out: this card carries an unpaid balance", "gives most back: ₹33.00")
 
+    def test_all_debts_together_and_debts_or_goals(self):
+        from apps.budgets.models import SavingsGoal
+        from apps.expenses.models import BankAccount
+        from apps.loans.models import Loan
+        owner = type(self.owner).objects.create_user("debt_viewer", password=pages.PASSWORD, country="India", monthly_income="80000", monthly_income_basis="monthly", rent_or_emi="20000")
+        BankAccount.objects.create(user=owner, account_number="SYN-F1", bank_name="Synthetic Bank", currency="INR", current_balance="900000")
+        for lender, balance, rate in (("Synthetic <b>Dear</b>", "100000", 15), ("Synthetic Small", "20000", 9)):
+            Loan.objects.create(user=owner, lender=lender, loan_type="home", rate_type="floating", principal="300000", remaining_balance=balance, emi="5000", interest_rate=rate, tenure_months=36,
+                                start_date=date(2026, 1, 5), verification_status="confirmed", currency="INR")
+        SavingsGoal.objects.create(user=owner, name="Synthetic trip", target_amount="60000", saved_amount="0", target_date=date(2031, 1, 31), currency="INR")
+        self.login("debt_viewer")
+        self.open("/recommendations/")
+        self.fill(debtsAmount="10000")
+        self.memory_click("#debtsForm button")
+        self.has("decisionCards", "How should I pay off all my debts with ₹10,000.00 a month?", "highest interest first", "smallest debt first", "Do nothing extra")
+        self.fill(splitAmount="10000")
+        self.memory_click("#splitForm button")
+        self.has("decisionCards", "between debts and goals?", "Do nothing: keep it in the bank", "Half to each: ₹5,000.00 to debts, ₹5,000.00 to goals")
+        self.assertIn("Synthetic <b>Dear</b>", self.browser.execute_script("return document.getElementById('decisionCards').textContent"))
+        self.browser.execute_script("document.querySelectorAll('#decisions details').forEach(d=>d.open=true)")
+        self.check_page("shared-debts", "#decisions")
+        self.memory_click("[data-decision=choose][data-option=half]")
+        self.has("decisionStatus", "Your choice is saved.")
+        Loan.objects.filter(user=owner, lender="Synthetic Small").update(interest_rate=18)
+        self.open("/recommendations/")
+        self.has("decisionCards", "Out of date.", "Changed since: Home loan from Synthetic Small")
+
 
 for _name in dir(pages.UserDataBrowserTests):  # only the page helpers are wanted, not every test a second time
     if _name.startswith("test"):

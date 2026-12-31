@@ -46,6 +46,20 @@
                     <div class="col-12"><button class="btn btn-primary" type="submit">Compare the choices</button></div>
                 </div>
             </form>
+            <form class="col-lg-6" id="debtsForm" data-kind="debts">
+                <h3 class="h6">Pay off all my debts faster?</h3>
+                <p class="small mb-2">Every loan, and every card with an unpaid balance, together.</p>
+                <label class="form-label" for="debtsAmount">Extra each month (₹, empty means what is left)</label>
+                <input class="form-control mb-2" id="debtsAmount" name="amount" inputmode="decimal" autocomplete="off">
+                <button class="btn btn-primary" type="submit">Compare the choices</button>
+            </form>
+            <form class="col-lg-6" id="splitForm" data-kind="split">
+                <h3 class="h6">Debts or goals?</h3>
+                <p class="small mb-2">One monthly amount, shared between your debts and all your savings goals.</p>
+                <label class="form-label" for="splitAmount">Amount each month (₹, empty means what is left)</label>
+                <input class="form-control mb-2" id="splitAmount" name="amount" inputmode="decimal" autocomplete="off">
+                <button class="btn btn-primary" type="submit">Compare the choices</button>
+            </form>
         </div>
         <p class="mt-3 mb-0" id="decisionStatus" role="status"></p>
     </div>
@@ -102,5 +116,5 @@
 
 {% block extra_js %}
 <script src="/static/js/recommendations.js?v=2.10"></script>
-<script src="/static/js/decisions.js?v=2"></script>
+<script src="/static/js/decisions.js?v=3"></script>
 {% endblock %}

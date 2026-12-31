@@ -68,7 +68,7 @@ document.addEventListener("DOMContentLoaded", () => {
         }
     }
 
-    for (const id of ["affordForm", "prepayForm"]) $(id).addEventListener("submit", async event => {
+    for (const id of ["affordForm", "prepayForm", "debtsForm", "splitForm"]) $(id).addEventListener("submit", async event => {
         event.preventDefault();
         const form = event.target;
         if (!await send("ask", {kind: form.dataset.kind, ...Object.fromEntries(new FormData(form))}, "Worked out below. Nothing was paid or changed.")) return;

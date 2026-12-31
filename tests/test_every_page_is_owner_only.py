@@ -18,6 +18,7 @@ from tests.synthetic_rows import MARK, owner_models, seed
 from tests.test_bills import bill
 from tests.test_household import money, thing
 from tests.test_kitchen import item, recipe
+from tests.test_l3_insurance import policy
 from tests.test_persistent_memory import SyntheticEmbeddings
 
 THEIRS, MINE, MISSING = 910001, 910002, 910003
@@ -31,12 +32,12 @@ def fill_private_lists(user):
     name = f"{MARK}{THEIRS}"
     for service, action, fields in (
             (household, "save_thing", thing(name=f"{name} thing")), (household, "save_money", money(person=f"{name} friend", given_on="2026-12-01")),
-            (household, "save_card", {**dict.fromkeys(household.CARD, ""), "allergies": f"{name} allergy"}), (bills, "save_bill", bill(name=f"{name} bill")),
+            (household, "save_card", {**dict.fromkeys(household.CARD, ""), "allergies": f"{name} allergy"}), (bills, "save_bill", bill(name=f"{name} bill")), (household, "save_policy", policy(insurer=f"{name} insurer")),
             (kitchen, "save_item", item(name=f"{name} milk")), (kitchen, "save_recipe", recipe(name=f"{name} kheer")),
             (voice_notes, "save_note", {"text": f"{name} note", "link": ""}), (decisions, "ask", {"kind": "afford", "what": f"{name} bicycle", "amount": "100", "months": ""})):
         service.change(user, action, fields, household.load(user)["revision"])
     data = household.load(user)
-    return [key for part in ("things", "money", "bills", "pantry", "recipes", "voice", "decisions") for key in data[part]]
+    return [key for part in ("things", "money", "bills", "pantry", "recipes", "voice", "decisions", "policies") for key in data[part]]
 
 
 def routes(patterns=None, prefix=""):

@@ -19,7 +19,7 @@ from .affordability import RESERVE_MONTHS, price_in
 from .chat_reminders import ReminderError
 from .household import _amount, _text, editing, load
 
-KINDS = {"afford": {"kind", "what", "amount", "months"}, "prepay": {"kind", "loan", "amount", "expected"}}
+KINDS = {"afford": {"kind", "what", "amount", "months"}, "prepay": {"kind", "loan", "amount", "expected"}, "debts": {"kind", "amount"}, "split": {"kind", "amount"}}
 LIMIT = 100
 MAX_WAIT = 600  # months; past this a saving plan is no plan
 NOT_ENOUGH = "Not enough information to recommend anything yet."
@@ -232,6 +232,8 @@ def _checked(user, fields):
         if not months.isascii() or not months.isdigit() or len(months) > 3 or int(months) > 120:
             raise ReminderError("Months from now: write a whole number up to 120.")
         return {"kind": "afford", "what": _text(fields["what"], 60, "What"), "amount": _amount(fields["amount"]), "months": int(months)}
+    if fields["kind"] in ("debts", "split"):
+        return {"kind": fields["kind"], "amount": _amount(fields["amount"]) if fields["amount"] not in ("", None) else ""}
     loan = str(fields["loan"] or "")
     if loan and loan not in {str(row.pk) for row in _loans(user)}:
         raise ReminderError("Choose one of your confirmed loans that is still running.")
@@ -254,6 +256,11 @@ def build(user, asked, facts=None, today=None):
     if asked["kind"] == "afford":
         return {"question": f"Can I afford {asked['what'] or 'this'} for {money_text(amount)}" + (f" in {_plural(asked['months'])}?" if asked["months"] else "?"),
                 **afford(facts, amount, asked["months"])}
+    if asked["kind"] in ("debts", "split"):
+        from . import debt_decisions
+        said = money_text(amount) if amount else "what is left"
+        return ({"question": f"How should I pay off all my debts with {said} a month?", **debt_decisions.all_debts(user, facts, amount, today)} if asked["kind"] == "debts" else
+                {"question": f"How should I share {said} a month between debts and goals?", **debt_decisions.share(user, facts, amount, today)})
     loans = _loans(user)
     loan = next((row for row in loans if str(row.pk) == asked["loan"]), None) if asked["loan"] else next(iter(loans), None)
     from apps.loans.services.foreclosure_planner import closing_facts
