@@ -35,8 +35,8 @@ def unusual(user, today):
     spend = Expense.objects.filter(user=user, direction="debit", classification="expense")
     before = spend.filter(transaction_date__range=(today - timedelta(days=90), today - timedelta(days=RECENT_DAYS)))
     from django.db.models import Q
-    from alfred_ai.services.exchange_rates import home_currency
-    home = UNUSUAL_FLOORS.get(home_currency(user)[0] or "INR", UNUSUAL_FLOORS["INR"])  # no currency is read as home currency
+    from alfred_ai.services.exchange_rates import record_currency
+    home = UNUSUAL_FLOORS.get(record_currency(user), UNUSUAL_FLOORS["INR"])
     big = (Q(currency="") | Q(currency__isnull=True)) & Q(amount__gte=home)
     for code, floor in UNUSUAL_FLOORS.items():
         big |= Q(currency=code, amount__gte=floor)

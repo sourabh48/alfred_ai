@@ -54,8 +54,8 @@ def _weekend(today: date) -> tuple[date, date]:
 
 
 def _home(user):
-    from alfred_ai.services.exchange_rates import home_currency
-    return home_currency(user)[0] or None
+    from alfred_ai.services.exchange_rates import record_currency
+    return record_currency(user)
 
 
 def _spent_on(what, today):
