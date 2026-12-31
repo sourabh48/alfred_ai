@@ -542,7 +542,7 @@ def _current_income_credits_amount(treated, as_of: date) -> Decimal:
 def _income_metric_status(income_source: str) -> str:
     if income_source == "salary_credits":
         return "observed"
-    if income_source in {"reported_annual_ctc", "reported_monthly_income", "career_profile_last_salary"}:
+    if income_source in {"reported_annual_ctc", "reported_monthly_income"}:
         return "user-reported"
     if income_source == "observed_credit_inflow":
         return "observed"
@@ -660,7 +660,6 @@ def _build_canonical_financial_baseline_uncached(
 
     reported_income = income_signals.get("reported_income", {}) or {}
     salary_signal = income_signals.get("salary_credit_signal") or {}
-    profile_last_salary = _decimal_amount(getattr(profile, "rupee_last_salary", 0) or 0)
     monthly_income_amount = _decimal_amount(income_signals.get("monthly_cash_income", 0) or 0)
     income_source = "not_evidenced"
     income_source_summary = income_signals.get("source_summary") or ""
@@ -671,9 +670,6 @@ def _build_canonical_financial_baseline_uncached(
         income_source = "reported_income_unconfirmed"
     elif _decimal_amount(reported_income.get("value", 0) or 0) > 0:
         income_source = "reported_annual_ctc" if reported_income.get("mode") == "annual_ctc" else "reported_monthly_income"
-    elif profile_last_salary > 0:
-        income_source = "career_profile_last_salary"
-        income_source_summary = "Monthly income falls back to the last salary stored in the career profile because stronger salary signals are not available yet."
     elif current_income_credits_amount > 0:
         monthly_income_amount = current_income_credits_amount
         income_source = "observed_credit_inflow"
@@ -760,7 +756,7 @@ def _build_canonical_financial_baseline_uncached(
             income_status,
             income_source,
             "monthly_income",
-            inputs=["salary_credits", "reported_income", "career_profile_last_salary", "observed_credit_inflow"],
+            inputs=["salary_credits", "reported_income", "observed_credit_inflow"],
             note=income_source_summary,
         ),
         "annual_income": _baseline_metric_state(

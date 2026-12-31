@@ -22,7 +22,7 @@ EXPENSE_GROUPS = [  # (key, title, expense categories)
     ("irregular", "Irregular (travel, entertainment, other)", ("travel", "entertainment", "other")),
 ]
 SALARY_BASIS = {"salary_credits": "actual", "observed_credit_inflow": "actual", "reported_monthly_income": "estimated",
-                "reported_annual_ctc": "estimated", "career_profile_last_salary": "estimated"}
+                "reported_annual_ctc": "estimated"}
 
 
 def _d(value) -> Decimal:
