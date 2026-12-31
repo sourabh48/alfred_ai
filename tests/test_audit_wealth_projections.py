@@ -100,3 +100,20 @@ class PriceDayTests(SimpleTestCase):
     def test_a_price_from_the_middle_of_the_day_is_not_a_close(self):
         self.assertEqual(self.chart(datetime(2026, 12, 30, 5, 30, tzinfo=utc.utc)), [D(100)])  # 11:00 IST
         self.assertEqual(self.chart(datetime(2026, 12, 30, 10, 0, tzinfo=utc.utc)), [D(100), D(90)])  # 15:30 IST, closed
+
+
+class FundKindTests(SimpleTestCase):
+    def test_an_index_fund_of_bonds_is_not_weighed_as_shares(self):
+        for name in ("Synthetic Nifty SDL Dec 2028 Index Fund", "Synthetic Nifty 5 yr Benchmark G-Sec ETF", "Synthetic BHARAT Bond ETF April 2032",
+                     "Synthetic CRISIL IBX Gilt Index Fund"):
+            category = "Other Scheme - Other ETFs" if "ETF" in name else "Other Scheme - Index Funds"
+            with self.subTest(name=name):
+                self.assertEqual(fund_category_risk(category, name), 20)
+                self.assertEqual(portfolio_intelligence_service._watchlist_family(category, name), "debt")
+        self.assertEqual(fund_category_risk("Other Scheme - Index Funds", "Synthetic Nifty 50 Index Fund"), 80)
+        self.assertEqual(portfolio_intelligence_service._watchlist_family("Other Scheme - Index Funds", "Synthetic Nifty 50 Index Fund"), "equity_core")
+        self.assertEqual(fund_category_risk("Equity Scheme - Large Cap Fund", "Synthetic Bond Street Large Cap Fund"), 80)
+
+    def test_no_row_of_a_statement_is_dropped_without_a_word(self):
+        lines = "\n".join(f"Synthetic Holding {chr(65 + n // 26)}{chr(65 + n % 26)} Limited Equity 1,000.00 {1100 + n}.00" for n in range(45))
+        self.assertEqual(len(portfolio_intelligence_service._parse_line_items(lines, institution="Synthetic")), 45)
