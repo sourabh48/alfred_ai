@@ -53,7 +53,7 @@ class CryptoPriceTests(TestCase):
         self.assertIsNone(self.coin.value_before_nav)  # Home's "funds revalued" note stays about funds
 
     def test_an_old_missing_or_failed_price_leaves_the_value_alone(self):
-        for reply in (prices(age=timedelta(days=2), bitcoin={"inr": 1}), prices(ethereum={"inr": 1}), prices(bitcoin={"inr": 0.00001})):
+        for reply in (prices(age=timedelta(days=2), bitcoin={"inr": 1}), prices(ethereum={"inr": 1}), prices(bitcoin={"inr": 0.00000000001})):
             with patch.object(crypto_prices.public_http, "request", return_value=reply):
                 self.assertEqual(crypto_prices.refresh_crypto_values()["without_fresh_price"], 1)
         with patch.object(crypto_prices.public_http, "request", side_effect=crypto_prices.public_http.PublicHTTPError("offline")):

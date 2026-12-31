@@ -242,6 +242,8 @@ def investment_preview(document, *, page=1):
         elif row['action'] != 'skip':
             errors['action'] = 'Say whether this is a new holding or one you already have, or skip it.'
         existing = None if target is None else {field: getattr(target, field) for field in FIELDS}
+        if existing and existing['units'] is not None:
+            existing['units'] = Decimal(f"{existing['units'].normalize():f}")  # 1000, not 1000.00000000
         conflicts = [] if existing is None else [field for field in FIELDS if row.get(field) is not None
             and str(row[field]) != str(existing[field])]
         if review['state'] == 'confirmed':

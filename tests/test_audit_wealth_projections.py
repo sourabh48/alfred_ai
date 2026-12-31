@@ -68,3 +68,18 @@ class GrowthTests(TestCase):
         score = lambda count: portfolio_intelligence_service._calculate_diversification_score({label: {"percentage": 100 / count} for label in kinds[:count]})
         self.assertAlmostEqual(score(11), 100, places=6)
         self.assertAlmostEqual(score(7), 81.15, places=2)
+
+    def test_small_units_and_prices_are_kept_whole(self):
+        # 12.34567 x 1,000 = 12,345.67: nothing to correct. 1,00,00,000 x 0.00215 = 21,500, which 0.0022 would make 22,000.
+        response = self.client.post("/api/investments/", {"asset_type": "crypto", "asset_name": "Synthetic coin", "coingecko_id": "synthetic-coin",
+                                                          "currency": "INR", "units": "0.01234567", "invested_amount": 1, "current_value": 1},
+                                    content_type="application/json")
+        self.assertEqual((response.status_code, response.json()["units"]), (201, "0.01234567"))
+        priced = self.holding(asset_type="mutual_fund", units="1000", nav="12.34567", nav_date=AS_OF, current_value="12345.67")
+        self.assertEqual([item["id"] for item in task_bots.reconciliation(self.user, AS_OF) if item["id"] == f"holding:{priced.pk}"], [])
+        coin = self.holding(asset_type="crypto", asset_name="Tiny coin", coingecko_id="tiny-coin", units="10000000")
+        with patch.object(crypto_prices, "_prices", return_value={("tiny-coin", "INR"): (D("0.00215"), timezone.localdate())}):
+            crypto_prices.refresh_crypto_values()
+        coin.refresh_from_db()
+        self.assertEqual((coin.current_value, coin.nav), (D("21500.00"), D("0.00215")))
+        self.assertEqual(self.client.get(f"/api/investments/{coin.pk}/").json()["units"], "10000000")

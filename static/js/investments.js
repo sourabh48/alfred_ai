@@ -453,7 +453,7 @@ function renderInvestmentPositions(items) {
                 ${item.units == null ? "" : `<div class="muted small">Units: ${Alfred.escapeHtml(item.units)}.${Number(item.monthly_sip) > 0 ? " Units your SIP bought since then are not counted until you enter the new total." : ""}</div>
                 <details class="small"><summary>Update units</summary>
                     <form class="d-flex flex-wrap align-items-end gap-2 mt-1" data-units-form="${Number(item.id)}">
-                        <label>Total units now<input class="form-control form-control-sm" name="units" type="number" min="0.0001" step="0.0001" value="${Alfred.escapeHtml(item.units)}" required></label>
+                        <label>Total units now<input class="form-control form-control-sm" name="units" type="number" min="0.00000001" step="0.00000001" value="${Alfred.escapeHtml(item.units)}" required></label>
                         <label>Total invested<input class="form-control form-control-sm" name="invested_amount" type="number" min="0" step="0.01" value="${Alfred.escapeHtml(item.invested_amount)}" required></label>
                         <button class="btn btn-sm btn-outline-primary" aria-label="Save units of ${Alfred.escapeHtml(item.asset_name)}">Save</button>
                         <p class="mb-0 w-100" role="status" data-units-status>Copy both from your latest statement.</p>

@@ -47,8 +47,9 @@ class Investment(models.Model):
     amfi_scheme_code = models.CharField(max_length=12, blank=True, default="")
     # Crypto: with a CoinGecko coin id, units and a currency, the value follows CoinGecko (services/crypto_prices.py).
     coingecko_id = models.CharField(max_length=100, blank=True, default="")
-    units = models.DecimalField(max_digits=18, decimal_places=4, null=True, blank=True)
-    nav = models.DecimalField(max_digits=18, decimal_places=4, null=True, blank=True)
+    # Room for a hundred-millionth of a coin, and for coins priced far below a paisa.
+    units = models.DecimalField(max_digits=22, decimal_places=8, null=True, blank=True)
+    nav = models.DecimalField(max_digits=24, decimal_places=10, null=True, blank=True)
     nav_date = models.DateField(null=True, blank=True)
     value_before_nav = InvestmentMoneyField(max_digits=14, decimal_places=2, null=True, blank=True)
     # The day current_value belongs to when no daily price sets it; null means not recorded and is never guessed.
