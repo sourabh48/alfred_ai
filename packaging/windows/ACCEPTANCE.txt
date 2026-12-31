@@ -5,7 +5,7 @@ ALFRED - separate Windows PC acceptance
 3. Run "Verify fresh install.cmd" and retain the evidence folder.
 4. Save your other work and restart Windows normally.
 5. Run "Verify after reboot.cmd" on the same PC and Windows account.
-6. Follow MANUAL_ACCEPTANCE.md and WINDOWS_ACCEPTANCE.md for the human checks,
+6. Follow ACCEPTANCE.md in this folder for the human checks,
    including the offline and local AI check.
 
 The checks create a synthetic account in a separate data directory. They do not
@@ -14,5 +14,5 @@ month. The manifest rejects the development PC and an executable that does not
 match this release. These files are instructions, not proof of completed tests.
 
 For a custom installation path or portable use, run verify_windows_acceptance.ps1
-with -Executable pointing to ALFRED.exe, as described in WINDOWS_ACCEPTANCE.md.
+with -Executable pointing to ALFRED.exe, as described in ACCEPTANCE.md.
 Retain %LOCALAPPDATA%\ALFRED-acceptance\fresh-proof.json and reboot-proof.json.
