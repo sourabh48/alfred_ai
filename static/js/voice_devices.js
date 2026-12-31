@@ -113,6 +113,12 @@ document.addEventListener("DOMContentLoaded", () => {
         document.dispatchEvent(new CustomEvent("alfred:wake-word"));
         say(wake.checked ? 'Listening for "Hey ALFRED" on this PC. The indicator at the bottom left shows it, with Mute.' : '"Hey ALFRED" is off.');
     });
+    const follow = $("followUpSwitch");
+    follow.checked = localStorage.getItem("alfred.followUp") !== "off";
+    follow.addEventListener("change", () => {
+        localStorage.setItem("alfred.followUp", follow.checked ? "on" : "off");
+        say(follow.checked ? "ALFRED listens a few seconds after a spoken answer." : "ALFRED stops listening after a spoken answer.");
+    });
     navigator.mediaDevices.addEventListener?.("devicechange", load);
     load().catch(() => say("This browser cannot list microphones."));
 });

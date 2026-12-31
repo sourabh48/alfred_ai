@@ -420,13 +420,15 @@ def _command(text):
 
 def do(user, text, now=None):
     """Do the everyday task the text asks for and return what to say, or None when it asks for something else."""
-    from . import alarm_clock, bills, household, kitchen, scam_check, voice_notes
+    from . import alarm_clock, announcements, bills, day_ahead, household, kitchen, scam_check, voice_notes
     if said := scam_check.asked(text) or voice_notes.run(user, text):  # a pasted message or a note can be longer than any command
         return said
     if not isinstance(text, str) or len(text) > 400:
         return None
     now = timezone.localtime(now)
     text = _command(text)
+    if said := day_ahead.run(user, text, now) or announcements.run(user, text):
+        return said
     if said := household.run(user, text) or bills.run(user, text, now.date()) or kitchen.run(user, text):
         return said
     ringing = alarm_clock.ringing(user)

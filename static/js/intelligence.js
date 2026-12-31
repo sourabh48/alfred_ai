@@ -662,7 +662,13 @@ document.addEventListener("DOMContentLoaded", () => {
         return button;
     }
     async function converse(text) {
-        try { if (speech.speak) await AlfredVoice.speak(text); } catch (error) { feedback.textContent = error.message; return; }
+        try {
+            if (speech.speak && await AlfredVoice.speak(text) === false) {  // interrupted: no follow-up, unless Speak was what stopped it
+                if (!listening) voiceTurn = false;
+                return;
+            }
+        } catch (error) { feedback.textContent = error.message; return; }
+        if (!handsFree.checked && localStorage.getItem("alfred.followUp") === "off") voiceTurn = false;
         while (pending) await new Promise(resolve => setTimeout(resolve, 100));
         if (handsOn() && speech.listen && active && !wakeHeld) listenOnce();
     }
@@ -673,7 +679,7 @@ document.addEventListener("DOMContentLoaded", () => {
         const capture = listening = new AbortController();
         try {
             const text = await AlfredVoice.listen(stage => {
-                if (stage === "listening") feedback.textContent = handsOn() ? "Listening. Ask your question; ALFRED asks it when you pause." : "Listening. Pause or press Stop listening when you finish.";
+                if (stage === "listening") feedback.textContent = voiceTurn && !handsFree.checked ? 'Listening a few seconds for a follow-up. Say "stop", or press Stop listening.' : handsOn() ? "Listening. Ask your question; ALFRED asks it when you pause." : "Listening. Pause or press Stop listening when you finish.";
                 else { idle(); mic.disabled = true; feedback.textContent = "Turning your speech into text on this PC."; }
             }, capture.signal);
             if (capture.signal.aborted) return;  // "Hey ALFRED" was said over the follow-up: wake_word.js takes the question

@@ -13,8 +13,8 @@
     <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
     <link rel="stylesheet" href="/static/css/style.css?v=2.9.9">
     <link rel="stylesheet" href="/static/css/workspace.css?v=39">
-    <link rel="stylesheet" href="/static/css/shell.css?v=13">
-    <link rel="stylesheet" href="/static/css/alfred2.css?v=44">
+    <link rel="stylesheet" href="/static/css/shell.css?v=14">
+    <link rel="stylesheet" href="/static/css/alfred2.css?v=45">
     {% block extra_css %}{% endblock %}
     <meta name="color-scheme" content="light dark">
     <script nonce="{{ csp_nonce }}">
@@ -118,7 +118,7 @@
     </div>
 </div>
 <script src="/static/js/alfred_core.js?v=3"></script>
-<script src="/static/js/voice.js?v=5"></script>
+<script src="/static/js/voice.js?v=6"></script>
 {% endif %}
 <dialog id="alarmRing" class="alarm-ring" closedby="none" aria-labelledby="alarmRingTitle" data-api="/api/ai/alarms/{% if wall %}?names=hide{% endif %}">
     <i class="fa-solid fa-bell alarm-ring-bell" aria-hidden="true"></i>

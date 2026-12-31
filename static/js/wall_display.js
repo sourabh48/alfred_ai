@@ -5,7 +5,7 @@
     const $ = id => document.getElementById(id), wall = $("wall"), e = Alfred.escapeHtml;
     const cards = [...document.querySelectorAll("[data-part]")], SLOW = ["holidays", "briefing", "family"];  // these may ask Google
     const KEY = "alfred.wall", CHECK_MS = 15000, REREAD_MS = 290000;
-    let options = {weather: true, photos: true, from: "22:00", to: "06:00"};
+    let options = {name: "", weather: true, photos: true, from: "22:00", to: "06:00"};
     try { options = {...options, ...JSON.parse(localStorage.getItem(KEY) || "{}")}; } catch (_) { /* The defaults stay. */ }
     let guest = {}, until = 0, turn = 0, signedOut = false, silentSince = null;
     let day = "", touchedAt = Date.now(), checkedAt = Date.now(), readAt = Date.now(), dimmed = null, focused = null;
@@ -83,10 +83,24 @@
         else if (framing() && !photo) nextPhoto();
     }
 
+    // ---- An announcement for this display: shown for two minutes or until OK, and read aloud outside the night hours.
+    const box = $("wallSay");
+    let lastSaid = "", closing = null;
+    function announce(said) {
+        if (!said || said.id === lastSaid) return;
+        lastSaid = said.id; $("wallSayText").textContent = said.text;
+        $("wallSaySilent").hidden = navigator.userActivation?.hasBeenActive !== false;  // a browser plays no sound before the first touch
+        if (!box.open) box.showModal();
+        clearTimeout(closing); closing = setTimeout(() => box.close(), 120000);
+        if (!dimmed) AlfredVoice.status().then(voice => { if (voice.speak && box.open) return AlfredVoice.speak(said.text); }).catch(() => {});  // the words are on the screen
+    }
+    box.addEventListener("close", () => { clearTimeout(closing); AlfredVoice.stopSpeaking(); });
+
     // ---- Reading
     async function read(parts, details) {
-        const data = await Alfred.fetchJSON(`/api/display/?parts=${parts.join(",")}${details ? "&details=1" : ""}`);
+        const data = await Alfred.fetchJSON(`/api/display/?parts=${parts.join(",")}${details ? "&details=1" : ""}&name=${encodeURIComponent(options.name)}`);
         if (!data.parts) throw Object.assign(new Error("Sign in again."), {status: 401});  // a sign-in page came back instead
+        if (!signedOut) announce(data.announcement);
         return data;
     }
     const ended = error => error.status === 401 || error.status === 403;
@@ -186,16 +200,17 @@
         dimmed = dim; wall.toggleAttribute("data-night", dim);
         if (dim) clearPhoto();
     }
-    const fields = {weather: $("wallWeather"), photos: $("wallPhotos"), from: $("wallNightFrom"), to: $("wallNightTo")};
+    const fields = {name: $("wallName"), weather: $("wallWeather"), photos: $("wallPhotos"), from: $("wallNightFrom"), to: $("wallNightTo")};
     function apply() {
-        fields.weather.checked = options.weather; fields.photos.checked = options.photos; fields.from.value = options.from; fields.to.value = options.to;
+        fields.name.value = options.name; fields.weather.checked = options.weather; fields.photos.checked = options.photos; fields.from.value = options.from; fields.to.value = options.to;
         wall.toggleAttribute("data-no-weather", !options.weather);
         night();
     }
     const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(options)); } catch (_) { /* Applies until the page closes. */ } };
+    fields.name.addEventListener("change", () => { options.name = fields.name.value.trim(); keep(); });
     ["weather", "photos"].forEach(name => fields[name].addEventListener("change", () => { options[name] = fields[name].checked; apply(); keep(); }));
     ["from", "to"].forEach(name => fields[name].addEventListener("change", () => { if (fields[name].value) { options[name] = fields[name].value; apply(); keep(); } }));
-    $("homeLayoutReset").addEventListener("click", () => { options = {weather: true, photos: true, from: "22:00", to: "06:00"}; apply(); keep(); });
+    $("homeLayoutReset").addEventListener("click", () => { options = {name: "", weather: true, photos: true, from: "22:00", to: "06:00"}; apply(); keep(); });
     $("homeLayoutDialog").addEventListener("close", reload);  // a widget that was just switched on has nothing to show yet
     document.addEventListener("alfred:weather", ({detail}) => {
         if (signedOut) return;

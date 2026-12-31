@@ -50,6 +50,9 @@
         </header>
         <p class="cc-card-note">Choose what shows and in what order. Saved on this screen only.</p>
         <ol class="cc-layout-list" id="homeLayoutList"></ol>
+        <label for="wallName">Name of this display</label>
+        <input class="form-control mb-1" id="wallName" maxlength="30" autocomplete="off" placeholder="Kitchen" aria-describedby="wallNameHelp">
+        <p class="cc-card-note" id="wallNameHelp">For announcements: ask ALFRED "announce on the kitchen display: dinner is ready".</p>
         <div class="cc-layout-item mb-2"><input class="form-check-input" type="checkbox" id="wallWeather"><label for="wallWeather">Weather beside the clock</label></div>
         <div class="cc-layout-item mb-2"><input class="form-check-input" type="checkbox" id="wallPhotos"><label for="wallPhotos">Your photos while it rests</label></div>
         <p class="cc-card-note">You choose the photos in <a href="/settings/#photoFrame">Settings</a>.</p>
@@ -66,9 +69,17 @@
         </footer>
     </form>
 </dialog>
+
+<dialog id="wallSay" class="alarm-ring" aria-labelledby="wallSayText">
+    <p class="alarm-ring-bell" aria-hidden="true"><i class="fa-solid fa-bullhorn"></i></p>
+    <h2 id="wallSayText"></h2>
+    <p class="small" id="wallSaySilent" hidden>Touch this display once after opening it, and it can read announcements aloud too.</p>
+    <form method="dialog" class="alarm-ring-actions"><button class="btn btn-primary btn-lg">OK</button></form>
+</dialog>
 {% endblock %}
 
 {% block extra_js %}
+<script src="/static/js/voice.js?v=6"></script>
 <script src="/static/js/command_centre.js?v=8"></script>
-<script src="/static/js/wall_display.js?v=3"></script>
+<script src="/static/js/wall_display.js?v=4"></script>
 {% endblock %}
