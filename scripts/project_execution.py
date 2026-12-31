@@ -19,6 +19,8 @@ COMPLETION_PREFIXES = 'UI2|FIN2'
 # 2026-12-02: assistant gaps found in a comparison; a separate ledger, not a 3.0 gate.
 # 2026-12-03: ALFRED Link (phone access from anywhere, L1-L5) joins this ledger; the 143 and 13 are unchanged.
 ASSISTANT_PREFIXES = 'ASSIST2|LINK2|SPEED2|APP2'
+# Everyday-life stories, one per former 3.0 feature; the owner moved them into 2.0 on 2026-12-31.
+LIFE_PREFIXES = 'LIFE2'
 LEDGER_STATES = ('UNACCEPTED', 'PARTIAL', 'ACCEPTED', 'BLOCKED_APPROVAL', 'BLOCKED_EXTERNAL', 'OWNER_DESCOPED')
 MODULE_ORDER = ('FIN', 'LOAN', 'INV', 'DOC', 'AI', 'CAREER', 'TRAVEL', 'FAMILY', 'BIKE', 'COUNCIL', 'OPENAI', 'SYNC', 'RUNTIME')
 GATES = {
@@ -176,6 +178,9 @@ def synchronize(root=ROOT, *, write=False, audit=None):
     text, completion_status = story_ledger(text, completion, COMPLETION_PREFIXES, 'COMPLETION ACCEPTANCE', 'Story', write)
     assistant = stories(requirements, ASSISTANT_PREFIXES, statuses, 'Assistant story')
     text, assistant_status = story_ledger(text, assistant, ASSISTANT_PREFIXES, 'ASSISTANT ACCEPTANCE', 'Story', write)
+    life = stories(requirements, LIFE_PREFIXES, statuses, 'Everyday-life story')
+    text, life_status = story_ledger(text, life, LIFE_PREFIXES, 'LIFE ACCEPTANCE', 'Story', write)
+    life_counts = Counter(e[0] for e in life_status.values())
     accepted_assistant = sum(e[0] == 'ACCEPTED' for e in assistant_status.values())
     descoped_assistant = sum(e[0] == 'OWNER_DESCOPED' for e in assistant_status.values())  # keeps its ID, like FIN-17
     accepted_extensions = sum(e[0] == 'ACCEPTED' for e in extension_status.values())
@@ -189,6 +194,7 @@ def synchronize(root=ROOT, *, write=False, audit=None):
     summary += '\n\nExtensions: **' + str(accepted_extensions) + '/' + str(len(extensions)) + ' accepted**; separate source-bound story ledger.'
     summary += '\n\n2.0 completion stories: **' + str(accepted_completion) + '/' + str(len(completion)) + ' accepted**; the owner let ALFRED 3.0 work start on 2026-12-28 while the rest stays open.'
     summary += '\n\nAssistant stories (assistant, ALFRED Link, AI speed and phone app): **' + str(accepted_assistant) + '/' + str(len(assistant) - descoped_assistant) + ' accepted**, ' + str(descoped_assistant) + ' owner-descoped; separate ledger.'
+    summary += '\n\nEveryday-life stories (the former 3.0 list, part of 2.0 since 2026-12-31): **' + str(life_counts['ACCEPTED']) + '/' + str(len(life)) + ' accepted**; separate ledger.'
     modules = ['| Module | Verified | Total | Verified % | Unaccepted | Partial | Missing | Approval | External |',
                '| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |']
     for prefix in MODULE_ORDER:
@@ -257,6 +263,10 @@ def synchronize(root=ROOT, *, write=False, audit=None):
               'Independent implementations; not a 3.0 gate. Selected only when the owner names one.', '',
               '| ID | Scope | Builds on | Acceptance | Status | Evidence |', '| --- | --- | --- | --- | --- | --- |']
     queue += ['| ' + ' | '.join([*e, *assistant_status[e[0]]]) + ' |' for e in assistant]
+    queue += ['', '## 2.0 everyday-life stories (the former 3.0 list, 2026-12-31)', '',
+              'Selected only when the owner names one.', '',
+              '| ID | Scope | Builds on | Acceptance | Status | Evidence |', '| --- | --- | --- | --- | --- | --- |']
+    queue += ['| ' + ' | '.join([*e, *life_status[e[0]]]) + ' |' for e in life]
     queue += ['', '## Separate 2.0 extensions — after authorized baseline closure', '',
               'Inspect existing reuse/gaps before implementing each of the ' + str(len(extensions)) + ' defined stories.',
               'Dependencies refer to original IDs; shared look-through is counted once, not per consumer.', '',
@@ -292,7 +302,8 @@ def synchronize(root=ROOT, *, write=False, audit=None):
     return dict(baseline=verified, denominator=143, counts=dict(counts), extensions_accepted=accepted_extensions,
                 extensions_defined=len(extensions), completion_accepted=accepted_completion,
                 completion_defined=len(completion), assistant_accepted=accepted_assistant,
-                assistant_defined=len(assistant), assistant_descoped=descoped_assistant, next_task=next_task, changed=stale)
+                assistant_defined=len(assistant), assistant_descoped=descoped_assistant,
+                life_accepted=life_counts['ACCEPTED'], life_defined=len(life), next_task=next_task, changed=stale)
 
 
 if __name__ == '__main__':
