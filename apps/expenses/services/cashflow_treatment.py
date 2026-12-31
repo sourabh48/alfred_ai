@@ -7,6 +7,7 @@ from decimal import Decimal
 import re
 
 from django.db.models import Q
+from django.utils import timezone
 
 from apps.expenses.money import expense_money, money_float
 
@@ -146,7 +147,7 @@ def _links(user_id) -> tuple[dict, dict]:
         return treatments, counted
     from apps.expenses.models import BankAccount, Expense
 
-    rows = Expense.objects.filter(user_id=user_id).only(*LINK_FIELDS).order_by("transaction_date", "id")
+    rows = Expense.objects.filter(user_id=user_id, transaction_date__lte=timezone.localdate()).only(*LINK_FIELDS).order_by("transaction_date", "id")
     cards = set(BankAccount.objects.filter(user_id=user_id, account_type="credit").values_list("pk", flat=True))
     refunds = _sort_income(rows, cards, treatments, user_id)
     _take_off_refunds(rows, refunds, counted)
@@ -217,24 +218,26 @@ def _take_off_refunds(rows, refunds, counted) -> None:
     if not refunds:
         return
     names = {name for item in refunds for name in (item.merchant, _shop(item).title()) if name}
-    paid = defaultdict(list)
+    left, by_reference, by_shop, by_amount = {}, defaultdict(list), defaultdict(list), defaultdict(list)
     for item in rows.filter(Q(amount__in={item.amount for item in refunds}) | Q(merchant__in=names), direction="debit"):
-        paid[_currency(item)].append(item)
+        left[item.pk] = _amount(item)
+        by_reference[_currency(item), item.external_reference].append(item)
+        by_shop[_currency(item), _shop(item)].append(item)
+        by_amount[_currency(item), item.bank_account_id, left[item.pk]].append(item)
     for refund in refunds:
-        amount, best, best_key = _amount(refund), None, None
-        for item in paid[_currency(refund)]:
-            days, left = (refund.transaction_date - item.transaction_date).days, counted.get(item.pk, _amount(item))
-            if not 0 <= days <= REFUND_DAYS or left < amount:
-                continue
-            same_reference = bool(refund.external_reference) and refund.external_reference == item.external_reference
-            same_shop, same_amount = bool(_shop(refund)) and _shop(refund) == _shop(item), left == amount
-            if not (same_reference or same_shop or (same_amount and refund.bank_account_id == item.bank_account_id)):
-                continue
-            key = (same_reference, same_shop and same_amount, same_shop, -days, item.pk)
-            if best is None or key > best_key:
-                best, best_key = item, key
-        if best is not None:
-            counted[best.pk] = counted.get(best.pk, _amount(best)) - amount
+        currency, amount, shop, best = _currency(refund), _amount(refund), _shop(refund), None
+        near = [(item, True, False) for item in by_reference[currency, refund.external_reference]] if refund.external_reference else []
+        near += [(item, False, True) for item in by_shop[currency, shop]] if shop else []
+        near += [(item, False, False) for item in by_amount[currency, refund.bank_account_id, amount] if left[item.pk] == amount]
+        for item, same_reference, same_shop in near:
+            days = (refund.transaction_date - item.transaction_date).days
+            if 0 <= days <= REFUND_DAYS and left[item.pk] >= amount:
+                key = (same_reference, same_shop and left[item.pk] == amount, same_shop, -days, item.pk)
+                best = max(best, (key, item), key=lambda pair: pair[0]) if best else (key, item)
+        if best:
+            item = best[1]
+            counted[item.pk] = left[item.pk] = left[item.pk] - amount
+            by_amount[currency, item.bank_account_id, left[item.pk]].append(item)
 
 
 def _take_off_recorded_card_spending(rows, cards, treatments, counted) -> None:
@@ -309,6 +312,15 @@ def _text(item) -> str:
     return " ".join(str(value or "") for value in (item.merchant, item.description, item.raw_description, item.counterparty, item.company_name)).upper()
 
 
+def recent_full_months(expenses, today, count=3) -> list[tuple[int, int]]:
+    """The last whole months (year, month) with money going out on record: what "a usual month" is worked out from on every page.
+
+    A month that shows only a salary has no spending on record. It is unknown, not a month that cost nothing.
+    """
+    months = {(item.transaction_date.year, item.transaction_date.month) for item in expenses if item.direction == "debit"}
+    return sorted(month for month in months if month < (today.year, today.month))[-count:]
+
+
 def empty_cashflow_bucket() -> dict:
     return {key: Decimal("0") if isinstance(value, float) else value for key, value in {
         "income_total": 0.0,
@@ -370,19 +382,20 @@ def summarize_cashflow(expenses) -> dict:
     return bucket
 
 
-def variable_spend_rows(expenses, *, monthly_housing=0, unlisted_card_bills=False):
+def variable_spend_rows(expenses, *, monthly_housing=0, unlisted_card_bills=False, treated=None):
     """Yield living costs after the housing amount already reserved in fixed costs.
 
     Apply that allowance once per calendar month, across all rent payments.
     Excess rent still counts; without a declared allowance, all rent counts.
     Transfers, investments, debt payments and unresolved debits are separate.
     unlisted_card_bills adds the part of each card bill whose purchases are not on record: what a month costs needs it,
-    what was bought this week does not.
+    what was bought this week does not. treated: the cashflow_rows of these transactions, when the caller has them already.
     """
     buckets = {"expense", "other", "credit_card_payment"} if unlisted_card_bills else {"expense", "other"}
     allowance = max(Decimal(str(monthly_housing or 0)), Decimal("0"))
     housing_used = defaultdict(lambda: Decimal("0"))
-    for expense, treatment, amount in cashflow_rows(sorted(expenses, key=lambda item: (item.transaction_date, item.pk or 0))):
+    treated = cashflow_rows(expenses) if treated is None else treated
+    for expense, treatment, amount in sorted(treated, key=lambda row: (row[0].transaction_date, row[0].pk or 0)):
         if treatment.bucket not in buckets:
             continue
         if expense.category == "rent":

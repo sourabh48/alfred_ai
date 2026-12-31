@@ -18,7 +18,7 @@ from apps.budgets.money import allocate_budget
 from apps.expenses.money import money_float
 from apps.expenses.models import Expense
 from apps.expenses.services.financial_intelligence import resolve_canonical_financial_baseline
-from apps.expenses.services.cashflow_treatment import cashflow_rows, variable_spend_rows
+from apps.expenses.services.cashflow_treatment import cashflow_rows, recent_full_months, variable_spend_rows
 
 
 def plan_month(plan):
@@ -263,13 +263,15 @@ class BudgetIntelligenceService:
         monthly_income = Decimal(str(baseline.get("monthly_income", 0) or 0))
         fixed_obligations = Decimal(str(baseline.get("fixed_obligations", 0) or 0))
         income_known = baseline.get("metric_states", {}).get("monthly_income", {}).get("status", "unavailable") != "unavailable"
-        by_month = defaultdict(Decimal)
-        for expense, amount in variable_spend_rows(expenses, monthly_housing=user.rupee_rent_or_emi, unlisted_card_bills=True):
-            if expense.transaction_date < today.replace(day=1):
-                by_month[(expense.transaction_date.year, expense.transaction_date.month)] += amount
-        history = sorted(by_month.items())[-12:]
+        by_month = {month: Decimal("0") for month in recent_full_months(expenses, today, 12)}  # the months every page averages
+        treated = cashflow_rows(expenses)
+        for expense, amount in variable_spend_rows(expenses, monthly_housing=user.rupee_rent_or_emi, unlisted_card_bills=True, treated=treated):
+            month = (expense.transaction_date.year, expense.transaction_date.month)
+            if month in by_month:
+                by_month[month] += amount
+        history = sorted(by_month.items())
         income_by_month = defaultdict(Decimal)
-        for expense, treatment, _ in cashflow_rows(expenses):
+        for expense, treatment, _ in treated:
             if expense.transaction_date < today.replace(day=1) and treatment.counts_income:
                 income_by_month[(expense.transaction_date.year, expense.transaction_date.month)] += expense.amount
         def average(values):
@@ -362,8 +364,8 @@ class BudgetIntelligenceService:
         category_budgets = {}
 
         expenses = list(Expense.objects.in_rupee_totals().filter(user=user, transaction_date__lte=timezone.localdate()))
-        months, today = sorted({(item.transaction_date.year, item.transaction_date.month) for item in expenses}), timezone.localdate()
-        recent_months = [month for month in months if month < (today.year, today.month)][-3:] or months[-3:]  # whole months, as in the baseline
+        recent_months = recent_full_months(expenses, timezone.localdate()) or sorted(
+            {(item.transaction_date.year, item.transaction_date.month) for item in expenses})[-3:]  # as in the baseline
         category_totals = defaultdict(Decimal)
         for expense, amount in variable_spend_rows(expenses, monthly_housing=user.rupee_rent_or_emi):
             if (expense.transaction_date.year, expense.transaction_date.month) in recent_months:

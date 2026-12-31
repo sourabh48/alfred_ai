@@ -497,7 +497,9 @@ class ExpenseTimelineView(APIView):
         serializer = ExpenseSerializer(visible_expenses, many=True)
         # Every transaction is listed; only rupee ones are added together (FIN-15, no conversion).
         rupee_expenses = [expense for expense in expenses if counts_in_rupees(expense.currency)]
-        treated = cashflow_rows(rupee_expenses)
+        today = timezone.localdate()
+        every_day = cashflow_rows(rupee_expenses)
+        treated = [row for row in every_day if row[0].transaction_date <= today]  # an entry dated ahead is listed, and counts from its day
         buckets = _month_buckets(treated)
         # Every rupee entry is in exactly one month, so the months add up to the overall totals.
         cashflow = {key: sum((bucket[key] for bucket in buckets.values()), zero) for key, zero in empty_cashflow_bucket().items()}
@@ -522,7 +524,7 @@ class ExpenseTimelineView(APIView):
         # A day's outflow counts every matching row of that day, so a day split across "Show more" pages keeps its full total.
         shown_days = {expense.transaction_date for expense in visible_expenses}
         day_totals: dict[str, Decimal] = defaultdict(Decimal)
-        matching = treated if filtered_expenses is expenses else cashflow_rows(e for e in filtered_expenses if counts_in_rupees(e.currency))
+        matching = every_day if filtered_expenses is expenses else cashflow_rows(e for e in filtered_expenses if counts_in_rupees(e.currency))
         for expense, treatment, amount in matching:
             if expense.transaction_date in shown_days and treatment.counts_cashflow_outflow:
                 day_totals[expense.transaction_date.isoformat()] += amount
@@ -534,7 +536,8 @@ class ExpenseTimelineView(APIView):
         latest_upload = StatementUpload.objects.filter(user=request.user).first()
         filtered_cashflow = empty_cashflow_bucket()
         for expense, treatment, amount in matching:
-            add_expense_to_cashflow_bucket(filtered_cashflow, expense, treatment, amount)
+            if expense.transaction_date <= today:
+                add_expense_to_cashflow_bucket(filtered_cashflow, expense, treatment, amount)
         filtered_cashflow = rounded_cashflow_bucket(filtered_cashflow)
 
         return Response(
@@ -585,7 +588,8 @@ class ExpenseChartView(APIView):
             granularity = "monthly"
 
         buckets: dict = defaultdict(empty_cashflow_bucket)
-        for expense, treatment, amount in cashflow_rows(Expense.objects.in_rupee_totals().filter(user=request.user).only(*TIMELINE_TOTAL_FIELDS)):
+        for expense, treatment, amount in cashflow_rows(Expense.objects.in_rupee_totals().filter(
+                user=request.user, transaction_date__lte=timezone.localdate()).only(*TIMELINE_TOTAL_FIELDS)):
             add_expense_to_cashflow_bucket(buckets[_flow_period_key(expense.transaction_date, granularity)], expense, treatment, amount)
 
         ordered_keys = sorted(buckets.keys())

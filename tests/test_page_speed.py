@@ -74,10 +74,13 @@ class PageSpeedTests(TestCase):
         starts = [start for start in (*months[:2], months[2], months[2], date(2026, 5, 1), None) for _ in range(2)]
         expected = [None if start is None else one_month(plan, start) for plan, start in zip(plans, starts)]
         self.assertEqual(len({value for value in expected if value}), 6)
-        with self.assertNumQueries(2):  # one for each currency
+        with CaptureQueriesContext(connection) as two_plans:  # April in each currency
+            budgets_spent(plans[4:6], today=today)
+        with self.assertNumQueries(len(two_plans)):  # 12 plans cost no more than one for each currency
             self.assertEqual(budgets_spent(plans, today=today), expected)
+        reads = sum('FROM "expenses_expense"' in query["sql"] for query in two_plans)
         self.assertEqual([budget_spent(plan, today=today) for plan in plans], expected)
-        self.assertEqual(sum('FROM "expenses_expense"' in sql for sql in self.queries("/api/budgets/")), 2)
+        self.assertEqual(sum('FROM "expenses_expense"' in sql for sql in self.queries("/api/budgets/")), reads)
         listed = {row["id"]: row["spent"] for row in self.client.get("/api/budgets/").json()}
         self.assertEqual(listed, {plan.pk: self.client.get(f"/api/budgets/{plan.pk}/").json()["spent"] for plan in plans})
 

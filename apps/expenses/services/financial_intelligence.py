@@ -13,7 +13,7 @@ from alfred_ai.services.currency import counts_in_rupees, currency_fingerprint, 
 from alfred_ai.services.materialized_cache import materialize_payload
 from apps.loans.diagnostics import public_allocation, reconciliation_message
 from apps.expenses.models import BankAccount, Expense
-from apps.expenses.services.cashflow_treatment import cashflow_rows, variable_spend_rows
+from apps.expenses.services.cashflow_treatment import cashflow_rows, recent_full_months, variable_spend_rows
 from apps.investments.money import investment_total_float
 from apps.investments.models import Investment
 from apps.loans.models import Loan, LoanForeclosureSnapshot, LoanPaymentHistory
@@ -94,12 +94,13 @@ def resolve_canonical_financial_baseline(user, *, fresh=False, expenses=None, re
 
 
 def _build_financial_intelligence_uncached(user) -> dict:
-    expenses = list(Expense.objects.filter(user=user).in_rupee_totals().order_by("transaction_date", "id"))
+    today = timezone.localdate()
+    # An entry dated ahead has not happened yet: it is listed on Spending and counts from its day.
+    expenses = list(Expense.objects.filter(user=user, transaction_date__lte=today).in_rupee_totals().order_by("transaction_date", "id"))
     loans = list(Loan.objects.filter(user=user).in_rupee_totals().order_by("-start_date", "-id"))
     payment_rows = fetch_payment_history_rows(user=user) if loans else []
 
     intelligence = _empty_intelligence()
-    today = timezone.localdate()
     reference_date = max([item.transaction_date for item in expenses], default=today)
     treated = cashflow_rows(expenses)
     monthly_buckets = _build_monthly_buckets(treated)
@@ -613,13 +614,14 @@ def _build_canonical_financial_baseline_uncached(
     from apps.career.models import CareerProfile, CareerResume
     from apps.career.services import build_employment_income_signals
 
-    expenses = list(expenses) if expenses is not None else list(Expense.objects.filter(user=user).in_rupee_totals().order_by("transaction_date", "id"))
+    today = timezone.localdate()
+    expenses = list(expenses) if expenses is not None else list(
+        Expense.objects.filter(user=user, transaction_date__lte=today).in_rupee_totals().order_by("transaction_date", "id"))
     loans = list(loans) if loans is not None else list(Loan.objects.filter(user=user).in_rupee_totals().order_by("-start_date", "-id"))
     payment_rows = list(payment_rows or [])
     if loans and not payment_rows:
         payment_rows = fetch_payment_history_rows(user=user)
 
-    today = timezone.localdate()
     # Whether income evidence is current depends on the real date unless a historical date was asked for.
     income_as_of = income_as_of or reference_date or today
     resolved_reference_date = reference_date or max([item.transaction_date for item in expenses], default=today)
@@ -627,8 +629,7 @@ def _build_canonical_financial_baseline_uncached(
     monthly_buckets = monthly_buckets or _build_monthly_buckets(treated)
     # Averages use completed months: the month still running would count a few days as a whole month (audit 2026-12-22).
     # With no completed month yet, the running month is all there is.
-    completed_month_keys = [key for key in sorted(monthly_buckets.keys()) if key < (income_as_of.year, income_as_of.month)]
-    recent_month_keys = completed_month_keys[-3:] or sorted(monthly_buckets.keys())[-3:]
+    recent_month_keys = recent_full_months(expenses, income_as_of) or sorted(monthly_buckets.keys())[-3:]
     recent_buckets = [monthly_buckets[key] for key in recent_month_keys]
     current_key = (resolved_reference_date.year, resolved_reference_date.month)
     current_bucket = monthly_buckets.get(current_key, _empty_month_bucket())
@@ -636,7 +637,7 @@ def _build_canonical_financial_baseline_uncached(
     observed_average_monthly_inflow_amount = _decimal_average(bucket["income"] for bucket in recent_buckets)
     current_income_credits_amount = _current_income_credits_amount(treated, income_as_of)
     variable_by_month = defaultdict(lambda: Decimal("0"))
-    for expense, amount in variable_spend_rows(expenses, monthly_housing=getattr(user, "rupee_rent_or_emi", 0), unlisted_card_bills=True):
+    for expense, amount in variable_spend_rows(expenses, monthly_housing=getattr(user, "rupee_rent_or_emi", 0), unlisted_card_bills=True, treated=treated):
         variable_by_month[(expense.transaction_date.year, expense.transaction_date.month)] += amount
     observed_average_monthly_variable_spend_amount = _decimal_average(
         variable_by_month[key] for key in recent_month_keys
