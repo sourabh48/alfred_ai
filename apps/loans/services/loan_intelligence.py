@@ -419,7 +419,7 @@ class LoanIntelligenceService:
             "total_principal": round(total_principal, 2),
             "total_remaining": round(total_remaining, 2),
             "total_paid": round(total_paid, 2),
-            "completion_percentage": round((total_paid / total_principal * 100) if total_principal > 0 else 0, 2),
+            "completion_percentage": round(max(0, min(100, (1 - total_remaining / total_principal) * 100)) if total_principal > 0 else 0, 2),  # of the principal, not the interest paid
             "monthly_emi_burden": round(total_monthly_emi, 2),
             "debt_to_income_ratio": round(dti_ratio, 2),
             "monthly_income": round(monthly_income, 2),

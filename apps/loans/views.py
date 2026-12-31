@@ -22,7 +22,7 @@ from alfred_ai.services.upload_privacy import purge_uploaded_file_after_extracti
 from alfred_ai.services.api_errors import safe_error_details, safe_error_response
 from alfred_ai.services.upload_limits import UploadLimitExceeded, UploadFormatError, UploadStorageUnavailable, UploadProtectionUnavailable
 from apps.expenses.models import Expense
-from apps.expenses.services.financial_intelligence import build_financial_intelligence
+from apps.expenses.services.financial_intelligence import _loan_reporting_balance, build_financial_intelligence
 from apps.investments.models import Investment
 from apps.mobility.models import BikeProfile
 from alfred_ai.services import record_parser_learning
@@ -645,7 +645,7 @@ def _build_networth_payload(user) -> dict:
         loan_type = loan.get_loan_type_display()
         if loan_type not in loan_by_type:
             loan_by_type[loan_type] = 0
-        loan_by_type[loan_type] += (loan.remaining_balance or 0)
+        loan_by_type[loan_type] += Decimal(str(_loan_reporting_balance(loan, today=timezone.localdate())))  # as in the total: unknown is estimated, not 0
 
     debt_to_asset_ratio = (total_debt / total_assets * 100) if total_assets > 0 else 0
 

@@ -163,6 +163,19 @@ class SplitTests(SimpleTestCase):
         self.assertEqual(self.split("100", "100", "Alpha Vantage"), 1)
 
 
+class LoanFigureTests(TestCase):
+    def test_completion_is_principal_repaid_and_an_unknown_balance_is_estimated_everywhere(self):
+        user = get_user_model().objects.create_user("synthetic-loan-figures")
+        loan = Loan.objects.create(user=user, loan_type="personal", lender="Synthetic Bank", principal=1000000, remaining_balance=640000, interest_rate=12,
+                                   emi=22244, tenure_months=60, start_date=timezone.localdate(), total_paid=533856, verified_at=timezone.now())
+        # 10,00,000 - 6,40,000 = 3,60,000 repaid: 36%. The 5,33,856 paid so far is 53% only because interest is in it.
+        self.assertEqual(loan_intelligence_service.calculate_loan_metrics(user)["completion_percentage"], 36.0)
+        Loan.objects.filter(pk=loan.pk).update(remaining_balance=None)
+        self.client.force_login(user)
+        data = self.client.get("/api/loans/networth/").json()
+        self.assertEqual((data["loan_breakdown"], data["liabilities"]["total"]), ({"Personal Loan": 1000000}, 1000000))  # started today: nothing repaid yet
+
+
 class NextRunTests(SimpleTestCase):
     def test_after_midnight_in_india_the_next_check_is_that_evening(self):
         # 20:00 UTC on 30 December is 01:30 on the 31st in India; the job runs at 13:00 UTC, 18:30 there.
