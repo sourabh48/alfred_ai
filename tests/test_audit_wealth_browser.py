@@ -110,3 +110,8 @@ for name in dir(pages.UserDataBrowserTests):  # only the base's helpers are want
 
 def load_tests(loader, tests, pattern):  # nor the imported base class
     return loader.loadTestsFromTestCase(WealthAuditBrowserTests)
+
+
+for _name in dir(pages.UserDataBrowserTests):  # only the page helpers are wanted, not every test a second time
+    if _name.startswith("test"):
+        setattr(WealthAuditBrowserTests, _name, None)

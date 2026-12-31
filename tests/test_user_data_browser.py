@@ -8872,6 +8872,9 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.enterContext(patch.object(portfolio_intelligence_service, 'build_short_horizon_watchlist',
             side_effect=lambda owner: PortfolioIntelligenceService.build_short_horizon_watchlist(portfolio_intelligence_service, owner)))
         before = list(Investment.objects.values())
+        from apps.expenses.models import BankAccount
+        BankAccount.objects.create(user=self.scenario['user'], bank_name='Synthetic Savings', account_number='SYNSAVE0002', currency='INR',
+            current_balance='1000000.00')  # the fund list waits for six months of savings
         self.login()
         self.browser.get(self.live_server_url + '/investments/')
         self.wait.until(lambda _: SCHEME in self.text('investmentWatchlistCards'))
