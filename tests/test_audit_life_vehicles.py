@@ -96,3 +96,51 @@ class VehicleRecordTests(TestCase):
         BikeIssueReport.objects.create(user=self.user, bike_profile=bike, title="Noise", symptom="A noise", severity="low" if bike == self.bike else "critical")
         plan = TravelPlan.objects.create(user=self.user, title=bike.display_name, vehicle_profile=bike)
         TripLog.objects.create(user=self.user, travel_plan=plan, title="Ride", log_date=date(2026, 5, 2), distance_km=10 if bike == self.bike else 900)
+
+
+class VehicleReadingTests(TestCase):
+    """BIKE-04 to BIKE-07."""
+
+    def test_the_next_service_is_counted_from_the_last_routine_service(self):
+        from apps.mobility.services.travel.bike import bike_context
+        user = get_user_model().objects.create_user("service_audit", password="Test12345!")
+        bike = BikeProfile.objects.create(user=user, display_name="Shine", model_name="Shine", service_interval_days=180, service_interval_km=5000)
+        BikeServiceRecord.objects.create(user=user, bike_profile=bike, service_type="routine", service_date=date(2026, 1, 1), odometer_km=8000)
+        BikeServiceRecord.objects.create(user=user, bike_profile=bike, service_type="repair", service_date=date(2026, 6, 20), odometer_km=12800)
+        # 1 January + 180 days = 30 June 2026; a puncture on 20 June does not start the 180 days again.
+        self.assertTrue(any("2026-06-30" in line for line in bike_context(bike, end_date="2026-07-15")["warnings"]))
+        # Serviced at 8,000, due at 13,000; the bike is at 12,800, so a 300 km trip reaches it.
+        self.assertTrue(any("mileage" in line for line in bike_context(bike, end_date="2026-06-25", distance_km=300)["warnings"]))
+        BikeServiceRecord.objects.filter(service_type="routine").delete()
+        self.assertIn("No service record available for this vehicle.", bike_context(bike, end_date="2026-07-15")["warnings"])
+
+    def test_part_names_are_matched_as_words(self):
+        for text, system in (("Battery discharged overnight", "electrical"), ("Front disc noise", "brake"), ("Brake squealing", "brake"), ("Clutch slipping", "clutch"),
+                             ("Got a discount on the battery", "electrical"), ("Chains are loose", "chain"), ("Punctured rear", "tyre")):
+            with self.subTest(text=text):
+                self.assertIn(system, bike_service_intelligence._match_rule(text)["system"])
+        from apps.mobility.services.bike_service_intelligence import mentions
+        self.assertFalse(mentions("took the train to chilla", {"rain", "hill"}))
+        self.assertTrue(mentions("a rainy, hilly road with 10w40 oil", {"rain"}) and mentions("10w40", ["10w"]))
+
+    def test_the_odometer_is_not_read_from_another_line(self):
+        from apps.mobility.services.bike_document_ai import bike_document_ai
+        for text, km in (("Warranty 5000 km\n2,450.00\nOdometer Reading: 8,500", 8500), ("Odometer: 12,345.0 km", 12345), ("Odometer Reading\n8,500", 8500),
+                         ("KM Reading - 23410", 23410), ("Kms: 7,200", 7200), ("Warranty 5000 km\n2,450.00", 0), ("Labour km 2,450.00", 0)):
+            with self.subTest(text=text):
+                self.assertEqual(bike_document_ai._extract_odometer(text), km)
+
+    def test_a_usual_interval_is_not_shown_as_the_makers(self):
+        from apps.mobility.services.bike_catalog import build_profile_payload
+        classic, hunter = (build_profile_payload(name)["maintenance_guidance"][0] for name in ("Royal Enfield Classic 350", "Royal Enfield Hunter 350"))
+        self.assertIn("general guide", classic["interval"])
+        self.assertEqual((classic["source_name"], classic["source_url"]), ("ALFRED's general guide", ""))
+        self.assertNotIn("general guide", hunter["interval"])  # read from the owner's manual on 5 November 2026
+        self.assertEqual(hunter["source_name"], "Royal Enfield")
+        user = get_user_model().objects.create_user("catalogue_audit", password="Test12345!")
+        BikeProfile.objects.create(user=user, display_name="Classic", model_name="Classic 350", make="Royal Enfield", bike_class="retro", service_interval_km=5000,
+                                   service_interval_days=180, catalog_key="royal-enfield-classic-350", official_source_name="Royal Enfield")
+        profile = bike_service_intelligence._build_dashboard_uncached(user)["bike_profile"]
+        self.assertTrue(profile["service_interval_is_general"])
+        self.assertEqual(profile["source_checked_on"], "2026-07-31")
+        self.assertTrue(profile["source_check_is_old"])  # checked more than 45 days before 31 December 2026, the day of this audit

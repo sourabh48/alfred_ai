@@ -617,13 +617,17 @@ class BikeDocumentAI:
         return self._parse_amount_token(value)
 
     def _extract_odometer(self, text: str) -> int:
-        pattern = re.compile(r"(?:odometer(?:\s+reading)?|kms?|km reading)\s*[:#-]?\s*([0-9,]{3,8})", re.IGNORECASE)
-        match = pattern.search(text)
-        if match:
-            return int(match.group(1).replace(",", ""))
+        # One line at a time, the clear labels first: "Warranty 5000 km" above "2,450.00" is not a reading.
+        amount = r"[^\S\n]*[:#-]?[^\S\n]*(\d[\d,]{1,7})(?![\d,])"
+        labelled = re.search(rf"\b(?:odometer(?:[^\S\n]+reading)?|kms?[^\S\n]+reading){amount}", text, re.IGNORECASE)
+        if labelled:
+            return int(labelled.group(1).replace(",", ""))
         value = self._extract_label_value(self._split_lines(text), ["odometer", "odometer reading", "km reading"], max_lines=1)
-        amount = self._parse_amount_token(value)
-        return int(amount) if amount else 0
+        below = self._parse_amount_token(value)
+        if below:
+            return int(below)
+        bare = re.search(rf"\bkms?{amount}(?!\.\d)", text, re.IGNORECASE)
+        return int(bare.group(1).replace(",", "")) if bare else 0
 
     def _extract_next_service_km(self, text: str) -> int:
         pattern = re.compile(r"(?:next service(?: due)?(?: at)?|recommended next service)\s*[:#-]?\s*([0-9,]{3,8})\s*km", re.IGNORECASE)

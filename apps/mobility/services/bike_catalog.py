@@ -3009,7 +3009,7 @@ def catalog_coverage_summary() -> dict:
             "last_checked_on": CATALOG_SOURCE_REFRESHED_ON,
             "refresh_policy_days": CATALOG_SOURCE_REFRESH_POLICY_DAYS,
             "age_days": source_age_days,
-            "stale": source_age_days > CATALOG_SOURCE_REFRESH_POLICY_DAYS,
+            "stale": source_check_is_old(),
             "official_source_count": source_ready,
             "source_checked_count": source_checked_ready,
         },
@@ -3120,6 +3120,20 @@ def _is_electric_vehicle(data) -> bool:
     return fuel_type == "electric" or (engine_cc in {0, 0.0} and fuel_tank in {0, 0.0})
 
 
+INTERVALS_READ_IN_MANUAL = {"royal-enfield-hunter-350"}
+
+
+def interval_is_general(data: dict) -> bool:
+    """Whether a service interval is only the usual one for this kind of vehicle, not a figure read in the maker's manual."""
+    usual = CLASS_DEFAULTS.get(data.get("bike_class") or "custom", CLASS_DEFAULTS["custom"])
+    return data.get("catalog_key") not in INTERVALS_READ_IN_MANUAL and all(
+        (data.get(key) or usual[key]) == usual[key] for key in ("service_interval_km", "service_interval_days"))
+
+
+def source_check_is_old() -> bool:
+    return (timezone.localdate() - date.fromisoformat(CATALOG_SOURCE_REFRESHED_ON)).days > CATALOG_SOURCE_REFRESH_POLICY_DAYS
+
+
 def build_maintenance_guidance(data: dict) -> list[dict]:
     make = (data.get("make") or "").strip()
     guidance_source = MANUFACTURER_GUIDANCE.get(make, {})
@@ -3129,14 +3143,15 @@ def build_maintenance_guidance(data: dict) -> list[dict]:
     service_interval_days = data.get("service_interval_days") or CLASS_DEFAULTS["custom"]["service_interval_days"]
     vehicle_type = data.get("vehicle_type") or "motorcycle"
     is_electric = _is_electric_vehicle(data)
+    general = interval_is_general(data)
 
     items = [
         {
             "label": "Periodic Service Window",
-            "interval": f"Every {service_interval_km:,} km or {service_interval_days} days",
+            "interval": f"Every {service_interval_km:,} km or {service_interval_days} days" + (" (a general guide; check your owner's manual)" if general else ""),
             "note": "Treat this as the primary paid-service checkpoint and tighten it if rides are dusty, stop-go heavy, or monsoon exposed.",
-            "source_name": source_name,
-            "source_url": source_url,
+            "source_name": "ALFRED's general guide" if general else source_name,
+            "source_url": "" if general else source_url,
         },
         {
             "label": "Tyres, Brakes, And Pressures",

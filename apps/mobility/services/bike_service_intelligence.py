@@ -16,7 +16,8 @@ from apps.expenses.money import money_float
 from apps.expenses.services.financial_intelligence import _numeric_currency_payload
 from apps.ml_engine.inference_adapters.service_cost_predictor import service_cost_predictor, service_type_score, vehicle_type_score
 from apps.mobility.models import BikeConditionSnapshot, BikeDocument, BikeIssueReport, BikeProfile, BikeServiceRecord, FuelRefillLog, TripLog
-from .bike_catalog import build_maintenance_guidance, build_route_maintenance_guidance
+from .bike_catalog import (CATALOG_SOURCE_REFRESHED_ON, build_maintenance_guidance, build_route_maintenance_guidance, interval_is_general,
+                           source_check_is_old)
 
 
 EXPIRY_NOTE_RE = re.compile(r"(?:Expired|Expires in|Valid for another) \d+ day\S*(?: ago)?\.")
@@ -37,6 +38,11 @@ def due_record(records):
         if record.service_type == "routine":
             break
     return None
+
+
+def mentions(text, words) -> bool:
+    """Whether a text uses one of these words or phrases, with its usual endings: "discharged" and "discount" are not a disc."""
+    return bool(re.search(rf"\b(?:{'|'.join(map(re.escape, words))})(?:e?s|e?d|r|\w?y|ly|age|\w?ing|\w?ed|\d+)?\b", text))
 
 
 def _span(values, unit):
@@ -247,20 +253,21 @@ def vehicle_filters(profile, only_vehicle):
 
 
 class BikeServiceIntelligenceService:
-    def build_dashboard(self, user) -> dict:
+    def build_dashboard(self, user, profile=None) -> dict:
+        """The main vehicle's page, or another of the person's vehicles when `profile` is given."""
         return materialize_payload(
             namespace="bike-service-dashboard",
             user_id=user.id,
-            revision=self._dashboard_revision(user),
+            revision=self._dashboard_revision(user) + (f"|vehicle:{profile.pk}" if profile else ""),
             ttl_seconds=45,
-            builder=lambda: _numeric_currency_payload(self._build_dashboard_uncached(user)),
+            builder=lambda: _numeric_currency_payload(self._build_dashboard_uncached(user, profile)),
         )
 
-    def _build_dashboard_uncached(self, user) -> dict:
+    def _build_dashboard_uncached(self, user, profile=None) -> dict:
         today = timezone.localdate()
         now = timezone.now()
         bike_profiles = list(BikeProfile.objects.filter(user=user).order_by("-is_primary", "-updated_at"))
-        primary_profile = bike_profiles[0] if bike_profiles else None
+        primary_profile = profile or (bike_profiles[0] if bike_profiles else None)
         service_records = list(
             BikeServiceRecord.objects.filter(user=user)
             .select_related("bike_profile")
@@ -649,7 +656,7 @@ class BikeServiceIntelligenceService:
         if not haystack:
             return None
         for rule in SERVICE_RULES:
-            if any(keyword in haystack for keyword in rule["keywords"]):
+            if mentions(haystack, rule["keywords"]):
                 return rule
         return None
 
@@ -851,13 +858,13 @@ class BikeServiceIntelligenceService:
         highway_keywords = {"highway", "expressway", "tour", "long ride", "roadtrip", "intercity"}
         city_keywords = {"traffic", "city", "commute", "stop-go", "office"}
         load_keywords = {"pillion", "luggage", "cargo", "loaded", "family", "passenger", "towing", "bags"}
-        rough_logs = [item for item in recent_logs if any(token in self._trip_log_text(item) for token in rough_keywords)]
-        hill_logs = [item for item in recent_logs if any(token in self._trip_log_text(item) for token in hill_keywords)]
-        rain_logs = [item for item in recent_logs if any(token in self._trip_log_text(item) for token in rain_keywords)]
-        dust_logs = [item for item in recent_logs if any(token in self._trip_log_text(item) for token in dust_keywords)]
-        highway_logs = [item for item in recent_logs if any(token in self._trip_log_text(item) for token in highway_keywords)]
-        city_logs = [item for item in recent_logs if any(token in self._trip_log_text(item) for token in city_keywords)]
-        loaded_logs = [item for item in recent_logs if any(token in self._trip_log_text(item) for token in load_keywords)]
+        rough_logs = [item for item in recent_logs if mentions(self._trip_log_text(item), rough_keywords)]
+        hill_logs = [item for item in recent_logs if mentions(self._trip_log_text(item), hill_keywords)]
+        rain_logs = [item for item in recent_logs if mentions(self._trip_log_text(item), rain_keywords)]
+        dust_logs = [item for item in recent_logs if mentions(self._trip_log_text(item), dust_keywords)]
+        highway_logs = [item for item in recent_logs if mentions(self._trip_log_text(item), highway_keywords)]
+        city_logs = [item for item in recent_logs if mentions(self._trip_log_text(item), city_keywords)]
+        loaded_logs = [item for item in recent_logs if mentions(self._trip_log_text(item), load_keywords)]
         service_interval_km = (
             getattr(profile, "service_interval_km", None)
             or (10000 if getattr(profile, "vehicle_type", "") == "car" else 5000)
@@ -1002,11 +1009,11 @@ class BikeServiceIntelligenceService:
         for rule in PART_RULES:
             matched_services = [
                 record for record in service_records
-                if any(keyword in self._service_record_text(record) for keyword in rule["keywords"])
+                if mentions(self._service_record_text(record), rule["keywords"])
             ]
             matched_issues = [
                 issue for issue in open_issues
-                if issue.system == rule["system"] or any(keyword in self._issue_text(issue) for keyword in rule["keywords"])
+                if issue.system == rule["system"] or mentions(self._issue_text(issue), rule["keywords"])
             ]
             latest_part_service = matched_services[0] if matched_services else None
             condition_value = getattr(latest_condition, rule["condition_field"], "") if latest_condition and rule["condition_field"] else ""
@@ -1099,7 +1106,7 @@ class BikeServiceIntelligenceService:
             parts.append(f"Your records: this part was serviced {_span(days, 'days')} apart" + (f" ({_span(distances, 'km')})" if distances else "") + ".")
         early = late = 0
         for issue in issues:
-            if issue.system != rule["system"] and not any(keyword in self._issue_text(issue) for keyword in rule["keywords"]):
+            if issue.system != rule["system"] and not mentions(self._issue_text(issue), rule["keywords"]):
                 continue
             reported = timezone.localtime(issue.reported_at).date()
             before = [visit for visit in visits if visit[0] < reported]  # a fault noted on the day of a service is what it was serviced for
@@ -1214,6 +1221,7 @@ class BikeServiceIntelligenceService:
         maintenance_guidance = build_maintenance_guidance(
             {
                 "make": getattr(primary_profile, "make", ""),
+                "catalog_key": getattr(primary_profile, "catalog_key", ""),
                 "vehicle_type": getattr(primary_profile, "vehicle_type", ""),
                 "bike_class": getattr(primary_profile, "bike_class", ""),
                 "service_interval_km": getattr(primary_profile, "service_interval_km", None),
@@ -1250,6 +1258,9 @@ class BikeServiceIntelligenceService:
             "verification_status_code": getattr(primary_profile, "verification_status", ""),
             "official_source_name": getattr(primary_profile, "official_source_name", ""),
             "official_source_url": getattr(primary_profile, "official_source_url", ""),
+            "service_interval_is_general": bool(primary_profile) and interval_is_general(vars(primary_profile)),
+            "source_checked_on": CATALOG_SOURCE_REFRESHED_ON if getattr(primary_profile, "catalog_key", "") else "",
+            "source_check_is_old": bool(getattr(primary_profile, "catalog_key", "")) and source_check_is_old(),
             "last_service_date": latest_service.service_date.isoformat() if latest_service else "",
             "next_service_date": due_service.next_service_date.isoformat() if due_service and due_service.next_service_date else "",
             "insurance_number": insurance.document_number if insurance else "",
