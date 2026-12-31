@@ -10,7 +10,7 @@ from datetime import date
 from decimal import ROUND_CEILING, ROUND_DOWN, Decimal
 
 from alfred_ai.services.currency import money_text
-from apps.loans.services.credit_cards import GST, assess
+from apps.loans.services.credit_cards import GST, age_note, assess
 from apps.loans.services.debt_strategies import _avalanche, _simulate, _snowball
 from apps.loans.services.prepayment import CENT, MAX_MONTHS
 
@@ -25,11 +25,12 @@ def _percent(value):
 
 
 def debts(user, today):
-    """(rupee debts for _simulate, input rows, what is missing, notes). A card is a debt only while it carries an unpaid balance."""
+    """(rupee debts for _simulate, input rows, what is missing, notes, the cards' minimum dues). A card is a debt only while it carries an unpaid balance."""
     from apps.expenses.models import BankAccount
     from apps.loans.models import CreditCardStatement
     from apps.loans.services.foreclosure_planner import closing_facts
     start, out, inputs, missing, notes, used = _start_month(today), [], [], [], [], {}
+    minimums = ZERO
 
     def unique(name):
         used[name] = used.get(name, 0) + 1
@@ -66,11 +67,18 @@ def debts(user, today):
             missing.append(f"The latest statement of {card.display_name}, to know whether its {money_text(owed)} is charged interest. Record it on Loans, under Credit cards.")
             continue
         state = assess(latest, today=today)
+        if old := age_note(latest, today=today):
+            notes.append(f"{card.display_name}: {old}")
         if state["status"] not in ("revolving", "missed"):
             if state["left"]:
                 notes.append(f"{card.display_name} is not counted as a debt: pay its {money_text(state['left'])} in full by {latest.due_date:%d %b %Y}.")
             continue
-        name, balance = unique(card.display_name), owed or state["left"]
+        name, balance = unique(card.display_name), state["left"] if owed is None else owed
+        if not balance:
+            missing.append(f"What you owe on {name}: its balance here is nothing, but its last statement shows {money_text(state['left'])} unpaid. Record the payment on that statement, or correct the balance.")
+            inputs.append({"name": name, "value": None, "from": "Its latest statement", "url": "/loans/"})
+            continue
+        minimums += latest.minimum_due
         if latest.apr is None:
             missing.append(f"The interest rate (APR) of {name}. Add it to its statement on Loans.")
         inputs.append({"name": name, "value": None if latest.apr is None else f"{money_text(balance)} at {_percent(latest.apr)} a year plus tax, minimum due {money_text(latest.minimum_due)}", "from": "Its latest statement", "url": "/loans/"})
@@ -78,7 +86,16 @@ def debts(user, today):
             out.append({"name": name, "balance": balance, "rate": latest.apr * (1 + GST / 100), "emi": latest.minimum_due, "charge": ZERO, "opens": 1, "card": True})
     if any(debt["card"] for debt in out):
         notes.append("On a card with an unpaid balance: 18% tax is added to its interest, you pay at least the minimum due every month, and you buy nothing new on it.")
-    return out, inputs, missing, notes
+    return out, inputs, missing, notes, minimums
+
+
+def _minimums_left(facts, minimums):
+    """The part of the cards' minimum dues that the usual spending does not already hold as card bills paid."""
+    return max(minimums - facts["card_bills"], ZERO)
+
+
+def _dues_words(dues):
+    return f" - card minimum dues {money_text(dues)}" if dues else ""
 
 
 def _start_month(today):
@@ -113,13 +130,14 @@ def _order(run):
 
 def all_debts(user, facts, extra, today):
     """An extra amount every month against every debt: none, dearest first, or smallest first."""
-    rows, debt_inputs, debt_missing, notes = debts(user, today)
+    rows, debt_inputs, debt_missing, notes, minimums = debts(user, today)
     inputs, missing, steps = _start(facts)
     inputs += [_income_row(facts), {"name": "Savings goals a month", "value": money_text(facts["goals"]), "from": "Your open goals", "url": "/budgets/"}, *debt_inputs]
     missing += debt_missing
     if facts["income"] is None:
         missing.append("Your monthly income in rupees. Check the amount and its currency in Settings.")
-    spare, options, verify = facts["spare"], [], ["That each lender takes extra money off the principal, not the next EMIs."]
+    dues = _minimums_left(facts, minimums)
+    spare, options, verify = None if facts["spare"] is None else facts["spare"] - dues, [], ["That each lender takes extra money off the principal, not the next EMIs."]
     card = lambda key, text: {"recommended": key, "recommendation": text, "options": options, "inputs": inputs, "calculation": [step for step in steps if step], "missing": missing,
                               "assumptions": ["Every EMI is paid on time and no new debt is taken.", "When a debt ends, its EMI goes to the next one. Without an extra amount it does not.", *notes, *facts["notes"]], "verify": verify}
     before = _run(rows, ZERO, today)
@@ -129,7 +147,7 @@ def all_debts(user, facts, extra, today):
     if not rows and not debt_missing:
         return card("nothing", "You have no loan or unpaid card debt in rupees here, so there is nothing to pay off early.")
     if spare is not None:
-        steps.append(f"Left each month: income {money_text(facts['income'])} - essential costs {money_text(facts['essentials'])} - goals {money_text(facts['goals'])} = {money_text(spare)}.")
+        steps.append(f"Left each month: income {money_text(facts['income'])} - essential costs {money_text(facts['essentials'])} - goals {money_text(facts['goals'])}{_dues_words(dues)} = {money_text(spare)}.")
         if extra is None:
             extra = max(spare, ZERO).quantize(CENT, rounding=ROUND_DOWN)
     if not extra:
@@ -196,8 +214,8 @@ def _reach(goals, monthly, extra=ZERO, after=None):
 
 def share(user, facts, amount, today):
     """One monthly amount between extra debt payments and every goal."""
-    rows, debt_inputs, debt_missing, notes = debts(user, today)
-    goals = _goals(user, today)
+    rows, debt_inputs, debt_missing, notes, minimums = debts(user, today)
+    goals, dues = _goals(user, today), _minimums_left(facts, minimums)
     inputs, missing, steps = _start(facts)
     goal_rows = [{"name": f"Goal: {goal['name']}", "value": f"{money_text(goal['remaining'])} to go" + (f" by {goal['by']:%d %b %Y}, {money_text(goal['need'])} a month" if goal["need"] else ", its date has passed" if goal["late"] else ", no date"),
                   "from": "Your goals", "url": "/budgets/"} for goal in goals]
@@ -205,7 +223,7 @@ def share(user, facts, amount, today):
     missing += debt_missing
     if facts["income"] is None:
         missing.append("Your monthly income in rupees. Check the amount and its currency in Settings.")
-    room = None if facts["income"] is None or facts["essentials"] is None else facts["income"] - facts["essentials"]
+    room = None if facts["income"] is None or facts["essentials"] is None else facts["income"] - facts["essentials"] - dues
     options = []
     card = lambda key, text: {"recommended": key, "recommendation": text, "options": options, "inputs": inputs, "calculation": [step for step in steps if step], "missing": missing,
                               "assumptions": ["Your income, costs, rates and charges stay as they are today, and every EMI is paid on time.", "Goal money goes to the goal with the earliest date first and earns nothing.",
@@ -213,7 +231,7 @@ def share(user, facts, amount, today):
                               "verify": ["That each lender takes extra money off the principal, not the next EMIs."] if rows else ["The price of each goal today; it may have gone up."]}
     before, free, cushion = _run(rows, ZERO, today), facts["free"], facts["cushion"]
     if room is not None:
-        steps.append(f"Left each month: income {money_text(facts['income'])} - essential costs {money_text(facts['essentials'])} = {money_text(room)}.")
+        steps.append(f"Left each month: income {money_text(facts['income'])} - essential costs {money_text(facts['essentials'])}{_dues_words(dues)} = {money_text(room)}.")
         amount = max(room, ZERO).quantize(CENT, rounding=ROUND_DOWN) if amount is None else amount
     wait = None if not amount or free is None or cushion is None or free >= cushion else int(((cushion - free) / amount).to_integral_value(rounding=ROUND_CEILING))
     cost, time = _debt_words(before)

@@ -639,10 +639,13 @@ def _build_canonical_financial_baseline_uncached(
     income_month_keys = sorted(monthly_buckets)[-3:] if only_running_month or not recent_month_keys else recent_month_keys  # a salary is known without spending
     observed_average_monthly_inflow_amount = _decimal_average(monthly_buckets[key]["income"] for key in income_month_keys)
     current_income_credits_amount = _current_income_credits_amount(treated, income_as_of)
-    variable_by_month = defaultdict(lambda: Decimal("0"))
+    variable_by_month, card_bills_by_month = defaultdict(lambda: Decimal("0")), defaultdict(lambda: Decimal("0"))
+    card_bills = {row.pk for row, treatment, _ in treated if treatment.bucket == "credit_card_payment"}
     housing = getattr(user, "rupee_rent_or_emi", 0)
     for expense, amount in variable_spend_rows(expenses, monthly_housing=housing, unlisted_card_bills=True, card_emis=card_loan_emis(loans, today), treated=treated):
         variable_by_month[(expense.transaction_date.year, expense.transaction_date.month)] += amount
+        if expense.pk in card_bills:
+            card_bills_by_month[(expense.transaction_date.year, expense.transaction_date.month)] += amount
     observed_average_monthly_variable_spend_amount = _decimal_average(
         variable_by_month[key] for key in recent_month_keys
     )
@@ -867,6 +870,7 @@ def _build_canonical_financial_baseline_uncached(
             "card_debt": format(card_debt_amount, '.2f'),
             "recurring_emi_burden": format(recurring_emi_burden_amount, '.2f'),
             "essential_monthly_outflow": format(essential_monthly_outflow_amount, '.2f'),
+            "card_bills_in_essentials": format(_decimal_average(card_bills_by_month[key] for key in recent_month_keys), '.2f'),
             "total_assets": format(total_assets_amount, '.2f'),
             "total_liabilities": format(total_liabilities_amount, '.2f'),
             "net_worth": format(net_worth_amount, '.2f'),

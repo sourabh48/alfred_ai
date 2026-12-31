@@ -13,6 +13,7 @@ from apps.loans.services.prepayment import CENT, MAX_MONTHS
 
 GST = Decimal("18")
 DUE_SOON_DAYS = 7
+FRESH_DAYS = 45  # a card is billed every month, so an older statement has a newer one
 ZERO = Decimal("0")
 ORDER = {"missed": 0, "revolving": 1, "paid_late": 2, "minimum_paid": 2, "due_soon": 2, "upcoming": 3, "paid_in_full": 4}
 
@@ -23,6 +24,12 @@ def _money(value) -> Decimal:
 
 def _gst(amount: Decimal) -> Decimal:
     return (amount * GST / 100).quantize(CENT, rounding=ROUND_HALF_UP)
+
+
+def age_note(statement, *, today: date) -> str:
+    """What to say when the latest statement on record is not the card's latest one."""
+    age = (today - statement.statement_date).days
+    return f"Its last statement here is from {statement.statement_date:%d %b %Y}, {age} days ago, so this may have changed. Record the newer one on Loans." if age > FRESH_DAYS else ""
 
 
 def assess(statement, *, today: date) -> dict:
