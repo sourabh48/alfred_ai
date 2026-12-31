@@ -1,6 +1,6 @@
 """Ollama-first Insights reasoning; read-only sources, explicit public cloud fallback."""
 import json
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal, InvalidOperation
 import re
 import time
@@ -409,8 +409,20 @@ def _read_source_context(user,scope,document_id=None,transaction_id=None,record_
             'closure_date':document.closure_date.isoformat() if document.closure_date else None}}]
 
 
-NUMBER = re.compile(r'(?<![\w.])\d[\d,]*(?:\.\d+)?(?![\w])')
+# A figure with the scale written after it, also when joined to it ("9lakh") or to the currency before it ("Rs.987654").
+NUMBER = re.compile(r'(?:(?<!\w)(?<!\d\.)|(?<=\brs)|(?<=\binr))(?P<number>\d+(?:,\d+)*(?:\.\d+)?)'
+                    r'(?:(?P<scale>\s*(?:k|hundred|thousand|lakhs?|lacs?|crores?|cr|million|mn|billion|bn)|l)\b'
+                    r'|(?!\w|[.,]\d)|(?=(?:rs|inr|usd|eur|gbp|rupees?|dollars?|euros?|pounds?|months?|years?|percent)\b))', re.I)
+SCALES = {'hundred': 100, 'k': 1000, 'thousand': 1000, 'l': 10**5, 'lakh': 10**5, 'lac': 10**5, 'cr': 10**7, 'crore': 10**7,
+          'million': 10**6, 'mn': 10**6, 'billion': 10**9, 'bn': 10**9}
+NUMBER_WORDS = {word: value for value, word in enumerate(
+    'one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen'.split(), 1)} | {
+    word: 10 * value for value, word in enumerate('twenty thirty forty fifty sixty seventy eighty ninety'.split(), 2)} | {'half': Decimal('0.5')}
 ISO_DATE = re.compile(r'\b\d{4}-\d{2}-\d{2}\b')
+_MONTHS = ('jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|(?-i:May)|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?'
+           '|nov(?:ember)?|dec(?:ember)?')
+WRITTEN_DATE = re.compile(rf'\b(?:(\d{{4}})-(\d\d)-(\d\d)|(\d\d?)/(\d\d?)/(\d{{4}})|(\d\d?)(?:st|nd|rd|th)?(?:\s+of)?\s+({_MONTHS})\.?(?:,?\s+(\d{{4}}))?'
+                          rf'|({_MONTHS})\.?\s+(\d\d?)(?:st|nd|rd|th)?(?:,?\s+(\d{{4}}))?)\b', re.I)
 
 
 def _decimal(value):
@@ -421,6 +433,39 @@ def _decimal(value):
     return number if number.is_finite() else None
 
 
+def _spelled(text):
+    """The value of "two and a half lakh", or None for words with no exact value ("a few lakh")."""
+    *words, scale = re.findall('[a-z]+', text.casefold())
+    total = Decimal(0)
+    for word in words:
+        if word in ('few', 'several', 'couple'): return None
+        if word == 'hundred': total = (total or 1) * 100
+        else: total += NUMBER_WORDS.get(word, 0)
+    return (total or 1) * SCALES[scale.rstrip('s')]
+
+
+def _amounts(text):
+    """[(start, end, value)] of every amount in a text, in digits or words; the value is None when the words give no exact one."""
+    digits, found = list(NUMBER.finditer(text)), []
+    for index, match in enumerate(digits):
+        scale, following = match['scale'], digits[index + 1] if index + 1 < len(digits) else None
+        if not scale and following and re.fullmatch(r'\s*(?:-|–|to|or)\s*(?:rs\.?\s*)?', text[match.end():following.start()], re.I):
+            scale = following['scale']  # "5 to 7 lakh"
+        found.append((match.start(), match.end(), _decimal(match['number']) * SCALES[(scale or '').strip().casefold().rstrip('s')] if scale else _decimal(match['number'])))
+    return sorted(found + [(match.start(), match.end(), _spelled(match.group())) for match in SPELLED_AMOUNT.finditer(text)], key=lambda item: item[0])
+
+
+def _written_dates(text):
+    """{(year or None, month, day)} of every date written in a text."""
+    found = set()
+    for match in WRITTEN_DATE.finditer(text):
+        y1, m1, d1, d2, m2, y2, d3, m3, y3, m4, d4, y4 = match.groups()
+        month = m1 or m2 or 1 + 'janfebmaraprmayjunjulaugsepoctnovdec'.index((m3 or m4)[:3].casefold()) // 3
+        year = y1 or y2 or y3 or y4
+        found.add((year and int(year), int(month), int(d1 or d2 or d3 or d4)))
+    return found
+
+
 # What a sentence calls a figure, and the recorded fields that may stand there: "EMI is 5,00,000" is false when 5,00,000
 # is the principal, although both are recorded.
 FIELD_WORDS = tuple((re.compile(rf'\b(?:{words})\b', re.I), fields) for words, fields in (
@@ -428,6 +473,11 @@ FIELD_WORDS = tuple((re.compile(rf'\b(?:{words})\b', re.I), fields) for words, f
     (r'balance|outstanding|owed?|owing|debts?|liabilit(?:y|ies)', ('balance', 'outstanding', 'debt', 'liabilities', 'cash', 'closure')),
     (r'income|salary', ('income',)), (r'net worth', ('net_worth',)), (r'assets', ('assets',)), (r'paid so far|total paid', ('total_paid',)),
     (r'invested', ('invested',)), (r'sips?', ('sip',)), (r'current value', ('current_value',)), (r'rent', ('rent',))))
+
+
+SENTENCE_END = re.compile(r'(?<!\brs)(?<!\bapprox)[.;!?](?:\s|$)', re.I)  # not the point of "Rs. 500"
+CLAUSE_END = re.compile(r'[,()]|\b(?:and|but|while|with|has|have|on|for)\b', re.I)  # the words after it are about the next figure
+COUNTED = re.compile(r'\s*(?:(?:missed|overdue|more|full|remaining)\s+)?(?:%|(?:per\s?cent|months?|years?|days?|emis?|instal?lments?|payments?|times)\b)', re.I)
 
 
 def _named_amounts(words, recorded):
@@ -476,25 +526,30 @@ def _cited_record_figures(answer, sources):
                 claims = re.sub(re.escape(written), '', claims, flags=re.I)
         for ref in sorted({str(source['ref']) for source in sources}, key=len, reverse=True):
             claims = claims.replace('[' + ref + ']', '').replace(ref, '')
-        if any(category(char) == 'Sc' for char in claims) or SPELLED_AMOUNT.search(claims):
+        if any(category(char) == 'Sc' for char in claims):
             return False
-        allowed_currencies = set().union(*(currencies.get(ref, set()) for ref in here))
+        allowed_currencies = set().union(*(currencies.get(ref, set()) for ref in here or cited))
         if any(code.upper() not in allowed_currencies for code in CURRENCY_LANGUAGE.findall(claims)):
             return False
         recorded = {}
         for ref in here:
             for field, values in amounts.get(ref, {}).items():
                 recorded[field] = recorded.get(field, set()) | values
-        counted, figures = set().union(*(counts.get(ref, set()) for ref in here)), list(NUMBER.finditer(claims))
-        for index, token in enumerate(figures):
-            figure = _decimal(token.group())
-            if figure in counted:
-                continue
-            before = re.split(r'[.;!?]\s', claims[figures[index - 1].end() if index else 0:token.start()])[-1]
-            after = re.split(r'[.;!?](?:\s|$)', claims[token.end():figures[index + 1].start() if index + 1 < len(figures) else None])[0]
-            allowed = _named_amounts(before, recorded)
+        counted, figures, used = set().union(*(counts.get(ref, set()) for ref in here)), _amounts(claims), 0
+        for index, (start, end, figure) in enumerate(figures):
+            before = SENTENCE_END.split(claims[used:start])[-1]
+            after = SENTENCE_END.split(claims[end:figures[index + 1][0] if index + 1 < len(figures) else None])[0]
+            after = CLAUSE_END.split(after)[0]
+            used = end
+            if figure in counted:  # "17 EMIs remain", never "your balance is 0" because 0 payments were missed
+                money = re.sub(r'\b(?:emis|instal?lments)\b', '', before + ' ' + after, flags=re.I)
+                if COUNTED.match(claims, end) or not any(pattern.search(money) for pattern, _ in FIELD_WORDS):
+                    continue
+            allowed, behind = _named_amounts(before, recorded), _named_amounts(after, recorded)
             if allowed is None:
-                allowed = _named_amounts(after, recorded)
+                allowed = behind
+            if behind and figure in behind:
+                used = end + len(after)  # "11122 is your EMI, 300000 …": these words named this figure, not the next
             if figure not in (set().union(*recorded.values()) if allowed is None else allowed):
                 return False
     return True
@@ -515,9 +570,9 @@ def _cited_web_figures(answer, sources, asked=''):
         shown = [asked] + [texts[ref] for ref in [ref for ref in cited if '[' + ref + ']' in line] or cited]  # its own source first
         for ref in sorted(texts, key=len, reverse=True):
             line = line.replace('[' + ref + ']', '')
-        figures = {_decimal(token) for text in shown for token in NUMBER.findall(text)}
-        return (all(_decimal(token) in figures for token in NUMBER.findall(line))
-                and all(spelled.group().casefold() in ' '.join(shown).casefold() for spelled in SPELLED_AMOUNT.finditer(line)))
+        figures = {value for text in shown for _, _, value in _amounts(text)}
+        return all(value in figures if value is not None else line[start:end].casefold() in ' '.join(shown).casefold()
+                   for start, end, value in _amounts(line))
     kept = '\n'.join(line for line in answer.split('\n') if supported(line))
     return kept if any('[' + ref + ']' in kept for ref in cited) and 2 * len(kept) >= len(answer) else ''
 
@@ -561,21 +616,39 @@ def _left_out(user, tools, no_room):
         f'\n\n{no_room} more loan(s) did not fit into this answer. Ask about one loan at a time for those.' if no_room else '')
 
 
+SAVED_COUNT = re.compile(r'\b(\d+)(?=\s+(?:(?:saved|recorded|past|upcoming|planned|bike)\s+){0,2}(?:trips?|services?)\b)', re.I)
+
+
 def _saved_travel_lines(answer, sources, asked):
-    """The answer without lines that cite a saved trip or bike service beside a date, distance or number it does not hold."""
-    saved = {}
+    """The answer without lines that give a date no source has, or cite a saved trip or bike service beside a date, distance
+    or number it does not hold."""
+    today = date.today()
+    saved, rows, to_go, known = {}, {}, {}, {(today.year, today.month, today.day)} | _written_dates(asked)
     for source in sources:
-        data = source.get('data') if isinstance(source.get('data'), dict) else {}
-        saved[str(source['ref'])] = _figures(json.dumps(data, ensure_ascii=False, default=str))
+        data, ref = source.get('data') if isinstance(source.get('data'), dict) else {}, str(source['ref'])
+        text = json.dumps(data, ensure_ascii=False, default=str)
+        saved[ref], rows[ref] = _figures(text), max(len(data.get('trips') or []), len(data.get('services') or []))
+        known |= _written_dates(text)
+        to_go[ref] = set()
+        for value in ISO_DATE.findall(text):
+            try: to_go[ref].add(abs((date.fromisoformat(value) - today).days))
+            except ValueError: continue
         for trip in data.get('trips') or []:  # how long a saved trip is may be counted from its dates
-            try: days = (date.fromisoformat(trip['end_date']) - date.fromisoformat(trip['start_date'])).days
+            try: first, days = date.fromisoformat(trip['start_date']), (date.fromisoformat(trip['end_date']) - date.fromisoformat(trip['start_date'])).days
             except (KeyError, TypeError, ValueError): continue
-            saved[str(source['ref'])] |= {str(days), str(days + 1)}
+            saved[ref] |= {str(days), str(days + 1)}
+            known |= {(day.year, day.month, day.day) for day in (first + timedelta(days=n) for n in range(min(days, 366)))}
 
     def supported(line):
+        if any(not any((year in (None, y) or y is None) and (month, day) == (m, d) for y, m, d in known) for year, month, day in _written_dates(line)):
+            return False
         refs = [ref for ref in saved if '[' + ref + ']' in line]
-        text = LIST_MARK.sub('', line, count=1).replace(',', '')
+        text = WRITTEN_DATE.sub('', LIST_MARK.sub('', line, count=1)).replace(',', '')
         for ref in refs: text = text.replace('[' + ref + ']', '')
+        if any(int(count) > max(rows[ref] for ref in refs) for count in SAVED_COUNT.findall(text) if refs):
+            return False
+        text = SAVED_COUNT.sub('', text)
+        text = re.sub(r'\b(\d+)(?=\s+(?:more\s+)?days?\b)', lambda count: '' if any(int(count[1]) in to_go[ref] for ref in refs) else count[0], text, flags=re.I)
         return not refs or {re.sub(r'(?<=\d)(?:st|nd|rd|th|km|kms)$', '', figure.casefold()) for figure in _figures(text)} <= (
             _figures(asked).union(*(saved[ref] for ref in refs)))
     return '\n'.join(line for line in answer.split('\n') if supported(line))
