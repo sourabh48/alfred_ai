@@ -2677,6 +2677,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
     def test_assistant_action_proposal_saves_only_after_confirm(self):
         from decimal import Decimal
         from unittest.mock import Mock
+        from django.utils import timezone
         from apps.budgets.models import SavingsGoal
         from tests.test_persistent_memory import SyntheticEmbeddings
         root = Path(self.enterContext(TemporaryDirectory(prefix='alfred-ui-action-synthetic-')))
@@ -2691,7 +2692,8 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         def ask(text):
             field = self.browser.find_element(self.By.ID, 'intelligenceQuery'); field.clear(); field.send_keys(text)
             self.memory_click('#intelligenceForm button[type="submit"]')
-        ask('add a savings goal <b>Synthetic</b> bike of 1.5 lakh by March 2027')
+        year = timezone.localdate().year + 1  # March of next year is always still to come
+        ask(f'add a savings goal <b>Synthetic</b> bike of 1.5 lakh by March {year}')
         self.wait.until(lambda _: 'Nothing is saved until you press Confirm' in self.text('intelligenceFeedback'))
         card = '#intelligenceAnswers [data-action-proposal]:last-child'
         self.assertIn('₹1,50,000.00', self.browser.find_element(self.By.CSS_SELECTOR, card).text)
@@ -2702,12 +2704,12 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.memory_click(card+' .btn-outline-secondary')
         self.wait.until(lambda _: 'Cancelled. Nothing was saved.' in self.browser.find_element(self.By.CSS_SELECTOR, card).text)
         self.assertFalse(SavingsGoal.objects.filter(user=owner).exists())
-        ask('add a savings goal Synthetic bike of 1.5 lakh by March 2027')
+        ask(f'add a savings goal Synthetic bike of 1.5 lakh by March {year}')
         self.wait.until(lambda _: len(self.browser.find_elements(self.By.CSS_SELECTOR, '#intelligenceAnswers [data-action-proposal]')) == 2)
         self.memory_click(card+' .btn-primary')
         self.wait.until(lambda _: SavingsGoal.objects.filter(user=owner).exists() and 'Open Budgets' in self.browser.find_element(self.By.CSS_SELECTOR, card).text)
         goal = SavingsGoal.objects.get(user=owner)
-        self.assertEqual((goal.name, goal.target_amount, goal.target_date.isoformat()), ('Synthetic bike', Decimal('150000.00'), '2027-03-31'))
+        self.assertEqual((goal.name, goal.target_amount, goal.target_date.isoformat()), ('Synthetic bike', Decimal('150000.00'), f'{year}-03-31'))
         self.browser.get(self.live_server_url+'/budgets/')
         self.wait.until(lambda _: 'Synthetic bike' in self.text('savingsGoalList'))
         self.browser.refresh()
@@ -8219,12 +8221,16 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.wait.until(lambda _: self.text("familyNetWorthValue") == "Not added yet")
 
     def test_tax_planning_uses_selected_year_and_income(self):
+        from datetime import date
+        # The page's wording follows the day: from 1 January it says "Correcting", and from 1 April the year moves on.
+        self.enterContext(patch("apps.ml_engine.services.tax_policy.timezone.localdate", return_value=date(2026, 12, 1)))
         self.login()
         self.browser.get(self.live_server_url + "/tax-optimizer/")
         self.wait.until(lambda _: "Rules checked on the official site" in self.text("taxPolicyCopy"))
         # The default follows today's date: tax year 2026-27 under the Income-tax Act, 2025.
         self.assertIn("Tax year 2026-27 (Income-tax Act, 2025)", self.text("taxPolicyCopy"))
         self.assertEqual(self.browser.find_element(self.By.ID, "taxFinancialYear").get_attribute("value"), "2026-27")
+        self.assertIn("Filing your return for tax year 2025-26?", self.text("taxPolicyNotice"))
         self.browser.execute_script("document.getElementById('taxFinancialYear').value = '2025-26';")
         income = self.browser.find_element(self.By.ID, "taxAnnualIncome")
         income.clear()
