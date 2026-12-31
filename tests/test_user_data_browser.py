@@ -9014,7 +9014,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         for expected in ("30,000", "80,000", "47,000", "1,00,000", "Money out"):
             self.assertIn(expected.lower(), summary.lower())
         self.assertIn("33,000", self.text("dashboardFocusStrip"))
-        self.assertIn("48.8%", self.text("dashboardFocusStrip"))
+        self.assertIn("50.8%", self.text("dashboardFocusStrip"))  # (2,40,000 - 1,23,000 + 5,000 invested) / 2,40,000
         self.assertIn("All recorded months", self.text("dashboardFocusStrip"))
         self.assertIn("60,000", self.text("dashboardReviewNotice"))
         self.assertIn("excluded", self.text("dashboardReviewNotice"))
