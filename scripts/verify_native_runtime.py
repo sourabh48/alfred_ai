@@ -227,8 +227,8 @@ def main():
 
         # Exercise the packaged parser through HTTP, including the first deposit
         # and a transaction whose posting month differs from its value date.
-        import fitz
-        with fitz.open() as document:
+        from tests import pdf_maker
+        with pdf_maker.open() as document:
             page = document.new_page(width=1100, height=800)
             page.insert_text((30, 40), "HDFC BANK Account No: 9988776655", fontname="cour", fontsize=9)
             header = (f"{'Date':<12}{'Narration':<35}{'Chq./Ref.No.':<18}{'Value Dt':<12}"
@@ -378,13 +378,13 @@ def main():
                             user_count=args.load_users, writes_per_user=args.load_writes,
                             sustained_seconds=args.load_seconds)
         if args.executable:
-            import fitz
+            from tests import pdf_maker
             pdf_path = data / "ocr-proof.pdf"
-            with fitz.open() as document:
+            with pdf_maker.open() as document:
                 page = document.new_page()
                 page.insert_text((72, 120), "ALFRED NATIVE OCR PROOF", fontsize=24)
                 page.insert_text((72, 170), "Invoice total 275.50", fontsize=24)
-                document.save(pdf_path)
+                pdf_path.write_bytes(document.tobytes())
             for kind in ("document", "statement"):
                 process = subprocess.run([*prefix, "--ocr-worker", kind, str(pdf_path), "1"],
                     capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120)

@@ -18,7 +18,9 @@ function initDocumentCorpus(getSelected) {
     const size=bytes=>bytes>=1048576 ? `${Math.round(bytes/104857.6)/10} MB` : `${Math.round(bytes/1024)} KB`;
     const when=value=>new Date(value).toLocaleString([],{dateStyle:'medium',timeStyle:'short'});
     function controls() {
-        [ingest,consent,days,refresh,query,question,ask,contextMode,...uploadForm.elements,...form.querySelectorAll('button'),...listing.querySelectorAll('input,button')]
+        // The list also loads by itself: that must not lock the boxes someone is typing in.
+        [query,question].forEach(box => { box.disabled=!active || busy===true; });
+        [ingest,consent,days,refresh,ask,contextMode,...uploadForm.elements,...form.querySelectorAll('button'),...listing.querySelectorAll('input,button')]
             .forEach(control => { control.disabled=!active || busy; });
         ingest.disabled=!active || busy || !getSelected() || !consent.checked;
         listing.setAttribute('aria-busy',String(busy)); results.setAttribute('aria-busy',String(busy));
@@ -97,9 +99,9 @@ function initDocumentCorpus(getSelected) {
             expiryTimer=setTimeout(()=>{clearResults();status.textContent='These results are too old. Press Refresh and search again.';},Math.max(0,Math.min(remaining,2147483647)));
         }
     }
-    async function perform(job) {
+    async function perform(job,listOnly=false) {
         if (!active || busy) return;
-        const ticket=++generation, request=new AbortController(); controller=request; busy=true;
+        const ticket=++generation, request=new AbortController(); controller=request; busy=listOnly ? 'list' : true;
         clearResults(); status.textContent='Searching your files…'; controls();
         const timer=setTimeout(()=>request.abort(),waitMs);
         try {
@@ -123,7 +125,7 @@ function initDocumentCorpus(getSelected) {
             if (ticket===generation) { controller=null; busy=false; controls(); }
         }
     }
-    const readList=()=>perform(async signal=>({listing:await Alfred.fetchJSON(base,{signal}),message:'The list is up to date.'}));
+    const readList=()=>perform(async signal=>({listing:await Alfred.fetchJSON(base,{signal}),message:'The list is up to date.'}),true);
     refresh.addEventListener('click',readList);
     // Read once the person opens this part: it shows the files already kept and how long this PC's model may take to answer.
     new IntersectionObserver(entries=>{if(!listed && entries.at(-1).isIntersecting) readList();}).observe(form);

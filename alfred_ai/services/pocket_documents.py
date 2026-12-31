@@ -50,12 +50,17 @@ def _pages(data: bytes, name: str) -> list[dict]:
     from .upload_limits import limit
     room = limit("ALFRED_UPLOAD_IMAGE_PIXELS")
     if data[:5] == b"%PDF-":
-        import fitz
+        from .pdf_reader import Pdf
+        pages = []
         try:
-            with fitz.open(stream=data, filetype="pdf") as pdf:
-                if any(page.rect.width * page.rect.height * (DPI / 72) ** 2 > room for page in pdf.pages(0, min(len(pdf), MAX_PAGES))):
-                    raise ValueError("page too large to draw")
-                pages = [pdf[index].get_pixmap(dpi=DPI).tobytes("jpeg") for index in range(min(len(pdf), MAX_PAGES))]
+            with Pdf(data) as pdf:
+                for index in range(min(len(pdf), MAX_PAGES)):
+                    width, height = pdf.size(index)
+                    if width * height * (DPI / 72) ** 2 > room:
+                        raise ValueError("page too large to draw")
+                    out = io.BytesIO()
+                    pdf.image(index, DPI / 72).save(out, "JPEG", quality=90)
+                    pages.append(out.getvalue())
         except Exception:
             raise MobileError("This document could not be drawn. Open it on your PC.", 422) from None
         return [{"type": "image/jpeg", "data": base64.b64encode(page).decode("ascii")} for page in pages]

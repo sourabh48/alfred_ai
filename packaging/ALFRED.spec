@@ -48,13 +48,14 @@ for package in ("apps", "alfred_ai"):
         hiddenimports.append(module.removesuffix(".__init__"))
         if "migrations" in relative.parts:
             datas.append((str(file), str(relative.parent)))
-# These engines are imported dynamically or by the isolated OCR worker; sherpa_onnx is the "Hey ALFRED" spotter (L3-WAKE).
-for package in ("rapidocr_onnxruntime", "onnxruntime", "sherpa_onnx"):
+# These engines are imported dynamically or by the isolated OCR worker; sherpa_onnx is the "Hey ALFRED" spotter (L3-WAKE);
+# pypdfium2 loads its engine from a file beside it.
+for package in ("rapidocr_onnxruntime", "onnxruntime", "sherpa_onnx", "pypdfium2", "pypdfium2_raw"):
     package_data, package_binaries, package_imports = collect_all(package)
     datas += package_data
     binaries += package_binaries
     hiddenimports += package_imports
-for package in ("huey", "diskcache", "waitress", "django", "djangorestframework", "pystray"):
+for package in ("huey", "diskcache", "waitress", "django", "djangorestframework", "pystray", "pypdfium2", "pypdf", "pdfplumber", "pdfminer.six"):
     datas += copy_metadata(package)
 datas += collect_data_files("rest_framework")
 

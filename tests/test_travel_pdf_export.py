@@ -55,6 +55,17 @@ class TravelPDFExportTests(TestCase):
         self.assertTrue(all(not page.get('/Annots') for page in reader.pages))
         self.assertEqual(reader.metadata.author,'ALFRED')
 
+    def test_a_chosen_trip_downloads_before_it_is_saved_and_nothing_is_saved(self):
+        TravelPlan.objects.all().delete();self.session.refresh_from_db()
+        self.assertIsNone(self.session.plan_id)
+        _,text=self.parse(self.export())
+        self.assertIn('Not saved in ALFRED yet',text);self.assertIn(self.session.itinerary['days'][0]['items'][0]['title'],text)
+        self.assertEqual(self.export(action='export_gpx').status_code,200)
+        self.assertEqual(self.export(action='calendar_preview').status_code,404)  # a calendar needs the saved dates
+        self.assertFalse(TravelPlan.objects.exists())
+        self.session.itinerary={};self.session.save(update_fields=['itinerary'])
+        nothing=self.export();self.assertEqual(nothing.status_code,400);self.assertIn('Choose a place',nothing.json()['detail'])
+
     def test_auth_owner_csrf_stale_revision_and_extra_fields_fail_closed(self):
         self.assertEqual(self.export(revision=self.session.revision+1).status_code,409)
         self.assertEqual(self.export(include_private=True).status_code,400)
@@ -118,7 +129,7 @@ class TravelPDFExportTests(TestCase):
             self.assertFalse(response.content.startswith(b'%PDF'))
 
     def test_unicode_escaped_markup_and_multiple_pages_render_without_clipping(self):
-        import fitz
+        from alfred_ai.services.pdf_reader import Pdf
         plan=TravelPlan.objects.get(pk=self.session.plan_id)
         plan.title='Synthetic café यात्रा itinerary'
         day=deepcopy(plan.itinerary['days'][0])
@@ -131,19 +142,22 @@ class TravelPDFExportTests(TestCase):
         self.assertIn('café',text);self.assertIn('<img',text)
         output=private_directory(Path(__file__).resolve().parents[1]/'artifacts/travel-export-20261027/preview')
         (output/'itinerary.pdf').write_bytes(response.content)
-        with fitz.open(stream=response.content,filetype='pdf') as document:
-            self.assertEqual(sum(page.get_text().count('X') for page in document),240*6)
-            for page in document:
-                self.assertFalse(page.get_images())
-                for block in page.get_text('blocks'):
-                    self.assertGreaterEqual(block[0],35);self.assertLessEqual(block[2],page.rect.width-30)
-                    self.assertLessEqual(block[3],page.rect.height-20)
-            document[0].get_pixmap(matrix=fitz.Matrix(1.4,1.4)).save(output/'first-page.png')
-            document[-1].get_pixmap(matrix=fitz.Matrix(1.4,1.4)).save(output/'last-page.png')
+        self.assertFalse(any(page.images for page in reader.pages))
+        with Pdf(response.content) as document:
+            self.assertEqual(sum(document.text(page).count('X') for page in range(len(document))),240*6)
+            self.assertIn('यात्रा',document.text(0))
+            for page in range(len(document)):
+                width,height=document.size(page)
+                for left,_,right,bottom,*_ in document._cells(page):
+                    self.assertGreaterEqual(left,35);self.assertLessEqual(right,width-30)
+                    self.assertLessEqual(bottom,height-20)
+                self.assertIn(f'ALFRED | Private itinerary | {page+1} / {len(document)}',document.text(page))
+            document.image(0,1.4).save(output/'first-page.png')
+            document.image(len(document)-1,1.4).save(output/'last-page.png')
 
     def test_renderer_outage_is_sanitized_and_does_not_mutate_saved_trip(self):
         before=TravelPlan.objects.get(pk=self.session.plan_id).itinerary
-        with patch('fitz.Story',side_effect=RuntimeError('NOT_FOR_EXPORT_SERVER_PATH')):
+        with patch('apps.mobility.services.travel.pdf_export.subprocess.run',side_effect=OSError('NOT_FOR_EXPORT_SERVER_PATH')):
             response=self.export()
         self.assertEqual(response.status_code,503)
         self.assertNotIn('NOT_FOR_EXPORT_SERVER_PATH',response.content.decode())

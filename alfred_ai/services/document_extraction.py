@@ -17,7 +17,8 @@ from xml.etree import ElementTree
 import zipfile
 
 from pypdf import PdfReader
-from .upload_limits import PdfLocked, upload_deadline
+from .pdf_reader import Pdf, PdfUnreadable
+from .upload_limits import upload_deadline
 
 from alfred_ai.services.currency import INR_AMOUNT
 from alfred_ai.services.pdf_recovery import rebuild_orphaned_pdf
@@ -28,11 +29,6 @@ try:
     import pdfplumber
 except Exception:  # pragma: no cover - optional runtime dependency
     pdfplumber = None
-
-try:
-    import fitz
-except Exception:  # pragma: no cover - optional runtime dependency
-    fitz = None
 
 
 IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".tiff", ".tif"}
@@ -55,10 +51,9 @@ ISOLATED_PDF_OCR_WORKER = textwrap.dedent(
     """
     import json
     import sys
-    from io import BytesIO
+    from pathlib import Path
 
-    import fitz
-    from PIL import Image
+    from alfred_ai.services.pdf_reader import Pdf
     from rapidocr_onnxruntime import RapidOCR
 
     def normalize(value):
@@ -103,13 +98,10 @@ ISOLATED_PDF_OCR_WORKER = textwrap.dedent(
     pdf_path = sys.argv[1]
     page_limit = max(int(sys.argv[2]), 1)
     ocr = RapidOCR(no_cls=True, det_limit_side_len=1024, max_side_len=2048)
-    document = fitz.open(pdf_path)
     pages = []
-    try:
-        for index in range(min(document.page_count, page_limit)):
-            page = document.load_page(index)
-            pix = page.get_pixmap(matrix=fitz.Matrix(2.0, 2.0), alpha=False)
-            image = Image.open(BytesIO(pix.tobytes("png")))
+    with Pdf(Path(pdf_path).read_bytes()) as document:
+        for index in range(min(len(document), page_limit)):
+            image = document.image(index, 2.0)
             result, _ = ocr(image)
             lines, regions = group_rows(result)
             if lines:
@@ -122,8 +114,6 @@ ISOLATED_PDF_OCR_WORKER = textwrap.dedent(
                     "regions": regions[:10],
                     "text": "\\n".join(lines),
                 })
-    finally:
-        document.close()
 
     print(json.dumps({
         "text": "\\n\\n".join(part["text"] for part in pages if part.get("text")).strip(),
@@ -238,21 +228,21 @@ def _extract_pdf_text(raw_bytes: bytes, filename: str, *, ocr_page_limit: int, d
         notes.append("pdfplumber text/table extraction was empty.")
         review_payload["attempts"].append({"method": "pdfplumber_text_tables", "quality": 0.0, "state": "empty"})
 
-    fitz_text = _extract_pdf_with_fitz(raw_bytes)
-    if fitz_text:
-        candidates.append(("pymupdf_text", fitz_text))
-        review_payload["attempts"].append({"method": "pymupdf_text", "quality": round(_text_quality_score(fitz_text), 2)})
+    plain = _extract_pdf_plain(raw_bytes)
+    if plain:
+        candidates.append(("pdf_text", plain))
+        review_payload["attempts"].append({"method": "pdf_text", "quality": round(_text_quality_score(plain), 2)})
     else:
-        notes.append("PyMuPDF text extraction was empty.")
-        review_payload["attempts"].append({"method": "pymupdf_text", "quality": 0.0, "state": "empty"})
+        notes.append("PDF text extraction was empty.")
+        review_payload["attempts"].append({"method": "pdf_text", "quality": 0.0, "state": "empty"})
 
-    fitz_blocks = _extract_pdf_with_fitz_blocks(raw_bytes)
-    if fitz_blocks:
-        candidates.append(("pymupdf_blocks", fitz_blocks))
-        review_payload["attempts"].append({"method": "pymupdf_blocks", "quality": round(_text_quality_score(fitz_blocks), 2)})
+    blocks = _extract_pdf_blocks(raw_bytes)
+    if blocks:
+        candidates.append(("pdf_blocks", blocks))
+        review_payload["attempts"].append({"method": "pdf_blocks", "quality": round(_text_quality_score(blocks), 2)})
     else:
-        notes.append("PyMuPDF block extraction was empty.")
-        review_payload["attempts"].append({"method": "pymupdf_blocks", "quality": 0.0, "state": "empty"})
+        notes.append("PDF block extraction was empty.")
+        review_payload["attempts"].append({"method": "pdf_blocks", "quality": 0.0, "state": "empty"})
 
     repaired = rebuild_orphaned_pdf(raw_bytes)
     if repaired:
@@ -264,8 +254,8 @@ def _extract_pdf_text(raw_bytes: bytes, filename: str, *, ocr_page_limit: int, d
             ("repaired_pypdf_text", _extract_pdf_with_pypdf(repaired.repaired_bytes, layout=False)),
             ("repaired_pypdf_layout", _extract_pdf_with_pypdf(repaired.repaired_bytes, layout=True)),
             ("repaired_pdfplumber_text_tables", _extract_pdf_with_pdfplumber(repaired.repaired_bytes)),
-            ("repaired_pymupdf_text", _extract_pdf_with_fitz(repaired.repaired_bytes)),
-            ("repaired_pymupdf_blocks", _extract_pdf_with_fitz_blocks(repaired.repaired_bytes)),
+            ("repaired_pdf_text", _extract_pdf_plain(repaired.repaired_bytes)),
+            ("repaired_pdf_blocks", _extract_pdf_blocks(repaired.repaired_bytes)),
         ):
             if text:
                 candidates.append((method, text))
@@ -349,24 +339,6 @@ OCR_REPLACE_MARGIN = 0.1
 OCR_GOOD_PAGE = 0.6
 
 
-PDF_PASSWORD_MESSAGE = PdfLocked.default_detail
-
-
-def pdf_is_password_locked(raw_bytes: bytes) -> bool:
-    """True when the PDF needs a password to read; PDFs locked only against editing still open."""
-    try:
-        with redirect_stdout(StringIO()), redirect_stderr(StringIO()):
-            reader = PdfReader(BytesIO(raw_bytes))
-    except Exception:
-        return False  # not a readable PDF at all; the parser reports that
-    if not reader.is_encrypted:
-        return False
-    try:
-        return not reader.decrypt("")
-    except Exception:
-        return True
-
-
 def _extract_pdf_with_pypdf(raw_bytes: bytes, *, layout: bool) -> str:
     try:
         with redirect_stdout(StringIO()), redirect_stderr(StringIO()):
@@ -398,48 +370,26 @@ def _extract_pdf_with_pdfplumber(raw_bytes: bytes) -> str:
         return ""
 
 
-def _extract_pdf_with_fitz(raw_bytes: bytes, *, sort: bool = True) -> str:
-    if not fitz:
-        return ""
+def _extract_pdf_plain(raw_bytes: bytes, *, sort: bool = True) -> str:
     try:
-        document = fitz.open(stream=raw_bytes, filetype="pdf")
-    except Exception:
+        with Pdf(raw_bytes) as document:
+            return _clean_text("\n".join(document.text(index, sort=sort) for index in range(len(document))))
+    except PdfUnreadable:
         return ""
-    try:
-        pages = [document.load_page(index).get_text("text", sort=sort) or "" for index in range(document.page_count)]
-    finally:
-        document.close()
-    return _clean_text("\n".join(pages))
 
 
-def _extract_pdf_with_fitz_blocks(raw_bytes: bytes) -> str:
-    if not fitz:
-        return ""
+def _extract_pdf_blocks(raw_bytes: bytes) -> str:
     try:
-        document = fitz.open(stream=raw_bytes, filetype="pdf")
-    except Exception:
+        with Pdf(raw_bytes) as document:
+            return _clean_text("\n".join(block for index in range(len(document)) for block in document.blocks(index)))
+    except PdfUnreadable:
         return ""
-    parts: list[str] = []
-    try:
-        for index in range(document.page_count):
-            page = document.load_page(index)
-            blocks = page.get_text("blocks") or []
-            ordered = sorted(blocks, key=lambda item: (round(item[1], 1), round(item[0], 1)))
-            parts.extend(str(block[4]).strip() for block in ordered if len(block) > 4 and str(block[4]).strip())
-    finally:
-        document.close()
-    return _clean_text("\n".join(parts))
 
 
 def _extract_pdf_with_ocr(raw_bytes: bytes, *, page_limit: int, document_hint: str) -> tuple[str, str, list[str], dict]:
-    if not fitz:
-        isolated = _extract_pdf_with_isolated_ocr(raw_bytes, page_limit=page_limit)
-        if isolated["text"]:
-            return isolated["text"], "isolated_rapidocr_pdf", ["OCR fallback recovered text using isolated_rapidocr_pdf."], isolated["review_payload"]
-        return "", "ocr_unavailable", ["PyMuPDF is not available for OCR rendering."], isolated["review_payload"]
     try:
-        document = fitz.open(stream=raw_bytes, filetype="pdf")
-    except Exception:
+        document = Pdf(raw_bytes)
+    except PdfUnreadable:
         isolated = _extract_pdf_with_isolated_ocr(raw_bytes, page_limit=page_limit)
         if isolated["text"]:
             review_payload = _merge_review_payloads(
@@ -455,13 +405,11 @@ def _extract_pdf_with_ocr(raw_bytes: bytes, *, page_limit: int, document_hint: s
     ocr_pages: list[dict] = []
     recovery_steps = [{"step": "render_pdf_pages", "status": "started"}]
     try:
-        for index in range(min(document.page_count, page_limit)):
-            page = document.load_page(index)
-            pix = page.get_pixmap(matrix=fitz.Matrix(2.0, 2.0), alpha=False)
+        for index in range(min(len(document), page_limit)):
             if not image_module:
                 continue
             try:
-                image = _open_image_bytes(pix.tobytes("png"), image_module=image_module, image_ops=image_ops)
+                image = document.image(index, 2.0)
             except Exception:
                 continue
 

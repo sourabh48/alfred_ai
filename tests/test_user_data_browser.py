@@ -5575,13 +5575,12 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         status=self.browser.execute_async_script('fetch(arguments[0]).then(r=>arguments[1](r.status));',pdf['source_url'])
         self.assertEqual(status,404); self.assertEqual(len(corpus.list(owner)['documents']),1)
         # DOC-07: a scanned PDF is read by local OCR in the background; the list shows it reading, then stored or refused
-        import fitz
+        from tests import pdf_maker
         from tests.test_document_knowledge import image_pdf
         scan_file=root/'Synthetic scan.pdf'; blank_file=root/'Synthetic blank scan.pdf'
-        with fitz.open(stream=image_pdf(),filetype='pdf') as raster: scan_file.write_bytes(raster.tobytes(deflate=True))
-        white=fitz.Pixmap(fitz.csRGB,fitz.IRect(0,0,50,50),0); white.clear_with(255)
-        with fitz.open() as blank:
-            blank.new_page().insert_image(fitz.Rect(0,0,200,200),pixmap=white); blank_file.write_bytes(blank.tobytes())
+        scan_file.write_bytes(image_pdf())
+        with pdf_maker.open() as blank:
+            blank.new_page().insert_image((0,0,200,200),pdf_maker.white(50,50)); blank_file.write_bytes(blank.tobytes())
         for path in (scan_file,blank_file):
             self.browser.find_element(self.By.ID,'documentCorpusFile').send_keys(str(path))
             self.memory_click('#documentCorpusUploadConsent'); self.memory_click('#documentCorpusUpload button')
@@ -8029,13 +8028,55 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.wait.until(lambda _: "uploaded" in self.text("documentResumeFeedback").casefold())
         self.capture("upload-valid-resume")
 
+    def test_a_locked_pdf_asks_for_its_password_and_then_goes_through(self):
+        from selenium.webdriver.common.keys import Keys
+        from selenium.webdriver.support.ui import WebDriverWait
+        from tests import pdf_maker
+        from apps.loans.models import LoanImportDocument
+        directory = self.enterContext(TemporaryDirectory(prefix="alfred-locked-browser-"))
+        file = Path(directory) / "synthetic-locked-loan.pdf"
+        with pdf_maker.open() as pdf:
+            pdf.new_page().insert_text((40, 40), "HDFC PERSONAL LOAN\nLoan Number TESTLOCK42\nLoan Amount 1000.00\nEMI Amount 100.00\nOutstanding Amount 500.00")
+            file.write_bytes(pdf.tobytes(password="Synthetic-pass-1"))
+        self.login()
+        self.browser.get(self.live_server_url + "/loans/")
+        self.addCleanup(self.browser.execute_cdp_cmd, "Emulation.clearDeviceMetricsOverride", {})
+        kept = LoanImportDocument.objects.filter(file_name=file.name)
+        slow = WebDriverWait(self.browser, settings.ALFRED_UPLOAD_PARSER_SECONDS + 10)
+
+        def upload():
+            self.browser.find_element(self.By.ID, "loanPdfFile").send_keys(str(file))
+            self.memory_click("#loanImportBtn")
+        box = lambda: self.browser.find_elements(self.By.ID, "pdfPassword")
+        upload()
+        slow.until(lambda _: box())
+        self.assertIn(file.name, self.text("dialog[open]", self.By.CSS_SELECTOR))
+        self.assertEqual(self.browser.switch_to.active_element.get_attribute("id"), "pdfPassword")
+        for width in (1440, 390):
+            self.browser.execute_cdp_cmd("Emulation.setDeviceMetricsOverride", dict(width=width, height=900, deviceScaleFactor=1, mobile=False))
+            self.assertTrue(self.browser.execute_script("const r=document.querySelector('dialog[open]').getBoundingClientRect(); return r.left>=0 && r.right<=innerWidth;"))
+            self.capture(f"locked-pdf-password-{width}")
+        self.browser.execute_cdp_cmd("Emulation.clearDeviceMetricsOverride", {})
+        box()[0].send_keys("wrong", Keys.ENTER)
+        slow.until(lambda _: box() and "did not open it" in self.text("dialog[open]", self.By.CSS_SELECTOR))
+        self.assertEqual(box()[0].get_attribute("value"), "")
+        self.memory_click("dialog[open] button[value=cancel]")
+        self.wait.until(lambda _: not box() and "locked with a password" in self.text("loanImportStatus"))
+        self.assertFalse(kept.exists())
+        self.wait.until(lambda _: self.browser.find_element(self.By.ID, "loanImportBtn").is_enabled())
+        upload()
+        slow.until(lambda _: box())
+        box()[0].send_keys("Synthetic-pass-1", Keys.ENTER)
+        slow.until(lambda _: kept.exists())
+        self.assertNotIn("Synthetic-pass-1", self.browser.page_source)
+
     def test_loan_diagnostics_are_safe_then_real_pdf_import_and_reimport_work(self):
         from selenium.webdriver.support.ui import WebDriverWait
-        import fitz
+        from tests import pdf_maker
         from apps.loans.models import Loan, LoanImportDocument
         directory = self.enterContext(TemporaryDirectory(prefix="alfred-m14f-browser-"))
         file = Path(directory) / "synthetic-loan.pdf"
-        with fitz.open() as pdf:
+        with pdf_maker.open() as pdf:
             page = pdf.new_page()
             page.insert_text((40, 40), "HDFC PERSONAL LOAN\nLoan Number TESTM14F42\nLoan Amount 1000.00\n"
                              "EMI Amount 100.00\nOutstanding Amount 500.00\nTenure 10 months\nROI: 10%\nStart Date: 01/01/2025\nCurrency: INR")
@@ -8089,7 +8130,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.capture("loan-safe-historical-review")
 
     def test_statement_real_pdf_reimport_preserves_fingerprints_and_balance(self):
-        import fitz
+        from tests import pdf_maker
         from apps.expenses.models import BankAccount, StatementUpload
         directory = self.enterContext(TemporaryDirectory(prefix="alfred-browser-statement-fixture-"))
         statement = Path(directory) / "synthetic-statement.pdf"
@@ -8097,7 +8138,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
                   f"{'Withdrawal Amt.':<20}{'Deposit Amt.':<20}Closing Balance")
         line = (f"{'31/03/26':<12}{'UPI-SYNTHETIC-SHOP':<35}{'123456789012':<18}{'31/03/26':<12}"
                 f"{'40.00':>16}    {'':>16}    {'1,210.00':>16}")
-        with fitz.open() as pdf:
+        with pdf_maker.open() as pdf:
             page = pdf.new_page(width=1100, height=800)
             for top, text in ((40, "HDFC BANK Statement From: 01/03/2026 To: 31/03/2026"),
                               (55, "Account No: 999988887777"), (70, header), (100, line)):
@@ -12911,6 +12952,32 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.assertEqual(len(list(folder.glob('*.pdf'))),1)
         self.browser.execute_script("document.getElementById('plannerExport').scrollIntoView({block:'center',behavior:'instant'})")
         self.capture('travel-private-pdf-download-desktop')
+
+    def test_a_chosen_trip_downloads_from_its_buttons_before_it_is_saved(self):
+        from io import BytesIO
+        from pypdf import PdfReader
+        from apps.mobility.models import TravelPlan
+        session=self.travel_editor_fixture();folder=self.pdf_download_folder()
+        self.assertIsNone(session.plan_id);before=TravelPlan.objects.count()
+        self.login();self.browser.set_window_size(1440,1200)
+        self.browser.get(self.live_server_url+f'/mobility/?session={session.pk}')
+        self.wait.until(lambda _: self.browser.find_element(self.By.ID,'plannerDownloadTrip').is_displayed())
+        self.assertIn('not saved yet',self.text('plannerExportNote'))
+        self.assertFalse(self.browser.find_element(self.By.ID,'plannerPrepareICS').is_enabled())  # a calendar needs saved dates
+        self.memory_click('#plannerDownloadTrip')
+        output=folder/'alfred-itinerary.pdf'
+        self.wait.until(lambda _: 'PDF downloaded' in self.text('plannerAlert') and output.is_file() and not list(folder.glob('*.crdownload')))
+        text='\n'.join(page.extract_text() for page in PdfReader(BytesIO(output.read_bytes())).pages)
+        self.assertIn('Not saved in ALFRED yet',text);self.assertIn('Day 1:',text)
+        self.memory_click('#plannerExportGPX')
+        self.wait.until(lambda _: (folder/'alfred-itinerary.gpx').is_file())
+        self.assertEqual(TravelPlan.objects.count(),before)
+        self.addCleanup(self.browser.execute_cdp_cmd,'Emulation.clearDeviceMetricsOverride',{})
+        for width in (1440,390):
+            self.browser.execute_cdp_cmd('Emulation.setDeviceMetricsOverride',dict(width=width,height=900,deviceScaleFactor=1,mobile=False))
+            self.browser.execute_script("document.getElementById('plannerTripActions').scrollIntoView({block:'center',behavior:'instant'})")
+            self.assertLessEqual(self.browser.execute_script('return document.documentElement.scrollWidth-innerWidth'),0)
+            self.capture(f'travel-download-unsaved-{width}')
 
     def test_travel_pdf_export_late_response_and_auth_loss_do_not_download_private_data(self):
         session=self.packing_fixture();folder=self.pdf_download_folder()

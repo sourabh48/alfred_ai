@@ -211,10 +211,10 @@ class GoogleKeepTests(GoogleTrips, TestCase):
         self.assertClean(plan.itinerary, plan.planning_state)
 
     def test_exports_carry_no_google_content_and_link_to_the_place_instead(self):
-        import fitz
+        from alfred_ai.services.pdf_reader import Pdf
         plan = self.save(self.trip())
-        with fitz.open(stream=itinerary_pdf(plan), filetype="pdf") as document:
-            text = "".join(page.get_text() for page in document)
+        with Pdf(itinerary_pdf(plan)) as document:
+            text = "\n".join(document.text(page) for page in range(len(document)))
         self.assertClean(text)
         self.assertIn("Sight in Yelagiri", text)
         self.assertIn(HILL, text.replace("\n", ""))

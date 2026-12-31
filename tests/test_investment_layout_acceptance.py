@@ -37,8 +37,8 @@ SYNTHA  SYNTH-B  123  2.675  3.075  55.66
 
 
 def table_pdf(text):
-    import fitz
-    with fitz.open() as pdf:
+    from tests import pdf_maker
+    with pdf_maker.open() as pdf:
         page = pdf.new_page(width=1000, height=600)
         for index, line in enumerate(text.splitlines()):
             page.insert_text((32, 40 + index * 20), line, fontsize=10, fontname="cour")

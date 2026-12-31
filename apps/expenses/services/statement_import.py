@@ -21,6 +21,7 @@ from pypdf import PdfReader
 
 from alfred_ai.services import apply_parser_learning
 from alfred_ai.services.currency import INR_LABEL_TOKEN
+from alfred_ai.services.pdf_reader import Pdf, PdfUnreadable
 from alfred_ai.services.pdf_recovery import rebuild_orphaned_pdf
 from alfred_ai.services.ocr_process import ocr_command, hidden_process_options, private_ocr_input
 from alfred_ai.services.api_errors import safe_error_details
@@ -276,10 +277,9 @@ ISOLATED_OCR_WORKER = textwrap.dedent(
     import json
     import re
     import sys
-    from io import BytesIO
+    from pathlib import Path
 
-    import fitz
-    from PIL import Image
+    from alfred_ai.services.pdf_reader import Pdf
     from rapidocr_onnxruntime import RapidOCR
 
     def normalize(value):
@@ -311,13 +311,10 @@ ISOLATED_OCR_WORKER = textwrap.dedent(
     pdf_path = sys.argv[1]
     page_limit = max(int(sys.argv[2]), 1)
     ocr = RapidOCR(no_cls=True, det_limit_side_len=1024, max_side_len=2048)
-    document = fitz.open(pdf_path)
     pages = []
-    try:
-        for index in range(min(document.page_count, page_limit)):
-            page = document.load_page(index)
-            pix = page.get_pixmap(matrix=fitz.Matrix(2.0, 2.0), alpha=False)
-            image = Image.open(BytesIO(pix.tobytes("png")))
+    with Pdf(Path(pdf_path).read_bytes()) as document:
+        for index in range(min(len(document), page_limit)):
+            image = document.image(index, 2.0)
             result, _ = ocr(image)
             lines = group_rows(result)
             if index > 0:
@@ -326,8 +323,6 @@ ISOLATED_OCR_WORKER = textwrap.dedent(
                 lines = lines[next(rows, 0):]
             if lines:
                 pages.append("\\n".join(lines))
-    finally:
-        document.close()
     print(json.dumps({"text": "\\n".join(part for part in pages if part).strip()}, ensure_ascii=False))
     """
 )
@@ -759,7 +754,7 @@ def _extract_statement_text(raw_bytes: bytes, *, ocr_page_limit: int, preview_pa
         extraction_notes.append(f"Primary PDF reader failed: {exc}")
 
     try:
-        text = _extract_with_fitz(raw_bytes)
+        text = _extract_with_own_reader(raw_bytes)
         if text:
             extraction_notes.append("Fallback PDF reader recovered readable text.")
             return StatementTextExtraction(text=text, notes=extraction_notes, preview_only=False)
@@ -788,7 +783,7 @@ def _extract_statement_text(raw_bytes: bytes, *, ocr_page_limit: int, preview_pa
             f"Recovered a structurally broken PDF by rebuilding its page tree and xref table ({repaired.page_count} page(s))."
         )
         repaired_machine_page_limit = repaired.page_count if repaired.page_count <= ocr_page_limit else min(max(preview_page_limit, 2), repaired.page_count)
-        repaired_text = _extract_with_pypdf(repaired.repaired_bytes, page_limit=repaired_machine_page_limit) or _extract_with_fitz(
+        repaired_text = _extract_with_pypdf(repaired.repaired_bytes, page_limit=repaired_machine_page_limit) or _extract_with_own_reader(
             repaired.repaired_bytes,
             page_limit=repaired_machine_page_limit,
         )
@@ -880,47 +875,36 @@ def _statement_column_directions(text: str) -> dict[tuple[str, float, float], st
 
 def _page_count(raw_bytes: bytes) -> int:
     """Pages in a PDF, or 0 when it cannot be opened as it is."""
-    fitz = _load_fitz()
     try:
-        with fitz.open(stream=raw_bytes, filetype="pdf") as document:
-            return document.page_count
-    except Exception:
+        with Pdf(raw_bytes) as document:
+            return len(document)
+    except PdfUnreadable:
         return 0
 
 
-def _extract_with_fitz(raw_bytes: bytes, page_limit: int | None = None) -> str:
-    fitz = _load_fitz()
-    if not fitz:
-        return ""
-    document = fitz.open(stream=raw_bytes, filetype="pdf")
-    try:
-        pages = [document.load_page(index).get_text("text") or "" for index in range(min(document.page_count, page_limit or document.page_count))]
-    finally:
-        document.close()
-    text = "\n".join(pages).strip()
-    return text
+def _extract_with_own_reader(raw_bytes: bytes, page_limit: int | None = None) -> str:
+    with Pdf(raw_bytes) as document:
+        return "\n".join(document.text(index) for index in range(min(len(document), page_limit or len(document)))).strip()
 
 
 def _extract_with_ocr(raw_bytes: bytes, page_limit: int) -> str:
-    fitz, rapid_ocr, image_module = _load_ocr_dependencies()
-    if not fitz or not rapid_ocr or not image_module:
+    rapid_ocr = _load_rapid_ocr()
+    if not rapid_ocr:
         return ""
 
     try:
-        document = fitz.open(stream=raw_bytes, filetype="pdf")
-    except Exception:
+        document = Pdf(raw_bytes)
+    except PdfUnreadable:
         logger.warning("Statement OCR could not open the PDF stream.", exc_info=True)
         return ""
 
     text_parts: list[str] = []
     try:
-        pages_to_process = min(document.page_count, page_limit)
+        pages_to_process = min(len(document), page_limit)
         matrix_scale = 1.6 if pages_to_process <= 4 else 1.3
         for index in range(pages_to_process):
             try:
-                page = document.load_page(index)
-                pix = page.get_pixmap(matrix=fitz.Matrix(matrix_scale, matrix_scale), alpha=False)
-                image = image_module.open(BytesIO(pix.tobytes("png")))
+                image = document.image(index, matrix_scale)
                 if index > 0:
                     top = int(image.height * 0.14)
                     image = image.crop((0, top, image.width, max(image.height - 40, top + 1)))
@@ -965,26 +949,15 @@ def _group_ocr_rows(results: list) -> list[str]:
 
 
 @lru_cache(maxsize=1)
-def _load_fitz():
+def _load_rapid_ocr():
     try:
-        return import_module("fitz")
-    except Exception:
-        return None
-
-
-@lru_cache(maxsize=1)
-def _load_ocr_dependencies():
-    try:
-        fitz = import_module("fitz")
-        rapid_ocr = import_module("rapidocr_onnxruntime").RapidOCR(
+        return import_module("rapidocr_onnxruntime").RapidOCR(
             no_cls=True,
             det_limit_side_len=768,
             max_side_len=1920,
         )
-        image_module = import_module("PIL.Image")
     except Exception:
-        return None, None, None
-    return fitz, rapid_ocr, image_module
+        return None
 
 
 def _extract_with_isolated_ocr(raw_bytes: bytes, page_limit: int) -> str:

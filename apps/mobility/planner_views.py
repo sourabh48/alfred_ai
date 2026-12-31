@@ -13,7 +13,7 @@ from rest_framework.views import APIView
 
 from .models import BikeProfile, TravelFeedback, TravelPlan, TravelPlanningSession, TripPhoto
 from .serializers import TravelPlanSerializer
-from .services.travel_conversation import STYLE_WORDS, new_session, save_plan, say, send_message
+from .services.travel_conversation import STYLE_WORDS, new_session, fill_plan, save_plan, say, send_message
 from apps.expenses.money import money_float
 from .services.travel_discovery import budget_for, fact, learn, profile_for, value
 from .services.travel_research import STAGES, TERMINAL, evidence_payload, queue_research, reload_google
@@ -285,7 +285,10 @@ class TravelSessionDetail(PrivateTravelSessionAPI):
                 raise ValidationError({"detail": "Choose a saved-itinerary export without extra fields."})
             if type(request.data.get("revision")) is not int or request.data["revision"] != session.revision:
                 return Response({"detail": "This trip changed. Reload before exporting its saved itinerary."}, status=409)
-            plan = get_object_or_404(TravelPlan.objects.select_for_update(), pk=session.plan_id, user=request.user)
+            if session.plan_id or action not in ("export_pdf", "export_gpx"):
+                plan = get_object_or_404(TravelPlan.objects.select_for_update(), pk=session.plan_id, user=request.user)
+            else:  # chosen but not saved yet: the file comes from the trip on the page, and nothing is saved
+                plan = fill_plan(TravelPlan(user=request.user), session)
             if action == 'calendar_preview':
                 return Response(calendar_choices(plan, session.pk))
             if action == 'export_ics':

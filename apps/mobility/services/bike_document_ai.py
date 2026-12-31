@@ -280,8 +280,8 @@ class BikeDocumentAI:
         if upload_deadline.get() is not None:
             from alfred_ai.services.bounded_parser import run_bounded_parser
             return run_bounded_parser("document_text_layer", raw_bytes, name, sort=False)["text"]
-        from alfred_ai.services.document_extraction import _extract_pdf_with_fitz
-        return _extract_pdf_with_fitz(raw_bytes, sort=False)
+        from alfred_ai.services.document_extraction import _extract_pdf_plain
+        return _extract_pdf_plain(raw_bytes, sort=False)
 
     @staticmethod
     def _invoice_difference(fields: dict) -> Decimal:

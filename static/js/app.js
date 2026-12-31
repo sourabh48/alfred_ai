@@ -291,7 +291,58 @@ function fieldErrors(payload) {
         .join(" ");
 }
 
+// A PDF locked with a password: ask for it and send the same form again. The server refused it before saving anything.
+// The password stays in this page's memory only, so the next statement of the same batch opens without asking.
+let pdfPassword = "";
+
+function askPdfPassword(names, wrong) {
+    const dialog = document.createElement("dialog");
+    dialog.className = "alarm-ring";
+    dialog.setAttribute("aria-labelledby", "pdfPasswordTitle");
+    dialog.innerHTML = `<form method="dialog"><h2 id="pdfPasswordTitle">This PDF is locked</h2><p data-name></p>
+        <label class="form-label" for="pdfPassword">Its password</label>
+        <input id="pdfPassword" class="form-control mb-2" type="password" maxlength="200" autocomplete="off" required autofocus>
+        <p class="small" role="alert" data-wrong></p>
+        <p class="small">ALFRED opens it on this PC and forgets the password. The copy it keeps is unlocked.</p>
+        <div class="alarm-ring-actions"><button class="btn btn-primary" value="open" data-no-icon>Open the PDF</button>
+        <button class="btn btn-outline-secondary" value="cancel" formnovalidate data-no-icon>Cancel</button></div></form>`;
+    dialog.querySelector("[data-name]").textContent = names;
+    dialog.querySelector("[data-wrong]").textContent = wrong ? "That password did not open it. Check it and try again." : "";
+    document.body.append(dialog);
+    dialog.showModal();
+    return new Promise(resolve => dialog.addEventListener("close", () => {
+        const typed = dialog.returnValue === "open" ? dialog.querySelector("input").value : "";
+        dialog.remove();
+        resolve(typed);
+    }));
+}
+
+async function withPdfPassword(body, send) {
+    try { return await send(); } catch (locked) {
+        if (locked.code !== "pdf_locked" || !(body instanceof FormData)) throw locked;
+        const names = [...body.values()].filter(value => value instanceof File).map(file => file.name).join(", ");
+        for (let typed = pdfPassword, wrong = false; ; wrong = Boolean(typed), typed = "") {
+            const password = typed || await askPdfPassword(names, wrong);
+            if (!password) throw locked;
+            body.set("pdf_password", password);
+            try {
+                const result = await send();
+                pdfPassword = password;
+                return result;
+            } catch (error) {
+                if (error.code !== "pdf_password_wrong") throw error;
+                typed = password === pdfPassword ? "" : password;
+                pdfPassword = "";
+            } finally { body.delete("pdf_password"); }
+        }
+    }
+}
+
 function fetchJSON(url, options = {}) {
+    return withPdfPassword(options.body, () => requestJSON(url, options));
+}
+
+function requestJSON(url, options) {
     const {onResponse, ...requestOptions} = options;
     const config = {
         credentials: "same-origin",
@@ -891,6 +942,10 @@ function showUploadProgress(target, state = {}) {
 }
 
 function uploadJSON(url, options = {}) {
+    return withPdfPassword(options.body, () => sendUpload(url, options));
+}
+
+function sendUpload(url, options) {
     const config = {
         method: options.method || "POST",
         headers: { ...(options.headers || {}) },
@@ -898,7 +953,7 @@ function uploadJSON(url, options = {}) {
     };
 
     if (!(config.body instanceof FormData)) {
-        return fetchJSON(url, options);
+        return requestJSON(url, options);
     }
 
     if (!["GET", "HEAD", "OPTIONS", undefined].includes(config.method)) {
@@ -946,7 +1001,7 @@ function uploadJSON(url, options = {}) {
                 resolve(payload);
                 return;
             }
-            reject(new Error(payload.detail || payload.error || payload.message || "Request failed."));
+            reject(Object.assign(new Error(payload.detail || payload.error || payload.message || "Request failed."), { code: payload.code }));
         });
 
         xhr.addEventListener("error", () => {

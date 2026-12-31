@@ -37,8 +37,8 @@ def plain_environment(**more):
                or name.upper().startswith(("STATEMENT_", "DOCUMENT_"))}, "PYTHONIOENCODING": "utf-8", **more}
 
 
-def hidden_process_options():
-    return {"env": plain_environment(), **({"creationflags": subprocess.CREATE_NO_WINDOW} if os.name == "nt" else {})}
+def hidden_process_options(**more):
+    return {"env": plain_environment(**more), **({"creationflags": subprocess.CREATE_NO_WINDOW} if os.name == "nt" else {})}
 
 
 def run_frozen_worker(arguments):

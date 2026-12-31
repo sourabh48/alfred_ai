@@ -15,7 +15,7 @@ from django.conf import settings
 from alfred_private_storage import private_directory
 
 from .ocr_process import hidden_process_options, ocr_command
-from .upload_limits import DEFAULTS, PdfLocked, UploadFormatError, UploadLimitExceeded, UploadProtectionUnavailable, UploadReaderStopped, UploadTimeout, check_document_resources, check_text_budget, limit, upload_deadline
+from .upload_limits import DEFAULTS, PdfLocked, PdfPasswordWrong, UploadFormatError, UploadLimitExceeded, UploadProtectionUnavailable, UploadReaderStopped, UploadTimeout, check_document_resources, check_text_budget, limit, upload_deadline
 from .api_errors import safe_error_details
 from .upload_limits import begin_upload_writes
 
@@ -30,7 +30,12 @@ run_worker(sys.argv[1])
 """
 
 
-def run_bounded_parser(kind, raw_bytes, filename, *, seconds=None, **options):
+def unlock_pdf(raw_bytes, password):
+    """An open copy of a PDF that is locked with a password, or None when it opens without one."""
+    return run_bounded_parser("unlock", raw_bytes, "locked.pdf", password=password)
+
+
+def run_bounded_parser(kind, raw_bytes, filename, *, seconds=None, password="", **options):
     # An upload's or background read's own deadline decides; the plain limit is for a parse that runs outside both.
     left = upload_deadline.get() - time.monotonic() if upload_deadline.get() else limit("ALFRED_UPLOAD_PARSER_SECONDS")
     timeout = min(seconds or left, left)
@@ -57,7 +62,7 @@ def run_bounded_parser(kind, raw_bytes, filename, *, seconds=None, **options):
         try:
             completed = subprocess.run(ocr_command("bounded", WORKER_SOURCE, directory, 1),
                                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                                       timeout=timeout, **hidden_process_options())
+                                       timeout=timeout, **hidden_process_options(ALFRED_PDF_PASSWORD=password))
         except subprocess.TimeoutExpired:
             # The worker's own OCR process lets go of the private copy a moment later; deleting it at once failed on Windows.
             for _ in range(50):
@@ -78,7 +83,7 @@ def run_bounded_parser(kind, raw_bytes, filename, *, seconds=None, **options):
         if result.get("error") == "limit":
             raise UploadLimitExceeded()
         if result.get("error") == "locked":
-            raise PdfLocked()
+            raise PdfPasswordWrong() if password else PdfLocked()
         if result.get("error") == "format":
             raise UploadFormatError()
         if result.get("error") == "protection":
@@ -86,6 +91,8 @@ def run_bounded_parser(kind, raw_bytes, filename, *, seconds=None, **options):
             raise UploadProtectionUnavailable()
         if completed.returncode or result.get("error"):
             raise RuntimeError("Local document extraction failed.")
+        if kind == "unlock":
+            return (root / "open.pdf").read_bytes() if (root / "open.pdf").exists() else None
         if kind != "credit_metadata":
             begin_upload_writes()
         return result["result"]
@@ -136,6 +143,19 @@ def windows_job(flags, memory=0, process=None):
     return job
 
 
+def _unlock(raw_bytes, target):
+    from .pdf_reader import Pdf, PdfNeedsPassword, PdfUnreadable, unlocked
+    try:
+        Pdf(raw_bytes).close()
+    except PdfNeedsPassword:
+        try:
+            target.write_bytes(unlocked(raw_bytes, os.environ.get("ALFRED_PDF_PASSWORD", "")))
+        except PdfNeedsPassword:
+            raise PdfLocked() from None
+    except PdfUnreadable:
+        pass  # the reader that comes next says so
+
+
 def run_worker(directory):
     root = Path(directory)
     job = json.loads((root / "job.json").read_text(encoding="utf-8"))
@@ -147,8 +167,11 @@ def run_worker(directory):
     try:
         memory_job = _limit_worker_memory(job["limits"]["ALFRED_UPLOAD_PARSER_MEMORY_BYTES"])
         raw_bytes = (root / "input").read_bytes()
+        if job["kind"] == "unlock":
+            _unlock(raw_bytes, root / "open.pdf")
+            raw_bytes = b""
         check_document_resources(raw_bytes, job["filename"])
-        if job["kind"] == "check":  # the limits above are the whole answer
+        if job["kind"] in ("check", "unlock"):  # the limits above, or the open copy, are the whole answer
             result = {}
         elif job["kind"] == "statement":
             from apps.expenses.services.statement_import import _extract_statement_text
@@ -157,12 +180,12 @@ def run_worker(directory):
             from .document_extraction import extract_document_text
             result = extract_document_text(raw_bytes, job["filename"], **job["options"])
         elif job["kind"] == "document_text_layer":
-            from .document_extraction import _extract_pdf_with_fitz
+            from .document_extraction import _extract_pdf_plain
             if not raw_bytes.startswith(b"%PDF"):
                 raise UploadFormatError()
-            text = _extract_pdf_with_fitz(raw_bytes, **job["options"])
+            text = _extract_pdf_plain(raw_bytes, **job["options"])
             check_text_budget(text)
-            result = {"text": text, "method": "pymupdf_text_only"}
+            result = {"text": text, "method": "pdf_text_only"}
         elif job["kind"] == "credit_metadata":
             from io import BytesIO
             from pypdf import PdfReader

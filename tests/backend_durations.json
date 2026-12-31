@@ -370,6 +370,7 @@
  "tests.test_action_cards": 2.5,
  "tests.test_receipt_cards": 1.0,
  "tests.test_pocket_documents": 8.0,
+ "tests.test_pdf_reader": 16.0,
  "tests.test_trip_mode": 6.0,
  "tests.test_proof_scorecard": 4.0,
  "tests.test_phone_voice": 12.0,

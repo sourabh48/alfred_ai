@@ -48,13 +48,13 @@ window.TravelPlanner = (() => {
         } catch(error) {clearDocuments();alert(error.message);}
     }
     const field = key => state.session?.state?.[key]?.value;
+    const downloadable = () => Boolean(state.session?.plan_id || state.session?.itinerary?.days?.length);
     function syncActionState() {
         document.querySelectorAll('[data-editor-item][draggable], [data-editor-stop][draggable]').forEach(handle => {
             if (!dragAvailability.has(handle)) dragAvailability.set(handle, handle.draggable);
             handle.draggable = !state.busy && dragAvailability.get(handle);
         });
-        $('plannerExportPDF').disabled=state.busy || !state.session?.plan_id;
-        $('plannerExportGPX').disabled=state.busy || !state.session?.plan_id;
+        ['plannerDownloadTrip','plannerExportPDF','plannerExportGPX'].forEach(id=>{$(id).disabled=state.busy || !downloadable();});
         $('plannerPrepareICS').disabled=state.busy || !state.session?.plan_id;
         $('plannerExportICS').disabled=state.busy || !state.session?.plan_id || !window.TravelCalendar.ready();
         window.TravelCalendar.busy(state.busy);
@@ -191,22 +191,25 @@ window.TravelPlanner = (() => {
         finally{state.busy=false;syncActionState();schedulePoll();if(documentRefreshPending&&!document.hidden)refreshDocumentContext();}
     }
     async function exportItinerary(format) {
-        if(state.busy || !documentActive || !state.session?.plan_id)return;
+        if(state.busy || !documentActive || !(format==='ics' ? state.session?.plan_id : downloadable()))return;
         let calendar;
         try{if(format==='ics')calendar=window.TravelCalendar.options();}catch(error){alert(error.message);return;}
         const identity=state.session.id,epoch=++documentEpoch;
-        exportController=new AbortController();state.busy=true;syncActionState();alert('');
+        exportController=new AbortController();state.busy=true;syncActionState();alert('Preparing your file…');
         try {
             const response=await fetch(api+`sessions/${identity}/`,{method:'POST',credentials:'same-origin',signal:exportController.signal,
                 headers:{'Content-Type':'application/json','X-CSRFToken':getCookie('csrftoken')},body:JSON.stringify({action:`export_${format}`,revision:state.session.revision,...(calendar?{calendar}:{})})});
             if(!response.ok){if([401,403].includes(response.status))clearDocuments();const error=await response.json().catch(()=>({}));throw new Error(error.detail||'Export failed. Your saved trip is unchanged.');}
             if(!response.headers.get('Content-Type')?.startsWith({gpx:'application/gpx+xml',ics:'text/calendar',pdf:'application/pdf'}[format]))throw new Error('Export returned an unexpected format. No file was downloaded.');
             const blob=await response.blob();
-            if(!documentActive || epoch!==documentEpoch || state.session?.id!==identity)return;
+            if(!documentActive || epoch!==documentEpoch || state.session?.id!==identity){alert('');return;}
             const url=URL.createObjectURL(blob),anchor=document.createElement('a');
             anchor.href=url;anchor.download=`alfred-itinerary.${format}`;anchor.click();setTimeout(()=>URL.revokeObjectURL(url),0);
-            alert(`Saved itinerary ${format.toUpperCase()} downloaded. Keep the local copy private.${format==='gpx'?' GPX waypoints are not road navigation; see the file for route limitations.':''}${format==='ics'?` Date-warning count: ${response.headers.get('X-ALFRED-Calendar-Warnings')||'0'}; review calendar omissions and date-only limitations.`:''}`);
-        } catch(error){if(error.name!=='AbortError')alert(error.message);}
+            alert(`Your trip's ${format.toUpperCase()} downloaded. Keep the local copy private.${format==='gpx'?' GPX waypoints are not road navigation; see the file for route limitations.':''}${format==='ics'?` Date-warning count: ${response.headers.get('X-ALFRED-Calendar-Warnings')||'0'}; review calendar omissions and date-only limitations.`:''}`);
+        } catch(error){
+            alert(error.name==='AbortError'?'':error.message);
+            if(error.name!=='AbortError')$('plannerAlert').scrollIntoView({block:'center'});  // the buttons are far below it
+        }
         finally{exportController=null;state.busy=false;syncActionState();schedulePoll();if(documentRefreshPending&&!document.hidden)refreshDocumentContext();}
     }
     function schedulePoll() {
@@ -252,7 +255,8 @@ window.TravelPlanner = (() => {
         if(documentActive)window.TravelReminders.render(session);
         if(!tripStarted())['plannerPacking','plannerReminders'].forEach(id=>{$(id).hidden=true;});
         if(documentActive)window.TravelAffordability.sync(session);
-        $('plannerExport').hidden=!documentActive || !session.plan_id;
+        $('plannerExport').hidden=!documentActive || !downloadable();
+        $('plannerExportNote').textContent=session.plan_id ? 'Downloads use your saved trip. Save recent changes to include them.' : 'This trip is not saved yet. You can download it as it is now; save it to add it to a calendar.';
         window.TravelResearchPanels.render(session);
         if (session.plan_id) populateDetails(session.plan_id);
         else $("planDetails").hidden = true;
@@ -367,7 +371,7 @@ window.TravelPlanner = (() => {
             if (!button) return;
             try {
                 if (button.dataset.plannerMessage) await message(button.dataset.plannerMessage);
-                if (button.id==='plannerExportPDF')await exportItinerary('pdf');
+                if (button.id==='plannerExportPDF' || button.id==='plannerDownloadTrip')await exportItinerary('pdf');
                 if (button.id==='plannerExportGPX')await exportItinerary('gpx');
                 if (button.id==='plannerPrepareICS')await prepareCalendar();
                 if (button.id==='plannerExportICS')await exportItinerary('ics');

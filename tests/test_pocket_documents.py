@@ -16,8 +16,8 @@ from tests.test_mobile_devices import PhoneCase
 
 
 def pdf(pages=2):
-    import fitz
-    with fitz.open() as document:
+    from tests import pdf_maker
+    with pdf_maker.open() as document:
         for number in range(pages):
             document.new_page().insert_text((72, 72), f"Synthetic policy page {number + 1}")
         return document.tobytes()

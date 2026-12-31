@@ -203,7 +203,7 @@ class DocumentCenterAndStatementImportTests(TestCase):
         """
 
         with patch("apps.expenses.services.statement_import._extract_with_pypdf", return_value=""), patch(
-            "apps.expenses.services.statement_import._extract_with_fitz",
+            "apps.expenses.services.statement_import._extract_with_own_reader",
             return_value="",
         ), patch(
             "apps.expenses.services.statement_import.rebuild_orphaned_pdf",
@@ -237,7 +237,7 @@ class DocumentCenterAndStatementImportTests(TestCase):
         """
 
         with patch("apps.expenses.services.statement_import._extract_with_pypdf", return_value=""), patch(
-            "apps.expenses.services.statement_import._extract_with_fitz",
+            "apps.expenses.services.statement_import._extract_with_own_reader",
             return_value="",
         ), patch(
             "apps.expenses.services.statement_import.rebuild_orphaned_pdf",

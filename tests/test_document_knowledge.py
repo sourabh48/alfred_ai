@@ -13,8 +13,8 @@ from tests import test_canonical_evidence as fixtures
 
 
 def text_pdf(text='Synthetic statement. Annual maintenance waiver applies.'):
-    import fitz
-    with fitz.open() as document:
+    from tests import pdf_maker
+    with pdf_maker.open() as document:
         page = document.new_page()
         if text:
             page.insert_text((50, 70), text)
@@ -22,11 +22,11 @@ def text_pdf(text='Synthetic statement. Annual maintenance waiver applies.'):
 
 
 def image_pdf():
-    import fitz
-    with fitz.open(stream=text_pdf(), filetype='pdf') as source, fitz.open() as document:
-        page = document.new_page()
-        page.insert_image(page.rect, pixmap=source[0].get_pixmap())
-        return document.tobytes()
+    from alfred_ai.services.pdf_reader import Pdf
+    from tests import pdf_maker
+    with Pdf(text_pdf()) as source, pdf_maker.open() as document:
+        document.new_page().insert_image((0, 0, 595, 842), source.image(0))
+        return document.tobytes(packed=True)
 
 
 class DocumentKnowledgeTests(TestCase):
@@ -183,7 +183,7 @@ class DocumentKnowledgeTests(TestCase):
         result = self.bank_search(document)
         self.assertEqual(result['status'], 'searched')
         self.assertEqual(result['text_origin'], 'original_text_layer')
-        self.assertEqual(result['extraction_method'], 'pymupdf_text_only')
+        self.assertEqual(result['extraction_method'], 'pdf_text_only')
         self.assertIn('Annual maintenance waiver applies.', result['results'][0]['excerpt'])
         self.assertEqual(list(type(self.account).objects.values()), before)
         document.refresh_from_db()
@@ -226,7 +226,7 @@ class DocumentKnowledgeTests(TestCase):
             knowledge.search_document(self.owner, 'expense', document.pk, query='bank text', catalog_token=page['catalog_token'])
         def changed(*args, **kwargs):
             StatementUpload.objects.filter(pk=document.pk).update(file_name='Changed during parse.pdf')
-            return dict(text='Replacement bank text.', method='pymupdf_text_only')
+            return dict(text='Replacement bank text.', method='pdf_text_only')
         with patch.object(knowledge, 'run_bounded_parser', side_effect=changed), self.assertRaises(SourceSelectionConflict):
             self.bank_search(document, query='bank text')
 

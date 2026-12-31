@@ -327,7 +327,7 @@ class DocumentCorpusTests(TestCase):
         self.embedder.embed.assert_not_called()
 
     def test_general_pdf_uses_its_text_layer_and_scans_are_read_by_local_ocr(self):
-        import fitz
+        from tests import pdf_maker
         from tests.test_document_knowledge import text_pdf, image_pdf
         raw = text_pdf()
         source = self.corpus.upload(self.owner, SimpleUploadedFile('Synthetic general.pdf', raw), consent=True, days=1)['document']
@@ -335,8 +335,7 @@ class DocumentCorpusTests(TestCase):
         self.assertEqual(found['text_origin'], 'uploaded_pdf_text_layer')
         self.assertIn('Annual maintenance waiver applies.', found['excerpt'])
         self.assertEqual(self.corpus.original(self.owner, source['id'])[1], raw)
-        with fitz.open(stream=image_pdf(), filetype='pdf') as raster:
-            scanned_bytes = raster.tobytes(deflate=True)
+        scanned_bytes = image_pdf()
         self.assertLess(len(scanned_bytes), corpus.MAX_UPLOAD_BYTES)
         held = self.corpus.upload(self.owner, SimpleUploadedFile('Synthetic scan.pdf', scanned_bytes), consent=True, days=1)
         self.assertEqual((held['stored'], held['status']), (False, 'reading')); self.assertEqual(self.count(), 1)
@@ -353,10 +352,8 @@ class DocumentCorpusTests(TestCase):
         self.assertEqual(found['text_origin'], 'scanned_pdf_local_ocr')
         self.assertIn('maintenance', found['excerpt'].lower())
         self.assertEqual(self.corpus.original(self.owner, held['scan'])[1], scanned_bytes)
-        white = fitz.Pixmap(fitz.csRGB, fitz.IRect(0, 0, 50, 50), 0)
-        white.clear_with(255)  # a new pixmap holds leftover memory, which OCR read as text after other tests (CI 274-276)
-        with fitz.open() as blank:
-            blank.new_page().insert_image(fitz.Rect(0, 0, 200, 200), pixmap=white)
+        with pdf_maker.open() as blank:
+            blank.new_page().insert_image((0, 0, 200, 200), pdf_maker.white(50, 50))
             empty = blank.tobytes()
         blank = self.corpus.upload(self.owner, SimpleUploadedFile('Synthetic blank.pdf', empty), consent=True, days=1)
         failed = self.corpus.read_scan(self.owner, blank['scan'])
@@ -368,10 +365,9 @@ class DocumentCorpusTests(TestCase):
         self.assertEqual(self.corpus.scans(self.owner), [])
 
     def test_scans_waiting_are_capped_per_person_and_a_reader_that_never_finished_shows_as_failed(self):
-        import fitz
+        from tests import pdf_maker
         from tests.test_document_knowledge import image_pdf
-        with fitz.open(stream=image_pdf(), filetype='pdf') as raster:
-            scanned = raster.tobytes(deflate=True)
+        scanned = image_pdf()
         held = [self.corpus.upload(self.owner, SimpleUploadedFile(f'Scan {n}.pdf', scanned), consent=True, days=1)['scan']
                 for n in range(corpus.SCANS_WAITING)]
         with self.assertRaisesRegex(ValueError, 'already waiting'):

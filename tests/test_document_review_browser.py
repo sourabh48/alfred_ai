@@ -644,7 +644,7 @@ class DocumentReviewBrowserTests(StaticLiveServerTestCase):
             self.assertIn(expected_text, self.selenium.find_element(self.By.ID, "lastUploadMeta").text)
 
     def test_hostile_statement_metadata_renders_as_inert_text(self):
-        import fitz
+        from tests import pdf_maker
         from django.core.files.uploadedfile import SimpleUploadedFile
 
         self._install_authenticated_session_cookie()
@@ -661,7 +661,7 @@ class DocumentReviewBrowserTests(StaticLiveServerTestCase):
         self.selenium.get("about:blank")
         StatementUpload.objects.filter(user=self.user).delete()
         payload = "".join(f"&#{ord(char)};" for char in "window.__alfredXss=(1)")
-        with fitz.open() as document:
+        with pdf_maker.open() as document:
             page = document.new_page(width=1400)
             for index, line in enumerate(("HDFC BANK", f"MR <IMG SRC=X ONERROR={payload}>", "Account Number: 123456789012")):
                 page.insert_text((20, 60 + index * 20), line, fontsize=7)

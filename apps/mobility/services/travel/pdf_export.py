@@ -1,9 +1,18 @@
 """Bounded private export of saved planning notes; no provider calls or private attachments."""
 from html import escape
 from io import BytesIO
+from pathlib import Path
+import subprocess
+import tempfile
 
 from django.utils import timezone
+from pypdf import PdfWriter
+from pypdf.errors import PyPdfError
 from rest_framework.exceptions import APIException, ValidationError
+
+from alfred_ai.services.api_errors import safe_error_details
+from alfred_ai.services.ocr_process import hidden_process_options
+from alfred_private_storage import private_directory
 
 from .google_keep import maps_link
 from .presentation import age_saved_facts
@@ -22,17 +31,48 @@ def _text(value, fallback="Not recorded"):
     return escape(value)
 
 
+PAGE = """<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>ALFRED private saved itinerary</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'"><style>
+@page{size:A4;margin:42pt 42pt 54pt;@bottom-left{content:"ALFRED | Private itinerary | " counter(page) " / " counter(pages);font:8pt "Segoe UI",sans-serif}}
+body{margin:0;font:11pt/1.35 "Segoe UI","Nirmala UI",sans-serif;color:#162a42;overflow-wrap:anywhere}h1{font-size:22pt}h2{font-size:15pt;color:#164e76;break-after:avoid}
+p,li{margin-bottom:9pt}.notice{font-weight:bold;padding:6pt}.small{font-size:9pt}li{break-inside:avoid}</style></head><body>%s</body></html>"""
+
+
+def _print(content):
+    """The page as a PDF and its number of pages. Microsoft Edge, which every Windows PC has, draws it, so Hindi and other
+    Indian scripts join their letters correctly. It runs hidden, with an empty profile of its own and no way to the internet."""
+    from alfred_tray import _edge
+    try:
+        with tempfile.TemporaryDirectory(prefix="alfred-pdf-", ignore_cleanup_errors=True) as directory:
+            root = private_directory(Path(directory))
+            (root / "page.html").write_text(PAGE % content, encoding="utf-8")
+            subprocess.run([str(_edge() or ""), "--headless=new", "--disable-gpu", f"--user-data-dir={root / 'profile'}", "--no-first-run",
+                            "--disable-extensions", "--disable-sync", "--disable-component-update", "--disable-background-networking",
+                            "--host-resolver-rules=MAP * ~NOTFOUND", "--no-pdf-header-footer", f"--print-to-pdf={root / 'page.pdf'}",
+                            (root / "page.html").as_uri()],
+                           stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=60, check=True,
+                           **hidden_process_options())
+            writer = PdfWriter(clone_from=BytesIO((root / "page.pdf").read_bytes()))
+    except (OSError, ValueError, PyPdfError, subprocess.SubprocessError) as error:
+        safe_error_details(error, PDFUnavailable.default_detail, logger_name=__name__)
+        raise PDFUnavailable() from None
+    writer.add_metadata({"/Author": "ALFRED", "/Creator": "ALFRED"})
+    output = BytesIO()
+    writer.write(output)
+    return output.getvalue(), len(writer.pages)
+
+
 def itinerary_pdf(plan):
     raw = plan.itinerary
     if not isinstance(raw, dict) or not isinstance(raw.get("days"), list) or not 1 <= len(raw["days"]) <= 60:
-        raise ValidationError({"detail": "Save an itinerary with 1–60 days before exporting its PDF."})
+        raise ValidationError({"detail": "Choose a place and let ALFRED plan 1–60 days before downloading its PDF."})
     try:
         itinerary = age_saved_facts({"itinerary": raw})["itinerary"]
         route = itinerary.get("route", {})
         sections = [f'<h1>{_text(plan.title)}</h1>',
             '<p class="notice">PRIVATE SAVED ITINERARY — planning notes, not proof of a booking, route access or current availability. Recheck conditions before travel. Downloaded copies remain your responsibility.</p>',
-            f'<p>Saved status: {_text(plan.get_status_display())}<br>Destination: {_text(plan.destination)}<br>Dates: {plan.start_date.isoformat() if plan.start_date else "Not recorded"} to {plan.end_date.isoformat() if plan.end_date else "Not recorded"}<br>Travel mode: {_text(plan.get_transport_mode_display())}</p>',
-            f'<p class="small">Saved snapshot: {plan.updated_at.isoformat()}<br>Exported: {timezone.now().isoformat()}</p>',
+            f'<p>Saved status: {_text(plan.get_status_display() if plan.pk else "Not saved in ALFRED yet")}<br>Destination: {_text(plan.destination)}<br>Dates: {plan.start_date.isoformat() if plan.start_date else "Not recorded"} to {plan.end_date.isoformat() if plan.end_date else "Not recorded"}<br>Travel mode: {_text(plan.get_transport_mode_display())}</p>',
+            f'<p class="small">{f"Saved snapshot: {plan.updated_at.isoformat()}<br>" if plan.pk else ""}Exported: {timezone.now().isoformat()}</p>',
             '<p>Costs, private packing checklists, reminder records, linked documents and chat history are excluded.</p>',
             f'<h2>Route planning note</h2><p>{_text(route.get("summary"))}<br>Status: {_text(route.get("status"), "UNVERIFIED")} · confidence: {_text(route.get("confidence"), "UNKNOWN")}<br>{_text(route.get("note"), "No route verification is established by this export.")}</p>']
         for index, day in enumerate(itinerary["days"], 1):
@@ -73,25 +113,9 @@ def itinerary_pdf(plan):
             raise ValidationError({"detail": "This saved itinerary exceeds the current PDF size limit. It is unchanged."})
     except (KeyError, TypeError, AttributeError, ValueError):
         raise ValidationError({"detail": "The saved itinerary is malformed. Its data is retained; no partial PDF was exported."}) from None
-    try:
-        import fitz
-        paper = fitz.paper_rect('a4')
-        body = fitz.Rect(42, 42, paper.width - 42, paper.height - 54)
-        def rectangle(number, filled):
-            if number >= 40:
-                raise ValidationError({"detail": "The saved itinerary exceeds the40-page PDF limit. No partial PDF was exported."})
-            return paper, body, None
-        output = BytesIO()
-        story = fitz.Story(content, user_css='body{font-family:sans-serif;font-size:11pt;color:#162a42;overflow-wrap:break-word}h1{font-size:22pt}h2{font-size:15pt;color:#164e76}p,li{margin-bottom:9pt}.notice{font-weight:bold;padding:6pt}.small{font-size:9pt}li{line-height:1.35;page-break-inside:avoid}')
-        with fitz.DocumentWriter(output) as writer:
-            story.write(writer, rectangle)
-        with fitz.open(stream=output.getvalue(), filetype='pdf') as document:
-            document.set_metadata(dict(title='ALFRED private saved itinerary',author='ALFRED',creator='ALFRED'))
-            for number, page in enumerate(document, 1):
-                page.insert_text((42, paper.height - 28), f'ALFRED | Private itinerary | {number} / {len(document)}', fontsize=8)
-            result = document.tobytes(garbage=4, deflate=True)
-        if len(result) > 8*1024*1024:
-            raise ValidationError({"detail": "The saved itinerary exceeds the current PDF output limit."})
-        return result
-    except (ImportError, RuntimeError, ValueError):
-        raise PDFUnavailable() from None
+    result, pages = _print(content)
+    if pages > 40:
+        raise ValidationError({"detail": "The saved itinerary exceeds the 40-page PDF limit. No partial PDF was exported."})
+    if len(result) > 8*1024*1024:
+        raise ValidationError({"detail": "The saved itinerary exceeds the current PDF output limit."})
+    return result

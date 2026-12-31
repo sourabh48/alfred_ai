@@ -68,7 +68,7 @@ feedparser==6.0.11
 email-validator==2.1.1
 pdfplumber==0.11.10
 pytesseract==0.3.10
-PyMuPDF==1.27.2.2
+pypdfium2>=5.9.0,<6  # the engine under alfred_ai/services/pdf_reader.py
 rapidocr-onnxruntime==1.4.4
 onnxruntime==1.24.4
 # AI-18 offline voice. GPL-3.0: run only as a separate program (python -m piper), never imported.

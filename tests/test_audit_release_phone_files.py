@@ -5,11 +5,11 @@ from io import BytesIO
 import sys
 from unittest.mock import patch
 
-import fitz
 from django.test import override_settings
 
 from alfred_ai.services import bounded_parser, pocket_documents, upload_limits
 from alfred_ai.services.mobile_devices import MobileError
+from tests import pdf_maker
 from scripts.exercise_materialized_cache_traffic import _offline_fixture_patches
 from tests import test_mobile_devices as phones
 
@@ -29,15 +29,13 @@ class PhoneFileTests(phones.PhoneCase):
         return self.client.get("/api/settings/phone-files/").json()["files"]
 
     def test_a_small_file_that_unpacks_to_a_huge_one_is_refused_and_never_opened_in_the_web_server(self):
-        with fitz.open() as pdf:
-            picture = fitz.Pixmap(fitz.csRGB, fitz.IRect(0, 0, 400, 400), 0)
-            picture.clear_with(255)  # a new picture holds whatever was in memory, which may not pack small
-            pdf.new_page().insert_image(fitz.Rect(0, 0, 400, 400), pixmap=picture)
-            packed = pdf.tobytes(deflate=True)  # 400 x 400 pixels x 3 colours = 480,000 bytes, stored in a few thousand
+        with pdf_maker.open() as pdf:
+            pdf.new_page().insert_image((0, 0, 400, 400), pdf_maker.white(400, 400))
+            packed = pdf.tobytes(packed=True)  # 400 x 400 pixels x 3 colours = 480,000 bytes, stored in a few thousand
         self.assertLess(len(packed), 20_000)
         with override_settings(ALFRED_UPLOAD_EXPANDED_BYTES=240_000), \
                 patch.object(upload_limits, "check_document_resources", side_effect=AssertionError("opened in the web server")), \
-                patch.object(fitz, "open", side_effect=AssertionError("opened in the web server")):
+                patch("alfred_ai.services.pdf_reader.Pdf", side_effect=AssertionError("opened in the web server")):
             refused = self.send(packed, name="synthetic.pdf")
         self.assertEqual(refused.status_code, 413, refused.content)
         self.assertEqual(self.kept(), [])
@@ -61,15 +59,15 @@ class PhoneFileTests(phones.PhoneCase):
 
     def test_a_file_that_is_no_picture_and_a_locked_statement_are_refused_with_the_reason(self):
         self.assertEqual(self.send(b"synthetic text, not a picture", name="photo.png").status_code, 422)
-        with fitz.open() as pdf:
+        with pdf_maker.open() as pdf:
             pdf.new_page()
-            locked = pdf.tobytes(encryption=fitz.PDF_ENCRYPT_AES_256, user_pw="synthetic", owner_pw="synthetic")
+            locked = pdf.tobytes(password="synthetic")
         reply = self.send(locked, name="statement.pdf")
         self.assertEqual(reply.status_code, 422)
         self.assertIn("locked with a password", reply.json()["detail"])
 
     def test_a_statement_is_read_by_the_separate_reader(self):
-        with fitz.open() as pdf:
+        with pdf_maker.open() as pdf:
             pdf.new_page().insert_text((40, 40), "Synthetic bank statement")
             raw = pdf.tobytes()
         used, real = [], bounded_parser.run_bounded_parser
@@ -85,7 +83,7 @@ class PhoneFileTests(phones.PhoneCase):
 class PocketDocumentTests(phones.TestCase):
     def test_a_page_or_photo_beyond_the_pixel_limit_is_not_drawn(self):
         """A 72 x 72 point page at 130 dots an inch is 130 x 130 = 16,900 pixels."""
-        with fitz.open() as pdf:
+        with pdf_maker.open() as pdf:
             pdf.new_page(width=72, height=72)
             page = pdf.tobytes()
         from PIL import Image

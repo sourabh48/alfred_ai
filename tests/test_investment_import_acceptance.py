@@ -17,8 +17,8 @@ ASSET = "Synthetic Reserve Liquid Cash Portfolio Alpha Beta Fund"
 
 
 def portfolio_pdf(rows):
-    import fitz
-    with fitz.open() as pdf:
+    from tests import pdf_maker
+    with pdf_maker.open() as pdf:
         page = pdf.new_page()
         for index, (account, invested, current) in enumerate(rows):
             page.insert_text((36, 60 + index * 24),

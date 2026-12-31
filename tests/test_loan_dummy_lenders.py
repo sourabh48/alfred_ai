@@ -6,7 +6,7 @@ Every name, number and amount is made up; the layouts follow the label wording l
 from decimal import Decimal
 from io import BytesIO
 
-import fitz
+from tests import pdf_maker
 from django.test import SimpleTestCase
 
 from apps.loans.services.loan_pdf_parser import LoanPDFParser
@@ -41,7 +41,7 @@ LENDERS = {
 
 
 def pdf(text):
-    document = fitz.open()
+    document = pdf_maker.open()
     page = document.new_page()
     page.insert_text((50, 60), text, fontname="helv", fontsize=10)  # helv lacks ₹; the extracted text keeps the label
     data = document.tobytes()

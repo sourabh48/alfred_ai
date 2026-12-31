@@ -6,7 +6,7 @@ from io import BytesIO
 import zipfile
 
 from django.test import SimpleTestCase
-import fitz
+from tests import pdf_maker
 
 from alfred_ai.services.document_extraction import extract_document_text
 
@@ -19,14 +19,14 @@ class DocumentLayoutTests(SimpleTestCase):
         self.assertTrue(result.review_payload["field_candidates"], filename)
 
     def test_rotated_pdf_page_preserves_invoice_fields(self):
-        with fitz.open() as document:
+        with pdf_maker.open() as document:
             page = document.new_page()
             page.insert_text((60, 80), "Invoice Number INV-90812\nTotal INR 12,345.50\nDate 2026-09-18", fontsize=15)
             page.set_rotation(90)
             self.check_reference(document.tobytes(), "rotated-invoice.pdf")
 
     def test_two_column_pdf_with_repeated_headers(self):
-        with fitz.open() as document:
+        with pdf_maker.open() as document:
             for _ in range(2):
                 page = document.new_page()
                 page.insert_text((40, 60), "Invoice Number INV-90812", fontsize=12)
@@ -36,7 +36,7 @@ class DocumentLayoutTests(SimpleTestCase):
             self.check_reference(document.tobytes(), "two-column-invoice.pdf")
 
     def test_landscape_pdf_table_with_wrapped_description(self):
-        with fitz.open() as document:
+        with pdf_maker.open() as document:
             page = document.new_page(width=842, height=595)
             for x in (50, 420, 740):
                 page.draw_line((x, 65), (x, 195))

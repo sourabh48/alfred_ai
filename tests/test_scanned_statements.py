@@ -150,9 +150,9 @@ class StatementUploadTests(TestCase):
         self.confirm(upload)
 
     def test_every_page_of_a_short_scan_is_read_and_a_long_one_is_previewed(self):
-        import fitz
+        from tests import pdf_maker
         for pages, limit, preview in ((3, 3, False), (9, 2, True)):
-            with fitz.open() as pdf:
+            with pdf_maker.open() as pdf:
                 for _ in range(pages):
                     pdf.new_page()
                 raw = pdf.tobytes() + b" " * 4096
@@ -162,19 +162,21 @@ class StatementUploadTests(TestCase):
 
 
     def test_a_real_scan_is_read_by_this_pcs_own_reader(self):
-        import fitz
+        from alfred_ai.services.pdf_reader import Pdf
+        from tests import pdf_maker
         lines = [("Bank of Baroda",), ("Statement of transactions in Savings Account 99990100001111 in INR for the period Nov 01, 2026 - Nov 30, 2026",),
                  ("DATE", "NARRATION", "WITHDRAWAL(DR)", "DEPOSIT(CR)", "BALANCE"), ("01-11-2026", "Opening Balance", "", "", "1000.00Cr"),
                  ("02-11-2026", "UPI/100000000002/synthetic", "200.00", "", "800.00Cr"), ("10-11-2026", "UPI/100000000003/synthetic", "", "500.00", "1300.00Cr"),
                  ("30-11-2026", "Closing Balance", "", "", "1300.00Cr")]
-        with fitz.open() as typed, fitz.open() as scan:
+        with pdf_maker.open() as typed, pdf_maker.open() as scan:
             page = typed.new_page(width=842, height=595)
             for number, line in enumerate(lines):
                 for left, text in zip((40, 130, 400, 540, 680), line):
                     page.insert_text((left, 60 + 34 * number), text, fontsize=12)
-            picture = page.get_pixmap(dpi=200)
-            scan.new_page(width=842, height=595).insert_image(fitz.Rect(0, 0, 842, 595), pixmap=picture)
-            raw = scan.tobytes(deflate=True)
+            with Pdf(typed.tobytes()) as drawn:
+                picture = drawn.image(0, 200 / 72)
+            scan.new_page(width=842, height=595).insert_image((0, 0, 842, 595), picture)
+            raw = scan.tobytes(packed=True)
         found = statement_import._extract_statement_text(raw, ocr_page_limit=6, preview_page_limit=2, enable_isolated_ocr=True)
         read = read_layout(found.text) or self.fail(found.text)
         self.assertEqual(([(str(row[0]), str(row[2]), row[3], str(row[4])) for row in read["rows"]], read["unparsed"]),
@@ -247,14 +249,14 @@ class BackgroundReadTests(SimpleTestCase):
 
 class SideBySideBillTests(SimpleTestCase):
     def test_a_bill_with_boxes_side_by_side_gives_the_vehicle_and_every_line(self):
-        import fitz
+        from tests import pdf_maker
         rows = [("Service Pre-Invoice",), ("Customer Name", "Synthetic Owner", "Job Card Number", "RJC00SYN1"),
                 ("Registration Number", "KA01SY1234", "Job Card Date", "19-12-2026 15:27"), ("Odometer Reading", "12,345", "Service Centre", "Synthetic Motors"),
                 ("Parts Description",), ("3600027", "ENGINE OIL", "1.00", "100.00", "0.00", "9.00", "9.00", "9.00", "0.00", "0.00", "118.00", "118.00"),
                 ("Total", "118.00", "118.00"), ("Labour Description",),
                 ("GELA003", "OIL CHANGE", "1.00", "50.00", "0.00", "9.00", "4.50", "4.50", "0.00", "0.00", "59.00", "59.00"),
                 ("Total", "59.00", "59.00"), ("Total Amount", "177.00"), ("Total Customer Amount", "177.00")]
-        with fitz.open() as pdf:
+        with pdf_maker.open() as pdf:
             page = pdf.new_page(width=900)
             for index, cells in enumerate(rows):
                 for column, cell in enumerate(cells):

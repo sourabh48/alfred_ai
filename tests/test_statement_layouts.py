@@ -6,7 +6,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
-import fitz
+from tests import pdf_maker
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import SimpleTestCase, TestCase, override_settings
@@ -19,7 +19,7 @@ LEARNING = 'apps.expenses.services.statement_import.apply_parser_learning'
 
 
 def pdf(lines):
-    with fitz.open() as document:
+    with pdf_maker.open() as document:
         page = document.new_page(width=900, height=800)
         page.insert_text((30, 40), 'SYNTHETIC BANK Account No: 000111222333', fontname='cour', fontsize=9)
         for index, line in enumerate(lines):

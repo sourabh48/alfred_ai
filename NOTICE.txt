@@ -22,6 +22,12 @@ Offline speech components (downloaded separately, not part of Alfred's code):
   Corpus, University of Edinburgh (https://datashare.ed.ac.uk/handle/10283/3443), CC BY 4.0.
 - Whisper base speech recognition (https://huggingface.co/openai/whisper-base), OpenAI, Apache-2.0.
 
+PDF files: ALFRED's own reader draws and reads pages with PDFium (https://pdfium.googlesource.com/pdfium/), Copyright The PDFium
+Authors, through pypdfium2 (https://github.com/pypdfium2-team/pypdfium2), both BSD-3-Clause or Apache-2.0. It also uses pypdf
+(https://github.com/py-pdf/pypdf), BSD-3-Clause, and pdfplumber (https://github.com/jsvine/pdfplumber) with pdfminer.six
+(https://github.com/pdfminer/pdfminer.six), MIT. Their full licence texts, and those of the parts inside PDFium, are in the
+"licenses" folders beside these packages in the installed app.
+
 Interface icons: Font Awesome Free 6.7.2 by Fonticons, Inc. (https://fontawesome.com), icons CC BY 4.0,
 fonts SIL OFL 1.1, code MIT; licence text in static/vendor/fontawesome/LICENSE.txt.
 

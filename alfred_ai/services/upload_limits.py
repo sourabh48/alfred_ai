@@ -103,8 +103,13 @@ class UploadFormatError(APIException):
 
 
 class PdfLocked(UploadFormatError):
-    default_detail = ("This PDF is locked with a password. Open it with its password, choose Print, then Microsoft Print to PDF, "
-                      "and upload that unlocked copy.")
+    default_detail = "This PDF is locked with a password. Upload it in ALFRED on your PC, which asks for the password."
+    default_code = "pdf_locked"
+
+
+class PdfPasswordWrong(PdfLocked):
+    default_detail = "That password did not open the PDF."
+    default_code = "pdf_password_wrong"
 
 
 class CountingStream:
@@ -160,7 +165,7 @@ def _discard(stream, directory):
 
 def clear_abandoned_uploads():
     """Remove copies of uploads that a crash or a power cut left in the temporary folder. A day old: nothing still reads those."""
-    for prefix in ('alfred-upload-', 'alfred-parser-', 'alfred-ocr-'):
+    for prefix in ('alfred-upload-', 'alfred-parser-', 'alfred-ocr-', 'alfred-pdf-'):
         for directory in Path(settings.FILE_UPLOAD_TEMP_DIR or tempfile.gettempdir()).glob(prefix + '?' * 8):  # the names tempfile gives
             try:
                 old = directory.stat().st_mtime < time.time() - 86400
@@ -233,17 +238,53 @@ def check_text_budget(text):
         raise UploadLimitExceeded()
 
 
-def _jpeg_pixels(document, xref):
-    """Width x height of an image stream whose only filter is JPEG (DCT or JPEG 2000); None for anything else."""
-    kind, value = document.xref_get_key(xref, "Filter")
-    if kind != "name" and not (kind == "array" and len(value.strip("[] ").split()) == 1):
-        return None
-    if value.strip("[] ") not in ("/DCTDecode", "/JPXDecode") or document.xref_get_key(xref, "Subtype")[1] != "/Image":
-        return None
+def _stream_bytes(stream):
+    """What one stream of a PDF costs once opened. DOC-07 (owner 2026-12-04): a scanned page is a JPEG whose decoded size is
+    fixed by its pixels, so it is capped per picture and counted as stored; anything else is counted decoded (the bomb risk)."""
+    from pypdf.errors import LimitReachedError
+    filters = stream.get("/Filter")
+    filters = filters.get_object() if filters is not None else []
+    filters = [str(name.get_object()) for name in (filters if isinstance(filters, list) else [filters])]
+    if {"/DCTDecode", "/JPXDecode", "/JBIG2Decode", "/CCITTFaxDecode"} & set(filters):
+        try:
+            pixels = int(stream["/Width"]) * int(stream["/Height"])
+        except (KeyError, TypeError, ValueError):
+            raise UploadLimitExceeded() from None  # a picture without readable dimensions is refused rather than guessed
+        if {"/DCTDecode", "/JPXDecode"} & set(filters):
+            if pixels > limit("ALFRED_UPLOAD_IMAGE_PIXELS"):
+                raise UploadLimitExceeded()
+            return len(stream._data)
+        return pixels // 8
     try:
-        return int(document.xref_get_key(xref, "Width")[1]) * int(document.xref_get_key(xref, "Height")[1])
-    except ValueError:
-        return float("inf")  # a JPEG without readable dimensions is refused rather than guessed
+        return len(stream.get_data())
+    except LimitReachedError:
+        raise UploadLimitExceeded() from None
+    except Exception:
+        return len(stream._data)  # a filter that no reader here opens
+
+
+def _check_pdf_streams(raw_bytes):
+    from pypdf import PdfReader
+    from pypdf.generic import IndirectObject, StreamObject
+    try:
+        reader = PdfReader(BytesIO(raw_bytes))
+        if reader.is_encrypted:
+            reader.decrypt("")
+    except Exception:
+        return  # damaged: only the worker's own memory and time limits hold here
+    numbers = [(number, generation) for generation, found in reader.xref.items() for number in found if number]
+    if len(numbers) + len(reader.xref_objStm) > limit("ALFRED_UPLOAD_PDF_OBJECTS"):
+        raise UploadLimitExceeded()
+    expanded = 0
+    for number, generation in numbers:
+        try:
+            found = IndirectObject(number, generation, reader).get_object()
+        except Exception:
+            continue
+        if isinstance(found, StreamObject):
+            expanded += _stream_bytes(found)
+            if expanded > limit("ALFRED_UPLOAD_EXPANDED_BYTES"):
+                raise UploadLimitExceeded()
 
 
 def check_document_resources(raw_bytes, filename):
@@ -267,36 +308,22 @@ def check_document_resources(raw_bytes, filename):
                         if total > limit("ALFRED_UPLOAD_EXPANDED_BYTES"):
                             raise UploadLimitExceeded()
     elif raw_bytes.startswith(b"%PDF"):
-        import fitz
+        from .pdf_reader import Pdf, PdfNeedsPassword, PdfUnreadable
         try:
-            document = fitz.open(stream=raw_bytes, filetype="pdf")
-        except (fitz.FileDataError, RuntimeError):
+            document = Pdf(raw_bytes)
+        except PdfNeedsPassword:
+            raise PdfLocked() from None
+        except PdfUnreadable:
             # Existing damaged-PDF recovery remains available in the bounded worker.
             return
         with document:
-            if document.needs_pass:
-                raise PdfLocked()
-            if (document.page_count > limit("ALFRED_UPLOAD_PDF_PAGES")
-                    or document.xref_length() > limit("ALFRED_UPLOAD_PDF_OBJECTS")):
+            if len(document) > limit("ALFRED_UPLOAD_PDF_PAGES"):
                 raise UploadLimitExceeded()
             # Avoid enormous raster allocations before OCR renders pages at 2x.
-            for page in document:
-                if page.rect.width * page.rect.height * 4 > limit("ALFRED_UPLOAD_IMAGE_PIXELS"):
+            for width, height in map(document.size, range(len(document))):
+                if width * height * 4 > limit("ALFRED_UPLOAD_IMAGE_PIXELS"):
                     raise UploadLimitExceeded()
-            expanded = 0
-            for xref in range(1, document.xref_length()):
-                if document.xref_is_stream(xref):
-                    pixels = _jpeg_pixels(document, xref)
-                    if pixels is not None:
-                        # DOC-07 (owner 2026-12-04): a scanned page is a JPEG whose decoded size is fixed by its pixels, so it is
-                        # capped per image and counted as stored; a deflate stream (the bomb risk) is still counted decoded.
-                        if pixels > limit("ALFRED_UPLOAD_IMAGE_PIXELS"):
-                            raise UploadLimitExceeded()
-                        expanded += len(document.xref_stream_raw(xref))
-                    else:
-                        expanded += len(document.xref_stream(xref))
-                    if expanded > limit("ALFRED_UPLOAD_EXPANDED_BYTES"):
-                        raise UploadLimitExceeded()
+        _check_pdf_streams(raw_bytes)
     elif extension in {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".tiff", ".tif"} or raw_bytes.startswith((b"\x89PNG", b"\xff\xd8\xff", b"GIF8", b"II*\0", b"MM\0*")):
         from PIL import Image
         with Image.open(BytesIO(raw_bytes)) as image:
@@ -305,6 +332,30 @@ def check_document_resources(raw_bytes, filename):
     elif extension in {".txt", ".md", ".csv", ".log", ".rtf", ".html", ".htm", ".xml"}:
         if len(raw_bytes) > limit("ALFRED_UPLOAD_TEXT_BYTES") or raw_bytes.count(b"\n") + 1 > limit("ALFRED_UPLOAD_TEXT_ROWS"):
             raise UploadLimitExceeded()
+
+
+def _unlock_pdfs(request):
+    """Every upload page takes a PDF locked with a password: the page asks for it, and the views only ever see the open copy.
+    shortcut: one password for all files of a request, ask for each file when a page sends several locked ones together."""
+    post = request._post.copy()
+    password = "".join(post.pop("pdf_password", []))[:200]  # never reaches a view, a log or the database
+    post._mutable = False
+    request._post = post
+    for name, uploads in list(request._files.lists()):
+        for place, upload in enumerate(uploads):
+            data = read_upload_bytes(upload)
+            if b"%PDF" not in data[:1024] or b"/Encrypt" not in data:
+                continue
+            from .bounded_parser import unlock_pdf
+            opened = unlock_pdf(data, password)
+            if opened is None:  # locked against changes only: it opens without a password
+                continue
+            copy = PrivateTemporaryUploadedFile(upload.name, upload.content_type, len(opened), upload.charset, upload.content_type_extra)
+            copy.write(opened)
+            copy.seek(0)
+            uploads[place] = copy
+            upload.close()
+        request._files.setlist(name, uploads)
 
 
 ANONYMOUS_BYTES = 64 * 1024  # no page takes a file from someone who is not signed in
@@ -342,6 +393,8 @@ class UploadProtectionMiddleware:
             # Parse before CSRF can access POST. CSRF/auth still gate the view.
             request._post, request._files = MultiPartParser(meta, request, request.upload_handlers, request.encoding).parse()
             token = upload_deadline.set(time.monotonic() + limit("ALFRED_UPLOAD_PARSER_SECONDS"))
+            if request.user.is_authenticated:
+                _unlock_pdfs(request)
             write_token = upload_transaction.set(writes)
             response = self.get_response(request)
             success = response.status_code < 400
@@ -349,7 +402,7 @@ class UploadProtectionMiddleware:
         except (UploadLimitExceeded, RequestDataTooBig, TooManyFieldsSent, TooManyFilesSent):
             return JsonResponse({"detail": UploadLimitExceeded.default_detail}, status=413)
         except (UploadStorageUnavailable, UploadProtectionUnavailable, UploadFormatError) as exc:
-            return JsonResponse({"detail": exc.default_detail}, status=exc.status_code)
+            return JsonResponse({"detail": exc.default_detail, "code": exc.default_code}, status=exc.status_code)
         except MultiPartParserError:
             return JsonResponse({"detail": "Upload form is malformed."}, status=400)
         except ImproperlyConfigured as exc:

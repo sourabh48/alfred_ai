@@ -151,7 +151,7 @@ class TravelExportIntegrationTests(TestCase):
 
     def test_shared_owner_csrf_auth_revision_boundary_and_failed_render_retry(self):
         before=self.private_state()
-        with patch('fitz.Story',side_effect=RuntimeError('NOT_FOR_EXPORT_RENDER_PATH')):
+        with patch('apps.mobility.services.travel.pdf_export.subprocess.run',side_effect=OSError('NOT_FOR_EXPORT_RENDER_PATH')):
             response=self.post('export_pdf');self.assertEqual(response.status_code,503)
             self.assertNotIn(b'NOT_FOR_EXPORT',response.content)
         self.parsed(self.exports());self.assertEqual(self.private_state(),before)

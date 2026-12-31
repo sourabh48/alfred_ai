@@ -14,11 +14,11 @@ from apps.mobility.services.bike_document_ai import ParsedDocument
 
 
 def synthetic_service_pdf():
-    import fitz
+    from tests import pdf_maker
     lines=["SYNTHETIC TEST DOCUMENT - NOT A REAL INVOICE", "Service Invoice", "Service Center: Synthetic Workshop",
         "Invoice No: SYN-BROWSER-001", "Invoice Date: 31/03/2026", "Vehicle Number: KA05MN4321",
         "Royal Enfield Hunter 350", "Odometer: 26021 KM", "Work Done: Routine service and chain inspection", "Grand Total: 2.68"]
-    with fitz.open() as pdf:
+    with pdf_maker.open() as pdf:
         page=pdf.new_page(); page.insert_text((40,40),"\n".join(lines))
         return pdf.tobytes()
 

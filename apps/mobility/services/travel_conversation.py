@@ -641,13 +641,29 @@ def _send_message(session, user, text, reading=None, answer=""):
 
 
 @transaction.atomic
+def fill_plan(plan, session):
+    """Put the chat's trip into the plan, without saving it. A download of a trip not saved yet uses this too."""
+    from .travel.google_keep import saved_copy
+    from .travel.packing import planning_state_with_checklist
+    start, end = value(session.state, "available_start_date"), value(session.state, "available_end_date")
+    plan.title = session.title
+    plan.destination = value(session.state, "selected_destination") or None
+    plan.start_date = date.fromisoformat(start) if start else None
+    plan.end_date = date.fromisoformat(end) if end else None
+    plan.budget = trip_budget(session.state) or session.itinerary.get("budget", {}).get("expected", 0)
+    plan.transport_mode = value(session.state, "transport_mode", "mixed")
+    state, itinerary = saved_copy(session)  # a saved trip never holds Google content; this chat still does, for a day
+    plan.planning_state = planning_state_with_checklist(state, plan)
+    plan.itinerary = itinerary
+    return plan
+
+
 def save_plan(session, draft=False):
     session = TravelPlanningSession.objects.select_for_update().get(pk=session.id)
     selected = value(session.state, "selected_destination")
     start, end = value(session.state, "available_start_date"), value(session.state, "available_end_date")
     if not draft and (not selected or not session.itinerary or not start or not end):
         raise ValidationError("Choose a destination, build the itinerary and confirm dates before saving a planned trip. You can save a draft now.")
-    from .travel.packing import planning_state_with_checklist
     plan = TravelPlan.objects.select_for_update().get(pk=session.plan_id, user=session.user) if session.plan_id else TravelPlan(user=session.user)
     if not draft:
         # Save is explicit acceptance of the displayed core plan, including the
@@ -655,17 +671,8 @@ def save_plan(session, draft=False):
         for key in ("available_start_date","available_end_date","budget_scope","budget"):
             if key in session.state:
                 session.state[key] = fact(value(session.state,key),"saved_plan_confirmation",True)
-    plan.title = session.title
-    plan.destination = selected or None
-    plan.start_date = date.fromisoformat(start) if start else None
-    plan.end_date = date.fromisoformat(end) if end else None
-    plan.budget = trip_budget(session.state) or session.itinerary.get("budget", {}).get("expected", 0)
-    plan.transport_mode = value(session.state, "transport_mode", "mixed")
+    fill_plan(plan, session)
     plan.status = (session.status if session.status in {"researching","suggestions_ready"} else "draft") if draft else "planned"
-    from .travel.google_keep import saved_copy
-    state, itinerary = saved_copy(session)  # a saved trip never holds Google content; this chat still does, for a day
-    plan.planning_state = planning_state_with_checklist(state, plan)
-    plan.itinerary = itinerary
     plan.vehicle_profile = BikeProfile.objects.filter(user=session.user, pk=value(session.state, "vehicle_profile")).first()
     if session.itinerary:
         plan.stay_details = session.itinerary["days"][0].get("stay", "")[:200]

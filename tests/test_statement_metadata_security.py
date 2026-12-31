@@ -4,7 +4,7 @@ from pathlib import Path
 import re
 from unittest.mock import patch
 
-import fitz
+from tests import pdf_maker
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import Client, SimpleTestCase, TestCase, override_settings
@@ -26,7 +26,7 @@ QUOTAS = dict(ALFRED_API_ACCOUNT_LIMIT=10 ** 6, ALFRED_API_GLOBAL_LIMIT=10 ** 6,
 
 
 def statement_pdf(*lines):
-    with fitz.open() as document:
+    with pdf_maker.open() as document:
         page = document.new_page(width=1400)
         for index, line in enumerate(lines):
             page.insert_text((20, 60 + index * 20), line, fontsize=7)

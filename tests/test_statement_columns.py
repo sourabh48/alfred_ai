@@ -3,7 +3,7 @@ from datetime import date
 from io import BytesIO
 from unittest.mock import patch
 
-import fitz
+from tests import pdf_maker
 from django.test import SimpleTestCase
 
 from apps.expenses.services.statement_import import parse_bank_statement
@@ -13,7 +13,7 @@ class StatementColumnTests(SimpleTestCase):
     def parse_rows(self, rows):
         header = (f"{'Date':<12}{'Narration':<35}{'Chq./Ref.No.':<18}{'Value Dt':<12}"
                   f"{'Withdrawal Amt.':<20}{'Deposit Amt.':<20}Closing Balance")
-        with fitz.open() as document:
+        with pdf_maker.open() as document:
             page = document.new_page(width=1100, height=800)
             page.insert_text((30, 40), 'HDFC BANK Statement From: 01/03/2026 To: 30/04/2026', fontname='cour', fontsize=9)
             page.insert_text((30, 70), header, fontname='cour', fontsize=9)

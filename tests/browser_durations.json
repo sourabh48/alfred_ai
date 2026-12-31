@@ -311,6 +311,8 @@
                       "tests.test_user_data_browser.UserDataBrowserTests.test_travel_packing_keyboard_crud_autosave_reopen_and_offline_retry":  10.282,
                       "tests.test_user_data_browser.UserDataBrowserTests.test_travel_packing_pagehide_and_auth_loss_clear_private_labels":  6.391,
                       "tests.test_user_data_browser.UserDataBrowserTests.test_travel_packing_stale_revision_keeps_draft_and_reload_mobile":  7.969,
+                      "tests.test_user_data_browser.UserDataBrowserTests.test_a_chosen_trip_downloads_from_its_buttons_before_it_is_saved": 14.0,
+                      "tests.test_user_data_browser.UserDataBrowserTests.test_a_locked_pdf_asks_for_its_password_and_then_goes_through": 22.0,
                       "tests.test_user_data_browser.UserDataBrowserTests.test_travel_pdf_export_late_response_and_auth_loss_do_not_download_private_data":  6.406,
                       "tests.test_user_data_browser.UserDataBrowserTests.test_travel_pdf_export_stale_guard_keyboard_download_and_independent_parse":  7.266,
                       "tests.test_user_data_browser.UserDataBrowserTests.test_travel_places_provenance_stale_and_unavailable_are_explicit":  7.735,

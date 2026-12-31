@@ -25,7 +25,6 @@ class _FakeRapidOCR:
 
 
 class DocumentExtractionRecoveryTests(SimpleTestCase):
-    @patch("alfred_ai.services.document_extraction.fitz", None)
     @patch("alfred_ai.services.document_extraction._load_ocr_dependencies")
     def test_pdf_extension_with_image_bytes_falls_back_to_image_ocr_with_overlay(self, mock_dependencies):
         image = Image.new("RGB", (420, 220), "white")
@@ -69,8 +68,8 @@ class DocumentExtractionRecoveryTests(SimpleTestCase):
 class PdfTextLayerTests(SimpleTestCase):
     @staticmethod
     def _pdf(lines):
-        import fitz
-        document = fitz.open(); page = document.new_page()
+        from tests import pdf_maker
+        document = pdf_maker.open(); page = document.new_page()
         for row, line in enumerate(lines):
             page.insert_text((40, 50 + row * 16), line, fontsize=10)
         return document.tobytes()

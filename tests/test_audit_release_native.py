@@ -32,7 +32,7 @@ LOCKED = sqlite3.OperationalError("database is locked")
 
 class Folder(SimpleTestCase):
     def setUp(self):
-        self.data = Path(self.enterContext(TemporaryDirectory(prefix="alfred-native-audit-")))
+        self.data = Path(self.enterContext(TemporaryDirectory(prefix="alfred-native-audit-"))).resolve()  # a GitHub runner names its own folder in the short form
         self.native = alfred_native.runtime_directory(self.data)
 
 

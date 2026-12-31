@@ -11,7 +11,7 @@ import sys
 from datetime import date
 from pathlib import Path
 
-import fitz  # PyMuPDF
+import pdfplumber
 
 SOURCE = "https://www.ncrb.mha.gov.in/uploads/SankalanPortal/DownloadPDF/BNS2023.pdf"
 SECTIONS = 358
@@ -24,16 +24,15 @@ def flat(text):
     return re.sub(r"(\w)- (\w)", r"\1-\2", " ".join(str(text or "").split()))  # "life- convict": a hyphen broken across lines
 
 
-def table(pdf, first_text_page):
+def table(raw, first_text_page):
     """BNS section -> the repealed IPC entry, from the corresponding-section table."""
     rows = {}
-    for page in pdf.pages(0, first_text_page):
-        for found in page.find_tables().tables:
-            for cells in found.extract():
-                match = re.search(r"(?m)^\s*(\d{1,3})\.", cells[0] or "") if len(cells) >= 2 else None  # may follow a group title
-                if match and 1 <= int(match[1]) <= SECTIONS and int(match[1]) not in rows:
-                    ipc = re.search(r"(?ms)^\s*\d{1,3}[A-Z]{0,2}\..*", cells[1] or "")
-                    rows[int(match[1])] = flat(ipc[0] if ipc else cells[1])
+    with pdfplumber.open(BytesIO(raw)) as pdf:
+        for cells in (cells for page in pdf.pages[:first_text_page] for found in page.extract_tables() for cells in found):
+            match = re.search(r"(?m)^\s*(\d{1,3})\.", cells[0] or "") if len(cells) >= 2 else None  # may follow a group title
+            if match and 1 <= int(match[1]) <= SECTIONS and int(match[1]) not in rows:
+                ipc = re.search(r"(?ms)^\s*\d{1,3}[A-Z]{0,2}\..*", cells[1] or "")
+                rows[int(match[1])] = flat(ipc[0] if ipc else cells[1])
     return rows
 
 
@@ -70,11 +69,12 @@ def loose(tables, number, heading):
 
 def build(path):
     raw = Path(path).read_bytes()
-    pdf = fitz.open(stream=raw, filetype="pdf")
-    first = next(i for i in range(pdf.page_count) if "This Act may be called the Bharatiya Nyaya Sanhita" in pdf[i].get_text())
-    ipc = table(pdf, first)
-    tables = "\n".join(pdf[i].get_text() for i in range(first))
-    text = "\n".join(re.sub(r"(?m)^\s*(?:Index\s+)?HomePage\s*$|^\s*Index\s*$", "", pdf[i].get_text()) for i in range(first, pdf.page_count))
+    with Pdf(raw) as pdf:
+        pages = [pdf.text(index) for index in range(len(pdf))]
+    first = next(i for i, page in enumerate(pages) if "This Act may be called the Bharatiya Nyaya Sanhita" in page)
+    ipc = table(raw, first)
+    tables = "\n".join(pages[:first])
+    text = "\n".join(re.sub(r"(?m)^\s*(?:Index\s+)?HomePage\s*$|^\s*Index\s*$", "", page) for page in pages[first:])
     text = re.split(r"—+\s*Note:\s*For Reference only", text)[0]
     starts, at = [], 0
     for number in range(1, SECTIONS + 1):

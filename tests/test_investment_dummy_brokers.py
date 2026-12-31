@@ -5,7 +5,7 @@ Every name, folio and amount is made up. Amounts use Indian lakh grouping, as th
 from decimal import Decimal
 from io import BytesIO
 
-import fitz
+from tests import pdf_maker
 from django.contrib.auth import get_user_model
 from django.test import TestCase
 
@@ -30,9 +30,9 @@ SYNTHINFRA  |  25  |  37,500.00  |  41,212.75"""
 
 
 def pdf(text):
-    document = fitz.open()
+    document = pdf_maker.open()
     document.new_page().insert_text((30, 50), text, fontname="helv", fontsize=8)
-    data = document.tobytes(); document.close()
+    data = document.tobytes()
     return BytesIO(data)
 
 
@@ -61,15 +61,14 @@ class DummyBrokerTests(TestCase):
     def test_a_table_drawn_cell_by_cell_with_an_arial_dash_is_read_from_its_columns(self):
         # Real statements place each cell separately; Arial writes the title's dash as a soft hyphen.
         user = get_user_model().objects.create_user("synthetic-column-owner")
-        document = fitz.open(); page = document.new_page(width=842, height=595)
-        font = dict(fontsize=9, fontname="arial", fontfile=r"C:\Windows\Fonts\arial.ttf")
+        document = pdf_maker.open(); page = document.new_page(width=842, height=595)
+        font = dict(fontsize=9, fontfile=r"C:\Windows\Fonts\arial.ttf")
         page.insert_text((30, 40), "Groww - Mutual fund holdings", **font)
         page.insert_text((30, 54), "Account: GRW0012345", **font)
         for y, row in ((80, ["Scheme Name", "Units", "Invested Value", "Current Value", "Returns"]),
                        (94, ["Synthetic Flexi Cap Fund Direct Growth", "512.334", "25,000.00", "28,412.75", "13.65%"])):
             for x, cell in zip((30, 330, 400, 500, 600), row):
                 page.insert_text((x, y), cell, **font)
-        document.subset_fonts()
         parsed = service.parse_portfolio_document(BytesIO(document.tobytes()), user=user, filename="dummy-columns-portfolio.pdf")
         self.assertEqual([(item["asset_name"], item["invested_amount"], item["current_value"]) for item in parsed["investments"]],
                          [("Synthetic Flexi Cap Fund Direct Growth", "25000.00", "28412.75")])

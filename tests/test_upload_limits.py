@@ -303,35 +303,35 @@ class UploadStreamAndResourceTests(TestCase):
         self.assertEqual(list(self.directory.iterdir()), [])
 
     def test_pdf_pages_and_decompressed_stream_budgets(self):
-        import fitz
+        from tests import pdf_maker
         from alfred_ai.services.bounded_parser import run_bounded_parser
         from alfred_ai.services.upload_limits import UploadLimitExceeded
-        with fitz.open() as pdf:
+        with pdf_maker.open() as pdf:
             pdf.new_page()
             pdf.new_page()
             content = pdf.tobytes()
         with override_settings(ALFRED_UPLOAD_PDF_PAGES=1), self.assertRaises(UploadLimitExceeded):
             run_bounded_parser("document", content, "synthetic.pdf")
-        with fitz.open() as pdf:
+        with pdf_maker.open() as pdf:
             page = pdf.new_page()
             page.insert_text((20, 20), "Synthetic statement")
-            content = pdf.tobytes(deflate=True)
+            content = pdf.tobytes(packed=True)
         with override_settings(ALFRED_UPLOAD_EXPANDED_BYTES=8), self.assertRaises(UploadLimitExceeded):
             run_bounded_parser("document", content, "synthetic.pdf")
         self.assertEqual(list(self.directory.iterdir()), [])
 
     def test_scanned_jpeg_pages_count_as_stored_but_deflate_streams_still_count_decoded(self):
-        import fitz
+        from tests import pdf_maker
         from PIL import Image
         from alfred_ai.services.upload_limits import check_document_resources, UploadLimitExceeded
         photo = BytesIO()
         Image.new("RGB", (400, 400), "white").save(photo, format="JPEG", quality=90)
-        with fitz.open() as pdf:
-            pdf.new_page().insert_image(fitz.Rect(0, 0, 400, 400), stream=photo.getvalue())
+        with pdf_maker.open() as pdf:
+            pdf.new_page().insert_image((0, 0, 400, 400), photo.getvalue())
             scanned = pdf.tobytes()
-        with fitz.open() as pdf:
-            pdf.new_page().insert_image(fitz.Rect(0, 0, 400, 400), pixmap=fitz.Pixmap(fitz.csRGB, fitz.IRect(0, 0, 400, 400), 0))
-            deflated = pdf.tobytes(deflate=True)
+        with pdf_maker.open() as pdf:
+            pdf.new_page().insert_image((0, 0, 400, 400), pdf_maker.white(400, 400))
+            deflated = pdf.tobytes(packed=True)
         budget = 400 * 400 * 3 // 2  # below the decoded image (480,000 bytes), far above the stored JPEG
         with override_settings(ALFRED_UPLOAD_EXPANDED_BYTES=budget):
             check_document_resources(scanned, "synthetic.pdf")  # DOC-07: a 400x400 JPEG page counts at its stored size
