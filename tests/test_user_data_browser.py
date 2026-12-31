@@ -5276,6 +5276,9 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         before = [list(model.objects.values()) for model in financial_models]
         self.login(); self.browser.get(self.live_server_url + '/documents/')
         question = self.browser.find_element(self.By.ID, 'documentCorpusQuestion')
+        # The page reads its list by itself once this part is in view; nothing can be pressed until that is done.
+        self.browser.execute_script("arguments[0].scrollIntoView({block:'center',behavior:'instant'});", question)
+        self.wait.until(lambda _: 'list is up to date' in self.text('documentCorpusStatus'))
         question.send_keys('For how long does the exit load apply?')
         mode = self.browser.find_element(self.By.ID, 'documentCorpusContextMode')
         Select(mode).select_by_value('full_extraction')
@@ -8779,6 +8782,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
     def test_investment_watchlist_research_freshness_outage_and_recovery_preserve_holdings(self):
         from datetime import timedelta
         from django.utils import timezone
+        from apps.expenses.models import BankAccount
         from apps.investments.models import Investment
         from apps.investments.services.portfolio_intelligence import PortfolioIntelligenceService, portfolio_intelligence_service
         from tests.test_investment_market_acceptance import SCHEME, SyntheticAMFI, source_result
@@ -8794,6 +8798,12 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
             side_effect=lambda owner: PortfolioIntelligenceService.build_short_horizon_watchlist(portfolio_intelligence_service, owner)))
         self.login()
         self.browser.get(self.live_server_url + '/investments/')
+        # Under six months of savings the list waits, for the same reason as the fund picks.
+        self.wait.until(lambda _: 'Build your emergency fund first' in self.text('investmentWatchlistSummary'))
+        self.assertNotIn(SCHEME, self.text('investmentWatchlistCards'))
+        BankAccount.objects.create(user=self.scenario['user'], bank_name='Synthetic Savings', account_number='SYNSAVE0001', currency='INR',
+            current_balance='1000000.00')
+        cache.clear(); self.browser.refresh()
         self.wait.until(lambda _: SCHEME in self.text('investmentWatchlistCards'))
         cards = self.text('investmentWatchlistCards')
         self.assertIn('Price 106.0001', cards)
@@ -8929,8 +8939,9 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.assertEqual(len(chart["labels"]), 13)
         self.assertEqual(len(chart["values"]), 13)
         self.assertEqual(chart["values"][0], 110000)
-        self.assertEqual(chart["values"][1], 115766.67)
-        factor = 1 + 8 / 1200
+        # 8% a year is 1.08 ** (1/12) a month: 1,15,000 * 1.00643403 = 1,15,739.91
+        self.assertEqual(chart["values"][1], 115739.91)
+        factor = 1.08 ** (1 / 12)
         expected_year = 110000 * factor ** 12 + 5000 * factor * (factor ** 12 - 1) / (factor - 1)
         self.assertAlmostEqual(chart["values"][12], expected_year, places=2)
         assumptions = self.text("investmentGrowthAssumptions")
