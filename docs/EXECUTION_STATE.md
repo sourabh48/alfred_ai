@@ -1,5 +1,22 @@
 # ALFRED execution state
 
+## ALFRED's own PDF reader, and a chosen trip can be downloaded — 2026-12-31 (branch `work/pdffix-1231`; pushed to master with the owner's OK)
+
+- Owner: "replace the PDF reader with one you build with feature loaded", and "user can't download the itinerary package once user selects".
+- The old PDF library, whose licence did not suit a closed app, is gone from the app, the installer, the scripts and the tests. ALFRED's own reader
+  (`alfred_ai/services/pdf_reader.py`) stands on PDFium, which was already in the app; credits are in `NOTICE.txt`.
+- It reads text in the file's order or row by row, paragraphs and table cells, turned pages, and what was filled into a form; it draws pages for text recognition.
+- A PDF locked with a password can be uploaded: the page asks for the password, the file is opened on this PC, and the password is not stored.
+- A trip can be downloaded (PDF and GPX) as soon as a place is chosen; before, the buttons stayed hidden until the trip was saved, and nothing said so. Nothing is
+  saved by a download. The calendar file still needs saved dates. Microsoft Edge on the PC now draws the trip PDF, so Hindi letters join correctly.
+- The search box on the Documents page is no longer locked for a moment while the list of files loads.
+- Compared with the old reader on 864 PDFs, on this PC only: the same words and lines, and rows 99.9% the same. It takes about 8 instead of 4 ms a page.
+- Found by the tests and fixed: a scan that was misread into single letters could win over its good reading, so the page was not found by search; and one broken
+  page no longer stops the other pages from being read.
+- Checked: all 4,893 backend tests and 348 Chrome tests ran; eight backend tests failed (seven faults in the tests' own helpers, one the misread scan above) and one Chrome
+  test read a record a moment too early. All nine pass after the fixes, and every test that reads documents (429) was run again on the final code.
+- Not checked: a real installation of the packaged Windows app; the script that builds the local law file was ported but not run again, as its source PDF is not kept.
+
 ## Complete audit, and its findings fixed — 2026-12-31 (branch `work/p0-1230`; pushed to master with the owner's OK)
 
 - Owner: a complete audit of the system first, then "use agents to complete all" and "continue till finish, then push and update the app".

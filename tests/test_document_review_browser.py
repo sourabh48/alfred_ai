@@ -425,6 +425,7 @@ class DocumentReviewBrowserTests(StaticLiveServerTestCase):
         self.assertTrue(self.statement_upload.extracted_payload["review_queue_resolved"])
         self.assertEqual(accepted["bank_name"], "HDFC Bank")
 
+        self.wait.until(lambda driver: DocumentParserLearningMemory.objects.filter(scope="statement_document").exists())  # written just after the status, in the same request
         memory = DocumentParserLearningMemory.objects.get(
             scope="statement_document",
             last_resolution="accepted_correction",

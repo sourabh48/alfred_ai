@@ -7,7 +7,7 @@ from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import SimpleTestCase, TestCase, override_settings
 from pypdf import PdfReader, PdfWriter
-from pypdf.generic import NameObject, NumberObject
+from pypdf.generic import IndirectObject, NameObject, NumberObject
 
 from alfred_ai.services import bounded_parser
 from alfred_ai.services.pdf_reader import Pdf, PdfNeedsPassword, PdfUnreadable, unlocked
@@ -95,6 +95,23 @@ class ReaderTests(SimpleTestCase):
 
 
 class LimitTests(SimpleTestCase):
+    def test_a_missing_page_is_empty_and_the_others_are_still_read(self):
+        with pdf_maker.open() as document:
+            for word in ("First", "Second", "Third"):
+                document.new_page().insert_text((50, 70), word)
+            writer = PdfWriter(clone_from=BytesIO(document.tobytes()))
+        writer.root_object["/Pages"]["/Kids"][1] = IndirectObject(999, 0, writer)
+        out = BytesIO()
+        writer.write(out)
+        with Pdf(out.getvalue()) as pdf:
+            self.assertEqual([pdf.text(index).strip() for index in range(len(pdf))], ["First", "", "Third"])
+            self.assertEqual(pdf.image(1).getextrema(), ((255, 255),) * 3)
+
+    def test_scraps_of_a_misread_page_never_beat_its_real_text(self):
+        from alfred_ai.services.document_extraction import _text_quality_score as score
+        self.assertLess(score("S n e  es"), score("Synthetic statement. Annual maintenance waiver applies."))
+        self.assertGreater(score("Opening balance    1,200.00\nClosing balance    900.00"), score("Opening balance 1,200.00\nClosing balance 900.00"))
+
     def test_a_stream_packed_twice_and_a_fax_picture_count_at_their_real_size(self):
         writer = PdfWriter(clone_from=PdfReader(BytesIO(made(((40, 60), "Synthetic")))))
         from pypdf.generic import DecodedStreamObject

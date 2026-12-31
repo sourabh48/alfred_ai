@@ -1047,7 +1047,10 @@ def _text_quality_score(text: str) -> float:
         confidence += 0.06
     if MONEY_RE.search(normalized):
         confidence += 0.06
-    if re.search(r"\S(?:[ ]{2,}|\t+)\S", normalized):
+    pieces = normalized.split()
+    if sum(len(piece) == 1 for piece in pieces) > len(pieces) / 2:  # a misread page falls apart into letters, "S n e  es", and its gaps are no layout
+        confidence -= 0.1
+    elif re.search(r"\S(?:[ ]{2,}|\t+)\S", normalized):
         confidence += 0.08
     alpha_ratio = sum(char.isalpha() for char in normalized) / max(len(normalized), 1)
     if 0.2 <= alpha_ratio <= 0.92:

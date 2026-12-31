@@ -116,7 +116,8 @@ jobs:
           # requirements.txt because nothing uses it (pinned 2026-12-30).
           # expenses 0009 (one index), investments 0017 (smaller units and prices) and loans 0021 (one column that marks closed home loans to ask about; its reverse refuses to drop
           # recorded answers): additive only (pinned 2026-12-31).
-          python scripts/release_gate.py preflight --release-id "ci-$env:GITHUB_RUN_ID" --candidate $env:GITHUB_SHA --baseline $baseline --reviewed-source 47baf42dee7ed4772a05fccdfa3bf04df5888535 --output artifacts/release-ci
+          # PyMuPDF left the package lists; pypdfium2, already installed through pdfplumber, is now named directly for ALFRED's own PDF reader (pinned 2026-12-31).
+          python scripts/release_gate.py preflight --release-id "ci-$env:GITHUB_RUN_ID" --candidate $env:GITHUB_SHA --baseline $baseline --reviewed-source ba2c4d4217888aa4cba515a2a89b948e83cd4553 --output artifacts/release-ci
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python scripts/release_gate.py validate --output artifacts/release-ci --profile backend --shard-index ${{ matrix.part }} --shard-count 4
           if ($LASTEXITCODE -ne 0) {
