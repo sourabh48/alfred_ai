@@ -14,7 +14,7 @@ from ..travel_discovery import candidates_for, fact, value
 from .bike import bike_context
 from .links import booking_sites
 from .packing import _checklist
-from .providers.weather import FORECAST_DAYS
+from .providers.weather import FORECAST_DAYS, forecast_opens
 from .reminders import RemindersUnavailable, _load as reminder_policy
 
 ACTIVE = ("draft", "researching", "suggestions_ready", "planned", "confirmed", "booked")
@@ -115,6 +115,10 @@ def official_alert_steps(plan, today, point):
             f"{alert['headline']} Area: {alert['area'] or 'as issued'}. Valid until {until:%d %b %H:%M}.",
             due_on=today, links=portal, basis=f"NDMA SACHET, issued by {alert['agency'] or 'the alerting agency'}"),
             "id": f"{plan.pk}:official_alert:{alert['expires']}:{alert['event']}"})
+    if result.payload.get("not_read"):
+        steps.append({**_step(plan, "official_alert", "More official alerts to check",
+            f"ALFRED read the newest {result.payload['checked']} alerts. {result.payload['not_read']} more for {result.payload.get('feed') or 'India'} were not read "
+            f"and may cover {place}. Check the portal.", due_on=today, links=portal, basis="NDMA SACHET"), "id": f"{plan.pk}:official_alert:not_read"})
     if not steps and result.payload.get("unplaced"):
         steps.append(_step(plan, "official_alert", f"Official alerts in {result.payload.get('feed') or 'India'} to check",
             f"{result.payload['unplaced']} current alert(s) had no map area, so ALFRED cannot tell whether they cover {place}. Check the portal.",
@@ -137,13 +141,16 @@ def next_steps(plan, today=None):
     session = getattr(plan, "planning_session", None)
     steps = live
 
-    forecast_from = plan.start_date - timedelta(days=FORECAST_DAYS - 1)
+    opens = forecast_opens(plan.start_date, end, today)
     run = session.research_runs.filter(status="ready").order_by("-completed_at").first() if session else None
     checked = timezone.localdate(run.completed_at) if run and run.completed_at else None
-    if days >= FORECAST_DAYS:
+    if opens and opens > plan.start_date:
+        steps.append(_step(plan, "weather", "The forecast does not cover the whole trip",
+            f"Google's forecast covers {FORECAST_DAYS} days and your trip is longer. Check the weather again on the way.", due_on=plan.start_date))
+    elif opens:
         steps.append(_step(plan, "weather", "Weather check opens later",
-            f"Google's forecast covers 10 days, so your dates can be checked from {forecast_from:%d %b %Y}.", due_on=forecast_from))
-    elif checked is None or checked < forecast_from or (days <= 3 and checked < today - timedelta(days=1)):
+            f"Google's forecast covers {FORECAST_DAYS} days, so your dates can be checked from {opens:%d %b %Y}.", due_on=opens))
+    elif checked is None or checked < end - timedelta(days=FORECAST_DAYS - 1) or (days <= 3 and checked < today - timedelta(days=1)):
         steps.append(_step(plan, "weather", "Recheck the weather now",
             "Your dates are inside the forecast window" + (f"; the last check was {checked:%d %b %Y}." if checked else " and no check is saved yet."),
             due_on=today, action={"type": "recheck"} if session else None))

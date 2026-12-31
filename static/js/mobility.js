@@ -95,11 +95,8 @@ function tripCover(planId) {
 function renderTravelPlans(items) {
     const target = document.getElementById("travelPlanList");
     Alfred.setHTMLIfChanged(target, items.length ? items.map(item => {
-        const planLogs = mobilityState.logs.filter(log => log.travel_plan === item.id);
-        // FIN-15: only spend in the plan's own currency is added to it; nothing is converted.
         const planCurrency = item.budget_currency || "INR";
-        const spend = planLogs.filter(log => (log.currency || "INR") === planCurrency).reduce((sum, log) => sum + Number(log.spend_amount || 0), 0);
-        const distance = planLogs.reduce((sum, log) => sum + Number(log.distance_km || 0), 0);
+        const spend = item.logged_spend, distance = item.logged_distance_km;  // every note of the trip, added up by the server
         const cover = tripCover(item.id);
         return `
             <article class="trip-card">

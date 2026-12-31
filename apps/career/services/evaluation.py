@@ -10,16 +10,17 @@ web search is not done; the report says so instead of estimating.
 import re
 from datetime import date
 
-from .application_kit import (_evidence, _facts, _payload, aimed_at_ai, annual_posted_pay, ranked_achievements)
+from .application_kit import (_evidence, _facts, _payload, aimed_at_ai, annual_posted_pay, offers_remote, ranked_achievements)
 from . import posting_checks
 
 BANDS = ("critical", "high", "meaningful", "preferred", "low_signal")
 ROW_BUDGET = 12
 STATED_RE = re.compile(r"\b(must|required|requirement|essential|mandatory|need to have|minimum)\b", re.I)
 PREFERRED_RE = re.compile(r"\b(preferred|nice to have|nice-to-have|bonus|a plus|desirable|advantage)\b", re.I)
-SENIORITY = (("intern", "Intern", 0), ("graduate", "Entry", 0), ("junior", "Junior", 1), ("associate", "Junior", 1),
+SENIORITY = (("intern", "Intern", 0), ("graduate", "Entry", 0), ("junior", "Junior", 1),
              ("principal", "Principal", 5), ("staff", "Staff", 4), ("director", "Director", 5), ("head", "Head", 5),
-             ("lead", "Lead", 3), ("senior", "Senior", 3), ("sr", "Senior", 3), ("manager", "Manager", 3))
+             ("lead", "Lead", 3), ("senior", "Senior", 3), ("sr", "Senior", 3), ("manager", "Manager", 3),
+             ("associate", "Junior", 1))  # last: an Associate Director is a director
 FEE_RE = re.compile(r"\b(registration fee|training fee|security deposit|pay (a|the) fee|processing fee|refundable deposit|"
                     r"onboarding fee|joining fee|background[- ]check fee|verification fee|(?:buy|purchase) (?:your |the )?"
                     r"(?:own )?(?:laptop|equipment|uniform|starter kit))\b", re.I)
@@ -129,7 +130,7 @@ def _seniority(title: str):
 def _candidate_rank(years):
     if years is None:
         return None
-    return 1 if years < 2 else 2 if years < 5 else 3 if years < 9 else 4
+    return 1 if years < 2 else 2 if years < 5 else 3 if years < 9 else 4 if years < 12 else 5
 
 
 def evaluation_report(analysis, resume, profile, *, today: date, others=()) -> dict:
@@ -151,7 +152,7 @@ def evaluation_report(analysis, resume, profile, *, today: date, others=()) -> d
             row["match"], row["evidence"] = "missing", "No CV or profile saved, so nothing could be matched."
     rows, dropped = _budget(rows)
     triage = data.get("triage") if isinstance(data.get("triage"), dict) else None
-    remote = "Remote" if re.search(r"\bremote\b", f"{facts['location']} {jd}", re.I) else \
+    remote = "Remote" if offers_remote(f"{facts['location']}. {jd}") else \
         "Hybrid" if re.search(r"\bhybrid\b", jd, re.I) else ("On-site" if facts["location"] else "Not stated")
     level, level_rank = _seniority(title)
     candidate_rank = _candidate_rank(facts["years"])

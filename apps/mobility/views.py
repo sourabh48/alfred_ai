@@ -38,6 +38,7 @@ from .serializers import (
 )
 from .services import bike_document_ai, bike_service_intelligence, build_profile_payload, catalog_coverage_summary, list_catalog_manufacturers, list_catalog_models, travel_advisor
 from .services import build_document_payload, build_service_record_payload, merge_nested_payload, resolve_vehicle_identity
+from .services.bike_service_intelligence import REMOVED_VEHICLE
 from .services.payload_contracts import COST_HELD_FOR_REVIEW
 from .services.travel import world
 
@@ -162,6 +163,14 @@ class BikeProfileDetailView(RetrieveUpdateDestroyAPIView):
 
     def get_queryset(self):
         return BikeProfile.objects.filter(user=self.request.user)
+
+    @transaction.atomic
+    def perform_destroy(self, instance):
+        # Other records keep the vehicle's name; a fault has none, so it says which vehicle it was about.
+        for issue in instance.issue_reports.all():
+            issue.tags = f"{REMOVED_VEHICLE}{instance.display_name}, {issue.tags}"[:200]
+            issue.save(update_fields=["tags"])
+        instance.delete()
 
     def perform_update(self, serializer):
         model_before = (serializer.instance.make, serializer.instance.model_name)
@@ -723,7 +732,8 @@ class TravelPlanDetailView(RetrieveUpdateDestroyAPIView):
         original = TravelPlan.objects.select_for_update().get(pk=serializer.instance.pk, user=self.request.user)
         serializer.instance = original
         core = ("destination", "start_date", "end_date", "budget", "transport_mode", "vehicle_profile")
-        changed = any(key in serializer.validated_data and getattr(original,key) != serializer.validated_data[key] for key in core)
+        changes = {key for key in core if key in serializer.validated_data and getattr(original,key) != serializer.validated_data[key]}
+        changed = bool(changes)
         timing_changed = any(key in serializer.validated_data and getattr(original,key) != serializer.validated_data[key]
                              for key in ("start_date", "end_date"))
         destination_changed = "destination" in serializer.validated_data and original.destination != serializer.validated_data["destination"]
@@ -737,11 +747,13 @@ class TravelPlanDetailView(RetrieveUpdateDestroyAPIView):
                     session.state.pop("_itinerary_stops", None)
                 for key, val in {"selected_destination":plan.destination, "available_start_date":str(plan.start_date) if plan.start_date else None,
                                  "available_end_date":str(plan.end_date) if plan.end_date else None, "trip_duration":plan.duration_days or None,
-                                 "budget":money_float(plan.budget), "transport_mode":plan.transport_mode, "vehicle_profile":plan.vehicle_profile_id}.items():
+                                 "transport_mode":plan.transport_mode, "vehicle_profile":plan.vehicle_profile_id}.items():
                     if val is None:
                         session.state.pop(key,None)
                     else:
                         session.state[key] = fact(val,"plan_details",True)
+                if "budget" in changes:  # the plan's budget is for the whole trip
+                    session.state.update(budget=fact(money_float(plan.budget),"plan_details",True), budget_scope=fact("whole_trip","plan_details",True))
                 if timing_changed:
                     from .services.travel.presentation import invalidate_trip_dates
                     from .services.travel_discovery import budget_for
@@ -753,10 +765,18 @@ class TravelPlanDetailView(RetrieveUpdateDestroyAPIView):
                         candidate["budget"] = budget_for(session.state, candidate)
                         candidate["external_links"] = external_links(session.state, candidate)
                 session.revision += 1
-                session.itinerary = {}
-                session.status = "destination_selected" if plan.destination else "discovery"
-                plan.itinerary = {}
-                plan.planning_state = planning_state_with_checklist(session.state, plan)
+                if session.itinerary and changes <= {"budget", "vehicle_profile"}:
+                    from .services.travel.google_keep import saved_copy
+                    from .services.travel_conversation import vehicle_state
+                    from .services.travel_itinerary import revise_budget
+                    vehicle_state(session)
+                    session.itinerary = revise_budget(session.state, session.itinerary)
+                    state, plan.itinerary = saved_copy(session)  # a saved trip never holds Google content
+                else:
+                    session.itinerary = {}
+                    session.status = "destination_selected" if plan.destination else "discovery"
+                    state, plan.itinerary = session.state, {}
+                plan.planning_state = planning_state_with_checklist(state, plan)
                 plan.save(update_fields=["itinerary","planning_state"])
             session.title = plan.title
             session.save()
@@ -938,6 +958,10 @@ class MobilityDashboardView(APIView):
         plan_payload = TravelPlanSerializer(travel_plans, many=True, context={"request": request}).data
         for row in plan_payload:
             row["place"] = world.match_text(row.get("destination"))
+            logs = [log for log in trip_logs if log.travel_plan_id == row["id"]]
+            # FIN-15: only spend in the plan's own currency is added to it; nothing is converted.
+            row["logged_spend"] = sum(log.spend_amount or 0 for log in logs if (log.currency or "INR") == (row["budget_currency"] or "INR"))
+            row["logged_distance_km"] = round(sum(log.distance_km or 0 for log in logs), 1)
 
         heatmap_points = []
         for log in trip_logs:

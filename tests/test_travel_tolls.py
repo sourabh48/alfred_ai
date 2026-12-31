@@ -68,8 +68,9 @@ class TollBudgetTests(SimpleTestCase):
         legs = [{"tolls": {"status": "estimated", "amount": "120.00", "currency": "INR"}},
                 {"tolls": {"status": "estimated", "amount": "80.25", "currency": "INR"}}]
         self.assertEqual(legs_tolls(legs), {"status": "estimated", "amount": "200.25", "currency": "INR"})
-        self.assertIsNone(legs_tolls(legs + [{"confidence": "ESTIMATED"}]))
-        self.assertIsNone(legs_tolls(legs + [{"tolls": {"status": "not_reported"}}]))
+        partly = {"status": "partly_known", "amount": "200.25", "currency": "INR"}
+        self.assertEqual(legs_tolls(legs + [{"confidence": "ESTIMATED"}]), partly)
+        self.assertEqual(legs_tolls(legs + [{"tolls": {"status": "not_reported"}}]), partly)
         result = calculate_budget(self.state, {"route_tolls": legs_tolls(legs)}, route_distance_km=600)
         self.assertEqual(result["categories"]["Tolls"], 200)
         leg = {"confidence": "PROVIDER", "distance_km": 120, "hours": 2.5, **legs[0]}

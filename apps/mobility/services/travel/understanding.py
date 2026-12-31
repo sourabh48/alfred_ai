@@ -10,9 +10,12 @@ import logging
 import re
 import time
 from datetime import date, timedelta
+from decimal import Decimal
 
 from django.conf import settings
 from django.utils import timezone
+
+from alfred_ai.services.currency import INR_TOKEN
 
 logger = logging.getLogger(__name__)
 
@@ -61,8 +64,45 @@ DATE_CUE = re.compile(r"\d|weekend|tomorrow|today|tonight|next|xmas|deepavali|du
 STAY_WORDS = r"(?:hotels?|stays?|rooms?|homestays?|resorts?|hostels?|accommodation|airbnb)"
 BOOKED_STAY = re.compile(rf"\b(?:booked|reserved|paid for)\b[^.?]{{0,40}}?\b{STAY_WORDS}\b|\b{STAY_WORDS}\b[^.?]{{0,40}}?\b(?:booked|reserved|paid)\b", re.I)
 NOT_BOOKED = re.compile(r"\b(?:not|yet to|need to|want to|to book)\b|n't", re.I)
-AMOUNT = re.compile(r"(\d[\d,]*(?:\.\d+)?)\s*(k|thousand|lakhs?|lacs?)?\b", re.I)
+NUMBER = r"(\d+(?:,\d{2,3})*(?:\.\d+)?)(?!\d|[.,]\d)"
+SCALE = r"(?:\s*(k|thousand|lakhs?|lacs?|l|crores?|cr)\b)?"
+AMOUNT = rf"{NUMBER}{SCALE}(?:\s*(?:-|\u2013|to)\s*(?:{INR_TOKEN}\s*)?{NUMBER}{SCALE})?"  # one amount, or "10-15k"
+TIMES = {"k": 1000, "t": 1000, "l": 100_000, "c": 10_000_000}
+# What stands before or after a number that is not a rupee total: a distance, a count, a date, a rate, another currency.
+NOT_MONEY_BEFORE = re.compile(r"(?:[$\u20ac\u00a3]\s?(?=\d)|\.(?=\d)|\d,(?=\d)|\b(?:by|add|extra|another|usd|eur|gbp|aed)\s+)", re.I)
+NOT_MONEY_AFTER = re.compile(
+    r"[-/]\d|\s*(?:%|\u00b0|[$\u20ac\u00a3])|\s*(?:kms?|kilomet\w*|met(?:er|re)s?|m|miles?|feet|ft|steps|run|hours?|hrs?|h|min(?:ute)?s?|am|pm|"
+    r"days?|nights?|weeks?|months?|years?|people|persons?|ppl|pax|of us|travell?ers?|adults?|kids|children|friends|members|guests|rooms?|"
+    r"places?|spots?|stops?|degrees?|lit(?:er|re)s?|petrol|diesel|fuel|water|kg|st|nd|rd|th|usd|dollars?|eur|euros?|gbp|pounds?|aed|dirhams?)\b"
+    r"|\s*(?:/-)?\s*(?:rupees?|rs\.?|inr)?\s*(?:(?:per|a|/)\s*(?:person|head)\s*)?(?:/|\b(?:per|a|each|every)\b)\s*"
+    r"(?:day|night|km|hour|room|lit(?:er|re)|week|month)\b", re.I)
+PER_PERSON = re.compile(r"\b(?:per|a)\s+(?:person|head)\b|/\s*(?:person|head)\b"
+                        r"|\beach\b(?!\s+(?:day|night|way|leg|stop|place|city|side|morning|evening|other|hotel|room)\b)", re.I)
+BUDGET_LEADS = (rf"\bbudget(?:\s+(?:is|of|to|under|around|about|within|upto|up to))*\s*[:=]?\s*(?:{INR_TOKEN}\s*)?{AMOUNT}",
+                rf"(?:{INR_TOKEN}\s*|\b(?:under|around)\s+){AMOUNT}",
+                rf"\b(?=[\d.,]+\s*(?:k|thousand|la(?:kh|c)s?|crores?|cr)\b|[\d.,]+\s*[-\u2013]\s*[\d.,]+\s*(?:k|thousand|la(?:kh|c)s?|crores?|cr)\b){AMOUNT}",
+                rf"\b{AMOUNT}(?=\s*(?:rupees?|inr|rs)\b)")
+PAID_LEADS = (rf"(?:@|\b(?:costs?|cost us|paid|for|at)\b)\s*(?:(?:around|about)\s+)?(?:{INR_TOKEN}\s*)?{AMOUNT}",)
 
+
+def rupees_in(message, leads):
+    """The first rupee total one of these patterns finds, as (amount, span, whether it was a range), else None."""
+    return next((found for lead in leads for match in re.finditer(lead, message, re.I) if (found := _total(match))), None)
+
+
+def _total(match):
+    """A range means its top figure. A bare number below 100 is a date or a count, never a trip total."""
+    message, (low, low_scale, high, high_scale) = match.string, match.groups()
+    def rupees(number, scale):
+        return Decimal(number.replace(",", "")) * TIMES.get((scale or " ")[0].lower(), 1)
+    amount, scale, end, ranged = rupees(low, low_scale), low_scale, match.end(2) if low_scale else match.end(1), False
+    if high and rupees(high, high_scale) > amount:
+        amount, scale, end, ranged = rupees(high, high_scale), high_scale, match.end(), True
+    said_rupees = re.search(rf"{INR_TOKEN}", match[0], re.I) or re.match(r"\s*(?:rupees?|inr|rs)\b", message[end:], re.I)
+    if (any(before.end() == match.start() for before in NOT_MONEY_BEFORE.finditer(message[:match.start() + 1])) or NOT_MONEY_AFTER.match(message[end:])
+            or (amount < 100 and not scale and not said_rupees)):
+        return None
+    return amount, (match.start(), end), ranged
 
 def stay_booked(message):
     """Whether the message says the stay is already booked: not a question and not 'yet to book'."""
@@ -71,9 +111,8 @@ def stay_booked(message):
 
 def amounts(message):
     """Every rupee amount the message writes, so a reading cannot invent one (live 2026-12-17: 10k for 4 read as 40000)."""
-    scale = {"k": 1000, "thousand": 1000}
-    return {round(float(number.replace(",", "")) * (scale.get((unit or "").lower(), 100000 if unit else 1)))
-            for number, unit in AMOUNT.findall(message) if number.replace(",", "").replace(".", "", 1).isdigit()}
+    found = (_total(match) for match in re.finditer(rf"{NUMBER}{SCALE}()()", message, re.I))
+    return {round(item[0]) for item in found if item}
 
 
 POINTS_BACK = re.compile(r"\b(?:there|that|this one|it|first|second|third|last one|same)\b", re.I)
@@ -136,7 +175,7 @@ def clean(answer, message, *, pending=None, alfred_said=""):
         out["budget"] = float(budget)
         # Per person only when the message says so: live 2026-11-26 the model read "for 2 people, budget 30000" as each.
         if answer.get("budget_scope") == "whole_trip" or (answer.get("budget_scope") == "per_person"
-                                                          and re.search(r"\b(?:per\s+(?:person|head)|each)\b", message, re.I)):
+                                                          and PER_PERSON.search(message)):
             out["budget_scope"] = answer["budget_scope"]
     people = answer.get("travellers")
     if type(people) is int and 1 <= people <= 50 and NUMBER_CUE.search(message):

@@ -67,7 +67,7 @@ class AeroDataBoxStatus(Provider):
                     "from": where(leave), "to": where(arrive), "scheduled": scheduled.strftime("%H:%M"),
                     "expected": revised.strftime("%H:%M") if revised else None, "delay_minutes": max(delay, 0),
                     "terminal": str(leave.get("terminal") or "")[:8], "gate": str(leave.get("gate") or "")[:8]}
-        raise ProviderError("flight_not_found")
+        raise ProviderError("flight_not_found", retry_after=1)
 
 
 def describe(status):

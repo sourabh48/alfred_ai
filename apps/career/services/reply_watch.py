@@ -16,15 +16,17 @@ from .application_tracker import CLOSED_STAGES, STAGES, _clean
 DAYS = 30
 # First match wins; each rule quotes the phrase that triggered it.
 RULES = (
-    ("Offer", "offer", re.compile(r"\b(offer letter|pleased to (?:offer|extend)|extend(?:ing)? (?:you )?an offer|job offer)\b", re.I)),
     ("Rejected", "rejected", re.compile(r"\b(regret to inform|not (?:be )?moving forward|decided (?:to )?(?:proceed|move forward|go ahead) "
-                                        r"with other|position has been filled|not been selected|unable to offer you)\b", re.I)),
+                                        r"with other|position has been filled|not been selected|(?:unable|not able) to (?:offer|make) you)\b", re.I)),
+    ("Offer", "offer", re.compile(r"\b(offer letter|pleased to (?:offer|extend)|extend(?:ing)? (?:you )?an offer|job offer)\b", re.I)),
     ("Interview", "interview", re.compile(r"\b(interview|schedule a (?:call|chat)|your availability|calendly\.com|meet the team)\b", re.I)),
     ("Assessment", "assessment", re.compile(r"\b(assessment|coding (?:test|challenge)|take[- ]home|hackerrank|codility|online test)\b", re.I)),
     ("Auto-confirmation", "applied", re.compile(r"\b(thank you for (?:applying|your application)|(?:we have |we've )?received your "
                                                 r"application|application (?:has been )?received)\b", re.I)),
     ("Need action", None, re.compile(r"\b(please (?:send|share|complete|provide|confirm)|action required)\b", re.I)),
 )
+# "Unable to make you a job offer" and "we never charge for a job offer" mention one without making it; "but" starts a new thought.
+NOT_OFFERED = re.compile(r"(?:\b(?:not|unable|cannot|never|fake|fraudulent|beware|if you (?:receive|get))\b|n['’]t\b)(?:(?!\bbut\b)[^.!?\n]){0,120}$", re.I)
 # "Not able to invite you to an interview" and "if you are selected for an interview" mention one without inviting.
 NOT_INVITED = re.compile(r"(?:\b(?:not(?! hesitate| only)|unable|cannot)\b|n['’]t\b|\b(?:if|should) (?:you(?: are|['’]re)?|your \w+(?: is)?) "
                          r"(?:selected|shortlisted|chosen|successful)\b)[^.!?\n]{0,60}$"
@@ -32,6 +34,7 @@ NOT_INVITED = re.compile(r"(?:\b(?:not(?! hesitate| only)|unable|cannot)\b|n['�
                          r"|\bwe(?: are|['’]re)? (?:\w+ly )?(?:cannot|can['’]t|can not|unable|not able)\b[^.!?\n]*$", re.I)
 # "We cannot meet on site and would like to invite you to a video interview": a new wish to meet ends the refusal.
 INVITED_AFTER = re.compile(r"\b(?:would|will|can|['’](?:d|ll)) (?:(?:like|love|be (?:happy|glad)) to )?(?:invite|schedule|arrange|set up|meet|$)", re.I)
+MAIL_WORDS = r"(?:careers?|jobs?|hr|mail|hiring|talent|recruit(?:ing|ment)?|inc|llc|ltd|limited|pvt|corp|corporation|co|company|technolog(?:y|ies)|tech|labs|software|solutions|india|group|holdings|plc|gmbh)*"
 ORDER = {stage: i for i, stage in enumerate(("evaluated", "applied", "responded", "assessment", "interview", "offer"))}
 NOISE = re.compile(r"\b(newsletter|unsubscribe|job alert|jobs you may like|recommended jobs|webinar)\b", re.I)
 SUFFIX = re.compile(r"\b(inc|llc|ltd|limited|pvt|private|corp|corporation|co|company|technologies|technology|labs|software|"
@@ -42,18 +45,28 @@ def configured(user) -> bool:
     return career_mail.status(user)["reads_replies"]
 
 
-def _company_words(company: str) -> list:
-    return [w for w in re.sub(r"[^a-z0-9 ]", " ", SUFFIX.sub(" ", company.casefold())).split() if len(w) >= 3]
+def _words(text: str) -> list:
+    return re.sub(r"[^a-z0-9]", " ", str(text or "").casefold()).split()
 
 
-def _match(message: dict, analyses: list):
-    domain = message["from"].rsplit("@", 1)[-1].casefold()
-    where = f"{message['from_name']} {message['subject']}".casefold()
+def _matches(message: dict, analyses: list) -> list:
+    """The saved applications this email can be about: the company's, then the role it names. Two left means the person must say which."""
+    labels = message["from"].rsplit("@", 1)[-1].casefold().replace("-", "").split(".")
+    where, found = _words(f"{message['from_name']} {message['subject']}"), []
     for analysis in analyses:
-        words = _company_words(analysis.company or "")
-        if words and (all(w in where for w in words) or "".join(words) in domain.replace("-", "")):
-            return analysis
-    return None
+        words = _words(SUFFIX.sub(" ", str(analysis.company or "").casefold()))
+        joined = "".join(words)
+        if words and (all(w in where for w in words) or any(
+                label.startswith(joined) and re.fullmatch(MAIL_WORDS, label[len(joined):]) for label in labels)):
+            found.append((len(words), analysis))
+    # "Ola Electric" is not "Ola": the longest name that fits is the company meant.
+    found = [analysis for size, analysis in found if size == max(size for size, _ in found)]
+    for text in (message["subject"], message["body"]) if len(found) > 1 else ():
+        said = f" {' '.join(_words(text))} "
+        named = [(len(role), analysis) for analysis in found if (role := _words(analysis.job_title)) and f" {' '.join(role)} " in said]
+        if named:
+            return [analysis for size, analysis in named if size == max(size for size, _ in named)]
+    return found
 
 
 def _invited(before: str) -> bool:
@@ -66,24 +79,28 @@ def sort_replies(messages: list, analyses: list) -> list:
     open_ones = [a for a in analyses if isinstance(a.extracted_payload, dict) and a.company]
     found = []
     for message in messages:
-        analysis = _match(message, open_ones)
-        if analysis is None or NOISE.search(f"{message['subject']} {message['body'][:600]}"):
+        fits = _matches(message, open_ones)
+        if not fits or NOISE.search(f"{message['subject']} {message['body'][:600]}"):
             continue  # recruiting noise and mail about no saved opportunity are left alone
         text = f"{message['subject']} {message['body']}"
         category, stage, quote = "Responded", "responded", ""
         for label, rule_stage, rule in RULES:
-            hit = next((h for h in rule.finditer(text) if label != "Interview" or _invited(text[:h.start()])), None)
+            hit = next((h for h in rule.finditer(text) if (label != "Interview" or _invited(text[:h.start()]))
+                        and (label != "Offer" or not NOT_OFFERED.search(text[:h.start()]))), None)
             if hit:
                 category, stage, quote = label, rule_stage, hit.group(0)
                 break
-        current = _clean(analysis.extracted_payload.get("application"))["stage"]
-        if stage and (current in CLOSED_STAGES or stage == current or
-                      (stage not in CLOSED_STAGES and ORDER.get(stage, 0) <= ORDER.get(current, -1))):
-            stage = None  # never a step backwards, a repeat, or a change to a closed opportunity
-        found.append({"opportunity_id": analysis.pk, "company": analysis.company, "role": analysis.job_title or "",
-                      "current_stage": current or "not set", "category": category, "because": quote,
-                      "suggested_stage": stage if stage in STAGES else None, "on": message["on"],
-                      "from": message["from"], "subject": message["subject"]})
+        unsure = len(fits) > 1
+        for analysis in fits:
+            current = _clean(analysis.extracted_payload.get("application"))["stage"]
+            # never a step backwards, a repeat, or a change to a closed opportunity
+            step = stage in STAGES and current not in CLOSED_STAGES and stage != current and (
+                stage in CLOSED_STAGES or ORDER.get(stage, 0) > ORDER.get(current, -1))
+            found.append({"opportunity_id": analysis.pk, "company": analysis.company, "role": analysis.job_title or "",
+                          "current_stage": current or "not set",
+                          "category": f"{category}, but this email fits {len(fits)} of your applications. Move only the right one" if unsure else category,
+                          "because": quote, "suggested_stage": stage if step else None, "on": message["on"],
+                          "from": message["from"], "subject": message["subject"], "unsure": unsure, "mail_id": message.get("id") or ""})
     return found
 
 
@@ -100,7 +117,7 @@ def new_leads(messages: list, analyses: list) -> list:
     for message in messages:
         text = f"{message['subject']} {message['body'][:1500]}"
         hit = LEAD.search(text)
-        if not hit or not message.get("id") or NOISE.search(text) or _match(message, open_ones) is not None:
+        if not hit or not message.get("id") or NOISE.search(text) or _matches(message, open_ones):
             continue
         found.append({"mail_id": message["id"], "from": message["from"], "from_name": message["from_name"], "subject": message["subject"],
                       "on": message["on"], "because": hit.group(0), "attachment": bool(message.get("attachment"))})

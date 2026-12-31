@@ -16,7 +16,8 @@ from apps.expenses.money import money_float
 from apps.expenses.services.financial_intelligence import _numeric_currency_payload
 from apps.ml_engine.inference_adapters.service_cost_predictor import service_cost_predictor, service_type_score, vehicle_type_score
 from apps.mobility.models import BikeConditionSnapshot, BikeDocument, BikeIssueReport, BikeProfile, BikeServiceRecord, FuelRefillLog, TripLog
-from .bike_catalog import build_maintenance_guidance, build_route_maintenance_guidance
+from .bike_catalog import (CATALOG_SOURCE_REFRESHED_ON, build_maintenance_guidance, build_route_maintenance_guidance, interval_is_general,
+                           source_check_is_old)
 
 
 EXPIRY_NOTE_RE = re.compile(r"(?:Expired|Expires in|Valid for another) \d+ day\S*(?: ago)?\.")
@@ -37,6 +38,11 @@ def due_record(records):
         if record.service_type == "routine":
             break
     return None
+
+
+def mentions(text, words) -> bool:
+    """Whether a text uses one of these words or phrases, with its usual endings: "discharged" and "discount" are not a disc."""
+    return bool(re.search(rf"\b(?:{'|'.join(map(re.escape, words))})(?:e?s|e?d|r|\w?y|ly|age|\w?ing|\w?ed|\d+)?\b", text))
 
 
 def _span(values, unit):
@@ -207,66 +213,90 @@ VEHICLE_NUMBER_PATTERNS = (
 )
 
 
+def full_tanks(refills):
+    """{refill id: (km, litres)} for each full tank, from one vehicle's refills, oldest first.
+
+    Only a full tank shows what was burnt, so a top-up counts towards the next one; a missing distance leaves that tank out."""
+    tanks, km, litres, known = {}, 0, 0, True
+    for refill in refills:
+        distance, fuel = refill.trip_meter_km or 0, refill.fuel_liters or 0
+        km, litres, known = km + distance, litres + fuel, known and distance > 0 and fuel > 0 and isfinite(distance / fuel)
+        if refill.is_full_tank:
+            if known:
+                tanks[refill.id] = (km, litres)
+            km, litres, known = 0, 0, True
+    return tanks
+
+
+def kmpl(tank):
+    km, litres = tank
+    return round(km / litres, 2)
+
+
+REMOVED_VEHICLE = "removed vehicle: "
+
+
+def vehicle_filters(profile, only_vehicle):
+    """Filters for one vehicle's records, faults and trip notes. A record without a link counts only when it names this vehicle:
+    removing a vehicle takes the link away and leaves the name (faults get a tag, trips have neither)."""
+    if profile is None:
+        return Q(), Q(), Q()
+    named = Q(bike_name__iexact=profile.display_name)
+    if profile.vehicle_number:  # a different number is a different vehicle, whatever its name
+        named = named & Q(vehicle_number="") | Q(vehicle_number__iexact=profile.vehicle_number)
+    if only_vehicle:
+        named |= Q(vehicle_number="", bike_name="")
+    issues = Q(bike_profile=profile) | Q(bike_service__bike_profile=profile)
+    if only_vehicle:
+        issues |= Q(bike_profile__isnull=True, bike_service__bike_profile__isnull=True) & ~Q(tags__contains=REMOVED_VEHICLE)
+    return Q(bike_profile=profile) | (Q(bike_profile__isnull=True) & named), issues, Q(travel_plan__vehicle_profile=profile)
+
+
 class BikeServiceIntelligenceService:
-    def build_dashboard(self, user) -> dict:
+    def build_dashboard(self, user, profile=None) -> dict:
+        """The main vehicle's page, or another of the person's vehicles when `profile` is given."""
         return materialize_payload(
             namespace="bike-service-dashboard",
             user_id=user.id,
-            revision=self._dashboard_revision(user),
+            revision=self._dashboard_revision(user) + (f"|vehicle:{profile.pk}" if profile else ""),
             ttl_seconds=45,
-            builder=lambda: _numeric_currency_payload(self._build_dashboard_uncached(user)),
+            builder=lambda: _numeric_currency_payload(self._build_dashboard_uncached(user, profile)),
         )
 
-    def _build_dashboard_uncached(self, user) -> dict:
+    def _build_dashboard_uncached(self, user, profile=None) -> dict:
         today = timezone.localdate()
         now = timezone.now()
         bike_profiles = list(BikeProfile.objects.filter(user=user).order_by("-is_primary", "-updated_at"))
-        primary_profile = bike_profiles[0] if bike_profiles else None
+        primary_profile = profile or (bike_profiles[0] if bike_profiles else None)
         service_records = list(
             BikeServiceRecord.objects.filter(user=user)
             .select_related("bike_profile")
             .order_by("-service_date", "-id")
         )
-        issues = list(
-            BikeIssueReport.objects.filter(user=user)
+        documents = list(BikeDocument.objects.filter(user=user).select_related("bike_profile").order_by("expiry_date", "-id"))
+        records, issue_records, trips = vehicle_filters(primary_profile, len(bike_profiles) == 1)
+        scoped_service_records = list(
+            BikeServiceRecord.objects.filter(records, user=user)
+            .select_related("bike_profile")
+            .order_by("-service_date", "-id")
+        )
+        scoped_issues = list(
+            BikeIssueReport.objects.filter(issue_records, user=user)
             .select_related("bike_profile", "bike_service", "travel_plan")
             .order_by("-reported_at", "-id")
         )
-        trip_logs = list(
-            TripLog.objects.filter(user=user)
+        scoped_trip_logs = list(
+            TripLog.objects.filter(trips, user=user)
             .select_related("travel_plan", "travel_plan__vehicle_profile")
             .order_by("-log_date", "-id")
         )
-        refill_logs = list(
-            FuelRefillLog.objects.filter(user=user)
+        scoped_refill_logs = list(
+            FuelRefillLog.objects.filter(records, user=user)
             .select_related("bike_profile")
             .order_by("-refill_date", "-id")
         )
-        documents = list(BikeDocument.objects.filter(user=user).select_related("bike_profile").order_by("expiry_date", "-id"))
-        condition_snapshots = list(BikeConditionSnapshot.objects.filter(user=user).select_related("bike_profile").order_by("-captured_at", "-id"))
-
-        if primary_profile:
-            scoped_service_records = [item for item in service_records if item.bike_profile_id == primary_profile.id or not item.bike_profile_id]
-            scoped_issues = [
-                item for item in issues
-                if item.bike_profile_id == primary_profile.id
-                or (item.bike_service and item.bike_service.bike_profile_id == primary_profile.id)
-                or (not item.bike_profile_id and not getattr(item.bike_service, "bike_profile_id", None))
-            ]
-            scoped_trip_logs = [
-                item for item in trip_logs
-                if getattr(item.travel_plan, "vehicle_profile_id", None) in {None, primary_profile.id}
-            ]
-            scoped_refill_logs = [item for item in refill_logs if item.bike_profile_id == primary_profile.id or not item.bike_profile_id]
-            scoped_documents = [item for item in documents if item.bike_profile_id == primary_profile.id or not item.bike_profile_id]
-            scoped_condition_snapshots = [item for item in condition_snapshots if item.bike_profile_id == primary_profile.id or not item.bike_profile_id]
-        else:
-            scoped_service_records = service_records
-            scoped_issues = issues
-            scoped_trip_logs = trip_logs
-            scoped_refill_logs = refill_logs
-            scoped_documents = documents
-            scoped_condition_snapshots = condition_snapshots
+        scoped_documents = list(BikeDocument.objects.filter(records, user=user).select_related("bike_profile").order_by("expiry_date", "-id"))
+        scoped_condition_snapshots = list(BikeConditionSnapshot.objects.filter(records, user=user).select_related("bike_profile").order_by("-captured_at", "-id"))
 
         current_documents = self._current_documents(scoped_documents)
 
@@ -285,9 +315,9 @@ class BikeServiceIntelligenceService:
         modification_summary = self._detect_modifications(scoped_service_records, scoped_issues)
         expected_mileage = primary_profile.expected_mileage_kmpl if primary_profile and primary_profile.expected_mileage_kmpl else 0
         estimated_range = round(expected_mileage * (primary_profile.fuel_tank_capacity_l or 0), 1) if primary_profile else 0
-        valid_refill_logs = [item for item in scoped_refill_logs if self._refill_actual_mileage(item) is not None]
-        latest_actual_mileage = self._refill_actual_mileage(valid_refill_logs[0]) if valid_refill_logs else 0
-        average_actual_mileage = round(mean(self._refill_actual_mileage(item) for item in valid_refill_logs), 2) if valid_refill_logs else 0
+        tanks = list(full_tanks(reversed(scoped_refill_logs)).values())
+        latest_actual_mileage = kmpl(tanks[-1]) if tanks else 0
+        average_actual_mileage = kmpl([sum(part) for part in zip(*tanks)]) if tanks else 0
         mileage_gap = round(average_actual_mileage - expected_mileage, 2) if average_actual_mileage and expected_mileage else 0
         service_history_summary = self._build_service_history_summary(scoped_service_records, scoped_documents, scoped_condition_snapshots, scoped_refill_logs)
         current_odometer = max((item.odometer_km for item in (*scoped_service_records, *scoped_condition_snapshots, *scoped_refill_logs)
@@ -392,24 +422,11 @@ class BikeServiceIntelligenceService:
         )
         primary_profile = bike_profiles[0] if bike_profiles else None
 
-        service_filter = Q(user=user)
-        issue_filter = Q(user=user)
-        trip_filter = Q(user=user)
-        document_queryset = BikeDocument.objects.filter(user=user)
-        condition_queryset = BikeConditionSnapshot.objects.filter(user=user)
-        refill_queryset = FuelRefillLog.objects.filter(user=user)
-
-        if primary_profile:
-            service_filter &= Q(bike_profile_id=primary_profile.id) | Q(bike_profile__isnull=True)
-            issue_filter &= (
-                Q(bike_profile_id=primary_profile.id)
-                | Q(bike_service__bike_profile_id=primary_profile.id)
-                | (Q(bike_profile__isnull=True) & Q(bike_service__bike_profile__isnull=True))
-            )
-            trip_filter &= Q(travel_plan__vehicle_profile_id=primary_profile.id) | Q(travel_plan__vehicle_profile__isnull=True)
-            document_queryset = document_queryset.filter(Q(bike_profile_id=primary_profile.id) | Q(bike_profile__isnull=True))
-            condition_queryset = condition_queryset.filter(Q(bike_profile_id=primary_profile.id) | Q(bike_profile__isnull=True))
-            refill_queryset = refill_queryset.filter(Q(bike_profile_id=primary_profile.id) | Q(bike_profile__isnull=True))
+        records, issue_records, trips = vehicle_filters(primary_profile, len(bike_profiles) == 1)
+        service_filter, issue_filter, trip_filter = records & Q(user=user), issue_records & Q(user=user), trips & Q(user=user)
+        document_queryset = BikeDocument.objects.filter(records, user=user)
+        condition_queryset = BikeConditionSnapshot.objects.filter(records, user=user)
+        refill_queryset = FuelRefillLog.objects.filter(records, user=user)
 
         due_service = due_record(
             BikeServiceRecord.objects.filter(service_filter)
@@ -639,7 +656,7 @@ class BikeServiceIntelligenceService:
         if not haystack:
             return None
         for rule in SERVICE_RULES:
-            if any(keyword in haystack for keyword in rule["keywords"]):
+            if mentions(haystack, rule["keywords"]):
                 return rule
         return None
 
@@ -841,13 +858,13 @@ class BikeServiceIntelligenceService:
         highway_keywords = {"highway", "expressway", "tour", "long ride", "roadtrip", "intercity"}
         city_keywords = {"traffic", "city", "commute", "stop-go", "office"}
         load_keywords = {"pillion", "luggage", "cargo", "loaded", "family", "passenger", "towing", "bags"}
-        rough_logs = [item for item in recent_logs if any(token in self._trip_log_text(item) for token in rough_keywords)]
-        hill_logs = [item for item in recent_logs if any(token in self._trip_log_text(item) for token in hill_keywords)]
-        rain_logs = [item for item in recent_logs if any(token in self._trip_log_text(item) for token in rain_keywords)]
-        dust_logs = [item for item in recent_logs if any(token in self._trip_log_text(item) for token in dust_keywords)]
-        highway_logs = [item for item in recent_logs if any(token in self._trip_log_text(item) for token in highway_keywords)]
-        city_logs = [item for item in recent_logs if any(token in self._trip_log_text(item) for token in city_keywords)]
-        loaded_logs = [item for item in recent_logs if any(token in self._trip_log_text(item) for token in load_keywords)]
+        rough_logs = [item for item in recent_logs if mentions(self._trip_log_text(item), rough_keywords)]
+        hill_logs = [item for item in recent_logs if mentions(self._trip_log_text(item), hill_keywords)]
+        rain_logs = [item for item in recent_logs if mentions(self._trip_log_text(item), rain_keywords)]
+        dust_logs = [item for item in recent_logs if mentions(self._trip_log_text(item), dust_keywords)]
+        highway_logs = [item for item in recent_logs if mentions(self._trip_log_text(item), highway_keywords)]
+        city_logs = [item for item in recent_logs if mentions(self._trip_log_text(item), city_keywords)]
+        loaded_logs = [item for item in recent_logs if mentions(self._trip_log_text(item), load_keywords)]
         service_interval_km = (
             getattr(profile, "service_interval_km", None)
             or (10000 if getattr(profile, "vehicle_type", "") == "car" else 5000)
@@ -992,11 +1009,11 @@ class BikeServiceIntelligenceService:
         for rule in PART_RULES:
             matched_services = [
                 record for record in service_records
-                if any(keyword in self._service_record_text(record) for keyword in rule["keywords"])
+                if mentions(self._service_record_text(record), rule["keywords"])
             ]
             matched_issues = [
                 issue for issue in open_issues
-                if issue.system == rule["system"] or any(keyword in self._issue_text(issue) for keyword in rule["keywords"])
+                if issue.system == rule["system"] or mentions(self._issue_text(issue), rule["keywords"])
             ]
             latest_part_service = matched_services[0] if matched_services else None
             condition_value = getattr(latest_condition, rule["condition_field"], "") if latest_condition and rule["condition_field"] else ""
@@ -1089,7 +1106,7 @@ class BikeServiceIntelligenceService:
             parts.append(f"Your records: this part was serviced {_span(days, 'days')} apart" + (f" ({_span(distances, 'km')})" if distances else "") + ".")
         early = late = 0
         for issue in issues:
-            if issue.system != rule["system"] and not any(keyword in self._issue_text(issue) for keyword in rule["keywords"]):
+            if issue.system != rule["system"] and not mentions(self._issue_text(issue), rule["keywords"]):
                 continue
             reported = timezone.localtime(issue.reported_at).date()
             before = [visit for visit in visits if visit[0] < reported]  # a fault noted on the day of a service is what it was serviced for
@@ -1102,19 +1119,10 @@ class BikeServiceIntelligenceService:
             parts.append(f"Faults after this part was serviced: {early} sooner than the usual time, {late} later.")
         return " ".join(parts)
 
-    def _refill_actual_mileage(self, refill_log: FuelRefillLog):
-        if not refill_log or not refill_log.fuel_liters or not refill_log.trip_meter_km:
-            return None
-        if refill_log.fuel_liters <= 0 or refill_log.trip_meter_km <= 0:
-            return None
-        if not isfinite(refill_log.fuel_liters) or not isfinite(refill_log.trip_meter_km):
-            return None
-        mileage = refill_log.trip_meter_km / refill_log.fuel_liters
-        return round(mileage, 2) if isfinite(mileage) else None
-
     def _build_mileage_trend(self, refill_logs, expected_mileage, source_name, source_url) -> dict:
-        eligible_logs = [item for item in reversed(refill_logs[:10]) if self._refill_actual_mileage(item) is not None]
-        actual_values = [self._refill_actual_mileage(item) for item in eligible_logs]
+        tanks = full_tanks(reversed(refill_logs))
+        eligible_logs = [item for item in reversed(refill_logs[:10]) if item.id in tanks]
+        actual_values = [kmpl(tanks[item.id]) for item in eligible_logs]
         return {
             "labels": [item.refill_date.strftime("%d %b") for item in eligible_logs],
             "actual_values": actual_values,
@@ -1213,6 +1221,7 @@ class BikeServiceIntelligenceService:
         maintenance_guidance = build_maintenance_guidance(
             {
                 "make": getattr(primary_profile, "make", ""),
+                "catalog_key": getattr(primary_profile, "catalog_key", ""),
                 "vehicle_type": getattr(primary_profile, "vehicle_type", ""),
                 "bike_class": getattr(primary_profile, "bike_class", ""),
                 "service_interval_km": getattr(primary_profile, "service_interval_km", None),
@@ -1249,6 +1258,9 @@ class BikeServiceIntelligenceService:
             "verification_status_code": getattr(primary_profile, "verification_status", ""),
             "official_source_name": getattr(primary_profile, "official_source_name", ""),
             "official_source_url": getattr(primary_profile, "official_source_url", ""),
+            "service_interval_is_general": bool(primary_profile) and interval_is_general(vars(primary_profile)),
+            "source_checked_on": CATALOG_SOURCE_REFRESHED_ON if getattr(primary_profile, "catalog_key", "") else "",
+            "source_check_is_old": bool(getattr(primary_profile, "catalog_key", "")) and source_check_is_old(),
             "last_service_date": latest_service.service_date.isoformat() if latest_service else "",
             "next_service_date": due_service.next_service_date.isoformat() if due_service and due_service.next_service_date else "",
             "insurance_number": insurance.document_number if insurance else "",

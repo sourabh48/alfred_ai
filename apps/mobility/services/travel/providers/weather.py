@@ -11,6 +11,13 @@ from .geocoding import GOOGLE_KEY, google_unavailable
 FORECAST_DAYS = 10  # Google's daily forecast covers today and the next nine days
 
 
+def forecast_opens(start, end, today):
+    """None when Google can forecast every day of the trip now, else the first day it can (after `start` for a trip longer than the forecast)."""
+    if today <= start and end < today+timedelta(days=FORECAST_DAYS):
+        return None
+    return end-timedelta(days=FORECAST_DAYS-1)
+
+
 class GoogleWeather(Provider):
     """Daily forecast from the Google Maps Platform Weather API (owner decision 2026-11-14: Google only)."""
     name = "google_weather"

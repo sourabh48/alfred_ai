@@ -559,7 +559,9 @@ CLOSED = re.compile(
     r"(?:closed|filled|removed|withdrawn|expired)\b(?!-)(?!\s+(?:to|from|for)\b)"
     r"|\bno\s+longer\s+(?:available|accepting\s+(?:applications|candidates)|open)\b(?!\s+(?:in|to|for|on|via|through|remotely)\b)"
     r"|\bapplications?\s+(?:are\s+|is\s+)?(?:now\s+)?closed\b(?!\s+(?:to|for)\b)"
-    r"|\bthis\s+(?:job|position|posting|vacancy)\s+(?:has\s+)?expired\b", re.I)
+    r"|\bthis\s+(?:job|position|posting|vacancy)\s+(?:has\s+)?expired\b"
+    r"|\b(?:job|position|posting|vacancy|page)\b[^.!?\n]{0,40}?\b(?:not\s+(?:be\s+)?found|(?:does\s+not|doesn['’]t|no\s+longer)\s+exists?)\b"
+    r"|\b(?:could\s+not|couldn['’]t|cannot|can['’]t)\s+find\s+(?:this|that|the)\s+(?:job|position|posting|vacancy|page)\b", re.I)
 APPLY = re.compile(r"\b(?:apply(?:\s+now|\s+for\s+this\s+(?:job|role|position))?|submit\s+(?:your\s+)?application)\b", re.I)
 
 

@@ -45,7 +45,7 @@ document.addEventListener("DOMContentLoaded", () => {
     document.getElementById("bikeIssueForm").addEventListener("submit", submitBikeIssue);
     document.getElementById("bikeDocumentForm").addEventListener("submit", submitBikeDocumentUpload);
     document.getElementById("bikeConditionForm").addEventListener("submit", submitBikeCondition);
-    ["bikeServiceProfile", "bikeConditionProfile", "bikeIssueProfile", "bikeRefillProfile"].forEach(id => {
+    ["bikeServiceProfile", "bikeConditionProfile", "bikeRefillProfile"].forEach(id => {
         document.getElementById(id).addEventListener("change", syncSelectedProfileIntoForms);
     });
 
@@ -182,14 +182,14 @@ function renderBikeProfile(profile) {
     // Only what is recorded: a row of "not saved" lines says nothing.
     const rows = [
         ["Vehicle", profile.bike_name, [profile.make, profile.model_name, profile.variant].filter(Boolean).join(" ")],
-        ["Details from", custom ? "What you typed" : (profile.verification_status_label || ""), custom ? "Custom / Unverified: the model is not in ALFRED's list" : (profile.official_source_name || "")],
+        ["Details from", custom ? "What you typed" : (profile.verification_status_label || ""), custom ? "Custom / Unverified: the model is not in ALFRED's list" : [profile.official_source_name || "", profile.source_checked_on ? `checked ${Alfred.formatDate(profile.source_checked_on)}${profile.source_check_is_old ? ", so look at the maker's page for changes" : ""}` : ""].filter(Boolean).join(", ")],
         ["Registration number", profile.vehicle_number || profile.registration_number, ""],
         ["Used for", profile.usage_pattern_label || "", profile.monthly_income_support ? `Earns or saves ${Alfred.formatCurrency(profile.monthly_income_support, profile.income_support_currency || "INR")} a month` : ""],
         ["Engine and fuel", [profile.engine_cc ? `${Alfred.formatNumber(profile.engine_cc, 0)} cc` : "", profile.fuel_type ? humanizeToken(profile.fuel_type) : ""].filter(Boolean).join(", "), profile.fuel_tank_capacity_l ? `${Alfred.formatNumber(profile.fuel_tank_capacity_l, 1)} litre tank` : ""],
         // An unmatched vehicle's figures may be class defaults, not its own specification.
         ["Expected mileage", profile.expected_mileage_kmpl ? `${Alfred.formatNumber(profile.expected_mileage_kmpl, 1)} km/l` : "", custom ? "Class estimate unless you entered it; not a model specification" : ""],
         ["Range on a full tank", profile.estimated_range_km ? `${Alfred.formatNumber(profile.estimated_range_km, 0)} km` : "", ""],
-        ["Service every", profile.service_interval_km ? `${Alfred.formatNumber(profile.service_interval_km, 0)} km` : "", ""],
+        ["Service every", profile.service_interval_km ? `${Alfred.formatNumber(profile.service_interval_km, 0)} km` : "", profile.service_interval_is_general ? "A general guide for this kind of vehicle. Your owner's manual has the maker's figure." : ""],
         ["Insurance", ...paper(profile.insurance_status, profile.insurance_expiry)],
         ["PUC", ...paper(profile.puc_status, profile.puc_expiry)],
         ["Condition", profile.condition_score ? `${Alfred.formatNumber(profile.condition_score, 0)} out of 100` : "Not checked yet", profile.condition_score ? profile.condition_status : "Add a condition check under Service"],
@@ -200,7 +200,7 @@ function renderBikeProfile(profile) {
     Alfred.setHTMLIfChanged(target, `
         ${renderFacts(rows)}
         ${notes.map(note => `<p class="muted small mb-0">${Alfred.escapeHtml(note)}</p>`).join("")}
-        ${maintenanceGuidance.length ? `<h3 class="h6 mt-3">What the maker advises</h3>${maintenanceGuidance.map(item => `<p class="muted small mb-1"><strong>${Alfred.escapeHtml(item.label || "")}:</strong> ${Alfred.escapeHtml(item.interval || "")}. ${Alfred.escapeHtml(item.note || "")}</p>`).join("")}` : ""}
+        ${maintenanceGuidance.length ? `<h3 class="h6 mt-3">Care advice</h3>${maintenanceGuidance.map(item => `<p class="muted small mb-1"><strong>${Alfred.escapeHtml(item.label || "")}:</strong> ${Alfred.escapeHtml(item.interval || "")}. ${Alfred.escapeHtml(item.note || "")}</p>`).join("")}` : ""}
         ${profile.official_source_url ? `<p class="small mb-0"><a class="proof-link" href="${Alfred.safeHref(profile.official_source_url)}" target="_blank" rel="noopener">${Alfred.escapeHtml(profile.official_source_name || "Maker's page")}</a></p>` : ""}
     `);
 }
@@ -881,24 +881,14 @@ function editBikeProfile(id) {
 }
 
 function syncSelectedProfileIntoForms() {
-    const activeId = document.getElementById("bikeServiceProfile").value || document.getElementById("bikeConditionProfile").value || document.getElementById("bikeIssueProfile").value || document.getElementById("bikeRefillProfile").value;
-    const profile = bikeState.profiles.find(item => String(item.id) === String(activeId)) || bikeState.profiles[0];
-    if (!profile) {
-        return;
-    }
-    document.getElementById("bikeServiceProfileId").value = profile.id;
-    document.getElementById("bikeServiceBikeName").value = profile.display_name || "";
-    document.getElementById("bikeServiceVehicleNumber").value = profile.vehicle_number || "";
-    document.getElementById("bikeConditionProfileId").value = profile.id;
-    document.getElementById("bikeConditionBikeName").value = profile.display_name || "";
-    document.getElementById("bikeConditionVehicleNumber").value = profile.vehicle_number || "";
-    document.getElementById("bikeRefillProfileId").value = profile.id;
-    document.getElementById("bikeRefillBikeName").value = profile.display_name || "";
-    document.getElementById("bikeRefillVehicleNumber").value = profile.vehicle_number || "";
-    const issueProfile = document.getElementById("bikeIssueProfile");
-    if (issueProfile && !issueProfile.value) {
-        issueProfile.value = String(profile.id);
-    }
+    // Each form saves to the vehicle chosen on that form.
+    ["bikeService", "bikeCondition", "bikeRefill"].forEach(form => {
+        const chosen = document.getElementById(`${form}Profile`).value;
+        const profile = bikeState.profiles.find(item => String(item.id) === chosen);
+        document.getElementById(`${form}ProfileId`).value = profile?.id || "";
+        document.getElementById(`${form}BikeName`).value = profile?.display_name || "";
+        document.getElementById(`${form}VehicleNumber`).value = profile?.vehicle_number || "";
+    });
 }
 
 function renderBikeCharts(charts, benchmarkIsEstimate = false) {

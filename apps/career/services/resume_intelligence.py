@@ -11,6 +11,7 @@ from typing import BinaryIO
 from xml.etree import ElementTree
 import zipfile
 
+from django.utils import timezone
 from alfred_ai.services import extract_document_text
 from alfred_ai.services.upload_limits import read_upload, upload_deadline
 from pypdf import PdfReader
@@ -30,7 +31,7 @@ def skill_label(term: str) -> str:
 def extract_skill_terms(text, catalog):
     normalized = " ".join(text.casefold().split())
     return [skill_label(skill) for skill in sorted(catalog)  # a plural counts: "REST APIs" lists REST API
-            if re.search(r"(?<!\w)" + re.escape(skill) + r"s?(?!\w)", normalized)][:20]
+            if re.search(r"(?<!\w)" + re.escape(skill) + r"s?(?!\w)", normalized)]
 
 try:
     import pdfplumber
@@ -64,7 +65,6 @@ LINK_RE = re.compile(
     r"(?:(?:https?://)|(?:www\.))[^\s]+|(?:linkedin\.com/[^\s]+)|(?:github\.com/[^\s]+)",
     re.IGNORECASE,
 )
-YEARS_RE = re.compile(r"(\d+(?:\.\d+)?)\+?\s+(?:years?|yrs?)", re.IGNORECASE)
 EXPERIENCE_HEADING_RE = re.compile(r"^(?:work |professional )?(?:experience|employment(?: history)?)\s*:?$", re.IGNORECASE)
 CURRENT_DATES_RE = re.compile(r"\b(?:19|20)\d\d\b.*\b(?:present|current|till date|to date|now)\b", re.IGNORECASE)
 DATE_START_RE = re.compile(r"(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s*(?:19|20)\d\d|\b(?:19|20)\d\d", re.IGNORECASE)
@@ -96,6 +96,7 @@ MONTHS = ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", 
 _MONTH = r"(?:(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s*|(\d{1,2})\s*/\s*)?((?:19|20)\d\d)"
 WORK_RANGE_RE = re.compile(_MONTH + r"\s*(?:-|–|—|to|till)+\s*(?:(present|current|now|till date|to date|date)|" + _MONTH + ")", re.IGNORECASE)
 STATED_YEARS_RE = re.compile(r"(\d+(?:\.\d+)?)\s*\+?\s*(?:years?|yrs?)\s+(?:of\s+)?(?:[a-z-]+\s+){0,3}?experience", re.IGNORECASE)
+YEARS_AFTER_WORD_RE = re.compile(r"\bexperience\s*(?:of|:|-)?\s*(?:over |about |more than )?(\d+(?:\.\d+)?)\s*\+?\s*(?:years?|yrs?)", re.IGNORECASE)
 SECTION_END_RE = re.compile(r"^(?:education|academic|skills|technical skills|projects|certifications?|achievements|awards|"
                             r"languages|interests|hobbies|publications|personal|declaration|references)\b[^a-z]*$", re.IGNORECASE)
 
@@ -182,7 +183,7 @@ class ResumeIntelligenceService:
         normalized = " ".join(text.split())
         skills = self._extract_skills(normalized)
         links = self._extract_links(text)
-        experience = self._extract_experience(normalized)
+        experience = self._extract_experience(text)
         role = self._extract_role(text)
         current_company = self._extract_current_company(text)
         email = EMAIL_RE.search(text)
@@ -193,7 +194,7 @@ class ResumeIntelligenceService:
         weaknesses = []
         if skills:
             strengths.append(f"Detected {len(skills)} role-relevant skills.")
-        if experience >= 3:
+        if (experience or 0) >= 3:
             strengths.append(f"Resume indicates roughly {experience:.1f} years of experience.")
         if links:
             strengths.append("Resume includes portfolio or profile links.")
@@ -491,9 +492,12 @@ class ResumeIntelligenceService:
                     return cleaned[:100]
         return ""
 
-    def _extract_experience(self, text: str) -> float:
-        matches = [float(match.group(1)) for match in YEARS_RE.finditer(text)]
-        return max(matches) if matches else 0.0
+    def _extract_experience(self, text: str, today=None) -> float | None:
+        """Years the CV states beside the word experience, else what its job dates add up to, else None: unknown is not zero."""
+        flat = " ".join(text.split())
+        stated = [float(match.group(1)) for match in (*STATED_YEARS_RE.finditer(flat), *YEARS_AFTER_WORD_RE.finditer(flat))]
+        dated = None if stated else experience_from_cv(text, today or timezone.localdate())
+        return max(stated) if stated else dated["years"] if dated else None
 
     def _extract_current_company(self, text: str) -> str:
         direct_match = COMPANY_FIELD_RE.search(text)

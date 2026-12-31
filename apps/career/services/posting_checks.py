@@ -11,6 +11,8 @@ from __future__ import annotations
 import re
 from datetime import date, timedelta
 
+from django.utils import timezone
+
 # role-clarity.mjs: six facts a candidate needs before spending an interview on a posting.
 CLARITY = (
     ("supervisor", "Who you report to",
@@ -54,6 +56,7 @@ ISO_DAY = re.compile(r"(\d{4})-(\d{2})-(\d{2})")
 
 
 def _date(year, month, day_, today: date) -> date | None:
+    """`today` is the day the posting was read: a date without a year is the nearest one to that day."""
     try:
         found = date(int(year), month, int(day_)) if year else date(today.year, month, int(day_))
     except ValueError:
@@ -66,19 +69,21 @@ def _date(year, month, day_, today: date) -> date | None:
     return found
 
 
-def closing_date(jd: str, *, today: date) -> dict | None:
+def closing_date(jd: str, *, today: date, read_on: date | None = None) -> dict | None:
     """The date the posting says applications close, with its words; None when it names none.
 
-    Only a date right after a closing marker counts; a slash date (10/11) is left out because its order is ambiguous."""
+    A date without a year is counted from `read_on`, the day the posting was saved. Only a date right after a closing
+    marker counts; a slash date (10/11) is left out because its order is ambiguous."""
+    read_on = read_on or today
     for marker in CLOSING_MARKER.finditer(str(jd or "")):
         tail = jd[marker.end():marker.end() + 40]
         found = None
         if iso := ISO_DAY.match(tail):
-            found = _date(iso[1], int(iso[2]), iso[3], today) if 1 <= int(iso[2]) <= 12 else None
+            found = _date(iso[1], int(iso[2]), iso[3], read_on) if 1 <= int(iso[2]) <= 12 else None
         elif (dm := DAY_MONTH.match(tail)) and dm[2][:3].casefold() in MONTHS:
-            found = _date(dm[3], MONTHS[dm[2][:3].casefold()], dm[1], today)
+            found = _date(dm[3], MONTHS[dm[2][:3].casefold()], dm[1], read_on)
         elif (md := MONTH_DAY.match(tail)) and md[1][:3].casefold() in MONTHS:
-            found = _date(md[3], MONTHS[md[1][:3].casefold()], md[2], today)
+            found = _date(md[3], MONTHS[md[1][:3].casefold()], md[2], read_on)
         if found:
             quote = " ".join(jd[max(0, marker.start() - 30):marker.end() + 25].split())
             return {"on": found.isoformat(), "days_left": (found - today).days, "quote": quote}
@@ -92,7 +97,8 @@ def closes(analysis, *, today: date) -> dict | None:
     try:
         on = date.fromisoformat(str(snapshot.get("closes_on") or ""))
     except ValueError:
-        return closing_date(analysis.extracted_text, today=today)
+        saved = getattr(analysis, "created_at", None)
+        return closing_date(analysis.extracted_text, today=today, read_on=timezone.localdate(saved) if saved else None)
     return {"on": on.isoformat(), "days_left": (on - today).days, "quote": ""}
 
 

@@ -119,6 +119,7 @@ def _compensation_benchmark_payload(user, profile, *, openings=None, openings_ev
         job_snapshot=job_snapshot,
         openings_evidence=openings_evidence,
         current_income_annual=float(resolved_income_signals.get("annualized_compensation", 0) or 0),
+        income_is_take_home=bool(resolved_income_signals.get("income_is_take_home")),
         snapshot_observed_at=latest_analysis.created_at if job_snapshot else None,
     )
 
@@ -511,6 +512,7 @@ class CareerRecruiterMatchView(APIView):
             job_snapshot=snapshot,
             openings_evidence=openings["evidence"],
             current_income_annual=float(income_signals.get("annualized_compensation", 0) or 0),
+            income_is_take_home=bool(income_signals.get("income_is_take_home")),
         )
         parser_status, confidence = _analysis_parser_state(
             snapshot,
@@ -660,6 +662,7 @@ class CareerJobMatchView(APIView):
             job_snapshot=job_snapshot,
             openings_evidence=openings["evidence"],
             current_income_annual=float(income_signals.get("annualized_compensation", 0) or 0),
+            income_is_take_home=bool(income_signals.get("income_is_take_home")),
         )
         parser_status, parse_confidence = _analysis_parser_state(job_snapshot, source_kind=job_snapshot.source_kind)
         analysis = CareerJobAnalysis.objects.create(

@@ -173,9 +173,15 @@ class FuelRefillLogSerializer(BlankCurrencyIsNotRecorded, serializers.ModelSeria
         }
 
     def get_actual_mileage_kmpl(self, obj):
-        if not obj.fuel_liters or not obj.trip_meter_km:
-            return 0
-        return round(obj.trip_meter_km / obj.fuel_liters, 2)
+        """None until a full tank with every distance since the last one: a top-up alone says nothing."""
+        from .services.bike_service_intelligence import full_tanks, kmpl
+        vehicle = dict(user_id=obj.user_id, bike_profile_id=obj.bike_profile_id) if obj.bike_profile_id else dict(
+            user_id=obj.user_id, bike_profile_id=None, bike_name=obj.bike_name, vehicle_number=obj.vehicle_number)
+        tanks = self.context.setdefault("full_tanks", {})
+        key = tuple(vehicle.values())
+        if key not in tanks:
+            tanks[key] = full_tanks(FuelRefillLog.objects.filter(**vehicle).order_by("refill_date", "id"))
+        return kmpl(tanks[key][obj.id]) if obj.id in tanks[key] else None
 
     def get_fuel_price_per_liter(self, obj):
         if not obj.fuel_liters:

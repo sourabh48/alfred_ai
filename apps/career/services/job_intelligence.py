@@ -33,7 +33,25 @@ JOB_SKILLS = SKILL_CATALOG | {  # a job lists every term a CV can (live 2026-11-
     "java", "javascript", "typescript", "spark", "pandas", "scikit-learn", "fastapi", "postgresql",
     "spring boot", "aws",
 }
-EXPERIENCE_RE = re.compile(r"(\d+(?:\.\d+)?)\+?\s*(?:years?|yrs?)\b", re.IGNORECASE)  # "5+ years", "5+yrs"
+# "5+ years", "5+yrs", "3-5 years": the lower end is what the job asks for.
+EXPERIENCE_RE = re.compile(r"(?<![\d.])(\d+(?:\.\d+)?)\s*(\+?)\s*(?:(?:-|\u2013|\u2014|to)\s*\d+(?:\.\d+)?\s*\+?\s*)?(?:years?|yrs?)\b", re.IGNORECASE)
+EXPERIENCE_WORDS_RE = re.compile(r"\b(?:experienced?|exp|expertise|hands[- ]on|minimum|min|at least|required?|requires|you (?:have|bring|need))\b", re.IGNORECASE)
+# "We have over 25 years of experience" is the company's history, and "age limit 35 years" is an age.
+NOT_ASKED_RE = re.compile(r"\b(?:(?:we|company|firm|team|group|who) (?:have|has|bring|brings)|our|with over|for over|for the (?:last|past)|the (?:last|past)|founded|"
+                          r"age[ds]?)\b[^.;\n]{0,20}$", re.IGNORECASE)
+
+
+def years_asked(text: str) -> list[float]:
+    """Each amount of experience a posting asks for; other years (in business, of age, of a contract) are left out."""
+    found = []
+    for match in EXPERIENCE_RE.finditer(text):
+        before = re.split(r"[.;\n]\s", text[max(0, match.start() - 60):match.start()])[-1]
+        after = re.split(r"[.;\n](?:\s|$)", text[match.end():match.end() + 60])[0]
+        if not NOT_ASKED_RE.search(before) and (match.group(2) or EXPERIENCE_WORDS_RE.search(before) or EXPERIENCE_WORDS_RE.search(after)):
+            found.append(float(match.group(1)))
+    return [value for value in found if math.isfinite(value)]
+
+
 ROLE_STUDY_TRACKS = {
     "analyst": ["sql", "statistics", "power bi", "tableau", "python"],
     "data": ["python", "sql", "statistics", "machine learning", "pandas"],
@@ -112,18 +130,23 @@ COUNTRY_ALIASES = {
     "worldwide": "Remote",
     "global": "Remote",
 }
+SALARY_UNIT = r"(?:k|thousand|l\.?p\.?a\.?|lakhs?|lac(?:s|\(s\))?|l|crores?|cr|million|m)"
 SALARY_CURRENCY_PATTERN = rf"{INR_TOKEN}|USD\b|\$|EUR\b|\u20ac|GBP\b|\u00a3"
 # "45 000" is one number; digits, a decimal or a unit straight after mean the space separated two.
-SALARY_NUMBER = (r"(?:\d{1,3}(?: \d{3}){1,3}(?![\d,]|\.\d| \d|\s*(?:k|lpa|lakhs?|crore|cr|million|m)\b)"
+SALARY_NUMBER = (rf"(?:\d{{1,3}}(?: \d{{3}}){{1,3}}(?![\d,]|\.\d| \d|\s*{SALARY_UNIT}\b)"
                  r"|\d(?:[\d,]*\d)?(?:\.\d+)?)")
+SALARY_PERIOD = (r"(?:par\s+mois|pro\s+monat|par\s+an|pro\s+jahr|per\s+annum|per\s+year|/\s*annum|/\s*year|/\s*yr|a\s+year|yearly|annually|annual|annum|lpa|p\.?a"
+                 r"|per\s+(?:calendar\s+)?month|/\s*month|/\s*mo|a\s+month|monthly|month|pcm|p\.?m|per\s+hour|/\s*hour|/\s*hr|an\s+hour|hourly"
+                 r"|per\s+week|/\s*week|/\s*wk|a\s+week|weekly|per\s+day|/\s*day|a\s+day|daily)")
+# "Monthly salary: \u20b950,000" and "\u20b950,000 in hand per month": the period stands a few words away from its amount.
+SALARY_PERIOD_BEFORE_RE = re.compile(r"\b(per\s+(?:annum|year|month|week|day|hour)|yearly|annual(?:ly)?|monthly|weekly|daily|hourly)\b[^\d,;.!?\n]*$", re.IGNORECASE)
+SALARY_PERIOD_AFTER_RE = re.compile(rf"[\s+(,]*(?:(?:ctc|gross|net|in[- ]hand|take[- ]home|fixed|cash|only|plus|salary)\b[\s(,]*){{0,3}}({SALARY_PERIOD})(?![A-Za-z])", re.IGNORECASE)
 SALARY_BLOCK_RE = re.compile(
     rf"(?<![\w.])(?P<currency>{SALARY_CURRENCY_PATTERN})?\s*"
-    rf"(?P<first>{SALARY_NUMBER})\s*(?P<first_unit>(?:k|lpa|lakhs?|crore|cr|million|m)(?![A-Za-z]))?"
-    rf"(?:\s*(?:-|to|\u2013|\u2014)\s*(?P<second_currency>{SALARY_CURRENCY_PATTERN})?\s*(?P<second>{SALARY_NUMBER})\s*(?P<second_unit>(?:k|lpa|lakhs?|crore|cr|million|m)(?![A-Za-z]))?)?"
-    r"(?:\s*(?P<trailing_currency>(?:INR|USD|EUR|GBP|RUPEES?|RS)\b|[\u20ac\u00a3](?!\s*\d)))?(?P<rupee_dash>\s*/-)?"
-    r"\s*(?:brut(?:to)?\s+)?(?P<period>(?:par\s+mois|pro\s+monat|par\s+an|pro\s+jahr|per\s+annum|per\s+year|/year|/yr|a\s+year|yearly|annually|annual|annum|lpa"
-    r"|per\s+(?:calendar\s+)?month|/month|/mo|a\s+month|monthly|month|pcm|pm|per\s+hour|/hour|/hr|an\s+hour|hourly"
-    r"|per\s+week|/week|/wk|a\s+week|weekly|per\s+day|/day|a\s+day|daily)(?![A-Za-z]))?",
+    rf"(?P<first>{SALARY_NUMBER})\s*(?P<first_unit>{SALARY_UNIT}(?![A-Za-z]))?"
+    rf"(?:\s*(?:-|to|\u2013|\u2014)\s*(?P<second_currency>{SALARY_CURRENCY_PATTERN})?\s*(?P<second>{SALARY_NUMBER})\s*(?P<second_unit>{SALARY_UNIT}(?![A-Za-z]))?)?"
+    r"(?:\s*(?P<trailing_currency>(?:INR|USD|EUR|GBP|CAD|AUD|SGD|HKD|NZD|RUPEES?|RS)\b|[\u20ac\u00a3](?!\s*\d)))?(?P<rupee_dash>\s*/-)?"
+    rf"\s*(?:brut(?:to)?\s+)?(?P<period>{SALARY_PERIOD}(?![A-Za-z]))?",
     # ASCII, or case folding captures lookalike letters that no currency or unit table knows.
     re.IGNORECASE | re.ASCII,
 )
@@ -134,8 +157,10 @@ SALARY_CONTEXT_RE = re.compile(
 )
 SALARY_CURRENCY_CODES = {"inr": "INR", "inr.": "INR", "rs": "INR", "rs.": "INR", "rs/-": "INR", "rs./-": "INR", "rupee": "INR", "rupees": "INR",
                          "\u20b9": "INR", "\u20a8": "INR", "\u00e2\u201a\u00b9": "INR", "usd": "USD", "$": "USD",
-                         "eur": "EUR", "\u20ac": "EUR", "gbp": "GBP", "\u00a3": "GBP"}
-SALARY_RUPEE_UNITS = {"lpa", "lakh", "lakhs", "crore", "cr"}
+                         "eur": "EUR", "\u20ac": "EUR", "gbp": "GBP", "\u00a3": "GBP",
+                         **{code.lower(): code for code in ("CAD", "AUD", "SGD", "HKD", "NZD")}}
+SALARY_RUPEE_UNITS = {"lpa", "lakh", "l", "crore"}
+MIN_YEARLY_RUPEES = 10_000  # below this a "salary" is a misread unit, such as 12 for 12 lakh
 SALARY_VALUE_LIMIT = 10**12
 SALARY_ANNUAL_MULTIPLIERS = {"year": 1, "month": 12, "week": 52, "day": 260, "hour": 2080}
 SALARY_SCHEMA_PERIODS = {"year", "yearly", "annual", "annually", "month", "monthly", "week", "weekly",
@@ -444,7 +469,7 @@ class JobIntelligenceService:
         role_fit = 1.0 if role and role in job.title.lower() else (0.75 if role and any(token in job.title.lower() for token in role.split()) else 0.5)
         try:
             exp_years = float(resume_payload.get("experience_years"))
-            experience_known = math.isfinite(exp_years) and exp_years >= 0
+            experience_known = math.isfinite(exp_years) and exp_years > 0  # 0 is what was saved when nothing was found
         except (TypeError, ValueError, OverflowError):
             exp_years, experience_known = 0, False
         if not experience_known:
@@ -453,14 +478,14 @@ class JobIntelligenceService:
         skill_fit = 0.55 if not required_skills else len(matched) / len(required_skills)
         fit_score = round(min(((skill_fit * 0.6) + (exp_fit * 0.25) + (role_fit * 0.15)) * 100, 99), 1)
         uncertainty = ["Rule-based overlap, not a hiring probability or independently verified proficiency.",
-                       "Catalog extraction covers up to 20 listed terms, not all requirements.",
+                       "Only terms in ALFRED's skill list are compared, not all requirements.",
                        "Listed terms may be preferred or contextual; a missing term does not prove a missing skill."]
         available = bool(resume_skills and required_skills and role and role != "profile pending" and job.title and experience_known and math.isfinite(job.experience_years) and job.experience_years > 0)
         if not available:
             uncertainty.append("Role, skill or experience evidence is incomplete; overall fit is unavailable.")
         # shortcut: mixed/optional requirements need human review; do not infer their semantics.
         ambiguous = re.search(r"\b(?:not required|no experience|optional|preferred|nice.to.have)\b", job.description, re.I)
-        conflicting = len({float(item.group(1)) for item in EXPERIENCE_RE.finditer(job.description)}) > 1
+        conflicting = len(set(years_asked(job.description))) > 1
         if ambiguous or conflicting:
             available = False
             uncertainty.append("Optional, negated or conflicting requirements need review; overall fit is unavailable.")
@@ -519,17 +544,18 @@ class JobIntelligenceService:
         unemployment = macro["payload"]["unemployment"].get("latest_value") or 0
         market_return = macro["payload"]["market"].get("one_month_return_pct") or 0
         market_vix = macro["payload"]["market"].get("india_vix") or macro["payload"]["market"].get("realized_volatility_pct") or 0
-        risk_score = round(min(100, (max(unemployment - 5, 0) * 8) + (layoffs_count * 6) + (6 if market_return < -4 else 0) + (8 if market_vix >= 22 else 0)), 1)
+        # Headlines are listed, never scored: how many a search finds says nothing about this role.
+        risk_score = round(min(100, (max(unemployment - 5, 0) * 8) + (6 if market_return < -4 else 0) + (8 if market_vix >= 22 else 0)), 1)
         checked = layoff_news["evidence"].get("status") != "failed"  # a failed search found nothing because it never ran
         insights = [] if checked else ["Layoff news could not be checked just now, so this is not a sign of low risk."]
         if risk_score >= 55:
-            insights.append("Layoff and volatility signals are elevated. Keep runway and application activity active.")
+            insights.append("Unemployment and share-market swings are high. Keep more savings and keep applying.")
         if layoffs_count:
             insights.append(f"Recent layoff-related articles found for the role/sector: {layoffs_count}.")
         if market_return > 2:
             insights.append("Broader market sentiment is not weak, which can partially offset role-specific risk.")
         if not insights:
-            insights.append("No strong external layoff spike was found in the current configured feeds.")
+            insights.append("No layoff news was found in the sources ALFRED reads.")
         evidence = [*macro["evidence"], layoff_news["evidence"], job_market_news["evidence"]]
         return {
             "risk_score": risk_score,
@@ -1020,6 +1046,7 @@ class JobIntelligenceService:
         job_snapshot: JobPostingSnapshot | None = None,
         openings_evidence: dict | list[dict] | None = None,
         current_income_annual: float = 0.0,
+        income_is_take_home: bool = False,
         snapshot_observed_at: datetime | None = None,
     ) -> dict:
         observations = []
@@ -1130,7 +1157,7 @@ class JobIntelligenceService:
         benchmark_max = round(median(maxes), 2) if maxes else benchmark_min
         benchmark_mid = round((benchmark_min + benchmark_max) / 2, 2) if benchmark_max else benchmark_min
         comparison = None
-        if current_income_annual and currency == "INR" and not fallback_to_global:
+        if current_income_annual and currency == "INR" and not fallback_to_global and not income_is_take_home:
             if current_income_annual < benchmark_min:
                 comparison = "below_benchmark"
             elif benchmark_max and current_income_annual > benchmark_max:
@@ -1149,6 +1176,9 @@ class JobIntelligenceService:
             summary += " You earn within this range."
         elif current_income_annual and currency != "INR":
             summary += " It is not in rupees, so your income was not compared with it."
+        elif current_income_annual and income_is_take_home and not fallback_to_global:
+            summary += (" Postings give pay before tax and other deductions, and ALFRED only knows what reaches your account, so the two were not compared."
+                        " Add your yearly CTC in Settings to compare them.")
         if fallback_to_global:
             summary += f" None was in {location}, so this range comes from other places"
             summary += " and your income was not compared with it." if current_income_annual else "."
@@ -1614,7 +1644,7 @@ class JobIntelligenceService:
             stage, stage_note = "Leverage", "Go deeper in your field, and practise explaining your work."
         else:
             stage, stage_note = "Leadership", "Lead, mentor and pick one field to be known for."
-        signals = [f"You have about {experience_years:.1f} years of experience.", f"You list {len(user_skills)} skill{'' if len(user_skills) == 1 else 's'}."]
+        signals = [f"You have about {experience_years:.1f} years of experience." if experience_years else "Your years of experience are not known.", f"You list {len(user_skills)} skill{'' if len(user_skills) == 1 else 's'}."]
         if missing_skills:
             signals.append(f"The last job you checked asks for {len(missing_skills)} skill{'' if len(missing_skills) == 1 else 's'} you do not list.")
         elif openings:
@@ -1822,8 +1852,7 @@ class JobIntelligenceService:
         return extract_skill_terms(text, JOB_SKILLS)
 
     def _extract_experience(self, text: str) -> float:
-        matches = [float(item.group(1)) for item in EXPERIENCE_RE.finditer(text)]
-        return max((value for value in matches if math.isfinite(value)), default=0.0)
+        return max(years_asked(text), default=0.0)
 
     def _extract_employment_type(self, ld_json: dict, text: str) -> str:
         raw = ld_json.get("employmentType")
@@ -1865,6 +1894,8 @@ class JobIntelligenceService:
         if unit_text and unit_text not in SALARY_SCHEMA_PERIODS:
             return None
         first = first or second
+        if currency == "INR" and self._annualize_salary_range(first, max(first, second), self._normalize_salary_period(unit_text))[1] < MIN_YEARLY_RUPEES:
+            return None
         return {"salary_min": min(first, second), "salary_max": max(first, second), "currency": currency,
                 "period": self._normalize_salary_period(unit_text), "period_stated": bool(unit_text)}
 
@@ -1895,41 +1926,65 @@ class JobIntelligenceService:
         text = re.sub(r"\d", lambda digit: str(unicodedata.digit(digit[0])), re.sub(r"[^\S\n]", " ", text or ""))
         # Long blank runs made this search take minutes; two characters say the same: a blank line, a line end or a gap.
         text = re.sub(r"\s{3,}", lambda run: "\n\n" if "\n" in run[0][:-1] else " \n" if run[0][-1] == "\n" else "  ", text)
+        text = re.sub(r"(\bbetween\s[^.;\n]{0,15}\d[^.;\n]{0,12}?\s)and(?=\s)", r"\1to ", text, flags=re.IGNORECASE)  # same length again
         for match in SALARY_BLOCK_RE.finditer(text):
             # "401k" alone is the US pension plan; as one end of a range or with a period it is pay.
             if match.group("first") == "401" and not match.group("second") and not match.group("period") and (
                     (match.group("first_unit") or "").lower() == "k" or re.match(r"\s*\(k\)", text[match.end():match.end() + 6], re.IGNORECASE)):
                 continue
-            units = {(match.group(name) or "").lower() for name in ("first_unit", "second_unit")} - {""}
+            first_unit, second_unit = (self._salary_unit(match.group(name)) for name in ("first_unit", "second_unit"))
+            units = {first_unit, second_unit} - {""}
             currencies = {SALARY_CURRENCY_CODES[raw.strip().lower()]
                           for raw in (match.group(name) for name in ("currency", "second_currency", "trailing_currency")) if raw}
+            if "$" in (match.group("currency"), match.group("second_currency")) and currencies & {"CAD", "AUD", "SGD", "HKD", "NZD"}:
+                currencies.discard("USD")  # "$120,000 CAD"
             # "/-" also ends fees and references, so it says salary only beside a salary word or period.
             rupee_dash = bool(match.group("rupee_dash")) and self._salary_match_has_context(text, match)
             if not currencies and not units and not rupee_dash:
                 continue
+            # A bare "L" is lakh only for rupees or beside a salary word: "a tank of 12 L" is not pay.
+            if "l" in units and (currencies - {"INR"} or not currencies and not self._salary_match_has_context(text, match)):
+                continue
+            if units & {"lakh", "l"} and re.match(r"\s*(?:and\s+)?\d+\s*(?:k|thousand)\b", text[match.end():], re.IGNORECASE):
+                return None  # "12 lakh 50 thousand": one amount in two parts
             if len(currencies) > 1 or (require_context and not self._salary_match_has_context(text, match)):
                 continue
-            fallback_unit = self._salary_unit_hint(match.group("period") or "")
-            shared_unit = match.group("first_unit") or match.group("second_unit") or fallback_unit
+            shared_unit = first_unit or second_unit or self._salary_unit_hint(match.group("period") or "")
             # "45.000 \u20ac" is forty-five thousand euros, not 45.
             first, second = (re.sub(r"^(\d{1,3})\.(\d{3})$", r"\1\2", number) if number and not units and currencies == {"EUR"} else number
                              for number in (match.group("first"), match.group("second")))
-            first_value = self._salary_value(first, match.group("first_unit") or shared_unit)
-            second_value = self._salary_value(second, match.group("second_unit") or shared_unit) if second else first_value
+            first_value = self._salary_value(first, self._unit_for(first, first_unit, shared_unit))
+            second_value = self._salary_value(second, self._unit_for(second, second_unit, shared_unit)) if second else first_value
             if not first_value and not second_value:
                 continue
             if max(first_value, second_value) > SALARY_VALUE_LIMIT:
                 continue
             currency = next(iter(currencies), "INR" if rupee_dash or units & SALARY_RUPEE_UNITS else "")
-            period = self._normalize_salary_period(match.group("period") or match.group("first_unit") or "")
+            clause = re.split(r"[.!?;\n]\s|\d", text[max(0, match.start() - 60):match.start()])[-1]
+            nearby = SALARY_PERIOD_AFTER_RE.match(text[match.end():match.end() + 40]) or SALARY_PERIOD_BEFORE_RE.search(clause)
+            stated = match.group("period") or ("lpa" if "lpa" in units else nearby[1] if nearby else "")
+            period = self._normalize_salary_period(stated)
             salary_min = min(first_value, second_value) if second_value else first_value
             salary_max = max(first_value, second_value) if second_value else first_value
-            return {"salary_min": salary_min, "salary_max": salary_max, "currency": currency, "period": period,
-                    "period_stated": bool(match.group("period")) or "lpa" in units}
+            if currency == "INR" and self._annualize_salary_range(salary_min, salary_max, period)[1] < MIN_YEARLY_RUPEES:
+                continue
+            return {"salary_min": salary_min, "salary_max": salary_max, "currency": currency, "period": period, "period_stated": bool(stated)}
         return None
 
+    @staticmethod
+    def _salary_unit(raw: str | None) -> str:
+        """One name for each unit: lacs and lakhs are lakh, L.P.A. is lpa."""
+        unit = (raw or "").lower().replace(".", "").replace("(s)", "").removesuffix("s")
+        return {"lac": "lakh", "cr": "crore", "thousand": "k"}.get(unit, unit)
+
+    @staticmethod
+    def _unit_for(number: str, own: str, shared: str) -> str:
+        """In "90,000-1.1 lakh" and "12,00,000 LPA" the large number is already in rupees."""
+        large = float(number.replace(",", "").replace(" ", "")) >= 1000
+        return "" if large and (not own or own in {"lpa", "lakh", "l"}) else own or shared
+
     def _salary_match_has_context(self, text: str, match) -> bool:
-        units = {(match.group(name) or "").lower() for name in ("first_unit", "second_unit")}
+        units = {self._salary_unit(match.group(name)) for name in ("first_unit", "second_unit")}
         if match.group("period") or "lpa" in units:
             return True
         before = re.split(r"[.!?;\n]\s", text[max(0, match.start() - 60):match.start()])[-1]
@@ -1942,7 +1997,7 @@ class JobIntelligenceService:
     def _salary_value(self, raw_value: str | None, unit: str | None) -> float:
         if not raw_value:
             return 0.0
-        multipliers={'k':1000,'lpa':100000,'lakh':100000,'lakhs':100000,
+        multipliers={'k':1000,'lpa':100000,'lakh':100000,'lakhs':100000,'l':100000,
                      'crore':10000000,'cr':10000000,'million':1000000,'m':1000000}
         normalized=(unit or '').lower()
         if normalized and normalized not in multipliers:
@@ -1966,11 +2021,11 @@ class JobIntelligenceService:
 
     def _normalize_salary_period(self, value: str) -> str:
         normalized = str(value or "").lower()
-        if any(token in normalized for token in ("month", "/mo", "pm", "pcm", "mois", "monat")):
+        if any(token in normalized.replace(".", "") for token in ("month", "/mo", "pm", "pcm", "mois", "monat")) or re.fullmatch(r"/\s*mo", normalized):
             return "month"
-        if any(token in normalized for token in ("hour", "/hr")):
+        if any(token in normalized for token in ("hour", "hr")):
             return "hour"
-        if any(token in normalized for token in ("week", "/wk")):
+        if any(token in normalized for token in ("week", "wk")):
             return "week"
         if any(token in normalized for token in ("day", "daily")):
             return "day"

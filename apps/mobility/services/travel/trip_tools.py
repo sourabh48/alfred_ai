@@ -260,6 +260,7 @@ def analyse_track(raw: bytes) -> dict:
 
 
 def planned_km(plan):
+    """The whole planned distance: a one-way figure counts twice, because every plan ends with the way home."""
     route = (plan.itinerary or {}).get("route") or {}
     for key in ("distance_km_total", "distance_km_one_way"):
         try:
@@ -267,7 +268,7 @@ def planned_km(plan):
         except (TypeError, ValueError):
             continue
         if value > 0:
-            return round(value, 1)
+            return round(value * (2 if key == "distance_km_one_way" else 1), 1)
     return None
 
 

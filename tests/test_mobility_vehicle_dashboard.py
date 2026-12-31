@@ -184,7 +184,7 @@ class MobilityVehicleDashboardTests(TestCase):
         self.assertEqual(mileage_trend["optimal_values"], [50, 50])
         self.assertEqual(mileage_trend["source_name"], "Honda")
         self.assertEqual(payload["summary"]["refill_count"], 2)
-        self.assertAlmostEqual(payload["summary"]["average_actual_mileage_kmpl"], 52.34, places=2)
+        self.assertAlmostEqual(payload["summary"]["average_actual_mileage_kmpl"], 52, places=2)  # 210 + 232 km on 4.5 + 4 litres
 
     def test_bike_service_dashboard_exposes_route_aware_wear_and_cost_pressure(self):
         today = timezone.localdate()
