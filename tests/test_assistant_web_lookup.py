@@ -209,6 +209,15 @@ class QuestionFilterTests(SimpleTestCase):
             reasoner.body({"query": "my account 123456789012", "memories": [], "web_results": web}, 1024)
 
 
+    def test_a_hindi_personal_or_family_word_keeps_the_whole_question_here(self):
+        for question in ("Meri biwi Priya latest sugar test rates", "Mera beta Rohan latest exam scores", "Hamara Pune flat latest prices today",
+                         "my bhai Rohan latest exam scores", "Is my patni Priya sugar test rate good today?"):
+            with self.subTest(question=question):
+                self.assertIsNone(web_lookup.public_part(question))
+                self.assertFalse(web_lookup.should_search(question))
+        self.assertFalse(web_lookup.should_search("biwi Priya latest sugar test rates"))
+        self.assertTrue(web_lookup.should_search("latest iOS beta release"))
+
     def test_a_mixed_question_sends_only_its_public_part(self):
         # Owner 2026-11-25: ALFRED decides; the owner's figures stay on this PC and only the public fact is looked up.
         for question, public in (("Is my 5 lakh FD rate good today?", "Is FD rate good today?"),

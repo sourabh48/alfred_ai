@@ -39,16 +39,18 @@ class PrivateQuestion(PermissionError):
     pass
 
 
+_HINDI_PERSONAL = (r"\b(?:mer[aei]|mujh(?:e|ko|se)|maine|hamar[aei]|humar[aei]|hum(?:ko|ne|ein)|apn[aei]|aap(?:ka|ki|ke|ko|ne)"
+                   r"|tum(?:ko|ne|he|hara|hari|hare)|ter[aei])\b|मेर|मुझ|मैं|हम|अपन|आप|तुम|तेर")
 # Questions about the person or about ALFRED itself are answered from memory, never searched.
-PERSONAL = re.compile(r"(?i)\b(?:my|me|mine|myself|i|i'm|i've|i'd|our|ours|we|you|your|alfred"
-                      r"|mer[aei]|mujh(?:e|ko|se)|maine|hamar[aei]|humar[aei]|hum(?:ko|ne|ein)|apn[aei]|aap(?:ka|ki|ke|ko|ne)"
-                      r"|tum(?:ko|ne|he|hara|hari|hare)|ter[aei])\b|मेर|मुझ|मैं|हम|अपन|आप|तुम|तेर")
+PERSONAL = re.compile(r"(?i)\b(?:my|me|mine|myself|i|i'm|i've|i'd|our|ours|we|you|your|alfred)\b|" + _HINDI_PERSONAL)
 # Hindi in English letters, or a text in another script. ALFRED knows private words only in English, so such a question never
 # goes out by itself; the owner can still tick "Look this up online".
 # shortcut: Hindi and non-Latin scripts only; add word lists if people write in other languages with English letters.
 NOT_ENGLISH = re.compile(r"(?i)[\u0370-\u1fff\u2c00-\ud7ff]|\b(?:kab|kya|kyu|kyun|kyon|kais[aei]|kitn[aei]|kaun|kahan|hai|hain|thi|hog[ai]"
                          r"|rah[aei]|karna|karo|karu|batao|nahi|nahin|chahiye|mileg[ai]|aayeg[ai]|hua|hui|aaj|ka|ki|ke"
-                         r"|mein|mahin[ae]|saal|hafte|kal|pais[ae]|diy[ae]|liy[ae]|len[aei]|den[aei]|gay[aei]|kiya|aur|wal[aei])\b"
+                         r"|mein|mahin[ae]|saal|hafte|kal|pais[ae]|diy[ae]|liy[ae]|len[aei]|den[aei]|gay[aei]|kiya|aur|wal[aei]"
+                         r"|biwi|patni|bet[ai]y[ao]n?|beti|bhai|bhaiya|beh[ae]n|bah[ae]n|didi|pitaji|mataji|chach[ai]|bhabhi|jija|devar|nanad"
+                         r"|sasur|dost|sha+di|tala+q|karza?|udha+r|bima+ri?|ila+j|dawa+i|" + _HINDI_PERSONAL + r")\b"
                          r"|(?-i:\b(?:ko|se|ne)\b)")
 # Words that mean the answer changes over time, so saved memories cannot hold it.
 CURRENT = re.compile(r"(?i)\b(?:latest|today|tonight|tomorrow|yesterday|now|current(?:ly)?|recent(?:ly)?|news|this (?:week|month|year)"
@@ -79,7 +81,8 @@ PUBLIC_LOOKUP = re.compile(
 PRIVATE_LIFE = re.compile(
     r"(?i)\b(?:friend|wife|husband|partner|son|daughter|mother|father|mom|dad|brother|sister|cousin|uncle|aunt|colleague|boss"
     r"|neighbou?r|girlfriend|boyfriend|ex|diagnos\w*|hiv|aids|cancer|pregnan\w*|depression|anxiety|therapy|treatment|disease"
-    r"|illness|sick|arrest\w*|jail|court|lawsuit|divorce|affair|bankrupt\w*|debt|fired|laid off|rent|salary|avoid\w*)\b")
+    r"|illness|sick|arrest\w*|jail|court|lawsuit|divorce|affair|bankrupt\w*|debt|fired|laid off|rent|salary|avoid\w*"
+    r"|pati|beta|saas|maa|papa|mummy|mam[ai]|dad[ai]|nan[ai])\b")  # Hindi family words that are also English ones: other Hindi is in NOT_ENGLISH
 
 
 # Asking for someone's identity details ("What is the PAN of Asha?") is never a public question.

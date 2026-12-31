@@ -4,6 +4,7 @@ from collections import Counter
 from datetime import datetime, timezone, timedelta
 from hashlib import sha256
 import json
+import logging
 from math import hypot, isfinite
 import os
 import re
@@ -19,6 +20,7 @@ from .local_embeddings import OllamaEmbeddings, validate_vector, EmbeddingUnavai
 from .memory_key import private_directory, protect_key, MemoryStorageUnavailable
 
 
+logger = logging.getLogger(__name__)
 SENSITIVITIES = {'public', 'personal', 'sensitive'}
 RETRIEVAL_PROTOCOLS = ('owner-cosine-top3-v1', 'owner-statement-specificity-top3-v1')
 
@@ -88,6 +90,24 @@ def damaged_files(directory):
         except ValueError:
             continue
     return sorted(found, key=lambda pair: pair[1], reverse=True)
+
+
+def forget_in_damaged_files(user, directory):
+    """Remove one person's rows from every file kept aside; other people's rows stay. As in a normal reset the journal's
+    rows stay, unreadable for good without the keys removed here. Returns the names of the files that could not be read,
+    whose part of this person's data is therefore still there."""
+    owner, unread = _owner(user), []
+    for path, _ in damaged_files(directory):
+        try:
+            with closing(sqlite3.connect(path.as_uri() + '?mode=rw', uri=True, timeout=10)) as db, db:
+                db.execute('PRAGMA secure_delete=ON')
+                for table, in db.execute("SELECT name FROM sqlite_master WHERE type='table' AND name!='events'").fetchall():
+                    if any(column[1] == 'owner' for column in db.execute(f'PRAGMA table_info("{table}")')):
+                        db.execute(f'DELETE FROM "{table}" WHERE owner=?', (owner,))
+        except sqlite3.Error:
+            logger.warning("One person's part of %s could not be removed: the damaged file cannot be read.", path.name)
+            unread.append(path.name)
+    return unread
 
 
 class Retrieved(list):
@@ -499,7 +519,12 @@ class MemoryStore:
         for record in records:
             if record['embedding_model'] == current:
                 continue
-            vector, model = self.embedder.embed(_statement_text(record['content']) if self.embedding_input=='statement-text-v1' else _json(record['content']))
+            try:
+                vector, model = self.embedder.embed(_statement_text(record['content']) if self.embedding_input=='statement-text-v1' else _json(record['content']))
+            except (EmbeddingUnavailable, ValueError):
+                self.embedder.embed('Which local model reads my memories now?')  # raises when the model itself is away
+                logger.warning('One saved memory could not be read again; the others go on.')
+                continue
             changed = json.dumps(record | dict(embedding=validate_vector(vector), embedding_model=model), sort_keys=True, allow_nan=False).encode()
             with self._transaction() as db:
                 # It may have been deleted or corrected while it was read.

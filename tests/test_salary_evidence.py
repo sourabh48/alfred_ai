@@ -509,6 +509,7 @@ class UnknownIncomeIsNotZeroTests(SalaryEvidenceBase):
     def test_salary_training_count_leaves_out_unconfirmed_income(self):
         self.user("train_unconfirmed", 300000, "unconfirmed")
         self.user("train_monthly", 90000, "monthly")
+        get_user_model().objects.filter(username__contains="train_").update(ml_training_consent_granted=True)
         spec = next(item for item in TRAINING_SPECS if item.key == "salary_predictor")
         self.assertEqual(spec.sample_counter(), 1)
 

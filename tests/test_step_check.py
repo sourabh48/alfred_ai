@@ -20,6 +20,11 @@ class StepCheckTests(SimpleTestCase):
                      "90 × 2 = 3 hours", "2 × 0.25 = 500 g", "50 + 50 = 1 hour 40 minutes", "120 + 60 = 15 years", "7 × 6 = 6 weeks"):
             self.assertEqual(correct(text), (text, 0))
         self.assertEqual(correct("8 - 6 = 1 day left"), ("8 - 6 = 2 day left", 1))
+        # 12% of 50,000 is 6,000. 60 is a hundredth of it, but money has no such unit; 500 is what 6,000 a year makes a month.
+        for written in ("60 rupees", "60 INR", "₹60 in all"):
+            self.assertEqual(correct("12% of 50,000 = " + written), ("12% of 50,000 = " + written.replace("60", "6000"), 1))
+        for text in ("12% of 50,000 = 500 rupees a month", "12% of 50,000 = ₹500 per month"):
+            self.assertEqual(correct(text), (text, 0))
         self.assertEqual(correct("12% of 2,450 = 284 rupees"), ("12% of 2,450 = 294 rupees", 1))
 
     def test_right_chains_rounding_and_words_are_left_alone(self):
