@@ -2007,13 +2007,369 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
                 self.settle_page()
             before = self.browser.execute_script('return window.reviewPosts')
             self.memory_click(f'[data-loan-payment-review="{decision}"]')
-            self.wait.until(lambda _: done in self.text('loanImportStatus'))
+            self.wait.until(lambda _: done in self.page_alert())
             self.settle_page()
             self.assertEqual(self.browser.execute_script('return window.reviewPosts') - before, 1, decision)
-            self.assertIn(done, self.text('loanImportStatus'))
+            self.assertIn(done, self.page_alert())
         statuses = sorted(LoanPaymentHistory.objects.filter(loan__user=owner).values_list('match_status', flat=True))
         self.assertIn('matched', statuses); self.assertIn('rejected', statuses)
         self.assertEqual(Loan.objects.get(user=owner).remaining_balance, balance)
+
+    def in_sight(self, element_id):
+        """Whether the person sees it. find_element would open the page tab that holds it first."""
+        return self.browser.execute_script("""const box = document.getElementById(arguments[0]).getBoundingClientRect();
+            return box.width > 0 && box.bottom > 0 && box.top < innerHeight;""", element_id)
+
+    def page_alert(self):
+        return self.browser.execute_script("return document.querySelector('[data-alfred-page-alert]')?.textContent.trim() || ''")
+
+    def hold_requests(self, method, part):
+        """Requests of this kind wait in the page until release_requests; window.heldCount counts them."""
+        self.browser.execute_script("""const [method, part] = arguments, send = window.fetch; window.heldCount = 0; window.held = [];
+            window.fetch = (url, options = {}) => (options.method || 'GET') === method && String(url).includes(part)
+                ? (window.heldCount++, new Promise(go => window.held.push(go)).then(() => send(url, options))) : send(url, options);
+            window.releaseRequests = () => { window.fetch = send; window.held.forEach(go => go()); };""", method, part)
+
+    def release_requests(self):
+        self.browser.execute_script('window.releaseRequests()')
+
+    def test_loans_page_buttons_open_the_right_form_and_say_what_happened(self):
+        # Audit UI-01, L3, L4, L5 (2026-12-30).
+        from apps.loans.models import Loan
+        owner = self.scenario['user']
+        from django.utils import timezone
+        terms = dict(user=owner, loan_type='personal', principal='50000', interest_rate='10', tenure_months=60, emi='1100', start_date=timezone.localdate())
+        first = Loan.objects.create(lender='Synthetic Paisa One', remaining_balance='33333.10', **terms)
+        second = Loan.objects.create(lender='Synthetic Paisa Two', remaining_balance='33333.20', **terms)
+        cache.clear()
+        self.login(); self.browser.get(self.live_server_url + '/loans/')
+        self.wait.until(lambda _: 'Synthetic Paisa Two' in self.text('loanTableBody'))
+        self.settle_page()
+        # Edit and Close early sit in the list's tab; their forms sit in others.
+        self.browser.execute_script("editLoan(arguments[0])", first.pk)
+        self.wait.until(lambda _: self.in_sight('loanForm'))
+        self.assertEqual(self.browser.execute_script("return document.activeElement.name"), 'loan_type')
+        self.browser.execute_script("prepareForeclosure(arguments[0])", second.pk)
+        self.wait.until(lambda _: self.in_sight('foreclosureFile'))
+        self.assertEqual(self.browser.execute_script("return document.activeElement.id"), 'foreclosureFile')
+        # A saved edit is said where the person is, and stays through the reload that follows.
+        self.browser.execute_script("editLoan(arguments[0])", first.pk)
+        self.hold_requests('PATCH', '/api/loans/')
+        self.browser.execute_script("const save = document.getElementById('loanSubmitButton'); save.click(); save.click()")
+        self.wait.until(lambda _: self.browser.execute_script('return window.heldCount'))
+        self.assertEqual(self.browser.execute_script("return [window.heldCount, document.getElementById('loanSubmitButton').disabled]"), [1, True])
+        self.release_requests()
+        self.wait.until(lambda _: self.page_alert() == 'Loan updated.')
+        self.settle_page()
+        self.assertEqual(self.page_alert(), 'Loan updated.')
+        # 33333.10 + 33333.20 = 66666.30; an amount typed by the person is not replaced by the sum.
+        self.browser.execute_script("toggleLoanSelection(arguments[0], true); toggleLoanSelection(arguments[1], true)", first.pk, second.pk)
+        principal = "return document.getElementById('consolidationPrincipal').value"
+        self.assertEqual(self.browser.execute_script(principal), '66666.30')
+        self.browser.execute_script("document.getElementById('consolidationPrincipal').value = '70000'; toggleLoanSelection(arguments[0], false)", second.pk)
+        self.assertEqual(self.browser.execute_script(principal), '70000')
+        # Deleting one loan leaves a new loan being typed alone.
+        self.browser.execute_script("resetLoanForm(); document.getElementById('loanForm').elements.lender.value = 'Typed but not saved'; window.confirm = () => true; deleteLoan(arguments[0])", second.pk)
+        self.wait.until(lambda _: self.page_alert() == 'Loan deleted.')
+        self.settle_page()
+        self.assertFalse(Loan.objects.filter(pk=second.pk).exists())
+        self.assertEqual(self.browser.execute_script("return document.getElementById('loanForm').elements.lender.value"), 'Typed but not saved')
+        self.run_axe_light_dark('audit-loans')
+
+    def test_documents_keep_typed_corrections_and_never_call_an_unread_list_empty(self):
+        # Audit UI-02, UI-03, D3, D5 (2026-12-30).
+        self.login(); self.browser.get(self.live_server_url + '/documents/')
+        self.wait.until(lambda _: 'Nothing is waiting' in self.text('documentReviewQueue'))
+        self.settle_page()
+        # Reading a file again brings new values: an untouched box shows them, a box the person changed keeps their words.
+        shown = self.browser.execute_script("""
+            const item = (fields) => ({scope: 'statement_document', id: 987654, file_name: 'synthetic.pdf', fields, review_fields: [
+                {name: 'bank_name', label: 'Institution', type: 'text'}, {name: 'statement_start', label: 'Statement Start', type: 'date'},
+                {name: 'review_note', label: 'Review Note', type: 'text'}]});
+            const box = name => document.querySelector(`#documentReviewQueue [name="${name}"]`);
+            renderReviewQueue([item({bank_name: 'First Reading'})]);
+            box('review_note').value = 'Typed, not saved';
+            renderReviewQueue([item({bank_name: 'Second Reading', statement_start: '2026-01-05', review_note: 'From the server'})]);
+            return ['bank_name', 'statement_start', 'review_note'].map(name => box(name).value);""")
+        self.assertEqual(shown, ['Second Reading', '2026-01-05', 'Typed, not saved'])
+        # Twelve papers: ten first, the other two one press away.
+        counts = self.browser.execute_script("""
+            const list = document.getElementById('documentLoanList'), names = () => list.querySelectorAll('.data-row, .mini-card').length;
+            renderLoanUploads(Array.from({length: 12}, (_, i) => ({id: 5000 + i, file_name: `synthetic-${i}.pdf`, linked_loans: []})));
+            const first = names(), more = list.querySelector('[data-do="moreDocuments"]').textContent;
+            list.querySelector('[data-do="moreDocuments"]').click();
+            return [first, more, names(), !!list.querySelector('[data-do="moreDocuments"]')];""")
+        self.assertEqual(counts, [10, 'Show more (2 left)', 12, False])
+        # Lists that could not be read say so, with a way to try again.
+        self.browser.execute_script("""const send = window.fetch; window.restoreFetch = () => { window.fetch = send; };
+            window.fetch = (url, options) => /review-queue|diagnostics|resumes/.test(String(url)) ? Promise.reject(new TypeError('Synthetic outage')) : send(url, options);
+            documentCenterCache.clear(); loadDocumentCenter();""")
+        unread = lambda: self.browser.execute_script("return [...document.querySelectorAll('[data-list-unread]')].map(box => box.parentElement.id).sort()")
+        self.wait.until(lambda _: unread() == ['documentDiagnosticsList', 'documentResumeList', 'documentReviewQueue'])
+        self.assertNotIn('Nothing is waiting', self.text('documentReviewQueue'))
+        self.run_axe_light_dark('audit-documents')
+        self.browser.execute_script('window.restoreFetch()')
+        self.memory_click('#documentReviewQueue [data-do="reloadDocuments"]')
+        self.wait.until(lambda _: 'Nothing is waiting' in self.text('documentReviewQueue'))
+        self.assertEqual(unread(), [])
+        # The kept files are read when the person opens that part, and a long read goes on while they look at another window.
+        self.hold_requests('GET', '/api/ai/document-corpus/')
+        self.browser.find_element(self.By.ID, 'documentCorpusSearch')  # opens its tab
+        self.browser.execute_script("document.getElementById('documentCorpusSearch').scrollIntoView({block: 'center'})")
+        self.wait.until(lambda _: self.browser.execute_script('return window.heldCount'))
+        self.browser.execute_script("""Object.defineProperty(document, 'hidden', {value: true, configurable: true});
+            document.dispatchEvent(new Event('visibilitychange')); delete document.hidden;""")
+        self.release_requests()
+        self.wait.until(lambda _: 'list is up to date' in self.text('documentCorpusStatus'))
+
+    def test_career_typed_text_and_a_practice_round_survive_saving_something_else(self):
+        # Audit UI-04, C2, C3, C4 (2026-12-30).
+        from selenium.webdriver.support.ui import Select
+        from apps.career.models import CareerJobAnalysis
+        from tests.test_career_matching_acceptance import offline_career
+        offline_career(self)
+        item = CareerJobAnalysis.objects.create(user=self.scenario['user'], job_url='https://jobs.example.test/typed', job_title='Synthetic Typed Role',
+            company='Synthetic Typed Corp', location='Pune', extracted_text='Python and SQL.', extracted_payload={})
+        value = lambda field: self.browser.execute_script("return document.getElementById(arguments[0]).value", field)
+        unfold = lambda: self.browser.execute_script("document.querySelectorAll('#careerApplicationDetail details').forEach(d => { d.open = true; })")
+        self.login(); self.browser.get(self.live_server_url + '/career/')
+        self.open_career_application(item.pk); unfold()
+        self.settle_page()
+        typed = {'careerStoryTitle': 'Story half written', 'careerDebriefQuestions': 'What they asked so far', 'careerOfferText': 'Offer letter text',
+                 'careerTriageRoles': 'Data Engineer'}
+        for field, words in typed.items():
+            box = self.browser.find_element(self.By.ID, field); box.clear(); box.send_keys(words)
+        self.memory_click('#careerPracticeStart')
+        self.wait.until(lambda _: self.browser.find_elements(self.By.ID, 'careerPracticeAnswer0'))
+        self.browser.find_element(self.By.ID, 'careerPracticeAnswer0').send_keys('My practice answer')
+        # Saving the stage redraws the application; none of the above was saved, so all of it must still be there.
+        Select(self.browser.find_element(self.By.ID, 'careerApplicationStage')).select_by_value('applied')
+        self.memory_click('#careerApplicationSave')
+        self.wait.until(lambda _: self.text('careerApplicationFeedback') == 'Saved.')
+        item.refresh_from_db(); self.assertEqual(item.extracted_payload['application']['stage'], 'applied')
+        self.assertEqual({field: value(field) for field in typed}, typed)
+        self.assertEqual(value('careerPracticeAnswer0'), 'My practice answer')
+        # Saving the debrief empties its own box only.
+        unfold()
+        self.memory_click('#careerDebriefForm button[type="submit"]')
+        self.wait.until(lambda _: 'What they asked so far' in self.text('careerDebriefList'))
+        self.assertEqual(value('careerDebriefQuestions'), '')
+        self.assertEqual([value(field) for field in ('careerStoryTitle', 'careerOfferText', 'careerPracticeAnswer0')],
+                         ['Story half written', 'Offer letter text', 'My practice answer'])
+        # The practice round began before those saves and still saves.
+        self.memory_click('#careerPracticeForm button[type="submit"]')
+        self.wait.until(lambda _: 'My practice answer' in self.text('careerSessionList') or 'Practice' in self.text('careerSessionList'))
+        self.assertFalse(self.browser.find_elements(self.By.ID, 'careerPracticeAnswer0'))
+        # Removing a note asks once more; nothing is removed by the first press.
+        unfold()
+        remove = '[data-notes-remove^="debrief"]'
+        self.memory_click(remove)
+        self.assertEqual(self.browser.find_element(self.By.CSS_SELECTOR, remove).text, 'Really remove?')
+        item.refresh_from_db(); self.assertEqual(len(item.extracted_payload['interview_notes']['debriefs']), 1)
+        self.run_axe_light_dark('audit-career')
+        self.browser.execute_async_script('setTimeout(arguments[0], 700)')  # past the guard against a double click
+        self.memory_click(remove)
+        self.wait.until(lambda _: self.text('careerNotesFeedback') == 'Removed.')
+        self.memory_click('#careerDetailBack')
+        # A press inside another panel leaves the "where jobs come from" chips alone; a what-if answer outlives a refresh.
+        kept = self.browser.execute_script("""
+            const chips = () => [...document.querySelectorAll('button[data-source]')].map(chip => chip.getAttribute('aria-pressed')).join();
+            const before = chips(), other = document.body.appendChild(document.createElement('pre')); other.setAttribute('data-source', ''); other.click(); other.remove();
+            const panel = document.getElementById('careerSimulationPanel');
+            renderSimulationPanel({baseline: careerSimulationBaseline, scenario: {...careerSimulationBaseline}, delta: {}});
+            const answer = panel.innerHTML; renderSimulationPanel();
+            return [before === chips(), panel.innerHTML === answer];""")
+        self.assertEqual(kept, [True, True])
+
+    def test_keyboard_focus_line_has_three_to_one_contrast_in_every_accent_and_theme(self):
+        # Audit UI-06 (2026-12-30), WCAG 1.4.11. The line is drawn on its own opaque 4 px band, so the band is what is behind it.
+        from selenium.webdriver.common.keys import Keys
+        self.login(); self.browser.get(self.live_server_url + '/design-system/')
+        self.wait.until(lambda _: self.browser.find_elements(self.By.ID, 'dsStates'))
+        self.browser.find_element(self.By.TAG_NAME, 'body').send_keys(Keys.TAB)
+        rings = self.browser.execute_script("""
+            const pen = document.createElement('canvas').getContext('2d', {willReadFrequently: true});
+            const rgba = colour => { pen.clearRect(0, 0, 1, 1); pen.fillStyle = colour; pen.fillRect(0, 0, 1, 1); return [...pen.getImageData(0, 0, 1, 1).data]; };
+            const light = colour => { const [r, g, b] = rgba(colour).map(v => (v /= 255) <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4); return .2126 * r + .7152 * g + .0722 * b; };
+            const still = document.head.appendChild(document.createElement('style')); still.textContent = '*{transition:none!important;animation:none!important}';
+            const root = document.documentElement, out = [];
+            for (const theme of ['light', 'dark']) for (const accent of ['violet', 'blue', 'teal', 'green', 'orange', 'pink']) {
+                root.dataset.theme = theme; root.dataset.accent = accent;
+                let least = 99, count = 0; const bad = [];
+                for (const field of document.querySelectorAll('a[href],button,input,select,textarea,summary')) {
+                    if (field.disabled || !field.getClientRects().length) continue;
+                    field.focus({preventScroll: true});
+                    if (document.activeElement !== field || !field.matches(':focus-visible')) continue;
+                    const s = getComputedStyle(field), band = s.boxShadow.match(/^(.+?\\)) 0px 0px 0px 4px$/)?.[1];
+                    if (!band || rgba(band)[3] !== 255 || rgba(s.outlineColor)[3] !== 255 || s.outlineStyle !== 'solid' || parseFloat(s.outlineWidth) < 2) { bad.push(field.outerHTML.slice(0, 90) + s.boxShadow); continue; }
+                    const [a, b] = [light(s.outlineColor), light(band)]; count++;
+                    least = Math.min(least, (Math.max(a, b) + .05) / (Math.min(a, b) + .05));
+                }
+                out.push({theme, accent, least: Math.round(least * 100) / 100, count, bad});
+            }
+            return out;""")
+        (self.artifacts / 'focus-ring-contrast.json').write_text(json.dumps(rings, indent=2), encoding='utf-8')
+        self.assertEqual(len(rings), 12)
+        for ring in rings:
+            self.assertEqual(ring['bad'], [], (ring['theme'], ring['accent']))
+            self.assertGreater(ring['count'], 20)
+            self.assertGreaterEqual(ring['least'], 3, ring)
+        # Windows high contrast removes shadows; the line itself stays.
+        self.browser.execute_cdp_cmd('Emulation.setEmulatedMedia', {'features': [{'name': 'forced-colors', 'value': 'active'}]})
+        self.addCleanup(self.browser.execute_cdp_cmd, 'Emulation.setEmulatedMedia', {'features': []})
+        line = self.browser.execute_script("""const field = document.querySelector('#dsButtons button:not(:disabled)'); field.focus();
+            const s = getComputedStyle(field); return [matchMedia('(forced-colors: active)').matches, s.outlineStyle, parseFloat(s.outlineWidth)];""")
+        self.assertEqual(line, [True, 'solid', 2])
+
+    def test_spending_page_says_unknown_keeps_the_newest_filter_and_shows_failures_in_sight(self):
+        # Audit A5, M1, M2, M3, M4 (2026-12-30).
+        from apps.expenses.models import Expense
+        self.login(); self.browser.get(self.live_server_url + '/expenses/')
+        self.wait.until(lambda _: self.browser.find_elements(self.By.CSS_SELECTOR, '#timelineBody [data-do="deleteExpense"]'))
+        self.settle_page()
+        card = lambda sheet, key: self.browser.execute_script("""renderBalanceSheet(arguments[0]);
+            return document.querySelector(`[data-balance-sheet-key="${arguments[1]}"] [data-role="value"]`).textContent.trim();""", sheet, key)
+        free = {'total_assets': 5000, 'total_liabilities': 0, 'net_worth': 5000, 'asset_liability_ratio': 0}
+        self.assertEqual(card(free, 'ratio'), 'Nothing owed')
+        self.assertEqual(card(free, 'net-worth'), '₹5,000.00')
+        self.assertEqual(card({**free, 'total_liabilities': 2000, 'net_worth': 3000, 'asset_liability_ratio': 2.5}, 'ratio'), '₹2.50')  # 5000 / 2000
+        self.assertEqual([card({}, key) for key in ('assets', 'net-worth', 'ratio')], ['Not known'] * 3)
+        window = self.browser.execute_script("""renderMonthlyWindow({reference_month: 'Mar 2026', previous_month: 'Feb 2026', previous: {},
+            current: {outflow_total: 100, transaction_count: 1}}); return document.getElementById('expenseWindowSummary').textContent;""")
+        self.assertIn('Feb 2026: nothing recorded', window)
+        self.assertNotIn('Above previous month', window)
+        # The answer to the older filter arrives last and is not shown.
+        self.hold_requests('GET', 'q=older')
+        self.browser.execute_script("""const form = document.getElementById('timelineFilterForm');
+            form.elements.q.value = 'older'; form.requestSubmit(); form.elements.q.value = 'newest'; form.requestSubmit();""")
+        self.wait.until(lambda _: 'search "newest"' in self.text('timelineMetaBar'))
+        self.release_requests(); self.settle_page()
+        self.browser.execute_async_script('setTimeout(arguments[0], 200)')
+        self.assertIn('search "newest"', self.text('timelineMetaBar'))
+        self.browser.execute_script("document.getElementById('timelineFilterResetBtn').click()")
+        self.wait.until(lambda _: self.browser.find_elements(self.By.CSS_SELECTOR, '#timelineBody [data-do="deleteExpense"]'))
+        self.settle_page()
+        # A delete that failed is said on the page, not in the closed Statements tab.
+        self.browser.execute_script("""const send = window.fetch; window.confirm = () => true;
+            window.fetch = (url, options = {}) => options.method === 'DELETE' ? (window.fetch = send, Promise.reject(new TypeError('Synthetic outage'))) : send(url, options);
+            document.querySelector('#timelineBody [data-do="deleteExpense"]').click();""")
+        self.wait.until(lambda _: 'Synthetic outage' in self.page_alert())
+        # The page's own refresh a moment later leaves the reason there to be read.
+        self.browser.execute_async_script("refreshExpenseWorkspace().finally(() => arguments[0]())")
+        self.assertIn('Synthetic outage', self.page_alert())
+        # Save pressed twice while the first save is on its way adds one transaction.
+        before = Expense.objects.filter(user=self.scenario['user']).count()
+        self.memory_click('[data-do="openCreateModal"]')
+        self.wait.until(lambda _: self.browser.execute_script("return document.getElementById('expenseModal').classList.contains('show') && document.getAnimations().every(a => a.playState !== 'running' || !a.effect?.target?.closest?.('#expenseModal'))"))
+        self.assertEqual(self.browser.find_element(self.By.ID, 'expenseModal').accessible_name, 'Add expense')
+        self.browser.execute_script("const f = document.getElementById('expenseForm'); f.elements.amount.value = '321'; f.elements.merchant.value = 'Synthetic Once'; f.elements.payment_mode.value = 'UPI';")
+        self.hold_requests('POST', '/api/expenses/')
+        self.memory_click('#expenseSubmitBtn')
+        self.assertFalse(self.browser.find_element(self.By.ID, 'expenseSubmitBtn').is_enabled())
+        self.browser.execute_script("document.getElementById('expenseSubmitBtn').click()")
+        self.assertEqual(self.browser.execute_script('return window.heldCount'), 1)
+        self.release_requests()
+        self.wait.until(lambda _: 'Synthetic Once' in self.text('timelineBody'))
+        self.settle_page()
+        self.assertEqual(Expense.objects.filter(user=self.scenario['user']).count(), before + 1)
+        self.run_axe_light_dark('audit-expenses')
+
+    def test_family_person_can_be_changed_and_removed_and_settings_keep_typed_income(self):
+        # Audit FA1, S2, S3, S4, S5, A4 (2026-12-30).
+        from apps.family.models import Dependent
+        person = Dependent.objects.create(user=self.scenario['user'], name='Synthetic Aunt', relation='Aunt', age=61)
+        cache.clear()
+        self.login(); self.browser.get(self.live_server_url + '/family/')
+        self.wait.until(lambda _: 'Synthetic Aunt' in self.text('familyTableBody'))
+        self.memory_click(f'[data-do="editDependent"][data-id="{person.pk}"]')
+        self.assertEqual(self.browser.execute_script("return document.activeElement.id + document.activeElement.value"), 'dependentNameSynthetic Aunt')
+        age = self.browser.find_element(self.By.ID, 'dependentAge'); age.clear(); age.send_keys('62')
+        self.memory_click('#dependentForm [type="submit"]')
+        self.wait.until(lambda _: self.text('dependentFormFeedback') == 'Changes saved.')
+        person.refresh_from_db(); self.assertEqual((person.name, person.age), ('Synthetic Aunt', 62))
+        self.assertEqual(self.browser.find_element(self.By.CSS_SELECTOR, '#dependentForm [type="submit"]').text, 'Add this person')
+        self.wait.until(lambda _: '62' in self.text('familyTableBody')); self.settle_page()
+        remove = f'[data-do="removeDependent"][data-id="{person.pk}"]'
+        self.memory_click(remove)
+        self.assertEqual(self.browser.find_element(self.By.CSS_SELECTOR, remove).text, 'Really remove?')
+        self.assertTrue(Dependent.objects.filter(pk=person.pk).exists())
+        self.run_axe_light_dark('audit-family')
+        self.browser.execute_async_script('setTimeout(arguments[0], 700)')  # past the guard against a double click
+        self.memory_click(remove)
+        self.wait.until(lambda _: self.text('dependentFormFeedback') == 'Synthetic Aunt removed.')
+        self.assertFalse(Dependent.objects.filter(pk=person.pk).exists())
+        # Settings: refreshing the family links must not take away an income that is typed and not saved.
+        self.browser.get(self.live_server_url + '/settings/')
+        self.wait.until(lambda _: self.text('settingsProfileStatus') == 'Saved')
+        self.settle_page()
+        city = self.browser.find_element(self.By.CSS_SELECTOR, '#accountProfileForm [name="city"]'); city.clear(); city.send_keys('Synthetic City')
+        self.assertEqual(self.text('settingsProfileStatus'), 'Not saved yet')
+        self.browser.execute_script("document.getElementById('settingsRefreshLinksBtn').click()")
+        self.browser.execute_async_script('loadAccountSettings().then(() => arguments[0]())')
+        self.assertEqual(city.get_property('value'), 'Synthetic City')
+        self.memory_click('#accountProfileForm [type="submit"]')
+        self.wait.until(lambda _: self.text('settingsProfileStatus') == 'Saved')
+        self.scenario['user'].refresh_from_db(); self.assertEqual(self.scenario['user'].city, 'Synthetic City')
+        # Connecting a bucket with no saved copy of the key does not promise a nightly backup; turning it off asks once more.
+        self.open_settings_part('settingsBackupKey'); self.settle_page()
+        self.browser.execute_script("""const send = window.fetch; window.asked = []; window.restoreFetch = () => { window.fetch = send; };
+            window.fetch = (url, options = {}) => { if (options.method !== 'POST') return send(url, options);
+                window.asked.push(JSON.parse(options.body).action);
+                return Promise.resolve(new Response(JSON.stringify({key: false, locked_copy: false, cloud: {on: true, bucket: 'synthetic'}, auto: {}}), {headers: {'Content-Type': 'application/json'}})); };
+            document.getElementById('backupCloudForm').dispatchEvent(new Event('submit', {cancelable: true}));""")
+        self.wait.until(lambda _: 'Make the key and save its locked copy above, then backups start.' in self.text('backupKeyFeedback'))
+        self.memory_click('#backupTurnOff')
+        self.assertIn('Really turn it off?', self.text('backupTurnOff'))
+        self.assertEqual(self.browser.execute_script('return window.asked'), ['connect_r2'])
+        # One missed answer while a speed test runs does not end the updates (waits shortened a hundredfold).
+        self.open_settings_part('settingsAiSpeed'); self.settle_page()
+        self.browser.execute_script("""window.restoreFetch(); const send = window.fetch, wait = window.setTimeout; let asked = 0;
+            const reply = running => Promise.resolve(new Response(JSON.stringify({can_manage: true, models: {}, advisor: {running}}), {headers: {'Content-Type': 'application/json'}}));
+            window.setTimeout = (run, ms, ...rest) => wait(run, ms / 100, ...rest);
+            window.fetch = (url, options = {}) => !String(url).includes('/ai-speed/') ? send(url, options) : options.method === 'POST' ? reply(true)
+                : ++asked === 1 ? Promise.reject(new TypeError('Synthetic outage')) : reply(false);
+            const test = document.getElementById('aiSpeedTest'); test.hidden = test.disabled = false; test.click();""")
+        self.wait.until(lambda _: self.browser.execute_script("return document.getElementById('aiSpeedTest').textContent") == 'Speed test running…')
+        self.wait.until(lambda _: self.browser.execute_script("return document.getElementById('aiSpeedTest').textContent") == 'Run the speed test')
+
+    def test_travel_tags_notes_and_currency_and_a_failed_research_switch(self):
+        # Audit I2, T4, T5, T6 (2026-12-30).
+        from apps.mobility.models import TravelPlan
+        plan = TravelPlan.objects.create(user=self.scenario['user'], title='Synthetic dollar trip', destination='Goa', budget='1500', budget_currency='USD')
+        cache.clear()
+        self.login(); self.browser.get(self.live_server_url + '/mobility/')
+        self.wait.until(lambda _: 'Synthetic dollar trip' in self.browser.execute_script("return document.getElementById('plannerPlans').textContent"))
+        self.assertIn('$1,500.00', self.browser.execute_script("return document.getElementById('plannerPlans').textContent"))
+        self.settle_page()
+        # Saving tags sends the tags and leaves the favourite as it is; the star button sends its own change.
+        sent = self.browser.execute_async_script("""const done = arguments[0], send = window.fetch, bodies = [];
+            window.fetch = (url, options = {}) => options.method === 'PATCH' ? (bodies.push(JSON.parse(options.body)), Promise.resolve(new Response('{}', {headers: {'Content-Type': 'application/json'}}))) : send(url, options);
+            mobilityState.photos = [{id: 77, is_favorite: true, preference_tags: [], photo_url: '/x.jpg', caption: 'Synthetic', travel_plan_title: 'Synthetic'}];
+            renderPhotoGallery(mobilityState.photos);
+            document.getElementById('photoTags77').options[0].selected = true;
+            document.querySelector('[data-do="savePhotoTags"]').click();
+            document.querySelector('[data-do="savePhotoPreference"]').click();
+            setTimeout(() => { window.fetch = send; done(bodies); }, 300);""")
+        self.assertEqual(sent[0], {'preference_tags': ['mountains']})
+        self.assertEqual(sent[1], {'is_favorite': False, 'preference_tags': ['mountains']})
+        self.settle_page()
+        self.browser.execute_async_script("showFeedback('tripLogFeedback', 'Trip log saved.', 'success'); loadMobilityDashboard().then(() => arguments[0]())")
+        self.assertIn('Trip log saved.', self.browser.execute_script("const box = document.getElementById('tripLogFeedback'); return box.classList.contains('d-none') ? '' : box.textContent"))
+        places = self.browser.execute_script("""renderHeatmap([{title: 'Fort', location_name: 'Goa', latitude: 15.5, longitude: 73.8, date: '2026-03-01', type: 'log'}]);
+            return document.querySelector('#tripHeatmapList ul').textContent;""")
+        self.assertEqual(places, 'Fort | Goa | 01 Mar 2026')
+        # A switch that could not be saved goes back to what is true, with the reason beside it.
+        self.browser.get(self.live_server_url + '/investments/')
+        self.wait.until(lambda _: 'esearch' in self.browser.execute_script("return document.getElementById('researchDeskStatus').textContent"))
+        self.settle_page()
+        was = self.browser.execute_script("return document.getElementById('researchDeskHoldings').checked")
+        self.browser.execute_script("""const send = window.fetch; window.fetch = (url, options = {}) => options.method === 'POST' ? Promise.reject(new TypeError('Synthetic outage')) : send(url, options);
+            document.getElementById('researchDeskHoldings').click();""")
+        self.wait.until(lambda _: 'Synthetic outage' in self.browser.execute_script("return document.getElementById('researchDeskSection').textContent"))
+        self.assertEqual(self.browser.execute_script("return document.getElementById('researchDeskHoldings').checked"), was)
+        self.browser.get(self.live_server_url + '/mobility/')
+        self.settle_page()
+        self.run_axe_light_dark('audit-travel')
 
     def test_currency_toggle_leads_with_the_home_currency_and_back(self):
         # FIN-15 owner request 2026-11-20: a toggle between the recorded currency and the home currency.
@@ -6221,6 +6577,30 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.memory_click('#tripBookingForm button[type=submit]')
         self.wait.until(lambda _: 'Booking saved.' in self.text('tripToolsFeedback'))
         self.assertIn('AI 864 Pune to Delhi <b>x</b>', self.text('tripBookingsList'))  # shown as text
+        # Audit T2, T3: a second confirmation does not keep the first one's code, a day without a time is not midnight, and
+        # trip A's answer never shows once trip B is open.
+        other = TravelPlan.objects.create(user=self.scenario['user'], title='Synthetic other trip', destination='Goa')
+        self.browser.execute_script("""const real = window.fetch, drafts = [{kind: 'hotel', title: 'First stay', confirmation: 'AAA111', amount: '900', start: '2026-03-01T10:30'},
+                {kind: 'train', title: 'Second ride', start: '2026-03-02'}]; window.restoreFetch = () => { window.fetch = real; };
+            window.fetch = (url, options = {}) => String(options.body || '').includes('booking_read') ? Promise.resolve(new Response(JSON.stringify(
+                {bookings: [], places: [], ride: null, result: {draft: drafts.shift(), basis: 'Check it.'}}), {headers: {'Content-Type': 'application/json'}})) : real(url, options);
+            document.getElementById('tripBookingPlace').value = 'Typed by me';""")
+        booking = lambda: self.browser.execute_script("return ['Title','Code','Amount','Start','Place'].map(n => document.getElementById('tripBooking' + n).value)")
+        self.browser.execute_script("document.getElementById('tripBookingRead').click()")
+        self.wait.until(lambda _: booking() == ['First stay', 'AAA111', '900', '2026-03-01T10:30', 'Typed by me'])
+        self.wait.until(lambda _: not self.browser.execute_script("return document.getElementById('tripBookingRead').disabled"))
+        self.browser.execute_script("document.getElementById('tripBookingRead').click()")
+        self.wait.until(lambda _: booking() == ['Second ride', '', '', '', 'Typed by me'])
+        self.assertIn('the confirmation gives no time', self.text('tripToolsFeedback'))
+        self.browser.execute_script("window.restoreFetch(); document.getElementById('tripBookingForm').reset()")
+        self.hold_requests('GET', f'/travel-plans/{plan.pk}/tools/')
+        self.browser.execute_script("TravelTripTools.show(arguments[1]); TravelTripTools.show(arguments[0]); TravelTripTools.show(arguments[1])", plan.pk, other.pk)
+        self.wait.until(lambda _: 'No bookings recorded' in self.text('tripBookingsList'))
+        self.release_requests(); self.settle_page()
+        self.browser.execute_async_script('setTimeout(arguments[0], 200)')
+        self.assertIn('No bookings recorded', self.text('tripBookingsList'))
+        self.browser.execute_script("TravelTripTools.show(arguments[0])", plan.pk)
+        self.wait.until(lambda _: 'AI 864' in self.text('tripBookingsList'))
         self.browser.execute_script("document.getElementById('tripRideTool').open = true")
         folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
         (folder / 'ride.gpx').write_bytes(gpx([(18.5, 73.8 + i * 0.001, 500 + i) for i in range(30)]))
@@ -10120,6 +10500,22 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.wait.until(lambda _: 'synthetic-warranty.pdf' in self.text('remoteAccessRuleLog'))
         self.memory_click('#remoteAccessLibraryRule')
         self.wait.until(lambda _: mobile_uploads.rules(self.scenario['user'])['library'])
+        self.wait.until(lambda _: 'Rule on.' in self.text('remoteAccessFeedback'))
+        # Audit S1, S3: a switch that could not be saved goes back and says why; removing a phone asks once more.
+        self.settle_page()
+        self.browser.execute_script("""const send = window.fetch; window.asked = []; window.restoreFetch = () => { window.fetch = send; };
+            window.fetch = (url, options = {}) => (options.method === 'POST' ? (window.asked.push(JSON.parse(options.body).action), Promise.reject(new TypeError('Synthetic outage'))) : send(url, options));
+            document.getElementById('remoteAccessDevices').innerHTML = '<li><button type="button" class="btn btn-outline-danger btn-sm" data-revoke="1" aria-label="Remove Synthetic phone">Remove</button></li>';""")
+        self.memory_click('#remoteAccessLibraryRule')
+        self.wait.until(lambda _: 'Synthetic outage' in self.text('remoteAccessFeedback'))
+        self.assertTrue(self.browser.find_element(self.By.ID, 'remoteAccessLibraryRule').is_selected())
+        self.memory_click('[data-revoke]')
+        self.assertEqual(self.browser.find_element(self.By.CSS_SELECTOR, '[data-revoke]').text, 'Really remove?')
+        self.assertEqual(self.browser.execute_script('return window.asked'), ['rule'])
+        self.browser.execute_async_script('setTimeout(arguments[0], 700)')  # past the guard against a double click
+        self.memory_click('[data-revoke]')
+        self.assertEqual(self.browser.execute_script('return window.asked'), ['rule', 'revoke'])
+        self.browser.execute_script('window.restoreFetch()')
         self.browser.execute_script("document.getElementById('settingsRemoteAccess').scrollIntoView({block:'start'})")
         self.browser.execute_script((Path(__file__).resolve().parents[1]/'artifacts/tools/package/axe.min.js').read_text(encoding='utf-8'))
         for theme in ('light', 'dark'):
@@ -10306,7 +10702,16 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         question.send_keys('plan a weekend in Coorg')  # APP2-007: Edit discards the card and puts the request back
         self.memory_click('#appChatSend')
         self.wait.until(lambda _: 'Weekend in Coorg' in self.text('appChatLog'))
-        self.browser.find_element('xpath', "//ol[@id='appChatLog']//button[normalize-space()='Edit']").click()
+        # Audit P2, P4: a card whose answer was lost can be tried again, and answers are read out as they arrive.
+        edit = lambda: self.browser.find_element('xpath', "//ol[@id='appChatLog']//button[normalize-space()='Edit']")
+        network = lambda offline: self.browser.execute_cdp_cmd('Network.emulateNetworkConditions',
+            {'offline': offline, 'latency': 0, 'downloadThroughput': -1, 'uploadThroughput': -1})
+        self.addCleanup(network, False)
+        network(True); edit().click()
+        self.wait.until(lambda _: 'PC offline' in self.text('appChatLog'))
+        self.wait.until(lambda _: edit().is_enabled())
+        network(False); edit().click()
+        self.assertEqual(self.browser.find_element('id', 'appChatLog').get_attribute('aria-live'), 'polite')
         self.wait.until(lambda _: question.get_attribute('value') == 'plan a weekend in Coorg')
         from apps.mobility.models import TravelPlan
         self.assertFalse(TravelPlan.objects.filter(user=owner, title='Weekend in Coorg').exists())
@@ -10365,6 +10770,17 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         question.send_keys('Anything due today?')
         self.memory_click('#appChatSend')
         self.wait.until(lambda _: 'PC offline' in self.text('appChatStatus'))
+        self.assertEqual(question.get_attribute('value'), 'Anything due today?')  # still there to ask again
+        # Audit P1 (privacy): the pause box shows what the PC knows, not what was tapped.
+        self.assertTrue(self.browser.find_element('id', 'appLearningPaused').is_selected())
+        self.memory_click('#appLearningPaused')
+        self.wait.until(lambda _: 'Learning is still paused.' in self.text('appMemoryStatus'))
+        self.assertTrue(self.browser.find_element('id', 'appLearningPaused').is_selected())
+        # Audit P3: a phone with no room left says the file was not kept.
+        self.browser.execute_script("""AlfredLink.enqueue = () => Promise.reject(new DOMException('Synthetic', 'QuotaExceededError'));
+            const box = document.getElementById('appFiles'), chosen = new DataTransfer(); chosen.items.add(new File(['x'], 'synthetic.pdf'));
+            box.files = chosen.files; box.dispatchEvent(new Event('change'));""")
+        self.wait.until(lambda _: 'could not keep what you chose' in self.text('appSendStatus'))
         self.browser.execute_cdp_cmd('Network.emulateNetworkConditions', {'offline': False, 'latency': 0, 'downloadThroughput': -1, 'uploadThroughput': -1})
         self.browser.execute_script("dispatchEvent(new Event('pagehide'))")  # the app locks
         self.assertEqual(self.text('appChatLog').strip(), '')
@@ -11018,6 +11434,10 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.assertEqual(expected['status'], 'missed')
         self.assertIn(money_text(expected['cost_estimate']), self.text('creditCardList'))
         self.assertIn('Synthetic Card', self.text('creditCardFlags'))
+        # A payment typed but not saved stays when the list is drawn again.
+        typed = self.browser.execute_async_script("""const [id, done] = arguments, box = () => document.getElementById('cardPay' + id);
+            box().value = '1500'; loadCreditCards().then(() => { const kept = box().value; box().value = box().defaultValue; done(kept); });""", statement.pk)
+        self.assertEqual(typed, '1500')
         self.browser.find_element(self.By.ID, 'cardTransferPayment').send_keys('10000')
         self.browser.find_element(self.By.ID, 'cardTransferFee').clear(); self.browser.find_element(self.By.ID, 'cardTransferFee').send_keys('2')
         self.browser.find_element(self.By.ID, 'cardTransferMonths').clear(); self.browser.find_element(self.By.ID, 'cardTransferMonths').send_keys('12')
@@ -13116,7 +13536,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         }
         // The colour really behind the text: a see-through header shows its card.
         const solid=e=>{while(!/^rgb\(/.test(getComputedStyle(e).backgroundColor))e=e.parentElement;return e;};
-        return [...document.querySelectorAll('#expenseRoot .card-header h5, #summaryCards [data-role="label"]')].map(e=>{
+        return [...document.querySelectorAll('#expenseRoot .card-header .h5, #summaryCards [data-role="label"]')].map(e=>{
             const a=luminance(getComputedStyle(e).color), b=luminance(getComputedStyle(solid(e)).backgroundColor);
             return {heading:e.textContent,ratio:(Math.max(a,b)+.05)/(Math.min(a,b)+.05)};
         });"""

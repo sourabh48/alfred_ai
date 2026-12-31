@@ -32,11 +32,14 @@ document.addEventListener("DOMContentLoaded", () => {
         test.disabled = !!advisor.running;
         test.textContent = advisor.running ? "Speed test running…" : "Run the speed test";
         clearTimeout(timer);
-        if (advisor.running) timer = setTimeout(load, 5000);
+        timer = advisor.running ? setTimeout(load, 5000) : null;
     }
 
     async function load() {
-        try { render(await Alfred.fetchJSON(url)); } catch (error) { status.textContent = error.message || "AI speed could not be loaded."; }
+        try { render(await Alfred.fetchJSON(url)); } catch (error) {
+            status.textContent = error.message || "AI speed could not be loaded.";
+            if (timer) timer = setTimeout(load, 15000);  // a test is running: keep asking
+        }
     }
 
     async function send(body, done) {

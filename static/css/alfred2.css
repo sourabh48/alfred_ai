@@ -53,6 +53,10 @@ html[data-theme="dark"][data-accent="pink"] { --accent: #c0266a; --accent-ink: #
     --bs-btn-hover-color: #fff; --bs-btn-hover-bg: var(--accent); --bs-btn-hover-border-color: var(--accent);
     --bs-btn-active-color: #fff; --bs-btn-active-bg: var(--accent); --bs-btn-active-border-color: var(--accent);
 }
+/* Keyboard focus, everywhere: a solid line in the accent, on a band of the card colour so it reads the same over pictures and
+   coloured cards. An outline, not a shadow alone, because Windows high contrast removes shadows. */
+:root { --focus-band: 0 0 0 4px var(--alfred-surface-strong); }
+:focus-visible, .appearance-option:has(input:focus-visible) { outline: 2px solid var(--accent-ink) !important; outline-offset: 1px !important; box-shadow: var(--focus-band) !important; }
 a { color: var(--accent-ink); }
 ::selection { background: color-mix(in srgb, var(--accent-glow) 35%, transparent); }
 
@@ -298,6 +302,9 @@ html:not([data-theme="dark"]) .cc-hero[data-sky="snow"][data-time="day"] .sky-fa
 /* Behind another window nothing drifts: the moving sky holds still until ALFRED is in front again. */
 html.is-behind .cc-hero, html.is-behind .cc-hero *, html.is-behind .cc-hero *::before, html.is-behind .cc-hero *::after { animation-play-state: paused !important; }
 .hud-panel { animation: cc-rise var(--t-page) var(--ease) both; }
+/* A page-wide message stays in sight whichever tab and scroll position the person is at; a focused field never hides behind it. */
+[data-alfred-page-alert] { position: sticky; bottom: .75rem; z-index: 25; }
+.alfred-main:has([data-alfred-page-alert]) { scroll-padding-bottom: 7rem; }
 [data-alfred-page-alert], dialog[open] { animation: cc-rise var(--t-modal) var(--ease) both; }
 dialog[open]::backdrop { animation: cc-fade var(--t-modal) var(--ease) both; }
 .alfred-main details[open] > :not(summary) { animation: cc-fade var(--t-hover) var(--ease) both; }
@@ -331,7 +338,6 @@ dialog[open]::backdrop { animation: cc-fade var(--t-modal) var(--ease) both; }
     border: 1px solid var(--alfred-stroke-strong); background: var(--alfred-surface-2); color: var(--alfred-ink); font-size: .9rem; user-select: none;
     transition: border-color var(--t-micro), background var(--t-micro); }
 .appearance-option:has(input:checked) { border-color: var(--accent-ink); background: var(--accent-soft); }
-.appearance-option:has(input:focus-visible) { box-shadow: var(--alfred-focus); }
 .appearance-option input { accent-color: var(--accent); }
 .appearance-swatch { width: 1rem; height: 1rem; border-radius: 50%; }
 .appearance-swatch-violet { background: #6a4cf0; } .appearance-swatch-blue { background: #2f6be0; } .appearance-swatch-teal { background: #0f766e; }
@@ -400,7 +406,6 @@ html[data-theme="dark"] .surface-card { background: #14152d; border-color: #ffff
 .table > tbody > tr:hover > * { background-color: color-mix(in srgb, var(--accent-glow) 7%, transparent); }
 .table td.text-end, .table th.text-end { font-variant-numeric: tabular-nums; }
 .table-responsive { border-radius: 12px; }
-.table-responsive:focus-visible { outline: none; box-shadow: var(--alfred-focus); }
 
 /* ---- Forms --------------------------------------------------------------------------------------------------- */
 .form-label { font-weight: 600; font-size: .85rem; color: var(--alfred-ink); }
@@ -464,7 +469,6 @@ html[data-theme="dark"] .btn-close { filter: invert(1) grayscale(1) brightness(1
 .progress { background: var(--alfred-surface-2); border-radius: 999px; }
 .progress-bar { background: linear-gradient(90deg, var(--accent), var(--accent-glow)); }
 .alfred-main details > summary { border-radius: 8px; }
-.alfred-main details > summary:focus-visible { outline: none; box-shadow: var(--alfred-focus); }
 .nav-pills .nav-link.active { background: var(--accent); }
 .nav-tabs { border-color: var(--alfred-stroke); } .nav-tabs .nav-link.active { background: var(--alfred-surface); color: var(--accent-ink); border-color: var(--alfred-stroke) var(--alfred-stroke) var(--alfred-surface); }
 .pagination { --bs-pagination-bg: var(--alfred-surface); --bs-pagination-color: var(--accent-ink); --bs-pagination-border-color: var(--alfred-stroke);
@@ -480,7 +484,6 @@ html[data-theme="dark"] .btn-close { filter: invert(1) grayscale(1) brightness(1
 .notify-bell { position: relative; display: inline-grid; place-items: center; width: 38px; height: 38px; border-radius: 12px; color: var(--alfred-ink);
     background: transparent; border: 1px solid var(--alfred-stroke); transition: background-color var(--t-micro) var(--ease), border-color var(--t-micro) var(--ease); }
 .notify-bell:hover, .notify-bell[aria-expanded="true"] { background: var(--alfred-surface-2); border-color: var(--accent-ink); }
-.notify-bell:focus-visible { outline: none; box-shadow: var(--alfred-focus); }
 .notify-count { position: absolute; top: -5px; right: -5px; min-width: 1.15rem; height: 1.15rem; padding: 0 .3rem; border-radius: 999px; font-size: .68rem; font-weight: 700;
     line-height: 1.15rem; text-align: center; color: #fff; background: #c81e4a; box-shadow: 0 0 0 2px var(--alfred-surface-strong); animation: cc-rise var(--t-micro) var(--ease) both; }
 .notify-drawer { position: fixed; top: 72px; right: 1rem; z-index: 1300; width: min(400px, calc(100vw - 2rem)); max-height: calc(100vh - 92px); display: flex; flex-direction: column;
@@ -491,7 +494,7 @@ html[data-theme="dark"] .btn-close { filter: invert(1) grayscale(1) brightness(1
 .notify-head { display: flex; align-items: center; justify-content: space-between; padding: .85rem 1rem .5rem; }
 .notify-head h2 { display: flex; align-items: center; gap: .5rem; margin: 0; font-size: 1rem; font-weight: 700; }
 .notify-close { width: 32px; height: 32px; border-radius: 10px; border: 0; background: transparent; color: var(--alfred-muted); }
-.notify-close:hover { background: var(--alfred-surface-2); color: var(--alfred-ink); } .notify-close:focus-visible { outline: none; box-shadow: var(--alfred-focus); }
+.notify-close:hover { background: var(--alfred-surface-2); color: var(--alfred-ink); }
 .notify-body { overflow-y: auto; padding: 0 1rem .75rem; }
 .notify-group { margin: .75rem 0 .4rem; font-size: .72rem; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--alfred-muted); }
 .notify-body .cc-alerts { margin-bottom: .25rem; }
@@ -527,7 +530,6 @@ html[data-theme="dark"] .cc-layout { background: #151633; border-color: #ffffff1
 .cc-layout-move { width: 30px; height: 30px; border-radius: 9px; border: 1px solid var(--alfred-stroke); background: var(--alfred-surface); color: var(--alfred-ink); font-size: .75rem; }
 .cc-layout-move:hover:not(:disabled) { border-color: var(--accent-ink); color: var(--accent-ink); }
 .cc-layout-move:disabled { opacity: .35; cursor: default; }
-.cc-layout-move:focus-visible { outline: none; box-shadow: var(--alfred-focus); }
 .cc-layout-foot { display: flex; justify-content: space-between; gap: .5rem; }
 @media (prefers-reduced-motion: reduce) { .cc-layout[open] { animation: none !important; } }
 
@@ -676,7 +678,7 @@ main .card { border-radius: var(--alfred-radius); border: 1px solid var(--alfred
     background-color: var(--alfred-surface-strong); color: var(--alfred-ink); }
 html[data-theme="dark"] main .card { background-color: #14152d; border-color: #ffffff10 !important; }
 main .card > .card-header, main .card > .card-header.bg-white { background: transparent !important; border: 0; padding: 1.1rem 1.25rem 0; }
-main .card > .card-header h5 { font-size: 1.05rem; font-weight: 650; color: var(--alfred-ink); }
+main .card > .card-header :is(h5, .h5) { font-size: 1.05rem; font-weight: 650; color: var(--alfred-ink); }
 
 /* ---- Command Centre HUD and the ALFRED core (owner brief 2026-12-18) ---------------------------------------------- */
 /* Dark: cyan hairline panels around the core. Light: the same layout, calm. Only transforms and opacity move. */

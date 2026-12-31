@@ -11,7 +11,8 @@ document.addEventListener("DOMContentLoaded", () => {
         section.dataset.loaded = "1";
         status.textContent = "Reading weather and news…";
         let data;
-        try { data = await Alfred.fetchJSON("/api/ai/digest/"); } catch (error) { status.textContent = error.message; return; }
+        try { data = await Alfred.fetchJSON("/api/ai/digest/"); } catch (error) { delete section.dataset.loaded; status.textContent = error.message; return; }
+        if (!data.weather.ok || !data.news.ok) delete section.dataset.loaded;  // opening it again asks again
         const w = data.weather;
         weather.replaceChildren(w.text);
         if (w.ok) weather.append(` ${w.note} ${w.source}${w.stale ? ", earlier reading" : ""}, ${when(w.as_of)}.`);

@@ -113,7 +113,7 @@
                         <div id="careerSalaryCurrencyHint" class="form-text">Only INR (or not recorded) salary counts in rupee income; nothing is converted.</div>
                     </div>
                 </div>
-                <div id="careerFormFeedback" class="d-none alert mb-0"></div>
+                <div id="careerFormFeedback" class="d-none alert mb-0" role="status"></div>
                 <div class="d-flex flex-wrap gap-3 align-items-center">
                     <button class="btn btn-primary" type="submit">Save job details</button>
                 </div>
@@ -134,7 +134,7 @@
                         <button class="btn btn-primary w-100" type="submit">Upload CV</button>
                     </div>
                 </div>
-                <div id="careerResumeFeedback" class="d-none alert mb-0"></div>
+                <div id="careerResumeFeedback" class="d-none alert mb-0" role="status"></div>
             </form>
             <div class="mt-4" id="careerResumePanel"></div>
             <section class="mt-4" id="careerResumeCompare" aria-labelledby="careerResumeCompareTitle">
@@ -267,7 +267,7 @@
                         <input id="careerJobUrl" name="job_url" type="url" class="form-control" placeholder="https://" required>
                     </div>
                 </div>
-                <div id="careerJobFeedback" class="d-none alert mb-0"></div>
+                <div id="careerJobFeedback" class="d-none alert mb-0" role="status"></div>
                 <button class="btn btn-primary" type="submit" disabled>Check this job</button>
             </form>
             <div class="section-divider my-4"></div>
@@ -384,7 +384,7 @@
                         <textarea id="simulationSkills" name="skills" rows="3" class="form-control" placeholder="Python, SQL, Django, Docker"></textarea>
                     </div>
                 </div>
-                <div id="careerSimulationFeedback" class="d-none alert mb-0"></div>
+                <div id="careerSimulationFeedback" class="d-none alert mb-0" role="status"></div>
                 <button class="btn btn-primary" type="submit">See the difference</button>
             </form>
         </div>
@@ -509,7 +509,7 @@
     </header>
     <div data-dialog-body>
             <p class="small muted mt-2 mb-2">The US Department of Labor blocks automated downloads, so download an LCA disclosure file yourself from <a href="https://www.dol.gov/agencies/eta/foreign-labor/performance" target="_blank" rel="noopener noreferrer">the DOL performance data page</a> and put it in the folder below. ALFRED reads it on this PC. Past filings are evidence, not a promise to sponsor you, and this is not legal advice.</p>
-            <div id="careerSponsorStatus" class="small mb-2"></div>
+            <div id="careerSponsorStatus" class="small mb-2" role="status"></div>
             <button class="btn btn-outline-secondary btn-sm mb-2" type="button" id="careerSponsorImport">Read the files in the folder</button>
             <form id="careerSponsorForm" class="row g-2 align-items-end">
                 <div class="col-sm-8"><label class="form-label small mb-1" for="careerSponsorCompany">Company</label>

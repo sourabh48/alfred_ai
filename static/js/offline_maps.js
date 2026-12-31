@@ -65,11 +65,14 @@ document.addEventListener("DOMContentLoaded", () => {
         }
         form.hidden = !canManage;
         clearTimeout(timer);
-        if (data.maps.some(m => m.state === "sizing" || m.state === "downloading")) timer = setTimeout(load, 3000);
+        timer = data.maps.some(m => m.state === "sizing" || m.state === "downloading") ? setTimeout(load, 3000) : null;
     }
 
     async function load() {
-        try { render(await Alfred.fetchJSON(url)); } catch (error) { status.textContent = error.message || "Offline maps could not be loaded."; }
+        try { render(await Alfred.fetchJSON(url)); } catch (error) {
+            status.textContent = error.message || "Offline maps could not be loaded.";
+            if (timer) timer = setTimeout(load, 15000);  // a map is still downloading: keep asking
+        }
     }
 
     async function send(body, done) {

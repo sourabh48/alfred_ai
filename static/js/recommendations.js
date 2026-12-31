@@ -54,7 +54,7 @@ function renderRecommendationSummary(data) {
     Alfred.setHTML(document.getElementById("recommendationSummaryCards"), cards.map(card => `
         <article class="metric-card">
             <p class="metric-kicker">${card.title}</p>
-            <h2 class="metric-value">${card.value}</h2>
+            <p class="metric-value">${card.value}</p>
             <p class="metric-caption">${card.copy}</p>
         </article>
     `).join(""));

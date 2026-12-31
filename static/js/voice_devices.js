@@ -11,6 +11,7 @@ document.addEventListener("DOMContentLoaded", () => {
         const job = data.job || {}, ready = data.listen && data.speak;
         box.hidden = false;
         clearTimeout(timer);
+        timer = null;
         if (job.state === "downloading") {
             say.textContent = `Downloading ${job.wake ? '"Hey ALFRED"' : job.better ? "better listening" : "offline voices"}: ${job.done} of ${job.total} files.`;
             timer = setTimeout(load, 3000);
@@ -29,7 +30,10 @@ document.addEventListener("DOMContentLoaded", () => {
         if (job.state === "done" && job.wake) document.dispatchEvent(new CustomEvent("alfred:wake-model"));
     }
     async function load() {
-        try { show(await Alfred.fetchJSON(url)); } catch (error) { box.hidden = false; say.textContent = error.message || "Voice status could not be loaded."; }
+        try { show(await Alfred.fetchJSON(url)); } catch (error) {
+            box.hidden = false; say.textContent = error.message || "Voice status could not be loaded.";
+            if (timer) timer = setTimeout(load, 15000);  // the voices are still downloading: keep asking
+        }
     }
     const startDownload = (button, action) => button.addEventListener("click", async () => {
         button.disabled = true;

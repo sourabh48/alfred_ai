@@ -495,7 +495,7 @@ function renderBikeServiceLogs(items) {
                     ${item.notes ? `<div class="muted small mt-2">${Alfred.escapeHtml(item.notes)}</div>` : ""}
                 </div>
                 <div class="text-end flex-shrink-0">
-                    <strong>${item.parsed_payload?.cost_held_for_review ? "Cost awaiting review" : Alfred.formatCurrency(item.cost || 0, item.currency || "INR")}</strong>
+                    <strong>${item.parsed_payload?.cost_held_for_review ? "Cost awaiting review" : Number(item.cost) ? Alfred.formatCurrency(item.cost, item.currency || "INR") : "No cost recorded"}</strong>
                     <div class="mt-2"><button class="btn btn-sm btn-outline-danger" type="button" data-do="deleteBikeServiceRecord" data-id="${item.id}" aria-label="Delete ${Alfred.escapeHtml(item.service_type_label)} service on ${Alfred.formatDate(item.service_date)}">Delete</button></div>
                 </div>
             </div>
@@ -1073,7 +1073,7 @@ function submitBikeServiceRecord(event) {
     payload.next_service_km = payload.next_service_km ? Number(payload.next_service_km) : null;
     payload.next_service_date = payload.next_service_date || null;
 
-    Alfred.fetchJSON("/api/mobility/bike-services/", { method: "POST", body: JSON.stringify(payload) })
+    Alfred.whileSending(form, Alfred.fetchJSON("/api/mobility/bike-services/", { method: "POST", body: JSON.stringify(payload) }))
         .then(() => {
             form.reset();
             setBikeServiceDefaults();
@@ -1096,7 +1096,7 @@ function submitBikeRefill(event) {
     payload.total_cost = Number(payload.total_cost || 0);
     payload.is_full_tank = payload.is_full_tank === "true";
 
-    Alfred.fetchJSON("/api/mobility/bike-refills/", { method: "POST", body: JSON.stringify(payload) })
+    Alfred.whileSending(form, Alfred.fetchJSON("/api/mobility/bike-refills/", { method: "POST", body: JSON.stringify(payload) }))
         .then(() => {
             form.reset();
             setBikeServiceDefaults();
@@ -1117,7 +1117,7 @@ function submitBikeIssue(event) {
     payload.actual_cost = payload.actual_cost ? Number(payload.actual_cost) : null;
     payload.next_action_at = payload.next_action_at || null;
 
-    Alfred.fetchJSON("/api/mobility/bike-issues/", { method: "POST", body: JSON.stringify(payload) })
+    Alfred.whileSending(form, Alfred.fetchJSON("/api/mobility/bike-issues/", { method: "POST", body: JSON.stringify(payload) }))
         .then(() => {
             form.reset();
             setBikeServiceDefaults();
@@ -1183,7 +1183,7 @@ function submitBikeCondition(event) {
     payload.bike_profile = payload.bike_profile ? Number(payload.bike_profile) : Number(document.getElementById("bikeConditionProfile").value || 0) || null;
     payload.odometer_km = payload.odometer_km ? Number(payload.odometer_km) : null;
 
-    Alfred.fetchJSON("/api/mobility/bike-conditions/", { method: "POST", body: JSON.stringify(payload) })
+    Alfred.whileSending(form, Alfred.fetchJSON("/api/mobility/bike-conditions/", { method: "POST", body: JSON.stringify(payload) }))
         .then(() => {
             form.reset();
             setBikeServiceDefaults();

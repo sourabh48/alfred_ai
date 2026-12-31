@@ -55,13 +55,13 @@
             </div>
         </div>
         <p class="small text-muted mt-2 mb-0">Loan papers, vehicle files and CVs go in <a href="/documents/#docUpload">Documents</a>.</p>
-        <div id="statementUploadStatus" class="mt-3"></div>
+        <div id="statementUploadStatus" class="mt-3" role="status"></div>
     </div>
 </div>
 
 <div data-page-tab="Statements" class="card shadow-sm border-0 mb-4">
     <div class="card-header bg-white border-0 pb-0">
-        <h5 class="fw-bold mb-0">Statements you added</h5>
+        <h2 class="h5 fw-bold mb-0">Statements you added</h2>
     </div>
     <div class="card-body">
         <div id="statementUploadReviewList" class="data-stack stack-scroll stack-scroll-sm">
@@ -78,7 +78,7 @@
         <div class="surface-card surface-card-accent h-100">
             <div class="d-flex justify-content-between align-items-start flex-wrap gap-3 mb-3">
                 <div>
-                    <h5 class="fw-bold mb-1">Spending this month</h5>
+                    <h2 class="h5 fw-bold mb-1">Spending this month</h2>
                     <p class="page-section-copy">This month, last month and the last six months.</p>
                 </div>
                 <div class="chip-row">
@@ -96,7 +96,7 @@
         <div class="surface-card h-100">
             <div class="d-flex justify-content-between align-items-start flex-wrap gap-3 mb-3">
                 <div>
-                    <h5 class="fw-bold mb-1">Spending you could cut</h5>
+                    <h2 class="h5 fw-bold mb-1">Spending you could cut</h2>
                     <p class="page-section-copy">Non-essential and impulse spending ALFRED spotted, so you can see what is easiest to cut.</p>
                 </div>
                 <span class="status-pill status-guarded" id="unwantedExpenseRatioPill">0% this month</span>
@@ -112,7 +112,7 @@
 
 <div data-page-tab="This month" class="card shadow-sm border-0 mb-4" id="expenseOwnOwe">
     <div class="card-header bg-white border-0 pb-0">
-        <h5 class="fw-bold mb-0">What you own and what you owe</h5>
+        <h2 class="h5 fw-bold mb-0">What you own and what you owe</h2>
     </div>
     <div class="card-body">
         <div class="row g-4">
@@ -129,7 +129,7 @@
 <div data-page-tab="Transactions" class="card shadow-sm border-0 mb-4">
     <div class="card-header bg-white border-0 pb-0 d-flex justify-content-between align-items-center flex-wrap gap-3">
         <div>
-            <h5 class="fw-bold mb-0">Money in and out over time</h5>
+            <h2 class="h5 fw-bold mb-0">Money in and out over time</h2>
             <small class="text-muted">Show it by month, quarter or year.</small>
         </div>
         <div class="d-flex align-items-center gap-2">
@@ -149,7 +149,7 @@
 <div data-page-tab="Transactions" class="card shadow-sm border-0" id="expenseTimelineCard">
     <div class="card-header bg-white d-flex justify-content-between align-items-start flex-wrap gap-3">
         <div>
-            <h5 class="fw-bold mb-0">{{ ui_config.expenses.timeline.title }}</h5>
+            <h2 class="h5 fw-bold mb-0">{{ ui_config.expenses.timeline.title }}</h2>
             <small class="text-muted">{{ ui_config.expenses.timeline.description }}</small>
         </div>
         <div id="timelineFilteredSummary" class="expense-filter-summary-card">

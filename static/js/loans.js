@@ -316,13 +316,13 @@ function renderDetectedRepayments(items) {
             body: JSON.stringify({ decision: button.dataset.loanPaymentReview }),
         })
             .then(() => {
-                showLoanImportStatus(button.dataset.loanPaymentReview === "accept"
+                showLoanMessage(button.dataset.loanPaymentReview === "accept"
                     ? "Payment accepted. A payment from before the balance you confirmed is kept as a record and does not lower that balance again."
                     : "Payment rejected. It no longer counts towards this loan.", "success");
                 loadLoanPage();
             })
             .catch(error => {
-                showLoanImportStatus(error.message, "danger");
+                showLoanMessage(error.message, "danger");
                 target.querySelectorAll("[data-loan-payment-review]").forEach(other => { other.disabled = false; });
             });
     });
@@ -367,8 +367,8 @@ function renderRecentClosures(items) {
 
     Alfred.setHTML(target, items.slice(0, 6).map(item => {
         const snapshot = item.foreclosure_snapshot || {};
-        const amount = snapshot.total_amount_payable ?? item.closure_amount ?? 0;
-        const matched = snapshot.matched_payment_total ?? 0;
+        const amount = snapshot.total_amount_payable ?? item.closure_amount;
+        const matched = snapshot.matched_payment_total;
         const status = snapshot.reconciliation_status_label || snapshot.reconciliation_status || item.verification_status_label || item.verification_status || "Pending";
         const dateLabel = snapshot.effective_closure_date ? Alfred.formatDate(snapshot.effective_closure_date) : (item.closure_date ? Alfred.formatDate(item.closure_date) : "Date not detected");
         return `
@@ -382,8 +382,8 @@ function renderRecentClosures(items) {
                         <div class="muted small mt-2">${Alfred.escapeHtml(snapshot.reconciliation_notes || item.verification_notes || "")}</div>
                     </div>
                     <div class="text-end">
-                        <div><strong>${Alfred.formatCurrency(amount)}</strong></div>
-                        <div class="muted small mt-1">Matched ${Alfred.formatCurrency(matched)}</div>
+                        <div><strong>${amount == null ? "Amount not known" : Alfred.formatCurrency(amount)}</strong></div>
+                        ${matched == null ? "" : `<div class="muted small mt-1">Matched ${Alfred.formatCurrency(matched)}</div>`}
                     </div>
                 </div>
             </div>
@@ -415,12 +415,13 @@ function submitLoanForm(event) {
     errorBox.classList.add("d-none");
     errorBox.textContent = "";
 
-    Alfred.fetchJSON(loanId ? `/api/loans/${loanId}/` : "/api/loans/", {
+    Alfred.whileSending(form, Alfred.fetchJSON(loanId ? `/api/loans/${loanId}/` : "/api/loans/", {
         method: loanId ? "PATCH" : "POST",
         body: JSON.stringify(payload),
-    })
+    }))
         .then(() => {
             resetLoanForm();
+            showLoanMessage(loanId ? "Loan updated." : "Loan saved.", "success");
             loadLoanPage();
         })
         .catch(error => {
@@ -494,7 +495,17 @@ function editLoan(id) {
     document.getElementById("loanVerificationFields").classList.toggle("d-none", loan.verification_status === "confirmed");
     document.getElementById("loanSubmitButton").textContent = "Update Loan";
     toggleHomeLoanFields();
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    showLoanField(form.elements.loan_type);
+}
+
+// Focus opens the tab the form sits in; scrolling the window did not.
+function showLoanField(field) {
+    field.focus({ preventScroll: true });
+    field.scrollIntoView({ block: "center" });
+}
+
+function showLoanMessage(message, tone) {
+    Alfred.upsertPageAlert("loanPlannerRoot", message, tone, true);
 }
 
 function deleteLoan(id) {
@@ -504,7 +515,8 @@ function deleteLoan(id) {
 
     Alfred.fetchJSON(`/api/loans/${id}/`, { method: "DELETE" })
         .then(() => {
-            resetLoanForm();
+            if (Number(document.getElementById("loanForm").elements.id.value) === id) resetLoanForm();
+            showLoanMessage("Loan deleted.", "success");
             loadLoanPage();
         })
         .catch(showLoanError);
@@ -530,14 +542,17 @@ function toggleLoanSelection(id, checked) {
 function renderConsolidationSelection() {
     const target = document.getElementById("loanConsolidationSelection");
     const selected = [...selectedLoanIds].map(id => loanIndex.get(id)).filter(Boolean);
+    // Added in paise, so many balances cannot drift by a paisa.
+    const paise = selected.reduce((sum, item) => sum + BigInt(Math.round(Number(item.estimated_balance || 0) * 100)), 0n);
+    const totalBalance = selected.length ? `${paise / 100n}.${String(paise % 100n).padStart(2, "0")}` : "";
+    const principal = document.getElementById("consolidationPrincipal");
+    if (!principal.value || principal.value === principal.dataset.filled) principal.value = totalBalance;  // an amount the person typed stays
+    principal.dataset.filled = totalBalance;
     if (!selected.length) {
-        document.getElementById("consolidationPrincipal").value = "";
         Alfred.setHTML(target, "Tick two or more under Loans first.");
         return;
     }
 
-    const totalBalance = selected.reduce((sum, item) => sum + Number(item.estimated_balance || 0), 0);
-    document.getElementById("consolidationPrincipal").value = totalBalance.toFixed(2);
     Alfred.setHTML(target, `
         <div><strong>${selected.length}</strong> loan(s) selected</div>
         <div class="muted small mt-1">${selected.map(item => Alfred.escapeHtml(item.lender || item.loan_type_label)).join(", ")}</div>
@@ -559,10 +574,10 @@ function submitLoanConsolidation(event) {
     payload.emi = Number(payload.emi || 0);
     payload.tenure_months = Number(payload.tenure_months || 0);
 
-    Alfred.fetchJSON("/api/loans/consolidate/", {
+    Alfred.whileSending(event.currentTarget, Alfred.fetchJSON("/api/loans/consolidate/", {
         method: "POST",
         body: JSON.stringify(payload),
-    })
+    }))
         .then(data => {
             selectedLoanIds.clear();
             resetLoanConsolidationForm();
@@ -591,7 +606,7 @@ function prepareForeclosure(id) {
         <strong>${Alfred.escapeHtml(loan.lender || loan.loan_type_label)}</strong>
         <div class="muted small mt-1">Loan #${loan.id} | ${loan.balance_label ? `Balance ${Alfred.formatCurrency(loan.estimated_balance || 0)} (${Alfred.escapeHtml(loan.balance_label)})` : `Recorded balance ${Alfred.formatCurrency(loan.estimated_balance || 0)}`}</div>
     `);
-    window.scrollTo({ top: document.getElementById("loanForeclosureForm").getBoundingClientRect().top + window.scrollY - 80, behavior: "smooth" });
+    showLoanField(document.getElementById("foreclosureFile"));
 }
 
 function submitLoanForeclosure(event) {
@@ -602,13 +617,13 @@ function submitLoanForeclosure(event) {
     }
 
     const payload = new FormData(event.currentTarget);
-    Alfred.fetchJSON(`/api/loans/${foreclosureLoanId}/payoff/`, {
+    Alfred.whileSending(event.currentTarget, Alfred.fetchJSON(`/api/loans/${foreclosureLoanId}/payoff/`, {
         method: "POST",
         body: payload,
-    })
+    }))
         .then(data => {
-            showLoanForeclosureFeedback(data.message || "Loan closed.", "success");
             resetForeclosureForm();
+            showLoanMessage(data.message || "Loan closed.", "success");
             loadLoanPage();
         })
         .catch(error => showLoanForeclosureFeedback(error.message, "danger"));
@@ -658,7 +673,8 @@ function submitLoanMove(event) {
     Alfred.fetchJSON(`/api/loans/${movingLoanId}/move/`, { method: "POST", body: JSON.stringify(payload) })
         .then(data => {
             closeLoanMove();
-            return loadLoanPage().then(() => Alfred.upsertPageAlert("loanPlannerRoot", data.message, "success"));
+            showLoanMessage(data.message, "success");
+            return loadLoanPage();
         })
         .catch(error => {
             feedback.className = "alert alert-danger mb-0";
@@ -675,8 +691,7 @@ function showLoanForeclosureFeedback(message, tone) {
 }
 
 function showLoanError(error) {
-    document.getElementById("loanFormError").textContent = error.message;
-    document.getElementById("loanFormError").classList.remove("d-none");
+    showLoanMessage(error.message, "danger");
 }
 
 function importLoanPdf() {
@@ -1054,6 +1069,9 @@ function loadCreditCards() {
     if (!list) return Promise.resolve();
     return Alfred.fetchJSON("/api/loans/cards/").then(data => {
         const e = Alfred.escapeHtml;
+        // What the person chose or typed and has not saved yet stays through the redraw.
+        const typed = [...document.querySelectorAll("#cardStatementCard, #cardTransferStatement, #creditCardTable input")]
+            .filter(field => field.matches("select") || field.value !== field.defaultValue).map(field => [field.id, field.value]);
         Alfred.setHTML(document.getElementById("creditCardFlags"), data.flags.map(flag =>
             `<div class="alert alert-${flag.status === "missed" ? "danger" : "warning"} mb-2" role="note"><strong>${e(flag.card)}:</strong> ${e(flag.text)}</div>`).join(""));
         const open = data.cards.filter(card => !card.closed);
@@ -1084,6 +1102,10 @@ function loadCreditCards() {
             <thead><tr><th scope="col">Card</th><th scope="col">Due</th><th scope="col" class="text-end">Total due</th><th scope="col" class="text-end">Minimum</th>
             <th scope="col" class="text-end">Paid</th><th scope="col">Status</th><th scope="col" class="text-end">Cost if not paid in full</th><th scope="col">Record a payment</th></tr></thead>
             <tbody>${rows}</tbody></table></div>`);
+        typed.forEach(([id, value]) => {
+            const field = document.getElementById(id);
+            if (field && (field.matches("input") || [...field.options].some(option => option.value === value))) field.value = value;
+        });
         list.querySelectorAll("[data-card-pay]").forEach(button => button.addEventListener("click", () => recordCardPayment(button)));
     }).catch(error => showCardFeedback(error.message, "danger"));
 }
@@ -1102,11 +1124,16 @@ function submitCardStatement(event) {
 }
 
 function recordCardPayment(button) {
-    const id = button.dataset.cardPay;
+    const id = button.dataset.cardPay, field = document.getElementById(`cardPay${id}`);
+    if (field.value === "") {
+        showCardFeedback("Enter what you have paid so far. Type 0 if you have paid nothing.", "warning");
+        field.focus();
+        return;
+    }
     button.disabled = true;
-    Alfred.fetchJSON(`/api/loans/cards/statements/${id}/`, { method: "PATCH", body: JSON.stringify({ amount_paid: document.getElementById(`cardPay${id}`).value || "0",
-        paid_on: document.getElementById(`cardPaidOn${id}`).value || null }) })
-        .then(() => { showCardFeedback("Payment recorded.", "success"); return loadCreditCards(); })
+    const paidOn = document.getElementById(`cardPaidOn${id}`);
+    Alfred.fetchJSON(`/api/loans/cards/statements/${id}/`, { method: "PATCH", body: JSON.stringify({ amount_paid: field.value, paid_on: paidOn.value || null }) })
+        .then(() => { field.defaultValue = field.value; paidOn.defaultValue = paidOn.value; showCardFeedback("Payment recorded.", "success"); return loadCreditCards(); })
         .catch(error => { button.disabled = false; showCardFeedback(error.message, "danger"); });
 }
 

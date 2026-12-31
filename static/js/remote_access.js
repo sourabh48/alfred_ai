@@ -2,7 +2,7 @@
 (function () {
     const $ = id => document.getElementById(id), URL = "/api/settings/remote-access/", esc = v => Alfred.escapeHtml(String(v ?? ""));
     if (!$("settingsRemoteAccess")) return;
-    let timer = null;
+    let timer = null, missed = false;
 
     function say(text, kind) {
         $("remoteAccessFeedback").className = text ? `alert alert-${kind} mb-2` : "d-none alert mb-2";
@@ -31,7 +31,8 @@
             `<li>Tailscale log upload: ${s.log_upload === false ? "Off" : "Unknown"}</li>`].join("") : "";
         show("remoteAccessPair", !!(s.on && s.address && s.funnel));
         clearTimeout(timer);
-        if (s.on && (!s.answering || !s.funnel)) timer = setTimeout(load, 3000);  // follow the sign-in as it happens
+        timer = s.on && (!s.answering || !s.funnel) ? setTimeout(load, 3000) : null;  // follow the sign-in as it happens
+        if (missed) { missed = false; say(""); }
     }
 
     // Phones (LINK2-002): pair with a QR code and a matching code, list, remove.
@@ -58,7 +59,10 @@
             if (state.state === "waiting") line.textContent = "Waiting for the phone…";
             else if (state.state === "ready") line.textContent = `${state.name} shows the code ${state.code}. Approve only if your phone shows the same code.`;
             if (state.state === "waiting" || state.state === "ready") pairTimer = setTimeout(follow, 2000);
-        }).catch(error => { $("remoteAccessPairState").textContent = error.message; show2("remoteAccessDecide", false); });
+        }).catch(error => {
+            $("remoteAccessPairState").textContent = error.message; show2("remoteAccessDecide", false);
+            if (!(error.status < 500)) pairTimer = setTimeout(follow, 10000);  // only a lost connection: the code is still good
+        });
     }
     const show2 = (id, on) => $(id).classList.toggle("d-none", !on);
 
@@ -79,8 +83,14 @@
         });
     }
     $("remoteAccessDevices").addEventListener("click", event => {
-        const id = event.target.closest("[data-revoke]")?.dataset.revoke;
-        if (id) phones({ action: "revoke", device: id }).then(() => say("Removed. That phone is blocked and wipes what it kept.", "success"))
+        const button = event.target.closest("[data-revoke]");
+        if (!button) return;
+        if (!button.dataset.sure) {
+            button.dataset.sure = "1"; button.textContent = "Really remove?";
+            button.setAttribute("aria-label", `${button.getAttribute("aria-label").replace("Remove", "Really remove")}? It is blocked and wipes what it kept.`);
+            return;
+        }
+        phones({ action: "revoke", device: button.dataset.revoke }).then(() => say("Removed. That phone is blocked and wipes what it kept.", "success"))
             .catch(error => say(error.message, "danger"));
     });
     phones().catch(() => {});
@@ -99,9 +109,12 @@
                 || "<li>No files from phones.</li>";
         });
     }
-    $("remoteAccessLibraryRule").addEventListener("change", event => files({ action: "rule", library: event.currentTarget.checked })
-        .then(() => say(event.currentTarget.checked ? "Rule on. Files sent to keep go into your document library." : "Rule off.", "success"))
-        .catch(error => { event.currentTarget.checked = !event.currentTarget.checked; say(error.message, "danger"); }));
+    $("remoteAccessLibraryRule").addEventListener("change", event => {
+        const box = event.currentTarget, on = box.checked;
+        files({ action: "rule", library: on })
+            .then(() => say(on ? "Rule on. Files sent to keep go into your document library." : "Rule off.", "success"))
+            .catch(error => { box.checked = !on; say(error.message, "danger"); });
+    });
     $("remoteAccessRuleLog").addEventListener("click", event => {
         const id = event.target.closest("[data-undo-file]")?.dataset.undoFile;
         if (id) files({ action: "undo", id }).then(() => say("Undone. The file is out of the document library and still here.", "success")).catch(error => say(error.message, "danger"));
@@ -112,7 +125,12 @@
     });
     files().catch(() => {});
 
-    function load() { Alfred.fetchJSON(URL).then(render).catch(error => say(error.message, "danger")); }
+    function load() {
+        Alfred.fetchJSON(URL).then(render).catch(error => {
+            say(error.message, "danger");
+            if (timer) { missed = true; timer = setTimeout(load, 15000); }  // still being turned on: keep asking
+        });
+    }
 
     function turn(on, button) {
         button.disabled = true;

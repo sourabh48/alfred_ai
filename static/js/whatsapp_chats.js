@@ -31,7 +31,7 @@
         if (!file) return say("Choose the exported .txt or .zip first.", "danger");
         const form = new FormData();
         form.append("chat", file);
-        Alfred.fetchJSON(URL, { method: "POST", body: form }).then(data => { render(data); $("whatsappChatFile").value = ""; })
+        Alfred.whileSending(event.currentTarget, Alfred.fetchJSON(URL, { method: "POST", body: form })).then(data => { render(data); $("whatsappChatFile").value = ""; })
             .catch(error => say(error.message, "danger"));
     });
     $("whatsappSharedImport").addEventListener("click", () => post({ action: "import_shared" }).catch(error => say(error.message, "danger")));
@@ -74,7 +74,7 @@
         const form = item.querySelector("form");
         form.addEventListener("submit", event => {
             event.preventDefault();
-            Alfred.fetchJSON(URL, { method: "POST", body: JSON.stringify({ action: "remind", text: $(`${id}Text`).value, due: $(`${id}Due`).value }) })
+            Alfred.whileSending(form, Alfred.fetchJSON(URL, { method: "POST", body: JSON.stringify({ action: "remind", text: $(`${id}Text`).value, due: $(`${id}Due`).value }) }))
                 .then(data => { form.outerHTML = `<p class="small mb-1" role="status">${esc(data.reminder.message)}</p>`; })
                 .catch(error => say(error.message, "danger"));
         });
@@ -96,7 +96,7 @@
         const form = item.querySelector("form");
         form.addEventListener("submit", event => {
             event.preventDefault();
-            Alfred.fetchJSON(URL, { method: "POST", body: JSON.stringify({ action: "spend", description: $(`${id}What`).value, amount: $(`${id}Amount`).value, day: $(`${id}Day`).value }) })
+            Alfred.whileSending(form, Alfred.fetchJSON(URL, { method: "POST", body: JSON.stringify({ action: "spend", description: $(`${id}What`).value, amount: $(`${id}Amount`).value, day: $(`${id}Day`).value }) }))
                 .then(data => { form.outerHTML = `<p class="small mb-1" role="status">${esc(data.spend.message)}</p>`; })
                 .catch(error => say(error.message, "danger"));
         });

@@ -10,7 +10,7 @@ function initDocumentCorpus(getSelected) {
     const question=document.getElementById('documentCorpusQuestion'), ask=document.getElementById('documentCorpusAsk');
     const contextMode=document.getElementById('documentCorpusContextMode');
     const uploadDays=document.getElementById('documentCorpusUploadDays');
-    let active=true, busy=false, generation=0, controller=null, expiryTimer=null, waitMs=30000;
+    let active=true, busy=false, generation=0, controller=null, expiryTimer=null, waitMs=30000, listed=false;
     function clearResults() { clearTimeout(expiryTimer); expiryTimer=null; results.replaceChildren(); }
     function node(tag, text, className='') {
         const element=document.createElement(tag); element.textContent=text; element.className=className; return element;
@@ -32,7 +32,7 @@ function initDocumentCorpus(getSelected) {
     }
     function renderList(data) {
         const selected=new Set([...listing.querySelectorAll('input:checked')].map(input=>input.value));
-        listing.replaceChildren(); days.max=uploadDays.max=String(data.maximum_retention_days);
+        listed=true; listing.replaceChildren(); days.max=uploadDays.max=String(data.maximum_retention_days);
         days.value=String(Math.min(Number(days.value),data.maximum_retention_days));
         uploadDays.value=String(Math.min(Number(uploadDays.value),data.maximum_retention_days));
         // The local model may take up to the owner's configured timeout; wait a little longer than the server.
@@ -123,7 +123,10 @@ function initDocumentCorpus(getSelected) {
             if (ticket===generation) { controller=null; busy=false; controls(); }
         }
     }
-    refresh.addEventListener('click',()=>perform(async signal=>({listing:await Alfred.fetchJSON(base,{signal}),message:'The list is up to date.'})));
+    const readList=()=>perform(async signal=>({listing:await Alfred.fetchJSON(base,{signal}),message:'The list is up to date.'}));
+    refresh.addEventListener('click',readList);
+    // Read once the person opens this part: it shows the files already kept and how long this PC's model may take to answer.
+    new IntersectionObserver(entries=>{if(!listed && entries.at(-1).isIntersecting) readList();}).observe(form);
     uploadFile.addEventListener('change',()=>{uploadConsent.checked=false;});
     uploadForm.addEventListener('submit',event=>{
         event.preventDefault();
@@ -174,13 +177,13 @@ function initDocumentCorpus(getSelected) {
         listing.querySelectorAll('input:checked').forEach(input=>{input.checked=false;}); controls();
     }
     window.addEventListener('pagehide',()=>{
-        active=false; selectionChanged(); listing.replaceChildren(); query.value=''; limits.textContent='';
+        active=false; listed=false; selectionChanged(); listing.replaceChildren(); query.value=''; limits.textContent='';
         question.value='';
         contextMode.value='keywords';
         uploadForm.reset();
     });
     window.addEventListener('pageshow',event=>{if(event.persisted){active=true;controls();}});
-    document.addEventListener('visibilitychange',()=>{if(document.hidden) selectionChanged();});
+    document.addEventListener('visibilitychange',()=>{if(document.hidden && !busy) selectionChanged();});  // an upload or a long question goes on
     controls();
     return {selectionChanged};
 }

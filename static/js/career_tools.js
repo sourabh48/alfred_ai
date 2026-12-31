@@ -178,8 +178,8 @@
             $("careerJobUrl").focus();
             $("careerJobMatchForm").requestSubmit();
         }
-        const source = event.target.closest("[data-source]");
-        if (source) document.querySelectorAll("[data-source]").forEach(button => {
+        const source = event.target.closest("button[data-source]");  // Career uses data-source without a value elsewhere
+        if (source) document.querySelectorAll("button[data-source]").forEach(button => {
             button.setAttribute("aria-pressed", String(button === source));
             $(button.dataset.source).hidden = button !== source;
         });

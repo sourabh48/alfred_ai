@@ -128,7 +128,18 @@ window.ResearchDesk = (() => {
         else $(`deskResults-${s.id}`)?.closest(".chart-box")?.replaceWith(Object.assign(document.createElement("p"), { className: "small muted", textContent: "No two dated years of results to draw." }));
     }
 
-    function options(select, choices, value) {
+    // The switches as they really are: after each answer, and again when a change could not be saved.
+    function showSwitches() {
+        if (!state) return;
+        $("researchDeskHoldings").checked = state.settings.include_holdings;
+        $("researchDeskIdeas").checked = state.settings.discover;
+        $("researchDeskAi").checked = state.settings.ai_decides;
+        $("researchDeskRounds").value = String(state.settings.debate_rounds || 1);
+    }
+
+    function options(select, choices, saved) {
+        const value = select.dataset.saved != null && select.value !== select.dataset.saved ? select.value : saved;  // an answer not saved yet stays
+        select.dataset.saved = saved || "";
         select.innerHTML = `<option value="">Not answered</option>` + Object.entries(choices).map(([key, text]) =>
             `<option value="${e(key)}"${key === value ? " selected" : ""}>${e(text)}</option>`).join("");
     }
@@ -150,14 +161,11 @@ window.ResearchDesk = (() => {
         $("researchDeskSkipped").innerHTML = run && run.skipped.length ? `<summary class="small">Skipped (${run.skipped.length})</summary><ul class="small mb-0">${run.skipped.map(item =>
             `<li>${e(item.name)}: ${e(item.reason)}</li>`).join("")}</ul>` : "";
         $("researchDeskSkipped").hidden = !(run && run.skipped.length);
-        $("researchDeskHoldings").checked = data.settings.include_holdings;
-        $("researchDeskIdeas").checked = data.settings.discover;
+        showSwitches();
         const ideas = data.last_ideas;
         $("researchDeskIdeasStatus").textContent = ideas ? `Last looked ${Alfred.formatDateTime(ideas.at)}: ${ideas.checked} companies checked, ${ideas.found} idea(s).` : "Not looked yet.";
         backtest(data.backtest);
         paper(data.paper);
-        $("researchDeskAi").checked = data.settings.ai_decides;
-        $("researchDeskRounds").value = String(data.settings.debate_rounds || 1);
         $("researchDeskWatch").innerHTML = data.settings.watch.map(item => `<span class="badge text-bg-light border me-1 mb-1">${e(item.symbol)}
             <button type="button" class="btn btn-link btn-sm p-0 ms-1" data-desk-remove="${e(item.symbol)}" aria-label="Remove ${e(item.symbol)} from the watch list">×</button></span>`).join("")
             || '<span class="small muted">Empty. Add a symbol below.</span>';
@@ -202,7 +210,7 @@ window.ResearchDesk = (() => {
             render(data.desk);
             say(done(data.result) || "", "success");
             if (body.operation === "accept") document.dispatchEvent(new CustomEvent("research:changed"));
-        } catch (error) { say(error.message, "danger"); }
+        } catch (error) { showSwitches(); say(error.message, "danger"); }
         finally { if (button && button.isConnected) button.disabled = false; }
     }
 

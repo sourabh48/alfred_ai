@@ -11,10 +11,10 @@
 
     function send(body, done) {
         if (!$("tripToolsPlan").value) return say("Create a trip first.", "warning");
-        const isForm = body instanceof FormData;
+        const isForm = body instanceof FormData, plan = $("tripToolsPlan").value, here = () => plan === $("tripToolsPlan").value;
         return Alfred.fetchJSON(url(), { method: "POST", body: isForm ? body : JSON.stringify(body) })
-            .then(data => { render(data); if (done) done(data.result); })
-            .catch(error => say(error.message, "danger"));
+            .then(data => { if (here()) { render(data); if (done) done(data.result); } })  // the person may have opened another trip since
+            .catch(error => { if (here()) say(error.message, "danger"); });
     }
 
     function upload(input, operation, done) {
@@ -82,7 +82,13 @@
     }
 
     function load() {
-        if ($("tripToolsPlan").value) Alfred.fetchJSON(url()).then(render).catch(error => say(error.message, "danger"));
+        const plan = $("tripToolsPlan").value, here = () => plan === $("tripToolsPlan").value;
+        ["tripBookingsList", "tripRideBody", "tripPlacesBody"].forEach(id => { $(id).textContent = plan ? "Loading…" : ""; });  // never the trip opened before
+        if (plan) Alfred.fetchJSON(url()).then(data => { if (here()) render(data); }).catch(error => {
+            if (!here()) return;
+            ["tripBookingsList", "tripRideBody", "tripPlacesBody"].forEach(id => { $(id).textContent = "Not loaded."; });
+            say(error.message, "danger");
+        });
     }
 
     // The tools follow the trip open in the planner; a chat with no saved plan or draft hides them (owner, 2026-11-19).
@@ -96,20 +102,36 @@
     }};
 
     function fill(draft) {
-        const set = (id, value) => { if (value) $(id).value = value; };
+        // What the last confirmation filled in goes when this one does not have it; what the person typed stays.
+        const set = (id, value) => {
+            const field = $(id);
+            if (value) field.value = value;
+            else if (field.dataset.read && field.value === field.dataset.read) field.value = field.matches("select") ? field.options[0].value : "";
+            field.dataset.read = value ? field.value : "";
+        };
+        const noTime = [];
+        const when = (id, value, name) => {  // the box needs a time; a date alone is said, never saved as midnight
+            const dayOnly = value && !value.includes("T");
+            if (dayOnly) noTime.push(`${name} on ${Alfred.formatDate(value)}`);
+            set(id, dayOnly ? "" : value);
+        };
         set("tripBookingKind", draft.kind); set("tripBookingTitle", draft.title); set("tripBookingCode", draft.confirmation);
-        set("tripBookingStart", draft.start && (draft.start.includes("T") ? draft.start : `${draft.start}T00:00`));
-        set("tripBookingEnd", draft.end && (draft.end.includes("T") ? draft.end : `${draft.end}T00:00`));
+        when("tripBookingStart", draft.start, "Starts"); when("tripBookingEnd", draft.end, "Ends");
         set("tripBookingPlace", draft.place); set("tripBookingProvider", draft.provider); set("tripBookingAmount", draft.amount); set("tripBookingCurrency", draft.currency);
+        return noTime.length ? ` ${noTime.join("; ")}: the confirmation gives no time, so fill in the date and time yourself.` : "";
     }
     const reading = () => say("Your local AI is reading the confirmation. This can take up to a minute.", "info");
-    const filled = r => { fill(r.draft); say(r.basis, "warning"); };
-    $("tripBookingRead").addEventListener("click", () => { reading(); send({ operation: "booking_read", text: $("tripBookingText").value }, filled); });
+    const filled = r => { const noTime = fill(r.draft); say(r.basis + noTime, "warning"); };
+    $("tripBookingRead").addEventListener("click", event => {
+        const button = event.currentTarget;
+        button.disabled = true; reading();
+        Promise.resolve(send({ operation: "booking_read", text: $("tripBookingText").value }, filled)).finally(() => { button.disabled = false; });
+    });
     $("tripBookingPdf").addEventListener("change", event => { reading(); upload(event.target, "booking_read", filled); });
     $("tripBookingForm").addEventListener("submit", event => {
         event.preventDefault();
         const booking = Object.fromEntries(new FormData(event.target).entries());
-        send({ operation: "booking_add", booking }, () => { event.target.reset(); $("tripBookingText").value = ""; say("Booking saved."); });
+        Alfred.whileSending(event.target, Promise.resolve(send({ operation: "booking_add", booking }, () => { event.target.reset(); $("tripBookingText").value = ""; say("Booking saved."); })));
     });
     $("tripRideFile").addEventListener("change", event => upload(event.target, "ride", () => say("Ride loaded.")));
     $("tripPlacesFile").addEventListener("change", event => upload(event.target, "places", r => say(`Found ${n(r.found)} places; added ${n(r.added)} new.`)));

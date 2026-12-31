@@ -397,7 +397,7 @@ function renderInvestmentWatchlist(watchlist) {
                     <div class="investment-watch-metrics">
                         ${renderWatchMetric("10 days", formatSignedPercent(item.return_10d_pct))}
                         ${renderWatchMetric("30 days", formatSignedPercent(item.return_30d_pct))}
-                        ${renderWatchMetric("Price swings", `${Alfred.formatNumber(item.realized_volatility_pct || 0, 2)}%`)}
+                        ${renderWatchMetric("Price swings", item.realized_volatility_pct == null ? "Not known" : `${Alfred.formatNumber(item.realized_volatility_pct, 2)}%`)}
                         ${renderWatchMetric("Worst fall", formatSignedPercent(item.max_drawdown_pct))}
                     </div>
                     <ul class="investment-watch-notes mt-3">${reasons}</ul>
@@ -602,10 +602,10 @@ function submitInvestmentForm(event) {
     if (!payload.matures_on) delete payload.matures_on;
     if (!payload.units) delete payload.units;  // units are a decimal string; empty means not recorded
 
-    Alfred.fetchJSON("/api/investments/", {
+    Alfred.whileSending(form, Alfred.fetchJSON("/api/investments/", {
         method: "POST",
         body: JSON.stringify(payload),
-    })
+    }))
         .then(() => {
             form.reset();
             ["investmentFundCode", "investmentCoinCode"].forEach(id => { document.getElementById(id).value = ""; });  // reset() keeps hidden fields
@@ -727,6 +727,7 @@ function clamp(value, min, max) {
 }
 
 function formatSignedPercent(value) {
+    if (value == null) return "Not known";
     const number = Number(value || 0);
     return `${number >= 0 ? "+" : ""}${Alfred.formatNumber(number, 2)}%`;
 }

@@ -19,9 +19,12 @@ document.addEventListener("DOMContentLoaded", () => {
         let found = [];
         try { found = (await Alfred.fetchJSON(learning)).candidates.filter(item => item.provenance.source === "noticed in your chat"); }
         catch { return; }  // the memory page says what is wrong; the chat stays usable
+        const corrected = new Map([...list.querySelectorAll("input")].filter(input => input.value !== input.defaultValue).map(input => [input.dataset.id, input.value]));
         list.replaceChildren(...found.map(candidate => {
             const row = document.createElement("li"), input = document.createElement("input");
-            input.type = "text"; input.className = "form-control form-control-sm"; input.maxLength = 200; input.value = candidate.content.statement;
+            input.type = "text"; input.className = "form-control form-control-sm"; input.maxLength = 200;
+            input.dataset.id = candidate.id; input.defaultValue = candidate.content.statement;
+            input.value = corrected.get(String(candidate.id)) ?? candidate.content.statement;
             input.setAttribute("aria-label", "Fact to remember; correct it first if needed");
             const buttons = [["Remember", true, "btn-primary"], ["No", false, "btn-outline-secondary"]].map(([text, keep, look]) => {
                 const button = document.createElement("button");

@@ -48,7 +48,12 @@ document.addEventListener("DOMContentLoaded", () => {
     async function save(body, done) {
         feedback.textContent = "Saving…";
         try {
-            render(await Alfred.fetchJSON(url, { method: "POST", body: JSON.stringify(body) }));
+            const data = await Alfred.fetchJSON(url, { method: "POST", body: JSON.stringify(body) });
+            // Keys being typed and switches being changed that this save did not carry stay as the person left them.
+            const typed = [...form.querySelectorAll("[data-key]")].filter(input => input.value && input.value.trim() !== body.keys?.[input.dataset.key]).map(input => [input.id, "value", input.value]);
+            if (!body.switches) typed.push(...[...form.querySelectorAll("[data-switch]")].filter(box => box.checked !== box.defaultChecked).map(box => [box.id, "checked", box.checked]));
+            render(data);
+            typed.forEach(([id, name, value]) => { const field = document.getElementById(id); if (field) field[name] = value; });
             feedback.textContent = done;
         } catch (error) {
             feedback.textContent = error.message || "Nothing was saved.";

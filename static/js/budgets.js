@@ -415,9 +415,14 @@ function submitSavingsGoal(event) {
 
 function updateSavingsGoal(button) {
     const id = button.dataset.goalSave;
-    const value = document.getElementById(`savingsGoalUpdate${id}`).value;
+    const field = document.getElementById(`savingsGoalUpdate${id}`);
+    if (!field.value) {
+        showSavingsGoalFeedback("Enter how much you have saved so far. Type 0 if you have saved nothing.", "warning");
+        field.focus();
+        return;
+    }
     button.disabled = true;
-    Alfred.fetchJSON(`/api/budgets/goals/${id}/`, { method: "PATCH", body: JSON.stringify({ saved_amount: value || "0" }) })
+    Alfred.fetchJSON(`/api/budgets/goals/${id}/`, { method: "PATCH", body: JSON.stringify({ saved_amount: field.value }) })
         .then(() => { showSavingsGoalFeedback("Progress updated.", "success"); return loadSavingsGoals(); })
         .catch(error => { button.disabled = false; showSavingsGoalFeedback(error.message, "danger"); });
 }

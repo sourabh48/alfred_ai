@@ -12,7 +12,7 @@
     </div>
 </section>
 
-<div id="mobilityPageAlert" class="d-none mb-4"></div>
+<div id="mobilityPageAlert" class="d-none mb-4" role="status"></div>
 <div data-page-tab="Plan a trip">{% include "mobility/planner.html" %}</div>
 <section data-page-tab="Your trips" class="soft-grid four-up mb-4" id="mobilitySummaryCards"></section>
 
@@ -93,7 +93,7 @@
                         <textarea id="tripNotes" name="notes" rows="3" class="form-control"></textarea>
                     </div>
                 </div>
-                <div id="travelPlanFeedback" class="d-none alert mb-0"></div>
+                <div id="travelPlanFeedback" class="d-none alert mb-0" role="status"></div>
                 <div class="d-flex flex-wrap gap-2">
                     <button class="btn btn-primary" type="submit">Update details</button>
                     <button class="btn btn-outline-primary" type="button" id="travelAdviceButton">Continue planning in chat</button>
@@ -170,7 +170,7 @@
                         <textarea id="logNotes" name="notes" rows="3" class="form-control"></textarea>
                     </div>
                 </div>
-                <div id="tripLogFeedback" class="d-none alert mb-0"></div>
+                <div id="tripLogFeedback" class="d-none alert mb-0" role="status"></div>
                 <button class="btn btn-primary" type="submit">Save note</button>
             </form>
         </div>
@@ -216,7 +216,7 @@
                         <input id="photoTakenAt" name="taken_at" type="datetime-local" class="form-control">
                     </div>
                 </div>
-                <div id="tripPhotoFeedback" class="d-none alert mb-0"></div>
+                <div id="tripPhotoFeedback" class="d-none alert mb-0" role="status"></div>
                 <button class="btn btn-primary" type="submit">Upload photo</button>
             </form>
         </div>
@@ -271,6 +271,7 @@
             <div id="tripHeatmap" class="heatmap-board">
                 <div class="empty-state">Add a note or photo with a place on the map and it shows here.</div>
             </div>
+            <details id="tripHeatmapList" class="small mt-2" hidden><summary>These places as a list</summary><ul class="mb-0"></ul></details>
             <div class="heatmap-legend">
                 <span><span class="heatmap-legend-dot log"></span>From a note</span>
                 <span><span class="heatmap-legend-dot photo"></span>From a photo</span>
@@ -314,7 +315,7 @@
             <input id="videoCaption" name="caption" maxlength="200" class="form-control">
         </div>
         <div class="col-12">
-            <div id="tripVideoFeedback" class="d-none alert mb-2"></div>
+            <div id="tripVideoFeedback" class="d-none alert mb-2" role="status"></div>
             <button class="btn btn-primary" type="submit">Upload video</button>
         </div>
     </div>
