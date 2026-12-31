@@ -864,7 +864,10 @@ def hybrid_answer(store,user,query,*,scope='general',document_id=None,transactio
         for number,item in enumerate(similar_public_answers(user,query,store=store),1):
             learned={'ref':f'learned-{number}','classification':'learned_public_answer',
                      'data':{'question':item.get('question'),'answer':item['answer'],'answered_on':item['answered_on']}}
-            if payload_bytes(payload|{'sources':payload['sources']+[learned]})<=limit: payload['sources'].append(learned); earlier.append(learned)
+            if payload_bytes(payload|{'sources':payload['sources']+[learned]})<=limit:
+                payload['sources'].append(learned)
+                # Another account may have asked it: the exact question is not shown to this person.
+                earlier.append(learned|{'data':{key:value for key,value in learned['data'].items() if key!='question'}})
         for number,item in enumerate(similar_corrections(user,query,store=store),1):  # APP2-015: the person's own corrections
             fix={'ref':f'correction-{number}','classification':'owner_correction','data':item}
             if payload_bytes(payload|{'sources':payload['sources']+[fix]})<=limit: payload['sources'].append(fix); corrected.append(fix)
