@@ -6,9 +6,12 @@ A dividend or interest that was paid out and not entered cannot be noticed this 
 """
 from calendar import monthrange
 from collections import Counter
+from datetime import date
 from decimal import Decimal
 from itertools import accumulate
 from math import exp, log, log1p
+
+from django.utils import timezone
 
 from ..models import InvestmentInstalment
 from ..money import investment_total_float
@@ -102,8 +105,12 @@ def yearly_return(holding):
     else:
         percent = solve([((valued_on - row.paid_on).days, row.amount) for row in rows], holding.current_value)
         state = "unavailable" if percent is None else "ready"
-    return {"state": state, "percent": percent, "count": len(rows), "taken_out": sum(row.amount < 0 for row in rows), "total": investment_total_float(total),
+    found = {"state": state, "percent": percent, "count": len(rows), "taken_out": sum(row.amount < 0 for row in rows), "total": investment_total_float(total),
             "missing": investment_total_float(holding.invested_amount - total)}
+    if holding.asset_type == "ppf":  # paid in since 1 April, to compare with the scheme's yearly limit
+        today = timezone.localdate()
+        found["ppf_this_year"] = investment_total_float(sum((row.amount for row in rows if row.amount > 0 and row.paid_on >= date(today.year - (today.month < 4), 4, 1)), Decimal("0")))
+    return found
 
 
 def portfolio_yearly_return(holdings):

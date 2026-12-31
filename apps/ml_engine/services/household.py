@@ -245,7 +245,7 @@ def page(user, today):
     return {"revision": data["revision"], "things": sorted(({"id": key, **dict.fromkeys(DETAILS, ""), **row, "price_text": money_text(row["price"], row["currency"]) if row.get("price") else "",
                                                                  "document_text": papers.get(row.get("document"), "a document that is no longer in ALFRED") if row.get("document") else ""}
                                                                 for key, row in data["things"].items()), key=lambda row: row["name"].lower()),
-            "documents": [{"id": key, "name": name} for key, name in papers.items()], "memberships": memberships.listed(data["memberships"], today),
+            "documents": [{"id": key, "name": name} for key, name in papers.items()], "memberships": memberships.listed(data["memberships"], today), "memberships_yearly": memberships.yearly_text(data["memberships"]),
             "suggestions": memberships.suggestions(user, data["memberships"], today),
             "money": sorted(money, key=lambda row: (not Decimal(row["left"]), row["due_on"] or "9999", row["person"].lower())),
             "totals": [{"direction": side, "text": money_text(total, currency)} for (side, currency), total in sorted(totals.items())],

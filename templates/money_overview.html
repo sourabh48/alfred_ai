@@ -27,6 +27,16 @@
             </div>
             <p class="metric-caption mt-3 mb-0" id="dashboardPersonality">Awaiting behavior profile</p>
             <p class="metric-caption mt-2 mb-0">Rule-based indicator from recorded history; not a credit score.</p>
+            <details class="text-start small mt-2" id="healthParts" hidden><summary>How it is worked out</summary>
+                <p class="mt-2 mb-1">The average of four parts, each out of 100, from every whole month on record:</p>
+                <ul class="mb-1">
+                    <li><strong id="healthPart_stability_score"></strong> Steady spending: falls as monthly totals swing.</li>
+                    <li><strong id="healthPart_discipline_score"></strong> Discipline: rises with the share of income you keep; falls with optional spending and loan payments.</li>
+                    <li><strong id="healthPart_liquidity_score"></strong> Room to move: rises with the share you keep; falls as loans take more of what goes out.</li>
+                    <li><strong id="healthPart_calm"></strong> Low pressure: falls with loan payments, sudden big days and saving under 12% of income.</li>
+                </ul>
+                <p class="mb-0">Income that is not on record counts as unknown, not as zero. It does not look at overdue bills or your bank balance.</p>
+            </details>
         </div>
         <section class="soft-grid two-up" id="dashboardSummaryCards" aria-label="This month"></section>
 </div>

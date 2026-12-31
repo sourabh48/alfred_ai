@@ -484,6 +484,11 @@ function renderInvestmentPositions(items) {
 let openInstalments = null;  // stays open when the table is drawn again
 
 function yearlyReturnText(item) {
+    const paid = item.yearly_return?.ppf_this_year;
+    return yearlyReturnState(item) + (paid == null ? "" : ` PPF: ${Alfred.escapeHtml(Alfred.formatCurrency(paid, item.currency))} entered since 1 April. The scheme takes up to ₹1,50,000 a financial year from you, for all your PPF accounts together.`);
+}
+
+function yearlyReturnState(item) {
     const found = item.yearly_return || {}, money = value => Alfred.escapeHtml(Alfred.formatCurrency(Math.abs(value), item.currency));
     return {
         none: "Add the dates and amounts you paid in or took out to see what this earned per year.",

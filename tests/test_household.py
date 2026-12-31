@@ -288,7 +288,7 @@ class ScamCheckTests(SimpleTestCase):
 
     def test_a_long_hostile_text_is_checked_quickly(self):
         import time
-        started = time.perf_counter()
+        started = time.process_time()
         for text in ("share " * 2000, "a." * 5000, "account " * 1200, "won you " * 1200, "scan " * 2000, "asked my " * 550, "he asks " * 620):
             scam_check.check(text)
-        self.assertLess(time.perf_counter() - started, 2)
+        self.assertLess(time.process_time() - started, 2)

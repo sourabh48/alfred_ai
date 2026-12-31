@@ -155,8 +155,8 @@ class OwnerOnlyWalkTests(TestCase):
     def test_the_private_lists_are_read_and_changed_by_their_owner_only(self):
         before, mark = household.load(self.first), f"{MARK}{THEIRS}".encode()
         self.assertEqual(len(self.private), 7)
-        pages = ("/household/", "/household/kitchen/", "/household/notes/", "/bills/", "/display/", "/api/display/?parts=today,alarms,trip,soon,lists,briefing&details=1")
-        for address in pages + tuple(f"/api/ai/{name}/" for name in ("household", "bills", "kitchen", "voice-notes", "decisions", "preferences")):
+        pages = ("/household/", "/household/lists/", "/household/kitchen/", "/household/notes/", "/bills/", "/display/", "/api/display/?parts=today,alarms,trip,soon,lists,briefing&details=1")
+        for address in pages + tuple(f"/api/ai/{name}/" for name in ("household", "home-lists", "bills", "kitchen", "voice-notes", "decisions", "preferences")):
             with self.subTest(address=address):
                 self.assertNotIn(mark, self.client.get(address).content)
         paid, none = {"amount": "1", "on": "2026-12-01"}, {}

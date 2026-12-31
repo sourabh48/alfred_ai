@@ -153,6 +153,9 @@ function renderHero(summary, behavior) {
     const hasScore = summary.transactions && !needsReview;
     scoreRing.style.setProperty("--score", hasScore ? Math.round(summary.financial_health_score || 0) : 0);
     document.getElementById("healthScoreValue").textContent = hasScore ? Math.round(summary.financial_health_score || 0) : "—";
+    document.getElementById("healthParts").hidden = !hasScore;
+    for (const name of ["stability_score", "discipline_score", "liquidity_score"]) document.getElementById(`healthPart_${name}`).textContent = Math.round(summary[name] || 0);
+    document.getElementById("healthPart_calm").textContent = Math.round(100 - (summary.stress_score || 0));
     document.getElementById("healthRiskPill").className = `status-pill ${needsReview ? "status-guarded" : statusClass(summary.risk_level)}`;
     const pill = document.getElementById("healthRiskPill");
     if (needsReview) {

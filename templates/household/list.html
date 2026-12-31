@@ -68,7 +68,7 @@
 
 <section class="surface-card cc-enter mb-4" style="--i:4" id="memberships" aria-labelledby="membersTitle">
     <h2 class="page-section-title" id="membersTitle">Subscriptions and memberships</h2>
-    <p class="page-section-copy mb-2">What renews or ends, and what it costs. ALFRED never cancels anything for you.</p>
+    <p class="page-section-copy mb-2">What renews or ends, and what it costs. ALFRED never cancels anything for you. <strong id="memberYearly"></strong></p>
     <ul class="home-attention-list mb-3" id="memberList"></ul>
     <div id="memberSuggest" hidden>
         <h3 class="h6">Steady monthly charges in your records</h3>
@@ -84,6 +84,7 @@
             <div class="col-md-6"><label class="form-label" for="memberCost">Cost each time, if you know it</label><input class="form-control" id="memberCost" name="cost" maxlength="20" inputmode="decimal"></div>
             <div class="col-md-6"><label class="form-label" for="memberCurrency">Currency of the cost</label><select class="form-select" id="memberCurrency" name="currency" data-start="INR">{% for code, label in currencies %}<option value="{{ code }}"{% if code == "INR" %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
             <div class="col-md-6"><label class="form-label" for="memberCancel">Where to cancel it</label><input class="form-control" id="memberCancel" name="cancel_at" maxlength="200" placeholder="Account page, or a phone number"></div>
+            <div class="col-md-6"><label class="form-label" for="memberUsed">Do you still use it?</label><select class="form-select" id="memberUsed" name="used"><option value="">Not decided</option><option value="yes">Yes</option><option value="no">No, cancel it</option></select></div>
             <div class="col-md-6"><label class="form-label" for="memberNote">Note</label><input class="form-control" id="memberNote" name="note" maxlength="300"></div>
             <input type="hidden" name="charge">
             <div class="col-12"><button type="submit" class="btn btn-primary">Save</button></div>

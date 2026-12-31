@@ -24,9 +24,10 @@ document.addEventListener("DOMContentLoaded", () => {
             ${row.days < 0 ? '<span class="status-pill status-high ms-auto">Ended</span>' : row.days <= 30 ? '<span class="status-pill status-guarded ms-auto">Soon</span>' : ""}</li>`).join("") || "<li>No dates saved yet.</li>");
         things();
         Alfred.setHTMLIfChanged("thingDocument", `<option value="">None</option>${data.documents.map(row => `<option value="${esc(row.id)}">${esc(row.name)}</option>`).join("")}`);
-        Alfred.setHTMLIfChanged("memberList", data.memberships.map(row => `<li><span><strong>${esc(row.name)}</strong>${row.cost ? `: ${esc(row.cost_text)}` : ""}
-            <br><small>${[esc(row.kind_text), row.next_on ? `${row.every === "0" ? "Ends" : "Next renewal"} ${day(row.next_on)}` : "Date not known", row.every !== "0" && esc(row.every_text), row.cancel_at && `Cancel at: ${esc(row.cancel_at)}`, esc(row.note)].filter(Boolean).join(" · ")}</small></span>
+        Alfred.setHTMLIfChanged("memberList", data.memberships.map(row => `<li><span><strong>${esc(row.name)}</strong>${row.cost ? `: ${esc(row.cost_text)}` : ""}${row.used === "no" ? ' <span class="status-pill status-guarded">Not used</span>' : ""}
+            <br><small>${[esc(row.kind_text), row.next_on ? `${row.every === "0" ? "Ends" : "Next renewal"} ${day(row.next_on)}` : "Date not known", row.every !== "0" && esc(row.every_text), row.cancel_at && `Cancel at: ${/^https:\/\//.test(row.cancel_at) ? `<a href="${esc(row.cancel_at)}" target="_blank" rel="noopener noreferrer">${esc(row.cancel_at)}</a>` : esc(row.cancel_at)}`, esc(row.note)].filter(Boolean).join(" · ")}</small></span>
             <span class="ms-auto d-flex gap-1">${button("edit-membership", row.id, "Change", row.name)}${button("remove-membership", row.id, "Remove", row.name)}</span></li>`).join("") || "<li>Nothing saved yet.</li>");
+        $("memberYearly").textContent = data.memberships_yearly;
         $("memberSuggest").hidden = !data.suggestions.length;
         Alfred.setHTMLIfChanged("memberSuggestions", data.suggestions.map(row => `<li><span><strong>${esc(row.name)}</strong><br><small>${esc(row.text)}</small></span>
             <span class="ms-auto">${button("suggest", row.charge, "Check and add", row.name)}</span></li>`).join(""));

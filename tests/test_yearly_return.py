@@ -3,6 +3,7 @@ import csv
 from datetime import date, timedelta
 from decimal import Decimal as D
 from io import BytesIO, StringIO
+from unittest.mock import patch
 import zipfile
 
 from django.contrib.auth import get_user_model
@@ -11,7 +12,7 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 
 from apps.investments.models import Investment, InvestmentInstalment
-from apps.investments.services.yearly_return import monthly_dates, solve
+from apps.investments.services.yearly_return import monthly_dates, solve, yearly_return
 
 
 class YearlyReturnMathsTests(SimpleTestCase):
@@ -171,3 +172,15 @@ class InstalmentTests(TestCase):
         archive = zipfile.ZipFile(BytesIO(self.client.get("/api/expenses/export/financial/").content))
         rows = list(csv.DictReader(StringIO(archive.read("investment-instalments.csv").decode())))
         self.assertEqual([(row["investment_id"], row["amount"], row["cost"]) for row in rows], [(str(self.fund.pk), "1000.00", ""), (str(self.fund.pk), "-10.00", "5.00")])
+
+
+class PpfYearTests(TestCase):
+    def test_only_a_ppf_account_says_what_was_paid_in_since_april(self):
+        user = get_user_model().objects.create_user("synthetic-ppf")
+        holding = Investment.objects.create(user=user, asset_type="ppf", asset_name="Synthetic PPF", currency="INR", invested_amount=60000, current_value=60000)
+        for day, amount in ((date(2026, 3, 31), 10000), (date(2026, 4, 1), 20000), (date(2027, 3, 31), 30000)):
+            holding.instalments.create(user=user, paid_on=day, amount=amount)
+        with patch("apps.investments.services.yearly_return.timezone.localdate", return_value=date(2027, 3, 31)):
+            self.assertEqual(yearly_return(holding)["ppf_this_year"], 50000)
+        holding.asset_type = "epf"
+        self.assertNotIn("ppf_this_year", yearly_return(holding))

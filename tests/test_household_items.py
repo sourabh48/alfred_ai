@@ -60,6 +60,12 @@ class HouseholdItemsTests(TestCase):
         self.assertEqual(response.status_code, status, response.content[:300])
         return response.json()
 
+    def test_the_yearly_cost_and_what_is_no_longer_used(self):
+        rows = {str(number): {"cost": cost, "currency": currency, "every": every, **used} for number, (cost, currency, every, used) in enumerate((
+            ("199.00", "INR", "1", {}), ("1500.00", "INR", "3", {"used": "no"}), ("99.99", "USD", "12", {"used": "yes"}), ("", "", "1", {}), ("5000.00", "INR", "0", {})))}
+        self.assertEqual(memberships.yearly_text(rows), "₹8,388.00 and $99.99 a year in all, ₹6,000.00 of it for ones you no longer use.")  # 199 x 12 + 1,500 x 4
+        self.assertEqual(memberships.yearly_text({}), "")
+
     def test_a_row_saved_before_loads_unchanged_with_the_new_details_unknown(self):
         old = thing(name="Old fridge", place="Kitchen", note="Synthetic")
         with household.editing(self.owner) as data:

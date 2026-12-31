@@ -6,6 +6,7 @@ one. ALFRED never cancels anything, and shows where to cancel only when the pers
 from __future__ import annotations
 
 from datetime import date, timedelta
+from decimal import Decimal
 
 from alfred_ai.services.currency import CURRENCY_CHOICES, RUPEE, money_text
 
@@ -16,15 +17,17 @@ from .household import LEAD, URL, _amount, _day, _text
 KINDS = {"subscription": "Subscription", "membership": "Membership", "domain": "Domain or website", "agreement": "Agreement, such as rent or staff", "other": "Other"}
 EVERY = {key: f"Renews {label.lower()}" if key != "0" else "Ends on that day" for key, label in REPEATS.items()}
 FIELDS = {"name", "kind", "ends_on", "every", "cost", "currency", "cancel_at", "note", "charge"}
+USED = {"": "Not asked yet", "yes": "Still used", "no": "Not used any more"}  # added 2026-12-31: an older row has none, which means not asked
 MONTHLY_LEAD = timedelta(days=3)  # a month's notice for a monthly charge would never stop
 
 
 def clean(fields):
-    if set(fields) != FIELDS or not all(isinstance(value, str) for value in fields.values()) or fields["kind"] not in KINDS or fields["every"] not in EVERY or (fields["cost"] and fields["currency"] not in dict(CURRENCY_CHOICES)):
+    fields = {"used": "", **fields}
+    if set(fields) != FIELDS | {"used"} or not all(isinstance(value, str) for value in fields.values()) or fields["kind"] not in KINDS or fields["every"] not in EVERY or fields["used"] not in USED or (fields["cost"] and fields["currency"] not in dict(CURRENCY_CHOICES)):
         raise ReminderError("Use the subscription form's own fields.")
     return {"name": _text(fields["name"], 80, "Name", required=True), "kind": fields["kind"], "ends_on": _day(fields["ends_on"], "Ends or renews on"), "every": fields["every"],
             "cost": _amount(fields["cost"]) if fields["cost"] else "", "currency": fields["currency"] if fields["cost"] else "",
-            "cancel_at": _text(fields["cancel_at"], 200, "Where to cancel"), "note": _text(fields["note"], 300, "Note"), "charge": _text(fields["charge"], 130, "Charge")}
+            "cancel_at": _text(fields["cancel_at"], 200, "Where to cancel"), "note": _text(fields["note"], 300, "Note"), "charge": _text(fields["charge"], 130, "Charge"), "used": fields["used"]}
 
 
 def next_on(row, today):
@@ -44,9 +47,25 @@ def endings(rows, today):
 
 
 def listed(rows, today):
-    out = [{"id": key, **row, "next_on": day.isoformat() if (day := next_on(row, today)) else "", "kind_text": KINDS[row["kind"]], "every_text": EVERY[row["every"]],
+    out = [{"id": key, "used": "", **row, "next_on": day.isoformat() if (day := next_on(row, today)) else "", "kind_text": KINDS[row["kind"]], "every_text": EVERY[row["every"]],
             "cost_text": money_text(row["cost"], row["currency"]) if row["cost"] else ""} for key, row in rows.items()]
     return sorted(out, key=lambda row: (row["next_on"] or "9999", row["name"].lower()))
+
+
+def yearly(rows):
+    """What the renewing ones cost a year, as {currency: (all, those marked as not used)}. One without a cost is not counted."""
+    sums = {}
+    for row in rows.values():
+        if row["cost"] and int(row["every"]):
+            cost, (every, unused) = Decimal(row["cost"]) * 12 / int(row["every"]), sums.get(row["currency"], (Decimal("0"), Decimal("0")))
+            sums[row["currency"]] = every + cost, unused + (cost if row.get("used") == "no" else 0)
+    return sums
+
+
+def yearly_text(rows):
+    sums = sorted(yearly(rows).items())
+    both = [" and ".join(money_text(pair[side], currency) for currency, pair in sums if pair[side]) for side in (0, 1)]
+    return (f"{both[0]} a year in all" + (f", {both[1]} of it for ones you no longer use." if both[1] else ".")) if both[0] else ""
 
 
 def due(rows, today):

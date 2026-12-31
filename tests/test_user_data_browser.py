@@ -9117,6 +9117,8 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.wait.until(lambda _: self.text("healthScoreValue") not in ("—", ""))
         self.assertEqual(int(self.text("healthScoreValue")), round(expected["financial_health_score"]))
         self.assertIn("estimated risk", self.text("healthRiskPill"))
+        parts = self.browser.execute_script("document.getElementById('healthParts').open = true; return [...document.querySelectorAll('#healthParts strong')].map(part => Number(part.textContent))")
+        self.assertAlmostEqual(sum(parts) / 4, expected["financial_health_score"], delta=1)  # the four shown parts make the score
         self.assertIn("Rule-based indicator from recorded history; not a credit score.", self.browser.find_element(self.By.TAG_NAME, "body").text)  # UI2-003 moved the score out of the greeting
         self.assertIn("Rates below cover all recorded months", self.text("dashboardPeriodNote"))
         self.assertIn(month_start().strftime("%B %Y"), self.text("dashboardPeriodNote"))
