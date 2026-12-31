@@ -241,13 +241,14 @@ def upload(token: str, google_email: str) -> dict:
 
 
 def _keep_fetched(doc: dict, **place) -> None:
-    """Keep a fetched copy for restore(), which notes where it lies once the passphrase proved whose copy it is. Until then
-    the places already noted stay: the nightly backup needs them."""
-    if key_path().is_file() and doc.get("key_id") not in (None, _key_id(key_path().read_bytes().strip())):
+    """Keep a fetched copy for restore(). With a key here, restore() notes where the copy lies once the passphrase proved it is
+    of that key; until then the places already noted stay, because the nightly backup needs them."""
+    here = key_path().is_file()
+    if here and doc.get("key_id") not in (None, _key_id(key_path().read_bytes().strip())):
         raise BackupKeyError("That is the locked copy of another backup key, so nothing was changed on this PC. "
                              f"To use that key, move {key_path()} to a safe place first.")
     _write(_sealed_path(), json.dumps(doc).encode())
-    _remember(fetched=place)
+    _remember(**({"fetched": place} if here else {**place, "fetched": None}))
 
 
 def fetch(token: str, google_email: str) -> dict:
