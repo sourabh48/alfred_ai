@@ -219,6 +219,8 @@ def _fund_values():
     from apps.investments.services.fund_prices import refresh_fund_values
     from apps.investments.services.portfolio_intelligence import WATCHLIST_HISTORY_DAYS, portfolio_intelligence_service
     result = _priced(refresh_fund_values())
+    if result.get("status") == "no_fresh_price" and cache.get(f"investments:amfi:history:{WATCHLIST_HISTORY_DAYS}:v4"):
+        return result  # no new day in it: the kept file (about 50 MB) still serves
     portfolio_intelligence_service.download_amfi_history_report(days=WATCHLIST_HISTORY_DAYS, background=True)  # a failure is kept as evidence
     return result
 
@@ -264,6 +266,10 @@ def _run_daily(name):
             cache.set(f"native:daily:{name}:problem", "failed", timeout=None)
             raise
         status = result.get("status") if isinstance(result, dict) else None
+        if status == "no_fresh_price":
+            cache.set(f"native:daily:{name}:tries", (cache.get(f"native:daily:{name}:tries") or 0) + 1, timeout=None)
+        elif status != "busy":
+            cache.delete(f"native:daily:{name}:tries")
         if status in NOT_DONE:
             cache.set(f"native:daily:{name}:problem", status, timeout=None)
         elif status != "busy":  # the same work already running elsewhere (Back up now) decides nothing here
@@ -306,7 +312,9 @@ def native_daily_catch_up():
     for name in DAILY_JOBS:
         success = cache.get(f"native:daily:{name}:success") or 0
         attempt = cache.get(f"native:daily:{name}:attempt") or 0
-        if now - success < MISSED_AFTER or now - attempt < RETRY_AFTER:
+        # No price again: 1, 2, 4, 8, 16 hours, then a day; a fund that is no longer priced would otherwise be asked for ever.
+        wait = min(RETRY_AFTER * 2 ** max((cache.get(f"native:daily:{name}:tries") or 0) - 1, 0), 24 * 3600)
+        if now - success < MISSED_AFTER or now - attempt < wait:
             continue
         try:
             if _run_daily(name) != {"status": "busy"}:

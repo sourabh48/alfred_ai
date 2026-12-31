@@ -54,6 +54,18 @@ class WhatsAppBotTests(TestCase):
         self.assertTrue(self.sent.call_args.kwargs["json_body"]["text"]["body"].startswith("Linked."))
         self.sent.reset_mock()
 
+    def test_another_home_device_cannot_link_a_number_and_can_take_one_away(self):
+        self.client.force_login(self.owner)
+        whatsapp_bot.update(self.owner, on=True)
+        ask = lambda body, address: self.client.post("/api/settings/whatsapp/", body, content_type="application/json", REMOTE_ADDR=address)
+        for body in ({"action": "code"}, {"action": "switch", "on": True}):
+            refused = ask(body, "192.168.77.12")
+            self.assertEqual(refused.status_code, 403)
+            self.assertIn("on the PC that runs ALFRED", refused.json()["detail"])
+            self.assertEqual(ask(body, "127.0.0.1").status_code, 200)
+        for body in ({"action": "unlink"}, {"action": "switch", "on": False}):
+            self.assertEqual(ask(body, "192.168.77.12").status_code, 200)
+
     def test_off_by_default_and_needs_the_persons_own_keys(self):
         self.assertFalse(whatsapp_bot.status(self.other)["on"])
         with self.assertRaisesRegex(ValueError, "Save your WhatsApp"):

@@ -297,7 +297,10 @@ def send(user, title: str, body: str, url: str = "/", *, ask: str = "", urgent: 
             continue
         # In the fragment, so the question never travels in a request URL.
         target = (("/m/#ask=" if device.get("phone") else "/ai/insights/?scope=finance#ask=") + quote(ask[:300])) if ask else url
-        payload = json.dumps({"title": title[:120], "body": body[:3000], "url": target if target.startswith("/") else "/"}).encode()
+        text = body[:3000]
+        while len(payload := json.dumps({"title": title[:120], "body": text, "url": target if target.startswith("/") else "/"},
+                                        ensure_ascii=False).encode()) + 17 > RECORD_SIZE and text:
+            text = text[:len(text) * 9 // 10]  # a letter of an Indian script takes three bytes
         try:
             response = public_http.request("POST", device["endpoint"], data=encrypt(payload, _unb64(device["p256dh"]), _unb64(device["auth"])),
                                            headers={"TTL": "86400", "Urgency": "normal", "Content-Encoding": "aes128gcm",
@@ -331,17 +334,37 @@ def push_due() -> int:
         user = get_user_model().objects.filter(pk=int(number), is_active=True).first() if number.isdigit() else None
         if user is None:
             continue
-        person = _person(user)
-        if not person["devices"]:
-            continue
-        sent += _release_held(user, person, now) + _money(user, person, now)
-        if person["hour"] != now.hour or person["pushed"] == today:
-            continue
-        with _locked():  # marked first, so a failed send is never repeated the same day
-            _write(_person_path(user), {**_person(user, change=True), "pushed": today})
-        lines = build(user, now.date())
-        if lines:
-            sent += send(user, f"ALFRED briefing for {now:%A} {now.day} {now:%B}", as_text(lines), "/", ask=BRIEFING_QUESTION)
+        try:
+            person = _person(user)
+            if not person["devices"]:
+                continue
+            sent += _release_held(user, person, now)
+            sent += _money(user, person, now)
+            if person["hour"] != now.hour or person["pushed"] == today:
+                continue
+            lines = build(user, now.date())
+            with _locked():  # marked first, so a failed send is never repeated the same day
+                _write(_person_path(user), {**_person(user, change=True), "pushed": today})
+            if lines:
+                sent += _send_or_hold(user, [[f"ALFRED briefing for {now:%A} {now.day} {now:%B}", as_text(lines), "/", BRIEFING_QUESTION]])
+        except PushError as exc:  # one person's trouble does not cost the next one theirs
+            LOGGER.warning("Notifications for one person wait for the next look (%s).", exc)
+    return sent
+
+
+def _send_or_hold(user, items) -> int:
+    """Send [title, body, url, ask] items that are already marked as sent; what ALFRED itself could not send is held for the
+    next look instead of being lost."""
+    sent = 0
+    for number, (title, body, url, ask) in enumerate(items):
+        try:
+            sent += send(user, title, body, url, ask=ask)
+        except PushError as exc:
+            LOGGER.warning("Notifications are held for the next look (%s).", exc)
+            with _locked():
+                person = _person(user, change=True)
+                _write(_person_path(user), {**person, "held": (person["held"] + items[number:])[-MAX_HELD:]})
+            break
     return sent
 
 
@@ -350,7 +373,7 @@ def _release_held(user, person, now) -> int:
         return 0
     with _locked():
         _write(_person_path(user), {**_person(user, change=True), "held": []})
-    return sum(send(user, title, body, url, ask=ask) for title, body, url, ask in person["held"])
+    return _send_or_hold(user, person["held"])
 
 
 def _money(user, person, now) -> int:
@@ -365,8 +388,8 @@ def _money(user, person, now) -> int:
             _write(_person_path(user), {**_person(user, change=True), "summary": today.isoformat()})
         items = [] if answers_only else money_review(user, today)
         if items:
-            sent += send(user, "Your week in money", "\n".join(f"{item['title']}. {item['detail']}" for item in items),
-                         "/expenses/", ask="How did my spending go this week compared with last week?")
+            sent += _send_or_hold(user, [["Your week in money", "\n".join(f"{item['title']}. {item['detail']}" for item in items),
+                                          "/expenses/", "How did my spending go this week compared with last week?"]])
     if not person["alerts"] or person["checked"] == hour:
         return sent
     now_there = collect(user, today)
@@ -376,4 +399,4 @@ def _money(user, person, now) -> int:
     with _locked():  # marked first: an alert is never sent twice
         latest = _person(user, change=True)
         _write(_person_path(user), {**latest, "checked": hour, "alerted": (kept(latest["alerted"]) + [a["id"] for a in found])[-500:]})
-    return sent + sum(send(user, alert["title"], alert["body"], "/expenses/", ask=alert["ask"]) for alert in found if not answers_only)
+    return sent + _send_or_hold(user, [] if answers_only else [[alert["title"], alert["body"], "/expenses/", alert["ask"]] for alert in found])

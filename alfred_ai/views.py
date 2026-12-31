@@ -529,13 +529,15 @@ def online_services_api_view(request):
     """Settings > Online services: each person saves their own keys for paid or limited services and can turn off their
     Career email; the person who manages ALFRED also switches free services on, without editing files."""
     from alfred_private_storage import PrivateStorageUnavailable
-    from .services import online_services, personal_keys
+    from .services import native_web, online_services, personal_keys
     if request.method == "POST":
         try:
             data = json.loads(request.body or b"{}")
             if not isinstance(data, dict):
                 raise AttributeError
             own, shared = online_services.key_changes(data), online_services.changes_from(data)
+            if any(own.values()) and native_web.elsewhere(request):  # a key can let a chat in; removing one stays possible anywhere
+                return JsonResponse({"detail": native_web.PC_ONLY}, status=403)
             if shared and not online_services.can_manage(request.user):
                 return JsonResponse({"detail": "Only the person who manages ALFRED on this PC can change free services."}, status=403)
             if shared:  # the shared settings file is rewritten only when a shared setting changes
@@ -663,33 +665,37 @@ def social_start_view(request, provider):
     connect = request.user.is_authenticated and request.GET.get("connect") == "1"
     purpose = request.GET.get("purpose") if request.user.is_authenticated and request.GET.get("purpose") in ("sync", "mail", "backupkey", "inbox", "organize", "library", "accounts") else ""
     hint = "read" if purpose == "sync" and request.GET.get("read") == "1" else ",".join(request.GET.getlist("use")) if purpose == "accounts" else ""
-    if purpose == "backupkey":
-        from .services.online_services import can_manage
-        hint = request.GET.get("mode") if request.GET.get("mode") in ("save", "fetch") else ""
-        if native_web.elsewhere(request) or not can_manage(request.user) or not hint:
-            request.session["alfred_backup_key_error"] = native_web.PC_ONLY if native_web.elsewhere(request) else (
-                "Only the person who manages ALFRED keeps its backup key.")
-            return redirect("/settings/#settingsBackupKey")
-    if purpose == "mail":
-        from apps.career.services import career_mail
-        hint = str(request.GET.get("email") or "").strip().lower()
-        if not career_mail.can_start(request.user, provider, hint):
-            request.session["alfred_career_mail_error"] = "Choose one of your own sign-in addresses that Google or Outlook can send from."
-            return redirect("/settings/#settingsCareerMail")
     back = {"sync": "/settings/#settingsGoogleSync", "mail": "/settings/#settingsCareerMail",
             "backupkey": "/settings/#settingsBackupKey", "inbox": "/settings/#settingsMailbox", "organize": "/settings/#settingsMailbox",
             "library": "/settings/#settingsLibrary", "accounts": "/settings/#settingsConnectedAccounts"}.get(purpose) or (
         "/settings/#settingsSignIn" if connect else "/login/")
+
+    def refused(why):
+        if purpose == "accounts":
+            request.session["alfred_accounts_problems"] = [why]
+        else:
+            request.session[{"mail": "alfred_career_mail_error", "backupkey": "alfred_backup_key_error", "inbox": "alfred_mailbox_error",
+                             "organize": "alfred_mailbox_error", "library": "alfred_library_error",
+                             "sync": "alfred_google_sync_error"}.get(purpose, "alfred_sign_in_error")] = why
+        return redirect(back)
+
+    if (connect or purpose) and native_web.elsewhere(request):  # one more account that can sign in, or that gets this person's data
+        return refused(native_web.PC_ONLY)
+    if purpose == "backupkey":
+        from .services.online_services import can_manage
+        hint = request.GET.get("mode") if request.GET.get("mode") in ("save", "fetch") else ""
+        if not can_manage(request.user) or not hint:
+            return refused("Only the person who manages ALFRED keeps its backup key.")
+    if purpose == "mail":
+        from apps.career.services import career_mail
+        hint = str(request.GET.get("email") or "").strip().lower()
+        if not career_mail.can_start(request.user, provider, hint):
+            return refused("Choose one of your own sign-in addresses that Google or Outlook can send from.")
     try:
         url = social_login.start(request.session, provider, request.build_absolute_uri(social_login.callback_path(provider)),
                                  _safe_next(request, request.GET.get("next")), connect, purpose, hint)
     except social_login.SignInError as exc:
-        if purpose == "accounts":
-            request.session["alfred_accounts_problems"] = [str(exc)]
-            return redirect(back)
-        request.session[{"mail": "alfred_career_mail_error", "backupkey": "alfred_backup_key_error", "inbox": "alfred_mailbox_error",
-                         "organize": "alfred_mailbox_error", "library": "alfred_library_error"}.get(purpose, "alfred_sign_in_error")] = str(exc)
-        return redirect(back)
+        return refused(str(exc))
     return redirect(url)
 
 
@@ -1471,12 +1477,14 @@ def telegram_api_view(request):
 @require_http_methods(["GET", "POST"])
 def whatsapp_api_view(request):
     """Settings > WhatsApp (ASSIST2-018): switch it on or off, get a link code, or unlink. Chat only: no pushes."""
-    from .services import whatsapp_bot
+    from .services import native_web, whatsapp_bot
     code = None
     if request.method == "POST":
         try:
             data = json.loads(request.body or b"{}")
             action = data.get("action") if isinstance(data, dict) else None
+            if (action == "code" or action == "switch" and data.get("on") is not False) and native_web.elsewhere(request):
+                return JsonResponse({"detail": native_web.PC_ONLY}, status=403)
             if action == "switch":
                 whatsapp_bot.update(request.user, on=data.get("on"))
             elif action == "code":
@@ -1828,13 +1836,16 @@ def drive_file_view(request, file_id):
 @require_http_methods(["GET", "POST"])
 def web_push_api_view(request):
     """Settings > Phone notifications (Web Push): this device on or off, the briefing hour, a test notification."""
-    from .services import web_push
+    from .services import native_web, web_push
     extra = {}
     if request.method == "POST":
         try:
             data = json_object(request)
             action = data.get("action")
             if action == "subscribe":
+                if native_web.elsewhere(request) and "_session_expiry" in request.session:  # a sign-in others on the Wi-Fi can copy
+                    raise web_push.PushError("This device signed in without https. Open ALFRED's https address, sign out and in "
+                                             "again, then turn notifications on.")
                 web_push.subscribe(request.user, data.get("subscription"), str(data.get("name") or ""))
             elif action == "remove":
                 web_push.remove(request.user, device_id=str(data.get("id") or "") or None, endpoint=str(data.get("endpoint") or "") or None)

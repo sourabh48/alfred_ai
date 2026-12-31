@@ -116,7 +116,9 @@ class BackupKeyTests(TestCase):
         with patch.dict(os.environ, {"ALFRED_DATA_DIR": str(self.root / "pc4")}):
             backup_key.make("another synthetic passphrase", "another synthetic passphrase")
             other = backup_key.key_path().read_bytes()
-            backup_key.fetch("synthetic-access", "owner@example.invalid")
+            with self.assertRaisesRegex(backup_key.BackupKeyError, "another backup key"):
+                backup_key.fetch("synthetic-access", "owner@example.invalid")
+            backup_key._write(backup_key._sealed_path(), json.dumps(backup_key.seal(backup_key.Fernet.generate_key(), PASS)).encode())
             with self.assertRaises(backup_key.BackupKeyError):
                 backup_key.restore(PASS)
             self.assertEqual(backup_key.key_path().read_bytes(), other)

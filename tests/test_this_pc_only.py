@@ -7,7 +7,7 @@ from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
-from django.test import TestCase
+from django.test import TestCase, override_settings
 
 PHONE = "192.168.77.12"
 GRANTS = [
@@ -17,6 +17,7 @@ GRANTS = [
     ("/api/settings/mobile-devices/", {"action": "approve", "ticket": "x"}),
     ("/api/settings/agent-links/", {"action": "create"}),
     ("/api/settings/telegram/", {"action": "code"}),
+    ("/api/settings/online-services/", {"keys": {"ALFRED_TAVILY_API_KEY": "1234567890"}}),
     ("/api/settings/backup-key/", {"action": "make", "passphrase": "four synthetic words", "repeat": "four synthetic words"}),
     ("/api/settings/backup-key/", {"action": "turn_off"}),
     ("/api/settings/windows-startup/", {"on": True, "open_browser": False}),
@@ -52,10 +53,37 @@ class ThisPCOnlyTests(TestCase):
         self.client.get("/auth/google/start/?purpose=backupkey&mode=save", REMOTE_ADDR=PHONE)
         self.assertIn("on the PC that runs ALFRED", self.client.session["alfred_backup_key_error"])
 
+    def test_no_other_account_is_connected_from_another_device(self):
+        for query, key in (("connect=1", "alfred_sign_in_error"), ("purpose=sync", "alfred_google_sync_error"),
+                           ("purpose=inbox", "alfred_mailbox_error"), ("purpose=accounts&use=calendar", "alfred_accounts_problems"),
+                           ("purpose=mail&email=x@example.invalid", "alfred_career_mail_error")):
+            with self.subTest(query=query), patch("alfred_ai.services.social_login.start", return_value="https://example.invalid/") as start:
+                answer = self.client.get(f"/auth/google/start/?{query}", REMOTE_ADDR=PHONE)
+                self.assertTrue(answer["Location"].startswith("/settings/"), answer["Location"])
+                self.assertIn("on the PC that runs ALFRED", str(self.client.session[key]))
+                start.assert_not_called()
+        with patch("alfred_ai.services.social_login.start", return_value="https://example.invalid/"):
+            self.assertEqual(self.client.get("/auth/google/start/?connect=1")["Location"], "https://example.invalid/")
+
+    @override_settings(ALFRED_LAN_ACCESS=True)
+    def test_a_device_that_signed_in_without_https_gets_no_notifications(self):
+        with patch("alfred_ai.services.web_push.subscribe") as subscribe, patch("alfred_ai.services.web_push.status", return_value={}):
+            wanted = {"action": "subscribe", "subscription": {}}
+            self.client.get("/api/settings/web-push/", REMOTE_ADDR=PHONE)  # over http: this sign-in now ends within hours
+            answer = self.post("/api/settings/web-push/", wanted, PHONE)
+            self.assertEqual(answer.status_code, 400)
+            self.assertIn("https", answer.json()["detail"])
+            subscribe.assert_not_called()
+            self.client.force_login(self.manager)
+            self.client.logout()
+            self.client.force_login(self.manager)
+            self.assertEqual(self.post("/api/settings/web-push/", wanted, "127.0.0.1").status_code, 200)
+
     def test_this_pc_and_taking_access_away_still_work(self):
         self.assertEqual(self.post("/api/settings/agent-links/", {"action": "create"}, "127.0.0.1").status_code, 200)
         self.assertEqual(self.post("/api/settings/mobile-devices/", {"action": "pair"}, "127.0.0.1").status_code == 403, False)
-        for url, body in (("/api/settings/agent-links/", {"action": "revoke"}), ("/api/settings/telegram/", {"action": "unlink"})):
+        for url, body in (("/api/settings/agent-links/", {"action": "revoke"}), ("/api/settings/telegram/", {"action": "unlink"}),
+                          ("/api/settings/online-services/", {"keys": {"ALFRED_TAVILY_API_KEY": ""}})):
             self.assertEqual(self.post(url, body, PHONE).status_code, 200, url)
         with patch("alfred_ai.services.native_web.lan_addresses", return_value=[PHONE]):  # this PC, opened by its home address
             self.assertEqual(self.post("/api/settings/agent-links/", {"action": "create"}, PHONE).status_code, 200)

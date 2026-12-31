@@ -28,6 +28,7 @@
         show("backupNow", cloud.on && copySaved);
         show("backupKeySaveR2", data.key && data.locked_copy && cloud.on);
         show("backupKeyFetchR2", !data.key && cloud.on);
+        show("backupKeyFetch", !data.key);
         const last = auto.last_ok ? new Date(auto.last_ok.replace(" UTC", "Z").replace(" ", "T")) : null;
         const stale = last && Date.now() - last > 2 * 86400000;  // a bank app warns when backups stop
         const box = $("backupAutoStatus");

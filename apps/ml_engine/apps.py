@@ -9,7 +9,7 @@ class MlEngineConfig(AppConfig):
     def ready(self):
         from . import memory_signals  # noqa: F401
         from .auto_training import bootstrap_startup_training
-        from alfred_ai.services.local_models import refresh
+        from alfred_ai.services.local_models import reread
 
-        refresh()
+        reread()
         bootstrap_startup_training()
