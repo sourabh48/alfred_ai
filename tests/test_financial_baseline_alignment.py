@@ -509,7 +509,7 @@ class CanonicalFinancialBaselineEdgeCaseTests(TestCase):
         # 10,000 + 2,000 + the 5,000 card bill, whose purchases are not on record; 50,000 - 17,000 is left
         self.assertEqual(baseline["observed_average_monthly_variable_spend"], 17000.0)
         self.assertEqual(baseline["observed_average_monthly_total_outflow"], 20000.0)
-        self.assertEqual(baseline["current_month_variable_spend"], 17000.0)
+        self.assertEqual(baseline["current_month_variable_spend"], 12000.0)  # bought this month, as Budgets shows; the card bill is not a purchase
         self.assertEqual(baseline["current_month_total_outflow"], 20000.0)
         self.assertEqual(baseline["savings_capacity"], 33000.0)
         self.assertEqual(intelligence["summary"]["current_month_income"], 50000.0)

@@ -56,7 +56,8 @@ class UserDataAcceptanceTests(TestCase):
             "current_month_credit_card_payments": 2000, "current_month_outflow": 47000,
             "current_month_net": 33000, "current_month_review_required": 60000,
             "current_month_transfer_in": 10000, "current_month_transfer_out": 10000,
-            "savings_rate": 48.8,
+            # 3 x 80000 in; 38000 + 38000 + 47000 out, of which 5000 was invested and so kept: (240000 - 123000 + 5000) / 240000
+            "savings_rate": 50.8,
         }
         for key, value in expected_summary.items():
             with self.subTest(metric=key):

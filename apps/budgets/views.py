@@ -218,7 +218,7 @@ def _spent_float(value):
 
 def _build_budget_dashboard_payload(request) -> dict:
     """Build the active monthly budget plan plus AI-backed spending guidance."""
-    from .services.budget_intelligence import budget_intelligence_service, budgets_spent, current_budget_plan, plan_spend_by_category
+    from .services.budget_intelligence import budget_intelligence_service, budgets_spent, current_budget_plan, plan_spend_by_category, rupee_rows_to_date
 
     today = timezone.localdate()
     start_of_month = today.replace(day=1)
@@ -226,12 +226,13 @@ def _build_budget_dashboard_payload(request) -> dict:
     active_plan = current_budget_plan(request.user, today=today, budgets=budgets)
     # FIN-15: a plan compares only spend in its own currency; nothing is converted.
     plan_currency = getattr(active_plan, "currency", None)
-    spent_by_category = plan_spend_by_category(request.user, plan_currency, start_of_month, today)
+    treated = rupee_rows_to_date(request.user)
+    spent_by_category = plan_spend_by_category(request.user, plan_currency, start_of_month, today, treated=treated)
 
     unavailable_sections = []
     def guidance(name, method, **kwargs):
         try:
-            return method(request.user, **kwargs) or {}
+            return method(request.user, treated=treated, **kwargs) or {}
         except Exception:
             unavailable_sections.append(name)
             return {}
@@ -294,7 +295,7 @@ def _build_budget_dashboard_payload(request) -> dict:
             "spent": _spent_float(spent),
             "currency": budget.currency,
         }
-        for budget, spent in zip(budgets[:6], budgets_spent(budgets[:6], today=today))
+        for budget, spent in zip(budgets[:6], budgets_spent(budgets[:6], today=today, treated=treated))
     ]
 
     return {

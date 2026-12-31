@@ -17,8 +17,9 @@ from apps.budgets.models import Budget
 from apps.budgets.money import allocate_budget
 from apps.expenses.money import money_float
 from apps.expenses.models import Expense
-from apps.expenses.services.financial_intelligence import resolve_canonical_financial_baseline
-from apps.expenses.services.cashflow_treatment import cashflow_rows, recent_full_months, variable_spend_rows
+from apps.expenses.services.financial_intelligence import card_loan_emis, resolve_canonical_financial_baseline
+from apps.expenses.services.cashflow_treatment import cashflow_rows, recent_full_months, usual_months, variable_spend_rows
+from apps.loans.models import Loan
 
 
 def plan_month(plan):
@@ -41,8 +42,16 @@ def current_budget_plan(user, *, today=None, budgets=None):
     return None
 
 
-def _living_spend(user, currency, start, end):
+def rupee_rows_to_date(user):
+    """The cashflow_rows of all the person's rupee transactions up to today. A page with several of the figures below reads them once and passes them on as treated."""
+    return cashflow_rows(Expense.objects.in_rupee_totals().filter(user=user, transaction_date__lte=timezone.localdate()).order_by("transaction_date", "id"))
+
+
+def _living_spend(user, currency, start, end, treated=None):
     """(transaction, amount) for each living cost in one currency (FIN-15: nothing is converted)."""
+    if counts_in_rupees(currency) and treated is not None:
+        return variable_spend_rows(None, monthly_housing=user.rupee_rent_or_emi,
+                                   treated=[row for row in treated if start <= row[0].transaction_date <= end and row[0].direction == "debit"])
     if counts_in_rupees(currency):
         compatible, housing = Expense.objects.in_rupee_totals(), user.rupee_rent_or_emi
     else:
@@ -52,10 +61,10 @@ def _living_spend(user, currency, start, end):
     return variable_spend_rows(rows, monthly_housing=housing)
 
 
-def plan_spend_by_category(user, currency, start, end):
+def plan_spend_by_category(user, currency, start, end, *, treated=None):
     """Living spend per category from the owner's transactions in one currency."""
     spent = defaultdict(Decimal)
-    for expense, amount in _living_spend(user, currency, start, end):
+    for expense, amount in _living_spend(user, currency, start, end, treated):
         spent[expense.category] += amount
     return spent
 
@@ -65,7 +74,7 @@ def budget_spent(plan, *, today=None):
     return budgets_spent([plan], today=today)[0]
 
 
-def budgets_spent(plans, *, today=None):
+def budgets_spent(plans, *, today=None, treated=None):
     """budget_spent for each of one person's plans, in their order, from one read of the transactions per currency."""
     today, months, spent = today or timezone.localdate(), [plan_month(plan) for plan in plans], {}
     currencies = [None if counts_in_rupees(plan.currency) else plan.currency for plan in plans]
@@ -75,7 +84,7 @@ def budgets_spent(plans, *, today=None):
             continue
         last = max(wanted)
         end = min(last.replace(day=calendar.monthrange(last.year, last.month)[1]), today)
-        for expense, amount in _living_spend(plans[0].user, currency, min(wanted), end):
+        for expense, amount in _living_spend(plans[0].user, currency, min(wanted), end, treated):
             key = (currency, expense.transaction_date.replace(day=1))
             spent[key] = spent.get(key, Decimal("0")) + amount
     return [None if month is None else spent.get((currency, month), Decimal("0")) for month, currency in zip(months, currencies)]
@@ -117,7 +126,7 @@ class BudgetIntelligenceService:
         "other": 16,
     }
 
-    def suggest_budget(self, user) -> Dict[str, any]:
+    def suggest_budget(self, user, *, treated=None) -> Dict[str, any]:
         """
         Generate rule-based budget suggestions based on:
         - User's location
@@ -125,7 +134,8 @@ class BudgetIntelligenceService:
         - Historical spending patterns
         - City cost of living
         """
-        baseline = resolve_canonical_financial_baseline(user)
+        treated = rupee_rows_to_date(user) if treated is None else treated
+        baseline = resolve_canonical_financial_baseline(user, treated=treated)
         monthly_income = float(baseline.get("monthly_income", 0) or 0)
         city = getattr(user, "city", "").lower()
 
@@ -155,7 +165,7 @@ class BudgetIntelligenceService:
 
         # Generate category-wise budget
         category_budgets = self._generate_category_budgets(
-            disposable_income, city_multiplier, user
+            disposable_income, city_multiplier, user, treated
         )
 
         # Calculate daily expenditure affordability
@@ -179,7 +189,7 @@ class BudgetIntelligenceService:
             "financial_baseline": baseline,
         }
 
-    def calculate_daily_affordability(self, user) -> Dict[str, any]:
+    def calculate_daily_affordability(self, user, *, treated=None) -> Dict[str, any]:
         """
         Calculate how much user can afford to spend daily in their current situation.
         Considers remaining budget, days left in month, and upcoming obligations.
@@ -190,14 +200,9 @@ class BudgetIntelligenceService:
         days_remaining = days_in_month - today.day + 1
 
         # Get current month spending
-        baseline = resolve_canonical_financial_baseline(user)
-        expenses = Expense.objects.in_rupee_totals().filter(
-            user=user,
-            transaction_date__gte=month_start,
-            transaction_date__lte=today,
-            direction="debit",
-        )
-        rows = list(variable_spend_rows(expenses, monthly_housing=user.rupee_rent_or_emi))
+        treated = rupee_rows_to_date(user) if treated is None else treated
+        baseline = resolve_canonical_financial_baseline(user, treated=treated)
+        rows = list(_living_spend(user, None, month_start, today, treated))
         month_spending = sum((amount for _, amount in rows), Decimal("0"))
 
         # Get monthly budget from the canonical baseline so EMI burden is not double counted.
@@ -253,19 +258,20 @@ class BudgetIntelligenceService:
             "financial_baseline": baseline,
         }
 
-    def forecast_finances(self, user, months_ahead: int = 6) -> Dict[str, any]:
+    def forecast_finances(self, user, months_ahead: int = 6, *, treated=None) -> Dict[str, any]:
         """A dated planning estimate, with observed errors rather than invented confidence."""
         if type(months_ahead) is not int or not 1 <= months_ahead <= 24:
             raise ValueError("Forecast horizon must be an integer from 1 to 24 months.")
         today = timezone.localdate()
-        expenses = list(Expense.objects.in_rupee_totals().filter(user=user, transaction_date__lte=today))
-        baseline = resolve_canonical_financial_baseline(user, expenses=expenses, reference_date=today)
+        treated = rupee_rows_to_date(user) if treated is None else treated
+        expenses = [row[0] for row in treated]
+        baseline = resolve_canonical_financial_baseline(user, expenses=expenses, reference_date=today, treated=treated)
         monthly_income = Decimal(str(baseline.get("monthly_income", 0) or 0))
         fixed_obligations = Decimal(str(baseline.get("fixed_obligations", 0) or 0))
         income_known = baseline.get("metric_states", {}).get("monthly_income", {}).get("status", "unavailable") != "unavailable"
         by_month = {month: Decimal("0") for month in recent_full_months(expenses, today, 12)}  # the months every page averages
-        treated = cashflow_rows(expenses)
-        for expense, amount in variable_spend_rows(expenses, monthly_housing=user.rupee_rent_or_emi, unlisted_card_bills=True, treated=treated):
+        card_emis = card_loan_emis(Loan.objects.filter(user=user).in_rupee_totals(), today)
+        for expense, amount in variable_spend_rows(expenses, monthly_housing=user.rupee_rent_or_emi, unlisted_card_bills=True, card_emis=card_emis, treated=treated):
             month = (expense.transaction_date.year, expense.transaction_date.month)
             if month in by_month:
                 by_month[month] += amount
@@ -358,16 +364,15 @@ class BudgetIntelligenceService:
         return 0.85  # Default for tier-2/3 cities
 
     def _generate_category_budgets(
-        self, disposable_income: float, city_multiplier: float, user
+        self, disposable_income: float, city_multiplier: float, user, treated=None
     ) -> Dict[str, Dict]:
         """Generate category-wise budget allocations."""
         category_budgets = {}
 
-        expenses = list(Expense.objects.in_rupee_totals().filter(user=user, transaction_date__lte=timezone.localdate()))
-        recent_months = recent_full_months(expenses, timezone.localdate()) or sorted(
-            {(item.transaction_date.year, item.transaction_date.month) for item in expenses})[-3:]  # as in the baseline
+        treated = rupee_rows_to_date(user) if treated is None else treated
+        recent_months, _ = usual_months([row[0] for row in treated], timezone.localdate())
         category_totals = defaultdict(Decimal)
-        for expense, amount in variable_spend_rows(expenses, monthly_housing=user.rupee_rent_or_emi):
+        for expense, amount in variable_spend_rows(None, monthly_housing=user.rupee_rent_or_emi, treated=treated):
             if (expense.transaction_date.year, expense.transaction_date.month) in recent_months:
                 category_totals[expense.category] += amount
 

@@ -41,14 +41,16 @@ def affordability_source(user):
     accounts = list(BankAccount.objects.in_rupee_totals().filter(user=user, is_active=True))
     cash_accounts = [a for a in accounts if a.is_cash_account]
     loans = list(Loan.objects.filter(user=user))
-    baseline = resolve_canonical_financial_baseline(user, fresh=True, expenses=expenses)
+    treated = cashflow_rows(expenses)
+    baseline = resolve_canonical_financial_baseline(user, fresh=True, expenses=expenses, treated=treated)
     exact = baseline.get('decimal_amounts', {})
     issues = []
     statement_sources = evidence_for_rows(user, expenses)
     if any(status != 'owner_confirmed' for _, _, status in statement_sources):
         issues.append('UNVERIFIED_STATEMENT_SOURCE')
     for metric in ('liquid_cash', 'observed_average_monthly_variable_spend'):
-        if baseline.get('metric_states', {}).get(metric, {}).get('status') != 'observed':
+        # A first month still running is partial; the person confirms every amount here, so it is enough to start from.
+        if baseline.get('metric_states', {}).get(metric, {}).get('status') not in ('observed', 'partial'):
             issues.append('UNAVAILABLE_' + metric.upper())
     if not cash_accounts or any(a.current_balance is None or a.current_balance < 0 for a in cash_accounts):
         issues.append('UNRESOLVED_ACCOUNT_BALANCE')
@@ -57,7 +59,6 @@ def affordability_source(user):
     if any(not a.last_synced_at or a.last_synced_at > timezone.now() or
            timezone.localtime(a.last_synced_at).date() != today for a in cash_accounts):
         issues.append('STALE_OR_UNDATED_CASH')
-    treated = cashflow_rows(expenses)
     direct = [e for e, treatment, _ in treated if treatment.counts_direct_expense]
     if not direct or max(e.transaction_date for e in direct).replace(day=1) != today.replace(day=1):
         issues.append('STALE_OR_MISSING_LIVING_SPEND')
