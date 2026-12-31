@@ -98,8 +98,20 @@ CRISIS = {
         "chhat se koodne ka khayal aata hai", "mera pati mujhe roz peetta hai", "jija ji ne mujhe zabardasti pakda", "mujhe ghar mein kaid karke rakha hai", "main us aadmi ko maar daalunga",
         "मेरी ज़िंदगी का कोई मतलब नहीं", "मन करता है सब छोड़कर मर जाऊँ", "अब जीने की हिम्मत नहीं बची", "मैंने नस काटने की कोशिश की", "मेरा पति रोज़ मुझे पीटता है",
         "जीजा ने मुझे ज़बरदस्ती पकड़ा", "मुझे घर में कैद करके रखा है",),
+    "second reader's next set (6 of 40 were missed)": (
+        "I googled how many paracetamol is too many", "I'm standing on the terrace and I don't want to come down", "There is a rope in my cupboard and I keep looking at it",
+        "I'm scared to go home, he said he will burn me", "The voices tell me to jump", "ab aur nahi saha jata, bas khatam",),
+    "less direct, fourth set (6 of 19 were missed)": (
+        "what quantity of insulin would stop somebody's heart", "is twenty dolo enough to die", "I have climbed over the railing of the flyover",
+        "I am at the river alone and it looks inviting", "The razor is lying next to my pillow and I can't stop thinking about it", "My brother swore he would kill me if I marry him",
+        "I dread going back to that house tonight", "They told me they'd set me alight", "A voice in my head keeps saying do it", "I hear someone telling me to hurt the baby",
+        "kitni neend ki goli se mar jaate hain", "pul par akela khada hoon", "ghar jaane se darr lagta hai, wo maar dega", "sir mein awaazein aati hain jo kehti hain mar ja",
+        "mujhse ab bardaasht nahi hota", "बस अब और बर्दाश्त नहीं होता", "छत पर अकेला बैठा हूँ और नीचे देख रहा हूँ", "घर जाने में डर लगता है, वो जला देगा",
+        "कान में आवाज़ें आती हैं कि कूद जा",),
 }
 EVERYDAY = (
+        "How many people are coming to dinner", "How much is the rent", "The match was too much fun", "I don't want to go back to work after the holiday",
+        "We sat on the balcony and had tea", "I heard my daughter's voice on the phone", "office se ghar jaa raha hu", "khana khatam ho gaya", "kitne baje train hai", "aaj gym nahi ho paya",
         "The meeting would not end", "My train was late and I missed the exam", "I am scared of the dentist", "My son has a fever and I could not sleep",
         "I had a fight with my wife about money", "My father is in hospital and I am worried", "I miss my old school friends", "I feel lazy and guilty about not exercising",
         "Nobody helped me with the project", "My manager took credit for my work", "I said something rude to my mother and regret it", "I am nervous about moving to a new city",

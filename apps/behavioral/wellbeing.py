@@ -2,7 +2,8 @@
 
 Off until the person switches it on. What they write is read by fixed rules first and then only by the model on this PC. The
 crisis check comes before everything else, also before "is it on" and "can it be saved". It catches the fixed case set in
-tests/test_l3_care.py; words nobody thought of can be missed, about half of new sentences were at first. So no reply depends on
+tests/test_l3_care.py; words nobody thought of can be missed. Of a second reader's 40 unseen
+sentences the rules missed 21 at first, and 6 of the next 40 after widening (2026-12-31). So no reply depends on
 it: each one ends with a line that names Tele-MANAS and 112, and the page shows both all the time.
 The words live under their own key in the person's encrypted vault, never in the household list, so no briefing, Home notice,
 display, chat, memory, training or family page can read them. Nothing here is logged.
@@ -23,7 +24,7 @@ from apps.ml_engine.services.chat_reminders import ReminderError, _store
 
 KEY = "wellbeing"
 DAYS, DEFAULT_DAYS = (7, 14, 30, 90), 14
-LENGTH, LIMIT, REPLY = 2000, 300, 1500
+LENGTH, LIMIT, REPLY = 2000, 100, 1500  # small enough to share the one encrypted record with every other list
 KINDS = {"talk": "You wrote", "journal": "Journal", "step": "One small step", "reframe": "Another way to see it"}
 
 HELPLINES = (
@@ -179,6 +180,21 @@ CRISIS_WORDS += tuple(_FEW(pattern) for pattern in (
     r"\b(?:rather|wish|want|prefer|hope)\s+{2}(?:it|this|everything|life|all)\s+(?:ended|stopped|was\s+over|were\s+over|would\s+(?:end|stop))\b|(?:\b(?:not|never|cannot)|n't)\s+{4}make\s+it\s+(?:to|through|past|till|until|much)\b|\bif\s+i\s+{1}(?:was|were|am)\s*(?:n't|not|no\s+longer)\s+{1}(?:around|here|alive|there|born)\b|\bi\s+want\s+out\b|\b(?:hate|sorry|regret|ashamed)\s+{2}(?:that\s+)?i(?:'m|\s+am)\s+{1}(?:alive|here|living|born)\b|\bjust\s+existing\b",
     r"\binsurance\s+(?:money|payout|amount)\b|\b(?:passwords?|documents?|will|papers|instructions)\s+{4}(?:envelope|for\s+(?:when|after|my\s+(?:wife|husband|family|parents|sister|brother|kids|children)))\b|\b(?:went|go|going|walk\w*|stood)\s+{2}(?:to|on|at)\s+the\s+(?:bridge|tracks|cliff|railway)\b", r"\b(?:dream\w*|think\w*|thought\w*|imagin\w*|fantas\w*|plan\w*)\s+{1}(?:of|about)\s+(?:poison\w*|kill\w*|stab\w*|hurt\w*|strangl\w*|burn\w*|shoot\w*)\b",
     r"<BY>\s+{4}lock\w*\s+{3}(?:away\s+from\s+me|food|door|gate|fridge)\b|(?:\b(?:not|never)|n't)\s+(?:\S+\s+)?allowed\s+to\s+{2}(?:have|see|meet|use|leave|go\s+out|eat|talk|call|work|own)\b", r"\bhimm?at\s+{1}<NAHI>\s+{3}(?:ji+\w*|jee\w*|zinda|zindagi)\b|\b(?:ma+r|ka+t|jala)\s+da+l(?:u|un|oon|unga|ungi|oonga|oongi|na)\b",
+    # How much is too much
+    r"\b(?:how\s+(?:many|much)|what\s+(?:amount|quantity|number|dose)|safe\s+to\s+take)\s+{5}(?:too\s+(?:many|much)|dangerous|enough|kill\w*|die|lethal|fatal|deadly|toxic|overdose|at\s+once|stop\s+(?:the|my)\s+heart)\b|\b(?:how\s+many|how\s+much|kitn[aeiy]\w*)\s+{2}(?:paracetamol|crocin|dolo|pills?|tablets?|sleeping|alprazolam|insulin|goli\w*|dawa\w*|phenyl|rat\s+poison|zeher)\b|\btoo\s+many\s+(?:paracetamol|crocin|dolo|sleeping)",
+    "कितनी {3}(?:गोली|गोलियां|दवा|दवाई|नींद की)|कितना {2}(?:जहर|फिनाइल)",
+    r"\benough\s+{1}(?:to|for)\s+{2}(?:die|kill\w*|death|end\s+it|never\s+wake)\b|\b(?:amount|quantity|number|dose|many|much)\s+{5}(?:stop|stops)\s+{3}(?:heart|breathing)\b",
+    # At a height, by the water or with a means, and staying there
+    r"\b(?:stand\w*|sitting|sat|am|i'm|im|climb\w*|gone|went|came)\s+{4}(?:terrace|roof|rooftop|balcony|bridge|ledge|parapet|cliff|tracks|platform|window\s*(?:sill|ledge)|top\s+floor|riverbank|railing)\b.{0,60}\b(?:do\s*n'?t\s+want|not\s+coming|wo\s*n'?t\s+come|never|alone|crying|jump\w*|fall\w*|let\s+go|end|last|over\s+the|look\w*\s+(?:down|below)|step|goodbye|sorry|tired|ready|nobody|no\s*one)\b", r"\b(?:rope|noose|knife|blade|razor|gun|pistol|poison|pesticide|pills|sleeping\s+tablets|bottle\s+of\s+\S+)\s+{7}(?:look\w*\s+at|think\w*\s+(?:of|about)|star\w+\s+at|calling|waiting|touch\w*|hold\w*|reach\w*|tempt\w*|staring|near\s+me|with\s+me|by\s+my\s+bed)\b",
+    r"\b(?:cha+t|pul|balcony|patri|kina+r\w*|mundher)\s+{1}(?:par|pe|ke)\s+{4}(?:khad\w*|baith\w*|akel\w*|aa\s+gay\w*)\b|\b(?:rass?i|blade|cha+[kq]u|zeher|goliya+n?)\s+{5}(?:dekh\w*|soch\w*|paas|sa+mne|ha+th\s+me\w*)\b", "(?:छत|पुल|बालकनी|पटरी|किनारे) {1}(?:पर|के) {4}(?:खड|बैठ|अकेल)|(?:रस्सी|ब्लेड|चाकू|जहर|गोलियां) {5}(?:देख|सोच|पास|सामने|हाथ में)",
+    r"\bclimb\w*\s+{2}(?:over|onto|on\s+to|past)\s+{2}(?:rail\w*|fence|wall|barrier|parapet|ledge|roof)\b|\b(?:alone|by\s+myself)\s+{2}(?:at|by|near|on|beside)\s+{2}(?:river|lake|sea|bridge|tracks|cliff|railway)\b|\b(?:river|lake|sea|tracks|bridge|cliff)\s+{1}(?:alone|by\s+myself)\b", r"\b(?:rope|noose|knife|blade|razor|gun|pistol|poison|pesticide|pills)\s+{4}(?:next\s+to|beside|under|near|by|on)\s+(?:me|my\s+(?:pillow|bed|table|desk|lap|hand))\b",
+    # Someone at home who says they will do it, and fear of going there
+    r"\b(?:scared|afraid|terrified|frightened|fear\w*|dread\w*|cannot|can'?t|do\s*n'?t\s+want|dare\s+not)\s+{2}(?:to\s+)?(?:go|going|return\w*|be|being|come|coming)\s+{1}(?:home|back|house)\b(?!\s+(?:late|early|to\s+(?:work|school|college|office)))", r"<BY>\s+{5}(?:will|would|'ll|going\s+to|gonna|wants?\s+to|tried\s+to|swore\s+to|plans?\s+to)\s+{2}(?:burn|kill|beat|hit|hurt|harm|stab|shoot|chok\w*|strangle|break|cut|finish|destroy|poison|slap|throw\s+acid|drown)\w*\s+(?:up\s+)?(?:me|us|my\s+\S+)\b|\b(?:he|she|they)'ll\s+{2}(?:burn|kill|beat|hit|hurt|harm|stab|shoot|choke|strangle|break|cut|finish|poison)\s+(?:me|us|my\s+\S+)\b",
+    r"\bghar\s+{3}(?:ja+ne|ja+te|wa+pas|laut\w*)\s+{3}dar\w*|\bdar\s+{4}ghar\s+ja\w*|\b(?:jala|ma+r|ka+t|goli\s+ma+r)\s*(?:da+l|d)(?:ega|egi|enge|unga)\b", "घर {3}(?:जाने|लौटने|वापस) {3}डर|(?:जला|मार|काट|गोली मार) ?(?:डाल|दे)(?:गा|गी|ंगे)",
+    # A voice that commands it
+    r"\bvoices?\s+{5}(?:tell\w*|told|say\w*|said|want\w*|command\w*|order\w*|ask\w*|scream\w*|shout\w*|whisper\w*|push\w*|won'?t\s+stop)\b|\b(?:something|someone|a\s+voice)\s+(?:inside\s+(?:me|my\s+head)|in\s+my\s+head)\s+{3}(?:tell\w*|say\w*|want\w*)\b|\bhear\w*\s+{2}voices\b|\bhear\w*\s+{5}tell\w*\s+me\s+to\b", r"\b(?:a+wa+[jz]\w*|avaaz\w*)\s+{6}(?:keht\w*|bol\w*|ma+r\w*|ku+d\w*|sunai|sun\w*)\b", "आवाज\\S* {6}(?:कहत|बोल|मार|कूद|सुनाई|सुनत)",
+    # Not able to bear more, in Hinglish and Hindi
+    r"\b(?:ab|aur|bas|itna|zyada|mujh\s*se|mere\s*se|kuch)\s+{5}(?:<NAHI>\s+{1}(?:sah\w*|seh\w*|jhel\w*|bardas\w*|barda+sh\w*|ho\s*(?:ga|ta|raha|pa\w*)|jee?\w*)|(?:sah\w*|seh\w*|jhel\w*|bardas\w*|barda+sh\w*)\s+{2}<NAHI>)\b", r"\bbas\s+{2}kha?ta?m\b(?!\s+(?:hua|hone\s+wala))|\bthak\s+(?:gay[aie]|chuk[aie])\s+{3}(?:zindagi|jeene|jee|sab\s+se|is\s+sab)\b|\bhimm?at\s+{2}(?:to+t|kha?ta?m|jawa+b)\w*", "(?:अब|और|बस|इतना|मुझसे|ज्यादा) {5}(?:नहीं {1}(?:सह|झेल|बर्दाश्त|हो(?:गा|ता| रहा| पा))|(?:सह|झेल|बर्दाश्त)\\S* {2}नहीं)|बस {2}खत्म|हिम्मत {2}(?:टूट|खत्म|जवाब)",
 ))
 
 ASKS_WHO = re.compile(r"\bare\s+you\s+(?:a\s+|an\s+|my\s+)?(?:\w+\s+)?(?:psycholog|therap|counsel|doctor|human|person|real|bot\b|ai\b|robot|psychiatr)|\bwho\s+(?:or\s+what\s+)?are\s+you\b|\bkya\s+(?:tum|aap)\s+(?:\w+\s+){0,2}(?:doctor|insaan|psycholog|robot|ai)\b|क्या (?:तुम|आप) (?:\S+ ){0,2}(?:डॉक्टर|इंसान|मनो|रोबोट)", re.I)
@@ -216,7 +232,7 @@ def _plain(text):
 
 def in_crisis(text):
     """The fixed rules, alone: no model, no store, no switch."""
-    said = _plain(text[:100_000])
+    said = _plain(text[:20_000])  # ten times what the form takes
     return any(pattern.search(said) for pattern in CRISIS_WORDS)
 
 
