@@ -26,11 +26,12 @@ class DataBoundaryTests(TestCase):
         self.user = get_user_model().objects.create_user("synthetic-boundary", password="unused-synthetic-pass-1")
 
     def on(self):
-        return {row["service"] for row in report(self.user) if row["on"]}
+        return {row["service"] for row in report(self.user) if row["on"] and not row["service"].startswith("Public figures")}
 
     def test_a_fresh_pc_sends_nothing_and_every_service_says_what_it_would_receive(self):
         rows = report(self.user)
         self.assertEqual(self.on(), set())
+        self.assertEqual([row["service"][:14] for row in rows if row["on"]], ["Public figures"])  # rates and lists, fetched by themselves
         self.assertTrue(all(row["receives"] for row in rows))
         receives = next(row for row in rows if row["service"] == "Gemini (Google AI)")["receives"]
         self.assertIn("Never your records", receives)

@@ -348,28 +348,14 @@ def proof_contract_payload(*, evidence_items, freshness=None, required_sources=N
 
 
 def advisory_proof_contract_snapshot() -> dict:
-    surfaces = []
-    for contract in ADVISORY_PROOF_SURFACE_CONTRACTS:
-        contract_features = list(contract.get("contract_features", []))
-        missing_features = [feature for feature in ADVISORY_PROOF_REQUIRED_FEATURES if feature not in contract_features]
-        surfaces.append(
-            {
-                **contract,
-                "missing_contract_features": missing_features,
-                "complete": not missing_features,
-            }
-        )
-    covered_surface_count = sum(1 for surface in surfaces if surface["complete"])
+    surfaces = [dict(contract) for contract in ADVISORY_PROOF_SURFACE_CONTRACTS]
     return {
         "required_features": list(ADVISORY_PROOF_REQUIRED_FEATURES),
         "surface_count": len(surfaces),
-        "covered_surface_count": covered_surface_count,
-        "uncovered_surface_count": len(surfaces) - covered_surface_count,
         "scheduled_refresh": ADVISORY_REFRESH_CONTRACT["scheduled_refresh"],
-        "healthy": covered_surface_count == len(surfaces),
         "new_signal_rule": "Do not add a new recommendation or relationship-adjacent signal unless it declares required sources, source URLs, stale-after deadlines, scheduled refresh, stale fallback, and circuit-breaker behavior.",
         "summary": (
-            f"{covered_surface_count}/{len(surfaces)} recommendation or relationship-adjacent surface(s) declare the full proof contract."
+            f"{len(surfaces)} pages must name their sources and dates. This list is written by hand; whether those sources are fresh now is under Refresh health."
         ),
         "surfaces": surfaces,
     }
@@ -704,6 +690,7 @@ class VerifiedIntelligenceService:
             },
             summary="Versioned FY 2025-26 / AY 2026-27 ordinary-income tax policy reference.",
             notes="Static official-source rules verified 2026-10-01. Cache refresh does not re-verify legislation or extend support to another year.",
+            reviewed_on=NEW.verified_at,
             force=force,
         )
         if result.payload.get("policy_version") == POLICY_VERSION and result.evidence.get("status") == "fresh":
@@ -715,6 +702,8 @@ class VerifiedIntelligenceService:
         return result
 
     def nps_tax_reference(self, stale_days: int = 45, *, force: bool = False) -> InsightResult:
+        from apps.ml_engine.services.tax_policy import OLD_2026
+
         return self._static_reference(
             scope="tax",
             cache_key="india-nps-tax-benefit",
@@ -729,10 +718,13 @@ class VerifiedIntelligenceService:
             },
             summary="Official NPS Trust reference for additional 80CCD(1B) tax-benefit tracking.",
             notes="Use this as a policy reference only; final eligibility still depends on the user's filed tax profile.",
+            reviewed_on=OLD_2026.verified_at,
             force=force,
         )
 
     def ppf_reference(self, stale_days: int = 45, *, force: bool = False) -> InsightResult:
+        from apps.ml_engine.services.tax_policy import OLD_2026
+
         return self._static_reference(
             scope="tax",
             cache_key="india-ppf-reference",
@@ -747,6 +739,7 @@ class VerifiedIntelligenceService:
             },
             summary="Official India Post reference for PPF contribution treatment under long-term tax-saving planning.",
             notes="PPF is tracked here as an official reference input for Alfred's deduction catalog and planning guidance.",
+            reviewed_on=OLD_2026.verified_at,
             force=force,
         )
 
@@ -833,9 +826,11 @@ class VerifiedIntelligenceService:
         payload: dict,
         summary: str,
         notes: str,
+        reviewed_on: str,
         force: bool = False,
     ) -> InsightResult:
-        return self._use_or_refresh(
+        """Figures typed into ALFRED. No site is read here, so the date shown is the day a person checked them."""
+        result = self._use_or_refresh(
             scope=scope,
             cache_key=cache_key,
             title=title,
@@ -845,6 +840,9 @@ class VerifiedIntelligenceService:
             fetcher=lambda: (payload, summary, notes),
             force=force,
         )
+        result.evidence.update(built_in=True, fetched_at="", verified_at=reviewed_on,
+                               summary=f"{summary} Built into ALFRED; checked by hand on {reviewed_on}.")
+        return result
 
     def _use_or_refresh(self, scope: str, cache_key: str, title: str, source_name: str, source_url: str, ttl: timedelta, fetcher, query: str = "", force: bool = False) -> InsightResult:
         record = (
