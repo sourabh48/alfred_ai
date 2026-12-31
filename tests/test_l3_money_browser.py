@@ -114,6 +114,36 @@ class MoneyPackBrowserTests(pages.UserDataBrowserTests):
         self.memory_click("[data-units] button")
         self.has("energyBills", "160 units, ₹1,200.00: ₹7.50 a unit")
 
+    def test_card_points_and_the_best_card(self):
+        from datetime import timedelta
+        from django.utils import timezone
+        from apps.expenses.models import BankAccount
+        from apps.loans.models import CreditCardStatement
+        first, second = (BankAccount.objects.create(user=self.owner, bank_name=name, account_number=number, account_type="credit", currency="INR", current_balance="0") for name, number in (("Synthetic <b>One</b>", "SYN-R1"), ("Synthetic Two", "SYN-R2")))
+        self.login()
+        self.open("/loans/#cardRewards")
+        self.has("rewardCards", "Synthetic <b>One</b>", "Nothing saved for this card")
+        self.memory_click("#rewardPointsBox summary")
+        for card in (first, second):
+            self.fill(pointsCard=str(card.pk), pointsNow="1200", pointsValue="0.25" if card is first else "0.5", pointsOn="2031-01-31", pointsExpire="2031-03-31")
+            self.memory_click("#rewardPointsForm button")
+            self.has("rewardStatus", "Points saved.")
+            self.browser.execute_script("document.getElementById('rewardStatus').textContent=''")
+        self.memory_click("#rewardRuleBox summary")
+        for card, back in ((first, "2"), (second, "3")):
+            self.fill(ruleCard=str(card.pk), ruleSpend="other", ruleOn="2031-01-31", ruleBack=back, rulePer="150")
+            self.memory_click("#rewardRuleForm button")
+            self.has("rewardStatus", "Rule saved.")
+            self.browser.execute_script("document.getElementById('rewardStatus').textContent=''")
+        self.memory_click("#rewardCompareBox summary")
+        self.fill(compareAmount="10000", compareSpend="dining")
+        self.memory_click("#rewardCompareForm button")
+        self.has("rewardCompareResult", "Synthetic Two", "gives most back: ₹99.00", "only on something you were buying anyway")
+        self.check_page("card-rewards", "#cardRewards")
+        CreditCardStatement.objects.create(user=self.owner, card=second, statement_date=timezone.localdate() - timedelta(days=40), due_date=timezone.localdate() - timedelta(days=20), statement_balance="5000", minimum_due="250", amount_paid="250")
+        self.memory_click("#rewardCompareForm button")
+        self.has("rewardCompareResult", "Left out: this card carries an unpaid balance", "gives most back: ₹33.00")
+
 
 for _name in dir(pages.UserDataBrowserTests):  # only the page helpers are wanted, not every test a second time
     if _name.startswith("test"):

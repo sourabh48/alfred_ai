@@ -8,7 +8,7 @@ from rest_framework.views import APIView
 from alfred_ai.services.document_extraction import extract_document_text
 from alfred_ai.services.upload_limits import UploadLimitExceeded, parser_budget, read_upload_bytes
 
-from ..services import bills, household, household_import, kitchen, scam_check, tax_filing, voice_notes
+from ..services import bills, card_rewards, household, household_import, kitchen, scam_check, tax_filing, voice_notes
 from ..services.chat_reminders import ReminderError
 
 UNAVAILABLE = {"detail": "Your private lists cannot be opened on this PC right now. Nothing was changed."}
@@ -95,6 +95,21 @@ class BillReadAPI(APIView):
             return Response({"detail": str(error.detail)}, status=400)
         except (ValueError, RuntimeError) as error:  # RuntimeError: the separate reader gave up on this file
             return Response({"detail": str(error) if isinstance(error, ReminderError) else "This file could not be read. Type the bill in instead."}, status=400)
+
+
+class CardRewardsAPI(HouseholdAPI):
+    """L3-REWARDS: points and typed reward rules by card; with ?amount= and ?spend= what each card gives back on that purchase."""
+    service = card_rewards
+
+    def get(self, request):
+        if "amount" not in request.query_params:
+            return super().get(request)
+        try:
+            return Response(card_rewards.compare(request.user, request.query_params["amount"], request.query_params.get("spend"), timezone.localdate()))
+        except ReminderError as error:
+            return Response({"detail": str(error)}, status=400)
+        except (RuntimeError, OSError):
+            return Response(UNAVAILABLE, status=503)
 
 
 class TaxFilingAPI(HouseholdAPI):

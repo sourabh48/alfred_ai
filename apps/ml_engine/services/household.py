@@ -227,12 +227,12 @@ def paper_name(doc):
 
 
 def page(user, today):
-    from . import insurance, memberships
+    from . import card_rewards, insurance, memberships
     data, papers = load(user), documents(user)
     endings = [{"name": row["name"], "what": "Warranty" if row["ending"] == "warranty" else "Expires", "on": row["ends_on"], "url": ""}
                for row in data["things"].values() if row["ends_on"]]
     endings += [{"name": f"{doc.bike_name} {paper_name(doc)}", "what": "Expires", "on": doc.expiry_date.isoformat(), "url": "/bike-service/"} for doc in vehicle_papers(user)]
-    endings += memberships.endings(data["memberships"], today) + insurance.endings(data["policies"])
+    endings += memberships.endings(data["memberships"], today) + insurance.endings(data["policies"]) + card_rewards.endings(user, data["rewards"])
     for row in endings:
         row["days"] = (date.fromisoformat(row["on"]) - today).days
     money = [{"id": key, **row, "left": str(left(row)), "amount_text": money_text(row["amount"], row["currency"]), "left_text": money_text(left(row), row["currency"])}
