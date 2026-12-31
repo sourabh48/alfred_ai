@@ -192,18 +192,19 @@ def _units(value):
 
 def _updated_holding(holding, row):
     """(serializer, errors) for taking a newer statement's figures; a daily priced holding keeps its price and takes only units and cost."""
-    fields = [field for field in UPDATED if row.get(field) not in (None, '') and not (holding.nav and field in ('current_value', 'value_date'))]
+    fields = [field for field in UPDATED if row.get(field) not in (None, '') and not (holding.nav and field == 'current_value')]
     errors = {field: 'Check the original and explicitly save this unverified value.' for field in fields
               if row['field_status'].get(field) == 'estimated'}
     needed = ('units' if holding.nav else 'current_value', 'invested_amount')
     errors.update({field: 'Needed from the file to update the holding.' for field in needed if field not in fields})
     if row.get('currency') and holding.currency and row['currency'] != holding.currency:
         errors['currency'] = f'The file is in {row["currency"]} and this holding in {holding.currency}.'
-    if not holding.nav and row.get('value_date') and holding.value_date and str(row['value_date']) < holding.value_date.isoformat():
+    # For a daily priced holding value_date is the day its units were true; the price has its own date.
+    if row.get('value_date') and holding.value_date and str(row['value_date']) < holding.value_date.isoformat():
         errors['value_date'] = f'This file is older than the figures you already have, which are from {holding.value_date.isoformat()}.'
     if errors: return None, errors
-    # Without a date in the file the new value's date is not recorded, instead of looking like today's.
-    data = {**({} if holding.nav else {'value_date': None}), **{field: row[field] for field in fields}}
+    # Without a date in the file the new figures' date is not recorded, instead of looking like today's.
+    data = {'value_date': None, **{field: row[field] for field in fields}}
     serializer = InvestmentSerializer(holding, data=data, partial=True)
     return (serializer, {}) if serializer.is_valid() else (None, serializer.errors)
 
@@ -250,6 +251,7 @@ def investment_preview(document, *, page=1):
             errors = {}
         new_units = existing and None not in (_units(row.get('units')), existing['units']) and _units(row['units']) != existing['units']
         results.append(dict(row, index=index, old_units=existing['units'] if new_units and row['action'] != 'update' else None, original=review['original'][index] if index < len(review['original']) else {},
+            undated=row['action'] == 'update' and target is not None and not (row.get('value_date') and target.value_date),
             errors=errors, existing=existing, conflicts=conflicts,
             matches=[{'id': item.pk, 'asset_name': item.asset_name, 'account': item.account_number} for item in matches]))
     binding = dict(owner=document.user_id, document=document.pk, review=review['id'], revision=review['revision'],

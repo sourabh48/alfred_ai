@@ -170,3 +170,26 @@ class NextRunTests(SimpleTestCase):
             self.assertEqual(research_desk.next_run({"enabled": True}, None, datetime(2026, 12, 30, 20, 0, tzinfo=utc.utc)), "2026-12-31T18:30:00+05:30")
         with timezone.override("Pacific/Auckland"):  # 02:00 there, so at 01:00 on the 31st it is an hour away
             self.assertEqual(research_desk.next_run({"enabled": True}, None, datetime(2026, 12, 30, 12, 0, tzinfo=utc.utc)), "2026-12-31T02:00:00+13:00")
+
+
+class StatementAgeTests(StatementImportTests):
+    def test_units_from_an_older_file_never_replace_newer_ones(self):
+        mine = self.held(asset_name="Synthetic Focused Fund - Direct Plan - Growth", institution="Synthetic Mutual Fund", account_number="12345678/90",
+                         nav=D("100"), nav_date=date(2026, 12, 30))
+        document = self.statement({"units": "1050"})  # the file of 30 November; no date is recorded for the units held
+        preview = self.choose(document, action="update")
+        self.assertTrue(preview["rows"][0]["undated"])
+        self.assertContains(self.client.get(f"/investments/import-uploads/{document.pk}/review/"), "data-undated")
+        confirm_investment_review(document, token=preview["token"])
+        mine.refresh_from_db()
+        self.assertEqual((mine.units, mine.value_date, mine.current_value), (D("1050"), date(2026, 11, 30), D("105000")))
+        self.client.patch(f"/api/investments/{mine.pk}/", {"monthly_sip": 500}, content_type="application/json")  # says nothing about the units
+        row = self.choose(self.statement({"units": "1000", "value_date": "2026-10-31"}), action="update")["rows"][0]
+        self.assertIn("older than the figures you already have, which are from 2026-11-30", row["errors"]["value_date"])
+        row = self.choose(self.statement({"units": "1100", "value_date": "2026-12-15"}), action="update")["rows"][0]
+        self.assertEqual((row["errors"], row["undated"]), ({}, False))
+
+
+for name in [name for name in dir(StatementImportTests) if name.startswith("test_")]:  # only its helpers are wanted here
+    setattr(StatementAgeTests, name, None)
+del StatementImportTests

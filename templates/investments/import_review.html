@@ -28,6 +28,7 @@
         <legend class="h4">Holding {{ row.index|add:1 }}</legend>
         {% if row.same_fund_note and row.action != 'create' and row.action != 'skip' %}<div class="alert alert-info" data-same-fund>{{ row.same_fund_note }}</div>{% endif %}
         {% if row.old_units is not None and preview.state == 'pending' %}<div class="alert alert-info" data-units-differ>The file has {{ row.units }} units and ALFRED has {{ row.old_units }}. To count the new units, choose the holding below and "take the new figures".</div>{% endif %}
+        {% if row.undated and preview.state == 'pending' %}<div class="alert alert-warning" data-undated>ALFRED cannot tell whether this file is newer than what you have, because one of the two has no date. Check that before you take its figures.</div>{% endif %}
         {% if row.errors %}<div class="alert alert-warning"><p class="fw-semibold">Fix these to add the holding, or choose one you already have, or skip it:</p><ul>{% for field, message in row.errors.items %}<li>{{ field }}: {{ message }}</li>{% endfor %}</ul></div>{% endif %}
         <div class="row g-3">
         {% for field in row.form_fields %}<div class="col-12 col-lg-6">
