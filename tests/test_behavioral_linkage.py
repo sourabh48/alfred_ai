@@ -4,7 +4,9 @@ from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
+from django.db import connection
 from django.test import Client, TestCase
+from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
 from apps.behavioral.models import BehavioralSignal
@@ -318,10 +320,14 @@ class BehavioralDateAlignmentTests(TestCase):
         self.assertEqual(_build_derived_pressure_series(self.user)[0]["driver"], "Debt-servicing outflows dominated this period.")
 
     def test_treatment_does_not_query_per_expense(self):
-        for days_ago in range(10):
-            self.debit(days_ago, amount=100, category="other", classification="other")
-        with self.assertNumQueries(1):
-            _build_derived_pressure_series(self.user)
+        counts = []
+        for days in (range(3), range(3, 13)):
+            for days_ago in days:
+                self.debit(days_ago, amount=100, category="other", classification="other")
+            with CaptureQueriesContext(connection) as queries:
+                _build_derived_pressure_series(self.user)
+            counts.append(len(queries))
+        self.assertEqual(*counts)  # the same for 3 debits as for 13
 
     def test_unset_sleep_is_not_a_low_sleep_warning(self):
         self.log(1, stress=2, sleep=0, work=0)

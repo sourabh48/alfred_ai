@@ -82,6 +82,11 @@ def home_currency(user) -> tuple[str | None, str, str]:
     return currency, name, why
 
 
+def record_currency(user, code=None) -> str | None:
+    """The currency a record is in: its own, else the person's home currency. None when neither is known."""
+    return code or home_currency(user)[0]
+
+
 def rate_table(on=None):
     """The stored ECB table for a day (the newest business day on or before it), else the newest; None without one.
 

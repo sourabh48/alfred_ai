@@ -18,7 +18,7 @@ from apps.budgets.money import allocate_budget
 from apps.expenses.money import money_float
 from apps.expenses.models import Expense
 from apps.expenses.services.financial_intelligence import resolve_canonical_financial_baseline
-from apps.expenses.services.cashflow_treatment import classify_cashflow, variable_spend_rows
+from apps.expenses.services.cashflow_treatment import cashflow_rows, recent_full_months, variable_spend_rows
 
 
 def plan_month(plan):
@@ -263,14 +263,16 @@ class BudgetIntelligenceService:
         monthly_income = Decimal(str(baseline.get("monthly_income", 0) or 0))
         fixed_obligations = Decimal(str(baseline.get("fixed_obligations", 0) or 0))
         income_known = baseline.get("metric_states", {}).get("monthly_income", {}).get("status", "unavailable") != "unavailable"
-        by_month = defaultdict(Decimal)
-        for expense, amount in variable_spend_rows(expenses, monthly_housing=user.rupee_rent_or_emi):
-            if expense.transaction_date < today.replace(day=1):
-                by_month[(expense.transaction_date.year, expense.transaction_date.month)] += amount
-        history = sorted(by_month.items())[-12:]
+        by_month = {month: Decimal("0") for month in recent_full_months(expenses, today, 12)}  # the months every page averages
+        treated = cashflow_rows(expenses)
+        for expense, amount in variable_spend_rows(expenses, monthly_housing=user.rupee_rent_or_emi, unlisted_card_bills=True, treated=treated):
+            month = (expense.transaction_date.year, expense.transaction_date.month)
+            if month in by_month:
+                by_month[month] += amount
+        history = sorted(by_month.items())
         income_by_month = defaultdict(Decimal)
-        for expense in expenses:
-            if expense.transaction_date < today.replace(day=1) and classify_cashflow(expense).counts_income:
+        for expense, treatment, _ in treated:
+            if expense.transaction_date < today.replace(day=1) and treatment.counts_income:
                 income_by_month[(expense.transaction_date.year, expense.transaction_date.month)] += expense.amount
         def average(values):
             return (sum(values, Decimal("0")) / len(values)).quantize(Decimal(".01"), rounding=ROUND_HALF_UP)
@@ -340,7 +342,7 @@ class BudgetIntelligenceService:
                          "method": "Each past month was estimated from the three months before it."},
             "calibration_status": "NOT_CALIBRATED",
             "assumptions": ["A month with no records is left out, not counted as zero.",
-                            "It is before investments, card payments and bills you have not added, so it is not your future bank balance.",
+                            "It is before investments and bills you have not added, so it is not your future bank balance.",
                             "If your income or fixed bills change, this changes too."],
             "insights": self._generate_forecast_insights(forecasts, "held_constant") if available else ["Add your income and one full month of spending to see an estimate."],
             "financial_baseline": baseline,
@@ -362,8 +364,8 @@ class BudgetIntelligenceService:
         category_budgets = {}
 
         expenses = list(Expense.objects.in_rupee_totals().filter(user=user, transaction_date__lte=timezone.localdate()))
-        months, today = sorted({(item.transaction_date.year, item.transaction_date.month) for item in expenses}), timezone.localdate()
-        recent_months = [month for month in months if month < (today.year, today.month)][-3:] or months[-3:]  # whole months, as in the baseline
+        recent_months = recent_full_months(expenses, timezone.localdate()) or sorted(
+            {(item.transaction_date.year, item.transaction_date.month) for item in expenses})[-3:]  # as in the baseline
         category_totals = defaultdict(Decimal)
         for expense, amount in variable_spend_rows(expenses, monthly_housing=user.rupee_rent_or_emi):
             if (expense.transaction_date.year, expense.transaction_date.month) in recent_months:
@@ -424,18 +426,17 @@ class BudgetIntelligenceService:
         )
 
         # Emergency fund
-        from apps.ml_engine.services.affordability import safe_baseline
-        months_of_expenses = 6
+        from apps.ml_engine.services.affordability import RESERVE_MONTHS, safe_baseline
         baseline = safe_baseline(user)
-        emergency_fund_target = float(baseline.get("essential_monthly_outflow", 0) or 0) * months_of_expenses
+        emergency_fund_target = float(baseline.get("essential_monthly_outflow", 0) or 0) * RESERVE_MONTHS
         cash_known = (baseline.get("metric_states", {}).get("liquid_cash") or {}).get("status", "unavailable") != "unavailable"
         cash = max(float(baseline.get("liquid_cash", 0) or 0), 0)
         if not cash_known:
-            recommendations.append(f"Build an emergency fund of {_inr(emergency_fund_target)} (6 months of essential costs).")
+            recommendations.append(f"Build an emergency fund of {_inr(emergency_fund_target)} ({RESERVE_MONTHS} months of essential costs).")
         elif cash >= emergency_fund_target:
-            recommendations.append(f"Your free money, {_inr(cash)} after card debt and unpaid bills, already covers 6 months of essential costs ({_inr(emergency_fund_target)}).")
+            recommendations.append(f"Your free money, {_inr(cash)} after card debt and unpaid bills, already covers {RESERVE_MONTHS} months of essential costs ({_inr(emergency_fund_target)}).")
         else:
-            recommendations.append(f"A safety cushion of 6 months' essential costs is about {_inr(emergency_fund_target)}. "
+            recommendations.append(f"A safety cushion of {RESERVE_MONTHS} months' essential costs is about {_inr(emergency_fund_target)}. "
                                    f"You have {_inr(cash)} free after card debt and unpaid bills, so about {_inr(emergency_fund_target - cash)} to go.")
 
         return recommendations
@@ -457,14 +458,14 @@ class BudgetIntelligenceService:
 
         if total_predicted_savings > 0:
             insights.append(
-                f"Estimated income left before investments and card payments: ₹{total_predicted_savings:,.0f} over {len(forecasts)} months."
+                f"Estimated income left before investments: ₹{total_predicted_savings:,.0f} over {len(forecasts)} months."
             )
         elif total_predicted_savings < 0:
             insights.append(
                 "At this pace you spend more than you earn. Cut back on what you can do without."
             )
         else:
-            insights.append("The estimate breaks even before investments, card payments and unrecorded bills.")
+            insights.append("The estimate breaks even before investments and unrecorded bills.")
 
         if trend == "increasing":
             insights.append(

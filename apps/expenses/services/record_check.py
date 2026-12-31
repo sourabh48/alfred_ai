@@ -62,8 +62,7 @@ def _pair(records, rows):
     return pairs, records, rows
 
 
-def compare(upload):
-    """What the stored statement says differently from the saved records."""
+def _read(upload):
     if not upload.bank_account_id:
         raise RecordCheckError("Nothing was imported from this statement yet.")
     if not upload.original_file or not upload.original_file.storage.exists(upload.original_file.name):
@@ -74,6 +73,12 @@ def compare(upload):
         raise RecordCheckError("Only a bank or card statement can be checked.")
     if not parsed.transactions or parsed.preview_only:
         raise RecordCheckError("ALFRED cannot read this file completely, so it is not used to correct anything.")
+    return parsed
+
+
+def compare(upload, parsed=None):
+    """What the stored statement says differently from the saved records."""
+    parsed = parsed or _read(upload)
     records = list(Expense.objects.filter(user=upload.user, statement_upload=upload).order_by("transaction_date", "id"))
     if not records:
         raise RecordCheckError("Nothing was imported from this statement yet.")
@@ -125,11 +130,15 @@ def _token(result):
         [[str(row.transaction_date), str(row.amount), row.direction, str(row.closing_balance)] for row in result.missing]]).encode()).hexdigest()
 
 
-@transaction.atomic
 def apply(upload, *, token, parts, categories):
     """Make the ticked changes, if the records are still what the owner was shown."""
+    return _apply(upload, _read(upload), token=token, parts=parts, categories=categories)  # reading a PDF takes seconds, and nothing else could be saved meanwhile
+
+
+@transaction.atomic
+def _apply(upload, parsed, *, token, parts, categories):
     upload = StatementUpload.objects.select_for_update().get(pk=upload.pk, user=upload.user)
-    result = compare(upload)
+    result = compare(upload, parsed)
     if token != result.token:
         raise RecordCheckError("Your records changed since this page was opened. Look at the new list and choose again.")
     chosen = defaultdict(dict)

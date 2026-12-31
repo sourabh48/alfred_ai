@@ -20,7 +20,7 @@ from uuid import uuid4
 from django.contrib.auth import get_user_model
 from django.core.serializers.json import DjangoJSONEncoder
 from django.db import transaction
-from django.db.models import Q, Sum
+from django.db.models import Q
 from django.utils import timezone
 from django.utils.crypto import constant_time_compare, salted_hmac
 
@@ -51,22 +51,21 @@ def _item(key, title, detail, url, action=None):
 
 
 def money_review(user, today):
+    from alfred_ai.services.currency import counts_in_rupees
+    from apps.budgets.services.budget_intelligence import plan_spend_by_category
     from apps.expenses.models import Expense
     spend = Expense.objects.filter(user=user, classification="expense", direction="debit")
     week, previous = (today - timedelta(days=6), today), (today - timedelta(days=13), today - timedelta(days=7))
-    totals = defaultdict(lambda: [Decimal("0"), Decimal("0")])
-    for index, window in enumerate((week, previous)):
-        for row in spend.filter(transaction_date__range=window).values("currency").annotate(total=Sum("amount")):
-            totals[row["currency"]][index] = row["total"] or Decimal("0")
+    codes = Expense.objects.filter(user=user, direction="debit", transaction_date__range=week).values_list("currency", flat=True).distinct()
     items = []
-    for currency, (now, before) in sorted(totals.items(), key=lambda pair: pair[0] or ""):
+    for currency in sorted({"" if counts_in_rupees(code) else code for code in codes}):
+        now, before = (plan_spend_by_category(user, currency, *window) for window in (week, previous))  # as Budgets and the chat count it
         if not now:
             continue
-        top = (spend.filter(transaction_date__range=week, currency=currency).values("category")
-               .annotate(total=Sum("amount")).order_by("-total", "category")[:3])
-        items.append(_item(f"spend:{currency or 'none'}", f"Spent {_amount(now, currency)} in the last 7 days",
-            f"The 7 days before: {_amount(before, currency)}. Largest: "
-            + ", ".join(f"{row['category']} {_amount(row['total'], currency)}" for row in top) + ".", "/expenses/"))
+        top = sorted(now.items(), key=lambda pair: (-pair[1], pair[0]))[:3]
+        items.append(_item(f"spend:{currency or 'none'}", f"Spent {_amount(sum(now.values()), currency)} in the last 7 days",
+            f"The 7 days before: {_amount(sum(before.values(), Decimal('0')), currency)}. Largest: "
+            + ", ".join(f"{category} {_amount(total, currency)}" for category, total in top) + ".", "/expenses/"))
     uncategorised = spend.filter(category="other", transaction_date__gte=today - timedelta(days=30)).count()
     if uncategorised:
         items.append(_item("uncategorised", f"{uncategorised} spend(s) in the last 30 days are in Other",

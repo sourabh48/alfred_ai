@@ -1,8 +1,10 @@
 from decimal import Decimal
 
+from django.db import transaction
 from django.db.models import Count, Max, Sum
 from django.utils import timezone
 from rest_framework.decorators import api_view, permission_classes as perm_classes
+from rest_framework.exceptions import ValidationError
 from rest_framework.generics import ListCreateAPIView, RetrieveUpdateDestroyAPIView
 from django.shortcuts import get_object_or_404
 from rest_framework import status
@@ -123,7 +125,9 @@ class BudgetListCreateView(ListCreateAPIView):
     def get_queryset(self):
         return Budget.objects.filter(user=self.request.user).select_related("user")
 
+    @transaction.atomic
     def perform_create(self, serializer):
+        serializer.instance = _plan_of_month(self.request.user, serializer.validated_data["month"])  # saving a month again changes its plan
         serializer.save(user=self.request.user)
 
 
@@ -133,6 +137,20 @@ class BudgetDetailView(RetrieveUpdateDestroyAPIView):
 
     def get_queryset(self):
         return Budget.objects.filter(user=self.request.user)
+
+    @transaction.atomic
+    def perform_update(self, serializer):
+        month = serializer.validated_data.get("month")
+        if month and month != serializer.instance.month and _plan_of_month(self.request.user, month, other_than=serializer.instance.pk):
+            raise ValidationError({"month": ["You already have a plan for this month. Change that one instead."]})
+        serializer.save()
+
+
+def _plan_of_month(user, month, *, other_than=None):
+    """The person's plan for that month, however the month was written; the newest when an older version saved two."""
+    from .services.budget_intelligence import plan_month
+    wanted = plan_month(Budget(month=month))
+    return next((plan for plan in Budget.objects.filter(user=user).exclude(pk=other_than).order_by("-id") if plan_month(plan) == wanted), None)
 
 
 @api_view(['GET'])
@@ -155,6 +173,7 @@ def _budget_dashboard_revision(user) -> str:
         count=Count("id"),
         max_id=Max("id"),
         total_budget=Sum("inflation_adjusted"),
+        total_base=Sum("base_budget"),
     )
     expense_meta = Expense.objects.filter(user=user).aggregate(
         count=Count("id"),
@@ -181,6 +200,7 @@ def _budget_dashboard_revision(user) -> str:
             budget_meta["count"],
             budget_meta["max_id"],
             budget_meta["total_budget"],
+            budget_meta["total_base"],
             currency_fingerprint(Budget.objects.filter(user=user), Expense.objects.filter(user=user)),
             expense_meta["count"],
             expense_meta["max_id"],

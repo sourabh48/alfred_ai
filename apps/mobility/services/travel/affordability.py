@@ -17,7 +17,7 @@ from django.utils.crypto import constant_time_compare, salted_hmac
 
 from apps.expenses.models import BankAccount, Expense
 from apps.expenses.money import expense_money
-from apps.expenses.services.cashflow_treatment import classify_cashflow
+from apps.expenses.services.cashflow_treatment import cashflow_rows
 from apps.expenses.services.financial_intelligence import resolve_canonical_financial_baseline
 from apps.expenses.services.statement_evidence import evidence_for_rows
 from apps.loans.models import Loan
@@ -57,12 +57,13 @@ def affordability_source(user):
     if any(not a.last_synced_at or a.last_synced_at > timezone.now() or
            timezone.localtime(a.last_synced_at).date() != today for a in cash_accounts):
         issues.append('STALE_OR_UNDATED_CASH')
-    direct = [e for e in expenses if classify_cashflow(e).counts_direct_expense]
+    treated = cashflow_rows(expenses)
+    direct = [e for e, treatment, _ in treated if treatment.counts_direct_expense]
     if not direct or max(e.transaction_date for e in direct).replace(day=1) != today.replace(day=1):
         issues.append('STALE_OR_MISSING_LIVING_SPEND')
     if any(a.account_type == 'credit' and a.current_balance != 0 for a in accounts):
         issues.append('UNRESOLVED_CREDIT_OBLIGATIONS')
-    if any(classify_cashflow(e).requires_review for e in expenses):
+    if any(treatment.requires_review for _, treatment, _ in treated):
         issues.append('UNRECONCILED_EXPENSES')
     if any(e.transaction_date > today for e in expenses):
         issues.append('FUTURE_DATED_EVIDENCE')

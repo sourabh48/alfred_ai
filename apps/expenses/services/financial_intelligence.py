@@ -13,7 +13,7 @@ from alfred_ai.services.currency import counts_in_rupees, currency_fingerprint, 
 from alfred_ai.services.materialized_cache import materialize_payload
 from apps.loans.diagnostics import public_allocation, reconciliation_message
 from apps.expenses.models import BankAccount, Expense
-from apps.expenses.services.cashflow_treatment import classify_cashflow, variable_spend_rows
+from apps.expenses.services.cashflow_treatment import cashflow_rows, recent_full_months, variable_spend_rows
 from apps.investments.money import investment_total_float
 from apps.investments.models import Investment
 from apps.loans.models import Loan, LoanForeclosureSnapshot, LoanPaymentHistory
@@ -94,14 +94,16 @@ def resolve_canonical_financial_baseline(user, *, fresh=False, expenses=None, re
 
 
 def _build_financial_intelligence_uncached(user) -> dict:
-    expenses = list(Expense.objects.filter(user=user).in_rupee_totals().order_by("transaction_date", "id"))
+    today = timezone.localdate()
+    # An entry dated ahead has not happened yet: it is listed on Spending and counts from its day.
+    expenses = list(Expense.objects.filter(user=user, transaction_date__lte=today).in_rupee_totals().order_by("transaction_date", "id"))
     loans = list(Loan.objects.filter(user=user).in_rupee_totals().order_by("-start_date", "-id"))
     payment_rows = fetch_payment_history_rows(user=user) if loans else []
 
     intelligence = _empty_intelligence()
-    today = timezone.localdate()
     reference_date = max([item.transaction_date for item in expenses], default=today)
-    monthly_buckets = _build_monthly_buckets(expenses)
+    treated = cashflow_rows(expenses)
+    monthly_buckets = _build_monthly_buckets(treated)
     balance_sheet = _build_balance_sheet(user=user, loans=loans, payment_rows=payment_rows)
     intelligence["balance_sheet"] = balance_sheet
     intelligence["baseline"] = _build_canonical_financial_baseline_uncached(
@@ -111,6 +113,7 @@ def _build_financial_intelligence_uncached(user) -> dict:
         payment_rows=payment_rows,
         balance_sheet=balance_sheet,
         monthly_buckets=monthly_buckets,
+        treated=treated,
         reference_date=reference_date,
         income_as_of=today,
     )
@@ -134,24 +137,19 @@ def _build_financial_intelligence_uncached(user) -> dict:
     current_bucket = monthly_buckets.get(current_key, _empty_month_bucket())
     previous_bucket = monthly_buckets.get(previous_key, _empty_month_bucket())
 
-    treated_expenses = [(item, classify_cashflow(item)) for item in expenses]
-    debit_expenses = [item for item, treatment in treated_expenses if treatment.counts_cashflow_outflow]
-    income_entries = [item for item, treatment in treated_expenses if treatment.counts_income]
-    debt_entries = [item for item, treatment in treated_expenses if treatment.counts_debt_service]
+    debit_expenses = [(item, amount) for item, treatment, amount in treated if treatment.counts_cashflow_outflow and amount > 0]
+    income_entries = [item for item, treatment, _ in treated if treatment.counts_income]
+    debt_entries = [item for item, treatment, _ in treated if treatment.counts_debt_service]
 
     income_total = sum(item.amount for item in income_entries)
-    debit_total = sum(item.amount for item in debit_expenses)
-    expense_total = sum(item.amount for item, treatment in treated_expenses if treatment.counts_direct_expense)
-    loan_total = sum(item.amount for item, treatment in treated_expenses if treatment.bucket == "loan")
-    other_total = sum(
-        item.amount
-        for item, treatment in treated_expenses
-        if treatment.bucket in {"other", "credit_card_payment", "investment"}
-    )
-    discretionary_total = sum(item.amount for item in debit_expenses if item.category in DISCRETIONARY_CATEGORIES)
-    savings_rate = float((income_total - debit_total) / income_total) if income_total else 0.0
+    debit_total = sum(amount for _, amount in debit_expenses)
+    loan_total = sum(amount for _, treatment, amount in treated if treatment.bucket == "loan")
+    investment_total = sum(amount for _, treatment, amount in treated if treatment.bucket == "investment")
+    discretionary_total = sum(amount for item, amount in debit_expenses if item.category in DISCRETIONARY_CATEGORIES)
+    # Money put into investments is saved, not spent.
+    savings_rate = float((income_total - debit_total + investment_total) / income_total) if income_total else 0.0
     loan_ratio = float(loan_total / debit_total) if debit_total else 0.0
-    debt_service_ratio = float(sum(item.amount for item in debt_entries) / income_total) if income_total else 0.0
+    debt_service_ratio = float(sum(amount for _, treatment, amount in treated if treatment.counts_debt_service) / income_total) if income_total else 0.0
     discretionary_ratio = float(discretionary_total / debit_total) if debit_total else 0.0
 
     category_distribution = _build_category_distribution(debit_expenses)
@@ -528,13 +526,13 @@ def _baseline_metric_state(status: str, source: str, formula_key: str, *, inputs
     }
 
 
-def _current_income_credits_amount(expenses, as_of: date) -> Decimal:
+def _current_income_credits_amount(treated, as_of: date) -> Decimal:
     """Recorded income stands in for salary only if it recurs and has not stopped."""
     from apps.career.services.income_intelligence import SALARY_EVIDENCE_MAX_AGE, is_never_pay
     earliest = as_of - SALARY_EVIDENCE_MAX_AGE
     months = defaultdict(lambda: Decimal("0"))
-    for item in expenses:
-        if earliest <= item.transaction_date <= as_of and classify_cashflow(item).counts_income and not is_never_pay(item):
+    for item, treatment, _ in treated:
+        if earliest <= item.transaction_date <= as_of and treatment.counts_income and not is_never_pay(item):
             months[(item.transaction_date.year, item.transaction_date.month)] += _decimal_amount(item.amount)
     return _decimal_average(months.values()) if len(months) >= 2 else Decimal("0")
 
@@ -609,35 +607,37 @@ def _build_canonical_financial_baseline_uncached(
     payment_rows: list[dict] | None = None,
     balance_sheet: dict | None = None,
     monthly_buckets: dict[tuple[int, int], dict] | None = None,
+    treated: list[tuple] | None = None,
     reference_date: date | None = None,
     income_as_of: date | None = None,
 ) -> dict:
     from apps.career.models import CareerProfile, CareerResume
     from apps.career.services import build_employment_income_signals
 
-    expenses = list(expenses) if expenses is not None else list(Expense.objects.filter(user=user).in_rupee_totals().order_by("transaction_date", "id"))
+    today = timezone.localdate()
+    expenses = list(expenses) if expenses is not None else list(
+        Expense.objects.filter(user=user, transaction_date__lte=today).in_rupee_totals().order_by("transaction_date", "id"))
     loans = list(loans) if loans is not None else list(Loan.objects.filter(user=user).in_rupee_totals().order_by("-start_date", "-id"))
     payment_rows = list(payment_rows or [])
     if loans and not payment_rows:
         payment_rows = fetch_payment_history_rows(user=user)
 
-    today = timezone.localdate()
     # Whether income evidence is current depends on the real date unless a historical date was asked for.
     income_as_of = income_as_of or reference_date or today
     resolved_reference_date = reference_date or max([item.transaction_date for item in expenses], default=today)
-    monthly_buckets = monthly_buckets or _build_monthly_buckets(expenses)
+    treated = treated if treated is not None else cashflow_rows(expenses)
+    monthly_buckets = monthly_buckets or _build_monthly_buckets(treated)
     # Averages use completed months: the month still running would count a few days as a whole month (audit 2026-12-22).
     # With no completed month yet, the running month is all there is.
-    completed_month_keys = [key for key in sorted(monthly_buckets.keys()) if key < (income_as_of.year, income_as_of.month)]
-    recent_month_keys = completed_month_keys[-3:] or sorted(monthly_buckets.keys())[-3:]
+    recent_month_keys = recent_full_months(expenses, income_as_of) or sorted(monthly_buckets.keys())[-3:]
     recent_buckets = [monthly_buckets[key] for key in recent_month_keys]
     current_key = (resolved_reference_date.year, resolved_reference_date.month)
     current_bucket = monthly_buckets.get(current_key, _empty_month_bucket())
 
     observed_average_monthly_inflow_amount = _decimal_average(bucket["income"] for bucket in recent_buckets)
-    current_income_credits_amount = _current_income_credits_amount(expenses, income_as_of)
+    current_income_credits_amount = _current_income_credits_amount(treated, income_as_of)
     variable_by_month = defaultdict(lambda: Decimal("0"))
-    for expense, amount in variable_spend_rows(expenses, monthly_housing=getattr(user, "rupee_rent_or_emi", 0)):
+    for expense, amount in variable_spend_rows(expenses, monthly_housing=getattr(user, "rupee_rent_or_emi", 0), unlisted_card_bills=True, treated=treated):
         variable_by_month[(expense.transaction_date.year, expense.transaction_date.month)] += amount
     observed_average_monthly_variable_spend_amount = _decimal_average(
         variable_by_month[key] for key in recent_month_keys
@@ -792,7 +792,7 @@ def _build_canonical_financial_baseline_uncached(
             "recent_transaction_history",
             "observed_average_monthly_variable_spend",
             inputs=["expense.direct_debit", "expense.uncategorized_cashflow_debit"],
-            note="Transfers, investments, debt payments, and debits awaiting review are separate. Rent up to the declared monthly housing amount is already reserved in fixed obligations; excess rent remains in living spend.",
+            note="Transfers, investments, debt payments, and debits awaiting review are separate. A card bill counts only for purchases not on record. Rent up to the declared monthly housing amount is already reserved in fixed obligations; excess rent remains in living spend.",
         ),
         "savings_capacity": _baseline_metric_state(
             "derived" if monthly_income_amount > 0 and recent_buckets else "unavailable",
@@ -908,18 +908,16 @@ def _build_canonical_financial_baseline_uncached(
     }
 
 
-def _build_monthly_buckets(expenses: list[Expense]) -> dict[tuple[int, int], dict]:
+def _build_monthly_buckets(treated: list[tuple]) -> dict[tuple[int, int], dict]:
     buckets: dict[tuple[int, int], dict] = defaultdict(_empty_month_bucket)
 
-    for item in expenses:
+    for item, treatment, amount in treated:
         key = (item.transaction_date.year, item.transaction_date.month)
         bucket = buckets[key]
-        treatment = classify_cashflow(item)
-        amount = _decimal_amount(item.amount)
         if item.direction == "credit":
-            bucket["bank_credit"] += amount
+            bucket["bank_credit"] += _decimal_amount(item.amount)
         elif item.direction == "debit":
-            bucket["bank_debit"] += amount
+            bucket["bank_debit"] += _decimal_amount(item.amount)
 
         if treatment.bucket == "income":
             bucket["income"] += amount
@@ -967,12 +965,12 @@ def _empty_month_bucket() -> dict:
     }.items()}
 
 
-def _build_category_distribution(expenses: list[Expense]) -> list[dict]:
+def _build_category_distribution(expenses: list[tuple]) -> list[dict]:
     totals: Counter[str] = Counter()
     labels = dict(Expense.CATEGORY_CHOICES)
 
-    for item in expenses:
-        totals[item.category] += item.amount
+    for item, amount in expenses:
+        totals[item.category] += amount
 
     return [
         {"key": key, "label": labels.get(key, key.replace("_", " ").title()), "amount": _money_float(amount)}
@@ -1004,17 +1002,17 @@ def month_trends(monthly_buckets: dict[tuple[int, int], dict], today: date, mont
     return trends
 
 
-def _build_recurring_commitments(expenses: list[Expense]) -> list[dict]:
+def _build_recurring_commitments(expenses: list[tuple]) -> list[dict]:
     grouped: dict[tuple[str, str], dict] = defaultdict(
         lambda: {"count": 0, "total": Decimal("0"), "months": set(), "category": "other", "merchant": "Unspecified"}
     )
     labels = dict(Expense.CATEGORY_CHOICES)
 
-    for item in expenses:
+    for item, amount in expenses:
         merchant = _normalized_merchant(item.merchant or item.raw_description or item.description)
         key = (merchant, item.category)
         grouped[key]["count"] += 1
-        grouped[key]["total"] += item.amount
+        grouped[key]["total"] += amount
         grouped[key]["months"].add((item.transaction_date.year, item.transaction_date.month))
         grouped[key]["category"] = item.category
         grouped[key]["merchant"] = item.merchant or merchant.title()
@@ -1039,12 +1037,12 @@ def _build_recurring_commitments(expenses: list[Expense]) -> list[dict]:
     return commitments[:5]
 
 
-def _build_spike_days(expenses: list[Expense]) -> list[dict]:
+def _build_spike_days(expenses: list[tuple]) -> list[dict]:
     daily_totals = defaultdict(lambda: Decimal("0"))
     daily_merchants: dict[date, list[str]] = defaultdict(list)
 
-    for item in expenses:
-        daily_totals[item.transaction_date] += item.amount
+    for item, amount in expenses:
+        daily_totals[item.transaction_date] += amount
         if item.merchant:
             daily_merchants[item.transaction_date].append(item.merchant)
 
@@ -1709,14 +1707,14 @@ def _build_stress_drivers(loan_ratio: float, debt_service_ratio: float, discreti
 
 def _build_minute_details(
     *,
-    debit_expenses: list[Expense],
+    debit_expenses: list[tuple],
     income_entries: list[Expense],
 ) -> list[str]:
     details = []
 
     if debit_expenses:
-        avg_ticket = sum(item.amount for item in debit_expenses) / len(debit_expenses)
-        by_weekday = Counter(item.transaction_date.strftime("%A") for item in debit_expenses)
+        avg_ticket = sum(amount for _, amount in debit_expenses) / len(debit_expenses)
+        by_weekday = Counter(item.transaction_date.strftime("%A") for item, _ in debit_expenses)
         most_active_day, most_active_count = by_weekday.most_common(1)[0]
         details.append(f"Your average spend is {money_text(avg_ticket)}.")
         details.append(f"{most_active_day} is your busiest spending day, with {most_active_count} payments.")

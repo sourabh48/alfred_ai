@@ -9,7 +9,7 @@ from django.utils import timezone
 
 from apps.expenses.models import Expense
 from apps.expenses.money import money_float
-from apps.expenses.services.cashflow_treatment import classify_cashflow
+from apps.expenses.services.cashflow_treatment import cashflow_rows
 from apps.expenses.services.financial_intelligence import (
     DISCRETIONARY_CATEGORIES,
     _behavior_personality,
@@ -301,30 +301,27 @@ def _manual_window_scores(signals: list[BehavioralSignal], today) -> list[float 
 def _build_derived_pressure_series(user, *, windows: int = STRESS_WINDOWS) -> list[dict]:
     today = timezone.localdate()
     # Same outflow rule as the canonical baseline: own transfers and unreviewed debits are not spending.
-    expenses = [
-        item
-        for item in Expense.objects.in_rupee_totals().filter(
+    treated = [
+        row
+        for row in cashflow_rows(Expense.objects.in_rupee_totals().filter(
             user=user,
             direction="debit",
             transaction_date__gte=today - timedelta(days=(windows * 7) + 6),
         )
-        .only("amount", "direction", "classification", "category", "merchant", "description", "raw_description",
+        .only("user", "amount", "direction", "classification", "category", "merchant", "description", "raw_description",
               "counterparty", "company_name", "is_emotional", "transaction_date")
-        .order_by("-transaction_date", "-id")
-        if classify_cashflow(item).counts_cashflow_outflow
+        .order_by("-transaction_date", "-id"))
+        if row[1].counts_cashflow_outflow and row[2] > 0
     ]
-    if not expenses:
+    if not treated:
         return []
 
     window_payloads = []
     for index in range(windows):
         window_end = today - timedelta(days=index * 7)
         window_start = window_end - timedelta(days=6)
-        window_items = [
-            item
-            for item in expenses
-            if window_start <= item.transaction_date <= window_end
-        ]
+        window_rows = [row for row in treated if window_start <= row[0].transaction_date <= window_end]
+        window_items = [item for item, _, _ in window_rows]
         if not window_items:
             window_payloads.append(
                 {
@@ -336,9 +333,9 @@ def _build_derived_pressure_series(user, *, windows: int = STRESS_WINDOWS) -> li
             continue
 
         # Exact paise sums; one rounding at the API edge (FIN money sweep 2026-12-12).
-        outflow_total = money_float(sum((item.amount or Decimal(0) for item in window_items), Decimal(0)))
-        loan_total = sum((item.amount or Decimal(0) for item in window_items if classify_cashflow(item).bucket == "loan"), Decimal(0))
-        discretionary_total = sum((item.amount or Decimal(0) for item in window_items if item.category in DISCRETIONARY_CATEGORIES), Decimal(0))
+        outflow_total = money_float(sum((amount for _, _, amount in window_rows), Decimal(0)))
+        loan_total = sum((amount for _, treatment, amount in window_rows if treatment.bucket == "loan"), Decimal(0))
+        discretionary_total = sum((amount for item, _, amount in window_rows if item.category in DISCRETIONARY_CATEGORIES), Decimal(0))
         emotional_count = sum(1 for item in window_items if item.is_emotional)
         merchant_counter = Counter(
             (item.merchant or item.category or "Unspecified").strip()

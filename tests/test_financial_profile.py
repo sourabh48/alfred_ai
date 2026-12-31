@@ -23,7 +23,7 @@ def item(kind, amount, *, payment="0", basis="estimated", currency=None, name=No
 
 
 def spend(day, category, amount, direction="debit"):
-    return SimpleNamespace(transaction_date=day, category=category, classification="expense", direction=direction, amount=Decimal(amount))
+    return SimpleNamespace(pk=None, transaction_date=day, category=category, classification="expense", direction=direction, amount=Decimal(amount))
 
 
 class FinancialProfileFixtureTests(SimpleTestCase):
@@ -63,15 +63,15 @@ class FinancialProfileFixtureTests(SimpleTestCase):
         self.assertEqual(len(home["warnings"]), 2)
 
     def test_expense_groups_exclude_transfers_loans_cards_and_investments(self):
-        rows = [spend(date(2027, 3, 2), "groceries", "6000"), spend(date(2027, 2, 2), "groceries", "4000"), spend(date(2027, 3, 5), "rent", "20000"),
+        rows = [spend(date(2027, 3, 2), "groceries", "6000"), spend(date(2027, 2, 2), "groceries", "4000"), spend(date(2027, 1, 2), "groceries", "2000"), spend(date(2027, 3, 5), "rent", "20000"),
                 spend(date(2027, 3, 6), "transfer", "50000"), spend(date(2027, 3, 7), "loan", "6000"), spend(date(2027, 3, 8), "credit_card", "9000"),
                 spend(date(2027, 3, 9), "investment", "5000"), spend(date(2027, 3, 10), "food", "1000", direction="credit"),
                 spend(date(2027, 4, 1), "food", "99999"), spend(date(2026, 12, 1), "food", "99999")]
         groups = build_profile(BASE, SHEET, [], rows, today=TODAY)["expenses"]
         by_key = {row["key"]: row for row in groups["groups"]}
-        # Two months (Feb, Mar) have spending: groceries 10,000 / 2 = 5,000; rent 20,000 / 2 = 10,000.
-        self.assertEqual((groups["months_sampled"], by_key["household"]["monthly"], by_key["rent"]["monthly"]), (2, Decimal("5000.00"), Decimal("10000.00")))
-        self.assertEqual(groups["total_monthly"], Decimal("15000.00"))
+        # The last three recorded months, as on every page (Jan, Feb, Mar): groceries 12,000 / 3 = 4,000; rent 20,000 / 3 = 6,666.67.
+        self.assertEqual((groups["months_sampled"], by_key["household"]["monthly"], by_key["rent"]["monthly"]), (3, Decimal("4000.00"), Decimal("6666.67")))
+        self.assertEqual(groups["total_monthly"], Decimal("10666.67"))
         self.assertEqual((by_key["insurance"]["monthly"], by_key["insurance"]["basis"]), (None, "unknown"))
 
     def test_no_recorded_bank_account_leaves_emergency_months_and_runway_unknown(self):

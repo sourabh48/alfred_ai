@@ -37,12 +37,12 @@ def _since_yesterday(user, today):
     from datetime import timedelta
     from alfred_ai.services.currency import money_text
     from apps.expenses.models import Expense
-    from apps.expenses.services.cashflow_treatment import classify_cashflow
+    from apps.expenses.services.cashflow_treatment import cashflow_rows
     yesterday, amounts = today - timedelta(days=1), defaultdict(list)
-    for row in Expense.objects.filter(user=user, transaction_date=yesterday):
-        kind = {"expense": "spend", "other": "spend", "income": "credit", "other_credit": "credit"}.get(classify_cashflow(row).bucket)
-        if kind:
-            amounts[kind, row.currency or ""].append(row.amount)
+    for row, treatment, amount in cashflow_rows(Expense.objects.filter(user=user, transaction_date=yesterday)):
+        kind = {"expense": "spend", "other": "spend", "income": "credit", "other_credit": "credit"}.get(treatment.bucket)
+        if kind and amount > 0:
+            amounts[kind, row.currency or ""].append(amount)
     parts = [f"{len(found)} {kind}{'s' if len(found) > 1 else ''} {money_text(sum(found), currency or None)}"
              for (kind, currency), found in sorted(amounts.items())]
     return [{"id": f"yesterday:{yesterday.isoformat()}", "title": f"Recorded for {yesterday:%d %b}", "detail": "; ".join(parts) + ".",

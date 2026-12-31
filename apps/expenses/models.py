@@ -195,6 +195,7 @@ class Expense(models.Model):
     class Meta:
         ordering = ["-transaction_date", "-id"]
         indexes = [
+            models.Index(fields=["user", "transaction_date"]),
             models.Index(fields=["user", "bank_account", "transaction_date"]),
             models.Index(fields=["user", "bank_account", "transaction_fingerprint"]),
             models.Index(fields=["user", "bank_account", "external_reference", "transaction_date"]),

@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 from collections import Counter, defaultdict
+from datetime import timedelta
+from math import floor
 import re
 
 from apps.loans.models import LoanForeclosureSnapshot
@@ -93,7 +95,11 @@ def build_financial_relationships(*, user, expenses, loans) -> tuple[dict, dict[
 
 def _detect_self_transfers(expenses) -> list[dict]:
     debits = [item for item in expenses if item.direction == "debit" and _looks_like_transfer(item)]
-    credits = [item for item in expenses if item.direction == "credit" and _looks_like_transfer(item)]
+    # Credits by day and whole rupee, so each debit meets only those near its own day and amount.
+    credits = defaultdict(list)
+    for position, item in enumerate(expenses):
+        if item.direction == "credit" and _looks_like_transfer(item):
+            credits[item.transaction_date, floor(float(item.amount or 0))].append((position, item))
     used_credit_ids: set[int] = set()
     events = []
 
@@ -101,10 +107,11 @@ def _detect_self_transfers(expenses) -> list[dict]:
         best_credit = None
         best_score = 0.0
         best_evidence = []
-        for credit in credits:
+        rupees = floor(float(debit.amount or 0))
+        near = [pair for days in range(-2, 3) for near_rupees in range(rupees - 1, rupees + 2)
+                for pair in credits.get((debit.transaction_date + timedelta(days=days), near_rupees), ())]
+        for _, credit in sorted(near, key=lambda pair: pair[0]):  # equal scores go to the first recorded
             if credit.id in used_credit_ids:
-                continue
-            if abs((debit.transaction_date - credit.transaction_date).days) > 2:
                 continue
             if abs(float(debit.amount or 0) - float(credit.amount or 0)) > 1:
                 continue

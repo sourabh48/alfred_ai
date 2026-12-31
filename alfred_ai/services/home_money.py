@@ -85,12 +85,13 @@ def noticed(data: dict) -> list[dict]:
     """Plain observations worked out by fixed rules from the same figures, each with its reason and a link to the records
     behind it. Not advice, not a model's guess, and nothing is changed by reading one."""
     from alfred_ai.services.currency import money_text
+    from apps.ml_engine.services.affordability import RESERVE_MONTHS
     base, charts, found = data["baseline"], data["charts"], []
     known = lambda key: (base["metric_states"].get(key) or {}).get("status", "unavailable") != "unavailable"
-    if known("liquid_runway_months") and known("liquid_cash") and base["liquid_cash"] and base["liquid_runway_months"] < 3:
+    if known("liquid_runway_months") and known("liquid_cash") and base["liquid_cash"] and base["liquid_runway_months"] < RESERVE_MONTHS:
         less = f", less {money_text(_decimal(base['card_debt']))} owed on cards and overdrafts," if base.get("card_debt") else ""
         found.append(dict(key="cushion", text=f"Your bank money{', less card debt,' if base.get('card_debt') else ''} covers about {base['liquid_runway_months']:g} months of essential costs.",
-                          why=f"{money_text(_decimal(base['liquid_cash']))} in the bank{less} against {money_text(_decimal(base['essential_monthly_outflow']))} of essential costs a month. Many people aim for three to six months.",
+                          why=f"{money_text(_decimal(base['liquid_cash']))} in the bank{less} against {money_text(_decimal(base['essential_monthly_outflow']))} of essential costs a month. ALFRED counts {RESERVE_MONTHS} months as a safe cushion.",
                           url="/expenses/#bankAccountsPanel", link="See the balances"))
     if known("loan_dti") and base["loan_dti"] >= 40:
         found.append(dict(text=f"EMIs take {base['loan_dti']:g}% of your monthly income.",

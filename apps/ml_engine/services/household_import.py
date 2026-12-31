@@ -60,7 +60,7 @@ def _fields(cells, day_first, currency):
 
 def plan(user, raw):
     """What the file holds, row by row: new, already there, twice in the file, or why it cannot be used. Nothing is saved."""
-    from alfred_ai.services.exchange_rates import home_currency
+    from alfred_ai.services.exchange_rates import record_currency
     from apps.career.services.application_book import SLASH_DATE, _day_first
     text = _decoded(raw)
     first = next((line for line in text.splitlines() if line.strip()), "")
@@ -86,7 +86,7 @@ def plan(user, raw):
         day_first = _day_first(dates) or not any(int(match[3]) > 12 for match in map(SLASH_DATE.fullmatch, dates) if match)
     except ValueError as error:
         raise ReminderError(str(error)) from None
-    data, currency, seen, rows = load(user), home_currency(user)[0] or RUPEE, [], []
+    data, currency, seen, rows = load(user), record_currency(user) or RUPEE, [], []
     for number, row in cells:
         entry = {"row": number, "name": row["name"][:80], "fields": None, "state": "bad", "why": ""}
         try:

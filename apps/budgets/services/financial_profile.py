@@ -21,7 +21,6 @@ EXPENSE_GROUPS = [  # (key, title, expense categories)
     ("upkeep", "Upkeep and fuel", ("fuel",)),
     ("irregular", "Irregular (travel, entertainment, other)", ("travel", "entertainment", "other")),
 ]
-SAMPLE_MONTHS = 3
 SALARY_BASIS = {"salary_credits": "actual", "observed_credit_inflow": "actual", "reported_monthly_income": "estimated",
                 "reported_annual_ctc": "estimated", "career_profile_last_salary": "estimated"}
 
@@ -34,26 +33,18 @@ def _ratio(top, bottom, scale=1):
     return (top * scale / bottom).quantize(TENTH, rounding=ROUND_HALF_UP) if bottom > 0 else None
 
 
-def _months_before(today: date, count: int):
-    year, month = today.year, today.month
-    for _ in range(count):
-        year, month = (year - 1, 12) if month == 1 else (year, month - 1)
-        yield year, month
-
-
 def expense_groups(expenses, today: date) -> dict:
-    """Average monthly spending per group over the last full months that have any spending."""
-    from apps.expenses.services.cashflow_treatment import classify_cashflow
+    """Average monthly spending per group over the months every page averages."""
+    from apps.expenses.services.cashflow_treatment import cashflow_rows, recent_full_months
 
-    wanted = set(_months_before(today, SAMPLE_MONTHS))
-    totals, months = defaultdict(lambda: ZERO), set()
+    expenses = list(expenses)
+    totals, months = defaultdict(lambda: ZERO), recent_full_months(expenses, today)
     group_of = {category: key for key, _, categories in EXPENSE_GROUPS for category in categories}
-    for item in expenses:
+    for item, treatment, amount in cashflow_rows(expenses):
         month = (item.transaction_date.year, item.transaction_date.month)
-        if month not in wanted or item.direction != "debit" or not classify_cashflow(item).counts_direct_expense:
+        if month not in months or item.direction != "debit" or not treatment.counts_direct_expense:
             continue
-        months.add(month)
-        totals[group_of.get(item.category, "irregular")] += _d(item.amount)
+        totals[group_of.get(item.category, "irregular")] += amount
     rows = [{"key": key, "title": title,
              "monthly": (totals[key] / len(months)).quantize(CENT, rounding=ROUND_HALF_UP) if months and categories else None,
              "basis": "actual" if months and categories else "unknown"}
