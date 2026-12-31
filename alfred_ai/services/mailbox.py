@@ -24,7 +24,7 @@ from urllib.parse import quote
 from django.conf import settings
 from django.utils import timezone
 
-from alfred_ai.services import public_http
+from alfred_ai.services import private_files, public_http
 from alfred_ai.services.public_http import PublicHTTPError
 
 GMAIL, GRAPH = "https://gmail.googleapis.com/gmail/v1/users/me", "https://graph.microsoft.com/v1.0/me"
@@ -55,19 +55,10 @@ def _path(user) -> Path:
 
 def _load(user) -> dict:
     try:
-        data = json.loads(_path(user).read_text(encoding="utf-8"))
+        data = json.loads(private_files.read_text(_path(user)) or "{}")
     except (OSError, ValueError):
         return {}
     return {k: v for k, v in data.items() if k in LABEL and isinstance(v, dict)} if isinstance(data, dict) else {}
-
-
-def _store(user, data: dict) -> None:
-    from alfred_private_storage import private_directory
-    path = _path(user)
-    private_directory(path.parent)
-    temporary = path.with_suffix(".saving")
-    temporary.write_text(json.dumps(data), encoding="utf-8")
-    os.replace(temporary, path)
 
 
 def _box(user, provider) -> dict:
@@ -79,10 +70,23 @@ def _box(user, provider) -> dict:
     return box
 
 
-def _save_box(user, provider, box) -> None:
-    data = _load(user)
-    data[provider] = box
-    _store(user, data)
+def _change(user, change) -> None:
+    """The web server and the worker both change this file."""
+    from alfred_private_storage import private_directory
+    private_directory(_path(user).parent)
+    try:
+        private_files.change_json(_path(user), change)
+    except OSError:  # also a lock that stayed taken
+        raise MailboxError("ALFRED could not open its mailbox settings just now. Try again in a minute.") from None
+
+
+def _save_box(user, provider, changes) -> None:
+    """Save only what changed: a mailbox disconnected during a call to the mail service stays disconnected."""
+    def change(data):
+        if not (data.get(provider) or {}).get("refresh"):
+            raise MailboxError(f"Connect {LABEL[provider]} in Settings first.")
+        return {**data, provider: {**data[provider], **changes}}
+    _change(user, change)
 
 
 def _granted(scopes: str, wanted: str) -> bool:
@@ -114,19 +118,20 @@ def connect(user, identity: dict, refresh_token: str | None, granted: str, organ
         raise MailboxError(f"Tick \"read your email\" on {LABEL[provider]}'s screen so ALFRED can summarise your inbox.")
     if organize and not can_modify:
         raise MailboxError(f"Tick \"manage your email\" on {LABEL[provider]}'s screen to let ALFRED organise it.")
-    old = _load(user).get(provider) or {}
-    if old.get("email") and old["email"] != identity["email"]:
-        old = {}  # another account: its rules and log do not carry over
-    _save_box(user, provider, {**old, "email": identity["email"], "refresh": _encrypt_token(refresh_token), "organize": can_modify,
-                               "scope": scope(provider, can_modify), "rules": old.get("rules", []), "pending": [], "log": old.get("log", [])})
+    def change(data):
+        old = data.get(provider) or {}
+        if old.get("email") and old["email"] != identity["email"]:
+            old = {}  # another account: its rules and log do not carry over
+        return {**data, provider: {**old, "email": identity["email"], "refresh": _encrypt_token(refresh_token), "organize": can_modify,
+                                   "scope": scope(provider, can_modify), "rules": old.get("rules", []), "pending": [], "log": old.get("log", [])}}
+    _change(user, change)
 
 
 def disconnect(user, provider) -> dict:
     from apps.integrations.models import _decrypt_token
     from .connected_accounts import revoke_google
-    data = _load(user)
-    box = data.pop(provider, None) or {}
-    _store(user, data)
+    box = {}
+    _change(user, lambda data: box.update(data.pop(provider, None) or {}) or data)
     if provider == "google" and box.get("refresh"):
         revoke_google(user, _decrypt_token(box["refresh"]), box.get("email"))
     return status(user)
@@ -147,7 +152,7 @@ def _access(user, provider, box) -> str:
     if not isinstance(token, dict) or not token.get("access_token"):
         raise MailboxError(f"{LABEL[provider]} refused ALFRED's access; connect it again in Settings.")
     if token.get("refresh_token"):  # Microsoft replaces the refresh token as it is used
-        _save_box(user, provider, {**box, "refresh": _encrypt_token(token["refresh_token"])})
+        _save_box(user, provider, {"refresh": _encrypt_token(token["refresh_token"])})
     return token["access_token"]
 
 
@@ -252,7 +257,7 @@ def add_rule(user, provider, rule: dict) -> dict:
     label = _check_action(rule.get("action"), rule.get("label"))
     box["rules"] = box.get("rules", []) + [{"id": secrets.token_hex(4), "name": name, "field": rule["field"], "contains": contains,
                                             "action": rule["action"], "label": label, "on": True}]
-    _save_box(user, provider, box)
+    _save_box(user, provider, {"rules": box["rules"]})
     return status(user)
 
 
@@ -266,7 +271,7 @@ def change_rule(user, provider, rule_id, *, on=None, delete=False) -> dict:
         for rule in box["rules"]:
             if rule["id"] == rule_id:
                 rule["on"] = on
-    _save_box(user, provider, box)
+    _save_box(user, provider, {"rules": box["rules"]})
     return status(user)
 
 
@@ -292,9 +297,7 @@ def propose(user, provider, *, ids=None, action=None, label=None) -> dict:
                 if rule["on"] and rule["contains"].lower() in message[rule["field"]].lower() and not _no_op(message, rule["action"]):
                     changes.append({"id": message["id"], "action": rule["action"], "label": rule["label"], "rule": rule["name"],
                                     "subject": message["subject"], "from": message["from"]})
-    box = _box(user, provider)
-    box["pending"] = changes[:BATCH_SIZE]
-    _save_box(user, provider, box)
+    _save_box(user, provider, {"pending": changes[:BATCH_SIZE]})
     return status(user)
 
 
@@ -362,9 +365,8 @@ def apply(user, provider, ticked) -> dict:
         except PublicHTTPError:
             done.append({**change, "result": "failed"})
     box = _box(user, provider)
-    box["pending"] = []
     box["log"] = (box.get("log", []) + [{"id": secrets.token_hex(4), "at": timezone.now().isoformat(timespec="seconds"), "kind": "batch", "changes": done, "undone": False}])[-KEEP_BATCHES:]
-    _save_box(user, provider, box)
+    _save_box(user, provider, {"pending": [], "log": box["log"]})
     return status(user)
 
 
@@ -386,5 +388,5 @@ def undo_last(user, provider) -> dict:
         if batch.get("id") == last["id"]:
             batch["undone"] = True
     box["log"] = (box["log"] + [{"id": secrets.token_hex(4), "at": timezone.now().isoformat(timespec="seconds"), "kind": "undo", "changes": undone, "undone": True}])[-KEEP_BATCHES:]
-    _save_box(user, provider, box)
+    _save_box(user, provider, {"log": box["log"]})
     return status(user)

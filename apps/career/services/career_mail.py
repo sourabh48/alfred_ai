@@ -18,7 +18,7 @@ from pathlib import Path
 from django.conf import settings
 from django.utils import timezone
 
-from alfred_ai.services import public_http
+from alfred_ai.services import private_files, public_http
 from alfred_ai.services.public_http import PublicHTTPError
 
 SEND = {"google": "https://www.googleapis.com/auth/gmail.send", "microsoft": "https://graph.microsoft.com/Mail.Send"}
@@ -57,19 +57,20 @@ def _path(user) -> Path:
 
 def _load(user) -> dict:
     try:
-        data = json.loads(_path(user).read_text(encoding="utf-8"))
+        data = json.loads(private_files.read_text(_path(user)) or "{}")
     except (OSError, ValueError):
         return {}
     return data if isinstance(data, dict) else {}
 
 
-def _store(user, data: dict) -> None:
+def _store(user, data) -> None:
+    """data: the new content, or a function that makes it from the old."""
     from alfred_private_storage import private_directory
-    path = _path(user)
-    private_directory(path.parent)
-    temporary = path.with_suffix(".saving")
-    temporary.write_text(json.dumps(data), encoding="utf-8")
-    os.replace(temporary, path)
+    private_directory(_folder())
+    try:
+        private_files.change_json(_path(user), data if callable(data) else lambda _: data)
+    except OSError:  # also a lock that stayed taken
+        raise MailError("ALFRED could not open its email settings just now. Try again in a minute.") from None
 
 
 def choices(user) -> list:
@@ -122,8 +123,14 @@ def connect(user, chosen: str, identity: dict, refresh_token: str | None, grante
 def disconnect(user) -> dict:
     from apps.integrations.models import _decrypt_token
     from alfred_ai.services.connected_accounts import revoke_google
-    data = _load(user)
-    _path(user).unlink(missing_ok=True)
+    if not _path(user).exists():
+        return status(user)
+    try:
+        with private_files.locked(_path(user).with_suffix(".lock")):
+            data = _load(user)
+            _path(user).unlink(missing_ok=True)
+    except OSError:
+        raise MailError("ALFRED could not open its email settings just now. Try again in a minute.") from None
     if data.get("provider") == "google" and data.get("refresh"):
         revoke_google(user, _decrypt_token(data["refresh"]), data.get("email"))
     return status(user)
@@ -145,7 +152,8 @@ def _access(user, data: dict) -> str:
     if not isinstance(token, dict) or not token.get("access_token"):
         raise MailError(f"{LABEL[provider]} refused ALFRED's access; choose your address again in Settings.")
     if token.get("refresh_token"):  # Microsoft replaces the refresh token as it is used
-        _store(user, {**data, "refresh": _encrypt_token(token["refresh_token"])})
+        renewed = _encrypt_token(token["refresh_token"])  # an address changed or taken out meanwhile stays as it is
+        _store(user, lambda now: {**now, "refresh": renewed} if now.get("refresh") == data["refresh"] else now)
     return token["access_token"]
 
 

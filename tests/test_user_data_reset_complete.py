@@ -51,7 +51,7 @@ class CompleteResetTests(TestCase):
         mobile_uploads._save_rules(user, {"synthetic": 3})
         own_index.add(user.pk, "https://example.test/")
         skills.save(user, {"name": "Synthetic", "description": "Synthetic", "scope": next(iter(skills.SCOPES)), "text": "Always answer in short synthetic sentences."})
-        mailbox._store(user, {"microsoft": {"email": "synthetic@example.test", "log": [{"subject": "Synthetic"}]}})
+        mailbox._change(user, lambda _: {"microsoft": {"email": "synthetic@example.test", "log": [{"subject": "Synthetic"}]}})
         career_mail._store(user, {"email": "synthetic@example.test", "provider": "microsoft"})
         google_sync._store(user, {"email": "synthetic@example.test"})
         web_push._write(web_push._person_path(user), {"held": [["Synthetic", "Synthetic", "/", ""]], "hour": 7})

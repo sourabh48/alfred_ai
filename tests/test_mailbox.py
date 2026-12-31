@@ -245,6 +245,19 @@ class MailboxTests(TestCase):
                          ("inbox", "notFlagged", ["Work"]))
         self.never_destructive()
 
+    def test_a_rule_added_while_microsoft_answers_is_kept_with_the_new_token(self):
+        self.connect("microsoft")
+        box = mailbox._box(self.owner, "microsoft")
+
+        def answer(*_args, **_kwargs):
+            mailbox.add_rule(self.owner, "microsoft", {"name": "Bank", "field": "from", "contains": "bank", "action": "star"})
+            return reply({"access_token": "synthetic-access", "refresh_token": "synthetic-refresh-2"})
+        with patch.object(mailbox.public_http, "request", answer):
+            mailbox._access(self.owner, "microsoft", box)
+        now = mailbox._box(self.owner, "microsoft")
+        self.assertEqual([rule["name"] for rule in now["rules"]], ["Bank"])
+        self.assertNotEqual(now["refresh"], box["refresh"])
+
     def test_disconnect_revokes_google_and_removes_the_local_token_for_both(self):
         self.connect()
         self.connect("microsoft")

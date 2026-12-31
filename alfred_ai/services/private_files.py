@@ -1,4 +1,5 @@
 """Small settings files that the web server and the background worker, two separate processes, both read and write."""
+import json
 import os
 import time
 from contextlib import contextmanager
@@ -60,6 +61,20 @@ def replace_text(path, text):
         handle.flush()
         os.fsync(handle.fileno())
     _patiently(lambda: os.replace(temporary, path))
+
+
+def change_json(path, change):
+    """Read the file's object, change it and save it as one step: another process cannot come in between. change gets {} when
+    there is no such file, and may raise to leave it as it is. A damaged file is kept under another name; one that cannot be
+    read at all stops the change."""
+    path = Path(path)
+    with locked(path.with_suffix(".lock")):
+        try:
+            data = json.loads(read_text(path) or "{}")
+        except ValueError:
+            set_aside(path)
+            data = {}
+        replace_text(path, json.dumps(change(data if isinstance(data, dict) else {})))
 
 
 def set_aside(path):

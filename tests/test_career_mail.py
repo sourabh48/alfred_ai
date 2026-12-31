@@ -123,6 +123,19 @@ class CareerMailTests(TestCase):
         from apps.integrations.models import _decrypt_token
         self.assertEqual(_decrypt_token(career_mail._load(self.owner)["refresh"]), "ms-refresh-2")
 
+    def test_an_address_taken_out_while_microsoft_answers_stays_out(self):
+        outlook = Provider("owner@outlook.com", "m-1", "Mail.Send openid email offline_access", refresh="ms-refresh-1")
+        self.choose("microsoft", "owner@outlook.com", outlook)
+        outlook.refresh = "ms-refresh-2"
+
+        def answer(method, url, **kwargs):
+            if url.endswith("/token"):
+                career_mail.disconnect(self.owner)  # pressed in the other ALFRED process
+            return outlook(method, url, **kwargs)
+        with patch.object(career_mail.public_http, "request", answer):
+            career_mail.deliver(self.owner, EmailMessage("Application", "Hello", "owner@outlook.com", ["hr@synthetic.example.test"]))
+        self.assertFalse(career_mail._load(self.owner))
+
     def test_outlook_refuses_a_cv_too_large_for_one_request(self):
         from django.core.files.uploadedfile import SimpleUploadedFile
         from apps.career.models import CareerJobAnalysis, CareerResume

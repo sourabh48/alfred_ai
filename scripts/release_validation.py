@@ -55,6 +55,13 @@ BACKEND = tuple("tests." + name for name in (
     "test_statement_layouts", "test_statement_upload_cleanup", "test_tax_policy", "test_capital_gains","test_travel_continuation", "test_travel_discovery_acceptance", "test_travel_media_acceptance",
     "test_travel_places_acceptance", "test_travel_planner", "test_travel_providers", "test_untrusted_link_rendering",
     "test_user_data_acceptance", "test_user_profile_api", "test_vehicle_accounting", "test_windows_setup", "test_windows_signing_rules",
+    # Added 2026-12-31: the complete audit.
+    "test_audit_ai_actions", "test_audit_ai_answer_checks", "test_audit_ai_damaged_memory", "test_audit_ai_estimated_income", "test_audit_ai_evidence_refresh", "test_audit_ai_finance_chat", "test_audit_ai_honest_pages",
+    "test_audit_ai_memory_reading", "test_audit_ai_model_callers", "test_audit_ai_models", "test_audit_ai_outages", "test_audit_ai_remote_chat", "test_audit_ai_sources", "test_audit_ai_training_data", "test_audit_ai_wake_word",
+    "test_audit_life_career", "test_audit_life_salary", "test_audit_life_travel_budget", "test_audit_life_travel_plans", "test_audit_life_vehicles", "test_audit_money_flow", "test_audit_money_income", "test_audit_money_months",
+    "test_audit_money_records", "test_audit_money_review", "test_audit_money_statements", "test_audit_money_transfer_pairs", "test_audit_release_archive", "test_audit_release_backup", "test_audit_release_copy_guide",
+    "test_audit_release_health_score", "test_audit_release_home_sign_in", "test_audit_release_installer", "test_audit_release_native", "test_audit_release_phone_files", "test_audit_release_phones", "test_audit_release_review",
+    "test_audit_release_shared_files", "test_audit_wealth_holdings", "test_audit_wealth_loans", "test_audit_wealth_planners", "test_audit_wealth_projections", "test_audit_wealth_research", "test_audit_wealth_review",
     "test_home_page", "test_ml_artifact_trust", "test_assistant_web_lookup", "test_task_bots", "test_usage_analytics", "test_telegram_bot", "test_skills", "test_agent_link", "test_static_versions"))
 
 BACKEND_DURATIONS = Path(__file__).resolve().parents[1] / "tests" / "backend_durations.json"
