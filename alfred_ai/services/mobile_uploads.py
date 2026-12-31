@@ -23,6 +23,7 @@ from io import BytesIO
 from pathlib import Path, PurePosixPath
 
 from django.conf import settings
+from django.core.cache import cache
 
 from .ocr_process import plain_environment
 from .upload_limits import parser_budget
@@ -179,6 +180,20 @@ def _scan_bytes(user, raw: bytes, name: str) -> str:
         return scan(path)
 
 
+def _stops_the_reader(user, meta) -> bool:
+    """True at the third failed check of the same file, so it is not sent for ever. Tries within ten minutes count once: a
+    phone sends again at once, and this PC may only be busy."""
+    key = f"phone-upload-checks:{user.pk}:{meta['device']}:{meta['sha256']}"
+    if not cache.add(f"{key}:pause", 1, 600):
+        return False
+    tries = cache.get(key, 0) + 1
+    if tries < 3:
+        cache.set(key, tries, 30 * 24 * 3600)
+        return False
+    cache.delete_many([key, f"{key}:pause"])  # sent again by hand it gets a new start
+    return True
+
+
 def finish(user, upload_id) -> dict:
     """Join, check, scan and keep the file; answer with the SHA-256 receipt the phone must match before deleting its copy."""
     from rest_framework.exceptions import APIException
@@ -197,6 +212,10 @@ def finish(user, upload_id) -> dict:
         run_bounded_parser("check", raw, meta["name"])  # in its own process: the web server never opens a file from a phone
     except (UploadTimeout, UploadReaderStopped, OSError) as exc:  # this PC's trouble, not the file's: the phone keeps its copy
         logger.warning("A file from a phone could not be checked (%s)", type(exc).__name__)
+        if not isinstance(exc, OSError) and _stops_the_reader(user, meta):
+            shutil.rmtree(folder, ignore_errors=True)
+            raise UploadError("ALFRED tried this file three times and its reader stopped each time, so it was not kept. "
+                              "It may be damaged or too large to open. Open it on your phone, save it again and send the new copy.", 422) from None
         raise UploadError("ALFRED could not check this file just now. It stays on your phone and is sent again.", 503) from None
     except UploadLimitExceeded:
         shutil.rmtree(folder, ignore_errors=True)
