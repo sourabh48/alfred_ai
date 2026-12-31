@@ -9,7 +9,7 @@ from django.test import SimpleTestCase, TestCase
 from django.utils import timezone
 
 from apps.investments.models import Investment, ResearchDecision
-from apps.investments.services import research_desk, research_paper, research_sources
+from apps.investments.services import research_backtest, research_desk, research_paper, research_sources
 from tests import test_research_desk as desk_tests
 from tests.test_research_desk import RISING, TODAY
 from tests.test_research_packet import _fund, _prices
@@ -131,3 +131,12 @@ class ClockAndPriceTests(SimpleTestCase):
                 research_sources.alpha_vantage_prices("GOOD.NS")
             series["2025-09-05"] = bar("900")  # a bad day, not a split
             self.assertEqual(research_sources.alpha_vantage_prices("GOOD.NS")["close"], [D("1000"), D("1010"), D("900")])
+
+    def test_past_calls_are_measured_against_the_shares_own_market(self):
+        # A London share has no index here and is judged on its own move.
+        histories = {name: {"fundamentals": {}, "prices": {"name": name}} for name in ("AAPL", "GOOD.NS", "TSCO.L", *research_desk.INDEXES.values())}
+        with patch.object(research_backtest, "_history", side_effect=histories.__getitem__), \
+                patch.object(research_backtest, "replay", return_value=[]) as replay:
+            research_backtest.replay_all([("AAPL", "a"), ("GOOD.NS", "b"), ("TSCO.L", "c")], TODAY)
+        self.assertEqual([call.args[3] and call.args[3]["name"] for call in replay.call_args_list],
+                         [research_desk.INDEXES["S&P 500"], research_desk.INDEXES["NIFTY 50"], None])

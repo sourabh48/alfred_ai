@@ -93,10 +93,12 @@ class LoanIntelligenceService:
             matched_loan = match.get("loan")
             orphans = LoanPaymentHistory.objects.filter(loan__user=user, expense_reference__isnull=True, payment_date=expense.transaction_date,
                                                         amount=loan_money(expense.amount))
-            # When the debit clearly fits another loan better, the record stays for its own statement.
-            needed = match["confidence"] if matched_loan and match["confidence"] >= 70 else 0
-            known = next((row for row in orphans.select_related("loan").order_by("id")
-                          if row.loan == matched_loan or round(self._loan_match_score(row.loan, expense)[0], 1) >= needed), None)
+            orphans = list(orphans.select_related("loan").order_by("id"))
+            known = next((row for row in orphans if row.loan == matched_loan), None)
+            if known is None:
+                # When the debit clearly fits another loan better, the record stays for its own statement.
+                needed = match["confidence"] if matched_loan and match["confidence"] >= 70 else 45
+                known = next((row for row in orphans if round(self._loan_match_score(row.loan, expense)[0], 1) >= needed), None)
             if known is not None:
                 known.expense_reference = expense
                 known.save(update_fields=["expense_reference"])

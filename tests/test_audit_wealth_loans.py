@@ -143,10 +143,10 @@ class CardTests(SimpleTestCase):
         return assess(SimpleNamespace(**{**base, **fields}), today=date(2026, 12, 31))
 
     def test_paying_in_full_after_the_due_date_still_costs_interest(self):
-        # 50,000 x 42% / 12 = 1,750; GST 18% = 315; late fee 1,000 and its GST 180: 3,245 in all.
+        # 50,000 x 42% / 12 = 1,750; GST 18% = 315; 2,065 in all. A late fee is not known: the minimum may have been paid on time.
         late = self.assess()
         self.assertEqual((late["status"], late["interest_estimate"], late["gst_on_interest"], late["cost_estimate"]),
-                         ("paid_late", D("1750.00"), D("315.00"), D("3245.00")))
+                         ("paid_late", D("1750.00"), D("315.00"), D("2065.00")))
         self.assertNotIn("no interest", late["text"])
         self.assertEqual(self.assess(late_fee=None)["cost_estimate"], D("2065.00"))
         on_time = self.assess(paid_on=date(2026, 12, 5))

@@ -185,6 +185,16 @@ function renderLoanChart(chart) {
     });
 }
 
+function homeButtons(item) {
+    const button = (action, words) => `<button class="btn btn-sm btn-outline-primary mt-2 me-1" type="button" data-do="${action}" data-id="${item.id}" aria-label="${words}: ${Alfred.escapeHtml(item.lender || "home loan")}">${words}</button>`;
+    const question = item.home_question;
+    if (!question) return button("setHomeSold", homeIsOut(item) ? "I still own this home" : "I sold this home");
+    return `<p class="small mt-2 mb-0" data-home-question>${Alfred.escapeHtml(question.text)}</p>
+        ${question.same ? button("setHomeSame", "It is the same home") : ""}${button("setHomeOwned", question.same ? "It is another home I own" : "I still own this home")}${button("setHomeSold", "I sold this home")}`;
+}
+
+const homeIsOut = loan => loan.closure_reason === "home_sold" || loan.home_check === "same";
+
 function renderLoanTable(loans) {
     loanIndex = new Map();
     renderPrepaymentLoans(loans);
@@ -257,7 +267,7 @@ function renderLoanTable(loans) {
                     ${nearlyPaidCopy}
                     ${consolidationCopy}
                     ${item.is_active ? `<button class="btn btn-sm btn-outline-primary mt-2" type="button" data-do="openLoanMove" data-id="${item.id}" aria-label="${Alfred.escapeHtml(item.lender || "Loan")} ${Alfred.escapeHtml(item.loan_type || "")}: moved to another bank">Moved to another bank</button>` : ""}
-                    ${item.loan_type === "home" && confirmed && !item.is_active && loans.find(other => other.id === item.consolidated_into_id)?.loan_type !== "home" ? `<button class="btn btn-sm btn-outline-primary mt-2" type="button" data-do="setHomeSold" data-id="${item.id}" aria-label="${item.closure_reason === "home_sold" ? "I still own the home" : "I sold the home"}: ${Alfred.escapeHtml(item.lender || "home loan")}">${item.closure_reason === "home_sold" ? "I still own this home" : "I sold this home"}</button>` : ""}
+                    ${item.home_question || item.loan_type === "home" && confirmed && !item.is_active && loans.find(other => other.id === item.consolidated_into_id)?.loan_type !== "home" ? homeButtons(item) : ""}
                 </td>
                 <td class="text-end">${money(item.emi)}</td>
                 <td class="text-end">${money(item.estimated_balance)}${item.balance_label ? `<div class="muted small" data-balance-basis="estimated">${Alfred.escapeHtml(item.balance_label)}</div>` : ""}</td>
@@ -523,10 +533,19 @@ function deleteLoan(id) {
 }
 
 function setHomeSold(id) {
+    if (homeIsOut(loanIndex.get(id))) return setHomeOwned(id);
+    saveHome(id, { closure_reason: "home_sold" });
+}
+
+function setHomeOwned(id) {
     const loan = loanIndex.get(id);
     // A home stays in net worth after its loan is paid; only the owner knows it was sold.
     const paid = loan.consolidated_into_id ? (loan.status === "foreclosed" ? "balance_transfer" : "consolidated") : loan.status;
-    Alfred.fetchJSON(`/api/loans/${id}/`, { method: "PATCH", body: JSON.stringify({ closure_reason: loan.closure_reason === "home_sold" ? paid : "home_sold" }) })
+    saveHome(id, { closure_reason: loan.closure_reason === "home_sold" ? paid : loan.closure_reason, home_check: "own" });
+}
+
+function saveHome(id, answer) {
+    Alfred.fetchJSON(`/api/loans/${id}/`, { method: "PATCH", body: JSON.stringify(answer) })
         .then(() => loadLoanPage()).catch(showLoanError);
 }
 
@@ -876,6 +895,8 @@ Alfred.onAction({
     prepareForeclosure: button => prepareForeclosure(Number(button.dataset.id)),
     deleteLoan: button => deleteLoan(Number(button.dataset.id)),
     setHomeSold: button => setHomeSold(Number(button.dataset.id)),
+    setHomeOwned: button => setHomeOwned(Number(button.dataset.id)),
+    setHomeSame: button => saveHome(Number(button.dataset.id), { home_check: "same" }),
     toggleLoanSelection: box => toggleLoanSelection(Number(box.dataset.id), box.checked),
 });
 
@@ -1088,7 +1109,7 @@ function loadCreditCards() {
             const money = value => value == null ? "Not known" : Alfred.formatCurrency(value, card.currency);
             const s = card.statement;
             if (!s) return `<tr data-card="${card.card}"><th scope="row">${e(card.name)}${card.closed ? " (closed)" : ""}</th><td colspan="6">No statement recorded</td></tr>`;
-            const cost = s.status === "paid_in_full" ? (s.cost_estimate == null ? "Add the day you paid" : money(0)) : s.cost_estimate == null ? "Not known (record the APR)" : `${money(s.cost_estimate)} (estimate)`;
+            const cost = s.status === "paid_in_full" ? (s.cost_estimate == null ? "Add the day you paid" : money(0)) : s.cost_estimate == null ? "Not known (record the APR)" : `${money(s.cost_estimate)} (estimate${s.late_fee_unknown ? ", late fee not known" : ""})`;
             return `<tr data-card="${card.card}"><th scope="row">${e(card.name)}${card.closed ? " (closed)" : ""}</th><td>${e(s.due_date)}</td>
                 <td class="text-end">${money(s.total_due)}</td><td class="text-end">${money(s.minimum_due)}</td><td class="text-end">${money(s.paid)}</td>
                 <td>${CARD_STATUS[s.status] || e(s.status)}</td><td class="text-end">${cost}</td>

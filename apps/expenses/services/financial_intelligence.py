@@ -18,6 +18,7 @@ from apps.investments.money import investment_total_float
 from apps.investments.models import Investment
 from apps.loans.models import Loan, LoanForeclosureSnapshot, LoanPaymentHistory
 from apps.loans.money import loan_money, loan_money_float
+from apps.loans.services.home_question import home_question
 from apps.loans.services.payment_history_access import fetch_payment_history_rows
 from apps.ml_engine.behavior.anomaly_detector import anomaly_detector
 from apps.ml_engine.behavior.behavior_signature import GAP_UP_TO, STEADY_UP_TO, behavior_signature
@@ -1252,6 +1253,8 @@ def _serialize_loans(loans: list[Loan], today: date) -> list[dict]:
                 "verification_source": loan.verification_source,
                 "verified_at": loan.verified_at.isoformat() if loan.verified_at else None,
                 "closure_reason": loan.closure_reason,
+                "home_check": loan.home_check,
+                "home_question": home_question(loan, loans),
                 "consolidation_group": loan.consolidation_group,
                 "consolidated_into_id": loan.consolidated_into_id,
                 "months_elapsed": months_elapsed,
@@ -1583,6 +1586,8 @@ def _build_home_ownership_positions(*, loans: list[Loan], payment_rows: list[dic
             seen.add(later.pk)
             later = by_id.get(later.consolidated_into_id)
         if later is not None and later.pk not in seen and later.resolved_home_property_acquisition_cost > 0:
+            continue
+        if loan.home_check == "same" or home_question(loan, loans):  # counted once, and never added back before the owner has said so
             continue
         financed_asset_value = max(loan_money(loan.principal), 0)
         purchase_price = _decimal_amount(loan.resolved_home_purchase_price)

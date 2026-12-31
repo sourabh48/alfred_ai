@@ -17,7 +17,7 @@ import hashlib
 import json
 import logging
 import re
-from datetime import date, datetime, timedelta, timezone as dt_timezone
+from datetime import date, datetime, time, timedelta, timezone as dt_timezone
 from decimal import ROUND_HALF_UP, Decimal
 from uuid import uuid4
 
@@ -365,7 +365,7 @@ def analyse(symbol: str, name: str, *, holding=None, portfolio_total=None, news=
     return {**decision, "symbol": symbol, "name": name, "held": holding is not None,
             "summary": f"{len(packet['bullish'])} good sign(s) against {len(packet['bearish'])} warning sign(s) in the dated numbers.",
             "good": [point(item) for item in packet["bullish"]], "bad": [point(item) for item in packet["bearish"]],
-            "price": str(price["last_close"].quantize(Decimal("0.0001"))), "price_as_of": price["as_of"],
+            "price": str(price["last_close"].quantize(Decimal("0.0001"))), "price_as_of": price["as_of"], "price_source": prices.get("source"),
             "currency": packet["price_currency"], "benchmark": index if bench else "",
             "benchmark_level": bench["level"] if bench else None,
             "valuation": (f"The price is about {valuation['price_to_earnings']} times last year's profit per share."
@@ -618,7 +618,10 @@ def next_run(settings, last, now=None) -> str | None:
     if not settings["enabled"]:
         return None
     now = timezone.localtime(now)
-    slot = timezone.localtime(now.astimezone(dt_timezone.utc).replace(hour=RUN_HOUR, minute=0, second=0, microsecond=0))
+    # The run that falls on today's date here: just after midnight in India the UTC date is still yesterday's.
+    slot = timezone.localtime(datetime.combine(now.date(), time(RUN_HOUR), dt_timezone.utc))
+    if slot.date() > now.date():  # far east of India the run is after midnight
+        slot = timezone.localtime(slot - timedelta(days=1))
     ran_today = last is not None and timezone.localtime(last.created_at).date() == now.date()
     if ran_today:
         slot += timedelta(days=1)
@@ -760,12 +763,12 @@ def settle_due(today=None) -> int:
         try:
             prices = research_data(decision.instrument)["prices"] or {}
             close = close_on(prices, decision.review_on, later=True)
-            split = split_since(prices, date.fromisoformat(call.payload["price_as_of"]), call.payload["price"])
+            split = split_since(prices, date.fromisoformat(call.payload["price_as_of"]), call.payload["price"], call.payload.get("price_source"))
         except FETCH_ERRORS:
             continue
         bench = benchmark(decision.benchmark or "NIFTY 50", decision.review_on) if decision.benchmark_entry is not None else None
         if close is None or split is None:
-            continue  # no close on or after the check date yet, or the day of the call is too far back to know of a split: the owner checks it
+            continue  # no close on or after the check date yet, or a split since the call cannot be ruled out: the owner checks it
         if decision.benchmark_entry is not None and (not bench or date.fromisoformat(bench["as_of"]) < decision.review_on):
             continue
         decision.settled_on = close[0]

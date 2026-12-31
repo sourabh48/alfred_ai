@@ -159,7 +159,9 @@ class InvestmentSerializer(serializers.ModelSerializer):
         """Keep units, fund identity, the retained NAV and the value consistent when a priced fund is edited."""
         if validated_data.get("current_value", instance.current_value) != instance.current_value:
             validated_data.setdefault("value_date", timezone.localdate())
-        elif instance.nav_date:  # if the price is dropped below, the unchanged value still belongs to its date
+        elif instance.nav_date and any(validated_data.get(field, getattr(instance, field)) != getattr(instance, field)
+                                       for field in ("amfi_scheme_code", "coingecko_id", "currency", "units")):
+            # New units are as of now; and if the price is dropped below, the unchanged value still belongs to its date.
             validated_data.setdefault("value_date", instance.nav_date)
         before = (instance.amfi_scheme_code, instance.coingecko_id, instance.currency, instance.units)
         with transaction.atomic():
