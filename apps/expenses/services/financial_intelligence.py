@@ -18,7 +18,7 @@ from apps.investments.money import investment_total_float
 from apps.investments.models import Investment
 from apps.loans.models import Loan, LoanForeclosureSnapshot, LoanPaymentHistory
 from apps.loans.money import loan_money, loan_money_float
-from apps.loans.services.home_question import home_question
+from apps.loans.services.home_question import home_moved_on, home_question
 from apps.loans.services.payment_history_access import fetch_payment_history_rows
 from apps.ml_engine.behavior.anomaly_detector import anomaly_detector
 from apps.ml_engine.behavior.behavior_signature import GAP_UP_TO, STEADY_UP_TO, behavior_signature
@@ -747,6 +747,7 @@ def _build_canonical_financial_baseline_uncached(
     )
     income_status = _income_metric_status(income_source)
     observed_status = "partial" if only_running_month else "observed" if recent_buckets else "unavailable"
+    usual_status = "partial" if only_running_month else "derived"  # what is worked out from that spending is no better known
     balance_status = "derived" if total_assets_amount or total_liabilities_amount else "unavailable"
     # Liquid cash is known only from a non-credit account whose balance was entered; otherwise its 0 is not a measurement.
     liquid_known = any(account.is_cash_account and account.current_balance is not None for account in accounts)
@@ -797,7 +798,7 @@ def _build_canonical_financial_baseline_uncached(
             note="Transfers, investments, debt payments, and debits awaiting review are separate. A card bill counts only for purchases not on record. Rent up to the declared monthly housing amount is already reserved in fixed obligations; excess rent remains in living spend.",
         ),
         "savings_capacity": _baseline_metric_state(
-            "derived" if monthly_income_amount > 0 and recent_buckets else "unavailable",
+            usual_status if monthly_income_amount > 0 and recent_buckets else "unavailable",
             "canonical_baseline",
             "savings_capacity",
             inputs=["monthly_income", "fixed_obligations", "observed_average_monthly_variable_spend"],
@@ -810,13 +811,13 @@ def _build_canonical_financial_baseline_uncached(
             inputs=["bank_account.current_balance", "bank_account.account_type"],
         ),
         "essential_monthly_outflow": _baseline_metric_state(
-            "derived" if essential_monthly_outflow_amount > 0 else "unavailable",
+            usual_status if essential_monthly_outflow_amount > 0 else "unavailable",
             "canonical_baseline",
             "essential_monthly_outflow",
             inputs=["fixed_obligations", "observed_average_monthly_variable_spend"],
         ),
         "liquid_runway_months": _baseline_metric_state(
-            "derived" if essential_monthly_outflow_amount > 0 and liquid_known and not unknown_cards else "unavailable",
+            usual_status if essential_monthly_outflow_amount > 0 and liquid_known and not unknown_cards else "unavailable",
             "canonical_baseline",
             "liquid_runway_months",
             inputs=["liquid_cash", "bank_account.current_balance (cards and overdrafts)", "essential_monthly_outflow"],
@@ -1472,9 +1473,11 @@ def _loan_counts_toward_recurring_emi(loan: Loan, estimated_balance: float) -> b
 
 
 def card_loan_emis(loans, today) -> list[tuple]:
-    """(start date, EMI) of each loan on a card that is counted in fixed costs: the card's own bill pays it too."""
-    return [(loan.start_date, _decimal_amount(loan.emi)) for loan in loans
-            if loan.loan_type == "credit_card" and _loan_counts_toward_recurring_emi(loan, _loan_reporting_balance(loan, today=today))]
+    """(start date, EMI, how many other loans have the same EMI) of each loan on a card that is counted in fixed costs: the
+    card's own bill pays it too."""
+    running = [loan for loan in loans if _loan_counts_toward_recurring_emi(loan, _loan_reporting_balance(loan, today=today))]
+    others = Counter(_decimal_amount(loan.emi) for loan in running if loan.loan_type != "credit_card")
+    return [(loan.start_date, _decimal_amount(loan.emi), others[_decimal_amount(loan.emi)]) for loan in running if loan.loan_type == "credit_card"]
 
 
 def _build_vehicle_positions(
@@ -1583,16 +1586,11 @@ def _build_home_ownership_positions(*, loans: list[Loan], payment_rows: list[dic
         )
 
     positions = []
-    by_id = {loan.pk: loan for loan in loans}
     for loan in loans:
         if not loan.is_confirmed or loan.loan_type != "home" or loan.status == "defaulted" or loan.closure_reason == "home_sold":
             continue
         # A paid-off loan keeps its home (audit 2026-12-30), unless a later home loan it was joined or moved into carries it.
-        later, seen = by_id.get(loan.consolidated_into_id), {loan.pk}
-        while later is not None and later.loan_type != "home" and later.pk not in seen:
-            seen.add(later.pk)
-            later = by_id.get(later.consolidated_into_id)
-        if later is not None and later.pk not in seen and later.resolved_home_property_acquisition_cost > 0:
+        if home_moved_on(loan, loans):
             continue
         if loan.home_check == "same" or home_question(loan, loans):  # counted once, and never added back before the owner has said so
             continue

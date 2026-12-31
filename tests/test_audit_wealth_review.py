@@ -83,6 +83,11 @@ class HomeQuestionTests(Synthetic):
         import_module("apps.loans.migrations.0021_loan_home_check").ask_about_closed_homes(django_apps, SimpleNamespace(connection=connection))
         self.assertEqual([Loan.objects.get(pk=loan.pk).home_check for loan in (old, sold, prepaid)], ["ask", "", ""])
         Loan.objects.filter(pk=prepaid.pk).delete()
+        moved_to = self.loan(lender="Synthetic New Bank", start_date=date(2026, 5, 1))  # the home moved with the loan and counts there
+        Loan.objects.filter(pk=old.pk).update(consolidated_into=moved_to)
+        self.assertEqual((self.homes(), self.question(old)), (5000000, None))
+        Loan.objects.filter(pk=old.pk).update(consolidated_into=None)
+        moved_to.delete()
         self.assertEqual(self.homes(), 0)
         self.assertIn("Do you still own the home?", self.question(old)["text"])
         self.assertEqual(self.patch(old, closure_reason="foreclosed").status_code, 200)

@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
-from collections import defaultdict, deque
+from collections import Counter, defaultdict, deque
 from datetime import date, timedelta
 from decimal import Decimal
 import re
@@ -323,7 +323,9 @@ def _cards_named(bill, accounts, cards) -> list:
     payer = accounts.get(bill.bank_account_id)
     own_bank, own_number = (_issuers(payer), payer.account_number[-4:]) if payer else (set(), "")
     # The paying account's own bank is often in the text too; it names the card only when "card" follows it.
-    named = {CARD_ISSUERS[found[1]] for found in ISSUER_RE.finditer(text) if found[2] or CARD_ISSUERS[found[1]] not in own_bank}
+    # A UPI payment names the bank of whoever is paid ("CRED/AXIS BANK"), so there too only "card" after a bank makes it the card's.
+    by_upi = re.search(r"\bUPI\b", text)
+    named = {CARD_ISSUERS[found[1]] for found in ISSUER_RE.finditer(text) if found[2] or not by_upi and CARD_ISSUERS[found[1]] not in own_bank}
     numbers = set(MASKED_NUMBER_RE.findall(text)) - {own_number}
 
     def fits(card):
@@ -355,7 +357,7 @@ def _shop(item) -> str:
 
 def _shop_words(item) -> set:
     """The words that name a shop: none for "UPI REVERSAL 123456"."""
-    return {word for word in _shop(item).split() if word not in NO_SHOP_WORDS and not any(letter.isdigit() for letter in word)}
+    return {word for word in _shop(item).split() if word not in NO_SHOP_WORDS and sum(letter.isdigit() for letter in word) < 4}  # "1MG" is a shop
 
 
 def _currency(item) -> str:
@@ -452,14 +454,14 @@ def variable_spend_rows(expenses, *, monthly_housing=0, unlisted_card_bills=Fals
     Excess rent still counts; without a declared allowance, all rent counts.
     Transfers, investments, debt payments and unresolved debits are separate.
     unlisted_card_bills adds the part of each card bill whose purchases are not on record: what a month costs needs it,
-    what was bought this week does not. card_emis: (start date, monthly amount) of each card loan already in fixed costs,
-    taken off that month's card bills once, unless the month shows the instalment paid by itself. treated: the cashflow_rows of these transactions, when the caller has them already.
+    what was bought this week does not. card_emis: (start date, monthly amount, other loans with the same amount) of each card loan already
+    in fixed costs, taken off that month's card bills once from the month after it starts, unless the month shows the instalment paid by itself. treated: the cashflow_rows of these transactions, when the caller has them already.
     """
     buckets = {"expense", "other", "credit_card_payment"} if unlisted_card_bills else {"expense", "other"}
     allowance = max(Decimal(str(monthly_housing or 0)), Decimal("0"))
     housing_used = defaultdict(lambda: Decimal("0"))
     treated = cashflow_rows(expenses) if treated is None else treated
-    paid_alone = {(row.transaction_date.year, row.transaction_date.month, amount) for row, treatment, amount in treated if treatment.bucket == "loan"} if card_emis else set()
+    paid_alone = Counter((row.transaction_date.year, row.transaction_date.month, amount) for row, treatment, amount in treated if treatment.bucket == "loan") if card_emis else {}
     emi_left = {}
     for expense, treatment, amount in sorted(treated, key=lambda row: (row[0].transaction_date, row[0].pk or 0)):
         if treatment.bucket not in buckets:
@@ -472,7 +474,7 @@ def variable_spend_rows(expenses, *, monthly_housing=0, unlisted_card_bills=Fals
         elif card_emis and treatment.bucket == "credit_card_payment":
             month = (expense.transaction_date.year, expense.transaction_date.month)
             if month not in emi_left:
-                emi_left[month] = sum((emi for start, emi in card_emis if (start.year, start.month) <= month and (*month, emi) not in paid_alone), Decimal("0"))
+                emi_left[month] = sum((emi for start, emi, others in card_emis if (start.year, start.month) < month and paid_alone[*month, emi] <= others), Decimal("0"))
             covered = min(amount, emi_left[month])
             emi_left[month] -= covered
             amount -= covered

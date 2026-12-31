@@ -256,6 +256,9 @@ class MailboxTests(TestCase):
             mailbox._access(self.owner, "microsoft", box)
         now = mailbox._box(self.owner, "microsoft")
         self.assertEqual([rule["name"] for rule in now["rules"]], ["Bank"])
+        with patch.object(mailbox, "_box", side_effect=[box, now, now]):  # another tab read the rules before "Bank" was there
+            mailbox.add_rule(self.owner, "microsoft", {"name": "Shop", "field": "from", "contains": "shop", "action": "star"})
+        self.assertEqual([rule["name"] for rule in mailbox._box(self.owner, "microsoft")["rules"]], ["Bank", "Shop"])
         self.assertNotEqual(now["refresh"], box["refresh"])
 
     def test_disconnect_revokes_google_and_removes_the_local_token_for_both(self):

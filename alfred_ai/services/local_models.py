@@ -118,7 +118,11 @@ def choose(changes: dict) -> None:
 
 
 def use(changes: dict) -> None:
-    """choose() for ALFRED itself: any model setting in SHARED."""
+    """choose() for ALFRED itself: any model setting in SHARED. A new main model also takes over the other jobs whose own
+    model is missing, or they would go back to it."""
+    follow()
+    if MAIN in changes:
+        changes = {**dict.fromkeys(_stood_in, changes[MAIN]), **changes}
     names = installed()
     for name, model in changes.items():
         if not isinstance(model, str) or model not in names:

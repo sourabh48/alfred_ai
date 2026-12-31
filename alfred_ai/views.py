@@ -166,7 +166,9 @@ def _home_figures(user):
         dict(label=f"Spent in {base['reference_month']}", amount=base["current_month_variable_spend"] if spent else None,
              note="Day-to-day spending; rent and EMIs are counted separately", missing="Add or import transactions", url="/expenses/"),
         dict(label="Left in a usual month", amount=base["savings_capacity"] if known("savings_capacity") else None,
-             note="Income minus rent, EMIs and your average day-to-day spending of the last 3 months", missing="Add your monthly income", url="/settings/"),
+             note="Income minus rent, EMIs and what you spent this month so far: too early for a usual month"
+             if (base["metric_states"].get("savings_capacity") or {}).get("status") == "partial"
+             else "Income minus rent, EMIs and your average day-to-day spending of the last 3 months", missing="Add your monthly income", url="/settings/"),
     ]
     # Net worth only when both sides are known, otherwise it says so (never a made-up zero).
     worth = base["net_worth"] if known("net_worth") and known("total_assets") and known("total_liabilities") else None
@@ -545,7 +547,10 @@ def online_services_api_view(request):
             personal_keys.save(request.user, own)
             if data.get("mail_off") is True:
                 from apps.career.services import career_mail
-                career_mail.disconnect(request.user)
+                try:
+                    career_mail.disconnect(request.user)
+                except career_mail.MailError as exc:
+                    return JsonResponse({"detail": str(exc)}, status=503)
         except (ValueError, AttributeError) as exc:
             detail = str(exc) if isinstance(exc, ValueError) and not isinstance(exc, json.JSONDecodeError) else "Send the settings as JSON."
             return JsonResponse({"detail": detail}, status=400)

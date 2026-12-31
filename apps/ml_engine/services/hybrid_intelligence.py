@@ -449,8 +449,10 @@ def _amounts(text):
     digits, found = list(NUMBER.finditer(text)), []
     for index, match in enumerate(digits):
         scale, following = match['scale'], digits[index + 1] if index + 1 < len(digits) else None
-        if not scale and following and re.fullmatch(r'\s*(?:-|–|to|or)\s*(?:rs\.?\s*)?', text[match.end():following.start()], re.I):
-            scale = following['scale']  # "5 to 7 lakh"
+        joined = text[match.end():following.start()] if following and not scale else ''
+        if re.fullmatch(r'\s*(?:-|–|to|or)\s*(?:rs\.?\s*)?', joined, re.I) or (
+                re.fullmatch(r'\s+and\s+(?:rs\.?\s*)?', joined, re.I) and re.search(r'\bbetween\s+(?:rs\.?\s*)?$', text[:match.start()], re.I)):
+            scale = following['scale']  # "5 to 7 lakh", "between 5 and 7 lakh"
         found.append((match.start(), match.end(), _decimal(match['number']) * SCALES[(scale or '').strip().casefold().rstrip('s')] if scale else _decimal(match['number'])))
     return sorted(found + [(match.start(), match.end(), _spelled(match.group())) for match in SPELLED_AMOUNT.finditer(text)], key=lambda item: item[0])
 
@@ -477,7 +479,9 @@ FIELD_WORDS = tuple((re.compile(rf'\b(?:{words})\b', re.I), fields) for words, f
 
 SENTENCE_END = re.compile(r'(?<!\brs)(?<!\bapprox)[.;!?](?:\s|$)', re.I)  # not the point of "Rs. 500"
 CLAUSE_END = re.compile(r'[,()]|\b(?:and|but|while|with|has|have|on|for)\b', re.I)  # the words after it are about the next figure
-COUNTED = re.compile(r'\s*(?:(?:missed|overdue|more|full|remaining)\s+)?(?:%|(?:per\s?cent|months?|years?|days?|emis?|instal?lments?|payments?|times)\b)', re.I)
+NEXT_CLAUSE = re.compile(r'\b(?:and|but|while|with|has|have)\b', re.I)
+COUNT_LABEL = re.compile(r'\b(?:emis|instal?lments)\b|\b(?:emi|instal?lment)(?=\s+(?:payments|months|count)\b)|(?<=missed )emi\b|(?<=overdue )emi\b', re.I)
+COUNTED = re.compile(r'\s*(?:(?:missed|overdue|more|full|remaining|monthly)\s+){0,2}(?:%|(?:per\s?cent|months?|years?|days?|emis?|instal?lments?|payments?|times)\b)', re.I)
 
 
 def _named_amounts(words, recorded):
@@ -538,16 +542,18 @@ def _cited_record_figures(answer, sources):
         counted, figures, used = set().union(*(counts.get(ref, set()) for ref in here)), _amounts(claims), 0
         for index, (start, end, figure) in enumerate(figures):
             before = SENTENCE_END.split(claims[used:start])[-1]
-            after = SENTENCE_END.split(claims[end:figures[index + 1][0] if index + 1 < len(figures) else None])[0]
-            after = CLAUSE_END.split(after)[0]
+            rest = SENTENCE_END.split(claims[end:figures[index + 1][0] if index + 1 < len(figures) else None])
+            after = CLAUSE_END.split(rest[0])[0]
             used = end
             if figure in counted:  # "17 EMIs remain", never "your balance is 0" because 0 payments were missed
-                money = re.sub(r'\b(?:emis|instal?lments)\b', '', before + ' ' + after, flags=re.I)
+                money = COUNT_LABEL.sub('', before + ' ' + after)
                 if COUNTED.match(claims, end) or not any(pattern.search(money) for pattern, _ in FIELD_WORDS):
                     continue
             allowed, behind = _named_amounts(before, recorded), _named_amounts(after, recorded)
             if allowed is None:
                 allowed = behind
+            if allowed is None and (len(rest) > 1 or index + 1 == len(figures)):  # "5,00,000 for the EMI": no other figure owns these words
+                allowed = _named_amounts(NEXT_CLAUSE.split(rest[0])[0], recorded)
             if behind and figure in behind:
                 used = end + len(after)  # "11122 is your EMI, 300000 …": these words named this figure, not the next
             if figure not in (set().union(*recorded.values()) if allowed is None else allowed):
@@ -617,13 +623,16 @@ def _left_out(user, tools, no_room):
 
 
 SAVED_COUNT = re.compile(r'\b(\d+)(?=\s+(?:(?:saved|recorded|past|upcoming|planned|bike)\s+){0,2}(?:trips?|services?)\b)', re.I)
+ABOUT_OWN = re.compile(r'\b(?:you|your|it|its|trips?|service)\b', re.I)
+SAVED_IN_ALL = re.compile(r'\b(\d+)(?=\s+(?:(?:saved|recorded|bike)\s+){0,2}(?:trips?|services?)\s*(?:in all|in total)?\s*(?:[.,;!]|$))', re.I)
+DAYS_TO_GO = re.compile(r'(?:(?<=\bin )(\d+)(?=\s+(?:more\s+)?days?\b)|\b(\d+)(?=\s+(?:more\s+days?\b|days?\s+(?:to\s+go|left|away|ago|until|before|from|remain))))', re.I)
 
 
 def _saved_travel_lines(answer, sources, asked):
     """The answer without lines that give a date no source has, or cite a saved trip or bike service beside a date, distance
     or number it does not hold."""
     today = date.today()
-    saved, rows, to_go, known = {}, {}, {}, {(today.year, today.month, today.day)} | _written_dates(asked)
+    saved, rows, to_go, known, titles = {}, {}, {}, {(today.year, today.month, today.day)} | _written_dates(asked), set()
     for source in sources:
         data, ref = source.get('data') if isinstance(source.get('data'), dict) else {}, str(source['ref'])
         text = json.dumps(data, ensure_ascii=False, default=str)
@@ -633,6 +642,7 @@ def _saved_travel_lines(answer, sources, asked):
         for value in ISO_DATE.findall(text):
             try: to_go[ref].add(abs((date.fromisoformat(value) - today).days))
             except ValueError: continue
+        titles |= {str(trip['title']).casefold() for trip in data.get('trips') or [] if isinstance(trip, dict) and trip.get('title')}
         for trip in data.get('trips') or []:  # how long a saved trip is may be counted from its dates
             try: first, days = date.fromisoformat(trip['start_date']), (date.fromisoformat(trip['end_date']) - date.fromisoformat(trip['start_date'])).days
             except (KeyError, TypeError, ValueError): continue
@@ -640,15 +650,19 @@ def _saved_travel_lines(answer, sources, asked):
             known |= {(day.year, day.month, day.day) for day in (first + timedelta(days=n) for n in range(min(days, 366)))}
 
     def supported(line):
-        if any(not any((year in (None, y) or y is None) and (month, day) == (m, d) for y, m, d in known) for year, month, day in _written_dates(line)):
-            return False
         refs = [ref for ref in saved if '[' + ref + ']' in line]
+        # "The pass opens by 15 May" is general knowledge; "It ends on 12 March" is about the person's own trip.
+        own = refs or any(rows.values()) and (ABOUT_OWN.search(line) or any(title in line.casefold() for title in titles))
+        if own and any(not any((year in (None, y) or y is None) and (month, day) == (m, d) for y, m, d in known) for year, month, day in _written_dates(line)):
+            return False
         text = WRITTEN_DATE.sub('', LIST_MARK.sub('', line, count=1)).replace(',', '')
         for ref in refs: text = text.replace('[' + ref + ']', '')
         if any(int(count) > max(rows[ref] for ref in refs) for count in SAVED_COUNT.findall(text) if refs):
             return False
+        if any(int(count) not in {rows[ref] for ref in refs} for count in SAVED_IN_ALL.findall(text) if refs):
+            return False
         text = SAVED_COUNT.sub('', text)
-        text = re.sub(r'\b(\d+)(?=\s+(?:more\s+)?days?\b)', lambda count: '' if any(int(count[1]) in to_go[ref] for ref in refs) else count[0], text, flags=re.I)
+        text = DAYS_TO_GO.sub(lambda count: '' if any(int(count[0]) in to_go[ref] for ref in refs) else count[0], text)
         return not refs or {re.sub(r'(?<=\d)(?:st|nd|rd|th|km|kms)$', '', figure.casefold()) for figure in _figures(text)} <= (
             _figures(asked).union(*(saved[ref] for ref in refs)))
     return '\n'.join(line for line in answer.split('\n') if supported(line))

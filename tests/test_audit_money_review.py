@@ -47,6 +47,22 @@ class CardLoanTests(MoneyFlowCase):
             self.add("8000", date(2026, month, 18), "credit_card", "CRED CLUB")
         self.assertEqual(self.usual(), (8000, 8000))
 
+    def test_the_first_emi_is_on_the_bill_of_the_next_month(self):
+        self.card_loan()
+        Loan.objects.update(start_date=date(2026, 9, 20))
+        for month, amount in ((9, "8000"), (10, "13000"), (11, "13000")):
+            self.add(amount, date(2026, month, 18), "credit_card", "CRED CLUB")
+        self.assertEqual(self.usual(), (8000, 8000))  # (8,000 + 13,000 - 5,000 + 13,000 - 5,000) / 3
+
+    def test_another_loan_with_the_same_emi_does_not_hide_the_cards(self):
+        self.card_loan()
+        Loan.objects.create(user=self.user, lender="Other Bank", loan_type="personal", principal=Decimal("100000"), interest_rate=12, emi=Decimal("5000"),
+                            tenure_months=36, start_date=date(2026, 8, 2), remaining_balance=Decimal("90000"), verification_status="confirmed")
+        for month in (9, 10, 11):
+            self.add("5000", date(2026, month, 5), "loan", "OTHER BANK EMI", classification="loan")
+            self.add("13000", date(2026, month, 18), "credit_card", "CRED CLUB")
+        self.assertEqual(self.usual(), (8000, 8000))  # 13,000 - 5,000
+
     def test_another_kind_of_loan_changes_no_card_bill(self):
         self.card_loan()
         Loan.objects.update(loan_type="personal")
@@ -73,6 +89,11 @@ class RefundTests(MoneyFlowCase):
         self.add("750", date(2026, 11, 5), "shopping", "SHOP")
         self.add("750", date(2026, 11, 9), "income", "UPI REVERSAL 123456", direction="credit", merchant="Upi Reversal 123456")
         self.assertEqual(self.totals()["expense_total"], 0)
+
+    def test_a_shop_with_a_digit_in_its_name_is_a_shop(self):
+        self.add("3000", date(2026, 11, 5), "health", "1MG", merchant="1Mg")
+        self.add("900", date(2026, 11, 9), "income", "REFUND 1MG", direction="credit", merchant="1Mg")
+        self.assertEqual(self.totals()["expense_total"], 2100)
 
     def test_a_shop_written_longer_on_the_purchase_is_the_same_shop(self):
         self.add("499", date(2026, 11, 5), "shopping", "AMAZON PAY INDIA", merchant="Amazon Pay India")
@@ -135,12 +156,13 @@ class CardBillTests(MoneyFlowCase):
         return self.totals()["credit_card_payment_total"]
 
     def test_a_bill_that_names_another_card_is_not_paid_by_this_cards_purchases(self):
-        for text in ("ONECARD PAYMENT", "BILLPAY SBI CARD", "HDFC CREDIT CARD AUTOPAY", "CC 000437551XXXXXX1234 AUTOPAY"):
+        for text in ("ONECARD PAYMENT", "BILLPAY SBI CARD", "HDFC CREDIT CARD AUTOPAY", "UPI/CRED/HDFC BANK CREDIT CARD", "CC 000437551XXXXXX1234 AUTOPAY"):
             with self.subTest(text):
                 self.assertEqual(self.named(text), 9000)
 
     def test_a_bill_that_names_this_card_or_none_is(self):
-        for text in ("ICICI CREDIT CARD", "CC 000437551XXXXXX3333 AUTOPAY", "HDFC BANK BILLPAY", "UPI-CRED CLUB-CRED.CLUB@AXISB-UTIB0000114-PAYMENT ON CRED"):
+        for text in ("ICICI CREDIT CARD", "CC 000437551XXXXXX3333 AUTOPAY", "HDFC BANK BILLPAY", "UPI-CRED CLUB-CRED.CLUB@AXISB-UTIB0000114-PAYMENT ON CRED",
+                     "UPI/CRED/cred.club@axisb/payment on CRED/AXIS BANK/412345678901"):  # the bank that is paid, not the card's
             with self.subTest(text):
                 self.assertEqual(self.named(text), 0)
 
@@ -157,7 +179,10 @@ class FirstMonthTests(MoneyFlowCase):
         self.add("6000", date(2026, 12, 5), "groceries", "SHOP")
         base = resolve_canonical_financial_baseline(self.user, fresh=True)
         self.assertEqual((base["sample_months"], base["observed_average_monthly_variable_spend"]), (1, 6000))  # not 6,000 / 3
-        self.assertEqual(base["metric_states"]["observed_average_monthly_variable_spend"]["status"], "partial")
+        for key in ("observed_average_monthly_variable_spend", "savings_capacity", "essential_monthly_outflow"):
+            self.assertEqual(base["metric_states"][key]["status"], "partial", key)
+        self.client.force_login(self.user)
+        self.assertContains(self.client.get("/"), "too early for a usual month")
         budgets = budget_intelligence_service._generate_category_budgets(Decimal("50000"), 1, self.user)
         self.assertEqual(budgets["groceries"]["historical_avg"], 6000)
 

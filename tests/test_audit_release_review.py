@@ -169,6 +169,14 @@ class StandInModelTests(SimpleTestCase):
         local_models.follow()
         self.assertEqual(self.models(), ("alfred-main", "alfred-main:latest"))
 
+    @override_settings(ALFRED_TRAVEL_READING_MODEL="alfred-main")
+    def test_a_new_main_model_also_reads_trips_when_theirs_is_missing(self):
+        with patch.object(local_models, "installed", return_value=["qwen3.5:4b"]):
+            local_models.replace_missing(), local_models.replace_missing()
+            local_models.choose({"ALFRED_MEMORY_OLLAMA_MODEL": "qwen3.5:4b"})
+            local_models.follow()
+        self.assertEqual((*self.models(), settings.ALFRED_TRAVEL_READING_MODEL), ("qwen3.5:4b",) * 3)
+
     def test_a_choice_made_meanwhile_stays(self):
         with patch.object(local_models, "installed", return_value=["other:1b", "qwen3.5:4b"]):
             local_models.replace_missing(), local_models.replace_missing()

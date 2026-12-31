@@ -81,11 +81,12 @@ def _change(user, change) -> None:
 
 
 def _save_box(user, provider, changes) -> None:
-    """Save only what changed: a mailbox disconnected during a call to the mail service stays disconnected."""
+    """Save only what changed, or what changes(box) makes of the box as it is now: a mailbox disconnected during a call to
+    the mail service stays disconnected."""
     def change(data):
         if not (data.get(provider) or {}).get("refresh"):
             raise MailboxError(f"Connect {LABEL[provider]} in Settings first.")
-        return {**data, provider: {**data[provider], **changes}}
+        return {**data, provider: {**data[provider], **(changes(data[provider]) if callable(changes) else changes)}}
     _change(user, change)
 
 
@@ -248,16 +249,18 @@ def _check_action(action, label):
 
 
 def add_rule(user, provider, rule: dict) -> dict:
-    box = _box(user, provider)
+    _box(user, provider)
     name, contains = " ".join(str(rule.get("name") or "").split())[:60], " ".join(str(rule.get("contains") or "").split())[:100]
     if not name or not contains or rule.get("field") not in FIELDS:
         raise MailboxError("Give the rule a name, choose From or Subject, and the words to look for.")
-    if len(box.get("rules", [])) >= MAX_RULES:
-        raise MailboxError(f"Up to {MAX_RULES} rules.")
     label = _check_action(rule.get("action"), rule.get("label"))
-    box["rules"] = box.get("rules", []) + [{"id": secrets.token_hex(4), "name": name, "field": rule["field"], "contains": contains,
-                                            "action": rule["action"], "label": label, "on": True}]
-    _save_box(user, provider, {"rules": box["rules"]})
+
+    def add(box):
+        if len(box.get("rules", [])) >= MAX_RULES:
+            raise MailboxError(f"Up to {MAX_RULES} rules.")
+        return {"rules": box.get("rules", []) + [{"id": secrets.token_hex(4), "name": name, "field": rule["field"], "contains": contains,
+                                                  "action": rule["action"], "label": label, "on": True}]}
+    _save_box(user, provider, add)
     return status(user)
 
 
@@ -266,12 +269,9 @@ def change_rule(user, provider, rule_id, *, on=None, delete=False) -> dict:
     if not any(r["id"] == rule_id for r in box.get("rules", [])):
         raise MailboxError("That rule is gone.")
     if delete:
-        box["rules"] = [r for r in box["rules"] if r["id"] != rule_id]
+        _save_box(user, provider, lambda now: {"rules": [r for r in now.get("rules", []) if r["id"] != rule_id]})
     elif isinstance(on, bool):
-        for rule in box["rules"]:
-            if rule["id"] == rule_id:
-                rule["on"] = on
-    _save_box(user, provider, {"rules": box["rules"]})
+        _save_box(user, provider, lambda now: {"rules": [{**r, "on": on} if r["id"] == rule_id else r for r in now.get("rules", [])]})
     return status(user)
 
 

@@ -47,7 +47,7 @@ class RecordFigureTests(SimpleTestCase):
                        "You still owe 2.1 lakh [loan-1].",                                   # 2.1 x 1,00,000 = 2,10,000
                        "Your EMI runs for 17 months more [loan-1].", "EMIs remaining: 17 [loan-1]."):
             self.assertTrue(self.shown(answer), answer)
-        for answer in ("12000 is your balance, 210000 is your EMI [loan-1].", "The EMI, as recorded, is 5,00,000 [loan-1].",
+        for answer in ("You pay 5,00,000 for the EMI [loan-1].", "5,00,000 (EMI) [loan-1].", "12000 is your balance, 210000 is your EMI [loan-1].", "The EMI, as recorded, is 5,00,000 [loan-1].",
                        "The EMI is Rs. 5,00,000 [loan-1].", "You pay 210000 a month on a principal of 12000 [loan-1]."):
             self.assertFalse(self.shown(answer), answer)
 
@@ -61,7 +61,8 @@ class RecordFigureTests(SimpleTestCase):
         def shown(answer): return not present_answer({"answer": answer, "sources": sources, "provider": "ollama"}, "finance")["narrative_withheld"]
         self.assertFalse(shown("Your remaining balance is 0 [loan-1]."))  # it is 2,10,000; 0 is the missed payments
         self.assertFalse(shown("Your EMI is 17 [loan-1]."))               # 17 is the months left
-        for answer in ("You have 0 missed payments [loan-1].", "Missed payments: 0 [loan-1]."):
+        for answer in ("You have 0 missed payments [loan-1].", "Missed payments: 0 [loan-1].", "Missed EMI payments: 0 [loan-1].",
+                       "Your EMI continues for 17 more monthly payments [loan-1]."):
             self.assertTrue(shown(answer), answer)
 
     def test_a_heading_before_the_first_reference_may_name_the_currency(self):
@@ -81,6 +82,11 @@ class RecordFigureTests(SimpleTestCase):
                    {"ref": "web-2", "classification": "public_web_result", "data": {"snippet": "Bank B pays 6.5 percent, on up to five lakh."}}]
         answer = "Bank A pays 7.1 percent [web-1].\nBank B pays 6.5 percent on five lakh [web-2].\nBank B pays 7.1 percent [web-2].\nBank A covers ten lakh [web-1]."
         self.assertEqual(_cited_web_figures(answer, sources), "Bank A pays 7.1 percent [web-1].\nBank B pays 6.5 percent on five lakh [web-2].")
+
+    def test_both_ends_of_a_range_have_its_scale(self):
+        sources = [{"ref": "web-1", "classification": "public_web_result", "data": {"snippet": "Fees are between 5 and 7 lakh. Take 2 and 9 lakh."}}]
+        self.assertEqual(_cited_web_figures("Fees are 5 to 7 lakh [web-1].", sources), "Fees are 5 to 7 lakh [web-1].")
+        self.assertEqual(_cited_web_figures("Take 2 lakh [web-1].", sources), "")  # "2 and 9 lakh" is not a range
 
     def test_a_web_amount_in_words_equals_the_same_amount_in_digits(self):
         for said, source in (("five lakh rupees", "Rs 5 lakh"), ("Rs 5 lakh", "five lakh rupees"), ("5,00,000 rupees", "Rs 5-10 lakh"),
@@ -124,6 +130,19 @@ class TravelFigureTests(SimpleTestCase):
             for false in ("You have 4 saved trips [travel-trips].", "It starts in 13 days [travel-trips].", "It ends on 12 March 2027.",
                           "It ends on 2027-03-12.", "It ends on March 12, 2027.", "It ends on 12/03/2027.", "It starts on 5 March 2028."):
                 self.assertNotIn(false.split(" [")[0], self.answer(false))
+            self.assertNotIn("12 days", self.answer("Synthetic Hills lasts 12 days [travel-trips]."))  # it lasts 5; it starts in 12
+            for known in ("Rohtang Pass usually opens by 15 May.", "Synthetic Hills starts in 12 days [travel-trips]."):
+                self.assertEqual(self.answer(known), known)
+            self.assertNotIn("15 May", self.answer("Synthetic Hills ends on 15 May."))
+            with patch.object(self, "SOURCES", []):  # nothing saved: a general answer
+                self.assertEqual(self.answer("You can cross Rohtang Pass from 15 May."), "You can cross Rohtang Pass from 15 May.")
+
+    def test_the_number_of_saved_trips_is_exact(self):
+        trips = [{"title": f"Synthetic {n}", "start_date": f"2027-03-0{n}", "end_date": f"2027-03-0{n}"} for n in (1, 2, 3)]
+        with patch.object(self, "SOURCES", [{**self.SOURCES[0], "data": {"trips": trips}}]):
+            for true in ("You have 3 saved trips [travel-trips].", "You have 2 upcoming trips [travel-trips].", "You have 2 trips in March [travel-trips]."):
+                self.assertEqual(self.answer(true), true)
+            self.assertNotIn("1 saved trip", self.answer("You have 1 saved trip [travel-trips]."))
 
 
 class TraceTests(SimpleTestCase):
