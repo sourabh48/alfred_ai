@@ -2,7 +2,7 @@
 
 Pages are opened with the research page reader (HTTPS, public addresses only, robots.txt obeyed) and kept as text in one
 SQLite full-text file on this PC, so a search sends nothing anywhere. Each person has their own list of sites. The file
-holds only public pages and is left out of backups: delete it and it is rebuilt from the sites added again.
+holds public pages, which can be read again, and each person's list of sites, which cannot: so it is in the backups.
 """
 from __future__ import annotations
 
