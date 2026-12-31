@@ -50,6 +50,14 @@ class BillsTests(TestCase):
         self.assertEqual((undone["due_on"], len(undone["paid"])), ("2027-02-28", 1))
         self.assertEqual(Expense.objects.count(), 0)  # paying a bill here never writes a spend
 
+    def test_a_bill_with_payments_keeps_its_currency(self):
+        identity = self.send("save_bill", bill()).json()["bills"][0]["id"]
+        self.assertEqual(self.send("save_bill", {"id": identity, **bill(currency="USD")}).status_code, 200)  # nothing paid yet
+        self.send("pay_bill", {"id": identity, "amount": "20", "on": "2027-01-30"})
+        refused = self.send("save_bill", {"id": identity, **bill(currency="INR")})
+        self.assertEqual((refused.status_code, self.row()["currency"]), (400, "USD"))
+        self.assertIn("another currency", refused.json()["detail"])
+
     def test_a_bill_the_cash_does_not_cover_raises_the_shortfall_alert(self):
         """Critic C-26: only EMIs were counted."""
         today = timezone.localdate()

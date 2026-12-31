@@ -53,7 +53,7 @@ def listed(rows, today):
 
 
 def yearly(rows):
-    """What the renewing ones cost a year, as {currency: (all, those marked as not used)}. One without a cost is not counted."""
+    """What the renewing ones cost a year, as {currency: (all, those marked as not used)}. One without a cost is not counted; yearly_text says so."""
     sums = {}
     for row in rows.values():
         if row["cost"] and int(row["every"]):
@@ -65,7 +65,10 @@ def yearly(rows):
 def yearly_text(rows):
     sums = sorted(yearly(rows).items())
     both = [" and ".join(money_text(pair[side], currency) for currency, pair in sums if pair[side]) for side in (0, 1)]
-    return (f"{both[0]} a year in all" + (f", {both[1]} of it for ones you no longer use." if both[1] else ".")) if both[0] else ""
+    if unknown := sum(not row["cost"] and row["every"] != "0" for row in rows.values()):
+        said = f"{unknown} {'has' if unknown == 1 else 'have'} no cost written."
+        both[0] = both[0] and f"At least {both[0]}"
+    return ((f"{both[0]} a year in all" + (f", {both[1]} of it for ones you no longer use." if both[1] else ".") if both[0] else "") + (f" {said}" if unknown else "")).strip()
 
 
 def due(rows, today):
