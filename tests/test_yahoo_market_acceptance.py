@@ -48,7 +48,7 @@ class SyntheticYahoo:
         symbol = unquote(url.rsplit("/", 1)[-1])
         assert method == "GET" and symbol in self.charts, "Unexpected synthetic Yahoo request"
         if self.fail:
-            raise PublicHTTPError("synthetic_unavailable")
+            raise PublicHTTPError("network_error")
         return PublicResponse(json.dumps(self.charts[symbol]).encode(), "application/json")
 
 

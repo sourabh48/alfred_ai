@@ -124,7 +124,7 @@ class ShareMeasuresApiTests(TestCase):
     def prices(self, symbol, *, years):
         self.asked.append(symbol)
         if symbol not in self.market:
-            raise PublicHTTPError("upstream_status")
+            raise PublicHTTPError("api_error", status=404) if symbol == "GONE.NS" else PublicHTTPError("timeout")
         return self.market[symbol]
 
     def test_one_share_has_its_chart_facts_index_and_value_and_is_fetched_once(self):
@@ -140,7 +140,7 @@ class ShareMeasuresApiTests(TestCase):
     def test_bad_symbols_assumptions_and_an_outage_are_plain_errors(self):
         for query in ("", "?symbol=../x", "?symbol=AAA.NS&growth=900"):
             self.assertEqual(self.client.get(URL + "share/" + query).status_code, 400, query)
-        self.assertEqual(self.client.get(URL + "share/?symbol=GONE.NS").status_code, 502)
+        self.assertEqual(self.client.get(URL + "share/?symbol=DOWN.NS").status_code, 502)
         self.client.logout()
         for kind in ("share/?symbol=AAA.NS", "compare/?symbols=AAA.NS,BBB.NS", "together/"):
             self.assertIn(self.client.get(URL + kind).status_code, (401, 403))

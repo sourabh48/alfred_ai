@@ -31,7 +31,7 @@ class Web:
     def request(self, method, url, **kwargs):
         self.calls.append((method, url, kwargs))
         if url not in self.table:
-            raise PublicHTTPError("upstream_status")
+            raise PublicHTTPError("api_error")
         return self.table[url]
 
     def __enter__(self):

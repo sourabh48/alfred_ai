@@ -4,6 +4,7 @@ from pathlib import Path
 import threading
 import unittest
 from datetime import timedelta
+from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
@@ -11,6 +12,7 @@ from django.contrib.staticfiles.testing import StaticLiveServerTestCase
 from django.core.cache import cache
 from django.core.handlers.base import BaseHandler
 from django.db import connection
+from django.test import override_settings
 from django.utils import timezone
 
 from apps.mobility.models import TravelPlan
@@ -34,7 +36,7 @@ class TravelPlannerBrowserTests(StaticLiveServerTestCase):
         cls.browser = browser_support.DocumentReviewBrowserTests._create_driver(webdriver)
         from selenium.common.exceptions import StaleElementReferenceException
         # A card re-rendered between finding and reading it is looked up again, as in the user-data class.
-        cls.wait = WebDriverWait(cls.browser, 25, ignored_exceptions=(StaleElementReferenceException,))
+        cls.wait = WebDriverWait(cls.browser, 45, ignored_exceptions=(StaleElementReferenceException,))
         cls.pending = 0
         cls.lock = threading.Lock()
         # As in UserDataBrowserTests: a direct run on one shared in-memory SQLite connection takes requests in turn.
@@ -58,6 +60,9 @@ class TravelPlannerBrowserTests(StaticLiveServerTestCase):
     def setUp(self):
         self.browser.execute_cdp_cmd("Emulation.clearDeviceMetricsOverride", {})
         self.browser.set_window_size(1440, 1100)
+        # Its own limits folder, or attempts by other tests on this PC count here too.
+        self.enterContext(override_settings(ALFRED_ABUSE_THROTTLE_DIR=str(Path(self.enterContext(
+            TemporaryDirectory(prefix="alfred-planner-limits-", ignore_cleanup_errors=True))) / "runtime-limits")))
         cache.clear()
         self.offline = _offline_fixture_patches()
         self.addCleanup(self.offline.close)

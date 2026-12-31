@@ -63,7 +63,8 @@ class ScenarioFixtureTests(SimpleTestCase):
         self.assertEqual((now["months"], later["months"], later["total_repaid"]), (12, 12, Decimal("12000.00")))
         _, never = compare("buy_now_or_later", {"price": "12000", "monthly_saving": "1", "rate": "0", "months": "12", "price_growth": "30"},
                            baseline=BASE)["options"]
-        self.assertIn("The saving never catches the price at these rates.", never["notes"])
+        self.assertIn("The saving never catches the price at these rates", never["notes"][0])
+        self.assertEqual((never["months"], never["total_repaid"]), (None, None))  # not a wait of 1,200 months
 
     def test_unknown_figures_stay_unknown_and_bad_input_is_refused(self):
         loan, _ = compare("new_loan_or_pay", {"amount": "1000", "rate": "0", "months": "1"})["options"]

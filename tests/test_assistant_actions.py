@@ -42,7 +42,7 @@ class AssistantActionTests(TestCase):
     def test_replayed_confirmation_creates_only_one_goal(self):
         proposal = self.proposal()
         self.assertEqual(self.confirm(proposal).status_code, 201)
-        self.assertIn(self.confirm(proposal).status_code, (200, 409))
+        self.assertEqual(self.confirm(proposal).status_code, 200)
         self.assertEqual(SavingsGoal.objects.count(), 1)
 
     def test_a_goal_added_with_the_same_name_makes_a_create_card_stale(self):

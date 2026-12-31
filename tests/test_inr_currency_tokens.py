@@ -42,6 +42,18 @@ class InrAmountTests(SimpleTestCase):
                 self.assertEqual(parser._extract_total_amount(f"Foreclosure Amount: {form}"), 12500.0)
                 self.assertEqual(parser._extract_amount_for_labels(f"Penalty: {form}", ["Penalty"]), 12500.0)
 
+    def test_a_lender_letters_dates_and_tax(self):
+        date, amount = LoanClosureParser()._extract_date_for_labels, LoanClosureParser()._extract_amount_for_labels
+        for written in ("12/03/2026", "12-03-26", "12-Mar-2026", "12 March 2026", "12th March, 2026", "12-MAR-26", "2026-03-12"):
+            with self.subTest(written=written):
+                self.assertEqual(date(f"Closure Date: {written} Loan Account", ["CLOSURE DATE"]), "2026-03-12")
+        letter = "Date: 01/03/2026 Due Date: 15/03/2026 No due certificate"
+        self.assertEqual(date(letter, ["CLOSURE DATE", "FORECLOSURE DATE"]), "")  # the letter's own date is not the closing date
+        self.assertEqual(date(letter, ["STATEMENT DATE", "LETTER DATE", "DATE"]), "2026-03-01")
+        self.assertEqual(date("Closure Date: 45/45/2026", ["CLOSURE DATE"]), "")
+        self.assertEqual(amount("GST @ 18%: Rs. 900.00", ["GST"]), 900.0)  # the rate is not the amount
+        self.assertEqual(amount("GST 18% extra", ["GST"]), 0.0)
+
     def test_a_sanction_letter_written_in_rs_is_a_rupee_loan(self):
         details = LoanPDFParser()._extract_loan_details
         self.assertEqual(details("Sanctioned Amount: Rs. 5,00,000\nEMI: Rs. 10,624")["currency"], "INR")

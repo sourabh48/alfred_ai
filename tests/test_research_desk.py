@@ -40,7 +40,7 @@ class ResearchDeskTests(TestCase):
 
     def data(self, symbol):
         if symbol not in self.market:
-            raise PublicHTTPError("upstream_status")
+            raise PublicHTTPError("api_error")
         return self.market[symbol]
 
     def suggestions(self, user=None):
@@ -258,7 +258,7 @@ class ResearchDeskTests(TestCase):
         cache.clear()  # research data is cached per symbol
         research_desk.discover(self.user, TODAY, force=True)
         self.assertNotIn("IDEA.NS", self.suggestions())  # no longer a Buy: the idea is withdrawn
-        with patch.object(research_desk, "nifty50", side_effect=PublicHTTPError("upstream_status")):
+        with patch.object(research_desk, "nifty50", side_effect=PublicHTTPError("api_error")):
             response = self.client.post(URL, {"operation": "ideas"}, content_type="application/json")
         self.assertEqual(response.status_code, 400)
         self.assertIn("NIFTY 50", response.json()["detail"])
@@ -337,7 +337,7 @@ class ResearchExtrasTests(TestCase):
         result = type("Result", (), {"payload": {"latest_value": 4.953, "latest_year": "2024"}})()
         with patch.object(verified_intelligence, "world_bank_indicator", return_value=result):
             self.assertEqual(research_desk.macro()[0], "India's inflation was 5.0% in 2024 (World Bank, yearly).")
-        with patch.object(verified_intelligence, "world_bank_indicator", side_effect=PublicHTTPError("offline")):
+        with patch.object(verified_intelligence, "world_bank_indicator", side_effect=PublicHTTPError("network_error")):
             self.assertEqual(research_desk.macro(), [])
 
     def test_quarterly_revenue_compares_the_same_quarter_a_year_earlier(self):
@@ -453,7 +453,7 @@ class ResearchSourcesTests(TestCase):
             self.assertNotIn("token", params)  # the key never goes into a URL
             path = url.removeprefix(self.src.FINNHUB_URL)
             if path == "/stock/recommendation":
-                raise self.src.public_http.PublicHTTPError("403")  # one closed endpoint must not hide the rest
+                raise self.src.public_http.PublicHTTPError("authorization_failed")  # one closed endpoint must not hide the rest
             return _reply(replies[path])
 
         with patch.object(self.src.public_http, "request") as request:
@@ -716,7 +716,7 @@ class ResearchAgentsTests(TestCase):
         fetch = REAL_FETCH_PRICES  # the desk fixtures patch the module attribute
         yahoo = {"close": [D(1)], "timestamp": [1], "currency": "INR", "source": "Yahoo Finance"}
         alpha = {"close": [D(2)], "timestamp": [1], "currency": "INR", "source": "Alpha Vantage"}
-        with patch.object(research_packet, "_yahoo_prices", side_effect=PublicHTTPError("down")), \
+        with patch.object(research_packet, "_yahoo_prices", side_effect=PublicHTTPError("network_error")), \
                 patch.object(research_sources, "alpha_vantage_prices", return_value=alpha):
             with self.assertRaises(PublicHTTPError):
                 fetch("GOOD.NS")  # no Alpha Vantage key: Yahoo only
@@ -819,5 +819,5 @@ class ResearchGapTests(TestCase):
         self.assertEqual(odds, [{"text": 'Polymarket bettors price "Will Good Co beat Q4 earnings?" at 62% for Yes (US$125,000 traded, '
                                          'resolves 2099-01-31). Betting odds, not a forecast.', "url": "https://polymarket.com/event/good-co-q4"}])
         self.assertEqual(request.call_args.kwargs["params"]["q"], "Good Co")
-        with patch.object(research_sources.public_http, "request", side_effect=PublicHTTPError("down")):
+        with patch.object(research_sources.public_http, "request", side_effect=PublicHTTPError("network_error")):
             self.assertEqual(REAL_PREDICTION_MARKETS("Other Co"), [])  # unavailable odds are left out

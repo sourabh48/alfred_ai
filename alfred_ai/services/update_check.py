@@ -68,7 +68,12 @@ def check(*, force=False) -> dict:
         if commit is None:
             result.update(state="unknown", text=f"The {newest} is {tag}. This build's version could not be read, so ALFRED cannot tell whether it is newer.")
         else:
-            status = _get(f"/compare/{commit}...{tag}").get("status")
+            try:
+                status = _get(f"/compare/{commit}...{tag}").get("status")
+            except public_http.PublicHTTPError as exc:
+                if exc.status != 404:
+                    raise
+                status = "unknown"  # GitHub does not have this build's commit
             result.update({
                 "ahead": dict(state="newer", text=f"A newer {named}, {tag}, is available. {'A preview can still change or have faults. ' if preview else ''}ALFRED does not download or install it; open the release page to read about it."),
                 "identical": dict(state="current", text=f"This build is {named} {tag}, the newest."),

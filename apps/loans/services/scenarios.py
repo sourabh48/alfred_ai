@@ -156,8 +156,10 @@ def compare(kind, params, *, baseline=None, loans=()):
         out = [frame.option("Buy now with a loan", monthly=loan["emi"], interest=loan["interest"], repaid=price + loan["interest"], months=loan["months"],
                             emi_change=loan["emi"]),
                frame.option("Save, then buy", monthly=saving, interest=ZERO, repaid=cost, months=wait,
-                            notes=[f"You wait {wait} months; the price is assumed to rise {growth}% a year."]
-                            + ([] if wait < MAX_MONTHS else ["The saving never catches the price at these rates."]))]
+                            notes=[f"You wait {wait} months; the price is assumed to rise {growth}% a year."])]
+        if fund < cost:
+            out[1].update(months=None, total_repaid=None,
+                          notes=[f"The saving never catches the price at these rates, if it rises {growth}% a year."])
     return {"kind": kind, "title": KINDS[kind], "options": out,
             "assumptions": {"liquid_cash": frame.cash if frame.known_cash else None, "essential_monthly_outflow": frame.essential, "monthly_income": frame.income,
                             "current_emis": frame.emis, "interest": "Monthly interest on the opening balance, rounded half up to the paisa."}}

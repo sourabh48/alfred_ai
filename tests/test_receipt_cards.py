@@ -9,7 +9,7 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase
 
 from apps.expenses.models import Expense
-from apps.ml_engine.services import action_cards
+from apps.ml_engine.services import action_cards, image_questions
 from apps.ml_engine.services.local_embeddings import OllamaEmbeddings
 from tests.test_image_questions import FakeOllama, photo
 
@@ -38,6 +38,9 @@ class ReceiptOllama(FakeOllama):
 
 
 READING = {"kind": "receipt", "merchant": "Synthetic Cafe", "total": "₹1,240.50", "currency": "INR", "date": "2026-12-02", "legible": "high"}
+
+
+READ_PRINTED = image_questions._printed_text  # the real reader, before setUp replaces it
 
 
 class ReceiptCardTests(TestCase):
@@ -69,6 +72,15 @@ class ReceiptCardTests(TestCase):
         spend, = Expense.objects.all()
         self.assertEqual((spend.amount, spend.merchant, spend.transaction_date), (Decimal("1240.50"), "Synthetic Cafe", date(2026, 12, 2)))
         self.outside.assert_not_called()
+
+    def test_the_second_reader_really_reads_a_printed_receipt(self):
+        import io
+        from PIL import Image, ImageDraw, ImageFont
+        image = Image.new("RGB", (900, 420), "white")
+        ImageDraw.Draw(image).multiline_text((40, 40), "SYNTHETIC CAFE\n02/12/2026\nTOTAL Rs. 1,240.50", fill="black", font=ImageFont.load_default(56), spacing=30)
+        data = io.BytesIO()
+        image.save(data, "JPEG")
+        self.assertIn("1,240.50", READ_PRINTED(data.getvalue()))
 
     def test_low_confidence_asks_the_owner_and_unread_values_are_never_zero(self):
         card = self.snap({**READING, "merchant": "", "date": "", "legible": "low"}).json()["proposal"]

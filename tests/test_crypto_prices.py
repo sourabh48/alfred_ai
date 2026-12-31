@@ -56,7 +56,7 @@ class CryptoPriceTests(TestCase):
         for reply in (prices(age=timedelta(days=2), bitcoin={"inr": 1}), prices(ethereum={"inr": 1}), prices(bitcoin={"inr": 0.00001})):
             with patch.object(crypto_prices.public_http, "request", return_value=reply):
                 self.assertEqual(crypto_prices.refresh_crypto_values()["without_fresh_price"], 1)
-        with patch.object(crypto_prices.public_http, "request", side_effect=crypto_prices.public_http.PublicHTTPError("offline")):
+        with patch.object(crypto_prices.public_http, "request", side_effect=crypto_prices.public_http.PublicHTTPError("network_error")):
             self.assertEqual(crypto_prices.refresh_crypto_values()["updated"], 0)
         self.coin.refresh_from_db()
         self.assertEqual((self.coin.current_value, self.coin.nav), (Decimal("1000.00"), None))

@@ -12,7 +12,7 @@ from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.contrib.staticfiles.testing import StaticLiveServerTestCase
 from django.db import connection
-from django.test import Client
+from django.test import Client, override_settings
 
 from apps.expenses.models import StatementUpload
 from apps.career.models import CareerResume
@@ -156,6 +156,9 @@ class DocumentReviewBrowserTests(StaticLiveServerTestCase):
         return ""
 
     def setUp(self):
+        # Its own limits folder, or attempts by other tests on this PC count here too.
+        self.enterContext(override_settings(ALFRED_ABUSE_THROTTLE_DIR=str(Path(self.enterContext(
+            tempfile.TemporaryDirectory(prefix="alfred-review-limits-", ignore_cleanup_errors=True))) / "runtime-limits")))
         user_model = get_user_model()
         self.user = user_model.objects.create_user(
             username="document_browser_user",

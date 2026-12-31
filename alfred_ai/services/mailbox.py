@@ -164,8 +164,13 @@ def _messages(token, provider) -> list:
     if provider == "google":
         listing = _call(token, "GET", f"{GMAIL}/messages", {"q": "in:inbox newer_than:14d", "maxResults": INBOX_SIZE})
         for item in (listing.get("messages") or [])[:INBOX_SIZE]:
-            message = _call(token, "GET", f"{GMAIL}/messages/{quote(str(item.get('id')), safe='')}",
-                            {"format": "metadata", "metadataHeaders": ["From", "Subject", "Date"]})
+            try:
+                message = _call(token, "GET", f"{GMAIL}/messages/{quote(str(item.get('id')), safe='')}",
+                                {"format": "metadata", "metadataHeaders": ["From", "Subject", "Date"]})
+            except PublicHTTPError as exc:
+                if exc.status == 404:  # deleted since the list was read
+                    continue
+                raise
             head = {h.get("name", "").lower(): h.get("value", "") for h in (message.get("payload") or {}).get("headers", [])}
             labels = [str(label) for label in message.get("labelIds") or []]
             found.append({"id": str(message.get("id") or item.get("id")), "from": parseaddr(head.get("from", ""))[1][:200] or head.get("from", "")[:200],

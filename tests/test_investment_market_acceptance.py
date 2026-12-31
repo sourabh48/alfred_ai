@@ -47,7 +47,7 @@ class SyntheticAMFI:
         self.calls.append((method, url, kwargs))
         assert method == "GET" and url in {AMFI_OPEN_NAV_URL, AMFI_HISTORY_URL}, "Unexpected provider request"
         if self.fail:
-            raise PublicHTTPError("synthetic_unavailable")
+            raise PublicHTTPError("network_error")
         text = self.latest if url == AMFI_OPEN_NAV_URL else "\n".join(self.rows)
         return PublicResponse(text.encode(), "text/plain")
 

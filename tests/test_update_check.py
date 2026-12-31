@@ -51,6 +51,15 @@ class UpdateCheckTests(TestCase):
             self.client.get(URL)
         again.assert_not_called()  # cached for six hours
 
+    def test_a_build_github_does_not_know_is_not_called_an_unreadable_list(self):
+        def respond(method, url, **kwargs):
+            if "/compare/" in url:
+                raise PublicHTTPError("api_error", status=404)
+            return github()(method, url, **kwargs)
+        body, _ = self.ask(respond)
+        self.assertEqual((body["state"], body["release"]), ("unknown", "v2.0.0"))
+        self.assertIn("could not compare it with this build", body["text"])
+
     def test_the_newest_release_is_taken_even_when_it_is_a_preview_and_drafts_are_left_out(self):
         page = "https://github.com/sourabh48/alfred_ai/releases/tag/"
         preview = {"tag_name": "v2.1.0-preview.1", "html_url": page + "v2.1.0-preview.1", "published_at": "2026-12-20T10:00:00Z", "draft": False, "prerelease": True}

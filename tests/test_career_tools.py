@@ -82,7 +82,7 @@ class CareerToolsTests(TestCase):
                 return _reply({"jobs": [{"title": "Senior Backend Engineer", "absolute_url": "https://boards.greenhouse.io/syntheticpay/jobs/1",
                                          "location": {"name": "Pune"}},
                                         {"title": "Office Manager", "absolute_url": "https://boards.greenhouse.io/syntheticpay/jobs/2"}]})
-            raise PublicHTTPError("upstream_status")
+            raise PublicHTTPError("api_error")
 
         with patch.object(career_tools.public_http, "request", side_effect=reply):
             added = self.post(operation="companies_add", names="SyntheticPay Technologies, Nowhere Ltd").json()
@@ -145,7 +145,7 @@ class CareerToolsTests(TestCase):
             if url == f"https://boards-api.greenhouse.io/v1/boards/{board['slug']}/jobs":
                 return _reply({"jobs": [{"title": "Backend Engineer", "absolute_url": f"https://job-boards.greenhouse.io/{board['slug']}/jobs/7",
                                          "location": {"name": "Bengaluru"}, "first_published": "2026-12-01T10:00:00Z"}]})
-            raise PublicHTTPError("upstream_status")
+            raise PublicHTTPError("api_error")
 
         with patch.object(career_tools.public_http, "request", side_effect=reply):
             added = self.post(operation="companies_add", names="razorpay").json()
@@ -166,7 +166,7 @@ class CareerToolsTests(TestCase):
             if url == f"https://api.eu.lever.co/v0/postings/{board['slug']}?mode=json":
                 return _reply([{"text": "Data Engineer", "hostedUrl": f"https://jobs.eu.lever.co/{board['slug']}/1",
                                 "categories": {"location": "Berlin"}, "workplaceType": "remote", "createdAt": 1765000000000}])
-            raise PublicHTTPError("upstream_status")
+            raise PublicHTTPError("api_error")
 
         with patch.object(career_tools.public_http, "request", side_effect=reply):
             added = self.post(operation="companies_add", names=board["name"]).json()
@@ -200,7 +200,7 @@ class CareerToolsTests(TestCase):
     def test_workday_company_is_watched_as_a_link_and_unreadable_boards_get_one(self):
         board = next(r for r in employer_registry.boards() if r["board"] == "Workday" and r["region"] == "jobs"
                      and all(other["board"] == "Workday" for other in employer_registry.find(r["name"])))
-        with patch.object(career_tools.public_http, "request", side_effect=PublicHTTPError("upstream_status")) as web:
+        with patch.object(career_tools.public_http, "request", side_effect=PublicHTTPError("api_error")) as web:
             added = self.post(operation="companies_add", names=board["name"]).json()
             self.assertEqual(web.call_count, 0)  # its bot check refuses readers, so ALFRED does not try
             self.assertEqual(added["result"]["results"][0]["jobs"], None)
@@ -219,7 +219,7 @@ class CareerToolsTests(TestCase):
         def answer(method, url, **kwargs):
             if url == "https://api.ashbyhq.com/posting-api/job-board/zzqxsyntheticrobotics":
                 return _reply(reply)
-            raise PublicHTTPError("upstream_status")
+            raise PublicHTTPError("api_error")
 
         with patch.object(career_tools.public_http, "request", side_effect=answer):
             found = self.post(operation="companies_add", names="Zzqx Synthetic Robotics").json()["result"]["results"][0]
@@ -232,7 +232,7 @@ class CareerToolsTests(TestCase):
             asked.append(url)
             if url == "https://synth-co.bamboohr.com/careers/list":
                 return _reply({"result": [{"id": "7", "jobOpeningName": "Support Engineer", "atsLocation": {"city": "Pune"}}]})
-            raise PublicHTTPError("upstream_status")
+            raise PublicHTTPError("api_error")
 
         with patch.object(career_tools.public_http, "request", side_effect=answer):
             added = self.post(operation="companies_add",

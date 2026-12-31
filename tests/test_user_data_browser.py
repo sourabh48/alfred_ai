@@ -117,7 +117,8 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.offline = _offline_fixture_patches()
         self.addCleanup(self.offline.close)
         self.scenario = seed_acceptance_user(self.client)
-        self.browser.delete_all_cookies()
+        # Cookies and saved page choices of the test before; from about:blank delete_all_cookies clears nothing.
+        self.browser.execute_cdp_cmd("Storage.clearDataForOrigin", {"origin": self.live_server_url, "storageTypes": "cookies,local_storage"})
         self.artifacts = Path(os.environ.get("ALFRED_BROWSER_ARTIFACT_DIR", "artifacts/browser")) / "user-data"
         self.artifacts.mkdir(parents=True, exist_ok=True)
 
@@ -6828,7 +6829,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         def reply(method, url, **kwargs):
             if url.startswith('https://boards-api.greenhouse.io/v1/boards/syntheticpay/'):
                 return _reply(board)
-            raise PublicHTTPError('upstream_status')
+            raise PublicHTTPError('api_error')
         self.enterContext(patch.object(career_tools.public_http, 'request', side_effect=reply))
         rules = '{"rules": [{"field": "target_roles", "action": "add", "value": "Backend Engineer", "why": "You asked for it."}]}'
         self.enterContext(patch.object(career_tools, '_reasoner', return_value=FakeReasoner([rules])))
@@ -6993,7 +6994,7 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
                 return _reply(board)
             if url == 'https://himalayas.app/jobs/api/search?q=backend+engineer':
                 return _reply(himalayas)
-            raise PublicHTTPError('upstream_status')
+            raise PublicHTTPError('api_error')
         self.enterContext(patch.object(career_tools.public_http, 'request', side_effect=reply))
         self.login(); self.browser.get(self.live_server_url + '/career/')
         self.memory_click('[data-source="careerCompaniesTool"]')

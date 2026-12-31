@@ -7,6 +7,8 @@ from alfred_ai.services.currency import INR_LABEL_TOKEN
 from alfred_ai.services.upload_limits import document_source
 from apps.loans.money import loan_money
 
+DATE_TEXT = r"[0-9]{1,2}[/-][0-9]{1,2}[/-](?:[0-9]{4}|[0-9]{2})\b|[0-9]{4}-[0-9]{2}-[0-9]{2}|[0-9]{1,2}(?:st|nd|rd|th)?[\s-]*[A-Z]{3,9}[\s,-]*(?:[0-9]{4}|[0-9]{2})\b"
+
 
 class LoanClosureParser:
     CLOSURE_KEYWORDS = (
@@ -142,7 +144,8 @@ class LoanClosureParser:
         return ""
 
     def _extract_amount_for_labels(self, text: str, labels: list[str]) -> float:
-        amount_pattern = rf"{INR_LABEL_TOKEN}?\s*([0-9,]+(?:\.\d+)?)"
+        # "GST 18% Rs 900": the rate beside a label is not its amount.
+        amount_pattern = rf"(?:@?\s*[0-9.]+\s*%\s*[:.]?\s*)?{INR_LABEL_TOKEN}?\s*([0-9,]+(?:\.\d+)?)(?![0-9.,]*\s*%)"
         for label in labels:
             pattern = rf"{re.escape(label)}\s*[:.]?\s*{amount_pattern}"
             match = re.search(pattern, text, re.IGNORECASE)
@@ -181,14 +184,14 @@ class LoanClosureParser:
             return 0.0
 
     def _extract_date_for_labels(self, text: str, labels: list[str]) -> str:
-        patterns = [rf"{re.escape(label)}\s*[:.]?\s*([0-9]{{1,2}}[/-][0-9]{{1,2}}[/-][0-9]{{2,4}})" for label in labels]
-        patterns.append(r"(?:DATE)\s*[:.]?\s*([0-9]{1,2}[/-][0-9]{1,2}[/-][0-9]{2,4})")
-        for pattern in patterns:
-            match = re.search(pattern, text, re.IGNORECASE)
+        for label in labels:
+            # A bare "Date" is the letter's own date, never the day a loan closes or a payment is due.
+            named = r"(?<!CLOSURE )(?<!DUE )\bDATED?" if label == "DATE" else re.escape(label)
+            match = re.search(rf"{named}\s*[:.]?\s*({DATE_TEXT})", text, re.IGNORECASE)
             if not match:
                 continue
-            raw = match.group(1)
-            for fmt in ("%d/%m/%Y", "%d-%m-%Y", "%d/%m/%y", "%d-%m-%y"):
+            raw = " ".join(re.split(r"[\s/,-]+", re.sub(r"(?<=\d)(?:ST|ND|RD|TH)\b", "", match.group(1), flags=re.IGNORECASE)))
+            for fmt in ("%d %m %Y", "%d %b %Y", "%d %B %Y", "%Y %m %d", "%d %m %y", "%d %b %y"):
                 try:
                     return datetime.strptime(raw, fmt).date().isoformat()
                 except ValueError:

@@ -137,7 +137,7 @@ class PacketApiTests(TestCase):
         self.assertEqual(self._get(symbol="../etc").status_code, 400)
         self.assertEqual(self._get(symbol="SYNTH", holding="1; drop").status_code, 400)
         self.assertEqual(self._get(symbol="SYNTH", holding=self.stranger.pk).status_code, 404)
-        with patch("apps.investments.services.research_packet.fetch_fundamentals", side_effect=PublicHTTPError("upstream_status")):
+        with patch("apps.investments.services.research_packet.fetch_fundamentals", side_effect=PublicHTTPError("api_error")):
             failed = self.client.get("/api/investments/research/packet/", {"symbol": "OTHER"})
         self.assertEqual(failed.status_code, 502)
         self.client.logout()

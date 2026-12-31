@@ -10,7 +10,7 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase
 
 from alfred_ai.services import mailbox, social_login
-from alfred_ai.services.public_http import PublicResponse
+from alfred_ai.services.public_http import PublicHTTPError, PublicResponse
 
 KEYS = {"ALFRED_GOOGLE_CLIENT_ID": "x-google-id", "ALFRED_GOOGLE_CLIENT_SECRET": "x-google-secret",
         "ALFRED_MICROSOFT_CLIENT_ID": "x-ms-id", "ALFRED_MICROSOFT_CLIENT_SECRET": "x-ms-secret"}
@@ -27,6 +27,7 @@ class FakeProviders:
 
     def __init__(self):
         self.calls = []
+        self.deleted = set()  # listed, then gone, as when mail is deleted on the phone meanwhile
         self.gmail = {
             "g1": {"from": "Synthetic Bank <alerts@synthetic-bank.example>", "subject": "Your invoice for November", "snippet": "Amount due soon", "labels": {"INBOX", "UNREAD"}},
             "g2": {"from": "Synthetic Deals <newsletter@synthetic-shop.example>", "subject": "Weekly offers", "snippet": "Big sale", "labels": {"INBOX", "CATEGORY_PROMOTIONS"}},
@@ -54,13 +55,15 @@ class FakeProviders:
 
     def gmail_call(self, method, rest, params, body):
         if rest == "/messages" and method == "GET":
-            return reply({"messages": [{"id": key} for key, m in self.gmail.items() if "INBOX" in m["labels"]]})
+            return reply({"messages": [{"id": key} for key in [*self.deleted, *(key for key, m in self.gmail.items() if "INBOX" in m["labels"])]]})
         if rest == "/labels":
             if method == "POST":
                 self.labels.append({"id": f"Label_{len(self.labels)}", "name": body["name"]})
                 return reply(self.labels[-1])
             return reply({"labels": self.labels})
         parts = rest.strip("/").split("/")
+        if parts[1] in self.deleted:
+            raise PublicHTTPError("api_error", status=404)
         message = self.gmail[parts[1]]
         if len(parts) == 2:
             return reply({"id": parts[1], "labelIds": sorted(message["labels"]), "snippet": message["snippet"],
@@ -135,6 +138,12 @@ class MailboxTests(TestCase):
         self.assertIn("Mail.ReadWrite", scopes("microsoft", "organize")["scope"][0])
         with self.assertRaises(social_login.SignInError):
             social_login.start({}, "github", "http://127.0.0.1/cb", purpose="inbox")
+
+    def test_a_message_deleted_meanwhile_is_left_out_and_the_rest_is_shown(self):
+        self.connect()
+        whole = len(mailbox.inbox(self.owner, "google")["messages"])
+        self.fake.deleted = {"gone"}
+        self.assertEqual(len(mailbox.inbox(self.owner, "google")["messages"]), whole)
 
     def test_connect_needs_lasting_access_and_the_scope_asked_for(self):
         identity = {"provider": "google", "email": "synthetic@google.example"}

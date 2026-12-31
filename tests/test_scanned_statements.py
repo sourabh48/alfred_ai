@@ -161,6 +161,26 @@ class StatementUploadTests(TestCase):
                 self.assertEqual((ocr.call_args.kwargs["page_limit"], found.preview_only, found.total_page_count), (limit, preview, pages))
 
 
+    def test_a_real_scan_is_read_by_this_pcs_own_reader(self):
+        import fitz
+        lines = [("Bank of Baroda",), ("Statement of transactions in Savings Account 99990100001111 in INR for the period Nov 01, 2026 - Nov 30, 2026",),
+                 ("DATE", "NARRATION", "WITHDRAWAL(DR)", "DEPOSIT(CR)", "BALANCE"), ("01-11-2026", "Opening Balance", "", "", "1000.00Cr"),
+                 ("02-11-2026", "UPI/100000000002/synthetic", "200.00", "", "800.00Cr"), ("10-11-2026", "UPI/100000000003/synthetic", "", "500.00", "1300.00Cr"),
+                 ("30-11-2026", "Closing Balance", "", "", "1300.00Cr")]
+        with fitz.open() as typed, fitz.open() as scan:
+            page = typed.new_page(width=842, height=595)
+            for number, line in enumerate(lines):
+                for left, text in zip((40, 130, 400, 540, 680), line):
+                    page.insert_text((left, 60 + 34 * number), text, fontsize=12)
+            picture = page.get_pixmap(dpi=200)
+            scan.new_page(width=842, height=595).insert_image(fitz.Rect(0, 0, 842, 595), pixmap=picture)
+            raw = scan.tobytes(deflate=True)
+        found = statement_import._extract_statement_text(raw, ocr_page_limit=6, preview_page_limit=2, enable_isolated_ocr=True)
+        read = read_layout(found.text) or self.fail(found.text)
+        self.assertEqual(([(str(row[0]), str(row[2]), row[3], str(row[4])) for row in read["rows"]], read["unparsed"]),
+                         ([("2026-11-02", "200.00", "debit", "800.00"), ("2026-11-10", "500.00", "credit", "1300.00")], []), found.text)
+
+
 class FundStatementTests(TestCase):
     def setUp(self):
         self.enterContext(override_settings(MEDIA_ROOT=self.enterContext(TemporaryDirectory(prefix="alfred-funds-synthetic-"))))
