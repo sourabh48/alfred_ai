@@ -358,10 +358,18 @@ def _split(name, what):
     return [part for part in (_label(p) for p in parts) if part]
 
 
+def plain(text):
+    """The thing on a list without the amount the week plan wrote after it: "Onion (3 pieces)" is still onion."""
+    return re.sub(r" \(\d[^()]*\)$", "", text).lower()
+
+
 def add_to_list(user, name, new):
     with editing(user) as items:
-        have = {row["text"].lower() for row in items.values() if row["kind"] == "list" and row["list"] == name}
-        fresh = [item for item in dict.fromkeys(new) if item.lower() not in have]
+        have = {plain(row["text"]): row for row in items.values() if row["kind"] == "list" and row["list"] == name}
+        fresh = [item for item in dict.fromkeys(new) if plain(item) not in have]
+        for item in new:
+            if plain(item) in have and plain(item) != item.lower():
+                have[plain(item)]["text"] = item  # the same thing with a newer amount is one entry, not two
         if sum(row["kind"] == "list" for row in items.values()) + len(fresh) > LIST_LIMIT:
             raise ReminderError(f"Your lists hold up to {LIST_LIMIT} things. Remove some first.")
         for place, item in enumerate(fresh):  # kept in the order said
@@ -385,7 +393,7 @@ def _lists(user, text):
     name = _list_name(clear or take)
     wanted = None if clear else {item.lower() for item in _split(name, take["what"])}
     with editing(user) as items:
-        gone = {key: row["text"] for key, row in items.items() if row["kind"] == "list" and row["list"] == name and (clear or row["text"].lower() in wanted)}
+        gone = {key: row["text"] for key, row in items.items() if row["kind"] == "list" and row["list"] == name and (clear or row["text"].lower() in wanted or plain(row["text"]) in wanted)}
         for key in gone:
             del items[key]
     if clear:

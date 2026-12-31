@@ -30,7 +30,7 @@
     <aside class="travel-sidebar">
         <section class="surface-card"><h2 class="h5">This trip</h2><div id="plannerContext" class="small">Start with an idea. We'll fill in the details together.</div>
             <label for="plannerVehicle" class="form-label small mt-3">Vehicle for this trip</label><select id="plannerVehicle" class="form-select"><option value="">None</option></select>
-            <details class="mt-3"><summary class="small">What ALFRED understood</summary><div id="plannerProvenance" class="small mt-2"></div></details>
+            <details class="mt-3"><summary class="small">What ALFRED understood</summary><div id="plannerProvenance" class="small mt-2" tabindex="0" role="region" aria-label="What ALFRED understood"></div></details>
         </section>
         <section class="surface-card"><h2 class="h5">Your plans</h2><div id="plannerPlans" class="travel-session-list"></div><details class="mt-3"><summary>Your conversations</summary><div id="plannerSessions" class="travel-session-list mt-2"></div></details></section>
         <section class="surface-card"><h2 class="h5">Made for you</h2><p class="small mb-0">ALFRED learns what you like from the trips you pick.</p><div id="plannerStyle" class="travel-chips mt-2"></div><details class="mt-2"><summary class="small">Change what it learned</summary><a href="/settings/#travelPreferences">Review or forget travel preferences</a></details></section>
@@ -98,6 +98,10 @@
         <input class="visually-hidden" type="file" id="tripPlacesFile" accept=".kml,.gpx,.json,.geojson,.csv">
         <div id="tripPlacesBody"></div>
     </details>
+</section>
+<section class="surface-card mb-4" id="tripHome" aria-labelledby="tripHomeTitle" hidden>
+    <h2 class="h5" id="tripHomeTitle">At home before you leave</h2>
+    <div id="tripHomeBody" role="status" aria-live="polite"></div>
 </section>
 <section id="plannerDocuments" class="surface-card mb-4" aria-label="Trip documents"></section>
 <section id="plannerPacking" class="surface-card mb-4" aria-label="Packing checklist"></section>

@@ -1,0 +1,16 @@
+<section data-page-tab="Savings goals" class="surface-card mt-4" id="lifeEvents" aria-labelledby="lifeEventsTitle">
+    <h2 class="page-section-title" id="lifeEventsTitle">What you are saving for</h2>
+    <p class="page-section-copy mb-2">Something coming up, with its costs, its date and what to do. You add it yourself: ALFRED never guesses one. It is encrypted on this PC and shown only here.</p>
+    <p class="small mb-2" id="eventStatus" role="status" aria-live="polite">Reading your events…</p>
+    <div id="eventList"></div>
+    <details id="eventBox"><summary class="btn btn-outline-primary" id="eventSummary">Add an event</summary>
+        <form id="eventForm" class="row g-3 mt-1">
+            <div class="col-md-4"><label class="form-label" for="eventKind">Kind</label><select class="form-select" id="eventKind" name="kind">{% for key, label in event_kinds %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select></div>
+            <div class="col-md-8"><label class="form-label" for="eventName">Name</label><input class="form-control" id="eventName" name="name" maxlength="80" required></div>
+            <div class="col-md-4"><label class="form-label" for="eventOn">Date (optional)</label><input class="form-control" id="eventOn" name="on" type="date"></div>
+            <div class="col-md-4"><label class="form-label" for="eventCurrency">Currency</label><select class="form-select" id="eventCurrency" name="currency">{% for code, label in currencies %}<option value="{{ code }}"{% if code == "INR" %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
+            <div class="col-md-4"><label class="form-label" for="eventGoal">Savings goal (optional)</label><select class="form-select" id="eventGoal" name="goal"><option value="">None</option></select></div>
+            <div class="col-12"><button type="submit" class="btn btn-primary">Save event</button></div>
+        </form>
+    </details>
+</section>

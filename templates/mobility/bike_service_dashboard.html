@@ -2,7 +2,7 @@
 {% block title %}Your vehicles{% endblock %}
 
 {% block content %}
-<section class="alfred-hero fade-in" id="bikeServiceRoot" data-page-tabs="Overview,Insights,Service,Fuel,Documents,History,Trends,Setup">
+<section class="alfred-hero fade-in" id="bikeServiceRoot" data-page-tabs="Overview,Insights,Service,Fuel,Regular trips,Documents,History,Trends,Setup">
     <div class="d-flex justify-content-between align-items-start flex-wrap gap-3">
         <div>
             <h1 class="alfred-hero-title">Your vehicles</h1>
@@ -718,9 +718,12 @@
         </div>
     </div>
 </section>
+
+{% include "mobility/_commute.html" %}
 {% endblock %}
 
 {% block charts %}<script src="/static/vendor/chart.umd.min.js"></script>{% endblock %}
 {% block extra_js %}
 <script src="/static/js/bike_service.js?v=3.21"></script>
+<script src="/static/js/commute.js?v=1"></script>
 {% endblock %}

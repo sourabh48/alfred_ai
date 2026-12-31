@@ -1247,7 +1247,9 @@ def expenses_view(request):
 
 @login_required
 def budgets_view(request):
-    return render(request, "budgets/list.html")
+    from apps.ml_engine.services.life_events import KINDS
+    from .services.currency import CURRENCY_CHOICES
+    return render(request, "budgets/list.html", {"currencies": CURRENCY_CHOICES, "event_kinds": KINDS.items()})
 
 @login_required
 def loans_view(request):
@@ -1277,8 +1279,17 @@ def bills_view(request):
 
 @login_required
 def kitchen_view(request):
-    from apps.ml_engine.services import kitchen
-    return render(request, "household/kitchen.html", {"units": [(key, names[1]) for key, names in kitchen.UNITS.items()], "causes": kitchen.CAUSES})
+    from apps.ml_engine.services import kitchen, meals, preferences
+    from .services.currency import CURRENCY_CHOICES
+    return render(request, "household/kitchen.html", {"units": [(key, names[1]) for key, names in kitchen.UNITS.items()], "causes": kitchen.CAUSES,
+        "spare": meals.SPARE, "diets": preferences.CHOICES["diet"].items(), "currencies": CURRENCY_CHOICES})
+
+
+@login_required
+def shopping_view(request):
+    from apps.ml_engine.services.price_watch import WHY
+    from .services.currency import CURRENCY_CHOICES
+    return render(request, "household/shopping.html", {"currencies": CURRENCY_CHOICES, "whys": WHY.items()})
 
 
 @login_required
@@ -1426,7 +1437,9 @@ def offline_tile_view(request, z, x, y):
 
 @login_required
 def bike_service_view(request):
-    return render(request, "mobility/bike_service_dashboard.html")
+    from apps.ml_engine.services.commute import MODES
+    from .services.currency import CURRENCY_CHOICES
+    return render(request, "mobility/bike_service_dashboard.html", {"currencies": CURRENCY_CHOICES, "modes": MODES.items()})
 
 
 @login_required

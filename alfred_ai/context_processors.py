@@ -25,6 +25,7 @@ MODULES = (
     ("/household/", "family", "Life", "Household", "key"),
     ("/household/kitchen/", "family", "Life", "Kitchen", "utensils"),
     ("/household/lists/", "family", "Life", "Home lists", "list-check"),
+    ("/household/shopping/", "family", "Life", "Shopping", "tag"),
     ("/household/notes/", "family", "Life", "Voice notes", "microphone"),
     ("/behavioral/", "family", "Life", "Mood and habits", "face-smile"),
     ("/relationship/", "family", "Life", "Relationship", "heart"),

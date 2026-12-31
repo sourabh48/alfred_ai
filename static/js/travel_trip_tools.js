@@ -91,14 +91,39 @@
         });
     }
 
+    /* Before the trip (3.0): food that ends, what not to buy, and packing things already at home. Only for the trip open here. */
+    function home() {
+        const plan = $("tripToolsPlan").value;
+        if (plan) Alfred.fetchJSON(`/api/ai/before-trip/${plan}/`).then(data => {
+            if (plan !== $("tripToolsPlan").value) return;
+            $("tripHome").hidden = !data.show;
+            if (!data.show) return;
+            const list = (title, rows) => rows.length ? `<h3 class="h6 mt-3">${title}</h3><ul class="home-attention-list mb-0">${rows.map(row => `<li><span>${row}</span></li>`).join("")}</ul>` : "";
+            const when = {past: "past its date, so check it", before: "ends before you leave", away: "ends while you are away"};
+            const body = list("Cook or eat first", data.food.map(row => `<strong>${e(row.name)}</strong>: ${e(row.text)} <small>(${when[row.when]})</small>`))
+                + (data.ideas.length ? `<p class="small mt-2 mb-0">Your recipes that use it: ${data.ideas.map(row => `${e(row.name)} (${e(row.uses.join(", "))})`).join("; ")}. <a href="/household/kitchen/#tab-week-plan">Plan one</a></p>` : "")
+                + list("Do not buy now", data.skip.map(row => `<strong>${e(row.name)}</strong>: ${e(row.why)}`))
+                + list("Meals planned while you are away", data.meals.map(row => `<strong>${e(row.name)}</strong>, ${Alfred.formatDate(row.on)} <a href="/household/kitchen/#tab-week-plan">Change the plan</a>`))
+                + list("To pack, and already at home", data.pack.map(row => `<strong>${e(row.name)}</strong>: ${row.things.map(thing => e(thing.name) + (thing.place ? `, kept in ${e(thing.place)}` : "")).join("; ")}`));
+            Alfred.setHTMLIfChanged("tripHomeBody", (body || '<p class="small mb-0">Nothing in your lists needs doing before this trip.</p>')
+                + `<p class="small mt-3 mb-0">From your own kitchen, shopping and household lists.${data.undated ? ` ${data.undated} food${data.undated === 1 ? " has" : "s have"} no best-before date, so look at ${data.undated === 1 ? "it" : "them"} yourself.` : ""}</p>`);
+        }).catch(error => {
+            if (plan !== $("tripToolsPlan").value) return;
+            $("tripHomeBody").textContent = error.message;
+            $("tripHome").hidden = false;
+        });
+    }
+
     // The tools follow the trip open in the planner; a chat with no saved plan or draft hides them (owner, 2026-11-19).
     window.TravelTripTools = {show(planId) {
         const id = planId ? String(planId) : "";
         $("tripToolsSection").hidden = $("plannerToolsLink").hidden = !id;
-        if (id === $("tripToolsPlan").value) return;
+        if (id === $("tripToolsPlan").value) return home();  // its dates or packing may have changed
         $("tripToolsPlan").value = id;
+        $("tripHome").hidden = true;
         $("tripToolsFeedback").className = "d-none";
         load();
+        home();
     }};
 
     function fill(draft) {

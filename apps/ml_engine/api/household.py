@@ -8,7 +8,7 @@ from rest_framework.views import APIView
 from alfred_ai.services.document_extraction import extract_document_text
 from alfred_ai.services.upload_limits import UploadLimitExceeded, parser_budget, read_upload_bytes
 
-from ..services import bills, home_lists, household, household_import, kitchen, scam_check, voice_notes
+from ..services import bills, home_lists, household, household_import, kitchen, scam_check, voice_notes, before_trip, commute, life_events, price_watch
 from ..services.chat_reminders import ReminderError
 
 UNAVAILABLE = {"detail": "Your private lists cannot be opened on this PC right now. Nothing was changed."}
@@ -124,6 +124,52 @@ class KitchenAPI(HouseholdAPI):
             return Response({"detail": str(error)}, status=400)
         except (RuntimeError, OSError):
             return Response(UNAVAILABLE, status=503)
+
+
+class ShoppingAPI(HouseholdAPI):
+    """L3-SHOP: things the person thinks of buying and the prices they recorded. Nothing is looked up online."""
+    service = price_watch
+
+
+class CommuteAPI(HouseholdAPI):
+    """L3-COMMUTE: what a regular trip costs in a month."""
+    service = commute
+
+
+@method_decorator(never_cache, name="dispatch")
+class CommuteTransitAPI(APIView):
+    """One look at public transport for a saved trip. The two addresses go to Google and are not kept, nor is its answer."""
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        data = request.data if isinstance(request.data, dict) else {}
+        try:
+            return Response(commute.transit(request.user, data.get("id"), data.get("origin"), data.get("destination"), timezone.localdate()))
+        except ReminderError as error:
+            return Response({"detail": str(error)}, status=400)
+        except (RuntimeError, OSError):
+            return Response(UNAVAILABLE, status=503)
+
+
+class LifeEventsAPI(HouseholdAPI):
+    """L3-LIFE: events the person made themselves."""
+    service = life_events
+
+
+@method_decorator(never_cache, name="dispatch")
+class BeforeTripAPI(APIView):
+    """L3-LIFE: what to do at home before one of the person's own trips."""
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, pk):
+        from apps.mobility.models import TravelPlan
+        plan = TravelPlan.objects.filter(user=request.user, pk=pk).first()
+        if plan is None:
+            return Response({"detail": "Trip not found."}, status=404)
+        try:
+            return Response(before_trip.page(request.user, plan, timezone.localdate()))
+        except (RuntimeError, OSError):
+            return Response({"detail": "Your private lists cannot be opened on this PC right now."}, status=503)
 
 
 class VoiceNotesAPI(HouseholdAPI):

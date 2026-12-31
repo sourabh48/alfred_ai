@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block title %}Shopping{% endblock %}
+
+{% block content %}
+<section class="alfred-hero cc-enter" aria-labelledby="shoppingTitle">
+    <h1 class="alfred-hero-title" id="shoppingTitle">Shopping</h1>
+    <p class="alfred-hero-copy">Things you think of buying, with the prices you saw. ALFRED does not look up prices: it works only with the ones you write down or take from your own records. It is encrypted on this PC, and ALFRED buys nothing.</p>
+    <p class="small mt-2 mb-0" id="shoppingStatus" role="status" aria-live="polite">Reading your list…</p>
+</section>
+
+<div id="buyItems"></div>
+
+<section class="surface-card mb-4" aria-labelledby="buySectionTitle">
+    <h2 class="page-section-title" id="buySectionTitle">Something to buy</h2>
+    <details id="buyBox"><summary class="btn btn-outline-primary" id="buySummary">Add a thing</summary>
+        <form id="buyForm" class="row g-3 mt-1">
+            <div class="col-md-6"><label class="form-label" for="buyName">What</label><input class="form-control" id="buyName" name="name" maxlength="60" placeholder="Washing machine" required></div>
+            <div class="col-md-6"><label class="form-label" for="buyWhy">Why</label><select class="form-select" id="buyWhy" name="why">{% for key, label in whys %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select></div>
+            <div class="col-md-6"><label class="form-label" for="buyTarget">Tell me when a price I record is at or below</label><input class="form-control" id="buyTarget" name="target" inputmode="decimal"></div>
+            <div class="col-md-6"><label class="form-label" for="buyCurrency">Currency</label><select class="form-select" id="buyCurrency" name="currency">{% for code, label in currencies %}<option value="{{ code }}"{% if code == "INR" %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
+            <div class="col-12"><button type="submit" class="btn btn-primary">Save</button></div>
+        </form>
+    </details>
+</section>
+
+<section class="surface-card mb-4" id="optionCard" aria-labelledby="optionTitle" hidden>
+    <h2 class="page-section-title" id="optionTitle"></h2>
+    <form id="optionForm" class="row g-3">
+        <div class="col-md-6"><label class="form-label" for="optionName">Model or shop</label><input class="form-control" id="optionName" name="name" maxlength="80" required></div>
+        <div class="col-6 col-md-3"><label class="form-label" for="optionDelivery">Delivery, 0 if free</label><input class="form-control" id="optionDelivery" name="delivery" inputmode="decimal"></div>
+        <div class="col-6 col-md-3"><label class="form-label" for="optionWarranty">Extra warranty you would buy</label><input class="form-control" id="optionWarranty" name="warranty" inputmode="decimal"></div>
+        <div class="col-6 col-md-3"><label class="form-label" for="optionMonths">Warranty, months</label><input class="form-control" id="optionMonths" name="warranty_months" type="number" min="0" max="600"></div>
+        <div class="col-6 col-md-3"><label class="form-label" for="optionLife">Years you expect it to last</label><input class="form-control" id="optionLife" name="life_years" type="number" min="1" max="100"></div>
+        <div class="col-12 d-flex gap-2"><button type="submit" class="btn btn-primary">Save</button><button type="button" class="btn btn-outline-secondary" data-close="optionCard">Cancel</button></div>
+    </form>
+</section>
+
+<section class="surface-card mb-4" id="priceCard" aria-labelledby="priceTitle" hidden>
+    <h2 class="page-section-title" id="priceTitle"></h2>
+    <form id="priceForm" class="row g-3">
+        <div class="col-md-3"><label class="form-label" for="priceAmount">Price</label><input class="form-control" id="priceAmount" name="price" inputmode="decimal" required></div>
+        <div class="col-md-3"><label class="form-label" for="priceOn">Seen on</label><input class="form-control" id="priceOn" name="on" type="date" required></div>
+        <div class="col-md-6"><label class="form-label" for="priceSource">Where you saw it</label><input class="form-control" id="priceSource" name="source" maxlength="100" placeholder="Shop, website or bill" required></div>
+        <div class="col-12 d-flex gap-2"><button type="submit" class="btn btn-primary">Save price</button><button type="button" class="btn btn-outline-secondary" data-close="priceCard">Cancel</button></div>
+    </form>
+    <div id="recordBox" class="mt-3" hidden><h3 class="h6">From your own records</h3><p class="small mb-2">The whole amount of that payment. Use it only if it was for this thing alone.</p><ul class="home-attention-list mb-0" id="recordList"></ul></div>
+</section>
+{% endblock %}
+
+{% block extra_js %}
+<script src="/static/js/shopping.js?v=1"></script>
+{% endblock %}

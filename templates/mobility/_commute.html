@@ -1,0 +1,42 @@
+<section data-page-tab="Regular trips" class="surface-card mb-4" aria-labelledby="commuteTitle">
+    <h2 class="page-section-title" id="commuteTitle">What a regular trip costs</h2>
+    <p class="page-section-copy mb-2">A month of the same trip, such as to work, on your own vehicle or by cab, bus or metro. Fuel and wear come from this vehicle's own records. Your trips are encrypted on this PC. ALFRED books nothing.</p>
+    <p class="small mb-2" id="commuteStatus" role="status" aria-live="polite">Reading your trips…</p>
+    <div id="commuteList"></div>
+    <details id="commuteBox"><summary class="btn btn-outline-primary" id="commuteSummary">Add a regular trip</summary>
+        <form id="commuteForm" class="row g-3 mt-1">
+            <div class="col-md-6"><label class="form-label" for="commuteName">Trip</label><input class="form-control" id="commuteName" name="name" maxlength="60" placeholder="To work" required></div>
+            <div class="col-md-6"><label class="form-label" for="commuteVehicle">Your vehicle</label><select class="form-select" id="commuteVehicle" name="vehicle" required></select></div>
+            <div class="col-6 col-md-3"><label class="form-label" for="commuteKm">Kilometres one way</label><input class="form-control" id="commuteKm" name="km" inputmode="decimal" required></div>
+            <div class="col-6 col-md-3"><label class="form-label" for="commuteTimes">Round trips a month</label><input class="form-control" id="commuteTimes" name="times" type="number" min="1" max="200" value="22" required></div>
+            <div class="col-6 col-md-3"><label class="form-label" for="commuteMinutes">Minutes one way</label><input class="form-control" id="commuteMinutes" name="minutes" type="number" min="1" max="1440"></div>
+            <div class="col-6 col-md-3"><label class="form-label" for="commuteCurrency">Currency</label><select class="form-select" id="commuteCurrency" name="currency">{% for code, label in currencies %}<option value="{{ code }}"{% if code == "INR" %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
+            <div class="col-md-4"><label class="form-label" for="commuteTolls">Tolls for a round trip, 0 if none</label><input class="form-control" id="commuteTolls" name="tolls" inputmode="decimal"></div>
+            <div class="col-md-4"><label class="form-label" for="commuteParking">Parking a month, 0 if none</label><input class="form-control" id="commuteParking" name="parking" inputmode="decimal"></div>
+            <div class="col-md-4"><label class="form-label" for="commuteWear">Wear for each km, if you know it</label><input class="form-control" id="commuteWear" name="wear" inputmode="decimal" placeholder="From your services"></div>
+            <div class="col-12"><button type="submit" class="btn btn-primary">Save trip</button></div>
+        </form>
+    </details>
+</section>
+
+<section data-page-tab="Regular trips" class="surface-card mb-4" id="fareCard" aria-labelledby="fareTitle" hidden>
+    <h2 class="page-section-title" id="fareTitle"></h2>
+    <form id="fareForm" class="row g-3">
+        <div class="col-6 col-md-3"><label class="form-label" for="fareMode">By</label><select class="form-select" id="fareMode" name="mode">{% for key, label in modes %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select></div>
+        <div class="col-6 col-md-3"><label class="form-label" for="fareAmount">Fare</label><input class="form-control" id="fareAmount" name="fare" inputmode="decimal" required></div>
+        <div class="col-6 col-md-3"><label class="form-label" for="farePer">The fare is for</label><select class="form-select" id="farePer" name="per"><option value="ride">One way</option><option value="month">A month's pass</option></select></div>
+        <div class="col-6 col-md-3"><label class="form-label" for="fareMinutes">Minutes one way</label><input class="form-control" id="fareMinutes" name="minutes" type="number" min="1" max="1440"></div>
+        <div class="col-6 col-md-3"><label class="form-label" for="fareOn">Seen on</label><input class="form-control" id="fareOn" name="on" type="date" required></div>
+        <div class="col-md-9"><label class="form-label" for="fareSource">Where the fare is from</label><input class="form-control" id="fareSource" name="source" maxlength="100" placeholder="My ticket, the operator's website" required></div>
+        <div class="col-12 d-flex gap-2"><button type="submit" class="btn btn-primary">Save fare</button><button type="button" class="btn btn-outline-secondary" data-commute-close>Cancel</button></div>
+    </form>
+    <details class="mt-3"><summary>Look at public transport on Google</summary>
+        <form id="commuteTransit" class="row g-3 mt-1">
+            <p class="col-12 small mb-0">These two addresses are sent to Google and are not kept here. The answer is for this look only; to keep a fare, type it above.</p>
+            <div class="col-md-5"><label class="form-label" for="transitFrom">From</label><input class="form-control" id="transitFrom" name="origin" maxlength="200" autocomplete="off" required></div>
+            <div class="col-md-5"><label class="form-label" for="transitTo">To</label><input class="form-control" id="transitTo" name="destination" maxlength="200" autocomplete="off" required></div>
+            <div class="col-md-2 d-flex align-items-end"><button type="submit" class="btn btn-outline-primary w-100">Look up</button></div>
+        </form>
+        <div id="transitResult" class="mt-2" role="status" aria-live="polite"></div>
+    </details>
+</section>

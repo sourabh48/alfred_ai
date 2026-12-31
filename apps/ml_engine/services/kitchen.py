@@ -173,10 +173,13 @@ def _recipe(fields):
 
 
 def _cook(data, fields):
-    """Take out exactly the amounts the person confirmed: all of them, or none."""
-    if set(fields) != {"recipe", "take"} or not isinstance(fields["take"], list) or not isinstance(fields["recipe"], str) or fields["recipe"] not in data["recipes"]:
+    """Take out exactly the amounts the person confirmed: all of them, or none. With `meal`, that planned meal is done too."""
+    from . import meals
+    if set(fields) - {"meal"} != {"recipe", "take"} or not isinstance(fields["take"], list) or not isinstance(fields["recipe"], str) or fields["recipe"] not in data["recipes"]:
         raise ReminderError("That recipe is no longer in your list.")
-    if not fields["take"]:
+    if "meal" in fields:
+        meals.cooked(data, fields["meal"], fields["recipe"])
+    elif not fields["take"]:
         raise ReminderError("Nothing is chosen to take out of the pantry.")
     for item in fields["take"]:
         if not isinstance(item, dict) or set(item) != {"id", "amount"} or not isinstance(item["id"], str) or item["id"] not in data["pantry"]:
@@ -190,7 +193,10 @@ def change(user, action, fields, revision):
     """One change from the page, checked against the list the person was looking at."""
     if not isinstance(fields, dict) or type(revision) is not int:
         raise ReminderError(FORM)
-    fields = dict(fields)
+    from . import meals
+    fields, today = dict(fields), timezone.localdate()
+    if action == "shop_plan":
+        return meals.shop(user, fields, today)
     if action == "shop":
         from .everyday import add_to_list
         names = fields.get("names")
@@ -198,11 +204,13 @@ def change(user, action, fields, revision):
             raise ReminderError(FORM)
         add_to_list(user, "shopping", [_text(name, 60, "Name", required=True) for name in names])
         return
-    if action not in ("save_item", "move_item", "remove_item", "save_recipe", "remove_recipe", "cooked"):
+    if action not in ("save_item", "move_item", "remove_item", "save_recipe", "remove_recipe", "cooked", *meals.ACTIONS):
         raise ReminderError("This change is not supported.")
     with editing(user, revision) as data:
         if action == "cooked":
             return _cook(data, fields)
+        if action in meals.ACTIONS:
+            return meals.change(data, action, fields, today)
         part = "recipes" if action.endswith("recipe") else "pantry"
         identity, rows = fields.pop("id", None), data[part]
         if (identity is not None or not action.startswith("save")) and (not isinstance(identity, str) or identity not in rows):
@@ -219,6 +227,8 @@ def change(user, action, fields, revision):
             raise ReminderError(FORM)
         else:
             del rows[identity]
+            if part == "recipes":
+                meals.dropped(data, identity)
 
 
 def scale(number, unit, spice, base, servings):
@@ -251,16 +261,15 @@ def _choices(data, recipe):
 
 def _allergies(card, recipe):
     """Each allergy word on the emergency card with the recipe's words that contain it: "nut" also finds peanut and coconut."""
-    foods, found = _foods(recipe), []
+    foods, found = [(food, [(other, _stem(other)) for other in WORD.findall(food.lower())]) for food in _foods(recipe)], []
     for word in dict.fromkeys(WORD.findall(card.get("allergies", "").lower())):
         stem, single = _stem(word), word.removesuffix("s")
         if stem in _FILLER:
             continue
-        for food in foods:
-            for other in WORD.findall(food.lower()):
-                if _stem(other) == stem or (len(single) >= 3 and single in other) or (len(stem) >= 4 and stem in _stem(other)):
-                    found.append(f"{word} (in {food})")
-                    break
+        inside, inside_stem = len(single) >= 3, len(stem) >= 4
+        for food, others in foods:
+            if any(other_stem == stem or (inside and single in other) or (inside_stem and stem in other_stem) for other, other_stem in others):
+                found.append(f"{word} (in {food})")
     return ", ".join(dict.fromkeys(found))
 
 
@@ -312,9 +321,12 @@ def _is_low(row):
 
 
 def page(user, today):
+    from . import meals
     from .chat_reminders import listing_raw
+    from .everyday import plain
+    meals.forget(user, today)
     data = load(user)
-    listed = {row["text"].lower() for row in listing_raw(user).values() if row["kind"] == "list" and row["list"] == "shopping"}
+    listed = {plain(row["text"]) for row in listing_raw(user).values() if row["kind"] == "list" and row["list"] == "shopping"}
     pantry = [{"id": key, **{name: row[name] for name in ("name", "quantity", "unit", "place", "best_before", "opened_on", "low_at")}, "text": _said(Decimal(row["quantity"]), row["unit"]),
                "low": _is_low(row), "days": (date.fromisoformat(row["best_before"]) - today).days if row["best_before"] else None, "listed": row["name"].lower() in listed,
                "history": [{"on": move["on"], "text": f"{move['kind'].capitalize()}{' to' if move['kind'] == 'corrected' else ''} {_said(Decimal(move['amount']), move['unit'])}"
@@ -324,13 +336,15 @@ def page(user, today):
         lines = _lines(recipe, recipe["servings"], data["pantry"], today)
         recipes.append({"id": key, **recipe, "allergy": _allergies(data["card"], recipe), "choice": _choices(data, recipe), "missing": [line["name"] for line in lines if line["state"] == "missing"],
                         "check": [line["name"] for line in lines if line["state"] == "check"]})
-    return {"revision": data["revision"], "pantry": sorted(pantry, key=lambda row: row["name"].lower()), "allergies": data["card"].get("allergies", ""),
+    return {"revision": data["revision"], "plan": meals.page(data, today, recipes, listed), "pantry": sorted(pantry, key=lambda row: row["name"].lower()), "allergies": data["card"].get("allergies", ""),
             "recipes": sorted(recipes, key=lambda row: (bool(row["allergy"]), bool(row["choice"]), len(row["missing"]), len(row["check"]), -(row["taste"] or 0), row["name"].lower()))}
 
 
 def due_items(user, today):
     """Low stock and best-before dates for the daily Household check. Like the rest of it, never says where a thing is kept."""
+    from . import meals
     from .task_bots import _item
+    meals.forget(user, today)  # here too, so guests' details go even when nobody opens the page
     items = []
     for key, row in load(user)["pantry"].items():
         quantity = Decimal(row["quantity"])

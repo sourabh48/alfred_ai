@@ -2,13 +2,13 @@
 {% block title %}Kitchen{% endblock %}
 
 {% block content %}
-<section class="alfred-hero cc-enter" aria-labelledby="kitchenTitle">
+<section class="alfred-hero cc-enter" data-page-tabs="Food and recipes,Week plan,Guests" aria-labelledby="kitchenTitle">
     <h1 class="alfred-hero-title" id="kitchenTitle">Kitchen</h1>
     <p class="alfred-hero-copy">What is in the kitchen, and your own recipes. It is encrypted on this PC and no outside AI gets it. You can also say "I bought 2 litres of milk", "do we have milk?" or "what is running low?"</p>
     <p class="small mt-2 mb-0" id="kitchenStatus" role="status" aria-live="polite">Reading your kitchen…</p>
 </section>
 
-<section class="surface-card cc-enter mb-4" style="--i:1" aria-labelledby="pantryTitle">
+<section data-page-tab="Food and recipes" class="surface-card cc-enter mb-4" style="--i:1" aria-labelledby="pantryTitle">
     <h2 class="page-section-title" id="pantryTitle">Pantry</h2>
     <p class="page-section-copy mb-2">Amounts change only when you say something was bought, used, wasted or counted again. Low stock and dates within 3 days also show in your daily Household check.</p>
     <label class="visually-hidden" for="pantryFind">Find a food</label>
@@ -37,7 +37,7 @@
     </details>
 </section>
 
-<section class="surface-card cc-enter mb-4" style="--i:2" aria-labelledby="recipesTitle">
+<section data-page-tab="Food and recipes" class="surface-card cc-enter mb-4" style="--i:2" aria-labelledby="recipesTitle">
     <h2 class="page-section-title" id="recipesTitle">What can I cook</h2>
     <p class="page-section-copy mb-2">Your own recipes, with the ones you have everything for first. A name must be the same as in your pantry to count.</p>
     <p class="mb-3"><strong>Allergies:</strong> <span id="kitchenAllergies"></span> ALFRED only matches words with your <a href="/household/#householdCard">emergency card</a>. It does not know that paneer is made from milk, so a recipe without a warning may still not be safe for you. Your diet and the foods you avoid come from <a href="/settings/#settingsPreferences">Settings</a>, and are matched by words too.</p>
@@ -72,7 +72,7 @@
     </template>
 </section>
 
-<section class="surface-card mb-4" id="recipeView" aria-labelledby="viewTitle" hidden>
+<section data-page-tab="Food and recipes" class="surface-card mb-4" id="recipeView" aria-labelledby="viewTitle" hidden>
     <h2 class="page-section-title" id="viewTitle" tabindex="-1"></h2>
     <div id="viewAllergy"></div>
     <p class="mb-2" id="viewFacts"></p>
@@ -94,8 +94,73 @@
         <div class="d-flex gap-2"><button type="submit" class="btn btn-primary">Yes, take these out</button><button type="button" class="btn btn-outline-secondary" id="cookedCancel">Cancel</button></div>
     </form>
 </section>
+
+<section data-page-tab="Week plan" class="surface-card mb-4" aria-labelledby="planTitle">
+    <h2 class="page-section-title" id="planTitle">Week plan</h2>
+    <p class="page-section-copy mb-2">Put your recipes on the days of the next two weeks. Planning takes nothing out of your pantry; only "Cooked it" does, after you check the amounts. Recipes with an allergy warning or against your food choices cannot be planned.</p>
+    <ul class="home-attention-list mb-3" id="planLate" hidden></ul>
+    <ul class="home-attention-list mb-3" id="planDays"></ul>
+    <form id="planForm" class="row g-3 align-items-end">
+        <div class="col-md-5"><label class="form-label" for="planRecipe">Dish</label><select class="form-select" id="planRecipe" name="recipe" required></select></div>
+        <div class="col-6 col-md-3"><label class="form-label" for="planOn">Day</label><input class="form-control" id="planOn" name="on" type="date" required></div>
+        <div class="col-6 col-md-2"><label class="form-label" for="planServings">Servings</label><input class="form-control" id="planServings" name="servings" type="number" min="1" max="100" required></div>
+        <div class="col-md-2"><button type="submit" class="btn btn-primary w-100">Add to plan</button></div>
+    </form>
+</section>
+
+<section data-page-tab="Week plan" class="surface-card mb-4" aria-labelledby="buyTitle">
+    <h2 class="page-section-title" id="buyTitle">What to buy</h2>
+    <p class="page-section-copy mb-2" id="buyCopy"></p>
+    <div class="mb-3"><label class="form-label" for="planSpare">Buy a little extra</label><select class="form-select w-auto" id="planSpare">{% for percent in spare %}<option value="{{ percent }}">{% if percent == "0" %}No extra{% else %}{{ percent }}% extra{% endif %}</option>{% endfor %}</select></div>
+    <ul class="home-attention-list mb-3" id="buyList"></ul>
+    <button type="button" class="btn btn-primary" id="buyAdd">Add all of this to my shopping list</button>
+    <div id="checkBox" class="mt-3" hidden><h3 class="h6">Check these yourself</h3><p class="small mb-2">ALFRED cannot compare the amounts, so they are not put on the list.</p><ul class="home-attention-list mb-0" id="checkList"></ul></div>
+</section>
+
+<section data-page-tab="Week plan" class="surface-card mb-4" aria-labelledby="ideasTitle">
+    <h2 class="page-section-title" id="ideasTitle">Ideas for the plan</h2>
+    <p class="page-section-copy mb-2">Your own recipes with points out of 100. Open the points to see where they come from. Cost and nutrition are not in them, because ALFRED does not know those.</p>
+    <ul class="home-attention-list mb-2" id="ideasList"></ul>
+    <p class="small mb-0" id="ideasLeftOut"></p>
+</section>
+
+<section data-page-tab="Guests" class="surface-card mb-4" aria-labelledby="partiesTitle">
+    <h2 class="page-section-title" id="partiesTitle">Dinner or party</h2>
+    <p class="page-section-copy mb-2">Say who is coming and what they cannot eat, then pick the menu. A dish that is wrong for any guest cannot be picked. Guests' names, diets and allergies stay in this event on this PC, and are deleted the day after it.</p>
+    <p class="small mb-3">ALFRED only matches words. It does not know that paneer is made from milk, so check each dish for guests with an allergy.</p>
+    <div id="partyList"></div>
+    <details id="partyBox"><summary class="btn btn-outline-primary" id="partySummary">Add an event</summary>
+        <form id="partyForm" class="row g-3 mt-1">
+            <div class="col-md-6"><label class="form-label" for="partyName">Name</label><input class="form-control" id="partyName" name="name" maxlength="60" placeholder="Sunday dinner" required></div>
+            <div class="col-6 col-md-3"><label class="form-label" for="partyOn">Day</label><input class="form-control" id="partyOn" name="on" type="date" required></div>
+            <div class="col-6 col-md-3"><label class="form-label" for="partyAt">Serve at</label><input class="form-control" id="partyAt" name="at" type="time" value="20:00" required></div>
+            <div class="col-md-4"><label class="form-label" for="partyPeople">People eating, with you</label><input class="form-control" id="partyPeople" name="people" type="number" min="1" max="100" required></div>
+            <div class="col-6 col-md-4"><label class="form-label" for="partyBudget">Budget</label><input class="form-control" id="partyBudget" name="budget" inputmode="decimal"></div>
+            <div class="col-6 col-md-4"><label class="form-label" for="partyCurrency">Currency</label><select class="form-select" id="partyCurrency" name="currency">{% for code, label in currencies %}<option value="{{ code }}"{% if code == "INR" %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
+            <fieldset class="col-12"><legend class="h6">Guests with a diet or an allergy</legend><div id="partyGuests"></div><button type="button" class="btn btn-sm btn-outline-primary" id="guestAdd">Add a guest</button></fieldset>
+            <fieldset class="col-12"><legend class="h6">What it will cost</legend><p class="small mb-2">Your own figures, for the budget only. They are not saved as spending.</p><div id="partyCosts"></div><button type="button" class="btn btn-sm btn-outline-primary" id="costAdd">Add a cost</button></fieldset>
+            <div class="col-12"><button type="submit" class="btn btn-primary">Save event</button></div>
+        </form>
+    </details>
+    <template id="guestRow">
+        <div class="row g-2 align-items-end mb-2 border-bottom pb-2" data-row>
+            <div class="col-md-3"><label class="form-label small w-100 mb-0">Guest<input class="form-control" data-field="name" maxlength="40"></label></div>
+            <div class="col-md-3"><label class="form-label small w-100 mb-0">Diet<select class="form-select" data-field="diet"><option value="">No rule</option>{% for key, label in diets %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select></label></div>
+            <div class="col-md-4"><label class="form-label small w-100 mb-0">Allergies<input class="form-control" data-field="allergies" maxlength="200" placeholder="Nuts, milk"></label></div>
+            <div class="col-md-2 text-end"><button type="button" class="btn btn-sm btn-outline-secondary" data-drop>Remove</button></div>
+        </div>
+    </template>
+    <template id="costRow">
+        <div class="row g-2 align-items-end mb-2 border-bottom pb-2" data-row>
+            <div class="col-md-6"><label class="form-label small w-100 mb-0">Cost<input class="form-control" data-field="name" maxlength="60" placeholder="Flowers"></label></div>
+            <div class="col-md-4"><label class="form-label small w-100 mb-0">Amount<input class="form-control" data-field="amount" inputmode="decimal"></label></div>
+            <div class="col-md-2 text-end"><button type="button" class="btn btn-sm btn-outline-secondary" data-drop>Remove</button></div>
+        </div>
+    </template>
+</section>
 {% endblock %}
 
 {% block extra_js %}
-<script src="/static/js/kitchen.js?v=4"></script>
+<script src="/static/js/kitchen.js?v=5"></script>
+<script src="/static/js/meals.js?v=1"></script>
 {% endblock %}
