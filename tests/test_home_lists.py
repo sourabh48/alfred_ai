@@ -249,6 +249,17 @@ class HomeListStoreTests(TestCase):
         FamilyAccountLink.objects.filter(pk=link.pk).update(status="revoked")
         self.assertEqual(seen("chores"), [])
 
+    def test_the_forecast_is_said_for_plants_and_never_moves_the_reminder(self):
+        self.send("save", list="plants", values=self.sample("plants"))
+        totals = lambda: next(item for item in self.client.get(URL).json()["lists"] if item["key"] == "plants")["totals"]
+        due = home_lists.due_items(self.owner, date(2027, 3, 20))
+        day = {"ok": True, "city": "Synthetic city", "rain_mm": 12.5, "high": 31.0, "risks": []}
+        for changed, start in (({}, ["12.5 mm of rain is forecast in Synthetic city today"]), ({"rain_mm": 0, "high": 41.0, "risks": ["heat"]}, ["Up to 41 °C is forecast"]), ({"rain_mm": 1}, []), ({"ok": False}, [])):
+            with patch("alfred_ai.services.daily_digest.weather", return_value={**day, **changed}):
+                said = totals()
+            self.assertEqual([line[:len(wanted)] for line, wanted in zip(said, start, strict=True)], start)
+        self.assertEqual(home_lists.due_items(self.owner, date(2027, 3, 20)), due)
+
     def test_printed_sheets_and_payment_codes(self):
         self.send("save", list="staff", values={**self.sample("staff"), "name": "Synthetic worker", "amount": "8000.00"})
         staff = self.rows("staff")[0]

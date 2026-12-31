@@ -657,6 +657,17 @@ def _family(user, today):
     return len(people), found, unread
 
 
+def _watering(user):
+    """What today's forecast changes for plants outside; [] when there is no forecast. The reminder itself never moves."""
+    from alfred_ai.services.daily_digest import weather
+    day = weather(user)
+    if not day["ok"]:
+        return []
+    if day["rain_mm"] >= 5:
+        return [f"{day['rain_mm']:g} mm of rain is forecast in {day['city']} today: plants outside may not need water. Check the soil first."]
+    return [f"Up to {day['high']:g} °C is forecast in {day['city']} today: plants outside may need water sooner."] if "heat" in day["risks"] else []
+
+
 def page(user, today):
     data, out = load(user), []
     linked, family, unread = _family(user, today)
@@ -665,7 +676,7 @@ def page(user, today):
         shown = sorted((_shown(key, row, today, list(rows.values()), identity) for identity, row in rows.items()), key=lambda row: (row["first"], row["title"].lower()))
         out.append({"key": key, **{name: spec[name] for name in ("title", "group", "icon", "copy", "add", "fields")}, "links": [{"label": label, "url": url} for label, url in spec.get("links", ())],
                     "logs": [{"kind": kind, "label": log["label"], "quick": log.get("quick", False), "fields": log["fields"]} for kind, log in spec["logs"].items()],
-                    "rows": shown, "totals": spec["total"](list(rows.values()), today) if "total" in spec else [], "suggestions": _accounts(user, rows) if key == "nominees" else [], "shared": key in data["sharing"], "family": family.get(key, [])})
+                    "rows": shown, "totals": spec["total"](list(rows.values()), today) if "total" in spec else _watering(user) if key == "plants" and rows else [], "suggestions": _accounts(user, rows) if key == "nominees" else [], "shared": key in data["sharing"], "family": family.get(key, [])})
     return {"revision": data["revision"], "linked": linked, "unread": unread, "lists": out}
 
 
