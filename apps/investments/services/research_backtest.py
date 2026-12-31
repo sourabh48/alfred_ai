@@ -16,12 +16,11 @@ from decimal import ROUND_HALF_UP, Decimal
 from django.core.cache import cache
 from django.utils import timezone
 
-from .research_desk import FETCH_ERRORS, HELD_LABEL, NEW_LABEL, REVIEW_DAYS, rate
+from .research_desk import FETCH_ERRORS, HELD_LABEL, INDEXES, NEW_LABEL, REVIEW_DAYS, index_for, rate
 from .research_packet import fetch_fundamentals, fetch_prices
 
 logger = logging.getLogger(__name__)
 LAG_DAYS, YEARS, STEP_DAYS, WINDOW = 90, 4, 30, 252
-BENCHMARK = "%5ENSEI"
 BULLISH, BEARISH = ("buy", "overweight"), ("underweight", "sell")
 
 
@@ -44,7 +43,7 @@ def _pct(before, after):
 
 
 def replay(symbol: str, fundamentals: dict, prices: dict, bench: dict | None, *, until: date) -> list:
-    """One cell per month-start with a rating: the call, the share's move over the next REVIEW_DAYS, and NIFTY 50's."""
+    """One cell per month-start with a rating: the call, the share's move from the next close over REVIEW_DAYS, and its market index's."""
     closes, stamps, days = prices.get("close") or [], prices.get("timestamp") or [], _days(prices)
     bench_closes, bench_days = (bench or {}).get("close") or [], _days(bench or {})
     if len(closes) < WINDOW + 40:
@@ -58,9 +57,10 @@ def replay(symbol: str, fundamentals: dict, prices: dict, bench: dict | None, *,
         rated = rate(symbol, known, window, today=day)
         exit_index = bisect_left(days, day + timedelta(days=REVIEW_DAYS))
         if rated and exit_index < len(days):
-            move = _pct(closes[i], closes[exit_index])
-            b_in, b_out = bisect_right(bench_days, day) - 1, bisect_left(bench_days, day + timedelta(days=REVIEW_DAYS))
-            market = _pct(bench_closes[b_in], bench_closes[b_out]) if b_in >= 0 and b_out < len(bench_closes) else None
+            # The call is made after that day's close, so the first price anyone could have paid is the next one.
+            move = _pct(closes[i + 1], closes[exit_index])
+            b_in, b_out = bisect_left(bench_days, days[i + 1]), bisect_left(bench_days, day + timedelta(days=REVIEW_DAYS))
+            market = _pct(bench_closes[b_in], bench_closes[b_out]) if b_out < len(bench_closes) else None
             cells.append({"symbol": symbol, "day": day.isoformat(), "rating": rated[2]["rating"], "return_pct": move,
                           "benchmark_pct": market, "alpha_pct": None if market is None else move - market})
         day += timedelta(days=STEP_DAYS)
@@ -88,10 +88,12 @@ def summarise(cells: list) -> list:
 
 def replay_all(shares: list, today: date) -> dict:
     """Replay every share; one that fails never stops the rest. Returns what the page and report show."""
-    try:
-        bench = _history(BENCHMARK)["prices"]
-    except FETCH_ERRORS:
-        bench = None
+    markets = {}
+    for index in {index_for(symbol) for symbol, _ in shares} - {""}:
+        try:
+            markets[index] = _history(INDEXES[index])["prices"]
+        except FETCH_ERRORS:
+            pass
     cells, skipped = [], []
     for symbol, name in shares:
         try:
@@ -100,7 +102,7 @@ def replay_all(shares: list, today: date) -> dict:
             logger.warning("Backtest could not read one symbol (%s)", type(error).__name__)
             skipped.append({"name": name, "reason": "No dated history came back from Yahoo Finance."})
             continue
-        found = replay(symbol, data["fundamentals"], data["prices"] or {}, bench if symbol.endswith((".NS", ".BO")) else None, until=today)
+        found = replay(symbol, data["fundamentals"], data["prices"] or {}, markets.get(index_for(symbol)), until=today)
         if not found:
             skipped.append({"name": name, "reason": "Too little dated history to replay."})
         cells += found
@@ -115,6 +117,7 @@ def replay_all(shares: list, today: date) -> dict:
                               for cell in cells), key=lambda cell: cell["day"], reverse=True)[:30],
             "limits": [f"Past calls use today's rules on the prices and results known then, checked {REVIEW_DAYS} days later. "
                        "This judges the rules; it does not predict what comes next.",
+                       "Indian shares are compared with NIFTY 50 and US shares with the S&P 500; a share of another market is judged on its own move.",
                        f"Results are assumed public {LAG_DAYS} days after the period ended; Yahoo may have revised old figures since.",
                        "Calls a month apart overlap in time, so they are not independent tests.",
                        "Only shares on your list today are replayed, which leaves out companies that did badly and were dropped.",

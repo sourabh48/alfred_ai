@@ -46,7 +46,7 @@
   {% if b and b.calls %}
   <p>{{ b.calls }} past call(s) on {{ b.shares }} share(s), {{ b.from }} to {{ b.to }}, each checked 91 days later.{% if b.went_its_way_pct %} Buy and Avoid calls went their way {{ b.went_its_way_pct }}% of the time.{% endif %}</p>
   <table>
-    <thead><tr><th scope="col">Call</th><th scope="col">Calls</th><th scope="col">Average move</th><th scope="col">Against NIFTY 50</th><th scope="col">Went its way</th></tr></thead>
+    <thead><tr><th scope="col">Call</th><th scope="col">Calls</th><th scope="col">Average move</th><th scope="col">Against its market</th><th scope="col">Went its way</th></tr></thead>
     <tbody>{% for row in b.by_rating %}<tr><td>{{ row.label }}</td><td>{{ row.calls }}</td><td>{{ row.average_move_pct }}%</td><td>{{ row.average_vs_nifty_pct|default:"n/a" }}{% if row.average_vs_nifty_pct %}%{% endif %}</td><td>{{ row.went_its_way_pct|default:"not judged" }}{% if row.went_its_way_pct %}%{% endif %}</td></tr>{% endfor %}</tbody>
   </table>
   <ul class="muted">{% for limit in b.limits %}<li>{{ limit }}</li>{% endfor %}</ul>

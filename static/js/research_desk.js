@@ -178,9 +178,9 @@ window.ResearchDesk = (() => {
         if (!b) return;
         const was = box.open, pct = value => value == null ? "n/a" : `${e(value)}%`;
         box.innerHTML = `<summary class="small">How these rules did on past data: ${b.calls ? `${e(b.calls)} past call(s)${b.went_its_way_pct != null ? `, ${e(b.went_its_way_pct)}% went their way` : ""}` : "not enough history"} (checked ${e(Alfred.formatDateTime(b.at))})</summary>
-            ${b.calls ? `<p class="small mt-2 mb-1">Each past month from ${e(b.from)} to ${e(b.to)}, ALFRED re-ran today's rules on the prices and results known then, and checked the share 91 days later against NIFTY 50.</p>
+            ${b.calls ? `<p class="small mt-2 mb-1">Each past month from ${e(b.from)} to ${e(b.to)}, ALFRED re-ran today's rules on the prices and results known then, and checked the share 91 days later against its market (NIFTY 50 or S&amp;P 500).</p>
             <div class="table-responsive" tabindex="0"><table class="table table-sm small mb-2"><caption class="visually-hidden">Past calls by rating</caption>
-                <thead><tr><th scope="col">Call</th><th scope="col">Calls</th><th scope="col">Average move</th><th scope="col">Against NIFTY 50</th><th scope="col">Went its way</th></tr></thead>
+                <thead><tr><th scope="col">Call</th><th scope="col">Calls</th><th scope="col">Average move</th><th scope="col">Against its market</th><th scope="col">Went its way</th></tr></thead>
                 <tbody>${b.by_rating.map(r => `<tr><td>${e(r.label)}</td><td>${e(r.calls)}</td><td>${pct(r.average_move_pct)}</td><td>${pct(r.average_vs_nifty_pct)}</td><td>${r.went_its_way_pct == null ? "not judged" : pct(r.went_its_way_pct)}</td></tr>`).join("")}</tbody></table></div>` : ""}
             ${b.skipped.length ? `<p class="small mb-1">Not replayed: ${b.skipped.map(item => `${e(item.name)} (${e(item.reason)})`).join("; ")}</p>` : ""}
             <ul class="small muted mb-0">${b.limits.map(l => `<li>${e(l)}</li>`).join("")}</ul>`;

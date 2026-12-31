@@ -365,8 +365,8 @@ class ResearchExtrasTests(TestCase):
             self.assertTrue(all(row[0] + timedelta(days=90) <= day for row in known["TotalRevenue"]))
             self.assertLessEqual(len(window["close"]), research_backtest.WINDOW)
             self.assertLessEqual(research_backtest._days(window)[-1], day)
-        first = cells[0]  # day 252 to day 343: 443 / 352
-        self.assertEqual((first["return_pct"], first["benchmark_pct"], first["alpha_pct"]), (D("25.9"), D("25.9"), D("0.0")))
+        first = cells[0]  # called on day 252, bought at the next close: 443 / 353
+        self.assertEqual((first["return_pct"], first["benchmark_pct"], first["alpha_pct"]), (D("25.5"), D("25.5"), D("0.0")))
         last_exit = date.fromisoformat(cells[-1]["day"]) + timedelta(days=91)
         self.assertLessEqual(last_exit, research_backtest._days(prices)[-1])  # every cell was scored on a real later close
 
