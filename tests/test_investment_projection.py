@@ -25,10 +25,10 @@ class InvestmentProjectionFormulaTests(SimpleTestCase):
             current_value=100000, monthly_sip=1000,
             annual_return_rate=12, months=1,
         )
-        self.assertEqual(value, 102010)
+        self.assertAlmostEqual(value, 101958.37, places=2)  # 1,01,000 x 1.12^(1/12), 1.00948879
 
     def test_twelve_months_matches_beginning_of_month_annuity_formula(self):
-        monthly_rate = 0.01
+        monthly_rate = 1.12 ** (1 / 12) - 1
         growth_factor = (1 + monthly_rate) ** 12
         expected = 100000 * growth_factor + 1000 * (1 + monthly_rate) * (growth_factor - 1) / monthly_rate
         value = _project_position_value(
@@ -44,7 +44,7 @@ class InvestmentProjectionFormulaTests(SimpleTestCase):
                     current_value=100000, monthly_sip=0,
                     annual_return_rate=12, months=months,
                 )
-                self.assertAlmostEqual(value, 100000 * 1.01 ** months, places=7)
+                self.assertAlmostEqual(value, 100000 * 1.12 ** (months / 12), places=7)
 
     def test_zero_return_adds_exactly_one_sip_per_elapsed_month(self):
         for months in (0, 1, 12):
@@ -63,7 +63,7 @@ class InvestmentProjectionFormulaTests(SimpleTestCase):
         self.assertEqual(value, 100000)
 
     def test_negative_return_reduces_value_with_the_same_contribution_timing(self):
-        monthly_rate = -0.01
+        monthly_rate = 0.88 ** (1 / 12) - 1
         growth_factor = (1 + monthly_rate) ** 12
         expected = 100000 * growth_factor + 1000 * (1 + monthly_rate) * (growth_factor - 1) / monthly_rate
         value = _project_position_value(
@@ -100,15 +100,15 @@ class InvestmentProjectionAPITests(TestCase):
         self.assertEqual(payload["labels"][0:2], ["Dec 2026", "Jan 2027"])
         self.assertEqual(payload["labels"][-1], "Dec 2027")
         self.assertEqual(payload["values"][0], 100000)
-        self.assertEqual(payload["values"][1], 102010)
-        monthly_rate = 0.01
+        self.assertEqual(payload["values"][1], 101958.37)
+        monthly_rate = 1.12 ** (1 / 12) - 1
         growth_factor = (1 + monthly_rate) ** 12
         expected = 100000 * growth_factor + 1000 * (1 + monthly_rate) * (growth_factor - 1) / monthly_rate
         self.assertEqual(payload["values"][-1], round(expected, 2))
         self.assertEqual(payload["assumptions"]["month_zero"], "recorded_current_value")
         self.assertEqual(payload["assumptions"]["contribution_timing"], "beginning_of_month")
         self.assertEqual(payload["assumptions"]["annual_return_rate_source"], "user_entered")
-        self.assertEqual(payload["assumptions"]["monthly_return_rate_formula"], "annual_return_rate / 1200")
+        self.assertEqual(payload["assumptions"]["monthly_return_rate_formula"], "(1 + annual_return_rate / 100) ^ (1 / 12) - 1")
 
     def test_api_aggregates_only_owned_positions(self):
         Investment.objects.create(
@@ -122,7 +122,7 @@ class InvestmentProjectionAPITests(TestCase):
         )
         payload = self._growth()
         self.assertEqual(payload["values"][0], 100500)
-        self.assertEqual(payload["values"][1], 102530)
+        self.assertEqual(payload["values"][1], 102478.37)
 
     def test_empty_portfolio_is_zero_for_all_thirteen_points(self):
         self.position.delete()
@@ -233,7 +233,7 @@ class InvestmentProjectionAPITests(TestCase):
         from decimal import Decimal
         expected = Decimal("0.05")
         for _ in range(12):
-            expected = (expected + Decimal("0.05")) * Decimal("1.005")
+            expected = (expected + Decimal("0.05")) * Decimal("1.0048675505653430")  # 1.06^(1/12)
         self.assertEqual(payload["values"][12], float((expected * 2).quantize(Decimal("0.01"))))
         self.position.refresh_from_db()
         self.assertEqual(self.position.current_value, Decimal("0.05"))

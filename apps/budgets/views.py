@@ -91,7 +91,7 @@ class SavingsGoalInvestmentsView(APIView):
 
     def get(self, request, pk):
         from apps.investments.models import Investment
-        from apps.investments.views import _project_position_money
+        from apps.investments.views import _months_growing, _project_position_money
         goal = get_object_or_404(SavingsGoal, pk=pk, user=request.user)
         progress = goal_progress(goal.target_amount, goal.saved_amount, goal.target_date, timezone.localdate())
         if not progress["months_left"]:
@@ -102,7 +102,8 @@ class SavingsGoalInvestmentsView(APIView):
                 other += 1
                 continue
             projected = _project_position_money(current_value=row.current_value, monthly_sip=row.monthly_sip,
-                                                annual_return_rate=row.annual_return_rate, months=progress["months_left"]).quantize(cent)
+                                                annual_return_rate=row.annual_return_rate,
+                                                months=_months_growing(row, progress["months_left"], timezone.localdate())).quantize(cent)
             holdings.append({"id": row.pk, "name": row.asset_name, "current_value": str(row.current_value), "monthly_sip": str(row.monthly_sip),
                              "annual_return_rate": row.annual_return_rate, "projected": str(projected)})
         total = sum((Decimal(item["projected"]) for item in holdings), Decimal("0"))
@@ -110,7 +111,7 @@ class SavingsGoalInvestmentsView(APIView):
             "goal_id": goal.pk, "currency": currency, "months_left": progress["months_left"], "target_amount": str(goal.target_amount),
             "projected_total": str(total), "covers_percent": float(min(Decimal("100"), total * 100 / goal.target_amount).quantize(Decimal("0.1")))
             if goal.target_amount > 0 else None, "holdings": holdings, "other_currency_holdings": other,
-            "assumptions": ["Each holding grows at the yearly return you entered for it (0% if none), compounded monthly, with its monthly SIP added each month.",
+            "assumptions": ["Each holding grows at the yearly return you entered for it (0% if none), compounded monthly, with its monthly SIP added each month. A deposit stops growing on the day it matures.",
                             "Real returns vary and can be negative; this is not a forecast or advice.",
                             "If Saved so far already counts these holdings, do not add the two together."],
         })
