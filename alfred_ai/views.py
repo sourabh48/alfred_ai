@@ -1277,8 +1277,10 @@ def bills_view(request):
 
 @login_required
 def kitchen_view(request):
-    from apps.ml_engine.services import kitchen
-    return render(request, "household/kitchen.html", {"units": [(key, names[1]) for key, names in kitchen.UNITS.items()], "causes": kitchen.CAUSES})
+    from apps.ml_engine.services import kitchen, meals, preferences
+    from .services.currency import CURRENCY_CHOICES
+    return render(request, "household/kitchen.html", {"units": [(key, names[1]) for key, names in kitchen.UNITS.items()], "causes": kitchen.CAUSES,
+        "spare": meals.SPARE, "diets": preferences.CHOICES["diet"].items(), "currencies": CURRENCY_CHOICES})
 
 
 @login_required

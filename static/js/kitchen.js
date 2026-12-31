@@ -3,7 +3,7 @@
 document.addEventListener("DOMContentLoaded", () => {
     const $ = id => document.getElementById(id), esc = value => Alfred.escapeHtml(String(value ?? ""));
     const API = "/api/ai/kitchen/";
-    let data = null, plan = null, moving = null, editing = {item: null, recipe: null};
+    let data = null, plan = null, meal = null, moving = null, editing = {item: null, recipe: null};
     const say = text => { $("kitchenStatus").textContent = text; };
     const day = iso => new Date(`${iso}T00:00`).toLocaleDateString("en-IN", {day: "numeric", month: "short", year: "numeric"});
     const button = (act, id, label, about) => `<button type="button" class="btn btn-sm btn-outline-secondary" data-act="${act}" data-id="${esc(id)}" aria-label="${label}: ${esc(about)}">${label}</button>`;
@@ -33,6 +33,7 @@ document.addEventListener("DOMContentLoaded", () => {
             ${row.allergy ? badge("danger", "Allergy warning") : ""} ${row.choice ? badge("warning", "Not your food choice") : ""} ${row.missing.length ? "" : row.check.length ? badge("secondary", "Check amounts") : badge("success", "You have everything")}
             <br><small>${[row.allergy && `Allergy, from your emergency card: ${esc(row.allergy)}`, row.choice && `From your food choices in Settings: ${esc(row.choice)}`, row.missing.length && `Missing: ${esc(row.missing.join(", "))}`, row.check.length && `Check: ${esc(row.check.join(", "))}`, row.taste && `Taste ${row.taste} of 5`].filter(Boolean).join(" · ")}</small></span>
             ${actions(button("open", row.id, "Open", row.name) + button("edit-recipe", row.id, "Change", row.name) + button("remove-recipe", row.id, "Remove", row.name))}</li>`).join("") || "<li>No recipes yet.</li>");
+        document.dispatchEvent(new CustomEvent("kitchen:read", {detail: data}));  // meals.js shows the week plan and guests from the same list
     }
 
     const load = async () => { render(await Alfred.fetchJSON(API)); say(""); };
@@ -125,9 +126,10 @@ document.addEventListener("DOMContentLoaded", () => {
         }
     });
 
-    async function open(id, servings = "") {
+    async function open(id, servings = "", planned = null) {
         try { plan = await Alfred.fetchJSON(`${API}?${new URLSearchParams({recipe: id, servings})}`); }
         catch (error) { say(error.message || "The recipe could not be opened."); return false; }
+        meal = planned;
         $("viewTitle").textContent = plan.name;
         Alfred.setHTML($("viewAllergy"), (plan.allergy ? `<div class="alert alert-danger" role="alert"><strong>Allergy warning.</strong> Your emergency card names: ${esc(plan.allergy)}. Do not cook this for yourself unless you are sure.</div>` : "")
             + (plan.choice ? `<div class="alert alert-warning" role="alert"><strong>Not your food choice.</strong> Your food choices in Settings exclude: ${esc(plan.choice)}.</div>` : ""));
@@ -140,7 +142,7 @@ document.addEventListener("DOMContentLoaded", () => {
         $("viewShop").hidden = !plan.lines.some(line => line.state === "missing");
         Alfred.setHTMLIfChanged("cookedList", plan.take.map(row => `<div class="col-md-4"><label class="form-label" for="take-${esc(row.id)}">${esc(row.name)}, ${esc(row.unit)}</label>
             <input class="form-control" id="take-${esc(row.id)}" data-take="${esc(row.id)}" inputmode="decimal" value="${esc(row.amount)}"><small>${esc(row.left)} there now</small></div>`).join("") || '<p class="col-12 mb-0">None of these ingredients is in your pantry list.</p>');
-        $("cookedForm").querySelector("[type=submit]").disabled = !plan.take.length;
+        $("cookedForm").querySelector("[type=submit]").disabled = !plan.take.length && !meal;
         $("cookedForm").hidden = true;
         $("recipeView").hidden = false;
         return true;
@@ -148,7 +150,7 @@ document.addEventListener("DOMContentLoaded", () => {
     $("scaleForm").addEventListener("submit", event => { event.preventDefault(); open(plan.id, $("scaleServings").value); });
     $("shopMissing").addEventListener("click", () => send("shop", {names: [...new Set(plan.lines.filter(line => line.state === "missing").map(line => line.name))]}, "Added to your shopping list."));
     $("cookedOpen").addEventListener("click", async () => {
-        if (!await open(plan.id, plan.servings)) return;  // read again: the pantry may have changed since the recipe was opened
+        if (!await open(plan.id, plan.servings, meal)) return;  // read again: the pantry may have changed since the recipe was opened
         $("cookedForm").hidden = false;
         $("cookedForm").querySelector("input, button").focus();
     });
@@ -156,12 +158,12 @@ document.addEventListener("DOMContentLoaded", () => {
     $("cookedForm").addEventListener("submit", async event => {
         event.preventDefault();
         const take = [...document.querySelectorAll("[data-take]")].filter(field => field.value.trim()).map(field => ({id: field.dataset.take, amount: field.value.trim()}));
-        if (await send("cooked", {recipe: plan.id, take}, "Taken out of your pantry.", plan.revision)) await open(plan.id, plan.servings);
+        if (await send("cooked", {recipe: plan.id, take, ...(meal && {meal})}, take.length ? "Taken out of your pantry." : "Marked as cooked.", plan.revision)) await open(plan.id, plan.servings);
     });
 
     document.addEventListener("click", async event => {
         const target = event.target.closest("[data-act]");
-        if (!target || !data) return;
+        if (!target || !data || !target.closest("#pantryList, #recipeList")) return;
         const {act, id} = target.dataset, row = [...data.pantry, ...data.recipes].find(item => item.id === id);
         if (!row) return;
         if (act === "shop") send("shop", {names: [row.name]}, `${row.name} is on your shopping list.`);
@@ -178,6 +180,7 @@ document.addEventListener("DOMContentLoaded", () => {
         } else { target.dataset.sure = "1"; target.textContent = "Really remove?"; target.setAttribute("aria-label", `Really remove ${row.name}?`); }
     });
 
+    window.Kitchen = {send, open, say, badge, button, day};
     editItem(null); editRecipe(null);
     load().catch(error => say(error.message || "Your kitchen could not be opened."));
     window.addEventListener("pageshow", event => { if (event.persisted) load().catch(error => say(error.message)); });  // Back shows the kept page: read the list again
