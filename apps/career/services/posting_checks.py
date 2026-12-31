@@ -117,6 +117,39 @@ def _key(text) -> str:
     return " ".join(re.sub(r"[^a-z0-9 ]", " ", str(text or "").casefold()).split())
 
 
+OLD_DAYS = 45  # the list of found jobs (career_tools.js) uses the same number
+SUSPECT = (  # what a real employer does not need from someone who only applies
+    ("Asks for codes, identity papers or bank details", "Real employers ask for papers only after a written offer, and never for a code or PIN",
+     re.compile(r"\b(?:send|share|submit|provide|give|enter|upload)\b[^.!?\n]{0,60}\b(?:otp|cvv|(?:upi|atm)\s+pin|aadha+r|pan\s+card|passport\s+cop(?:y|ies)|"
+                r"bank\s+(?:account\s+)?(?:details|statements?))\b", re.I)),
+    ("Takes applications in a private chat", "Find the job on the employer's own site first",
+     re.compile(r"\b(?:contact|message|text|dm|reach|ping|apply|(?:send|share)\s+(?:your\s+|the\s+)?(?:cv|resume|details|profile))\b[^.!?\n]{0,40}"
+                r"\b(?:on|via|through|over|by)\s+(?:whats\s?app|telegram)\b", re.I)),
+    ("Uses a free email address", "Check that the employer's own site gives the same address",
+     re.compile(r"[\w.+-]{1,64}@(?:gmail|yahoo|ymail|outlook|hotmail|rediffmail|proton(?:mail)?)\.(?:com|co\.in|in|me)\b", re.I)),
+    ("Promises a job or daily money without an interview", "This is how fake task and fee jobs are advertised",
+     re.compile(r"\b(?:no\s+interview|without\s+(?:an\s+|any\s+)?interview|guaranteed\s+(?:job|placement)|"
+                r"earn\b[^.!?\n]{0,40}\b(?:per|a|every)\s+day)\b", re.I)),
+)
+
+
+def suspicious(jd: str) -> list[str]:
+    """Signs of a fake posting, each with the posting's own words. A sign is a reason to check, not proof."""
+    return [f'{title}: "{" ".join(found.group(0).split())[:120]}". {advice}.' for title, advice, pattern in SUSPECT if (found := pattern.search(str(jd or "")))]
+
+
+def old_posting(analysis, *, today: date) -> str:
+    """A note when the page's own posting day is over OLD_DAYS back; "" when it is newer or not given."""
+    snapshot = (analysis.extracted_payload or {}).get("job_snapshot") if isinstance(analysis.extracted_payload, dict) else None
+    try:
+        on = date.fromisoformat(str(snapshot.get("posted_on") or "")) if isinstance(snapshot, dict) else None
+    except ValueError:
+        on = None
+    if not on or (today - on).days <= OLD_DAYS:
+        return ""
+    return f"Posted on {on.isoformat()}, {(today - on).days} days ago: ask whether it is still open."
+
+
 APPLIED = {"applied", "responded", "assessment", "interview", "offer", "hired"}
 
 

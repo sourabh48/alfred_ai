@@ -1533,6 +1533,7 @@ def career_patterns(request):
     role = getattr(profile, "role", "") or ""
     targets = brief.get("target_roles") or ([role] if role and role.casefold() != "profile pending" else [])
     response = Response({**application_kit.patterns(analyses), "calibration": application_kit.calibration(analyses),
+                         "by_source": application_kit.by_source(analyses),
                          "pace": application_tracker.pace(analyses, today=timezone.localdate()),
                          "skill_gaps": application_kit.skill_gaps(analyses, cv_text),
                          "titles": application_kit.title_suggestions(analyses, targets, cv_text),

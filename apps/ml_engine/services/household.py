@@ -19,7 +19,7 @@ from .chat_reminders import ReminderError, _store
 
 KEY = "household"
 URL = "/household/"
-PARTS = ("things", "money", "card", "bills", "pantry", "recipes", "voice", "preferences", "decisions", "memberships", "lists", "sharing", "plan", "parties", "buys", "commutes", "events", "frame", "calendar", "leave", "outages")  # one list and one revision; each part belongs to one module
+PARTS = ("things", "money", "card", "bills", "pantry", "recipes", "voice", "preferences", "decisions", "memberships", "lists", "sharing", "plan", "parties", "buys", "commutes", "events", "frame", "calendar", "leave", "outages", "publish", "complaints")  # one list and one revision; each part belongs to one module
 LIMITS = {"things": 300, "money": 200, "memberships": 100}
 DETAILS = {"brand": 60, "model": 60, "serial": 60, "price": 20, "currency": 3, "document": 40}  # added 2026-12-29: an older row has none of them, which means not known
 DOCUMENTS = {"vehicle": "mobility.BikeDocument", "statement": "expenses.StatementUpload", "loan": "loans.LoanImportDocument", "investment": "investments.InvestmentImportDocument"}
@@ -70,7 +70,10 @@ def editing(user, revision=None):
         yield data
         data["revision"] += 1
         state[KEY] = data
-        store._write_sync_state(db, owner, state)
+        try:
+            store._write_sync_state(db, owner, state)
+        except ValueError:  # one encrypted record holds every list of this person
+            raise ReminderError("Your private lists are full. Remove something you no longer need, then try again.") from None
 
 
 def _text(value, limit, name, *, required=False):

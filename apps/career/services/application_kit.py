@@ -12,7 +12,7 @@ import unicodedata
 from collections import Counter
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
-from urllib.parse import quote_plus
+from urllib.parse import quote_plus, urlsplit
 
 SALARY_ANNUAL_MULTIPLIERS = {"year": 1, "month": 12, "week": 52, "day": 260, "hour": 2080}
 
@@ -631,6 +631,27 @@ def patterns(analyses) -> dict:
         "lowest_positive_score": min(positives) if positives else None,
         "basis": "Counts from the stages you recorded. Awaiting replies are silence, not rejection; no rate is a prediction.",
     }
+
+
+def by_source(analyses) -> list:
+    """What came of the applications sent, per place the job was found. Counts only: a handful of applications gives no honest rate."""
+    rows = {}
+    for analysis in analyses:
+        application = _payload(analysis).get("application")
+        if not isinstance(application, dict):
+            continue
+        reached = {item.get("stage") for item in application.get("history") or [] if isinstance(item, dict)} | {application.get("stage")}
+        if not reached & SENT:
+            continue
+        name = getattr(analysis, "source_name", "") or ""
+        if name in {"", "Added by you"}:  # the link says more than the way it was typed in
+            name = (urlsplit(getattr(analysis, "job_url", "") or "").hostname or "").removeprefix("www.") or name or "Not recorded"
+        row = rows.setdefault(name, {"source": name, "sent": 0, "answered": 0, "interviews": 0, "offers": 0})
+        row["sent"] += 1
+        row["answered"] += bool(reached & (SENT - AWAITING))
+        row["interviews"] += bool(reached & {"interview", "offer", "hired"})
+        row["offers"] += bool(reached & {"offer", "hired"})
+    return sorted(rows.values(), key=lambda row: (-row["sent"], row["source"].casefold()))
 
 
 # ---------- calibrate: does the triage score predict the owner's outcomes? (career-ops calibrate.mjs) ----------

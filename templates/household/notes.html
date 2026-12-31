@@ -1,10 +1,10 @@
 {% extends "base.html" %}
-{% block title %}Voice notes{% endblock %}
+{% block title %}Notes{% endblock %}
 
 {% block content %}
 <section class="alfred-hero cc-enter" aria-labelledby="notesTitle">
-    <h1 class="alfred-hero-title" id="notesTitle">Voice notes</h1>
-    <p class="alfred-hero-copy">Speak or type a note. ALFRED writes down the words on this PC, throws the recording away, and links the note to the trip, loan, bill, thing or person it names. In Ask ALFRED you can also say "take a note: the plumber comes on Friday" or "what did I note about the plumber?"</p>
+    <h1 class="alfred-hero-title" id="notesTitle">Notes</h1>
+    <p class="alfred-hero-copy">Speak or type a note. ALFRED writes down the words on this PC, throws the recording away, and links the note to the trip, loan, bill, thing or person it names. In Ask ALFRED you can also say "take a note: the plumber comes on Friday" or "what did I note about the plumber?" Everything stays encrypted on this PC.</p>
 </section>
 
 <section class="surface-card cc-enter mb-4" style="--i:1" aria-labelledby="noteFormTitle">
@@ -12,7 +12,7 @@
     <form id="noteForm" class="row g-3">
         <div class="col-12">
             <label class="form-label" for="noteText">Your note</label>
-            <textarea class="form-control" id="noteText" name="text" rows="4" maxlength="1000" required aria-describedby="noteVoice"></textarea>
+            <textarea class="form-control" id="noteText" name="text" rows="4" maxlength="2000" required aria-describedby="noteVoice noteHelp"></textarea>
             <div class="d-flex flex-wrap align-items-center gap-2 mt-2">
                 <button type="button" class="btn btn-outline-primary" id="noteSpeak" aria-pressed="false" hidden><i class="fa-solid fa-microphone" aria-hidden="true"></i> <span>Speak</span></button>
                 <span class="voice-wave" aria-hidden="true" hidden><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
@@ -20,6 +20,15 @@
             </div>
         </div>
         <div class="col-md-6"><label class="form-label" for="noteLink">What it is about</label><select class="form-select" id="noteLink" name="link"></select></div>
+        <div class="col-12"><details id="noteMore"><summary>Title, collection and source</summary>
+            <div class="row g-3 mt-1">
+                <div class="col-md-6"><label class="form-label" for="noteTitle">Title</label><input class="form-control" id="noteTitle" name="title" maxlength="80"></div>
+                <div class="col-md-6"><label class="form-label" for="noteCollection">Collection</label><input class="form-control" id="noteCollection" name="collection" maxlength="60" list="noteCollections" placeholder="House search"><datalist id="noteCollections"></datalist></div>
+                <div class="col-md-6"><label class="form-label" for="noteSource">Where it comes from</label><input class="form-control" id="noteSource" name="source" maxlength="200" placeholder="Book, person or page. Empty means your own words."></div>
+                <div class="col-md-6"><label class="form-label" for="noteSourceUrl">Link to the source</label><input class="form-control" id="noteSourceUrl" name="source_url" type="url" maxlength="500" placeholder="https://"></div>
+                <div class="col-md-6"><label class="form-label" for="noteDocument">Document in ALFRED</label><select class="form-select" id="noteDocument" name="document"></select></div>
+            </div></details>
+            <p class="small mt-2 mb-0" id="noteHelp">Write #garden to tag a note. Write [[Boiler]] to link to the note with that title.</p></div>
         <div class="col-12 d-flex gap-2"><button type="submit" class="btn btn-primary" id="noteSave">Save</button><button type="button" class="btn btn-outline-secondary" id="noteCancel" hidden>Cancel</button></div>
     </form>
 </section>
@@ -38,12 +47,16 @@
 <section class="surface-card cc-enter mb-4" style="--i:2" aria-labelledby="notesListTitle">
     <h2 class="page-section-title" id="notesListTitle">Your notes</h2>
     <label class="visually-hidden" for="notesFind">Find a note</label>
-    <input class="form-control mb-2" id="notesFind" type="search" placeholder="Find a word, trip or person">
+    <input class="form-control mb-2" id="notesFind" type="search" placeholder="Search every word, tag, source or person">
+    <details class="mb-3" id="topicBox" hidden><summary>Topics</summary>
+        <div id="topicMap" class="mx-auto" style="max-width: 560px" aria-hidden="true"></div>
+        <p class="small mb-2">Lines join topics that share notes. The list says the same. Press a topic to see its notes.</p>
+        <ul class="home-attention-list mb-0" id="topicList"></ul></details>
     <ul class="home-attention-list mb-0" id="notesList"></ul>
 </section>
 <div class="sticky-bottom pb-2" id="notesStatus" role="status" aria-live="polite"></div>
 {% endblock %}
 
 {% block extra_js %}
-<script src="/static/js/voice_notes.js?v=1"></script>
+<script src="/static/js/voice_notes.js?v=2"></script>
 {% endblock %}

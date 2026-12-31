@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}Publishing desk{% endblock %}
+
+{% block content %}
+<section class="alfred-hero cc-enter" aria-labelledby="deskTitle">
+    <h1 class="alfred-hero-title" id="deskTitle">Publishing desk</h1>
+    <p class="alfred-hero-copy">Plan articles, write them from your <a href="{% url 'voice_notes' %}">notes</a>, and check every quote. ALFRED publishes nothing: you copy or download the finished text and post it yourself.</p>
+</section>
+
+<section class="surface-card cc-enter mb-4" style="--i:1" aria-labelledby="articleFormTitle">
+    <details id="articleBox"><summary class="btn btn-outline-primary" id="articleFormTitle">Plan an article</summary>
+        <form id="articleForm" class="row g-3 mt-1">
+            <div class="col-md-8"><label class="form-label" for="articleTitle">Title</label><input class="form-control" id="articleTitle" name="title" maxlength="120" required></div>
+            <div class="col-md-4"><label class="form-label" for="articleStage">Stage</label><select class="form-select" id="articleStage" name="stage">{% for key, label in stages %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select></div>
+            <div class="col-md-8"><label class="form-label" for="articleIssue">Issue, magazine or blog</label><input class="form-control" id="articleIssue" name="issue" maxlength="80" list="articleIssues" placeholder="Society newsletter, spring issue"><datalist id="articleIssues"></datalist></div>
+            <div class="col-md-4"><label class="form-label" for="articleDue">Publish on</label><input class="form-control" id="articleDue" name="due" type="date"></div>
+            <div class="col-12"><fieldset><legend class="form-label fs-6">Notes to use</legend><div id="articleNotes" class="border rounded p-2" style="max-height: 14rem; overflow-y: auto" tabindex="0" role="group" aria-label="Notes to use"></div></fieldset></div>
+            <div class="col-12"><label class="form-label" for="articleBody">Draft</label><textarea class="form-control" id="articleBody" name="body" rows="12" maxlength="7000" aria-describedby="articleHelp"></textarea>
+                <p class="small mt-1 mb-0" id="articleHelp">Put quotes in "quotation marks" or on lines that start with &gt;. A quote of three words or more must be in one of your notes, and that note must say where it comes from.</p></div>
+            <div class="col-12 d-flex gap-2"><button type="submit" class="btn btn-primary">Save</button><button type="button" class="btn btn-outline-secondary" id="articleCancel">Cancel</button></div>
+        </form></details>
+</section>
+
+<section class="surface-card cc-enter mb-4" style="--i:2" aria-labelledby="planTitle">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+        <h2 class="page-section-title mb-0" id="planTitle">Your plan</h2>
+        <div><label class="visually-hidden" for="planBy">Show the plan by</label><select class="form-select" id="planBy"><option value="month">By month</option><option value="issue">By issue</option></select></div>
+    </div>
+    <div id="planList"></div>
+</section>
+<div class="sticky-bottom pb-2" id="deskStatus" role="status" aria-live="polite"></div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="/static/js/publishing.js?v=1"></script>
+{% endblock %}

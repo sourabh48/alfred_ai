@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{% if card %}Emergency card{% elif slip %}Pay slip{% elif rent %}Rent receipts{% else %}Family information sheet{% endif %}</title>
+<title>{% if card %}Emergency card{% elif letter %}Complaint letter{% elif slip %}Pay slip{% elif rent %}Rent receipts{% else %}Family information sheet{% endif %}</title>
 <style>
   body { margin: 0; background: #fff; color: #111; font: 12pt/1.45 Arial, Helvetica, sans-serif; }
   main { max-width: 42rem; margin: 0 auto; padding: 1.5rem 1rem; }
@@ -21,6 +21,9 @@
   {% if unavailable %}
   <h1>This sheet cannot be opened right now</h1>
   <p>The private storage on this PC is not available. Nothing was changed.</p>
+  {% elif letter %}
+  <p class="help">This is a draft from your own entries, not legal advice. Check every word and fill in what is in [brackets]. Press Ctrl+P to print it. <a href="/rights/">Change it</a></p>
+  <p style="white-space: pre-wrap; overflow-wrap: anywhere">{{ letter }}</p>
   {% elif card %}
   <p class="help">Press Ctrl+P to print it, or choose "Save as PDF" to keep it on your phone. <a href="/household/#householdCard">Change it</a></p>
   <h1>Emergency card: {{ request.user.get_full_name|default:request.user.username }}</h1>

@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% block title %}Rights and safety{% endblock %}
+
+{% block content %}
+<section class="alfred-hero cc-enter" aria-labelledby="rightsTitle">
+    <h1 class="alfred-hero-title" id="rightsTitle">Rights and safety</h1>
+    <p class="alfred-hero-copy">Help with a bad purchase, recalled products, leaked passwords and government schemes. This is information, not legal advice. ALFRED files and sends nothing for you.</p>
+</section>
+
+<section class="surface-card cc-enter mb-4" style="--i:1" aria-labelledby="complaintsTitle">
+    <h2 class="page-section-title" id="complaintsTitle">Consumer complaints</h2>
+    <p class="page-section-copy mb-2">Only for things bought in India. For a purchase from another country, other law can apply and ALFRED does not cover it.</p>
+    <ul class="home-attention-list mb-3" id="complaintList"></ul>
+    <details id="complaintBox"><summary class="btn btn-outline-primary" id="complaintSummary">Start a complaint</summary>
+        <form id="complaintForm" class="row g-3 mt-1">
+            <div class="col-md-6"><label class="form-label" for="complaintThing">From your household list</label><select class="form-select" id="complaintThing" name="thing"></select></div>
+            <div class="col-md-6"><label class="form-label" for="complaintItem">What you bought</label><input class="form-control" id="complaintItem" name="item" maxlength="120" required></div>
+            <div class="col-md-6"><label class="form-label" for="complaintSeller">Seller or company</label><input class="form-control" id="complaintSeller" name="seller" maxlength="120" required></div>
+            <div class="col-md-6"><label class="form-label" for="complaintHappened">When it went wrong</label><input class="form-control" id="complaintHappened" name="happened_on" type="date"></div>
+            <div class="col-12"><label class="form-label" for="complaintProblem">What went wrong</label><textarea class="form-control" id="complaintProblem" name="problem" rows="3" maxlength="1000" required></textarea></div>
+            <div class="col-md-6"><label class="form-label" for="complaintWish">What you want them to do</label><select class="form-select" id="complaintWish" name="wish"><option value="repair">Repair it free</option><option value="replace">Replace it</option><option value="refund">Give the money back</option><option value="finish">Finish the service</option></select></div>
+            <div class="col-md-6"><label class="form-label" for="complaintFollow">Follow up on</label><input class="form-control" id="complaintFollow" name="follow_on" type="date" aria-describedby="complaintFollowHelp"><div class="form-text" id="complaintFollowHelp">ALFRED reminds you on this day. The letter asks for a reply by then.</div></div>
+            <div class="col-12"><fieldset><legend class="form-label fs-6">Evidence you have</legend><div class="row">{% for key, label in evidence %}<div class="col-md-6"><div class="form-check"><input class="form-check-input" type="checkbox" id="evidence-{{ key }}" name="evidence" value="{{ key }}"><label class="form-check-label" for="evidence-{{ key }}">{{ label }}</label></div></div>{% endfor %}</div></fieldset></div>
+            <div class="col-12"><label class="form-label" for="complaintLetter">Letter (draft: change anything, and check every word)</label><textarea class="form-control" id="complaintLetter" name="letter" rows="10" maxlength="3000"></textarea></div>
+            <div class="col-12"><div class="form-check"><input class="form-check-input" type="checkbox" id="complaintClosed" name="closed"><label class="form-check-label" for="complaintClosed">Settled or closed</label></div></div>
+            <div class="col-12 d-flex gap-2"><button type="submit" class="btn btn-primary">Save</button><button type="button" class="btn btn-outline-secondary" id="complaintCancel">Cancel</button></div>
+        </form></details>
+    <h3 class="h6 mt-4">Official places to go</h3>
+    <ul class="mb-2">{% for link in links %}<li><a href="{{ link.url }}" target="_blank" rel="noopener noreferrer">{{ link.name }}</a>: {{ link.about }}</li>{% endfor %}</ul>
+    <p class="small mb-0">{{ limit.text }} Source: <a href="{{ limit.url }}" target="_blank" rel="noopener noreferrer">{{ limit.source }}</a>, read on {{ limit.read }}. When the two years start can be disputed, so ask a lawyer if time is short.</p>
+</section>
+
+<section class="surface-card cc-enter mb-4" style="--i:2" aria-labelledby="recallTitle">
+    <h2 class="page-section-title" id="recallTitle">Product recalls</h2>
+    <p class="page-section-copy mb-2">Recall checks are not available for India. ALFRED can look in the United States' official list, which covers goods sold there. Only the brand is sent, and only when you press the button.</p>
+    <form id="recallForm" class="d-flex flex-wrap align-items-end gap-2"><div><label class="form-label" for="recallThing">Something from your household list</label><select class="form-select" id="recallThing" required></select></div>
+        <button type="submit" class="btn btn-primary">Look in the US list</button></form>
+    <div id="recallResult" class="mt-3" role="status" aria-live="polite"></div>
+</section>
+
+<section class="surface-card cc-enter mb-4" style="--i:3" aria-labelledby="leakTitle">
+    <h2 class="page-section-title" id="leakTitle">Has a password leaked?</h2>
+    <p class="page-section-copy mb-2">Your password is turned into a code in this window and never leaves it. Only the first 5 of the code's 40 characters go to Have I Been Pwned, the same start that many other passwords share.</p>
+    <form id="leakForm" class="d-flex flex-wrap align-items-end gap-2"><div><label class="form-label" for="leakPassword">Password to check</label><input class="form-control" id="leakPassword" type="password" autocomplete="off" required></div>
+        <button type="submit" class="btn btn-primary">Check it</button></form>
+    <div id="leakResult" class="mt-3" role="status" aria-live="polite"></div>
+    <p class="small mt-2 mb-0">For an email address, check it yourself at <a href="https://haveibeenpwned.com/" target="_blank" rel="noopener noreferrer">haveibeenpwned.com</a>. ALFRED does not send your address there.</p>
+</section>
+
+<section class="surface-card cc-enter mb-4" style="--i:4" aria-labelledby="schemeTitle">
+    <h2 class="page-section-title" id="schemeTitle">Government schemes you may qualify for</h2>
+    <p class="page-section-copy mb-2">Six central schemes. Your answers are compared on this PC and are not saved. The office decides, and there are many more schemes: confirm on <a href="https://www.myscheme.gov.in/find-scheme" target="_blank" rel="noopener noreferrer">myScheme</a>.</p>
+    <details><summary class="btn btn-outline-primary">Answer a few questions</summary>
+        <form id="schemeForm" class="row g-3 mt-1">
+            <div class="col-md-4"><label class="form-label" for="schemeBorn">Your date of birth</label><input class="form-control" id="schemeBorn" name="born_on" type="date" autocomplete="off"></div>
+            <div class="col-md-4"><label class="form-label" for="schemeIncome">Your income a month, in rupees</label><input class="form-control" id="schemeIncome" name="income" inputmode="decimal" maxlength="20" autocomplete="off"></div>
+            <div class="col-md-4"><label class="form-label" for="schemeGirl">Your daughter's date of birth</label><input class="form-control" id="schemeGirl" name="girl_born_on" type="date" autocomplete="off"></div>
+            {% for key, text in questions %}<div class="col-md-6 d-flex flex-column justify-content-end"><label class="form-label" for="scheme-{{ key }}">{{ text }}</label><select class="form-select" id="scheme-{{ key }}" name="{{ key }}"><option value="">Not answered</option><option value="yes">Yes</option><option value="no">No</option></select></div>{% endfor %}
+            <div class="col-12"><button type="submit" class="btn btn-primary">Compare</button></div>
+        </form></details>
+    <div id="schemeResult" class="mt-3" role="status" aria-live="polite"></div>
+</section>
+<div class="sticky-bottom pb-2" id="rightsStatus" role="status" aria-live="polite"></div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="/static/js/rights.js?v=1"></script>
+{% endblock %}

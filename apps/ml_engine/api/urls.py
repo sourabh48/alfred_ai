@@ -1,6 +1,6 @@
 from .research import ResearchExportAPI, ResearchRunAPI, ResearchRunsAPI, ResearchSitesAPI
 from django.urls import path
-from .household import HomeListCodeAPI, VoiceNotesAPI, KitchenAPI, BillCodeAPI, BillReadAPI, BillsAPI, HouseholdAPI, ScamCheckAPI, ThingsImportAPI, BeforeTripAPI, CommuteAPI, CommuteTransitAPI, LifeEventsAPI, ShoppingAPI, FamilyCalendarAPI, LeaveAPI, OutageReadAPI, OutagesAPI, PhotoFrameAPI
+from .household import HomeListCodeAPI, VoiceNotesAPI, KitchenAPI, BillCodeAPI, BillReadAPI, BillsAPI, HouseholdAPI, ScamCheckAPI, ThingsImportAPI, BeforeTripAPI, CommuteAPI, CommuteTransitAPI, LifeEventsAPI, ShoppingAPI, FamilyCalendarAPI, LeaveAPI, OutageReadAPI, OutagesAPI, PhotoFrameAPI, BreachAPI, ComplaintsAPI, RecallAPI, SchemesAPI, PublishingAPI
 from ..services import decisions, home_lists, preferences
 from .assistant_actions import AssistantRulesAPI, NotesFolderAPI, AlarmAPI, AssistantActionCancelAPI, AssistantActionConfirmAPI, AssistantActionProposeAPI, ChatRemindersAPI, TaskBotsAPI
 from .image_questions import ImageQuestionAPI, ReceiptCardAPI, TranslateAPI
@@ -82,6 +82,11 @@ urlpatterns = [
     path("events/", LifeEventsAPI.as_view()),
     path("before-trip/<int:pk>/", BeforeTripAPI.as_view()),
     path("voice-notes/", VoiceNotesAPI.as_view()),
+    path("recalls/", RecallAPI.as_view()),
+    path("password-check/", BreachAPI.as_view()),
+    path("schemes/", SchemesAPI.as_view()),
+    path("complaints/", ComplaintsAPI.as_view()),
+    path("publishing/", PublishingAPI.as_view()),
     path("preferences/", HouseholdAPI.as_view(service=preferences)),
     path("decisions/", HouseholdAPI.as_view(service=decisions)),
     path("family-calendar/", FamilyCalendarAPI.as_view()),

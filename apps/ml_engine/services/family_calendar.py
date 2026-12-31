@@ -61,13 +61,8 @@ def _rows(event, who, show, now):
 
 def _people(user):
     """[(account, name)]: the person, then everyone linked with them, by the name their link shares."""
-    from apps.family.services import _safe_user_summary, accepted_family_links_for_user
-    found = {user.pk: (user, "You")}
-    for link in accepted_family_links_for_user(user).select_related("created_by", "linked_user").order_by("id"):
-        other = link.linked_user if link.created_by_id == user.pk else link.created_by
-        if other and other.is_active:
-            found.setdefault(other.pk, (other, _safe_user_summary(other)["display_name"] if link.share_profile_summary else "Family member"))
-    return list(found.values())
+    from apps.family.services import linked_people
+    return [(user, "You"), *linked_people(user)]
 
 
 def week(user, now=None):

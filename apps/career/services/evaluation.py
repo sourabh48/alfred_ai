@@ -230,7 +230,9 @@ def evaluation_report(analysis, resume, profile, *, today: date, others=()) -> d
     if injected:
         concerns.append(f'Contains text aimed at automated tools ("{injected.group(0)}"). ALFRED ignored it.')
     more, notes = posting_notes(jd, posted)
-    concerns += more
+    concerns += more + posting_checks.suspicious(jd)
+    if old := posting_checks.old_posting(analysis, today=today):
+        notes.append(old)
     if sponsor := posting_checks.no_sponsorship(jd):
         concerns.append(f'Says it will not sponsor a work visa: "{_quote(sponsor)}". A blocker if you need sponsorship.')
     earlier, record = posting_checks.earlier_matches(analysis, others), posting_checks.company_record(analysis, others)

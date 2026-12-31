@@ -573,8 +573,8 @@ def chat_reminders(user, today):
 
 
 def household(user, today):
-    from . import home_lists, household, kitchen, price_watch, outages
-    return household.due_items(user, today) + kitchen.due_items(user, today) + home_lists.due_items(user, today) + price_watch.due_items(user, today) + outages.due_items(user, today)
+    from . import home_lists, household, kitchen, price_watch, outages, consumer
+    return household.due_items(user, today) + kitchen.due_items(user, today) + home_lists.due_items(user, today) + price_watch.due_items(user, today) + outages.due_items(user, today) + consumer.due_items(user, today)
 
 
 def market_watches(user, today):
@@ -593,7 +593,7 @@ BOTS = {
     "value_alerts": ("Value alerts", 1, value_alerts, "Holdings whose value went below or above the limits you set."),
     "fx_rates": ("Exchange rates", 1, fx_rates, "Daily ECB reference rates, kept by date so other currencies show at the right day's rate; sends no personal data."),
     "paperwork": ("Documents and service", 1, paperwork, "Vehicle papers expiring and bike service due."),
-    "household": ("Household", 1, household, "Warranties, papers, subscriptions and memberships about to end or renew, money due back, food running low or near its date, prices you recorded that reach your target, and what falls due in your home lists."),
+    "household": ("Household", 1, household, "Warranties, papers, subscriptions and memberships about to end or renew, money due back, food running low or near its date, prices you recorded that reach your target, planned power and water cuts, complaint dates, and what falls due in your home lists."),
     "career_follow_ups": ("Career follow-ups", 1, career_follow_ups, "Applications where a follow-up is due, and saved jobs that close within a week."),
     "new_jobs": ("New jobs", 1, new_jobs, "New openings at the companies you watch, and in the job search you asked to repeat."),
     "travel_prep": ("Travel preparation", 1, travel_prep, "Next steps for trips in the coming weeks."),
