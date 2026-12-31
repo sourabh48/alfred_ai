@@ -18,6 +18,7 @@ from pathlib import Path
 import subprocess
 import sys
 import time
+from urllib.parse import urlsplit
 import uuid
 import winreg
 
@@ -87,6 +88,17 @@ def make_session(username):
     client = Client()
     client.force_login(user)
     return client.cookies["sessionid"].value
+
+
+def sign_in(session, key):
+    """The cookie for http://localhost, the name a build with sign-in keys sends every page to."""
+    session.cookies.set("sessionid", key, domain="localhost.local")  # how Python's cookie jar writes localhost
+
+
+def opened(response, path):
+    """The page itself answered, not the sign-in page it was sent on to."""
+    response.raise_for_status()
+    assert urlsplit(response.url).path == path and not response.history, response.url
 
 
 def wait_for_runtime_exit(data):
@@ -210,7 +222,7 @@ def main():
     def start():
         execute([launcher, "start", "--quiet", "--no-browser", "--data-dir", data, "--port", "8090"])
         state = json.loads((data / "artifacts/native/runtime.json").read_text(encoding="utf-8"))
-        return f"http://127.0.0.1:{state['port']}"
+        return f"http://localhost:{state['port']}"
 
     def uninstall(label):
         log_path = work / (label + '.log')
@@ -229,8 +241,8 @@ def main():
         assert session.get(base + "/health/native/", timeout=30).json()["status"] == "ok"
         # An installer with sign-in keys has no password sign-up, and the shipped app has no test door: the proof signs in from
         # this checkout, in the disposable data folder only.
-        session.cookies.set("sessionid", synthetic_session(data, "installer_" + run), domain="127.0.0.1")
-        session.get(base + "/settings/", timeout=30).raise_for_status()
+        sign_in(session, synthetic_session(data, "installer_" + run))
+        opened(session.get(base + "/settings/", timeout=30), "/settings/")
         for amount, category, classification, direction in ((42000, "income", "other", "credit"),
                                                            (1200, "groceries", "expense", "debit")):
             response = session.post(base + "/api/expenses/", json={
