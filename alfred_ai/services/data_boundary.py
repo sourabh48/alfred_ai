@@ -21,7 +21,9 @@ def report(user) -> list[dict]:
     from apps.ml_engine.api.memory import memory_store
     from apps.ml_engine.services.memory_r2 import configured_profile
     from apps.ml_engine.services.memory_reasoning import forget_openai, saved_key
-    from alfred_ai.services import google_sync, social_login, telegram_bot, usage_analytics, mailbox, google_library
+    from apps.career.services import career_mail
+    from apps.ml_engine.services import home_control
+    from alfred_ai.services import alfred_link, backup_key, google_library, google_sync, mailbox, social_login, telegram_bot, usage_analytics, web_push
 
     try:
         gemini = bool(saved_key(forget_openai(memory_store(), user)))
@@ -40,11 +42,22 @@ def report(user) -> list[dict]:
         ("Google Calendar and Tasks", google_sync.status(user)["connected"], "Reads your events and tasks; no money records."),
         ("Google Maps Platform", _key(user, "TRAVEL_GOOGLE_MAPS_API_KEY"), "Places, routes, weather and air quality for the trips you plan, and your Profile city for the weather on Home."),
         ("Wikipedia and Google News lookups", settings.ALFRED_ASSISTANT_AUTO_WEB, "Plainly public questions you ask ALFRED, looked up without asking each time. From a mixed question only the public part, with amounts and personal words taken out."),
+        ("Career email", career_mail.status(user)["ready"], "Applications and recruiter emails you approve one at a time, with the CV you attach, sent from your own Gmail or Outlook. With reply watch on, it also reads that inbox."),
+        ("ALFRED Link (Tailscale)", alfred_link.status()["on"], "Your phone's locked connection to this PC when you are away from home. Tailscale sees this PC's name and internet address, not what is inside."),
+        ("Notifications to your devices", bool(web_push.status(user)["devices"]), "Your notices and briefing, locked so only your device can read them, through your browser's own service (Google, Mozilla, Microsoft or Apple)."),
+        ("Home Assistant", bool(home_control.connection(user)), "The device or scene you approve, sent on your home network only."),
+        ("Backup key copy", backup_key.status()["in_drive"], "Your backup key, locked with your passphrase, in a hidden folder of your Google Drive. Google cannot open it."),
         ("Public prices (Yahoo Finance, AMFI, CoinGecko) and share news", Investment.objects.filter(user=user).exists(), "Names, symbols and codes of the shares, funds and coins you hold, watch or look up. Never units, amounts or your name."),
         # Asked only when the person opens or presses them, so never a standing connection: shown Off.
         ("Job sites", False, "Only when you search for jobs or ask ALFRED to repeat a search: the job title, place and companies."),
         ("Google News headlines", False, "Only when you open Weather and news on Home: a request for top stories, nothing about you."),
         ("GitHub update check", False, "Only when you check for updates: a request for ALFRED's latest release, nothing about you."),
+        ("GitHub projects for your CV", False, "Only when you ask Career to look: your public GitHub username."),
+        ("Travel facts (Open-Meteo, Nager.Date, USGS, NDMA)", False, "Only for a trip you plan: the place on the map and the dates for past weather and earthquakes, and the country and year for holidays. the state's name for NDMA warnings."),
+        ("Offline maps (Protomaps)", False, "Only when you download a map: the part of the world you chose."),
+        ("Public figures (World Bank, European Central Bank through Frankfurter, NSE)", True, "Read by themselves to keep prices, rates and share lists current: the name of the figure and the dates. Nothing about you."),
+        ("Polymarket", False, "Only during a share research run: the company's name."),
+        ("Speech files (Hugging Face, PyPI)", False, "Only when you download a voice: the name of the file."),
         ("SerpApi (Google Flights)", _key(user, "TRAVEL_SERPAPI_API_KEY"), "Airports, dates and traveller counts of flight searches."),
         ("Skyscanner", _key(user, "TRAVEL_SKYSCANNER_API_KEY"), "Airports, dates and traveller counts of flight searches."),
         ("Amadeus Travel Builder", _key(user, "TRAVEL_AMADEUS_API_KEY"), "Airports, dates and traveller counts of flight searches."),

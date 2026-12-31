@@ -27,7 +27,7 @@
 </section>
 <section class="surface-card mb-4" id="dataBoundary" aria-labelledby="dataBoundaryTitle">
     <h2 class="page-section-title" id="dataBoundaryTitle">What leaves this PC</h2>
-    <p>Your bank, loan, investment and document records stay here. These outside services can be switched on, and this is all each one may receive.</p>
+    <p>Your bank, loan, investment and document records stay here. These are the outside services ALFRED can use and what each one may receive. Any website it reads or you open also sees this PC's internet address.</p>
     <div class="table-responsive"><table class="table table-alfred align-middle mb-0">
         <thead><tr><th scope="col">Service</th><th scope="col">On</th><th scope="col">What it may receive</th></tr></thead>
         <tbody>{% for row in data_boundary %}<tr><th scope="row">{{ row.service }}</th><td>{% if row.on %}<span class="status-pill status-guarded">On</span>{% else %}<span class="chip-neutral">Off</span>{% endif %}</td><td>{{ row.receives }}</td></tr>{% endfor %}</tbody>

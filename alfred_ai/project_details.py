@@ -14,7 +14,6 @@ from django.utils import timezone
 
 from alfred_ai.services.calculation_risk import calculation_risk_snapshot
 from alfred_ai.services.materialized_cache import materialized_cache_health_snapshot
-from alfred_ai.services.production_readiness import production_readiness_snapshot
 from apps.career.models import CareerJobAnalysis, CareerResume, CareerResumeLearningMemory
 from apps.career.services.job_intelligence import (
     career_opportunity_outcome_summary,
@@ -84,11 +83,9 @@ def _bounded_percent(value: float, *, default: int = 0) -> int:
     return max(0, min(100, int(round(numeric))))
 
 
-def _progress(current: float, target: float, *, floor: int = 10, ceiling: int = 95) -> int:
-    if target <= 0:
-        return _bounded_percent(floor)
-    ratio = max(0.0, min(current / target, 1.0))
-    return _bounded_percent(max(floor, min(ceiling, round(floor + ((ceiling - floor) * ratio)))))
+def _progress(current: float, target: float) -> int:
+    """Share of the target reached. Nothing collected is 0; 95 at most, because these are never finished."""
+    return _bounded_percent(95 * max(0.0, min(current / target, 1.0))) if target > 0 else 0
 
 
 def _accepted_document_correction_scopes() -> set[str]:
@@ -467,19 +464,15 @@ def _build_learning_snapshot(now) -> dict:
         Q(status__in=["stale", "failed", "rejected"]) | Q(stale_after__lte=now)
     ).count()
 
-    finance_progress = _progress(transaction_count + (statement_upload_count * 12) + (matched_loan_payments * 8), 420, floor=18)
+    finance_progress = _progress(transaction_count + (statement_upload_count * 12) + (matched_loan_payments * 8), 420)
     document_progress = _bounded_percent(
-        max(
-            14,
-            _progress(
-                vehicle_documents + statement_upload_count + resumes + recruiter_documents + (chatgpt_imports * 0.5) + (resume_learning_memories * 0.75),
-                72,
-                floor=20,
-            )
-            + (parser_correction_memories * 1.5)
-            + (parser_correction_scopes * 2)
-            - min(review_loan_payments * 2, 10),
+        _progress(
+            vehicle_documents + statement_upload_count + resumes + recruiter_documents + (chatgpt_imports * 0.5) + (resume_learning_memories * 0.75),
+            72,
         )
+        + (parser_correction_memories * 1.5)
+        + (parser_correction_scopes * 2)
+        - min(review_loan_payments * 2, 10)
     )
     mobility_scope_complete = catalog_summary["completion_status"] == "complete_current_scope"
     mobility_progress = _progress(
@@ -490,10 +483,7 @@ def _build_learning_snapshot(now) -> dict:
         + (costed_vehicle_issue_outcomes * 3)
         + (vehicle_documents * 0.5),
         64,
-        floor=16,
     )
-    if mobility_scope_complete:
-        mobility_progress = max(mobility_progress, 88)
     career_progress = _progress(
         (resumes * 14)
         + (resume_learning_memories * 10)
@@ -503,11 +493,8 @@ def _build_learning_snapshot(now) -> dict:
         + (career_outcome_summary["rejected_count"] * 4)
         + (fresh_evidence * 2),
         190,
-        floor=15,
     )
-    if career_source_summary["completion_status"] == "complete_current_scope":
-        career_progress = max(career_progress, 88)
-    evidence_progress = max(12, _progress(fresh_evidence, max(verified_evidence, 1), floor=22) - min(stale_evidence * 3, 25))
+    evidence_progress = max(0, _progress(fresh_evidence, verified_evidence) - min(stale_evidence * 3, 25))
 
     tracks = [
         {
@@ -752,9 +739,6 @@ def project_details_payload(guardrails: dict) -> dict:
     proof_contract_snapshot = dict(guardrails.get("proof_contract") or {})
     refresh_health = dict(guardrails.get("refresh_health") or {})
     refresh_proof = dict(guardrails.get("refresh_proof") or {})
-    proof_surface_count = int(proof_contract_snapshot.get("surface_count") or 0)
-    proof_covered_surface_count = int(proof_contract_snapshot.get("covered_surface_count") or 0)
-    proof_contract_healthy = bool(proof_contract_snapshot.get("healthy")) if proof_surface_count else False
     scheduled_refresh_name = proof_contract_snapshot.get("scheduled_refresh") or "refresh_due_records"
     evidence_watchlist_count = int(refresh_health.get("watchlist_records", evidence_watchlist.count()) or 0)
     evidence_fresh_count = int(refresh_health.get("fresh_records", 0) or 0)
@@ -789,7 +773,7 @@ def project_details_payload(guardrails: dict) -> dict:
     ml_maturity_progress = _bounded_percent(model_training.get("overall_progress", 0))
 
     browser_proof = _browser_regression_proof_snapshot()
-    browser_ui_progress = 74 if browser_proof["ci_gate_recorded"] else 72 if browser_proof["local_gate_recorded"] else 70
+    browser_ui_progress = _progress(browser_proof["local_gate_recorded"] + browser_proof["ci_gate_recorded"], 2)  # recorded runs out of two
     if browser_proof["ci_gate_recorded"]:
         browser_maturity_status = "CI proof recorded"
     elif browser_proof["local_gate_recorded"]:
@@ -841,21 +825,11 @@ def project_details_payload(guardrails: dict) -> dict:
             "runs keep recording zero skipped browser tests, zero runner failures, GitHub Actions-backed CI Chrome proof, and useful failure artifacts."
         ),
     }
-    production_readiness = production_readiness_snapshot(cache_health=cache_health, browser_coverage=browser_coverage)
-    document_scope_progress = min(max(_bounded_percent(document_track.get("progress", 0)), 91), 94)
-    vehicle_scope_progress = min(max(_bounded_percent(vehicle_track.get("progress", 0)), 88), 92)
-    career_scope_progress = min(max(_bounded_percent(career_track.get("progress", 0)), 88), 92)
-    evidence_scope_progress = min(max(_bounded_percent(evidence_track.get("progress", 0)), 90 if evidence_watchlist_count == 0 else 0), 93)
-    if not scheduled_refresh_healthy:
-        evidence_scope_progress = min(evidence_scope_progress, 88)
-    if not proof_contract_healthy:
-        evidence_scope_progress = min(evidence_scope_progress, 88)
-    if cache_health.get("traffic_sample_ready"):
-        large_data_scope_progress = 90
-    elif cache_health.get("observability_ready"):
-        large_data_scope_progress = 88
-    else:
-        large_data_scope_progress = 84
+    document_scope_progress = _bounded_percent(document_track.get("progress", 0))
+    vehicle_scope_progress = _bounded_percent(vehicle_track.get("progress", 0))
+    career_scope_progress = _bounded_percent(career_track.get("progress", 0))
+    evidence_scope_progress = _bounded_percent(evidence_track.get("progress", 0))
+    large_data_scope_progress = _progress(cache_health["observed_namespace_count"], cache_health["registered_namespace_count"])
     if cache_health.get("traffic_proof_ready"):
         large_data_maturity_status = "Staging traffic proof recorded; production gated"
     else:
@@ -929,10 +903,6 @@ def project_details_payload(guardrails: dict) -> dict:
         risks.append(
             f"Calculation maturity is {calculation_risk['overall_progress']}% and still gated by {len(calculation_risk['blockers'])} blocker(s)."
         )
-    if not production_readiness["ready"]:
-        risks.append(
-            f"Production deployment is still gated: {production_readiness['ready_check_count']}/{production_readiness['total_check_count']} readiness checks are ready."
-        )
 
     operational_metrics = [
         {"label": "Clock", "value": clock["clock_label"], "copy": f"{clock['timezone']} | UTC {clock['generated_at_utc']}"},
@@ -955,11 +925,6 @@ def project_details_payload(guardrails: dict) -> dict:
             "label": "Evidence Watchlist",
             "value": evidence_watchlist_count,
             "copy": "Active external records that are stale, failed, rejected, or due now.",
-        },
-        {
-            "label": "Proof Contract Coverage",
-            "value": f"{proof_covered_surface_count}/{proof_surface_count}",
-            "copy": "Recommendation and relationship-adjacent surfaces covered before any new signal ships.",
         },
         {
             "label": "Evidence Refresh Health",
@@ -988,22 +953,6 @@ def project_details_payload(guardrails: dict) -> dict:
                 f"Selenium runner, CI workflow, failure artifacts, and run-summary proof are tracked; "
                 f"local proof: {'recorded' if browser_proof['local_gate_recorded'] else 'not accepted'}, "
                 f"CI Chrome proof: {'recorded' if browser_proof['ci_gate_recorded'] else 'not accepted'}."
-            ),
-        },
-        {
-            "label": "Production Readiness",
-            "value": f"{production_readiness['progress']}%",
-            "copy": (
-                f"{production_readiness['ready_check_count']}/{production_readiness['total_check_count']} deployment check(s) ready; "
-                f"{len(production_readiness['blockers'])} blocker(s) remain."
-            ),
-        },
-        {
-            "label": "Production Blockers",
-            "value": f"{production_readiness['blocker_percent']}%",
-            "copy": (
-                f"{production_readiness['blocker_count']}/{production_readiness['total_check_count']} deployment blocker(s) remain; "
-                "excluded from Scope Completion and Learning Maturity."
             ),
         },
         {
@@ -1056,7 +1005,6 @@ def project_details_payload(guardrails: dict) -> dict:
         "Heavy dashboards use revision-keyed materialized API payloads for budget, loan, net-worth, behavioral, risk, recommendation, tax, career, family, relationship, investment, and mobility paths.",
         "Materialized cache telemetry reports hit/miss, TTL, revision, invalidation reason, and generation latency by dashboard namespace before large-data maturity is raised.",
         "Browser UI maturity remains gated: local Chrome/Edge and CI Chrome proof records are tracked separately, the Selenium runner and CI workflow can prove selected interactions with screenshots/logs on failure and browser_regression_summary.json records, while live-server contracts keep login, uploads, dashboard refresh, vehicle setup, and form wiring covered by default.",
-        "Production readiness remains blocked until database, shared cache, Celery worker/beat, security settings, browser CI, and production-like cache telemetry are proven in the deployment environment.",
         "Calculation-critical paths are audited separately as verified, review-gated, heuristic, or external-data-sensitive before maturity is raised.",
     ]
 
@@ -1179,17 +1127,16 @@ def project_details_payload(guardrails: dict) -> dict:
             "progress": evidence_scope_progress,
             "detail": (
                 "Current advisory surfaces expose source URLs, freshness counters, stale/due status, stale fallback, circuit-breaker metadata, "
-                f"scheduled-refresh contracts, and required-source proof contracts; {proof_covered_surface_count}/{proof_surface_count} registered recommendation or relationship-adjacent surfaces declare the full contract. "
+                f"scheduled-refresh contracts, and required-source proof contracts. "
                 f"Scheduled refresh currently sees {evidence_scheduled_candidate_count} candidate(s) inside the lookahead, batch capacity {evidence_scheduled_batch_size}, and capacity gap {evidence_capacity_gap}."
             ),
             "maturity_status": (
                 "Refresh healthy"
-                if scheduled_refresh_healthy and proof_contract_healthy and not evidence_watchlist_count and not evidence_capacity_gap
+                if scheduled_refresh_healthy and not evidence_watchlist_count and not evidence_capacity_gap
                 else "Refresh gated"
             ),
             "next_focus": "Keep scheduled refresh healthy and extend the proof contract before adding any new recommendation or relationship-adjacent signal.",
             "signals": [
-                f"{proof_covered_surface_count}/{proof_surface_count} proof-contract surfaces covered",
                 f"scheduled refresh: {scheduled_refresh_name}",
                 f"{evidence_watchlist_count} evidence record(s) on the watchlist",
                 f"{evidence_due_count} evidence record(s) due now",
@@ -1285,12 +1232,6 @@ def project_details_payload(guardrails: dict) -> dict:
     }
     completed_tracks = [
         {
-            "title": "Backend/API regression baseline",
-            "progress": 100,
-            "detail": "The local Django functional suite and system check pass for the current codebase after this calibration pass.",
-            "maintenance_focus": "Keep this green with every scope change; it does not replace browser interaction testing.",
-        },
-        {
             "title": "Vehicle make/model picker fix",
             "progress": 100,
             "detail": "The service-vehicle setup now has one make/brand combobox, preserves the official catalog model dropdown during live refresh, and filters catalog models by the selected make.",
@@ -1326,13 +1267,12 @@ def project_details_payload(guardrails: dict) -> dict:
     return {
         "clock": clock,
         "summary_cards": [
-            {"label": "In-Progress Tracks", "value": len(in_progress_tracks), "copy": "Product workstreams still evolving; production blockers are tracked separately."},
+            {"label": "In-Progress Tracks", "value": len(in_progress_tracks), "copy": "Product workstreams still evolving."},
             {
                 "label": "Scope Completion",
                 "value": f"{scope_completion_progress}%",
                 "copy": (
-                    f"Product-track maturity only; {len(remaining_product_gates)} product gate(s) remain. "
-                    "deployment readiness is excluded and shown in separate production cards."
+                    f"The average of the tracks below, worked out from what is recorded; {len(remaining_product_gates)} product gate(s) remain."
                 ),
             },
             {"label": "Learning Maturity", "value": f"{learning_snapshot['overall_progress']}%", "copy": "Adaptive-system maturity from live data coverage and freshness."},
@@ -1346,20 +1286,6 @@ def project_details_payload(guardrails: dict) -> dict:
                     f"scheduled health {'healthy' if scheduled_refresh_healthy else 'not healthy'}."
                 ),
             },
-            {"label": "Proof Contracts", "value": f"{proof_covered_surface_count}/{proof_surface_count}", "copy": "Current recommendation and relationship-adjacent surfaces with full proof coverage."},
-            {
-                "label": "Deployment Readiness",
-                "value": f"{production_readiness['progress']}%",
-                "copy": production_readiness["summary"],
-            },
-            {
-                "label": "Production Blockers",
-                "value": f"{production_readiness['blocker_percent']}%",
-                "copy": (
-                    f"{production_readiness['blocker_count']}/{production_readiness['total_check_count']} deployment blocker(s) remain; "
-                    "this is excluded from Scope Completion."
-                ),
-            },
             {
                 "label": "Calculation Maturity",
                 "value": f"{calculation_risk['overall_progress']}%",
@@ -1369,16 +1295,10 @@ def project_details_payload(guardrails: dict) -> dict:
         ],
         "scope_completion": {
             "progress": scope_completion_progress,
-            "production_readiness_excluded": True,
-            "production_readiness_progress": production_readiness["progress"],
-            "production_blocker_percent": production_readiness["blocker_percent"],
-            "production_blocker_count": production_readiness["blocker_count"],
-            "production_total_check_count": production_readiness["total_check_count"],
             "remaining_product_gate_count": len(remaining_product_gates),
             "remaining_product_gates": remaining_product_gates,
             "summary": (
-                f"Scope Completion is {scope_completion_progress}% across product tracks only; "
-                f"deployment readiness is {production_readiness['progress']}% and Production Blockers are {production_readiness['blocker_percent']}% separately."
+                f"Scope Completion is {scope_completion_progress}% across product tracks."
             ),
         },
         "operational_metrics": operational_metrics,
@@ -1394,7 +1314,6 @@ def project_details_payload(guardrails: dict) -> dict:
         "cache_health": cache_health,
         "calculation_risk": calculation_risk,
         "browser_coverage": browser_coverage,
-        "production_readiness": production_readiness,
         "career_outcome_entry": career_outcome_entry,
         "hardening_decisions": hardening_decisions,
         "report_library": [

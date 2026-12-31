@@ -115,8 +115,7 @@ class VerifiedIntelligenceCircuitBreakerTests(TestCase):
     def test_advisory_proof_contract_snapshot_covers_current_signal_surfaces(self):
         snapshot = advisory_proof_contract_snapshot()
 
-        self.assertTrue(snapshot["healthy"])
-        self.assertEqual(snapshot["covered_surface_count"], snapshot["surface_count"])
+        self.assertNotIn("covered_surface_count", snapshot)  # a list compared with itself is not a score
         self.assertEqual(snapshot["scheduled_refresh"], "refresh_due_records")
         self.assertIn("relationship-adjacent", snapshot["new_signal_rule"])
         self.assertTrue(any(surface["key"] == "relationship_alignment" for surface in snapshot["surfaces"]))

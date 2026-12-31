@@ -122,7 +122,7 @@ class ProjectDetailsCareerOutcomeEntryTests(TestCase):
         self.analysis.refresh_from_db()
         self.assertNotIn("opportunity_outcome", self.analysis.extracted_payload)
 
-    def test_project_details_page_renders_outcome_entry_and_deployment_contract(self):
+    def test_project_details_page_renders_outcome_entry(self):
         self.client.force_login(self.superuser)
 
         response = self.client.get("/project-details/")
@@ -131,5 +131,5 @@ class ProjectDetailsCareerOutcomeEntryTests(TestCase):
         self.assertContains(response, 'id="careerOutcomeEntry"')
         self.assertContains(response, 'id="careerOutcomeEntryForm"')
         self.assertContains(response, "Career Outcome Maturity Gate")
-        self.assertContains(response, "Deployment Readiness Contract")
+        self.assertNotContains(response, "Deployment Readiness")
         self.assertContains(response, "Scope Completion")
