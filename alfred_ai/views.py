@@ -1425,7 +1425,9 @@ def offline_tile_view(request, z, x, y):
 
 @login_required
 def bike_service_view(request):
-    return render(request, "mobility/bike_service_dashboard.html")
+    from apps.ml_engine.services.commute import MODES
+    from .services.currency import CURRENCY_CHOICES
+    return render(request, "mobility/bike_service_dashboard.html", {"currencies": CURRENCY_CHOICES, "modes": MODES.items()})
 
 
 @login_required
