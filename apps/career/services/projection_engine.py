@@ -160,7 +160,7 @@ def build_projection_inputs(user, profile, *, latest_resume=None, overrides: dic
 
 def economy_lines(growth_context) -> list[str]:
     """One sentence with the economy figures that are known; nothing when none is."""
-    known = [text for key, text in (("unemployment", "unemployment in India is {}%"), ("inflation", "prices rise {}% a year"))
+    known = [text for key, text in (("unemployment", "unemployment in India is {:.1f}%"), ("inflation", "prices rise {:.1f}% a year"))
              if growth_context[key] is not None]
     values = [growth_context[key] for key in ("unemployment", "inflation") if growth_context[key] is not None]
     line = " and ".join(known).format(*values)

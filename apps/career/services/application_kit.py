@@ -85,14 +85,17 @@ def annual_posted_pay(snapshot: dict):
             "period_stated": bool(snapshot.get("salary_period"))}
 
 
-REMOTE_REFUSED_BEFORE = re.compile(r"\b(?:not(?! only)|no|non|never|without|cannot|isn['’]t)\W+(?:\w+\W+){0,3}$", re.I)
-REMOTE_REFUSED_AFTER = re.compile(r"(?:\s+\w+){0,2}\s+(?:(?:is|are)\s+(?:not|un\w+)|not\s+(?:available|possible|allowed|offered)|isn['’]t|aren['’]t)\b", re.I)
+REMOTE_REFUSED_BEFORE = re.compile(r"\b(?:not(?! only)|no|non|never|without|cannot|isn['’]t)\W+(?:(?:a|an|any|fully|currently|be|offer|offering|support|allow|provide)\s+){0,3}$", re.I)
+REMOTE_REFUSED_AFTER = re.compile(r"(?:\s+\w+){0,2}?\s+(?:(?:is|are)\s+unavailable|(?:(?:is\s+|are\s+)?not|isn['’]t|aren['’]t)\s+(?:currently\s+)?"
+                                  r"(?:available|possible|allowed|offered|supported|permitted|provided|an\s+option))\b", re.I)
+REMOTE_ANSWERED_NO = re.compile(r"\bremote(?:\s+\w+)?\s*[:?]\s*no\s*(?=$|[.,;|)\n])", re.I)
 
 
 def offers_remote(text: str) -> bool:
     """Whether a posting offers remote work; "not a remote role" and "remote work is not available" do not."""
+    parts = re.split(r"[.!?,;:|(\n•–—]|\s-\s", REMOTE_ANSWERED_NO.sub(" ", text))
     return any(not REMOTE_REFUSED_BEFORE.search(part[:found.start()]) and not REMOTE_REFUSED_AFTER.match(part[found.end():])
-               for part in re.split(r"[.!?,;\n]", text) for found in re.finditer(r"\bremote\b", part, re.I))
+               for part in parts for found in re.finditer(r"\bremote\b", part, re.I))
 
 
 def has_phrase(text: str, phrase: str) -> bool:
@@ -133,7 +136,7 @@ def triage(analysis, brief: dict, *, profile_role: str = "", today: date) -> dic
         dims.append(("pay", score, f"Posted {posted['currency']} {posted['min']:,.0f}-{posted['max']:,.0f} a year against your floor {floor:,.0f}."))
 
     location = (analysis.location or snapshot.get("location") or "").strip()
-    remote = offers_remote(f"{location}. {jd}")
+    remote = offers_remote(f"{location}\n{analysis.extracted_text or ''}")  # each line is its own statement
     if not location and not remote:
         dims.append(("location", None, "The posting states no location, so location is left out."))
     elif any(place.casefold() in location.casefold() for place in brief["locations"]):
@@ -611,7 +614,7 @@ def patterns(analyses) -> dict:
     reached = [stage in POSITIVE or any(isinstance(event, dict) and event.get("stage") in POSITIVE for event in payload["application"].get("history") or [])
                for stage, payload in rows]
     positive = sum(moved and stage in SENT for moved, (stage, _) in zip(reached, rows))
-    decided = sum(stage in NEGATIVE or stage in POSITIVE for stage, _ in rows)
+    decided = sum(stage in SENT and (moved or stage in NEGATIVE) for moved, (stage, _) in zip(reached, rows))
     gaps = Counter(skill for stage, payload in rows if stage in NEGATIVE | DISCARDED
                    for skill in ((payload.get("fit") or {}).get("missing_skills") or []) if isinstance(skill, str))
     positives = scores.get("positive", [])
