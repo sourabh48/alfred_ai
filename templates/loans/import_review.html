@@ -13,7 +13,7 @@
 <section class="surface-card mb-4">
     <h2 class="page-section-title">{% if preview.state == 'confirmed' %}Done{% else %}Check, then confirm{% endif %}</h2>
     {% if preview.state == 'confirmed' %}<p role="status">Loan review confirmed. Opening it again adds nothing twice.</p>{% else %}<p>Nothing is saved yet.</p>{% endif %}
-    <p>ALFRED is {% widthratio document.parse_confidence 1 100 %}% sure it read this correctly. Compare it with the file before you confirm.</p>
+    <p>ALFRED can misread a file. Compare it with the file before you confirm.</p>
     <p>A new loan needs the amount borrowed, amount left, rate, EMI, months, start date and currency. ALFRED does not guess any of them. For a closed loan, use its closure letter instead.</p>
     <p>If the loan is already in ALFRED, choose it below: the file is attached and its saved figures stay the same.</p>
     {% if not preview.source_ok %}<p class="alert alert-warning">The file is missing or has changed. Upload it again before confirming.</p>{% endif %}

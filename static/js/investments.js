@@ -518,7 +518,10 @@ document.addEventListener("toggle", event => {
 function changeInstalments(box, button, path, options) {
     button.disabled = true;
     Alfred.fetchJSON(`/api/investments/${box.dataset.instalments}/instalments/${path}`, options)
-        .then(() => loadInvestmentDashboard())
+        .then(result => {
+            if (result?.added === 0) throw new Error("That is already in the list. If you paid the same amount twice that day, save one payment for both together.");
+            return loadInvestmentDashboard();
+        })
         .catch(error => { box.querySelector("[data-instalments-status]").textContent = error.message; button.disabled = false; });
 }
 

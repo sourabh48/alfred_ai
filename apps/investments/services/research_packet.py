@@ -307,7 +307,8 @@ def build_packet(symbol: str, fundamentals: dict, prices: dict, *, holding=None,
         earnings = (price["last_close"] * shares / profit).quantize(TENTH, rounding=ROUND_HALF_UP)
         valuation = {"status": "estimated", "price_to_earnings": earnings, "earnings_yield_pct": _pct(profit / (price["last_close"] * shares)),
                      "as_of": price["as_of"], "basis": "Last close x number of shares / latest annual profit.",
-                     "uncertainty": "One year of profit; cyclical or one-off profit can make this look cheap or dear."}
+                     "uncertainty": "One year of profit; cyclical or one-off profit can make this look cheap or dear. "
+                                    f"The share count is of {period.isoformat()}: after a later split or bonus this reads too low until the next results."}
 
     if holding is None:
         portfolio = {"status": "not_selected", "detail": "Choose the matching holding to see its share of your portfolio."}

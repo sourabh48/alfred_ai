@@ -13,7 +13,7 @@
 <section class="surface-card mb-4">
     <h2 class="page-section-title">{% if preview.state == 'confirmed' %}Done{% else %}Check, then confirm{% endif %}</h2>
     {% if preview.state == 'confirmed' %}<p role="status">Investment review confirmed. Opening it again adds nothing twice.</p>{% else %}<p>Nothing is saved yet.</p>{% endif %}
-    <p>ALFRED is {% widthratio document.parse_confidence 1 100 %}% sure it read this correctly. Compare it with the file before you confirm, above all the amounts and the kind of investment.</p>
+    <p>ALFRED can misread a file. Compare it with the file before you confirm, above all the amounts and the kind of investment.</p>
     <p>A new holding needs the amount put in, what it is worth now, the monthly amount and the currency. ALFRED does not guess any of them; type 0 only if it really is zero.</p>
     <p>If the holding is already in ALFRED, choose it below: the file is attached and its saved figures stay the same, unless you choose to take the new figures.</p>
     {% if not preview.source_ok %}<p class="alert alert-warning">The file is missing or has changed. Upload it again before confirming.</p>{% endif %}

@@ -236,6 +236,7 @@ def price_assumes(symbol: str, fundamentals: dict, prices: dict, *, growth=None,
                      "worth": [[money(worth(g, w)) for g in growths] for w in returns]},
             "limits": ["This is arithmetic on assumptions you can change, not a price target. Small changes move the answer a lot, as the table shows.",
                        "It starts from one year of free cash flow, which can be unusually high or low.",
+                       f"The share count is of {period.isoformat()}. After a later split or bonus the worth per share is too high until the next results.",
                        "It does not suit banks, insurers and lenders."]}
 
 
