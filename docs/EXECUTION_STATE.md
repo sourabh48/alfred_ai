@@ -1,5 +1,27 @@
 # ALFRED execution state
 
+## Complete audit, and its findings fixed — 2026-12-31 (branch `work/p0-1230`; pushed to master with the owner's OK)
+
+- Owner: a complete audit of the system first, then "use agents to complete all" and "continue till finish, then push and update the app".
+- Read by independent reviewers: money, loans, investments, the assistant, travel, vehicles, career, pages, data, installer, backup and tests. Six developers fixed
+  the findings in their own folders; every change was read before it was merged, and the merged result was reviewed twice more.
+- Money, one meaning everywhere: a refund, a card bill and a card loan count once; usual spending uses whole months; a yearly rate is a yearly rate; a paid-off
+  home still counts once the owner has said it is theirs; what is not known is said, never shown as zero.
+- Assistant: a figure in an answer must be the recorded value of the thing its sentence names; estimates are called estimates; a damaged memory file no longer
+  stops ALFRED.
+- Speed, on made-up data: matching 20,000 payments with 5,000 credits went from 48 seconds to under half a second with the same pairs; the Budgets page with
+  25,000 records from 31 to about 10 seconds.
+- Pages: controls that looked dead work, typed values stay while a page refreshes, and the keyboard focus is easy to see in every colour and theme.
+- Backup, updates and phones: the copy and restore guide covers all data; an update that was cut off can be run again; failed uploads and notifications wait.
+- Migrations expenses 0009 (an index), investments 0017 (smaller units and prices) and loans 0021 (one new column) ran on a private copy of the owner's data in
+  about five seconds; no record was lost.
+- Then the owner asked for the open items to be checked and accepted. Two independent reviewers went through all 31; eleven are accepted after the faults they found
+  were fixed (UI2-009, ASSIST2-025 to 033 and OPENAI-05), each with its proof and limits in the tracker. Twenty stay open: six newer items need a real account, phone,
+  microphone or installation, and fourteen original ones need real papers, months of results, an official source, a passed model check or the owner's decision.
+- Checked on `b3f697af`: 4,878 backend tests (one skipped, as before) and 346 Chrome tests, no failure.
+- Not checked: a real installation of the packaged Windows app, a real microphone, a real phone, a screen reader, and live provider answers.
+- Earlier records are not repaired: a payment filed wrongly before stays so until the owner corrects it.
+
 ## The first 3.0 release built, and a full check by a team of agents — 2026-12-30 (branch `work/life-1228`; pushed to master in `4efe8c58` with the owner's OK)
 
 - Owner: "build one by one dont ask", then "distribute work among agents ... polish the app to best ready for next release". Developers, a designer, testers,
@@ -18,7 +40,7 @@
 - Not checked: the packaged Windows build, start time on a quiet PC, voice notes with a real microphone, the wall display on a tablet, and real owner documents.
 - The owner's app runs `3c261952` since 2026-12-30; its data was backed up first and no record count changed.
 - GitHub run #377 failed on four causes; their fixes are in `3c261952`, where run #378 passed all 11 jobs.
-- On `work/life-1228`, waiting for the owner's OK to push: starting ALFRED asks a busy job queue again instead of giving up, and a company's name typed in
+- Pushed afterwards in `cc82147e`: starting ALFRED asks a busy job queue again instead of giving up, and a company's name typed in
   Research offers its symbol again instead of saying Yahoo is down.
 
 ## First ALFRED 3.0 features, and records that check themselves — 2026-12-28 (branch `work/life-1228`; pushed to master in `97dc971e` with the owner's OK)
