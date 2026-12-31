@@ -143,6 +143,8 @@
     <div id="savingsGoalList" class="mini-list"></div>
 </section>
 
+{% include "budgets/_events.html" %}
+
 <section data-page-tab="Your profile" class="surface-card mt-4" id="financialProfileSection" aria-labelledby="financialProfileTitle">
     <h2 class="page-section-title" id="financialProfileTitle">Your financial profile</h2>
     <p class="page-section-copy mb-3">Income, spending, what you own and what you owe in one place. Each figure says whether it is actual (from your records), estimated (you entered it) or projected (worked forward).</p>
@@ -175,4 +177,5 @@
 {% block charts %}<script src="/static/vendor/chart.umd.min.js"></script>{% endblock %}
 {% block extra_js %}
 <script src="/static/js/budgets.js?v=2.9"></script>
+<script src="/static/js/life_events.js?v=1"></script>
 {% endblock %}

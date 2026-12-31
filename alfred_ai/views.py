@@ -1247,7 +1247,9 @@ def expenses_view(request):
 
 @login_required
 def budgets_view(request):
-    return render(request, "budgets/list.html")
+    from apps.ml_engine.services.life_events import KINDS
+    from .services.currency import CURRENCY_CHOICES
+    return render(request, "budgets/list.html", {"currencies": CURRENCY_CHOICES, "event_kinds": KINDS.items()})
 
 @login_required
 def loans_view(request):
