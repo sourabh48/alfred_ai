@@ -73,7 +73,7 @@ class GoogleAirQuality(Provider):
             if index.get("code") == "uaqi":
                 return {"aqi": int(number(index.get("aqi"), low=0, high=100)), "category": str(index.get("category") or "")[:60],
                         "pollutant": str(index.get("dominantPollutant") or "")[:20]}
-        raise ProviderError("no_air_quality_index")
+        raise ProviderError("no_air_quality_index", retry_after=1)
 
 
 SACHET = "https://sachet.ndma.gov.in/cap_public_website/"
@@ -185,7 +185,7 @@ class SachetAlerts(Provider):
                                "headline": values.get("headline", "")[:300], "agency": fields.get("sender", "")[:80],
                                "area": " / ".join((n.text or "").strip() for n in info.iter() if _local(n.tag) == "areaDesc")[:200],
                                "expires": expires.isoformat()})
-        raw = {"alerts": alerts, "unplaced": unplaced, "checked": len(ids[:SACHET_MAX_ALERTS]), "feed": scope}
+        raw = {"alerts": alerts, "unplaced": unplaced, "checked": len(ids[:SACHET_MAX_ALERTS]), "not_read": len(ids[SACHET_MAX_ALERTS:]), "feed": scope}
         return raw, hashlib.sha256(json.dumps(raw, sort_keys=True).encode()).hexdigest()
 
     def normalize(self, raw, p):

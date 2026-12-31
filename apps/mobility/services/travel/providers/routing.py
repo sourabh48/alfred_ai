@@ -136,7 +136,7 @@ class GoogleRoutes(Provider):
                     route["geometry"] = {"type": "LineString", "coordinates": coordinates}
             routes.append(route)
         if not routes:
-            raise ProviderError("no_route")
+            raise ProviderError("no_route", retry_after=1)  # a fact about these two places, not a provider fault
         return {"routes": list({route["route_id"]: route for route in routes}.values())}
 
 
@@ -235,5 +235,5 @@ class GoogleTransit(Provider):
             routes.append({"minutes": self._minutes(item.get("duration")), "distance_km": round(number(item.get("distanceMeters") or 0, low=0) / 1000, 1),
                            "fare": fare_text, "steps": steps[:30]})
         if not routes:
-            raise ProviderError("no_route")
+            raise ProviderError("no_route", retry_after=1)  # a fact about these two places, not a provider fault
         return {"routes": routes, "note": "Google's timetable and fare estimate. Check the operator before you travel."}

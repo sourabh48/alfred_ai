@@ -6,6 +6,7 @@ from django.utils import timezone
 
 from apps.mobility.models import BikeProfile
 from apps.mobility.services.bike_service_intelligence import bike_service_intelligence
+from apps.mobility.services.travel.providers.weather import FORECAST_DAYS, forecast_opens
 from apps.integrations.services import verified_intelligence
 from apps.integrations.services.verified_intelligence import freshness_snapshot, proof_contract_payload
 
@@ -31,7 +32,7 @@ class TravelAdvisorService:
         weather = self._weather(destination_match, start_date, end_date, evidence) if destination_match else self._empty_weather()
         nearby = self._nearby_offbeat(destination, evidence) if destination else []
         stay_advice = self._stay_advice(user, per_day_budget, duration_days)
-        bike_summary = bike_service_intelligence.build_dashboard(user)
+        bike_summary = bike_service_intelligence.build_dashboard(user, vehicle_profile)
         primary_bike = vehicle_profile or BikeProfile.objects.filter(user=user).order_by("-is_primary", "-updated_at").first()
 
         feasibility = self._feasibility_message(per_day_budget, weather, transport_mode, duration_days)
@@ -64,10 +65,12 @@ class TravelAdvisorService:
 
     def _weather(self, location: dict, start_date: date, end_date: date, evidence: list[dict]) -> dict:
         today = timezone.localdate()
-        if (start_date - today).days > 15:
+        opens = forecast_opens(start_date, end_date, today)
+        if opens:
             return {
                 "status": "seasonal_only",
-                "summary": "Live forecast is not yet available for these dates. Recheck within 15 days of travel.",
+                "summary": (f"The forecast covers {FORECAST_DAYS} days, so your dates can be checked from {opens:%d %b %Y}." if today < opens <= start_date
+                            else f"The forecast covers {FORECAST_DAYS} days from today, so it cannot cover all of these dates."),
                 "average_max_temp": None,
                 "average_min_temp": None,
                 "precipitation_total": None,
@@ -127,7 +130,7 @@ class TravelAdvisorService:
         savings_capacity = float(baseline.get("savings_capacity", 0) or 0)
         debt_burden_ratio = float(baseline.get("debt_burden_ratio", 0) or 0)
         monthly_trip_capacity = max(savings_capacity, 0)
-        room_cap = round(min(max(per_day_budget * 0.42, 900), 4500), 2) if per_day_budget else 1500
+        room_cap = round(min(per_day_budget * 0.42, 4500), 2) if per_day_budget else 1500
         if monthly_trip_capacity >= 60000 and debt_burden_ratio <= 35 and room_cap >= 2500:
             tier = "semi-budget to comfortable"
         elif monthly_trip_capacity >= 25000 and debt_burden_ratio <= 55:
@@ -144,6 +147,8 @@ class TravelAdvisorService:
                 "monthly_trip_capacity": round(monthly_trip_capacity, 2),
             },
             "notes": (
+                f"This budget leaves about INR {room_cap:,.0f} a night for a room, which is less than most rooms cost (about INR 900). "
+                "Raise the budget, shorten the trip or stay with someone you know." if per_day_budget and room_cap < 900 else
                 f"For a {duration_days}-day trip, keep nightly stays near INR {room_cap:,.0f} "
                 "so food, fuel, repair buffer, and existing obligations remain inside the trip budget."
             ),
@@ -161,7 +166,10 @@ class TravelAdvisorService:
         if transport_mode == "ride" and duration_days <= 2:
             reasons.append("Keep the day-one route short and avoid aggressive mileage targets.")
         if not reasons:
-            reasons.append("Budget, duration, and current forecast look workable.")
+            forecast = weather.get("status") in {"live", "cached"}
+            known = [*(["budget"] if per_day_budget else []), "trip length", *(["current forecast"] if forecast else [])]
+            reasons.append((" and ".join([", ".join(known[:-1]), known[-1]] if len(known) > 1 else known) + (" look" if len(known) > 1 else " looks") + " workable.").capitalize()
+                           + ("" if forecast else " The weather for these dates has not been checked."))
         return {"rating": rating, "reasons": reasons}
 
     def _bike_readiness(self, bike: BikeProfile | None, bike_summary: dict) -> dict:
