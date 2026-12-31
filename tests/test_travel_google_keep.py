@@ -176,7 +176,7 @@ class GoogleKeepTests(GoogleTrips, TestCase):
         route, budget = plan.itinerary["route"], plan.itinerary["budget"]
         self.assertEqual((route["distance_km_one_way"], route["confidence"]), (160, "ESTIMATED"))
         self.assertIn("not a verified route", route["note"])
-        self.assertEqual(self.items(plan.itinerary, "travel")[0]["duration"], "~3.8 hours per leg, plus breaks; estimate only")
+        self.assertEqual(self.items(plan.itinerary, "travel")[0]["duration"], "~3.8 hours per leg; estimate only")
         self.assertEqual(budget["categories"]["Tolls"], 400)
         self.assertEqual(budget["categories"]["Fuel"], before["categories"]["Fuel"])  # rupee amounts stay as saved
         self.assertEqual(budget["expected"], sum(budget["categories"].values()))

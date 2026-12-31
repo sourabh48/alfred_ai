@@ -25,6 +25,9 @@ def toll_line(mode, tolls, *, return_trip):
         if return_trip:
             return rupees(one*2), f"Google FASTag estimate INR {one} one way × 2 (return assumed the same road)"
         return rupees(one), f"Google FASTag estimate INR {one} across the ordered legs"
+    if tolls.get("status") == "partly_known":
+        known = decimal_amount(tolls["amount"])
+        return max(rupees(known), 400), f"at least: Google FASTag estimate INR {known} for some legs; the tolls of the other legs are not known"
     why = {"unknown_price": "Google has no price for its tolls",
            "not_reported": "Google reported no tolls, but its India toll coverage is not confirmed"}.get(tolls.get("status"), "no Google toll estimate in rupees")
     return 400, f"INR 400 car allowance; {why}"
@@ -51,6 +54,7 @@ def calculate_budget(state, destination, *, relaxed_days=0, route_distance_km=No
         nightly *= decimal_amount("0.7")
     elif value("budget_type") == "premium":
         nightly *= 2
+    electric = riding and bool(value("vehicle_electric"))
     mileage = decimal_amount(value("vehicle_mileage") or (30 if mode == "ride" else 14))
     fuel_price = decimal_amount(value("fuel_price_per_litre",110) or 110)
     price_date = value("fuel_price_date")
@@ -59,13 +63,13 @@ def calculate_budget(state, destination, *, relaxed_days=0, route_distance_km=No
         fuel_freshness = "CACHED"
     tolls, toll_formula = toll_line(mode, route_tolls(destination), return_trip=route_distance_km is None)
     amounts = {"Transport": 0 if riding else rupees(max(1000, one_way*(14 if mode == "flight" else 6))*people),
-               "Fuel": rupees(distance/mileage*fuel_price) if riding else 0,
+               "Fuel": rupees(distance/mileage*fuel_price) if riding and not electric else 0,
                "Tolls": tolls, "Stay": rupees(nightly*nights*rooms),
                "Food": 650*days*people, "Activities": max(0, days-2-relaxed_days)*350*people,
                "Permits": 300*people, "Parking": 100*days if riding else 0,
                "Local Transport": 0 if riding else 350*days*people}
     distance_formula = f"{one_way} km × 2" if route_distance_km is None else f"{route_distance} km across ordered legs"
-    formulas = {"Fuel": f"({distance_formula} + {days} × 25 local km) ÷ {mileage} km/l × INR {fuel_price}/l" if riding else "No fuel allowance for this mode",
+    formulas = {"Fuel": "Electric vehicle: no petrol; charging cost not known, not included" if electric else f"({distance_formula} + {days} × 25 local km) ÷ {mileage} km/l × INR {fuel_price}/l" if riding else "No fuel allowance for this mode",
                 "Transport": f"max(1000, {one_way} km × {14 if mode == 'flight' else 6}) × {people} travellers; allowance only" if not riding else "Own vehicle",
                 "Stay": f"INR {nightly:g} × {nights} nights × {rooms} rooms",
                 "Food": f"INR 650 × {days} days × {people} travellers",
@@ -109,6 +113,8 @@ def calculate_budget(state, destination, *, relaxed_days=0, route_distance_km=No
         "INR estimates, not quotes or confirmed availability. Meals estimated at INR 650 per person/day.",
         f"Fuel: INR {fuel_price}/litre ({fuel_freshness}); mileage {mileage} km/l. Pillion, terrain, load and weather can change consumption.",
         "Round-trip route plus 25 local km/day; return routing may differ. Low/high ranges are planning allowances, not statistical confidence intervals."]
+    if electric:
+        assumptions[2] = "Electric vehicle, so no petrol. Charging is not included: its cost is not known."
     if route_distance_km is not None:
         assumptions[-1] = "Sum of ordered leg estimates plus 25 local km/day. Distances are town-centre allowances, not verified road routes. Low/high ranges are not statistical confidence intervals."
     elif not destination.get("distance_km"):

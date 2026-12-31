@@ -493,12 +493,17 @@ class TravelPlannerTests(TestCase):
         self.assertEqual(result.id,run.id)
         self.assertTrue(result.deep)
 
-    def test_details_edit_invalidates_itinerary_and_syncs_session(self):
+    def test_details_edit_syncs_session_and_only_a_new_place_or_date_clears_the_days(self):
         s=self.chosen();plan=save_plan(s)
         r=self.client.patch(f"/api/mobility/travel-plans/{plan.id}/",json.dumps({"budget":12000}),content_type="application/json")
         self.assertEqual(r.status_code,200,r.content)
         s.refresh_from_db()
         self.assertEqual(value(s.state,"budget"),12000)
+        self.assertEqual((len(s.itinerary["days"]),s.itinerary["budget"]["target"]),(len(plan.itinerary["days"]),12000))
+        later=(plan.start_date+timedelta(days=1)).isoformat(),(plan.end_date+timedelta(days=1)).isoformat()
+        r=self.client.patch(f"/api/mobility/travel-plans/{plan.id}/",json.dumps({"start_date":later[0],"end_date":later[1]}),content_type="application/json")
+        self.assertEqual(r.status_code,200,r.content)
+        s.refresh_from_db()
         self.assertEqual(s.itinerary,{})
 
     def test_reset_user_data_removes_private_conversations(self):

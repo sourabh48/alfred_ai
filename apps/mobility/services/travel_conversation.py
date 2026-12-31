@@ -41,6 +41,11 @@ def say(session, text, chips=()):
     return TravelMessage.objects.create(session=session, role="assistant", text=text, chips=list(chips))
 
 
+def trip_budget(state):
+    """The whole trip's budget: a per-person one counts each traveller."""
+    return (value(state, "budget") or 0) * (value(state, "number_of_travelers", 1) if value(state, "budget_scope") == "per_person" else 1)
+
+
 def new_session(user, plan=None):
     session = TravelPlanningSession.objects.create(user=user, plan=plan, title=plan.title if plan else "Your next escape",status="draft")
     if plan:
@@ -50,9 +55,11 @@ def new_session(user, plan=None):
             session.state.pop(key, None)
         for key, val in {"selected_destination": plan.destination, "available_start_date": plan.start_date.isoformat() if plan.start_date else None,
                          "available_end_date": plan.end_date.isoformat() if plan.end_date else None,
-                         "budget": money_float(plan.budget), "transport_mode": plan.transport_mode, "trip_duration": plan.duration_days or None}.items():
+                         "transport_mode": plan.transport_mode, "trip_duration": plan.duration_days or None}.items():
             if val is not None:
                 session.state[key] = fact(val, "saved_plan", True)
+        if money_float(plan.budget) not in (value(session.state, "budget"), trip_budget(session.state)):  # else the per-person figure it was saved from stays
+            session.state.update(budget=fact(money_float(plan.budget), "saved_plan", True), budget_scope=fact("whole_trip", "saved_plan", True))
         session.itinerary = plan.itinerary
         session.status = "ready" if plan.itinerary else "draft"
     from .travel.intent import PROFILE_KEYS, validate_preference
@@ -133,21 +140,24 @@ def extract(state, text, reading=None):
         if len(iso) >= 2:
             dates = (date.fromisoformat(iso[0]), date.fromisoformat(iso[1]))
         else:
-            pattern = rf"\b(\d{{1,2}})(?:st|nd|rd|th)?\s*({MONTH_PATTERN})?\s*(?:to|until|through|[-–—])\s*(\d{{1,2}})(?:st|nd|rd|th)?\s*({MONTH_PATTERN})(?:\s+(20\d{{2}}))?"
+            pattern = rf"\b(\d{{1,2}})(?:st|nd|rd|th)?\s*({MONTH_PATTERN})?(?:,?\s+(20\d{{2}}))?\s*(?:to|until|till|through|[-–—])\s*(\d{{1,2}})(?:st|nd|rd|th)?\s*({MONTH_PATTERN})(?:,?\s+(20\d{{2}}))?"
             m = re.search(pattern, lower)
             if not m:  # month first: "dec 20 to 25", "dec from 20 to 25", "dec 30 to jan 2"
-                first = re.search(rf"\b({MONTH_PATTERN})\.?\s+(?:from\s+)?(\d{{1,2}})(?:st|nd|rd|th)?\s*(?:to|until|till|through|[-–—])\s*"
+                first = re.search(rf"\b({MONTH_PATTERN})\.?\s+(?:from\s+)?(\d{{1,2}})(?:st|nd|rd|th)?(?:,?\s+(20\d{{2}}))?\s*(?:to|until|till|through|[-–—])\s*"
                                   rf"(?:({MONTH_PATTERN})\.?\s+)?(\d{{1,2}})(?:st|nd|rd|th)?\b(?:,?\s+(20\d{{2}}))?", lower)
-                if first:  # same groups as the day-first pattern: start day, start month, end day, end month, year
-                    m = (None, first[2], first[1], first[4], first[3] or first[1], first[5])
+                if first:  # same groups as the day-first pattern: start day, start month, start year, end day, end month, end year
+                    m = (None, first[2], first[1], first[3], first[5], first[4] or first[1], first[6])
             if m:
-                year = int(m[5] or timezone.localdate().year)
-                start = date(year, MONTHS[m[2] or m[4]], int(m[1]))
-                end = date(year + (MONTHS[m[4]] < start.month), MONTHS[m[4]], int(m[3]))
-                if not m[5] and end < timezone.localdate():
+                over_new_year = MONTHS[m[5]] < MONTHS[m[2] or m[5]]
+                # A year written last is the end's: "30 Dec to 2 Jan 2027" starts in 2026.
+                year = int(m[3] or (int(m[6]) - over_new_year if m[6] else timezone.localdate().year))
+                start = date(year, MONTHS[m[2] or m[5]], int(m[1]))
+                end = date(int(m[6] or year + over_new_year), MONTHS[m[5]], int(m[4]))
+                stated = m[3] or m[6]
+                if not stated and end < timezone.localdate():
                     start, end = start.replace(year=start.year+1), end.replace(year=end.year+1)
                 dates = start, end
-                if not m[5]:
+                if not stated:
                     inferred_year = True
                     notes.append(f"I used {start.year} for these dates; tell me if you meant another year.")
             elif value(state, "trip_duration"):
@@ -172,10 +182,7 @@ def extract(state, text, reading=None):
     except ValueError:
         raise ValidationError("Use a valid date window of 1–30 days, for example ‘2 October to 5 October 2026’.")
     if "add one day" in lower or "add a day" in lower:
-        duration = min(30, int(value(state, "trip_duration", 2))+1)
-        put("trip_duration", duration)
-        if value(state, "available_start_date"):
-            put("available_end_date", (date.fromisoformat(value(state, "available_start_date"))+timedelta(days=duration-1)).isoformat())
+        put("trip_duration", min(30, int(value(state, "trip_duration", 2))+1))
     origin_match = re.search(r"(?:starting (?:from|in)|start (?:from|in)|origin(?: is)?|from)\s+([a-z][a-z .'-]{1,70}?)(?=[,.;!?]|\s+(?:for|on|with|under|and|to|home|by|via|in|next|this|today|tomorrow|tonight|starting|during|after|before)\b|$)", lower)
     if origin_match and not re.match(MONTH_PATTERN + r"|(?:next|this|today|tomorrow|tonight)\b", origin_match[1]):
         put("origin", CITY_CODES.get(origin_match[1].strip(), origin_match[1].strip().title()))  # "from blr" is Bengaluru
@@ -218,6 +225,8 @@ def extract(state, text, reading=None):
         if not asking and value(state, "pillion"):
             put("number_of_travelers", max(2, value(state, "number_of_travelers", 1)))
     for kind in ("solo", "couple", "family", "group"):
+        if kind == "couple" and re.search(r"\bcouple of\b", lower):
+            continue  # "a couple of days" says how long, not how many people
         if kind in lower or kind == "couple" and "romantic" in lower:
             put(kind+"_trip", True)
             if kind in {"solo", "couple"}:
@@ -261,6 +270,10 @@ def extract(state, text, reading=None):
             continue
         put(key, found, "local_ai_reading", True, .8)
         understood.append(key)
+    if not dates and value(state, "trip_duration") != value(incoming, "trip_duration") and value(state, "available_start_date"):
+        # A new length moves the last day; it stays as sure, or as unsure, as the first day is.
+        end = date.fromisoformat(value(state, "available_start_date"))+timedelta(days=int(value(state, "trip_duration"))-1)
+        state["available_end_date"] = {**state["available_start_date"], "value": end.isoformat()}
     if understood:
         notes.append("I understood: " + "; ".join(describe(key, value(state, key)) for key in understood) + ". Tell me if any of that is wrong.")
     if value(state,"compare_modes") and re.search(r"\b(?:compare|vs|versus)\b",lower):
@@ -288,11 +301,20 @@ def describe(key, found):
     return LABELS.get(key, key + " {}").format(found)
 
 
+VEHICLE_FACTS = ("vehicle_condition", "vehicle_name", "vehicle_mileage", "vehicle_tank_litres", "vehicle_electric", "fuel_price_per_litre", "fuel_price_date")
+
+
 def vehicle_state(session):
     ident = value(session.state, "vehicle_profile")
     bike = BikeProfile.objects.filter(user=session.user, pk=ident).first() if ident else None
-    if not bike and not ident and value(session.state,"transport_mode") in {"ride","roadtrip"}:
-        types = ["motorcycle","scooter"] if value(session.state,"transport_mode") == "ride" else ["car"]
+    types = {"ride": ["motorcycle","scooter"], "roadtrip": ["car"]}.get(value(session.state,"transport_mode"))
+    if bike and types and bike.vehicle_type not in types:  # a motorcycle's mileage says nothing about a trip by car
+        bike = ident = None
+        session.state.pop("vehicle_profile")
+    for field in VEHICLE_FACTS:  # another vehicle's mileage or fuel price must not stay behind
+        if str((session.state.get(field) or {}).get("source", "")).startswith(("vehicle_", "fuel_refill")):
+            session.state.pop(field)
+    if not bike and not ident and types:
         bike = BikeProfile.objects.filter(user=session.user,is_primary=True,vehicle_type__in=types).first()
         if bike:
             session.state["vehicle_profile"] = fact(bike.id,"configured_primary_vehicle",False,.85)
@@ -304,7 +326,7 @@ def vehicle_state(session):
         for field in ("fuel_price_per_litre", "fuel_price_date"):
             if context.get(field) is not None:
                 session.state[field] = fact(context[field], "fuel_refill_record", True)
-        for field, val in {"vehicle_name": bike.display_name, "vehicle_mileage": bike.expected_mileage_kmpl,
+        for field, val in {"vehicle_electric": bike.fuel_type == "electric", "vehicle_name": bike.display_name, "vehicle_mileage": bike.expected_mileage_kmpl,
                            "vehicle_tank_litres": bike.fuel_tank_capacity_l}.items():
             if val:
                 # An unmatched vehicle's mileage and tank may be class defaults, so they are weaker evidence.
@@ -637,7 +659,7 @@ def save_plan(session, draft=False):
     plan.destination = selected or None
     plan.start_date = date.fromisoformat(start) if start else None
     plan.end_date = date.fromisoformat(end) if end else None
-    plan.budget = value(session.state, "budget", 0) or session.itinerary.get("budget", {}).get("expected", 0)
+    plan.budget = trip_budget(session.state) or session.itinerary.get("budget", {}).get("expected", 0)
     plan.transport_mode = value(session.state, "transport_mode", "mixed")
     plan.status = (session.status if session.status in {"researching","suggestions_ready"} else "draft") if draft else "planned"
     from .travel.google_keep import saved_copy

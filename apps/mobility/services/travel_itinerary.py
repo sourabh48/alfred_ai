@@ -26,13 +26,13 @@ def travel_hours(km):
 
 
 def hours_text(hours):
-    return f"~{hours or 'unknown'} hours per leg, plus breaks; estimate only"
+    return f"~{hours or 'unknown'} hours per leg; estimate only"
 
 
 def show_hours(itinerary, hours):
     """Put the current travel time into the travel blocks that still carry ALFRED's own wording."""
     for item in (item for day in itinerary.get("days", []) for item in day.get("items", [])):
-        if item.get("type") == "travel" and re.fullmatch(r"~\S+ hours per leg, plus breaks; estimate only", str(item.get("duration"))):
+        if item.get("type") == "travel" and re.fullmatch(r"~\S+ hours per leg(?:, plus breaks)?; estimate only", str(item.get("duration"))):
             item["duration"] = hours_text(hours)
 
 
@@ -84,11 +84,12 @@ def road_leg(state, a, b):
 
 
 def legs_tolls(legs):
-    """Total of Google's rupee toll estimates when every leg has one, else None (the allowance stays)."""
-    found = [leg.get("tolls") or {} for leg in legs]
-    if not all(t.get("status") == "estimated" and t.get("currency") == "INR" for t in found):
+    """Total of Google's rupee toll estimates, "partly_known" when some legs have none, or None when no leg has one."""
+    found = [t for leg in legs if (t := leg.get("tolls") or {}).get("status") == "estimated" and t.get("currency") == "INR"]
+    if not found:
         return None
-    return {"status": "estimated", "amount": str(sum((decimal_amount(t["amount"]) for t in found), decimal_amount(0))), "currency": "INR"}
+    return {"status": "estimated" if len(found) == len(legs) else "partly_known",
+            "amount": str(sum((decimal_amount(t["amount"]) for t in found), decimal_amount(0))), "currency": "INR"}
 
 
 def leg_text(leg):
@@ -214,6 +215,14 @@ def build_multi_stop_itinerary(state, stops, roads=True):
     return result
 
 
+def bike_details(state):
+    mileage, tank = value(state, "vehicle_mileage"), value(state, "vehicle_tank_litres")
+    return {"profile": value(state, "vehicle_name", "No vehicle profile selected"), "condition": value(state, "vehicle_condition", {}),
+            "nominal_range_km": round(mileage*tank) if mileage and tank and mileage > 0 and tank > 0 else None,
+            "range_note": "No petrol range for an electric vehicle; plan charging stops." if value(state, "vehicle_electric") else
+            "Mileage × tank capacity from your profile; practical range varies. Identify open fuel stations before riding and refuel with a reserve."}
+
+
 def build_itinerary(state, destination):
     days = int(value(state, "trip_duration", 3))
     if not 1 <= days <= 30:
@@ -269,11 +278,7 @@ def build_itinerary(state, destination):
     packing = packing_suggestions(mode)
     bike = None
     if mode == "ride":
-        mileage, tank = value(state, "vehicle_mileage"), value(state, "vehicle_tank_litres")
-        bike = {"profile": value(state, "vehicle_name", "No vehicle profile selected"),
-                "condition": value(state, "vehicle_condition", {}),
-                "nominal_range_km": round(mileage*tank) if mileage and tank and mileage > 0 and tank > 0 else None,
-                "range_note": "Mileage × tank capacity from your profile; practical range varies. Identify open fuel stations before riding and refuel with a reserve.",
+        bike = {**bike_details(state),
                 "pillion": value(state, "pillion", False),
                 "notes": "Allow more breaks with pillion/luggage. Avoid unverified shortcuts and unpaved routes; do not ride through flooded roads."}
     return {"destination": destination["name"], "origin": origin, "summary": f"{days} days in {destination['name']} with flexible activity blocks.",
@@ -292,6 +297,30 @@ def build_itinerary(state, destination):
                    "Sunrise/sunset times and safe viewpoints are unverified; daylight is a planning constraint, not a promised photography slot.",
                    "Accommodation is an area and allowance, not a booking."] + destination.get("issues", []),
         "edits": []}
+
+
+def revise_budget(state, itinerary):
+    """A new budget or vehicle for the same days: only the target, the fuel and the vehicle's details change; the person's edits stay."""
+    result = deepcopy(itinerary)
+    budget = result["budget"]
+    route = result.get("route") or {}
+    fresh = calculate_budget(state, {"distance_km": route.get("distance_km_one_way")}, route_distance_km=route.get("distance_km_total") or None)
+    fuel = next(item for item in fresh["line_items"] if item["category"] == "Fuel")
+    change = fuel["expected"] - budget["categories"]["Fuel"]
+    if change:
+        budget["categories"]["Fuel"] = fuel["expected"]
+        budget["line_items"] = [fuel if item["category"] == "Fuel" else item for item in budget["line_items"]]
+        budget["expected"] += change
+        budget["low"] = budget["minimum"] = sum(item["low"] for item in budget["line_items"])
+        budget["high"] = budget["comfortable"] = sum(item["high"] for item in budget["line_items"])
+        days = result["days"]
+        for index, day in enumerate(days):  # the same even share the plan was built with
+            day["estimated_cost"] += change//len(days) + (change % len(days) if index == len(days)-1 else 0)
+    budget["target"] = fresh["target"]
+    budget["over_budget"] = max(0, budget["expected"]-budget["target"]) if budget["target"] else 0
+    if result.get("bike"):
+        result["bike"] = {**result["bike"], **bike_details(state)}
+    return result
 
 
 _ACTIVITY_TERMS = {
@@ -413,17 +442,28 @@ def edit_itinerary(itinerary, text, state):
             checks.append(_DAYLIGHT_CHECK)
             changed = True
         replies.append(_DAYLIGHT_CHECK + " Route and arrival times still need checking.")
-    if "wake" in lower or "start" in lower and "8" in lower:
-        for day in result["days"]:
-            for item in day["items"]:
-                if item["type"] == "travel":
-                    item["period"] = "After 08:00; shorten the leg or stay overnight if daylight is insufficient"
-        changed = True
+    if "wake" in lower or "start" in lower and re.search(r"\b8\b", lower):
+        travel = [item for day in target_days for item in day["items"] if item["type"] == "travel"]
+        for item in travel:
+            item["period"] = "After 08:00; shorten the leg or stay overnight if daylight is insufficient"
+        if not travel:
+            replies.append("That day has no journey to start later.")
+        changed = changed or bool(travel)
     if "return" in lower and "short" in lower:
         result["route"]["note"] += " Split the return across the last two days; choose a verified overnight town before finalising the route and recosting the stay."
         result["days"][-1]["title"] = "Shorter return leg (overnight stop still to choose)"
         changed = True
-    if "budget" in lower or "cheaper" in lower:
+    cheaper = "cheaper" in lower or "budget" in lower and re.search(r"\b(?:reduce|lower|cut|decrease|less|smaller|tighter|trim)\b", lower)
+    target = (rupees(value(state, "budget")) * (value(state, "number_of_travelers", 1) if value(state, "budget_scope") == "per_person" else 1)
+              if value(state, "budget") else 0)
+    if "budget" in lower and target and target != result["budget"]["target"]:
+        spare = target - result["budget"]["expected"]
+        replies.append(f"Your budget is now ₹{target:,}. This plan is estimated at ₹{result['budget']['expected']:,}, "
+                       + (f"₹{-spare:,} over it." if spare < 0 else "which fits.") + ("" if cheaper else " Say 'Reduce the budget' to lower the stay allowance."))
+        changed = True
+    if cheaper and value(state, "stay_booked"):
+        replies.append("Your stay is already booked, so its cost stays as it is.")
+    elif cheaper:
         old = result["budget"]["categories"]["Stay"]
         floor = 600 * max(0,len(result["days"])-1) * max(1,(value(state,"number_of_travelers",1)+1)//2)
         new = max(min(old,floor),rupees(decimal_amount(old) * decimal_amount("0.75")))
@@ -446,8 +486,8 @@ def edit_itinerary(itinerary, text, state):
         result["budget"]["low"] = result["budget"]["minimum"] = rupees(decimal_amount(result["budget"]["expected"]) * decimal_amount("0.8"))
         result["budget"]["high"] = result["budget"]["comfortable"] = rupees(decimal_amount(result["budget"]["expected"]) * decimal_amount("1.2"))
         result["budget"]["over_budget"] = max(0, result["budget"]["expected"]-result["budget"]["target"]) if result["budget"]["target"] else 0
-    if value(state, "budget"):
-        result["budget"]["target"] = rupees(value(state, "budget")) * (value(state, "number_of_travelers", 1) if value(state, "budget_scope") == "per_person" else 1)
+    if target:
+        result["budget"]["target"] = target
         result["budget"]["over_budget"] = max(0, result["budget"]["expected"]-result["budget"]["target"])
     if discount and result["budget"].get("line_items"):
         for item in result["budget"]["line_items"]:
@@ -461,6 +501,6 @@ def edit_itinerary(itinerary, text, state):
         result["budget"]["low"] = result["budget"]["minimum"] = sum(i["low"] for i in result["budget"]["line_items"])
         result["budget"]["high"] = result["budget"]["comfortable"] = sum(i["high"] for i in result["budget"]["line_items"])
     result["edits"].append({"request": text, "day": day_number})
-    single_day = day_number and not (daylight or stay_discount)
+    single_day = day_number and not (daylight or stay_discount or cheaper or "budget" in lower)
     reply = f"Updated day {day_number}. The other days are unchanged." if single_day else "Updated your plan. Review the revised allowances before booking."
     return result, " ".join([reply, *replies])
