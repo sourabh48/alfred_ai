@@ -83,3 +83,20 @@ class GrowthTests(TestCase):
         coin.refresh_from_db()
         self.assertEqual((coin.current_value, coin.nav), (D("21500.00"), D("0.00215")))
         self.assertEqual(self.client.get(f"/api/investments/{coin.pk}/").json()["units"], "10000000")
+
+
+class PriceDayTests(SimpleTestCase):
+    def chart(self, now):
+        # Two sessions, stamped at 09:15 IST as Yahoo stamps them; the second one trades until 15:30 IST (10:00 UTC).
+        stamps = [int(datetime(2026, 12, day, 3, 45, tzinfo=utc.utc).timestamp()) for day in (29, 30)]
+        end = int(datetime(2026, 12, 30, 10, 0, tzinfo=utc.utc).timestamp())
+        body = {"chart": {"error": None, "result": [{"meta": {"symbol": "SYNTH.NS", "currency": "INR", "currentTradingPeriod": {"regular": {"start": stamps[1], "end": end}}},
+                                                     "timestamp": stamps, "indicators": {"quote": [{"close": [100, 90]}]}}]}}
+        reply = type("Reply", (), {"status": 200, "json": lambda self: body})()
+        with patch("apps.integrations.services.verified_intelligence.public_http.request", return_value=reply), \
+                patch("apps.integrations.services.verified_intelligence.timezone.now", return_value=now):
+            return VerifiedIntelligenceService()._fetch_yahoo_chart("SYNTH.NS", "1y", "1d")["close"]
+
+    def test_a_price_from_the_middle_of_the_day_is_not_a_close(self):
+        self.assertEqual(self.chart(datetime(2026, 12, 30, 5, 30, tzinfo=utc.utc)), [D(100)])  # 11:00 IST
+        self.assertEqual(self.chart(datetime(2026, 12, 30, 10, 0, tzinfo=utc.utc)), [D(100), D(90)])  # 15:30 IST, closed
