@@ -243,7 +243,8 @@ class LoanSerializer(serializers.ModelSerializer):
         # An answer about the home (sold, still owned) changes nothing about a loan that is closed already.
         if self.instance and not set(attrs) <= {"closure_reason", "home_check"}:
             was_paid_off = self.instance.remaining_balance is not None and self.instance.remaining_balance <= 0
-            ends = (attrs.get("is_active") is False or closed_on or (loan_status != "active" and loan_status != self.instance.status)
+            ends = ((attrs.get("is_active") is False and loan_status != "defaulted") or closed_on
+                    or (loan_status in {"foreclosed", "closed", "prepaid"} and loan_status != self.instance.status)
                     or (paid_off and not was_paid_off))
             if ends and not may_close:
                 raise serializers.ValidationError("A verified foreclosure or closure document is required before manually closing a loan.")

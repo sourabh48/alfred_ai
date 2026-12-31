@@ -114,3 +114,11 @@ class ReimportedPaymentTests(Synthetic):
                                category="loan", description=text, raw_description=text)
         loan_intelligence_service.detect_loan_payments(self.user)
         self.assertIsNone(LoanPaymentHistory.objects.get().expense_reference)
+
+
+class LoanStatusTests(Synthetic):
+    def test_only_an_ended_loan_needs_its_closing_letter(self):
+        for status, code in (("foreclosed", 400), ("closed", 400), ("prepaid", 400), ("defaulted", 200)):
+            with self.subTest(status=status):
+                self.assertEqual(self.patch(self.loan(), status=status).status_code, code)
+        self.assertEqual(self.patch(self.loan(), status="defaulted", is_active=False).status_code, 200)
