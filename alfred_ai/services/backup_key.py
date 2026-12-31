@@ -198,6 +198,7 @@ def make(passphrase: str, repeat: str, client=None) -> dict:
         _write(key_path(), key)
         _remember(r2_saved_on="", saved_on="", drive_file_id="")  # copies noted here, if any, are of an earlier key
     _write(_sealed_path(), json.dumps(seal(key, passphrase)).encode())
+    _remember(fetched=None)
     return status()
 
 
@@ -239,6 +240,16 @@ def upload(token: str, google_email: str) -> dict:
     return status()
 
 
+def _keep_fetched(doc: dict, **place) -> None:
+    """Keep a fetched copy for restore(), which notes where it lies once the passphrase proved whose copy it is. Until then
+    the places already noted stay: the nightly backup needs them."""
+    if key_path().is_file() and doc.get("key_id") not in (None, _key_id(key_path().read_bytes().strip())):
+        raise BackupKeyError("That is the locked copy of another backup key, so nothing was changed on this PC. "
+                             f"To use that key, move {key_path()} to a safe place first.")
+    _write(_sealed_path(), json.dumps(doc).encode())
+    _remember(fetched=place)
+
+
 def fetch(token: str, google_email: str) -> dict:
     """On a new PC: bring the locked copy down from Drive; the passphrase opens it in restore()."""
     found = _find(token)
@@ -251,8 +262,7 @@ def fetch(token: str, google_email: str) -> dict:
         doc = None
     if not _valid(doc):
         raise BackupKeyError("The copy in Google Drive is not an ALFRED backup key copy.")
-    _write(_sealed_path(), json.dumps(doc).encode())
-    _remember(drive_file_id="" if key_path().is_file() else found, google=google_email, saved_on="")  # not proved to be this PC's key
+    _keep_fetched(doc, drive_file_id=found, google=google_email, saved_on=_today())
     return status()
 
 
@@ -269,6 +279,7 @@ def restore(passphrase: str) -> dict:
     else:
         _write(key_path(), key)
     _write(_sealed_path(), json.dumps({**doc, "key_id": _key_id(key)}).encode())  # the passphrase proved whose copy it is
+    _remember(**(_saved().get("fetched") or {}), fetched=None)
     return status()
 
 
@@ -310,6 +321,5 @@ def fetch_from_r2(client=None) -> dict:
         raise BackupKeyError("No ALFRED backup key copy is in this Cloudflare R2 bucket.")
     if not _valid(doc):
         raise BackupKeyError("The copy in Cloudflare R2 is not an ALFRED backup key copy.")
-    _write(_sealed_path(), json.dumps(doc).encode())
-    _remember(r2_saved_on="" if key_path().is_file() else _today())  # there; with a key here, not proved to be of that key
+    _keep_fetched(doc, r2_saved_on=_today())
     return status()
