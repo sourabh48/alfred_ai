@@ -389,6 +389,8 @@ class MemoryStore:
                 corpus._prune(db, owner)
             from apps.investments.services.review_alerts import expire_review_alerts
             for owner, in db.execute('SELECT owner FROM memory_sync').fetchall():
+                from apps.behavioral.wellbeing import expire_owner
+                expire_owner(self, db, owner)
                 from .knowledge_hub import KnowledgeHub
                 KnowledgeHub(self)._prune(db, owner)
                 state=self._sync_state(db,owner)

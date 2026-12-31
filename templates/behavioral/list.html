@@ -61,6 +61,39 @@
     </div>
 </section>
 
+<section class="surface-card mb-4" id="wellbeing" aria-labelledby="wellbeingTitle">
+    <h2 class="page-section-title" id="wellbeingTitle">Talk it through <span class="status-pill">Preview</span></h2>
+    <p class="mb-2"><strong>Need a person now?</strong> Tele-MANAS: <strong>14416</strong> or <strong>1-800-891-4416</strong>, free, day and night. In danger: <strong>112</strong>.</p>
+    <p class="small mb-3">This is an AI, not a psychologist, and no mental-health professional has reviewed it yet. It gives no diagnosis and no advice on medicine. What you write is read only on this PC, stays out of ALFRED's memory, briefing, phone and family pages, and is deleted after the days you choose. Backups made before that still hold it, encrypted.</p>
+    <div class="mb-3" id="careAnswer" role="status" aria-live="polite"></div>
+    <div id="careOff" hidden>
+        <div class="form-check mb-2"><input class="form-check-input" type="checkbox" id="careUnderstood"><label class="form-check-label" for="careUnderstood">I understand this is an AI and does not replace a professional.</label></div>
+        <button type="button" class="btn btn-primary" id="careOn">Switch it on</button>
+    </div>
+    <div id="careBody" hidden>
+        <form id="careForm">
+            <label class="form-label" for="careText" id="careLabel">How are you feeling?</label>
+            <textarea class="form-control mb-2" id="careText" rows="4" maxlength="2000" autocomplete="off" spellcheck="false" required></textarea>
+            <button type="submit" class="btn btn-primary" id="careSend">Send</button>
+            <button type="button" class="btn btn-outline-secondary" id="careTalk" hidden>Back to talking</button>
+        </form>
+        <h3 class="h6 mt-4">Things to try, without the AI</h3>
+        <div class="d-flex flex-wrap gap-2" id="careExercises">{% for row in exercises %}<button type="button" class="btn btn-sm btn-outline-primary" data-exercise="{{ row.id }}" data-kind="{{ row.kind }}" aria-expanded="false" aria-controls="exercise-{{ row.id }}">{{ row.title }}</button>{% endfor %}</div>
+        {% for row in exercises %}<ol class="mt-3 mb-0" id="exercise-{{ row.id }}" aria-label="{{ row.title }}" hidden>{% for step in row.steps %}<li>{{ step }}</li>{% endfor %}</ol>{% endfor %}
+        <details class="mt-4"><summary>Find a professional near you</summary>
+            <form id="carePlace" class="row g-2 mt-1"><div class="col-md-6"><label class="form-label" for="carePlaceName">Your town</label><input class="form-control" id="carePlaceName" maxlength="60" autocomplete="off" required></div>
+            <div class="col-12"><button type="submit" class="btn btn-outline-primary">Search the web</button> <span class="small">Opens a web search with only the town and the words "clinical psychologist".</span></div></form></details>
+        <details class="mt-3"><summary>What you wrote, and how long it is kept</summary>
+            <ul class="home-attention-list my-3" id="careEntries"></ul>
+            <div class="d-flex flex-wrap align-items-end gap-2">
+                <div><label class="form-label" for="careDays">Delete after</label><select class="form-select" id="careDays">{% for days in care_days %}<option value="{{ days }}">{{ days }} days</option>{% endfor %}</select></div>
+                <a class="btn btn-outline-secondary" href="/api/behavioral/wellbeing/?export=1" download>Download</a>
+                <button type="button" class="btn btn-outline-danger" id="careDelete">Delete everything</button>
+                <button type="button" class="btn btn-outline-secondary" id="careTurnOff">Switch off</button>
+            </div></details>
+    </div>
+</section>
+
 <section class="surface-card mb-4">
     <h2 class="page-section-title">Where money adds pressure</h2>
     <div id="behavioralPressureMap" class="soft-grid two-up mt-3"></div>
@@ -78,4 +111,5 @@
 {% block charts %}<script src="/static/vendor/chart.umd.min.js"></script>{% endblock %}
 {% block extra_js %}
 <script src="/static/js/behavioral.js?v=2.9"></script>
+<script src="/static/js/wellbeing.js?v=1"></script>
 {% endblock %}

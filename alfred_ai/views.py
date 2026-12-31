@@ -1309,7 +1309,8 @@ def career_view(request):
 
 @login_required
 def behavioral_view(request):
-    return render(request, "behavioral/list.html")
+    from apps.behavioral.wellbeing import DAYS, EXERCISES
+    return render(request, "behavioral/list.html", {"exercises": EXERCISES, "care_days": DAYS})
 
 @login_required
 def relationship_view(request):
