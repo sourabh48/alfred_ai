@@ -1702,8 +1702,12 @@ function renderCareerInterviewNotes(item, host) {
         });
     });
     host.querySelectorAll("[data-notes-remove]").forEach(button => button.addEventListener("click", () => {
-        if (button.dataset.sure) { send({action: "remove", kind: button.dataset.notesRemove, index: Number(button.dataset.index)}); return; }
-        button.dataset.sure = "1"; button.textContent = "Really remove?";
+        if (button.dataset.sure) {
+            button.setAttribute("aria-label", button.dataset.sure); button.textContent = "Remove"; delete button.dataset.sure;  // if it fails, the next press asks again
+            send({action: "remove", kind: button.dataset.notesRemove, index: Number(button.dataset.index)});
+            return;
+        }
+        button.dataset.sure = button.getAttribute("aria-label"); button.textContent = "Really remove?";
         button.setAttribute("aria-label", button.getAttribute("aria-label").replace("Remove", "Really remove") + "?");
     }));
 }

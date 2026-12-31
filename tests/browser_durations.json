@@ -343,11 +343,11 @@
                       "tests.test_user_data_browser.UserDataBrowserTests.test_verified_closure_exact_citation_file_liveness_and_metadata_limit":  7.984,
                       "tests.test_user_data_browser.UserDataBrowserTests.test_wall_display_hides_private_words_rests_and_clears_when_sign_in_ends":  43.514,
                       "tests.test_user_data_browser.UserDataBrowserTests.test_loans_page_buttons_open_the_right_form_and_say_what_happened":  24.637,
-                      "tests.test_user_data_browser.UserDataBrowserTests.test_documents_keep_typed_corrections_and_never_call_an_unread_list_empty":  8.39,
-                      "tests.test_user_data_browser.UserDataBrowserTests.test_career_typed_text_and_a_practice_round_survive_saving_something_else":  11.508,
+                      "tests.test_user_data_browser.UserDataBrowserTests.test_documents_keep_typed_corrections_and_never_call_an_unread_list_empty":  19.176,
+                      "tests.test_user_data_browser.UserDataBrowserTests.test_career_typed_text_and_a_practice_round_survive_saving_something_else":  14.116,
                       "tests.test_user_data_browser.UserDataBrowserTests.test_keyboard_focus_line_has_three_to_one_contrast_in_every_accent_and_theme":  9.773,
-                      "tests.test_user_data_browser.UserDataBrowserTests.test_spending_page_says_unknown_keeps_the_newest_filter_and_shows_failures_in_sight":  10.297,
-                      "tests.test_user_data_browser.UserDataBrowserTests.test_family_person_can_be_changed_and_removed_and_settings_keep_typed_income":  12.286,
+                      "tests.test_user_data_browser.UserDataBrowserTests.test_spending_page_says_unknown_keeps_the_newest_filter_and_shows_failures_in_sight":  12.314,
+                      "tests.test_user_data_browser.UserDataBrowserTests.test_family_person_can_be_changed_and_removed_and_settings_keep_typed_income":  13.532,
                       "tests.test_user_data_browser.UserDataBrowserTests.test_travel_tags_notes_and_currency_and_a_failed_research_switch":  9.131,
                       "tests.test_user_data_browser.UserDataBrowserTests.test_yahoo_market_observations_identity_expiry_and_recovery_on_investment_page":  7.828
                   }
