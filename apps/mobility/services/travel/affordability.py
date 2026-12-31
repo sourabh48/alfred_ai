@@ -49,7 +49,8 @@ def affordability_source(user):
     if any(status != 'owner_confirmed' for _, _, status in statement_sources):
         issues.append('UNVERIFIED_STATEMENT_SOURCE')
     for metric in ('liquid_cash', 'observed_average_monthly_variable_spend'):
-        if baseline.get('metric_states', {}).get(metric, {}).get('status') != 'observed':
+        # A first month still running is partial; the person confirms every amount here, so it is enough to start from.
+        if baseline.get('metric_states', {}).get(metric, {}).get('status') not in ('observed', 'partial'):
             issues.append('UNAVAILABLE_' + metric.upper())
     if not cash_accounts or any(a.current_balance is None or a.current_balance < 0 for a in cash_accounts):
         issues.append('UNRESOLVED_ACCOUNT_BALANCE')

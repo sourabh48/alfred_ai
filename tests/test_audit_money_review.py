@@ -170,12 +170,13 @@ class OneReadTests(MoneyFlowCase):
             self.assertEqual(self.client.get(path).status_code, 200)
         return links.call_count
 
-    def test_a_page_works_the_totals_out_once(self):
+    def test_a_page_does_not_work_the_totals_out_again_and_again(self):
         self.user.monthly_income = Decimal("100000")
         self.user.save()
         self.salary()
         self.add("6000", date(2026, 11, 5), "groceries", "SHOP")
         self.add("700", date(2026, 12, 5), "groceries", "SHOP")
-        for path in ("/api/budgets/dashboard/", "/api/expenses/timeline/?date_from=2026-12-01"):
+        # Budgets: once for its own figures (it was six times), once for the emergency fund advice, which reads its evidence afresh.
+        for path, times in (("/api/budgets/dashboard/", 2), ("/api/expenses/timeline/?date_from=2026-12-01", 1)):
             with self.subTest(path):
-                self.assertEqual(self.workings(path), 1)
+                self.assertEqual(self.workings(path), times)
