@@ -1,0 +1,79 @@
+"""The 3.0 money screens in Chrome: tax filing, insurance, electricity, card points and shared debt decisions. Synthetic data only."""
+from datetime import date
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
+
+from django.test import override_settings
+
+from tests import test_user_data_browser as pages
+from tests.test_persistent_memory import SyntheticEmbeddings
+
+
+class MoneyPackBrowserTests(pages.UserDataBrowserTests):
+    def setUp(self):
+        super().setUp()
+        self.root = Path(self.enterContext(TemporaryDirectory(prefix="alfred-browser-money-", ignore_cleanup_errors=True)))
+        self.enterContext(override_settings(ALFRED_MEMORY_DIR=str(self.root / "vault")))
+        self.enterContext(patch("apps.ml_engine.services.persistent_memory.OllamaEmbeddings", return_value=SyntheticEmbeddings()))
+        self.addCleanup(self.browser.execute_cdp_cmd, "Emulation.clearDeviceMetricsOverride", {})
+        self.owner = self.scenario["user"]
+
+    def open(self, path):
+        self.browser.get(self.live_server_url + path)
+        self.settle_page()
+
+    def fill(self, **values):
+        for element, value in values.items():
+            self.browser.execute_script("const e=document.getElementById(arguments[0]); e.value=arguments[1]; e.dispatchEvent(new Event('change',{bubbles:true}))", element, value)
+
+    def has(self, element, *words):
+        self.wait.until(lambda _: all(word in self.text(element) for word in words))
+
+    def check_page(self, name, target):
+        self.browser.execute_script((Path(__file__).resolve().parents[1] / "artifacts/tools/package/axe.min.js").read_text(encoding="utf-8"))
+        for width in (1440, 390):
+            self.browser.execute_cdp_cmd("Emulation.setDeviceMetricsOverride", dict(width=width, height=1700, deviceScaleFactor=1, mobile=False))
+            for theme in ("light", "dark"):
+                self.browser.execute_script("document.documentElement.dataset.theme=arguments[0];document.querySelector(arguments[1]).scrollIntoView({behavior:'instant'})", theme, target)
+                self.wait.until(lambda _: self.browser.execute_script("return document.getAnimations().filter(a=>a.effect.getTiming().iterations!==Infinity).every(a=>['finished','idle'].includes(a.playState))"))
+                audit = self.browser.execute_async_script("const done=arguments[0];axe.run(document,{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa']}}).then(r=>done(r.violations.map(v=>[v.id,v.nodes.map(n=>n.target.join(' '))])));")
+                self.browser.save_screenshot(str(self.artifacts / f"{name}-{width}-{theme}.png"))
+                self.assertEqual(audit, [], (name, width, theme))
+                self.assertFalse(self.browser.execute_script("return document.documentElement.scrollWidth > innerWidth"), (name, width, theme))
+        self.browser.execute_cdp_cmd("Emulation.clearDeviceMetricsOverride", {})
+
+    def test_tax_files_are_compared_and_fill_the_forms_below(self):
+        from tests.test_l3_tax_filing import BANK_26, EMPLOYER_26, SALARY, SALE, ais, form26as
+        self.enterContext(patch("apps.ml_engine.api.household.timezone.localdate", return_value=date(2026, 7, 10)))
+        for name, data in (("ais.pdf", ais([(*SALARY[:2], "SYNTHETIC <b>EMPLOYER</b> (MUMS12345A)", *SALARY[3:]), SALE])), ("26as.pdf", form26as([EMPLOYER_26, BANK_26]))):
+            (self.root / name).write_bytes(data)
+        self.login()
+        self.open("/tax-optimizer/")
+        self.has("taxFilingYears", "File by 31 Jul 2026, in 21 days")
+        for name, said in (("ais.pdf", "AIS for 2025-26 read"), ("26as.pdf", "Form 26AS for 2025-26 read")):
+            self.browser.find_element(self.By.ID, "taxFile").send_keys(str(self.root / name))
+            self.memory_click("#taxFileForm button")
+            self.has("taxFilingStatus", said)
+        self.has("taxFilingYears", "SYNTHETIC <b>EMPLOYER</b>", "Your records: nothing")
+        self.memory_click('[data-step="form16"]')
+        self.has("taxFilingStatus", "Saved.")
+        self.check_page("tax-filing", "#taxFiling")
+        self.memory_click('[data-tax="figures"]')
+        self.wait.until(lambda _: self.browser.execute_script("return document.getElementById('taxPolicyCopy').textContent").startswith("FY 2025-26"))
+        self.assertEqual(self.browser.execute_script("const f=document.getElementById('taxInputForm');return [Number(f.annual_income.value),Number(f.tax_deducted.value)]"), [1250000, 94000])
+        self.memory_click('[data-tax="sales"]')
+        self.assertEqual(self.browser.execute_script("return [...document.querySelectorAll('#capitalGainsRows tr')].map(r=>['sold','sale_value','cost','bought'].map(n=>r.querySelector(`[name=${n}]`).value))"),
+                         [["2025-08-12", "20000", "", ""], ["2025-08-13", "11500", "9000", ""]])
+        self.memory_click('[data-tax="remove"][data-form="ais"]')
+        self.memory_click('[data-tax="remove"][data-form="ais"]')
+        self.has("taxFilingStatus", "Removed.")
+
+
+for _name in dir(pages.UserDataBrowserTests):  # only the page helpers are wanted, not every test a second time
+    if _name.startswith("test"):
+        setattr(MoneyPackBrowserTests, _name, None)
+
+
+def load_tests(loader, tests, pattern):  # nor the imported base class
+    return loader.loadTestsFromTestCase(MoneyPackBrowserTests)

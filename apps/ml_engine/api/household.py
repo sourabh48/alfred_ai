@@ -8,7 +8,7 @@ from rest_framework.views import APIView
 from alfred_ai.services.document_extraction import extract_document_text
 from alfred_ai.services.upload_limits import UploadLimitExceeded, parser_budget, read_upload_bytes
 
-from ..services import bills, household, household_import, kitchen, scam_check, voice_notes
+from ..services import bills, household, household_import, kitchen, scam_check, tax_filing, voice_notes
 from ..services.chat_reminders import ReminderError
 
 UNAVAILABLE = {"detail": "Your private lists cannot be opened on this PC right now. Nothing was changed."}
@@ -95,6 +95,36 @@ class BillReadAPI(APIView):
             return Response({"detail": str(error.detail)}, status=400)
         except (ValueError, RuntimeError) as error:  # RuntimeError: the separate reader gave up on this file
             return Response({"detail": str(error) if isinstance(error, ReminderError) else "This file could not be read. Type the bill in instead."}, status=400)
+
+
+class TaxFilingAPI(HouseholdAPI):
+    """L3-ITR: the AIS and Form 26AS beside the person's records, and the filing checklist. Filing stays on the portal."""
+    service = tax_filing
+
+
+@method_decorator(never_cache, name="dispatch")
+class TaxStatementAPI(APIView):
+    """Read one AIS or Form 26AS PDF on this PC. The lines are kept in the person's encrypted list; the file is not."""
+    permission_classes = [IsAuthenticated]
+
+    @parser_budget
+    def post(self, request):
+        upload = request.FILES.get("file")
+        if upload is None or not upload.name.lower().endswith(".pdf"):
+            return Response({"detail": "Choose the PDF of your AIS or Form 26AS."}, status=400)
+        try:
+            text, today = extract_document_text(read_upload_bytes(upload), upload.name).text, timezone.localdate()
+        except UploadLimitExceeded as error:
+            return Response({"detail": str(error.detail)}, status=400)
+        except (ValueError, RuntimeError):
+            return Response({"detail": "This file could not be read. Nothing was kept."}, status=400)
+        try:
+            kept = tax_filing.keep(request.user, text, today)
+            return Response({**tax_filing.page(request.user, today), "kept": kept})
+        except ReminderError as error:
+            return Response({"detail": str(error)}, status=400)
+        except (RuntimeError, OSError):
+            return Response(UNAVAILABLE, status=503)
 
 
 class KitchenAPI(HouseholdAPI):
