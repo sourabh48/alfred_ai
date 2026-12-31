@@ -67,7 +67,7 @@ class LocalAiLimitTests(SimpleTestCase):
         self.assertEqual(limits.context_tokens(object()), limits.FALLBACK_CONTEXT_TOKENS)
 
     def test_context_bytes_leave_room_for_the_prompt_and_answer(self):
-        self.assertEqual(limits.context_bytes(8192, 256), (8192 - 256 - 1024) * 3)
+        self.assertEqual(limits.context_bytes(8192, 256), (8192 - 256 - 1792) * 3)
         self.assertEqual(limits.context_bytes(2048, 4096), 4096)  # never below the former fixed cap
 
 
