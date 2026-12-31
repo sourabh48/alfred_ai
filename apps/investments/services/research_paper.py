@@ -75,11 +75,11 @@ def note_splits(user, symbol) -> None:
         return
     latest = datetime.fromtimestamp(prices["timestamp"][-1], dt_timezone.utc).date().isoformat()
     for trade in trades:
-        day, price = trade.payload.get("checked") or (trade.payload["price_as_of"], trade.payload["price"])
-        step = split_since(prices, date.fromisoformat(day), price)
+        day, price, source = trade.payload.get("checked") or (trade.payload["price_as_of"], trade.payload["price"], trade.payload.get("price_source"))
+        step = split_since(prices, date.fromisoformat(day), price, source)
         if step is not None:
             trade.payload = {**trade.payload, "split": str(Fraction(trade.payload.get("split", "1")) * step),
-                             "checked": [latest, str(prices["close"][-1])]}
+                             "checked": [latest, str(prices["close"][-1]), prices.get("source")]}
             trade.save(update_fields=["payload"])
 
 
@@ -145,7 +145,7 @@ def place(user, suggestion, today) -> dict:
         raise ValueError("The paper account changed while this order was placed. Nothing was traded; try again.")
     trade = {key: order[key] for key in ("side", "quantity", "price", "value")} | {
         "symbol": suggestion["symbol"], "name": suggestion["name"], "rating": suggestion["rating"], "on": today.isoformat(),
-        "price_as_of": suggestion["price_as_of"], "suggestion_id": suggestion["id"]}
+        "price_as_of": suggestion["price_as_of"], "price_source": suggestion.get("price_source"), "suggestion_id": suggestion["id"]}
     _log(user, TRADE, f"Paper trade: {order['side']} {order['quantity']} {suggestion['symbol']} (pretend money).", trade, category="api")
     return trade
 

@@ -107,14 +107,25 @@ def close_on(prices: dict, day, *, later=False):
     return next((row for row in rows if row[0] == day or (later and row[0] > day)), None)
 
 
-def split_since(prices: dict, day, recorded) -> Fraction | None:
+_WHOLE = [Fraction(n) for n in (*range(2, 11), 15, 20, 25, 50, 100)]
+SPLITS = [*_WHOLE, *(1 / whole for whole in _WHOLE), *(Fraction(*pair) for pair in ((6, 5), (5, 4), (4, 3), (3, 2), (5, 3), (5, 2)))]
+
+
+def split_since(prices: dict, day, recorded, source) -> Fraction | None:
     """How many shares one share of that day is now, after splits and bonuses: Yahoo restates its past closes, so the day's close
-    recorded then over the same close now. Under 2% apart is a corrected price, not a split. None: that day is not in the prices."""
+    recorded then over the same close now. Under 2% apart is a corrected price, not a split. None: it cannot be known, because that
+    day is not in the prices, the two prices come from different sources, or the difference is not that of a usual split."""
     now = close_on(prices, day)
     if now is None:
         return None
     ratio = Fraction(Decimal(recorded)) / Fraction(now[1])
-    return Fraction(1) if abs(ratio - 1) < Fraction(2, 100) else ratio.limit_denominator(20)
+    near = lambda split: abs(ratio / split - 1)
+    if near(1) < Fraction(2, 100):
+        return Fraction(1)
+    if not source or source != prices.get("source"):
+        return None
+    split = min(SPLITS, key=near)
+    return split if near(split) < Fraction(2, 100) else None
 
 
 def price_metrics(closes: list, stamps: list) -> dict:

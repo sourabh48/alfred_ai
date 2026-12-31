@@ -148,3 +148,25 @@ class LockInTests(TestCase):
             holding = Investment(user=user, asset_type=kind, current_value=100000, annual_return_rate=12, matures_on=date(2027, 6, 30))
             grown = _project_position_money(current_value=100000, monthly_sip=0, annual_return_rate=12, months=_months_growing(holding, 12, date(2026, 12, 30)))
             self.assertEqual(grown.quantize(D("0.01")), D(expected), kind)
+
+
+class SplitTests(SimpleTestCase):
+    def split(self, then, now, source="Yahoo Finance"):
+        return split_since({"close": [now], "timestamp": [1764547200], "source": "Yahoo Finance"}, date(2025, 12, 1), then, source)  # 1 December 2025
+
+    def test_only_a_usual_split_seen_by_one_source_is_a_split(self):
+        for then, now, expected in (("100", "20", 5), ("100", "20.2", 5), ("150", "100", Fraction(3, 2)), ("2", "100", Fraction(1, 50)), ("101", "100", 1)):
+            self.assertEqual(self.split(then, now), expected, (then, now))
+        self.assertIsNone(self.split("110", "100"))  # 10% apart: a correction or something else, never "11 for 10"
+        self.assertIsNone(self.split("100", "20", "Alpha Vantage"))
+        self.assertIsNone(self.split("100", "20", None))
+        self.assertEqual(self.split("100", "100", "Alpha Vantage"), 1)
+
+
+class NextRunTests(SimpleTestCase):
+    def test_after_midnight_in_india_the_next_check_is_that_evening(self):
+        # 20:00 UTC on 30 December is 01:30 on the 31st in India; the job runs at 13:00 UTC, 18:30 there.
+        with timezone.override("Asia/Kolkata"):
+            self.assertEqual(research_desk.next_run({"enabled": True}, None, datetime(2026, 12, 30, 20, 0, tzinfo=utc.utc)), "2026-12-31T18:30:00+05:30")
+        with timezone.override("Pacific/Auckland"):  # 02:00 there, so at 01:00 on the 31st it is an hour away
+            self.assertEqual(research_desk.next_run({"enabled": True}, None, datetime(2026, 12, 30, 12, 0, tzinfo=utc.utc)), "2026-12-31T02:00:00+13:00")

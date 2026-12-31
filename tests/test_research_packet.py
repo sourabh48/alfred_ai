@@ -25,7 +25,7 @@ def _fund(currency="INR", **override):
 
 
 def _prices(closes, currency="INR"):
-    return {"close": closes, "timestamp": [1735689600 + 86400 * i for i in range(len(closes))], "currency": currency}
+    return {"close": closes, "timestamp": [1735689600 + 86400 * i for i in range(len(closes))], "currency": currency, "source": "Yahoo Finance"}
 
 
 RISING = [100 + i * 0.5 for i in range(250)]  # last close 224.5, above its 200-day average
