@@ -12,6 +12,7 @@ from django.utils import timezone
 NEWS_URL = "https://news.google.com/rss?hl=en-IN&gl=IN&ceid=IN:en"
 NEWS_SECONDS = 3600
 WHY = {"missing_TRAVEL_GOOGLE_MAPS_API_KEY": "Add your Google Maps key in Settings (Online services) to see the weather.",
+       "refresh_not_requested": "Today's weather has not been read yet.",
        "invalid_location": "The city in your Profile could not be found; check its spelling."}
 
 
@@ -24,27 +25,27 @@ def sky(condition: str) -> str:
     return ""
 
 
-def _place(user):
+def _place(user, cache_only=False):
     """(the person's city on the map or None, the provider's answer); only the city and country names are sent."""
     from apps.mobility.services.travel.cache import query
     from apps.mobility.services.travel.providers.geocoding import GooglePlaceSearch
-    place = query(GooglePlaceSearch(), {"name": ", ".join(filter(None, ((user.city or "").strip(), (user.country or "").strip())))})
+    place = query(GooglePlaceSearch(), {"name": ", ".join(filter(None, ((user.city or "").strip(), (user.country or "").strip())))}, cache_only=cache_only)
     return ((place.payload.get("locations") or [None])[0] if place.success else None), place
 
 
-def weather(user) -> dict:
+def weather(user, cache_only=False) -> dict:
     from apps.mobility.services.travel.cache import query
     from apps.mobility.services.travel.providers.weather import GoogleWeather
 
     city = (user.city or "").strip()
     if not city:
         return {"ok": False, "text": "Add your city in Profile to see today's weather.", "url": "/settings/#settingsProfile"}
-    found, place = _place(user)
+    found, place = _place(user, cache_only)
     if not found:
         return {"ok": False, "text": WHY.get(place.error, f"Weather could not be read just now ({place.error or 'no place found'})."),
                 "url": "/settings/#onlineServicesForm" if place.error.startswith("missing_") else "/settings/#settingsProfile"}
     today = timezone.localdate().isoformat()
-    result = query(GoogleWeather(), {"latitude": found["lat"], "longitude": found["lon"], "start_date": today, "end_date": today})
+    result = query(GoogleWeather(), {"latitude": found["lat"], "longitude": found["lon"], "start_date": today, "end_date": today}, cache_only=cache_only)
     days = (result.payload.get("days") or []) if result.success else []
     if not days:
         return {"ok": False, "text": WHY.get(result.error, f"Weather could not be read just now ({result.error or 'no forecast'})."),
@@ -84,12 +85,12 @@ ALERTS_FRESH = 3 * 3600
 
 
 def warnings(user, *, stored=False) -> dict:
-    """L3-AIR: heat, heavy rain and official alerts for the person's city today. stored: a page that must not wait for the alert portal gets
-    the last reading if it is under three hours old; the background job keeps one."""
+    """L3-AIR: heat, heavy rain and official alerts for the person's city today. stored: a page that must not wait for the weather service or the
+    alert portal gets the last reading, of alerts only one under three hours old; the background job keeps one."""
     from datetime import datetime
     from apps.mobility.services.travel.proactive import official_alerts
     from apps.mobility.services.travel.providers.safety import SACHET_PORTAL
-    found = weather(user)
+    found = weather(user, cache_only=stored)
     answer = {"rows": [], "advice": [], "note": ADVICE_NOTE, "air": AIR, "portal": SACHET_PORTAL, "checked": "", "text": "" if found["ok"] else found["text"]}
     if found["ok"]:
         for risk in found["risks"]:
@@ -98,7 +99,7 @@ def warnings(user, *, stored=False) -> dict:
                 figure = {"heat": f": up to {found['high']:g} °C", "rain": f": {found['rain_mm']:g} mm"}.get(risk, "")
                 answer["rows"].append({"id": f"weather:{risk}", "title": f"{name} in {found['city']} today{figure}", "detail": "Forecast, not an official warning."})
                 answer["advice"] += [{"risk": name, "who": who, "text": text} for who, text in advice]
-    place, _ = _place(user) if (user.city or "").strip() else (None, None)
+    place, _ = _place(user, stored) if (user.city or "").strip() else (None, None)
     if place:
         read = official_alerts((round(place["lat"], 3), round(place["lon"], 3)), place["name"] or user.city, stored=stored)
         if read is None:

@@ -35,7 +35,7 @@ def native_leave_now():
     return sweep()
 
 
-@db_periodic_task(crontab(minute="20", hour="*/2"))
+@db_periodic_task(crontab(minute="20"))
 def native_city_warnings():
     from alfred_ai.services.daily_digest import refresh_warnings
     return refresh_warnings()

@@ -820,7 +820,7 @@ def _hybrid_answer(store,user,query,*,scope='general',document_id=None,transacti
     if (provider=='local' and not stay_local and scope in ('general','finance','travel','career') and not cloud_consent and answer_style not in SKILLS
             and (not conversation_context or not FOLLOW_UP.search(query)) and _gemini_by_itself(store,user,query)):
         try:
-            return _hybrid_answer(store,user,query,cloud_consent=True,query_sensitivity='public',answer_style=answer_style,web_search=web_search,provider='gemini')
+            return hybrid_answer(store,user,query,cloud_consent=True,query_sensitivity='public',answer_style=answer_style,web_search=web_search,provider='gemini')
         except Exception as exc:  # over the daily cap, offline or refused: the local model answers instead
             safe_error_details(exc,'Gemini could not answer; the local model answers instead.',logger_name=__name__)
     style, output_limit = answer_budget(query, scope, answer_style)

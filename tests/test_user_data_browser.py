@@ -8388,9 +8388,8 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
             field = self.browser.find_element(self.By.CSS_SELECTOR, f'{form} [name="{name}"]')
             field.clear(); field.send_keys(value)
         self.memory_click(f"{form} button")
-        self.wait.until(lambda _: Investment.objects.get(pk=fund.pk).units == 12)
-        fund.refresh_from_db()
-        self.assertEqual((fund.current_value, fund.invested_amount), (Decimal("600"), Decimal("500")))
+        saved = lambda: Investment.objects.values_list('units', 'current_value', 'invested_amount').get(pk=fund.pk)
+        self.wait.until(lambda _: saved() == (12, 600, 500))  # one transaction, but this test shares its connection and can look inside it
 
     def test_dated_instalments_give_a_holding_its_yearly_return(self):
         from datetime import timedelta
@@ -10912,7 +10911,9 @@ class UserDataBrowserTests(StaticLiveServerTestCase):
         self.memory_click('#appTripToggle')
         self.wait.until(lambda _: 'Synthetic Dhaba' in self.text('appTripStops'))
         self.assertEqual(trip_mode._on[owner.pk]['position'], (27.58, 91.86))
-        self.assertEqual(list(TravelProviderRequest.objects.values_list('parameters', flat=True)), [{}])
+        sent = {(row.provider, str(row.parameters)) for row in TravelProviderRequest.objects.all()}  # the saved city's weather is looked for too
+        self.assertEqual({asked for name, asked in sent if name == GooglePlacesNearby.name}, {'{}'})
+        self.assertFalse([row for row in sent if '27.5' in row[1] or '91.8' in row[1]])
         self.browser.execute_script((Path(__file__).resolve().parents[1]/'artifacts/tools/package/axe.min.js').read_text(encoding='utf-8'))
         for theme in ('light', 'dark'):
             self.browser.execute_cdp_cmd('Emulation.setEmulatedMedia', {'features': [{'name': 'prefers-color-scheme', 'value': theme}]})

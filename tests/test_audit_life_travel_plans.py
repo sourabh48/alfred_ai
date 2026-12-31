@@ -257,7 +257,7 @@ class SavedTripTests(planner.TravelPlannerTests):
             xml = lambda url, params=None: ElementTree.fromstring(feed(*range(1, listed + 1)) if "rss" in url else "<alert><status>Test</status></alert>")
             with self.subTest(listed=listed), patch.object(safety, "_xml", xml):
                 raw, _ = safety.SachetAlerts().fetch({"latitude": 12.42, "longitude": 75.74, "state": "Karnataka"})
-                with patch("apps.mobility.services.travel.cache.query", return_value=SimpleNamespace(success=True, payload={**raw, "aqi": 100})):
+                with patch("apps.mobility.services.travel.cache.query", return_value=SimpleNamespace(success=True, payload={**raw, "aqi": 100}, retrieved_at="")):
                     text = " ".join(step["detail"] for step in next_steps(plan, self.today) if step["kind"] == "official_alert")
                 self.assertEqual("1 more" in text, told)
 
