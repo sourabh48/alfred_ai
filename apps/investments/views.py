@@ -320,7 +320,9 @@ def _portfolio_risk(investments: list[Investment], equity_like_funds=frozenset()
     if not investments:
         return "No data"
 
-    total_value = sum(item.current_value for item in investments) or Decimal("1")
+    total_value = sum(item.current_value for item in investments)
+    if not total_value:
+        return "No data"  # holdings without a value say nothing about risk
     high_risk_weight = sum(
         item.current_value
         for item in investments

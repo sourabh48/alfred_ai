@@ -52,3 +52,19 @@ class GrowthTests(TestCase):
         with patch("apps.budgets.views.timezone.localdate", return_value=AS_OF):
             data = self.client.get(f"/api/budgets/goals/{goal.pk}/investments/").json()
         self.assertEqual(data["projected_total"], "107000.00")
+
+    def test_holdings_without_a_value_have_no_known_risk(self):
+        self.holding(asset_type="equity", asset_name="Synthetic share", current_value=0)
+        found = portfolio_intelligence_service.analyze_portfolio_risk(self.user)
+        self.assertEqual(found["risk_level"], "UNKNOWN")
+        self.assertEqual(_portfolio_risk(list(Investment.objects.all())), "No data")
+        self.holding()  # 1,00,000 in a deposit, beside a share with money in it and no value
+        found = portfolio_intelligence_service.analyze_portfolio_risk(self.user)
+        self.assertIn("1 holding(s) without a current value left out", found["risk_basis"])
+
+    def test_money_spread_evenly_over_every_kind_scores_100(self):
+        # Seven equal kinds of the eleven: ln 7 / ln 11 = 1.945910 / 2.397895 = 81.15, not 100.
+        kinds = [label for _, label in Investment.ASSET_TYPES]
+        score = lambda count: portfolio_intelligence_service._calculate_diversification_score({label: {"percentage": 100 / count} for label in kinds[:count]})
+        self.assertAlmostEqual(score(11), 100, places=6)
+        self.assertAlmostEqual(score(7), 81.15, places=2)

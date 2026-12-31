@@ -181,7 +181,7 @@ function renderInvestmentSummary(data) {
         { title: "Gain or loss so far", value: Alfred.formatCurrency(summary.gain_loss || 0), copy: "Worth now minus what you put in. Money you already took out is not counted.",
           calc: [`Latest value ${Alfred.formatCurrency(summary.total_value || 0)} − invested ${Alfred.formatCurrency(summary.total_invested || 0)} = ${Alfred.formatCurrency(summary.gain_loss || 0)}`] },
         { title: "Monthly SIP", value: Alfred.formatCurrency(summary.monthly_sip || 0), copy: "What you invest every month" },
-        { title: "How well spread", value: `${Alfred.formatNumber(analysis.diversification_score || 0, 0)} / 100`, copy: "Higher means your money sits in more kinds of investment" },
+        { title: "How well spread", value: analysis.risk_level === "UNKNOWN" ? "Not known yet" : `${Alfred.formatNumber(analysis.diversification_score || 0, 0)} / 100`, copy: "Higher means your money sits in more kinds of investment" },
         ...(summary.other_currencies || []).map(group => ({
             title: `Held in ${Alfred.escapeHtml(group.currency)}`,
             value: group.approximate && Alfred.showHomeCurrency() ? `${Alfred.formatApproximate(group.approximate, "total_value")} <small class="text-muted">(${Alfred.formatCurrency(group.total_value, group.currency)})</small>` : Alfred.formatCurrency(group.total_value, group.currency),

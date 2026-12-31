@@ -241,6 +241,10 @@ class PortfolioIntelligenceService:
             type_value = sum(item.current_value for item in investments if item.asset_type == asset_type)
             if type_value > 0:
                 asset_breakdown[label] = {
+        unvalued = sum(not item.current_value and item.invested_amount > 0 for item in investments)
+        if not total_value:
+            return {"risk_score": 0, "risk_level": "UNKNOWN", "diversification_score": 0,
+                    "recommendations": ["None of your holdings has a current value recorded, so their risk is not known. Add the values first."]}
                     "value": investment_total_float(type_value),
                     "percentage": float(round((type_value / total_value * 100), 2)),
                 }
@@ -261,6 +265,7 @@ class PortfolioIntelligenceService:
 
         # Generate recommendations
         recommendations = self._generate_portfolio_recommendations(
+                      + (f"; {unvalued} holding(s) without a current value left out" if unvalued else "")
             asset_breakdown, risk_score, diversification_score
         )
 
@@ -1289,8 +1294,8 @@ class PortfolioIntelligenceService:
             if p > 0:
                 entropy -= p * math.log(p)
 
-        # Normalize (max entropy for 7 asset types is log 7, about 1.95)
-        max_entropy = math.log(7)
+        # The highest possible entropy: the same share in every asset type
+        max_entropy = math.log(len(Investment.ASSET_TYPES))
         return min(100, (entropy / max_entropy) * 100)
 
     def _generate_portfolio_recommendations(
@@ -1299,9 +1304,9 @@ class PortfolioIntelligenceService:
         """Generate actionable portfolio recommendations."""
         recommendations = []
 
-        if div_score < 40:
+        if div_score < 32.5:
             recommendations.append(
-                "Low diversification detected. Consider spreading investments across multiple asset classes."
+                "Most of your money is in one or two kinds of investment. Spreading it over more kinds lowers the harm any one of them can do."
             )
 
         if risk_score > 75:
