@@ -1,5 +1,23 @@
 # ALFRED execution state
 
+## The everyday-life features of the former 3.0 list are built into 2.0 — 2026-12-31 (branch `work/l3-all-1231`)
+
+- Owner: "do all from 3.0 too in 2.0". Four developers built in their own folders; every change was read before it was merged, and money and privacy were reviewed again.
+- Money: a tax return helper that compares the tax papers with the records, all debts together and debts or goals, an insurance check-up, card points and the best card
+  for a purchase, electricity slabs, what a regular trip costs, and home lists (staff, rent, warranties, gold, gifts, donations and more).
+- Home: a week plan and menus for guests from the pantry, a shopping desk with prices the person saw, life events with their costs, the home before a trip.
+- The day: a family calendar, when to leave, warnings for the city, planned power and water cuts, a photo frame and announcements on the wall display, a button to stop
+  the voice, and a fuller weekly review.
+- Rights and care: complaints with a letter and the evidence to collect, product recalls, a leaked-password check, government schemes, a publishing desk, linked notes, and
+  a wellbeing companion that stays a preview.
+- Any chat that sounds like a crisis gets the helplines first, from fixed rules, before any model. Such a message stays on this PC.
+- Also fixed: Telegram was refused because Windows keeps an old copy of a certificate; it is reachable again.
+- 75 stories (LIFE2-001 to 075) are in the tracker, none accepted yet. Three wait for something outside: broker orders, phone sign-up and official document sign-in.
+- Checked: all 5,105 backend tests and 380 Chrome tests ran; one backend and three Chrome tests failed. One showed that the phone page could wait for the weather
+  service, which is fixed; the others were faults in the tests. All four pass now, with every backend test that uses the changed code. On a private copy of the owner's
+  data every page and all 231 data addresses answered without an error.
+- Not checked: a real tax paper, microphone, second display, phone, Google calendar or route; no professional has reviewed the wellbeing rules, and rules can miss a wording.
+
 ## ALFRED's own PDF reader, and a chosen trip can be downloaded — 2026-12-31 (branch `work/pdffix-1231`; pushed to master with the owner's OK)
 
 - Owner: "replace the PDF reader with one you build with feature loaded", and "user can't download the itinerary package once user selects".
