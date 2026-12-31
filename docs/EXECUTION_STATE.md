@@ -16,6 +16,8 @@
 - Checked: all 5,105 backend tests and 380 Chrome tests ran; one backend and three Chrome tests failed. One showed that the phone page could wait for the weather
   service, which is fixed; the others were faults in the tests. All four pass now, with every backend test that uses the changed code. On a private copy of the owner's
   data every page and all 231 data addresses answered without an error.
+- The new and changed backend tests also pass as if it were 1 January 2027. The running-app check passes from start to restore; it first stopped because a new
+  folder ran every daily job at once and the worker's restart waited for them, so the check now leaves those jobs out.
 - Not checked: a real tax paper, microphone, second display, phone, Google calendar or route; no professional has reviewed the wellbeing rules, and rules can miss a wording.
 
 ## ALFRED's own PDF reader, and a chosen trip can be downloaded — 2026-12-31 (branch `work/pdffix-1231`; pushed to master with the owner's OK)

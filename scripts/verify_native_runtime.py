@@ -111,10 +111,14 @@ def main():
         from django.contrib.auth import get_user_model
         from django.core.cache import cache
         from django.core.files.base import ContentFile
-        from alfred_ai.native_tasks import native_runtime_probe
+        from alfred_ai.native_tasks import DAILY_JOBS, native_runtime_probe
         from huey.contrib.djhuey import HUEY
         from apps.expenses.models import StatementUpload
         from tests.user_acceptance_scenario import PASSWORD, seed_acceptance_user
+        # A new folder has never run a daily job, so the catch-up at the next quarter hour would run all twelve for minutes, and the
+        # stopped worker below waits for them (found 2026-12-31). tests/test_native_daily_catch_up.py checks the catch-up itself.
+        for name in DAILY_JOBS:
+            cache.set(f"native:daily:{name}:success", time.time(), timeout=None)
 
         # Adapt the existing scenario to real network requests, with CSRF enabled.
         class HttpClient:
