@@ -154,6 +154,15 @@ class TelegramLinksTests(TestCase):
         self.assertEqual(telegram_bot.unlink(self.owner), 1)
 
 
+    def test_a_question_that_names_a_relative_is_not_sent_out(self):
+        """Security item N9."""
+        from apps.family.models import Dependent
+        Dependent.objects.create(user=self.owner, name="Synthetika", age=9, relation="Child")
+        with patch("apps.ml_engine.services.web_lookup.search") as search:
+            self.assertIn("looks personal", telegram_bot.answer_for(self.owner, "Who is Synthetika in the news today?"))
+        search.assert_not_called()
+
+
 class PushDevicesTests(TestCase):
     def setUp(self):
         self.enterContext(patch.dict(os.environ, {"ALFRED_DATA_DIR": self.enterContext(tempfile.TemporaryDirectory(prefix="alfred-shared-"))}))

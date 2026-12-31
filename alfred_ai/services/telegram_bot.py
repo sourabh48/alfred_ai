@@ -218,7 +218,7 @@ def notices(user) -> str:
     return "Home notices:\n" + "\n".join(f"- {text}" for text in items) if items else "Nothing needs you right now (money notices stay on your PC)."
 
 
-def public_answer(question) -> str:
+def public_answer(user, question) -> str:
     """A public question answered by the local model from public web results only; never memories, records or chats."""
     from apps.ml_engine.services import web_lookup
     from apps.ml_engine.services.hybrid_intelligence import OllamaReasoner, easy_question
@@ -226,7 +226,10 @@ def public_answer(question) -> str:
     from apps.ml_engine.services.local_embeddings import EmbeddingUnavailable
     try:
         web_lookup.check_public(question)
+        private = web_lookup.about_someone(user, question)  # a relative's name never leaves this PC
     except web_lookup.PrivateQuestion:
+        private = True
+    if private:
         return "That looks personal, so ask it in ALFRED on your PC. Here I answer only public questions."
     sources = web_lookup.search(question)
     try:
@@ -271,7 +274,7 @@ def answer_for(user, text) -> str:
         return notices(user)
     if command.startswith("/"):
         return HELP
-    return public_answer(text) if text else HELP
+    return public_answer(user, text) if text else HELP
 
 
 def poll_once(wait=4) -> int:
